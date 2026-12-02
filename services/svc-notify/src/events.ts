@@ -8,8 +8,13 @@ import {
   payDepositCreditPosted,
   bankScheduledReminder,
   bankScheduledFailed,
+  coreOpsReconciliationAlertAccepted,
+  coreOpsReconciliationAlertOpened,
+  coreOpsReconciliationAlertResolved,
+  coreOpsReconciliationAlertUpdated,
   copySkipped,
   copyStopped,
+  recurringBuySuspended,
   agentUsageAlertCrossed,
   agentAlertFired,
   agentApprovalRequested,
@@ -20,6 +25,9 @@ import {
   kycApproved,
   ledgerFreezeUpdated,
   venueDelistingScheduled,
+  venueRiskAlerted,
+  venueMarginUseWarned,
+  venueProfitLockReady,
   orderUpdated,
   p2pEscrowLocked,
   p2pEscrowRefunded,
@@ -44,6 +52,8 @@ import {
 import type { MessageKey } from '@intafaced/i18n';
 import { noticeFreezeChange } from './freeze-notice.js';
 import { noticeVenueDelisting } from './venue-delisting-notice.js';
+import * as reconFeed from './reconciliation-alert-feed/feed.js';
+import { MemoryReconAlertFeedStore, type ReconAlertFeedStore } from './reconciliation-alert-feed/feed.js';
 import { DEPOSIT_CREDITED_BODY_KEY, DEPOSIT_CREDITED_KIND, DEPOSIT_CREDITED_TITLE_KEY } from './deposit-credit-notice.js';
 import type { CreateResult, NotifyService } from './notify-service.js';
 import type { Severity } from './store.js';
@@ -266,6 +276,9 @@ export interface SubscribeOptions {
   readonly positionNotify?: PositionNotifyPolicy;
   readonly orderNotify?: OrderTerminalNotifyPolicy;
   readonly agentActionCompletedNotify?: AgentActionCompletedNotifyPolicy;
+  /** Where reconciliation alert transitions are kept; production passes the Postgres store, tests a memory one. */
+  readonly reconAlertFeed?: ReconAlertFeedStore;
+  readonly now?: () => Date;
 }
 
 /**
@@ -939,7 +952,9 @@ export async function subscribeNotificationEvents(
   );
 
   // Copy trading (J-copy-bots-otc-03 #6): svc-trade publishes after the skip row or the stop is saved. The notice says
-  // why, in words keyed by the reason id, and what the person can do; it never shows a raw code. Inbox only.
+  // why, in words keyed by the reason id, and what the person can do; it never shows a raw code. It goes out of app like
+  // any order notice: one email to a confirmed address when an email sender is set (the delivery row keeps it to one);
+  // with none, no address can be confirmed, nothing is sent, and the settings name vendor.email.
   attachments.push(
     await attach(bus, 'copySkipped', copySkipped.subject, 'notify-copy-skipped', async (payload) => {
       // A skip the follower chose (a pause or a stop) is theirs already; svc-trade does not send it, and none is written.
@@ -956,7 +971,6 @@ export async function subscribeNotificationEvents(
           sourceSubject: copySkipped.subject,
           // One notice per follow and leader fill, however often svc-trade sends it.
           sourceIdempotencyKey: `${payload.followId}:${payload.leaderFillId}`,
-          outOfApp: false,
         }),
       );
     }),
@@ -977,7 +991,26 @@ export async function subscribeNotificationEvents(
           sourceSubject: copyStopped.subject,
           // A stop is one-way, so one notice per follow and close-only.
           sourceIdempotencyKey: `${payload.followId}:${payload.closeOnly}`,
-          outOfApp: false,
+        }),
+      );
+    }),
+  );
+
+  // A recurring buy suspended for insufficient funds (J-copy-bots-otc-16 #6): svc-trade publishes once per rule and slot
+  // after the status moved. One notice per rule and slot, however often it is sent; the room shows the suspended state.
+  attachments.push(
+    await attach(bus, 'recurringBuySuspended', recurringBuySuspended.subject, 'notify-recurring-buy-suspended', async (payload) => {
+      nakIfRetryable(
+        await notify.create({
+          userId: payload.userId,
+          kind: 'trade.recurring_buy.suspended',
+          titleKey: 'notify.trade.recurring_buy_suspended.title',
+          bodyKey: 'notify.trade.recurring_buy_suspended.body',
+          params: { ruleId: payload.ruleId, asset: payload.asset, amount: payload.amount, free: payload.free },
+          href: '/trade/bots/dca',
+          severity: 'action',
+          sourceSubject: recurringBuySuspended.subject,
+          sourceIdempotencyKey: `${payload.ruleId}:${payload.slot}`,
         }),
       );
     }),
@@ -1003,7 +1036,7 @@ export async function subscribeNotificationEvents(
           outOfApp: payload.email,
           // The person ticked email for this alert: its row is recorded even when email can't go, so Delivery history
           // shows what happened to it (J-agents-02 #6).
-          ...(payload.email ? { askedChannels: ['email' as const] } : {}),
+          ...(payload.email ? { askedChannels: ['email' as const], onlyAsked: true } : {}),
         }),
       );
     }),
@@ -1084,7 +1117,7 @@ export async function subscribeNotificationEvents(
           sourceSubject: agentRunCompleted.subject,
           sourceIdempotencyKey: payload.runId,
           outOfApp: asked !== null,
-          ...(asked ? { askedChannels: [asked] } : {}),
+          ...(asked ? { askedChannels: [asked], onlyAsked: true } : {}),
         }),
       );
     }),
@@ -1180,6 +1213,89 @@ export async function subscribeNotificationEvents(
     }),
   );
 
+  // A margin alert, margin call or liquidation alert on the person's own venue position (J-derivatives-06 #6): svc-trade
+  // publishes each crossing once, on its business key, and republishes until it is sent, so the person gets one inbox
+  // row per crossing however often it arrives. It asks them to act, so it goes out of app on every channel they
+  // confirmed. The venue is never named.
+  attachments.push(
+    await attach(bus, 'venueRiskAlerted', venueRiskAlerted.subject, 'notify-venue-risk-alert', async (payload) => {
+      nakIfRetryable(
+        await notify.create({
+          userId: payload.userId,
+          kind: `trade.risk.${payload.kind}`,
+          titleKey: `notify.trade.risk.${payload.kind}.title`,
+          bodyKey: `notify.trade.risk.${payload.kind}.body`,
+          params: {
+            symbol: payload.symbol,
+            asset: payload.asset,
+            level: payload.level,
+            margin: payload.marginWithResult,
+            ratio: payload.marginRatio ?? '',
+            asked: payload.asked ?? '',
+          },
+          href: '/trade/positions',
+          severity: 'action',
+          sourceSubject: venueRiskAlerted.subject,
+          sourceIdempotencyKey: payload.alertKey,
+          outOfApp: true,
+        }),
+      );
+    }),
+  );
+
+  attachments.push(
+    await attach(bus, 'venueMarginUseWarned', venueMarginUseWarned.subject, 'notify-venue-margin-use', async (payload) => {
+      nakIfRetryable(
+        await notify.create({
+          userId: payload.userId,
+          kind: 'trade.margin_use',
+          titleKey: payload.test ? 'notify.trade.margin_use.title_test' : 'notify.trade.margin_use.title',
+          bodyKey: 'notify.trade.margin_use.body',
+          params: {
+            level: payload.level,
+            use: payload.marginUse,
+            used: payload.marginUsed,
+            value: payload.accountValue,
+            asset: payload.asset,
+          },
+          href: '/trade/positions',
+          severity: 'action',
+          sourceSubject: venueMarginUseWarned.subject,
+          sourceIdempotencyKey: payload.alertKey,
+          outOfApp: true,
+        }),
+      );
+    }),
+  );
+
+  // The person's weekly Profit lock reached its target (J-wallet-26 #2): svc-trade publishes the week's offer once, on its
+  // business key, and republishes until it is sent, so the person gets one message per week however often it arrives.
+  // It opens the offer in the venue wallet room; nothing moves until they sign there. The venue is never named.
+  attachments.push(
+    await attach(bus, 'venueProfitLockReady', venueProfitLockReady.subject, 'notify-venue-profit-lock', async (payload) => {
+      nakIfRetryable(
+        await notify.create({
+          userId: payload.userId,
+          kind: 'trade.profit_lock.ready',
+          titleKey: 'notify.trade.profit_lock.ready.title',
+          bodyKey: 'notify.trade.profit_lock.ready.body',
+          params: {
+            profit: payload.profit,
+            target: payload.target,
+            share: payload.share,
+            amount: payload.amount,
+            asset: payload.asset,
+            address: payload.coldWallet,
+          },
+          href: '/wallet/venue',
+          severity: 'action',
+          sourceSubject: venueProfitLockReady.subject,
+          sourceIdempotencyKey: payload.offerKey,
+        }),
+      );
+    }),
+  );
+
   attachments.push(
     await attach(bus, 'supportTicketResolved', supportTicketResolved.subject, 'notify-support-ticket-resolved', async (payload) => {
       nakIfRetryable(
@@ -1230,10 +1346,59 @@ export async function subscribeNotificationEvents(
           // The out-of-app channels the person chose for this strategy; each gets a delivery row, refused by name when
           // the platform has no sender for it. None chosen is inbox only.
           outOfApp: payload.channels.length > 0,
-          ...(payload.channels.length > 0 ? { askedChannels: payload.channels } : {}),
+          ...(payload.channels.length > 0 ? { askedChannels: payload.channels, onlyAsked: true } : {}),
         }),
       );
     }),
+  );
+
+  // Reconciliation alert transitions from svc-ops (OPS-reconciliation-04): one feed row per business key, so a transition
+  // delivered twice is applied once. Ids, states and times only; no customer inbox row and no out-of-app send.
+  const feed = options.reconAlertFeed ?? new MemoryReconAlertFeedStore();
+  const now = options.now ?? (() => new Date());
+  attachments.push(
+    await attach(
+      bus,
+      'coreOpsReconciliationAlertOpened',
+      coreOpsReconciliationAlertOpened.subject,
+      'notify-recon-alert-opened',
+      async (p, env) => {
+        await feed.record(reconFeed.opened(p, env.idempotencyKey), now());
+      },
+    ),
+  );
+  attachments.push(
+    await attach(
+      bus,
+      'coreOpsReconciliationAlertUpdated',
+      coreOpsReconciliationAlertUpdated.subject,
+      'notify-recon-alert-updated',
+      async (p, env) => {
+        await feed.record(reconFeed.updated(p, env.idempotencyKey), now());
+      },
+    ),
+  );
+  attachments.push(
+    await attach(
+      bus,
+      'coreOpsReconciliationAlertResolved',
+      coreOpsReconciliationAlertResolved.subject,
+      'notify-recon-alert-resolved',
+      async (p, env) => {
+        await feed.record(reconFeed.resolved(p, env.idempotencyKey), now());
+      },
+    ),
+  );
+  attachments.push(
+    await attach(
+      bus,
+      'coreOpsReconciliationAlertAccepted',
+      coreOpsReconciliationAlertAccepted.subject,
+      'notify-recon-alert-accepted',
+      async (p, env) => {
+        await feed.record(reconFeed.accepted(p, env.idempotencyKey), now());
+      },
+    ),
   );
 
   // Class B growth pin: attach count must match the deliberate matrix.

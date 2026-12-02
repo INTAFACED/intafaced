@@ -6,6 +6,7 @@ import { api, journeyState } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { userIdOf } from './copy.mjs';
 import { tapeWindow } from './tape.mjs';
+import { RESAMPLE_WINDOW_MINUTES, roundTrips } from './resample-window.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import { testDeposit, testVenue, venueAccount, venueForThisFile, venueRecord } from './venue.mjs';
 
@@ -243,7 +244,11 @@ test(`${J} #3 runs Monte Carlo resampling on a completed backtest: drawdown and 
 }) => {
   test.setTimeout(20 * 60_000);
   await developer(page);
-  const window = await tapeWindow(60);
+  const window = await tapeWindow(RESAMPLE_WINDOW_MINUTES, {
+    least: 3,
+    count: roundTrips,
+    what: 'round trips of the strategy on its bars',
+  });
   const name = `TEST resampled ${RUN_ID}`.slice(0, 60);
   await saveSignalStrategy(page, name);
   // The ruin level is the strategy's equity-stop floor, set on its risk screen (TEST value, under the 1000 cash).

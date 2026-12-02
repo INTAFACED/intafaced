@@ -219,6 +219,9 @@ export function createPoller(options: PollerOptions = {}): Poller {
     for (const listener of [...entry.listeners]) listener();
   }
 
+  const dueNowUnlessSlowedDown = (entry: Entry): boolean =>
+    !entry.failure?.slowDown && (!entry.lastGood || now() - entry.startedAt >= interval(entry));
+
   function stop(entry: Entry) {
     if (entry.timer !== null) {
       clearTimer(entry.timer);
@@ -345,8 +348,7 @@ export function createPoller(options: PollerOptions = {}): Poller {
         continue;
       }
       if (entry.intervals.size === 0 || entry.inflight) continue;
-      const age = now() - entry.startedAt;
-      if (!entry.lastGood || age >= interval(entry)) run(entry);
+      if (dueNowUnlessSlowedDown(entry)) run(entry);
       else plan(entry);
     }
   }
@@ -410,8 +412,7 @@ export function createPoller(options: PollerOptions = {}): Poller {
           entry.listeners.add(listener);
           entry.idleSince = null;
           if (first) {
-            const age = now() - entry.startedAt;
-            if (!entry.lastGood || age >= interval(entry)) run(entry);
+            if (dueNowUnlessSlowedDown(entry)) run(entry);
             else plan(entry);
           } else if (!entry.inflight) {
             plan(entry); // a faster subscriber may shorten the wait

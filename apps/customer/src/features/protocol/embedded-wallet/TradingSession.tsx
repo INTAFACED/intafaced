@@ -1,33 +1,39 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { z } from 'zod';
-import { Button } from '@intafaced/ui';
+import { useMemo, useRef, useState } from 'react';
+import { Button } from '@intafaced/ui/lit';
 import { Tag } from '@intafaced/ui/lit';
 import type { ProtocolEmbeddedWalletRecord } from '@intafaced/contracts/protocol-embedded-wallet';
+import { tradingMarketsSchema } from '@intafaced/contracts/protocol-trading-session';
 import type { ApiClient, ApiResult } from '../../../shared/api';
+import { useWhenSet } from '../../../shared/outside';
 import { useResource } from '../../../shared/resource';
 import type { embeddedWalletCopy } from './embedded-wallet-copy';
 import type { ClientFailure, EmbeddedWalletClient } from './provider-client';
 import {
   createTradingSessionApi,
   dropKey,
+  dropUncertainOrder,
   freshKey,
+  bindLiveKey,
   heldKey,
+  joinLiveSession,
   keepKey,
+  keepUncertainOrder,
   keyFor,
   orderKey,
+  readUncertainOrder,
   signWithSessionKey,
   type HeldKey,
+  type OrderByKey,
   type Prepared,
+  type SessionStatus,
   type SessionView,
   type SubmitAnswer,
+  type UncertainOrder,
 } from './trading-session';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 type T = ReturnType<typeof embeddedWalletCopy.useCopy>['t'];
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
-
-const marketsSchema = z
-  .object({ value: z.array(z.object({ symbol: z.string(), kind: z.string(), orderTypes: z.array(z.string()) }).passthrough()) })
-  .passthrough();
 
 /** `a >= b` for two non-negative decimal strings, exactly (no floating point). */
 export function decimalAtLeast(a: string, b: string): boolean {
@@ -66,8 +72,20 @@ export function TradingSession(props: {
   const door = useResource((signal) => venue.door(signal), `venue-door:${userId}`);
   const doorReady =
     door.resource.status === 'ready' && door.resource.data.enabled && door.resource.data.available ? door.resource.data : null;
+  const [held, setHeld] = useState<HeldKey | null>(() => heldKey(userId));
+  // Each read of the session: when it is live under a key another of the person's tabs holds, this tab takes that key
+  // too (the venue keeps one per account), so no tab needs its own approval.
   const session = useResource(
-    (signal) => (doorReady ? venue.session(owner, signal) : Promise.resolve({ ok: true as const, data: null })),
+    async (signal): Promise<ApiResult<SessionStatus | null>> => {
+      if (!doorReady) return { ok: true, data: null };
+      const answer = await venue.session(owner, signal);
+      if (answer.ok) {
+        const kept = heldKey(userId);
+        const next = bindLiveKey(userId, answer.data.current, kept) ?? (await joinLiveSession(userId, answer.data.current, kept));
+        if (next && !signal.aborted) setHeld(next);
+      }
+      return answer;
+    },
     `venue-session:${userId}:${owner}:${doorReady ? 'on' : 'off'}:${epoch}`,
   );
   const approval = useResource(
@@ -75,10 +93,10 @@ export function TradingSession(props: {
     `venue-builder-approval:${userId}:${owner}:${doorReady?.builder ? 'on' : 'off'}:${epoch}`,
   );
   const markets = useResource(
-    (signal) => (doorReady ? api.rest('/venue/markets', marketsSchema, { signal }) : Promise.resolve({ ok: true as const, data: null })),
+    (signal) =>
+      doorReady ? api.rest('/venue/markets', tradingMarketsSchema, { signal }) : Promise.resolve({ ok: true as const, data: null }),
     `venue-markets:${userId}:${doorReady ? 'on' : 'off'}`,
   );
-  const [held, setHeld] = useState<HeldKey | null>(() => heldKey(userId));
   const [said, setSaid] = useState<Said | null>(null);
   const [placed, setPlaced] = useState<{ key: string; status: string }[]>([]);
   const [busy, setBusy] = useState(false);
@@ -87,17 +105,70 @@ export function TradingSession(props: {
   // judged like any other key once a read names it (or the start was refused).
   const starting = useRef<string | null>(null);
   const [order, setOrder] = useState({ symbol: '', side: 'buy', amount: '0.001', price: '1000' });
+  const [uncertainOf, setUncertainOf] = useState<{ userId: string; order: UncertainOrder | null }>(() => ({
+    userId,
+    order: readUncertainOrder(userId),
+  }));
+  if (uncertainOf.userId !== userId) setUncertainOf({ userId, order: readUncertainOrder(userId) });
+  const uncertain = uncertainOf.userId === userId ? uncertainOf.order : readUncertainOrder(userId);
+  const setUncertain = (next: UncertainOrder | null) => setUncertainOf({ userId, order: next });
+  const orphaned = uncertain && uncertain.owner === owner && held?.pendingOrder?.key !== uncertain.key ? uncertain : null;
+  const [orderCheckEpoch, setOrderCheckEpoch] = useState(0);
+  const orphanedRead = useResource(
+    async (signal): Promise<ApiResult<OrderByKey | null>> => {
+      if (!doorReady || !orphaned) return { ok: true, data: null };
+      const answer = await venue.orderByKey(orphaned.key, signal);
+      if (signal.aborted) return answer;
+      if (answer.ok) {
+        const state = answer.data.state;
+        if (state === 'accepted') {
+          const status = answer.data.order?.status ?? 'accepted';
+          dropUncertainOrder(userId);
+          setUncertain(null);
+          setPlaced((list) => (list.some((p) => p.key === orphaned.key) ? list : [...list, { key: orphaned.key, status }]));
+          setSaid({ tone: 'status', text: t('orderPlaced', { venue: doorReady.venue.displayName, status }) });
+        } else if (state === 'refused') {
+          dropUncertainOrder(userId);
+          setUncertain(null);
+          const refusal = answer.data.refusal;
+          if (refusal?.code === 'signer_not_authorised') {
+            setSaid({ tone: 'alert', text: t('orderKeyEnded'), code: `trade.venue.${refusal.code}` });
+            setEpoch((n) => n + 1);
+          } else {
+            setSaid({
+              tone: 'alert',
+              text: t('orderRefused', { detail: refusal?.detail ?? '' }),
+              ...(refusal?.code ? { code: `trade.venue.${refusal.code}` } : {}),
+            });
+          }
+        } else if (state === 'not_sent') {
+          dropUncertainOrder(userId);
+          setUncertain(null);
+          setSaid({ tone: 'status', text: t('orderNotSent') });
+        }
+      } else if (answer.code === 'trade.venue_action_unknown') {
+        dropUncertainOrder(userId);
+        setUncertain(null);
+        setSaid({ tone: 'status', text: t('orderNotSent') });
+      }
+      return answer;
+    },
+    `venue-pending-order:${userId}:${owner}:${doorReady ? 'on' : 'off'}:${orphaned?.key ?? ''}:${orderCheckEpoch}`,
+  );
 
   const read = session.resource.status === 'ready' ? session.resource.data : null;
+  // Until this sign-in's session has been read, no session action is offered: a press then could not know whether an
+  // approval is still out (to be read back, never a second key) or a session is already on.
+  const sessionRead = session.resource.status === 'ready';
   const current: SessionView | null = read?.current ?? null;
   // Judged only against a real read of this sign-in's session: never while the door or the read is still loading.
   const use = read ? keyFor(current, held) : 'none';
-  useEffect(() => {
+  useWhenSet(JSON.stringify([use, userId, held?.address ?? null, current]), () => {
     if (starting.current && current?.agentAddress.toLowerCase() === starting.current) starting.current = null;
     if (use !== 'drop' || (held && held.address === starting.current)) return;
     dropKey(userId);
     setHeld(null);
-  }, [use, userId, held, current]);
+  });
 
   const venueName = doorReady?.venue.displayName ?? '';
   const spot =
@@ -166,6 +237,13 @@ export function TradingSession(props: {
 
   const start = () =>
     once(async () => {
+      if (!sessionRead) return;
+      // A session live under a key another of the person's tabs holds is joined: a new key would take that tab's away.
+      const joined = await joinLiveSession(userId, current, held);
+      if (joined) {
+        setHeld(joined);
+        return reread();
+      }
       // The key for an approval still out is the same key, so a retry is the same approval. An approval that was sent
       // with no answer, whose key this tab does not hold (a closed tab), is read back by sending the stored approval
       // again, with no new prompt; the venue's answer then decides. Otherwise a new key.
@@ -204,12 +282,13 @@ export function TradingSession(props: {
 
   const place = () =>
     once(async () => {
-      if (!current || !held || use !== 'use') return;
+      if (!current || !held || use !== 'use' || orphaned) return;
       let key = held;
       // An order sent with no definite answer is re-sent as that same order (one business key, one venue order); a new
-      // order takes the next ticket, kept with the key so a reload never reuses one.
+      // order takes the next ticket, kept with the key so no press reuses one.
+      const hadPending = key.pendingOrder !== null;
       const pending = key.pendingOrder ?? {
-        key: orderKey(userId, current.sessionId, key.nextTicket),
+        key: orderKey(userId, current.sessionId, key.nextTicket, key.lane),
         intent: {
           kind: 'place_order',
           symbol,
@@ -219,7 +298,7 @@ export function TradingSession(props: {
           price: order.price.trim(),
           timeInForce: 'GTC',
           reduceOnly: false,
-          clientOrderKey: orderKey(userId, current.sessionId, key.nextTicket),
+          clientOrderKey: orderKey(userId, current.sessionId, key.nextTicket, key.lane),
           builderFee: null,
         },
       };
@@ -227,13 +306,24 @@ export function TradingSession(props: {
         key = keepKey(userId, next);
         setHeld(key);
       };
+      const clearUncertain = () => {
+        dropUncertainOrder(userId);
+        setUncertain(null);
+      };
       /** A definite answer for this ticket: the next order takes the next one. */
-      const settled = () => keep({ ...key, pendingOrder: null, nextTicket: key.nextTicket + 1 });
+      const settled = () => {
+        clearUncertain();
+        keep({ ...key, pendingOrder: null, nextTicket: key.nextTicket + 1 });
+      };
+      setUncertain(keepUncertainOrder(userId, { key: pending.key, owner }));
       keep({ ...key, pendingOrder: pending });
       const prepared = await venue.prepare({ owner, signer: { role: 'agent', address: key.address }, intent: pending.intent });
       if (!prepared.ok) {
-        // Nothing was stored under the key when the venue refused to prepare it: the same ticket serves the next order.
-        if (prepared.reason !== 'uncertain') keep({ ...key, pendingOrder: null });
+        // Nothing was stored under the key when a fresh order's prepare was refused: the same ticket serves the next order.
+        if (!hadPending && prepared.reason !== 'uncertain') {
+          clearUncertain();
+          keep({ ...key, pendingOrder: null });
+        }
         // The ticket's key already holds another order (or one stored under the old builder fee): the next order takes
         // the next ticket, never this one again.
         if (prepared.code === 'trade.venue_action_key_reused' || prepared.code === 'trade.venue_builder_fee_changed') settled();
@@ -296,7 +386,7 @@ export function TradingSession(props: {
   }
 
   const state = current?.state ?? 'none';
-  const time = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : '');
+  const time = (iso: string | null) => (iso ? localeDateTime(new Date(iso)) : '');
   const onNow = state === 'live' && use === 'use';
   const why =
     state === 'live' && use !== 'use'
@@ -316,7 +406,11 @@ export function TradingSession(props: {
                 : null;
 
   return (
-    <section aria-label={t('sessionTitle')} data-panel="trading-session" data-session-state={onNow ? 'on' : state}>
+    <section
+      aria-label={t('sessionTitle')}
+      data-panel="trading-session"
+      data-session-state={!sessionRead ? 'reading' : onNow ? 'on' : state}
+    >
       <h2>{t('sessionTitle')}</h2>
       <p>
         {t('sessionVenue', { venue: venueName })}{' '}
@@ -333,8 +427,13 @@ export function TradingSession(props: {
             <p>{t('builderNote', { fee: doorReady.builder.feeBps })}</p>
             {builderApproved ? (
               <p data-builder-approved>{t('builderApproved')}</p>
+            ) : approval.resource.status === 'loading' ? (
+              // Not read yet: offering Approve now could ask the wallet for an approval it has already given.
+              <p role="status" data-builder-reading>
+                {t('builderReading')}
+              </p>
             ) : (
-              <Button disabled={busy || !client} onClick={() => void approveBuilder()}>
+              <Button tone="primary" disabled={busy || !client} onClick={() => void approveBuilder()}>
                 {t('builderApprove')}
               </Button>
             )}
@@ -343,6 +442,32 @@ export function TradingSession(props: {
           <p>{t('builderUnset')}</p>
         )}
       </section>
+      {orphaned ? (
+        orphanedRead.resource.status === 'loading' ? (
+          <p role="status" data-order-checking>
+            {t('orderChecking', { venue: venueName })}
+          </p>
+        ) : (
+          <div data-order-uncertain-reload>
+            <p role="alert">
+              {t('orderMaybeOpen', { venue: venueName })} <a href="/trade/orders?product=venue&view=open">{t('orderOpenOrders')}</a>
+            </p>
+            <Button tone="secondary" disabled={busy} onClick={() => setOrderCheckEpoch((n) => n + 1)}>
+              {t('orderCheckAgain')}
+            </Button>{' '}
+            <Button
+              tone="secondary"
+              disabled={busy}
+              onClick={() => {
+                dropUncertainOrder(userId);
+                setUncertain(null);
+              }}
+            >
+              {t('orderDismissUncertain')}
+            </Button>
+          </div>
+        )
+      ) : null}
       {onNow && current ? (
         <>
           <p role="status">{t('sessionLive', { venue: venueName })}</p>
@@ -388,7 +513,7 @@ export function TradingSession(props: {
               {t('orderPrice')}{' '}
               <input inputMode="decimal" value={order.price} onChange={(e) => setOrder({ ...order, price: e.target.value })} />
             </label>{' '}
-            <Button variant="primary" disabled={busy || !symbol || !builderApproved} onClick={() => void place()}>
+            <Button tone="primary" disabled={busy || !symbol || !builderApproved || orphaned !== null} onClick={() => void place()}>
               {t('orderPlace')}
             </Button>
             {placed.length ? (
@@ -401,14 +526,15 @@ export function TradingSession(props: {
               </ol>
             ) : null}
           </section>
-          <Button disabled={busy || !client} onClick={() => void end()}>
+          <Button tone="primary" disabled={busy || !client} onClick={() => void end()}>
             {t('sessionEnd')}
           </Button>
         </>
       ) : (
         <>
           {why ? <p role="status">{why}</p> : <p>{t('sessionAbout', { venue: venueName })}</p>}
-          <Button variant="primary" disabled={busy || !client} onClick={() => void start()}>
+          {!sessionRead ? <p role="status">{t('sessionReading')}</p> : null}
+          <Button tone="primary" disabled={busy || !client || !sessionRead} onClick={() => void start()}>
             {state === 'none' || state === 'awaiting_signature' || state === 'approving' ? t('sessionStart') : t('sessionStartNew')}
           </Button>
         </>

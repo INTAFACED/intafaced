@@ -3,6 +3,7 @@ import { currentPreferences } from '../../shared/preferences';
 import { Failure } from '../../shared/ui';
 import type { ApiResult } from '../../shared/api';
 import { uiCopy, uiMessage, type UiMessage } from '../../shared/ui-copy';
+import { localeDate, localeDateTime, localeTime } from '@intafaced/i18n/display';
 
 // Authored presentation only. Native symbols, IDs, statuses and monetary values
 // enter through explicit parameters and never become translated wire values.
@@ -2540,10 +2541,10 @@ export function tradeDate(value: string | number, style: 'date' | 'time' | 'date
   const { language, timeZone } = currentPreferences();
   const options = timeZone === 'device' ? {} : { timeZone: timeZone === 'UTC+8' ? 'Etc/GMT-8' : 'UTC' };
   return style === 'date'
-    ? date.toLocaleDateString(language, options)
+    ? localeDate(date, options, language)
     : style === 'time'
-      ? date.toLocaleTimeString(language, options)
-      : date.toLocaleString(language, options);
+      ? localeTime(date, options, language)
+      : localeDateTime(date, options, language);
 }
 
 // Authored refusal provenance stays outside the API object and recovery marker.

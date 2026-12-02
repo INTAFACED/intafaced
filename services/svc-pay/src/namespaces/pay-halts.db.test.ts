@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { SESSION_SCOPES, type Principal } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts';
@@ -18,6 +18,7 @@ import { PayHaltStore } from '../halts/store.js';
 import { createPayNamespaces } from './index.js';
 import { loadTreasuryLimits } from '../treasury/config.js';
 import { UNWIRED_CONVERSION_INVENTORY } from '../treasury/exposure.js';
+import { payLedgerOver } from '../ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', 'drizzle');
@@ -29,7 +30,7 @@ const migrations = readdirSync(drizzleDir)
 async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> {
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
   if (envUrl) return { url: envUrl, stop: async () => undefined };
-  const container = await new PostgreSqlContainer('postgres:16-alpine')
+  const container = await testPostgres('postgres:16-alpine')
     .withDatabase('intafaced_payhalts_test')
     .withUsername('intafaced')
     .withPassword('intafaced')
@@ -96,7 +97,7 @@ describe('payHalts.* with a real halt store', () => {
     adminStop = admin.stop;
     db = await createTestDatabase({ service: 'pay', url: admin.url, migrations });
     sql = db.sql;
-    pay = new PayService(sql, new MemoryLedger(), new RailRegistry([]), { payoutDestinations: memoryPayoutDestinations() });
+    pay = new PayService(sql, payLedgerOver(new MemoryLedger()), new RailRegistry([]), { payoutDestinations: memoryPayoutDestinations() });
   }, 120_000);
 
   beforeEach(async () => {

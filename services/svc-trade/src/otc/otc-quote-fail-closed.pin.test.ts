@@ -1,4 +1,5 @@
 import { OtcDeskService } from '../controls/test-admission.js';
+import { tradeLedgerOver } from '../ledger-client.js';
 /**
  * Pin: OTC quote stays fail-closed when DIRECTION §8 spreads / stake /
  * maxMidAgeSeconds are blank, OR the reference mid is dark / stale.
@@ -52,7 +53,7 @@ describe('OTC quote fail-closed pin — blank §8 law or dark/stale mid', () => 
 
   it('quote refuses when law is omitted (constructor default) even if a mid is present', async () => {
     const now = new Date('2026-08-15T09:00:00.000Z');
-    const svc = new OtcDeskService(new MemoryLedger(), new FixedOtcStake(parseAmount('9999')), {
+    const svc = new OtcDeskService(tradeLedgerOver(new MemoryLedger()), new FixedOtcStake(parseAmount('9999')), {
       // The house desk is the one provider these requests ask (CB-otc-01).
       makerDirectory: { published: true, makers: [{ id: 'house', name: 'House desk', route: 'platform' }], selectCap: 1 },
       midSource: createObservedOtcMidSource('BTC/USDT:200', () => now),
@@ -63,7 +64,7 @@ describe('OTC quote fail-closed pin — blank §8 law or dark/stale mid', () => 
 
   it('quote refuses unpublished law even when a live mid is sitting on the desk', async () => {
     const now = new Date('2026-08-15T09:00:00.000Z');
-    const svc = new OtcDeskService(new MemoryLedger(), new FixedOtcStake(parseAmount('9999')), {
+    const svc = new OtcDeskService(tradeLedgerOver(new MemoryLedger()), new FixedOtcStake(parseAmount('9999')), {
       // The house desk is the one provider these requests ask (CB-otc-01).
       makerDirectory: { published: true, makers: [{ id: 'house', name: 'House desk', route: 'platform' }], selectCap: 1 },
       law: UNPUBLISHED_OTC_DESK_LAW,
@@ -75,7 +76,7 @@ describe('OTC quote fail-closed pin — blank §8 law or dark/stale mid', () => 
 
   it('quote refuses a dark mid — production default sources nothing', async () => {
     const now = new Date('2026-08-15T09:00:00.000Z');
-    const svc = new OtcDeskService(new MemoryLedger(), new FixedOtcStake(parseAmount('1000')), {
+    const svc = new OtcDeskService(tradeLedgerOver(new MemoryLedger()), new FixedOtcStake(parseAmount('1000')), {
       // The house desk is the one provider these requests ask (CB-otc-01).
       makerDirectory: { published: true, makers: [{ id: 'house', name: 'House desk', route: 'platform' }], selectCap: 1 },
       law: published,
@@ -87,7 +88,7 @@ describe('OTC quote fail-closed pin — blank §8 law or dark/stale mid', () => 
 
   it('quote refuses a blank sourced mid string — never treat empty as zero', async () => {
     const now = new Date('2026-08-15T09:00:00.000Z');
-    const svc = new OtcDeskService(new MemoryLedger(), new FixedOtcStake(parseAmount('1000')), {
+    const svc = new OtcDeskService(tradeLedgerOver(new MemoryLedger()), new FixedOtcStake(parseAmount('1000')), {
       // The house desk is the one provider these requests ask (CB-otc-01).
       makerDirectory: { published: true, makers: [{ id: 'house', name: 'House desk', route: 'platform' }], selectCap: 1 },
       law: published,
@@ -100,7 +101,7 @@ describe('OTC quote fail-closed pin — blank §8 law or dark/stale mid', () => 
   it('quote refuses a stale mid vs owner maxMidAgeSeconds — no memory price', async () => {
     const boot = new Date('2026-08-15T09:00:00.000Z');
     const now = new Date('2026-08-15T09:02:00.000Z'); // 120s > 60s
-    const svc = new OtcDeskService(new MemoryLedger(), new FixedOtcStake(parseAmount('1000')), {
+    const svc = new OtcDeskService(tradeLedgerOver(new MemoryLedger()), new FixedOtcStake(parseAmount('1000')), {
       // The house desk is the one provider these requests ask (CB-otc-01).
       makerDirectory: { published: true, makers: [{ id: 'house', name: 'House desk', route: 'platform' }], selectCap: 1 },
       law: published,

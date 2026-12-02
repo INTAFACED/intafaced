@@ -8,8 +8,8 @@
  */
 
 import type { FastifyInstance } from 'fastify';
-import { retainRawBody } from '@intafaced/contracts';
-import type { LedgerClient } from '@intafaced/ledger-client';
+import { retainRawBody } from '@intafaced/contracts/raw-body';
+import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import { z } from 'zod';
 import { serviceOfRequest, type IdentityS2s } from '../s2s-door.js';
 import { beneficiariesWhoCannotReceive, type AccountStandingReader } from './account-standing.js';
@@ -36,7 +36,7 @@ export type AffiliateProducerPayoutDeps = {
   readonly accrualTierLaw: AccrualTierLaw | undefined;
   /** The partner programme depth (RC-campaigns-07). Undefined (blank) refuses every payout. */
   readonly programmeDepth: number | undefined;
-  readonly ledger: Pick<LedgerClient, 'post'> | undefined;
+  readonly ledger: RecipePoster | undefined;
   /**
    * Isolated tests need this (same reason accrue installs it). Production
    * `index.ts` already called `retainRawBody` from accrue — a second install

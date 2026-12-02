@@ -5,7 +5,7 @@ import { Chip } from '@/components/chip';
 import './desk.css';
 import { formatWhen } from '@/lib/as-of';
 import { shortId } from '@/lib/desk/desk-model';
-import { codeWords } from '@/lib/desk/words';
+import { codeWords } from '@/lib/code-words';
 import { fetchRecipients, postRelease } from '@/lib/notify/recipients-browser';
 import {
   RECIPIENT_STATES,
@@ -252,20 +252,22 @@ export function RecipientsPanel({ initial, notConnected }: { initial: Recipients
         Addresses svc-notify sends to, by state. Quarantine counts only terminal failures. Releasing lets the next notification try the
         address again; it does not resend anything.
       </p>
-      <div className="dk-row" role="tablist" aria-label="Recipient state">
-        {RECIPIENT_STATES.map((s) => (
-          <button
-            key={s}
-            type="button"
-            role="tab"
-            aria-selected={tab === s}
-            className="adm-btn"
-            data-active={tab === s}
-            onClick={() => choose(s)}
-          >
-            {TAB_LABEL[s]}
-          </button>
-        ))}
+      <div className="dk-row">
+        <div className="dk-row" role="tablist" aria-label="Recipient state">
+          {RECIPIENT_STATES.map((s) => (
+            <button
+              key={s}
+              type="button"
+              role="tab"
+              aria-selected={tab === s}
+              className="adm-btn"
+              data-active={tab === s}
+              onClick={() => choose(s)}
+            >
+              {TAB_LABEL[s]}
+            </button>
+          ))}
+        </div>
         <button type="button" className="adm-btn" onClick={() => void load(tab)} disabled={loading}>
           {loading ? 'Reading…' : 'Refresh'}
         </button>

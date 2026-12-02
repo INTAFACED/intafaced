@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { PageFinder } from '@/components/founder-ops/navigation';
+import { keepCurrentInView } from '@/components/keep-in-view';
+import { PageFinder } from '@/components/page-finder';
 import { usePathname } from 'next/navigation';
 
 export const MERCHANT_SECTIONS = [
@@ -33,7 +34,12 @@ export function MerchantsSubnav() {
     <nav className="mp-subnav" aria-label="Merchants sections">
       <PageFinder />
       {MERCHANT_SECTIONS.map((section) => (
-        <Link key={section.href} href={section.href} aria-current={section.match(pathname) ? 'page' : undefined}>
+        <Link
+          key={section.href}
+          href={section.href}
+          aria-current={section.match(pathname) ? 'page' : undefined}
+          ref={section.match(pathname) ? keepCurrentInView : undefined}
+        >
           {section.label}
         </Link>
       ))}

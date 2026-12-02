@@ -7,7 +7,7 @@ vi.mock('../../shared/preferences', async (original) => {
 });
 
 import { POINTS_TIER_OWNER_QUESTION } from '@intafaced/contracts/campaigns-catalogue';
-import { feeTierSchema, type FeeTier } from '../public/fee-tier';
+import { feeTierSchema, type FeeTier } from '../public';
 import { PerksView } from './PerksRoom';
 
 // J-campaigns-14 #1 #2 #4: the tier on spend with its multiplier and the next tier, the pass badge with its end time while
@@ -84,7 +84,7 @@ describe('/uc/promotion/perks', () => {
 
   it('says thresholds are not set when there is no programme, and the multiplier is not set without rates', () => {
     const html = ready(tier({ program: null, next: null, rates: null }));
-    expect(html).toContain('Thresholds not set');
-    expect(html).toContain('Not set: the fee schedule has no rate');
+    expect(html).toContain('No tier levels are set');
+    expect(html).toContain('Not set: this tier has no fee.');
   });
 });

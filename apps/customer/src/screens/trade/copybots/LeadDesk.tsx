@@ -8,6 +8,8 @@ import type { Failure } from './guard';
 import { RANKINGS } from './LeaderDirectory';
 import { useLive } from './live';
 import { InfoNote, RefusalNote } from './parts';
+import { LeadAccount } from './LeadAccount';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 type FeeRow = LeadEarnings['items'][number];
 
@@ -26,23 +28,24 @@ export function LeadDesk({ api }: { api: RoomApi }) {
 
   const askShare = async () => {
     setShareRefusal(null);
-    const result = await api.setProfitShare(percent.trim());
+    const result = await api.setProfitShare();
     if (!result.ok) setShareRefusal(result);
     earnings.reload();
   };
   const askRatio = async () => {
     setRatioRefusal(null);
-    const result = await api.setMaxRatio(ratio.trim());
+    const result = await api.setMaxRatio();
     if (!result.ok) setRatioRefusal(result);
   };
 
   const columns: TableColumn<FeeRow>[] = [
-    { id: 'fill', header: t('Fill'), value: (r) => `Fill ${r.fillId.slice(0, 8)}`, pin: 'start' },
+    { id: 'fill', header: t('Fill'), value: (r) => `Fill ${r.venueFillId ?? r.fillId.slice(0, 8)}`, pin: 'start' },
     { id: 'asset', header: t('Asset'), value: (r) => r.assetId },
     { id: 'fee', header: t('Our fee on the fill'), numeric: true, value: (r) => r.feeOnFill, cell: (r) => displayAmount(r.feeOnFill) },
     { id: 'share', header: t('Share of the fee'), value: (r) => bpsText(String(r.appliedShareBps)) ?? '' },
     { id: 'amount', header: t('Fee share'), numeric: true, value: (r) => r.amount, cell: (r) => `${displayAmount(r.amount)} ${r.assetId}` },
-    { id: 'at', header: t('Time'), value: (r) => new Date(r.at).toLocaleString() },
+    { id: 'owed', header: t('Recorded'), value: () => t('Owed by INTAFACED') },
+    { id: 'at', header: t('Time'), value: (r) => localeDateTime(new Date(r.at)) },
   ];
   const data = earnings.data;
   const earned = data
@@ -53,6 +56,7 @@ export function LeadDesk({ api }: { api: RoomApi }) {
 
   return (
     <>
+      <LeadAccount api={api} />
       <PageSection title={t('Your earnings')} headingLevel={2}>
         {earnings.status === 'error' && earnings.failure ? <RefusalNote failure={earnings.failure} retry={earnings.reload} /> : null}
         <InfoNote>{data?.profitShare ?? t('Leaders are paid a share of the trading fee only, never a share of profit.')}</InfoNote>
@@ -83,7 +87,7 @@ export function LeadDesk({ api }: { api: RoomApi }) {
           }
         />
         <form
-          className="cb-action-row"
+          className="lt-actions"
           onSubmit={(event) => {
             event.preventDefault();
             void askShare();
@@ -109,9 +113,9 @@ export function LeadDesk({ api }: { api: RoomApi }) {
             { label: t('Listing'), value: level.data ? (level.data.leaderRef ?? t('You are not a listed leader')) : null },
           ]}
         />
-        <p className="muted">{t('Maximum ratio: not set by the platform')}</p>
+        <p className="lt-muted">{t('Maximum ratio: not set by the platform')}</p>
         <form
-          className="cb-action-row"
+          className="lt-actions"
           onSubmit={(event) => {
             event.preventDefault();
             void askRatio();

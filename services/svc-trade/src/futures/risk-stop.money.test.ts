@@ -12,7 +12,7 @@ import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryLedger, formatAmount, parseAmount, recipes } from '@intafaced/ledger-client';
@@ -35,6 +35,7 @@ import {
   type RiskStopDeps,
   type RiskStopService,
 } from './risk-stop.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -47,7 +48,7 @@ async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> 
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
   if (envUrl) return { url: envUrl, stop: async () => undefined };
   try {
-    const container = await new PostgreSqlContainer('postgres:16-alpine')
+    const container = await testPostgres('postgres:16-alpine')
       .withDatabase('intafaced_risk_stop_test')
       .withUsername('intafaced')
       .withPassword('intafaced')
@@ -200,7 +201,7 @@ describe('pre-liquidation stop', () => {
     stopAt = A('95.25');
     book = new MatchedFuturesOrders({
       sql,
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       matching: engine as unknown as MatchingClient,
       enabled: true,
       priceBand: A('0.05'),

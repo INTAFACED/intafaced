@@ -10,7 +10,7 @@
  * No balance. No ledger. Does not place an order. No approval-workflow UI.
  */
 import { randomUUID } from 'node:crypto';
-import { transaction } from '@intafaced/db';
+import { transaction, type Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
 
 export const ORG_ROLES = ['admin', 'trader', 'auditor', 'risk-manager'] as const;
@@ -75,6 +75,15 @@ export class OrgError extends Error {
   }
 }
 
+/**
+ * Ids are Postgres `uuid`s, which match any letter case; the checks here compare strings.
+ * Every id is lower-cased once where it is read, so an upper-case copy of the actor's own id
+ * cannot pass as someone else.
+ */
+function canonicalId(value: string): string {
+  return value.trim().toLowerCase();
+}
+
 export function requireOrgId(value: string | null | undefined): string {
   if (value === null || value === undefined) {
     throw new OrgError('orgId is required', 'org.id_required');
@@ -82,7 +91,7 @@ export function requireOrgId(value: string | null | undefined): string {
   if (typeof value !== 'string' || value.trim() === '') {
     throw new OrgError('orgId is required', 'org.id_required');
   }
-  return value.trim();
+  return canonicalId(value);
 }
 
 export function requireMemberId(value: string | null | undefined): string {
@@ -92,7 +101,7 @@ export function requireMemberId(value: string | null | undefined): string {
   if (typeof value !== 'string' || value.trim() === '') {
     throw new OrgError('memberId is required', 'org.member_id_required');
   }
-  return value.trim();
+  return canonicalId(value);
 }
 
 export function requireActorId(value: string | null | undefined): string {
@@ -102,7 +111,7 @@ export function requireActorId(value: string | null | undefined): string {
   if (typeof value !== 'string' || value.trim() === '') {
     throw new OrgError('actor userId is required', 'org.actor_id_required');
   }
-  return value.trim();
+  return canonicalId(value);
 }
 
 export function requireOrgRole(value: string | null | undefined): OrgRole {
@@ -146,7 +155,7 @@ async function requireDistinctAdminApprover(
   if (typeof secondApproverId !== 'string' || secondApproverId.trim() === '') {
     throw new OrgError('Second distinct admin approver is required to grant admin', 'org.second_approver_required');
   }
-  const approver = secondApproverId.trim();
+  const approver = canonicalId(secondApproverId);
   if (approver === actor) {
     throw new OrgError('Proposer cannot satisfy independent-approver requirement', 'org.self_approval');
   }
@@ -236,7 +245,7 @@ export async function addOrgMember(
  * Lock every admin seat of an organization (`FOR UPDATE`, stable order) and return their user ids.
  * Call inside a transaction before any change that can remove an admin seat.
  */
-export async function lockOrgAdmins(tx: Sql, orgId: string): Promise<string[]> {
+export async function lockOrgAdmins(tx: Queryable, orgId: string): Promise<string[]> {
   const rows = await tx<Array<{ user_id: string }>>`
     SELECT user_id FROM organization_members WHERE org_id = ${orgId} AND role = 'admin' ORDER BY user_id FOR UPDATE`;
   return rows.map((r) => r.user_id);
@@ -247,7 +256,8 @@ export async function lockOrgAdmins(tx: Sql, orgId: string): Promise<string[]> {
  * admin in `lockedAdminIds` (from `lockOrgAdmins`). Demotion and member removal both use it.
  */
 export function requireAnotherAdmin(lockedAdminIds: readonly string[], leavingUserId: string): void {
-  if (lockedAdminIds.includes(leavingUserId) && lockedAdminIds.length <= 1) {
+  const leaving = canonicalId(leavingUserId);
+  if (lockedAdminIds.some((id) => canonicalId(id) === leaving) && lockedAdminIds.length <= 1) {
     throw new OrgError('An organization must keep at least one admin', 'org.last_admin');
   }
 }

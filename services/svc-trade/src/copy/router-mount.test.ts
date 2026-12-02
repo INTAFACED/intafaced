@@ -16,6 +16,7 @@ import { type LookupFollowerFillFeePort, type LookupLeaderFillPort } from './cop
 import type { CopyFeeShareLaw, CopyJurisdictionLaw } from './fee-share-law.js';
 import { MemoryCopyFollowStore } from './follow-store.js';
 import { GateOpenLedger, OPEN_FOLLOW_GATE } from './test/follow-gate.fixture.js';
+import { tradeLedgerOver } from '../ledger-client.js';
 
 const SECRET = 'a-trade-copy-mount-test-edge-secret-long';
 const FOLLOWER = '00000000-0000-4000-8000-000000000001';
@@ -37,7 +38,7 @@ const publishedJur: CopyJurisdictionLaw = {
   allowedRegions: ['SG'],
 };
 
-const futureExpiry = '2026-12-01T00:00:00.000Z';
+const futureExpiry = '2099-12-01T00:00:00.000Z';
 
 function principal(overrides: Partial<Principal> = {}): Principal {
   return {
@@ -144,8 +145,10 @@ function makeCopy(opts?: {
   lookupFollowerFillFee?: LookupFollowerFillFeePort;
   lookupLeaderFill?: LookupLeaderFillPort;
 }) {
-  return new CopyService(opts?.ledger ?? new GateOpenLedger(), {
+  const ledger = opts?.ledger ?? new GateOpenLedger();
+  return new CopyService(ledger, {
     ...OPEN_FOLLOW_GATE,
+    feeSharePoster: tradeLedgerOver(ledger),
     store: new MemoryCopyFollowStore(),
     feeShareLaw: opts?.fee ?? { published: false },
     jurisdictionLaw: opts?.jur ?? { published: false },

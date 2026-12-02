@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryLedger, formatAmount, merchantClearing, parseAmount as amt } from '@intafaced/ledger-client';
@@ -12,6 +12,7 @@ import { signPayload } from '../rails/webhook-signature.js';
 import { SubscriptionService, type SubscriptionInvoiceOpener, type SubscriptionServiceOptions } from './subscription-service.js';
 import { MAX_ATTEMPTS_PER_CYCLE, chargeIdempotencyKey } from './charge-cycle.js';
 import { truncatePayForTest } from '../payment-events-test-reset.js';
+import { payLedgerOver } from '../ledger-client.js';
 
 /**
  * THE RECURRING CHARGE CYCLE, END TO END, ASSERTED ON BALANCES.
@@ -67,7 +68,7 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
   }
 
   try {
-    const container = await new PostgreSqlContainer(H8A_IMAGE)
+    const container = await testPostgres(H8A_IMAGE)
       .withDatabase('intafaced_h8a_test')
       .withUsername('intafaced')
       .withPassword('intafaced')
@@ -108,6 +109,10 @@ describe('svc-pay subscription charge cycle PG-hard', () => {
   let opened: Array<{ occurrence: number; idempotencyKey: string; paymentId: string }>;
   /** Occurrences the opener should fail on, so a failure can be driven. */
   let failOn: Set<number>;
+  /** Occurrences the opener should decline with a specific rail failureCode. */
+  let declineOn: Map<number, string>;
+  /** Number of times the opener was called, per occurrence. */
+  let openerCalls: number[];
   /**
    * Occurrences whose payment create commits, then the opener throws before
    * returning the id. The execution therefore never receives payment_id.
@@ -134,6 +139,8 @@ describe('svc-pay subscription charge cycle PG-hard', () => {
     card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
     opened = [];
     failOn = new Set();
+    declineOn = new Map();
+    openerCalls = [];
     commitThenThrow = new Set();
   });
 
@@ -152,6 +159,13 @@ describe('svc-pay subscription charge cycle PG-hard', () => {
    * the invoice, and it still never pulls — it opens a payment the payer settles.
    */
   const opener: SubscriptionInvoiceOpener = async (input) => {
+    openerCalls.push(input.occurrence);
+    const declineCode = declineOn.get(input.occurrence);
+    if (declineCode !== undefined) {
+      throw new PayError(`issuer declined occurrence ${input.occurrence}`, 'pay.rail_declined', {
+        failureCode: declineCode,
+      });
+    }
     if (failOn.has(input.occurrence)) {
       throw new PayError(`rail unavailable for occurrence ${input.occurrence}`, 'pay.rail_failed');
     }
@@ -182,7 +196,7 @@ describe('svc-pay subscription charge cycle PG-hard', () => {
     subs: SubscriptionService;
   } {
     let subs: SubscriptionService;
-    pay = new PayService(sql, ledger, new RailRegistry([card]), {
+    pay = new PayService(sql, payLedgerOver(ledger), new RailRegistry([card]), {
       defaultFeeBps: options.defaultFeeBps,
       afterPaymentEvent: async (event) => {
         // The watch half of invoice-and-watch: a capture settles the period.
@@ -482,6 +496,95 @@ describe('svc-pay subscription charge cycle PG-hard', () => {
       expect(stalled.status).toBe('paused');
       expect(stalled.stallReason).toBe('arrears');
       expect(await clearingOf(m.id)).toBe('0');
+    });
+
+    it.each(['card.closed_account', 'card.do_not_honor'])(
+      'stops retrying at once on hard decline %s and leaves the period failed',
+      async (code) => {
+        const { subs } = build({ defaultFeeBps: 250 });
+        const m = await merchant();
+        const { sub } = await mandateAndSubscription(subs, { merchantId: m.id });
+
+        declineOn.set(0, code);
+        for (const day of [1, 10, 20, 25]) {
+          await subs.runDueSubscriptions({ limit: 50, now: utc(2026, 1, day) });
+        }
+
+        // Tried ONCE, never retried — card schemes fine for retrying hard declines.
+        expect(openerCalls).toEqual([0]);
+        const cycles = await cyclesOf(subs, sub.id);
+        expect(cycles).toHaveLength(1);
+        expect(cycles[0]!.occurrence).toBe(0);
+        expect(cycles[0]!.status).toBe('rejected');
+        expect(cycles[0]!.rejectionCode).toBe(code);
+        expect(cycles[0]!.attemptCount).toBe(1);
+        expect(cycles[0]!.exhaustedAt).not.toBeNull();
+        expect(cycles[0]!.settledAt).toBeNull();
+
+        const stalled = await subs.getSubscription(sub.id);
+        expect(stalled.status).toBe('paused');
+        expect(stalled.stallReason).toBe('arrears');
+        expect(await clearingOf(m.id)).toBe('0');
+      },
+    );
+
+    it('retries a soft card decline up to the attempt bound and settles if a later attempt clears', async () => {
+      const { subs } = build({ defaultFeeBps: 250 });
+      const m = await merchant();
+      const { sub } = await mandateAndSubscription(subs, { merchantId: m.id });
+
+      declineOn.set(0, 'card.insufficient_funds');
+      await subs.runDueSubscriptions({ limit: 50, now: utc(2026, 1, 1) });
+
+      const [afterFirst] = await cyclesOf(subs, sub.id);
+      expect(afterFirst!.status).toBe('rejected');
+      expect(afterFirst!.rejectionCode).toBe('card.insufficient_funds');
+      expect(afterFirst!.attemptCount).toBe(1);
+      expect(afterFirst!.exhaustedAt).toBeNull();
+      expect((await subs.getSubscription(sub.id)).status).toBe('active');
+
+      // Funds arrive before the retry slot; the retry opens the invoice under the same key.
+      declineOn.delete(0);
+      await subs.runDueSubscriptions({ limit: 50, now: utc(2026, 1, 10) });
+
+      expect(openerCalls).toEqual([0, 0]);
+      expect(opened).toHaveLength(1);
+      await payInvoice(opened[0]!.paymentId, '10');
+      expect(await clearingOf(m.id)).toBe('10');
+      const [settled] = await cyclesOf(subs, sub.id);
+      expect(settled!.status).toBe('settled');
+      expect(settled!.attemptCount).toBe(2);
+    });
+
+    it('does not retry a pre-existing un-exhausted hard-declined execution row', async () => {
+      const { subs } = build({ defaultFeeBps: 250 });
+      const m = await merchant();
+      const { sub } = await mandateAndSubscription(subs, { merchantId: m.id });
+
+      await sql`
+        INSERT INTO pay.subscription_executions (
+          subscription_id, occurrence, amount, status, idempotency_key,
+          attempt_count, rejection_code, last_attempt_at, exhausted_at
+        ) VALUES (
+          ${sub.id}, 0, 10::numeric, 'rejected',
+          ${chargeIdempotencyKey({ subscriptionId: sub.id, occurrence: 0 })},
+          1, 'card.do_not_honor', ${JAN}, NULL
+        )
+      `;
+
+      const report = await subs.runDueSubscriptions({ limit: 50, now: utc(2026, 1, 10) });
+      expect(openerCalls).toEqual([]);
+      expect(report.stalled).toBe(1);
+      expect(report.outcomes[0]).toMatchObject({
+        subscriptionId: sub.id,
+        occurrence: 0,
+        outcome: 'stalled',
+        stallReason: 'arrears',
+      });
+      const [cycle] = await cyclesOf(subs, sub.id);
+      expect(cycle!.attemptCount).toBe(1);
+      expect(cycle!.status).toBe('rejected');
+      expect((await subs.getSubscription(sub.id)).stallReason).toBe('arrears');
     });
 
     /**
@@ -1195,17 +1298,23 @@ describe('svc-pay subscription charge cycle PG-hard', () => {
 
     it('wired port records attempted before the invoice and capture still fail-closes', async () => {
       const seen: Array<{ type: string; occurrence: number }> = [];
+      // How many invoices were open when the notice went: the notice is recorded before the invoice opens.
+      const invoicesAtNotice: number[] = [];
       const { subs } = build({
         defaultFeeBps: 250,
         notifyPreCharge: (event) => {
           seen.push({ type: event.type, occurrence: event.occurrence });
+          invoicesAtNotice.push(opened.length);
         },
       });
       const m = await merchant();
       const { sub } = await mandateAndSubscription(subs, { merchantId: m.id });
 
-      await subs.runDueSubscriptions({ limit: 50, now: JAN });
+      const report = await subs.runDueSubscriptions({ limit: 50, now: JAN });
       expect(seen).toEqual([{ type: 'subscription.invoice_upcoming', occurrence: 0 }]);
+      expect(invoicesAtNotice).toEqual([0]);
+      // Handing the notice to the port is an attempt, never a claim that the customer was notified.
+      expect(report.outcomes[0]!.notifyStatus).toBe('attempted');
       const [cycle] = await cyclesOf(subs, sub.id);
       expect(cycle!.notifyStatus).toBe('attempted');
       expect(cycle!.notifyCode).toBeNull();

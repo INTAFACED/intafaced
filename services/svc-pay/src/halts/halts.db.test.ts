@@ -1,9 +1,10 @@
+import { payLedgerOver } from '../ledger-client.js';
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryLedger, merchantClearing, parseAmount as amt, userAvailable } from '@intafaced/ledger-client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -11,7 +12,7 @@ import { PayService } from '../payment-service.js';
 import { UserMoneyService } from '../user-money-service.js';
 import { truncatePayForTest } from '../payment-events-test-reset.js';
 import { memoryPayoutDestinations } from '../merchant-payout-destination.js';
-import { installPayoutDestinationShim } from '../payout-destination-test-shim.js';
+import { installPayoutDestinationShim } from '../payout-destination.testkit.js';
 import { RailRegistry } from '../rails/registry.js';
 import { CardSandboxAdapter } from '../rails/card-sandbox.js';
 import { CryptoNativeAdapter } from '../rails/crypto-native.js';
@@ -50,7 +51,7 @@ const merchantTarget = (merchantId: string) => ({ level: 'merchant' as const, me
 async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> {
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
   if (envUrl) return { url: envUrl, stop: async () => undefined };
-  const container = await new PostgreSqlContainer('postgres:16-alpine')
+  const container = await testPostgres('postgres:16-alpine')
     .withDatabase('intafaced_halts_test')
     .withUsername('intafaced')
     .withPassword('intafaced')
@@ -149,7 +150,7 @@ describe('W5 halts store and guards (real Postgres, two replica pools)', () => {
     guards: composeGuards(createHaltGuards({ sql, ledger })),
   });
   const payService = (guards: ReturnType<typeof composeGuards>, sql: postgres.Sql = poolA, haltStore?: PayHaltStore) =>
-    new PayService(sql, ledger, rails, { payoutDestinations: memoryPayoutDestinations(), guards, haltStore });
+    new PayService(sql, payLedgerOver(ledger), rails, { payoutDestinations: memoryPayoutDestinations(), guards, haltStore });
 
   async function capturedCryptoPayment(pay: PayService, merchantId: string, amount: string) {
     const created = await pay.createPayment({
@@ -594,7 +595,7 @@ describe('W5 halts store and guards (real Postgres, two replica pools)', () => {
       const g = replica(poolA);
       const pay = payService(composeGuards());
       const m = await pay.createMerchant({ userId: USER, pricing: { feeBps: 0 } });
-      const money = new UserMoneyService(poolA, ledger, rails, { operatorCreditRails: ['card-sandbox'], guards: g.guards });
+      const money = new UserMoneyService(poolA, payLedgerOver(ledger), rails, { operatorCreditRails: ['card-sandbox'], guards: g.guards });
       await money.credit({
         userId: USER,
         assetId: 'USDT',
@@ -678,7 +679,7 @@ describe('W5 halts store and guards (real Postgres, two replica pools)', () => {
         railCalls++;
         return realPayout(instruction);
       };
-      money = new UserMoneyService(poolA, ledger, new RailRegistry([card]), {
+      money = new UserMoneyService(poolA, payLedgerOver(ledger), new RailRegistry([card]), {
         operatorCreditRails: ['card-sandbox'],
         guards: replica(poolA).guards,
       });
@@ -1098,7 +1099,7 @@ describe('W5 halts store and guards (real Postgres, two replica pools)', () => {
         }
         return realPayout(instruction);
       };
-      const money = new UserMoneyService(poolA, ledger, new RailRegistry([card]), {
+      const money = new UserMoneyService(poolA, payLedgerOver(ledger), new RailRegistry([card]), {
         operatorCreditRails: ['card-sandbox'],
         guards,
         haltStore: store,
@@ -1298,7 +1299,7 @@ describe('W5 halts store and guards (real Postgres, two replica pools)', () => {
           failureCode: 'rail.timeout',
           failureReason: 'timed out',
         });
-      const money = new UserMoneyService(poolA, ledger, new RailRegistry([card]), {
+      const money = new UserMoneyService(poolA, payLedgerOver(ledger), new RailRegistry([card]), {
         operatorCreditRails: ['card-sandbox'],
         guards,
         haltStore: store,

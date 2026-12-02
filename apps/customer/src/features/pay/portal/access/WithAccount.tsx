@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Button } from '@intafaced/ui';
+import { ButtonLink } from '@intafaced/ui/lit';
 import { EmptyState } from '../../ui-kit';
 import { PortalFailure, PortalLoading } from '../components';
 import { portalCopy } from '../copy';
@@ -7,15 +7,15 @@ import type { MemberRole, MerchantRecord } from '../schemas';
 import { useMerchantAccess } from './MerchantAccess';
 
 /** A person with no business at all is sent to set one up, not shown an error. */
-export function NoMerchant() {
+function NoMerchant() {
   const { t } = portalCopy.useCopy();
   return (
     <EmptyState
       title={t('noMerchantTitle')}
       action={
-        <Button variant="primary" nativeButton={false} role="link" render={<a href="/pay/onboarding" />}>
+        <ButtonLink tone="primary" href="/pay/onboarding">
           {t('startSetup')}
-        </Button>
+        </ButtonLink>
       }
     >
       {t('noMerchantBody')}

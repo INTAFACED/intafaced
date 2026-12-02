@@ -1,0 +1,448 @@
+// @vitest-environment happy-dom
+// The perp desk's chart panel: the head's last price and change, a range asking the venue for exactly that
+// span, the book column that collapses, Long and Short that only set the ticket's side, the P&L head from the venue's
+// own figures (never a zero for one it did not publish), and the book's zoom.
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BOOK_ROW } from '../../../../../../tooling/ci/desk-perf/desk-perf.mjs';
+import type { VenueMarket, VenuePosition } from '../../../features/trade/venue-api';
+import type { DeskParts } from '../futures/VenueFuturesDesk';
+import { PerpsChart } from './PerpsChart';
+import { DeskSettingsProvider } from './desk-settings';
+import { FEATURESETS, describeFeatureset } from '../../charts/featureset';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const OWNER = '0x1111111111111111111111111111111111111111';
+const AS_OF = '2026-12-01T08:00:00.000Z';
+const BTC: VenueMarket = {
+  symbol: 'BTC-PERP',
+  kind: 'perpetual',
+  baseAsset: 'BTC',
+  quoteAsset: 'USDC',
+  orderTypes: ['market', 'limit'],
+  timeInForce: ['GTC', 'IOC'],
+  marginModes: ['isolated'],
+  maxLeverageBps: 100000,
+  tickSize: '0.1',
+  lotSize: '0.01',
+  makerFeeBps: { known: true, value: '1' },
+  takerFeeBps: { known: true, value: '3' },
+  listedBy: { known: true, value: { kind: 'venue', name: 'TEST Venue' } },
+  oracleRule: { known: false },
+  markRule: { known: false },
+  tradingHours: { known: true, value: '24/7' },
+  feed: { known: false },
+  session: { known: false },
+  contractSize: { known: true, value: '1' },
+  mark: { known: true, value: '60000' },
+  funding: { known: false },
+};
+const LONG: VenuePosition = {
+  symbol: 'BTC-PERP',
+  side: 'long',
+  size: '0.5',
+  entryPrice: '59000',
+  markPrice: '60000',
+  unrealisedPnl: '500.25',
+  marginMode: 'isolated',
+  margin: '3000',
+  leverageBps: 100000,
+  liquidationPrice: { known: false },
+};
+const level = (price: string) => ({ price, amount: '1.5' });
+const candle = (hour: number, open: string, close: string) => ({
+  openAt: `2026-12-01T0${hour}:00:00.000Z`,
+  openPrice: open,
+  highPrice: close,
+  lowPrice: open,
+  closePrice: close,
+  baseVolume: '3',
+});
+
+let reads: Record<string, unknown>;
+let asked: string[];
+let failing: Set<string>;
+vi.mock('../../../features/trade/venue/shared-read', () => ({
+  useVenueRead: (_load: unknown, key: string) => {
+    asked.push(key);
+    if (failing.has(key))
+      return {
+        data: null,
+        failure: { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'TEST down' },
+        reload: vi.fn(),
+      };
+    const value = Object.entries(reads).find(([prefix]) => key.startsWith(prefix))?.[1];
+    return { data: value === undefined ? null : { asOf: AS_OF, value }, failure: null, reload: vi.fn() };
+  },
+}));
+// The chart workbench's own reads (the venue's chart listing, the owner's chart counts) answer nothing here: the panel's
+// menus mount with them unread, as on a slow network.
+vi.mock('../../charts/venue-charts', async (original) => ({
+  ...(await original<typeof import('../../charts/venue-charts')>()),
+  useVenueChartMarkets: () => ({ status: 'off' }),
+}));
+vi.mock('../../charts/owner-values', async (original) => ({
+  ...(await original<typeof import('../../charts/owner-values')>()),
+  useChartOwnerValues: () => ({ status: 'loading' }),
+  useChartOwnerCounts: () => ({ status: 'loading' }),
+}));
+vi.mock('../../../features/session/session', () => ({ useSession: () => ({ api: {}, userId: null }) }));
+vi.mock('../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
+// The person's zone is pinned so the change's span reads the same on every machine.
+vi.mock('../../../shared/preferences', async (original) => {
+  const real = await original<typeof import('../../../shared/preferences')>();
+  return { ...real, usePreferences: () => ({ ...real.currentPreferences(), timeZone: 'UTC' }) };
+});
+const sent = vi.fn();
+vi.mock('../../../features/trade/venue/VenueKit', async (original) => ({
+  ...(await original<typeof import('../../../features/trade/venue/VenueKit')>()),
+  // Any call to the venue at all is recorded: the panel's own keys must send nothing.
+  useVenueApi: () =>
+    new Proxy(
+      {},
+      {
+        get:
+          (_, name) =>
+          (...args: unknown[]) => (sent(name, ...args), new Promise(() => undefined)),
+      },
+    ),
+}));
+
+let host: HTMLDivElement;
+let root: Root;
+beforeEach(() => {
+  localStorage.clear();
+  asked = [];
+  failing = new Set();
+  sent.mockReset();
+  reads = {
+    'venue-candles:BTC-PERP': [candle(1, '58000', '58500'), candle(2, '58500', '59000'), candle(3, '59000', '60030')],
+    'venue-tape:BTC-PERP': [{ tradeId: 't1', symbol: 'BTC-PERP', price: '60030', amount: '0.2', takerSide: 'buy', tradedAt: AS_OF }],
+    'venue-book:BTC-PERP': {
+      asks: ['60031', '60032', '60033', '60034', '60035', '60036', '60037', '60038', '60039', '60040'].map(level),
+      bids: ['60029', '60028', '60027', '60026', '60025', '60024', '60023', '60022', '60021', '60020'].map(level),
+    },
+    [`venue-history:${OWNER}:day`]: {
+      range: 'day',
+      asset: 'USDC',
+      accountValue: { known: false },
+      pnl: {
+        known: true,
+        value: [
+          { at: AS_OF, value: '0' },
+          { at: AS_OF, value: '-12.5' },
+        ],
+      },
+    },
+  };
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+});
+
+const layers = (patch: Partial<DeskParts['chartLayers']> = {}): DeskParts['chartLayers'] => ({
+  orders: undefined,
+  lines: [],
+  orderLines: [],
+  owner: OWNER,
+  position: LONG,
+  openOrders: 2,
+  toTicket: vi.fn(),
+  ...patch,
+});
+const draw = (l: DeskParts['chartLayers']) =>
+  act(() =>
+    root.render(
+      <div data-palette="lime-a">
+        <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
+          <PerpsChart
+            market={BTC}
+            test
+            venueName="TEST Venue"
+            layers={l}
+            head={{ market: BTC, perps: [BTC], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
+            alertKey={null}
+          />
+        </DeskSettingsProvider>
+      </div>,
+    ),
+  );
+const byId = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
+const press = (el: Element) => act(() => (el as HTMLElement).click());
+
+describe('the perp chart panel', () => {
+  it("heads the panel with the venue's last price and the change from the chart's first open to its last close, naming when it starts", () => {
+    draw(layers());
+    expect(byId('perps-chart-last').textContent).toBe('60,030');
+    // The span shows in the visible words, so the change never reads as the day's move.
+    expect(byId('perps-chart-change').textContent).toBe('+2,030 (+3.50%) since 01 Dec, 01:00 UTC');
+    expect(byId('perps-chart-change').dataset.direction).toBe('up');
+  });
+
+  it('asks the venue for exactly the range picked, at the interval that spans it', () => {
+    draw(layers());
+    expect(asked).toContain('venue-candles:BTC-PERP:15m');
+    const week = [...byId('perps-chart-ranges').querySelectorAll('button')].find((b) => b.textContent === '1W')!;
+    press(week);
+    expect(week.getAttribute('aria-pressed')).toBe('true');
+    expect(asked).toContain('venue-candles:BTC-PERP:1h:168');
+    expect(byId('perps-chart-interval').textContent).toContain('1h');
+  });
+
+  it('keeps the interval picked for the next visit on this device: a reload opens at 1h, not 15m (#12252, J-charts-desk-01)', () => {
+    draw(layers());
+    expect(asked).toContain('venue-candles:BTC-PERP:15m');
+    press(byId('perps-chart-interval'));
+    press(document.querySelector('[data-testid="perps-chart-interval-1h"]')!);
+    expect(byId('perps-chart-interval').textContent).toContain('1h');
+    // The reload: the panel mounts afresh and reads only what this device kept.
+    act(() => root.unmount());
+    root = createRoot(host);
+    asked = [];
+    draw(layers());
+    expect(byId('perps-chart-interval').textContent).toContain('1h');
+    expect(asked).toContain('venue-candles:BTC-PERP:1h');
+    expect(asked).not.toContain('venue-candles:BTC-PERP:15m');
+  });
+
+  it('collapses the book and trades column and opens it again', () => {
+    draw(layers());
+    const toggle = byId('venue-book-tape-toggle');
+    expect(byId('venue-book-tape').hidden).toBe(false);
+    press(toggle);
+    expect(byId('venue-book-tape').hidden).toBe(true);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    press(toggle);
+    expect(byId('venue-book-tape').hidden).toBe(false);
+  });
+
+  it("Long and Short only set the ticket's side and the ladder's size: nothing goes to the venue", () => {
+    const l = layers();
+    draw(l);
+    press(byId('perps-book-long'));
+    press(byId('perps-book-short'));
+    // The ladder's size starts at one lot of the contract (BTC-PERP's 0.01).
+    expect(l.toTicket).toHaveBeenNthCalledWith(1, 'buy', { size: '0.01' });
+    expect(l.toTicket).toHaveBeenNthCalledWith(2, 'sell', { size: '0.01' });
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it('a picked ask fills a buy and a picked bid a sell at its price and the ladder’s size (J-charts-desk-14 #4)', () => {
+    const l = layers();
+    draw(l);
+    const prices = [...host.querySelectorAll<HTMLElement>('[data-testid="perps-book-price"]')];
+    const pick = (price: string) => prices.find((p) => p.textContent === price)!.querySelector('button')!;
+    press(pick('60,031'));
+    expect(l.toTicket).toHaveBeenLastCalledWith('buy', { price: '60031', size: '0.01' });
+    press(pick('60,029'));
+    expect(l.toTicket).toHaveBeenLastCalledWith('sell', { price: '60029', size: '0.01' });
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it('the size stepper between Long and Short steps by the lot and never below one lot', () => {
+    const l = layers();
+    draw(l);
+    const size = () => host.querySelector<HTMLInputElement>('[data-testid="perps-book-size"] input')!;
+    const step = (name: string) =>
+      [...byId('perps-book-size').querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === name)!;
+    expect(size().value).toBe('0.01');
+    press(step('Less BTC'));
+    expect(size().value).toBe('0.01');
+    press(step('More BTC'));
+    press(step('More BTC'));
+    expect(size().value).toBe('0.03');
+    press(step('Less BTC'));
+    expect(size().value).toBe('0.02');
+    // It sits between the two side keys, as the ladder's order row draws it.
+    const row = [...byId('perps-book-sides').children].map((c) => c.getAttribute('data-testid'));
+    expect(row).toEqual(['perps-book-long', 'perps-book-size', 'perps-book-short']);
+    press(host.querySelector<HTMLElement>('[data-testid="perps-book-price"] button')!);
+    expect(l.toTicket).toHaveBeenLastCalledWith('buy', { price: '60040', size: '0.02' });
+    // A half-typed size steps from nothing, to one lot, and never throws.
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(size(), '0.');
+      size().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    press(step('More BTC'));
+    expect(size().value).toBe('0.01');
+  });
+
+  it("the ladder's middle shows the venue's last trade, highlighted, between the best ask and the best bid", () => {
+    draw(layers());
+    const last = byId('perps-book-last');
+    // The tape's newest print (60030), on the ladder's tick, as the levels around it read.
+    expect(last.textContent).toBe('60,030');
+    const price = (text: string) =>
+      [...host.querySelectorAll<HTMLElement>('[data-testid="perps-book-price"]')].find((p) => p.textContent === text)!;
+    const after = (a: Node, b: Node) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(after(price('60,031'), last)).toBe(true);
+    expect(after(last, price('60,029'))).toBe(true);
+    // The spread stays beside it.
+    expect(byId('venue-book-tape').querySelector('.lt-book-mid')!.textContent).toContain('Spread');
+  });
+
+  it('with no print yet the ladder shows no last trade, only the spread', () => {
+    reads['venue-tape:BTC-PERP'] = [];
+    draw(layers());
+    expect(host.querySelector('[data-testid="perps-book-last"]')).toBeNull();
+    expect(byId('venue-book-tape').querySelector('.lt-book-mid')!.textContent).toContain('Spread');
+  });
+
+  it("shows the position's open P&L and the account's day P&L, each the venue's own", () => {
+    draw(layers());
+    expect(byId('perps-book-open-pnl').textContent).toBe('+500.25 USDC');
+    expect(byId('perps-book-day-pnl').textContent).toBe('−12.50 USDC');
+    expect(byId('perps-book-day-pnl').dataset.direction).toBe('down');
+    expect(byId('perps-book-orders').textContent).toContain('2 open orders');
+  });
+
+  it('says a day P&L the venue did not publish is not published, never zero; with no position, none', () => {
+    reads[`venue-history:${OWNER}:day`] = { range: 'day', asset: 'USDC', accountValue: { known: false }, pnl: { known: false } };
+    draw(layers({ position: null }));
+    expect(byId('perps-book-day-pnl').textContent).toBe('Not published');
+    expect(byId('perps-book-open-pnl').textContent).toBe('—');
+    expect(byId('perps-book-orders').textContent).toContain('No position');
+  });
+
+  it('says a day P&L the venue did not answer is not read, never zero', () => {
+    failing.add(`venue-history:${OWNER}:day`);
+    draw(layers());
+    expect(byId('perps-book-day-pnl').textContent).toBe('Not read from the venue');
+  });
+
+  it('with no wallet, says so in place of the P&L', () => {
+    draw(layers({ owner: null, position: null }));
+    expect(byId('perps-book-pnl').textContent).toBe('Connect a wallet to see your P&L here.');
+  });
+
+  it('zooms the book in to fewer levels and back out to the ten the desk reads', () => {
+    draw(layers());
+    const rows = () => host.querySelectorAll('[data-testid="perps-book-row"]').length;
+    expect(rows()).toBe(20);
+    expect((byId('perps-book-zoom-out') as HTMLButtonElement).disabled).toBe(true);
+    press(byId('perps-book-zoom-in'));
+    expect(rows()).toBe(10);
+    press(byId('perps-book-zoom-in'));
+    expect(rows()).toBe(6);
+    expect((byId('perps-book-zoom-in') as HTMLButtonElement).disabled).toBe(true);
+    press(byId('perps-book-zoom-out'));
+    expect(rows()).toBe(10);
+  });
+
+  it("draws the chart workbench's indicators, drawings and templates: the desk's featureset reads them on, the spot desk's stays off", () => {
+    draw(layers());
+    expect(byId('venue-market').dataset.featureset).toBe('styles=candles studies=on drawings=on templates=on');
+    expect(describeFeatureset(FEATURESETS['spot-desk'])).toBe('styles=candles,line studies=off drawings=off templates=off');
+  });
+
+  it("opens the workbench's indicators, comparisons and drawing tools from the head's keys, one menu at a time", () => {
+    draw(layers());
+    const menus = [
+      ['perps-chart-studies', 'perps-fly-studies', 'Indicators'],
+      ['perps-chart-compare', 'perps-fly-compare', 'Comparisons'],
+      ['perps-chart-drawings', 'perps-fly-drawings', 'Drawing tools'],
+    ] as const;
+    for (const [, fly] of menus) expect(byId(fly).hidden).toBe(true);
+    for (const [key, fly, title] of menus) {
+      press(byId(key));
+      expect(byId(key).getAttribute('aria-expanded')).toBe('true');
+      expect(byId(fly).hidden).toBe(false);
+      expect(byId(fly).querySelector('h2')!.textContent).toBe(title);
+      for (const [, other] of menus) if (other !== fly) expect(byId(other).hidden).toBe(true);
+    }
+    // Each menu holds the workbench's own part, not a copy: its studies bar, its compare tools, its drawing toolbar.
+    expect(byId('perps-fly-studies').querySelector('[data-testid="study-legend"]')).not.toBeNull();
+    expect(byId('perps-fly-compare').querySelector('[role="group"][aria-label="Compare and share"]')).not.toBeNull();
+    expect(byId('perps-fly-drawings').querySelector('[role="toolbar"][aria-label="Drawing tools"]')).not.toBeNull();
+    // The same key again closes its menu; Escape closes an open one.
+    press(byId('perps-chart-drawings'));
+    expect(byId('perps-fly-drawings').hidden).toBe(true);
+    press(byId('perps-chart-compare'));
+    act(() => byId('perps-fly-compare').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(byId('perps-fly-compare').hidden).toBe(true);
+    expect(byId('perps-chart-compare').getAttribute('aria-expanded')).toBe('false');
+    // Opening the chart's tools sends nothing to the venue.
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it('closes a keyboard-opened chart menu on Escape while focus is still on its key, and hands focus back to the key (#12200)', () => {
+    draw(layers());
+    const escape = (el: HTMLElement) =>
+      act(() => {
+        el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      });
+    for (const [key, fly] of [
+      ['perps-chart-studies', 'perps-fly-studies'],
+      ['perps-chart-compare', 'perps-fly-compare'],
+      ['perps-chart-drawings', 'perps-fly-drawings'],
+    ] as const) {
+      byId(key).focus();
+      press(byId(key));
+      expect(byId(fly).hidden).toBe(false);
+      escape(document.activeElement as HTMLElement);
+      expect(byId(fly).hidden).toBe(true);
+      expect(byId(key).getAttribute('aria-expanded')).toBe('false');
+      // Escape from inside the menu closes it too and leaves focus on its key, not on a hidden part.
+      press(byId(key));
+      act(() => byId(fly).querySelector<HTMLElement>('button')!.focus());
+      escape(document.activeElement as HTMLElement);
+      expect(byId(fly).hidden).toBe(true);
+      expect(document.activeElement).toBe(byId(key));
+    }
+  });
+
+  it('two chart panels on one desk each point their book toggle and tabs at their own column, with no id repeated', () => {
+    const panel = () => (
+      <PerpsChart
+        market={BTC}
+        test
+        venueName="TEST Venue"
+        layers={layers()}
+        head={{ market: BTC, perps: [BTC], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
+        alertKey={null}
+      />
+    );
+    act(() =>
+      root.render(
+        <div data-palette="lime-a">
+          <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
+            {panel()}
+            {panel()}
+          </DeskSettingsProvider>
+        </div>,
+      ),
+    );
+    const ids = [...host.querySelectorAll('[id]')].map((el) => el.id);
+    expect(ids.length).toBeGreaterThan(0);
+    expect(new Set(ids).size).toBe(ids.length);
+    const markets = [...host.querySelectorAll<HTMLElement>('[data-testid="venue-market"]')];
+    expect(markets).toHaveLength(2);
+    const toggles = [...host.querySelectorAll<HTMLElement>('[data-testid="venue-book-tape-toggle"]')];
+    expect(toggles).toHaveLength(2);
+    toggles.forEach((toggle, i) => {
+      const column = document.getElementById(toggle.getAttribute('aria-controls')!);
+      expect(column?.dataset.testid).toBe('venue-book-tape');
+      expect(markets[i]!.contains(column)).toBe(true);
+    });
+    for (const market of markets) {
+      const tabs = [...market.querySelectorAll<HTMLElement>('[role="tab"]')];
+      expect(tabs).toHaveLength(2);
+      const shown = tabs.find((tab) => tab.getAttribute('aria-selected') === 'true')!;
+      const tabPanel = document.getElementById(shown.getAttribute('aria-controls')!);
+      expect(tabPanel).not.toBeNull();
+      expect(market.contains(tabPanel)).toBe(true);
+    }
+  });
+
+  it('draws the book row the perp desk speed measure waits for and plants in (#12127)', () => {
+    // The measure (tooling/ci/desk-perf/desk-perf.mjs) is ready only once a row it names is in the perp desk.
+    draw(layers());
+    expect(host.querySelectorAll(`[data-testid="${BOOK_ROW}"]`).length).toBe(20);
+  });
+});

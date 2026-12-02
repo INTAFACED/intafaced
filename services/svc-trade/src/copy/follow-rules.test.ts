@@ -90,7 +90,7 @@ const start = (over: Record<string, unknown> = {}) => ({
   maxNotionalPerOrder: '50',
   maxAggregateExposure: '300',
   fixedOrderSize: '20',
-  expiresAt: '2026-12-01T00:00:00.000Z',
+  expiresAt: '2099-12-01T00:00:00.000Z',
   clientRequestId: 'rules-start-0001',
   ...over,
 });

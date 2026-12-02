@@ -1,3 +1,4 @@
+import type { JsonValue } from '@intafaced/contracts/procedure-strict-schema';
 import { MERCHANT_WEBHOOK_EVENT_TYPES, buildSignedHeaders, type MerchantWebhookEventType } from '../merchant-webhooks.js';
 
 /**
@@ -8,8 +9,8 @@ import { MERCHANT_WEBHOOK_EVENT_TYPES, buildSignedHeaders, type MerchantWebhookE
  * event bus. The body is the payment's STATE at the time of the event (merchant-webhooks.ts `paymentStateBody`).
  */
 
-const DECIMAL = { type: 'string', pattern: '^-?[0-9]+(\\.[0-9]+)?$', description: 'An exact decimal amount, as a string.' } as const;
-const TIME = { type: 'string', format: 'date-time' } as const;
+const DECIMAL = { type: 'string', pattern: '^-?[0-9]+(\\.[0-9]+)?$', description: 'An exact decimal amount, as a string.' };
+const TIME = { type: 'string', format: 'date-time' };
 
 /** JSON Schema (draft 2020-12) for `data.payment`, the same for every payment event. */
 const PAYMENT_SCHEMA = {
@@ -44,9 +45,9 @@ const PAYMENT_SCHEMA = {
     refundedAmount: DECIMAL,
     createdAt: TIME,
   },
-} as const;
+};
 
-const envelope = (type: MerchantWebhookEventType) => ({
+const envelope = (type: MerchantWebhookEventType): { [key: string]: JsonValue } => ({
   $schema: 'https://json-schema.org/draft/2020-12/schema',
   type: 'object',
   required: ['id', 'type', 'createdAt', 'data'],
@@ -68,7 +69,7 @@ const SUMMARY: Record<MerchantWebhookEventType, string> = {
 export interface CatalogueEntry {
   readonly type: MerchantWebhookEventType;
   readonly summary: string;
-  readonly payloadSchema: unknown;
+  readonly payloadSchema: { [key: string]: JsonValue };
 }
 
 export const webhookCatalogue = (): { events: CatalogueEntry[]; ordering: string; duplicates: string } => ({
@@ -94,7 +95,7 @@ export interface ReceiverGuide {
   /** Seconds a receiver should accept between our timestamp and its clock. Null: the owner has not set it. */
   readonly toleranceSeconds: number | null;
   /** Where deliveries come from. Null: not published yet. */
-  readonly senderIps: readonly string[] | null;
+  readonly senderIps: string[] | null;
   readonly vector: { readonly secret: string; readonly timestamp: string; readonly body: string; readonly signature: string };
 }
 

@@ -33,7 +33,7 @@ function harness() {
   const service = new ConversionService({
     sql,
     ledger: {
-      post: async () => {
+      postRecipe: async () => {
         ledgerCalls += 1;
         throw new Error('ledger was called');
       },

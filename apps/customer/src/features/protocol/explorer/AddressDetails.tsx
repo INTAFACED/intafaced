@@ -1,9 +1,10 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { formatUnits } from 'viem';
-import { useApi } from '../../session/session';
+import { useApi } from '../../session';
 import { usePreferences } from '../../../shared/preferences';
 import { useResource } from '../../../shared/resource';
-import { Button, DataTable, EmptyState, Loading } from '../../../shared/ui';
+import { Button } from '@intafaced/ui/lit';
+import { DataTable, EmptyState, Loading } from '../volt/parts';
 import { networkLabel } from '../blockers';
 import { TabList } from '../tokens/TabList';
 import { AddressTxs } from './AddressTxs';
@@ -11,7 +12,7 @@ import { explorerCopy, type ExplorerTranslate } from './copy';
 import { nativeAmount } from './decode';
 import { createExplorerApi, type ExplorerAddressInternalPage } from './explorer-api';
 import { BlockerNote, NoteRow, refusalWords, short, useChainRef } from './parts';
-import './explorer.css';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 /**
  * The live parts of an address page (D-explorer-03): its kind and balance, the tokens it holds, the value moved to or
@@ -52,7 +53,7 @@ export function AddressSummary({ address, labels }: { address: string; labels: {
       <BlockerNote
         title={t('summaryRefused', { reason: refusalWords(resource.failure, t) })}
         action={
-          <Button variant="secondary" onClick={summary.reload}>
+          <Button tone="secondary" onClick={summary.reload}>
             {t('retry')}
           </Button>
         }
@@ -66,12 +67,12 @@ export function AddressSummary({ address, labels }: { address: string; labels: {
     } else {
       kind = data.kind === 'contract' ? t('kindContract') : t('kindAccount');
       balance = t('balanceNative', { amount: nativeAmount(data.balance) });
-      note = <p className="muted">{t('summaryAsOf', { height: String(data.asOfHeight) })}</p>;
+      note = <p className="lt-hint">{t('summaryAsOf', { height: String(data.asOfHeight) })}</p>;
     }
   }
   return (
     <>
-      <dl className="protocol-facts">
+      <dl className="lt-kv">
         <div>
           <dt>{labels.address}</dt>
           <dd>{address}</dd>
@@ -125,7 +126,7 @@ export function AddressHoldings({ address }: { address: string }) {
         <BlockerNote
           title={t('holdingsRefused', { reason: refusalWords(resource.failure, t) })}
           action={
-            <Button variant="secondary" onClick={holdings.reload}>
+            <Button tone="secondary" onClick={holdings.reload}>
               {t('retry')}
             </Button>
           }
@@ -157,12 +158,12 @@ export function AddressHoldings({ address }: { address: string }) {
         {body}
       </DataTable>
       {page && page.unpriced > 0 && (
-        <p className="muted" data-testid="address-unpriced">
+        <p className="lt-hint" data-testid="address-unpriced">
           {page.unpriced === 1 ? t('holdingsUnpricedOne') : t('holdingsUnpricedMany', { count: page.unpriced })}
         </p>
       )}
-      {page?.more && <p className="muted">{t('holdingsMore')}</p>}
-      {page && page.asOfHeight !== null && <p className="muted">{t('summaryAsOf', { height: String(page.asOfHeight) })}</p>}
+      {page?.more && <p className="lt-hint">{t('holdingsMore')}</p>}
+      {page && page.asOfHeight !== null && <p className="lt-hint">{t('summaryAsOf', { height: String(page.asOfHeight) })}</p>}
     </>
   );
 }
@@ -207,7 +208,7 @@ export function AddressInternal({ address }: { address: string }) {
   );
   const headers = [t('hdrHash'), t('hdrBlock'), t('hdrTime'), t('hdrKind'), t('hdrFrom'), t('hdrTo'), t('hdrMove')];
   const { resource } = internal;
-  const when = (seconds: number) => new Date(seconds * 1000).toLocaleString(renderedLocale, { dateStyle: 'medium', timeStyle: 'short' });
+  const when = (seconds: number) => localeDateTime(new Date(seconds * 1000), { dateStyle: 'medium', timeStyle: 'short' }, renderedLocale);
   const kindWords = { call: t('moveCall'), create: t('moveCreate'), selfdestruct: t('moveSelfdestruct') } as const;
   let body: ReactNode;
   if (chain.status === 'failed')
@@ -228,7 +229,7 @@ export function AddressInternal({ address }: { address: string }) {
         <BlockerNote
           title={t('internalRefused', { reason: refusalWords(resource.failure, t) })}
           action={
-            <Button variant="secondary" onClick={internal.reload}>
+            <Button tone="secondary" onClick={internal.reload}>
               {t('retry')}
             </Button>
           }
@@ -272,9 +273,9 @@ export function AddressInternal({ address }: { address: string }) {
       <DataTable label={t('tabInternal')} headers={headers}>
         {body}
       </DataTable>
-      {page && page.asOfHeight !== null && <p className="muted">{t('addressTxsAsOf', { height: String(page.asOfHeight) })}</p>}
+      {page && page.asOfHeight !== null && <p className="lt-hint">{t('addressTxsAsOf', { height: String(page.asOfHeight) })}</p>}
       {page?.nextCursor && (
-        <Button variant="secondary" onClick={() => setCursor(page.nextCursor)}>
+        <Button tone="secondary" onClick={() => setCursor(page.nextCursor)}>
           {t('moreTxs')}
         </Button>
       )}
@@ -343,7 +344,7 @@ export function PastBalance({ address }: { address: string }) {
         <BlockerNote
           title={t('pastBalanceRefused', { reason: refusalWords(resource.failure, t) })}
           action={
-            <Button variant="secondary" onClick={past.reload}>
+            <Button tone="secondary" onClick={past.reload}>
               {t('retry')}
             </Button>
           }
@@ -353,11 +354,15 @@ export function PastBalance({ address }: { address: string }) {
       result = t('pastBalanceAt', {
         amount: nativeAmount(resource.data.balance),
         height: String(resource.data.height),
-        time: new Date(resource.data.timestamp * 1000).toLocaleString(renderedLocale, {
-          dateStyle: 'medium',
-          timeStyle: 'short',
-          timeZone: 'UTC',
-        }),
+        time: localeDateTime(
+          new Date(resource.data.timestamp * 1000),
+          {
+            dateStyle: 'medium',
+            timeStyle: 'short',
+            timeZone: 'UTC',
+          },
+          renderedLocale,
+        ),
       });
     else if (resource.data) {
       const { after, earliestHeight, latestHeight } = resource.data;
@@ -367,13 +372,15 @@ export function PastBalance({ address }: { address: string }) {
     }
   }
   return (
-    <form className="protocol-quote" onSubmit={submit} aria-label={t('pastBalance')}>
-      <label>
+    <form onSubmit={submit} aria-label={t('pastBalance')}>
+      <label className="lt-field">
         <span>{t('pastBalanceInput')}</span>
         <input type="text" inputMode="text" value={text} onChange={(event) => setText(event.target.value)} />
       </label>
-      <div className="actions">
-        <Button type="submit">{t('pastBalanceShow')}</Button>
+      <div className="lt-actions">
+        <Button type="submit" tone="primary">
+          {t('pastBalanceShow')}
+        </Button>
       </div>
       {invalid && <p role="alert">{t('pastBalanceInvalid')}</p>}
       {!invalid && result !== null && (

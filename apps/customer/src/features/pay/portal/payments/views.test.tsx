@@ -52,6 +52,7 @@ const expectPlain = (out: string) => expect(out).not.toMatch(/pay\.[a-z_]+/);
 const fresh = { asOf: '2026-10-15T10:00:00.000Z', lagSeconds: 4 };
 const snapshot = (patch: Partial<p.Snapshot> = {}): p.Snapshot => ({
   merchantId: 'm',
+  window: { kind: 'preset', preset: 'rolling_30d' },
   freshness: fresh,
   balances: [{ assetCode: 'USDT', clearing: '10.5', available: '1234.560000000000000001' }],
   paymentCount: 12,
@@ -162,6 +163,8 @@ describe('disputes', () => {
     responseDueAt: null,
     ledgerWire: 'refused',
     ledgerRefuseCode: 'pay.chargeback_wire_absent',
+    responseDueSource: null,
+    openingLedger: { wire: 'refused', txId: null, refuseCode: 'pay.chargeback_wire_absent', refuseSocket: null },
     ...patch,
   });
   const sum = ready({

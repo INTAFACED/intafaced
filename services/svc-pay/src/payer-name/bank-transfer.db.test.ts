@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryLedger, formatAmount, merchantClearing, parseAmount as amt } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -16,6 +16,7 @@ import { BankTransferSandboxAdapter, bankTransferReference } from '../rails/bank
 import { signPayload } from '../rails/webhook-signature.js';
 import { REFERENCE_RAIL_ROUTING_PROFILES } from '../routing/decide.js';
 import type { PayerNameMatchRule } from './match.js';
+import { payLedgerOver } from '../ledger-client.js';
 
 /**
  * A bank transfer at hosted checkout, end to end against Postgres (J-merchant-04 step 6, RC-merchant-09): the payer
@@ -36,7 +37,7 @@ const SECRET = 'svc-pay-test-secret-at-least-32-characters';
 async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> {
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
   if (envUrl) return { url: envUrl, stop: async () => undefined };
-  const container = await new PostgreSqlContainer('postgres:16-alpine')
+  const container = await testPostgres('postgres:16-alpine')
     .withDatabase('intafaced_bank_transfer_test')
     .withUsername('intafaced')
     .withPassword('intafaced')
@@ -68,7 +69,7 @@ describe(
     const rails = new RailRegistry([crypto, new BankPayoutAbsentAdapter(), bank]);
 
     const service = (rule: PayerNameMatchRule | null) =>
-      new PayService(sql, ledger, rails, {
+      new PayService(sql, payLedgerOver(ledger), rails, {
         checkoutRails: [
           { railId: 'crypto-native', method: 'crypto' },
           { railId: 'bank-transfer-sandbox', method: 'bank_transfer' },

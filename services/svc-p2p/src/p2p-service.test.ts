@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { describe, expect, it, beforeAll, beforeEach, afterAll } from 'vitest';
 import { MemoryEventBus, type Envelope, type EventName, type Payload, type PublishOptions } from '@intafaced/events';
@@ -28,6 +28,7 @@ import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { TradeStateError } from './state.js';
 import type { ReferencePriceSource } from './pricing.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 /**
  * svc-p2p ESCROW MONEY PATHS.
@@ -102,7 +103,7 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
   }
 
   try {
-    const container = await new PostgreSqlContainer(H8A_IMAGE)
+    const container = await testPostgres(H8A_IMAGE)
       .withDatabase('intafaced_h8a_test')
       .withUsername('intafaced')
       .withPassword('intafaced')
@@ -286,7 +287,7 @@ describe('svc-p2p escrow', () => {
     ledger = new MemoryLedger();
     bus = new MemoryEventBus('svc-p2p');
     reference = { price: '1' };
-    p2p = new P2pService(sql, ledger, bus, options);
+    p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, options);
     await seedPaymentRails();
   });
 
@@ -416,7 +417,7 @@ describe('svc-p2p escrow', () => {
 
     it('re-reads standing on every createOffer', async () => {
       const reads: string[] = [];
-      const gated = new P2pService(sql, ledger, bus, {
+      const gated = new P2pService(sql, p2pLedgerOver(ledger), bus, {
         ...options,
         offerLimits: armedLimits,
         merchantStatusOf: async (userId) => {
@@ -452,7 +453,7 @@ describe('svc-p2p escrow', () => {
     });
 
     it('does not give a non-approved maker the merchant ceiling', async () => {
-      const gated = new P2pService(sql, ledger, bus, {
+      const gated = new P2pService(sql, p2pLedgerOver(ledger), bus, {
         ...options,
         offerLimits: armedLimits,
         merchantStatusOf: async () => 'applied',
@@ -474,7 +475,7 @@ describe('svc-p2p escrow', () => {
     });
 
     it('applies the standard band when standing is not readable — never the merchant slot', async () => {
-      const gated = new P2pService(sql, ledger, bus, {
+      const gated = new P2pService(sql, p2pLedgerOver(ledger), bus, {
         ...options,
         offerLimits: armedLimits,
       });
@@ -541,7 +542,7 @@ describe('svc-p2p escrow', () => {
       });
       expect(await noticeOwed(trade.id)).toBe(false);
       // Nothing is left for the sweep.
-      expect(await p2p.sweepFiatSentNotices(100)).toEqual({ sent: 0, failures: [] });
+      expect(await p2p.sweepFiatSentNotices(100)).toEqual({ sent: 0, handed: [], failures: [] });
       expect(fiatSentNotices()).toHaveLength(1);
     });
 
@@ -550,7 +551,7 @@ describe('svc-p2p escrow', () => {
       const WAIT = 60;
       const reminders = () => bus.published.filter((env) => env.subject === 'intafaced.p2p.trade_reminder.sent');
       const remindingService = (policy = { waitSeconds: WAIT, max: 2 }) => {
-        p2p = new P2pService(sql, ledger, bus, { ...options, reminders: policy });
+        p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, { ...options, reminders: policy });
         return p2p;
       };
       /** Moves the order's paid mark and its reminders back by `seconds`, as if that much time had passed. */
@@ -647,7 +648,7 @@ describe('svc-p2p escrow', () => {
     // P-trade-orders-20 / J-p2p-02 #3: the seller reports what arrived in their own bank; the owner's band classifies it.
     describe('amount mismatch reports', () => {
       const reporting = (toleranceBps: number | null = 50) => {
-        p2p = new P2pService(sql, ledger, bus, { ...options, mismatchToleranceBps: toleranceBps });
+        p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, { ...options, mismatchToleranceBps: toleranceBps });
         return p2p;
       };
       const paid = async () => {
@@ -730,7 +731,7 @@ describe('svc-p2p escrow', () => {
         confirmation: async (order: { tradeId: string }) => answer(order.tradeId),
       });
       const railService = (rail: ReturnType<typeof testRail> | null) => {
-        p2p = new P2pService(sql, ledger, bus, { ...options, paymentRail: rail });
+        p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, { ...options, paymentRail: rail });
         return p2p;
       };
       const paid = async () => {
@@ -821,7 +822,7 @@ describe('svc-p2p escrow', () => {
 
     it('still marks paid when the bus is down, and the sweep tells the seller on the next tick', async () => {
       bus = new BusFailingOnce('svc-p2p', 'p2pTradeFiatSent');
-      p2p = new P2pService(sql, ledger, bus, options);
+      p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, options);
       const trade = await escrowedTrade('100');
 
       const marked = await p2p.markFiatSent(trade.id, TAKER);
@@ -829,7 +830,7 @@ describe('svc-p2p escrow', () => {
       expect(fiatSentNotices()).toHaveLength(0);
       expect(await noticeOwed(trade.id)).toBe(true);
 
-      expect(await p2p.sweepFiatSentNotices(100)).toEqual({ sent: 1, failures: [] });
+      expect(await p2p.sweepFiatSentNotices(100)).toEqual({ sent: 1, handed: [trade.id], failures: [] });
       expect(fiatSentNotices()).toHaveLength(1);
       expect(fiatSentNotices()[0]!.idempotencyKey).toBe(`p2p.trade_fiat.sent:${trade.id}`);
       expect(await noticeOwed(trade.id)).toBe(false);
@@ -837,13 +838,13 @@ describe('svc-p2p escrow', () => {
 
     it('owes no notice once the trade has moved on, and a sweep without a batch size refuses', async () => {
       bus = new BusFailingOnce('svc-p2p', 'p2pTradeFiatSent');
-      p2p = new P2pService(sql, ledger, bus, options);
+      p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, options);
       const trade = await escrowedTrade('100');
       await p2p.markFiatSent(trade.id, TAKER);
       await p2p.confirmFiatReceived(trade.id, MAKER);
 
       // Released before the notice left: "check the payment before you release" would be wrong now.
-      expect(await p2p.sweepFiatSentNotices(100)).toEqual({ sent: 0, failures: [] });
+      expect(await p2p.sweepFiatSentNotices(100)).toEqual({ sent: 0, handed: [], failures: [] });
       expect(fiatSentNotices()).toHaveLength(0);
       // And it is closed, not owed forever.
       const [row] = await sql<Array<{ handed: boolean; dropped: boolean }>>`
@@ -899,7 +900,7 @@ describe('svc-p2p escrow', () => {
     });
 
     it('works with a zero fee — no fee entry rather than a zero-amount entry', async () => {
-      const noFee = new P2pService(sql, ledger, bus, { ...options, feeBps: 0 });
+      const noFee = new P2pService(sql, p2pLedgerOver(ledger), bus, { ...options, feeBps: 0 });
       await fund(MAKER, '1000');
       const offer = await noFee.createOffer({
         makerId: MAKER,
@@ -2321,7 +2322,7 @@ describe('svc-p2p escrow', () => {
         balances: (kind: string, id: string) => (ledger.balances as (k: string, i: string) => unknown)(kind, id),
       } as unknown as MemoryLedger;
 
-      const breaking = new P2pService(sql, brokenLedger, bus, options);
+      const breaking = new P2pService(sql, p2pLedgerOver(brokenLedger), bus, options);
       await expect(breaking.confirmFiatReceived(trade.id, MAKER)).rejects.toThrow('ledger unavailable');
 
       const result = await breaking.sweepSettlements(100);
@@ -2590,6 +2591,42 @@ describe('svc-p2p escrow', () => {
       await expectBooksClosed();
     });
 
+    it('recognizes a replay after the first take used all liquidity', async () => {
+      await fund(MAKER, '1000');
+      const ad = await sellOffer({ totalAmt: amt('100'), maxAmt: amt('100') });
+      const input = { offerId: ad.id, takerId: TAKER, amount: amt('100'), method: 'sepa', tradeId: crypto.randomUUID() };
+
+      expect(await p2p.takeOffer(input)).toMatchObject({ status: 'escrowed' });
+      await expect(p2p.takeOffer(input)).rejects.toMatchObject({ code: 'p2p.trade_exists' });
+      expect((await p2p.getOffer(ad.id)).remainingAmt).toBe(amt('0'));
+    });
+
+    it('recognizes a replay after the ad dropped the method the first take used', async () => {
+      await fund(MAKER, '1000');
+      await instruments.registerMethodSchema({
+        methodId: 'swift',
+        country: ANY_COUNTRY,
+        label: 'Wire transfer (test fixture)',
+        fields: [{ key: 'account_reference', label: 'Account reference', required: true }],
+      });
+      await instruments.createInstrument({
+        ownerId: MAKER,
+        methodId: 'swift',
+        country: 'DE',
+        fiatCurrency: 'USD',
+        label: 'USD wire destination',
+        details: { account_reference: 'ref-maker-wire' },
+        instrumentId: crypto.randomUUID(),
+      });
+      const ad = await sellOffer({ methods: ['sepa', 'swift'] });
+      const input = { offerId: ad.id, takerId: TAKER, amount: amt('100'), method: 'sepa', tradeId: crypto.randomUUID() };
+
+      expect(await p2p.takeOffer(input)).toMatchObject({ status: 'escrowed' });
+      await p2p.updateOffer({ offerId: ad.id, makerId: MAKER, idempotencyKey: 'drop-sepa', methods: ['swift'] });
+      await expect(p2p.takeOffer(input)).rejects.toMatchObject({ code: 'p2p.trade_exists' });
+      expect((await p2p.getOffer(ad.id)).remainingAmt).toBe(amt('400'));
+    });
+
     it('posts a resolution that was recorded but never settled', async () => {
       const trade = await escrowedTrade('100');
 
@@ -2633,7 +2670,7 @@ describe('svc-p2p escrow', () => {
       // nothing will ever emit again — while the value has already moved.
       const trade = await escrowedTrade('100');
       const flaky = new BusFailingOnce('svc-p2p', 'p2pEscrowReleased');
-      const service = new P2pService(sql, ledger, flaky, options);
+      const service = new P2pService(sql, p2pLedgerOver(ledger), flaky, options);
 
       await expect(service.confirmFiatReceived(trade.id, MAKER)).rejects.toThrow('bus unavailable');
 
@@ -2705,6 +2742,55 @@ describe('svc-p2p escrow', () => {
       expect(maker.avgReleaseSecs).toBeGreaterThanOrEqual(0);
 
       expect(await p2p.reputationOf(TAKER)).toMatchObject({ tradesTotal: 1, completed: 1 });
+    });
+
+    it('credits a completion to both parties but samples only the seller (#10041)', async () => {
+      const trade = await escrowedTrade('100');
+      await p2p.confirmFiatReceived(trade.id, MAKER);
+
+      expect(await p2p.reputationOf(MAKER)).toMatchObject({ completed: 1, releaseSamples: 1 });
+      expect(await p2p.reputationOf(TAKER)).toMatchObject({ completed: 1, releaseSamples: 0, avgReleaseSecs: 0 });
+    });
+
+    it('the recount migration drops buyer samples written before #10041 and keeps the seller its own (#11896)', async () => {
+      const trade = await escrowedTrade('100');
+      await p2p.confirmFiatReceived(trade.id, MAKER);
+      const seller = await p2p.reputationOf(MAKER);
+      expect(seller.releaseSamples).toBe(1);
+
+      // The rows as the old code left them: the buyer holds ten fast samples and the badge they earned, and the seller's
+      // counters hold buyer-side samples on top of its own.
+      await sql`
+        UPDATE p2p.p2p_reputation
+           SET release_samples = 10, total_release_secs = 100, avg_release_secs = 10,
+               badges = ARRAY['first-trade', 'fast-release']::text[]
+         WHERE user_id = ${TAKER}
+      `;
+      await sql`
+        UPDATE p2p.p2p_reputation SET release_samples = 3, total_release_secs = 999999, avg_release_secs = 333333
+         WHERE user_id = ${MAKER}
+      `;
+
+      // Found by name, so on code without the migration nothing runs and the expectations below fail on their own.
+      const recount =
+        readdirSync(drizzle)
+          .filter((f) => f.endsWith('_p2p_reputation_seller_release_samples.sql'))
+          .map((f) => readFileSync(join(drizzle, f), 'utf8'))
+          .join('\n') || 'SELECT 1';
+      await sql.unsafe(recount);
+
+      expect(await p2p.reputationOf(TAKER)).toMatchObject({
+        completed: 1,
+        releaseSamples: 0,
+        totalReleaseSecs: 0,
+        avgReleaseSecs: 0,
+        badges: ['first-trade'],
+      });
+      expect(await p2p.reputationOf(MAKER)).toEqual(seller);
+
+      // Running it again changes nothing.
+      await sql.unsafe(recount);
+      expect(await p2p.reputationOf(MAKER)).toEqual(seller);
     });
 
     it('drops the completion rate on a cancel', async () => {
@@ -2869,7 +2955,7 @@ describe('svc-p2p escrow', () => {
       // accepts a per-call fee override.
       expect(
         () =>
-          new P2pService(sql, ledger, bus, {
+          new P2pService(sql, p2pLedgerOver(ledger), bus, {
             ...options,
             feeBps: 12.5 as number,
           }),
@@ -2907,7 +2993,7 @@ describe('svc-p2p escrow', () => {
       // fee ≥ 1 → release_unpostable). Through takeOffer, 1 base unit at a normal
       // price usually fails pricing first (rounds to zero fiat) — still refuse
       // before lock. Fee is the service default (here 30), not a take-time arg.
-      const dusty = new P2pService(sql, ledger, bus, { ...options, feeBps: 30 });
+      const dusty = new P2pService(sql, p2pLedgerOver(ledger), bus, { ...options, feeBps: 30 });
       await fund(MAKER, '1000');
       const offer = await sellOffer({
         totalAmt: amt('1'),
@@ -2931,7 +3017,7 @@ describe('svc-p2p escrow', () => {
 
     it('still allows a one-unit take when the fee is zero', async () => {
       // Full unit (not 1 base unit) so fiat quantises; fee 0 so release posts.
-      const noFee = new P2pService(sql, ledger, bus, { ...options, feeBps: 0 });
+      const noFee = new P2pService(sql, p2pLedgerOver(ledger), bus, { ...options, feeBps: 0 });
       await fund(MAKER, '1000');
       const offer = await sellOffer({
         totalAmt: amt('1'),

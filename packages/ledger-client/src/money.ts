@@ -41,12 +41,22 @@ function fitsColumn(value: Amount): void {
   }
 }
 
-/** Parse a decimal string into the scaled bigint. Rejects anything lossy. */
+/** Parse a decimal string into the scaled bigint. Rejects anything lossy, and anything the column cannot hold. */
 export function parseAmount(input: AmountString | Amount): Amount {
-  if (typeof input === 'bigint') {
-    fitsColumn(input);
-    return input;
-  }
+  const value = typeof input === 'bigint' ? input : parseScaled(input);
+  fitsColumn(value);
+  return value;
+}
+
+/**
+ * `parseAmount` without the column's limit, for an input a recipe only derives the amount it posts from (a token fee's
+ * gross before its discount): the column's limit is the posted amount's, and the recipe checks that.
+ */
+export function parseUnboundedAmount(input: AmountString): Amount {
+  return parseScaled(input);
+}
+
+function parseScaled(input: AmountString): Amount {
   if (typeof input !== 'string') throw new MoneyError(`Amount must be a decimal string, got ${typeof input}`);
 
   const trimmed = input.trim();
@@ -60,9 +70,7 @@ export function parseAmount(input: AmountString | Amount): Amount {
 
   const padded = frac.padEnd(DECIMALS, '0');
   const value = BigInt(whole ?? '0') * SCALE + BigInt(padded || '0');
-  const signed = sign === '-' ? -value : value;
-  fitsColumn(signed);
-  return signed;
+  return sign === '-' ? -value : value;
 }
 
 /** Canonical decimal string: no trailing zeros, no exponent, "0" for zero. */

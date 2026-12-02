@@ -1,10 +1,11 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { LedgerError, MemoryLedger, formatAmount, parseAmount, recipes, userAvailable, type PostRequest } from '@intafaced/ledger-client';
+import { payLedgerOver } from '../../ledger-client.js';
 import { createWithdrawalHistory } from '../history.js';
 import { RETURN_BLOCKER } from './schemas.js';
 import { WithdrawalReturnService } from './service.js';
@@ -20,7 +21,7 @@ const migrations = readdirSync(drizzleDir)
 async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> {
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
   if (envUrl) return { url: envUrl, stop: async () => undefined };
-  const container = await new PostgreSqlContainer('postgres:16-alpine')
+  const container = await testPostgres('postgres:16-alpine')
     .withDatabase('intafaced_withdrawal_returns_test')
     .withUsername('intafaced')
     .withPassword('intafaced')
@@ -52,7 +53,7 @@ describe('returned withdrawals (real Postgres)', () => {
   beforeEach(async () => {
     await db.sql`TRUNCATE pay.withdrawals RESTART IDENTITY CASCADE`;
     ledger = new MemoryLedger();
-    service = new WithdrawalReturnService({ sql: db.sql, ledger });
+    service = new WithdrawalReturnService({ sql: db.sql, ledger: payLedgerOver(ledger) });
   }, 30_000);
 
   const available = async () => formatAmount((await ledger.balance(userAvailable(USER, 'USDT'))).amount);
@@ -224,7 +225,7 @@ describe('returned withdrawals (real Postgres)', () => {
       }
       return tx;
     };
-    const crashing = new WithdrawalReturnService({ sql: db.sql, ledger: flaky });
+    const crashing = new WithdrawalReturnService({ sql: db.sql, ledger: payLedgerOver(flaky) });
     await expect(crashing.recredit(SECOND, { withdrawalId: id, reason: 'Checked' })).rejects.toMatchObject({
       code: 'withdrawal_return.ledger_outcome_unknown',
     });
@@ -245,7 +246,7 @@ describe('returned withdrawals (real Postgres)', () => {
       throw new Error('ledger unavailable');
     };
     await expect(
-      new WithdrawalReturnService({ sql: db.sql, ledger: down }).recredit(SECOND, { withdrawalId: id, reason: 'Checked' }),
+      new WithdrawalReturnService({ sql: db.sql, ledger: payLedgerOver(down) }).recredit(SECOND, { withdrawalId: id, reason: 'Checked' }),
     ).rejects.toMatchObject({
       code: 'withdrawal_return.ledger_outcome_unknown',
     });
@@ -264,7 +265,7 @@ describe('returned withdrawals (real Postgres)', () => {
     refusing.post = async () => {
       throw new LedgerError('A returned withdrawal must match its posted settle: no posted settle', 'ledger.withdraw_return_unbound');
     };
-    const refused = new WithdrawalReturnService({ sql: db.sql, ledger: refusing });
+    const refused = new WithdrawalReturnService({ sql: db.sql, ledger: payLedgerOver(refusing) });
     for (let i = 0; i < 2; i += 1) {
       await expect(refused.recredit(SECOND, { withdrawalId: id, reason: 'Checked' })).rejects.toMatchObject({
         code: 'withdrawal_return.ledger_refused',

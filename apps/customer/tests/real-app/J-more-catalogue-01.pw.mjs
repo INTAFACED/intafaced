@@ -14,13 +14,20 @@ test.describe.configure({ mode: 'default' });
 
 /** The six rooms: the tile on /more, the room's start address and the page title it mounts with. */
 const ROOMS = [
-  { tile: 'predict', path: '/predict', title: 'Prediction' },
-  { tile: 'market', path: '/market', title: 'Market' },
-  { tile: 'launch', path: '/launch', title: 'Launch' },
-  { tile: 'token', path: '/token/governance', title: 'Token governance', tileHref: '/token' },
-  { tile: 'mining', path: '/mining', title: 'Mining' },
-  { tile: 'blueprint', path: '/blueprint', title: 'Identity Blueprint' },
+  { tile: 'predict', path: '/predict', title: 'Prediction', parked: 'owner.decision' },
+  { tile: 'market', path: '/market', title: 'Market', service: 'market' },
+  { tile: 'launch', path: '/launch', title: 'Launch', service: 'token' },
+  { tile: 'token', path: '/token/governance', title: 'Token governance', tileHref: '/token', service: 'token' },
+  { tile: 'mining', path: '/mining', title: 'Mining', parked: 'after.launch' },
+  { tile: 'blueprint', path: '/blueprint', title: 'Identity Blueprint', parked: 'after.launch' },
 ];
+
+/** A room's state line, as the tile says it: an open room's service answer, or what a parked room waits on. */
+const STATE_WORDS = { open: 'Open: its service answers', not_answering: 'Not answering right now' };
+const PARKED_WORDS = {
+  'owner.decision': 'Parked: how a result settles waits on an owner decision',
+  'after.launch': 'Parked until after launch',
+};
 
 /** Every section address of the set whose last segment is reserved, and the title its own page carries. */
 const SECTIONS = [
@@ -84,14 +91,33 @@ function who() {
 
 const heading = (page) => page.locator('main h1').first();
 
-test(`${J} #1 /more lists the six rooms, none hidden, each opening its own room`, async ({ page }) => {
+test(`${J} #1 /more lists the six rooms with their real state, none hidden, each opening its own room`, async ({ page }) => {
   run.reset({ who: await signUp(page, 'jmc1') });
   await page.goto('/more');
   for (const room of ROOMS) {
     const tile = page.locator(`a[data-tile="${room.tile}"]`);
     await expect(tile, room.tile).toBeVisible();
     await expect(tile, room.tile).toHaveAttribute('href', room.tileHref ?? room.path);
+    const line = tile.getByTestId('more-tile__state');
+    await expect(line, `${room.tile} state`).toBeVisible();
+    if (room.parked) {
+      // A parked room is listed as parked, with what it waits on, by its code and in words.
+      await expect(line, room.tile).toHaveAttribute('data-state', 'parked');
+      await expect(line, room.tile).toHaveAttribute('data-blocker', room.parked);
+      await expect(line, room.tile).toHaveText(PARKED_WORDS[room.parked]);
+      continue;
+    }
+    // An open room's real state: what its own service answers on /health through the edge right now, read by this test
+    // independently of the page. Answering is open; anything else is "not answering", never hidden.
+    const health = await page.request.get(`/api/${room.service}/health`);
+    const body = health.ok() ? await health.json().catch(() => null) : null;
+    const state = body?.ok === true ? 'open' : 'not_answering';
+    await expect(line, `${room.tile} state`).toHaveAttribute('data-state', state);
+    await expect(line, room.tile).not.toHaveAttribute('data-blocker', /.*/);
+    await expect(line, room.tile).toHaveText(STATE_WORDS[state]);
   }
+  // Only the six rooms carry a state line; the other tiles keep their title and description.
+  await expect(page.getByTestId('more-tile__state')).toHaveCount(ROOMS.length);
   // Every section is a region named by its own heading: its id is made from its key, so aria-labelledby finds it.
   for (const name of ['Learn and build', 'Markets and assets', 'Money and pay', 'Rewards', 'Web3', 'Help', 'Account', 'All services']) {
     await expect(page.getByRole('region', { name, exact: true }).filter({ has: page.getByTestId('more-h2') }), name).toBeVisible();
@@ -105,9 +131,11 @@ test(`${J} #1 /more lists the six rooms, none hidden, each opening its own room`
     expect(id, 'a section id has no spaces').toMatch(/^\S+$/);
     expect(found, `${id} names an element on the page`).toBe(true);
   }
-  // No registry status but hidden drops a tile (none is hidden today): all 23 are drawn, Help and Notifications among them.
-  await expect(page.locator('a[data-tile]')).toHaveCount(23);
-  for (const tile of ['help', 'notifications']) await expect(page.locator(`a[data-tile="${tile}"]`), tile).toBeVisible();
+  // No registry status but hidden drops a tile (none is hidden today): all 37 are drawn, Your trading's thirteen, Spaces,
+  // Help and Notifications among them.
+  await expect(page.locator('a[data-tile]')).toHaveCount(37);
+  for (const tile of ['markets', 'spot', 'futures', 'spaces', 'activity', 'pnl', 'orders', 'positions', 'help', 'notifications'])
+    await expect(page.locator(`a[data-tile="${tile}"]`), tile).toBeVisible();
 });
 
 test(`${J} #2 each room's start address mounts that room under its own title`, async ({ page }) => {
@@ -168,7 +196,10 @@ test(`${J} #4 an unknown address under a room shows the "no customer route" pane
   }
 });
 
-test(`${J} #5 ?simulated=true labels every room simulated, and an action there is refused before anything is sent`, async ({ page }) => {
+test(`${J} #5 ?simulated=true labels every room simulated, and an action there is refused before anything is sent`, async ({
+  page,
+  stepPicture,
+}) => {
   await signIn(page, who());
   for (const room of ROOMS) {
     await page.goto(`${room.path}?simulated=true`);
@@ -178,16 +209,21 @@ test(`${J} #5 ?simulated=true labels every room simulated, and an action there i
     await expect(banner.getByRole('link', { name: 'Open the live room' }), room.path).toHaveAttribute('href', room.path);
   }
 
-  // No mutation control is attached in the simulated view: in each room, every control on the page is pressed, and not
-  // one write leaves the browser.
+  // No mutation control is attached in the simulated view: in each room every field is filled first, so a control that
+  // checks its form before it writes gets past that check, then every control on the page is pressed, and not one write
+  // leaves the browser.
   const writes = [];
   page.on('request', (request) => {
     if (isWrite(request)) writes.push(request.url());
   });
   for (const room of ROOMS) {
     const at = `${room.path}?simulated=true`;
-    await page.goto(at);
-    await expect(page.locator('[data-paper="simulated"]'), room.path).toBeVisible();
+    const open = async () => {
+      await page.goto(at);
+      await expect(page.locator('[data-paper="simulated"]'), room.path).toBeVisible();
+      await fillEveryField(page);
+    };
+    await open();
     const controls = page.locator('main button:not([disabled])');
     const count = await controls.count();
     for (let i = 0; i < count; i++) {
@@ -195,7 +231,7 @@ test(`${J} #5 ?simulated=true labels every room simulated, and an action there i
       if (!(await control.isVisible().catch(() => false))) continue;
       await control.click({ timeout: 5_000 });
       await page.keyboard.press('Escape');
-      if (new URL(page.url()).pathname !== room.path) await page.goto(at);
+      if (new URL(page.url()).pathname !== room.path || new URL(page.url()).searchParams.get('simulated') !== 'true') await open();
     }
     expect(writes, `${room.path}: no write sent in the simulated view`).toEqual([]);
   }
@@ -208,9 +244,30 @@ test(`${J} #5 ?simulated=true labels every room simulated, and an action there i
   await expect(page.getByText('This is a simulated view, so the action was not sent. Open the live room to act.')).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(writes).toEqual([]);
+  // The step's picture: the simulated label and the refusal, before the test leaves for the live room.
+  await stepPicture();
   await page.goto('/blueprint');
   await expect(page.locator('[data-paper]')).toHaveCount(0);
 });
+
+/**
+ * Fills every editable field in the room with a TEST value (a number field with 1), so a control that refuses an empty
+ * form would otherwise send its write. A field that takes no typed text (a date picker, say) is left as it is.
+ */
+async function fillEveryField(page) {
+  const fields = page.locator(
+    'main input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]):not([type=submit]):not([type=button]):not([disabled]):not([readonly]), main textarea:not([disabled]):not([readonly])',
+  );
+  const count = await fields.count();
+  for (let i = 0; i < count; i++) {
+    const field = fields.nth(i);
+    if (!(await field.isVisible().catch(() => false))) continue;
+    const type = (await field.getAttribute('type')) ?? 'text';
+    const inputmode = await field.getAttribute('inputmode');
+    const value = type === 'number' || inputmode === 'decimal' || inputmode === 'numeric' ? '1' : 'TEST';
+    await field.fill(value, { timeout: 5_000 }).catch(() => undefined);
+  }
+}
 
 /** The one sign-in panel the More rooms use: its title, and a Sign in link back to `returnTo`. */
 async function expectSignInPanel(scope, returnTo, label) {

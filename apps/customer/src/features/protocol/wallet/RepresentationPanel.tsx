@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
-import { Button, Panel } from '../../../shared/ui';
+import { useState } from 'react';
+import { Button, Checkbox } from '@intafaced/ui/lit';
+import { Panel } from '../volt/parts';
+import { useMounted } from '../../../shared/outside';
 import { usePreferences } from '../../../shared/preferences';
 import type { ProtocolApi, RepresentationStatus } from '../api';
-import { REGION_BLOCKED_CODE } from '../region';
+import { isRegionBlocked } from '../region';
 import { walletCopy } from './copy';
 import { useWallet } from './WalletProvider';
 
@@ -31,13 +33,7 @@ export function RepresentationPanel({
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   // An edit to the form closes this panel; an accept still in flight then ends quietly instead of starting a signature.
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted();
   const end = (result: RepresentationEnd) => {
     if (mounted.current) onEnd(result);
   };
@@ -54,7 +50,7 @@ export function RepresentationPanel({
         return end({ kind: 'failed', message: signed.status === 'failed' ? signed.message : t('reprFailed') });
       const stored = await api.representationAccept({ address, version: status.version, signature: signed.signature });
       if (stored.ok) return end({ kind: 'accepted' });
-      if (stored.code === REGION_BLOCKED_CODE) return end({ kind: 'region' });
+      if (isRegionBlocked(stored.code)) return end({ kind: 'region' });
       if (stored.code === 'compliance.representation_version_stale') return end({ kind: 'failed', message: t('reprStale') });
       if (stored.code === 'compliance.representation_signature_not_owner') return end({ kind: 'failed', message: t('reprNotOwner') });
       end({ kind: 'failed', message: t('reprNotRecorded') });
@@ -66,14 +62,13 @@ export function RepresentationPanel({
   return (
     <Panel title={t('reprTitle')}>
       <div data-panel="representation" data-version={status.version}>
-        <p className="muted">{t('reprNote')}</p>
+        <p className="lt-hint">{t('reprNote')}</p>
         <blockquote data-representation-text>{status.text}</blockquote>
-        <p className="muted">{t('reprVersion', { version: status.version })}</p>
-        <label className="field field--inline">
-          <input type="checkbox" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} />
-          <span>{t('reprAgree')}</span>
-        </label>
-        <Button disabled={!agreed || busy} onClick={() => void accept()}>
+        <p className="lt-hint">{t('reprVersion', { version: status.version })}</p>
+        <Checkbox checked={agreed} onCheckedChange={(checked) => setAgreed(checked)}>
+          {t('reprAgree')}
+        </Checkbox>
+        <Button tone="primary" disabled={!agreed || busy} onClick={() => void accept()}>
           {t('reprAccept')}
         </Button>
       </div>

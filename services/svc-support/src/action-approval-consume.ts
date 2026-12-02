@@ -4,11 +4,8 @@
  * Two names in one body are not this.
  */
 import { createHash } from 'node:crypto';
-import {
-  createIdentityApprovalClient as createSharedIdentityApprovalClient,
-  type ActionApproval,
-  type ActionApprovalConsumeInput,
-} from '@intafaced/contracts';
+import type { ActionApproval, ActionApprovalConsumeInput, ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
+import { createIdentityApprovalClient as createSharedIdentityApprovalClient } from '@intafaced/contracts/action-approval-client';
 
 export const ACTION_APPROVAL_UNWIRED = 'action_approval.identity_unwired' as const;
 export const ACTION_APPROVAL_MISSING = 'action_approval.missing' as const;
@@ -43,8 +40,14 @@ export function unwiredApprovalConsumer(): ActionApprovalConsumer {
   };
 }
 
-export function createIdentityApprovalClient(baseUrl: string, internalSecret: string): ActionApprovalConsumer {
+/** `s2s` is the service's own key once S2S is on (undefined: the shared secret alone); keypair mode refuses a call without it. */
+export function createIdentityApprovalClient(
+  baseUrl: string,
+  internalSecret: string,
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
+): ActionApprovalConsumer {
   return createSharedIdentityApprovalClient({
+    s2s,
     service: 'svc-support',
     baseUrl,
     internalSecret,

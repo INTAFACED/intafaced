@@ -25,7 +25,7 @@ export type PostOutcomeClass = 'refused' | 'unsent' | 'unknown';
  *  - `ledger.freeze_attributed` is raised by freeze writes, never by a post.
  * Every code not listed is `unknown` for the same reason: only a named engine refusal is proof.
  */
-export const DEFINITE_POST_REFUSAL_CODES: ReadonlySet<string> = new Set([
+const DEFINITE_CODES = [
   'ledger.insufficient_funds',
   'ledger.invalid_entry',
   'ledger.unbalanced',
@@ -33,7 +33,12 @@ export const DEFINITE_POST_REFUSAL_CODES: ReadonlySet<string> = new Set([
   'ledger.frozen',
   // Not 'ledger.custody_layer_off': svc-ledger refuses it after reading the key, so a replica whose switch differs
   // (a rollout, a flip) could have booked the same key in between. It stays 'unknown', and the caller looks the key up.
-]);
+] as const;
+
+/** A refusal code that can prove nothing committed: the only codes `refusedWith` accepts. */
+export type DefinitePostRefusalCode = (typeof DEFINITE_CODES)[number];
+
+export const DEFINITE_POST_REFUSAL_CODES: ReadonlySet<string> = new Set<string>(DEFINITE_CODES);
 
 /** Undici reports these on `error.cause` when the socket never connected. */
 const NEVER_SENT_CAUSE_CODES: ReadonlySet<string> = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN']);
@@ -60,8 +65,7 @@ function attemptsOf(err: unknown): number | null {
 export interface PostOutcomeOptions {
   /**
    * The caller knows it made exactly ONE attempt, and no earlier post under this key. Needed only for a transport that
-   * does not stamp its attempt count; the shared HTTP client does, and an error that carries a count of 1 is treated
-   * the same way.
+   * does not stamp its attempt count; the shared HTTP client does, and its stamped count wins over this.
    */
   readonly singleAttempt?: boolean;
 }
@@ -82,8 +86,9 @@ export function classifyPostOutcome(err: unknown, options: PostOutcomeOptions = 
   return 'unknown';
 }
 
+/** A count the transport stamped wins: a caller's `singleAttempt` speaks only for an error that carries none. */
 function isSingleAttempt(err: unknown, options: PostOutcomeOptions): boolean {
-  return options.singleAttempt === true || attemptsOf(err) === 1;
+  return (attemptsOf(err) ?? (options.singleAttempt === true ? 1 : 0)) === 1;
 }
 
 /**
@@ -103,6 +108,19 @@ export function provesPostNotCommitted(err: unknown, options: PostOutcomeOptions
   return classifyPostOutcome(err, options) !== 'unknown' && isSingleAttempt(err, options);
 }
 
+/**
+ * The one way for a caller to branch on WHY a post was refused: true only when the failure proves nothing committed
+ * under the key (`provesPostNotCommitted`) AND the ledger refused it with one of `codes`. Like that proof, it holds only
+ * for the FIRST post ever made under the key: a caller re-posting a key it posted before reads the key instead. A code read off the error
+ * alone (`err.code === 'ledger.insufficient_funds'`) is no proof once the client retried: an earlier attempt may still
+ * book, and a caller that releases, deletes or reverses on it strands or doubles money. When this answers false the
+ * outcome is unknown: keep the claim, and decide from the key (`getTxByKey`) once `POST_IN_FLIGHT_BOUND_SECONDS` have
+ * passed since the last attempt. `garden/no-hand-post-outcome` stops any other way of reading the code.
+ */
+export function refusedWith(err: unknown, codes: readonly DefinitePostRefusalCode[], options: PostOutcomeOptions = {}): boolean {
+  return err instanceof LedgerError && provesPostNotCommitted(err, options) && codes.some((code) => code === err.code);
+}
+
 function causeNeverSent(err: unknown): boolean {
   let current: unknown = err;
   for (let depth = 0; depth < 3; depth++) {
@@ -120,6 +138,7 @@ function causeNeverSent(err: unknown): boolean {
  * Seconds after the last attempt before an absent key may be treated as dead (the post can no longer land).
  * 25s caller retry deadline + 300s signature skew + one 15s statement + 60s idle-in-transaction, rounded up to 7
  * minutes. The last two terms are the ledger pool limits in `services/svc-ledger/src/db/connection-options.ts`.
- * Evidence, not proof: the sum does not bound time an accepted post spends queued in the pool.
+ * The ledger makes it a guarantee: it refuses, under its posting lock, a post signed more than 5 minutes before
+ * its commit (`POST_SIGNATURE_MAX_AGE_SECONDS`, `crates/svc-ledger/src/posting/engine.rs`).
  */
 export const POST_IN_FLIGHT_BOUND_SECONDS = 7 * 60;

@@ -3,7 +3,7 @@
  * the same ladder, time and sales, depth chart and one-click strip as today's desk (OrderFlow.tsx, OneClick.tsx), drawn
  * from the venue's own book and prints and the person's own venue orders, every figure read through svc-trade's
  * user-venue door. One book read feeds the ladder, the depth chart and my place in the queue. Nothing here holds a
- * balance or sends an order: a ladder click asks the venue ticket for a draft (VenueSpotDesk.tsx), and a one-click cancel
+ * balance or sends an order: a ladder click asks the venue ticket for a draft (VenueSideForm.tsx, through the desk in VenueSpotDesk.tsx), and a one-click cancel
  * is the desk's own signed venue cancel.
  */
 import { useMemo, type ReactNode } from 'react';
@@ -11,7 +11,7 @@ import type { OrderBook } from '@intafaced/exchange-contract/schemas';
 import type { Loadable } from '../../../data/types';
 import type { ApiResult } from '../../../shared/api';
 import type { Preferences } from '../../../shared/preferences';
-import { usePolled } from '../../../features/protocol/wallet/use-polled';
+import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import type { VenueMarket, VenueOrder } from '../../../features/trade/venue-api';
 import { TestMark, VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
 import { ownerValue, useChartOwnerCounts } from '../../charts/owner-values';
@@ -82,21 +82,18 @@ export function VenueOrderFlow({
 }: Props) {
   const venue = useVenueApi();
   const flow = useMemo(() => flowMarketOf(market), [market]);
-  const bookRead = usePolled(
+  const bookRead = useVenueRead(
     (signal) => venue.book(market.symbol, DOM_BOOK_DEPTH, signal),
     `venue-dom-book:${market.symbol}`,
     VENUE_POLL_MS,
   );
-  const tapeRead = usePolled(
+  const tapeRead = useVenueRead(
     (signal) => venue.trades(market.symbol, DOM_TAPE_LIMIT, signal),
     `venue-dom-tape:${market.symbol}`,
     VENUE_POLL_MS,
   );
-  const book = useMemo(() => loadableOf(bookRead, venueBookAsOrderBook), [bookRead.data, bookRead.failure]); // eslint-disable-line react-hooks/exhaustive-deps -- the poll returns a new wrapper each render; only its data and failure change the book
-  const tape = useMemo<Loadable<readonly TapePrint[]>>(
-    () => loadableOf(tapeRead, (read) => venuePrintsAsTape(read.value)),
-    [tapeRead.data, tapeRead.failure], // eslint-disable-line react-hooks/exhaustive-deps -- the poll returns a new wrapper each render; only its data and failure change the tape
-  );
+  const book = useMemo(() => loadableOf(bookRead, venueBookAsOrderBook), [bookRead]);
+  const tape = useMemo<Loadable<readonly TapePrint[]>>(() => loadableOf(tapeRead, (read) => venuePrintsAsTape(read.value)), [tapeRead]);
   const mine = useMemo<VenueRow[]>(
     () =>
       (openOrders ?? [])
@@ -155,12 +152,12 @@ function VenueQueue({
   const fillWindow = ownerValue(owner, 'queueFillWindowSeconds');
   const resting = mine.filter((row) => row.order.type === 'limit');
   return (
-    <section className="of-section" aria-label={t('My queue')} data-testid="of-queue">
-      <h3 className="of-title">{t('My queue')}</h3>
+    <section className="lt-stack-tight lt-tight" aria-label={t('My queue')} data-testid="of-queue">
+      <h3 className="lt-label">{t('My queue')}</h3>
       {resting.length === 0 ? (
-        <p className="of-note">{t('My queue none')}</p>
+        <p className="lt-note">{t('My queue none')}</p>
       ) : (
-        <ul className="of-queue">
+        <ul className="lt-list lt-tight lt-list-rule">
           {resting.map((row) => (
             <VenueQueueRow
               key={row.id}
@@ -204,9 +201,9 @@ function VenueQueueRow({
   });
   if (!book || !prints || tapeAsOfMs === null || (!fillWindow.ok && fillWindow.why === 'loading'))
     return (
-      <li className="of-queue-row" data-testid="of-queue-row" data-order-id={row.id} data-state="loading">
-        <span className="of-queue-head">{head}</span>
-        <span className="of-note">{t('My queue loading')}</span>
+      <li className="lt-stack-tight lt-tight" data-testid="of-queue-row" data-order-id={row.id} data-state="loading">
+        <span className="lt-strong">{head}</span>
+        <span className="lt-note">{t('My queue loading')}</span>
       </li>
     );
   const windowSeconds = fillWindow.ok ? fillWindow.value : null;
@@ -223,9 +220,9 @@ function VenueQueueRow({
   });
   if (q.kind === 'not_in_book')
     return (
-      <li className="of-queue-row" data-testid="of-queue-row" data-order-id={row.id} data-state="not-in-book">
-        <span className="of-queue-head">{head}</span>
-        <span className="of-note" role="status">
+      <li className="lt-stack-tight lt-tight" data-testid="of-queue-row" data-order-id={row.id} data-state="not-in-book">
+        <span className="lt-strong">{head}</span>
+        <span className="lt-note" role="status">
           {t('My queue venue past book')}
         </span>
       </li>
@@ -234,7 +231,7 @@ function VenueQueueRow({
   const ahead = q.sizeAheadAtMost === '0' ? null : q.sizeAheadAtMost;
   return (
     <li
-      className="of-queue-row"
+      className="lt-stack-tight lt-tight"
       data-testid="of-queue-row"
       data-state="ready"
       data-order-id={row.id}
@@ -253,14 +250,14 @@ function VenueQueueRow({
       data-to-fill={chance?.sizeToFill ?? ''}
       data-complete={chance ? String(chance.complete) : ''}
     >
-      <span className="of-queue-head">{head}</span>
+      <span className="lt-strong">{head}</span>
       <span data-testid="of-queue-ahead">
         {ahead === null ? t('My queue venue first') : t('My queue venue ahead', { size: size(ahead), asset: market.base })}
       </span>
       <span data-testid="of-queue-chance">
         {chance ? t('My queue chance', { pct: fmtPct(chance.ratio, { signed: false }) }) : t('My queue chance unset')}
       </span>
-      <span className="of-note" data-testid="of-queue-basis">
+      <span className="lt-note" data-testid="of-queue-basis">
         {chance
           ? t('My queue venue basis', {
               traded: size(chance.tradedThrough),

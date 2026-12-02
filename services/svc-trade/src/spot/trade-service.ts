@@ -10,10 +10,10 @@
  *
  *   1. auth + scope check (`trade:write`)
  *   2. risk checks — market status, tick/lot grid, size limits, min notional
- *   3. `ledger.post(recipes.orderHold(...))` — quote for buys, base for sells
+ *   3. `orderHold` on the ledger's `postRecipe` door — quote for buys, base for sells
  *   4. submit to the matching engine
- *   5. on Fill    → `ledger.post(recipes.tradeFill(...))`
- *   6. on Cancel  → `ledger.post(recipes.orderHoldRelease(...))`
+ *   5. on Fill    → `tradeFill` on the ledger's `postRecipe` door
+ *   6. on Cancel  → `orderHoldRelease` on the ledger's `postRecipe` door
  *
  * Step 3 before step 4 is the whole design. Reverse them and a fill can print
  * against money that is not there — and a printed fill cannot be un-printed,
@@ -25,6 +25,7 @@
  * `amend_released`. Remainder owed back is derived from fills plus that column.
  */
 
+import type { Queryable } from '@intafaced/db';
 import { NO_PAUSES, botOrdersHalted, type PauseSnapshot } from '../copy/platform-pauses.js';
 import type { Sql } from 'postgres';
 import { TradingControlError, type TradingAdmissionPort, type TradingOperationKind } from '../controls/trading-controls.js';
@@ -32,7 +33,8 @@ import type { BotVerificationPolicy } from '../algo/bots-verification.js';
 import type { Timeframe } from '@intafaced/exchange-contract';
 import type { EventBus } from '@intafaced/events';
 import { requireScope, type Principal } from '@intafaced/auth';
-import { formatAmount, InsufficientFundsError, parseAmount, type Amount, type LedgerClient } from '@intafaced/ledger-client';
+import { formatAmount, InsufficientFundsError, parseAmount, type Amount } from '@intafaced/ledger-client';
+import type { TradeLedger } from '../trade-ledger.js';
 import { queryTakerVolumeFromFills } from './candles.js';
 import { listAlgoParents, type AlgoListQuery } from '../algo/algo-list.js';
 import { type AlgoResult } from '../algo/algo-result.js';
@@ -59,7 +61,7 @@ import type { RankPerksSource } from './rank-perks.js';
 import { UNWIRED_IFC_DISCOUNT, type IfcDiscountSource } from './fee-ifc.js';
 import { NoopAffiliateAccrue, type AffiliateAccruePort } from './affiliate-accrue.js';
 import { NoopAffiliatePayout, type AffiliatePayoutPort } from './affiliate-payout.js';
-import { NoopDropCopyIngest, type DropCopyFillWire, type DropCopyHitchSource, type DropCopyIngestPort } from './drop-copy-ingest.js';
+import { NoopDropCopyIngest, type DropCopyIngestPort } from './drop-copy-ingest.js';
 import { NoSubAccounts, type SubAccountOwnershipSource } from './sub-account-ownership.js';
 import { type EmailProofSource } from './email-proof.js';
 import {
@@ -122,6 +124,7 @@ import * as orderPlace from './trade-service/order-place.js';
 import * as orderChange from './trade-service/order-change.js';
 import * as fillFlow from './trade-service/fills.js';
 import * as holds from './trade-service/holds.js';
+import * as fillBooking from './trade-service/fill-booking.js';
 import * as events from './trade-service/events.js';
 import * as reads from './trade-service/reads.js';
 import * as reconcile from './trade-service/reconcile.js';
@@ -644,6 +647,7 @@ export type TradeServiceInternal = { [K in keyof TradeService]: TradeService[K] 
   resumeHoldUnknown: TradeService['resumeHoldUnknown'];
   markRecoveryRequired: TradeService['markRecoveryRequired'];
   finalizeIfComplete: TradeService['finalizeIfComplete'];
+  settleFillEvent: TradeService['settleFillEvent'];
   publishXp: TradeService['publishXp'];
   publishOrderUpdated: TradeService['publishOrderUpdated'];
   replayStoredAlgo: TradeService['replayStoredAlgo'];
@@ -726,7 +730,7 @@ export class TradeService {
 
   constructor(
     private readonly sql: Sql,
-    private readonly ledger: LedgerClient,
+    private readonly ledger: TradeLedger,
     private readonly matching: MatchingClient,
     private readonly perks: RankPerksSource,
     private readonly bus: EventBus,
@@ -889,6 +893,20 @@ export class TradeService {
     const market = await this.marketById(marketId);
     if (!market) throw new TradeError(`market ${marketId} not found`, 'trade.market_not_found');
     return this.assertLifecycleAction(market, 'PLACE');
+  }
+
+  /**
+   * The lifecycle proof for an order placed on matching by another service (svc-fix's FIX gateway), by the symbol it
+   * received: the same gate spot placement passes, so a halt or a limit-only market refuses it the same way.
+   */
+  async lifecycleProofForSymbol(
+    symbol: string,
+    action: 'PLACE' | 'PLACE_POST_ONLY',
+    orderType: string,
+  ): Promise<{ marketId: string; proof: LifecycleAdmissionProof }> {
+    const market = await this.marketBySymbol(symbol);
+    if (!market) throw new TradeError(`market ${symbol} not found`, 'trade.market_not_found');
+    return { marketId: market.id, proof: await this.assertLifecycleAction(market, action, orderType) };
   }
 
   private async assertLifecycleAction(
@@ -1283,8 +1301,9 @@ export class TradeService {
     newRemaining: Amount,
     version: number,
     sequence: number | null,
+    amendContext?: orderChange.NativeAmendContext,
   ): Promise<void> {
-    return orderChange.applyNativeAmendHold(this.internal, order, market, newRemaining, version, sequence);
+    return orderChange.applyNativeAmendHold(this.internal, order, market, newRemaining, version, sequence, amendContext);
   }
 
   /**
@@ -1334,11 +1353,11 @@ export class TradeService {
 
   // ── Applying what the engine said ─────────────────────────────────────────
 
-  private async applySubmitResult(market: Market, orderId: string, result: EngineSubmitResult): Promise<void> {
+  protected async applySubmitResult(market: Market, orderId: string, result: EngineSubmitResult): Promise<void> {
     return fillFlow.applySubmitResult(this.internal, market, orderId, result);
   }
 
-  private async settleOutcome(market: Market, fills: readonly EngineFill[], cancellations: readonly EngineCancellation[]): Promise<void> {
+  protected async settleOutcome(market: Market, fills: readonly EngineFill[], cancellations: readonly EngineCancellation[]): Promise<void> {
     return fillFlow.settleOutcome(this.internal, market, fills, cancellations);
   }
 
@@ -1429,12 +1448,7 @@ export class TradeService {
     return fillFlow.notifyCopyMirrorFill(this.internal, notice);
   }
 
-  private async notifyDropCopyFill(
-    input: Omit<DropCopyFillWire, 'source'> & {
-      readonly source?: DropCopyHitchSource;
-      readonly order?: { readonly apiKeyId?: string | null };
-    },
-  ): Promise<void> {
+  private async notifyDropCopyFill(input: fillFlow.DropCopyFillNotice): Promise<void> {
     return fillFlow.notifyDropCopyFill(this.internal, input);
   }
 
@@ -1503,18 +1517,18 @@ export class TradeService {
     return holds.fillEvidence(this.internal, orderId);
   }
 
-  private async remainingHold(sql: Sql, order: OrderRecord): Promise<Amount> {
+  private async remainingHold(sql: Queryable, order: OrderRecord): Promise<Amount> {
     return holds.remainingHold(this.internal, sql, order);
   }
 
-  private async finalize(orderId: string, status: Extract<OrderStatus, 'filled' | 'rejected'>, reason?: string | null): Promise<void>;
-  private async finalize(
+  protected async finalize(orderId: string, status: Extract<OrderStatus, 'filled' | 'rejected'>, reason?: string | null): Promise<void>;
+  protected async finalize(
     orderId: string,
     status: Extract<OrderStatus, 'cancelled' | 'expired'>,
     reason: string | null | undefined,
     evidence: holds.CancelEvidence,
   ): Promise<void>;
-  private async finalize(
+  protected async finalize(
     orderId: string,
     status: Extract<OrderStatus, 'cancelled' | 'filled' | 'expired' | 'rejected'>,
     reason?: string | null,
@@ -1525,16 +1539,16 @@ export class TradeService {
     return holds.finalize(this.internal, orderId, status, reason);
   }
 
-  private async holdUnknownWaitSeconds(orderId: string): Promise<number> {
-    return holds.holdUnknownWaitSeconds(this.internal, orderId);
+  private async holdUnknownWaitSeconds(orderId: string, asOf?: string): Promise<number> {
+    return holds.holdUnknownWaitSeconds(this.internal, orderId, asOf);
   }
 
-  private async deleteAbsentHoldUnknownPastBound(orderId: string): Promise<number> {
-    return holds.deleteAbsentHoldUnknownPastBound(this.internal, orderId);
+  private async deleteAbsentHoldUnknownPastBound(orderId: string, readStartedAt: string): Promise<number> {
+    return holds.deleteAbsentHoldUnknownPastBound(this.internal, orderId, readStartedAt);
   }
 
-  private async cancelAbsentHoldUnknownPastBound(orderId: string): Promise<number> {
-    return holds.cancelAbsentHoldUnknownPastBound(this.internal, orderId);
+  private async cancelAbsentHoldUnknownPastBound(orderId: string, readStartedAt: string): Promise<number> {
+    return holds.cancelAbsentHoldUnknownPastBound(this.internal, orderId, readStartedAt);
   }
 
   private orderIsTaker(order: OrderRecord): boolean {
@@ -1565,8 +1579,8 @@ export class TradeService {
     return holds.noteHoldUnknown(this.internal, alert);
   }
 
-  private async readHoldByKey(orderId: string): Promise<HoldRead> {
-    return holds.readHoldByKey(this.internal, orderId);
+  private async readHoldByKey(order: { readonly id: string; readonly userId: string }): Promise<HoldRead> {
+    return holds.readHoldByKey(this.internal, order);
   }
 
   private async openAndSubmit(market: Market, orderId: string, request: EngineSubmitRequest): Promise<OrderRecord> {
@@ -1586,6 +1600,21 @@ export class TradeService {
    */
   async sweepHoldUnknown(limit = 50): Promise<HoldUnknownSweepResult> {
     return holds.sweepHoldUnknown(this.internal, limit);
+  }
+
+  /**
+   * Fills written to `trade.fills` that the ledger never paid (their fill event was abandoned): each is paid through
+   * the settle path the bus runs, and what the engine already took off the book is closed. One still refused is
+   * returned in `unpaid`, for the caller to alert on. Rows younger than `minAgeSeconds` are left to the inline or bus
+   * settle (default: the in-flight bound).
+   */
+  async sweepUnbookedFills(opts: { minAgeSeconds?: number; limit?: number } = {}): Promise<fillBooking.UnbookedFillSweepResult> {
+    return fillBooking.sweepUnbookedFills(this.internal, opts);
+  }
+
+  /** Closed orders whose hold account is not zero, named on every run until it is. Reads only; never posts. */
+  async checkClosedOrderHolds(opts: { minAgeSeconds?: number; limit?: number } = {}): Promise<fillBooking.ClosedOrderHoldCheckResult> {
+    return fillBooking.checkClosedOrderHolds(this.internal, opts);
   }
 
   private async markRecoveryRequired(orderId: string, reason: RecoveryReason): Promise<void> {
@@ -1948,6 +1977,11 @@ export class TradeService {
     return twap.resumeAlgo(this.internal, principal, parentId);
   }
 
+  /** A TWAP's quantity down, or its trigger while it waits (SP-conditional-algo-04). */
+  async amendAlgo(principal: Principal, parentId: string, change: { totalQty?: Amount; triggerPrice?: Amount }): Promise<TwapParent> {
+    return twap.amendAlgo(this.internal, principal, { parentId, change });
+  }
+
   async cancelAlgo(principal: Principal, parentId: string): Promise<TwapParent> {
     return twap.cancelAlgo(this.internal, principal, parentId);
   }
@@ -2077,7 +2111,7 @@ export class TradeService {
     return best ? parseAmount(best[0]) : null;
   }
 
-  private toEngineRequest(
+  protected toEngineRequest(
     orderId: string,
     userId: string,
     input: PlaceOrderInput,

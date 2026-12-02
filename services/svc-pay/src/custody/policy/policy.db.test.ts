@@ -1,9 +1,10 @@
+import { payLedgerOver } from '../../ledger-client.js';
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SESSION_SCOPES, type Principal } from '@intafaced/auth';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryLedger, parseAmount as amt } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -32,7 +33,7 @@ const migrations = readdirSync(drizzleDir)
 async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> {
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
   if (envUrl) return { url: envUrl, stop: async () => undefined };
-  const container = await new PostgreSqlContainer('postgres:16-alpine')
+  const container = await testPostgres('postgres:16-alpine')
     .withDatabase('intafaced_custody_policy_test')
     .withUsername('intafaced')
     .withPassword('intafaced')
@@ -270,7 +271,7 @@ describe('custody transaction policy (real Postgres)', () => {
     const rails = () =>
       new RailRegistry([new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 }), new BankPayoutAbsentAdapter()]);
     const money = (mode: 'off' | 'required') =>
-      new UserMoneyService(db.sql, new MemoryLedger(), rails(), {
+      new UserMoneyService(db.sql, payLedgerOver(new MemoryLedger()), rails(), {
         operatorCreditRails: ['card-sandbox'],
         guards: composeGuards(createCustodyPolicyGuards({ sql: db.sql, mode })),
       });
@@ -354,7 +355,7 @@ describe('custody transaction policy (real Postgres)', () => {
     });
 
     it('the boot default mode refuses a withdrawal while nothing is published', async () => {
-      const service = new UserMoneyService(db.sql, new MemoryLedger(), rails(), {
+      const service = new UserMoneyService(db.sql, payLedgerOver(new MemoryLedger()), rails(), {
         operatorCreditRails: ['card-sandbox'],
         guards: composeGuards(createCustodyPolicyGuards({ sql: db.sql, mode: loadCustodyPolicyMode({}) })),
       });

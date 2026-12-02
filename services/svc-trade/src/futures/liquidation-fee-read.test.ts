@@ -15,7 +15,7 @@ function row(fee: string | null, feeState?: 'fee_unset' | 'ledger_job_pending', 
     plan: JSON.parse(
       JSON.stringify(
         encodeRungPlan({
-          recipes: [],
+          calls: [],
           sizeClosed: parseAmount('0.2'),
           marginRemaining: parseAmount('1'),
           marginTaken: parseAmount('1'),

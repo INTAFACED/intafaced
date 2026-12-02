@@ -195,7 +195,7 @@ const ANSWERS: Record<string, unknown> = {
       { windowId: 'w-1', assetId: 'INTA', status: 'open', reward: null, feeBps: null, shareCount: 12, totalWeight: '36', paidAt: null },
     ],
   },
-  'ops.shares': { asOf: AT, windows: [{ windowId: 'w-1', acceptedCount: 2, rejectedCount: 1, acceptedWeight: '4' }] },
+  'ops.shares': { asOf: AT, windows: [{ windowId: 'w-1', acceptedCount: 2, rejectedCount: 1, soloCount: 0, acceptedWeight: '4' }] },
   'ops.workers': { asOf: AT, workers: [], nextCursor: null },
   'ops.sales': {
     rows: [
@@ -282,7 +282,10 @@ describe('bank desk: the BANKOPS reads', () => {
     );
     const json = await (await bank.GET(get('/api/bank-ops'))).json();
     expect(json.reads['bank.loan-book'].part).toMatchObject({ kind: 'failed', message: expect.stringContaining('shape') });
-    expect(json.reads['bank.loans-unpriced'].part).toMatchObject({ kind: 'ok' });
+    // Both loan sections read the one `ops.loanBook` call, held whole to its record, so the drift fails them both; a read of
+    // another call stays up.
+    expect(json.reads['bank.loans-unpriced'].part).toMatchObject({ kind: 'failed', message: expect.stringContaining('shape') });
+    expect(json.reads['bank.pool-totals'].part).toMatchObject({ kind: 'ok' });
   });
 });
 

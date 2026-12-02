@@ -3,7 +3,7 @@
  * inputs, colour and the intervals it shows on). Apply is disabled while an input is blank: nothing is filled in for it.
  */
 import { useMemo, useState } from 'react';
-import { Button, Dialog, DialogContent, DialogTitle } from '../deps';
+import { Button, Dialog } from '../deps';
 import { ALL_INTERVALS, intervalLabel } from '../workbench';
 import type { ChartInterval } from '../../trade/chart/candles';
 import {
@@ -52,10 +52,9 @@ export function IndicatorDialog({
   const [query, setQuery] = useState('');
   const [toGroup, setToGroup] = useState(false);
   const groups = useMemo(() => groupByCategory(searchStudies(query)), [query]);
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="st-dialog" closeLabel={t('Cancel')}>
-        <DialogTitle>{t('Add an indicator')}</DialogTitle>
+  return open ? (
+    <Dialog title={t('Add an indicator')} closeLabel={t('Cancel')} onClose={() => onOpenChange(false)}>
+      <div className="st-dialog">
         <input
           type="search"
           className="st-search"
@@ -80,7 +79,7 @@ export function IndicatorDialog({
                   <span>{word(def.name)}</span>
                   <Button
                     type="button"
-                    variant="secondary"
+                    tone="secondary"
                     aria-label={t('Add {name}', { name: word(def.name) })}
                     onClick={() => {
                       onAdd(def.kind, toGroup && groupSize > 1);
@@ -94,9 +93,9 @@ export function IndicatorDialog({
             </ul>
           </section>
         ))}
-      </DialogContent>
+      </div>
     </Dialog>
-  );
+  ) : null;
 }
 
 export interface StudyChanges {
@@ -136,11 +135,10 @@ export function StudySettings({
       : word(input.label);
 
   return (
-    <Dialog open onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="st-dialog" closeLabel={t('Cancel')}>
-        <DialogTitle>{word(def.name)}</DialogTitle>
+    <Dialog title={word(def.name)} closeLabel={t('Cancel')} onClose={onClose}>
+      <div className="st-dialog">
         <form
-          className="st-settings"
+          className="lt-stack"
           onSubmit={(event) => {
             event.preventDefault();
             if (refusal !== null) return;
@@ -223,15 +221,15 @@ export function StudySettings({
             </p>
           )}
           <div className="st-actions">
-            <Button type="button" variant="ghost" onClick={onRemove}>
+            <Button type="button" tone="quiet" onClick={onRemove}>
               {t('Remove study')}
             </Button>
-            <Button type="submit" variant="primary" disabled={refusal !== null}>
+            <Button type="submit" tone="primary" disabled={refusal !== null}>
               {t('Apply')}
             </Button>
           </div>
         </form>
-      </DialogContent>
+      </div>
     </Dialog>
   );
 }

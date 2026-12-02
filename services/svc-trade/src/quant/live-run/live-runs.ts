@@ -40,6 +40,7 @@ import {
   type LiveRunStatePolicy,
   type LiveRunStore,
 } from './store.js';
+import { venueBoundPrice } from '../../venue/venue-price.js';
 
 /**
  * STOP, LIQUIDATE OR RECOVER A LIVE STRATEGY (J-algo-dev-07; AL-live-03, AL-live-04).
@@ -262,12 +263,6 @@ function amountOf(raw: unknown, field: string, unset: LiveRunCode): Amount {
   }
   if (compare(v, ZERO) <= 0) fail('quant.live_request_invalid', `${field} must be more than zero`, 400, { field });
   return v;
-}
-
-function toStep(v: Amount, step: Amount, dir: 'up' | 'down'): Amount {
-  const r = v % step;
-  if (r === ZERO) return v;
-  return dir === 'down' ? v - r : v - r + step;
 }
 
 /** The person this run belongs to, as the door knows them, for what the supervisor does with no request in hand. */
@@ -602,6 +597,8 @@ export class LiveRuns {
       fail('quant.live_request_invalid', `${JSON.stringify(key)} is not this run's agent permission`, 404);
     if (r.state !== 'signing')
       fail('quant.run_not_signing', `run ${r.runId} is ${r.state}; its agent permission is no longer asked for`, 409);
+    // J-wallet-13 #2: no agent permission is signed while the owner's own freeze is on (an unreadable freeze refuses too).
+    await this.assertNotFrozen(r, "signing this run's agent permission");
     await this.deps.door.submit(principal, key, signature, { liveRun: true });
     return this.advance(principal, (await this.deps.store.find(r.userId, r.runId))!);
   }
@@ -731,9 +728,18 @@ export class LiveRuns {
     const mid = await this.mid(venue, symbol);
     if (mid === null)
       fail('quant.order_rejected', `${symbol} has no two-sided book just now, so no worst price can be set; nothing was sent`, 422);
+    // On the venue's price rule, toward the mid: the tick and 5 significant figures.
     return side === 'buy'
-      ? toStep(div(mul(mid, add(TEN_THOUSAND, bps), 'floor'), TEN_THOUSAND, 'floor'), market.tickSize, 'down')
-      : toStep(div(mul(mid, sub(TEN_THOUSAND, bps), 'ceil'), TEN_THOUSAND, 'ceil'), market.tickSize, 'up');
+      ? venueBoundPrice('buy', {
+          moved: div(mul(mid, add(TEN_THOUSAND, bps), 'floor'), TEN_THOUSAND, 'floor'),
+          reference: mid,
+          tick: market.tickSize,
+        })
+      : venueBoundPrice('sell', {
+          moved: div(mul(mid, sub(TEN_THOUSAND, bps), 'ceil'), TEN_THOUSAND, 'ceil'),
+          reference: mid,
+          tick: market.tickSize,
+        });
   }
 
   /**
@@ -1238,6 +1244,44 @@ export class LiveRuns {
         `Stopped by the account freeze: ${n} open order${n === 1 ? '' : 's'} cancelled; the position is kept.`,
       );
     await this.revokePermission(moved.run);
+  }
+
+  /**
+   * J-wallet-13 #1: the owner froze their own account (the `selfFreezeApplied` event). At once, not on the next pass:
+   * every running or unknown run is stopped as the supervisor's freeze stop does (open orders cancelled once, position
+   * kept, permission revoked); a run still waiting for its signature ends, so a signature sent before the freeze never
+   * starts it; and every other run that still holds an active permission has it revoked. Safe to repeat: each step moves
+   * only from the state it expects, so a second delivery changes nothing. A run whose cancels the venue did not take
+   * stays held (`freeze_cancel_pending`) and places nothing; the supervisor's pass finishes it. Nothing is restored on
+   * the lift: the person signs a new permission.
+   */
+  async applySelfFreeze(userId: string): Promise<{ readonly runs: number }> {
+    const runs = await this.deps.store.listForUser(userId);
+    for (const r of runs) {
+      await this.locked(r, async () => {
+        const run = await this.deps.store.find(r.userId, r.runId);
+        if (!run) return;
+        if (STOPPABLE.includes(run.state)) return this.freezeStop(run);
+        if (run.state === 'signing') {
+          const moved = await this.deps.store.move(run.userId, run.runId, ['signing'], {
+            state: 'ended',
+            endReason: 'account_frozen',
+            permission: 'revoked',
+            stoppedAt: this.deps.now(),
+          });
+          this.workers.delete(this.id(run));
+          if (moved.moved)
+            await this.log(
+              moved.run,
+              'permission_revoked',
+              'The account freeze ended this run before it started: its agent permission is not asked for any more. Start a new run after you unfreeze.',
+            );
+          return;
+        }
+        if (run.permission === 'active') await this.revokePermission(run);
+      });
+    }
+    return { runs: runs.length };
   }
 
   /** The live process's step: its heartbeat, and the next order block of the plan not yet placed. */

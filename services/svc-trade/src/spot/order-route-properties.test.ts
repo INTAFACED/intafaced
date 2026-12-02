@@ -2,7 +2,7 @@ import { TradeService } from '../controls/test-admission.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import * as fc from 'fast-check';
@@ -11,6 +11,7 @@ import { MemoryLedger, formatAmount, parseAmount as amt, recipes } from '@intafa
 
 import type { Market } from './types.js';
 import { READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor, PUBLISHED_TEST_FEE_SCHEDULE } from './testing.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 /**
  * Order-route property suite (Plan P1-2 · Spec CX-2, CX-3 · Landscape Tier A fast-check).
@@ -53,7 +54,7 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
   }
 
   try {
-    const container = await new PostgreSqlContainer(H8A_IMAGE)
+    const container = await testPostgres(H8A_IMAGE)
       .withDatabase('intafaced_h8a_test')
       .withUsername('intafaced')
       .withPassword('intafaced')
@@ -160,7 +161,7 @@ describe('svc-trade order-route-properties (H8a PG-hard)', () => {
     bus = new MemoryEventBus('svc-trade');
     matching = new StubMatching();
     perks = new StubPerks();
-    trade = new TradeService(sql, ledger, matching, perks, bus, {
+    trade = new TradeService(sql, tradeLedgerOver(ledger), matching, perks, bus, {
       feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,
@@ -199,7 +200,7 @@ describe('svc-trade order-route-properties (H8a PG-hard)', () => {
           bus = new MemoryEventBus('svc-trade');
           matching = new StubMatching();
           perks = new StubPerks();
-          trade = new TradeService(sql, ledger, matching, perks, bus, {
+          trade = new TradeService(sql, tradeLedgerOver(ledger), matching, perks, bus, {
             feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
             marketLifecycle: READY_MARKET_LIFECYCLE,
             spotEnabled: true,
@@ -253,7 +254,7 @@ describe('svc-trade order-route-properties (H8a PG-hard)', () => {
           bus = new MemoryEventBus('svc-trade');
           matching = new StubMatching();
           perks = new StubPerks();
-          trade = new TradeService(sql, ledger, matching, perks, bus, {
+          trade = new TradeService(sql, tradeLedgerOver(ledger), matching, perks, bus, {
             feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
             marketLifecycle: READY_MARKET_LIFECYCLE,
             spotEnabled: true,

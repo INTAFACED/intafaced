@@ -8,10 +8,22 @@ import {
 import { moduleDisabledResponse } from '@/lib/modules';
 import { adminBffSession } from '@/lib/admin-bff-gate';
 import { readAdminJson } from '@/lib/admin-json';
-import { adminSessionErrorResponse, AdminSessionError, authorizeAdminRequest, founderEdgeCall } from '@/lib/founder-session';
-import { founderCall, parseWith } from '@/lib/desk/founder-call';
+import {
+  adminSessionErrorResponse,
+  AdminSessionError,
+  authorizeAdminRequest,
+  founderEdgeRecordCall,
+  founderEdgeRecordRead,
+} from '@/lib/founder-session';
+import { founderRecordCall } from '@/lib/desk/founder-call';
 import { readEditForm } from '@/lib/accounts/details-forms';
 import { detailsAnswer } from '@/lib/accounts/details-server';
+import {
+  IDENTITY_ACCOUNT_CONTROLS_DETAILS_HISTORY,
+  IDENTITY_ACCOUNT_CONTROLS_DETAILS,
+  IDENTITY_ACCOUNT_CONTROLS_DETAILS_REVIEWS,
+  IDENTITY_ACCOUNT_CONTROLS_DETAILS_EDIT,
+} from '@intafaced/contracts/identity-account-controls-procedures';
 
 /**
  * A customer's personal details (J-ops-console-04 #9). GET reads identity's record (`?id=`), its compliance reviews
@@ -37,7 +49,7 @@ export async function GET(request: Request) {
     if (view === 'state') {
       const parsed = lookup.safeParse({ userId });
       if (!parsed.success || params.has('limit')) throw new AdminSessionError('admin.accounts_input', 400);
-      const data = await founderEdgeCall(config, 'identity', 'accountControls.details', 'GET', parsed.data, session.accessToken);
+      const data = await founderEdgeRecordRead(config, IDENTITY_ACCOUNT_CONTROLS_DETAILS, parsed.data, session.accessToken);
       const state = data === null ? null : customerDetailsStateSchema.safeParse(data);
       if (state && (!state.success || state.data.userId !== parsed.data.userId)) throw new AdminSessionError('admin.upstream_invalid', 502);
       return Response.json(data, { headers: NO_STORE });
@@ -45,14 +57,10 @@ export async function GET(request: Request) {
     if (view !== 'reviews' && view !== 'history') throw new AdminSessionError('admin.accounts_input', 400);
     const parsed = listing.safeParse({ userId, limit: Number(params.get('limit')) });
     if (!parsed.success) throw new AdminSessionError('admin.accounts_input', 400);
-    const data = await founderEdgeCall(
-      config,
-      'identity',
-      view === 'reviews' ? 'accountControls.detailsReviews' : 'accountControls.detailsHistory',
-      'GET',
-      parsed.data,
-      session.accessToken,
-    );
+    const data =
+      view === 'reviews'
+        ? await founderEdgeRecordCall(config, IDENTITY_ACCOUNT_CONTROLS_DETAILS_REVIEWS, parsed.data, session.accessToken)
+        : await founderEdgeRecordCall(config, IDENTITY_ACCOUNT_CONTROLS_DETAILS_HISTORY, parsed.data, session.accessToken);
     const rowSchema = view === 'reviews' ? customerDetailReviewSchema : customerDetailsResultSchema;
     const valid =
       Array.isArray(data) &&
@@ -88,19 +96,12 @@ export async function POST(request: Request) {
       },
       { status: 400, headers: NO_STORE },
     );
-  const result = await founderCall(
-    session,
-    'identity',
-    'accountControls.detailsEdit',
-    'POST',
-    {
-      requestId: form.requestId,
-      userId: form.userId,
-      expectedVersion: form.expectedVersion,
-      reason: form.reason,
-      changes: { [form.field]: form.value },
-    },
-    parseWith(customerDetailsResultSchema),
-  );
+  const result = await founderRecordCall(session, IDENTITY_ACCOUNT_CONTROLS_DETAILS_EDIT, {
+    requestId: form.requestId,
+    userId: form.userId,
+    expectedVersion: form.expectedVersion,
+    reason: form.reason,
+    changes: { [form.field]: form.value },
+  });
   return detailsAnswer(result, form.userId);
 }

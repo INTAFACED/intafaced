@@ -3,7 +3,7 @@
 import * as React from 'react';
 import { Field } from '@base-ui/react/field';
 import { ChevronDown, ChevronUp } from 'lucide-react';
-import { cn, focusRing } from './cn.js';
+import { cn, fieldBox, focusRing } from './cn.js';
 import { parsePasted, parseTyped, stepDecimal, toDisplay, type DecimalSeparator } from './amount-input-logic.js';
 
 export interface AmountInputProps {
@@ -172,9 +172,7 @@ export function AmountInput({
       <div
         className={cn(
           'flex items-center gap-2',
-          hero
-            ? 'min-h-14 justify-center'
-            : 'h-10 rounded-sm bg-field px-3 transition-colors duration-(--if-t-fast) ease-if hover:bg-raised',
+          hero ? 'min-h-14 justify-center' : cn('h-10 px-3 hover:bg-raised', fieldBox),
           'has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus',
           error && 'outline-1 -outline-offset-1 outline-down-text',
           disabled && 'opacity-40',
@@ -208,14 +206,14 @@ export function AmountInput({
         />
         {unit ? <span className={cn('shrink-0 text-fg-2', hero ? 'text-md' : 'text-base font-medium')}>{unit}</span> : null}
         {showSteppers ? (
-          <span className="flex shrink-0 flex-col">
+          <span className="flex shrink-0">
             <button
               type="button"
               tabIndex={-1}
               aria-label={stepLabels.up}
               disabled={disabled}
               onClick={() => step(1)}
-              className={cn('flex h-4 w-5 items-center justify-center rounded-xs text-fg-2 hover:text-fg', focusRing)}
+              className={cn('flex size-7 items-center justify-center rounded-xs text-fg-2 hover:text-fg', focusRing)}
             >
               <ChevronUp size={12} strokeWidth={2} aria-hidden="true" />
             </button>
@@ -225,7 +223,7 @@ export function AmountInput({
               aria-label={stepLabels.down}
               disabled={disabled}
               onClick={() => step(-1)}
-              className={cn('flex h-4 w-5 items-center justify-center rounded-xs text-fg-2 hover:text-fg', focusRing)}
+              className={cn('flex size-7 items-center justify-center rounded-xs text-fg-2 hover:text-fg', focusRing)}
             >
               <ChevronDown size={12} strokeWidth={2} aria-hidden="true" />
             </button>

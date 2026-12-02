@@ -1,6 +1,6 @@
 import { keyRateLimitSchema } from '@intafaced/contracts/api-rate-limits';
 import { z } from 'zod';
-import { publicProcedure, router, scopedProcedure, TRPCError } from '@intafaced/contracts';
+import { publicProcedure, router, scopedOrServiceProcedure, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
 import { AuthError, assertDelegateCannotGrant, type AuthService } from './auth/auth-service.js';
 import { optionalFactorProof, guardedApiKeyAction } from './auth/api-key-fresh-factor.js';
 import { ATTRIBUTION_MISSING, AttributionError, attributedSurfaces, requireAttribution } from './auth/four-eyes.js';
@@ -149,6 +149,7 @@ export function createApiKeyAttributionRouter(auth: AuthService) {
             mode: z.enum(['live', 'sandbox']),
             attribution: surfacesView,
             rateLimit: keyRateLimitSchema.nullable().optional(),
+            apiVersionDefault: z.string().nullable().optional(),
           }),
         )
         .mutation(async ({ input, ctx }) => {
@@ -166,13 +167,14 @@ export function createApiKeyAttributionRouter(auth: AuthService) {
               mode: result.mode,
               attribution: attributedSurfaces(stamp),
               ...(result.rateLimit === undefined ? {} : { rateLimit: result.rateLimit }),
+              ...(result.apiVersionDefault === undefined ? {} : { apiVersionDefault: result.apiVersionDefault }),
             };
           } catch (err) {
             mapAttributionErr(err);
           }
         }),
 
-      assert: publicProcedure
+      assert: scopedOrServiceProcedure('identity:read')
         .input(z.object({ keyId: z.string().optional(), sessionId: z.string().optional() }))
         .output(
           z.object({
@@ -181,11 +183,22 @@ export function createApiKeyAttributionRouter(auth: AuthService) {
             attribution: surfacesView,
           }),
         )
-        .mutation(async ({ input }) => {
+        .mutation(async ({ ctx, input }) => {
           try {
             const stamp = requireAttribution({ sessionId: input.sessionId, apiKeyId: input.keyId });
             if (stamp.apiKeyId) {
-              const live = await auth.assertApiKeyLive(stamp.apiKeyId);
+              let live: { id: string; userId: string };
+              try {
+                live = await auth.assertApiKeyLive(stamp.apiKeyId);
+              } catch (err) {
+                if (err instanceof AuthError && (err.code === 'auth.api_key_denied' || err.code === 'auth.api_key_revoked')) {
+                  throw new AuthError('API key not found', 'auth.not_found');
+                }
+                throw err;
+              }
+              if (ctx.caller.kind === 'principal' && live.userId !== ctx.caller.principal.userId) {
+                throw new AuthError('API key not found', 'auth.not_found');
+              }
               return { id: live.id, userId: live.userId, attribution: attributedSurfaces(stamp) };
             }
             return { id: stamp.sessionId, userId: null, attribution: attributedSurfaces(stamp) };

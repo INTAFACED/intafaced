@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { edgeEnvSchema, loadEnv, serviceEnvSchema, internalServiceEnvSchema, s2sEnvSchema } from '@intafaced/config';
+import { parseCustodyLayer } from '@intafaced/ledger-client';
 import { parseOwnerIntegerEnv } from './fee-bps-env.js';
 
 const bool = z
@@ -15,7 +16,7 @@ const ownerInt = z
 // This service self-mounts /trpc, so it must be able to authenticate the edge.
 // Releasing escrow is one `p2p:write` check away, and that check reads a
 // principal it did not derive — so the header carrying it must be signed, or the
-// check is decorative (docs/decisions/mount-boundary.md).
+// check is decorative.
 const schema = serviceEnvSchema
   .merge(edgeEnvSchema)
   .merge(internalServiceEnvSchema)
@@ -33,6 +34,40 @@ const schema = serviceEnvSchema
        * Unset → noop port (release still posts). No localhost default.
        */
       IDENTITY_URL: z.string().url().optional(),
+
+      /**
+       * RC-p2p-02: svc-protocol, for the contract escrow's status and its deals' chain state, read for the person of the
+       * request. Unset: the contract escrow refuses `p2p.contract_escrow_unavailable`; the ledger escrow is untouched.
+       */
+      PROTOCOL_URL: z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), z.string().url().optional()),
+      /**
+       * RC-p2p-02: which token on the escrow's chain carries each P2P asset, `{"USDC": {"address": "0x…", "decimals": 6}}`.
+       * NO DEFAULT: blank and the contract escrow refuses `p2p.contract_escrow_unavailable`.
+       */
+      P2P_CONTRACT_ESCROW_TOKENS: z.string().optional(),
+      /**
+       * RC-p2p-02: seconds a contract dispute runs before anyone may settle it by the refund agreed at open. NO DEFAULT:
+       * blank and the contract escrow refuses `p2p.contract_escrow_unavailable`.
+       */
+      P2P_CONTRACT_ESCROW_DISPUTE_WINDOW_SECONDS: ownerInt,
+
+      /**
+       * The custody switch, the same value svc-ledger reads, with its parser: unset or blank is `off`, any
+       * value but `on` or `off` refuses to start. Off, INTAFACED holds no customer coins: the ledger escrow is offered
+       * nowhere and a take with it refuses `p2p.ledger_escrow_off` (the contract escrow is the escrow), and a sell ad's
+       * total is not checked against a ledger balance, since there is none.
+       */
+      LEDGER_CUSTODY_LAYER: z
+        .string()
+        .optional()
+        .transform((raw, ctx) => {
+          try {
+            return parseCustodyLayer(raw);
+          } catch (err) {
+            ctx.addIssue({ code: z.ZodIssueCode.custom, message: err instanceof Error ? err.message : String(err) });
+            return z.NEVER;
+          }
+        }),
 
       /**
        * KILL-SWITCH (§14 admin controls).
@@ -128,6 +163,19 @@ const schema = serviceEnvSchema
         (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
         z.string().trim().min(1).max(64).optional(),
       ),
+
+      /**
+       * P-ads-merchant-04. The most payment methods one ad may list. Empty is unset: every post then refuses
+       * `p2p.config_unset`. No default.
+       */
+      P2P_AD_MAX_METHODS: ownerInt,
+
+      /**
+       * P-ads-merchant-03. How far an ad's price may sit from its pair's reference price, in basis points either way. An
+       * ad further away is hidden from the board with the reason `price_out_of_range`, and comes back once inside. Empty
+       * is unset: no band is published and no ad is hidden by it. Not a whole number from 1 to 10000 refuses to start.
+       */
+      P2P_PRICE_MAX_DEVIATION_BPS: z.string().optional(),
 
       /**
        * P-ads-merchant-05. Compliance's content rules for an ad's terms: a JSON

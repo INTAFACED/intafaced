@@ -1,4 +1,5 @@
-import { serviceCallSigner, type ServiceAuthMode, type ServiceSigner } from '@intafaced/contracts';
+import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
+import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import type { LifecycleAdmissionProof } from '../lifecycle-proof.js';
 
 /**
@@ -181,6 +182,7 @@ export interface EngineCancelResult {
   readonly orderId: string;
   readonly sequence: number | null;
   readonly cancellation: EngineCancellation | null;
+  readonly rejected?: EngineRejection | null;
 }
 
 export const SESSION_UNSUPPORTED = 'session_unsupported' as const;
@@ -242,6 +244,8 @@ export type EngineAmendPriority = 'retained' | 'lost';
 /** PATCH /markets/:id/orders/:id body. Amounts are decimal strings. */
 export interface EngineAmendRequest {
   readonly expectedVersion: number;
+  /** Atomic guard against an engine fill reducing remaining between listOrders and PATCH. */
+  readonly expectedRemaining?: string;
   readonly qty?: string;
   readonly price?: string;
   readonly stopPrice?: string;

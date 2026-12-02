@@ -1,5 +1,4 @@
-import './../position-mode.js';
-import { PositionService } from '../../controls/test-admission.js';
+import { PositionService, layeredPositionService } from '../../controls/test-admission.js';
 /**
  * Conditional orders against Postgres: store, claim-once trigger, protection, resting refusal.
  * H8a PG-hard. Uses TEST_DATABASE_URL when it is set. Does not start Docker itself.
@@ -8,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { MemoryLedger, formatAmount, parseAmount as amt, recipes } from '@intafaced/ledger-client';
@@ -19,6 +18,11 @@ import { formatAccountRef, profitSourceFromConfig, recipeProfitFundingAccount } 
 import { TEST_MAX_LEVERAGE_AMOUNT } from '../initial-margin.test-harness.js';
 import { createConditionalOrderService, type ConditionalOrderService } from './service.js';
 import { FUTURES_RESTING_UNSUPPORTED, refuseFuturesRestingLimit, type RestingLimitInput } from './resting.js';
+import { withPositionModeOpen } from '../position-mode.js';
+import { tradeLedgerOver } from '../../trade-ledger.js';
+
+// The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
+const LayeredPositionService = layeredPositionService(withPositionModeOpen);
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', '..', 'drizzle');
@@ -32,7 +36,7 @@ const H8A_IMAGE = 'postgres:16-alpine';
 async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> }> {
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
   if (envUrl) return { url: envUrl, stop: async () => undefined };
-  const container = await new PostgreSqlContainer(H8A_IMAGE)
+  const container = await testPostgres(H8A_IMAGE)
     .withDatabase('intafaced_h8a_test')
     .withUsername('intafaced')
     .withPassword('intafaced')
@@ -99,7 +103,7 @@ describe('futures conditional orders', () => {
     `;
     ledger = new MemoryLedger();
     marks = memoryMarkBook();
-    positions = new PositionService(sql, ledger, {
+    positions = new LayeredPositionService(sql, tradeLedgerOver(ledger), {
       marks: marks.source(),
       profitSource: profitSourceFromConfig(PROFIT_SOURCE),
       maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,

@@ -1,4 +1,12 @@
 import 'server-only';
+import {
+  NO_INPUT,
+  replyAccepted,
+  type ProcedureInput,
+  type ProcedureOutput,
+  type ProcedureRecord,
+  type TrpcTransport,
+} from '@intafaced/contracts/procedure';
 import type { AdminSessionConfig, FounderSession } from '@/lib/founder-session';
 
 /**
@@ -32,7 +40,11 @@ export type PayFailure =
   | { readonly kind: 'forbidden'; readonly requestId: string | null }
   | { readonly kind: 'not_found'; readonly requestId: string | null }
   | { readonly kind: 'refused'; readonly refusal: PayRefusal; readonly requestId: string | null }
-  | { readonly kind: 'unavailable'; readonly requestId: string | null }
+  /**
+   * The service gave no usable answer. `uncertain` is true for a write: the request may have arrived and been applied,
+   * so its outcome is unknown and the operator checks before sending it again. A read saves nothing, so it is false.
+   */
+  | { readonly kind: 'unavailable'; readonly uncertain: boolean; readonly requestId: string | null }
   | { readonly kind: 'invalid'; readonly requestId: string | null };
 
 export type PayCallResult<T> = { readonly kind: 'ok'; readonly data: T } | PayFailure;
@@ -69,6 +81,14 @@ function unwrapData(body: unknown): { found: boolean; data: unknown } {
   return { found: true, data: data && typeof data === 'object' && 'json' in data ? (data as { json: unknown }).json : data };
 }
 
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return null;
+  }
+}
+
 export async function payCall<T>(
   ctx: PayCallContext,
   procedure: string,
@@ -93,10 +113,16 @@ export async function payCall<T>(
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch {
-    return { kind: 'unavailable', requestId: null };
+    return { kind: 'unavailable', uncertain: method === 'POST', requestId: null };
   }
   const requestId = response.headers.get('x-request-id');
-  const body: unknown = await response.json().catch(() => null);
+  let text: string;
+  try {
+    text = await response.text();
+  } catch {
+    return { kind: 'unavailable', uncertain: method === 'POST', requestId };
+  }
+  const body = parseJson(text);
 
   if (!response.ok) {
     const { code, message, trpcCode } = unwrapError(body);
@@ -114,7 +140,7 @@ export async function payCall<T>(
         ? { kind: 'refused', refusal: { code, message, status: response.status }, requestId }
         : { kind: 'forbidden', requestId };
     }
-    if (response.status >= 500 && code === null) return { kind: 'unavailable', requestId };
+    if (response.status >= 500 && code === null) return { kind: 'unavailable', uncertain: method === 'POST', requestId };
     return { kind: 'refused', refusal: { code, message, status: response.status }, requestId };
   }
 
@@ -124,12 +150,50 @@ export async function payCall<T>(
   return parsed === null ? { kind: 'invalid', requestId } : { kind: 'ok', data: parsed };
 }
 
-/** Build a parser from a zod-style schema (anything with `safeParse`). */
-export function parseWith<T>(schema: {
-  safeParse: (value: unknown) => { success: true; data: T } | { success: false };
-}): (raw: unknown) => T | null {
-  return (raw) => {
-    const result = schema.safeParse(raw);
-    return result.success ? result.data : null;
-  };
+type PayRecord = ProcedureRecord & TrpcTransport & { readonly module: 'pay' | 'identity' };
+
+/**
+ * `payCall` through the call's record: the path and method come from the record, the input is checked by it before it
+ * leaves, and the answer is parsed by `record.output` and the record's `accept` checks. An input the record refuses is
+ * never sent: it is refused here as the service refuses it, a 400 with no code.
+ */
+export async function payRecordCall<R extends PayRecord>(
+  ctx: PayCallContext,
+  record: R,
+  input: ProcedureInput<R>,
+): Promise<PayCallResult<ProcedureOutput<R>>> {
+  let checked: unknown;
+  if (record.input !== NO_INPUT) {
+    const parsed = record.input.safeParse(input);
+    if (!parsed.success) return { kind: 'refused', refusal: { code: null, message: parsed.error.message, status: 400 }, requestId: null };
+    checked = parsed.data;
+  }
+  // A null answer reads as unreadable, as `payCall` by name read it.
+  return payCall(
+    ctx,
+    record.path,
+    record.kind === 'query' ? 'GET' : 'POST',
+    checked,
+    (raw) => {
+      const parsed = record.output.safeParse(raw);
+      return parsed.success && replyAccepted(record, parsed.data) ? (parsed.data as ProcedureOutput<R>) : null;
+    },
+    record.module,
+  );
+}
+
+/**
+ * `payRecordCall` whose page reads the record's answer into its own view: `read` gets the answer the record already
+ * parsed, and its null reads as unreadable, as it did when the page called by name.
+ */
+export async function payRecordRead<R extends PayRecord, T>(
+  ctx: PayCallContext,
+  record: R,
+  input: ProcedureInput<R>,
+  read: (reply: ProcedureOutput<R>) => T | null,
+): Promise<PayCallResult<T>> {
+  const result = await payRecordCall(ctx, record, input);
+  if (result.kind !== 'ok') return result;
+  const view = read(result.data);
+  return view === null ? { kind: 'invalid', requestId: null } : { kind: 'ok', data: view };
 }

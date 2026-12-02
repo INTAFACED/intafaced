@@ -1,0 +1,191 @@
+/**
+ * The account's desk settings (`trade.desk.settings`): the order defaults for each market kind the venue trades, and
+ * the chart settings the desk already has, kept on the account so a second device opens the desk the same way.
+ *
+ * Stored through the identity preferences door (`preferences.get` / `preferences.set`, compare-and-set on `version`). A view
+ * record only: it never places an order, changes a price or a balance, or is read by an authorisation. Every field is
+ * optional, as in `ui.view`: a missing field means the person has not chosen, and the screen keeps its shipped default.
+ * An unknown field is refused (every object is strict).
+ */
+import { z } from 'zod';
+import { timeInForce, venueMarketSchema } from './trade-venue-door.js';
+import { marketSymbolSchema } from './market-symbol.js';
+import { CHART_TEMPLATE_DRAWINGS_MAX, templateDrawingSchema } from './chart-templates-preferences.js';
+
+export const DESK_SETTINGS_NAMESPACE = 'trade.desk.settings' as const;
+
+/** The unit a ticket's size is typed in: the base asset or the venue's contracts. */
+export const SIZE_UNITS = ['base', 'contracts'] as const;
+export const sizeUnitSchema = z.enum(SIZE_UNITS);
+export type SizeUnit = z.infer<typeof sizeUnitSchema>;
+
+/** The market kinds the venue trades (`venueMarketSchema.kind`). */
+export const DESK_MARKET_KINDS = venueMarketSchema.shape.kind.options;
+export type DeskMarketKind = (typeof DESK_MARKET_KINDS)[number];
+
+/** The intervals the desk chart offers: the quick row first, then the ones under More. */
+export const DESK_CHART_INTERVALS = ['1m', '5m', '15m', '1h', '4h', '1d', '3m', '30m', '2h', '6h', '12h', '1w'] as const;
+export const DESK_CHART_MODES = ['candles', 'line'] as const;
+
+/** One market kind's order defaults: the time in force a new order starts on and the unit its size is typed in. */
+export const deskOrderDefaultsSchema = z.object({ timeInForce: timeInForce.optional(), sizeUnit: sizeUnitSchema.optional() }).strict();
+export type DeskOrderDefaults = z.infer<typeof deskOrderDefaultsSchema>;
+
+/** The chart's nine switches (symbol name, status line, scales, grid, order button, alert levels). */
+export const deskChartSwitchesSchema = z
+  .object({
+    showName: z.boolean().optional(),
+    showTime: z.boolean().optional(),
+    showChange: z.boolean().optional(),
+    priceScale: z.boolean().optional(),
+    timeScale: z.boolean().optional(),
+    logScale: z.boolean().optional(),
+    gridLines: z.boolean().optional(),
+    orderButton: z.boolean().optional(),
+    alertLevels: z.boolean().optional(),
+  })
+  .strict();
+
+/** Where the crosshair snaps on a bar when snapping is on: one of the bar's prices, or the nearest of the four. */
+export const DESK_CHART_SNAP_TARGETS = ['open', 'close', 'ohlc', 'high', 'low'] as const;
+/** Which gridlines the chart draws while gridlines are on. */
+export const DESK_CHART_GRID_MODES = ['both', 'vertical', 'horizontal'] as const;
+/** What a zoom keeps in place: the chart's right edge (the newest bar) or the bar under the pointer. */
+export const DESK_CHART_ZOOM_ANCHORS = ['right', 'cursor'] as const;
+/** How an open position's result is written on its line: an amount in the quote asset, or a percent of the entry value. */
+export const DESK_CHART_PNL_UNITS = ['amount', 'percent'] as const;
+/** The order kinds an open-order line can be (a trailing stop only where the venue offers one). */
+export const DESK_CHART_ORDER_KINDS = ['market', 'limit', 'stopMarket', 'stopLimit', 'trailingStop'] as const;
+
+/**
+ * The chart's drawing settings beyond the nine switches (the redesign's Chart pages): crosshair snap and its target,
+ * zoom anchor, gridline directions, high and low markers, the price line, price label and name of the main market, of
+ * compared markets and of indicators, open-order lines by kind, the open position's result unit, stacked labels, and
+ * which parts of a candle are drawn (its colours stay the app's own).
+ */
+export const deskChartLookSchema = z
+  .object({
+    zoom: z.enum(DESK_CHART_ZOOM_ANCHORS).optional(),
+    snap: z.boolean().optional(),
+    snapTo: z.enum(DESK_CHART_SNAP_TARGETS).optional(),
+    gridMode: z.enum(DESK_CHART_GRID_MODES).optional(),
+    highLow: z.boolean().optional(),
+    mainMarkers: z.boolean().optional(),
+    mainPriceLine: z.boolean().optional(),
+    mainPriceLabel: z.boolean().optional(),
+    mainName: z.boolean().optional(),
+    compareMarkers: z.boolean().optional(),
+    comparePriceLine: z.boolean().optional(),
+    comparePriceLabel: z.boolean().optional(),
+    compareName: z.boolean().optional(),
+    studyMarkers: z.boolean().optional(),
+    studyLastLine: z.boolean().optional(),
+    studyLastLabel: z.boolean().optional(),
+    openOrders: z.boolean().optional(),
+    orderKinds: z
+      .object({
+        market: z.boolean().optional(),
+        limit: z.boolean().optional(),
+        stopMarket: z.boolean().optional(),
+        stopLimit: z.boolean().optional(),
+        trailingStop: z.boolean().optional(),
+      })
+      .strict()
+      .optional(),
+    openPositions: z.boolean().optional(),
+    pnlUnit: z.enum(DESK_CHART_PNL_UNITS).optional(),
+    stackLabels: z.boolean().optional(),
+    candleBody: z.boolean().optional(),
+    candleBorder: z.boolean().optional(),
+    candleWick: z.boolean().optional(),
+  })
+  .strict();
+export type DeskChartLook = z.infer<typeof deskChartLookSchema>;
+
+/** Fixed guards against a runaway write, not owner limits: the owner's compare cap and drawing cap are lower and refuse first. */
+export const DESK_COMPARE_MAX = 8;
+export const DESK_DRAWING_GROUPS_MAX = 50;
+
+/** The markets compared on one market's desk chart, in the order they were added; each once, never the market itself. */
+export const deskComparisonsSchema = z.array(marketSymbolSchema).max(DESK_COMPARE_MAX);
+
+/**
+ * The drawings on one market's desk chart, as the chart keeps them (by bar time and decimal price, never by pixel): the
+ * template's drawing shape with the group it sits in, the groups, and the chart's "hide all".
+ */
+export const deskDrawingDocSchema = z
+  .object({
+    version: z.literal(1),
+    drawings: z
+      .array(
+        templateDrawingSchema
+          .extend({
+            groupId: z
+              .string()
+              .regex(/^[A-Za-z0-9:_-]{1,64}$/, 'id')
+              .optional(),
+          })
+          .strict(),
+      )
+      .max(CHART_TEMPLATE_DRAWINGS_MAX),
+    groups: z
+      .array(z.object({ id: z.string().regex(/^[A-Za-z0-9:_-]{1,64}$/, 'id'), name: z.string().max(64), hidden: z.boolean() }).strict())
+      .max(DESK_DRAWING_GROUPS_MAX),
+    hiddenAll: z.boolean(),
+  })
+  .strict()
+  .refine((doc) => new Set(doc.drawings.map((drawing) => drawing.id)).size === doc.drawings.length, 'each drawing id once');
+export type DeskDrawingDoc = z.infer<typeof deskDrawingDocSchema>;
+
+/**
+ * The chart settings: the nine switches, the drawing settings, the desk chart's interval and mode, and per market the
+ * comparisons and the drawings on it (the perp desk's chart, so they follow the person to every device). No setting the
+ * chart lacks.
+ */
+export const deskChartSettingsSchema = deskChartSwitchesSchema
+  .extend(deskChartLookSchema.shape)
+  .extend({
+    interval: z.enum(DESK_CHART_INTERVALS).optional(),
+    mode: z.enum(DESK_CHART_MODES).optional(),
+    compare: z
+      .record(marketSymbolSchema, deskComparisonsSchema)
+      .refine(
+        (bySymbol) => Object.entries(bySymbol).every(([symbol, list]) => !list.includes(symbol) && new Set(list).size === list.length),
+        'each compared market once, never the market itself',
+      )
+      .optional(),
+    drawings: z.record(marketSymbolSchema, deskDrawingDocSchema).optional(),
+  })
+  .strict();
+export type DeskChartSettings = z.infer<typeof deskChartSettingsSchema>;
+
+export const deskSettingsValueSchema = z
+  .object({
+    orders: z.object({ perpetual: deskOrderDefaultsSchema.optional(), spot: deskOrderDefaultsSchema.optional() }).strict().optional(),
+    chart: deskChartSettingsSchema.optional(),
+  })
+  .strict();
+export type DeskSettingsValue = z.infer<typeof deskSettingsValueSchema>;
+
+export const deskSettingsPreferenceSchema = z
+  .object({ namespace: z.literal(DESK_SETTINGS_NAMESPACE), version: z.number().int(), value: deskSettingsValueSchema.nullable() })
+  .strict();
+export type DeskSettingsPreference = z.infer<typeof deskSettingsPreferenceSchema>;
+
+/**
+ * The client request id of a write: a business key per (person, version read, value written), never random. The value is
+ * in it because a refused write (a record over the size guard) is followed by a different one on the same version.
+ */
+export function deskSettingsRequestId(userId: string, ifVersion: number, value: unknown): string {
+  return `desk-settings:${userId.toLowerCase()}:${ifVersion}:${digest(JSON.stringify(value))}`;
+}
+
+/** A short, stable digest (FNV-1a, 64 bits), as the chart templates' request id. */
+function digest(text: string): string {
+  let hash = 0xcbf29ce484222325n;
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= BigInt(text.charCodeAt(index));
+    hash = (hash * 0x100000001b3n) & 0xffffffffffffffffn;
+  }
+  return hash.toString(16).padStart(16, '0');
+}

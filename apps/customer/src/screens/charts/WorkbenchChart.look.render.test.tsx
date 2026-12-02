@@ -1,0 +1,195 @@
+// @vitest-environment happy-dom
+// The full chart draws the account's chart look as the desk does: the crosshair, gridlines by direction and
+// the zoom anchor on the chart; the price line, label, name and the candle's parts on the main series; and the high and
+// low of its bars as two labelled lines. A recording stand-in takes the library's place.
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../../features/trade/vendor/lightweight-charts.standalone.production.js', () => ({}));
+import { WorkbenchChart } from './WorkbenchChart';
+import { ChartLookContext, DEFAULT_CHART_LOOK, type ChartLook } from './chart-look';
+import type { ChartStyle } from './chart-style';
+import { inheritedStyle } from '../../shared/inherited-style.fixtures';
+import type { Candle } from '../../data/types';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const TOKENS = ['--if-bg', '--if-fg-2', '--if-grid', '--if-line', '--if-up', '--if-down', '--if-lime'];
+const UP = 'rgb(4, 4, 4)';
+const DOWN = 'rgb(5, 5, 5)';
+
+interface Series {
+  kind: unknown;
+  applied: Record<string, unknown>[];
+  lines: Array<{ price: number; title: string }>;
+}
+let series: Series[];
+let chartApplied: Record<string, unknown>[];
+let crosshairMoves: Array<(param: unknown) => void>;
+let setCrosshair: ReturnType<typeof vi.fn>;
+
+function fakeSeries(kind: unknown): Series & Record<string, unknown> {
+  let data: unknown[] = [];
+  const s: Series & Record<string, unknown> = {
+    kind,
+    applied: [],
+    lines: [],
+    setData: (d: unknown[]) => void (data = d),
+    update: () => undefined,
+    data: () => data,
+    dataByIndex: (i: number) => data[i],
+    options: () => ({}),
+    seriesType: () => 'Candlestick',
+    applyOptions: (o: Record<string, unknown>) => void s.applied.push(o),
+    createPriceLine: (o: { price: number; title: string }) => (s.lines.push(o), o),
+    removePriceLine: (o: { price: number; title: string }) => void s.lines.splice(s.lines.indexOf(o), 1),
+  };
+  series.push(s);
+  return s;
+}
+const CANDLES = { candles: true };
+const win: { LightweightCharts?: unknown } = window;
+
+let host: HTMLDivElement;
+let root: Root;
+beforeEach(() => {
+  vi.spyOn(window, 'getComputedStyle').mockImplementation(inheritedStyle);
+  TOKENS.forEach((token, i) => document.documentElement.style.setProperty(token, `rgb(${i}, ${i}, ${i})`));
+  series = [];
+  chartApplied = [];
+  crosshairMoves = [];
+  setCrosshair = vi.fn();
+  const timeScale = {
+    fitContent: () => undefined,
+    subscribeVisibleLogicalRangeChange: () => undefined,
+    unsubscribeVisibleLogicalRangeChange: () => undefined,
+    getVisibleLogicalRange: () => null,
+  };
+  win.LightweightCharts = {
+    createChart: () => ({
+      addSeries: (kind: unknown) => fakeSeries(kind),
+      removeSeries: () => undefined,
+      subscribeCrosshairMove: (f: (param: unknown) => void) => void crosshairMoves.push(f),
+      unsubscribeCrosshairMove: (f: (param: unknown) => void) => void crosshairMoves.splice(crosshairMoves.indexOf(f), 1),
+      setCrosshairPosition: setCrosshair,
+      applyOptions: (o: Record<string, unknown>) => void chartApplied.push(o),
+      options: () => ({}),
+      timeScale: () => timeScale,
+      remove: () => undefined,
+    }),
+    CandlestickSeries: CANDLES,
+    BarSeries: {},
+    LineSeries: {},
+    AreaSeries: {},
+    HistogramSeries: {},
+    BaselineSeries: {},
+    createSeriesMarkers: () => ({ setMarkers: () => undefined }),
+  };
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  vi.mocked(window.getComputedStyle).mockRestore();
+  for (const token of TOKENS) document.documentElement.style.removeProperty(token);
+  delete win.LightweightCharts;
+});
+
+const BARS: Candle[] = [
+  { t: 3_600_000, o: '58000', h: '60100', l: '57900', c: '60030', v: '1', filled: false },
+  { t: 7_200_000, o: '60030', h: '60250.5', l: '59800', c: '60200', v: '1', filled: false },
+];
+
+async function draw(look: ChartLook, style: ChartStyle = 'candles') {
+  await act(async () =>
+    root.render(
+      <ChartLookContext.Provider value={look}>
+        <WorkbenchChart
+          candles={BARS}
+          style={style}
+          scheme="standard"
+          resetKey="BTC-USDC:1h"
+          symbol="BTC-USDC"
+          tickSize="0.01"
+          timeZone="UTC"
+          labels={{ open: 'O', high: 'H', low: 'L', close: 'C', change: 'Chg', chart: 'TEST chart', keys: 'keys' }}
+        />
+      </ChartLookContext.Provider>,
+    ),
+  );
+  await act(async () => {
+    await vi.dynamicImportSettled();
+  });
+}
+const main = () => series[series.length - 1]!;
+const lastChart = () => chartApplied[chartApplied.length - 1]!;
+const lastMain = () => main().applied[main().applied.length - 1]!;
+const look = (patch: Partial<ChartLook>): ChartLook => ({ ...DEFAULT_CHART_LOOK, ...patch });
+
+describe('the full chart draws the account’s chart look', () => {
+  it('with the default look, draws as before and adds no line', async () => {
+    await draw(DEFAULT_CHART_LOOK);
+    expect(lastChart()).toMatchObject({
+      crosshair: { mode: 0 },
+      grid: { vertLines: { visible: true }, horzLines: { visible: true } },
+      timeScale: { rightBarStaysOnScroll: false },
+    });
+    expect(lastMain()).toMatchObject({
+      priceLineVisible: true,
+      lastValueVisible: true,
+      title: '',
+      upColor: UP,
+      downColor: DOWN,
+      wickVisible: true,
+    });
+    expect(main().lines).toEqual([]);
+  });
+
+  it.each([
+    ['snap to the nearest price', { snap: true, snapTo: 'ohlc' }, { crosshair: { mode: 3 } }],
+    ['horizontal gridlines only', { gridMode: 'horizontal' }, { grid: { vertLines: { visible: false }, horzLines: { visible: true } } }],
+    ['zoom to the right edge', { zoom: 'right' }, { timeScale: { rightBarStaysOnScroll: true } }],
+  ] as const)('%s reaches the chart', async (_name, patch, expected) => {
+    await draw(look(patch));
+    expect(lastChart()).toMatchObject(expected);
+  });
+
+  it.each([
+    ['the name beside the label, no price line', { mainName: true, mainPriceLine: false }, { title: 'BTC-USDC', priceLineVisible: false }],
+    ['no candle body, with its border', { candleBody: false, candleBorder: true }, { upColor: 'transparent', borderVisible: true }],
+    ['no wicks', { candleWick: false }, { wickVisible: false }],
+  ] as const)('%s reaches the main series', async (_name, patch, expected) => {
+    await draw(look(patch));
+    expect(lastMain()).toMatchObject(expected);
+  });
+
+  it('a line style takes the markers but no candle parts', async () => {
+    await draw(look({ mainPriceLabel: false, candleBody: false }), 'line');
+    expect(lastMain()).toMatchObject({ lastValueVisible: false });
+    expect(lastMain()).not.toHaveProperty('upColor');
+  });
+
+  it('high and low draw two labelled lines at the highest high and lowest low', async () => {
+    await draw(look({ highLow: true }));
+    expect(main().lines.map((line) => [line.price, line.title])).toEqual([
+      [60250.5, 'H'],
+      [57900, 'L'],
+    ]);
+    await draw(DEFAULT_CHART_LOOK);
+    expect(main().lines).toEqual([]);
+  });
+
+  it('snapping to the high sets the crosshair on the high of the bar under the pointer', async () => {
+    await draw(look({ snap: true, snapTo: 'high' }));
+    const bar = { open: 58000, high: 60100, low: 57900, close: 60030 };
+    for (const move of crosshairMoves) move({ time: 3600, seriesData: new Map([[main(), bar]]) });
+    expect(setCrosshair).toHaveBeenCalledWith(60100, 3600, main());
+    setCrosshair.mockClear();
+    await draw(DEFAULT_CHART_LOOK);
+    for (const move of crosshairMoves) move({ time: 3600, seriesData: new Map([[main(), bar]]) });
+    expect(setCrosshair).not.toHaveBeenCalled();
+  });
+});

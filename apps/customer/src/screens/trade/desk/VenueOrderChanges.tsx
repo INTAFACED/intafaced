@@ -9,18 +9,11 @@ import {
   type VenuePreview,
   type VenueUp,
 } from '../../../features/trade/venue-api';
-import { useVenueApi, type ActionResult, type RunAction } from '../../../features/trade/venue/VenueKit';
-import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AmountInput,
-  Button,
-} from './deps';
+import { heldKeys, useVenueApi, type ActionResult, type RunAction } from '../../../features/trade/venue/VenueKit';
+import { Button } from '@intafaced/ui/lit';
+import { DecimalInput, Sheet } from '@intafaced/ui/lit/templates';
 import { placesOf } from './text';
+import { TriggerEdit } from '../futures/TriggerEdit';
 import { spotVenueCopy } from './venue-copy';
 
 // J-cex-spot-05 on the venue spot desk: a resting venue order lowered (in place where the venue amends in place, else a
@@ -29,6 +22,28 @@ import { spotVenueCopy } from './venue-copy';
 // ledger, and a doubtful answer is never sent again as a new action.
 
 type Note = { tone: 'good' | 'bad'; text: string; code?: string } | null;
+
+/** A note's look by its tone. */
+const NOTE_CLASS = { good: 'lt-note lt-note-good', bad: 'lt-note lt-note-bad' } as const;
+
+/**
+ * The desk's modal hides the rest of the page from assistive tech and pointer input while it is open, and the wallet's own
+ * "Check before you sign" sheet renders in the page: so while the wallet asks, the modal steps aside and comes back with
+ * its state once the wallet answers (VenueFollowWizard does the same).
+ */
+export function useAsk(run: RunAction): [RunAction, boolean] {
+  const [signing, setSigning] = useState(false);
+  const ask: RunAction = async (...args) => {
+    setSigning(true);
+    try {
+      return await run(...args);
+    } finally {
+      setSigning(false);
+    }
+  };
+  return [ask, signing];
+}
+
 type T = ReturnType<typeof spotVenueCopy.useCopy>['t'];
 
 const isLive = (o: VenueOrder) => o.status === 'open' || o.status === 'partially_filled';
@@ -76,20 +91,7 @@ function replaced(t: T, answer: ActionResult, newId: string): Note {
   };
 }
 
-/**
- * Change one resting order. A lower amount at the same price is the venue's amend in place where it offers one (the
- * order keeps its place in the queue), otherwise a cancel-and-replace, reviewed first and signed once. A new price is
- * always a cancel-and-replace, reviewed first. A higher amount is refused by the door from the venue's own record.
- */
-export function VenueEditOrder({
-  order,
-  market,
-  status,
-  owner,
-  run,
-  onDone,
-  onClose,
-}: {
+type EditProps = {
   order: VenueOrder;
   market: VenueMarket | null;
   status: VenueUp;
@@ -97,9 +99,27 @@ export function VenueEditOrder({
   run: RunAction;
   onDone: () => void;
   onClose: () => void;
-}) {
+};
+
+/**
+ * Change one resting order. A trigger order (a stop or target resting on the venue) changes only its trigger, by the
+ * venue's trigger move, so it stays a trigger order: never a cancel-and-replace with a plain order, which on a long's
+ * stop below the mark would sell at once. Any other order is changed by `LimitEdit`.
+ */
+export function VenueEditOrder(props: EditProps) {
+  const { order } = props;
+  return order.trigger ? <TriggerEdit {...props} order={{ ...order, trigger: order.trigger }} /> : <LimitEdit {...props} />;
+}
+
+/**
+ * Change one resting order. A lower amount at the same price is the venue's amend in place where it offers one (the
+ * order keeps its place in the queue), otherwise a cancel-and-replace, reviewed first and signed once. A new price is
+ * always a cancel-and-replace, reviewed first. A higher amount is refused by the door from the venue's own record.
+ */
+function LimitEdit({ order, market, status, owner, run, onDone, onClose }: EditProps) {
   const { t } = spotVenueCopy.useCopy();
   const venue = useVenueApi();
+  const [ask, signing] = useAsk(run);
   const [amount, setAmount] = useState(order.remaining);
   const [price, setPrice] = useState(order.price);
   const [note, setNote] = useState<Note>(null);
@@ -144,7 +164,7 @@ export function VenueEditOrder({
   const changeAmount = () =>
     send(async () => {
       setNote(null);
-      const answer = await run(
+      const answer = await ask(
         { kind: 'amend_order', symbol: order.symbol, venueClientOrderId: cloid, amount: amount.trim(), price: order.price },
         { actionKey: keys.amend(owner, cloid, amount) },
       );
@@ -177,106 +197,116 @@ export function VenueEditOrder({
   const confirm = () =>
     send(async () => {
       if (!review) return;
-      const answer = await run(
+      const answer = await ask(
         { kind: 'replace_order', symbol: order.symbol, venueClientOrderId: cloid, order: review.intent },
         { actionKey: review.key },
       );
       if (answer.kind === 'outcome') draft.current = null;
+      const placed = answer.kind === 'outcome' && answer.outcome.accepted ? answer.outcome.legs?.[1] : undefined;
+      const newId = placed?.accepted ? placed.order?.venueClientOrderId : null;
+      if (newId) heldKeys(owner).set(newId, review.intent.clientOrderKey);
       setNote(replaced(t, answer, review.intent.clientOrderKey));
     });
 
   const pricePlaces = placesOf(market?.tickSize ?? order.price);
   const amountPlaces = placesOf(market?.lotSize ?? order.remaining);
-  return (
-    <AlertDialog open onOpenChange={(next) => (next || busy ? null : onClose())}>
-      <AlertDialogContent className="dk-review" data-testid="venue-edit">
-        <AlertDialogHeader>
-          <AlertDialogTitle>{t('Edit title', { side: order.side, symbol: order.symbol })}</AlertDialogTitle>
-          <AlertDialogDescription>
-            {t('Edit intro', { amount: displayAmount(order.remaining), price: displayAmount(order.price), id: cloid })}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        {review ? (
-          <div data-testid="venue-replace-review">
-            <p>
-              {t('Replace review', {
-                old: displayAmount(order.price),
-                amount: displayAmount(review.intent.amount),
-                price: displayAmount(review.intent.price),
-              })}
-            </p>
-            <p data-testid="venue-replace-id">{t('Replace id', { id: review.intent.clientOrderKey })}</p>
-            <p data-testid="venue-replace-lock">
-              {t('Replace lock', { lock: `${displayAmount(review.preview.lock.amount)} ${review.preview.lock.asset}` })}
-            </p>
-          </div>
-        ) : (
-          <>
-            <AmountInput
-              label={t('Price')}
-              value={price}
-              onValueChange={(next) => {
-                setPrice(next);
-                setNote(null);
-              }}
-              precision={pricePlaces}
-              aria-label={t('Price')}
-            />
-            <AmountInput
-              label={t('Amount left')}
-              value={amount}
-              onValueChange={(next) => {
-                setAmount(next);
-                setNote(null);
-              }}
-              precision={amountPlaces}
-              aria-label={t('Amount left')}
-            />
-            <p className="dk-note">{samePrice ? (inPlace ? t('Amend in place note') : t('Amend replace note')) : t('New price note')}</p>
-          </>
-        )}
-        {note ? (
-          <p
-            className={note.tone === 'good' ? 'dk-note dk-note--good' : 'dk-note dk-note--bad'}
-            role={note.tone === 'good' ? 'status' : 'alert'}
-            data-testid="venue-edit-note"
-            data-code={note.code ?? ''}
-          >
-            {note.text}
-          </p>
-        ) : null}
-        <AlertDialogFooter>
-          <Button variant="secondary" disabled={busy} onClick={onClose}>
+  return !signing ? (
+    <Sheet
+      open
+      role="alertdialog"
+      title={t('Edit title', { side: order.side, symbol: order.symbol })}
+      description={t('Edit intro', { amount: displayAmount(order.remaining), price: displayAmount(order.price), id: cloid })}
+      testId="venue-edit"
+      onClose={() => {
+        if (!busy) onClose();
+      }}
+      footer={
+        <>
+          <Button tone="secondary" disabled={busy} onClick={onClose}>
             {t('Close')}
           </Button>
           {review ? (
-            <Button disabled={busy} onClick={() => void confirm()}>
+            <Button tone="primary" disabled={busy} onClick={() => void confirm()}>
               {t('Confirm replace')}
             </Button>
           ) : samePrice && inPlace ? (
-            <Button disabled={busy || !amountOk} onClick={() => void changeAmount()}>
+            <Button tone="primary" disabled={busy || !amountOk} onClick={() => void changeAmount()}>
               {t('Change amount')}
             </Button>
           ) : samePrice ? (
-            <Button disabled={busy || !amountOk} onClick={() => void startReview()}>
+            <Button tone="primary" disabled={busy || !amountOk} onClick={() => void startReview()}>
               {t('Review new amount')}
             </Button>
           ) : (
-            <Button disabled={busy || !amountOk || price.trim() === ''} onClick={() => void startReview()}>
+            <Button tone="primary" disabled={busy || !amountOk || price.trim() === ''} onClick={() => void startReview()}>
               {t('Review new price')}
             </Button>
           )}
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  );
+        </>
+      }
+    >
+      {review ? (
+        <div data-testid="venue-replace-review">
+          <p>
+            {t('Replace review', {
+              old: displayAmount(order.price),
+              amount: displayAmount(review.intent.amount),
+              price: displayAmount(review.intent.price),
+            })}
+          </p>
+          <p data-testid="venue-replace-id">{t('Replace id', { id: review.intent.clientOrderKey })}</p>
+          <p data-testid="venue-replace-lock">
+            {t('Replace lock', { lock: `${displayAmount(review.preview.lock.amount)} ${review.preview.lock.asset}` })}
+          </p>
+        </div>
+      ) : (
+        <>
+          <DecimalInput
+            placeholder="0"
+            label={t('Price')}
+            value={price}
+            onValueChange={(next) => {
+              setPrice(next);
+              setNote(null);
+            }}
+            precision={pricePlaces}
+            aria-label={t('Price')}
+          />
+          <DecimalInput
+            placeholder="0"
+            label={t('Amount left')}
+            value={amount}
+            onValueChange={(next) => {
+              setAmount(next);
+              setNote(null);
+            }}
+            precision={amountPlaces}
+            aria-label={t('Amount left')}
+          />
+          <p className="lt-note">{samePrice ? (inPlace ? t('Amend in place note') : t('Amend replace note')) : t('New price note')}</p>
+        </>
+      )}
+      {note ? (
+        <p
+          className={NOTE_CLASS[note.tone]}
+          role={note.tone === 'good' ? 'status' : 'alert'}
+          data-testid="venue-edit-note"
+          data-code={note.code ?? ''}
+        >
+          {note.text}
+        </p>
+      ) : null}
+    </Sheet>
+  ) : null;
 }
 
-type Scope = { kind: 'market'; symbol: string } | { kind: 'selected' } | { kind: 'all' } | { kind: 'spot' };
+type Scope =
+  { kind: 'market'; symbol: string } | { kind: 'selected' } | { kind: 'all' } | { kind: 'spot' } | { kind: 'label'; label: string };
 
 /**
  * Cancel several resting orders in one signed action, asked first: this market's, the ones selected, every market's, or
- * spot only. The venue answers each id; an unknown or already final one is reported and the rest are cancelled.
+ * spot only, or (where the page keeps the person's own labels, J-derivatives-04 #4) the ones under one label. The venue
+ * answers each id; an unknown or already final one is reported and the rest are cancelled.
  */
 export function VenueCancelMany({
   orders,
@@ -287,6 +317,8 @@ export function VenueCancelMany({
   run,
   selected,
   onDone,
+  spotOnly = true,
+  labelOf,
 }: {
   orders: readonly VenueOrder[];
   market: VenueMarket;
@@ -297,8 +329,14 @@ export function VenueCancelMany({
   run: RunAction;
   selected: readonly VenueOrder[];
   onDone: () => void;
+  /** Offer "Cancel all: spot only" (the spot desk). The futures desk lists only its own product's orders. */
+  spotOnly?: boolean;
+  /** The person's own label on an order, by client id: given, orders can be cancelled by label. */
+  labelOf?: (clientOrderId: string) => string | undefined;
 }) {
   const { t } = spotVenueCopy.useCopy();
+  const [ask, signing] = useAsk(run);
+  const [label, setLabel] = useState('');
   const [scope, setScope] = useState<Scope | null>(null);
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
@@ -315,7 +353,9 @@ export function VenueCancelMany({
         ? selected.filter((o) => o.venueClientOrderId)
         : s.kind === 'spot'
           ? live.filter((o) => spot.has(o.symbol))
-          : live;
+          : s.kind === 'label'
+            ? live.filter((o) => labelOf?.(o.venueClientOrderId!) === s.label)
+            : live;
   const chosen = scope ? inScope(scope) : [];
 
   function open(s: Scope) {
@@ -335,7 +375,7 @@ export function VenueCancelMany({
     setBusy(true);
     draft.current ??= draftId();
     const sent = chosen.map((o) => ({ symbol: o.symbol, venueClientOrderId: o.venueClientOrderId! }));
-    const answer = await run({ kind: 'cancel_orders', orders: sent }, { actionKey: keys.cancelBatch(owner, draft.current) });
+    const answer = await ask({ kind: 'cancel_orders', orders: sent }, { actionKey: keys.cancelBatch(owner, draft.current) });
     sending.current = false;
     setBusy(false);
     const bad = notDone(t, answer);
@@ -374,74 +414,95 @@ export function VenueCancelMany({
         ? t('Cancel selected title')
         : scope?.kind === 'spot'
           ? t('Cancel spot title')
-          : t('Cancel every title');
+          : scope?.kind === 'label'
+            ? t('Cancel label title', { label: scope.label })
+            : t('Cancel every title');
   const intro =
     scope?.kind === 'market'
       ? t('Cancel market intro', { count: chosen.length, symbol: scope.symbol })
       : scope?.kind === 'spot'
         ? t('Cancel spot intro', { count: chosen.length })
-        : t('Cancel many intro', { count: chosen.length });
+        : scope?.kind === 'label'
+          ? t('Cancel label intro', { count: chosen.length, label: scope.label })
+          : t('Cancel many intro', { count: chosen.length });
+  const wanted = label.trim();
   return (
-    <div className="dk-cancel-many" data-testid="venue-cancel-many">
+    <div className="lt-stack" data-testid="venue-cancel-many">
       {most < 1 ? (
-        <p className="muted" data-testid="venue-cancel-one-by-one">
+        <p className="lt-note" data-testid="venue-cancel-one-by-one">
           {t('Cancel one by one', { venue: status.venue.displayName })}
         </p>
       ) : (
-        <p>
-          <Button variant="secondary" disabled={!owner || here === 0} onClick={() => open({ kind: 'market', symbol: market.symbol })}>
+        <p className="lt-row">
+          <Button tone="secondary" disabled={!owner || here === 0} onClick={() => open({ kind: 'market', symbol: market.symbol })}>
             {t('Cancel all market', { symbol: market.symbol, count: here })}
           </Button>{' '}
-          <Button variant="secondary" disabled={!owner || selected.length === 0} onClick={() => open({ kind: 'selected' })}>
+          <Button tone="secondary" disabled={!owner || selected.length === 0} onClick={() => open({ kind: 'selected' })}>
             {t('Cancel selected', { count: selected.length })}
           </Button>{' '}
-          <Button variant="secondary" disabled={!owner || live.length === 0} onClick={() => open({ kind: 'all' })}>
+          <Button tone="secondary" disabled={!owner || live.length === 0} onClick={() => open({ kind: 'all' })}>
             {t('Cancel every market')}
           </Button>{' '}
-          <Button variant="secondary" disabled={!owner || live.length === 0} onClick={() => open({ kind: 'spot' })}>
-            {t('Cancel spot only')}
-          </Button>
+          {spotOnly ? (
+            <Button tone="secondary" disabled={!owner || live.length === 0} onClick={() => open({ kind: 'spot' })}>
+              {t('Cancel spot only')}
+            </Button>
+          ) : null}
         </p>
       )}
-      <AlertDialog open={scope !== null} onOpenChange={(next) => (next ? null : close())}>
-        {scope ? (
-          <AlertDialogContent className="dk-review" data-testid="venue-cancel-ask">
-            <AlertDialogHeader>
-              <AlertDialogTitle>{title}</AlertDialogTitle>
-              <AlertDialogDescription>{intro}</AlertDialogDescription>
-            </AlertDialogHeader>
-            {chosen.length > most ? (
-              <p className="dk-note dk-note--bad" role="alert">
-                {t('Cancel too many', { count: chosen.length, most, venue: status.venue.displayName })}
-              </p>
-            ) : null}
-            {lines ? (
-              <ul data-testid="venue-cancel-lines">
-                {lines.map((l) => (
-                  <li key={l.id} data-client-order-id={l.id} data-ok={l.ok ? 'yes' : 'no'}>
-                    {l.text}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            {note ? (
-              <p className="dk-note dk-note--bad" role="alert" data-code={note.code ?? ''}>
-                {note.text}
-              </p>
-            ) : null}
-            <AlertDialogFooter>
-              <Button variant="secondary" disabled={busy} onClick={close}>
+      {most >= 1 && labelOf ? (
+        <p className="lt-row">
+          <label className="lt-field">
+            <span>{t('Cancel label field')}</span>
+            <input aria-label={t('Cancel label field')} value={label} onChange={(e) => setLabel(e.target.value)} />
+          </label>{' '}
+          <Button tone="secondary" disabled={!owner || wanted === ''} onClick={() => open({ kind: 'label', label: wanted })}>
+            {t('Cancel label')}
+          </Button>
+        </p>
+      ) : null}
+      {scope !== null && !signing ? (
+        <Sheet
+          open
+          role="alertdialog"
+          title={title}
+          description={intro}
+          testId="venue-cancel-ask"
+          onClose={close}
+          footer={
+            <>
+              <Button tone="secondary" disabled={busy} onClick={close}>
                 {lines ? t('Close') : t('Keep orders')}
               </Button>
               {lines ? null : (
-                <Button disabled={busy || chosen.length === 0 || chosen.length > most} onClick={() => void confirm()}>
+                <Button tone="primary" disabled={busy || chosen.length === 0 || chosen.length > most} onClick={() => void confirm()}>
                   {t('Confirm cancel', { count: chosen.length })}
                 </Button>
               )}
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        ) : null}
-      </AlertDialog>
+            </>
+          }
+        >
+          {chosen.length > most ? (
+            <p className="lt-note lt-note-bad" role="alert">
+              {t('Cancel too many', { count: chosen.length, most, venue: status.venue.displayName })}
+            </p>
+          ) : null}
+          {lines ? (
+            <ul data-testid="venue-cancel-lines">
+              {lines.map((l) => (
+                <li key={l.id} data-client-order-id={l.id} data-ok={l.ok ? 'yes' : 'no'}>
+                  {l.text}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {note ? (
+            <p className="lt-note lt-note-bad" role="alert" data-code={note.code ?? ''}>
+              {note.text}
+            </p>
+          ) : null}
+        </Sheet>
+      ) : null}
     </div>
   );
 }

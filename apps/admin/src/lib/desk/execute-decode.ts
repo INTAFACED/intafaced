@@ -1,6 +1,6 @@
 import { decodeFreezeState } from '@/lib/ledger-freeze-contract';
 import type { ToggleResult } from '@/lib/control-plane-contract';
-import { codeInText, explainRefusal, isKnownCode, type RefusalView } from './refusal-copy';
+import { codeInText, explainRefusal, isKnownCode, type RefusalView } from '../refusal-copy';
 
 /**
  * What a service's answer to an approved command means. Pure, so each case is a test.
@@ -27,6 +27,13 @@ export function decodeKillExecute(result: ToggleResult): ExecuteDecoded {
   // `uncertain: false` is the edge/console saying nothing was dispatched or the edge refused before acting.
   return { ok: false, refusal: explainRefusal(result.code ?? null, result.status, result.uncertain !== false) };
 }
+
+/**
+ * svc-ledger's `guarded` catch-all on an operator door: 400 with whatever was thrown, before or after the commit. It is
+ * also the answer when a freeze committed and its publish then failed (`crates/svc-ledger/tests/freeze_pg.rs`), so it
+ * never says nothing changed.
+ */
+const LEDGER_CATCH_ALL = 'ledger.operator_request_failed';
 
 export type RawFreezeAnswer =
   | { readonly reached: true; readonly status: number; readonly body: unknown }
@@ -61,5 +68,6 @@ export function decodeFreezeExecute(answer: RawFreezeAnswer, frozen: boolean): E
   }
   const code = codeInText(textField(answer.body, ['message', 'error', 'detail'])) ?? textField(answer.body, ['code']);
   // A typed approval/edge refusal happens before the ledger changes anything; an untyped 5xx may not have.
+  if (code === LEDGER_CATCH_ALL) return { ok: false, refusal: explainRefusal(code, answer.status, true) };
   return { ok: false, refusal: explainRefusal(code, answer.status, isKnownCode(code) ? false : answer.status >= 500) };
 }

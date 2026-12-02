@@ -3,23 +3,27 @@ import { Panel } from '../../shared/ui';
 import { t as copyText } from './copy';
 import { analysisCopy } from './quant-analysis-copy';
 import { HYPOTHESIS_COPY, MODEL_COPY, type HistoricalSnapshot } from './quant-analysis';
+import { dateTimeFormatter, numberFormatter } from '@intafaced/i18n/display';
 export function QuantHistoricalRecord({ snapshot, view }: { snapshot: HistoricalSnapshot | null; view: object }) {
   const { Copy, t, requestedLocale, languageFor, directionFor } = analysisCopy.useCopy();
   const record = snapshot?.view === view ? snapshot : null;
   const modelName = (kind: string) => (kind in MODEL_COPY ? t(MODEL_COPY[kind as keyof typeof MODEL_COPY]) : kind);
-  const count = new Intl.NumberFormat(requestedLocale, { maximumFractionDigits: 0 });
+  const count = numberFormatter({ maximumFractionDigits: 0 }, requestedLocale);
   const time = (value: string) => (
     <time dateTime={value} lang={requestedLocale}>
-      {new Intl.DateTimeFormat(requestedLocale, {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        hourCycle: 'h23',
-        timeZone: 'UTC',
-        timeZoneName: 'short',
-      }).format(new Date(value))}
+      {dateTimeFormatter(
+        {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          hourCycle: 'h23',
+          timeZone: 'UTC',
+          timeZoneName: 'short',
+        },
+        requestedLocale,
+      ).format(new Date(value))}
     </time>
   );
   return (
@@ -42,7 +46,7 @@ export function QuantHistoricalRecord({ snapshot, view }: { snapshot: Historical
               </p>
             </header>
             <div className="quant-history-identity">
-              <span className="muted">
+              <span className="lt-muted">
                 <Copy k="original" />
               </span>
               <span className="quant-history-reference" lang="zxx">
@@ -80,7 +84,7 @@ export function QuantHistoricalRecord({ snapshot, view }: { snapshot: Historical
                       {displayAmount(record.data[part].notional)}
                     </strong>
                   </div>
-                  <p className="muted">
+                  <p className="lt-muted">
                     <Copy k="quote" />
                   </p>
                 </section>
@@ -116,7 +120,7 @@ export function QuantHistoricalRecord({ snapshot, view }: { snapshot: Historical
                 <p className="quant-history-reference" lang="zxx">
                   {record.data.runId}
                 </p>
-                <p className="muted">
+                <p className="lt-muted">
                   <Copy k="repeating" />
                 </p>
               </section>
@@ -127,7 +131,7 @@ export function QuantHistoricalRecord({ snapshot, view }: { snapshot: Historical
             <h3>
               <Copy k="empty" />
             </h3>
-            <p className="muted">
+            <p className="lt-muted">
               <Copy k="emptyBody" />
             </p>
           </>

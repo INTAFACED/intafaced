@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { describe, expect, it, beforeAll, beforeEach, afterEach, afterAll } from 'vitest';
 import { trace } from '@opentelemetry/api';
@@ -16,14 +16,34 @@ import {
   houseFees,
   rewardsEngine,
   userAvailable,
-  type PostRequest,
-  type LedgerClient,
+  type MemoryLedgerBook,
+  type LedgerTx,
 } from '@intafaced/ledger-client';
-import { createLedgerClient } from './ledger-client.js';
+import { postRecipeRequest } from '@intafaced/ledger-client/post-recipe';
+import { createLedgerClient, tokenLedgerOver } from './ledger-client.js';
 import { TokenService, TokenError, foldTally, assertProposalListLimit, assertStakesListLimit } from './token-service.js';
 import { DEFAULT_EMISSION_PARAMS } from './economics/emission.js';
 import { DEFAULT_BUYBACK_PARAMS } from './economics/buyback.js';
+import { recordingSql } from './sql-recorder.testkit.js';
 import { TEST_VOTE_SIGNATURE, testVoteSignatures } from './vote-signature.testkit.js';
+
+/** A stand-in for svc-ledger's postRecipe door over the in-memory ledger: the post the door builds, booked once per key. */
+async function bookAtDoor(ledger: MemoryLedger, init: RequestInit | undefined): Promise<LedgerTx> {
+  return ledger.post(postRecipeRequest(JSON.parse(String(init?.body))).request);
+}
+
+/** The door's receipt for a booked transaction. */
+function doorReceipt(tx: LedgerTx) {
+  return {
+    txId: tx.id,
+    idempotencyKey: tx.idempotencyKey,
+    module: tx.module,
+    reason: tx.reason,
+    hash: tx.hash,
+    postedAt: tx.postedAt.toISOString(),
+    entries: tx.entries.map((e) => ({ ...e, amount: formatAmount(e.amount), balanceAfter: formatAmount(e.balanceAfter) })),
+  };
+}
 
 /**
  * svc-token money paths.
@@ -62,7 +82,7 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
   }
 
   try {
-    const container = await new PostgreSqlContainer(H8A_IMAGE)
+    const container = await testPostgres(H8A_IMAGE)
       .withDatabase('intafaced_h8a_test')
       .withUsername('intafaced')
       .withPassword('intafaced')
@@ -90,18 +110,53 @@ describe('svc-token money (source)', () => {
     expect(src).not.toMatch(/\bit\.skip\s*\(/);
   });
 
-  it('compares balances as scaled bigint — never parseFloat / Number()', () => {
+  it('compares balances as scaled bigint — never parseFloat / Number()', async () => {
     const testSrc = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    const prodSrc = readFileSync(join(here, 'token-service.ts'), 'utf8');
     expect(testSrc).not.toMatch(/\bparseFloat\s*\(/);
-    expect(prodSrc).not.toMatch(/\bparseFloat\s*\(/);
-    expect(prodSrc).not.toMatch(/function parseDecimal/);
-    expect(prodSrc).not.toMatch(/const n = Number\(/);
 
     const pastSafe = '9007199254740993';
     const justSafe = '9007199254740992';
     expect(amt(pastSafe) > amt(justSafe)).toBe(true);
     expect(Number(pastSafe)).toBe(Number(justSafe));
+
+    // The service keeps every digit past 2^53 and every wei: a float on the way would fold these together.
+    const USER = '11111111-1111-4111-8111-111111111111';
+    const huge = `${pastSafe}.000000000000000001`;
+    const pots: Record<string, string> = {
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa': huge,
+      'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb': '0.000000000000000001',
+    };
+    const ledger = new MemoryLedger();
+    for (const [stakeId, amount] of Object.entries(pots)) {
+      await ledger.post(
+        recipes.deposit({ userId: USER, assetId: 'IFC', amount: amt(amount), rail: 'test', railRef: `${stakeId}:${amount}` }),
+      );
+      await ledger.post(recipes.stake({ stakeId, userId: USER, assetId: 'IFC', amount: amt(amount), tier: 'flex' }));
+    }
+    const { sql: recorder } = recordingSql((q) =>
+      q.text.includes('FROM token.stakes') ? Object.entries(pots).map(([id, amount]) => ({ id, amount })) : [],
+    );
+    const token = new TokenService(recorder, tokenLedgerOver(ledger), new MemoryEventBus('svc-token'), {
+      assetId: 'IFC',
+      emission: DEFAULT_EMISSION_PARAMS,
+      buyback: DEFAULT_BUYBACK_PARAMS,
+      loadParamsFromDb: false,
+    });
+    expect(formatAmount(await token.stakeOf(USER))).toBe(`${pastSafe}.000000000000000002`);
+
+    // A claim one wei off its pot is drift, not rounding.
+    const { sql: drifted } = recordingSql((q) =>
+      q.text.includes('FROM token.stakes')
+        ? [{ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', amount: `${pastSafe}.000000000000000002` }]
+        : [],
+    );
+    const drift = new TokenService(drifted, tokenLedgerOver(ledger), new MemoryEventBus('svc-token'), {
+      assetId: 'IFC',
+      emission: DEFAULT_EMISSION_PARAMS,
+      buyback: DEFAULT_BUYBACK_PARAMS,
+      loadParamsFromDb: false,
+    });
+    await expect(drift.stakeOf(USER)).rejects.toMatchObject({ code: 'token.stake_ledger_mismatch' });
   });
 });
 
@@ -226,7 +281,7 @@ describe('svc-token money PG-hard', () => {
     await sql`TRUNCATE token.governance_votes, token.proposals, token.stakes, token.buyback_runs, token.emission_epochs, token.yield_payouts, token.yield_windows RESTART IDENTITY CASCADE`;
     ledger = new MemoryLedger();
     bus = new MemoryEventBus('svc-token');
-    token = new TokenService(sql, ledger, bus, options);
+    token = new TokenService(sql, tokenLedgerOver(ledger), bus, options);
   });
 
   it('0009 preserves existing token parameters while relaxing old column constraints', async () => {
@@ -659,7 +714,7 @@ describe('svc-token money PG-hard', () => {
           return typeof value === 'function' ? value.bind(target) : value;
         },
       });
-      const recoveringToken = new TokenService(closeFailingSql, ledger, bus, options);
+      const recoveringToken = new TokenService(closeFailingSql, tokenLedgerOver(ledger), bus, options);
 
       await expect(recoveringToken.unstake(stake.id)).rejects.toThrow(/process failure before stake close/);
       expect(await sql`SELECT status FROM token.stakes WHERE id = ${stake.id}`).toMatchObject([{ status: 'unstaking' }]);
@@ -749,7 +804,7 @@ describe('svc-token money PG-hard', () => {
         await token.stake({ userId: USER_A, amount: amt('10000'), tier: 'flex', stakeId: crypto.randomUUID() });
 
         // ttl 0 so the read is not answered from a cache filled before the edit.
-        const fresh = new TokenService(sql, ledger, bus, { ...options, feeScheduleTtlMs: 0 });
+        const fresh = new TokenService(sql, tokenLedgerOver(ledger), bus, { ...options, feeScheduleTtlMs: 0 });
         expect((await fresh.accessOf(USER_A)).feeDiscountBps).toBe(4_200);
       } finally {
         await restoreFeeSchedule(original);
@@ -761,7 +816,7 @@ describe('svc-token money PG-hard', () => {
       try {
         await restoreFeeSchedule(null);
         // A cache filled before the publish must not answer after it: the TTL here is the production one.
-        const cached = new TokenService(sql, ledger, bus, { ...options, feeScheduleTtlMs: 60_000 });
+        const cached = new TokenService(sql, tokenLedgerOver(ledger), bus, { ...options, feeScheduleTtlMs: 60_000 });
         await publishFeeSchedule();
         await fund(USER_A, '10000');
         await token.stake({ userId: USER_A, amount: amt('10000'), tier: 'flex', stakeId: crypto.randomUUID() });
@@ -847,7 +902,7 @@ describe('svc-token money PG-hard', () => {
       const original = await readSchedule();
       try {
         await sql`UPDATE token.token_params SET fee_discount_schedule = '{"basis":"balance","tiers":[]}'::jsonb WHERE id = true`;
-        const fresh = new TokenService(sql, ledger, bus, { ...options, feeScheduleTtlMs: 0 });
+        const fresh = new TokenService(sql, tokenLedgerOver(ledger), bus, { ...options, feeScheduleTtlMs: 0 });
         await expect(fresh.accessOf(USER_A)).rejects.toMatchObject({ code: 'token.params_invalid' });
       } finally {
         await restoreFeeSchedule(original);
@@ -1274,7 +1329,7 @@ describe('svc-token money PG-hard', () => {
     });
 
     it('refuses to settle a positive tokensBought when the burn split is zero — zero posts is not a buy', async () => {
-      const zeroBurn = new TokenService(sql, ledger, bus, {
+      const zeroBurn = new TokenService(sql, tokenLedgerOver(ledger), bus, {
         ...options,
         buyback: { buybackBps: 5_000, burnSplitBps: 0 },
       });
@@ -1304,7 +1359,10 @@ describe('svc-token money PG-hard', () => {
       await seedBuybackRun({ runId, window, tokensBought: '500', toBurn: '300', toRewards: '200', status: 'pending', ageSeconds: 3600 });
 
       // The split has since moved to 80%. The resume must not burn 400 against a row that says 300.
-      const moved = new TokenService(sql, ledger, bus, { ...options, buyback: { buybackBps: 5_000, burnSplitBps: 8_000 } });
+      const moved = new TokenService(sql, tokenLedgerOver(ledger), bus, {
+        ...options,
+        buyback: { buybackBps: 5_000, burnSplitBps: 8_000 },
+      });
       const result = await moved.settleBuybackFill({
         runId,
         revenueWindow: window,
@@ -1743,11 +1801,62 @@ describe('svc-token money PG-hard', () => {
       expect(ledger.reconcile()).toEqual({ ok: true });
     });
 
+    it('an insufficient-funds rollback from a fresh settleBuybackFill does not delete a concurrent retry that stamped after it', async () => {
+      const runId = crypto.randomUUID();
+      const input = {
+        runId,
+        revenueWindow: JULY,
+        revenueTotal: { IFC: '1000' },
+        tokensBought: amt('1000'),
+      };
+
+      let releaseRetryBurn!: () => void;
+      const retryBurnCanFinish = new Promise<void>((resolve) => {
+        releaseRetryBurn = resolve;
+      });
+      let retryStamped!: () => void;
+      const retryEnteredBurn = new Promise<void>((resolve) => {
+        retryStamped = resolve;
+      });
+      let retryPromise: Promise<{ runId: string; burned: bigint; toRewards: bigint }> | null = null;
+      let calls = 0;
+      const realPost = ledger.post.bind(ledger);
+      ledger.post = async (tx) => {
+        if (tx.reason !== 'token.burn') return realPost(tx);
+        calls += 1;
+        if (calls === 1) {
+          let insufficient!: unknown;
+          try {
+            await realPost(tx);
+          } catch (err) {
+            insufficient = err;
+          }
+          await realPost(recipes.mintEmission({ epoch: 0, assetId: 'IFC', amount: amt('1000'), destination: rewardsEngine('IFC') }));
+          retryPromise = token.settleBuybackFill(input);
+          await retryEnteredBurn;
+          throw insufficient;
+        }
+        retryStamped();
+        await retryBurnCanFinish;
+        return realPost(tx);
+      };
+
+      await expect(token.settleBuybackFill(input)).rejects.toThrow(/insufficient/i);
+      releaseRetryBurn();
+      await expect(retryPromise).resolves.toMatchObject({ runId, burned: amt('600'), toRewards: amt('400') });
+
+      expect(await burnIfC()).toBe(amt('600'));
+      const rows = await sql<Array<{ status: string }>>`SELECT status FROM token.buyback_runs WHERE id = ${runId}`;
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.status).toBe('settled');
+      expect(ledger.reconcile()).toEqual({ ok: true });
+    });
+
     /**
      * Live svc-token HTTP client throws on getTxByKey — S2S has no such door.
      * Production recordBuyback must still be TokenError, never that throw.
      */
-    function s2sShapedLedger(inner: MemoryLedger): LedgerClient {
+    function s2sShapedLedger(inner: MemoryLedger): MemoryLedgerBook {
       return {
         post: inner.post.bind(inner),
         balance: inner.balance.bind(inner),
@@ -1785,7 +1894,7 @@ describe('svc-token money PG-hard', () => {
     });
 
     it('live getTxByKey throw on a FRESH run is token.buyback_tokens_unmoved, not a 500 — claim released', async () => {
-      const live = new TokenService(sql, s2sShapedLedger(ledger), bus, options);
+      const live = new TokenService(sql, tokenLedgerOver(s2sShapedLedger(ledger)), bus, options);
       const runId = crypto.randomUUID();
       const err = await live
         .recordBuyback({
@@ -1807,7 +1916,7 @@ describe('svc-token money PG-hard', () => {
     });
 
     it('live getTxByKey throw on a pending retry stays TokenError — unknown lookup does not hide or settle', async () => {
-      const live = new TokenService(sql, s2sShapedLedger(ledger), bus, options);
+      const live = new TokenService(sql, tokenLedgerOver(s2sShapedLedger(ledger)), bus, options);
       const runId = crypto.randomUUID();
       await seedBuybackRun({ runId, window: JULY, status: 'pending' });
 
@@ -1834,7 +1943,7 @@ describe('svc-token money PG-hard', () => {
     it('does not settle from coincidental engine+burn deltas — this run posted no recipe', async () => {
       const inner = ledger;
       const reads = new Map<string, number>();
-      const lying: LedgerClient = {
+      const lying: MemoryLedgerBook = {
         post: inner.post.bind(inner),
         balances: inner.balances.bind(inner),
         getTx: inner.getTx.bind(inner),
@@ -1848,7 +1957,7 @@ describe('svc-token money PG-hard', () => {
           return real;
         },
       };
-      const paper = new TokenService(sql, lying, bus, options);
+      const paper = new TokenService(sql, tokenLedgerOver(lying), bus, options);
       await expect(
         paper.recordBuyback({
           runId: crypto.randomUUID(),
@@ -2082,7 +2191,7 @@ describe('svc-token money PG-hard', () => {
       if (saved[0]) await sql`INSERT INTO token.token_params ${sql(saved[0] as never)}`;
     });
 
-    const dbToken = () => new TokenService(sql, ledger, bus, { ...options, loadParamsFromDb: true, feeScheduleTtlMs: 0 });
+    const dbToken = () => new TokenService(sql, tokenLedgerOver(ledger), bus, { ...options, loadParamsFromDb: true, feeScheduleTtlMs: 0 });
 
     it('refuses to price a fee discount rather than falling back to the compiled schedule', async () => {
       await expect(dbToken().feeDiscountSchedule()).rejects.toMatchObject({ code: 'token.params_missing' });
@@ -2139,7 +2248,7 @@ describe('svc-token money PG-hard', () => {
       `;
     });
 
-    const dbToken = () => new TokenService(sql, ledger, bus, { ...options, loadParamsFromDb: true, feeScheduleTtlMs: 0 });
+    const dbToken = () => new TokenService(sql, tokenLedgerOver(ledger), bus, { ...options, loadParamsFromDb: true, feeScheduleTtlMs: 0 });
 
     it('refuses an emission_curve that is not an object before minting', async () => {
       // buyback_bps / halving_interval OOR are sealed by DB CHECK constraints
@@ -2247,7 +2356,8 @@ describe('svc-token money PG-hard', () => {
        */
       let original: { total_supply: string; halving_interval: number; emission_curve: unknown };
 
-      const dbToken = () => new TokenService(sql, ledger, bus, { ...options, loadParamsFromDb: true, feeScheduleTtlMs: 0 });
+      const dbToken = () =>
+        new TokenService(sql, tokenLedgerOver(ledger), bus, { ...options, loadParamsFromDb: true, feeScheduleTtlMs: 0 });
 
       const setParams = async (totalSupply: string, initialEpochReward: string) => {
         await sql`
@@ -2315,7 +2425,7 @@ describe('svc-token money PG-hard', () => {
     // an IFC-keyed account, splitting supply across two accounts nobody
     // reconciles.
     describe('with a deployment running its own symbol', () => {
-      const withSymbol = () => new TokenService(sql, ledger, bus, { ...options, assetId: 'TST' });
+      const withSymbol = () => new TokenService(sql, tokenLedgerOver(ledger), bus, { ...options, assetId: 'TST' });
 
       it('mints into the CONFIGURED asset’s rewards engine, not IFC', async () => {
         const { minted } = await withSymbol().mintEpoch(0);
@@ -2332,20 +2442,21 @@ describe('svc-token money PG-hard', () => {
         expect(formatAmount((await ledger.balance(rewardsEngine('IFC'))).amount)).toBe('0');
       });
 
-      it('refuses an explicit destination keyed to another asset', async () => {
-        await expect(withSymbol().mintEpoch(0, rewardsEngine('IFC'))).rejects.toMatchObject({
-          name: 'TokenError',
-          code: 'token.params_invalid',
-        });
+      // There is no destination to pass any more: the door's `mintEmission` names none and mints only into the
+      // rewards engine of the asset it is given. An extra argument does not compile, and cannot reach the ledger.
+      it('takes no destination: another asset’s account is never minted into', async () => {
+        // @ts-expect-error mintEpoch takes the epoch alone
+        const { minted } = await withSymbol().mintEpoch(0, rewardsEngine('IFC'));
 
+        expect(formatAmount((await ledger.balance(rewardsEngine('TST'))).amount)).toBe(formatAmount(minted));
         expect(formatAmount((await ledger.balance(rewardsEngine('IFC'))).amount)).toBe('0');
-        expect(await sql`SELECT epoch FROM token.emission_epochs`).toHaveLength(0);
+        expect(await sql`SELECT epoch FROM token.emission_epochs WHERE epoch = 0 AND closed = true`).toHaveLength(1);
       });
     });
 
     describe('emission time gate (one epoch length between NEW epochs, database clock)', () => {
       const DAY = 86_400_000;
-      const gated = () => new TokenService(sql, ledger, bus, { ...options, emissionEpochMs: DAY });
+      const gated = () => new TokenService(sql, tokenLedgerOver(ledger), bus, { ...options, emissionEpochMs: DAY });
       const backdate = (interval: string) =>
         sql.unsafe(`UPDATE token.emission_epochs SET created_at = created_at - interval '${interval}'`);
       const ifc = async () => (await ledger.balance(rewardsEngine('IFC'))).amount;
@@ -2357,14 +2468,14 @@ describe('svc-token money PG-hard', () => {
       });
 
       it('defaults to one day when no length is passed (gate is ON unless explicitly 0)', async () => {
-        const dflt = new TokenService(sql, ledger, bus, { ...options, emissionEpochMs: undefined });
+        const dflt = new TokenService(sql, tokenLedgerOver(ledger), bus, { ...options, emissionEpochMs: undefined });
         await dflt.mintNextEpoch();
         await expect(dflt.mintNextEpoch()).rejects.toMatchObject({ code: 'token.epoch_too_early' });
       });
 
       it('rejects a bad length at construction', () => {
-        expect(() => new TokenService(sql, ledger, bus, { ...options, emissionEpochMs: -1 })).toThrow(/emissionEpochMs/);
-        expect(() => new TokenService(sql, ledger, bus, { ...options, emissionEpochMs: 1.5 })).toThrow(/emissionEpochMs/);
+        expect(() => new TokenService(sql, tokenLedgerOver(ledger), bus, { ...options, emissionEpochMs: -1 })).toThrow(/emissionEpochMs/);
+        expect(() => new TokenService(sql, tokenLedgerOver(ledger), bus, { ...options, emissionEpochMs: 1.5 })).toThrow(/emissionEpochMs/);
       });
 
       it('refuses a second epoch right away with token.epoch_too_early and the time left, and mints nothing', async () => {
@@ -2469,7 +2580,7 @@ describe('svc-token money PG-hard', () => {
 
       it('two concurrent mints of DIFFERENT new epochs: exactly one lands, the other is epoch_too_early', async () => {
         const a = gated();
-        const b = new TokenService(sql, ledger, bus, { ...options, emissionEpochMs: DAY });
+        const b = new TokenService(sql, tokenLedgerOver(ledger), bus, { ...options, emissionEpochMs: DAY });
         await a.mintNextEpoch();
         await backdate('1 day');
         const results = await Promise.allSettled([a.mintEpoch(1), b.mintEpoch(2)]);
@@ -2484,7 +2595,7 @@ describe('svc-token money PG-hard', () => {
 
       it('two concurrent mintNextEpoch both aiming at the next epoch mint it once — no second epoch opens', async () => {
         const a = gated();
-        const b = new TokenService(sql, ledger, bus, { ...options, emissionEpochMs: DAY });
+        const b = new TokenService(sql, tokenLedgerOver(ledger), bus, { ...options, emissionEpochMs: DAY });
         const first = await a.mintNextEpoch();
         await backdate('1 day');
         const results = await Promise.allSettled([a.mintNextEpoch(), b.mintNextEpoch()]);
@@ -2504,7 +2615,7 @@ describe('svc-token money PG-hard', () => {
       it('a retuned reward does not bypass the gate or change the resumed amount', async () => {
         const svc = gated();
         await svc.mintNextEpoch();
-        const other = new TokenService(sql, ledger, bus, {
+        const other = new TokenService(sql, tokenLedgerOver(ledger), bus, {
           ...options,
           emissionEpochMs: DAY,
           emission: { ...DEFAULT_EMISSION_PARAMS, initialEpochReward: amt('1') },
@@ -2574,7 +2685,7 @@ describe('svc-token money PG-hard', () => {
       `;
 
       // Cap equals one epoch reward. Epoch 1 must refuse even though 0 is not closed.
-      const tight = new TokenService(sql, ledger, bus, {
+      const tight = new TokenService(sql, tokenLedgerOver(ledger), bus, {
         ...options,
         emission: { ...DEFAULT_EMISSION_PARAMS, maxSupply: reward },
       });
@@ -2588,7 +2699,7 @@ describe('svc-token money PG-hard', () => {
       // cumulativeEmission is clamped to the cap, so the curve check does not
       // save the next epoch — only the mined sum does.
       const cap = amt('100');
-      const tight = new TokenService(sql, ledger, bus, {
+      const tight = new TokenService(sql, tokenLedgerOver(ledger), bus, {
         ...options,
         emission: { initialEpochReward: cap, halvingIntervalEpochs: 1000, maxSupply: cap },
       });
@@ -2616,7 +2727,7 @@ describe('svc-token money PG-hard', () => {
     });
 
     it('keeps the claim on an unclassified structured server error', async () => {
-      const tight = new TokenService(sql, ledger, bus, {
+      const tight = new TokenService(sql, tokenLedgerOver(ledger), bus, {
         ...options,
         emission: { initialEpochReward: amt('100'), halvingIntervalEpochs: 1000, maxSupply: amt('100') },
       });
@@ -2645,7 +2756,7 @@ describe('svc-token money PG-hard', () => {
     });
 
     it('keeps a mint claim after a typed pre-effect validation refusal', async () => {
-      const tight = new TokenService(sql, ledger, bus, {
+      const tight = new TokenService(sql, tokenLedgerOver(ledger), bus, {
         ...options,
         emission: { initialEpochReward: amt('100'), halvingIntervalEpochs: 1000, maxSupply: amt('100') },
       });
@@ -2674,23 +2785,11 @@ describe('svc-token money PG-hard', () => {
       let requests = 0;
       globalThis.fetch = async (_input, init) => {
         requests += 1;
-        const body = JSON.parse(String(init?.body)) as {
-          idempotencyKey: string;
-          module: string;
-          reason: string;
-          meta: Record<string, unknown>;
-          entries: Array<{ account: PostRequest['entries'][number]['account']; direction: 'debit' | 'credit'; amount: string }>;
-        };
-        keys.push(body.idempotencyKey);
-        const tx = await ledger.post({
-          idempotencyKey: body.idempotencyKey,
-          module: body.module,
-          reason: body.reason,
-          meta: body.meta,
-          entries: body.entries.map((entry) => ({ ...entry, amount: amt(entry.amount) })),
-        });
+        // The ledger's postRecipe door: it builds the post from the named recipe and books it.
+        const tx = await bookAtDoor(ledger, init);
+        keys.push(tx.idempotencyKey);
         if (requests === 1) throw new TypeError('simulated socket close after commit');
-        return new Response(JSON.stringify({ txId: tx.id, hash: tx.hash, postedAt: tx.postedAt.toISOString() }), {
+        return new Response(JSON.stringify(doorReceipt(tx)), {
           status: 200,
           headers: { 'content-type': 'application/json' },
         });
@@ -2721,25 +2820,13 @@ describe('svc-token money PG-hard', () => {
       // The client retries a network error twice, so the first call loses all three of its responses.
       let lostResponses = 3;
       globalThis.fetch = async (_input, init) => {
-        const body = JSON.parse(String(init?.body)) as {
-          idempotencyKey: string;
-          module: string;
-          reason: string;
-          meta: Record<string, unknown>;
-          entries: Array<{ account: PostRequest['entries'][number]['account']; direction: 'debit' | 'credit'; amount: string }>;
-        };
-        const tx = await ledger.post({
-          idempotencyKey: body.idempotencyKey,
-          module: body.module,
-          reason: body.reason,
-          meta: body.meta,
-          entries: body.entries.map((entry) => ({ ...entry, amount: amt(entry.amount) })),
-        });
+        // The ledger's postRecipe door: it builds the post from the named recipe and books it.
+        const tx = await bookAtDoor(ledger, init);
         if (lostResponses > 0) {
           lostResponses -= 1;
           throw new TypeError('simulated socket close after commit');
         }
-        return new Response(JSON.stringify({ txId: tx.id, hash: tx.hash, postedAt: tx.postedAt.toISOString() }), {
+        return new Response(JSON.stringify(doorReceipt(tx)), {
           status: 200,
           headers: { 'content-type': 'application/json' },
         });
@@ -2778,22 +2865,10 @@ describe('svc-token money PG-hard', () => {
           });
         }
 
-        const body = JSON.parse(String(init?.body)) as {
-          idempotencyKey: string;
-          module: string;
-          reason: string;
-          meta: Record<string, unknown>;
-          entries: Array<{ account: PostRequest['entries'][number]['account']; direction: 'debit' | 'credit'; amount: string }>;
-        };
-        const tx = await ledger.post({
-          idempotencyKey: body.idempotencyKey,
-          module: body.module,
-          reason: body.reason,
-          meta: body.meta,
-          entries: body.entries.map((entry) => ({ ...entry, amount: amt(entry.amount) })),
-        });
+        // The ledger's postRecipe door: it builds the post from the named recipe and books it.
+        const tx = await bookAtDoor(ledger, init);
         if (requestCount <= 3) throw new TypeError('simulated socket close after commit');
-        return new Response(JSON.stringify({ txId: tx.id, hash: tx.hash, postedAt: tx.postedAt.toISOString() }), {
+        return new Response(JSON.stringify(doorReceipt(tx)), {
           status: 200,
           headers: { 'content-type': 'application/json' },
         });
@@ -3354,7 +3429,7 @@ describe('svc-token money PG-hard', () => {
     });
 
     it('refuses close when quorum/threshold env is blank — never invents a bar', async () => {
-      const unset = new TokenService(sql, ledger, bus, {
+      const unset = new TokenService(sql, tokenLedgerOver(ledger), bus, {
         ...options,
         governanceQuorumBps: undefined,
         governanceThresholdBps: undefined,

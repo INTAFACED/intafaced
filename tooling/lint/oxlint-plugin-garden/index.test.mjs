@@ -8,6 +8,7 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { tsImport } from 'tsx/esm/api';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const OXLINT = join(ROOT, 'node_modules', '.bin', 'oxlint');
@@ -54,11 +55,22 @@ test('the six garden rules fire on their weeds and name the fix', { skip: !exist
     out.some((l) => l.includes('no-double-cast') && l.includes('type guard')),
     'the cast message names the fix',
   );
+  const db = lint({ 'db.ts': "import type { Sql } from 'postgres';\nexport const f = (tx: unknown) => tx as unknown as Sql;\n" });
+  assert.ok(
+    db.some((l) => l.includes('no-double-cast') && l.includes('Queryable') && l.includes('requireConnection')),
+    `a cast to a postgres handle names the shared type: ${db.join('\n')}`,
+  );
   assert.ok(has(out, 'reasonless.ts', 'garden(require-suppression-reason)'), out.join('\n'));
   assert.ok(has(out, 'src/wait.test.ts', 'garden(no-real-clock-wait-in-tests)'), out.join('\n'));
   assert.ok(
-    out.some((l) => l.includes('no-real-clock-wait-in-tests') && l.includes('useFakeTimers') && l.includes('agePast')),
-    'the wait message names the fix: a fake clock in a unit test, the TEST age door in a journey',
+    out.some(
+      (l) =>
+        l.includes('no-real-clock-wait-in-tests') &&
+        l.includes('useFakeTimers') &&
+        l.includes('agePast') &&
+        l.includes('jobPass (apps/customer/tests/real-app/job-pass.mjs;'),
+    ),
+    'the wait message names the fix: a fake clock in a unit test, the TEST age door or a job pass in a journey',
   );
   assert.ok(has(out, 'page.pw.mjs', 'garden(no-wait-for-timeout)'), out.join('\n'));
   assert.ok(
@@ -66,12 +78,13 @@ test('the six garden rules fire on their weeds and name the fix', { skip: !exist
       (l) =>
         l.includes('no-wait-for-timeout') &&
         l.includes(
-          'agePast (the test-age helper in apps/customer/tests/real-app; svc-trade, svc-campaigns and svc-bank have the door today',
+          'agePast (the test-age helper in apps/customer/tests/real-app; a service with TEST_AGE_DOOR in tooling/scripts/local-stack-services has the door',
         ) &&
         l.includes('locator, response or event') &&
+        l.includes('jobPass (apps/customer/tests/real-app/job-pass.mjs;') &&
         l.includes('oxlint-disable-next-line garden/no-wait-for-timeout -- why'),
     ),
-    'the waitForTimeout message names the TEST age door, the event, and how to keep a wait that proves nothing happens',
+    'the waitForTimeout message names the TEST age door, the event, the job pass door for nothing happening, and how to keep a wait no pass replaces',
   );
   assert.ok(has(out, 'any.ts', 'no-explicit-any'), out.join('\n'));
 });
@@ -91,7 +104,7 @@ test('the clean forms pass', { skip: !existsSync(OXLINT) && 'no node_modules' },
 });
 
 test(
-  'no-local-helper is on now that the shared isRecord and sleep exist in @intafaced/contracts',
+  'use-shared-helper refuses a local isRecord or sleep now that the shared isRecord and sleep exist in @intafaced/contracts',
   { skip: !existsSync(OXLINT) && 'no node_modules' },
   () => {
     const out = lint({
@@ -99,8 +112,8 @@ test(
         'export function isRecord(v: unknown): v is Record<string, unknown> {\n  return typeof v === "object" && v !== null;\n}\n',
       'nap.ts': 'const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));\nexport const nap = () => sleep(5);\n',
     });
-    assert.ok(has(out, 'helper.ts', 'garden(no-local-helper)'), out.join('\n'));
-    assert.ok(has(out, 'nap.ts', 'garden(no-local-helper)'), out.join('\n'));
+    assert.ok(has(out, 'helper.ts', 'garden(use-shared-helper)'), out.join('\n'));
+    assert.ok(has(out, 'nap.ts', 'garden(use-shared-helper)'), out.join('\n'));
   },
 );
 
@@ -111,10 +124,11 @@ import {
   CLAIM_WORDS,
   cataloguePromises,
   claimScope,
-  handSchemaProblem,
+  handSchemaScope,
   portalWords,
   promiseScope,
   screenLiterals,
+  tradePromise,
   unsealedClaims,
 } from './copy-rules.js';
 
@@ -131,6 +145,34 @@ test('no-promise-copy: the Trade lane bans its promise words on code lines, not 
   assert.ok(has(out, 'apps/admin/src/lib/trade-ops/y.ts', 'garden(no-promise-copy)'), out.join('\n'));
   assert.ok(!has(out, 'apps/customer/src/features/trade/z.tsx', 'garden(no-promise-copy)'), out.join('\n'));
   assert.ok(!has(out, 'apps/customer/src/screens/trade/x/copy.test.ts', 'garden(no-promise-copy)'), out.join('\n'));
+});
+
+test('no-promise-copy: the Trade lane lets the factual empty-directory line pass and nothing beside it', skip, () => {
+  const out = lint({
+    'apps/customer/src/screens/trade/copybots/copy.ts':
+      "export const m = {\n  'No leaders are listed yet': 'No leaders are listed yet',\n};\nexport const e = 'No leaders are listed yet';\n",
+    'apps/customer/src/screens/trade/copybots/soon.ts': "export const s = 'No leaders are listed yet — coming soon';\n",
+    'apps/customer/src/screens/trade/copybots/other.ts': "export const o = 'Not available yet';\n",
+  });
+  assert.ok(!has(out, 'apps/customer/src/screens/trade/copybots/copy.ts', 'garden(no-promise-copy)'), out.join('\n'));
+  assert.ok(has(out, 'apps/customer/src/screens/trade/copybots/soon.ts', 'garden(no-promise-copy)'), out.join('\n'));
+  assert.ok(has(out, 'apps/customer/src/screens/trade/copybots/other.ts', 'garden(no-promise-copy)'), out.join('\n'));
+});
+
+test('no-promise-copy: the Trade fact is cut out exactly, so every other promise word still fails at its own column', () => {
+  assert.equal(tradePromise("  'No leaders are listed yet': 'No leaders are listed yet',"), null);
+  const line = "  empty: 'No leaders are listed yet — coming soon',";
+  const m = tradePromise(line);
+  assert.equal(m?.[0], 'coming soon');
+  assert.equal(m.index, line.indexOf('coming soon'));
+  for (const bad of [
+    "  a: 'Not available yet',",
+    "  a: 'No leaders are listed yet. Check back later.',",
+    "  a: 'No leaders are listed yet', b: 'No bots yet',",
+    "  a: 'No leaders listed yet',",
+    "  a: 'No leaders are listed yet!' + ' soon',",
+  ])
+    assert.notEqual(tradePromise(bad), null, bad);
 });
 
 test('no-promise-copy: the copy catalogues outside the Trade and merchant lanes, with the stated facts cut out', skip, () => {
@@ -188,10 +230,39 @@ test('no-unsealed-claim: the words and cases the deleted marketing-language gate
   assert.equal(claimScope('/home/runner/work/intafaced/packages/i18n/src/locale-files.generated.ts'), true);
   assert.equal(claimScope('packages/i18n/src/i18n.test.ts'), false);
   assert.equal(claimScope('packages/i18n/scripts/build-locale-index.mjs'), false);
-  // The law module (packages/config/src/marketing-language.ts) names the same words and seal.
-  const law = readFileSync(join(ROOT, 'packages', 'config', 'src', 'marketing-language.ts'), 'utf8');
-  assert.match(law, new RegExp(`MARKETING_BAN_WORDS = \\[${CLAIM_WORDS.map((w) => `'${w}'`).join(', ')}\\]`));
-  assert.ok(law.includes("OWNER_SEAL_MARKER = 'OWNER-SEAL(§8.9)'"));
+});
+
+test('no-unsealed-claim: the words and the seal are the law module’s, and both judge every line alike', async () => {
+  // The law module, imported (tsx runs its source, so no build is needed).
+  const law = await tsImport('../../../packages/config/src/marketing-language.ts', import.meta.url);
+  assert.deepEqual(CLAIM_WORDS, [...law.MARKETING_BAN_WORDS]);
+  // The rule's message names this seal: it is the law's marker, and the marker silences both.
+  assert.equal(law.OWNER_SEAL_MARKER, 'OWNER-SEAL(§8.9)');
+  assert.deepEqual(unsealedClaims(`Guaranteed yield ${law.OWNER_SEAL_MARKER}`), []);
+  assert.deepEqual(unsealedClaims('Guaranteed yield', `// ${law.OWNER_SEAL_MARKER}`), []);
+  const lines = [
+    ['Fully audited and insured deposits'],
+    ['guaranteed yield', '// OWNER-SEAL(§8.9)'],
+    ['Guaranteed yield OWNER-SEAL( § 8.9 )'],
+    ['Guaranteed yield owner-seal(8.9)'],
+    ['guaranteed yield OWNER-SEAL(§8.8)'],
+    ['unaudited code'],
+    ['non-insured'],
+    ['never been externally audited'],
+    ['not a guaranteed yield'],
+    ['audited: false'],
+    ["  audited: 'Audit status',"],
+    ['audited: true'],
+    ['Insured, audited, guaranteed.'],
+    ['an auditor reviewed it'],
+    ['nothing to see'],
+  ];
+  for (const [line, previous = ''] of lines)
+    assert.deepEqual(
+      unsealedClaims(line, previous),
+      law.findUnsealedMarketingClaims(line, previous).map((hit) => hit.word),
+      line,
+    );
 });
 
 test('no-promise-copy: every promise the deleted copy-promises test planted is caught', () => {
@@ -219,6 +290,8 @@ test('no-promise-copy: every promise the deleted copy-promises test planted is c
   assert.equal(cataloguePromises("  a: 'Not chosen yet. Bill pay isn’t connected yet.',").length, 1);
   assert.deepEqual(cataloguePromises("  a: 'Not chosen yet',"), []);
   assert.deepEqual(cataloguePromises("  empty: 'No trades yet',"), []);
+  assert.deepEqual(cataloguePromises("  notYet: 'Not yet',"), [], 'the beta closing question’s answer');
+  assert.notEqual(cataloguePromises("  notYet: 'Not yet available',").length, 0, 'only that answer, not a promise after it');
 });
 
 test('pay-portal-copy: engineer words in a portal catalogue fire, placeholders do not', skip, () => {
@@ -247,31 +320,58 @@ test('pay-portal-copy: engineer words in a portal catalogue fire, placeholders d
     assert.deepEqual(portalWords(ok), [], ok);
 });
 
-test('no-hand-schema: the deleted test’s cases', skip, () => {
+test('no-hand-schema: which customer files it reads', () => {
   const screen = `import { z } from 'zod';\nconst s = z.object({ a: z.string() });\nexport const read = (api) => api.query('x', 'y', undefined, s);\n`;
   const f = 'apps/customer/src/features/x/api.ts';
-  assert.notEqual(handSchemaProblem(f, screen), null);
-  assert.notEqual(
-    handSchemaProblem('apps/customer/src/features/x/schemas.ts', `import { z } from 'zod';\nexport const a = z.object({});\n`),
-    null,
-  );
-  assert.equal(handSchemaProblem(f, `import { rankStateSchema } from '@intafaced/contracts/identity';\n${screen}`), null);
-  assert.equal(handSchemaProblem(f, `// hand-declared-ok: svc-x has no schema in packages/contracts\n${screen}`), null);
-  assert.notEqual(handSchemaProblem(f, `// hand-declared-ok:\n${screen}`), null);
+  assert.equal(handSchemaScope(f, screen), true);
+  assert.equal(handSchemaScope('apps/customer/src/features/x/schemas.ts', `export const a = 1;\n`), true);
   assert.equal(
-    handSchemaProblem(
-      'apps/customer/src/features/x/draft.ts',
-      `import { z } from 'zod';\nexport const draft = z.object({ note: z.string() });\n`,
-    ),
-    null,
+    handSchemaScope('apps/customer/src/features/x/draft.ts', `import { z } from 'zod';\nexport const d = z.object({});\n`),
+    false,
   );
-  assert.equal(handSchemaProblem('apps/customer/src/features/x/api.test.ts', screen), null);
-  assert.equal(handSchemaProblem('apps/admin/src/api.ts', screen), null);
-  assert.equal(handSchemaProblem(f, `// z.object({}) in a comment only\nexport const a = 1;\n`), null);
-  const out = lint({ [f]: screen });
-  assert.ok(
-    out.some((l) => l.startsWith(`${f}:2:`) && l.includes('garden(no-hand-schema)') && l.includes('@intafaced/contracts')),
-    out.join('\n'),
+  assert.equal(
+    handSchemaScope('apps/customer/src/features/x/draft.ts', `// api.query('x', 'y') in a comment only\nexport const a = 1;\n`),
+    false,
+  );
+  assert.equal(handSchemaScope('apps/customer/src/features/x/api.test.ts', screen), false);
+  assert.equal(handSchemaScope('apps/customer/src/features/x/api.d.ts', screen), false);
+  assert.equal(handSchemaScope('apps/admin/src/api.ts', screen), false);
+});
+
+test('no-hand-schema: each hand declaration fails on its own, beside a contracts import or an old exemption comment', skip, () => {
+  const f = 'apps/customer/src/features/x/api.ts';
+  const reads = `export const read = (api) => api.query('x', 'y', undefined, s);\n`;
+  const lines = (text) => lint({ [f]: text }).filter((l) => l.includes('garden(no-hand-schema)'));
+  // The deleted test's case: one hand schema in a file that calls the API, reported on its line, naming the fix.
+  const one = lines(`import { z } from 'zod';\nconst s = z.object({ a: z.string() });\n${reads}`);
+  assert.equal(one.length, 1, one.join('\n'));
+  assert.ok(one[0].startsWith(`${f}:2:`) && one[0].includes('@intafaced/contracts'), one[0]);
+  // The first escape: an unrelated contracts import used to excuse the whole file.
+  const beside = lines(
+    `import { z } from 'zod';\nimport { rankStateSchema } from '@intafaced/contracts/identity';\n` +
+      `export const rank = rankStateSchema.pick({ rank: true });\nconst s = z.object({ a: z.string() });\n${reads}`,
+  );
+  assert.equal(beside.length, 1, `a hand schema beside a contracts import still fails: ${beside.join('\n')}`);
+  assert.ok(beside[0].startsWith(`${f}:4:`), beside[0]);
+  // The second escape: a `hand-declared-ok:` comment used to excuse the whole file.
+  const excused = lines(
+    `// hand-declared-ok: svc-x has no schema in packages/contracts\nimport { z } from 'zod';\nconst s = z.object({});\n${reads}`,
+  );
+  assert.equal(excused.length, 1, `the old exemption comment excuses nothing: ${excused.join('\n')}`);
+  // Each outermost declaration counts once; one nested inside another is part of it.
+  const many = lines(
+    `import { z } from 'zod';\nconst s = z.object({ a: z.object({ b: z.string() }) });\n` +
+      `const t = z.array(z.object({ c: z.string() }));\nconst u = z.discriminatedUnion('k', [z.object({ k: z.literal('a') })]);\n${reads}`,
+  );
+  assert.deepEqual(
+    many.map((l) => l.split(':')[1]),
+    ['2', '3', '4'],
+    many.join('\n'),
+  );
+  // Narrowing a contracts schema declares nothing.
+  assert.deepEqual(
+    lines(`import { rankStateSchema } from '@intafaced/contracts/identity';\nconst s = rankStateSchema.extend({});\n${reads}`),
+    [],
   );
 });
 
@@ -509,63 +609,96 @@ test('no-random-request-key: a random key fires directly, in a template and thro
 // The regex duplicate ratchet's own self-test cases (tooling/ci/boundary-scan.mjs), on the rules that replaced it.
 import { duplicateHits } from './duplicate-rules.js';
 
-test('the four duplicate kinds count what the regex ratchet counted', () => {
+test('the duplicate kinds count what the regex ratchet counted, and a hand-written compose slice', () => {
   const n = (path, text) => Object.fromEntries(Object.entries(duplicateHits(path, text)).map(([k, v]) => [k, v.length]));
-  assert.deepEqual(n('services/svc-x/src/a.ts', 'const SCALE = 10n ** 18n; a * b / SCALE'), { 'no-local-scale': 1 });
+  assert.deepEqual(n('services/svc-x/src/a.ts', 'const SCALE = 10n ** 18n; a * b / SCALE'), { 'local-scale': 1 });
   assert.deepEqual(n('packages/ledger-client/src/money.ts', 'const SCALE = 10n ** 18n;'), {}, 'ledger-client owns the scale');
-  assert.deepEqual(n('services/svc-x/src/a.ts', 'const x = r.result?.data; const y = result.data;'), { 'no-hand-trpc-unwrap': 2 });
-  assert.deepEqual(n('services/svc-x/src/a.ts', "s.padEnd(18, '0')"), { 'no-hand-decimal-parse': 1 });
-  assert.deepEqual(n('services/svc-x/src/a.ts', 'await fetch(url);'), { 'no-fetch-without-timeout': 1 });
+  assert.deepEqual(n('services/svc-x/src/a.ts', 'const x = r.result?.data; const y = result.data;'), { 'hand-trpc-unwrap': 2 });
+  assert.deepEqual(n('services/svc-x/src/a.ts', "s.padEnd(18, '0')"), { 'hand-decimal-parse': 1 });
+  assert.deepEqual(n('services/svc-x/src/a.ts', 'await fetch(url);'), { 'fetch-without-timeout': 1 });
   assert.deepEqual(n('services/svc-x/src/a.ts', 'await fetch(url, { signal: AbortSignal.timeout(5000) });'), {});
   assert.deepEqual(n('apps/customer/src/a.ts', 'const SCALE = 10n ** 18n;'), {}, 'apps were never counted');
   assert.deepEqual(n('services/svc-x/src/a.test.ts', 'await fetch(url);'), {}, 'nor tests');
   assert.deepEqual(n('services/svc-x/src/a.ts', '// 10n ** 18n in a comment\nconst a = 1;'), {});
+  // The copied compose slices the shared reader replaced (project-state#2761), tests and apps included.
+  const slices = [
+    'const m = source.match(/^  svc-bank:\\n(?:.*\\n)*?(?=^  [a-z]|\\Z)/m);',
+    'const m = compose.match(/^  admin:\\n(?:.*\\n)*?(?=^  [a-z#]|\\Z)/m);',
+    'const m = s.match(/^ {2}svc-agents:\\n(?:.*\\n)*?(?=^ {2}[a-z]|\\Z)/m);',
+    "const m = s.match(new RegExp(`^  ${name}:\\\\n(?:.*\\\\n)*?(?=^  [a-z]|\\\\Z)`, 'm'));",
+    'const m = s.match(/^  svc-identity:[\\s\\S]*?(?=^  svc-)/m);',
+    'const m = s.match(/^  svc-x:\\n(?:.*\\n)*?(?=^  [a-z]|(?![\\s\\S]))/m);',
+  ];
+  for (const path of ['services/svc-x/src/a.test.ts', 'apps/admin/src/lib/a.ts', 'packages/p/src/a.ts']) {
+    for (const text of slices) assert.deepEqual(n(path, text), { 'compose-slice': 1 }, `${path}: ${text}`);
+  }
+  assert.deepEqual(n('services/svc-x/src/a.test.ts', "composeServiceBlock(compose, 'svc-bank');"), {});
 });
 
-test('the duplicate rules report through the linter, on the line', { skip: !existsSync(OXLINT) && 'no node_modules' }, () => {
+test('use-shared-helper reports every kind through the linter, on the line', { skip: !existsSync(OXLINT) && 'no node_modules' }, () => {
   const out = lint({
     'services/svc-x/src/a.ts': 'export const a = 1;\nexport const SCALE = 10n ** 18n;\nexport const g = () => fetch("x");\n',
+    'services/svc-x/src/b.test.ts': 'export const b = (s: string) =>\n  s.match(/^  svc-x:\\n(?:.*\\n)*?(?=^  [a-z]|\\Z)/m);\n',
   });
   assert.ok(
-    out.some((l) => l.startsWith('services/svc-x/src/a.ts:2:') && l.includes('garden(no-local-scale)')),
+    out.some(
+      (l) =>
+        l.startsWith('services/svc-x/src/b.test.ts:2:') && l.includes('garden(use-shared-helper)') && l.includes('composeServiceBlock'),
+    ),
     out.join('\n'),
   );
   assert.ok(
-    out.some((l) => l.startsWith('services/svc-x/src/a.ts:3:') && l.includes('garden(no-fetch-without-timeout)')),
+    out.some((l) => l.startsWith('services/svc-x/src/a.ts:2:') && l.includes('garden(use-shared-helper)') && l.includes('ledger-client')),
+    out.join('\n'),
+  );
+  assert.ok(
+    out.some((l) => l.startsWith('services/svc-x/src/a.ts:3:') && l.includes('garden(use-shared-helper)') && l.includes('AbortSignal')),
     out.join('\n'),
   );
 });
 
-test('no-effect-in-product: an effect in a room, screen or the shell fires; the data layer, shared hooks and tests do not', skip, () => {
-  const effect = "import { useEffect } from 'react';\nexport function R() {\n  useEffect(() => {}, []);\n  return null;\n}\n";
-  const out = lint({
-    'apps/customer/src/features/money/Room.tsx': effect,
-    'apps/customer/src/screens/home/index.tsx': effect.replace(/useEffect/g, 'useLayoutEffect'),
-    'apps/customer/src/app/Shell.tsx':
-      "import React from 'react';\nexport function S() {\n  React.useEffect(() => {}, []);\n  return null;\n}\n",
-    'apps/customer/src/shared/resource.ts': effect,
-    'apps/customer/src/data/hooks.ts': effect,
-    'apps/customer/src/features/money/Room.test.tsx': effect,
-    'apps/admin/src/components/desk.tsx': effect,
-  });
-  for (const f of [
-    'apps/customer/src/features/money/Room.tsx',
-    'apps/customer/src/screens/home/index.tsx',
-    'apps/customer/src/app/Shell.tsx',
-  ])
-    assert.ok(has(out, f, 'garden(no-effect-in-product)'), `${f}\n${out.join('\n')}`);
-  assert.ok(
-    out.some((l) => l.includes('no-effect-in-product') && l.includes('src/shared/resource.ts')),
-    'the message names the fix',
-  );
-  for (const f of [
-    'apps/customer/src/shared/resource.ts',
-    'apps/customer/src/data/hooks.ts',
-    'apps/customer/src/features/money/Room.test.tsx',
-    'apps/admin/src/components/desk.tsx',
-  ])
-    assert.ok(!has(out, f, 'garden(no-effect-in-product)'), `${f}\n${out.join('\n')}`);
-});
+test(
+  'no-effect-in-product: an effect in a room, screen, the shell or an admin desk fires; the data layers, shared hooks and tests do not',
+  skip,
+  () => {
+    const effect = "import { useEffect } from 'react';\nexport function R() {\n  useEffect(() => {}, []);\n  return null;\n}\n";
+    const out = lint({
+      'apps/customer/src/features/money/Room.tsx': effect,
+      'apps/customer/src/features/home/screen/index.tsx': effect.replace(/useEffect/g, 'useLayoutEffect'),
+      'apps/customer/src/app/Shell.tsx':
+        "import React from 'react';\nexport function S() {\n  React.useEffect(() => {}, []);\n  return null;\n}\n",
+      'apps/customer/src/shared/resource.ts': effect,
+      'apps/customer/src/data/hooks.ts': effect,
+      'apps/customer/src/features/money/Room.test.tsx': effect,
+      'apps/admin/src/components/desk.tsx': effect,
+      'apps/admin/src/lib/hooks/use-resource.ts': effect,
+      'apps/admin/src/components/desk.test.tsx': effect,
+    });
+    for (const f of [
+      'apps/customer/src/features/money/Room.tsx',
+      'apps/customer/src/features/home/screen/index.tsx',
+      'apps/customer/src/app/Shell.tsx',
+      'apps/admin/src/components/desk.tsx',
+    ])
+      assert.ok(has(out, f, 'garden(no-effect-in-product)'), `${f}\n${out.join('\n')}`);
+    assert.ok(
+      out.some((l) => l.includes('no-effect-in-product') && l.includes('src/shared/resource.ts')),
+      'the message names the fix',
+    );
+    assert.ok(
+      out.some((l) => l.startsWith('apps/admin/src/components/desk.tsx:') && l.includes('src/lib/hooks/use-resource.ts')),
+      'the admin message names its own hook',
+    );
+    for (const f of [
+      'apps/customer/src/shared/resource.ts',
+      'apps/customer/src/data/hooks.ts',
+      'apps/customer/src/features/money/Room.test.tsx',
+      'apps/admin/src/lib/hooks/use-resource.ts',
+      'apps/admin/src/components/desk.test.tsx',
+    ])
+      assert.ok(!has(out, f, 'garden(no-effect-in-product)'), `${f}\n${out.join('\n')}`);
+  },
+);
 
 test('no-hand-answer-reader: a reader of a founderCall answer checked by hand fires; parseWith and a schema reader do not', skip, () => {
   const head = "import { founderCall, parseWith } from '@/lib/desk/founder-call';\nimport { s } from '@intafaced/contracts/x';\n";

@@ -1,5 +1,6 @@
 'use client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { useResource } from '@/lib/hooks/use-resource';
 import type { CrmOpportunity, crmMessagePageSchema, crmQueueMessageReceiptSchema, crmMessageSchema } from '@intafaced/contracts';
 import { crmJson, crmWrite, workflowUrl, crmDate as date, crmLabel as label, type PendingCrmWrite } from '@/lib/crm-browser';
 import { founderName, type FounderOwner } from './founder-names';
@@ -75,10 +76,8 @@ export function CrmMessages({
   const pending = useRef(new Map<string, PendingCrmWrite>()),
     generation = useRef(0);
   const [startOpen] = useState(Boolean(initialDraft?.staffText || initialDraft?.reason));
-  useEffect(() => {
-    onDraftValues?.({ kind, staffText, reason });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kind, staffText, reason]);
+  const report = (next: Partial<{ kind: string; staffText: string; reason: string }>) =>
+    onDraftValues?.({ kind, staffText, reason, ...next });
   const refresh = useCallback(async () => {
     const current = ++generation.current;
     setLoading(true);
@@ -93,12 +92,13 @@ export function CrmMessages({
       if (current === generation.current) setLoading(false);
     }
   }, [opportunity.id, cursor]);
-  useEffect(() => {
-    void refresh();
-    return () => {
-      generation.current++;
-    };
-  }, [refresh]);
+  useResource(
+    (signal) => {
+      signal.addEventListener('abort', () => generation.current++);
+      return refresh();
+    },
+    `crm-messages:${opportunity.id}:${cursor ?? ''}`,
+  );
   async function queue() {
     setBusy(true);
     setError('');
@@ -114,6 +114,7 @@ export function CrmMessages({
       });
       setStaffText('');
       setReason('');
+      report({ staffText: '', reason: '' });
       setConfirmed(false);
       onDraftChange(false);
       const recordFresh = await onSaved(),
@@ -185,7 +186,14 @@ export function CrmMessages({
         >
           <label>
             Message purpose
-            <select aria-label="Message purpose" value={kind} onChange={(event) => setKind(event.target.value)}>
+            <select
+              aria-label="Message purpose"
+              value={kind}
+              onChange={(event) => {
+                setKind(event.target.value);
+                report({ kind: event.target.value });
+              }}
+            >
               <option value="information_request">Request information</option>
               <option value="follow_up">Follow up</option>
               <option value="call_invitation" disabled={!inviteAllowed}>
@@ -205,6 +213,7 @@ export function CrmMessages({
               value={staffText}
               onChange={(event) => {
                 setStaffText(event.target.value);
+                report({ staffText: event.target.value });
                 onDraftChange(Boolean(event.target.value || reason || confirmed));
               }}
             />
@@ -218,6 +227,7 @@ export function CrmMessages({
               value={reason}
               onChange={(event) => {
                 setReason(event.target.value);
+                report({ reason: event.target.value });
                 onDraftChange(Boolean(staffText || event.target.value || confirmed));
               }}
             />

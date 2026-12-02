@@ -19,7 +19,8 @@
  */
 
 import type { Sql } from 'postgres';
-import { transaction } from '@intafaced/db';
+import { z } from 'zod';
+import { transaction, type Queryable } from '@intafaced/db';
 import { REFERRAL_GRAPH_LOCK_CLASS, REFERRAL_GRAPH_LOCK_OBJ } from './referral-service.js';
 import { ReferralError } from './referral-tree.js';
 
@@ -50,7 +51,7 @@ export const parseLapseSweepSeconds = (raw: string | undefined) =>
  * Read inside the caller's transaction so the window and the write see the same rows.
  */
 export async function attachWindowStart(
-  sql: Sql,
+  sql: Queryable,
   userId: string,
 ): Promise<{ start: Date; createdAt: Date; reopenedAt: Date | null; now: Date } | null> {
   const rows = await sql<Array<{ created_at: Date; reopened_at: Date | null; now: Date }>>`
@@ -90,6 +91,19 @@ const toLapse = (r: LapseRow): ReferralLapse => ({
   lastActivityAt: r.last_activity_at,
   periodSeconds: r.period_seconds,
   lapsedAt: r.lapsed_at,
+});
+
+const LapseRowParsed = z.object({
+  user_id: z.string(),
+  referrer_id: z.string(),
+  attributed_at: z.date(),
+  last_activity_at: z.date(),
+  period_seconds: z.number(),
+  lapsed_at: z.date(),
+});
+const LapseViewRow = z.object({
+  active_since: z.date().nullable(),
+  user_id: z.string().nullable(),
 });
 
 /** Where this person's current relationship stands against the period: none, a blank period (no end date invented), or active. */
@@ -164,31 +178,45 @@ export class ReferralLapseService {
     );
   }
 
+  /**
+   * Where this person's relationship stands and their latest ended one, read in one statement so both come from one
+   * snapshot: a sweep that commits mid-read never shows the ended relationship beside a standing that is still active.
+   */
+  async viewOf(userId: string): Promise<{ readonly standing: LapseStanding; readonly ended: ReferralLapse | null }> {
+    const period = this.options.periodSeconds;
+    const rows: readonly unknown[] = await this.sql`
+        SELECT
+          (SELECT GREATEST(e.attributed_at, COALESCE(act.last_fee_at, e.attributed_at))
+             FROM referral_edges e LEFT JOIN referral_activity act ON act.user_id = e.user_id
+            WHERE e.user_id = ${userId} LIMIT 1) AS active_since,
+          l.user_id, l.referrer_id, l.attributed_at, l.last_activity_at, l.period_seconds, l.lapsed_at
+        FROM (SELECT 1) AS one
+        LEFT JOIN LATERAL (
+          SELECT user_id, referrer_id, attributed_at, last_activity_at, period_seconds, lapsed_at
+          FROM referral_lapses WHERE user_id = ${userId} ORDER BY lapsed_at DESC LIMIT 1
+        ) l ON true
+      `;
+    const row = rows[0];
+    const view = LapseViewRow.parse(row);
+    const since = view.active_since;
+    const ended = view.user_id === null ? null : toLapse(LapseRowParsed.parse(row));
+    const standing: LapseStanding =
+      since === null
+        ? { state: 'none' }
+        : period === undefined
+          ? { state: 'unset' }
+          : { state: 'active', periodSeconds: period, lastActivityAt: since, endsAt: new Date(since.getTime() + period * 1000) };
+    return { standing, ended };
+  }
+
   /** This person's current relationship against the period, read without changing anything. */
   async standingOf(userId: string): Promise<LapseStanding> {
-    const period = this.options.periodSeconds;
-    const rows = await this.sql<Array<{ last_activity_at: Date }>>`
-      SELECT GREATEST(e.attributed_at, COALESCE(act.last_fee_at, e.attributed_at)) AS last_activity_at
-      FROM referral_edges e LEFT JOIN referral_activity act ON act.user_id = e.user_id WHERE e.user_id = ${userId}
-    `;
-    const row = rows[0];
-    if (!row) return { state: 'none' };
-    if (period === undefined) return { state: 'unset' };
-    return {
-      state: 'active',
-      periodSeconds: period,
-      lastActivityAt: row.last_activity_at,
-      endsAt: new Date(row.last_activity_at.getTime() + period * 1000),
-    };
+    return (await this.viewOf(userId)).standing;
   }
 
   /** This person's latest ended relationship, or null. */
   async latestOf(userId: string): Promise<ReferralLapse | null> {
-    const rows = await this.sql<LapseRow[]>`
-      SELECT user_id, referrer_id, attributed_at, last_activity_at, period_seconds, lapsed_at
-      FROM referral_lapses WHERE user_id = ${userId} ORDER BY lapsed_at DESC LIMIT 1
-    `;
-    return rows[0] ? toLapse(rows[0]) : null;
+    return (await this.viewOf(userId)).ended;
   }
 
   /** The lapse log for founder-ops, newest first. */

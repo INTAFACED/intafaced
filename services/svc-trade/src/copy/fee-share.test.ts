@@ -9,9 +9,13 @@ import {
 } from './fee-share.js';
 import { UNPUBLISHED_COPY_FEE_SHARE_LAW, type CopyFeeShareLaw } from './fee-share-law.js';
 import { CopyError } from './errors.js';
+import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
+import { tradeLedgerOver } from '../ledger-client.js';
 
 const LEADER = '00000000-0000-4000-8000-0000000000aa';
 const FOLLOWER = '00000000-0000-4000-8000-0000000000bb';
+/** The key the ledger books a door call under (the door's own builder). */
+const keyOf = (call: PostRecipeCall) => postRecipeRequest(call).request.idempotencyKey;
 
 const published: CopyFeeShareLaw = {
   published: true,
@@ -182,10 +186,10 @@ describe('planCopyFeeShareSettle + ledger', () => {
     const a = planCopyFeeShareSettle(attr(lower));
     const b = planCopyFeeShareSettle(attr(`${lower.toUpperCase()} `));
     expect(canonicalizeCopyFillId(`${lower.toUpperCase()} `)).toBe(lower);
-    expect(a.sweep.idempotencyKey).toBe(b.sweep.idempotencyKey);
-    expect(a.payout.idempotencyKey).toBe(b.payout.idempotencyKey);
-    expect(a.sweep.idempotencyKey).toContain(`copy-fee:${lower}`);
-    expect(a.payout.idempotencyKey).toBe(`reward:copy-leader-share:${lower}:${LEADER}`);
+    expect(keyOf(a.sweep)).toBe(keyOf(b.sweep));
+    expect(keyOf(a.payout)).toBe(keyOf(b.payout));
+    expect(keyOf(a.sweep)).toContain(`copy-fee:${lower}`);
+    expect(keyOf(a.payout)).toBe(`reward:copy-leader-share:${lower}:${LEADER}`);
   });
 
   it('posts via ledger-client sweepFeesToRewards + rewardPay only', async () => {
@@ -225,11 +229,11 @@ describe('planCopyFeeShareSettle + ledger', () => {
       feeShareKilled: false,
     });
     const plan = planCopyFeeShareSettle(attribution);
-    await postCopyFeeShareSettle(ledger, plan);
+    await postCopyFeeShareSettle(tradeLedgerOver(ledger), plan);
 
     expect(formatAmount((await ledger.balance(userAvailable(LEADER, 'USDT'))).amount)).toBe('0.5');
     expect(formatAmount((await ledger.balance(userAvailable(FOLLOWER, 'USDT'))).amount)).toBe('90');
-    expect(plan.payout.idempotencyKey).toBe(`reward:copy-leader-share:fill-copy-1:${LEADER}`);
+    expect(keyOf(plan.payout)).toBe(`reward:copy-leader-share:fill-copy-1:${LEADER}`);
     expect(ledger.reconcile()).toEqual({ ok: true });
     // House still holds residual fees after the share sweep.
     expect(formatAmount((await ledger.balance(houseFees('trade', 'USDT'))).amount)).toBe('9.5');

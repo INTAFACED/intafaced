@@ -1,13 +1,6 @@
 import { z } from 'zod';
+import { sessionSettings } from '@intafaced/contracts/customer-account-session-limits-api';
 
-// hand-declared-ok: sessionSettings and setIdleSignout are declared in svc-identity (auth/session-limits.ts), not in packages/contracts yet
-export const sessionSettings = z.object({
-  owner: z.object({ idleSeconds: z.number().int().nullable(), maxDevices: z.number().int().nullable() }),
-  own: z.object({ idleSeconds: z.number().int().nullable() }),
-  range: z.object({ minSeconds: z.number().int(), maxSeconds: z.number().int() }),
-  appliedIdleSeconds: z.number().int().nullable(),
-  absoluteSeconds: z.number().int(),
-});
 export type SessionSettings = z.infer<typeof sessionSettings>;
 
 export const OUT_OF_RANGE = 'identity.session_setting_out_of_range';

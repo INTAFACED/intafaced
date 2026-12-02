@@ -19,7 +19,9 @@ import {
   type BadgeTone,
 } from '@intafaced/ui';
 import type { z } from 'zod';
-import type { algoProgressSchema, algoSchema } from '../../../features/trade/tool-api';
+import type { algoProgressSchema } from '../../../features/trade/tool-api';
+import type { ProcedureOutput } from '@intafaced/contracts/procedure';
+import type { TRADE_ALGO_GET } from '@intafaced/contracts/trade-algo-procedures';
 import { dec } from '../../../data/decimal';
 import { displayAmount } from '../../../shared/money';
 import type { RoomApi } from './api';
@@ -27,8 +29,9 @@ import { roomCopy } from './copy';
 import type { Failure, WriteGuard } from './guard';
 import { InfoNote, RefusalNote } from './parts';
 import { roomRefusal } from './refusals';
+import { localeDateTime } from '@intafaced/i18n/display';
 
-export type Algo = z.infer<typeof algoSchema>;
+export type Algo = ProcedureOutput<typeof TRADE_ALGO_GET>;
 export type Progress = z.infer<typeof algoProgressSchema>;
 export type BotAction = 'pause' | 'resume' | 'cancel';
 
@@ -152,8 +155,8 @@ export function BotDetail({
                 { label: t('Slices placed'), value: `${progress?.childrenEmitted ?? algo.childrenEmitted} of ${algo.slicesPlanned}` },
                 { label: t('Slices missed'), value: String(progress?.missesRecorded ?? algo.missesRecorded) },
                 { label: t('Next slice number'), value: String((progress?.nextSliceIndex ?? algo.nextSliceIndex) + 1) },
-                { label: t('Expected to finish'), value: new Date(algo.projectedEndsAt).toLocaleString() },
-                { label: t('Started'), value: new Date(algo.createdAt).toLocaleString() },
+                { label: t('Expected to finish'), value: localeDateTime(new Date(algo.projectedEndsAt)) },
+                { label: t('Started'), value: localeDateTime(new Date(algo.createdAt)) },
               ]}
             />
             <h3 className="cb-h3">{t('Risk limits')}</h3>
@@ -182,7 +185,7 @@ export function BotDetail({
               reason={t('The service does not link a bot to its slice orders. Open the spot desk to see them in Order history.')}
               action={{ label: t('Open order history'), href: '/money/activity?tab=orders', variant: 'secondary' }}
             />
-            <div className="cb-action-row">
+            <div className="lt-actions">
               {order.map((action) => (
                 <Button
                   key={action}

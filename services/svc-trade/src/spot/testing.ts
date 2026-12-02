@@ -1,4 +1,5 @@
-import { BASE_PERKS, type RankPerks } from '@intafaced/contracts';
+import type { RankPerks } from '@intafaced/contracts';
+import { BASE_PERKS } from '@intafaced/contracts/identity';
 import { parseAmount } from '@intafaced/ledger-client';
 import type { Principal } from '@intafaced/auth';
 import type {
@@ -374,6 +375,23 @@ export class StubMatching implements MatchingClient {
       };
     }
     const previous = parseAmount(this.liveRemaining.get(orderId) ?? '0');
+    if (request.expectedRemaining !== undefined && parseAmount(request.expectedRemaining) !== previous) {
+      return {
+        accepted: false,
+        orderId,
+        sequence: null,
+        version: expected,
+        priority: null,
+        fills: [],
+        resting: null,
+        rejected: {
+          code: 'remaining_mismatch',
+          message: `order ${orderId} has remaining ${this.liveRemaining.get(orderId) ?? '0'}`,
+        },
+        cancellations: [],
+        triggered: [],
+      };
+    }
     const remaining = request.qty ?? this.liveRemaining.get(orderId) ?? '0';
     const next = parseAmount(remaining);
     const version = expected + 1;

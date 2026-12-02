@@ -1,5 +1,6 @@
 import type { Sql } from 'postgres';
 import { describe, expect, it, beforeEach } from 'vitest';
+import { partial } from '@intafaced/service-kit/testing';
 import { INTERACTIVE_ONLY_SCOPES, SESSION_SCOPES, assertKeyScopesAllowed, issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts';
 import { formatAmount, InsufficientFundsError, parseAmount as amt } from '@intafaced/ledger-client';
@@ -98,6 +99,7 @@ function paymentView(overrides: Partial<PaymentView> = {}): PaymentView {
     capturedAmount: 0n,
     refundedAmount: 0n,
     createdAt: new Date('2026-07-27T12:00:00.000Z'),
+    customerRef: null,
     ...overrides,
   };
 }
@@ -175,15 +177,15 @@ function stubService(): Stub {
     settlementPrefs: {},
   });
 
-  const service = {
+  const service = partial<PayService>({
     createMerchant: record('createMerchant', merchant),
     getMerchant: record('getMerchant', merchant),
     getMerchantByUserId: record('getMerchantByUserId', merchant),
     submitKyb: record('submitKyb', () => ({ ...merchant(), kybStatus: 'pending' as const, kybRef: 'dossier-1' })),
-    decideKyb: record('decideKyb', ((input: { beforeWrite?: () => Promise<void> }) => {
+    decideKyb: record('decideKyb', (input: { beforeWrite?: () => Promise<void> }) => {
       const consume = input.beforeWrite?.() ?? Promise.resolve();
       return consume.then(() => ({ ...merchant(), kybStatus: 'approved' as const, kybRef: 'dossier-1' }));
-    }) as unknown as () => ReturnType<typeof merchant>),
+    }),
     decideKybStub: record('decideKybStub', () => ({ ...merchant(), kybStatus: 'approved' as const, kybRef: 'dossier-1' })),
     listPayments: record('listPayments', () => ({
       items: [{ ...paymentView({ status: 'captured', capturedAmount: amt('100') }), pricingSnapshot: null, failure: null }],
@@ -254,7 +256,7 @@ function stubService(): Stub {
       session: checkoutSession(),
     })),
     getCheckoutSession: record('getCheckoutSession', () => checkoutSession()),
-  } as unknown as PayService;
+  });
 
   return {
     service,
@@ -327,7 +329,7 @@ function stubUserMoney(): MoneyStub {
     fee: null,
   });
 
-  const service = {
+  const service = partial<UserMoneyService>({
     credit: record('credit', deposit),
     withdraw: record('withdraw', withdrawal),
     // Every address here is outside the platform (W-withdraw-14), so `withdrawal.create` keeps the named rail. Not recorded:
@@ -348,7 +350,7 @@ function stubUserMoney(): MoneyStub {
         status: 'sent',
       };
     }),
-  } as unknown as UserMoneyService;
+  });
 
   return {
     service,
@@ -1142,7 +1144,7 @@ describe('a merchant reaches their own rows and nobody else’s', () => {
     await expect(owner.railHealth()).resolves.toBeInstanceOf(Array);
     // railHealth is platform-wide: an onboarding caller with no business of its own is refused it.
     const noBusiness = createPayRouter(
-      { ...stub.service, getMerchantByUserId: async () => null } as unknown as PayService,
+      partial<PayService>({ ...stub.service, getMerchantByUserId: async () => null }),
       rails,
       money.service,
       null,
@@ -1160,7 +1162,7 @@ describe('a merchant reaches their own rows and nobody else’s', () => {
       return Promise.resolve(values[0] === '33333333-3333-4333-8333-333333333333' ? [{ '?column?': 1 }] : []);
     }) as Sql;
     const onTeam = createPayRouter(
-      { ...stub.service, getMerchantByUserId: async () => null } as unknown as PayService,
+      partial<PayService>({ ...stub.service, getMerchantByUserId: async () => null }),
       rails,
       money.service,
       null,
@@ -1195,17 +1197,19 @@ describe('a merchant reaches their own rows and nobody else’s', () => {
 
   it('reports an unset merchant fee as null and keeps an explicit zero', async () => {
     const me = async (feeBps: number | undefined) => {
-      const pay = {
+      const pay = partial<PayService>({
         getMerchantByUserId: async () => ({
           id: MERCHANT,
           userId: USER,
           mode: 'gateway' as const,
+          tier: 0,
+          settlementPrefs: {},
           status: 'active' as const,
           kybStatus: 'none' as const,
           kybRef: null,
           pricing: feeBps === undefined ? {} : { feeBps },
         }),
-      } as unknown as PayService;
+      });
       return createPayRouter(pay, rails, money.service, null, undefined, stubApprovalConsumer(CONFIRM))
         .createCaller(await ctx(['pay:read']))
         .merchant.me();
@@ -1217,17 +1221,19 @@ describe('a merchant reaches their own rows and nobody else’s', () => {
   });
 
   it('labels a local-test starter fee on merchant.me and leaves the merchant fee alone', async () => {
-    const pay = {
+    const pay = partial<PayService>({
       getMerchantByUserId: async () => ({
         id: MERCHANT,
         userId: USER,
         mode: 'gateway' as const,
+        tier: 0,
+        settlementPrefs: {},
         status: 'active' as const,
         kybStatus: 'approved' as const,
         kybRef: null,
         pricing: { feeBps: 150 },
       }),
-    } as unknown as PayService;
+    });
     const row = await createPayRouter(pay, rails, money.service, null, undefined, stubApprovalConsumer(CONFIRM), null, undefined, null, {
       bps: 250,
       source: 'local_test',
@@ -1570,6 +1576,27 @@ describe('leftover treasury mutates consume identity approval', () => {
     const api = await caller(['admin:treasury']);
     await expect(api.fraud.listOpenReviews()).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
     await expect(api.fraud.listOpenReviews({ limit: 50 })).resolves.toEqual(expect.any(Array));
+  });
+
+  it('listOpenReviews names who claimed a claimed review and when (#11917)', async () => {
+    const merchant = await caller(['pay:write']);
+    const id = `rev-claimant-${Date.now()}`;
+    await merchant.fraud.enqueueReview({
+      id,
+      merchantId: MERCHANT,
+      amount: '99',
+      assetId: 'USDT',
+      recentPaymentCount: 50,
+      thresholds: { maxPaymentsInWindow: 5, velocityCountAction: 'review' },
+    });
+    const api = await caller(['admin:treasury']);
+    const open = (await api.fraud.listOpenReviews({ limit: 200 })).find((r) => r.id === id);
+    expect(open).toMatchObject({ status: 'open', claimedBy: null, claimedAt: null });
+    const claim = await api.fraud.claimReview({ id });
+    const claimed = (await api.fraud.listOpenReviews({ limit: 200 })).find((r) => r.id === id);
+    expect(claimed).toMatchObject({ status: 'claimed', claimedBy: claim.claimedBy, claimedAt: claim.claimedAt });
+    expect(claimed?.claimedBy).toEqual(expect.any(String));
+    expect(claimed?.claimedAt).toEqual(expect.any(String));
   });
 
   it('refuses list, claim, and decide to a caller who is not an operator', async () => {

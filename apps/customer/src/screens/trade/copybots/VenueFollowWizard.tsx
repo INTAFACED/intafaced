@@ -28,12 +28,13 @@ import {
   type AgentAccount,
 } from '../../../features/more/agent-connect-api';
 import { useVenueApi, WalletBar } from '../../../features/trade/venue/VenueKit';
-import { keys, walletTypedData, type PreparedAnswer, type VenueUp } from '../../../features/trade/venue-api';
+import { draftId, keys, walletTypedData, type PreparedAnswer, type VenueUp } from '../../../features/trade/venue-api';
 import type { Failure } from './guard';
 import type { CopyDesk, FollowRequest, LeaderRow, RoomApi } from './api';
 import { bpsText, deskState } from './desk';
 import { roomCopy } from './copy';
 import { InfoNote, RefusalNote } from './parts';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 type Step = 1 | 2 | 3 | 4;
 
@@ -44,7 +45,7 @@ function instantOf(local: string): string | null {
   return Number.isNaN(when.getTime()) ? null : when.toISOString();
 }
 
-const asOfText = (iso: string) => new Date(iso).toLocaleString();
+const asOfText = (iso: string) => localeDateTime(new Date(iso));
 
 type Typed = PreparedAnswer['prepared']['typedData'];
 const failed = (code: string): Failure => ({ ok: false, reason: 'error', message: '', code });
@@ -88,6 +89,8 @@ export function VenueFollowWizard({
   const { api: transport } = useSession();
   const owner = wallet.status === 'connected' && wallet.address ? wallet.address.toLowerCase() : null;
   const [step, setStep] = useState<Step>(1);
+  // The draft this wizard's builder approval is asked under (keys.builderApproval).
+  const [approvalDraft] = useState(() => draftId());
   const [leader, setLeader] = useState(initialLeader);
   const [region, setRegion] = useState('');
   const [picked, setPicked] = useState<string[]>([]);
@@ -252,7 +255,7 @@ export function VenueFollowWizard({
       owner,
       subAccount: account.subAccount,
       intent: { kind: 'approve_builder_fee', builder: builder.address, maxFeeBps: builder.feeBps },
-      actionKey: `${keys.builderApproval(owner, builder.address, builder.feeBps)}:${account.subAccount}`,
+      actionKey: `${keys.builderApproval(owner, builder.address, builder.feeBps, undefined, approvalDraft)}:${account.subAccount}`,
     });
     if (!prepared.ok) return (setFailure(prepared), false);
     if (prepared.data.lastOutcome?.definite && prepared.data.lastOutcome.accepted) return true;
@@ -355,11 +358,11 @@ export function VenueFollowWizard({
         ) : null}
 
         {step === 1 ? (
-          <div className="cb-form">
+          <div className="lt-stack">
             {listed ? (
               <KeyValue items={[{ label: t('Leader'), value: listed.displayName }]} />
             ) : (
-              <Field label={t('Leader ID')} hint={t('The ID the leader shares with you')} error={show(problems.leader)} required>
+              <Field label={t('Leader’s code')} hint={t('The code the leader gave you')} error={show(problems.leader)} required>
                 <Input kind="text" value={leader} onValueChange={setLeader} maxLength={120} autoComplete="off" />
               </Field>
             )}
@@ -375,7 +378,7 @@ export function VenueFollowWizard({
         ) : null}
 
         {step === 2 ? (
-          <div className="cb-form">
+          <div className="lt-stack">
             <fieldset className="cb-fieldset">
               <legend className="cb-label">{t('Markets you allow')}</legend>
               {markets.resource.status === 'failed' ? (
@@ -410,7 +413,7 @@ export function VenueFollowWizard({
         ) : null}
 
         {step === 3 ? (
-          <div className="cb-form">
+          <div className="lt-stack">
             <WalletBar />
             {show(problems.wallet) ? (
               <p className="cb-error" role="alert">
@@ -463,7 +466,7 @@ export function VenueFollowWizard({
         ) : null}
 
         {step === 4 ? (
-          <div className="cb-form">
+          <div className="lt-stack">
             {failure ? <RefusalNote failure={failure} /> : null}
             <KeyValue
               items={[
@@ -474,7 +477,7 @@ export function VenueFollowWizard({
                 { label: t('Most per order'), value: `${displayAmount(perOrder)} ${asset}` },
                 { label: t('Most in total'), value: `${displayAmount(aggregate)} ${asset}` },
                 { label: t('Fixed amount per copied order'), value: `${displayAmount(fixed)} ${asset}` },
-                { label: t('Permission ends'), value: new Date(expiry).toLocaleString() },
+                { label: t('Permission ends'), value: localeDateTime(new Date(expiry)) },
               ]}
             />
             <section aria-label={t('What it costs')} className="cb-cost">

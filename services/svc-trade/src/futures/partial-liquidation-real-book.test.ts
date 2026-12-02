@@ -35,6 +35,7 @@ import {
   type PositionReducer,
   type QuotedMarkSource,
 } from './liquidation-tick.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const SECRET = 'a-trade-partial-liq-real-book-edge-secret';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -316,7 +317,7 @@ describe('D26-P1-T1c — partial liquidation vs real matching book', () => {
       closer: live.closer,
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       now: () => AT,
       ladder: { depth, reducer: live.reducer, policy: WIDE_POLICY },
     });
@@ -377,7 +378,7 @@ describe('D26-P1-T1c — partial liquidation vs real matching book', () => {
       },
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       now: () => AT,
       ladder: {
         depth,
@@ -428,7 +429,7 @@ describe('D26-P1-T1c public door — reduced size observable on GET /positions',
       closer: live.closer,
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       now: () => AT,
       ladder: { depth, reducer: live.reducer, policy: WIDE_POLICY },
     });

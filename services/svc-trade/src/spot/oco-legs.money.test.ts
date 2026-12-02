@@ -1,16 +1,20 @@
-import { TradeService } from '../controls/test-admission.js';
+import { TradeService, layeredTradeService } from '../controls/test-admission.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { MemoryEventBus } from '@intafaced/events';
 import { formatAmount, MemoryLedger, parseAmount as amt, recipes, userAvailable, orderHoldAccount } from '@intafaced/ledger-client';
-import './oco-place.js';
-import './oco-cancel.js';
 import { READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor, PUBLISHED_TEST_FEE_SCHEDULE } from './testing.js';
 import { type Market } from './types.js';
+import { withOcoPlace } from './oco-place.js';
+import { withOcoCancel } from './oco-cancel.js';
+import { tradeLedgerOver, type TradeLedger } from '../trade-ledger.js';
+
+// The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
+const LayeredTradeService = layeredTradeService(withOcoPlace, withOcoCancel);
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -28,7 +32,7 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
   }
 
   try {
-    const container = await new PostgreSqlContainer(H8A_IMAGE)
+    const container = await testPostgres(H8A_IMAGE)
       .withDatabase('intafaced_h8a_test')
       .withUsername('intafaced')
       .withPassword('intafaced')
@@ -58,6 +62,7 @@ describe('svc-trade sell OCO legs draw on one hold (H8a PG-hard)', () => {
   let db: TestDatabase | undefined;
   let sql: TestDatabase['sql'];
   let ledger: MemoryLedger;
+  let tradeLedger: TradeLedger;
   let matching: StubMatching;
   let trade: TradeService;
   let btcusdt: Market;
@@ -86,8 +91,9 @@ describe('svc-trade sell OCO legs draw on one hold (H8a PG-hard)', () => {
   beforeEach(async () => {
     await sql`TRUNCATE trade.order_replace_requests, trade.fills, trade.orders, trade.markets RESTART IDENTITY CASCADE`;
     ledger = new MemoryLedger();
+    tradeLedger = tradeLedgerOver(ledger);
     matching = new StubMatching();
-    trade = new TradeService(sql, ledger, matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
+    trade = new LayeredTradeService(sql, tradeLedger, matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
       feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,
@@ -389,5 +395,241 @@ describe('svc-trade sell OCO legs draw on one hold (H8a PG-hard)', () => {
     await expect(trade.cancelOrder(principalFor(ALICE), oco.id)).rejects.toBeDefined();
     expect(await heldFor(ALICE, 'BTC', oco.id)).toBe('1');
     expect((await trade.findOrder(oco.id))?.status).not.toBe('cancelled');
+  });
+
+  it('cancelling a partly filled OCO with no leg resting keeps the hold for an in-flight fill that finished the leg, and that fill settles in full', async () => {
+    await fund(ALICE, 'BTC', '10');
+    await fund(BOB, 'USDT', '2000');
+    const oco = await trade.placeOrder(principalFor(ALICE), {
+      marketId: btcusdt.id,
+      side: 'sell',
+      type: 'limit',
+      qty: amt('10'),
+      price: amt('110'),
+      clientOrderId: 'oco-partial-inflight-10',
+      takeProfit: { stopPrice: '110' },
+      stopLoss: { stopPrice: '90' },
+    } as Parameters<TradeService['placeOrder']>[1]);
+    matching.scriptCancelMiss(oco.id);
+    matching.scriptLive(tpOf(oco.id), btcusdt.id, '10', 1, ALICE);
+    matching.scriptLive(slOf(oco.id), btcusdt.id, '10', 1, ALICE);
+
+    // First taker fills 4 of take-profit; engine cancels stop-loss with remaining 10 (recorded in oco_leg_end).
+    matching.script1((request, next) => ({
+      accepted: true,
+      sequence: next(),
+      fills: [
+        {
+          sequence: next(),
+          makerOrderId: tpOf(oco.id),
+          makerAccountId: ALICE,
+          takerOrderId: request.orderId,
+          takerAccountId: BOB,
+          takerSide: 'buy',
+          price: '110',
+          qty: '4',
+        },
+      ],
+      resting: null,
+      rejected: null,
+      cancellations: [{ orderId: slOf(oco.id), accountId: ALICE, remainingQty: '10', sequence: next(), reason: 'oco_sibling_filled' }],
+      triggered: [],
+    }));
+    matching.scriptCancelMiss(slOf(oco.id));
+    await trade.placeOrder(principalFor(BOB), {
+      marketId: btcusdt.id,
+      side: 'buy',
+      type: 'limit',
+      qty: amt('4'),
+      price: amt('110'),
+      clientOrderId: 'bob-take-4',
+      tif: 'IOC',
+    });
+    expect(await heldFor(ALICE, 'BTC', oco.id)).toBe('6');
+    expect((await trade.findOrder(oco.id))?.status).toBe('open');
+
+    // Another submission fills the last 6 of take-profit on the engine: the leg leaves the book with no cancellation
+    // (no oco_leg_end row for tp), and that fill has not settled in svc-trade yet.
+    matching.scriptCancelMiss(tpOf(oco.id));
+
+    // Trader cancels while no leg rests: must refuse and keep the remaining hold of 6 for the in-flight fill.
+    await expect(trade.cancelOrder(principalFor(ALICE), oco.id)).rejects.toMatchObject({ code: 'trade.matching_unavailable' });
+    expect(await heldFor(ALICE, 'BTC', oco.id)).toBe('6');
+    expect(await avail(ALICE, 'BTC')).toBe('0');
+    expect((await trade.findOrder(oco.id))?.status).toBe('open');
+
+    // The in-flight fill of 6 now settles in full against the intact hold.
+    await bobTakes(oco, 'tp', '6', [], false);
+    expect(await heldFor(ALICE, 'BTC', oco.id)).toBe('0');
+    expect(await avail(ALICE, 'BTC')).toBe('0');
+    expect((await trade.findOrder(oco.id))?.status).toBe('filled');
+    expect((await trade.findOrder(oco.id))?.filledQty).toBe(amt('10'));
+    // 10 * 110 = 1100 USDT minus 10 bps maker fee = 1098.9 USDT
+    expect(await avail(ALICE, 'USDT')).toBe('1098.9');
+  });
+
+  it("an OCO cancel with no leg resting releases only once committed fills cover the engine's executed quantity for a leg that left by filling", async () => {
+    await fund(ALICE, 'USDT', '2000');
+    await fund(BOB, 'BTC', '10');
+    const oco = await trade.placeOrder(principalFor(ALICE), {
+      marketId: btcusdt.id,
+      side: 'buy',
+      type: 'limit',
+      qty: amt('10'),
+      price: amt('100'),
+      clientOrderId: 'oco-buy-no-leg-resting',
+      takeProfit: { stopPrice: '90' },
+      stopLoss: { stopPrice: '120', price: '125' },
+    } as Parameters<TradeService['placeOrder']>[1]);
+    // Buy OCO hold is 10 * 125 = 1250 USDT.
+    expect(await heldFor(ALICE, 'USDT', oco.id)).toBe('1250');
+    matching.scriptCancelMiss(oco.id);
+    matching.scriptLive(tpOf(oco.id), btcusdt.id, '10', 1, ALICE);
+    matching.scriptLive(slOf(oco.id), btcusdt.id, '10', 1, ALICE);
+
+    // Bob sells 4 into take-profit at 90 (360 USDT spent; 890 USDT remains held; stop-loss cancelled with remaining 10).
+    matching.script1((request, next) => ({
+      accepted: true,
+      sequence: next(),
+      fills: [
+        {
+          sequence: next(),
+          makerOrderId: tpOf(oco.id),
+          makerAccountId: ALICE,
+          takerOrderId: request.orderId,
+          takerAccountId: BOB,
+          takerSide: 'sell',
+          price: '90',
+          qty: '4',
+        },
+      ],
+      resting: null,
+      rejected: null,
+      cancellations: [{ orderId: slOf(oco.id), accountId: ALICE, remainingQty: '10', sequence: next(), reason: 'oco_sibling_filled' }],
+      triggered: [],
+    }));
+    matching.scriptCancelMiss(slOf(oco.id));
+    await trade.placeOrder(principalFor(BOB), {
+      marketId: btcusdt.id,
+      side: 'sell',
+      type: 'limit',
+      qty: amt('4'),
+      price: amt('90'),
+      clientOrderId: 'bob-sell-4',
+      tif: 'IOC',
+    });
+    expect(await heldFor(ALICE, 'USDT', oco.id)).toBe('890');
+
+    // Take-profit fills the last 6 at 90 and leaves the book with no leg-end row; fill still in flight.
+    matching.scriptCancelMiss(tpOf(oco.id));
+    await expect(trade.cancelOrder(principalFor(ALICE), oco.id)).rejects.toMatchObject({ code: 'trade.matching_unavailable' });
+    expect(await heldFor(ALICE, 'USDT', oco.id)).toBe('890');
+    expect((await trade.findOrder(oco.id))?.status).toBe('open');
+
+    // The second taker order exists, and its fill of 6 commits and pays 540 USDT, then fails before finalizeIfComplete
+    // releases the leftover 350 USDT price-difference hold (so the order is still open with no tp leg-end row).
+    const bobSecond = await trade.placeOrder(principalFor(BOB), {
+      marketId: btcusdt.id,
+      side: 'sell',
+      type: 'limit',
+      qty: amt('6'),
+      price: amt('90'),
+      clientOrderId: 'bob-sell-6',
+    });
+    const realPostRecipe = tradeLedger.postRecipe.bind(tradeLedger);
+    let failNextRelease = true;
+    tradeLedger.postRecipe = async (call) => {
+      if (failNextRelease && call.recipe === 'orderHoldRelease') {
+        failNextRelease = false;
+        throw new Error('ledger transient outage during release');
+      }
+      return realPostRecipe(call);
+    };
+    await expect(
+      trade.settleFillEvent({
+        marketId: btcusdt.id,
+        makerOrderId: tpOf(oco.id),
+        takerOrderId: bobSecond.id,
+        price: '90',
+        qty: '6',
+        sequence: 901,
+        makerAccountId: ALICE,
+        takerAccountId: BOB,
+      }),
+    ).rejects.toThrow('ledger transient outage during release');
+    expect(await heldFor(ALICE, 'USDT', oco.id)).toBe('350');
+    expect((await trade.findOrder(oco.id))?.status).toBe('open');
+    expect((await trade.findOrder(oco.id))?.filledQty).toBe(amt('10'));
+
+    // Now committed fills (10) cover sl (0 executed) + tp (10 executed, left by filling): cancel closes and releases 350.
+    const closed = await trade.cancelOrder(principalFor(ALICE), oco.id);
+    expect(closed.status).toBe('filled');
+    expect(await heldFor(ALICE, 'USDT', oco.id)).toBe('0');
+    expect(await avail(ALICE, 'USDT')).toBe('1100');
+  });
+
+  it("an OCO cancel with no leg resting and both leg ends recorded releases only once committed fills cover both legs' executed quantity", async () => {
+    await fund(ALICE, 'BTC', '10');
+    await fund(BOB, 'USDT', '2000');
+    const oco = await trade.placeOrder(principalFor(ALICE), {
+      marketId: btcusdt.id,
+      side: 'sell',
+      type: 'limit',
+      qty: amt('10'),
+      price: amt('110'),
+      clientOrderId: 'oco-both-ends-no-leg-resting',
+      takeProfit: { stopPrice: '110' },
+      stopLoss: { stopPrice: '90' },
+    } as Parameters<TradeService['placeOrder']>[1]);
+    matching.scriptCancelMiss(oco.id);
+    matching.scriptLive(tpOf(oco.id), btcusdt.id, '10', 1, ALICE);
+    matching.scriptLive(slOf(oco.id), btcusdt.id, '10', 1, ALICE);
+
+    // First taker fills 4 of take-profit; stop-loss cancelled with remaining 10.
+    matching.script1((request, next) => ({
+      accepted: true,
+      sequence: next(),
+      fills: [
+        {
+          sequence: next(),
+          makerOrderId: tpOf(oco.id),
+          makerAccountId: ALICE,
+          takerOrderId: request.orderId,
+          takerAccountId: BOB,
+          takerSide: 'buy',
+          price: '110',
+          qty: '4',
+        },
+      ],
+      resting: null,
+      rejected: null,
+      cancellations: [{ orderId: slOf(oco.id), accountId: ALICE, remainingQty: '10', sequence: next(), reason: 'oco_sibling_filled' }],
+      triggered: [],
+    }));
+    matching.scriptCancelMiss(slOf(oco.id));
+    await trade.placeOrder(principalFor(BOB), {
+      marketId: btcusdt.id,
+      side: 'buy',
+      type: 'limit',
+      qty: amt('4'),
+      price: amt('110'),
+      clientOrderId: 'bob-take-both-4',
+      tif: 'IOC',
+    });
+
+    // Engine matches 2 more on take-profit (still in flight) and cancels the remaining 4 off the book.
+    matching.scriptLive(tpOf(oco.id), btcusdt.id, '4', 1, ALICE);
+    await expect(trade.cancelOrder(principalFor(ALICE), oco.id)).rejects.toMatchObject({ code: 'trade.matching_unavailable' });
+    // Now no leg rests and both leg ends are recorded (sl: 10, tp: 4 -> engine executed 6), while committed fills are 4.
+    await expect(trade.cancelOrder(principalFor(ALICE), oco.id)).rejects.toMatchObject({ code: 'trade.matching_unavailable' });
+    expect(await heldFor(ALICE, 'BTC', oco.id)).toBe('6');
+    expect((await trade.findOrder(oco.id))?.status).toBe('open');
+
+    // Once the in-flight fill of 2 settles (committed fills = 6 >= 6), cancelling releases the remaining 4 BTC.
+    await bobTakes(oco, 'tp', '2', [], false);
+    const cancelled = await trade.cancelOrder(principalFor(ALICE), oco.id);
+    expect(cancelled.status).toBe('cancelled');
+    expect(await heldFor(ALICE, 'BTC', oco.id)).toBe('0');
+    expect(await avail(ALICE, 'BTC')).toBe('4');
   });
 });

@@ -15,6 +15,8 @@ import { builderFeeRecon, BuilderFeeReconError, expectedBuilderFee } from './bui
 import { InMemoryBuilderFeeStore, type BuilderFeeAccount } from './builder-fee-store.js';
 import { listedTestStore } from '../venue/venue-listing-store.js';
 import { StoreVenueRoutingGate } from '../venue/venue-listing.js';
+import { tradeLedgerOver } from '../ledger-client.js';
+import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 
 /**
  * D-venue-07 and J-derivatives-17 #1 #2: the poster posts our builder fee once per venue fill, and the recon reads the
@@ -69,6 +71,7 @@ beforeAll(async () => {
     builder: BUILDER,
     // Blank: these orders are limits, which the owner's market price protection never bounds.
     slippageCapBps: null,
+    closeSlippageBps: 1000,
     now: () => new Date(),
     listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
   });
@@ -106,11 +109,11 @@ afterAll(
     }),
 );
 
-let ledger: MemoryLedger;
+let ledger: MemoryLedger & RecipePoster;
 let store: InMemoryBuilderFeeStore;
 const account = (): BuilderFeeAccount => ({ userId: USER, account: { venueId: sim.venue.id, owner, subAccount: null }, since: start });
 beforeEach(() => {
-  ledger = new MemoryLedger({ idempotencyConflict: 'refuse' });
+  ledger = tradeLedgerOver(new MemoryLedger({ idempotencyConflict: 'refuse' }));
   store = new InMemoryBuilderFeeStore(() => [account()]);
 });
 const venue = () => door.venue();
@@ -168,7 +171,7 @@ describe('the builder-fee poster', () => {
         throw Object.assign(new Error('Unknown asset'), { code: 'ledger.asset_unknown' });
       },
     };
-    const run = await postBuilderFees({ ...deps(), ledger: refusing as unknown as MemoryLedger });
+    const run = await postBuilderFees({ ...deps(), ledger: tradeLedgerOver(refusing) });
     expect(run.posted).toBe(0);
     expect(run.refused).toBe((await venueFees()).length);
     const recon = await builderFeeRecon(deps(), ...period());
@@ -185,7 +188,7 @@ describe('the builder-fee poster', () => {
         throw new Error('ledger unreachable');
       },
     };
-    await expect(postBuilderFees({ ...deps(), ledger: down as unknown as MemoryLedger })).rejects.toThrow('ledger unreachable');
+    await expect(postBuilderFees({ ...deps(), ledger: tradeLedgerOver(down) })).rejects.toThrow('ledger unreachable');
     expect(store.rows.size).toBe(0);
   });
 });
@@ -410,7 +413,7 @@ describe('review fixes: what stops a run, what is skipped, and what is a break',
   it('the posting freeze or an idempotency conflict stops the run; it is never recorded against a fill', async () => {
     for (const code of ['ledger.frozen', 'ledger.idempotency_conflict']) {
       const refusing = { post: async () => Promise.reject(Object.assign(new Error(code), { code })) };
-      await expect(postBuilderFees({ ...deps(), ledger: refusing as unknown as MemoryLedger })).rejects.toThrow(code);
+      await expect(postBuilderFees({ ...deps(), ledger: tradeLedgerOver(refusing) })).rejects.toThrow(code);
     }
     expect(store.rows.size).toBe(0);
   });
@@ -437,7 +440,7 @@ describe('review fixes: what stops a run, what is skipped, and what is a break',
     await postBuilderFees(deps());
     let posts = 0;
     const counting = { post: async (r: Parameters<MemoryLedger['post']>[0]) => ((posts += 1), ledger.post(r)) };
-    const again = await postBuilderFees({ ...deps(), ledger: counting as MemoryLedger });
+    const again = await postBuilderFees({ ...deps(), ledger: tradeLedgerOver(counting) });
     expect(posts).toBe(0);
     expect(again.posted).toBe(0);
   });

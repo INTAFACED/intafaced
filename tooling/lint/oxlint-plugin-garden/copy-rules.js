@@ -37,6 +37,13 @@ const TRADE_LANE = [
   'apps/admin/src/app/api/trade-ops/',
 ];
 const TRADE_BANNED = /\byet\b|\bcoming soon\b|\bsoon\b|check back|stay tuned|\b(?:later|future) (?:release|version|update)\b/iu;
+/** Phrases that state an empty list as it stands today; each is blanked out of its line (same length, so columns hold). */
+const TRADE_FACTS = [['No leaders are listed yet', 'a journey step’s own words: the Copy trading directory lists no leader']];
+/** The first promise word on one Trade line, with every allowed fact blanked out first; null when there is none. */
+export function tradePromise(line) {
+  const rest = TRADE_FACTS.reduce((text, [phrase]) => text.split(phrase).join(' '.repeat(phrase.length)), line);
+  return TRADE_BANNED.exec(rest);
+}
 
 // (b) Customer copy catalogues outside the Trade and merchant lanes (was apps/customer/src/shared/copy-promises.test.ts).
 const PROMISES = [
@@ -82,6 +89,7 @@ const FACTS = [
   ['Ne l’enregistrez pas encore une deuxième fois.', 'French of the allowed “Do not save it again yet”'],
   ['Tu n’as pas encore de worker', 'French: an empty worker list'],
   ['Do not save it again yet.', 'an instruction while a duplicate check runs'],
+  ["notYet: 'Not yet',", 'the beta’s closing question, “Would you move your trading here?”: a tester’s own answer, not a promise'],
   ['Bot policy: not yet published', 'a journey step’s own words: the owner’s policy has no text, and the page shows it once it has'],
 ];
 const withoutFacts = (line) => FACTS.reduce((rest, [phrase]) => rest.split(phrase).join(' '), line);
@@ -117,7 +125,7 @@ const noPromiseCopy = {
         const sc = context.sourceCode;
         if (scope === 'trade') {
           codeLines(sc).forEach((line, i) => {
-            const m = TRADE_BANNED.exec(line);
+            const m = tradePromise(line);
             if (m)
               context.report({
                 loc: { start: { line: i + 1, column: m.index }, end: { line: i + 1, column: m.index + m[0].length } },
@@ -226,42 +234,52 @@ const payPortalCopy = {
 
 // ---------------------------------------------------------------------------------------------------------------------
 // garden/no-hand-schema: customer files take service response types from @intafaced/contracts
-// (was apps/customer/src/shared/no-new-hand-schemas.test.ts, which judged only the files a branch added).
+// (was apps/customer/src/shared/no-new-hand-schemas.test.ts, which judged only the files a branch added). Each hand
+// declaration is judged on its own, never the file: a contracts import elsewhere in the file excuses none, and no comment
+// does either. The copies main holds are each file's ceiling (tooling/ci/lint-ratchet.mjs); count them with
+// `node tooling/lint/count-rule.mjs garden/no-hand-schema`.
 const stripComments = (text) => text.replace(/\/\*[\s\S]*?\*\//gu, '').replace(/(^|[^:'"`])\/\/.*$/gmu, '$1');
-const DECLARES = /\bz\s*\.\s*(object|discriminatedUnion)\s*\(/u;
 const CALLS_API = /\.(query|mutate|rest|scopedRest|plain)\s*(<[^>]*>)?\(|\bApiClient\b|\bApiResult\b|shared\/api['"]/u;
 const NAMED_AS_API_FILE = /(^|[-./])(schemas?|api)\.tsx?$/u;
-const FROM_CONTRACTS = /from\s+['"]@intafaced\/contracts(\/[a-z0-9-]+)?['"]/u;
-const SCHEMA_EXEMPT = /hand-declared-ok:[ \t]*\S[^\n]{8,}/u;
+const DECLARING = new Set(['object', 'discriminatedUnion']);
 
-/** The reason a customer file hand-declares a service response schema, or null when it is fine. */
-export function handSchemaProblem(path, text) {
+/** True when a customer file is one whose `z.object` / `z.discriminatedUnion` declarations read a service's answer:
+ * it calls the API, or is named as an api or schema file. Tests, fixtures and type files are not. */
+export function handSchemaScope(path, text) {
   if (!path || !path.startsWith(CUSTOMER) || !/\.tsx?$/u.test(path) || /\.d\.ts$|\.test\.tsx?$|\.spec\.tsx?$|__fixtures__\//u.test(path))
-    return null;
-  if (SCHEMA_EXEMPT.test(text)) return null;
-  const code = stripComments(text);
-  if (!DECLARES.test(code)) return null;
-  if (!(CALLS_API.test(code) || NAMED_AS_API_FILE.test(path))) return null;
-  if (FROM_CONTRACTS.test(code)) return null;
-  return 'declares z.object schemas for a service answer without importing from @intafaced/contracts';
+    return false;
+  return NAMED_AS_API_FILE.test(path) || CALLS_API.test(stripComments(text));
 }
+
+/** `z.object(` or `z.discriminatedUnion(`: a schema declared by hand. */
+const declares = (node) =>
+  node.callee?.type === 'MemberExpression' &&
+  !node.callee.computed &&
+  node.callee.object?.type === 'Identifier' &&
+  node.callee.object.name === 'z' &&
+  DECLARING.has(node.callee.property?.name);
 
 const noHandSchema = {
   meta: { type: 'problem', docs: { description: 'Service response schemas come from @intafaced/contracts.' } },
   create(context) {
     const path = repoPath(context);
-    if (!path || !path.startsWith(CUSTOMER)) return {};
+    if (!handSchemaScope(path, context.sourceCode.text)) return {};
+    // One finding per outermost declaration: a z.object nested inside another is part of the same copy.
+    let depth = 0;
     return {
-      Program() {
-        const text = context.sourceCode.text;
-        if (!handSchemaProblem(path, text)) return;
-        const line = text.slice(0, Math.max(0, text.search(DECLARES))).split('\n').length;
-        context.report({
-          loc: { start: { line, column: 0 }, end: { line, column: 1 } },
-          message:
-            'this file declares a service response schema by hand: import the schema from @intafaced/contracts and narrow it, ' +
-            'or, if the service has none that is browser-safe, add `// hand-declared-ok: <what is missing>`',
-        });
+      CallExpression(node) {
+        if (!declares(node)) return;
+        if (depth === 0)
+          context.report({
+            node: node.callee,
+            message:
+              'a service response schema declared by hand: import it from @intafaced/contracts and narrow it ' +
+              '(`.pick`, `.extend`); if the service has none that is browser-safe, add it to packages/contracts first',
+          });
+        depth += 1;
+      },
+      'CallExpression:exit'(node) {
+        if (declares(node)) depth -= 1;
       },
     };
   },
@@ -270,7 +288,8 @@ const noHandSchema = {
 // ---------------------------------------------------------------------------------------------------------------------
 // garden/no-screen-literal: screen files take their words from a copy catalogue (Text, t() or defineCopy)
 // (was apps/customer/src/shared/no-new-screen-literals.test.ts, which judged only the files a branch added).
-const SCREENS = 'apps/customer/src/screens/';
+// A screen's folder: features/<id>/screen/ (tooling/shape/feature-folders.mjs moved them there), or the desk's screens/<id>/.
+const SCREEN_FILE = /^apps\/customer\/src\/(?:screens\/|features\/[^/]+\/screen\/)/u;
 const LITERAL_EXEMPT = /literal-text-ok:[ \t]*\S[^\n]{8,}/u;
 const INLINE_TEXT = /(?<![=-])>([^<>{}=;()?:&|]{1,400})<(?=\/|[A-Za-z])/gu;
 const STRING_CHILD = /(?<=>)\s*\{\s*(['"`])([^'"`\n]{1,300})\1\s*\}/gu;
@@ -282,7 +301,7 @@ const WORD = /\p{L}{2,}/u;
 
 /** The typed-in words a screen file renders outside a catalogue, as [line, text], or none. */
 export function screenLiterals(path, text) {
-  if (!path || !path.startsWith(SCREENS) || !path.endsWith('.tsx') || /\.test\.tsx$|\.spec\.tsx$|__fixtures__\//u.test(path)) return [];
+  if (!path || !SCREEN_FILE.test(path) || !path.endsWith('.tsx') || /\.test\.tsx$|\.spec\.tsx$|__fixtures__\//u.test(path)) return [];
   if (LITERAL_EXEMPT.test(text)) return [];
   const code = stripComments(text);
   const starts = [0];
@@ -319,7 +338,7 @@ const noScreenLiteral = {
   meta: { type: 'problem', docs: { description: 'Screens take their words from a copy catalogue.' } },
   create(context) {
     const path = repoPath(context);
-    if (!path || !path.startsWith(SCREENS)) return {};
+    if (!path || !SCREEN_FILE.test(path)) return {};
     return {
       Program() {
         // Comment stripping keeps line breaks only for block comments that hold none; line numbers are read from the stripped
@@ -347,7 +366,7 @@ const noScreenLiteral = {
 // garden/own-gap-wording: in the shell, Home, notifications, public and Web3 copy, our own missing back end is never
 // "not connected" (was apps/customer/src/shared/own-gap-wording.test.ts; its list of known lines is now a suppression with
 // its reason on each line, so a reworded line leaves an unused suppression behind).
-const OWN_GAP_FOLDERS = ['app/', 'screens/home/', 'screens/notifications/', 'features/public/', 'features/protocol/'].map(
+const OWN_GAP_FOLDERS = ['app/', 'features/home/screen/', 'screens/notifications/', 'features/public/', 'features/protocol/'].map(
   (f) => CUSTOMER + f,
 );
 const WORDING =

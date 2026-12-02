@@ -227,12 +227,12 @@ export const sizes = {
   'ctl-h': '44px',
   /** Kit density, dense (pro desk): 32 px control height, OKX declared sm (MT §8 L159). */
   'ctl-h-dense': '32px',
-  /** Table row, comfortable. DESIGN.md 44 px target; the measured 60 px markets row stays as `row-h` for two-line list rows (conflict C3). */
-  'table-row-h': '44px',
+  /** Table row, comfortable: the redesign's 40 px data row (1 Dec); the measured 60 px markets row stays as `row-h` for two-line list rows (conflict C3). */
+  'table-row-h': '40px',
   /** Table row, dense. Derived (OKX declared control sm 32), not measured. */
   'table-row-h-dense': '32px',
-  /** Table header row, comfortable: MT §9 L172 (39 px). */
-  'table-head-h': '39px',
+  /** Table header row, comfortable: the redesign's 30 px header (1 Dec). */
+  'table-head-h': '30px',
   /** Table header row, dense: MT §9 L173 (28 px list column header). */
   'table-head-h-dense': '28px',
 } as const;

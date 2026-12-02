@@ -34,8 +34,6 @@ export type PlaceWithBracket = PlaceOrderInput & {
 /** Which linked exit an entry carries: the take-profit and stop-loss pair, or one attached close. */
 export type ExitKind = 'bracket' | 'oto';
 
-const FLAG = Symbol.for('intafaced.trade.bracketPlace');
-
 function clientKey(rec: Readonly<Record<string, unknown>>): string | null {
   return typeof rec.clientOrderId === 'string' && rec.clientOrderId.length > 0 ? rec.clientOrderId : null;
 }
@@ -171,6 +169,18 @@ type BracketHost = {
   now: () => Date;
 };
 
+/** The service's own store and market reads the bracket code runs on; `sql`, `requireMarket` and `now` are private to it. */
+function hostOf(service: TradeService): BracketHost {
+  return {
+    sql: service['sql'],
+    placeOrder: (principal, input) => service.placeOrder(principal, input),
+    requireMarket: (input) => service['requireMarket'](input),
+    marketById: (id) => service.marketById(id),
+    cancelOrder: (principal, orderId) => service.cancelOrder(principal, orderId),
+    now: () => service['now'](),
+  };
+}
+
 /** What a sweep pass did. `unavailable` = an entry with fills whose stored grant was gone, so no exit was placed. */
 export interface BracketSweepResult {
   readonly examined: number;
@@ -266,7 +276,7 @@ const PLAIN_BODY_FIELDS = new Set([
   'close',
 ]);
 
-function firstExtra(rec: Readonly<Record<string, unknown>>, allowed: ReadonlySet<string>): string | null {
+function firstExtra(rec: object, allowed: ReadonlySet<string>): string | null {
   for (const [key, value] of Object.entries(rec)) {
     if (allowed.has(key)) continue;
     if (value === undefined || value === null || value === false) continue;
@@ -281,7 +291,7 @@ function firstExtra(rec: Readonly<Record<string, unknown>>, allowed: ReadonlySet
 
 export function deferredEntryField(input: PlaceOrderInput): string | null {
   if (input.type !== 'market' && input.type !== 'limit') return `type ${String(input.type)}`;
-  const own = firstExtra(input as unknown as Record<string, unknown>, PLAIN_ENTRY_FIELDS);
+  const own = firstExtra(input, PLAIN_ENTRY_FIELDS);
   if (own !== null) return own;
   const body = carriedPlacementBody(input);
   if (body === null) return null;
@@ -302,7 +312,7 @@ async function placeBracketExit(
   takeProfit: Amount,
   stopLoss: Amount | null,
 ): Promise<boolean> {
-  const host = service as unknown as BracketHost;
+  const host = hostOf(service);
   const done = await host.sql<Array<{ exit_order_id: string | null }>>`
     SELECT exit_order_id FROM trade.order_bracket_intent WHERE order_id = ${entryId}
   `;
@@ -393,7 +403,7 @@ async function settleIntent(
   row: IntentRow,
   mode: 'sweep' | 'fill',
 ): Promise<{ readonly placed: boolean; readonly cancelled: boolean; readonly unavailable: boolean }> {
-  const host = service as unknown as BracketHost;
+  const host = hostOf(service);
   const now = host.now();
   const grant = parseAlgoPlaceGrant(row.grant_claims);
   let principal: Principal | null = null;
@@ -440,7 +450,7 @@ async function settleIntent(
  *    covered by minting a principal from a user id.
  */
 async function sweepBracketExits(service: TradeService, graceMs: number, limit = 50): Promise<BracketSweepResult> {
-  const host = service as unknown as BracketHost;
+  const host = hostOf(service);
   let examined = 0;
   let placed = 0;
   let cancelledEntries = 0;
@@ -490,7 +500,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 async function placeExitsAfterFills(service: TradeService, orderIds: readonly string[]): Promise<void> {
   const ids = [...new Set(orderIds.filter((id) => UUID.test(id)))];
   if (ids.length === 0) return;
-  const host = service as unknown as BracketHost;
+  const host = hostOf(service);
   try {
     const rows = await host.sql<IntentRow[]>`
       SELECT i.order_id, i.user_id, o.market_id, o.status, i.take_profit::text, i.stop_loss::text, i.grant_claims, i.grant_expires_at
@@ -512,162 +522,144 @@ async function placeExitsAfterFills(service: TradeService, orderIds: readonly st
   }
 }
 
-export function installBracketPlace(ctor: typeof TradeService): void {
-  const proto = ctor.prototype as unknown as {
-    placeOrder: (principal: Principal, input: PlaceOrderInput) => Promise<{ id: string; status: string; rejectCode?: string }>;
-    [FLAG]?: true;
-  };
-  if (proto[FLAG]) return;
-  proto[FLAG] = true;
-
-  (proto as unknown as { sweepBracketExits: (graceMs: number, limit?: number) => Promise<BracketSweepResult> }).sweepBracketExits =
-    function (this: TradeService, graceMs: number, limit?: number) {
+export function withBracketPlace(Base: typeof TradeService): typeof TradeService {
+  return class BracketPlace extends Base {
+    sweepBracketExits(graceMs: number, limit?: number) {
       return sweepBracketExits(this, graceMs, limit);
-    };
+    }
 
-  // A resting entry that a fill ends gets its exit at once, whichever path settled the fill: the taker's own request
-  // (settleOutcome) or the matching event (settleFillEvent). The sweep stays the backstop.
-  const settling = proto as unknown as {
-    settleOutcome: (
-      market: unknown,
-      fills: readonly { makerOrderId: string; takerOrderId: string }[],
-      cancellations: unknown,
-    ) => Promise<void>;
-    settleFillEvent: (input: { makerOrderId: string; takerOrderId: string }) => Promise<void>;
-  };
-  const origSettleOutcome = settling.settleOutcome;
-  settling.settleOutcome = async function (this: TradeService, market, fills, cancellations) {
-    await origSettleOutcome.call(this, market, fills, cancellations);
-    if (fills.length > 0)
-      await placeExitsAfterFills(
-        this,
-        fills.flatMap((fill) => [fill.makerOrderId, fill.takerOrderId]),
-      );
-  };
-  const origSettleFillEvent = settling.settleFillEvent;
-  settling.settleFillEvent = async function (this: TradeService, input) {
-    await origSettleFillEvent.call(this, input);
-    await placeExitsAfterFills(this, [input.makerOrderId, input.takerOrderId]);
-  };
+    override async settleOutcome(
+      market: Parameters<TradeService['settleOutcome']>[0],
+      fills: Parameters<TradeService['settleOutcome']>[1],
+      cancellations: Parameters<TradeService['settleOutcome']>[2],
+    ): ReturnType<TradeService['settleOutcome']> {
+      await super.settleOutcome(market, fills, cancellations);
+      if (fills.length > 0)
+        await placeExitsAfterFills(
+          this,
+          fills.flatMap((fill) => [fill.makerOrderId, fill.takerOrderId]),
+        );
+    }
 
-  // A replacement is a new order under a new id: the intent stays with the cancelled entry and its exit would never
-  // be placed. An entry whose exit is still to come is therefore cancelled and placed again, never replaced.
-  const changing = proto as unknown as {
-    replaceOrder: (principal: Principal, originalOrderId: string, input: PlaceOrderInput) => Promise<unknown>;
-  };
-  const origReplace = changing.replaceOrder;
-  changing.replaceOrder = async function (this: TradeService, principal: Principal, originalOrderId: string, input: PlaceOrderInput) {
-    if (UUID.test(originalOrderId)) {
-      const host = this as unknown as BracketHost;
-      const [pending] = await host.sql<Array<{ kind: string }>>`
+    override async settleFillEvent(input: Parameters<TradeService['settleFillEvent']>[0]): ReturnType<TradeService['settleFillEvent']> {
+      await super.settleFillEvent(input);
+      await placeExitsAfterFills(this, [input.makerOrderId, input.takerOrderId]);
+    }
+
+    override async replaceOrder(
+      principal: Principal,
+      originalOrderId: string,
+      input: PlaceOrderInput,
+    ): ReturnType<TradeService['replaceOrder']> {
+      if (UUID.test(originalOrderId)) {
+        const host = hostOf(this);
+        const [pending] = await host.sql<Array<{ kind: string }>>`
         SELECT kind FROM trade.order_bracket_intent WHERE order_id = ${originalOrderId} AND user_id = ${principal.userId} AND exit_order_id IS NULL
       `;
-      if (pending) {
+        if (pending) {
+          throw new TradeError(
+            `${pending.kind === 'oto' ? 'an OTO' : 'a bracket'} entry carries an exit that is placed when it fills; cancel it and place it again`,
+            'trade.order_type_unsupported',
+          );
+        }
+      }
+      return super.replaceOrder(principal, originalOrderId, input);
+    }
+
+    override async placeOrder(principal: Principal, input: PlaceOrderInput): ReturnType<TradeService['placeOrder']> {
+      const bound = bindBracket(input);
+      const oto = wantsOto(bound);
+      if (!wantsBracket(bound) && !oto) return super.placeOrder(principal, bound);
+      const kind: ExitKind = oto ? 'oto' : 'bracket';
+      const name = oto ? 'an OTO' : 'a bracket';
+      const missingEntry = entryRefuse(bound, name);
+      if (missingEntry) throw missingEntry;
+      // An OTO's close is judged against the price its entry pays, so the entry is a limit; a market buy has none.
+      if (oto && bound.type !== 'limit') {
+        throw new TradeError('an OTO entry is a limit buy: its close is judged against the entry price', 'trade.order_type_unsupported');
+      }
+      const takeProfit = triggerOf(oto ? bound.close : bound.takeProfit);
+      if (oto && takeProfit === null) {
+        throw new TradeError('an OTO close price is missing; trade does not invent one', 'trade.missing_price');
+      }
+      const missingTp = takeProfitRefuse(takeProfit);
+      if (missingTp) throw missingTp;
+      const stopLoss = oto ? null : triggerOf(bound.stopLoss);
+      const missingSl = oto ? null : stopLossRefuse(stopLoss);
+      if (missingSl) throw missingSl;
+      if (bound.side !== 'buy') {
+        throw new TradeError(`${name} entry must be a buy for now`, 'trade.order_type_unsupported');
+      }
+      const deferred = deferredEntryField(bound);
+      if (deferred !== null) {
         throw new TradeError(
-          `${pending.kind === 'oto' ? 'an OTO' : 'a bracket'} entry carries an exit that is placed when it fills; cancel it and place it again`,
+          `${name} entry must resolve inside the request or rest as a plain limit: ${deferred} defers or conditions execution`,
           'trade.order_type_unsupported',
         );
       }
-    }
-    return origReplace.call(this, principal, originalOrderId, input);
-  };
+      // An entry that can rest fills later, on someone else's request, when no caller identity exists to place the exit.
+      // It is accepted only with a stored place grant (the caller's own claims, expiring with the caller's credential),
+      // and the sweep cancels the entry before that grant lapses so no entry can fill into a position whose exit
+      // could not be placed.
+      // Only `bound.tif` can matter: the entry is placed with the carried request body dropped, so no alias in it
+      // reaches the engine.
+      const resting = bound.type === 'limit' && bound.tif !== 'IOC' && bound.tif !== 'FOK';
+      if (resting) {
+        if (!principal.scopes.includes('trade:write')) {
+          throw new TradeError(
+            `a resting ${oto ? 'OTO' : 'bracket'} entry needs trade:write to store a place grant`,
+            'trade.order_type_unsupported',
+          );
+        }
+        if (!(principal.expiresAt instanceof Date) || principal.expiresAt.getTime() <= hostOf(this).now().getTime()) {
+          throw new TradeError(
+            `a resting ${oto ? 'OTO' : 'bracket'} entry needs a credential with a known, future expiry to store a place grant`,
+            'trade.order_type_unsupported',
+          );
+        }
+      }
+      if (stopLoss !== null && (takeProfit as Amount) <= stopLoss) {
+        throw new TradeError('a bracket take-profit must be above its stop-loss', 'trade.invalid_price');
+      }
+      // An OTO close sells what the entry bought: at or under a priced entry it would sell straight back at no gain.
+      const entryPrice = readEntry(bound);
+      if (oto && entryPrice !== null && (takeProfit as Amount) <= entryPrice) {
+        throw new TradeError('an OTO close must be above its entry price', 'trade.invalid_price');
+      }
 
-  const origPlace = proto.placeOrder;
-  proto.placeOrder = async function (this: TradeService, principal: Principal, input: PlaceOrderInput) {
-    const bound = bindBracket(input);
-    const oto = wantsOto(bound);
-    if (!wantsBracket(bound) && !oto) return origPlace.call(this, principal, bound);
-    const kind: ExitKind = oto ? 'oto' : 'bracket';
-    const name = oto ? 'an OTO' : 'a bracket';
-    const missingEntry = entryRefuse(bound, name);
-    if (missingEntry) throw missingEntry;
-    // An OTO's close is judged against the price its entry pays, so the entry is a limit; a market buy has none.
-    if (oto && bound.type !== 'limit') {
-      throw new TradeError('an OTO entry is a limit buy: its close is judged against the entry price', 'trade.order_type_unsupported');
-    }
-    const takeProfit = triggerOf(oto ? bound.close : bound.takeProfit);
-    if (oto && takeProfit === null) {
-      throw new TradeError('an OTO close price is missing; trade does not invent one', 'trade.missing_price');
-    }
-    const missingTp = takeProfitRefuse(takeProfit);
-    if (missingTp) throw missingTp;
-    const stopLoss = oto ? null : triggerOf(bound.stopLoss);
-    const missingSl = oto ? null : stopLossRefuse(stopLoss);
-    if (missingSl) throw missingSl;
-    if (bound.side !== 'buy') {
-      throw new TradeError(`${name} entry must be a buy for now`, 'trade.order_type_unsupported');
-    }
-    const deferred = deferredEntryField(bound);
-    if (deferred !== null) {
-      throw new TradeError(
-        `${name} entry must resolve inside the request or rest as a plain limit: ${deferred} defers or conditions execution`,
-        'trade.order_type_unsupported',
+      const host = hostOf(this);
+      const market = await host.requireMarket({ symbol: bound.symbol, marketId: bound.marketId });
+      // The exit is placed later with no caller present: a price off the market's grid would be refused then, leaving the
+      // bought base with no exit. It is refused now, before anything is held.
+      const offGrid = (price: Amount | null) => price !== null && market.tickSize > ZERO && price % market.tickSize !== ZERO;
+      if (offGrid(takeProfit) || offGrid(stopLoss)) {
+        throw new TradeError(`${name} ${oto ? 'close' : 'exit'} price must be a whole number of price steps`, 'trade.invalid_price');
+      }
+      const clientOrderId = bound.clientOrderId as string;
+      const entryId = orderIdFor(principal.userId, market.id, clientOrderId);
+      await writeIntent(
+        host,
+        entryId,
+        principal.userId,
+        kind,
+        takeProfit as Amount,
+        stopLoss,
+        resting ? { claims: captureAlgoPlaceGrant(principal), expiresAt: principal.expiresAt } : null,
       );
-    }
-    // An entry that can rest fills later, on someone else's request, when no caller identity exists to place the exit.
-    // It is accepted only with a stored place grant (the caller's own claims, expiring with the caller's credential),
-    // and the sweep cancels the entry before that grant lapses so no entry can fill into a position whose exit
-    // could not be placed.
-    // Only `bound.tif` can matter: the entry is placed with the carried request body dropped, so no alias in it
-    // reaches the engine.
-    const resting = bound.type === 'limit' && bound.tif !== 'IOC' && bound.tif !== 'FOK';
-    if (resting) {
-      if (!principal.scopes.includes('trade:write')) {
-        throw new TradeError(
-          `a resting ${oto ? 'OTO' : 'bracket'} entry needs trade:write to store a place grant`,
-          'trade.order_type_unsupported',
-        );
-      }
-      if (!(principal.expiresAt instanceof Date) || principal.expiresAt.getTime() <= (this as unknown as BracketHost).now().getTime()) {
-        throw new TradeError(
-          `a resting ${oto ? 'OTO' : 'bracket'} entry needs a credential with a known, future expiry to store a place grant`,
-          'trade.order_type_unsupported',
-        );
-      }
-    }
-    if (stopLoss !== null && (takeProfit as Amount) <= stopLoss) {
-      throw new TradeError('a bracket take-profit must be above its stop-loss', 'trade.invalid_price');
-    }
-    // An OTO close sells what the entry bought: at or under a priced entry it would sell straight back at no gain.
-    const entryPrice = readEntry(bound);
-    if (oto && entryPrice !== null && (takeProfit as Amount) <= entryPrice) {
-      throw new TradeError('an OTO close must be above its entry price', 'trade.invalid_price');
-    }
 
-    const host = this as unknown as BracketHost;
-    const market = await host.requireMarket({ symbol: bound.symbol, marketId: bound.marketId });
-    // The exit is placed later with no caller present: a price off the market's grid would be refused then, leaving the
-    // bought base with no exit. It is refused now, before anything is held.
-    const offGrid = (price: Amount | null) => price !== null && market.tickSize > ZERO && price % market.tickSize !== ZERO;
-    if (offGrid(takeProfit) || offGrid(stopLoss)) {
-      throw new TradeError(`${name} ${oto ? 'close' : 'exit'} price must be a whole number of price steps`, 'trade.invalid_price');
+      // The entry is an ordinary order: the exit fields never reach it or the engine.
+      const { bracket: _b, takeProfit: _tp, stopLoss: _sl, oto: _oto, close: _close, ...entryInput } = bound;
+      // The request body is dropped from the entry: the inner installers must not re-read an option (an alias such as
+      // tif: 'PO') from it, so the entry is exactly the typed input this guard has checked.
+      const entry = await super.placeOrder(principal, withoutCarriedBody(entryInput as PlaceOrderInput));
+
+      // An entry still resting is not sized yet: its exit is placed by the sweep once the entry is terminal.
+      if (entry.status === 'open' || entry.status === 'pending') return entry;
+      // An unresolved entry (no verdict yet) may still fill: sizing an exit now would leave later fills unprotected.
+      // The caller retries the same request once it resolves.
+      if (entry.status === 'recovery_required' || entry.status === 'hold_unknown') return entry;
+      await placeBracketExit(this, principal, entryId, market, takeProfit as Amount, stopLoss);
+      return entry;
     }
-    const clientOrderId = bound.clientOrderId as string;
-    const entryId = orderIdFor(principal.userId, market.id, clientOrderId);
-    await writeIntent(
-      host,
-      entryId,
-      principal.userId,
-      kind,
-      takeProfit as Amount,
-      stopLoss,
-      resting ? { claims: captureAlgoPlaceGrant(principal), expiresAt: principal.expiresAt } : null,
-    );
-
-    // The entry is an ordinary order: the exit fields never reach it or the engine.
-    const { bracket: _b, takeProfit: _tp, stopLoss: _sl, oto: _oto, close: _close, ...entryInput } = bound;
-    // The request body is dropped from the entry: the inner installers must not re-read an option (an alias such as
-    // tif: 'PO') from it, so the entry is exactly the typed input this guard has checked.
-    const entry = await origPlace.call(this, principal, withoutCarriedBody(entryInput as PlaceOrderInput));
-
-    // An entry still resting is not sized yet: its exit is placed by the sweep once the entry is terminal.
-    if (entry.status === 'open' || entry.status === 'pending') return entry;
-    // An unresolved entry (no verdict yet) may still fill: sizing an exit now would leave later fills unprotected.
-    // The caller retries the same request once it resolves.
-    if (entry.status === 'recovery_required' || entry.status === 'hold_unknown') return entry;
-    await placeBracketExit(this, principal, entryId, market, takeProfit as Amount, stopLoss);
-    return entry;
   };
 }
-
-installBracketPlace(TradeService);

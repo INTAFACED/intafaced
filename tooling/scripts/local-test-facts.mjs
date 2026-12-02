@@ -36,7 +36,17 @@ export function localStackState(home = os.homedir(), env = process.env) {
  * script and journey run from that checkout then reads the slot from that claim. LOCAL_STACK_SLOT names one by hand.
  */
 export const CHECKOUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+/**
+ * Every slot a claim can sit on (slot n adds 1000 × n to every port). A new start takes only a shared one, and the beta
+ * its own (stack-rule.mjs, from stack-slots.json); slot 2 is handed to no new start since owner decision A (28 Nov 2026,
+ * project-state#4160), and a claim already on it runs on until its stack stops.
+ */
 export const SLOTS = [0, 1, 2, 3];
+// Read here with fs, not imported: this file imports node built-ins only.
+const STACK_RULE = JSON.parse(fs.readFileSync(new URL('./stack-slots.json', import.meta.url), 'utf8'));
+/** The slots a new start may take (stack-slots.json `shared`). */
+export const SHARED_SLOTS = Object.freeze([...STACK_RULE.shared]);
+if (![...SHARED_SLOTS, STACK_RULE.beta].every((s) => SLOTS.includes(s))) throw new Error('stack-slots.json names a slot with no ports');
 const slotFile = (slot, home = os.homedir()) => path.join(home, '.intafaced', 'slots', `${slot}.json`);
 const alive = (pid) => {
   if (!Number.isInteger(pid) || pid <= 0) return false;
@@ -54,9 +64,62 @@ const readJsonOr = (file, fallback) => {
     return fallback;
   }
 };
-/** The PIDs a state folder's stack runs: its recorded processes and its Postgres. */
+/**
+ * The one record of every process a state folder's stack started, by name: each service `local-test-stack.mjs` starts
+ * and the TEST market maker `local-test-market.mjs` starts (`MAKER_RECORD`). The owner test (`stackPids`), `stop` and the
+ * market's own commands all read this, so a process the stack started can never read as someone else's. Failure it
+ * prevents: the market kept its pid in a file of its own, so a finished build's stack read as owned for as long as its
+ * market ran (slots 0 and 1 held 21 and 19 hours on 17 Nov), and `stop` left the market running.
+ */
+export const stackRecordsFile = (state) => path.join(state, 'run', 'processes.json');
+/** The maker's name in `stackRecords`; never a service's (svc-market's record is `market`). */
+export const MAKER_RECORD = 'market-maker';
+/**
+ * `LOCAL_STACK_*` values that are the whole stack's start setting, not an owner value a journey blanked: a process
+ * started with one `off` is not recorded as overridden, and the world restore restarts a blanked service keeping it
+ * (local-test-stack.mjs offOverrides, apps/customer/tests/real-app/services.mjs withoutOff). Failure it prevents (#11102):
+ * the restore read a custody-off shard's switch as a blanked owner value and restarted every service custody on, so the
+ * files after it ran on the setting launch won't run, and svc-ledger then refused to boot custody off again.
+ */
+export const STACK_START_SETTINGS = new Set(['LOCAL_STACK_CUSTODY_LAYER', 'LOCAL_STACK_TEST_MARKETS', 'LOCAL_STACK_VENUE_SIM_STRICT']);
+// Before the market's record moved here it lived in run/market.json; a stack started then is still read whole.
+// Drop this fallback once no running stack predates it (after 2026-12-01).
+const legacyMarketFile = (state) => path.join(state, 'run', 'market.json');
+
+export function stackRecords(state) {
+  const records = readJsonOr(stackRecordsFile(state), {}) ?? {};
+  if (!records[MAKER_RECORD]) {
+    const legacy = readJsonOr(legacyMarketFile(state), null);
+    if (Number.isInteger(legacy?.pid)) records[MAKER_RECORD] = legacy;
+  }
+  return records;
+}
+
+/**
+ * Sets (or with null, removes) one process's record in `stackRecords`, written whole through a rename so a reader never
+ * sees half a file. Returns the records written.
+ */
+export function writeStackRecord(state, name, rec) {
+  const records = stackRecords(state);
+  if (rec) records[name] = rec;
+  else delete records[name];
+  writeStackRecords(state, records);
+  if (name === MAKER_RECORD) fs.rmSync(legacyMarketFile(state), { force: true });
+  return records;
+}
+
+/** Writes the whole of `stackRecords` through a rename. */
+export function writeStackRecords(state, records) {
+  const file = stackRecordsFile(state);
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(records, null, 2), { mode: 0o600 });
+  fs.renameSync(tmp, file);
+}
+
+/** The PIDs a state folder's stack runs: every process in its one record (`stackRecords`) and its Postgres. */
 export function stackPids(state) {
-  const procs = Object.values(readJsonOr(path.join(state, 'run', 'processes.json'), {})).map((r) => r?.pid);
+  const procs = Object.values(stackRecords(state)).map((r) => r?.pid);
   let pg = null;
   try {
     pg = Number(fs.readFileSync(path.join(state, 'data', 'postgres', 'postmaster.pid'), 'utf8').split('\n')[0]);
@@ -138,7 +201,7 @@ export function anotherCheckoutsStack(env = process.env, home = os.homedir()) {
   if (claims.some((c) => c.claim?.repo === CHECKOUT)) return null;
   const zero = claims[0];
   if (!zero.claim || !zero.live || zero.claim.repo === CHECKOUT) return null;
-  const free = claims.filter((c) => !(c.claim && c.live)).map((c) => c.slot);
+  const free = claims.filter((c) => SHARED_SLOTS.includes(c.slot) && !(c.claim && c.live)).map((c) => c.slot);
   return (
     `refusing: this checkout has no stack of its own, and slot 0 is ${zero.claim.repo}'s (pid ${zero.claim.pid}). ` +
     (free.length
@@ -305,14 +368,18 @@ export const chainRecordPath = (state = localStackState()) => path.join(state, '
 
 // ── Seeded TEST values ──────────────────────────────────────────────────────
 
-// The founder's Home content (local-test-home.mjs, HM-desks-03, J-home-ia-11 #3).
-export const HOME_ASSET = 'USDT';
-export const HOME_NETWORK = 'ethereum';
-export const HOME_DEPOSIT_AMOUNT = '100';
-/** The published minimum on TEST Ethereum is 6 confirmations (local-test-gates.mjs TEST_DEPOSIT_TERMS). */
-export const HOME_DEPOSIT_CONFIRMATIONS = 6;
-/** One fixed transfer: the same label to the same address is the same chain event (local-test-stack.mjs chainTxHash). */
-export const HOME_DEPOSIT_LABEL = 'LOCAL-TEST-seed-home-deposit-v1';
+// The founder's Home content (local-test-home.mjs, HM-desks-03, J-home-ia-11 #3): nothing on our ledger. Founder a's
+// TEST wallet holds TEST venue funds at the TEST venue and a TEST balance at the TEST partner bank, and founder b pays
+// founder a a TEST amount there, which files founder a's one inbox row. Every figure is an illustrative TEST value.
+/** What the TEST partner bank holds for founder a (its own figure, `testPartner.fund`), before founder b's payment. */
+export const HOME_PARTNER_ASSET = 'USDT';
+export const HOME_PARTNER_AMOUNT = '50';
+/** Founder b's TEST balance at the partner, and what founder b pays founder a from it (a partner move, no ledger post). */
+export const HOME_SENDER_AMOUNT = '20';
+export const HOME_TRANSFER_AMOUNT = '5';
+/** What the TEST venue holds for founder a's TEST wallet (its TEST deposit control). */
+export const HOME_VENUE_ASSET = 'USDC';
+export const HOME_VENUE_AMOUNT = '500';
 export const HOME_NOTICE_TITLE = 'TEST · This is a test build';
 export const HOME_NOTICE_BODY = 'TEST notice from the tester seed. Balances here are TEST funds, not real money.';
 /** The TEST notice stays open as long as a test stack is likely to live, unless the caller asks for a shorter window. */

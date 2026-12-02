@@ -1,54 +1,44 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { ZodTypeAny } from 'zod';
+import { useCallback, useId, useMemo, useRef, useState } from 'react';
 import { currentReturnLocation } from '../../app/location';
-import { authoredRefusal, type ApiClient } from '../../shared/api';
-import { readContract, type ContractData, type ContractProcedure } from '../../shared/contract-call';
-import type { Resource } from '../../shared/resource';
-import { Button, Loading } from '../../shared/ui';
+import { callAs, type ApiClient, type ApiResult } from '../../shared/api';
+import { IDENTITY_RANK_GET, IDENTITY_RANK_PERKS } from '@intafaced/contracts/identity-rank-procedures';
+import { held, useResource, type Resource } from '../../shared/resource';
+import { Button } from '@intafaced/ui/lit';
+import { Loading } from './kit-parts';
 import { uiCopy, uiMessage } from '../../shared/ui-copy';
-import { useSession, type Session } from '../session/session';
-import { stamp } from '../../screens/money/time';
+import { useSession, type Session } from '../session';
+import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
-import { formatXp, rankGetFor, rankPerksGet } from './rank-perks-api';
+import { accountPerks, formatXp, rankForOwner, type AccountPerks, type AccountRank } from './rank-perks-api';
 import { rankPerksCopy as copy } from './rank-perks-copy';
-import './rank-perks.css';
+import { useEventListener } from '../../shared/outside';
 
 type ReadContext = { api: ApiClient; owner: string | null; session: Session | null; href: string; departure: number };
 
-function useAccountRead<P extends ContractProcedure<ZodTypeAny, undefined>>(
-  context: ReadContext,
-  procedure: P,
-  isCurrent: (context: ReadContext) => boolean,
-) {
-  type T = ContractData<P>;
-  const [revision, setRevision] = useState(0);
-  const [answer, setAnswer] = useState<{ context: ReadContext; revision: number; resource: Resource<T> } | null>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    if (isCurrent(context)) {
-      void readContract(context.api, procedure as ContractProcedure<P['output'], undefined>, undefined, { signal: controller.signal }).then(
-        (result) => {
-          if (!controller.signal.aborted && isCurrent(context))
-            setAnswer({
-              context,
-              revision,
-              resource: result.ok ? { status: 'ready', data: result.data } : { status: 'failed', failure: result },
-            });
-        },
-        () => {
-          if (!controller.signal.aborted && isCurrent(context))
-            setAnswer({ context, revision, resource: { status: 'failed', failure: authoredRefusal('error', { key: 'loadFailed' }) } });
-        },
-      );
-    }
-    return () => controller.abort();
-  }, [context, revision, procedure, isCurrent]);
-  const resource: Resource<T> =
-    answer?.context === context && answer.revision === revision && isCurrent(context) ? answer.resource : { status: 'loading' };
+type AccountRead<T> = (api: ApiClient, signal: AbortSignal) => Promise<ApiResult<T>>;
+
+const readPerks: AccountRead<AccountPerks> = (api, signal) => callAs(api, IDENTITY_RANK_PERKS, undefined, accountPerks, { signal });
+
+const contextIds = new WeakMap<ReadContext, number>();
+let nextContextId = 0;
+function contextKey(context: ReadContext): number {
+  let id = contextIds.get(context);
+  if (id === undefined) {
+    id = ++nextContextId;
+    contextIds.set(context, id);
+  }
+  return id;
+}
+
+function useAccountRead<T>(name: string, context: ReadContext, read: AccountRead<T>, isCurrent: (context: ReadContext) => boolean) {
+  const { resource, reload } = useResource(
+    (signal) => (isCurrent(context) ? read(context.api, signal) : held<T>()),
+    `rank-perks:${name}:${contextKey(context)}`,
+  );
   return {
-    resource,
+    resource: isCurrent(context) ? resource : ({ status: 'loading' } as Resource<T>),
     reload: () => {
-      if (isCurrent(context)) setRevision((value) => value + 1);
+      if (isCurrent(context)) reload();
     },
   };
 }
@@ -63,22 +53,15 @@ export function RankPerks() {
   const current = useRef({ api, owner, session });
   current.current = { api, owner, session };
   // Observed departures invalidate even an A→B→A sequence batched into one render.
-  useEffect(() => {
-    function observe() {
-      const href = currentReturnLocation();
-      if (href !== observed.current.href) {
-        observed.current = { href, departure: observed.current.departure + 1 };
-        setLocation(observed.current);
-      }
+  function observe() {
+    const href = currentReturnLocation();
+    if (href !== observed.current.href) {
+      observed.current = { href, departure: observed.current.departure + 1 };
+      setLocation(observed.current);
     }
-    window.addEventListener('popstate', observe);
-    window.addEventListener('hashchange', observe);
-    observe();
-    return () => {
-      window.removeEventListener('popstate', observe);
-      window.removeEventListener('hashchange', observe);
-    };
-  }, []);
+  }
+  useEventListener(window, 'popstate', observe);
+  useEventListener(window, 'hashchange', observe);
   const context = useMemo(() => ({ api, owner, session, ...location }), [api, owner, session, location]);
   const isCurrent = useCallback(
     (original: ReadContext) =>
@@ -93,25 +76,31 @@ export function RankPerks() {
       currentReturnLocation() === original.href,
     [],
   );
-  const rankProcedure = useMemo(() => rankGetFor(owner ?? ''), [owner]);
-  const rank = useAccountRead(context, rankProcedure, isCurrent);
-  const perks = useAccountRead(context, rankPerksGet, isCurrent);
+  const readRank = useMemo<AccountRead<AccountRank>>(
+    () => (api, signal) => callAs(api, IDENTITY_RANK_GET, undefined, rankForOwner(owner ?? ''), { signal }),
+    [owner],
+  );
+  const rank = useAccountRead('rank', context, readRank, isCurrent);
+  const perks = useAccountRead('perks', context, readPerks, isCurrent);
   if (!owner || !session) return null;
 
   function failed<T>(resource: Resource<T>, half: 'rank' | 'perks', retry: () => void) {
     if (resource.status !== 'failed') return null;
     const failure = resource.failure;
     return (
-      <div className="rank-perks__failure" role="status">
-        <h3>
+      <div className="lt-refusal" data-testid="rank-perks__failure" role="status">
+        <h3 className="lt-refusal-title">
           <Copy k={half === 'rank' ? 'failedRank' : 'failedPerks'} />
         </h3>
-        <p lang={failure.messageCopy ? uiCopy.forLocale(requestedLocale).languageFor(failure.messageCopy.key) : 'und'}>
+        <p
+          className="lt-refusal-body"
+          lang={failure.messageCopy ? uiCopy.forLocale(requestedLocale).languageFor(failure.messageCopy.key) : 'und'}
+        >
           {failure.messageCopy ? uiMessage(failure.messageCopy, requestedLocale) : failure.message}
         </p>
         {failure.reason === 'unauthorized' ? (
           <a
-            className="text-link"
+            className="lt-link"
             href={`/login?redirect=${encodeURIComponent(currentReturnLocation())}`}
             onClick={(event) => {
               event.currentTarget.href = `/login?redirect=${encodeURIComponent(currentReturnLocation())}`;
@@ -120,7 +109,7 @@ export function RankPerks() {
             <Copy k="signIn" />
           </a>
         ) : (
-          <Button variant="secondary" onClick={retry}>
+          <Button tone="secondary" onClick={retry}>
             <Copy k={half === 'rank' ? 'retryRank' : 'retryPerks'} />
           </Button>
         )}
@@ -130,13 +119,13 @@ export function RankPerks() {
   const value = rank.resource.status === 'ready' ? rank.resource.data : null;
   const benefit = perks.resource.status === 'ready' ? perks.resource.data : null;
   return (
-    <section data-testid="rank-perks" className="rank-perks" aria-label={t('title')}>
-      <section className="rank-perks__rank" aria-labelledby={`${id}-rank`}>
-        <header className="rank-perks__heading">
+    <section id="rank-perks" data-testid="rank-perks" aria-label={t('title')}>
+      <section data-testid="rank-perks__rank" aria-labelledby={`${id}-rank`}>
+        <header className="lt-title-row">
           <h2 id={`${id}-rank`}>
             <Copy k="rank" />
           </h2>
-          <Button variant="secondary" disabled={rank.resource.status === 'loading'} onClick={rank.reload}>
+          <Button tone="secondary" disabled={rank.resource.status === 'loading'} onClick={rank.reload}>
             <Copy k="refreshRank" />
           </Button>
         </header>
@@ -144,10 +133,11 @@ export function RankPerks() {
         {failed(rank.resource, 'rank', rank.reload)}
         {value && (
           <>
-            <p className="rank-perks__number">
+            {/* J-academy-05 finds the rank and the perks by these test ids. */}
+            <p data-testid="rank-perks__number">
               <Copy k="rankValue" params={{ count: value.rank }} />
             </p>
-            <dl className="rank-perks__counts">
+            <dl>
               {(['xp', 'seasonXp', 'nextRankAt'] as const).map((field) => (
                 <div key={field}>
                   <dt>
@@ -157,7 +147,7 @@ export function RankPerks() {
                 </div>
               ))}
             </dl>
-            <p className="rank-perks__updated">
+            <p className="lt-hint">
               <Copy k="updated" />{' '}
               <time dateTime={value.updatedAt} lang={requestedLocale}>
                 {stamp(value.updatedAt, timeZone)}
@@ -166,22 +156,22 @@ export function RankPerks() {
           </>
         )}
       </section>
-      <section className="rank-perks__perks" aria-labelledby={`${id}-perks`}>
-        <header className="rank-perks__heading">
+      <section data-testid="rank-perks__perks" aria-labelledby={`${id}-perks`}>
+        <header className="lt-title-row">
           <h2 id={`${id}-perks`}>
             <Copy k="perks" />
           </h2>
-          <Button variant="secondary" disabled={perks.resource.status === 'loading'} onClick={perks.reload}>
+          <Button tone="secondary" disabled={perks.resource.status === 'loading'} onClick={perks.reload}>
             <Copy k="refreshPerks" />
           </Button>
         </header>
-        <p className="rank-perks__boundary">
+        <p className="lt-hint">
           <Copy k="separate" />
         </p>
         {perks.resource.status === 'loading' && <Loading label={<Copy k="loadingPerks" />} />}
         {failed(perks.resource, 'perks', perks.reload)}
         {benefit && (
-          <dl className="rank-perks__rows">
+          <dl data-testid="rank-perks__rows">
             <div>
               <dt>
                 <Copy k="fee" />
@@ -192,7 +182,7 @@ export function RankPerks() {
             </div>
           </dl>
         )}
-        <p className="rank-perks__boundary">
+        <p className="lt-hint">
           <Copy k="boundary" />
         </p>
       </section>

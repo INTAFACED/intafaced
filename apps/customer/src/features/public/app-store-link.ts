@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
-import { outreachPublicProblem, outreachPublicSettingsSchema } from '@intafaced/contracts/outreach-public';
-import { contractProcedure, readContract } from '../../shared/contract-call';
-import { useApi } from '../session/session';
-
-const publicSettings = contractProcedure('ops', 'outreach.publicSettings', { output: outreachPublicSettingsSchema });
+import { useMemo } from 'react';
+import { useKept } from '../../shared/kept';
+import { useResource } from '../../shared/resource';
+import { keyOf } from '../../shared/resource-key';
+import { outreachPublicProblem } from '@intafaced/contracts/outreach-public';
+import { OPS_OUTREACH_PUBLIC_SETTINGS } from '@intafaced/contracts/ops-public-procedures';
+import { useApi } from '../session';
 
 /**
  * The store link /app shows (SP-pages-03): the founders' https store address from the outreach desk, or `null` when none is
@@ -18,18 +19,16 @@ export function appStoreHref(read: { ok: true; appStoreUrl: string | null } | { 
 /** Reads `outreach.publicSettings` (public: a signed-out visitor reads it too) for the store link. */
 export function useAppStoreLink(): string | null {
   const api = useApi();
-  const [href, setHref] = useState<string | null>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    void readContract(api, publicSettings, undefined, { signal: controller.signal })
-      .then((answer) => {
-        if (!controller.signal.aborted)
-          setHref(appStoreHref(answer.ok ? { ok: true, appStoreUrl: answer.data.appStoreUrl } : { ok: false }));
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setHref(null);
-      });
-    return () => controller.abort();
-  }, [api]);
-  return href;
+  const { resource } = useResource(
+    (signal) => api.call(OPS_OUTREACH_PUBLIC_SETTINGS, undefined, { signal }),
+    `app-store-link:${keyOf(api)}`,
+  );
+  const answered = useMemo(
+    () =>
+      resource.status === 'loading'
+        ? null
+        : { href: appStoreHref(resource.status === 'ready' ? { ok: true, appStoreUrl: resource.data.appStoreUrl } : { ok: false }) },
+    [resource],
+  );
+  return useKept(answered)?.href ?? null;
 }

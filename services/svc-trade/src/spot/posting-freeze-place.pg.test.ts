@@ -10,16 +10,25 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
-import { LedgerError, MemoryLedger, parseAmount as amt, recipes, type LedgerTx, type PostRequest } from '@intafaced/ledger-client';
+import {
+  LedgerError,
+  MemoryLedger,
+  parseAmount as amt,
+  recipes,
+  type LedgerTx,
+  type PostRequest,
+  stampPostAttempts,
+} from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { toCcxtError } from '../ccxt-errors.js';
 import { POSTING_FROZEN, SETTLEMENT_PENDING } from '../ledger-public-code.js';
 import { TradeService } from '../controls/test-admission.js';
 import { PUBLISHED_TEST_FEE_SCHEDULE, READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor } from './testing.js';
 import type { Market } from './types.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -39,7 +48,10 @@ class FreezableLedger extends MemoryLedger {
   override async post(request: PostRequest): Promise<LedgerTx> {
     if (this.frozen) {
       await this.onRefuse?.();
-      throw new LedgerError('Ledger posting is frozen: TEST freeze', 'ledger.frozen');
+      // One attempt, refused by name: stamped as the HTTP client stamps it.
+      const err = new LedgerError('Ledger posting is frozen: TEST freeze', 'ledger.frozen');
+      stampPostAttempts(err, 1);
+      throw err;
     }
     return super.post(request);
   }
@@ -48,7 +60,7 @@ class FreezableLedger extends MemoryLedger {
 async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> {
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
   if (envUrl) return { url: envUrl, stop: async () => undefined };
-  const container = await new PostgreSqlContainer('postgres:16-alpine')
+  const container = await testPostgres('postgres:16-alpine')
     .withDatabase('intafaced_posting_freeze_test')
     .withUsername('intafaced')
     .withPassword('intafaced')
@@ -93,7 +105,7 @@ describe('the order door under the platform posting freeze (PG-hard)', () => {
     matching = new StubMatching();
     matching.asks = [['100', '5']];
     matching.bids = [['99', '5']];
-    trade = new TradeService(db.sql, ledger, matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
+    trade = new TradeService(db.sql, tradeLedgerOver(ledger), matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
       feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,

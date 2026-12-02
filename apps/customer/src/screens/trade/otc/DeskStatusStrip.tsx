@@ -3,7 +3,9 @@ import type { ReactNode } from 'react';
 import type { DeskStatus } from '../rooms/api';
 import { roomWords } from '../rooms/refusals';
 import { Refusal } from '../rooms/RoomNotices';
-import { Badge, Button, Skeleton, type Loadable } from '../rooms/ui';
+import { Button, Tag } from '@intafaced/ui/lit';
+import { Skeleton } from '@intafaced/ui/lit/templates';
+import type { Loadable } from '../rooms/ui';
 import { otcCopy } from './copy';
 
 function Item({ label, on, onWord, offWord, why }: { label: string; on: boolean; onWord: string; offWord: string; why: ReactNode }) {
@@ -11,14 +13,10 @@ function Item({ label, on, onWord, offWord, why }: { label: string; on: boolean;
     <div className="flex min-w-0 flex-col gap-0.5">
       <div className="flex items-center gap-2 text-sm text-fg-2">
         {label}
-        <Badge
-          tone={on ? 'lime' : 'warn'}
-          variant="outline"
-          density="dense"
-          icon={on ? <CircleCheck size={12} /> : <CircleSlash size={12} />}
-        >
+        <Tag tone={on ? 'accent' : 'warn'} className="inline-flex items-center gap-1">
+          {on ? <CircleCheck size={12} aria-hidden="true" /> : <CircleSlash size={12} aria-hidden="true" />}
           {on ? onWord : offWord}
-        </Badge>
+        </Tag>
       </div>
       <p className="m-0 max-w-[48ch] text-xs text-fg-2">{why}</p>
     </div>
@@ -28,18 +26,18 @@ function Item({ label, on, onWord, offWord, why }: { label: string; on: boolean;
 /** Before anything is typed: is the desk open to me, who prices, and is the mid price feed wired. */
 export function DeskStatusStrip({ desk }: { desk: Loadable<DeskStatus> }) {
   const { t } = otcCopy.useCopy();
-  if (desk.status === 'loading') return <Skeleton className="h-12 w-full" />;
+  if (desk.status === 'loading') return <Skeleton shape="text" count={2} />;
   if (desk.status === 'refused') return <Refusal words={roomWords({ code: desk.code })} size="inline" />;
   if (desk.status === 'error')
     return (
       <div className="flex items-center gap-3 text-sm text-fg-2">
         {t('Desk status unreadable')}
-        <Button variant="secondary" size={28} onClick={desk.retry}>
+        <Button size="sm" onClick={desk.retry}>
           {t('Try again')}
         </Button>
       </div>
     );
-  if (desk.status === 'empty') return <p className="m-0 text-sm text-fg-2">{t('Desk status empty')}</p>;
+  if (desk.status === 'empty') return <p className="lt-hint">{t('Desk status empty')}</p>;
   const { published, makerRouting, midFeed, assets, minTier } = desk.data;
   const level = minTier === 'basic' || minTier === 'full' || minTier === 'institutional' ? minTier : null;
   return (
@@ -73,21 +71,20 @@ export function DeskStatusStrip({ desk }: { desk: Loadable<DeskStatus> }) {
         why={level ? t('Level on reason') : t('Level off reason')}
       />
       <section aria-label={t('Assets on the desk')} className="flex min-w-0 flex-col gap-0.5">
-        <div className="text-sm text-fg-2">{t('Assets on the desk')}</div>
+        <div className="lt-hint">{t('Assets on the desk')}</div>
         {assets?.length ? (
           <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
             {assets.map((asset) => (
               <li key={asset}>
-                <Badge tone="neutral" variant="outline" density="dense">
-                  {asset}
-                </Badge>
+                <Tag tone="neutral">{asset}</Tag>
               </li>
             ))}
           </ul>
         ) : (
-          <Badge tone="warn" variant="outline" density="dense" icon={<CircleSlash size={12} />}>
+          <Tag tone="warn" className="inline-flex items-center gap-1">
+            <CircleSlash size={12} aria-hidden="true" />
             {t('Not set')}
-          </Badge>
+          </Tag>
         )}
         <p className="m-0 max-w-[48ch] text-xs text-fg-2">{assets?.length ? t('Assets on reason') : t('Assets off reason')}</p>
       </section>

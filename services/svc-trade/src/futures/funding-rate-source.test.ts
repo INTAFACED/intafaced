@@ -1,6 +1,6 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { fixedFundingRateSource, isRateFresh, memoryFundingRateBook, periodIdFor } from './funding-rate-source.js';
+import { recipePosterOver } from '@intafaced/ledger-client/post-recipe';
+import { fixedFundingRateSource, isRateFresh, memoryFundingRateBook, periodIdFor, preferFundingRateSource } from './funding-rate-source.js';
 
 /** Test-only magnitude bound — NOT product law (D2). */
 const FIXTURE_FUNDING_MAX_ABS = '1';
@@ -116,11 +116,51 @@ describe('fixedFundingRateSource', () => {
 });
 
 describe('no invented 8h freshness default', () => {
-  it('source does not pin a typical funding interval', () => {
-    const src = readFileSync(new URL('./funding-rate-source.ts', import.meta.url), 'utf8');
-    expect(src).not.toMatch(/8 \* 60 \* 60/);
-    expect(src).not.toMatch(/28_?800_?000/);
-    expect(src).not.toMatch(/typical funding interval/);
+  it('source does not pin a typical funding interval', async () => {
+    // A fresh rate with no maxAgeMs named quotes nothing: there is no 8 h (or any) freshness window of its own.
+    const book = memoryFundingRateBook({ now: () => 1_000_000 });
+    book.set({ marketId: 'm1', rate: '0.0001', periodId: 'p1', asOfMs: 1_000_000 });
+    const at = new Date(1_000_000 + 60_000);
+    expect(await book.source().quote({ marketId: 'm1', at })).toBeNull();
+    // Just inside and just past an 8 h window: the named policy alone decides.
+    const eightHours = 8 * 60 * 60 * 1000;
+    expect(await book.source({ maxAgeMs: eightHours }).quote({ marketId: 'm1', at: new Date(1_000_000 + eightHours) })).toEqual({
+      rate: '0.0001',
+      periodId: 'p1',
+      marketId: 'm1',
+    });
+    expect(await book.source({ maxAgeMs: 1000 }).quote({ marketId: 'm1', at })).toBeNull();
+  });
+
+  it('no export has an 8h boundary of its own: only a named policy draws one', async () => {
+    const eightHours = 8 * 60 * 60 * 1000;
+    const ages = [0, 1, eightHours - 1, eightHours, eightHours + 1, 3 * eightHours];
+    const entry = { marketId: 'm1', rate: '0.0001', periodId: 'p1', asOfMs: 1_000_000 };
+    const quoteAt = (src: { quote(i: { marketId: string; at: Date }): Promise<unknown> }, age: number) =>
+      src.quote({ marketId: 'm1', at: new Date(entry.asOfMs + age) });
+    for (const age of ages) {
+      // Book with no policy, on the book or on the source: nothing quotes, at any age.
+      const bare = memoryFundingRateBook({ now: () => entry.asOfMs + age });
+      bare.set(entry);
+      expect(await quoteAt(bare.source(), age), `bare ${age}`).toBeNull();
+      // A named window decides alone, on the book or on the source, at its own edge and not at 8h.
+      for (const maxAgeMs of [1_000, eightHours * 2]) {
+        const named = memoryFundingRateBook({ now: () => entry.asOfMs + age, policy: { maxAgeMs } });
+        named.set(entry);
+        const fresh = age <= maxAgeMs;
+        expect(Boolean(await quoteAt(named.source(), age)), `book ${maxAgeMs} ${age}`).toBe(fresh);
+        expect(Boolean(await quoteAt(bare.source({ maxAgeMs }), age)), `source ${maxAgeMs} ${age}`).toBe(fresh);
+        expect(isRateFresh(entry, entry.asOfMs + age, maxAgeMs), `isRateFresh ${maxAgeMs} ${age}`).toBe(fresh);
+      }
+      // maxAgeMs 0 is the explicit "no age limit" choice; it never becomes 8h.
+      expect(isRateFresh(entry, entry.asOfMs + age, 0)).toBe(true);
+      // The fixed source and the preferring source pass a quote on unchanged, whatever its age.
+      const fixed = fixedFundingRateSource({ marketId: 'm1', rate: '0.0001', periodId: 'p1' });
+      expect(await quoteAt(fixed, age)).toEqual({ marketId: 'm1', rate: '0.0001', periodId: 'p1' });
+      expect(await quoteAt(preferFundingRateSource(bare.source(), fixed), age)).toEqual({ marketId: 'm1', rate: '0.0001', periodId: 'p1' });
+      expect(await quoteAt(preferFundingRateSource(bare.source(), fixedFundingRateSource(null)), age)).toBeNull();
+    }
+    expect(periodIdFor('m1', '2026-07-31T00:00:00.000Z')).toBe('m1:2026-07-31T00:00:00.000Z');
   });
 });
 
@@ -148,12 +188,12 @@ describe('integration: rate book → funding tick', () => {
         periods: memoryFundingPeriodStore(),
         margins: memoryFundingMarginApplier(),
         maxAbsRate: FIXTURE_FUNDING_MAX_ABS,
-        ledger: {
+        ledger: recipePosterOver({
           async post(req) {
             posts.push(req);
             return { id: 'x', idempotencyKey: req.idempotencyKey } as never;
           },
-        },
+        }),
         now: () => new Date(1_000_000),
       },
       'm1',
@@ -187,12 +227,12 @@ describe('integration: rate book → funding tick', () => {
         periods: memoryFundingPeriodStore(),
         margins: memoryFundingMarginApplier(),
         maxAbsRate: FIXTURE_FUNDING_MAX_ABS,
-        ledger: {
+        ledger: recipePosterOver({
           async post(req) {
             posts.push(req);
             return { id: 'x', idempotencyKey: req.idempotencyKey } as never;
           },
-        },
+        }),
         now: () => new Date(1_000_000),
       },
       'm1',

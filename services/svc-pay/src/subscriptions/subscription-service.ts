@@ -1,6 +1,6 @@
 import type { Sql } from 'postgres';
 import { assertCollectionMethodAvailable, collectionMethodOf, type CollectionMethod } from './merchant-disp-bill-rep-collection-method.js';
-import { transaction } from '@intafaced/db';
+import { transaction, type Queryable } from '@intafaced/db';
 import { fingerprintRequest } from '../rest-idempotency.js';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import {
@@ -22,6 +22,7 @@ import {
   assertWithinMandateWindow,
   chargeIdempotencyKey,
   invoiceExpiredAt,
+  isHardDecline,
   lastAuthorisedOccurrence,
   occurrenceDueAt,
   planChargeCycle,
@@ -581,7 +582,7 @@ export class SubscriptionService {
     return this.readSubscription(this.sql, subscriptionId);
   }
 
-  private async readSubscription(sql: Sql, subscriptionId: string): Promise<SubscriptionRecord> {
+  private async readSubscription(sql: Queryable, subscriptionId: string): Promise<SubscriptionRecord> {
     const rows = await sql<SubRow[]>`
       SELECT id, mandate_id, merchant_id, customer_id, next_run_at, status,
                 cancelled_at, path, created_at, anchor_at, anchor_occurrence,
@@ -1138,16 +1139,25 @@ export class SubscriptionService {
         if (plan.kind === 'retry') report.retried += 1;
         else if (attempt.outcome === 'invoiced') report.fired += 1;
 
+        const hardDeclined = attempt.outcome === 'rejected' && isHardDecline(attempt.rejectionCode);
+        if (hardDeclined) {
+          await this.stall(sub.id, 'arrears', now);
+          report.stalled += 1;
+        }
+
         report.outcomes.push({
           subscriptionId: sub.id,
           occurrence: plan.occurrence,
           outcome: attempt.outcome,
           rejectionCode: attempt.rejectionCode,
+          ...(hardDeclined ? { stallReason: 'arrears' as const } : {}),
           noticeCode: attempt.noticeCode,
           notifyStatus: attempt.notifyStatus ?? undefined,
           idempotencyKey: attempt.idempotencyKey,
           lateIntervals: plan.kind === 'charge' ? plan.lateIntervals : undefined,
         });
+
+        if (hardDeclined) return;
 
         if (plan.kind === 'charge') {
           /*
@@ -1267,9 +1277,10 @@ export class SubscriptionService {
               attempt_count: number;
               exhausted_at: Date | null;
               payment_id: string | null;
+              rejection_code: string | null;
             }>
           >`
-            SELECT id, status, amount::text, attempt_count, exhausted_at, payment_id
+            SELECT id, status, amount::text, attempt_count, exhausted_at, payment_id, rejection_code
               FROM pay.subscription_executions
              WHERE subscription_id = ${sub.id} AND occurrence = ${occurrence}
              FOR UPDATE
@@ -1285,7 +1296,10 @@ export class SubscriptionService {
            * invoice off this row. Attach that id before already-fired. Do not
            * open another invoice and do not change the amount.
            */
-          if (row.exhausted_at !== null || (row.status === 'rejected' && row.attempt_count >= MAX_ATTEMPTS_PER_CYCLE)) {
+          if (
+            row.exhausted_at !== null ||
+            (row.status === 'rejected' && (row.attempt_count >= MAX_ATTEMPTS_PER_CYCLE || isHardDecline(row.rejection_code)))
+          ) {
             if (row.payment_id === null) {
               await this.attachCreatedPayment(tx, row.id, sub.id, occurrence);
             }
@@ -1443,7 +1457,7 @@ export class SubscriptionService {
             notifyStatus: notify.notifyStatus,
           };
         } catch (err) {
-          const code = err instanceof PayError ? err.code : err instanceof Error ? err.message.slice(0, 120) : 'invoice.failed';
+          const code = rejectionCodeOf(err);
           await this.rejectCycle(tx, executionId, code, attemptCount, now, openedPaymentId);
           return { outcome: 'rejected' as const, rejectionCode: code, idempotencyKey };
         }
@@ -1548,9 +1562,10 @@ export class SubscriptionService {
         attempt_count: number;
         exhausted_at: Date | null;
         last_attempt_at: Date | null;
+        rejection_code: string | null;
       }>
     >`
-      SELECT occurrence, status, attempt_count, exhausted_at, last_attempt_at
+      SELECT occurrence, status, attempt_count, exhausted_at, last_attempt_at, rejection_code
         FROM pay.subscription_executions
        WHERE subscription_id = ${subscriptionId}
        ORDER BY occurrence DESC
@@ -1564,6 +1579,7 @@ export class SubscriptionService {
       attemptCount: Number(row.attempt_count ?? 1),
       exhausted: row.exhausted_at !== null,
       lastAttemptAt: row.last_attempt_at,
+      rejectionCode: row.rejection_code,
     };
   }
 
@@ -1619,14 +1635,14 @@ export class SubscriptionService {
   }
 
   private async rejectCycle(
-    tx: Sql,
+    tx: Queryable,
     executionId: string,
     code: string,
     attemptCount: number,
     now: Date,
     paymentId: string | null = null,
   ): Promise<void> {
-    const exhausted = attemptCount >= MAX_ATTEMPTS_PER_CYCLE;
+    const exhausted = attemptCount >= MAX_ATTEMPTS_PER_CYCLE || isHardDecline(code);
     await tx`
       UPDATE pay.subscription_executions
          SET status = 'rejected', rejection_code = ${code},
@@ -1638,7 +1654,7 @@ export class SubscriptionService {
   }
 
   /** The payment openInvoice already committed for this period, if one exists. */
-  private async createdPaymentId(tx: Sql, subscriptionId: string, occurrence: number): Promise<string | null> {
+  private async createdPaymentId(tx: Queryable, subscriptionId: string, occurrence: number): Promise<string | null> {
     const prior = await tx<Array<{ payment_id: string; matches: boolean }>>`
       SELECT e.payment_id,
         (p.merchant_id = s.merchant_id AND m.merchant_id = s.merchant_id AND m.customer_id = s.customer_id
@@ -1663,7 +1679,7 @@ export class SubscriptionService {
    * Store that payment on the execution. The amount and the status stay as
    * they are: this is the invoice already created, not a new charge.
    */
-  private async attachCreatedPayment(tx: Sql, executionId: string, subscriptionId: string, occurrence: number): Promise<void> {
+  private async attachCreatedPayment(tx: Queryable, executionId: string, subscriptionId: string, occurrence: number): Promise<void> {
     const paymentId = await this.createdPaymentId(tx, subscriptionId, occurrence);
     if (!paymentId) return;
     await tx`
@@ -1766,7 +1782,7 @@ export class SubscriptionService {
 
   private async requireMerchant(
     merchantId: string,
-    sql: Sql = this.sql,
+    sql: Queryable = this.sql,
   ): Promise<{ id: string; status: string; kybStatus: MerchantKybStatus }> {
     const rows = await sql<Array<{ id: string; status: string; kyb_status: MerchantKybStatus }>>`
       SELECT id, status, kyb_status FROM pay.merchants WHERE id = ${merchantId}
@@ -1791,6 +1807,15 @@ export class SubscriptionService {
       throw new PayError(kybRefuse.message, kybRefuse.code, kybRefuse.detail);
     }
   }
+}
+
+function rejectionCodeOf(err: unknown): string {
+  if (err instanceof PayError) {
+    const railCode = typeof err.detail?.failureCode === 'string' ? err.detail.failureCode.trim() : '';
+    if (err.code === 'pay.rail_declined' && railCode !== '') return railCode;
+    return err.code;
+  }
+  return err instanceof Error ? err.message.slice(0, 120) : 'invoice.failed';
 }
 
 function subscriptionListFilters(input: { search?: string; from?: string; to?: string; cursor?: string; assetId?: string }) {

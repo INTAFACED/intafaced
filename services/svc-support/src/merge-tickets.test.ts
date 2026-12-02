@@ -112,6 +112,27 @@ describe('merge duplicate requests', () => {
     expect((await support.getTicket({ userId: USER, ticketId: b })).mergedInto).toBeUndefined();
   });
 
+  it('refuses merging a request with a money_request case file with support.settle.refused, and leaves it open (#10353)', async () => {
+    const { store, support, lead, make } = await desk();
+    const [src, win] = [await make(USER, 1), await make(USER, 2)] as [string, string];
+    await support.escalate({
+      operatorId: LEAD,
+      ticketId: src,
+      reason: 'money_request',
+      summary: 'Customer asked for a payout.',
+      citedArticleIds: ['kb-deposit-withdraw-honest'],
+    });
+    const before = (await store.listEvents(src)).length;
+    await expect(lead.mergeTickets({ sourceId: src, survivorId: win, reason: 'dup' })).rejects.toMatchObject({
+      code: 'PRECONDITION_FAILED',
+      message: expect.stringContaining('support.settle.refused'),
+    });
+    expect((await support.getTicket({ userId: USER, ticketId: src })).status).not.toBe('closed');
+    expect(await store.findMergeBySource(src)).toBeNull();
+    expect(await store.listEvents(src)).toHaveLength(before);
+    expect(await store.listEvents(win)).toHaveLength(1);
+  });
+
   it('refuses a merge across two requester accounts', async () => {
     const { lead, make } = await desk();
     const [mine, theirs] = [await make(USER, 1), await make(OTHER, 2)] as [string, string];

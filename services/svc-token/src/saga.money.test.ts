@@ -8,14 +8,14 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { afterAll, beforeAll } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
 import { verifyServiceHeaders } from '@intafaced/contracts';
-import { MemoryLedger, parseAmount as amt, recipes, type LedgerClient } from '@intafaced/ledger-client';
+import { MemoryLedger, parseAmount as amt, recipes } from '@intafaced/ledger-client';
 import { describeMoneyDoor, type MoneyDoorScenario } from '@intafaced/ledger-client/testing/saga';
-import { createLedgerClient } from './ledger-client.js';
+import { createLedgerClient, tokenLedgerOver, type TokenLedger } from './ledger-client.js';
 import { TokenError, TokenService } from './token-service.js';
 import { DEFAULT_BUYBACK_PARAMS } from './economics/buyback.js';
 import { DEFAULT_EMISSION_PARAMS } from './economics/emission.js';
@@ -45,7 +45,7 @@ const options = {
 async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> {
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
   if (envUrl) return { url: envUrl, stop: async () => undefined };
-  const container = await new PostgreSqlContainer('postgres:16-alpine')
+  const container = await testPostgres('postgres:16-alpine')
     .withDatabase('intafaced_saga_test')
     .withUsername('intafaced')
     .withPassword('intafaced')
@@ -72,7 +72,7 @@ const database = () => {
   return db;
 };
 
-const serviceOver = (ledger: LedgerClient) => new TokenService(database().sql, ledger, new MemoryEventBus('svc-token'), options);
+const serviceOver = (ledger: TokenLedger) => new TokenService(database().sql, ledger, new MemoryEventBus('svc-token'), options);
 
 /** Runs `body` with the global fetch swapped for the harness fetch, over a service built on the real HTTP client. */
 async function overHarness(fetchImpl: typeof fetch, body: (token: TokenService) => Promise<unknown>): Promise<void> {
@@ -108,7 +108,7 @@ const closeStake: MoneyDoorScenario = {
   async setup(ledger) {
     await reset();
     await fundUser(ledger);
-    await serviceOver(ledger).stake({ userId: USER, amount: amt('400'), tier: 'flex', stakeId: STAKE_ID });
+    await serviceOver(tokenLedgerOver(ledger)).stake({ userId: USER, amount: amt('400'), tier: 'flex', stakeId: STAKE_ID });
   },
   run: (fetchImpl) =>
     overHarness(fetchImpl, async (token) => {

@@ -1,12 +1,14 @@
-import { createHttpLedgerClient, type HttpLedgerOptions, type LedgerClient } from '@intafaced/ledger-client';
-import { serviceCallSigner, type ServiceAuthMode, type ServiceSigner } from '@intafaced/contracts';
+import { createHttpLedgerClient, type HttpLedgerOptions, type LedgerClient, type MemoryLedgerBook } from '@intafaced/ledger-client';
+import { createHttpRecipePoster, recipePosterOver } from '@intafaced/ledger-client/post-recipe';
+import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
+import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 
 /**
  * Budgets for svc-ledger calls.
  *
  * Where svc-token waits on the ledger, and what is open while it does:
  *
- *   - `post` (stake, unstake, yield sweep and payout, buyback burn, emission mint) is always called with NO database
+ *   - `postRecipe` (stake, unstake, yield sweep and payout, buyback burn, emission mint) is always called with NO database
  *     transaction open: stake, buyback and emission commit their claim row first ("claim-before-post"), unstake commits
  *     its `unstaking` intent first, and yield posts after its plan is claimed. So the post budget protects the caller
  *     (an HTTP job or a bank call waiting on svc-token) and the connection pool, not an idle-in-transaction timer.
@@ -15,7 +17,7 @@ import { serviceCallSigner, type ServiceAuthMode, type ServiceSigner } from '@in
  *     checks. Postgres sees that connection as idle-in-transaction while svc-token waits on HTTP (the shared `createDb`
  *     limit is 60s; svc-token's own pool in `index.ts` sets none, so there is no tighter config to anchor to).
  *
- *   - post: 10s per attempt, 2 retries, 25s for the whole call including backoffs. Retrying a post is safe because the
+ *   - postRecipe: 10s per attempt, 2 retries, 25s for the whole call including backoffs. Retrying a post is safe because the
  *     ledger answers a reused idempotency key with the original transaction (every svc-token key is derived from the
  *     business event: `token.stake:<id>`, `token.emission:<asset>:<epoch>`, `token.burn:...`, `reward:yield:<window>:<user>`), or
  *     refuses a different body (`ledger.idempotency_conflict`).
@@ -32,26 +34,44 @@ const POST_BUDGET = { timeoutMs: 10_000, retries: 2, deadlineMs: 25_000 } as con
 const READ_BUDGET = { timeoutMs: 3_000, retries: 1, deadlineMs: 5_000 } as const;
 
 /**
+ * What svc-token asks of svc-ledger: every movement by its recipe's name on the `postRecipe` door (the ledger builds the
+ * post; svc-token never assembles one), and the reads. There is no raw `post` here.
+ */
+export type TokenLedger = LedgerClient;
+
+/** The same door in process, over any in-memory ledger (in tests): it books what the door books. */
+export function tokenLedgerOver(ledger: MemoryLedgerBook): TokenLedger {
+  const door = recipePosterOver(ledger);
+  return {
+    postRecipe: (call) => door.postRecipe(call),
+    balance: (ref) => ledger.balance(ref),
+    balances: (ownerType, ownerId) => ledger.balances(ownerType, ownerId),
+    getTx: (txId) => ledger.getTx(txId),
+    getTxByKey: (idempotencyKey) => ledger.getTxByKey(idempotencyKey),
+  };
+}
+
+/**
  * svc-token's client for svc-ledger: the shared HTTP client, signed as `svc-token`.
  *
  * §2: services never touch another service's tables. svc-token moves a great deal of value (staking, yield, emissions,
- * burns) and every bit of it goes over this client into svc-ledger, which owns the balance graph. It implements the same
- * `LedgerClient` interface the in-memory reference and the Postgres engine implement, so the money paths in
- * `token-service.ts` are written once and tested against the reference without a network.
+ * burns) and every bit of it goes over this client into svc-ledger, which owns the balance graph. Every movement is a
+ * recipe named on the `postRecipe` door (`createHttpRecipePoster`), so the money paths in `token-service.ts` are written
+ * once and tested against the in-memory reference through the same door builder (`tokenLedgerOver`) without a network.
  *
- * Service credentials (§2): svc-ledger's `post` is a `serviceProcedure`, so this client must prove which service it is.
+ * Service credentials (§2): svc-ledger's `postRecipe` is a service call, so this client must prove which service it is.
  * The signature covers a timestamp and the body (L2-6): the shared transport signs the exact bytes it sends, once per
  * attempt, so a captured header stops working after the skew window and cannot be replayed against another stake,
  * unstake or epoch mint.
  *
- * Because it is the shared client, a post returns the entries the ledger actually booked, and `getTx` / `getTxByKey`
+ * Because it is the shared transport, a post returns the entries the ledger actually booked, and `getTx` / `getTxByKey`
  * answer (through the read-only `txById` / `txByKey` doors) instead of throwing "not exposed".
  */
 export function createLedgerClient(
   baseUrl: string,
   internalSecret: string,
   s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
-): LedgerClient {
+): TokenLedger {
   const shared: Pick<HttpLedgerOptions, 'baseUrl' | 'sign' | 'fetch'> = {
     baseUrl,
     sign: serviceCallSigner({ service: 'svc-token', audience: 'svc-ledger', legacySecret: internalSecret, s2s }),
@@ -59,11 +79,11 @@ export function createLedgerClient(
     // client is built (telemetry, a test door) still sees every ledger call.
     fetch: (input, init) => globalThis.fetch(input, init),
   };
-  const writer = createHttpLedgerClient({ ...shared, ...POST_BUDGET });
+  const writer = createHttpRecipePoster({ ...shared, ...POST_BUDGET });
   const reader = createHttpLedgerClient({ ...shared, ...READ_BUDGET });
 
   return {
-    post: (request) => writer.post(request),
+    postRecipe: (call) => writer.postRecipe(call),
     balance: (ref) => reader.balance(ref),
     balances: (ownerType, ownerId) => reader.balances(ownerType, ownerId),
     getTx: (txId) => reader.getTx(txId),

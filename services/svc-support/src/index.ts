@@ -1,19 +1,24 @@
 import postgres from 'postgres';
 import { createIdentityWithdrawalFreezeClient, WithdrawalFreezes } from './withdrawal-freeze.js';
+import { AccountFreezes, createIdentityAccountFreezeClient } from './account-freeze.js';
 import { createPayOwnershipClient, SqlLinkBook, TicketLinks } from './ticket-links.js';
 import { createHmac } from 'node:crypto';
 import { createChatProfileClient, SqlChatBook, SupportChat } from './chat.js';
 import { officialChannelsFromEnv } from './official-channels.js';
 import { GuestRequests } from './guest-requests.js';
+import { createIdentityLayoutsClient, createNotifyChartsClient } from './charts-lookup.js';
 import { createGuestVerificationClient } from './guest-verification-client.js';
 import { edgeTrustFromEnv } from '@intafaced/config';
-import { createBankScamTransferClient, createEdgeContext, s2sFromEnv } from '@intafaced/contracts';
+import { createBankScamTransferClient } from '@intafaced/contracts/bank-scam-transfer';
+import { createEdgeContext } from '@intafaced/contracts/edge';
+import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
 import { env } from './env.js';
 import { createAccountStateClient } from './account-state.js';
 import { createTicketOrderClient, DarkTicketOrderSource } from './ticket-order.js';
 import { createSupportHttpApp } from './http-app.js';
 import { SqlContactBook } from './contact-channels.js';
 import { SqlAttachmentSettingsBook } from './attachment-settings.js';
+import { SqlResponseTargetBook } from './response-targets.js';
 import { SqlSurveyBook } from './survey-settings.js';
 import { SqlHelpCentreBook } from './help-centre.js';
 import { RequestForms, SqlFormsStore } from './request-forms.js';
@@ -37,9 +42,12 @@ import { SupportService } from './support-service.js';
 import { PostgresSupportStore } from './store.js';
 import { createSupportRouter } from './router.js';
 import { SqlCheckBook, VerificationChecks } from './verification-checks.js';
+import { createReadOwners, createVenueLinksClient, createVenueWithdrawalsClient, ReadGrants, SqlReadGrantBook } from './read-grants.js';
 import { SafetyCases, SqlSafetyBook } from './safety-cases.js';
 import { createTicketKbLoopObserver } from './ticket-kb-loop-observation.js';
 import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
+import { testAgeDoorOpen } from '@intafaced/service-kit';
+import { ageGuestLink } from './test-age-door.js';
 
 // §9 — register the TracerProvider before the first span is created.
 registerProcessHooks(
@@ -55,6 +63,7 @@ registerProcessHooks(
  * svc-support — tickets + KB + operator queue (ops.support).
  * Durable Postgres store. No ledger. No balances.
  */
+const testAgeDoor = testAgeDoorOpen(process.env);
 const sql = postgres(env.DATABASE_URL, {
   max: env.DATABASE_POOL_MAX,
   ssl: env.DATABASE_SSL ? 'require' : false,
@@ -268,14 +277,37 @@ const chat = new SupportChat(
 );
 const loop = createTicketKbLoopObserver();
 // A request's links to the customer's own records (J-support-public-20 #1): svc-trade says whose an order is, svc-pay whose
-// a withdrawal or deposit is. An owner with no URL leaves its links refused as unverifiable.
+// a withdrawal or deposit is (custody on). An owner with no URL leaves its links refused as unverifiable.
+const linkBook = new SqlLinkBook(sql);
+const checkBook = new SqlCheckBook(sql);
+// With the custody layer off, as launch runs, svc-pay keeps no withdrawal of the customer's: a withdrawal is one their own
+// wallet signed on their venue account, and svc-trade says whose it is and where it goes. Null with no TRADE_URL:
+// such a link refuses as unverifiable, and its destination read names svc-trade.
+const venueWithdrawals =
+  env.LEDGER_CUSTODY_LAYER === 'off'
+    ? createVenueWithdrawalsClient({ tradeUrl: env.TRADE_URL, internalSecret: env.INTERNAL_SERVICE_SECRET, s2s: s2sKey })
+    : undefined;
 const links = new TicketLinks(
-  new SqlLinkBook(sql),
+  linkBook,
   support,
   env.TRADE_URL ? orders : null,
   env.PAY_URL ? createPayOwnershipClient(env.PAY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey) : null,
+  undefined,
+  env.LEDGER_CUSTODY_LAYER === 'off' ? (venueWithdrawals ?? (async () => null)) : null,
+  // Custody off, an order or a deposit is the customer's own venue one, and svc-trade says whose and whether an order's
+  // outcome is unresolved. Null with no TRADE_URL: such a link refuses as unverifiable.
+  env.LEDGER_CUSTODY_LAYER === 'off'
+    ? (createVenueLinksClient({ tradeUrl: env.TRADE_URL, internalSecret: env.INTERNAL_SERVICE_SECRET, s2s: s2sKey }) ?? (async () => null))
+    : null,
 );
 support.useRecoveryLinks(() => links.recoveryTickets());
+support.useResponseTargets(new SqlResponseTargetBook(sql));
+// A customer's alerts and layouts for a ticket (J-charts-desk-19 #1): read per lookup from svc-notify and svc-identity on
+// svc-support's own credentials. No notify address or secret leaves the alerts unwired, and the lookup says so.
+support.useChartsSources({
+  alerts: createNotifyChartsClient({ notifyUrl: env.NOTIFY_URL, secret: env.NOTIFY_SUPPORT_SERVICE_SECRET, s2s: s2sKey }),
+  layouts: createIdentityLayoutsClient({ identityUrl: env.IDENTITY_URL, secret: env.INTERNAL_SERVICE_SECRET, s2s: s2sKey }),
+});
 const appRouter = createSupportRouter(
   support,
   loop,
@@ -284,7 +316,7 @@ const appRouter = createSupportRouter(
   contactBook,
   attachmentSettings,
   new SqlSurveyBook(sql, undefined, env.SUPPORT_SURVEY_CAP ?? null),
-  createIdentityApprovalClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET),
+  createIdentityApprovalClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey),
   new SqlHelpCentreBook(sql),
   new SqlKbLibraryBook(sql),
   new RequestForms(new SqlFormsStore(sql), { forms: env.SUPPORT_FORM_CAP ?? null, fields: env.SUPPORT_FIELD_CAP ?? null }),
@@ -292,9 +324,9 @@ const appRouter = createSupportRouter(
   new KbAuthoring(store, new SqlKbReviewBook(sql)),
   guests,
   env.SUPPORT_KB_SEGMENT_CAP ?? null,
-  // Balance disclosure gate: no owner serves the desk a check door yet (svc-identity, svc-trade, svc-pay), so none is wired:
-  // every check refuses naming its owner, and every read refuses support.verification_checks_required.
-  new VerificationChecks(new SqlCheckBook(sql), support, env.SUPPORT_VERIFICATION_ATTEMPTS ?? null),
+  // Checks the customer can confirm: no owner serves the desk a check door yet (svc-identity, svc-trade, svc-pay), so none
+  // is wired and every check refuses naming its owner. The reads open on the customer's own grant (`reads`, below).
+  new VerificationChecks(checkBook, support, env.SUPPORT_VERIFICATION_ATTEMPTS ?? null),
   officialChannelsFromEnv(env.SUPPORT_OFFICIAL_CHANNELS),
   // Complaints and bereavement reports (BK-safe-03): the deadline limit is the owner's; blank reads "not set".
   new SafetyCases(
@@ -312,6 +344,24 @@ const appRouter = createSupportRouter(
   // Withdrawal freezes (J-support-public-20 #7): svc-identity records each one.
   new WithdrawalFreezes(support, createIdentityWithdrawalFreezeClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey)),
   links,
+  // The customer's grant for support to read (J-support-public-20 #2): svc-trade answers the balance, svc-pay where each
+  // linked withdrawal goes. An owner with no URL leaves its read refused, naming it.
+  new ReadGrants({
+    book: new SqlReadGrantBook(sql),
+    support,
+    linkedWithdrawals: async (ticketId) =>
+      (await linkBook.list(ticketId)).filter((link) => link.kind === 'withdrawal').map((link) => link.recordId),
+    owners: createReadOwners({
+      tradeUrl: env.TRADE_URL,
+      payUrl: env.PAY_URL,
+      internalSecret: env.INTERNAL_SERVICE_SECRET,
+      s2s: s2sKey,
+      venueWithdrawals,
+    }),
+    audit: (row) => checkBook.audit(row),
+  }),
+  // Account freezes (J-support-public-20 #7): svc-identity records each one and announces it to revoke agent permissions.
+  new AccountFreezes(support, createIdentityAccountFreezeClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey)),
 );
 const edgeContext = createEdgeContext({
   secret: env.EDGE_PRINCIPAL_SECRET,
@@ -326,6 +376,12 @@ const app = await createSupportHttpApp({
   identitySecret: env.INTERNAL_SERVICE_SECRET,
   loop,
   logLevel: env.LOG_LEVEL,
+  testAge: {
+    open: testAgeDoor,
+    internalSecret: env.INTERNAL_SERVICE_SECRET,
+    s2s: s2s.serviceVerifier && s2s.s2sMode ? { verifier: s2s.serviceVerifier, mode: s2s.s2sMode } : undefined,
+    subjects: { guest_link: ageGuestLink(sql) },
+  },
 });
 
 await app.listen({ host: env.HTTP_HOST, port: env.HTTP_PORT });

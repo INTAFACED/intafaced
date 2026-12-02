@@ -1,8 +1,8 @@
 /**
  * Money arithmetic and display for the templates. Amounts stay decimal strings; sums are scaled bigint. No
- * parseFloat, Number() or toFixed() on an amount. The display here is a stand-in until B4's formatter in
- * `packages/i18n` lands; it groups digits and places the symbol, nothing else.
+ * parseFloat, Number() or toFixed() on an amount. Display goes through `packages/i18n`, in the display language.
  */
+import { displayLocale, formatMoneyToParts, joinParts } from '@intafaced/i18n';
 import { decimalsOf, fromScaled, toScaled } from '../../components/amount-input-logic.js';
 import type { DecimalString, Money } from './types.js';
 
@@ -71,20 +71,21 @@ export function sumMoney(items: readonly Money[]): Money | null {
   return { value: sumDecimals(items.map((m) => m.value)), asset, test: items.some((m) => m.test) };
 }
 
-const SYMBOL: Readonly<Record<string, string>> = { GBP: '£', EUR: '€', USD: '$' };
+/** Typographic minus (U+2212), the one the app writes for every negative figure. */
+const MINUS = '\u2212';
 
-/** Groups the integer part in threes. The decimals are shown exactly as given (the API sets precision). */
-function group(int: string, separator: string): string {
-  return int.replace(/\B(?=(\d{3})+(?!\d))/g, separator);
-}
-
-/** "1234.5" GBP -> "£1,234.5"; "0.25" BTC -> "0.25 BTC". A minus sign leads ("−£50.00"). */
+/**
+ * A money figure in the display language, through `packages/i18n`: "1234.5" GBP is "£1,234.5" in English and
+ * "1.234,5 £" in German; "0.25" BTC is "0.25 BTC". The decimals are shown exactly as given (the API sets precision).
+ * A minus is the typographic one ("−£50.00"); `signed` puts a plus on a positive figure.
+ */
 export function formatMoney(money: Money, opts: { signed?: boolean } = {}): string {
   assertDecimal(money.value);
-  const negative = money.value.startsWith('-');
-  const [int = '0', frac] = (negative ? money.value.slice(1) : money.value).split('.');
-  const digits = `${group(int, ',')}${frac !== undefined ? `.${frac}` : ''}`;
-  const sign = negative ? '−' : opts.signed && compare(money.value, '0') > 0 ? '+' : '';
-  const symbol = SYMBOL[money.asset];
-  return symbol ? `${sign}${symbol}${digits}` : `${sign}${digits} ${money.asset}`;
+  const digits = decimalsOf(money.value);
+  const parts = formatMoneyToParts(money.value, money.asset, displayLocale(), {
+    minFractionDigits: digits,
+    maxFractionDigits: digits,
+    signDisplay: opts.signed ? 'exceptZero' : 'auto',
+  });
+  return joinParts(parts.map((part) => (part.type === 'minusSign' && part.value === '-' ? { ...part, value: MINUS } : part)));
 }

@@ -1,21 +1,23 @@
-import { TradeService } from '../controls/test-admission.js';
+import { TradeService, layeredTradeService } from '../controls/test-admission.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { MemoryEventBus } from '@intafaced/events';
 import { formatAmount, MemoryLedger, parseAmount as amt, recipes, userAvailable, orderHoldAccount } from '@intafaced/ledger-client';
 
-import { installGtdGttPlace } from './gtd-gtt-place.js';
 import { READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor, PUBLISHED_TEST_FEE_SCHEDULE } from './testing.js';
 import type { Market } from './types.js';
+import { withGtdGttPlace } from './gtd-gtt-place.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
+
+// The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
+const LayeredTradeService = layeredTradeService(withGtdGttPlace);
 
 // #4494: scopes are explicit now - trade:write no longer implies trade:read.
 const TRADE_READ = ['trade:read'] as const;
-
-installGtdGttPlace(TradeService);
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -33,7 +35,7 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
   }
 
   try {
-    const container = await new PostgreSqlContainer(H8A_IMAGE)
+    const container = await testPostgres(H8A_IMAGE)
       .withDatabase('intafaced_h8a_test')
       .withUsername('intafaced')
       .withPassword('intafaced')
@@ -107,7 +109,7 @@ describe('svc-trade gtd-gtt-place (H8a PG-hard)', () => {
       await sql`TRUNCATE trade.order_replace_requests, trade.fills, trade.orders, trade.markets RESTART IDENTITY CASCADE`;
       ledger = new MemoryLedger();
       matching = new StubMatching();
-      trade = new TradeService(sql, ledger, matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
+      trade = new LayeredTradeService(sql, tradeLedgerOver(ledger), matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
         feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
         marketLifecycle: READY_MARKET_LIFECYCLE,
         spotEnabled: true,
@@ -191,6 +193,32 @@ describe('svc-trade gtd-gtt-place (H8a PG-hard)', () => {
       expect(await heldFor(ALICE, 'USDT', order.id)).toBe('0');
       expect(await avail(ALICE, 'USDT')).toBe('500');
       expect(postsWithReason('order.hold.released')).toHaveLength(1);
+    });
+
+    it("routes an expired OCO leg to finalize (its parent's leg check), and a plain order to the engine's cancel path", async () => {
+      const calls: unknown[][] = [];
+      const released: unknown[][] = [];
+      Reflect.set(trade, 'recordOcoLegEnd', async (...args: unknown[]) => void calls.push(['recordOcoLegEnd', ...args]));
+      Reflect.set(trade, 'finalize', async (...args: unknown[]) => void calls.push(['finalize', ...args]));
+      Reflect.set(trade, 'releaseOnCancelEvent', async (...args: unknown[]) => void released.push(args));
+      const settleOutcome = Reflect.get(trade, 'settleOutcome') as (m: Market, f: readonly never[], c: readonly unknown[]) => Promise<void>;
+      const parent = '11111111-2222-4333-8444-555555555555';
+      const plain = '66666666-7777-4888-8999-aaaaaaaaaaaa';
+      await settleOutcome.call(
+        trade,
+        btcusdt,
+        [],
+        [
+          { orderId: `${parent}:tp`, accountId: ALICE, remainingQty: '1', sequence: 1, reason: 'expired' },
+          { orderId: plain, accountId: ALICE, remainingQty: '1', sequence: 2, reason: 'expired' },
+        ],
+      );
+      // The leg's end is recorded first: the parent's leg check closes it only once both legs' ends are there.
+      expect(calls).toEqual([
+        ['recordOcoLegEnd', `${parent}:tp`, '1', 'expired'],
+        ['finalize', `${parent}:tp`, 'expired', 'expired', { engineLeftQty: amt('1') }],
+      ]);
+      expect(released).toEqual([[plain, '1', 'expired']]);
     });
 
     it('releases the hold through ledger-client when matching reports expired', async () => {

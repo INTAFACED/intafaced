@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client/money';
@@ -77,6 +78,28 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
     expect((await store.find(USER, key))?.lastOutcome).toEqual({ definite: false, reason: 'timeout' });
     // Another user's same key is their own row.
     expect(await store.find('22222222-2222-4222-8222-2222222222b2', key)).toBeNull();
+  });
+
+  it('never replaces a definite accept, not even with a definite refusal', async () => {
+    const store = new SqlPreparedActionStore(db!.sql);
+    const key = `order:${USER}:sql:9184`;
+    await store.insertOnce(USER, key, prepared('9184', '60000'), new Date());
+    await store.signOnce(USER, key, { digest: '0xdigest9184', signature: '0xsig', signedBy: OWNER }, new Date());
+    const refused = {
+      definite: true as const,
+      accepted: false as const,
+      refusal: { venueId: 'venue-test', code: 'nonce_rejected' as const, detail: 'Invalid nonce: nonce too low' },
+      asOf: new Date(1),
+    };
+    // A definite refusal may still be replaced by the venue's later accept; an accept by nothing.
+    expect(await store.recordOutcome(USER, key, refused, new Date())).toMatchObject({ definite: true, accepted: false });
+    const accepted = { definite: true as const, accepted: true as const, venueRef: '1', order: null, asOf: new Date(0) };
+    expect(await store.recordOutcome(USER, key, accepted, new Date())).toMatchObject({ definite: true, accepted: true });
+    expect(await store.recordOutcome(USER, key, refused, new Date())).toMatchObject({ definite: true, accepted: true });
+    expect(await store.recordOutcome(USER, key, { definite: false, reason: 'timeout' }, new Date())).toMatchObject({
+      definite: true,
+      accepted: true,
+    });
   });
 
   it('the table refuses a changed action, a changed signature and a delete', async () => {
@@ -210,6 +233,11 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
     ]);
     expect(await store.ownerSignedAccounts(PERSON, 'another-venue')).toEqual([]);
     expect(await store.ownerSignedAccounts('22222222-2222-4222-8222-2222222222b9', 'test-venue-sim')).toEqual([]);
+    expect((await store.ownerSignedAccountsAll('test-venue-sim')).filter((a) => a.userId === PERSON)).toEqual([
+      { userId: PERSON, owner: OWNER, subAccount: null },
+      { userId: PERSON, owner: OWNER, subAccount: SUB },
+    ]);
+    expect(await store.ownerSignedAccountsAll('another-venue')).toEqual([]);
   });
 
   it('reads the builder fee rate of the orders we routed, by venue client order id (J-derivatives-17 #4)', async () => {
@@ -237,5 +265,92 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
     const rates = await store.builderFeeOrders('test-venue-sim', ['0x0301', '0x0302', '0x0303', '0x0304', '0x0305', '0x0999']);
     expect([...rates]).toEqual([['0x0301', parseAmount('0.5')]]);
     expect((await store.builderFeeOrders('test-venue-sim', [])).size).toBe(0);
+  });
+
+  it("J-cex-spot-18 #1: the signed order a person placed under a venue client id, never another person's or an unsigned one", async () => {
+    const store = new SqlPreparedActionStore(db!.sql);
+    const mine = '11111111-1111-4111-8111-1111111111d1';
+    const theirs = '11111111-1111-4111-8111-1111111111d2';
+    const at = new Date('2026-11-18T00:00:00.000Z');
+    const order = (cloid: string): PreparedVenueAction => ({ ...prepared('400', '60000'), venueClientOrderId: cloid });
+    // Signed and placed by this person.
+    await store.insertOnce(mine, 'order:j18:placed', order('0x0401'), at);
+    await store.signOnce(mine, 'order:j18:placed', { digest: '0xdigest400', signature: '0xs', signedBy: OWNER }, at);
+    // Prepared but never signed: not placed.
+    await store.insertOnce(mine, 'order:j18:unsigned', order('0x0402'), at);
+    // Another person's signed order.
+    await store.insertOnce(theirs, 'order:j18:theirs', order('0x0403'), at);
+    await store.signOnce(theirs, 'order:j18:theirs', { digest: '0xdigest400', signature: '0xs', signedBy: OWNER }, at);
+
+    expect((await store.placedOrder(mine, '0x0401'))?.businessKey).toBe('order:j18:placed');
+    expect(await store.placedOrder(mine, '0x0402')).toBeNull();
+    expect(await store.placedOrder(mine, '0x0403')).toBeNull();
+    expect((await store.placedOrder(theirs, '0x0403'))?.userId).toBe(theirs);
+  });
+
+  it('J-derivatives-33 #5: an order retried under its own client id after a refusal is the try the venue took', async () => {
+    const store = new SqlPreparedActionStore(db!.sql);
+    const mine = '11111111-1111-4111-8111-1111111111d3';
+    const at = new Date('2026-11-28T00:00:00.000Z');
+    const later = new Date('2026-11-28T00:00:05.000Z');
+    const order = (nonce: string): PreparedVenueAction => ({ ...prepared(nonce, '60000'), venueClientOrderId: '0x0501' });
+    const sig = (nonce: string) => ({ digest: `0xdigest${nonce}`, signature: '0xs', signedBy: OWNER });
+    await store.insertOnce(mine, 'close:j33:1', order('501'), at);
+    await store.signOnce(mine, 'close:j33:1', sig('501'), at);
+    await store.recordOutcome(
+      mine,
+      'close:j33:1',
+      { definite: true, accepted: false, refusal: { venueId: 'test-venue-sim', code: 'venue_rejected', detail: 'TEST' }, asOf: at },
+      at,
+    );
+    expect((await store.placedOrder(mine, '0x0501'))?.businessKey).toBe('close:j33:1');
+    await store.insertOnce(mine, 'close:j33:1:retry:2', order('502'), later);
+    await store.signOnce(mine, 'close:j33:1:retry:2', sig('502'), later);
+    await store.recordOutcome(
+      mine,
+      'close:j33:1:retry:2',
+      { definite: true, accepted: true, venueRef: null, order: null, asOf: later },
+      later,
+    );
+    expect((await store.placedOrder(mine, '0x0501'))?.businessKey).toBe('close:j33:1:retry:2');
+    // Both tries stay as they were written: the refused one is never changed or removed.
+    expect((await store.find(mine, 'close:j33:1'))?.lastOutcome).toMatchObject({ accepted: false });
+  });
+
+  it("reads every person's owner-signed accounts in one query, one row per account, however many orders they signed (#12338)", async () => {
+    const venueId = 'bench-venue';
+    const writer = new SqlPreparedActionStore(db!.sql);
+    const people = ['33333333-3333-4333-8333-3333333333c1', '33333333-3333-4333-8333-3333333333c2'];
+    const sub = '0x00000000000000000000000000000000000000b2';
+    for (const person of people) {
+      for (let n = 0; n < 40; n++) {
+        const key = `order:${person}:many:${n}`;
+        const action = { ...prepared(`7${n}`, '60000'), venueId, account: { venueId, owner: OWNER, subAccount: n === 0 ? sub : null } };
+        await writer.insertOnce(person, key, action, new Date());
+        await writer.signOnce(person, key, { digest: `0xdigest7${n}`, signature: '0xsig', signedBy: OWNER }, new Date());
+      }
+    }
+    let queries = 0;
+    let rows = 0;
+    const counted = postgres(db!.url, {
+      max: 1,
+      debug: () => void queries++,
+      transform: { row: (row: unknown) => (rows++, row) },
+    });
+    try {
+      await counted`SELECT 1`;
+      queries = 0;
+      rows = 0;
+      const all = await new SqlPreparedActionStore(counted).ownerSignedAccountsAll(venueId);
+      expect(all).toEqual(
+        people.flatMap((userId) => [
+          { userId, owner: OWNER, subAccount: null },
+          { userId, owner: OWNER, subAccount: sub },
+        ]),
+      );
+      expect({ queries, rows }).toEqual({ queries: 1, rows: 4 });
+    } finally {
+      await counted.end();
+    }
   });
 });

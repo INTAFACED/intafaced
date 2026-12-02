@@ -1,8 +1,10 @@
+import { startCustodyLayer } from '../local-test-state.mjs';
 import path from 'node:path';
 import { loadProfile } from '../owner-settings.mjs';
+import { userVenueKind } from '../local-test-venue.mjs';
 
 /** LOCAL TEST sanctioned destination, not a real list (J-wallet-05 #2), kept in local-test-facts.mjs. */
-import { CHAIN_HOST, CHAIN_PORTS, LOCAL_TEST_SANCTIONED_ADDRESS } from '../local-test-facts.mjs';
+import { CHAIN_HOST, CHAIN_PORTS, LOCAL_TEST_SANCTIONED_ADDRESS, TEST_CHAIN_ID } from '../local-test-facts.mjs';
 
 export { LOCAL_TEST_SANCTIONED_ADDRESS };
 const LOCAL_TEST_SANCTIONED_DESTINATION = `*:${LOCAL_TEST_SANCTIONED_ADDRESS}`;
@@ -78,7 +80,7 @@ function originationFee() {
 }
 
 /**
- * The TEST partner card adapter's switches (CUSTODY-DELTA §4, `services/svc-bank/src/cards/partner-terms.ts`): the
+ * The TEST partner card adapter's switches (CUSTODY-DELTA §4, `crates/svc-bank/src/cards/terms.rs`): the
  * profile's TEST partner (holds the crypto; spends USDC, BTC and USD; liability, reserve and funder not known), or on a
  * restart `LOCAL_STACK_BANK_CARD_PARTNER`:
  *   · `wallet_pull`: the same partner, but the card pulls from the person's own wallet (J-bank-29 in its second mode);
@@ -237,6 +239,16 @@ function accountDetailsCurrencies() {
   throw new Error(`LOCAL_STACK_BANK_ACCOUNT_DETAILS_CURRENCIES is "${asked}"; leave it unset for the TEST list, or set it to off.`);
 }
 
+/** The TEST partner's USDC pay-in settings on the stack's TEST chain, or none when the stack has no TEST chain or TEST USD. */
+function testPayIn(chain) {
+  if (!chain?.usdToken) return {};
+  return {
+    BANK_TEST_PAY_IN_RPC_URL: `http://${CHAIN_HOST}:${CHAIN_PORTS.anvil}`,
+    BANK_TEST_PAY_IN_CHAIN_ID: String(TEST_CHAIN_ID),
+    BANK_TEST_PAY_IN_TOKEN: chain.usdToken,
+  };
+}
+
 /** svc-pay as the deposit custody port, or none at all when the stack is asked to show custody unset. */
 function depositCustody(urlOf) {
   const asked = process.env.LOCAL_STACK_BANK_DEPOSIT_CUSTODY;
@@ -245,8 +257,11 @@ function depositCustody(urlOf) {
   throw new Error(`LOCAL_STACK_BANK_DEPOSIT_CUSTODY is "${asked}"; leave it unset for custody connected, or set it to off.`);
 }
 
-export default ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_ORIGIN }) => ({
+export default ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_ORIGIN, PUBLIC_ORIGIN, testChain }) => ({
   name: 'bank',
+  // The Rust binary (crates/svc-bank), built by the stack (ensureRustBinaries); it applies its own migrations
+  // (`svc-bank migrate`).
+  rust: true,
   env: () => ({
     ...c('svc-bank', PORTS.bank),
     DATABASE_URL: dbUrl('svc_bank', secrets),
@@ -356,14 +371,24 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_ORIGIN }) => 
     // switches a journey sets through its own `testPartner.set` (a feature not offered by the partner, a fee not known, a
     // reserve required, the partner down, a ramp quote expired, a ramp fee not known). Every switch starts off.
     BANK_TEST_PARTNER: 'test',
+    // On a stack people reach on a public name (LOCAL_STACK_PUBLIC_ORIGIN, the hosted beta) a person's own session never
+    // funds or switches their TEST partner account: only the stack's own tools do, through svc-bank's signed loopback door
+    // (`POST /test-partner/fund` and `/set`), so nobody tops up past the grant they were given (#12422). A builder or CI
+    // stack leaves it unset, and a journey sets its own person up with `testPartner.set` and `testPartner.fund`.
+    ...(PUBLIC_ORIGIN ? { BANK_TEST_PARTNER_WRITES: 'tools' } : {}),
+    // LOCAL TEST cash leg of a cash convert (J-cex-spot-11 #11), not a partner's price: the TEST partner sells USDC at a
+    // TEST 1.08 a euro and 1 a dollar, paid into the person's own TEST venue account. Only with the TEST venue running.
+    ...(userVenueKind(process.env.LOCAL_STACK_USER_VENUE) === 'sim'
+      ? { BANK_TEST_CASH_LEG_RATES: 'EUR:USDC:1.08,USD:USDC:1', BANK_TEST_CASH_LEG_VENUE_URL: urlOf('test-venue') }
+      : {}),
     // LOCAL TEST tax-effect map (J-portfolio-03 #7; refused at boot outside dev/test): made up for test stacks, not the
     // owner's or counsel's call, and the answer and the screen say TEST.
     BANK_TAX_EFFECTS: 'test',
-    // The custody switch as svc-bank reads it, pinned as svc-ledger's is: the TEST stack runs the custodial layer for the
-    // journeys marked Later. A journey puts its own person's money at the TEST partner with `testPartner.set({ custody:
+    // The custody switch as svc-bank reads it, the same value as svc-ledger's (startCustodyLayer): on, the TEST stack runs
+    // the custodial layer for the journeys marked Later. A journey puts its own person's money at the TEST partner with `testPartner.set({ custody:
     // 'off' })`, and then nothing of theirs is posted to the ledger and their card money is
     // partner-held (OWNER 226).
-    LEDGER_CUSTODY_LAYER: 'on',
+    LEDGER_CUSTODY_LAYER: startCustodyLayer(),
     // LOCAL TEST rate stand-in for add money (J-bank-02 #3 to #5; prices nothing real, opens no payment, refused under live
     // posture): it quotes only the asks its TEST catalogue lists, so a price can be shown, run out and be refused, or paid
     // through the pay-in stand-in below.
@@ -398,6 +423,10 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_ORIGIN }) => 
     BANK_PAYROLL_SIM_RECORDS_DIR: path.join(STATE, 'test-payroll-records'),
     // LOCAL TEST value from the bank profile (J-bank-30 #7): how many days an employer may reverse a salary credit.
     BANK_DIRECT_DEPOSIT_REVERSAL_DAYS: testValue('BANK_DIRECT_DEPOSIT_REVERSAL_DAYS'),
+    // LOCAL TEST USDC pay-in at the TEST partner bank (J-bank-31; pays nobody, refused without the TEST partner bank): the
+    // TEST partner gives each person a TEST address on the stack's TEST chain that a venue withdrawal can pay, and credits
+    // the TEST USD that arrives there once, as USDC. With no TEST chain (or its TEST USD) there is no pay-in.
+    ...testPayIn(testChain?.()),
     // LOCAL TEST stand-in for a direct debit scheme (BK-xfer-11; no network, pays nobody, refused under live posture): its
     // TEST creditors set up mandates and present collections only through the signed job doors, as J-bank-06 #4 does.
     BANK_DD_SCHEME: 'dd-sim',

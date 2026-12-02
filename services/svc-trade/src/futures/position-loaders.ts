@@ -4,11 +4,14 @@
  * Read-only open positions. Never invents rows or marks.
  */
 import type { Sql } from 'postgres';
+import { claimRow, type Queryable } from '@intafaced/db';
+import { z } from 'zod';
 import { parseAmount } from '@intafaced/ledger-client';
 import type { FundingOpenPosition } from './funding-settlement.js';
 import type { FundingPositionLoader } from './funding-tick.js';
 import type { LiquidationPositionLoader, LiquidationPositionRow } from './liquidation-tick.js';
 import type {
+  DatedSettlementClaim,
   DatedSettlementMarket,
   DatedSettlementMarkets,
   DatedSettlementPositions,
@@ -37,6 +40,7 @@ function mapFunding(row: OpenPosRow): FundingOpenPosition {
     size: parseAmount(row.size),
     entryPrice: parseAmount(row.entry_price),
     marginAsset: row.margin_asset,
+    margin: parseAmount(row.margin_current),
   };
 }
 
@@ -65,6 +69,14 @@ export function sqlFundingPositionLoader(sql: Sql): FundingPositionLoader {
         FROM trade.positions p
         JOIN trade.markets m ON m.id = p.market_id
         WHERE p.status = 'open' AND p.market_id = ${marketId}
+          -- a dated contract carries no funding (datedFuturesAccruesFunding) and is closed by dated settlement, which
+          -- does not wait for a funding period frozen before it: a leg posted after it would pay a settled position.
+          AND m.futures_contract_style IS DISTINCT FROM 'dated'
+          -- no live liquidation rung: a matched rung settles its book from the row's margin before moving it,
+          -- and an at-mark rung's loss/release is fixed at plan time. The rung finishes before the next interval.
+          AND NOT EXISTS (
+            SELECT 1 FROM trade.liquidation_rungs r
+             WHERE r.position_id = p.id::text AND r.state IN ('planned', 'posted'))
           -- no planned ADL pair: its loss leg is fixed at plan time, and a charge meanwhile would leave the
           -- position short of it (adl-pairing.ts). The pair closes or shrinks the row before the next interval.
           AND NOT EXISTS (
@@ -164,6 +176,32 @@ export function sqlDatedSettlementMarketLoader(sql: Sql): DatedSettlementMarkets
   };
 }
 
+/** What keeps an open position `p` out of dated settlement (the loader's header says why each; a margin adjustment
+ *  between its post and its row write, as for a close). Settlement's own mark (`datedSettlementMark`) does not: a scan
+ *  after a crash finishes what it started. */
+function datedSettlementHeld(q: Queryable) {
+  return q`
+    EXISTS (
+      SELECT 1 FROM trade.liquidation_rungs r
+       WHERE r.position_id = p.id::text AND r.state IN ('planned', 'posted'))
+    OR COALESCE((
+      SELECT r.state FROM trade.liquidation_rungs r
+       WHERE r.position_id = p.id::text ORDER BY r.created_at DESC, r.rung_id DESC LIMIT 1), '') = 'abandoned'
+    OR EXISTS (
+      SELECT 1 FROM trade.liquidation_attempts a WHERE a.liquidation_id = 'liq:' || p.id::text)
+    OR EXISTS (
+      SELECT 1 FROM trade.futures_adl_pairs q
+       WHERE q.state = 'planned' AND (q.bankrupt_position_id = p.id OR q.candidate_position_id = p.id))
+    OR EXISTS (
+      SELECT 1 FROM trade.futures_order_fills f WHERE f.position_id = p.id AND f.state = 'pending')
+    OR (p.margin_adjust_request IS NOT NULL AND NOT (
+      p.margin_adjust_request = 'dated-settle:' || p.id::text
+      AND NOT EXISTS (
+        SELECT 1 FROM trade.position_margin_adjustments a
+         WHERE a.position_id = p.id AND a.client_adjustment_id = p.margin_adjust_request AND a.status = 'pending')))
+  `;
+}
+
 /**
  * Open positions on one dated market (settlement scan). `closing` excluded.
  *
@@ -178,8 +216,8 @@ export function sqlDatedSettlementMarketLoader(sql: Sql): DatedSettlementMarkets
  * Residual window, now closed from the other side: the liquidation loader no longer lists a dated
  * position once its expiry has passed (`sqlLiquidationPositionLoader`), so a NEW rung cannot begin on a
  * position settlement is about to settle. A rung that was already live at expiry is skipped here until it
- * applies. What remains is a rung that began just before expiry and was planned before this read; its
- * closing amendment is raised as `trade.liquidation_insurance_grown` (not silent).
+ * applies. A rung, ADL pair or fill that began after this read is seen again under the row lock
+ * (`sqlDatedSettlementClaim`), and the position is skipped.
  */
 export function sqlDatedSettlementPositionLoader(sql: Sql): DatedSettlementPositions {
   return {
@@ -189,29 +227,94 @@ export function sqlDatedSettlementPositionLoader(sql: Sql): DatedSettlementPosit
                p.margin_current, p.margin_asset, p.liq_price, m.symbol
         FROM trade.positions p
         JOIN trade.markets m ON m.id = p.market_id
-        WHERE p.status = 'open' AND p.market_id = ${marketId}
-          -- no live (planned/posted) rung: its loss is booked or about to be and the row has not caught up
-          AND NOT EXISTS (
-            SELECT 1 FROM trade.liquidation_rungs r
-             WHERE r.position_id = p.id::text AND r.state IN ('planned', 'posted'))
-          -- not parked: latest rung abandoned, or an old-style claim on a still-open position
-          AND COALESCE((
-            SELECT r.state FROM trade.liquidation_rungs r
-             WHERE r.position_id = p.id::text ORDER BY r.created_at DESC, r.rung_id DESC LIMIT 1), '') <> 'abandoned'
-          AND NOT EXISTS (
-            SELECT 1 FROM trade.liquidation_attempts a WHERE a.liquidation_id = 'liq:' || p.id::text)
-          -- no planned ADL pair: its legs may have posted and the row has not caught up (adl-pairing.ts)
-          AND NOT EXISTS (
-            SELECT 1 FROM trade.futures_adl_pairs q
-             WHERE q.state = 'planned' AND (q.bankrupt_position_id = p.id OR q.candidate_position_id = p.id))
-          -- no matched fill still being recorded: it has posted into the pot ahead of the row (matched-orders.ts)
-          AND NOT EXISTS (
-            SELECT 1 FROM trade.futures_order_fills f WHERE f.position_id = p.id AND f.state = 'pending')
+        WHERE p.status = 'open' AND p.market_id = ${marketId} AND NOT (${datedSettlementHeld(sql)})
         ORDER BY p.opened_at ASC, p.id ASC
       `;
       return rows.map(mapDatedClose);
     },
   };
+}
+
+const LockedDatedRow = z.object({
+  id: z.string(),
+  user_id: z.string(),
+  market_id: z.string(),
+  side: z.enum(['long', 'short']),
+  size: z.string(),
+  entry_price: z.string(),
+  margin_current: z.string(),
+  margin_asset: z.string(),
+  liq_price: z.string().nullable(),
+  symbol: z.string(),
+});
+const HeldRow = z.object({ held: z.boolean() });
+
+/** A held lock gives up after this, and the position is retried on the next scan. */
+const DATED_SETTLEMENT_LOCK_TIMEOUT_MS = 3_000;
+
+/** The mark dated settlement leaves in `margin_adjust_request` from committing to settle a position until its row is
+ *  closed. Every writer that waits for a margin adjustment between its post and its row write (a fill, a close, a
+ *  liquidation order, an ADL pair, another adjustment) waits for it too. */
+const datedSettlementMark = (positionId: string): string => `dated-settle:${positionId}`;
+
+/**
+ * Settles each listed position in three steps, so nothing else can move it between settlement's posts and its close:
+ *  1. under the row lock (`claimRow`), the guards the list applied are read again in a statement after the lock, so
+ *     they see what the writer the lock waited for committed; the position is planned from the locked row and the
+ *     mark is committed on it;
+ *  2. the posts, with no lock held: every other writer waits for the mark, so the row cannot move, and a crash here
+ *     leaves the mark, which the next scan lists and replays under the same keys;
+ *  3. under the row lock again, the row is closed and the mark cleared.
+ */
+function sqlDatedSettlementClaim(sql: Sql): DatedSettlementClaim {
+  return {
+    settle: async (positionId, settle) => {
+      const mark = datedSettlementMark(positionId);
+      const position = await claimRow(sql, {
+        lockTimeoutMs: DATED_SETTLEMENT_LOCK_TIMEOUT_MS,
+        lock: (tx) => tx`
+          SELECT p.id, p.user_id, p.market_id, p.side, p.size, p.entry_price, p.margin_current, p.margin_asset,
+                 p.liq_price, '' AS symbol
+            FROM trade.positions p
+           WHERE p.id = ${positionId} AND p.status = 'open'
+             FOR UPDATE
+        `,
+        decide: async (rows, tx) => {
+          const [row] = LockedDatedRow.array().parse(rows);
+          if (!row) return null;
+          const [held] = HeldRow.array().parse(
+            await tx`SELECT (${datedSettlementHeld(tx)}) AS held FROM trade.positions p WHERE p.id = ${positionId}`,
+          );
+          if (held?.held !== false) return null;
+          await tx`UPDATE trade.positions SET margin_adjust_request = ${mark}, updated_at = now() WHERE id = ${positionId}`;
+          return mapDatedClose(row);
+        },
+      });
+      if (!position) return 'skipped';
+      const closes = await settle(position);
+      return claimRow(sql, {
+        lockTimeoutMs: DATED_SETTLEMENT_LOCK_TIMEOUT_MS,
+        lock: (tx) => tx`
+          SELECT p.id FROM trade.positions p
+           WHERE p.id = ${positionId} AND p.status = 'open' AND p.margin_adjust_request = ${mark}
+             FOR UPDATE
+        `,
+        decide: async (rows, tx) => {
+          if (rows.length !== 1) throw new Error(`dated settlement of ${positionId} posted, but its mark is gone from the row`);
+          await (closes
+            ? tx`UPDATE trade.positions SET status = 'closed', closed_at = now(), margin_adjust_request = NULL, updated_at = now()
+                  WHERE id = ${positionId}`
+            : tx`UPDATE trade.positions SET margin_adjust_request = NULL, updated_at = now() WHERE id = ${positionId}`);
+          return closes ? 'settled' : 'skipped';
+        },
+      });
+    },
+  };
+}
+
+/** The dated settlement job's database ports, as the scheduled job wires them. */
+export function sqlDatedSettlementPorts(sql: Sql): { positions: DatedSettlementPositions; claim: DatedSettlementClaim } {
+  return { positions: sqlDatedSettlementPositionLoader(sql), claim: sqlDatedSettlementClaim(sql) };
 }
 
 /** In-memory loaders for unit tests. */

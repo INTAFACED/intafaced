@@ -1,6 +1,6 @@
-import { initTRPC, TRPCError } from '@trpc/server';
+import { initTRPC, TRPCError, type AnyProcedure, type AnyRouter } from '@trpc/server';
 import type { Principal, Scope } from '@intafaced/auth';
-import { requireScope, requireTier, AuthError, hasScope } from '@intafaced/auth';
+import { requireScope, requireTier, AuthError, hasScope, FOUNDER_SESSION_SCOPE_ALLOWLIST } from '@intafaced/auth';
 import type { AccessDecision, KycTier, ModuleId, Plane } from '@intafaced/config';
 import { checkAccess } from '@intafaced/config';
 import { P2P_DELIST_REASONS, type P2pDelistReason } from './p2p-delist.js';
@@ -81,6 +81,28 @@ export interface Context {
    * Callers who own no merchant (team members) are not refused here.
    */
   ownerPayGrant?: OwnerPayGrantRecheck;
+  /**
+   * The live read of whether the signed-in person is an operator now, installed by a service that mounts
+   * `operatorProcedure`. Absent, every operator procedure refuses.
+   */
+  operatorAuthority?: OperatorAuthority;
+}
+
+/** `operator`: the person's operator entitlement is enabled now. `unavailable`: the read could not be made. */
+export type OperatorAuthority = (ctx: Context & { principal: Principal }) => Promise<'operator' | 'not_operator' | 'unavailable'>;
+
+/**
+ * Who may call a procedure, named by the builder it is made with. `procedureCallers` lists it for every procedure of a
+ * router, so a test can refuse a procedure that names nobody (`protectedProcedure`, which checks only that some
+ * principal is present).
+ */
+export type CallerRule = 'public' | 'scope' | 'person' | 'operator' | 'service' | 'jurisdiction' | 'scope-or-service';
+
+export type ScopeOrServiceCaller =
+  { readonly kind: 'service'; readonly service: string } | { readonly kind: 'principal'; readonly principal: Principal };
+
+export interface ProcedureMeta {
+  caller?: CallerRule;
 }
 
 /**
@@ -110,13 +132,14 @@ const RETRY_AFTER_CODES = new Set([
   'identity.resend_too_soon',
   'auth.email_confirm_resend_too_soon',
   'auth.email_confirm_code_locked',
+  'identity.phone_code_too_soon',
 ]);
 
 /**
  * `retryAfterSeconds` of a refusal in `RETRY_AFTER_CODES` (`auth.too_many_attempts`, `auth.email_confirm_rate_limited`,
  * `kyc.attempts_exhausted`, `identity.self_freeze_lift_too_soon`, `identity.resend_too_soon` from both the sign-up and
  * the code sign-in resend, `auth.email_confirm_resend_too_soon` and `auth.email_confirm_code_locked` from the Account
- * email confirmation), so a client can show "try again in N minutes" or "in N s".
+ * email confirmation, and `identity.phone_code_too_soon` from linking a phone in Security), so a client can show "try again in N minutes" or "in N s".
  */
 export function retryAfterSecondsOf(cause: unknown): number | undefined {
   if (!cause || typeof cause !== 'object' || !('code' in cause) || typeof cause.code !== 'string' || !RETRY_AFTER_CODES.has(cause.code)) {
@@ -356,8 +379,16 @@ const P2P_LIMIT_CODES = new Set<string>([
   'p2p.edit_quota_reached',
   // P-ads-merchant-08: the ad's maker is away; `until` is when their hours open again (null when offline with no schedule).
   'p2p.maker_offline',
+  'p2p.posting_threshold_not_met',
+  'p2p.config_unset',
+  'p2p.methods_over_cap',
+  'p2p.requirement_not_met',
   ...P2P_FIELD_CODES,
 ]);
+/** The codes whose refusal names one check with the caller's value and the target (`check`, `current`, `required`). */
+const P2P_CHECK_CODES = new Set<string>(['p2p.posting_threshold_not_met', 'p2p.requirement_not_met']);
+const P2P_CHECK_ID = /^[a-z][a-z_]{0,39}$/;
+const P2P_CHECK_VALUE = /^[A-Za-z0-9.]{1,40}$/;
 const DELIST_REASONS: ReadonlySet<string> = new Set(P2P_DELIST_REASONS);
 const P2P_LIMIT_DECIMALS = ['cap', 'min', 'max', 'remaining', 'windowHours', 'available', 'shortBy', 'openTrades'] as const;
 const P2P_LIMIT_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
@@ -385,6 +416,13 @@ export interface P2pLimitDetails {
   ruleClass?: string;
   /** On a payment destination's field refusal (format, missing, invalid) only: the method field's key, never its value. */
   field?: string;
+  /**
+   * On `p2p.posting_threshold_not_met` and `p2p.requirement_not_met` only: the unmet check's id, the caller's value
+   * (absent when it cannot be read) and the target, as the checklist shows them.
+   */
+  check?: string;
+  current?: string;
+  required?: string;
 }
 
 /**
@@ -427,6 +465,13 @@ export function p2pLimitOf(cause: unknown): P2pLimitDetails | undefined {
     }
     out.field = row.field;
   }
+  for (const key of ['check', 'current', 'required'] as const) {
+    const value = row[key];
+    if (value === undefined) continue;
+    const shape = key === 'check' ? P2P_CHECK_ID : P2P_CHECK_VALUE;
+    if (!P2P_CHECK_CODES.has(cause.code) || typeof value !== 'string' || !shape.test(value)) return undefined;
+    out[key] = value;
+  }
   if (row.openTradeIds !== undefined) {
     const ids = row.openTradeIds;
     if (!Array.isArray(ids) || ids.length > 50) return undefined;
@@ -436,70 +481,77 @@ export function p2pLimitOf(cause: unknown): P2pLimitDetails | undefined {
   return out;
 }
 
-const t = initTRPC.context<Context>().create({
-  errorFormatter({ shape, error, ctx }) {
-    const cause = error.cause;
-    const code = causeCode(cause);
-    const requestId = ctx && typeof ctx.requestId === 'string' && ctx.requestId.length > 0 ? ctx.requestId : undefined;
-    const blockers = errorBlockersOf(cause);
-    const delegationBlocker = delegationBlockerOf(cause);
-    const algo = algoRefusalDetails(cause);
-    const allowance = withdrawalAllowanceOf(cause);
-    const preview = previewRefusalOf(cause);
-    const spend = spendFiguresOf(cause);
-    const accountState = accountStateOf(cause);
-    const deviceAuthorisation = deviceAuthorisationOf(cause);
-    const secondStep = secondStepOf(cause);
-    const p2pLimit = p2pLimitOf(cause);
-    return {
-      ...shape,
-      data: {
-        ...shape.data,
-        ...(requestId ? { requestId } : {}),
-        // Surface our own error codes so clients can branch on
-        // 'ledger.insufficient_funds' rather than parsing prose.
-        intafacedCode: cause instanceof AuthError || cause instanceof JurisdictionError ? cause.code : undefined,
-        // Only ever set on 'denied.kyc_required'. A client that reads this can
-        // name the step the user has to take; one that ignores it is no worse
-        // off than before.
-        requiredTier: cause instanceof JurisdictionError ? cause.requiredTier : undefined,
-        // tRPC strips `cause` in production. Copy the named code so a public
-        // door can assert `token.buyback_tokens_unmoved` instead of prose.
-        // `blocker` is only `no_chain_service` on `token.delegation_unavailable`.
-        ...(code ? { cause: delegationBlocker ? { code, blocker: delegationBlocker } : { code } } : {}),
-        // Only on a stale profile.compare-and-set, so the client can show the row
-        // that won. No other error grows a profile field.
-        ...(conflictProfile(cause) ? { profile: conflictProfile(cause) } : {}),
-        // Only on `auth.too_many_attempts`, `auth.email_confirm_rate_limited`, `kyc.attempts_exhausted` and
-        // `identity.self_freeze_lift_too_soon`.
-        ...(retryAfterSecondsOf(cause) !== undefined ? { retryAfterSeconds: retryAfterSecondsOf(cause) } : {}),
-        // Only on sign-in's `auth.account_frozen`: `frozen` or `closed`.
-        ...(accountState ? { accountState } : {}),
-        // Only on `auth.device_authorisation_required`: the waiting new-device sign-in.
-        ...(deviceAuthorisation ? { deviceAuthorisation } : {}),
-        // Only on sign-in's `auth.mfa_required`: which second steps answer it, with a passkey challenge when one does.
-        ...(secondStep ? { secondStep } : {}),
-        ...(blockers ? { blockers } : {}),
-        ...(algo ? { algo } : {}),
-        // Only on `pay.guard_withdrawal_limit_exceeded`.
-        ...(allowance ? { allowance } : {}),
-        // Only on `preview.engine_not_built`: kind, code, engine, action, label.
-        ...(preview ? { preview } : {}),
-        // Only on `bank.insufficient_funds`.
-        ...(spend ? { spend } : {}),
-        // Only on the P2P take limits: active order cap, pair limit, verification-level limits.
-        ...(p2pLimit ? { p2pLimit } : {}),
-      },
-    };
-  },
-});
+const t = initTRPC
+  .context<Context>()
+  .meta<ProcedureMeta>()
+  .create({
+    errorFormatter({ shape, error, ctx }) {
+      const cause = error.cause;
+      const code = causeCode(cause);
+      const requestId = ctx && typeof ctx.requestId === 'string' && ctx.requestId.length > 0 ? ctx.requestId : undefined;
+      const blockers = errorBlockersOf(cause);
+      const delegationBlocker = delegationBlockerOf(cause);
+      const algo = algoRefusalDetails(cause);
+      const allowance = withdrawalAllowanceOf(cause);
+      const preview = previewRefusalOf(cause);
+      const spend = spendFiguresOf(cause);
+      const accountState = accountStateOf(cause);
+      const deviceAuthorisation = deviceAuthorisationOf(cause);
+      const secondStep = secondStepOf(cause);
+      const p2pLimit = p2pLimitOf(cause);
+      // tRPC adds the server's stack (with file paths) whenever NODE_ENV is not
+      // 'production', which a test stack or the beta may run. An error reply
+      // carries only its code and message; the trace stays in the server log.
+      const { stack: _serverStack, ...publicData } = shape.data;
+      return {
+        ...shape,
+        data: {
+          ...publicData,
+          ...(requestId ? { requestId } : {}),
+          // Surface our own error codes so clients can branch on
+          // 'ledger.insufficient_funds' rather than parsing prose.
+          intafacedCode: cause instanceof AuthError || cause instanceof JurisdictionError ? cause.code : undefined,
+          // Only ever set on 'denied.kyc_required'. A client that reads this can
+          // name the step the user has to take; one that ignores it is no worse
+          // off than before.
+          requiredTier: cause instanceof JurisdictionError ? cause.requiredTier : undefined,
+          // tRPC strips `cause` in production. Copy the named code so a public
+          // door can assert `token.buyback_tokens_unmoved` instead of prose.
+          // `blocker` is only `no_chain_service` on `token.delegation_unavailable`.
+          ...(code ? { cause: delegationBlocker ? { code, blocker: delegationBlocker } : { code } } : {}),
+          // Only on a stale profile.compare-and-set, so the client can show the row
+          // that won. No other error grows a profile field.
+          ...(conflictProfile(cause) ? { profile: conflictProfile(cause) } : {}),
+          // Only on `auth.too_many_attempts`, `auth.email_confirm_rate_limited`, `kyc.attempts_exhausted` and
+          // `identity.self_freeze_lift_too_soon`.
+          ...(retryAfterSecondsOf(cause) !== undefined ? { retryAfterSeconds: retryAfterSecondsOf(cause) } : {}),
+          // Only on sign-in's `auth.account_frozen`: `frozen` or `closed`.
+          ...(accountState ? { accountState } : {}),
+          // Only on `auth.device_authorisation_required`: the waiting new-device sign-in.
+          ...(deviceAuthorisation ? { deviceAuthorisation } : {}),
+          // Only on sign-in's `auth.mfa_required`: which second steps answer it, with a passkey challenge when one does.
+          ...(secondStep ? { secondStep } : {}),
+          ...(blockers ? { blockers } : {}),
+          ...(algo ? { algo } : {}),
+          // Only on `pay.guard_withdrawal_limit_exceeded`.
+          ...(allowance ? { allowance } : {}),
+          // Only on `preview.engine_not_built`: kind, code, engine, action, label.
+          ...(preview ? { preview } : {}),
+          // Only on `bank.insufficient_funds`.
+          ...(spend ? { spend } : {}),
+          // Only on the P2P take limits: active order cap, pair limit, verification-level limits.
+          ...(p2pLimit ? { p2pLimit } : {}),
+        },
+      };
+    },
+  });
 
 export const router = t.router;
 export const middleware = t.middleware;
 export const mergeRouters = t.mergeRouters;
 
 /** Open to anyone. Use sparingly — most things need a principal. */
-export const publicProcedure = t.procedure;
+export const publicProcedure = t.procedure.meta({ caller: 'public' });
 
 const authed = middleware(({ ctx, next }) => {
   if (!ctx.principal) {
@@ -508,7 +560,10 @@ const authed = middleware(({ ctx, next }) => {
   return next({ ctx: { ...ctx, principal: ctx.principal } });
 });
 
-/** Requires a verified principal. */
+/**
+ * Requires a verified principal, and nothing else: it names nobody, so `procedureCallers` reports it as `undefined`.
+ * Pick `personProcedure`, `operatorProcedure` or `scopedProcedure` instead.
+ */
 export const protectedProcedure = t.procedure.use(authed);
 
 export interface GuardOptions {
@@ -524,7 +579,22 @@ export interface GuardOptions {
    * service is refused here, instead of a service file comparing the caller name.
    */
   person?: boolean;
+  /**
+   * The person's own session only: an API key (`kid`) or a sub-account token is refused FORBIDDEN with this machine code,
+   * right after a service on the request is refused and before the scope: a key is told the call is the person's own
+   * (`agents.execute_person_only`), never to ask for a scope no key can hold (J-agents-12 #3).
+   */
+  ownSession?: string;
+  /**
+   * The serving service's own check, run last, on what only it can read live (svc-p2p's merchant standing for an API key):
+   * it throws the refusal itself. A record names it (`Access.check`) and the service hands it to the mount
+   * (`ServiceParts.checks`), so the hand guard and the mounted one run the same function.
+   */
+  check?: ServiceCheck;
 }
+
+/** A service's own guard check (`GuardOptions.check`): it returns when the caller may go on, and throws its refusal when not. */
+export type ServiceCheck = (ctx: Context & { principal: Principal }) => Promise<void> | void;
 
 /**
  * The one authorisation guard. Scope, tier, and jurisdiction are checked in a
@@ -557,6 +627,12 @@ function refuseActingService(ctx: Context, guards: GuardOptions): void {
   }
 }
 
+function refuseKeyOrSubAccount(ctx: Context & { principal: Principal }, guards: GuardOptions): void {
+  if (guards.ownSession !== undefined && (ctx.principal.kid || ctx.principal.sub_account)) {
+    throw new TRPCError({ code: 'FORBIDDEN', message: guards.ownSession });
+  }
+}
+
 function refuseJurisdiction(ctx: Context & { principal: Principal }, guards: GuardOptions): void {
   if (!guards.module) return;
   const decision = checkAccess({
@@ -571,9 +647,23 @@ function refuseJurisdiction(ctx: Context & { principal: Principal }, guards: Gua
   }
 }
 
-export function scopedProcedure(scope: Scope, guards: GuardOptions = {}) {
+/**
+ * Any signed-in principal, holding no particular scope; then, when `module` is named, the same jurisdiction check as
+ * `scopedProcedure`, and last the service's own `check` when one is given. Like `protectedProcedure` it names nobody (`procedureCallers` reports `undefined`): use it only where
+ * a record says `signedIn`.
+ */
+export function signedInProcedure(guards: Pick<GuardOptions, 'module' | 'plane' | 'check'> = {}) {
   return protectedProcedure.use(async ({ ctx, next }) => {
+    refuseJurisdiction(ctx, guards);
+    if (guards.check) await guards.check(ctx);
+    return next({ ctx });
+  });
+}
+
+export function scopedProcedure(scope: Scope, guards: GuardOptions = {}) {
+  return protectedProcedure.meta({ caller: 'scope' }).use(async ({ ctx, next }) => {
     refuseActingService(ctx, guards);
+    refuseKeyOrSubAccount(ctx, guards);
     try {
       requireScope(ctx.principal, scope);
       if (guards.tier) requireTier(ctx.principal, guards.tier);
@@ -583,6 +673,7 @@ export function scopedProcedure(scope: Scope, guards: GuardOptions = {}) {
 
     await assertLiveOwnerPayScope(ctx, scope);
     refuseJurisdiction(ctx, guards);
+    if (guards.check) await guards.check(ctx);
 
     return next({ ctx });
   });
@@ -595,8 +686,8 @@ export function scopedProcedure(scope: Scope, guards: GuardOptions = {}) {
  * List `pay:onboard` before `pay:read` so a stale read does not hide a live
  * onboarding session.
  */
-export function anyScopeProcedure(scopes: readonly [Scope, ...Scope[]], guards: GuardOptions = {}) {
-  return protectedProcedure.use(async ({ ctx, next }) => {
+export function anyScopeProcedure(scopes: readonly [Scope, ...Scope[]], guards: Omit<GuardOptions, 'ownSession'> = {}) {
+  return protectedProcedure.meta({ caller: 'scope' }).use(async ({ ctx, next }) => {
     refuseActingService(ctx, guards);
     let accepted = false;
     let sawMfa = false;
@@ -636,9 +727,12 @@ export function anyScopeProcedure(scopes: readonly [Scope, ...Scope[]], guards: 
       if (sawMfa) {
         throw new TRPCError({ code: 'UNAUTHORIZED', message: 'A second factor is required' });
       }
-      throw new TRPCError({ code: 'FORBIDDEN', message: `One of ${scopes.join(', ')} is required` });
+      // The same typed code a single-scope refusal carries, so a client branches on `scope.denied` either way.
+      const message = `One of ${scopes.join(', ')} is required`;
+      throw new TRPCError({ code: 'FORBIDDEN', message, cause: new AuthError(message, 'scope.denied') });
     }
     refuseJurisdiction(ctx, guards);
+    if (guards.check) await guards.check(ctx);
     return next({ ctx });
   });
 }
@@ -654,7 +748,7 @@ export function anyScopeProcedure(scopes: readonly [Scope, ...Scope[]], guards: 
  * What it replaces is `publicProcedure`, which checked nothing at all and left
  * every mounted money endpoint open to whoever could reach the port.
  */
-export const serviceProcedure = t.procedure.use(({ ctx, next }) => {
+export const serviceProcedure = t.procedure.meta({ caller: 'service' }).use(({ ctx, next }) => {
   requireServiceCaller(ctx.service);
   return next({ ctx });
 });
@@ -663,12 +757,14 @@ export const serviceProcedure = t.procedure.use(({ ctx, next }) => {
  * A procedure only the listed services may call. No caller is UNAUTHORIZED; a
  * caller that is not listed is FORBIDDEN. When the caller was verified by its own
  * key (`serviceAuth: 'keypair'`) the name is proven; under the shared secret it is
- * a claim, which is why the list is still enforced either way.
+ * a claim, which is why the list is still enforced either way. `forbidden` keeps a door's own wording for an unlisted
+ * caller (FORBIDDEN with that message and no code), as `Access.forbidden` names it.
  */
-export function serviceProcedureFor(callers: readonly string[]) {
-  return t.procedure.use(({ ctx, next }) => {
+export function serviceProcedureFor(callers: readonly string[], options: { readonly forbidden?: string } = {}) {
+  return t.procedure.meta({ caller: 'service' }).use(({ ctx, next }) => {
     requireServiceCaller(ctx.service);
     if (!callers.includes(ctx.service)) {
+      if (options.forbidden !== undefined) throw new TRPCError({ code: 'FORBIDDEN', message: options.forbidden });
       throw new TRPCError({
         code: 'FORBIDDEN',
         message: 'This service is not allowed to call this procedure',
@@ -679,19 +775,126 @@ export function serviceProcedureFor(callers: readonly string[]) {
   });
 }
 
+export function scopedOrServiceProcedure(scope: Scope, guards: Omit<GuardOptions, 'person'> = {}) {
+  return t.procedure.meta({ caller: 'scope-or-service' }).use(async ({ ctx, next }) => {
+    let caller: ScopeOrServiceCaller;
+    if (ctx.service) {
+      caller = { kind: 'service', service: ctx.service };
+    } else {
+      if (!ctx.principal) {
+        throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Authentication required' });
+      }
+      const authedCtx = { ...ctx, principal: ctx.principal };
+      refuseKeyOrSubAccount(authedCtx, guards);
+      try {
+        requireScope(authedCtx.principal, scope);
+        if (guards.tier) requireTier(authedCtx.principal, guards.tier);
+      } catch (err) {
+        refuseGuard(err);
+      }
+      await assertLiveOwnerPayScope(authedCtx, scope);
+      refuseJurisdiction(authedCtx, guards);
+      if (guards.check) await guards.check(authedCtx);
+      caller = { kind: 'principal', principal: authedCtx.principal };
+    }
+    return next({ ctx: { ...ctx, caller } });
+  });
+}
+
 /**
  * Jurisdiction gate for procedures with no principal — public checkout pages,
  * hosted Lane A surfaces, marketing endpoints. Authenticated procedures use
  * `scopedProcedure(scope, { module })` instead.
  */
 export function publicJurisdictionProcedure(module: ModuleId, plane: Plane = 'fiat') {
-  return t.procedure.use(({ ctx, next }) => {
+  return t.procedure.meta({ caller: 'jurisdiction' }).use(({ ctx, next }) => {
     const decision = checkAccess({ module, plane, region: ctx.region, kycTier: ctx.principal?.tier ?? 'none' });
     if (!decision.allowed) {
       throw new TRPCError({ code: 'FORBIDDEN', message: decision.reason, cause: new JurisdictionError(decision) });
     }
     return next({ ctx });
   });
+}
+
+function refusal(code: TRPCError['code'], refusalCode: string, message: string): TRPCError {
+  return new TRPCError({ code, message, cause: Object.assign(new Error(refusalCode), { code: refusalCode }) });
+}
+
+/** The signed-in person's own session: not an API key, not a sub-account token, not a service acting on the same request. */
+function refuseDelegatedCaller(ctx: Context & { principal: Principal }): void {
+  if (ctx.service || ctx.principal.kid || ctx.principal.sub_account) {
+    throw refusal('FORBIDDEN', 'auth.person_session_required', 'Sign in yourself; an API key, a sub-account or a service cannot do this');
+  }
+}
+
+/**
+ * The signed-in person only. Refuses an API key, a sub-account token and a service forwarding the person's principal,
+ * whatever scopes they carry; then checks `scope`, when one is named, and the guards, as `scopedProcedure` does.
+ */
+export function personProcedure(scope: Scope | null = null, guards: Omit<GuardOptions, 'person' | 'ownSession' | 'check'> = {}) {
+  return protectedProcedure.meta({ caller: 'person' }).use(async ({ ctx, next }) => {
+    refuseDelegatedCaller(ctx);
+    try {
+      if (scope) requireScope(ctx.principal, scope);
+      if (guards.tier) requireTier(ctx.principal, guards.tier);
+    } catch (err) {
+      refuseGuard(err);
+    }
+    if (scope) await assertLiveOwnerPayScope(ctx, scope);
+    refuseJurisdiction(ctx, guards);
+    return next({ ctx });
+  });
+}
+
+/** The scopes only an operator's session carries. An ordinary session's scopes (`ops:read`) do not type here. */
+export type OperatorScope = (typeof FOUNDER_SESSION_SCOPE_ALLOWLIST)[number] | 'admin:treasury';
+
+/**
+ * Operators only: the signed-in person's own session (as `personProcedure`), holding `scope`, whose operator
+ * entitlement `ctx.operatorAuthority` reads as enabled on this call. No authority installed refuses.
+ */
+export function operatorProcedure(scope: OperatorScope, guards: Omit<GuardOptions, 'person' | 'ownSession' | 'check'> = {}) {
+  return protectedProcedure.meta({ caller: 'operator' }).use(async ({ ctx, next }) => {
+    refuseDelegatedCaller(ctx);
+    try {
+      requireScope(ctx.principal, scope);
+      if (guards.tier) requireTier(ctx.principal, guards.tier);
+    } catch (err) {
+      refuseGuard(err);
+    }
+    if (!ctx.operatorAuthority) {
+      throw refusal('FORBIDDEN', 'operator.authority_unconfigured', 'No operator authority is configured');
+    }
+    const verdict = await ctx.operatorAuthority(ctx);
+    if (verdict === 'unavailable') {
+      throw refusal('SERVICE_UNAVAILABLE', 'operator.authority_unavailable', 'The operator entitlement could not be read');
+    }
+    if (verdict !== 'operator') throw refusal('FORBIDDEN', 'operator.forbidden', 'Operators only');
+    refuseJurisdiction(ctx, guards);
+    return next({ ctx });
+  });
+}
+
+/**
+ * Every procedure of a router with the caller rule its builder named; `undefined` for one that names none. A router's
+ * `_def.procedures` is flat, keyed by dotted path, and includes nested routers.
+ */
+export function procedureCallers(r: AnyRouter): {
+  path: string;
+  type: string;
+  caller: CallerRule | undefined;
+}[] {
+  const procedures: Record<string, AnyProcedure> = r._def.procedures;
+  return Object.entries(procedures)
+    .map(([path, proc]) => ({ path, type: proc._def.type, caller: callerOf(proc._def.meta) }))
+    .sort((a, b) => a.path.localeCompare(b.path));
+}
+
+const CALLER_RULES: readonly CallerRule[] = ['public', 'scope', 'person', 'operator', 'service', 'jurisdiction', 'scope-or-service'];
+
+function callerOf(meta: unknown): CallerRule | undefined {
+  if (typeof meta !== 'object' || meta === null || !('caller' in meta)) return undefined;
+  return CALLER_RULES.find((rule) => rule === meta.caller);
 }
 
 export { TRPCError };

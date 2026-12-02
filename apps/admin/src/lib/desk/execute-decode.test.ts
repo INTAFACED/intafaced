@@ -85,4 +85,12 @@ describe('the ledger’s answer to an approved freeze or unfreeze', () => {
     const unconfigured = decodeFreezeExecute({ reached: false, sent: false, detail: 'x' }, true);
     expect(!unconfigured.ok && unconfigured.refusal.changed).toBe('no');
   });
+  it('leaves a ledger freeze unresolved when the outbox publish fails after commit', () => {
+    expect(
+      decodeFreezeExecute({ reached: true, status: 400, body: { message: 'bus down', code: 'ledger.operator_request_failed' } }, true),
+    ).toMatchObject({
+      ok: false,
+      refusal: { code: 'ledger.operator_request_failed', changed: 'unknown' },
+    });
+  });
 });

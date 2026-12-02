@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { parseAmount as amt, type PostRequest } from '@intafaced/ledger-client';
+import { recipePosterOver } from '@intafaced/ledger-client/post-recipe';
+import { InsufficientFundsError, parseAmount as amt, stampPostAttempts, type PostRequest } from '@intafaced/ledger-client';
 import {
   memoryFundingMarginApplier,
   memoryFundingPeriodStore,
@@ -56,12 +57,12 @@ function recordingLedger() {
   const posts: PostRequest[] = [];
   return {
     posts,
-    ledger: {
+    ledger: recipePosterOver({
       async post(req: PostRequest) {
         posts.push(req);
         return { id: `tx-${posts.length}`, idempotencyKey: req.idempotencyKey } as never;
       },
-    },
+    }),
   };
 }
 
@@ -189,13 +190,13 @@ describe('runFundingTick', () => {
 
     const seen = new Map<string, PostRequest>();
     const attempts: PostRequest[] = [];
-    const ledger = {
+    const ledger = recipePosterOver({
       async post(req: PostRequest) {
         attempts.push(req);
         if (!seen.has(req.idempotencyKey)) seen.set(req.idempotencyKey, req);
         return { id: req.idempotencyKey, idempotencyKey: req.idempotencyKey } as never;
       },
-    };
+    });
     // Real freeze store; settle marker always crashes (post→settle gap).
     const basePeriods = memoryFundingPeriodStore();
     const periods = {
@@ -281,12 +282,12 @@ describe('runFundingTick', () => {
     };
 
     const seen = new Map<string, PostRequest>();
-    const ledger = {
+    const ledger = recipePosterOver({
       async post(req: PostRequest) {
         if (!seen.has(req.idempotencyKey)) seen.set(req.idempotencyKey, req);
         return { id: req.idempotencyKey, idempotencyKey: req.idempotencyKey } as never;
       },
-    };
+    });
 
     let applyCalls = 0;
     const baseMargins = memoryFundingMarginApplier();
@@ -360,13 +361,13 @@ describe('runFundingTick', () => {
     // A ledger that dedupes on idempotencyKey, as PostgresLedger does.
     const seen = new Map<string, PostRequest>();
     const attempts: PostRequest[] = [];
-    const ledger = {
+    const ledger = recipePosterOver({
       async post(req: PostRequest) {
         attempts.push(req);
         if (!seen.has(req.idempotencyKey)) seen.set(req.idempotencyKey, req);
         return { id: req.idempotencyKey, idempotencyKey: req.idempotencyKey } as never;
       },
-    };
+    });
 
     // A period store that never records the settle — the crash gap.
     const neverSettles = {
@@ -459,14 +460,14 @@ describe('runFundingTick', () => {
     // Run 1: the 2nd ledger.post throws once, after leg 1 landed.
     const run1: PostRequest[] = [];
     let calls = 0;
-    const flaky = {
+    const flaky = recipePosterOver({
       async post(req: PostRequest) {
         run1.push(req);
         calls += 1;
         if (calls === 2) throw new Error('ledger 503');
         return { id: req.idempotencyKey, idempotencyKey: req.idempotencyKey } as never;
       },
-    };
+    });
     const periods = memoryFundingPeriodStore();
     const markSettled = vi.spyOn(periods, 'markSettled');
     const margins = memoryFundingMarginApplier();
@@ -694,5 +695,32 @@ describe('runFundingTick', () => {
       ),
     ).rejects.toMatchObject({ code: 'trade.funding_rate_bound_unconfigured' });
     expect(posts).toHaveLength(0);
+  });
+
+  it('a retried insufficient_funds failure (attempts > 1) does not skip the leg — throws so the period retries', async () => {
+    const periods = memoryFundingPeriodStore();
+    const margins = memoryFundingMarginApplier();
+    const retried = new InsufficientFundsError('plong', 'USDT', '5', '2');
+    stampPostAttempts(retried, 2);
+    const ledger = recipePosterOver({
+      async post() {
+        throw retried;
+      },
+    });
+    await expect(
+      runFundingTick(
+        {
+          rates: fixedRate('0.0001', 'm1:retried-short'),
+          positions: positionsOf(longShort()),
+          periods,
+          margins,
+          maxAbsRate: FIXTURE_FUNDING_MAX_ABS,
+          ledger,
+        },
+        'm1',
+      ),
+    ).rejects.toThrow(/Insufficient USDT/);
+    expect(await periods.isSettled('m1:retried-short')).toBe(false);
+    expect(margins.applied()).toHaveLength(0);
   });
 });

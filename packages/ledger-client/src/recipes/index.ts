@@ -1,4 +1,4 @@
-import { formatAmount, mulBps, sub, type Amount } from '../money.js';
+import { formatAmount, mulBps, parseAmount, sub, type Amount } from '../money.js';
 import type { AccountRef, EntryInput, PostRequest } from '../types.js';
 import { InvalidEntryError } from '../types.js';
 import {
@@ -68,6 +68,14 @@ import {
 export type { EscrowDisputeRuling } from './escrow-dispute-law.js';
 export { NATURAL_PERSON_ID, isNaturalPersonId, assertEscrowDisputeRuling, assertEscrowRefundResolution } from './escrow-dispute-law.js';
 export { refusePostedFillPriceEdit, tradeFillFeeCorrection, type TradeFillFeeCorrectionInput } from './fill-correction.js';
+// An operator's corrective reversal, built by svc-ledger from the stored original; not in `recipes` (no grant on `/trpc/post`). See ./operator-reverse.ts.
+export {
+  OPERATOR_REVERSAL_MODULE,
+  OPERATOR_REVERSAL_REASON,
+  operatorReversalKey,
+  operatorReverse,
+  type OperatorReverseInput,
+} from './operator-reverse.js';
 export { makerRebateFor, tradeFillMakerRebate, type MakerRebate, type TradeFillMakerRebateInput } from './fill-rebate.js';
 export {
   BUILDER_FEE_MODULE,
@@ -689,7 +697,17 @@ export function futuresMarginAdd(input: FuturesMarginInput & { sequence: number 
  * margin still pays its fee from what the pot holds. The engine names both
  * amounts; this recipe never chooses a rate.
  */
-export function futuresMarginRelease(input: FuturesMarginInput & { sequence?: number; fee?: Amount }): PostRequest {
+export function futuresMarginRelease(
+  input: FuturesMarginInput & {
+    sequence?: number;
+    /**
+     * Names the release in its key in place of `sequence`, for a release that is one fill's or one settlement's own
+     * fact (`<root>:release`): the key is `futures.margin.release:<positionId>:<releaseId>`.
+     */
+    releaseId?: string;
+    fee?: Amount;
+  },
+): PostRequest {
   const fee = input.fee ?? 0n;
   if (typeof fee !== 'bigint' || fee < 0n) throw new InvalidEntryError('futures margin release fee must not be negative');
   if (fee === 0n) requirePositive('futures margin release amount', input.amount);
@@ -698,7 +716,7 @@ export function futuresMarginRelease(input: FuturesMarginInput & { sequence?: nu
   }
   const pots = marginPots(input);
   return {
-    idempotencyKey: `futures.margin.release:${input.positionId}:${input.sequence ?? 0}`,
+    idempotencyKey: `futures.margin.release:${input.positionId}:${input.releaseId ?? input.sequence ?? 0}`,
     module: 'trade',
     reason: 'futures.margin.release',
     meta: {
@@ -1336,6 +1354,7 @@ export function feeCharge(input: FeeChargeInput): PostRequest {
   const discount = mulBps(input.grossTokenAmount, input.discountBps, 'ceil');
   const net = sub(input.grossTokenAmount, discount);
   requirePositive('discounted fee amount', net);
+  parseAmount(net);
 
   return {
     idempotencyKey: `fee:${input.module}:${input.chargeId}`,

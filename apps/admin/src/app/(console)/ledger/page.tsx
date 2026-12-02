@@ -3,6 +3,7 @@ import { requireFounderPage } from '@/lib/founder-page';
 import { requireModulePage } from '@/lib/module-page-guard';
 import { LedgerOps } from '@/components/ledger-ops';
 import { LedgerLookup } from '@/components/ledger-lookup';
+import '@/components/desk.css';
 import { LedgerDesk } from '@/components/ledger-desk';
 import { ReconciliationControls } from '@/components/reconciliation-controls';
 import { PayHaltsDesk } from '@/components/pay-halts-desk';
@@ -42,7 +43,7 @@ export default async function LedgerOpsPage({ searchParams }: { searchParams: Pr
     <div className="adm-stack">
       <LedgerOps treasury={status.treasury} initialFreeze={initialFreeze} initialReadAt={initialReadAt} userId={founder.session.userId} />
       <LedgerDesk userId={founder.session.userId} />
-      <LedgerLookup key={initial ? JSON.stringify(initial) : ''} initial={initial} />
+      <LedgerLookup key={initial ? JSON.stringify(initial) : ''} initial={initial} userId={founder.session.userId} />
       <ReconciliationControls treasuryParked={treasuryParked()} userId={founder.session.userId} />
       <PayHaltsDesk initial={halts} userId={founder.session.userId} />
       <p>

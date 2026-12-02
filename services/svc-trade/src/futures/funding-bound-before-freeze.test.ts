@@ -7,6 +7,7 @@
  * the rate was finally accepted.
  */
 import { describe, expect, it } from 'vitest';
+import { recipePosterOver } from '@intafaced/ledger-client/post-recipe';
 import { parseAmount as amt, type PostRequest } from '@intafaced/ledger-client';
 import { memoryFundingMarginApplier, memoryFundingPeriodStore, runFundingTick, type FundingRateSource } from './funding-tick.js';
 import type { FundingOpenPosition } from './funding-settlement.js';
@@ -42,12 +43,12 @@ describe('runFundingTick bound check precedes any freeze', () => {
       },
     };
     const posts: PostRequest[] = [];
-    const ledger = {
+    const ledger = recipePosterOver({
       async post(req: PostRequest) {
         posts.push(req);
         return { id: `tx-${posts.length}`, idempotencyKey: req.idempotencyKey } as never;
       },
-    };
+    });
     let open = [pos('p1', '11111111-1111-4111-8111-111111111111', 'long'), pos('p2', '22222222-2222-4222-8222-222222222222', 'short')];
     const deps = {
       rates,

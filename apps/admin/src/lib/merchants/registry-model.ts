@@ -1,5 +1,5 @@
 import { CONTROL_COPY } from './control-copy';
-import { compareDecimal, isDecimalString } from './money';
+import { compareDecimal, isDecimalString } from '@/lib/money';
 
 /**
  * Venue, network and wallet-route registries (svc-pay `founderAdmin.registries.*`).
@@ -698,6 +698,13 @@ const BY_STATUS: Record<number, PlainRefusal> = {
     body: 'The service refused because a rule was not satisfied.',
     next: 'Review the form and try again.',
   },
+};
+
+/** A write whose answer never came: it may have arrived and been applied, so nothing here says it was not saved. */
+export const OUTCOME_UNKNOWN: PlainRefusal = {
+  title: 'The service did not confirm this change',
+  body: 'This may or may not have been saved.',
+  next: 'Check before sending it again.',
 };
 
 export function explainRefusal(code: string | null, message: string, status: number): PlainRefusal {

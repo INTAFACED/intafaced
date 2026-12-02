@@ -10,7 +10,7 @@ mkdirSync(shots, { recursive: true });
 const forbidden = /unavailable|not connected|restricted|fixture|lifecycle/i;
 const PAIR = '/trade/spot/BTC-USDT';
 
-/** Answer the exchange REST calls the desk makes. A held name waits until `release()`. */
+/** Answer the exchange REST calls and `/ws/stream` book channel the desk uses. A held name waits until `release()`. */
 async function mount(page, exchange = new Exchange(), { hold = [], url = PAIR } = {}) {
   const held = new Set(hold);
   const waiting = [];
@@ -38,8 +38,42 @@ async function mount(page, exchange = new Exchange(), { hold = [], url = PAIR } 
   };
   await page.route('**/api/v1/**', async (route) => {
     const path = new URL(route.request().url()).pathname.replace(/^\/api\/v1\//, '');
-    if (held.has(path.split('/')[0])) return void waiting.push(route);
+    if (held.has(path.split('/')[0])) return void waiting.push(() => answer(route));
     return answer(route);
+  });
+  await page.routeWebSocket(/\/ws\/stream$/, (ws) => {
+    ws.onMessage((raw) => {
+      let frame;
+      try {
+        frame = JSON.parse(String(raw));
+      } catch {
+        return;
+      }
+      if (frame?.op !== 'subscribe' && frame?.op !== 'resync') return;
+      for (let i = 0; i < (frame.channels ?? []).length; i += 1) {
+        const channel = frame.channels[i];
+        if (channel?.ch !== 'book' || typeof channel.market !== 'string') continue;
+        const deliver = () => {
+          try {
+            if (frame.op === 'subscribe') {
+              ws.send(
+                JSON.stringify({
+                  op: 'ack',
+                  for: 'subscribe',
+                  id: frame.id,
+                  results: [{ i, ch: 'book', market: channel.market, ok: true }],
+                }),
+              );
+            }
+            ws.send(JSON.stringify(exchange.streamBook(channel.market)));
+          } catch {
+            return;
+          }
+        };
+        if (held.has('orderbook')) waiting.push(deliver);
+        else deliver();
+      }
+    });
   });
   await page.goto(url);
   return {
@@ -47,7 +81,7 @@ async function mount(page, exchange = new Exchange(), { hold = [], url = PAIR } 
     errors,
     release: async () => {
       held.clear();
-      for (const route of waiting.splice(0)) await answer(route);
+      for (const resume of waiting.splice(0)) await resume();
     },
     requests: (method, path) => exchange.requests.filter((r) => r.method === method && r.path === path),
   };
@@ -534,6 +568,8 @@ test('states: loading, no book, market closed, errors, signed out', async ({ pag
   await heldBook.getByTestId('dk-bk-skeleton').waitFor();
   await expect(heldBook.getByTestId('dk-chart-skeleton')).toBeVisible();
   await shotBoth(heldBook, 'desk-panels-loading');
+  await m.release();
+  await ready(heldBook);
   await heldBook.close();
 
   // No book
@@ -570,6 +606,14 @@ test('states: loading, no book, market closed, errors, signed out', async ({ pag
   await expect(broken.getByTestId('dk-ticker').getByTestId('dk-pair')).toHaveText('BTC/USDT'); // the rest of the desk stays
   await shotBoth(broken, 'desk-errors');
   await broken.close();
+
+  const bookError = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const badBook = new Exchange();
+  badBook.opts.book = 'error';
+  await mount(bookError, badBook);
+  await bookError.getByTestId('dk-bk').locator('[data-kind="error"]').waitFor();
+  await expect(bookError.getByTestId('dk-bk')).toContainText('Couldn’t load the order book.');
+  await bookError.close();
 
   // Signed out
   const out = await browser.newPage({ viewport: { width: 1440, height: 900 } });
@@ -900,7 +944,7 @@ test('self-trade: the one mode the engine has is picked and sent; the others are
   await stp.click();
   await expect(page.getByRole('option', { name: 'Cancel this order' })).toHaveAttribute('aria-disabled', 'true');
   await expect(page.getByRole('option', { name: 'Cancel both orders' })).toHaveAttribute('aria-disabled', 'true');
-  await expect(page.getByText('the matching engine only cancels the resting order')).toBeVisible();
+  await expect(page.getByText('Only this choice is offered here: your resting order is the one cancelled.')).toBeVisible();
   await shotBoth(page, 'desk-self-trade');
   await page.keyboard.press('Escape');
   await fillBuy(page, { price: '63999.9', amount: '0.0001' });
@@ -1007,9 +1051,9 @@ test('trailing stop is listed, disabled, with one reason; nothing is sent', asyn
   await ready(page);
   await page.getByRole('button', { name: 'Other order types (not available)' }).click();
   const menu = page.getByRole('menu');
-  await expect(menu).toContainText('The service does not take this order type.');
+  await expect(menu.getByTestId('dk-type-reason')).toHaveText(['Not offered: the exchange does not take trailing stops on any market.']);
   const items = menu.getByRole('menuitem');
-  await expect(items).toHaveText(['Trailing stop']);
+  await expect(items).toHaveText(['Trailing stopNot offered: the exchange does not take trailing stops on any market.']);
   for (const item of await items.all()) await expect(item).toHaveAttribute('aria-disabled', 'true');
   await shotBoth(page, 'desk-order-kinds-disabled');
   await page.keyboard.press('Escape');
