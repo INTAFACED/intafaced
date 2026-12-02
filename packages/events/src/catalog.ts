@@ -1654,7 +1654,7 @@ export const venueRiskAlerted = defineEvent(
 );
 
 /**
- * A linked venue account's margin use crossed one of the owner's margin-use levels (#12388): the warning that is on for
+ * A linked venue account's margin use crossed one of the owner's margin-use levels: the warning that is on for
  * every account a person's own wallet signed for, cross and isolated alike, with nothing to turn on. One crossing, with
  * the venue's figures at it. No funds move and nothing is sent to the venue.
  */

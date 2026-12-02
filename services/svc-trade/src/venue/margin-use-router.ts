@@ -1,5 +1,5 @@
 /**
- * `trade.workItems.list` (`TRADE_WORK_ITEMS`): Home's `margin_use` items for the signed principal (#12388;
+ * `trade.workItems.list` (`TRADE_WORK_ITEMS`): Home's `margin_use` items for the signed principal (
  * margin-use-watch.ts). Blank owner levels refuse 503 `trade.margin_use_levels_unset`.
  */
 import { router, TRPCError } from '@intafaced/contracts/trpc';

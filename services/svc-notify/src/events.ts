@@ -1243,8 +1243,6 @@ export async function subscribeNotificationEvents(
     }),
   );
 
-  // A linked venue account's margin use crossed an owner level (#12388): on for every linked account with nothing to turn
-  // on, cross and isolated alike. svc-trade republishes until it records the crossing; the key files it once.
   attachments.push(
     await attach(bus, 'venueMarginUseWarned', venueMarginUseWarned.subject, 'notify-venue-margin-use', async (payload) => {
       nakIfRetryable(

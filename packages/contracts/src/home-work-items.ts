@@ -36,7 +36,7 @@ export const WORK_ITEM_SOURCES = {
   card_frozen: 'bank',
   payout_waiting: 'pay',
   /**
-   * A linked venue account's margin use is at or past the owner's lowest margin-use level (#12388): svc-trade's
+   * A linked venue account's margin use is at or past the owner's lowest margin-use level: svc-trade's
    * margin-use watch, on for every linked account with nothing to turn on, cross and isolated alike.
    */
   margin_use: 'trade',

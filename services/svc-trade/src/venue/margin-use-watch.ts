@@ -7,7 +7,7 @@ import type { MarginUseAccount, MarginUseStore } from './margin-use-store.js';
 import type { OwnerSignedAccount } from './prepared-action-store.js';
 
 /**
- * THE MARGIN-USE WARNING, ON BY DEFAULT (#12388): for every venue account a person's own wallet signed for through our
+ * THE MARGIN-USE WARNING, ON BY DEFAULT: for every venue account a person's own wallet signed for through our
  * door (`ownerSignedAccountsAll`), cross and isolated alike, with nothing for the person to turn on, the venue's margin use
  * (its used margin over the account's equity, in percent: the reading the Telegram desk warns on) is judged against the
  * owner's levels (TRADE_MARGIN_USE_WARN_LEVELS). Each crossing of a level sends one warning to the person's in-app inbox
@@ -128,7 +128,7 @@ export class MarginUseWatch {
     let failed = 0;
     for (const { account, users } of due) {
       try {
-        published += await this.readOne(venue, summaryOf, account, users, levels);
+        published += await this.readOne({ venue, summaryOf, account, users, levels });
       } catch (err) {
         failed++;
         process.stderr.write(
@@ -139,13 +139,14 @@ export class MarginUseWatch {
     return { accounts: all.length, read: due.length, published, failed };
   }
 
-  private async readOne(
-    venue: UserVenue,
-    summaryOf: NonNullable<UserVenue['accountSummary']>,
-    account: UserVenueAccount,
-    users: readonly string[],
-    levels: readonly Amount[],
-  ) {
+  private async readOne(input: {
+    venue: UserVenue;
+    summaryOf: NonNullable<UserVenue['accountSummary']>;
+    account: UserVenueAccount;
+    users: readonly string[];
+    levels: readonly Amount[];
+  }) {
+    const { venue, summaryOf, account, users, levels } = input;
     const summary = (await summaryOf(account)).value;
     const use = marginUseOf(summary.usedMargin, summary.equity);
     if (use === null) return 0;

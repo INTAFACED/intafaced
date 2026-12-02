@@ -66,7 +66,7 @@ const schema = serviceEnvSchema
       TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE: z.string().default(''),
       /**
        * NO DEFAULT owner value: the margin-use levels in percent (`80,90`) at which every linked venue account's margin use
-       * (used margin over equity) sends one in-app warning per crossing, on by default (#12388; src/venue/margin-use-watch.ts).
+       * (used margin over equity) sends one in-app warning per crossing, on by default (src/venue/margin-use-watch.ts).
        * Blank: no margin-use warning is judged, and Home's trade read refuses `trade.margin_use_levels_unset`.
        */
       TRADE_MARGIN_USE_WARN_LEVELS: z.string().default(''),

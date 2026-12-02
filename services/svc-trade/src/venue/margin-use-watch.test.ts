@@ -14,7 +14,7 @@ import {
   type MarginUseWarning,
 } from './margin-use-watch.js';
 
-// The margin-use warning on by default (#12388): every account a person's own wallet signed for on the TEST venue is
+// The margin-use warning on by default: every account a person's own wallet signed for on the TEST venue is
 // watched, cross and isolated alike, with nothing turned on; crossing an owner-set level sends one warning per crossing
 // to the in-app inbox, and Home's work list carries it while the account is past the level. Every figure is TEST, read
 // from the TEST venue simulator itself.
@@ -112,7 +112,7 @@ async function world(levels: readonly Amount[] | null = LEVELS) {
   return { sim, person, watch, warnings, link };
 }
 
-describe('the margin-use warning, on by default (#12388)', () => {
+describe('the margin-use warning, on by default', () => {
   it('warns a cross-margin trader who turned nothing on, once per crossing, and Home carries it while past the level', async () => {
     const w = await world();
     const p = await w.person('cross', 'XCRS-PERP', 'cross');

@@ -1,4 +1,4 @@
--- trade.user_venue_margin_use_marks · the margin-use warning on every linked venue account, on by default (#12388;
+-- trade.user_venue_margin_use_marks · the margin-use warning on every linked venue account, on by default (
 -- src/venue/margin-use-watch.ts). Reversal: 20261202130000_user_venue_margin_use.down.sql
 --
 -- The venue holds the account and its margin; nothing here is a balance, nothing is sent to the venue, and the ledger

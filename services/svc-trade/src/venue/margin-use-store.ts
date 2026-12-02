@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client/money';
 
 /**
- * The margin-use warning's marks (#12388), in `trade.user_venue_margin_use_marks`
+ * The margin-use warning's marks, in `trade.user_venue_margin_use_marks`
  * (drizzle/20261202130000_user_venue_margin_use.sql): per person, linked venue account and owner level, whether the level
  * is armed, its crossing and the venue's margin use last read. No balance, no post and nothing sent to the venue.
  */

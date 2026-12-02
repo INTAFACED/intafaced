@@ -1,5 +1,5 @@
 /**
- * #12388: a crossing of an owner margin-use level on a linked venue account puts one row in the person's in-app inbox,
+ * A crossing of an owner margin-use level on a linked venue account puts one row in the person's in-app inbox,
  * with nothing turned on, however often svc-trade publishes it, in words naming every figure, and never the venue.
  */
 import { en } from '@intafaced/i18n';
@@ -35,7 +35,7 @@ const warned = (level: string, crossing: number, test = true) => ({
   raisedAt: '2026-12-02T06:00:00.000Z',
 });
 
-describe('venue margin-use warning notice (#12388)', () => {
+describe('venue margin-use warning notice', () => {
   it('one inbox row per crossing, however often it is published, for the person only, labelled TEST on a TEST venue', async () => {
     const { bus, inboxOf } = await wired();
     await bus.publish('venueMarginUseWarned', warned('80', 0));

@@ -75,7 +75,7 @@ const marginUse: WorkItem = {
 };
 
 describe('Home work list (HM-dashboard-03)', () => {
-  it('carries svc-trade’s margin-use warning in the owner’s order, and names trade when it has not answered (#12388)', () => {
+  it('carries svc-trade’s margin-use warning in the owner’s order, and names trade when it has not answered', () => {
     const list = workList(
       config({ workListOrder: ['verification', 'margin_use', 'payout_waiting'] }),
       all(ready(verify), ready(), ready(payout), ready(marginUse)),

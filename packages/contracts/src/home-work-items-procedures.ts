@@ -61,7 +61,7 @@ export const PAY_WORK_ITEMS = defineProcedure({
 });
 
 /**
- * svc-trade's items: `margin_use`, a linked venue account past the owner's lowest margin-use level (#12388). Blank
+ * svc-trade's items: `margin_use`, a linked venue account past the owner's lowest margin-use level. Blank
  * owner levels refuse `trade.margin_use_levels_unset`.
  */
 export const TRADE_WORK_ITEMS = defineProcedure({
