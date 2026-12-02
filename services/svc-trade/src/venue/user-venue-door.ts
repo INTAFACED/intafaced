@@ -2713,7 +2713,18 @@ export class UserVenueDoor {
       );
     }
     try {
-      return { ...(await this.send(principal, key, row, signature)), replayed: false };
+      const current = await this.deps.store.find(principal.userId, key);
+      if (!current) {
+        throw new UserVenueDoorError(
+          `no prepared action under ${JSON.stringify(key)}: prepare it first`,
+          'trade.venue_action_unknown',
+          404,
+        );
+      }
+      if (current.signature !== null && current.lastOutcome?.definite === true) {
+        return { actionKey: key, outcome: current.lastOutcome, readBack: null, replayed: true };
+      }
+      return { ...(await this.send(principal, key, current, signature)), replayed: false };
     } finally {
       await this.deps.store.releaseSend(principal.userId, key);
     }
