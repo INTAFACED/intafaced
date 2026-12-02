@@ -1539,16 +1539,16 @@ export class TradeService {
     return holds.finalize(this.internal, orderId, status, reason);
   }
 
-  private async holdUnknownWaitSeconds(orderId: string): Promise<number> {
-    return holds.holdUnknownWaitSeconds(this.internal, orderId);
+  private async holdUnknownWaitSeconds(orderId: string, asOf?: string): Promise<number> {
+    return holds.holdUnknownWaitSeconds(this.internal, orderId, asOf);
   }
 
-  private async deleteAbsentHoldUnknownPastBound(orderId: string): Promise<number> {
-    return holds.deleteAbsentHoldUnknownPastBound(this.internal, orderId);
+  private async deleteAbsentHoldUnknownPastBound(orderId: string, readStartedAt: string): Promise<number> {
+    return holds.deleteAbsentHoldUnknownPastBound(this.internal, orderId, readStartedAt);
   }
 
-  private async cancelAbsentHoldUnknownPastBound(orderId: string): Promise<number> {
-    return holds.cancelAbsentHoldUnknownPastBound(this.internal, orderId);
+  private async cancelAbsentHoldUnknownPastBound(orderId: string, readStartedAt: string): Promise<number> {
+    return holds.cancelAbsentHoldUnknownPastBound(this.internal, orderId, readStartedAt);
   }
 
   private orderIsTaker(order: OrderRecord): boolean {
@@ -1579,8 +1579,8 @@ export class TradeService {
     return holds.noteHoldUnknown(this.internal, alert);
   }
 
-  private async readHoldByKey(orderId: string): Promise<HoldRead> {
-    return holds.readHoldByKey(this.internal, orderId);
+  private async readHoldByKey(order: { readonly id: string; readonly userId: string }): Promise<HoldRead> {
+    return holds.readHoldByKey(this.internal, order);
   }
 
   private async openAndSubmit(market: Market, orderId: string, request: EngineSubmitRequest): Promise<OrderRecord> {

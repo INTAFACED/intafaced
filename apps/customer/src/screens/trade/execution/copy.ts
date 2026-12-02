@@ -7,6 +7,7 @@ const messages = {
   'Execution description':
     'Work a large order over time, show only part of it, or spread it over a price range. Read every child order and fill.',
   'Execution tabs': 'Execution sections',
+  Close: 'Close',
   'Algo orders': 'Algo orders',
   Iceberg: 'Iceberg',
   Scaled: 'Scaled',

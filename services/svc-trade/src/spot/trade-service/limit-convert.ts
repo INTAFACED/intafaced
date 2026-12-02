@@ -39,6 +39,7 @@ import { checkMaxOrderNotional, resolveAdmissionLimits } from '../../futures/pre
 import { TradeError, type TradeErrorCode } from '../types.js';
 import type { TradeServiceInternal } from '../trade-service.js';
 import type { FirmConvertQuote } from '../../convert/quote.js';
+import { dbNowText } from './holds.js';
 
 export type LimitConvertStatus = 'placing' | 'waiting' | 'triggered' | 'filled' | 'cancelling' | 'cancelled' | 'ended';
 
@@ -253,12 +254,18 @@ async function finishPlacing(svc: TradeServiceInternal, row: Row, first = false)
       if (provesPostNotCommitted(err)) await endPlacing(svc, row, err instanceof LedgerError ? err.code : 'ledger.refused');
       throw err;
     }
-  } else if ((await svc.ledger.getTxByKey(request.idempotencyKey)) == null) {
-    const [ended] = await svc.sql<Row[]>`UPDATE trade.convert_limits SET status = 'ended', end_code = 'trade.convert_limit_hold_not_booked',
-        updated_at = now()
-      WHERE id = ${row.id} AND status = 'placing'
-        AND updated_at < now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS}) RETURNING *`;
-    return ended ?? row;
+  } else {
+    const readStartedAt = await dbNowText(svc.sql);
+    if ((await svc.ledger.getTxByKey(request.idempotencyKey)) == null) {
+      if (!readStartedAt) return row;
+      const [ended] = await svc.sql<
+        Row[]
+      >`UPDATE trade.convert_limits SET status = 'ended', end_code = 'trade.convert_limit_hold_not_booked',
+          updated_at = now()
+        WHERE id = ${row.id} AND status = 'placing'
+          AND updated_at < ${readStartedAt}::timestamptz - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS}) RETURNING *`;
+      return ended ?? row;
+    }
   }
   const [waiting] = await svc.sql<Row[]>`UPDATE trade.convert_limits SET status = 'waiting', updated_at = now()
     WHERE id = ${row.id} AND status = 'placing' RETURNING *`;

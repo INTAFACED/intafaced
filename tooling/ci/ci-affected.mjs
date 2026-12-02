@@ -192,8 +192,8 @@ export const reachesRust = (file, crates = rustCrates()) =>
   RUST_READS_UNDER.some((dir) => posix(file).startsWith(dir)) ||
   crates.includes(RECORDS_FILE.exec(posix(file))?.[1] ?? '') ||
   crates.some((name) => posix(file).startsWith(`services/${name}/`));
-/** What defines the Rust job (its steps, and the `rust:check` script it runs): a change to one runs it too. */
-const RUST_JOB_FILES = ['.github/workflows/ci.yml', 'package.json'];
+/** What defines the Rust jobs (their steps, the `rust:check` script, and rust-scope.mjs's parts): a change to one runs them too. */
+const RUST_JOB_FILES = ['.github/workflows/ci.yml', 'package.json', 'tooling/ci/rust-scope.mjs'];
 /** What the year-ahead jobs run (`ahead`, `rust-ahead`): the clock script, its compiled shift and the year-ahead Postgres.
  *  A change to one runs every shard of both, so it is proven on its own head; narrowed alone, a change to clock-ahead.sh
  *  ran only its tooling test and neither job (#12089). */
