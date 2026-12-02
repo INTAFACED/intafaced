@@ -3963,32 +3963,51 @@ fn pay_fx_conversion_hold_fill_release_reverse_and_late_fill_book_once_each_and_
         (k.bal(&hold_usd), k.bal(&clearing_usd)),
         ("0".to_owned(), "40".to_owned())
     );
-    // Under-minimum reversal onto house inventory restores clearing and unwinds merchant/fee USDT.
+    // Below-minimum fill settles directly from its own hold onto house inventory in one post:
+    // clearing is restored, venue and inventory legs are booked, and merchant/fee USDT stay untouched.
+    let hold_rev_id = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeef";
+    let hold_rev_usd = pay_fx_account(
+        "module",
+        &clearing_owner,
+        "USD",
+        "hold",
+        Some(&format!("conversion:{hold_rev_id}")),
+    );
+    booked(pay(
+        &k,
+        &pay_fx_hold("fxConversionHold", hold_rev_id, "40", None),
+    ));
     let reverse = pay_fx_fill(
         "fxConversionReverse",
-        PAY_FX_CONV,
-        "60",
-        "59.5",
+        hold_rev_id,
+        "40",
+        "39.5",
         "0.3",
         "0.2",
     );
     booked(pay(&k, &reverse));
     booked(pay(&k, &reverse));
-    assert_eq!(k.rows(&format!("pay.conversion.reverse:{PAY_FX_CONV}")), 1);
+    assert_eq!(k.rows(&format!("pay.conversion.reverse:{hold_rev_id}")), 1);
     assert_eq!(
         (
+            k.bal(&hold_rev_usd),
             k.bal(&clearing_usd),
             k.bal(&user_usdt),
             k.bal(&fees_usdt),
+            k.bal(&venue_usd),
+            k.bal(&venue_usdt),
             k.bal(&inv_usd),
             k.bal(&inv_usdt)
         ),
         (
+            "0".to_owned(),
+            "40".to_owned(),
+            "59.5".to_owned(),
+            "0.5".to_owned(),
             "100".to_owned(),
-            "0".to_owned(),
-            "0".to_owned(),
-            "-60".to_owned(),
-            "60".to_owned()
+            "-100".to_owned(),
+            "-40".to_owned(),
+            "40".to_owned()
         )
     );
     // Late fill funded from merchant clearing books once, and an inventory-funded one lands on house inventory.
@@ -4006,7 +4025,7 @@ fn pay_fx_conversion_hold_fill_release_reverse_and_late_fill_book_once_each_and_
     assert_eq!(k.rows("pay.conversion.late:audit-late-merchant"), 1);
     assert_eq!(
         (k.bal(&clearing_usd), k.bal(&user_usdt), k.bal(&fees_usdt)),
-        ("75".to_owned(), "24.5".to_owned(), "0.5".to_owned())
+        ("15".to_owned(), "84".to_owned(), "1".to_owned())
     );
     let late_inv = pay_fx_late(
         "audit-late-inv",
@@ -4022,7 +4041,7 @@ fn pay_fx_conversion_hold_fill_release_reverse_and_late_fill_book_once_each_and_
     assert_eq!(k.rows("pay.conversion.late:audit-late-inv"), 1);
     assert_eq!(
         (k.bal(&inv_usd), k.bal(&inv_usdt)),
-        ("-70".to_owned(), "70".to_owned())
+        ("-50".to_owned(), "50".to_owned())
     );
     // svc-bank holds no grant for FX conversions.
     let (status, body) = k.keyed("svc-bank", "/trpc/postRecipe", &hold);
