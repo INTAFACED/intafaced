@@ -276,19 +276,17 @@ function Sources({
           />
         ) : null}
       </div>
-      {shown.length < 0 ? (
-        <CsvExport
-          kind="activity"
-          count={shown.length}
-          make={() =>
-            sourceCsv(
-              shown,
-              (line) => titleOf(line, t),
-              (line) => stateWord(line, t),
-            )
-          }
-        />
-      ) : null}
+      <CsvExport
+        kind="activity"
+        count={shown.length}
+        make={() =>
+          sourceCsv(
+            shown,
+            (line) => titleOf(line, t),
+            (line) => stateWord(line, t),
+          )
+        }
+      />
       {/* J-portfolio-03 #7 on the launch model: the list's types grouped by tax effect, by the bank's map, as the ledger list does. */}
       {!source ? <TaxEffects /> : null}
       {shown.length === 0 && !anyReading && refusal ? (

@@ -61,8 +61,10 @@ async function openTradeOrdersFromMenu(page) {
 
 /** Clicks Export CSV in `scope` and parses the downloaded UTF-8 CSV file. */
 async function exportCsv(page, scope) {
+  const button = scope.getByTestId('money-export').getByRole('button', { name: 'Export CSV', exact: true });
+  await expect(button).toBeVisible({ timeout: 30_000 });
   const download = page.waitForEvent('download');
-  await scope.getByTestId('money-export').getByRole('button', { name: 'Export CSV', exact: true }).click();
+  await button.click();
   const file = await download;
   const text = readFileSync(await file.path(), 'utf8');
   expect(text.startsWith('\uFEFF'), 'CSV starts with UTF-8 BOM').toBe(true);
