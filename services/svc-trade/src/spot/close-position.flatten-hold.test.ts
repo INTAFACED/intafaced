@@ -24,13 +24,13 @@ describe('S03 flatten hold', () => {
     expect(closeHoldFailureAction(new Error('connect timeout'))).toBe('keep_recovery');
     expect(closeHoldFailureAction(refusal('ledger.insufficient_funds'))).toBe('delete_intent');
     expect(closeHoldFailureAction({ code: 'ledger.insufficient_funds' })).toBe('keep_recovery');
-    // #12410: the same shortfall on the last of two attempts proves nothing about the first, nor does an uncounted one.
+    // the same shortfall on the last of two attempts proves nothing about the first, nor does an uncounted one.
     expect(closeHoldFailureAction(refusal('ledger.insufficient_funds', 2))).toBe('keep_recovery');
     expect(closeHoldFailureAction(new LedgerError('short', 'ledger.insufficient_funds'))).toBe('keep_recovery');
   });
 
   it('a caller-binding refusal, raised before the key is read, stays in recovery, as does an unsent post', () => {
-    // #12410: the door raises these before it looks the key up, so a post that booked and lost its reply can meet one
+    // the door raises these before it looks the key up, so a post that booked and lost its reply can meet one
     // on retry; only the ledger engine's named refusals prove nothing booked (post-outcome.ts).
     expect(closeHoldFailureAction(refusal('ledger.caller_unbound'))).toBe('keep_recovery');
     expect(closeHoldFailureAction(refusal('ledger.caller_forbidden'))).toBe('keep_recovery');

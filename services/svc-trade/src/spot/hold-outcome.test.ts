@@ -33,7 +33,7 @@ describe('order hold unknown outcome', () => {
     expect(provesPostNotCommitted(once(new InsufficientFundsError('acct', 'USDT', '2', '1')))).toBe(true);
     expect(provesPostNotCommitted(once(new InvalidEntryError('bad')))).toBe(true);
     expect(provesPostNotCommitted(once(new LedgerError('book is frozen', 'ledger.frozen')))).toBe(true);
-    // #12410: a refusal on the LAST of several attempts, and a code the door raises before the key is read, prove nothing.
+    // a refusal on the LAST of several attempts, and a code the door raises before the key is read, prove nothing.
     expect(provesPostNotCommitted(once(new InsufficientFundsError('acct', 'USDT', '2', '1'), 2))).toBe(false);
     expect(provesPostNotCommitted(once(new LedgerError('rotated', 'ledger.unauthenticated')))).toBe(false);
     expect(provesPostNotCommitted(once(new LedgerError('key required', 'ledger.caller_unbound')))).toBe(false);
@@ -56,7 +56,7 @@ describe('order hold unknown outcome', () => {
     expect(provesPostNotCommitted(once(wrap('EAI_AGAIN', 2)))).toBe(true);
     expect(provesPostNotCommitted(once(wrap('ECONNREFUSED', 3)))).toBe(true);
     expect(provesPostNotCommitted(once(wrap('ECONNREFUSED', 4)))).toBe(false);
-    // #12410: the same refused connect on a retried post may follow an attempt that is still queued at the ledger.
+    // the same refused connect on a retried post may follow an attempt that is still queued at the ledger.
     expect(provesPostNotCommitted(once(wrap('ECONNREFUSED', 1), 2))).toBe(false);
     expect(provesPostNotCommitted(once(wrap('ECONNRESET', 1)))).toBe(false);
     expect(provesPostNotCommitted(once(Object.assign(new Error('fetch failed'), { code: 'ECONNREFUSED' })))).toBe(false);
