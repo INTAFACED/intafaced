@@ -13,6 +13,7 @@ import {
   TOKEN_RE,
   grantRef,
   invitedOwner,
+  keepGrantAtPartner,
   markChanged,
   planPartner,
   planPass,
@@ -134,6 +135,31 @@ test("a granted account's TEST funds are kept at the TEST partner on every pass,
   assert.deepEqual(planPartner({ granted, tokens, sessions: new Map() }), []);
   // One fixed fund id: the partner pays it in once per person, so a repeat pass credits nothing.
   assert.equal(PARTNER_FUND_ID, 'beta-invite:v1');
+});
+
+test("the beta's grant lands through the stack's own TEST partner door, never a person's session (#12422)", async () => {
+  const user = '11111111-1111-4111-8111-111111111111';
+  const calls = [];
+  const door = (answers) => async (route, body) => {
+    calls.push([route, body]);
+    return answers[route] ?? { status: 200, json: {} };
+  };
+  assert.equal(await keepGrantAtPartner(door({}), user), null);
+  assert.deepEqual(calls, [
+    ['/set', { owner: user, custody: 'off' }],
+    ['/fund', { owner: user, fundId: PARTNER_FUND_ID, assetId: GRANT.asset, amount: GRANT.amount }],
+  ]);
+  // A refusal is named, and a refused switch funds nothing.
+  calls.length = 0;
+  const why = await keepGrantAtPartner(
+    door({ '/set': { status: 401, json: { error: 'test_partner.unauthenticated', message: 'signed only' } } }),
+    user,
+  );
+  assert.equal(why, '401 test_partner.unauthenticated signed only');
+  assert.deepEqual(
+    calls.map(([route]) => route),
+    ['/set'],
+  );
 });
 
 test('the mailbox records each Access viewer once, privately, and never a malformed one', () => {
