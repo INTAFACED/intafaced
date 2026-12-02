@@ -1,0 +1,23 @@
+name: Probe status poster
+# A probe (never merged): posts a commit status named `CI merge seal` with the workflow token on the sha the pull
+# request body names, to learn how GitHub's required check treats a status beside the seal's check run.
+on:
+  pull_request:
+    types: [labeled]
+permissions: {}
+jobs:
+  post:
+    if: startsWith(github.event.label.name, 'probe-')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      statuses: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          LABEL: ${{ github.event.label.name }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          sha=$(printf '%s' "$BODY" | grep -oE 'target=[0-9a-f]{40}' | head -1 | cut -d= -f2)
+          state=${LABEL#probe-}
+          gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$sha" -f state="$state" -f context="CI merge seal" -f description="probe $state"
