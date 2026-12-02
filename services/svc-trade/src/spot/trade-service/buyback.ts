@@ -17,7 +17,7 @@ import { buybackOrderHoldAccount, formatAmount, parseAmount, type Amount, proves
 import { orderIdFor } from '../ids.js';
 import { REGULAR_FEE_TIER } from '../fee-schedule.js';
 import { assertMarketOpen, assertNotional, assertPrice, assertQty, assertSettlementRails, assertTradable, holdFor } from '../risk.js';
-import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
+import { type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { withCallAttribution } from '../auth-attribution.js';
 import {
   BUYBACK_BOOK_UNREADABLE,
@@ -132,17 +132,27 @@ export async function placeBuybackIocBuy(svc: TradeServiceInternal, input: Buyba
 
   const hold = holdFor(market, 'buy', input.price, input.qty);
   const attribution = buybackAttribution();
+  const request: EngineSubmitRequest = {
+    orderId,
+    accountId: BUYBACK_MATCHING_ACCOUNT_ID,
+    type: 'limit',
+    side: 'buy',
+    qty: formatAmount(input.qty),
+    price: formatAmount(input.price),
+    tif: 'IOC',
+    lifecycleProof,
+  };
 
   // ── 2b · THE INTENT ROW, before the hold, so the hold is never the orphan ─
   const inserted = await svc.sql<Array<{ id: string }>>`
     INSERT INTO trade.orders (
       id, user_id, market_id, client_order_id, side, type, price, qty, status, tif,
-      hold_asset, hold_amount, fee_discount_bps, fee_tier, tier_volume, seeded, lifecycle_proof, session_id, api_key_id
+      hold_asset, hold_amount, fee_discount_bps, fee_tier, tier_volume, seeded, lifecycle_proof, engine_request, session_id, api_key_id
     ) VALUES (
       ${orderId}, ${HOUSE_BUYBACK_USER_UUID}, ${market.id}, ${clientOrderId}, 'buy', 'limit',
       ${formatAmount(input.price)}::numeric, ${formatAmount(input.qty)}::numeric, 'pending', 'IOC',
       ${hold.assetId}, ${formatAmount(hold.amount)}::numeric, ${0}, ${REGULAR_FEE_TIER}, ${false}, ${false},
-      ${JSON.stringify(lifecycleProof)}::text::jsonb, ${attribution.sessionId}, ${attribution.apiKeyId}
+      ${JSON.stringify(lifecycleProof)}::text::jsonb, ${JSON.stringify(request)}::text::jsonb, ${attribution.sessionId}, ${attribution.apiKeyId}
     )
     ON CONFLICT DO NOTHING
     RETURNING id
@@ -166,21 +176,36 @@ export async function placeBuybackIocBuy(svc: TradeServiceInternal, input: Buyba
       await svc.sql`DELETE FROM trade.orders WHERE id = ${orderId} AND status = 'pending'`;
       throw err;
     }
-    // Unknown: a timeout can land after the hold is booked. The row stays `pending` and is never deleted here;
-    // reconcile reads the hold account after the in-flight bound and deletes or releases from what it finds.
-    let read: 'present' | 'absent' | 'unknown';
-    try {
-      read = (await svc.ledger.getTxByKey(postRecipeRequest(holdCall).request.idempotencyKey)) ? 'present' : 'absent';
-    } catch {
-      read = 'unknown';
-    }
+    // Unknown: a timeout or pre-key door refusal can land after an earlier attempt booked. Move to `hold_unknown`
+    // so the default hold-unknown sweep resolves `order.hold.buyback:<id>` after the in-flight bound.
+    await svc.sql`
+      UPDATE trade.orders SET status = 'hold_unknown', updated_at = now()
+       WHERE id = ${orderId} AND status = 'pending'
+    `;
+    const read = await svc.readHoldByKey({ id: orderId, userId: HOUSE_BUYBACK_USER_UUID });
     if (read !== 'present') {
-      throw new TradeError(`buyback run ${clientOrderId} hold outcome is unknown; the order is kept for reconcile`, 'trade.hold_unknown');
+      const wait = read === 'absent' ? await svc.holdUnknownWaitSeconds(orderId) : null;
+      svc.noteHoldUnknown({
+        orderId,
+        resolution: 'still_unknown',
+        detail:
+          read === 'absent'
+            ? `order.hold.buyback read absent with ${wait}s of in-flight wait left; row kept`
+            : 'order.hold.buyback post outcome unknown and getTxByKey did not answer; row kept',
+      });
+      throw new TradeError(
+        read === 'absent'
+          ? `buyback run ${clientOrderId} hold outcome is unknown; wait ${wait} seconds before treating an absent hold as dead`
+          : `buyback run ${clientOrderId} hold outcome is unknown; the order is kept for recovery`,
+        'trade.hold_unknown',
+      );
     }
   }
   // The engine is only asked once the book holds exactly what this row says it holds.
   const heldNow = (await svc.ledger.balance(buybackOrderHoldAccount(hold.assetId, orderId))).amount;
   if (heldNow !== hold.amount) {
+    const current = await svc.findOrder(orderId);
+    if (current && TERMINAL.has(current.status)) return resultOf(svc, current);
     await svc.markRecoveryRequired(orderId, 'RECONCILIATION_REQUIRED');
     throw new TradeError(
       `buyback run ${clientOrderId} holds ${formatAmount(heldNow)} ${hold.assetId}, not the ${formatAmount(hold.amount)} its row names`,
@@ -188,16 +213,6 @@ export async function placeBuybackIocBuy(svc: TradeServiceInternal, input: Buyba
     );
   }
 
-  const request: EngineSubmitRequest = {
-    orderId,
-    accountId: BUYBACK_MATCHING_ACCOUNT_ID,
-    type: 'limit',
-    side: 'buy',
-    qty: formatAmount(input.qty),
-    price: formatAmount(input.price),
-    tif: 'IOC',
-    lifecycleProof,
-  };
   let settled: OrderRecord;
   try {
     settled = await svc.openAndSubmit(market, orderId, request);

@@ -312,7 +312,7 @@ describe('the buyback IOC buy', () => {
       'trade.buyback_invalid',
     );
   });
-  it('keeps the row for reconcile when the hold post times out unbooked, and holds nothing', async () => {
+  it('keeps the row in hold_unknown when the hold post times out unbooked, and holds nothing', async () => {
     const trade = tradeOver(database(), timingOutHold(ledger, false), matching);
     const code = await refusal(() =>
       trade.placeBuybackIocBuy({ symbol: 'BTC/USDT', qty: amt('1'), price: amt('100'), clientOrderId: 'run-7' }),
@@ -321,7 +321,7 @@ describe('the buyback IOC buy', () => {
     const rows = await database().sql<
       Array<{ status: string }>
     >`SELECT status FROM trade.orders WHERE user_id = ${HOUSE_BUYBACK_USER_UUID}`;
-    expect(rows.map((r) => r.status)).toEqual(['pending']);
+    expect(rows.map((r) => r.status)).toEqual(['hold_unknown']);
     expect(await bal(rewardsEngine('USDT'))).toBe(amt('200'));
     expect(matching.submitted).toHaveLength(0);
     // A retry under the same run id waits; it never posts a second hold or resubmits.

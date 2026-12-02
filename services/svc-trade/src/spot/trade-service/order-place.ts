@@ -566,7 +566,7 @@ export async function executeAdmittedOrder(svc: TradeServiceInternal, evidence: 
       UPDATE trade.orders SET status = 'hold_unknown', updated_at = now()
        WHERE id = ${orderId} AND status = 'pending'
     `;
-    const read = await svc.readHoldByKey(orderId);
+    const read = await svc.readHoldByKey({ id: orderId, userId });
     if (read !== 'present') {
       const wait = read === 'absent' ? await svc.holdUnknownWaitSeconds(orderId) : null;
       svc.noteHoldUnknown({

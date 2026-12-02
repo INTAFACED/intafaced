@@ -1579,8 +1579,8 @@ export class TradeService {
     return holds.noteHoldUnknown(this.internal, alert);
   }
 
-  private async readHoldByKey(orderId: string): Promise<HoldRead> {
-    return holds.readHoldByKey(this.internal, orderId);
+  private async readHoldByKey(order: { readonly id: string; readonly userId: string }): Promise<HoldRead> {
+    return holds.readHoldByKey(this.internal, order);
   }
 
   private async openAndSubmit(market: Market, orderId: string, request: EngineSubmitRequest): Promise<OrderRecord> {
