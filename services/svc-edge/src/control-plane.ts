@@ -135,7 +135,7 @@ export function registerKillSwitchGuard(app: FastifyInstance, killSwitches: Kill
      * internet. 404 + `edge.s2s_not_proxied`, never a green pass-through.
      */
     const routed = resolve(pathname);
-    if (routed && isS2sPath(routed.path)) {
+    if (routed && isS2sPath(routed.path, routed.upstream.module)) {
       req.log.warn({ path: pathname, module: routed.upstream.module }, 'edge: refused — service path is not a public door');
       return reply.code(404).send({ error: userCopy('edge.s2s_not_proxied'), code: 'edge.s2s_not_proxied' });
     }

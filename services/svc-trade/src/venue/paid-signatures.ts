@@ -1,32 +1,23 @@
 import type { Principal } from '@intafaced/auth';
-import { forwardedPrincipalHeaders } from '@intafaced/contracts/edge';
+import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { trpcRecordReply, trpcRecordRequest } from '@intafaced/contracts/procedure-trpc';
 import { PROTOCOL_EMBEDDED_WALLET_SPEND } from '@intafaced/contracts/protocol-wallet-procedures';
+import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import { z } from 'zod';
 import { UserVenueDoorError } from './user-venue-door.js';
 
 /**
  * The monthly ceiling on signatures at the owner's paid wallet provider, as svc-trade meets it: before the door prepares
- * anything the person's own wallet signs, it asks svc-protocol's `embeddedWallet.spend`, as that person, which counts the
- * signature when the wallet is the person's at the paid provider and refuses past the month's ceiling. Nothing is
- * prepared, stored or sent on a refusal, and an answer that cannot be read refuses too.
+ * anything the person's own wallet signs, it asks svc-protocol's service-only `embeddedWallet.spend`, signed as
+ * `svc-trade`, which counts the signature when the wallet is the person's at the paid provider and refuses past the
+ * person's monthly share or the shared monthly ceiling. Nothing is prepared, stored or sent on a refusal, and an answer
+ * that cannot be read refuses too.
  */
 export interface PaidSignatureGate {
   spend(principal: Principal, address: string, key: string): Promise<void>;
 }
 
 const TIMEOUT_MS = 5_000;
-
-const requestsOf = new WeakMap<Principal, Record<string, string>>();
-
-/**
- * Keeps the edge-signed principal headers a request's principal came with, so a prepare deep inside the door asks
- * svc-protocol as that same person. private-rest.ts calls it where every REST principal is read.
- */
-export function rememberRequestPrincipal(principal: Principal, ctx: Parameters<typeof forwardedPrincipalHeaders>[0]): void {
-  const headers = forwardedPrincipalHeaders(ctx);
-  if (Object.keys(headers).length > 0) requestsOf.set(principal, headers);
-}
 
 const unavailable = () =>
   new UserVenueDoorError(
@@ -35,18 +26,40 @@ const unavailable = () =>
     503,
   );
 
-/** The gate over svc-protocol at `protocolUrl`. */
-export function createPaidSignatureGate(protocolUrl: string, fetcher: typeof fetch = fetch): PaidSignatureGate {
+export interface PaidSignatureGateOptions {
+  readonly s2s?: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
+  readonly fetcher?: typeof fetch | undefined;
+}
+
+/** The gate over svc-protocol at `protocolUrl`, authenticated as `svc-trade`. */
+export function createPaidSignatureGate(
+  protocolUrl: string,
+  internalSecret: string,
+  options: PaidSignatureGateOptions = {},
+): PaidSignatureGate {
+  const fetcher = options.fetcher ?? fetch;
+  const sign = serviceCallSigner({
+    service: 'svc-trade',
+    audience: PROTOCOL_EMBEDDED_WALLET_SPEND.service,
+    legacySecret: internalSecret,
+    s2s: options.s2s,
+  });
   return {
     async spend(principal, address, key) {
-      const forwarded = requestsOf.get(principal);
-      if (!forwarded) throw unavailable();
-      const sent = trpcRecordRequest(PROTOCOL_EMBEDDED_WALLET_SPEND, protocolUrl, { address, actionKey: key });
+      const sent = trpcRecordRequest(PROTOCOL_EMBEDDED_WALLET_SPEND, protocolUrl, {
+        userId: principal.userId,
+        address,
+        actionKey: key,
+      });
+      const bodyText = sent.body ?? '';
       let res: Response;
       try {
         res = await fetcher(sent.url, {
           method: sent.method,
-          headers: { 'content-type': 'application/json', ...forwarded },
+          headers: {
+            'content-type': 'application/json',
+            ...sign(bodyText, { method: sent.method, url: new URL(sent.url), contentType: 'application/json' }),
+          },
           ...(sent.body === undefined ? {} : { body: sent.body }),
           signal: AbortSignal.timeout(TIMEOUT_MS),
         });

@@ -370,6 +370,20 @@ describe('futures funding shortfall and closing reduce-fill race (#12405)', () =
     expect((await ledger.balance(userAvailable(DAVE, USDT))).amount - daveAvailBefore).toBe(A('7'));
     expect(parseAmount((await readPosition(posD)).funding_paid)).toBe(-A('7'));
 
+    // Shortfall is durably recorded in trade.funding_shortfalls before settlement.
+    const shortfalls = await sql<{ payer_position_id: string; payee_position_id: string; reason: string; shortfall_amount: string }[]>`
+      SELECT payer_position_id, payee_position_id, reason, shortfall_amount::text AS shortfall_amount
+        FROM trade.funding_shortfalls
+       WHERE period_id = ${periodId}
+    `;
+    expect(shortfalls).toHaveLength(1);
+    expect(shortfalls[0]).toMatchObject({
+      payer_position_id: posB,
+      payee_position_id: posD,
+      reason: 'ledger_insufficient_funds',
+    });
+    expect(parseAmount(shortfalls[0]!.shortfall_amount)).toBe(A('3'));
+
     // Period reached a terminal settled state: replay skips cleanly instead of failing forever.
     expect(await basePeriods.isSettled(periodId)).toBe(true);
     const replay = await runFundingTick(
@@ -463,6 +477,20 @@ describe('futures funding shortfall and closing reduce-fill race (#12405)', () =
     expect(parseAmount((await readPosition(posC)).margin_current)).toBe(A('7'));
     expect((await ledger.balance(userAvailable(DAVE, USDT))).amount - daveAvailBefore).toBe(A('9'));
     expect(parseAmount((await readPosition(posD)).funding_paid)).toBe(-A('9'));
+
+    // Margin-capped shortfall (1 USDT = 3 owed - 2 capped) is durably recorded before settlement.
+    const shortfalls = await sql<{ payer_position_id: string; payee_position_id: string; reason: string; shortfall_amount: string }[]>`
+      SELECT payer_position_id, payee_position_id, reason, shortfall_amount::text AS shortfall_amount
+        FROM trade.funding_shortfalls
+       WHERE period_id = ${periodId}
+    `;
+    expect(shortfalls).toHaveLength(1);
+    expect(shortfalls[0]).toMatchObject({
+      payer_position_id: posB,
+      payee_position_id: posD,
+      reason: 'margin_capped',
+    });
+    expect(parseAmount(shortfalls[0]!.shortfall_amount)).toBe(A('1'));
   });
 
   async function openAliceLongWithClosingReduceOrder() {
@@ -1063,5 +1091,138 @@ describe('futures funding shortfall and closing reduce-fill race (#12405)', () =
     expect(await potOf(ALICE, posA)).toBe(A('6'));
     expect(parseAmount((await readPosition(posB)).margin_current)).toBe(await potOf(BOB, posB));
     expect(await potOf(BOB, posB)).toBe(A('2'));
+  });
+
+  it('addIsolatedMargin is allowed while funding is in flight, and margin_current equals pot after both finish', async () => {
+    const posA = await seedOpenPosition({
+      userId: ALICE,
+      side: 'long',
+      size: '4',
+      entryPrice: '100',
+      margin: '10',
+      openedAt: new Date(NOW.getTime() - 2000),
+    });
+    await seedOpenPosition({
+      userId: BOB,
+      side: 'short',
+      size: '4',
+      entryPrice: '100',
+      margin: '10',
+      openedAt: new Date(NOW.getTime() - 1000),
+    });
+
+    const periodId = `${MARKET}:2026-12-05T00:00:00.000Z`;
+    const basePeriods = sqlFundingPeriodStore(sql);
+    let addErr: unknown;
+    const periods = {
+      ...basePeriods,
+      async freezeMembership(pid: string, candidates: Parameters<typeof basePeriods.freezeMembership>[1]) {
+        const frozen = await basePeriods.freezeMembership(pid, candidates);
+        try {
+          await buildPositionService().addIsolatedMargin({
+            userId: ALICE,
+            symbol: SYMBOL,
+            positionId: posA,
+            amount: A('5'),
+            clientAdjustmentId: 'add-during-funding',
+          });
+        } catch (err) {
+          addErr = err;
+        }
+        return frozen;
+      },
+    };
+
+    const result = await runFundingTick(
+      {
+        rates: fixedRate('0.01', periodId),
+        positions: sqlFundingPositionLoader(sql),
+        periods,
+        margins: sqlFundingMarginApplier(sql),
+        ledger: recipePosterOver(ledger),
+        maxAbsRate: '1',
+        now: () => NOW,
+      },
+      MARKET,
+    );
+
+    expect(result.status).toBe('settled');
+    expect(addErr).toBeUndefined();
+    // 10 + 5 added - 4 funding = 11 USDT in both pot and margin_current.
+    expect(await potOf(ALICE, posA)).toBe(A('11'));
+    expect(parseAmount((await readPosition(posA)).margin_current)).toBe(A('11'));
+  });
+
+  it('a pre-0020 ids-only membership row in listUnsettledForMarket is settled by recovery instead of wedging the market', async () => {
+    const posA = await seedOpenPosition({
+      userId: ALICE,
+      side: 'long',
+      size: '1',
+      entryPrice: '100',
+      margin: '10',
+      openedAt: new Date(NOW.getTime() - 2000),
+    });
+    const legacyPeriod = `${MARKET}:2026-01-01T00:00:00.000Z`;
+    await sql`
+      INSERT INTO trade.funding_period_membership (period_id, market_id, member_position_ids, member_snapshots)
+      VALUES (${legacyPeriod}, ${MARKET}, ${[posA]}::text[], NULL)
+    `;
+
+    const result = await runFundingTick(
+      {
+        rates: {
+          async quote() {
+            return null;
+          },
+        },
+        positions: sqlFundingPositionLoader(sql),
+        periods: sqlFundingPeriodStore(sql),
+        margins: sqlFundingMarginApplier(sql),
+        ledger: recipePosterOver(ledger),
+        maxAbsRate: '1',
+        now: () => NOW,
+      },
+      MARKET,
+    );
+
+    expect(result.status).toBe('skipped');
+    expect(result.unrecoverablePeriods).toEqual([
+      {
+        periodId: legacyPeriod,
+        marketId: MARKET,
+        reason: 'missing_member_snapshots',
+        memberPositionIds: [posA],
+      },
+    ]);
+    expect(await sqlFundingPeriodStore(sql).isSettled(legacyPeriod)).toBe(true);
+    // Position is no longer held by the legacy unsettled row and closes cleanly.
+    const closed = await buildPositionService().close(ALICE, posA);
+    expect(closed.status).toBe('closed');
+  });
+
+  it('a liquidation-rung reduce fill is not blocked by an unsettled funding period', async () => {
+    const { alicePosId, reduceFill } = await openAliceLongWithClosingReduceOrder();
+    const rungId = randomUUID();
+    await sql`
+      INSERT INTO trade.liquidation_rungs (
+        rung_id, position_id, liquidation_id, kind, from_size, from_margin, plan, state
+      ) VALUES (
+        ${rungId}, ${alicePosId}, ${`liq:${alicePosId}`}, 'matched', '1', '10',
+        ${sql.json({ kind: 'matched', sizeClosed: '1', orderId: reduceFill.makerOrderId })}, 'planned'
+      )
+    `;
+    await sql`UPDATE trade.futures_orders SET liquidation_rung_id = ${rungId} WHERE id = ${reduceFill.makerOrderId}`;
+
+    // Freeze an unsettled funding period holding Alice's position.
+    const periodId = `${MARKET}:2026-12-05T08:00:00.000Z`;
+    await sql`
+      INSERT INTO trade.funding_period_membership (period_id, market_id, member_position_ids, member_snapshots)
+      VALUES (${periodId}, ${MARKET}, ${[alicePosId]}::text[], ${sql.json([])})
+    `;
+
+    // Liquidation-rung fill (ownRungId set) settles immediately instead of waiting on funding_in_progress.
+    expect(await buildMatched().settleFillOrWait(reduceFill)).toBe('settled');
+    expect((await readPosition(alicePosId)).status).toBe('liquidated');
+    expect(await potOf(ALICE, alicePosId)).toBe(0n);
   });
 });

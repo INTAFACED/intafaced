@@ -138,6 +138,7 @@
         "apps/customer/tests/real-app/J-derivatives-03.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-27.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-33.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-34.pw.mjs",
         "project-state:tooling/beta/tester.mjs"
       ]
@@ -1160,7 +1161,8 @@
       "name": "Show",
       "from": [
         "apps/customer/tests/real-app/J-derivatives-04-custodial.pw.mjs",
-        "apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs"
+        "apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-33.pw.mjs"
       ]
     },
     { "kind": "role", "role": "group", "name": "Size presets", "from": ["apps/customer/tests/real-app/J-charts-desk-14.pw.mjs"] },
@@ -2002,6 +2004,7 @@
         "apps/customer/tests/real-app/J-derivatives-05.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-06-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-07.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-33.pw.mjs",
         "apps/customer/tests/real-app/venue-door.mjs",
         "project-state:tooling/beta/tester.mjs"
       ]
@@ -2159,7 +2162,8 @@
       "from": [
         "apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-06-venue.pw.mjs",
-        "apps/customer/tests/real-app/J-derivatives-07.pw.mjs"
+        "apps/customer/tests/real-app/J-derivatives-07.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-33.pw.mjs"
       ]
     },
     {
@@ -2544,6 +2548,7 @@
         "apps/customer/tests/real-app/J-derivatives-26.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-28.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-30.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-33.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-34.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-35.pw.mjs",
         "apps/customer/tests/real-app/J-portfolio-18.pw.mjs",

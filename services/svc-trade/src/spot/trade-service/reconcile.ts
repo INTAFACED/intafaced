@@ -4,11 +4,10 @@
  * Moved out of `trade-service.ts` as it was (owner decision 2026-10-23): `TradeService` keeps one method per
  * function here, which passes itself as `svc`.
  */
-import { formatAmount, parseAmount } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount, POST_IN_FLIGHT_BOUND_SECONDS } from '@intafaced/ledger-client';
 import { holdAccountOf } from '../buyback-order.js';
 import { withMoneySpan } from '../../tracing.js';
 import { ocoLegParent, settlementOrderId } from '../oco-legs.js';
-import { HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS } from '../hold-outcome.js';
 import { TradeError, type ReconcileResult } from '../types.js';
 import type { TradeServiceInternal } from '../trade-service.js';
 import { fillsProveNoFill } from './internal.js';
@@ -122,7 +121,7 @@ export async function reconcileOrder(svc: TradeServiceInternal, orderId: string,
         DELETE FROM trade.orders
          WHERE id = ${orderId}
            AND status = 'pending'
-           AND updated_at <= now() - make_interval(secs => ${HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS})
+           AND updated_at <= now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS})
         RETURNING id
       `;
       if (removed.length === 0) {

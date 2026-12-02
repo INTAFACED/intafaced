@@ -359,7 +359,7 @@ A person's cancel waits the same way (#6874). When the engine answers with the r
 the fills read short of it. When the engine has no live order and no earlier answer is stored, it may have matched in
 full with the taker's settlement still on its way, or a second cancel may have overtaken the first one's answer; the
 order keeps its hold and its fill (`finalizeIfComplete`) or the engine's cancel event closes it. A miss never
-releases. After `HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS` from the first miss (`engine_absent_since`) with nothing heard
+releases. After `POST_IN_FLIGHT_BOUND_SECONDS` from the first miss (`engine_absent_since`) with nothing heard
 (a submit whose outcome was unknown may never have reached the engine), a cancel moves the order to
 `recovery_required` (`RECONCILIATION_REQUIRED`) with its hold, for the reconcile path to resolve; the scheduled
 engine ↔ ledger reconcile does the same on its next tick, without waiting for a second cancel (#7025).

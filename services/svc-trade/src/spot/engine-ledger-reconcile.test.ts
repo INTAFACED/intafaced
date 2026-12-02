@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { parseAmount } from '@intafaced/ledger-client';
+import { parseAmount, POST_IN_FLIGHT_BOUND_SECONDS } from '@intafaced/ledger-client';
 import {
   diffMarketIds,
   mapOrderStatusToCounterpartState,
@@ -8,7 +8,6 @@ import {
   toCounterpartOrder,
   type TradeOrderClaim,
 } from './engine-ledger-reconcile.js';
-import { HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS } from './hold-outcome.js';
 import type { ReconcileReport } from './matching-client.js';
 
 const MARKET = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -273,7 +272,7 @@ describe('runEngineLedgerReconcileTick — no silent release of funded missing',
       if (text.includes('DELETE')) {
         expect(values[0]).toBe(orderId);
         expect(text).toContain('make_interval');
-        expect(values).toContain(HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS);
+        expect(values).toContain(POST_IN_FLIGHT_BOUND_SECONDS);
         deleted = true;
         return [{ id: orderId }];
       }
@@ -342,7 +341,7 @@ describe('runEngineLedgerReconcileTick — no silent release of funded missing',
       }
       if (text.includes('DELETE')) {
         deleteSql = text;
-        expect(values).toContain(HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS);
+        expect(values).toContain(POST_IN_FLIGHT_BOUND_SECONDS);
         return [];
       }
       return [];

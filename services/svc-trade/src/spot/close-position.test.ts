@@ -15,6 +15,7 @@ import {
   userAvailable,
   orderHoldAccount,
   type LedgerClient,
+  stampPostAttempts,
 } from '@intafaced/ledger-client';
 
 import { CloseNotFundedError, closeSpotPosition, withClosePosition } from './close-position.js';
@@ -346,7 +347,12 @@ describe('svc-trade close-position (H8a PG-hard)', () => {
       const inner = new MemoryLedger();
       const client: LedgerClient = {
         post: async (req) => {
-          if (req.reason === 'order.hold') throw new LedgerError('insufficient funds', 'ledger.insufficient_funds');
+          if (req.reason === 'order.hold') {
+            // One attempt, refused by name: stamped as the HTTP client stamps it.
+            const err = new LedgerError('insufficient funds', 'ledger.insufficient_funds');
+            stampPostAttempts(err, 1);
+            throw err;
+          }
           return inner.post(req);
         },
         balance: (ref) => inner.balance(ref),

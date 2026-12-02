@@ -47,6 +47,9 @@ import { LedgerError, type PostRequest } from './types.js';
  * hold, settle and reverse (`withdrawHold`, `withdrawSettle`, `withdrawReverse`), each with the quoted network fee.
  * And svc-pay's chargebacks: the dispute's debit (`chargebackOpen`), the insurance fund's cover (`chargebackShortfall`),
  * a won representment (`chargebackWon`) and the fund's repayment (`chargebackShortfallRecovered`).
+ * And svc-pay's FX conversions: the clearing hold and its release (`fxConversionHold`, `fxConversionRelease`), a booked
+ * fill and an under-minimum reversal onto house inventory (`fxConversion`, `fxConversionReverse`), and a late fill
+ * funded from merchant clearing or house inventory (`fxConversionLateFill`).
  * And svc-trade's builder fees: one earned on a venue fill (`builderFeeEarn`), one claim the venue paid us
  * (`builderFeeReceive`), and the collected fees swept from our builder account to our wallet (`ownFundsMove`).
  * And svc-trade's copy fee share: a lead's share of the protocol fee on a follower fill (`sweepFeesToRewards` from `trade`,
@@ -393,6 +396,63 @@ const chargebackInput = (i: z.infer<typeof chargebackWire>) => {
 };
 /** `chargebackShortfall` and `chargebackShortfallRecovered`: the part the insurance fund covers, and its repayment. */
 const chargebackShortfallWire = z.object({ ...chargebackFields, amount: AMOUNT }).strict();
+/**
+ * A conversion order's own id without spaces (svc-pay's order UUID, or an orphan hold's purpose suffix);
+ * `conversion:<id>` fits the ledger's 128-character purpose, and `pay.conversion.release:<id>:<seq>` fits its 200-character key.
+ */
+const CONVERSION_ID = z
+  .string()
+  .min(1)
+  .max(117)
+  .regex(/^[^\s]+$/);
+/** A conversion venue's id (`venueBoundary`), as `venue:<venueId>` fits the ledger's 128 (`binance-spot`, `BINANCE`). */
+const FX_VENUE_ID = z
+  .string()
+  .max(122)
+  .regex(/^[A-Za-z0-9._-]+(:[A-Za-z0-9._-]+)*$/);
+/** A late-fill audit row's own id without spaces; `pay.conversion.late:<auditId>` fits the ledger's 200-character key. */
+const CONVERSION_AUDIT_ID = z
+  .string()
+  .min(1)
+  .max(180)
+  .regex(/^[^\s]+$/);
+const fxConversionHoldFields = {
+  conversionId: CONVERSION_ID,
+  merchantId: MERCHANT_ID,
+  fromAsset: ACCOUNT_ASSET,
+  amount: AMOUNT,
+};
+/** `fxConversionHold`: merchant clearing reserved in `conversion:<conversionId>` before a venue call. */
+const fxConversionHoldWire = z.object(fxConversionHoldFields).strict();
+/** `fxConversionRelease`: reserved clearing returned when the venue did not fill it (`sequence` separates partial/full releases). */
+const fxConversionReleaseWire = z.object({ ...fxConversionHoldFields, sequence: OCCURRENCE.optional() }).strict();
+const fxConversionFields = {
+  conversionId: CONVERSION_ID,
+  merchantId: MERCHANT_ID,
+  merchantUserId: UUID,
+  venueId: FX_VENUE_ID,
+  fromAsset: ACCOUNT_ASSET,
+  toAsset: ACCOUNT_ASSET,
+  fromAmount: AMOUNT,
+  toAmount: AMOUNT,
+  feeAmount: AMOUNT,
+  spreadAmount: AMOUNT,
+};
+/** `fxConversion` and `fxConversionReverse`: a booked fill from the hold, or its under-minimum reversal onto house inventory. */
+const fxConversionWire = z.object(fxConversionFields).strict();
+/** The recipe's `FxConversionInput` from the wire: all amounts parsed, and `grossTo` (`to + fee + spread`) must fit the book. */
+const fxConversionInput = (i: z.infer<typeof fxConversionWire>) => {
+  const fromAmount = parseAmount(i.fromAmount);
+  const toAmount = parseAmount(i.toAmount);
+  const feeAmount = parseAmount(i.feeAmount);
+  const spreadAmount = parseAmount(i.spreadAmount);
+  parseAmount(sum([toAmount, feeAmount, spreadAmount]));
+  return { ...i, fromAmount, toAmount, feeAmount, spreadAmount };
+};
+/** `fxConversionLateFill`: a late venue fill after the hold was released, funded from merchant clearing or house inventory. */
+const fxConversionLateFillWire = z
+  .object({ ...fxConversionFields, auditId: CONVERSION_AUDIT_ID, funding: z.enum(['merchant', 'inventory']) })
+  .strict();
 /**
  * A reward's own id without spaces (`bank.card.cashback:<authorizationId>`, svc-campaigns' stored reward key); `reward:<id>`
  * fits the ledger's 200.
@@ -952,6 +1012,13 @@ const RECIPE_DOORS = {
   chargebackShortfallRecovered: door(chargebackShortfallWire, (i) =>
     recipes.chargebackShortfallRecovered({ ...i, amount: parseAmount(i.amount) }),
   ),
+  fxConversionHold: door(fxConversionHoldWire, (i) => recipes.fxConversionHold({ ...i, amount: parseAmount(i.amount) })),
+  fxConversionRelease: door(fxConversionReleaseWire, (i) => recipes.fxConversionRelease({ ...i, amount: parseAmount(i.amount) })),
+  fxConversion: door(fxConversionWire, (i) => recipes.fxConversion(fxConversionInput(i))),
+  fxConversionReverse: door(fxConversionWire, (i) => recipes.fxConversionReverse(fxConversionInput(i))),
+  fxConversionLateFill: door(fxConversionLateFillWire, ({ auditId, funding, ...rest }) =>
+    recipes.fxConversionLateFill({ ...fxConversionInput(rest), auditId, funding }),
+  ),
   rewardPay: door(rewardPayWire, (i) => recipes.rewardPay({ ...i, amount: parseAmount(i.amount) })),
   sweepFeesToRewards: door(sweepFeesWire, (i) => recipes.sweepFeesToRewards({ ...i, amount: parseAmount(i.amount) })),
   staffHoldPlace: door(staffHoldPlaceWire, (i) => recipes.staffHoldPlace({ ...i, amount: parseAmount(i.amount) })),
@@ -1145,6 +1212,11 @@ const postRecipeInput = z.discriminatedUnion('recipe', [
   variant('chargebackShortfall'),
   variant('chargebackWon'),
   variant('chargebackShortfallRecovered'),
+  variant('fxConversionHold'),
+  variant('fxConversionRelease'),
+  variant('fxConversion'),
+  variant('fxConversionReverse'),
+  variant('fxConversionLateFill'),
   variant('rewardPay'),
   variant('sweepFeesToRewards'),
   variant('staffHoldPlace'),
@@ -1341,6 +1413,24 @@ const sampleChargebackShortfall = {
   assetId: 'USDT',
   rail: 'card-sandbox',
   amount: '10',
+};
+const sampleFxHold = {
+  conversionId: SAMPLE_LOAN,
+  merchantId: SAMPLE_BUSINESS,
+  fromAsset: 'USD',
+  amount: '100',
+};
+const sampleFxFill = {
+  conversionId: SAMPLE_LOAN,
+  merchantId: SAMPLE_BUSINESS,
+  merchantUserId: SAMPLE_USER,
+  venueId: 'binance-spot',
+  fromAsset: 'USD',
+  toAsset: 'USDT',
+  fromAmount: '100',
+  toAmount: '99.5',
+  feeAmount: '0.3',
+  spreadAmount: '0.2',
 };
 const sampleWithdraw = {
   userId: SAMPLE_USER,
@@ -1545,6 +1635,13 @@ export const LEDGER_POST_RECIPE = defineProcedure({
     { verdict: 'accept', input: { recipe: 'chargebackShortfall', input: sampleChargebackShortfall } },
     { verdict: 'accept', input: { recipe: 'chargebackWon', input: sampleChargeback } },
     { verdict: 'accept', input: { recipe: 'chargebackShortfallRecovered', input: sampleChargebackShortfall } },
+    { verdict: 'accept', input: { recipe: 'fxConversionHold', input: sampleFxHold } },
+    { verdict: 'accept', input: { recipe: 'fxConversionRelease', input: sampleFxHold } },
+    { verdict: 'accept', input: { recipe: 'fxConversionRelease', input: { ...sampleFxHold, sequence: 1 } } },
+    { verdict: 'accept', input: { recipe: 'fxConversion', input: sampleFxFill } },
+    { verdict: 'accept', input: { recipe: 'fxConversionReverse', input: sampleFxFill } },
+    { verdict: 'accept', input: { recipe: 'fxConversionLateFill', input: { ...sampleFxFill, auditId: 'audit-1', funding: 'merchant' } } },
+    { verdict: 'accept', input: { recipe: 'fxConversionLateFill', input: { ...sampleFxFill, auditId: 'audit-1', funding: 'inventory' } } },
     { verdict: 'accept', input: { recipe: 'rewardPay', input: sampleReward } },
     { verdict: 'accept', input: { recipe: 'sweepFeesToRewards', input: sampleSweep } },
     {
@@ -1740,6 +1837,9 @@ export const LEDGER_POST_RECIPE = defineProcedure({
     { verdict: 'refuse', input: { recipe: 'depositReverse', input: { ...sampleDeposit, depositId: 'tx 0xabc' } } },
     { verdict: 'refuse', input: { recipe: 'chargebackOpen', input: { ...sampleChargeback, settledPot: 'house' } } },
     { verdict: 'refuse', input: { recipe: 'chargebackShortfall', input: { ...sampleChargebackShortfall, merchantId: 'a b' } } },
+    { verdict: 'refuse', input: { recipe: 'fxConversionRelease', input: { ...sampleFxHold, sequence: -1 } } },
+    { verdict: 'refuse', input: { recipe: 'fxConversionLateFill', input: { ...sampleFxFill, auditId: 'audit 1', funding: 'merchant' } } },
+    { verdict: 'refuse', input: { recipe: 'fxConversionLateFill', input: { ...sampleFxFill, auditId: 'audit-1', funding: 'house' } } },
     { verdict: 'refuse', input: { recipe: 'withdrawSettle', input: { ...sampleWithdraw, rail: 'card sim' } } },
     { verdict: 'refuse', input: { recipe: 'rewardPay', input: { ...sampleReward, reason: 'Cash Back' } } },
     { verdict: 'refuse', input: { recipe: 'sweepFeesToRewards', input: { ...sampleSweep, sourceModule: 'Trade' } } },

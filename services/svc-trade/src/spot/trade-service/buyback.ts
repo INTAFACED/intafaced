@@ -13,8 +13,7 @@
  *     `trade.buyback_in_flight`; it never resubmits;
  *   · after the engine: fills settle on the submit result or on the fill events, and the IOC remainder is released.
  */
-import { buybackOrderHoldAccount, formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
-import { classifyHoldPostError } from '../hold-outcome.js';
+import { buybackOrderHoldAccount, formatAmount, parseAmount, type Amount, provesPostNotCommitted } from '@intafaced/ledger-client';
 import { orderIdFor } from '../ids.js';
 import { REGULAR_FEE_TIER } from '../fee-schedule.js';
 import { assertMarketOpen, assertNotional, assertPrice, assertQty, assertSettlementRails, assertTradable, holdFor } from '../risk.js';
@@ -162,9 +161,8 @@ export async function placeBuybackIocBuy(svc: TradeServiceInternal, input: Buyba
   try {
     await svc.ledger.postRecipe(withCallAttribution(holdCall, attribution));
   } catch (err) {
-    const outcome = classifyHoldPostError(err);
-    if (outcome === 'refused' || outcome === 'unsent') {
-      // The ledger named a refusal, or the socket never connected: nothing committed, so the intent row goes.
+    if (provesPostNotCommitted(err)) {
+      // The only attempt was refused by name, or never connected: nothing committed, so the intent row goes.
       await svc.sql`DELETE FROM trade.orders WHERE id = ${orderId} AND status = 'pending'`;
       throw err;
     }

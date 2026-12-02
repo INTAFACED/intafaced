@@ -2204,7 +2204,7 @@ services:
     container_name: intafaced-svc-protocol
     command: ['node', 'services/svc-protocol/dist/index.js']
     environment:
-      <<: [*service-env, *edge-secret]
+      <<: [*service-env, *edge-secret, *internal-secret]
       SERVICE_NAME: svc-protocol
       # 4012: the code default is 4004, which svc-trade already holds.
       HTTP_PORT: '4012'

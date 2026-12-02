@@ -22,9 +22,8 @@
  */
 import type { Queryable } from '@intafaced/db';
 import { z } from 'zod';
-import { formatAmount, parseAmount } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount, POST_IN_FLIGHT_BOUND_SECONDS } from '@intafaced/ledger-client';
 import { holdAccountOf } from '../buyback-order.js';
-import { HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS } from '../hold-outcome.js';
 import { fillIdFor } from '../ids.js';
 import { TradeError, type OrderStatus } from '../types.js';
 import type { TradeServiceInternal } from '../trade-service.js';
@@ -146,7 +145,7 @@ type SweepOpts = { minAgeSeconds?: number; limit?: number };
  * be settling inline or on the bus and is left to it.
  */
 export async function sweepUnbookedFills(svc: TradeServiceInternal, opts: SweepOpts = {}): Promise<UnbookedFillSweepResult> {
-  const minAge = opts.minAgeSeconds ?? HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS;
+  const minAge = opts.minAgeSeconds ?? POST_IN_FLIGHT_BOUND_SECONDS;
   const limit = Math.min(Math.max(Math.floor(opts.limit ?? 100), 1), 1_000);
   const rows = UnbookedLegRow.array().parse(
     await svc.sql`
@@ -290,7 +289,7 @@ export async function checkClosedOrderHolds(
   svc: Pick<TradeServiceInternal, 'sql' | 'ledger'>,
   opts: SweepOpts = {},
 ): Promise<ClosedOrderHoldCheckResult> {
-  const minAge = opts.minAgeSeconds ?? HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS;
+  const minAge = opts.minAgeSeconds ?? POST_IN_FLIGHT_BOUND_SECONDS;
   const limit = Math.min(Math.max(Math.floor(opts.limit ?? 200), 1), 2_000);
   const rows = ClosedOrderRow.array().parse(
     await svc.sql`

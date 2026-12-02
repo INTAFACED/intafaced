@@ -7,6 +7,7 @@
  * column types, connection semantics, transaction isolation, and the test
  * harness.
  */
+export * from './claim.js';
 export * from './columns.js';
 export * from './connection.js';
 export * from './infra-journal.js';
