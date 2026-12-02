@@ -37,6 +37,7 @@ function mapFunding(row: OpenPosRow): FundingOpenPosition {
     size: parseAmount(row.size),
     entryPrice: parseAmount(row.entry_price),
     marginAsset: row.margin_asset,
+    margin: parseAmount(row.margin_current),
   };
 }
 

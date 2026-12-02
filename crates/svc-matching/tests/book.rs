@@ -1604,6 +1604,54 @@ fn qty_down_at_the_same_price_retains_queue_sequence_and_bumps_version() {
 }
 
 #[test]
+fn expected_remaining_refuses_amend_after_a_partial_fill_and_leaves_order_untouched() {
+    let mut book = OrderBook::new("BTC/USDT");
+    seed(
+        &mut book,
+        spec(Side::Buy, "10").id("resting").acct("a").price("100"),
+    );
+
+    let fill = submit(&mut book, spec(Side::Sell, "4").acct("b").price("100"));
+    assert_eq!(fill.fills.len(), 1);
+    assert_eq!(f(fill.fills[0].qty), "4");
+
+    // Caller observed remaining 10 before the fill crossed: engine refuses remaining_mismatch.
+    let stale = book.amend(
+        &EngineAmend {
+            expected_remaining: Some(a("10")),
+            qty: Some(a("3")),
+            ..amend("resting", 1)
+        },
+        None,
+    );
+    assert!(!stale.accepted);
+    assert_eq!(
+        stale.rejected.as_ref().map(|r| r.code.as_str()),
+        Some("remaining_mismatch")
+    );
+    let live = book
+        .live_orders()
+        .into_iter()
+        .find(|o| o.order_id == "resting")
+        .unwrap();
+    assert_eq!(f(live.remaining), "6");
+    assert_eq!(live.version, 1);
+
+    // Once the caller observes the current remaining (6), the amend succeeds.
+    let ok = book.amend(
+        &EngineAmend {
+            expected_remaining: Some(a("6")),
+            qty: Some(a("3")),
+            ..amend("resting", 1)
+        },
+        None,
+    );
+    assert!(ok.accepted);
+    assert_eq!(ok.version, Some(2));
+    assert_eq!(f(ok.resting.as_ref().unwrap().remaining), "3");
+}
+
+#[test]
 fn price_change_loses_priority_and_receives_a_new_sequence() {
     let mut book = OrderBook::new("BTC/USDT");
     seed(

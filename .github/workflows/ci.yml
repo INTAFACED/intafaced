@@ -350,7 +350,7 @@ jobs:
       - id: cls
         name: Classify changed paths
         run: node tooling/ci/ci-affected.mjs --github-output
-      # The `bug` issue this pull request closes (`Fixes #N` in its body, or its claim branch fix/<n>), if any.
+      # The `bug` issue this pull request closes (`Fixes #N` in its body, or its claim branch fix/<n> or fix/<n>-<words>), if any.
       - id: bug
         name: Which bug this fixes
         if: github.event_name == 'pull_request'
@@ -411,7 +411,7 @@ jobs:
           path: .turbo/cache
           key: turbo-build-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-build-${{ runner.os }}-
-      - name: 'The test for #${{ needs.changes.outputs.bug }}, on the code before the fix'
+      - name: The test for issue ${{ needs.changes.outputs.bug }} on the code before the fix (rules from main)
         env:
           BASE: ${{ github.event.repository.default_branch }}
           ISSUE: ${{ needs.changes.outputs.bug }}
