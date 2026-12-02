@@ -820,6 +820,9 @@ test('the code-less auth.register door is refused at the front, by every route, 
       '/api/identity/trpc/auth.regist%65r',
       '/api/identity/trpc/auth.signUpStart,auth.register?batch=1',
       '/api/identity/trpc/auth.signUpStart%2Cauth.register?batch=1',
+      '/api/identity%2Ftrpc/auth.register',
+      '/api/identity/trpc%2Fauth.register',
+      '/api%2Fidentity%2Ftrpc%2Fauth.register',
     ])
       for (const headers of [accessCookie('alice@gmail.com'), {}]) {
         const answer = await h.ask(at, { body, headers });
@@ -863,6 +866,12 @@ test('the front refuses a request whose raw path is not its normal form, so a do
       assert.match(answer.text, /path/, at);
     }
     assert.equal((await h.ask('/a/../index.html', { method: 'GET', headers: { accept: 'text/html' } })).status, 400, 'a page too');
+    // An escaped separator keeps the path normal, so the address check reads the call through it.
+    for (const at of ['/api/identity%2Ftrpc/auth.signUpStart', '/api/identity/trpc%2Fauth.signUpStart']) {
+      const answer = await h.ask(at, { body, headers: alice });
+      assert.equal(answer.status, 400, at);
+      assert.equal(JSON.parse(answer.text).error.data.code, 'beta.signup_address_not_yours', at);
+    }
     assert.equal(h.seen.length, 0, 'none reaches the stack');
     // Ordinary paths, a query with dots and slashes, and an encoded slash in a symbol still pass.
     for (const at of [

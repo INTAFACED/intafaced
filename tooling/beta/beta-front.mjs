@@ -192,15 +192,20 @@ function addressCallsOf(method, url) {
   return identityCallsOf(url).filter((name) => name === 'unreadable' || Object.hasOwn(ADDRESS_CALLS, name));
 }
 
-/** Every identity tRPC call a request names, read decoded as tRPC reads it; ['unreadable'] when it cannot be read. */
+/**
+ * Every identity tRPC call a request names, read decoded as tRPC reads it; ['unreadable'] when it cannot be read. The
+ * whole path is decoded before its prefix is read, so an escaped separator (`/api/identity%2Ftrpc/...`) names its calls too.
+ */
 function identityCallsOf(url) {
-  const [pathname] = String(url ?? '').split('?');
-  if (!pathname.startsWith(IDENTITY_TRPC)) return [];
+  const [raw] = String(url ?? '').split('?');
+  let pathname;
   try {
-    return decodeURIComponent(pathname.slice(IDENTITY_TRPC.length)).split(',');
+    pathname = decodeURIComponent(raw);
   } catch {
-    return ['unreadable'];
+    return raw.toLowerCase().includes('identity') ? ['unreadable'] : [];
   }
+  if (!pathname.startsWith(IDENTITY_TRPC)) return [];
+  return pathname.slice(IDENTITY_TRPC.length).split(',');
 }
 
 /** Whether a request names a call the front refuses outright (REFUSED_CALLS). */
