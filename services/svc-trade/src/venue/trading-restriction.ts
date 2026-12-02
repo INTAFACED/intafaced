@@ -13,12 +13,14 @@ import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import type { VenueIntent } from '@intafaced/venue-contracts';
 
-/** Identity's two per-order facts about one person, from one read. */
+/** Identity's per-order facts about one person, from one read. */
 export interface IdentityOrderGates {
   /** True while identity refuses a new order for this person. */
   readonly restricted: boolean;
   /** Whether the account's current email is proved; `missing` refuses a new order. */
   readonly emailProof: 'accepted' | 'missing';
+  /** The person's live rank fee discount in bps from the same read, when identity answered it. */
+  readonly rankFeeDiscountBps?: number;
 }
 
 export interface TradingRestrictionRead {
@@ -67,7 +69,11 @@ export function createIdentityTradingRestrictionRead(options: {
       }
       if (reply.userId.toLowerCase() !== userId.toLowerCase())
         throw new TradingRestrictionUnavailable('identity answered the trading restriction read for another person');
-      return { restricted: reply.restricted, emailProof: reply.emailProof };
+      return {
+        restricted: reply.restricted,
+        emailProof: reply.emailProof,
+        ...(reply.rankFeeDiscountBps !== undefined ? { rankFeeDiscountBps: reply.rankFeeDiscountBps } : {}),
+      };
     },
   };
 }
@@ -76,10 +82,16 @@ export function createIdentityTradingRestrictionRead(options: {
 export class MemoryTradingRestrictionRead implements TradingRestrictionRead {
   readonly restrictedUsers = new Set<string>();
   readonly unprovedUsers = new Set<string>();
+  readonly rankFeeDiscountBps = new Map<string, number>();
   down = false;
   async read(userId: string): Promise<IdentityOrderGates> {
     if (this.down) throw new TradingRestrictionUnavailable('TEST: identity down');
-    return { restricted: this.restrictedUsers.has(userId), emailProof: this.unprovedUsers.has(userId) ? 'missing' : 'accepted' };
+    const discount = this.rankFeeDiscountBps.get(userId);
+    return {
+      restricted: this.restrictedUsers.has(userId),
+      emailProof: this.unprovedUsers.has(userId) ? 'missing' : 'accepted',
+      ...(discount !== undefined ? { rankFeeDiscountBps: discount } : {}),
+    };
   }
 }
 

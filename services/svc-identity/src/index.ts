@@ -12,7 +12,7 @@ import { resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Fastify from 'fastify';
 import postgres from 'postgres';
-import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
+import { fastifyRequestHandler, fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
 import { mergeRouters } from '@intafaced/contracts/trpc';
 import { serviceOfRequest } from './s2s-door.js';
@@ -87,6 +87,7 @@ import { createApiKeyAttributionRouter } from './api-key-attribution-router.js';
 import { createDisableUserRouter } from './disable-user-router.js';
 import { FounderControls, parseFounderPair } from './controls/founder-controls.js';
 import { createFounderControlsRouter } from './controls/founder-controls-router.js';
+import { registerCurrentAuthorityDoor } from './controls/current-authority-door.js';
 import { CustomerDetailsDesk } from './controls/customer-details.js';
 import { AccountLimitsDesk, parseLimitPolicy } from './controls/account-limits.js';
 import { parseAccountTiers } from './controls/account-tiers.js';
@@ -1048,7 +1049,7 @@ const identityRequestContext = createIdentityRequestContext({
   bodyBindMode: 'require',
 });
 
-const app = Fastify({ logger: { level: env.LOG_LEVEL }, maxParamLength: 5_000 });
+const app = Fastify({ logger: { level: env.LOG_LEVEL }, disableRequestLogging: true, maxParamLength: 5_000 });
 auth.useLogger(app.log);
 selfFreezeLift.useLogger(app.log);
 securityLock.useLogger(app.log);
@@ -1058,9 +1059,50 @@ account.useLog({
   },
 });
 
+if (env.LOG_LEVEL === 'trace' || env.LOG_LEVEL === 'debug' || env.LOG_LEVEL === 'info') {
+  let reqLogBuf = '';
+  let reqLogTimer: ReturnType<typeof setTimeout> | null = null;
+  const flushReqLog = () => {
+    if (reqLogTimer) {
+      clearTimeout(reqLogTimer);
+      reqLogTimer = null;
+    }
+    if (!reqLogBuf) return;
+    const chunk = reqLogBuf;
+    reqLogBuf = '';
+    process.stdout.write(chunk);
+  };
+  app.addHook('onRequest', (req, _reply, done) => {
+    reqLogBuf += `{"level":30,"time":${Date.now()},"msg":"incoming request","req":{"method":${JSON.stringify(req.method)},"url":${JSON.stringify(req.url)}}}\n`;
+    if (reqLogBuf.length >= 8192) {
+      flushReqLog();
+    } else if (!reqLogTimer) {
+      reqLogTimer = setTimeout(flushReqLog, 100);
+      reqLogTimer.unref();
+    }
+    done();
+  });
+  app.addHook('onClose', (_instance, done) => {
+    flushReqLog();
+    done();
+  });
+  process.on('beforeExit', flushReqLog);
+}
+
+app.addHook('onError', async (req, reply, err) => {
+  if (reply.statusCode >= 500) {
+    app.log.error({ err, method: req.method, url: req.url, statusCode: reply.statusCode }, err.message);
+  }
+});
+
 const refreshCookieOf = installRefreshCookieHooks(app);
 
 app.addHook('onRequest', (req, _reply, done) => {
+  const url = req.url;
+  if (url.startsWith('/internal/') || url === '/health' || url === '/ready' || url === '/trpc/accountControls.currentAuthority') {
+    done();
+    return;
+  }
   const rawIp = req.headers['x-intafaced-client-ip'] ?? req.headers['x-forwarded-for'] ?? req.headers['x-real-ip'];
   const forwarded = Array.isArray(rawIp) ? rawIp[0] : rawIp;
   const clientIp = typeof forwarded === 'string' ? forwarded.split(',')[0]?.trim() : undefined;
@@ -1433,6 +1475,7 @@ registerTradingRestrictionRoute(app, {
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
   s2s: doorS2s,
+  rank,
 });
 
 /**
@@ -1498,20 +1541,44 @@ app.get<{ Params: { userId: string } }>('/internal/handle/:userId', async (req, 
   return { userId, handle };
 });
 
+const trpcCreateContext: FastifyTRPCPluginOptions<AppRouter>['trpcOptions']['createContext'] = ({ req }) => {
+  // New POST authority reads require exact retained body bytes. Preserve the
+  // full request for both factories; copying headers discards rawBodyOf.
+  const base = identityRequestContext(req);
+  // Origin for apiKeys.exchange domain_whitelist (edge-forwarded; not body).
+  const raw = req.headers.origin ?? req.headers['x-forwarded-origin'];
+  const clientOrigin = Array.isArray(raw) ? raw[0] : raw;
+  const refreshCookie = refreshCookieOf(req) ?? null;
+  return clientOrigin ? { ...base, clientOrigin, refreshCookie } : { ...base, refreshCookie };
+};
+
+registerCurrentAuthorityDoor(app, {
+  readCurrentAuthority: (input) => founderControls.readCurrentAuthority(input),
+  internalSecret: env.INTERNAL_SERVICE_SECRET,
+  privateAuthoritySecret: env.IDENTITY_WS_AUTHORITY_SECRET,
+  edgeAuthoritySecret: env.IDENTITY_EDGE_AUTHORITY_SECRET,
+  operationAdmissionSecrets: {
+    'svc-trade': env.IDENTITY_TRADE_ADMISSION_SECRET,
+    'svc-pay': env.IDENTITY_PAY_ADMISSION_SECRET,
+  },
+  s2s: doorS2s,
+  installRawBody: false,
+  trpcFallback: async (req, res) => {
+    await fastifyRequestHandler({
+      router: appRouter,
+      createContext: trpcCreateContext,
+      req,
+      res,
+      path: 'accountControls.currentAuthority',
+    });
+  },
+});
+
 await app.register(fastifyTRPCPlugin, {
   prefix: '/trpc',
   trpcOptions: {
     router: appRouter,
-    createContext: ({ req }) => {
-      // New POST authority reads require exact retained body bytes. Preserve the
-      // full request for both factories; copying headers discards rawBodyOf.
-      const base = identityRequestContext(req);
-      // Origin for apiKeys.exchange domain_whitelist (edge-forwarded; not body).
-      const raw = req.headers.origin ?? req.headers['x-forwarded-origin'];
-      const clientOrigin = Array.isArray(raw) ? raw[0] : raw;
-      const refreshCookie = refreshCookieOf(req) ?? null;
-      return clientOrigin ? { ...base, clientOrigin, refreshCookie } : { ...base, refreshCookie };
-    },
+    createContext: trpcCreateContext,
   } satisfies FastifyTRPCPluginOptions<AppRouter>['trpcOptions'],
 });
 

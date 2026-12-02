@@ -12,7 +12,7 @@
  * refuses on, never reads as unrestricted), a failed read 503.
  */
 import type { FastifyInstance } from 'fastify';
-import { z } from 'zod';
+import type { z } from 'zod';
 import type { Sql } from 'postgres';
 import { IDENTITY_TRADING_RESTRICTION } from '@intafaced/contracts/identity-trading-restriction-procedures';
 import type { ServiceBodyBindMode } from '@intafaced/contracts';
@@ -21,26 +21,48 @@ import { isEmailConfirmed } from './email-confirmation.js';
 
 type TradingRestriction = z.output<typeof IDENTITY_TRADING_RESTRICTION.output>;
 
-const Row = z.object({ id: z.string(), restricted: z.boolean(), email_verified_at: z.date().nullable() });
+const UUID_RE =
+  /^([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/i;
 
-/** The person's trading restriction now, or null for a person identity does not hold. */
-async function tradingRestrictionOf(sql: Sql, userId: string): Promise<TradingRestriction | null> {
-  if (!IDENTITY_TRADING_RESTRICTION.params.shape.userId.safeParse(userId).success) return null;
-  const rows = Row.array().parse(
-    await sql`
+export interface RankDiscountLookup {
+  feeDiscountBpsForXp(xp: string | bigint | null | undefined): number;
+}
+
+async function tradingRestrictionOf(sql: Sql, userId: string, rank?: RankDiscountLookup): Promise<TradingRestriction | null> {
+  if (!UUID_RE.test(userId)) return null;
+  const id = userId.toLowerCase();
+  if (rank) {
+    const rows = await sql<Array<{ id: string; restricted: boolean; email_verified_at: Date | null; rank_xp: string | null }>>`
       SELECT u.id,
              (u.close_grace_until IS NOT NULL OR COALESCE(t.restricted, false)) AS restricted,
-             u.email_verified_at
-        FROM users u LEFT JOIN trading_restrictions t ON t.user_id = u.id
-       WHERE u.id = ${userId.toLowerCase()} LIMIT 1`,
-  );
+             u.email_verified_at,
+             r.xp::text AS rank_xp
+        FROM users u
+        LEFT JOIN trading_restrictions t ON t.user_id = u.id
+        LEFT JOIN rank_state r ON r.user_id = u.id
+       WHERE u.id = ${id} LIMIT 1`;
+    const row = rows[0];
+    if (!row) return null;
+    return {
+      userId: row.id,
+      restricted: row.restricted,
+      emailProof: isEmailConfirmed(row) ? 'accepted' : 'missing',
+      rankFeeDiscountBps: rank.feeDiscountBpsForXp(row.rank_xp),
+    };
+  }
+  const rows = await sql<Array<{ id: string; restricted: boolean; email_verified_at: Date | null }>>`
+    SELECT u.id,
+           (u.close_grace_until IS NOT NULL OR COALESCE(t.restricted, false)) AS restricted,
+           u.email_verified_at
+      FROM users u LEFT JOIN trading_restrictions t ON t.user_id = u.id
+     WHERE u.id = ${id} LIMIT 1`;
   const row = rows[0];
   if (!row) return null;
-  return IDENTITY_TRADING_RESTRICTION.output.parse({
+  return {
     userId: row.id,
     restricted: row.restricted,
     emailProof: isEmailConfirmed(row) ? 'accepted' : 'missing',
-  });
+  };
 }
 
 export function registerTradingRestrictionRoute(
@@ -50,6 +72,7 @@ export function registerTradingRestrictionRoute(
     readonly internalSecret: string;
     readonly bodyBind: ServiceBodyBindMode | undefined;
     readonly s2s?: IdentityS2s;
+    readonly rank?: RankDiscountLookup;
   },
 ): void {
   const callers: readonly string[] = IDENTITY_TRADING_RESTRICTION.access.callers;
@@ -60,7 +83,7 @@ export function registerTradingRestrictionRoute(
       return reply.code(403).send({ error: 'the trading restriction is read by svc-trade only', code: 'identity.forbidden' });
     let state: TradingRestriction | null;
     try {
-      state = await tradingRestrictionOf(deps.sql, req.params.userId);
+      state = await tradingRestrictionOf(deps.sql, req.params.userId, deps.rank);
     } catch {
       return reply.code(503).send({ error: 'trading restriction unavailable', code: 'identity.trading_restriction_unavailable' });
     }
