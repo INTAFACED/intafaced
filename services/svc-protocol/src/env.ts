@@ -349,6 +349,7 @@ const schema = serviceEnvSchema
        * is `turnkey`). Not a chain or custody key; optional unless `turnkey` is configured without S2S v3 keypair auth.
        */
       INTERNAL_SERVICE_SECRET: blankIsUnset(z.string().min(32).optional()),
+      INTERNAL_SERVICE_BODY_BIND: z.enum(['accept-both', 'require']).default('accept-both'),
       /**
        * Who pays the network fee of a person's own deposit when their wallet holds none of the chain's gas token
        * (J-wallet-24 #2). The owner's setting, NO DEFAULT: sponsoring gas is INTAFACED's spending, so blank is unset and

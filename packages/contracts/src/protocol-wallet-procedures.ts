@@ -71,6 +71,8 @@ import {
  */
 
 const base = { service: 'svc-protocol', module: 'protocol', transport: 'trpc' } as const;
+const serviceBase = { service: 'svc-protocol', transport: 'trpc' } as const;
+const SIGNATURE_PREPARE_SERVICES = { caller: 'service', callers: ['svc-trade'] } as const;
 
 /** Public on the Protocol plane: no sign-in, but a region the module is not served in is refused first. */
 const JURISDICTION = { caller: 'jurisdiction', module: 'protocol', plane: 'protocol' } as const;
@@ -641,45 +643,48 @@ export const PROTOCOL_EMBEDDED_WALLET_CREATE = defineProcedure({
 });
 
 /**
- * svc-protocol `embeddedWallet.outcome`: the person's page says how one signature request at the owner's wallet
- * provider ended. The service counts it against the person's own recorded wallet, so the beta's status can show the
- * provider refusing (its signing quota) before a tester finds it by failing. It moves nothing and holds no key.
+ * svc-protocol `embeddedWallet.outcome`: records how one signature request at the owner's wallet provider ended,
+ * callable only by services that prepare signatures (`svc-trade`), never by a person through the edge.
+ * The service counts it against the named person's recorded wallet; it moves nothing and holds no key.
  */
 export const PROTOCOL_EMBEDDED_WALLET_OUTCOME = defineProcedure({
-  ...base,
+  ...serviceBase,
   name: 'protocol.embeddedWallet.outcome',
   kind: 'mutation',
   path: 'embeddedWallet.outcome',
-  access: PERSON,
+  access: SIGNATURE_PREPARE_SERVICES,
   refusals: join(),
   input: protocolEmbeddedWalletOutcomeInputSchema,
   output: protocolEmbeddedWalletOutcomeOutputSchema,
   samples: [
-    { verdict: 'accept', input: { outcome: 'quota', status: 429 } },
-    { verdict: 'accept', input: { outcome: 'down', status: null } },
-    { verdict: 'refuse', input: { outcome: 'busy', status: 429 } },
-    { verdict: 'refuse', input: { outcome: 'signed', status: 42 } },
+    { verdict: 'accept', input: { userId: ID, outcome: 'quota', status: 429 } },
+    { verdict: 'accept', input: { userId: ID, outcome: 'down', status: null } },
+    { verdict: 'refuse', input: { userId: 'not-a-uuid', outcome: 'quota', status: 429 } },
+    { verdict: 'refuse', input: { userId: ID, outcome: 'busy', status: 429 } },
+    { verdict: 'refuse', input: { userId: ID, outcome: 'signed', status: 42 } },
   ],
 });
 
 /**
- * svc-protocol `embeddedWallet.spend`: svc-trade asks it, with the person's own forwarded principal, before it prepares
- * anything their own wallet signs. A wallet at the owner's paid provider spends one of this calendar month's (UTC)
- * signatures; past the month's ceiling the prepare is refused. Any other wallet is not counted.
+ * svc-protocol `embeddedWallet.spend`: svc-trade asks it as an authenticated service before preparing anything a
+ * person's own wallet signs. A wallet at the owner's paid provider spends one of this calendar month's (UTC)
+ * signatures against both the person's monthly share and the shared ceiling; past either cap the prepare is refused.
+ * Any other wallet is not counted.
  */
 export const PROTOCOL_EMBEDDED_WALLET_SPEND = defineProcedure({
-  ...base,
+  ...serviceBase,
   name: 'protocol.embeddedWallet.spend',
   kind: 'mutation',
   path: 'embeddedWallet.spend',
-  access: PERSON,
+  access: SIGNATURE_PREPARE_SERVICES,
   refusals: PAID_SIGNATURES,
   input: protocolEmbeddedWalletSpendInputSchema,
   output: protocolEmbeddedWalletSpendOutputSchema,
   samples: [
-    { verdict: 'accept', input: { address: ADDRESS, actionKey: 'venue:owner:approve-agent:1' } },
-    { verdict: 'refuse', input: { address: '0x12', actionKey: 'venue:owner:approve-agent:1' } },
-    { verdict: 'refuse', input: { address: ADDRESS, actionKey: '' } },
+    { verdict: 'accept', input: { userId: ID, address: ADDRESS, actionKey: 'venue:owner:approve-agent:1' } },
+    { verdict: 'refuse', input: { userId: 'not-a-uuid', address: ADDRESS, actionKey: 'venue:owner:approve-agent:1' } },
+    { verdict: 'refuse', input: { userId: ID, address: '0x12', actionKey: 'venue:owner:approve-agent:1' } },
+    { verdict: 'refuse', input: { userId: ID, address: ADDRESS, actionKey: '' } },
   ],
 });
 

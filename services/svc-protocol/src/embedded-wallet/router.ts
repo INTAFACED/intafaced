@@ -125,11 +125,11 @@ export function createEmbeddedWalletRouter(deps: EmbeddedWalletRouterDeps) {
         return { wallet: embeddedWalletOut(row), created };
       }),
     ),
-    spend: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_SPEND, ({ ctx, input }) =>
-      guarded(() => spendPaidSignature(paid, { userId: ctx.principal.userId, address: input.address, key: input.actionKey, now: now() })),
+    spend: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_SPEND, ({ input }) =>
+      guarded(() => spendPaidSignature(paid, { userId: input.userId, address: input.address, key: input.actionKey, now: now() })),
     ),
-    outcome: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_OUTCOME, ({ ctx, input }) =>
-      guarded(async () => ({ recorded: await recordProviderOutcome(deps, { userId: ctx.principal.userId, ...input, now: now() }) })),
+    outcome: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_OUTCOME, ({ input }) =>
+      guarded(async () => ({ recorded: await recordProviderOutcome(deps, { ...input, now: now() }) })),
     ),
   });
 }
