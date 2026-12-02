@@ -9,6 +9,7 @@ import {
   latencySummary,
   loopbackFor,
   markdown,
+  overCeilings,
   parseArgs,
   parseStat,
   placeOf,
@@ -16,6 +17,7 @@ import {
   quantile,
   readFrames,
   recordsCodeReach,
+  requestsByPath,
   treeOf,
 } from './desk-bench.mjs';
 
@@ -206,6 +208,104 @@ console.log('desk-bench: quantiles, args, /proc reads, the kept book, WebSocket 
       ['(garbage collector)', 20],
     ],
   );
+}
+// --max-cpu is <process>=<ms> for a process the bench watches; --identity-profile names its file (#12344).
+{
+  assert.deepEqual(parseArgs(['--max-cpu', 'identity=2', '--max-cpu', 'edge=1.5']).maxCpu, { identity: 2, edge: 1.5 });
+  assert.match(parseArgs(['--max-cpu', 'identity']).error, /--max-cpu/);
+  assert.match(parseArgs(['--max-cpu', 'nobody=2']).error, /--max-cpu/);
+  assert.deepEqual(parseArgs([]).maxCpu, {});
+  assert.equal(parseArgs(['--identity-profile', '/x/i.cpuprofile']).identityProfile, '/x/i.cpuprofile');
+  assert.match(parseArgs(['--identity-profile']).error, /needs a value/);
+}
+
+// A ceiling is checked at every load, and a process with no figure counts as over it, never as within.
+{
+  const orders = [
+    { load: '1x', cpuPerCycleMs: { identity: 1.9, edge: 3 } },
+    { load: '10x', cpuPerCycleMs: { identity: 2.1 } },
+  ];
+  assert.deepEqual(overCeilings(orders, { identity: 2 }), [{ process: 'identity', load: '10x', msPerCycle: 2.1, ceiling: 2 }]);
+  assert.deepEqual(overCeilings(orders, { edge: 5 }), [{ process: 'edge', load: '10x', msPerCycle: null, ceiling: 5 }]);
+  assert.deepEqual(overCeilings([orders[0]], { identity: 2 }), []);
+}
+
+// Each sample is charged to our nearest own frame above it, wherever its self time went; idle is nobody's.
+// root → handler (services/svc-x) → verify (a package) → hash (Node); gc and idle hang off root. 1 ms a sample.
+{
+  const root = '/repo';
+  const frame = (functionName, url = '', lineNumber = 0) => ({ functionName, url, lineNumber });
+  const profile = {
+    nodes: [
+      { id: 1, callFrame: frame('(root)', '', -1), children: [2, 5, 6] },
+      { id: 2, callFrame: frame('handler', 'file:///repo/services/svc-x/dist/door.js', 9), children: [3] },
+      { id: 3, callFrame: frame('verify', 'file:///repo/node_modules/.pnpm/jose@5/node_modules/jose/v.js'), children: [4] },
+      { id: 4, callFrame: frame('hash', 'node:internal/crypto/hash'), children: [] },
+      { id: 5, callFrame: frame('(garbage collector)', '', -1), children: [] },
+      { id: 6, callFrame: frame('(idle)', '', -1), children: [] },
+    ],
+    samples: [3, 3, 4, 2, 5, 6],
+    timeDeltas: [0, 1000, 1000, 1000, 1000, 1000, 1000],
+  };
+  const s = profileSummary(profile, { cycles: 2, root });
+  assert.deepEqual(
+    s.ownCallers.map((r) => [r.name, r.msPerCycle]),
+    [
+      ['handler services/svc-x/dist/door.js:10', 2],
+      ['(no own frame above it)', 0.5],
+    ],
+  );
+}
+
+// The report names svc-identity's profile, its own callers, and each figure over its ceiling.
+{
+  const base = {
+    label: 'run 1',
+    at: '2026-12-02T00:00:00.000Z',
+    commit: 'abc',
+    stack: 'TEST',
+    orders: [],
+    live: [],
+    memory: { 'svc-trade': {} },
+    notes: [],
+  };
+  const md = markdown({
+    ...base,
+    identityProfile: {
+      load: '10x',
+      sampledMs: 900,
+      cycles: 600,
+      places: [{ name: 'npm jose', msPerCycle: 1.2, share: 40 }],
+      functions: [{ name: 'a|b', msPerCycle: 1, share: 30 }],
+      ownCallers: [{ name: 'handler services/svc-identity/dist/door.js:10', msPerCycle: 1.4, share: 47 }],
+      requests: [{ name: 'GET /internal/sessions/:id', perCycle: 4 }],
+    },
+    ceilings: { max: { identity: 2 }, over: [{ process: 'identity', load: '10x', msPerCycle: 3, ceiling: 2 }] },
+  });
+  assert.match(md, /svc-identity's CPU profile under one more 10x order load/);
+  assert.match(md, /\| npm jose \| 1\.2 \| 40% \|/);
+  assert.match(md, /\| `a\\\|b` \| 1 \| 30% \|/);
+  assert.match(md, /\| `handler services\/svc-identity\/dist\/door\.js:10` \| 1\.4 \| 47% \|/);
+  assert.match(md, /\| `GET \/internal\/sessions\/:id` \| 4 \|/);
+  assert.match(md, /Over its ceiling:\*\* identity at 10x: 3 ms per cycle \(ceiling 2\)/);
+  assert.match(markdown({ ...base, ceilings: { max: { identity: 2 }, over: [] } }), /Within every ceiling:\*\* identity ≤ 2 ms/);
+}
+// A service's requests by door, from its Fastify log: ids and queries folded, other lines and bad JSON skipped.
+{
+  const line = (method, url) => JSON.stringify({ level: 30, req: { method, url }, msg: 'incoming request' });
+  const log = [
+    line('GET', '/internal/sessions/25f2f5dd-c5f9-49ae-a42d-cfaeb1b7de6b'),
+    line('GET', '/internal/sessions/4d9ab30d-1537-407d-bce1-4fa190820f18'),
+    line('GET', '/internal/api-keys/0123456789abcdef0123?x=1'),
+    line('POST', '/trpc/auth.me?batch=1'),
+    JSON.stringify({ level: 30, res: { statusCode: 200 }, msg: 'request completed' }),
+    '{"msg":"incoming request", broken',
+  ].join('\n');
+  assert.deepEqual(requestsByPath(log, 2), [
+    { name: 'GET /internal/sessions/:id', perCycle: 1 },
+    { name: 'GET /internal/api-keys/:id', perCycle: 0.5 },
+    { name: 'POST /trpc/auth.me', perCycle: 0.5 },
+  ]);
 }
 console.log('desk-bench: bar and profile summary ok');
 

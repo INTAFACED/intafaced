@@ -12,13 +12,13 @@ import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor } from './user-venue-door.js';
-import type { EmailProofSource } from '../spot/email-proof.js';
-import { TradeError } from '../spot/types.js';
+import { MemoryTradingRestrictionRead } from './trading-restriction.js';
 
 // J-identity-01 #8: "a plain gate saying the email must be proved first" on the launch model. Until identity says the
 // person proved the account's email, the user-venue door prepares and sends no new order that adds exposure, and refuses
 // when the proof can't be read; a cancel and a reduce-only order still go, and once proved the same order goes. Against
-// the TEST venue simulator over loopback.
+// the TEST venue simulator over loopback. The proof comes in identity's one per-order read, beside the trading restriction
+//.
 
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111101e8';
@@ -55,13 +55,15 @@ const order = (over: Partial<PlaceUserOrderIntent> = {}): PlaceUserOrderIntent =
     ...over,
   }) as PlaceUserOrderIntent;
 
-/** For tests: identity's answer, settable; `down` throws the client's own fail-closed error. */
-class MemoryEmailProof implements EmailProofSource {
-  proof: 'accepted' | 'pending' | 'never' = 'never';
-  down = false;
-  async get() {
-    if (this.down) throw new TradeError('TEST: identity down', 'trade.identity_unavailable');
-    return this.proof as never;
+/** Identity's answer for USER, settable: unproved until `proved`; `down` throws the read's own fail-closed error. */
+class MemoryEmailProof extends MemoryTradingRestrictionRead {
+  constructor() {
+    super();
+    this.unprovedUsers.add(USER);
+  }
+  set proved(yes: boolean) {
+    if (yes) this.unprovedUsers.delete(USER);
+    else this.unprovedUsers.add(USER);
   }
 }
 
@@ -98,7 +100,7 @@ describe('UserVenueDoor holds new orders until the email is proved', () => {
       ordersPageMax: 50,
       slippageCapBps: null,
       closeSlippageBps: 1000,
-      emailProof,
+      tradingRestriction: emailProof,
     });
   }
   const keyed = () => `order:${owner}:btc-usdc:e${++n}`;
@@ -108,8 +110,7 @@ describe('UserVenueDoor holds new orders until the email is proved', () => {
     const store = new InMemoryPreparedActionStore();
     const d = door(proof, store);
     const before = await openOnVenue();
-    for (const state of ['never', 'pending'] as const) {
-      proof.proof = state;
+    for (let i = 0; i < 2; i++) {
       const clientOrderKey = keyed();
       await expect(d.prepare(principal, { owner, signer, intent: { ...order(), clientOrderKey } })).rejects.toMatchObject({
         code: 'trade.email_proof_required',
@@ -120,13 +121,19 @@ describe('UserVenueDoor holds new orders until the email is proved', () => {
     expect(await openOnVenue()).toBe(before);
   });
 
-  it('refuses while the proof cannot be read (fail closed)', async () => {
+  it('refuses while the proof cannot be read (fail closed): nothing prepared, stored or sent', async () => {
     const proof = new MemoryEmailProof();
     proof.down = true;
-    await expect(door(proof).prepare(principal, { owner, signer, intent: { ...order(), clientOrderKey: keyed() } })).rejects.toMatchObject({
-      code: 'trade.identity_unavailable',
+    const store = new InMemoryPreparedActionStore();
+    const before = await openOnVenue();
+    const clientOrderKey = keyed();
+    // One read of identity carries the restriction and the proof, so an unreadable proof refuses as that read does.
+    await expect(door(proof, store).prepare(principal, { owner, signer, intent: { ...order(), clientOrderKey } })).rejects.toMatchObject({
+      code: 'trade.account_restriction_unavailable',
       status: 503,
     });
+    expect(await store.find(USER, clientOrderKey)).toBeNull();
+    expect(await openOnVenue()).toBe(before);
   });
 
   it('once proved, the same order goes and rests on the venue', async () => {
@@ -136,7 +143,7 @@ describe('UserVenueDoor holds new orders until the email is proved', () => {
     await expect(d.prepare(principal, { owner, signer, intent: { ...order(), clientOrderKey } })).rejects.toMatchObject({
       code: 'trade.email_proof_required',
     });
-    proof.proof = 'accepted';
+    proof.proved = true;
     const before = await openOnVenue();
     const prepared = await d.prepare(principal, { owner, signer, intent: { ...order(), clientOrderKey } });
     const sent = await d.submit(principal, prepared.actionKey, await sign(prepared.prepared));
@@ -146,11 +153,11 @@ describe('UserVenueDoor holds new orders until the email is proved', () => {
 
   it('an order prepared while proved is refused at its first send if the proof no longer reads accepted', async () => {
     const proof = new MemoryEmailProof();
-    proof.proof = 'accepted';
+    proof.proved = true;
     const d = door(proof);
     const before = await openOnVenue();
     const prepared = await d.prepare(principal, { owner, signer, intent: { ...order(), clientOrderKey: keyed() } });
-    proof.proof = 'pending';
+    proof.proved = false;
     await expect(d.submit(principal, prepared.actionKey, await sign(prepared.prepared))).rejects.toMatchObject({
       code: 'trade.email_proof_required',
     });
@@ -159,13 +166,13 @@ describe('UserVenueDoor holds new orders until the email is proved', () => {
 
   it('a cancel of an order already resting still goes while unproved, so nobody is trapped', async () => {
     const proof = new MemoryEmailProof();
-    proof.proof = 'accepted';
+    proof.proved = true;
     const d = door(proof);
     const clientOrderKey = keyed();
     const placed = await d.prepare(principal, { owner, signer, intent: { ...order(), clientOrderKey } });
     await d.submit(principal, placed.actionKey, await sign(placed.prepared));
     const resting = await openOnVenue();
-    proof.proof = 'never';
+    proof.proved = false;
     const cancel = await d.prepare(principal, { owner, signer, intent: { kind: 'cancel_order', symbol: 'BTC-USDC', clientOrderKey } });
     const sent = await d.submit(principal, cancel.actionKey, await sign(cancel.prepared));
     expect(sent.outcome).toMatchObject({ definite: true, accepted: true });

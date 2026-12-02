@@ -151,6 +151,16 @@ a tester wait, never a second send. Below 25 free TEST USDC at the funder, nothi
 Any other account, uninvited or made on the box, gets nothing. The pass's lines are in `round.log`. Test, on the box: `node tooling/beta/beta-host.mjs invited-test --checkout ~/.intafaced/beta/checkout
 --watch`, run as below.
 
+**Remove a tester** (#12398): `node tooling/beta/beta-host.mjs revoke <their Access email>`. Their token leaves
+`invited.json` for good (kept under `revoked`): the front refuses them every request, the mailbox refuses them and never
+records them again, no pass approves or funds their accounts or keeps their TEST partner grant, and every live session of
+their accounts on the beta stack ends. `revoke` does not touch Cloudflare: removing their seat on the Access invite list is a
+separate step, by hand, in the Cloudflare dashboard.
+
+**Sign-up on the beta** takes the mailed code: the front refuses the stack's code-less `auth.register` door, which the dev
+stack keeps open for its own tools, and any request whose raw path is not its normal form (a `.` or `..` segment, `%2e`
+included, or a backslash), so no path reaches a call the front's address check did not read.
+
 **Approve or fund anyone else (an agent, on the box).** Run these under the user's systemd manager, as the stack runs.
 An agent's own shell may not read the stack's processes, and then the tools refuse with "not active".
 
