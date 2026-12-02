@@ -13,6 +13,8 @@
  *   - the edge's `edge.account_call` lines in the stack's edge.log (svc-edge account-call-log.ts): every reply to a
  *     signed-in call by account id, with the venue's refusal words. Without those lines (an edge older than them) the
  *     section says so, and shows only what the files above hold.
+ *   - the public front's answers.json (beta-front.mjs ANSWER_PATH): each tester's answer to the closing question, "Would
+ *     you move your trading here?", counted in `move` (moveCount), the agents' own walks left out.
  *   - the public front's front-events.log (beta-front.mjs EVENTS_FILE): identity calls that failed, signed out included,
  *     and the app's own crashes, by viewer (#12399). Shown grouped by kind of trouble, by how many viewers and times,
  *     never by viewer token (it holds the email's readable part).
@@ -32,7 +34,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
-import { FRONT_EVENT } from './beta-front.mjs';
+import { FRONT_EVENT, MOVE_ANSWERS, readAnswers } from './beta-front.mjs';
 import { agentsInvite, invitedOwner, invitedPaths, readInvited } from './beta-invited.mjs';
 import { readTestnet } from './beta-testnet.mjs';
 
@@ -326,21 +328,39 @@ function testerRow({ user, granted, testnet, calls = [], now }) {
   };
 }
 
-/** The view: the invited accounts only, newest sign-up first. */
-export function testerView({ users, tokens, granted, testnet, calls, now }) {
+/**
+ * The count of answers to the closing question, "Would you move your trading here?" (project-state decision PR #4265; beta-front.mjs
+ * ANSWER_PATH): one per tester (their newest), the agents' own walks left out. `{ yes, 'not-yet', no, answered }`.
+ */
+export function moveCount(answers) {
+  const count = Object.fromEntries(MOVE_ANSWERS.map((a) => [a, 0]));
+  for (const [viewer, kept] of Object.entries(answers?.viewers ?? {}))
+    if (!agentsInvite(viewer) && MOVE_ANSWERS.includes(kept?.answer)) count[kept.answer]++;
+  return { ...count, answered: MOVE_ANSWERS.reduce((n, a) => n + count[a], 0) };
+}
+
+/** The view: the invited accounts only, newest sign-up first, each with its tester's answer to the closing question. */
+export function testerView({ users, tokens, granted, testnet, calls, now, answers = { viewers: {} } }) {
   return users
     .filter((u) => invitedOwner(u.email, tokens))
-    .map((user) => ({
-      ...testerRow({ user, granted: granted[user.id], testnet, calls: calls.get(user.id) ?? [], now }),
-      // The agents' own walks sign up under their invite (beta-invited.mjs agentsInvite): never a tester's report.
-      agents: agentsInvite(invitedOwner(user.email, tokens)),
-    }))
+    .map((user) => {
+      const token = invitedOwner(user.email, tokens);
+      const kept = answers.viewers?.[token];
+      return {
+        ...testerRow({ user, granted: granted[user.id], testnet, calls: calls.get(user.id) ?? [], now }),
+        // The agents' own walks sign up under their invite (beta-invited.mjs agentsInvite): never a tester's report.
+        agents: agentsInvite(token),
+        moveAnswer: MOVE_ANSWERS.includes(kept?.answer) ? { answer: kept.answer, why: kept.why ?? '', at: kept.at ?? null } : null,
+      };
+    })
     .sort((a, b) => String(b.stages.signedUp).localeCompare(String(a.stages.signedUp)));
 }
 
 /** The section as text: one block per tester. */
-export function viewText(rows, { callLines, logFile, front = [] }) {
+export function viewText(rows, { callLines, logFile, front = [], move = null }) {
   const out = [`Beta testers: ${rows.length} invited account(s), ${rows.filter((r) => r.stuck).length} STUCK`];
+  if (move)
+    out.push(`Would you move your trading here? ${move.answered} answered: ${move.yes} yes, ${move['not-yet']} not yet, ${move.no} no`);
   if (front.length) out.push('', `The front saw ${front.length} kind(s) of trouble (signed out included):`);
   for (const g of front)
     out.push(
@@ -363,6 +383,8 @@ export function viewText(rows, { callLines, logFile, front = [] }) {
     for (const e of r.errors) out.push(`  error ${e.call} ${e.status}${e.code ? ` ${e.code}` : ''} x${e.count}, last ${e.at}`);
     out.push(`  last action  ${r.lastAction ? `${r.lastAction.at} ${r.lastAction.call} ${r.lastAction.status}` : '-'}`);
     out.push(`  last seen    ${r.lastSeen ? `${r.lastSeen.at} ${r.lastSeen.call} ${r.lastSeen.status}` : '-'}`);
+    if (r.moveAnswer)
+      out.push(`  would move   ${r.moveAnswer.answer} ${r.moveAnswer.at ?? ''}${r.moveAnswer.why ? `: "${r.moveAnswer.why}"` : ''}`);
     for (const h of help(r)) out.push(`  help request ${h.id} ${h.at} ${h.category} (${h.status}): "${h.subject}" ${h.body}`);
   }
   return out.join('\n');
@@ -403,6 +425,7 @@ export async function readView({ root = path.join(os.homedir(), '.intafaced', 'b
   const files = invitedPaths(root);
   const tokens = readInvited(files.invited);
   const { users } = gates.listAccountsAndTiers(secrets);
+  const answers = readAnswers(files.answers);
   const invitedIds = new Set(users.filter((u) => invitedOwner(u.email, tokens)).map((u) => u.id));
   // From where the reports pass last stopped (edge-calls.json); only that pass (`keep`) moves it on.
   const cursorFile = path.join(root, EDGE_CURSOR);
@@ -416,6 +439,7 @@ export async function readView({ root = path.join(os.homedir(), '.intafaced', 'b
     testnet: Object.values(readTestnet(files.testnet).accounts),
     calls,
     now: Date.now(),
+    answers,
   });
   // A stack started before svc-support was on the beta (#11218) has no support schema yet: its help requests read empty.
   let help = [];
@@ -426,18 +450,18 @@ export async function readView({ root = path.join(os.homedir(), '.intafaced', 'b
     helpUnread = err.message;
   }
   for (const r of rows) r.help = help.filter((h) => h.userId === r.accountId).map(({ userId: _userId, ...h }) => h);
-  return { rows, lines, logFile, helpUnread, front: frontTrouble(readFrontEvents(files.frontEvents)) };
+  return { rows, lines, logFile, helpUnread, front: frontTrouble(readFrontEvents(files.frontEvents)), move: moveCount(answers) };
 }
 
 async function main(argv) {
-  const { rows, lines, logFile, front } = await readView({
+  const { rows, lines, logFile, front, move } = await readView({
     root: arg(argv, '--root', undefined),
     logs: arg(argv, '--logs', undefined),
   });
   console.log(
     argv.includes('--json')
-      ? JSON.stringify({ at: new Date().toISOString(), callLines: lines, testers: rows, front }, null, 2)
-      : viewText(rows, { callLines: lines, logFile, front }),
+      ? JSON.stringify({ at: new Date().toISOString(), callLines: lines, move, testers: rows, front }, null, 2)
+      : viewText(rows, { callLines: lines, logFile, front, move }),
   );
 }
 

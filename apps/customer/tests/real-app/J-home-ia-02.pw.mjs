@@ -6,6 +6,7 @@ import { uuidOf } from './merchant.mjs';
 import { api, EDGE, ORIGIN, restartService } from './stack.mjs';
 import { ADMIN } from './admin.mjs';
 import { chooseLayout, pageRow, search, searchGroup, settledSearch } from './header-search.mjs';
+import { venueForThisFile } from './venue.mjs';
 import { findRoom, rooms } from '../../src/app/navigation.ts';
 import { isHiddenPath } from '../../src/app/feature-registry.ts';
 import { betaHides, betaRoomList, setBetaAccess } from '../../src/app/beta-volt.ts';
@@ -100,6 +101,10 @@ async function openedRoom(page, href, label) {
 
 // Not serial: a step that is not built yet fails alone and the next worker signs a new person up and goes on.
 test.describe.configure({ mode: 'default' });
+// The launch-desk stack runs custody off and test markets off, as the hosted beta does: our own book's listings stay
+// paused and TEST fixtures stay hidden, so svc-trade's user-venue door is on for this file (venueForThisFile) to serve
+// the beta's live Markets rows (#8) and venue-gated rooms (#1, #2).
+venueForThisFile(test);
 
 let who;
 
@@ -621,10 +626,10 @@ test(`${J} #8 a deep link while signed out: public rooms open, private rooms ask
   await page.getByRole('button', { name: /^sign in$/i }).click();
   await expect(page).toHaveURL(new RegExp(`${target.replace('?', '\\?')}$`));
   await expect(page.getByRole('heading', { name: 'Sign in to continue', exact: true })).toHaveCount(0);
-  // It is the Money room itself, signed in: its own heading and Balance panel, and no sign-in form or link is left. (This
-  // person is not verified, so the panel says to verify first; the beta draws no action pill for the rooms it hides.)
-  await expect(main.getByRole('heading', { level: 1, name: 'Money', exact: true })).toBeVisible();
-  await expect(main.getByRole('region', { name: 'Balance', exact: true })).toBeVisible();
+  // It is the Money room itself (Assets on the launch model, WhereItSits), signed in: its own heading and wallet region,
+  // and no sign-in form or link is left.
+  await expect(main.getByRole('heading', { level: 1, name: 'Assets', exact: true })).toBeVisible();
+  await expect(main.getByRole('region', { name: 'Your wallet', exact: true })).toBeVisible();
   await expect(page.locator('input[name=password]')).toHaveCount(0);
   await expect(main.getByRole('link', { name: 'Sign in', exact: true })).toHaveCount(0);
   await stepPicture(page);

@@ -20,7 +20,9 @@
 //! `chargeback.ts`'s (svc-pay's chargebacks: the debit, the insurance fund's cover, a won representment and its repayment),
 //! `conversion.ts`'s (svc-pay's FX conversions: clearing holds, releases, booked fills, under-minimum reversals and late fills),
 //! `merchant-fee.ts`'s, `partner-fee.ts`'s and `recipes/index.ts`'s `paymentCapture`, `paymentRefund` and
-//! `paymentRefundReverse` (svc-pay's payment capture, outside-custody fees and refunds), and
+//! `paymentRefundReverse` (svc-pay's payment capture, outside-custody fees and refunds), and `merchantSettlement`,
+//! `merchantProceedsPayoutHold`, `merchantProceedsPayoutSettle`, `merchantProceedsPayoutReverse` and
+//! `withdrawReturned` (svc-pay's settlements, merchant proceeds payouts and returned withdrawals), and
 //! `staff-hold.ts`'s (svc-ops' staff holds), and `recipes/index.ts`'s `stake`, `unstake`, `burn` and `mintEmission`
 //! (svc-token's staking, buyback burn and emission), and `campaign-lock.ts`'s and `reward-owed.ts`'s (svc-campaigns'
 //! locked rewards and the launch path's budget, Owe, Pay and reclaim), and `recipes/index.ts`'s `escrowLock`,
@@ -56,7 +58,7 @@ use crate::posting::Posting;
 use crate::posting::gate::{Caller, grant_for};
 
 /// `POST_RECIPE_NAMES`: the recipes the door posts, in the record's order.
-pub const NAMES: [&str; 91] = [
+pub const NAMES: [&str; 96] = [
     "academyPurchase",
     "academyPurchaseRefund",
     "feeCharge",
@@ -148,6 +150,11 @@ pub const NAMES: [&str; 91] = [
     "partnerFeeEarn",
     "paymentRefund",
     "paymentRefundReverse",
+    "merchantSettlement",
+    "merchantProceedsPayoutHold",
+    "merchantProceedsPayoutSettle",
+    "merchantProceedsPayoutReverse",
+    "withdrawReturned",
 ];
 
 /// `ACADEMY_PURCHASE_MODULE`.
@@ -431,6 +438,11 @@ fn build(named: &str, input: &Json) -> Result<Request, String> {
         }
         "paymentCapture" => return payment_capture(input),
         "paymentRefund" | "paymentRefundReverse" => return payment_refund(named, input),
+        "merchantSettlement" => return merchant_settlement(input),
+        "merchantProceedsPayoutHold"
+        | "merchantProceedsPayoutSettle"
+        | "merchantProceedsPayoutReverse" => return merchant_proceeds_payout(named, input),
+        "withdrawReturned" => return withdraw_returned(input),
         "rewardPay" => return reward_pay(input),
         "sweepFeesToRewards" => return sweep_fees_to_rewards(input),
         "staffHoldPlace" | "staffHoldRelease" | "staffHoldConfirm" => {
@@ -2065,9 +2077,9 @@ fn fx_conversion_hold(named: &str, input: &Json) -> Result<Request, String> {
     })
 }
 
-/// `fxConversion` (fill from the clearing hold), `fxConversionReverse` (under-minimum reversal onto house inventory)
-/// and `fxConversionLateFill` (late venue fill funded from merchant clearing or house inventory). A zero fee or spread
-/// is omitted; `toAmount + feeAmount + spreadAmount` must fit the book.
+/// `fxConversion` (fill from the clearing hold), `fxConversionReverse` (below-minimum fill settled directly from the
+/// clearing hold onto house inventory) and `fxConversionLateFill` (late venue fill funded from merchant clearing or
+/// house inventory). A zero fee or spread is omitted; `toAmount + feeAmount + spreadAmount` must fit the book.
 fn fx_conversion(named: &str, input: &Json) -> Result<Request, String> {
     let from_amount = parse_amount(field(input, "fromAmount"))?;
     let to_amount = parse_amount(field(input, "toAmount"))?;
@@ -2154,8 +2166,23 @@ fn fx_conversion(named: &str, input: &Json) -> Result<Request, String> {
                 entries,
             })
         }
-        "fxConversionReverse" => {
-            let mut entries = vec![
+        "fxConversionReverse" => Ok(Request {
+            idempotency_key: format!("pay.conversion.reverse:{conversion_id}"),
+            module: "pay".to_owned(),
+            reason: "pay.conversion.reversed".to_owned(),
+            meta: fill_meta(),
+            entries: vec![
+                leg(
+                    purposed(
+                        "module",
+                        &clearing_owner,
+                        from_asset,
+                        "hold",
+                        &format!("conversion:{conversion_id}"),
+                    ),
+                    "credit",
+                    from_amount,
+                ),
                 leg(
                     available("module", &clearing_owner, from_asset),
                     "debit",
@@ -2167,25 +2194,22 @@ fn fx_conversion(named: &str, input: &Json) -> Result<Request, String> {
                     from_amount,
                 ),
                 leg(
-                    available("user", merchant_user_id, to_asset),
+                    available("treasury", &venue_owner, from_asset),
+                    "debit",
+                    from_amount,
+                ),
+                leg(
+                    available("treasury", &venue_owner, to_asset),
                     "credit",
-                    to_amount,
+                    gross_to,
                 ),
                 leg(
                     available("treasury", "pay:fx-inventory", to_asset),
                     "debit",
                     gross_to,
                 ),
-            ];
-            push_fees(&mut entries, "credit");
-            Ok(Request {
-                idempotency_key: format!("pay.conversion.reverse:{conversion_id}"),
-                module: "pay".to_owned(),
-                reason: "pay.conversion.reversed".to_owned(),
-                meta: fill_meta(),
-                entries,
-            })
-        }
+            ],
+        }),
         _ => {
             let audit_id = field(input, "auditId");
             let funding = field(input, "funding");
@@ -2473,6 +2497,137 @@ fn payment_refund(named: &str, input: &Json) -> Result<Request, String> {
         reason: reason.to_owned(),
         meta,
         entries,
+    })
+}
+
+// ── svc-pay's settlements, merchant proceeds payouts and returned withdrawals ───────────────────────────────────────
+
+/// `merchantSettlement` (`recipes/index.ts`): gross leaves merchant clearing, fee (when above zero) lands in house
+/// fees, and net lands in merchant proceeds (`pay:proceeds:<merchantId>`).
+fn merchant_settlement(input: &Json) -> Result<Request, String> {
+    let gross = parse_amount(field(input, "gross"))?;
+    let fee = parse_amount(field(input, "fee"))?;
+    require_positive("settlement gross", gross)?;
+    if fee < Amount::ZERO {
+        return Err("Settlement fee cannot be negative".to_owned());
+    }
+    let net = gross
+        .checked_sub(fee)
+        .ok_or_else(|| "Amount does not fit numeric(38,18)".to_owned())?;
+    require_positive("settlement net", net)?;
+    let merchant_id = field(input, "merchantId");
+    let window = field(input, "window");
+    let asset_id = field(input, "assetId");
+    let mut entries = vec![
+        leg(
+            available("module", &format!("pay:clearing:{merchant_id}"), asset_id),
+            "credit",
+            gross,
+        ),
+        leg(
+            available("module", &format!("pay:proceeds:{merchant_id}"), asset_id),
+            "debit",
+            net,
+        ),
+    ];
+    if fee > Amount::ZERO {
+        entries.push(house_fees("pay", asset_id, "debit", fee));
+    }
+    Ok(Request {
+        idempotency_key: format!("settlement:{merchant_id}:{window}:{asset_id}"),
+        module: "pay".to_owned(),
+        reason: "pay.settled".to_owned(),
+        meta: vec![
+            ("merchantId".to_owned(), Json::str(merchant_id)),
+            ("window".to_owned(), Json::str(window)),
+            ("assetId".to_owned(), Json::str(asset_id)),
+        ],
+        entries,
+    })
+}
+
+/// `merchantProceedsPayoutHold`, `merchantProceedsPayoutSettle` and `merchantProceedsPayoutReverse`
+/// (`recipes/index.ts`): proceeds into its purpose hold (`payout:<withdrawalId>`), then out through the rail or back
+/// to proceeds.
+fn merchant_proceeds_payout(named: &str, input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    let reverse = named == "merchantProceedsPayoutReverse";
+    require_positive(
+        if reverse {
+            "payout reversal amount"
+        } else {
+            "payout amount"
+        },
+        amount,
+    )?;
+    let merchant_id = field(input, "merchantId");
+    let asset_id = field(input, "assetId");
+    let rail = field(input, "rail");
+    let withdrawal_id = field(input, "withdrawalId");
+    let proceeds_owner = format!("pay:proceeds:{merchant_id}");
+    let proceeds = available("module", &proceeds_owner, asset_id);
+    let hold = purposed(
+        "module",
+        &proceeds_owner,
+        asset_id,
+        "hold",
+        &format!("payout:{withdrawal_id}"),
+    );
+    let (idempotency_key, reason, entries) = match named {
+        "merchantProceedsPayoutHold" => (
+            format!("pay.proceeds.payout.hold:{withdrawal_id}"),
+            "pay.proceeds.payout.held",
+            vec![leg(proceeds, "credit", amount), leg(hold, "debit", amount)],
+        ),
+        "merchantProceedsPayoutSettle" => (
+            format!("pay.proceeds.payout.settle:{withdrawal_id}"),
+            "pay.proceeds.payout.settled",
+            vec![
+                leg(hold, "credit", amount),
+                leg(rail_boundary(rail, asset_id), "debit", amount),
+            ],
+        ),
+        _ => (
+            format!("pay.proceeds.payout.reverse:{withdrawal_id}"),
+            "pay.proceeds.payout.reversed",
+            vec![leg(hold, "credit", amount), leg(proceeds, "debit", amount)],
+        ),
+    };
+    Ok(Request {
+        idempotency_key,
+        module: "pay".to_owned(),
+        reason: reason.to_owned(),
+        meta: vec![
+            ("merchantId".to_owned(), Json::str(merchant_id)),
+            ("rail".to_owned(), Json::str(rail)),
+            ("withdrawalId".to_owned(), Json::str(withdrawal_id)),
+        ],
+        entries,
+    })
+}
+
+/// `withdrawReturned` (`recipes/index.ts`): a settled withdrawal returned from the rail back to the person's
+/// available balance, keyed `withdraw.returned:<withdrawalId>`. Carries no fee; `bindings::withdraw_return` binds it
+/// to the posted `withdraw.settle:<withdrawalId>`.
+fn withdraw_returned(input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    require_positive("returned withdrawal amount", amount)?;
+    let user_id = field(input, "userId");
+    let asset_id = field(input, "assetId");
+    let rail = field(input, "rail");
+    let withdrawal_id = field(input, "withdrawalId");
+    Ok(Request {
+        idempotency_key: format!("withdraw.returned:{withdrawal_id}"),
+        module: "ledger".to_owned(),
+        reason: "withdraw.returned".to_owned(),
+        meta: vec![
+            ("rail".to_owned(), Json::str(rail)),
+            ("withdrawalId".to_owned(), Json::str(withdrawal_id)),
+        ],
+        entries: vec![
+            leg(rail_boundary(rail, asset_id), "credit", amount),
+            leg(available("user", user_id, asset_id), "debit", amount),
+        ],
     })
 }
 

@@ -9,6 +9,7 @@ import {
   heldKeys,
   readAllVenueOrders,
   useOwner,
+  useTradingAddress,
   useVenueAccount,
   useVenueActions,
   useVenueApi,
@@ -131,7 +132,7 @@ function VenueTrades({ asset }: { asset: string | null }) {
 const EVERY_FILL = new Date(0).toISOString();
 
 function VenueFills({ test, asset }: { test: boolean; asset: string | null }) {
-  const owner = useOwner();
+  const owner = useTradingAddress();
   return owner ? (
     <OwnerVenueFills owner={owner} test={test} asset={asset} />
   ) : (

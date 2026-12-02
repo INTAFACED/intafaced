@@ -69,6 +69,9 @@ export function sqlFundingPositionLoader(sql: Sql): FundingPositionLoader {
         FROM trade.positions p
         JOIN trade.markets m ON m.id = p.market_id
         WHERE p.status = 'open' AND p.market_id = ${marketId}
+          -- a dated contract carries no funding (datedFuturesAccruesFunding) and is closed by dated settlement, which
+          -- does not wait for a funding period frozen before it: a leg posted after it would pay a settled position.
+          AND m.futures_contract_style IS DISTINCT FROM 'dated'
           -- no live liquidation rung: a matched rung settles its book from the row's margin before moving it,
           -- and an at-mark rung's loss/release is fixed at plan time. The rung finishes before the next interval.
           AND NOT EXISTS (

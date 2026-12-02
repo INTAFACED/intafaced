@@ -4,7 +4,7 @@ import { EmailProofNotice } from '../../account';
 import { Button, Checkbox, HIDDEN_MASK, Tag } from '@intafaced/ui/lit';
 import { Table, sortRows, type Column, type SortState, type SortType } from '@intafaced/ui/lit/templates';
 import { displayAmount } from '../../../shared/money';
-import { WalletProvider, signWithSessionKey, useWallet } from '../../protocol';
+import { WalletProvider, signWithSessionKey, useEmbeddedWalletAddress, useWallet } from '../../protocol';
 import {
   keys,
   walletTypedData,
@@ -100,6 +100,30 @@ export { WalletBar } from './WalletBar';
 export function useOwner(): string | null {
   const wallet = useWallet();
   return wallet.status === 'connected' && wallet.address && (!wallet.guard || wallet.guard.ok) ? wallet.address.toLowerCase() : null;
+}
+
+export type TradingWallet = { address: string; source: 'connected' | 'made' } | { address: null; source: null };
+
+/**
+ * The trading wallet for a read-only view: the connected wallet on the right network, else the signed-in person's made
+ * INTAFACED wallet (`useEmbeddedWalletAddress`), with which source answered. Read-only: never connects a wallet and
+ * never signs; signing and session files use `useOwner()`.
+ */
+export function useTradingWallet(): TradingWallet {
+  const connected = useOwner();
+  const made = useEmbeddedWalletAddress();
+  if (connected) return { address: connected, source: 'connected' };
+  if (made) return { address: made, source: 'made' };
+  return { address: null, source: null };
+}
+
+/**
+ * The trading wallet's address for a read-only view, lowercase: the connected wallet on the right network, else the
+ * signed-in person's made INTAFACED wallet; null when neither is present. Read-only: never connects a wallet and never
+ * signs; signing and session files use `useOwner()`.
+ */
+export function useTradingAddress(): string | null {
+  return useTradingWallet().address;
 }
 
 /**

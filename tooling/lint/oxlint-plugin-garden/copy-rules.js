@@ -89,6 +89,7 @@ const FACTS = [
   ['Ne l’enregistrez pas encore une deuxième fois.', 'French of the allowed “Do not save it again yet”'],
   ['Tu n’as pas encore de worker', 'French: an empty worker list'],
   ['Do not save it again yet.', 'an instruction while a duplicate check runs'],
+  ["notYet: 'Not yet',", 'the beta’s closing question, “Would you move your trading here?”: a tester’s own answer, not a promise'],
   ['Bot policy: not yet published', 'a journey step’s own words: the owner’s policy has no text, and the page shows it once it has'],
 ];
 const withoutFacts = (line) => FACTS.reduce((rest, [phrase]) => rest.split(phrase).join(' '), line);
