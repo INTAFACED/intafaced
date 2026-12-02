@@ -3,7 +3,9 @@ import { DEPTH_VENUE_HALTED, type MatchingTradingResumeEvidence, type DepthMatch
 import { withWsSpan } from '../tracing.js';
 import type { DepthHub, HubLogger } from './hub.js';
 import type { NativeL3Hub } from './l3-hub.js';
+import type { DepthSnapshot } from '@intafaced/market-data';
 import { DepthNoBookError, type DepthSource } from './source.js';
+import type { VenueBookPush } from './venue-push.js';
 
 /**
  * THE CLOCK.
@@ -25,6 +27,13 @@ import { DepthNoBookError, type DepthSource } from './source.js';
  * So: poll it, diff it, and let the sequence do the rest. The cost is bounded
  * and legible — one GET per SUBSCRIBED market per tick. A market nobody is
  * watching is not polled, which is what keeps this from becoming a recorder.
+ *
+ * ── A venue market is pushed, not polled ────────────────────────────
+ *
+ * With `push`, a venue market's book arrives from svc-trade's stream as it moves (`venue-push.ts`) and is ingested
+ * then. The tick reads nothing upstream for it: it only repeats the newest pushed book to the hub, for the lag repair
+ * below. Only a market whose book is our own engine's (the venue door off, or a market the venue does not list) is
+ * still read here, from `engine`.
  *
  * ── Why a tick with no change still calls `ingest` ──────────────────────────
  *
@@ -50,6 +59,8 @@ export interface DepthPollerOptions {
   readonly probePrivate?: PrivateMatchingProbe;
   /** Native L3 hub — polled via `/depth/l3`, never `snapshot()`. */
   readonly l3Hub?: NativeL3Hub;
+  /** Venue books pushed from svc-trade, with the own-engine source a market that is not the venue's is read from. */
+  readonly push?: { readonly books: VenueBookPush; readonly engine: DepthSource };
 }
 
 export class DepthPoller {
@@ -89,6 +100,7 @@ export class DepthPoller {
   }
 
   stop(): void {
+    this.#options.push?.books.stop();
     if (this.#timer) clearInterval(this.#timer);
     if (this.#marketsTimer) clearInterval(this.#marketsTimer);
     this.#timer = null;
@@ -105,12 +117,21 @@ export class DepthPoller {
       // Concurrent, not sequential: with N markets a sequential sweep makes the
       // last book's latency N round trips, and depth latency is the product.
       // Unpublished window: never invent 50. L3 / private probes do not use it.
+      const push = this.#options.push;
       if (isPublishedDepthLimit(limit)) {
+        push?.books.want(markets, limit);
         await Promise.all(
           markets.map(async (marketId) => {
+            const mode = push?.books.mode(marketId);
+            if (push && mode !== 'engine') {
+              const last = push.books.last(marketId);
+              if (mode === 'push' && last) this.#ingest(marketId, last);
+              return;
+            }
+            const source = push ? push.engine : this.#source;
             try {
               await withWsSpan('ws.depth.poll', { marketId, connections: this.#hub.connections }, async () => {
-                const snapshot = await this.#source.snapshot(marketId, limit);
+                const snapshot = await source.snapshot(marketId, limit);
                 this.#hub.noteMatchingTrading(
                   marketId,
                   this.#source.trading?.(marketId) ?? null,
@@ -135,6 +156,27 @@ export class DepthPoller {
     } finally {
       this.#ticking = false;
     }
+  }
+
+  /** One book to the hub, with the market's trading state beside it, as a read or a push brings it. */
+  #ingest(marketId: string, snapshot: DepthSnapshot): void {
+    this.#hub.noteMatchingTrading(
+      marketId,
+      this.#source.trading?.(marketId) ?? null,
+      this.#source.tradingOpenEvidence?.(marketId) ?? false,
+    );
+    this.#hub.ingest(snapshot);
+  }
+
+  /** A pushed book, the moment it lands (`venue-push.ts`). */
+  pushed(snapshot: DepthSnapshot): void {
+    this.#ingest(snapshot.marketId, snapshot);
+  }
+
+  /** A pushed market's book is unavailable, as a failed read would say it. */
+  pushDown(marketId: string, err: Error): void {
+    if (err instanceof DepthNoBookError) this.#hub.noteMatchingReachable(marketId);
+    else this.#hub.markEngineUnavailable(marketId);
   }
 
   /**

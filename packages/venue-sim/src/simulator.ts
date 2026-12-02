@@ -4901,6 +4901,15 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
 
   private bumpBook(symbol: string): void {
     this.bookSequence.set(symbol, (this.bookSequence.get(symbol) ?? 1) + 1);
+    for (const listener of this.bookMoveListeners) listener(symbol);
+  }
+
+  private readonly bookMoveListeners = new Set<(symbol: string) => void>();
+
+  /** Told each market whose book just changed, as it changes (the TEST venue's book push). Returns the stop. */
+  onBookMove(listener: (symbol: string) => void): () => void {
+    this.bookMoveListeners.add(listener);
+    return () => this.bookMoveListeners.delete(listener);
   }
 
   /** One fill between a resting maker and an incoming taker at the maker's price. */

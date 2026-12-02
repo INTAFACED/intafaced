@@ -8,10 +8,14 @@ import {
   type UserVenueDepositRoute,
   type UserVenueDescriptor,
   type UserVenueReads,
+  type AsOf,
+  type VenueBook,
+  type VenueBookListener,
   type VenueRefusal,
   type VenueSignature,
   type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
+import { readServerEvents } from '@intafaced/contracts/push-stream';
 
 /**
  * A `UserVenue` reached over HTTP: the TEST venue simulator's loopback server today
@@ -138,7 +142,12 @@ export function classifyFetchFailure(err: unknown): Failure {
 /** The client `connect` answers: the transport and `submit`, with every read from USER_VENUE_READS on it. */
 export type ConnectedHttpUserVenue = HttpUserVenue & UserVenueReads;
 
-export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit'> {
+/** After a book stream breaks, it is opened again no sooner than this. */
+export const BOOK_STREAM_RETRY_MS = 1_000;
+/** A book stream that has sent nothing, not even its keepalive, for this long is treated as broken. */
+export const BOOK_STREAM_SILENT_MS = 40_000;
+
+export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watchBook'> {
   private constructor(
     readonly venue: UserVenueDescriptor,
     readonly chainId: number,
@@ -243,6 +252,68 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit'> {
     const answer = await this.post<T>(path, body);
     if (!answer.ok) throw this.down(`${this.venue.displayName}: ${path}: ${answer.failure.detail}`);
     return answer.value;
+  }
+
+  /**
+   * `UserVenue.watchBook`: the venue's `GET /book-stream`, its book pushed as it moves. A stream that breaks,
+   * ends or goes silent is told as `venue_down` and opened again after `BOOK_STREAM_RETRY_MS`; its first event is the
+   * whole book again, so nothing missed while it was away is kept.
+   */
+  watchBook(symbol: string, depth: number, listener: VenueBookListener): () => void {
+    const f = this.opts.fetch ?? fetch;
+    let stopped = false;
+    let current: AbortController | null = null;
+    let retry: ReturnType<typeof setTimeout> | null = null;
+    const down = (detail: string) =>
+      listener.onRefusal({ venueId: this.venue.id, code: 'venue_down', detail: `${this.venue.displayName}: /book-stream: ${detail}` });
+    const open = async (): Promise<void> => {
+      if (stopped) return;
+      const abort = new AbortController();
+      current = abort;
+      let silence: ReturnType<typeof setTimeout> | null = null;
+      const heard = () => {
+        if (silence) clearTimeout(silence);
+        silence = setTimeout(() => abort.abort(new Error('silent')), BOOK_STREAM_SILENT_MS);
+        silence.unref?.();
+      };
+      try {
+        const url = new URL('/book-stream', this.opts.baseUrl);
+        url.searchParams.set('symbol', symbol);
+        url.searchParams.set('depth', String(depth));
+        const res = await f(url, { method: 'GET', headers: { accept: 'text/event-stream' }, signal: abort.signal });
+        if (!res.ok || !res.body) {
+          await res.body?.cancel();
+          down(`HTTP ${res.status}`);
+        } else {
+          heard();
+          await readServerEvents(
+            res.body,
+            (event) => {
+              if (stopped) return;
+              if (event.event === 'refusal') {
+                const refusal = decodeVenueWire<VenueRefusal>(JSON.parse(event.data));
+                listener.onRefusal({ ...refusal, venueId: refusal.venueId ?? this.venue.id });
+              } else listener.onBook(decodeVenueWire<AsOf<VenueBook>>(JSON.parse(event.data)));
+            },
+            heard,
+          );
+          if (!stopped) down('the stream ended');
+        }
+      } catch (err) {
+        if (!stopped) down(err instanceof Error ? err.message : String(err));
+      } finally {
+        if (silence) clearTimeout(silence);
+      }
+      if (stopped) return;
+      retry = setTimeout(() => void open(), BOOK_STREAM_RETRY_MS);
+      retry.unref?.();
+    };
+    void open();
+    return () => {
+      stopped = true;
+      if (retry) clearTimeout(retry);
+      current?.abort();
+    };
   }
 
   async submit(prepared: PreparedVenueAction, signature: VenueSignature): Promise<VenueSubmitOutcome> {
