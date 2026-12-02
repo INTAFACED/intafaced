@@ -52,13 +52,17 @@ const MAKER_ID = orderIdFor(BOB, MARKET_ID, 'unpaid-fill-maker');
 const TAKER_ID = orderIdFor(ALICE, MARKET_ID, 'unpaid-fill-taker');
 
 /** The in-memory ledger, refusing every `tradeFill` post while `down` (a ledger restart longer than the budget). */
-function ledgerThatRefusesFills(ledger: MemoryLedger): { ledger: MemoryLedger; setDown(down: boolean): void } {
-  let down = false;
+function ledgerThatRefusesFills(ledger: MemoryLedger): {
+  ledger: MemoryLedger;
+  setDown(down: boolean): void;
+  refuse(keys: (key: string) => boolean): void;
+} {
+  let refused: (key: string) => boolean = () => false;
   const gated = new Proxy(ledger, {
     get(target, prop) {
       if (prop === 'post') {
         return async (request: PostRequest) => {
-          if (down && request.idempotencyKey.startsWith('trade.fill:')) throw new Error('ledger unavailable (TEST restart)');
+          if (refused(request.idempotencyKey)) throw new Error('ledger unavailable (TEST restart)');
           return target.post(request);
         };
       }
@@ -66,7 +70,11 @@ function ledgerThatRefusesFills(ledger: MemoryLedger): { ledger: MemoryLedger; s
       return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(target) : value;
     },
   });
-  return { ledger: gated, setDown: (d) => void (down = d) };
+  return {
+    ledger: gated,
+    setDown: (d) => void (refused = d ? (key) => key.startsWith('trade.fill:') : () => false),
+    refuse: (keys) => void (refused = keys),
+  };
 }
 
 async function setup() {
@@ -190,5 +198,62 @@ describe('a fill written but not paid by the ledger (#12374)', () => {
     expect(first.stranded).toEqual([{ orderId: MAKER_ID, userId: BOB, assetId: 'BTC', amount: '2', status: 'cancelled' }]);
     const again = await trade.checkClosedOrderHolds({ minAgeSeconds: 0 });
     expect(again.stranded).toEqual(first.stranded);
+  });
+
+  it('a close that fails after the control paid the fill is retried on the next run, and ends as the engine said (expired)', async () => {
+    const { gate, trade, status, makerHold } = await setup();
+    gate.setDown(true);
+    for (let attempt = 0; attempt < REDELIVERY_BUDGET; attempt += 1) {
+      await expect(trade.settleFillEvent(fillEvent)).rejects.toThrow();
+    }
+    await expect(trade.releaseOnCancelEvent(MAKER_ID, '1', 'expired')).rejects.toMatchObject({ code: 'trade.fill_unpaid' });
+    // The ledger is back for the fill, but the maker's release is refused once (a restart between paying and closing).
+    gate.refuse((key) => key === `order.release:${MAKER_ID}:0`);
+    const first = await trade.sweepUnbookedFills({ minAgeSeconds: 0 });
+    expect(first).toMatchObject({ paid: 1, unpaid: [], unclosed: [{ orderId: MAKER_ID, error: 'ledger unavailable (TEST restart)' }] });
+    expect(await status(MAKER_ID)).toBe('open');
+    expect(await makerHold()).toBe(amt('1'));
+
+    gate.refuse(() => false);
+    const second = await trade.sweepUnbookedFills({ minAgeSeconds: 0 });
+    expect(second).toMatchObject({ paid: 0, unpaid: [], unclosed: [] });
+    expect(await status(MAKER_ID)).toBe('expired');
+    expect(await makerHold()).toBe(0n);
+  });
+
+  it('a match the ledger keeps refusing goes to the back of the queue, so the next one is still paid', async () => {
+    const { memory, gate, trade } = await setup();
+    await trade.placeOrder(principalFor(ALICE), {
+      marketId: MARKET_ID,
+      side: 'buy',
+      type: 'limit',
+      qty: amt('1'),
+      price: amt('50000'),
+      clientOrderId: 'unpaid-fill-taker-2',
+    });
+    const secondTaker = orderIdFor(ALICE, MARKET_ID, 'unpaid-fill-taker-2');
+    gate.setDown(true);
+    await expect(trade.settleFillEvent(fillEvent)).rejects.toThrow();
+    await database().sql`UPDATE trade.fills SET created_at = now() - interval '1 minute' WHERE sequence = 1`;
+    await expect(trade.settleFillEvent({ ...fillEvent, takerOrderId: secondTaker, sequence: 2 })).rejects.toThrow();
+    gate.refuse((key) => key === `trade.fill:${fillIdFor(MARKET_ID, 1)}`);
+
+    const first = await trade.sweepUnbookedFills({ minAgeSeconds: 0, limit: 1 });
+    expect(first).toMatchObject({ examined: 1, paid: 0, unpaid: [expect.objectContaining({ sequence: 1 })] });
+    const second = await trade.sweepUnbookedFills({ minAgeSeconds: 0, limit: 1 });
+    expect(second).toMatchObject({ examined: 1, paid: 1, unpaid: [] });
+    expect(await memory.getTxByKey(`trade.fill:${fillIdFor(MARKET_ID, 2)}`)).not.toBeNull();
+    const third = await trade.sweepUnbookedFills({ minAgeSeconds: 0, limit: 1 });
+    expect(third).toMatchObject({ examined: 1, paid: 0, unpaid: [expect.objectContaining({ sequence: 1 })] });
+  });
+
+  it('a stranded closed order is named on every run without taking the place of an order not read yet', async () => {
+    const { trade } = await setup();
+    await database().sql`UPDATE trade.orders SET status = 'cancelled', updated_at = now() - interval '2 minutes' WHERE id = ${MAKER_ID}`;
+    await database().sql`UPDATE trade.orders SET status = 'cancelled', updated_at = now() - interval '1 minute' WHERE id = ${TAKER_ID}`;
+    const first = await trade.checkClosedOrderHolds({ minAgeSeconds: 0, limit: 1 });
+    expect(first.stranded.map((s) => s.orderId)).toEqual([MAKER_ID]);
+    const second = await trade.checkClosedOrderHolds({ minAgeSeconds: 0, limit: 1 });
+    expect(second.stranded.map((s) => s.orderId).sort()).toEqual([MAKER_ID, TAKER_ID].sort());
   });
 });

@@ -647,6 +647,7 @@ export type TradeServiceInternal = { [K in keyof TradeService]: TradeService[K] 
   resumeHoldUnknown: TradeService['resumeHoldUnknown'];
   markRecoveryRequired: TradeService['markRecoveryRequired'];
   finalizeIfComplete: TradeService['finalizeIfComplete'];
+  settleFillEvent: TradeService['settleFillEvent'];
   publishXp: TradeService['publishXp'];
   publishOrderUpdated: TradeService['publishOrderUpdated'];
   replayStoredAlgo: TradeService['replayStoredAlgo'];

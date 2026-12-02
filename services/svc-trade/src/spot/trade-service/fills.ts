@@ -30,7 +30,7 @@ import {
 import { TradeError, type Market, type OrderRecord } from '../types.js';
 import { BUYBACK_HOUSE_MAKER, BUYBACK_INVALID, buybackAttribution, isBuybackUser } from '../buyback-order.js';
 import type { TradeServiceInternal } from '../trade-service.js';
-import { isCloseWait, stampBooked } from './fill-booking.js';
+import { isCloseWait, keepEngineLeft, stampBooked } from './fill-booking.js';
 
 /** `TradeService` as the functions here that publish see it: they publish on its `@intafaced/events` bus. */
 type PublishingService = TradeServiceInternal & { readonly bus: EventBus };
@@ -132,10 +132,7 @@ export async function settleOutcome(
     // `finalize` then refuses and the order keeps its hold; the engine's cancel event for the pull closes it once
     // that fill lands. The remainder is kept on the row for a later cancel to read.
     if (ocoLegParent(cancellation.orderId) === null) {
-      await svc.sql`
-        UPDATE trade.orders SET engine_left_qty = ${cancellation.remainingQty}::numeric
-         WHERE id = ${cancellation.orderId} AND engine_left_qty IS NULL
-      `;
+      await keepEngineLeft(svc.sql, cancellation);
     }
     try {
       await svc.finalize(cancellation.orderId, 'cancelled', cancellation.reason, {

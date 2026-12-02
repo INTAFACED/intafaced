@@ -1103,8 +1103,18 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       ledger.post = post;
       expect((await trade.getOrder(principalFor(ALICE, ['trade:read']), taker.id)).status).toBe('open');
 
-      // The pot is now 0. The retry reuses the booked key and amount and posts nothing new.
+      // The pot is now 0. The retry submits the booked key with the booked amount again (a no-op at the ledger), never a
+      // fresh amount and never a close that skips its key.
+      const retried: bigint[] = [];
+      ledger.post = async (request) => {
+        if (request.idempotencyKey === terminalKey) {
+          retried.push(request.entries.find((entry) => entry.direction === 'credit')?.amount ?? -1n);
+        }
+        return post(request);
+      };
       await trade.cancelOrder(principalFor(ALICE), taker.id);
+      ledger.post = post;
+      expect(retried).toEqual([amt('300')]);
 
       const order = await trade.getOrder(principalFor(ALICE, ['trade:read']), taker.id);
       expect(order.status).toBe('cancelled');
