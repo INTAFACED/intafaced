@@ -3,7 +3,8 @@
  *
  * Promise: only svc-trade may read it; it answers restricted exactly when identity's operation decision would refuse
  * `trade.account_restricted` (a support agent's account freeze, the founder controls' restriction, a staff close with a
- * grace date), unrestricted once staff lift it, and an unknown or malformed person is 404, never unrestricted.
+ * grace date), unrestricted once staff lift it, and an unknown or malformed person is 404, never unrestricted. Its email
+ * proof is the one identity's own email-proof read answers (#12344).
  */
 import { randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -83,19 +84,30 @@ if (!(await postgresAvailable(TEST_URL))) {
   describe('trading restriction read', () => {
     it('answers unrestricted, then restricted after a support agent freezes the account, then unrestricted once staff lift it', async () => {
       const userId = await person();
-      expect((await read(userId)).json()).toEqual({ userId, restricted: false });
+      expect((await read(userId)).json()).toEqual({ userId, restricted: false, emailProof: 'missing' });
       await freezeAccountForSupport(db.sql, { userId, ticketId: randomUUID(), operatorId: OPERATOR, reason: 'TEST account taken over' });
       const frozen = await read(userId);
       expect(frozen.statusCode).toBe(200);
-      expect(IDENTITY_TRADING_RESTRICTION.output.parse(frozen.json())).toEqual({ userId, restricted: true });
+      expect(IDENTITY_TRADING_RESTRICTION.output.parse(frozen.json())).toEqual({ userId, restricted: true, emailProof: 'missing' });
       await db.sql`UPDATE trading_restrictions SET restricted = false, version = version + 1 WHERE user_id = ${userId}`;
-      expect((await read(userId)).json()).toEqual({ userId, restricted: false });
+      expect((await read(userId)).json()).toEqual({ userId, restricted: false, emailProof: 'missing' });
     });
 
     it('a staff close with a grace date restricts trading, as the operation decision does', async () => {
       const userId = await person();
       await db.sql`UPDATE users SET close_grace_until = now() + interval '30 days', closed_reason = 'customer_request' WHERE id = ${userId}`;
-      expect((await read(userId)).json()).toEqual({ userId, restricted: true });
+      expect((await read(userId)).json()).toEqual({ userId, restricted: true, emailProof: 'missing' });
+    });
+
+    it("carries the email proof exactly as identity's own email-proof read answers it, as the email is proved (#12344)", async () => {
+      const userId = await person();
+      expect((await read(userId)).json().emailProof).toBe('missing');
+      expect((await auth.emailProof(userId))?.emailProof).toBe('missing');
+      await db.sql`UPDATE users SET email_verified_at = now() WHERE id = ${userId}`;
+      expect((await read(userId)).json()).toEqual({ userId, restricted: false, emailProof: 'accepted' });
+      expect((await auth.emailProof(userId))?.emailProof).toBe('accepted');
+      await db.sql`UPDATE users SET email_verified_at = NULL WHERE id = ${userId}`;
+      expect((await read(userId)).json().emailProof).toBe('missing');
     });
 
     it('only svc-trade may read it; an unknown or malformed person is 404, never unrestricted', async () => {

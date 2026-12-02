@@ -1,8 +1,9 @@
 /**
  * Identity's trading restriction at the user-venue door (J-support-public-20 #7: "the app refuses the customer's new
  * orders"). The door relays the person's own signed venue order and asks no operation decision of identity, so it reads
- * the restriction itself, per order, through identity's record `IDENTITY_TRADING_RESTRICTION`, and keeps no copy. A
- * restriction that can't be read refuses the order too (fail closed). Cancels, withdrawals, grants and an amend (which
+ * the restriction itself, per order, through identity's record `IDENTITY_TRADING_RESTRICTION`, and keeps no copy. The
+ * same answer says whether the person's email is proved (J-identity-01 #8), so the door makes both per-order checks with
+ * one read of identity (#12344). A read that can't be made refuses the order too (fail closed). Cancels, withdrawals, grants and an amend (which
  * never raises an order, `assertNoRaise`) stay open, and so does an order that only reduces a position: they take risk
  * off, and a restricted person's own funds are never stranded on the venue by it.
  */
@@ -12,9 +13,17 @@ import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import type { VenueIntent } from '@intafaced/venue-contracts';
 
+/** Identity's two per-order facts about one person, from one read. */
+export interface IdentityOrderGates {
+  /** True while identity refuses a new order for this person. */
+  readonly restricted: boolean;
+  /** Whether the account's current email is proved; `missing` refuses a new order. */
+  readonly emailProof: 'accepted' | 'missing';
+}
+
 export interface TradingRestrictionRead {
-  /** True while identity refuses a new order for this person. Throws `TradingRestrictionUnavailable` when it can't say. */
-  restricted(userId: string): Promise<boolean>;
+  /** The person's restriction and email proof now. Throws `TradingRestrictionUnavailable` when identity can't say. */
+  read(userId: string): Promise<IdentityOrderGates>;
 }
 
 export class TradingRestrictionUnavailable extends Error {
@@ -41,7 +50,7 @@ export function createIdentityTradingRestrictionRead(options: {
   const fetchFn = options.fetchFn ?? globalThis.fetch;
   const fetcher: typeof fetch = (input, init) => fetchFn(input, { ...init, signal: AbortSignal.timeout(READ_MS) });
   return {
-    async restricted(userId) {
+    async read(userId) {
       let reply;
       try {
         reply = await callHttpRecord(IDENTITY_TRADING_RESTRICTION, {
@@ -58,18 +67,19 @@ export function createIdentityTradingRestrictionRead(options: {
       }
       if (reply.userId.toLowerCase() !== userId.toLowerCase())
         throw new TradingRestrictionUnavailable('identity answered the trading restriction read for another person');
-      return reply.restricted;
+      return { restricted: reply.restricted, emailProof: reply.emailProof };
     },
   };
 }
 
-/** For tests: a fixed set of restricted people. */
+/** For tests: a fixed set of restricted people and of people whose email is not proved (everyone else's is). */
 export class MemoryTradingRestrictionRead implements TradingRestrictionRead {
   readonly restrictedUsers = new Set<string>();
+  readonly unprovedUsers = new Set<string>();
   down = false;
-  async restricted(userId: string) {
+  async read(userId: string): Promise<IdentityOrderGates> {
     if (this.down) throw new TradingRestrictionUnavailable('TEST: identity down');
-    return this.restrictedUsers.has(userId);
+    return { restricted: this.restrictedUsers.has(userId), emailProof: this.unprovedUsers.has(userId) ? 'missing' : 'accepted' };
   }
 }
 

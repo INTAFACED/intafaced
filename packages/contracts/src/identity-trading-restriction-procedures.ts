@@ -8,6 +8,9 @@ import { defineProcedure, NO_INPUT } from './procedure.js';
  * an order without that decision: svc-trade's user-venue door, which relays the person's own signed venue order and
  * holds none of their money. Read per order; the caller keeps no copy, and refuses when it can't be read.
  *
+ * The same answer carries whether the person's current email is proved (RC-identity-01, J-identity-01 #8), from the same
+ * account row, so the door makes both of its per-order checks with one read of identity, not two (#12344).
+ *
  * Its refusals are the door's own `{ error, code }` bodies, by status.
  */
 export const IDENTITY_TRADING_RESTRICTION = defineProcedure({
@@ -29,6 +32,8 @@ export const IDENTITY_TRADING_RESTRICTION = defineProcedure({
     userId: z.string().uuid(),
     /** True while a new order is refused for this person by identity (`trade.account_restricted`). */
     restricted: z.boolean(),
+    /** Whether the account's current email is proved (`users.email_verified_at`); `missing` refuses a new order. */
+    emailProof: z.enum(['accepted', 'missing']),
   }),
   samples: [{ verdict: 'accept' }],
 });
