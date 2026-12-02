@@ -277,8 +277,7 @@ async function makerRun(sim: TestVenueSimulator, name: string, intent: VenueInte
 async function makerQuick(sim: TestVenueSimulator, name: string, intent: VenueIntent): Promise<void> {
   const owner = testMakerKey(name).address.toLowerCase();
   const acct: UserVenueAccount = { venueId: sim.venue.id, owner, subAccount: null };
-  const prepared = await sim.prepare(acct, { role: 'owner', address: owner }, intent);
-  const outcome = sim.testApplyUnsigned(prepared);
+  const outcome = sim.testApplyUnsigned(acct, { role: 'owner', address: owner }, intent);
   if (!outcome.definite || !outcome.accepted)
     throw new Error(`TEST ladder move: ${name} ${intent.kind} was not accepted: ${JSON.stringify(encodeVenueWire(outcome))}`);
 }
@@ -302,6 +301,22 @@ function seededKeysOf(sim: TestVenueSimulator) {
     seededKeys.set(sim, keys);
   }
   return keys;
+}
+
+/** A seeded key's venue client order id, hashed once per simulator and key: a ladder move asks for each a few times. */
+const cloids = new WeakMap<TestVenueSimulator, Map<string, string>>();
+function cloidOf(sim: TestVenueSimulator, clientOrderKey: string): string {
+  let byKey = cloids.get(sim);
+  if (!byKey) {
+    byKey = new Map();
+    cloids.set(sim, byKey);
+  }
+  let id = byKey.get(clientOrderKey);
+  if (id === undefined) {
+    id = venueClientOrderId(sim.venue.id, clientOrderKey);
+    byKey.set(clientOrderKey, id);
+  }
+  return id;
 }
 
 /** The ladder size each simulator was first seeded with, so `/test/seed` puts back the same ladder. */
@@ -371,12 +386,12 @@ export async function seedTestVenue(
         const from = keys.again.get(base) ?? 0;
         let clientOrderKey = from === 0 ? base : `${base}:again-${from}`;
         for (let again = from + 1; ; again += 1) {
-          const seen = (await sim.orderByClientId(acct, venueClientOrderId(sim.venue.id, clientOrderKey))).value;
+          const seen = (await sim.orderByClientId(acct, cloidOf(sim, clientOrderKey))).value;
           if (!seen || seen.status === 'open' || seen.status === 'partially_filled') break;
           clientOrderKey = `${base}:again-${again}`;
           keys.again.set(base, again);
         }
-        const resting = (await sim.orderByClientId(acct, venueClientOrderId(sim.venue.id, clientOrderKey))).value;
+        const resting = (await sim.orderByClientId(acct, cloidOf(sim, clientOrderKey))).value;
         if (resting) continue;
         const intent: PlaceUserOrderIntent = {
           kind: 'place_order',
@@ -391,7 +406,7 @@ export async function seedTestVenue(
           builderFee: null,
         };
         await act(sim, name, intent);
-        keys.byId.set(venueClientOrderId(sim.venue.id, clientOrderKey), clientOrderKey);
+        keys.byId.set(cloidOf(sim, clientOrderKey), clientOrderKey);
         orders += 1;
       }
     }

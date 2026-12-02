@@ -1878,6 +1878,15 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   // ── UserVenue: signed actions ──────────────────────────────────────────
 
   async prepare(account: UserVenueAccount, signer: VenueSigner, intent: VenueIntent): Promise<PreparedVenueAction> {
+    return this.prepareAction({ account, signer, intent }, 'signed');
+  }
+
+  /** `prepare`'s work; an action to apply unsigned (`testApplyUnsigned`) skips the EIP-712 digest its signer would sign. */
+  private prepareAction(
+    action: { readonly account: UserVenueAccount; readonly signer: VenueSigner; readonly intent: VenueIntent },
+    to: 'signed' | 'unsigned',
+  ): PreparedVenueAction {
+    const { account, signer, intent } = action;
     this.up();
     this.validate(account, signer, intent);
     const cloid =
@@ -1905,7 +1914,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       nonce,
       venueClientOrderId: cloid,
       typedData,
-      digest: digestOf(typedData),
+      digest: to === 'signed' ? digestOf(typedData) : `unsigned:${nonce}`,
       builderFee,
       preparedAt: this.clock(),
     };
@@ -2382,9 +2391,9 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
    * from public names and hold nothing anywhere else, so their signatures prove nothing a test needs, and an ECDSA sign
    * and recover per cancel and order made a ladder move take tens of milliseconds the desk bench counted as its own.
    */
-  testApplyUnsigned(prepared: PreparedVenueAction): VenueSubmitOutcome {
-    this.up();
-    return this.applySigned(prepared, { digest: prepared.digest, recovered: prepared.signer.address.toLowerCase() });
+  testApplyUnsigned(account: UserVenueAccount, signer: VenueSigner, intent: VenueIntent): VenueSubmitOutcome {
+    const prepared = this.prepareAction({ account, signer, intent }, 'unsigned');
+    return this.applySigned(prepared, { digest: prepared.digest, recovered: signer.address.toLowerCase() });
   }
 
   /** What `submit` does with an action whose signature it accepted. */
