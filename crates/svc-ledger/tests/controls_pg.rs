@@ -257,8 +257,20 @@ impl Kit {
         owed: &str,
         amount: &str,
     ) {
+        self.post_own_asset(key, module, reason, fees, owed, ("USDT", amount));
+    }
+
+    fn post_own_asset(
+        &self,
+        key: &str,
+        module: &str,
+        reason: &str,
+        fees: &str,
+        owed: &str,
+        (asset, amount): (&str, &str),
+    ) {
         let request = j(&format!(
-            r#"{{"idempotencyKey":"{key}","module":"{module}","reason":"{reason}","meta":{{}},"entries":[{{"account":{{"ownerType":"house","ownerId":"{fees}","assetId":"USDT","kind":"available"}},"direction":"debit","amount":"{amount}"}},{{"account":{{"ownerType":"treasury","ownerId":"{owed}","assetId":"USDT","kind":"available"}},"direction":"credit","amount":"{amount}"}}]}}"#
+            r#"{{"idempotencyKey":"{key}","module":"{module}","reason":"{reason}","meta":{{}},"entries":[{{"account":{{"ownerType":"house","ownerId":"{fees}","assetId":"{asset}","kind":"available"}},"direction":"debit","amount":"{amount}"}},{{"account":{{"ownerType":"treasury","ownerId":"{owed}","assetId":"{asset}","kind":"available"}},"direction":"credit","amount":"{amount}"}}]}}"#
         ));
         let p = Posting::new(
             Arc::new(MemoryBus::default()),
@@ -2270,6 +2282,111 @@ fn reconciles_our_own_records_at_a_venue_and_a_partner_against_each_ones_report_
         ));
         assert!(refused.is_err(), "{clash}: {refused:?}");
     }
+}
+
+#[test]
+fn an_asset_omitted_from_an_outside_report_is_a_named_missing_break_and_never_turns_another_assets_break_into_unset()
+ {
+    let Some(k) = Kit::new() else { return };
+    // Ledger holds 100 USDT and 1 BTC owed by venue `recon-omit` (treasury credits: -100 USDT, -1 BTC).
+    k.post_own_asset(
+        "builder-fee:recon-omit:acct:fill-usdt",
+        "trade",
+        "trade.builder_fee.earned",
+        "fees:builder",
+        "venue-builder-fee:recon-omit",
+        ("USDT", "100"),
+    );
+    k.post_own_asset(
+        "builder-fee:recon-omit:acct:fill-btc",
+        "trade",
+        "trade.builder_fee.earned",
+        "fees:builder",
+        "venue-builder-fee:recon-omit",
+        ("BTC", "1"),
+    );
+    let defined = k
+        .define(&body(
+            r#"{"template":"outside_balance","accountSet":{"mode":"query","reports":{"venue":"recon-omit"}},
+                "schedule":{"cadence":"daily","hour":0,"minute":0},"severity":"critical","tolerance":{"default":"0"},
+                "reason":"$R","activate":true}"#,
+            &[],
+        ))
+        .unwrap();
+    let id = st(&defined, "id");
+    let reported_usdt = Arc::new(Mutex::new(Some("-90".to_owned())));
+    let base = {
+        let reported_usdt = reported_usdt.clone();
+        serve(move |req| {
+            let reporter = req.query("reporter").unwrap_or_default();
+            let place = req.query("place").unwrap_or_default();
+            let body = match reported_usdt.lock().unwrap().as_deref() {
+                Some(usdt) => format!(
+                    r#"{{"source":"report","reporter":"{reporter}","place":"{place}","asOf":"2026-01-01T00:00:00.000Z","balances":[{{"assetId":"USDT","amount":"{usdt}"}}]}}"#
+                ),
+                None => format!(
+                    r#"{{"source":"report","reporter":"{reporter}","place":"{place}","reported":false}}"#
+                ),
+            };
+            (200, Vec::new(), body)
+        })
+    };
+    let report = format!("{base}/report");
+    let run = |sources: &Http| {
+        k.run_from(
+            &body(
+                r#"{"controlId":"$ID","reason":"$R","approvalId":"appr-omit","operationId":"$OP"}"#,
+                &[("$ID", &id), ("$OP", &k.next_op())],
+            ),
+            sources,
+        )
+        .unwrap()
+    };
+
+    // Outside report says -90 USDT (10 out) and omits BTC: FAIL, never UNSET; BTC is named missing on the outside side.
+    let broken = run(&reporting(&[("venue", &report)]));
+    assert_match(
+        &broken,
+        r#"{"status":"FAIL","phase":{"status":"set","value":"outside"},"outsideSide":"snapshot","compared":1}"#,
+    );
+    assert_equal(
+        at(&broken, "assets"),
+        r#"[{"assetId":"BTC","observed":"-1","expected":"unset","difference":"unset","tolerance":"0","missing":"outside"},
+            {"assetId":"USDT","observed":"-100","expected":"-90","difference":"-10","tolerance":"0"}]"#,
+    );
+
+    // Even when USDT agrees (-100), omitting BTC from a reported outside side is still FAIL naming missing: outside.
+    *reported_usdt.lock().unwrap() = Some("-100".to_owned());
+    let missing_only = run(&reporting(&[("venue", &report)]));
+    assert_match(
+        &missing_only,
+        r#"{"status":"FAIL","phase":{"status":"set","value":"outside"},"outsideSide":"snapshot","compared":1}"#,
+    );
+    assert_equal(
+        at(&missing_only, "assets"),
+        r#"[{"assetId":"BTC","observed":"-1","expected":"unset","difference":"unset","tolerance":"0","missing":"outside"},
+            {"assetId":"USDT","observed":"-100","expected":"-100","difference":"0","tolerance":"0"}]"#,
+    );
+
+    // When the whole source is unset (blank URL or not reported), the run still folds to UNSET with no missing break.
+    let blank_url = run(&reporting(&[]));
+    assert_match(
+        &blank_url,
+        r#"{"status":"UNSET","outsideSide":"unset","errorCode":{"status":"unset"}}"#,
+    );
+    assert!(
+        arr(&blank_url, "assets")
+            .iter()
+            .all(|a| st(a, "expected") == "unset" && a.get("missing").is_none())
+    );
+    *reported_usdt.lock().unwrap() = None;
+    let not_reported = run(&reporting(&[("venue", &report)]));
+    assert_match(
+        &not_reported,
+        &format!(
+            r#"{{"status":"UNSET","outsideSide":"unset","errorCode":{{"status":"set","value":"{NOT_REPORTED}"}}}}"#
+        ),
+    );
 }
 
 /// The open-items server's state: what it lists, its status, and every body and signature it was sent.
