@@ -204,7 +204,9 @@ describe('charging one leg', () => {
   it('applies the amount limit to the net fee posted, not the gross before the discount', async () => {
     const huge = { ...leg, feeAsset: 'USDT', fee: amt('2'), terms: { tokenAsset: 'IFC', perUnit: { USDT: '50000000000000000000' } } };
     const short = ledger('short');
-    expect(await chargeIfcLeg(short, huge)).toEqual({ charged: null, fallback: 'trade.fee_ifc_insufficient' });
+    // Settled, not thrown: a throw retries the fill with its holds still locked.
+    const decision = await chargeIfcLeg(short, huge).catch((err: unknown) => err);
+    expect(decision).toEqual({ charged: null, fallback: 'trade.fee_ifc_insufficient' });
     expect(short.calls[0]).toMatchObject({ input: { grossTokenAmount: '100000000000000000000', discountBps: 2000 } });
     expect(short.posts[0]!.entries[0]!.amount).toBe(amt('80000000000000000000'));
     const paid = ledger('ok');

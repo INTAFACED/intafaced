@@ -1528,7 +1528,9 @@ describe("postRecipeRequest: svc-trade's spot fee paid in the token is the regis
 
   it('applies the amount limit to the net it posts: a gross past the column whose net fits is charged, a net past it is refused', () => {
     // 10^20 gross is one past numeric(38,18); 20% off, 8 × 10^19 is posted, which it holds.
-    const { request } = postRecipeRequest({ recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: '100000000000000000000' } });
+    const body = { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: '100000000000000000000' } };
+    expect(() => postRecipeRequest(body)).not.toThrow();
+    const { request } = postRecipeRequest(body);
     expect(request.entries.map((e) => e.amount)).toEqual([parseAmount('80000000000000000000'), parseAmount('80000000000000000000')]);
     expect(request.meta).toMatchObject({ gross: (10n ** 38n).toString() });
     // With no discount the net is the gross, past the column.
