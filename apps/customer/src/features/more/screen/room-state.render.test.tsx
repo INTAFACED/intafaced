@@ -1,5 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { betaRoomList } from '../../../app/beta-volt';
+import { rooms } from '../../../app/navigation';
+import betaScreens from '../../../app/beta-screens.json';
 
 vi.mock('../../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../../shared/preferences')>();
@@ -7,7 +10,11 @@ vi.mock('../../../shared/preferences', async (original) => {
 });
 
 import { MoreHub } from './index';
-import { LIVE_ROOMS, PARKED_ROOMS, type LiveState, type RoomState } from './room-state';
+import { LIVE_ROOMS, PARKED_ROOMS, liveRoomHealthModules, type LiveState, type RoomState } from './room-state';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 const states = (live: Partial<Record<keyof typeof LIVE_ROOMS, LiveState>> = {}): Record<string, RoomState> => ({
   ...Object.fromEntries(Object.keys(LIVE_ROOMS).map((id) => [id, { kind: 'live', state: live[id as keyof typeof LIVE_ROOMS] ?? 'open' }])),
@@ -43,5 +50,11 @@ describe('More room states', () => {
 
   it('every open room maps to the edge module its room reads', () => {
     expect(LIVE_ROOMS).toEqual({ market: 'market', launch: 'token', token: 'token' });
+  });
+
+  it('polls market and token when shown, and skips both when hidden on the beta', () => {
+    expect(liveRoomHealthModules()).toEqual(['market', 'token']);
+    vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
+    expect(liveRoomHealthModules()).toEqual([]);
   });
 });

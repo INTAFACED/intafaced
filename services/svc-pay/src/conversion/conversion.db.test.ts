@@ -28,8 +28,10 @@ import {
   CONVERSION_VENUE_WINDOW_LEAD_MS,
   CONVERSION_VENUE_WINDOW_TAIL_MS,
   conversionClientOrderId,
+  type ConversionLedger,
   type ConversionServiceDeps,
 } from './service.js';
+import { payLedgerOver } from '../ledger-client.js';
 import { ConversionError } from './errors.js';
 import { PayHaltStore } from '../halts/store.js';
 import { createMemoryConversionVenue, type ConversionVenue, type MemoryFill } from './venue.js';
@@ -131,10 +133,18 @@ describe('W6 USD to USDT conversion', () => {
     );
   }
 
-  function service(venue: ConversionVenue, extra: Partial<ConversionServiceDeps> = {}): ConversionService {
+  function service(
+    venue: ConversionVenue,
+    extra: Partial<Omit<ConversionServiceDeps, 'ledger'>> & { ledger?: LedgerClient | ConversionLedger } = {},
+  ): ConversionService {
+    const ledger = extra.ledger
+      ? 'postRecipe' in extra.ledger
+        ? extra.ledger
+        : payLedgerOver(extra.ledger)
+      : payLedgerOver(new MemoryLedger());
     return new ConversionService({
       sql: db.sql,
-      ledger: extra.ledger ?? new MemoryLedger(),
+      ledger,
       guards: extra.guards ?? guards(),
       venue,
       registries: createRegistryReader(db.sql),

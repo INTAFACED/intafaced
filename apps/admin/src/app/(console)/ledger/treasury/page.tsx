@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { requireFounderPage } from '@/lib/founder-page';
 import { requireModulePage } from '@/lib/module-page-guard';
 import { readBuilderFeeRecon } from '@/lib/ledger/builder-fee-recon';
+import { readPartnerPayInRecon } from '@/lib/ledger/partner-pay-in-recon';
 import { CsvButton } from '@/components/merchants/csv-button';
 import {
   builderFeeCsv,
@@ -14,6 +15,12 @@ import {
   type BuilderFeeReconVenue,
   type BuilderFeeReconVerdict,
 } from '@/lib/ledger/builder-fee-recon-parse';
+import {
+  PARTNER_LINE_WORDS,
+  PARTNER_VERDICT_WORDS,
+  type PartnerPayInReconSide,
+  type PartnerPayInReconVerdict,
+} from '@/lib/ledger/partner-pay-in-recon-parse';
 import '@/components/desk.css';
 
 /**
@@ -314,12 +321,112 @@ function Venue({ venue, from, to }: { venue: BuilderFeeReconVenue; from: string;
   );
 }
 
+const PARTNER_VERDICT_STATE: Readonly<Record<PartnerPayInReconVerdict, string>> = {
+  matched: 'green',
+  break: 'break',
+  nothing_to_compare: 'nothing-to-compare',
+};
+
+function PartnerRecon({ partner }: { partner: PartnerPayInReconSide }) {
+  if (partner.state === 'unknown') {
+    return (
+      <section className="dk-panel" data-testid="partner-recon" data-state="unknown">
+        <h2>
+          {partner.displayName ?? 'Partner pay-in recon'}: not known{' '}
+          {partner.test ? <span data-testid="partner-recon-test">TEST</span> : null}
+        </h2>
+        <p data-testid="partner-recon-verdict">
+          The partner could not be read, so its pay-ins are not known ({partner.code}). Nothing is shown as zero.
+        </p>
+      </section>
+    );
+  }
+  return (
+    <section
+      className="dk-panel"
+      data-testid="partner-recon"
+      data-partner-id={partner.partnerId}
+      data-state={PARTNER_VERDICT_STATE[partner.verdict]}
+    >
+      <h2>
+        Partner pay-in recon: {partner.displayName} {partner.test ? <span data-testid="partner-recon-test">TEST</span> : null}
+      </h2>
+      <p data-testid="partner-recon-verdict">
+        {PARTNER_VERDICT_WORDS[partner.verdict]} Partner id {partner.partnerId}, read {when(partner.asOf)}.
+      </p>
+      <p data-testid="partner-recon-compared" data-compared={partner.compared} data-read-through={partner.asOf}>
+        {partner.compared} {partner.compared === 1 ? 'pay-in' : 'pay-ins'} compared, read through {when(partner.asOf)}.
+      </p>
+      <table data-testid="partner-recon-totals">
+        <thead>
+          <tr>
+            <th scope="col">Asset</th>
+            <th scope="col">Our record</th>
+            <th scope="col">The partner reports</th>
+            <th scope="col">Difference</th>
+            <th scope="col">State</th>
+          </tr>
+        </thead>
+        <tbody>
+          {partner.totals.length === 0 ? (
+            <tr>
+              <td colSpan={5}>No partner pay-ins in this period.</td>
+            </tr>
+          ) : (
+            partner.totals.map((t) => (
+              <tr key={t.assetId} data-asset={t.assetId} data-state={t.matched ? 'green' : 'break'}>
+                <td>{t.assetId}</td>
+                <td>{t.appTotal}</td>
+                <td>{t.partnerTotal}</td>
+                <td>{t.difference}</td>
+                <td>{t.matched ? 'Matched' : 'Break'}</td>
+              </tr>
+            ))
+          )}
+        </tbody>
+      </table>
+      <table data-testid="partner-recon-lines">
+        <thead>
+          <tr>
+            <th scope="col">Time</th>
+            <th scope="col">Pay-in key</th>
+            <th scope="col">Account</th>
+            <th scope="col">Asset</th>
+            <th scope="col">Our record</th>
+            <th scope="col">Partner</th>
+            <th scope="col">State</th>
+          </tr>
+        </thead>
+        <tbody>
+          {partner.lines.map((l) => (
+            <tr key={l.key} data-pay-in-key={l.key} data-state={l.status}>
+              <td>{when(l.at)}</td>
+              <td>{l.key}</td>
+              <td>{l.userId}</td>
+              <td>{l.assetId}</td>
+              <td>{l.appAmount ?? 'none'}</td>
+              <td>
+                {l.partnerAmount ?? 'none'}
+                {l.partnerAssetId && l.partnerAssetId !== l.assetId ? ` ${l.partnerAssetId}` : ''}
+              </td>
+              <td>{PARTNER_LINE_WORDS[l.status]}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
 export default async function TreasuryPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   requireModulePage('ledger');
   const { session, config } = await requireFounderPage();
   const params = await searchParams;
   const period = reconPeriod(params.from, params.to, new Date());
-  const recon = await readBuilderFeeRecon({ session, config }, period.from, period.to);
+  const [recon, partnerRecon] = await Promise.all([
+    readBuilderFeeRecon({ session, config }, period.from, period.to),
+    readPartnerPayInRecon({ session, config }, period.from, period.to),
+  ]);
   return (
     <main className="dk-stack" data-testid="treasury-page">
       <p>
@@ -327,8 +434,9 @@ export default async function TreasuryPage({ searchParams }: { searchParams: Pro
       </p>
       <h1>Builder-fee recon</h1>
       <p>
-        The builder fees each venue reports on our users&apos; fills, against the builder fees the ledger records as earned. Read only: a
-        break is listed for a person to look at, and nothing is posted to make the two agree.
+        The builder fees each venue reports on our users&apos; fills, against the builder fees the ledger records as earned, beside our
+        confirmed partner pay-ins against the partner&apos;s own book. Read only: a break is listed for a person to look at, and nothing is
+        posted to make the two agree.
       </p>
       <form method="get" className="dk-row">
         <div className="adm-field">
@@ -352,6 +460,14 @@ export default async function TreasuryPage({ searchParams }: { searchParams: Pro
       ) : (
         <p role="alert" data-testid="builder-fee-refused">
           The recon could not be read: {recon.kind === 'refused' ? `${recon.message} (${recon.code})` : recon.message}
+        </p>
+      )}
+      {partnerRecon.kind === 'ok' ? (
+        <PartnerRecon partner={partnerRecon.data.partner} />
+      ) : (
+        <p role="alert" data-testid="partner-recon-refused">
+          The partner pay-in recon could not be read:{' '}
+          {partnerRecon.kind === 'refused' ? `${partnerRecon.message} (${partnerRecon.code})` : partnerRecon.message}
         </p>
       )}
     </main>

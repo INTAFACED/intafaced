@@ -777,7 +777,7 @@ async function refuseIfPositionBusy(sql: Sql | TransactionSql, positionId: strin
       409,
     );
   }
-  if (hold?.funding_in_progress) {
+  if (hold?.funding_in_progress && ownRungId === null) {
     refuse(
       'trade.funding_in_progress',
       `position ${positionId} is in an unsettled funding period — the fill waits until funding finishes`,

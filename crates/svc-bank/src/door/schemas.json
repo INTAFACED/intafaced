@@ -7960,6 +7960,14 @@
         ["fee", 665]
       ],
       "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["from", 30],
+        ["to", 30]
+      ],
+      "catchall": "strict"
     }
   ],
   "inputs": {
@@ -8295,6 +8303,7 @@
     "ops.limitRequests": 1224,
     "ops.onrampFeesNotKnown": 1227,
     "ops.onrampQuotes": 1230,
+    "ops.partnerPayInRecon": 1892,
     "ops.partnerRefusals": 1233,
     "ops.partnerStops": 1235,
     "ops.publishTransferTerms": 1241,

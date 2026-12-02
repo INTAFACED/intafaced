@@ -17,7 +17,8 @@
 //! recipes' (`earnDeposit`, `earnWithdraw`, `earnPoolFund`, `earnInterest`), its business approvals and payroll,
 //! `pay-received-hold.ts`'s, `loans.ts`'s, and `recipes/index.ts`'s `deposit`, `withdrawHold`, `withdrawSettle`,
 //! `withdrawReverse`, `rewardPay` and `sweepFeesToRewards` (svc-bank's ramps, card holds and cashback), and
-//! `chargeback.ts`'s (svc-pay's chargebacks: the debit, the insurance fund's cover, a won representment and its repayment), and
+//! `chargeback.ts`'s (svc-pay's chargebacks: the debit, the insurance fund's cover, a won representment and its repayment),
+//! `conversion.ts`'s (svc-pay's FX conversions: clearing holds, releases, booked fills, under-minimum reversals and late fills), and
 //! `staff-hold.ts`'s (svc-ops' staff holds), and `recipes/index.ts`'s `stake`, `unstake`, `burn` and `mintEmission`
 //! (svc-token's staking, buyback burn and emission), and `campaign-lock.ts`'s and `reward-owed.ts`'s (svc-campaigns'
 //! locked rewards and the launch path's budget, Owe, Pay and reclaim), and `recipes/index.ts`'s `escrowLock`,
@@ -53,7 +54,7 @@ use crate::posting::Posting;
 use crate::posting::gate::{Caller, grant_for};
 
 /// `POST_RECIPE_NAMES`: the recipes the door posts, in the record's order.
-pub const NAMES: [&str; 81] = [
+pub const NAMES: [&str; 86] = [
     "academyPurchase",
     "academyPurchaseRefund",
     "feeCharge",
@@ -135,6 +136,11 @@ pub const NAMES: [&str; 81] = [
     "chargebackShortfall",
     "chargebackWon",
     "chargebackShortfallRecovered",
+    "fxConversionHold",
+    "fxConversionRelease",
+    "fxConversion",
+    "fxConversionReverse",
+    "fxConversionLateFill",
 ];
 
 /// `ACADEMY_PURCHASE_MODULE`.
@@ -408,6 +414,10 @@ fn build(named: &str, input: &Json) -> Result<Request, String> {
         "chargebackOpen" | "chargebackWon" => return chargeback(named, input),
         "chargebackShortfall" | "chargebackShortfallRecovered" => {
             return chargeback_shortfall(named, input);
+        }
+        "fxConversionHold" | "fxConversionRelease" => return fx_conversion_hold(named, input),
+        "fxConversion" | "fxConversionReverse" | "fxConversionLateFill" => {
+            return fx_conversion(named, input);
         }
         "rewardPay" => return reward_pay(input),
         "sweepFeesToRewards" => return sweep_fees_to_rewards(input),
@@ -1991,6 +2001,258 @@ fn chargeback_shortfall(named: &str, input: &Json) -> Result<Request, String> {
         meta: chargeback_meta(input),
         entries,
     })
+}
+
+// ── svc-pay's FX conversions (`conversion.ts`) ──────────────────────────────────────────────────────────────────────
+
+/// `fxConversionHold` (clearing into `conversion:<conversionId>`) and `fxConversionRelease` (back out, keyed by
+/// `sequence` or `0` when omitted).
+fn fx_conversion_hold(named: &str, input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    require_positive("conversion hold amount", amount)?;
+    let conversion_id = field(input, "conversionId");
+    let merchant_id = field(input, "merchantId");
+    let from_asset = field(input, "fromAsset");
+    let clearing_owner = format!("pay:clearing:{merchant_id}");
+    let clearing = available("module", &clearing_owner, from_asset);
+    let hold = purposed(
+        "module",
+        &clearing_owner,
+        from_asset,
+        "hold",
+        &format!("conversion:{conversion_id}"),
+    );
+    let meta = ["conversionId", "merchantId", "fromAsset"]
+        .into_iter()
+        .map(|k| (k.to_owned(), Json::str(field(input, k))))
+        .collect();
+    let (idempotency_key, reason, entries) = if named == "fxConversionRelease" {
+        let seq = input
+            .get("sequence")
+            .cloned()
+            .unwrap_or_else(|| Json::int(0))
+            .compact();
+        (
+            format!("pay.conversion.release:{conversion_id}:{seq}"),
+            "pay.conversion.released",
+            vec![leg(hold, "credit", amount), leg(clearing, "debit", amount)],
+        )
+    } else {
+        (
+            format!("pay.conversion.hold:{conversion_id}"),
+            "pay.conversion.held",
+            vec![leg(clearing, "credit", amount), leg(hold, "debit", amount)],
+        )
+    };
+    Ok(Request {
+        idempotency_key,
+        module: "pay".to_owned(),
+        reason: reason.to_owned(),
+        meta,
+        entries,
+    })
+}
+
+/// `fxConversion` (fill from the clearing hold), `fxConversionReverse` (under-minimum reversal onto house inventory)
+/// and `fxConversionLateFill` (late venue fill funded from merchant clearing or house inventory). A zero fee or spread
+/// is omitted; `toAmount + feeAmount + spreadAmount` must fit the book.
+fn fx_conversion(named: &str, input: &Json) -> Result<Request, String> {
+    let from_amount = parse_amount(field(input, "fromAmount"))?;
+    let to_amount = parse_amount(field(input, "toAmount"))?;
+    let fee_amount = parse_amount(field(input, "feeAmount"))?;
+    let spread_amount = parse_amount(field(input, "spreadAmount"))?;
+    let gross_to = fits_sum(fits_sum(to_amount, fee_amount)?, spread_amount)?;
+    let from_asset = field(input, "fromAsset");
+    let to_asset = field(input, "toAsset");
+    if from_asset == to_asset {
+        return Err("conversion assets must differ".to_owned());
+    }
+    require_positive("conversion from amount", from_amount)?;
+    require_positive("conversion to amount", to_amount)?;
+    let conversion_id = field(input, "conversionId");
+    let merchant_id = field(input, "merchantId");
+    let merchant_user_id = field(input, "merchantUserId");
+    let venue_id = field(input, "venueId");
+    let clearing_owner = format!("pay:clearing:{merchant_id}");
+    let venue_owner = format!("venue:{venue_id}");
+    let fill_meta = || -> Vec<(String, Json)> {
+        [
+            "conversionId",
+            "merchantId",
+            "venueId",
+            "fromAsset",
+            "toAsset",
+        ]
+        .into_iter()
+        .map(|k| (k.to_owned(), Json::str(field(input, k))))
+        .collect()
+    };
+    let push_fees = |entries: &mut Vec<Leg>, direction: &'static str| {
+        if fee_amount > Amount::ZERO {
+            entries.push(leg(
+                house_fees_account("pay", to_asset),
+                direction,
+                fee_amount,
+            ));
+        }
+        if spread_amount > Amount::ZERO {
+            entries.push(leg(
+                house_fees_account("pay", to_asset),
+                direction,
+                spread_amount,
+            ));
+        }
+    };
+    match named {
+        "fxConversion" => {
+            let mut entries = vec![
+                leg(
+                    purposed(
+                        "module",
+                        &clearing_owner,
+                        from_asset,
+                        "hold",
+                        &format!("conversion:{conversion_id}"),
+                    ),
+                    "credit",
+                    from_amount,
+                ),
+                leg(
+                    available("treasury", &venue_owner, from_asset),
+                    "debit",
+                    from_amount,
+                ),
+                leg(
+                    available("treasury", &venue_owner, to_asset),
+                    "credit",
+                    gross_to,
+                ),
+                leg(
+                    available("user", merchant_user_id, to_asset),
+                    "debit",
+                    to_amount,
+                ),
+            ];
+            push_fees(&mut entries, "debit");
+            Ok(Request {
+                idempotency_key: format!("pay.conversion:{conversion_id}"),
+                module: "pay".to_owned(),
+                reason: "pay.conversion.booked".to_owned(),
+                meta: fill_meta(),
+                entries,
+            })
+        }
+        "fxConversionReverse" => {
+            let mut entries = vec![
+                leg(
+                    available("module", &clearing_owner, from_asset),
+                    "debit",
+                    from_amount,
+                ),
+                leg(
+                    available("treasury", "pay:fx-inventory", from_asset),
+                    "credit",
+                    from_amount,
+                ),
+                leg(
+                    available("user", merchant_user_id, to_asset),
+                    "credit",
+                    to_amount,
+                ),
+                leg(
+                    available("treasury", "pay:fx-inventory", to_asset),
+                    "debit",
+                    gross_to,
+                ),
+            ];
+            push_fees(&mut entries, "credit");
+            Ok(Request {
+                idempotency_key: format!("pay.conversion.reverse:{conversion_id}"),
+                module: "pay".to_owned(),
+                reason: "pay.conversion.reversed".to_owned(),
+                meta: fill_meta(),
+                entries,
+            })
+        }
+        _ => {
+            let audit_id = field(input, "auditId");
+            let funding = field(input, "funding");
+            let meta = [
+                "auditId",
+                "conversionId",
+                "merchantId",
+                "venueId",
+                "funding",
+                "fromAsset",
+                "toAsset",
+            ]
+            .into_iter()
+            .map(|k| (k.to_owned(), Json::str(field(input, k))))
+            .collect();
+            let idempotency_key = format!("pay.conversion.late:{audit_id}");
+            if funding == "inventory" {
+                Ok(Request {
+                    idempotency_key,
+                    module: "pay".to_owned(),
+                    reason: "pay.conversion.late_shortfall".to_owned(),
+                    meta,
+                    entries: vec![
+                        leg(
+                            available("treasury", "pay:fx-inventory", from_asset),
+                            "credit",
+                            from_amount,
+                        ),
+                        leg(
+                            available("treasury", &venue_owner, from_asset),
+                            "debit",
+                            from_amount,
+                        ),
+                        leg(
+                            available("treasury", &venue_owner, to_asset),
+                            "credit",
+                            gross_to,
+                        ),
+                        leg(
+                            available("treasury", "pay:fx-inventory", to_asset),
+                            "debit",
+                            gross_to,
+                        ),
+                    ],
+                })
+            } else {
+                let mut entries = vec![
+                    leg(
+                        available("module", &clearing_owner, from_asset),
+                        "credit",
+                        from_amount,
+                    ),
+                    leg(
+                        available("treasury", &venue_owner, from_asset),
+                        "debit",
+                        from_amount,
+                    ),
+                    leg(
+                        available("treasury", &venue_owner, to_asset),
+                        "credit",
+                        gross_to,
+                    ),
+                    leg(
+                        available("user", merchant_user_id, to_asset),
+                        "debit",
+                        to_amount,
+                    ),
+                ];
+                push_fees(&mut entries, "debit");
+                Ok(Request {
+                    idempotency_key,
+                    module: "pay".to_owned(),
+                    reason: "pay.conversion.late_booked".to_owned(),
+                    meta,
+                    entries,
+                })
+            }
+        }
+    }
 }
 
 /// `rewardPay`: the rewards engine to one person, under the caller's reason.

@@ -1648,18 +1648,37 @@ console.log('local-test-stack: customer folder override checks passed');
   assert.equal(onCurrentBuild({}, 'b2'), false, 'started before builds had ids');
   assert.equal(onCurrentBuild({}, undefined), true, 'no build id yet: nothing to compare');
 
-  // Each built part's start stops a process on another build first (services, console, Customer app, invitation site):
-  // its first act is the stop, for its own name and port. The stand-in stop ends the start there.
+  // Each built part's start stops a process on another build first (services, helpers, console, Customer app,
+  // invitation, apex, team-tls): its first act is the stop, for its own name and port. The stand-in stop ends it there.
   {
-    const { startNodeService, startCustomer, startInvitation, startAdmin, localTestServiceEnvs } = await import('./local-test-stack.mjs');
+    const {
+      startNodeService,
+      startCustomer,
+      startVideoStore,
+      startRailStatements,
+      startTestWalletProvider,
+      startTestVenue,
+      startInvitation,
+      startApex,
+      startAdmin,
+      startTeamTls,
+      localTestServiceEnvs,
+    } = await import('./local-test-stack.mjs');
     const { STACK_PORTS } = await import('./local-test-facts.mjs');
     const ledger = localTestServiceEnvs().find((d) => d.name === 'ledger');
     const halt = new Error('stopped here');
     for (const [part, port, start] of [
       ['ledger', Number(ledger.env.HTTP_PORT), (stop) => startNodeService({ name: 'ledger', env: () => ledger.env }, { stop })],
       ['customer', STACK_PORTS.customer, (stop) => startCustomer({ stop })],
+      ['video-store', STACK_PORTS['video-store'], (stop) => startVideoStore({}, { stop })],
+      ['rail-statements', STACK_PORTS['rail-statements'], (stop) => startRailStatements({ stop })],
+      ['test-wallet-provider', STACK_PORTS['test-wallet-provider'], (stop) => startTestWalletProvider({ stop })],
+      ['test-venue', STACK_PORTS['test-venue'], (stop) => startTestVenue('test-venue', { stop })],
+      ['test-venue-b', STACK_PORTS['test-venue-b'], (stop) => startTestVenue('test-venue-b', { stop })],
       ['invitation', STACK_PORTS.invitation, (stop) => startInvitation({ stop })],
+      ['apex', STACK_PORTS.apex, (stop) => startApex({ stop })],
       ['admin', STACK_PORTS.admin, (stop) => startAdmin({}, { stop })],
+      ['team-tls', STACK_PORTS['team-tls'], (stop) => startTeamTls({ stop })],
     ]) {
       const stops = [];
       await assert.rejects(
@@ -1778,7 +1797,7 @@ console.log('local-test-stack: customer folder override checks passed');
   for (const [part, start] of [
     ['customer', (ready) => startCustomer({ stop: async () => {}, ready })],
     ['invitation', (ready) => startInvitation({ stop: async () => {}, ready })],
-    ['apex', (ready) => startApex({ ready })],
+    ['apex', (ready) => startApex({ stop: async () => {}, ready })],
   ]) {
     const asks = [];
     await assert.rejects(
@@ -2722,6 +2741,691 @@ console.log('local-test-stack: customer folder override checks passed');
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
   }
+}
+
+// 25. Beta-profile static invariants (#12371):
+// (1) every /api/<module> the shown rooms in beta-screens.json read is enabled in PROFILES['launch-desk'];
+// (2) every start* helper in local-test-stack.mjs calls stopForNewBuild and records its build;
+// (3) every outside host in the beta's stack settings passes BETA_ROUND_HOSTS.
+// Each invariant is also verified to fail on a planted fault.
+{
+  const { parseSync } = await import('oxc-parser');
+  const { PROFILES } = await import('./local-stack-profile.mjs');
+  const { recordName } = await import('../codemod/call-records/index.mjs');
+  const { UPSTREAMS } = await tsImport('../../services/svc-edge/src/routes.ts', import.meta.url);
+  const { betaRoomList } = await tsImport('../../apps/customer/src/app/beta-volt.ts', import.meta.url);
+  const { betaOffFeatureFor } = await tsImport('../../apps/customer/src/app/feature-registry.ts', import.meta.url);
+  const { BETA_OWN_HOSTS, BETA_ROUND_HOSTS, betaPaths, outsideAddresses, stackEnv } = await import('../beta/beta-host.mjs');
+  const { customerSiteEnv, localTestServiceEnvs, PLAN_SECRETS, testVenueEnv, testWalletProviderEnv } =
+    await import('./local-test-stack.mjs');
+  const { hlSource, testVenueId, userVenueKind } = await import('./local-test-venue.mjs');
+
+  const readTextFile = (file) => readFileSync(file, 'utf8');
+  const custSrc = join(repo, 'apps', 'customer', 'src');
+
+  // --- (1) Launch-desk profile covers every /api/<module> read by shown beta-screens.json rooms (#11940, #12371) ---
+  const betaRoomsJson = JSON.parse(readTextFile(join(custSrc, 'app', 'beta-screens.json'))).rooms;
+  const allRooms = [];
+  for (const area of ['public', 'home', 'money', 'trade', 'pay', 'more', 'person', 'team', 'web3']) {
+    const mod = await tsImport(`../../apps/customer/src/app/rooms/${area}.ts`, import.meta.url);
+    allRooms.push(...mod[`${area}Rooms`]);
+  }
+  const roomByPath = new Map(allRooms.map((r) => [r.path, r]));
+  const prevBeta = globalThis.__BETA_VOLT_ROOMS__;
+  let shownBetaRooms;
+  try {
+    globalThis.__BETA_VOLT_ROOMS__ = betaRoomList(betaRoomsJson, allRooms);
+    const EVERY_NEED = { business: true, venue: true, staking: true, vaults: true };
+    shownBetaRooms = betaRoomsJson.filter((p) => !betaOffFeatureFor(p, EVERY_NEED));
+  } finally {
+    if (prevBeta === undefined) delete globalThis.__BETA_VOLT_ROOMS__;
+    else globalThis.__BETA_VOLT_ROOMS__ = prevBeta;
+  }
+  assert.ok(shownBetaRooms.length >= 60, `expected beta rooms, got ${shownBetaRooms.length}`);
+
+  const resolveLocal = (fromFile, spec) => {
+    if (!spec.startsWith('.')) return null;
+    const base = resolve(dirname(fromFile), spec);
+    for (const c of [
+      base,
+      `${base}.ts`,
+      `${base}.tsx`,
+      `${base}.js`,
+      `${base}.mjs`,
+      join(base, 'index.ts'),
+      join(base, 'index.tsx'),
+      join(base, 'index.js'),
+    ]) {
+      if (existsSync(c) && statSync(c).isFile()) return c;
+    }
+    return null;
+  };
+
+  // Screen id -> entry file from apps/customer/src/app/screens.ts
+  const screensFile = join(custSrc, 'app', 'screens.ts');
+  const screenEntry = new Map();
+  for (const m of readTextFile(screensFile).matchAll(/['"]?([a-z/-]+)['"]?\s*:\s*\(\)\s*=>\s*import\(['"]([^'"]+)['"]\)/g)) {
+    const resolved = resolveLocal(screensFile, m[2]);
+    if (resolved) screenEntry.set(m[1], resolved);
+  }
+
+  // Every non-screen (or AccountRoutes) room path -> its entry component file(s).
+  // Every shown room in beta-screens.json must resolve here or through screens.ts; an unmapped room fails the test.
+  const routeEntries = (routePath) => {
+    const room = roomByPath.get(routePath);
+    assert.ok(room, `beta-screens.json room ${routePath} is missing from apps/customer/src/app/rooms/`);
+    if (room.screen && room.screen !== 'account') {
+      const entry = screenEntry.get(room.screen);
+      assert.ok(entry, `screen ${room.screen} for ${routePath} is missing from screens.ts`);
+      return [entry];
+    }
+    const at = (...rels) => rels.map((rel) => join(custSrc, rel));
+    if (routePath === '/') return at('features/public/HomePage.tsx');
+    if (routePath === '/register') return at('features/public/SignUp.tsx');
+    if (routePath === '/confirm-email') return at('features/public/ConfirmEmail.tsx');
+    if (routePath === '/login') return at('features/public/AuthForm.tsx');
+    if (routePath === '/findPwd' || routePath === '/completePasswordReset') return at('features/public/PasswordRecovery.tsx');
+    if (routePath === '/help' || routePath === '/helpdetail') return at('features/public/PublicHelp.tsx');
+    if (routePath === '/help/official-channels') return at('features/public/help/OfficialChannelsRoom.tsx');
+    if (routePath === '/help/mule-policy') return at('features/public/help/MulePolicyRoom.tsx');
+    if (routePath === '/developers' || routePath.startsWith('/developers/')) return at('features/developers/DevelopersRoutes.tsx');
+    if (routePath === '/status') return at('features/public/status-room/StatusRoom.tsx');
+    if (routePath === '/notice') return at('features/public/notices/NoticeRoom.tsx');
+    if (routePath === '/fees') return at('features/public/FeesPage.tsx');
+    if (routePath === '/fees/my-tier') return at('features/public/MyTierPage.tsx');
+    if (routePath === '/support/guest/request') return at('features/more/guest-request/GuestRequestRoom.tsx');
+    if (routePath === '/support/guest/verify') return at('features/more/GuestVerify.tsx');
+    if (routePath === '/support' || routePath.startsWith('/support/')) return at('features/more/Support.tsx');
+    if (routePath === '/uc/account') return at('features/account/Account.tsx');
+    if (routePath === '/uc/safe') return at('features/account/Security.tsx');
+    if (routePath === '/uc/safe/api-keys') return at('features/account/ApiKeys.tsx');
+    if (routePath === '/uc/safe/api-keys/new') return at('features/account/ApiKeyCreate.tsx');
+    if (routePath === '/uc/safe/api-keys/:keyId') return at('features/account/ApiKeyDetail.tsx');
+    if (routePath === '/uc/safe/compromised') return at('features/account/Compromised.tsx');
+    if (routePath === '/uc/safe/staff-access') return at('features/account/StaffAccess.tsx');
+    if (routePath === '/verification') return at('features/account/Verification.tsx');
+    if (routePath === '/view') return at('features/account/View.tsx');
+    if (routePath === '/identbusiness') return at('features/account/BusinessVerification.tsx');
+    if (routePath === '/wallet') return at('features/protocol/wallet/WalletHomeRoom.tsx');
+    if (routePath === '/wallet/embedded') return at('features/protocol/embedded-wallet/EmbeddedWalletRoom.tsx');
+    if (routePath === '/wallet/send') return at('features/protocol/wallet/SendRoom.tsx');
+    if (routePath === '/wallet/venue') return at('features/protocol/venue-wallet/VenueWalletRoom.tsx');
+    if (routePath === '/uc/assets') return at('features/money/SupportedAssets.tsx');
+    if (routePath === '/bank/spaces') return at('features/money/spaces/SpacesRoom.tsx');
+    if (routePath === '/bank/ramps/new') return at('features/money/add-money/AddMoneyRoom.tsx');
+    if (routePath === '/trade/account') return at('features/trade/account/TradingAccountRoom.tsx');
+    if (routePath === '/trade/analytics/:pair') return at('features/trade/market-analytics/MarketAnalyticsRoom.tsx');
+    if (routePath === '/trade/journal') return at('features/trade/journal/JournalRoom.tsx');
+    if (routePath === '/trade/markets/downloads') return at('features/trade/data-downloads/DataDownloadsRoom.tsx');
+    if (routePath === '/trade/orders')
+      return at(
+        'features/trade/orders/OrderHistoryRoom.tsx',
+        'features/trade/orders/VenueOrders.tsx',
+        'features/trade/orders/FuturesOrdersRoom.tsx',
+      );
+    if (routePath === '/trade/orders/:id')
+      return at(
+        'features/trade/orders/OrderDetailRoom.tsx',
+        'features/trade/orders/VenueOrders.tsx',
+        'features/trade/orders/FuturesOrderDetail.tsx',
+      );
+    if (routePath === '/trade/positions') return at('features/trade/positions/PositionsRoom.tsx');
+    if (routePath === '/trade/risk/rules') return at('features/trade/risk/RiskRules.tsx');
+    if (routePath === '/p2p' || routePath === '/uc/order') return at('features/pay/P2P.tsx');
+    if (routePath === '/pay/developer') return at('features/pay/portal/MerchantPortal.tsx');
+    if (routePath === '/agents') return at('features/more/agents-room/AgentsRoom.tsx');
+    if (routePath === '/agents/:agentId') return at('features/more/agent-room/OwnAgentRoom.tsx');
+    if (routePath === '/agents/connect') return at('features/more/AgentConnect.tsx');
+    if (routePath === '/agents/new') return at('features/more/AgentBuilder.tsx');
+    assert.fail(`unmapped shown beta-screens.json room: ${routePath}`);
+  };
+
+  // Published contracts record name -> module name
+  const recordModule = new Map();
+  const procDir = join(repo, 'packages', 'contracts', 'procedures');
+  for (const f of readdirSync(procDir).filter((x) => x.endsWith('.schema.json'))) {
+    const { procedures } = JSON.parse(readTextFile(join(procDir, f)));
+    for (const r of Object.values(procedures)) if (r.module && r.path) recordModule.set(recordName(r.module, r.path), r.module);
+  }
+
+  // Edge /api/<module> -> stack service name (from svc-edge UPSTREAMS + EDGE_UPSTREAMS)
+  const moduleToService = new Map([
+    ['v1', 'trade'],
+    ['edge', 'edge'],
+  ]);
+  for (const u of UPSTREAMS) {
+    if (!/^\/api\/[a-z0-9-]+$/.test(u.prefix)) continue;
+    moduleToService.set(u.prefix.slice('/api/'.length), u.envVar.replace(/_URL$/, '').toLowerCase().replaceAll('_', '-'));
+  }
+
+  // Symbol-aware AST analysis of a TS/TSX file: tracks which imports, property calls, and API modules each top-level
+  // declaration uses, so importing a small helper (e.g. positionPath) never pulls in unrelated components in that file.
+  const hiddenPathSegment = (node) => {
+    if (node?.type !== 'CallExpression') return null;
+    const callee = node.callee;
+    const name =
+      callee?.type === 'Identifier' ? callee.name : callee?.type === 'MemberExpression' && !callee.computed ? callee.property?.name : null;
+    if (name !== 'isHiddenPath' || node.arguments[0]?.type !== 'Literal' || typeof node.arguments[0].value !== 'string') return null;
+    return /^\/([a-z0-9-]+)/.exec(node.arguments[0].value)?.[1] ?? null;
+  };
+
+  const negatedHiddenSegments = (expr) => {
+    const out = new Set();
+    const visit = (n) => {
+      if (!n || typeof n !== 'object') return;
+      if (n.type === 'UnaryExpression' && n.operator === '!') {
+        const seg = hiddenPathSegment(n.argument);
+        if (seg) out.add(seg);
+        return;
+      }
+      if (n.type === 'LogicalExpression' && (n.operator === '&&' || n.operator === '||')) {
+        visit(n.left);
+        visit(n.right);
+      }
+    };
+    visit(expr);
+    return out;
+  };
+
+  const positiveHiddenSegments = (expr) => {
+    const out = new Set();
+    const visit = (n) => {
+      if (!n || typeof n !== 'object') return;
+      const seg = hiddenPathSegment(n);
+      if (seg) {
+        out.add(seg);
+        return;
+      }
+      if (n.type === 'LogicalExpression' && n.operator === '||') {
+        visit(n.left);
+        visit(n.right);
+      }
+    };
+    visit(expr);
+    return out;
+  };
+
+  const collectRefsAndCalls = (rootNode) => {
+    const refs = new Set();
+    const directMods = new Set();
+    const methodMods = new Map();
+    const calledProps = new Set();
+    const hiddenModules = new Set();
+
+    const walk = (node, propName, activeHidden) => {
+      if (!node || typeof node !== 'object') return;
+      if (Array.isArray(node)) {
+        for (const item of node) walk(item, propName, activeHidden);
+        return;
+      }
+      // Track early-return guard: `if (... || isHiddenPath('/token')) return ...;`
+      if (node.type === 'BlockStatement') {
+        let blockHidden = activeHidden;
+        for (const stmt of node.body) {
+          walk(stmt, propName, blockHidden);
+          if (stmt.type === 'IfStatement') {
+            const pos = positiveHiddenSegments(stmt.test);
+            const cons = stmt.consequent;
+            const returns =
+              cons?.type === 'ReturnStatement' || (cons?.type === 'BlockStatement' && cons.body.some((s) => s.type === 'ReturnStatement'));
+            if (pos.size && returns) blockHidden = new Set([...blockHidden, ...pos]);
+          }
+        }
+        return;
+      }
+      // Track ternary / if guard: `!isHiddenPath('/campaigns') ? <Campaigns /> : ...`
+      if (node.type === 'ConditionalExpression' || node.type === 'IfStatement') {
+        walk(node.test, propName, activeHidden);
+        const neg = negatedHiddenSegments(node.test);
+        const pos = positiveHiddenSegments(node.test);
+        // If guarded by `!isHiddenPath('/campaigns')` (where '/campaigns' is hidden on beta), skip the consequent for beta!
+        if (!neg.size) walk(node.consequent, propName, activeHidden);
+        else {
+          for (const seg of neg) hiddenModules.add(seg);
+        }
+        if (node.alternate) {
+          if (!pos.size) walk(node.alternate, propName, activeHidden);
+          else {
+            for (const seg of pos) hiddenModules.add(seg);
+          }
+        }
+        return;
+      }
+      if (node.type === 'Identifier') refs.add(node.name);
+      if (node.type === 'JSXIdentifier') refs.add(node.name);
+      let nextProp = propName;
+      if (
+        node.type === 'Property' &&
+        node.key?.type === 'Identifier' &&
+        (node.value?.type === 'ArrowFunctionExpression' || node.value?.type === 'FunctionExpression')
+      ) {
+        nextProp = node.key.name;
+      }
+      if (node.type === 'MemberExpression' && !node.computed && node.property?.type === 'Identifier') {
+        calledProps.add(node.property.name);
+      }
+      if (node.type === 'CallExpression') {
+        const seg = hiddenPathSegment(node);
+        if (seg) hiddenModules.add(seg);
+        const callee = node.callee;
+        const calleeName =
+          callee?.type === 'Identifier'
+            ? callee.name
+            : callee?.type === 'MemberExpression' && !callee.computed
+              ? callee.property?.name
+              : null;
+        const recordMod = (mod) => {
+          if (!mod || activeHidden.has(mod)) return;
+          if (nextProp) {
+            if (!methodMods.has(nextProp)) methodMods.set(nextProp, new Set());
+            methodMods.get(nextProp).add(mod);
+          } else {
+            directMods.add(mod);
+          }
+        };
+        if (
+          (calleeName === 'query' || calleeName === 'mutate' || calleeName === 'plain' || calleeName === 'scopedRest') &&
+          node.arguments[0]?.type === 'Literal' &&
+          typeof node.arguments[0].value === 'string'
+        ) {
+          recordMod(node.arguments[0].value);
+        }
+        if (calleeName === 'rest') recordMod('trade');
+        if (calleeName === 'call' && node.arguments[0]?.type === 'Identifier') recordMod(recordModule.get(node.arguments[0].name));
+        if (calleeName === 'callAs' && node.arguments[1]?.type === 'Identifier') recordMod(recordModule.get(node.arguments[1].name));
+        if (calleeName === 'fetch' && node.arguments[0]) {
+          const a0 = node.arguments[0];
+          const raw =
+            a0.type === 'Literal' && typeof a0.value === 'string'
+              ? a0.value
+              : a0.type === 'TemplateLiteral'
+                ? (a0.quasis[0]?.value?.cooked ?? '')
+                : '';
+          const m = /^\/api\/([a-z0-9-]+)/.exec(raw);
+          if (m) recordMod(m[1]);
+        }
+        if (calleeName !== 'call' && calleeName !== 'callAs') {
+          for (const arg of node.arguments) {
+            if (arg?.type === 'Identifier' && recordModule.has(arg.name)) recordMod(recordModule.get(arg.name));
+          }
+        }
+      }
+      for (const [k, v] of Object.entries(node)) {
+        if (k === 'start' || k === 'end' || k === 'type') continue;
+        if (node.type === 'Property' && k === 'key' && !node.computed && !node.shorthand) continue;
+        if (node.type === 'MemberExpression' && k === 'property' && !node.computed) continue;
+        if (node.type === 'JSXAttribute' && k === 'name') continue;
+        if (v && typeof v === 'object') walk(v, nextProp, activeHidden);
+      }
+    };
+    walk(rootNode, null, new Set());
+    return { refs, directMods, methodMods, calledProps, hiddenModules };
+  };
+
+  const moduleCache = new Map();
+  const analyzeTsModule = (file, overrideSrc = null) => {
+    if (!overrideSrc && moduleCache.has(file)) return moduleCache.get(file);
+    const src = overrideSrc ?? readTextFile(file);
+    const parsed = parseSync(file, src);
+    const localImports = new Map(); // localName -> { file, importedName }
+    const sideEffectImports = [];
+    for (const imp of parsed.module.staticImports) {
+      if (imp.entries.length && imp.entries.every((e) => e.isType)) continue;
+      const target = resolveLocal(file, imp.moduleRequest.value);
+      if (!target) continue;
+      if (!imp.entries.length) {
+        sideEffectImports.push(target);
+        continue;
+      }
+      for (const e of imp.entries) {
+        if (e.isType) continue;
+        const importedName =
+          e.importName.kind === 'NamespaceObject' ? '*' : e.importName.kind === 'Default' ? 'default' : (e.importName.name ?? '*');
+        localImports.set(e.localName.value, { file: target, name: importedName });
+      }
+    }
+    const reexports = new Map(); // exportedName -> [{ file, name }]
+    const starReexports = [];
+    for (const exp of parsed.module.staticExports) {
+      for (const e of exp.entries) {
+        if (e.isType || !e.moduleRequest) continue;
+        const target = resolveLocal(file, e.moduleRequest.value);
+        if (!target) continue;
+        if (e.importName.kind === 'AllButDefault' || e.exportName.kind === 'None') starReexports.push(target);
+        else {
+          const expName = e.exportName.name ?? 'default';
+          const impName = e.importName.kind === 'Default' ? 'default' : (e.importName.name ?? '*');
+          if (!reexports.has(expName)) reexports.set(expName, []);
+          reexports.get(expName).push({ file: target, name: impName });
+        }
+      }
+    }
+
+    // Index each top-level declaration by its local name and export name
+    const decls = new Map(); // localName -> analysis
+    const exportsMap = new Map(); // exportName -> localName
+    const topLevelEffects = [];
+    const addDecl = (name, node) => {
+      const analysis = collectRefsAndCalls(node);
+      decls.set(name, analysis);
+    };
+    const indexDeclNode = (node, exportedAs = null) => {
+      if (!node) return;
+      if (node.type === 'FunctionDeclaration' || node.type === 'ClassDeclaration') {
+        const name = node.id?.name ?? '__default__';
+        addDecl(name, node);
+        if (exportedAs) exportsMap.set(exportedAs, name);
+      } else if (node.type === 'VariableDeclaration') {
+        for (const d of node.declarations) {
+          if (d.id?.type === 'Identifier') {
+            addDecl(d.id.name, d.init ?? d);
+            if (exportedAs) exportsMap.set(exportedAs, d.id.name);
+          } else {
+            topLevelEffects.push(collectRefsAndCalls(d));
+          }
+        }
+      } else if (exportedAs) {
+        addDecl('__default__', node);
+        exportsMap.set(exportedAs, '__default__');
+      }
+    };
+    for (const stmt of parsed.program.body) {
+      if (stmt.type === 'ImportDeclaration' || stmt.type === 'ExportAllDeclaration') continue;
+      if (stmt.type === 'TSTypeAliasDeclaration' || stmt.type === 'TSInterfaceDeclaration') continue;
+      if (stmt.type === 'ExportDefaultDeclaration') {
+        indexDeclNode(stmt.declaration, 'default');
+      } else if (stmt.type === 'ExportNamedDeclaration') {
+        if (stmt.source) continue;
+        if (stmt.declaration) {
+          if (stmt.declaration.type === 'VariableDeclaration') {
+            for (const d of stmt.declaration.declarations) {
+              if (d.id?.type === 'Identifier') {
+                addDecl(d.id.name, d.init ?? d);
+                exportsMap.set(d.id.name, d.id.name);
+              }
+            }
+          } else if (stmt.declaration.id?.name) {
+            indexDeclNode(stmt.declaration, stmt.declaration.id.name);
+          }
+        }
+        for (const spec of stmt.specifiers ?? []) {
+          if (spec.exportKind === 'type') continue;
+          const local = spec.local?.name;
+          const exp = spec.exported?.name ?? local;
+          if (local && exp) exportsMap.set(exp, local);
+        }
+      } else if (stmt.type === 'FunctionDeclaration' || stmt.type === 'ClassDeclaration' || stmt.type === 'VariableDeclaration') {
+        indexDeclNode(stmt, null);
+      } else {
+        topLevelEffects.push(collectRefsAndCalls(stmt));
+      }
+    }
+    const info = { localImports, sideEffectImports, reexports, starReexports, decls, exportsMap, topLevelEffects };
+    if (!overrideSrc) moduleCache.set(file, info);
+    return info;
+  };
+
+  /**
+   * Traces every /api/<module> reachable from `roots` and returns any module whose stack service is not in `profileServices`.
+   * Pure over `profileServices` and optional `overrides` (Map<absFile, source>) so planted-fault tests run in memory.
+   */
+  const checkBetaModulesAgainstProfile = (roots, profileServices, overrides = new Map()) => {
+    const on = new Set(profileServices);
+    const getMod = (file) => (overrides.has(file) ? analyzeTsModule(file, overrides.get(file)) : analyzeTsModule(file));
+    const visitedDecls = new Set(); // file#localName
+    const visitedAll = new Set(); // files visited whole
+    const queue = roots.map((file) => ({ file, exportName: '*' }));
+    const activeAnalyses = []; // { file, analysis }
+
+    const visitLocal = (file, mod, localName) => {
+      const key = `${file}#${localName}`;
+      if (visitedDecls.has(key)) return;
+      visitedDecls.add(key);
+      if (mod.localImports.has(localName)) {
+        const imp = mod.localImports.get(localName);
+        queue.push({ file: imp.file, exportName: imp.name });
+        return;
+      }
+      const analysis = mod.decls.get(localName);
+      if (!analysis) return;
+      activeAnalyses.push({ file, analysis });
+      for (const ref of analysis.refs) {
+        if (mod.decls.has(ref) || mod.localImports.has(ref)) visitLocal(file, mod, ref);
+      }
+    };
+
+    while (queue.length) {
+      const { file, exportName } = queue.pop();
+      const mod = getMod(file);
+      if (exportName === '*') {
+        if (visitedAll.has(file)) continue;
+        visitedAll.add(file);
+        for (const se of mod.sideEffectImports) queue.push({ file: se, exportName: '*' });
+        for (const eff of mod.topLevelEffects) {
+          activeAnalyses.push({ file, analysis: eff });
+          for (const ref of eff.refs) if (mod.decls.has(ref) || mod.localImports.has(ref)) visitLocal(file, mod, ref);
+        }
+        for (const localName of mod.decls.keys()) visitLocal(file, mod, localName);
+        for (const list of mod.reexports.values()) for (const r of list) queue.push({ file: r.file, exportName: r.name });
+        for (const s of mod.starReexports) queue.push({ file: s, exportName: '*' });
+        continue;
+      }
+      if (mod.exportsMap.has(exportName)) {
+        visitLocal(file, mod, mod.exportsMap.get(exportName));
+      } else if (mod.reexports.has(exportName)) {
+        for (const r of mod.reexports.get(exportName)) queue.push({ file: r.file, exportName: r.name });
+      } else {
+        for (const s of mod.starReexports) queue.push({ file: s, exportName });
+      }
+    }
+
+    const calledProps = new Set();
+    for (const { analysis } of activeAnalyses) for (const p of analysis.calledProps) calledProps.add(p);
+
+    const moduleFiles = new Map();
+    for (const { file, analysis } of activeAnalyses) {
+      const rel = file.startsWith(custSrc) ? file.slice(custSrc.length + 1) : file;
+      const record = (m) => {
+        if (m === 'v2' || m === 'ledger') return;
+        if (analysis.hiddenModules.has(m)) return;
+        if (!moduleFiles.has(m)) moduleFiles.set(m, new Set());
+        moduleFiles.get(m).add(rel);
+      };
+      for (const m of analysis.directMods) record(m);
+      for (const [prop, mods] of analysis.methodMods) if (calledProps.has(prop)) for (const m of mods) record(m);
+    }
+
+    const missing = [];
+    for (const [modName, files] of [...moduleFiles.entries()].sort()) {
+      const svc = moduleToService.get(modName);
+      if (!svc || !on.has(svc)) missing.push({ module: modName, service: svc ?? null, files: [...files].sort() });
+    }
+    return { modules: [...moduleFiles.keys()].sort(), missing };
+  };
+
+  const betaRoots = [
+    ...new Set([
+      ...shownBetaRooms.flatMap(routeEntries),
+      join(custSrc, 'app', 'Shell.tsx'),
+      join(custSrc, 'app', 'TopBar.tsx'),
+      join(custSrc, 'app', 'TopSearch.tsx'),
+      join(custSrc, 'app', 'AccountMenu.tsx'),
+      join(custSrc, 'app', 'BetaAccess.ts'),
+      join(custSrc, 'app', 'Web3Shell.tsx'),
+      join(custSrc, 'features', 'session', 'session.tsx'),
+    ]),
+  ];
+  for (const root of betaRoots) assert.ok(existsSync(root), `missing beta room root ${root}`);
+
+  const betaCheck = checkBetaModulesAgainstProfile(betaRoots, PROFILES['launch-desk']);
+  assert.ok(betaCheck.modules.includes('tax'), 'beta rooms reach svc-tax (/money/pnl)');
+  assert.ok(betaCheck.modules.includes('support'), 'beta rooms reach svc-support (/support)');
+  assert.ok(betaCheck.modules.includes('agents'), 'beta rooms reach svc-agents (/agents)');
+  assert.ok(betaCheck.modules.includes('p2p'), 'beta rooms reach svc-p2p (/p2p, /uc/order)');
+  assert.deepEqual(
+    betaCheck.missing,
+    [],
+    `beta rooms read /api/<module> not enabled in PROFILES['launch-desk']: ${JSON.stringify(betaCheck.missing)}`,
+  );
+
+  // Planted faults for (1): removing tax (#11940), removing agents or p2p, adding an off-profile call, or dropping a guard.
+  for (const dropped of ['tax', 'agents', 'p2p']) {
+    const fault = checkBetaModulesAgainstProfile(
+      betaRoots,
+      PROFILES['launch-desk'].filter((s) => s !== dropped),
+    );
+    assert.ok(
+      fault.missing.some((x) => x.service === dropped),
+      `planted fault: removing ${dropped} from launch-desk must fail`,
+    );
+  }
+  const plantedAcademy = join(custSrc, 'features', 'home', 'screen', 'index.tsx');
+  const academyFault = checkBetaModulesAgainstProfile(
+    betaRoots,
+    PROFILES['launch-desk'],
+    new Map([[plantedAcademy, `export default function Home() { return fetch('/api/academy/trpc/courses.list'); }`]]),
+  );
+  assert.ok(
+    academyFault.missing.some((x) => x.module === 'academy'),
+    'planted fault: an /api/academy call from a beta room must fail',
+  );
+  const roomStateFile = join(custSrc, 'features', 'more', 'screen', 'room-state.ts');
+  const unguardedMarketFault = checkBetaModulesAgainstProfile(
+    betaRoots,
+    PROFILES['launch-desk'],
+    new Map([[roomStateFile, `export function useRoomStates() { return api.plain('market', '/health', s); }`]]),
+  );
+  assert.ok(
+    unguardedMarketFault.missing.some((x) => x.module === 'market'),
+    'planted fault: unguarded market health poll on /more must fail',
+  );
+  console.log('local-test-stack: launch-desk profile serves every /api/<module> the beta rooms read (and fails on planted faults)');
+
+  // --- (2) Every start* helper in local-test-stack.mjs calls stopForNewBuild and records its build (#10842, #10992, #12371) ---
+  // Only plumbing utilities and external infra binaries (nats-server, anvil whose restart wipes chain state) are excluded.
+  const NON_BUILT_STARTS = new Set(['startProc', 'startDependencies', 'startServices', 'startNats', 'startTestChain', 'startNewAnvil']);
+  const checkStartHelpersStopForNewBuild = (srcText) => {
+    const parsed = parseSync('local-test-stack.mjs', srcText);
+    const findings = [];
+    const checked = [];
+    const collectCallsAndIds = (node) => {
+      const ids = new Set();
+      const calls = [];
+      const walk = (n) => {
+        if (!n || typeof n !== 'object') return;
+        if (Array.isArray(n)) {
+          for (const x of n) walk(x);
+          return;
+        }
+        if (n.type === 'Identifier') ids.add(n.name);
+        if (n.type === 'CallExpression') calls.push(n);
+        for (const [k, v] of Object.entries(n)) if (k !== 'start' && k !== 'end' && k !== 'type' && v && typeof v === 'object') walk(v);
+      };
+      walk(node);
+      return { ids, calls };
+    };
+    for (const stmt of parsed.program.body) {
+      const fn =
+        stmt.type === 'FunctionDeclaration'
+          ? stmt
+          : stmt.type === 'ExportNamedDeclaration' && stmt.declaration?.type === 'FunctionDeclaration'
+            ? stmt.declaration
+            : null;
+      const name = fn?.id?.name;
+      if (!name || !/^start[A-Z]/.test(name) || NON_BUILT_STARTS.has(name)) continue;
+      checked.push(name);
+      const { ids, calls } = collectCallsAndIds(fn);
+      const callsStop =
+        ids.has('stopForNewBuild') &&
+        calls.some((c) => {
+          const callee = c.callee?.type === 'Identifier' ? c.callee.name : null;
+          return callee === 'stopForNewBuild' || callee === 'stop';
+        });
+      if (!callsStop) findings.push(`${name} does not call stopForNewBuild`);
+      const procCall = calls.find((c) => c.callee?.type === 'Identifier' && c.callee.name === 'startProc');
+      const recordsBuild = procCall && procCall.arguments.length >= 5 && collectCallsAndIds(procCall.arguments[4]).ids.has('build');
+      if (!recordsBuild) findings.push(`${name} does not record build in startProc`);
+    }
+    return { checked, findings };
+  };
+
+  const stackText = readTextFile(script);
+  const helpersCheck = checkStartHelpersStopForNewBuild(stackText);
+  assert.ok(helpersCheck.checked.length >= 10, `expected >= 10 start* helpers, got ${helpersCheck.checked.join(', ')}`);
+  assert.deepEqual(helpersCheck.findings, [], `start* helpers missing stopForNewBuild/build: ${helpersCheck.findings.join('; ')}`);
+
+  // Planted faults for (2): a helper omitting stopForNewBuild, and one omitting { build } in startProc.
+  const plantedNoStop = checkStartHelpersStopForNewBuild(
+    `${stackText}\nasync function startPlantedHelper() { startProc('planted', [process.execPath, SCRIPT, '__serve-planted'], baseEnv(), REPO, { build }); }\n`,
+  );
+  assert.ok(
+    plantedNoStop.findings.some((f) => /startPlantedHelper does not call stopForNewBuild/.test(f)),
+    'planted fault: start* helper without stopForNewBuild must fail',
+  );
+  const plantedNoBuild = checkStartHelpersStopForNewBuild(
+    `${stackText}\nasync function startPlantedNoBuild({ stop = stopForNewBuild } = {}) { await stop('p', {}, build, 1); startProc('p', [process.execPath], baseEnv(), REPO); }\n`,
+  );
+  assert.ok(
+    plantedNoBuild.findings.some((f) => /startPlantedNoBuild does not record build/.test(f)),
+    'planted fault: start* helper without build in startProc must fail',
+  );
+  console.log('local-test-stack: every start* helper calls stopForNewBuild and records build (and fails on planted faults)');
+
+  // --- (3) Every outside host in the beta's stack settings passes BETA_ROUND_HOSTS (#11417, #12371) ---
+  const beta = stackEnv(betaPaths('/home/x'), {}, false, null);
+  const savedBeta = Object.fromEntries(Object.keys(beta).map((k) => [k, process.env[k]]));
+  let betaProcessEnvs;
+  try {
+    Object.assign(process.env, beta);
+    const launchSet = new Set(PROFILES['launch-desk']);
+    betaProcessEnvs = [
+      { name: 'beta-stackEnv', env: beta },
+      ...localTestServiceEnvs(PLAN_SECRETS).filter((s) => launchSet.has(s.name)),
+      { name: 'test-wallet-provider', env: testWalletProviderEnv(beta) },
+      { name: 'customer', env: customerSiteEnv(beta) },
+      {
+        name: 'test-venue',
+        env: testVenueEnv({
+          kind: userVenueKind(beta.LOCAL_STACK_USER_VENUE) ?? '',
+          hl: hlSource(beta),
+          venueId: testVenueId(beta.LOCAL_STACK_TEST_VENUE_ID) ?? '',
+          chain: null,
+          env: beta,
+        }),
+      },
+    ];
+  } finally {
+    for (const [k, v] of Object.entries(savedBeta)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+  const betaHostFindings = (procs, allow) =>
+    procs.flatMap(({ name, env }) => outsideAddresses(Object.entries(env), allow).map((hit) => ({ process: name, ...hit })));
+
+  assert.deepEqual(
+    betaHostFindings(betaProcessEnvs, BETA_ROUND_HOSTS),
+    [],
+    'every outside host in the beta stack settings and launch-desk process envs passes BETA_ROUND_HOSTS',
+  );
+
+  // Planted faults for (3):
+  // - Replay of #11417: BETA_OWN_HOSTS lacks the Arbitrum Sepolia RPC host in test-wallet-provider's TEST_WALLET_PROVIDER_RPC_URLS.
+  const replay11417 = betaHostFindings(betaProcessEnvs, BETA_OWN_HOSTS);
+  assert.ok(
+    replay11417.some((f) => f.process === 'test-wallet-provider' && f.key === 'TEST_WALLET_PROVIDER_RPC_URLS'),
+    'planted fault (#11417): missing RPC host in allowlist must fail',
+  );
+  // - An unlisted outside host (not loopback or RFC 2606 reserved) planted in a beta setting fails against BETA_ROUND_HOSTS.
+  const plantedHost = betaHostFindings(
+    [...betaProcessEnvs, { name: 'planted', env: { EXTRA_RPC_URL: 'https://rpc.unlisted-testnet.xyz/rpc' } }],
+    BETA_ROUND_HOSTS,
+  );
+  assert.ok(
+    plantedHost.some((f) => f.process === 'planted' && f.host === 'rpc.unlisted-testnet.xyz'),
+    'planted fault: an unlisted outside host must fail against BETA_ROUND_HOSTS',
+  );
+  console.log('local-test-stack: every outside host in beta stack settings passes BETA_ROUND_HOSTS (and fails on planted faults)');
 }
 
 // Local and hosted stacks mint a per-host secret TRADE_AGENT_KEY_SEED in secrets.json instead of passing the

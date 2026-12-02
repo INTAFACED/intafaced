@@ -3,6 +3,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { journeyState, toUnits } from './stack.mjs';
+import { ledgerRead } from './ledger-door.mjs';
 import { MINUTE, minuteStart, utcDay } from './clock.mjs';
 import { signUp, verify } from './desk.mjs';
 import { partnerBookMoves, partnerMainBalance, personDoor } from './person-door.mjs';
@@ -357,10 +358,29 @@ test(`${J} #5 pays TEST 20.00 by card right after the liquidation (TEST partner 
 
 test(`${J} #6 for the second TEST person, the mark gaps past the account's bankruptcy level in one step: the venue account ends at 0.00 and never below, as the venue reports it; any shortfall is the venue's under its own rules and INTAFACED posts nothing; that person's spending balances are unchanged`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(420_000);
   await startsFor(page, two, second, 'jd26b');
   const { owner, ledger } = second.read();
+  // Let our builder fee on the opening fill settle in svc-ledger before the gap, so the whole book is quiet at
+  // setMark('80') and any entry posted afterwards can only come from the liquidation itself.
+  const venue = await venueNow();
+  const openFills = (await venueRecord(owner, '/fills', { since: new Date(0).toISOString() })).value.filter(
+    (f) => toUnits(f.builderFee) > 0n,
+  );
+  expect(openFills.length, 'opening the cross long produced a fill with our builder fee').toBeGreaterThan(0);
+  for (const f of openFills) {
+    const key = `builder-fee:${venue.id}:${owner}:${f.fillId}`;
+    await expect
+      .poll(async () => (await ledgerRead(`/operator/trace?businessKey=${encodeURIComponent(key)}`)).found, { timeout: 90_000 })
+      .toBe(true);
+  }
+  const ledgerBook = async () => {
+    const { transactions, postings, accounts, lastSeq } = await ledgerRead('/operator/stats');
+    return { transactions, postings, accounts, lastSeq };
+  };
+  const bookBefore = await ledgerBook();
   const before = (await summaryOf(owner)).cross;
   const fundBefore = await fundNow();
   // The bankruptcy level: where the long's loss takes the whole equity. One step from 100 to 80 is past it (a 1000 loss).
@@ -384,8 +404,15 @@ test(`${J} #6 for the second TEST person, the mark gaps past the account's bankr
   const usdcRow = page.getByTestId('group-trading').locator('tr[data-asset="USDC"] [data-cell="total"]');
   await expect(usdcRow).toHaveText('0.00', { timeout: 30_000 });
   await spendingUntouched(page, second);
-  // INTAFACED posts nothing.
+  await stepPicture();
+  // INTAFACED posts nothing to any account (customer, house, treasury, module or system): both the person's own balances
+  // and the whole ledger's transaction, posting and account counts and sequence tip are unchanged since before the gap.
   expect(await (await two.door()).balances()).toEqual(ledger);
+  const bookAfter = await ledgerBook();
+  const sinceSeq = bookBefore.lastSeq === null ? 0n : BigInt(bookBefore.lastSeq);
+  const postedAfter = (await ledgerRead('/operator/transactions')).rows.filter((r) => BigInt(r.seq) > sinceSeq);
+  expect(postedAfter, 'no ledger transaction posted to any account during the bankruptcy gap').toEqual([]);
+  expect(bookAfter, 'whole-ledger transaction, posting, account and sequence counts unchanged').toEqual(bookBefore);
 });
 
 /** The file a Playwright download saved, as text. */

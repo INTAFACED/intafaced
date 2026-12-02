@@ -870,6 +870,7 @@ import {
   BANK_OPS_CARD_PROGRAMME_EXPORT,
   BANK_OPS_CARD_PROGRAMME_CARDHOLDER_CREATE,
   BANK_OPS_CARD_PROGRAMME_BULK_ISSUE,
+  BANK_OPS_PARTNER_PAY_IN_RECON,
 } from './bank-ops-procedures.js';
 
 import { BANK_OWN_MOVES_TO_WALLET } from './bank-own-moves-2-procedures.js';
@@ -3739,6 +3740,7 @@ const part_bank_ops_procedures: readonly ProcedureRecord[] = [
   BANK_OPS_CARD_PROGRAMME_EXPORT,
   BANK_OPS_CARD_PROGRAMME_CARDHOLDER_CREATE,
   BANK_OPS_CARD_PROGRAMME_BULK_ISSUE,
+  BANK_OPS_PARTNER_PAY_IN_RECON,
 ];
 
 const part_bank_own_moves_2_procedures: readonly ProcedureRecord[] = [BANK_OWN_MOVES_TO_WALLET];
