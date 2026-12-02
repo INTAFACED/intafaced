@@ -72,10 +72,14 @@ jobs:
       - name: Start the stack the beta runs (TEST funds only)
         run: node tooling/scripts/local-test-stack.mjs start verify launch
 
+      # svc-identity's CPU per order cycle stays at 2 ms or less at both loads (#12344): over it, a run still writes its
+      # report, then fails. Run 1 also profiles svc-identity over one more 10x load, so a rise names where it went; the
+      # .cpuprofile goes in the artifact.
       - name: Desk bench, run 1
-        run: node tooling/bench/desk-bench.mjs --label 'run 1' --seconds "$BENCH_SECONDS" --json "$RUNNER_TEMP/bench/run-1.json" --md "$GITHUB_STEP_SUMMARY"
+        run: node tooling/bench/desk-bench.mjs --label 'run 1' --seconds "$BENCH_SECONDS" --profile identity --max-cpu identity=2 --json "$RUNNER_TEMP/bench/run-1.json" --md "$GITHUB_STEP_SUMMARY"
       - name: Desk bench, run 2
-        run: node tooling/bench/desk-bench.mjs --label 'run 2' --seconds "$BENCH_SECONDS" --json "$RUNNER_TEMP/bench/run-2.json" --md "$GITHUB_STEP_SUMMARY"
+        if: ${{ !cancelled() }}
+        run: node tooling/bench/desk-bench.mjs --label 'run 2' --seconds "$BENCH_SECONDS" --max-cpu identity=2 --json "$RUNNER_TEMP/bench/run-2.json" --md "$GITHUB_STEP_SUMMARY"
 
       - name: The stack's logs on a failure
         if: failure()

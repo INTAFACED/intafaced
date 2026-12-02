@@ -7,7 +7,9 @@ import {
   latencySummary,
   loopbackFor,
   markdown,
+  overCeilings,
   parseArgs,
+  profileSummary,
   parseStat,
   quantile,
   readFrames,
@@ -148,4 +150,95 @@ import {
   assert.match(md, /\| 1x \| 8 \| 10 \| 5 \|/);
 }
 
-console.log('desk-bench: quantiles, args, /proc reads, the kept book, WebSocket frames, addresses and the report');
+// --profile names one Node process (never Postgres, which has no V8 profile); --max-cpu is <process>=<ms>.
+{
+  assert.equal(parseArgs(['--profile', 'identity']).profile, 'identity');
+  assert.match(parseArgs(['--profile', 'postgres']).error, /--profile/);
+  assert.match(parseArgs(['--profile', 'nope']).error, /--profile/);
+  assert.deepEqual(parseArgs(['--max-cpu', 'identity=2', '--max-cpu', 'edge=1.5']).maxCpu, { identity: 2, edge: 1.5 });
+  assert.match(parseArgs(['--max-cpu', 'identity']).error, /--max-cpu/);
+  assert.match(parseArgs(['--max-cpu', 'nobody=2']).error, /--max-cpu/);
+  assert.deepEqual(parseArgs([]).maxCpu, {});
+}
+
+// A ceiling is checked at every load, and a process with no figure counts as over it, never as within.
+{
+  const orders = [
+    { load: '1x', cpuPerCycleMs: { identity: 1.9, edge: 3 } },
+    { load: '10x', cpuPerCycleMs: { identity: 2.1 } },
+  ];
+  assert.deepEqual(overCeilings(orders, { identity: 2 }), [{ process: 'identity', load: '10x', msPerCycle: 2.1, ceiling: 2 }]);
+  assert.deepEqual(overCeilings(orders, { edge: 5 }), [{ process: 'edge', load: '10x', msPerCycle: null, ceiling: 5 }]);
+  assert.deepEqual(overCeilings([orders[0]], { identity: 2 }), []);
+}
+
+// The profile summary: self time by place and by function, each sample charged to our nearest own frame above it, idle
+// left out, all per cycle. root → own (services/svc-x) → pkg (node_modules/jose) → gc; samples of 1 ms each.
+{
+  const root = '/repo';
+  const frame = (functionName, url = '', lineNumber = 0) => ({ functionName, url, lineNumber, columnNumber: 0, scriptId: '0' });
+  const profile = {
+    nodes: [
+      { id: 1, callFrame: frame('(root)'), children: [2, 5, 6] },
+      { id: 2, callFrame: frame('handler', 'file:///repo/services/svc-x/dist/door.js', 9), children: [3] },
+      { id: 3, callFrame: frame('verify', 'file:///repo/node_modules/.pnpm/jose@5.0.0/node_modules/jose/dist/v.js', 0), children: [4] },
+      { id: 4, callFrame: frame('hash', 'node:internal/crypto/hash', 0), children: [] },
+      { id: 5, callFrame: frame('(garbage collector)'), children: [] },
+      { id: 6, callFrame: frame('(idle)'), children: [] },
+    ],
+    startTime: 0,
+    endTime: 6000,
+    samples: [3, 3, 4, 2, 5, 6],
+    timeDeltas: [0, 1000, 1000, 1000, 1000, 1000],
+  };
+  const sum = profileSummary(profile, 2, { root });
+  assert.equal(sum.msPerCycle, 2.5); // 5 ms of non-idle CPU over 2 cycles
+  assert.deepEqual(Object.fromEntries(sum.places.map((r) => [r.name, r.msPerCycle])), {
+    'package jose': 1,
+    'Node itself': 0.5,
+    'services/svc-x': 0.5,
+    '(garbage collector)': 0.5,
+  });
+  assert.equal(sum.functions[0].name, 'verify jose/dist/v.js:1');
+  assert.equal(sum.functions[0].msPerCycle, 1);
+  assert.deepEqual(Object.fromEntries(sum.ownCallers.map((r) => [r.name, r.msPerCycle])), {
+    'handler services/svc-x/dist/door.js:10': 2,
+    '(no own frame above it)': 0.5,
+  });
+}
+
+// The report names where the profiled process's CPU went, and each figure over its ceiling.
+{
+  const base = {
+    label: 'run 1',
+    at: '2026-12-02T00:00:00.000Z',
+    commit: 'abc',
+    stack: 'TEST',
+    orders: [],
+    live: [],
+    memory: { 'svc-trade': {} },
+    notes: [],
+  };
+  const md = markdown({
+    ...base,
+    profile: {
+      process: 'identity',
+      load: '10x',
+      cycles: 600,
+      msPerCycle: 3,
+      places: [{ name: 'package jose', msPerCycle: 1.2 }],
+      functions: [{ name: 'a|b', msPerCycle: 1 }],
+      ownCallers: [],
+    },
+    ceilings: { max: { identity: 2 }, over: [{ process: 'identity', load: '10x', msPerCycle: 3, ceiling: 2 }] },
+  });
+  assert.match(md, /Where svc-identity's CPU goes/);
+  assert.match(md, /\| package jose \| 1\.2 \|/);
+  assert.match(md, /\| a\\\|b \| 1 \|/);
+  assert.match(md, /Over its ceiling:\*\* identity at 10x: 3 ms per cycle \(ceiling 2\)/);
+  assert.match(markdown({ ...base, ceilings: { max: { identity: 2 }, over: [] } }), /Within every ceiling:\*\* identity ≤ 2 ms/);
+}
+
+console.log(
+  'desk-bench: quantiles, args, /proc reads, the kept book, WebSocket frames, addresses, the report, the profile and the ceilings',
+);

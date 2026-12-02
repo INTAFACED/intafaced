@@ -27,8 +27,12 @@
  * (local-test-gates.mjs approvePending), its TEST USDC credited by the TEST venue's own deposit control. Nothing reaches
  * our ledger (the beta's custody switch is off: the venue holds the funds) and nothing leaves this machine.
  *
+ * `--profile <process>` adds one more 10x order load, uncounted by every other figure, under a V8 CPU profile of that Node
+ * process, and reports where its CPU went (#12344). `--max-cpu <process>=<ms>` is a ceiling on that process's CPU per
+ * order cycle at every load; a run over it still writes its report, then exits 3.
+ *
  * Linux only (it reads /proc), as CI's runners and the beta's box are. Exit 0 with its report; 1 when the stack is not
- * there or not the TEST stack; 2 usage.
+ * there or not the TEST stack; 2 usage; 3 a figure over its `--max-cpu` ceiling.
  */
 import { createRequire } from 'node:module';
 import crypto from 'node:crypto';
@@ -42,6 +46,9 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
 
 // ── Pure parts (desk-bench.test.mjs) ─────────────────────────────────────────
+
+/** The processes a figure can name: the recorded services it watches, and Postgres. */
+export const WATCHABLE = ['edge', 'trade', 'identity', 'ws', 'market', 'execution', 'test-venue', 'postgres'];
 
 /** The q-th quantile (0..1) of numbers, nearest rank; null for none. */
 export function quantile(values, q) {
@@ -59,7 +66,18 @@ export function latencySummary(ms) {
 
 /** Parses the args; returns { error } on a bad one. */
 export function parseArgs(argv) {
-  const out = { seconds: 30, wave: 8, paceMs: 1000, subscribers: [1, 100, 1000], moves: 10, json: null, md: null, label: 'run' };
+  const out = {
+    seconds: 30,
+    wave: 8,
+    paceMs: 1000,
+    subscribers: [1, 100, 1000],
+    moves: 10,
+    json: null,
+    md: null,
+    label: 'run',
+    profile: null,
+    maxCpu: {},
+  };
   for (let i = 0; i < argv.length; i++) {
     const [flag, value] = [argv[i], argv[i + 1]];
     const num = () => {
@@ -79,6 +97,19 @@ export function parseArgs(argv) {
           .map(Number);
         if (!out.subscribers.length || out.subscribers.some((n) => !Number.isSafeInteger(n) || n < 1))
           throw new Error(`--subscribers takes counts like 1,100,1000, not ${JSON.stringify(value)}`);
+        i++;
+      } else if (flag === '--profile') {
+        // One process's CPU profile over an extra 10x order load that no other figure counts (#12344).
+        const nodeOnes = WATCHABLE.filter((n) => n !== 'postgres');
+        if (!nodeOnes.includes(value)) throw new Error(`--profile takes one of ${nodeOnes.join(', ')}, not ${JSON.stringify(value)}`);
+        out.profile = value;
+        i++;
+      } else if (flag === '--max-cpu') {
+        // A ceiling on one process's CPU per order cycle, at every load: `identity=2` (#12344).
+        const m = /^([a-z-]+)=(\d+(?:\.\d+)?)$/.exec(String(value ?? ''));
+        if (!m || !WATCHABLE.includes(m[1]))
+          throw new Error(`--max-cpu takes <process>=<ms> with a process from ${WATCHABLE.join(', ')}, not ${JSON.stringify(value)}`);
+        out.maxCpu[m[1]] = Number(m[2]);
         i++;
       } else if (flag === '--json' || flag === '--md' || flag === '--label') {
         if (!value) throw new Error(`${flag} needs a value`);
@@ -185,6 +216,102 @@ export function loopbackFor(n, base = 10) {
   return `127.0.${Math.floor(k / 250)}.${(k % 250) + 2}`;
 }
 
+/**
+ * Where a profiled process's CPU went, from a V8 `.cpuprofile`: its own self time grouped by where the code lives
+ * (`places`: a service's own source, a package, Node itself, the garbage collector), the functions with the most self
+ * time (`functions`), and, for each sample, the nearest frame of a service's own code above it (`ownCallers`: which of
+ * our functions led there). Every figure is ms of CPU per order cycle over `cycles`; idle time is left out.
+ */
+export function profileSummary(profile, cycles, { root = ROOT, top = 15 } = {}) {
+  const nodes = new Map(profile.nodes.map((n) => [n.id, n]));
+  const parent = new Map();
+  for (const n of profile.nodes) for (const c of n.children ?? []) parent.set(c, n.id);
+  const selfUs = new Map();
+  const deltas = profile.timeDeltas ?? [];
+  // A sample's time is the delta to the next one (the last takes the run's end).
+  for (let i = 0; i < profile.samples.length; i++) {
+    const next =
+      i + 1 < deltas.length ? deltas[i + 1] : profile.endTime - (profile.startTime + deltas.slice(0, i + 1).reduce((a, b) => a + b, 0));
+    const us = Math.max(0, next);
+    selfUs.set(profile.samples[i], (selfUs.get(profile.samples[i]) ?? 0) + us);
+  }
+  const placeOf = (url) => {
+    if (!url) return null;
+    if (url.startsWith('node:')) return 'Node itself';
+    let file = url;
+    try {
+      file = fileURLToPath(url);
+    } catch {
+      /* already a path */
+    }
+    const rel = path.relative(root, file).split(path.sep).join('/');
+    const mod = /node_modules\/((?:@[^/]+\/)?[^/@][^/]*)\/(?!.*node_modules\/)/.exec(rel);
+    if (mod) return `package ${mod[1]}`;
+    const own = /^(services\/[^/]+|packages\/[^/]+)\//.exec(rel);
+    return own ? own[1] : rel;
+  };
+  const ownFrame = (n) => {
+    const rel = placeOf(n.callFrame.url);
+    return rel && /^(services|packages)\//.test(rel);
+  };
+  const where = (n) => {
+    const cf = n.callFrame;
+    const rel = cf.url
+      ? path
+          .relative(
+            root,
+            (() => {
+              try {
+                return fileURLToPath(cf.url);
+              } catch {
+                return cf.url;
+              }
+            })(),
+          )
+          .split(path.sep)
+          .join('/')
+      : '';
+    return `${cf.functionName || '(anonymous)'}${rel ? ` ${rel.replace(/^.*node_modules\//, '')}:${cf.lineNumber + 1}` : ''}`;
+  };
+  const places = new Map();
+  const functions = new Map();
+  const ownCallers = new Map();
+  let total = 0;
+  for (const [id, us] of selfUs) {
+    const n = nodes.get(id);
+    if (!n || us === 0) continue;
+    const name = n.callFrame.functionName;
+    if (name === '(idle)') continue;
+    total += us;
+    const place = placeOf(n.callFrame.url) ?? name ?? '(unknown)';
+    places.set(place, (places.get(place) ?? 0) + us);
+    const fn = where(n);
+    functions.set(fn, (functions.get(fn) ?? 0) + us);
+    let up = n;
+    while (up && !ownFrame(up)) up = nodes.get(parent.get(up.id));
+    const caller = up ? where(up) : '(no own frame above it)';
+    ownCallers.set(caller, (ownCallers.get(caller) ?? 0) + us);
+  }
+  const per = (us) => Math.round((us / 1000 / Math.max(1, cycles)) * 100) / 100;
+  const ranked = (m) =>
+    [...m]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, top)
+      .map(([name, us]) => ({ name, msPerCycle: per(us) }));
+  return { cycles, msPerCycle: per(total), places: ranked(places), functions: ranked(functions), ownCallers: ranked(ownCallers) };
+}
+
+/** Each figure over its ceiling: [{ process, load, msPerCycle, ceiling }] for `--max-cpu`. */
+export function overCeilings(orders, maxCpu) {
+  const out = [];
+  for (const o of orders)
+    for (const [process, ceiling] of Object.entries(maxCpu)) {
+      const ms = o.cpuPerCycleMs[process];
+      if (ms === undefined || ms > ceiling) out.push({ process, load: o.load, msPerCycle: ms ?? null, ceiling });
+    }
+  return out;
+}
+
 /** The report as Markdown, one table per measurement. */
 export function markdown(report) {
   const lines = [`### Desk bench: ${report.label} (${report.at}, ${report.commit ?? 'unknown commit'})`, ''];
@@ -216,6 +343,34 @@ export function markdown(report) {
   lines.push(`| service | ${phases.join(' | ')} |`, `|---|${phases.map(() => '---|').join('')}`);
   for (const [svc, row] of Object.entries(report.memory))
     lines.push(`| ${svc} | ${phases.map((p) => row[p] ?? 'not running').join(' | ')} |`);
+  if (report.profile) {
+    const p = report.profile;
+    lines.push(
+      '',
+      `**Where svc-${p.process}'s CPU goes** (a V8 CPU profile over an extra ${p.load} order load that no figure above counts: ${p.cycles} cycles, ${p.msPerCycle} ms of CPU per cycle while profiled)`,
+      '',
+    );
+    for (const [title, rows] of [
+      ['where the code lives', p.places],
+      ['function (self time)', p.functions],
+      ['our own nearest caller', p.ownCallers],
+    ]) {
+      lines.push(`| ${title} | ms per cycle |`, '|---|---|');
+      for (const r of rows) lines.push(`| ${r.name.replace(/\|/g, '\\|')} | ${r.msPerCycle} |`);
+      lines.push('');
+    }
+  }
+  if (report.ceilings) {
+    const over = report.ceilings.over;
+    lines.push(
+      '',
+      over.length
+        ? `**Over its ceiling:** ${over.map((o) => `${o.process} at ${o.load}: ${o.msPerCycle ?? 'no figure'} ms per cycle (ceiling ${o.ceiling})`).join('; ')}`
+        : `**Within every ceiling:** ${Object.entries(report.ceilings.max)
+            .map(([k, v]) => `${k} ≤ ${v} ms per cycle`)
+            .join(', ')}`,
+    );
+  }
   if (report.notes.length) lines.push('', ...report.notes.map((n) => `- ${n}`));
   return `${lines.join('\n')}\n`;
 }
@@ -230,7 +385,7 @@ const VENUE = facts.stackUrl('test-venue');
 const WS_PORT = facts.STACK_PORTS.ws;
 const DEVICE_KEY = facts.LOCAL_TEST_DEVICE_KEY;
 /** The records' names of the processes it reads (local-test-facts.mjs stackRecords). */
-const WATCHED = ['edge', 'trade', 'identity', 'ws', 'market', 'execution', 'test-venue'];
+const WATCHED = WATCHABLE.filter((n) => n !== 'postgres');
 const MEMORY_OF = ['trade', 'ws', 'market'];
 const SYMBOL = 'BTC-PERP';
 const CLK_TCK = 100; // Linux's USER_HZ on every x86-64 and arm64 kernel CI and the box run.
@@ -303,6 +458,60 @@ async function watched(rootPids, fn) {
     return { result, peakMiB: Object.fromEntries(Object.entries(peak).map(([k, v]) => [k, Math.round(v / 1024)])), cpuMs, wallMs };
   } finally {
     clearInterval(timer);
+  }
+}
+
+/**
+ * A V8 CPU profile of the Node process `pid` while `fn` runs: opens its inspector on 127.0.0.1 (SIGUSR1, Node's own
+ * switch; the stack starts no service with one open), checks it reaches that very process, samples, and closes the
+ * inspector again before it returns, also on a failure. { result, profile }.
+ */
+async function profiled(pid, fn, { port = 9229 } = {}) {
+  process.kill(pid, 'SIGUSR1');
+  let target = null;
+  for (let i = 0; i < 50 && !target; i++) {
+    await new Promise((r) => setTimeout(r, 100));
+    try {
+      target = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json())[0]?.webSocketDebuggerUrl ?? null;
+    } catch {
+      /* not listening yet */
+    }
+  }
+  if (!target) throw new Error(`pid ${pid} opened no inspector on 127.0.0.1:${port}`);
+  const ws = new WebSocket(target);
+  await new Promise((resolve, reject) => {
+    ws.onopen = resolve;
+    ws.onerror = () => reject(new Error(`could not attach to the inspector of pid ${pid}`));
+  });
+  let id = 0;
+  const pending = new Map();
+  ws.onmessage = (m) => {
+    const d = JSON.parse(m.data);
+    const done = pending.get(d.id);
+    if (!done) return;
+    pending.delete(d.id);
+    if (d.error) done.reject(new Error(`${d.error.message}`));
+    else done.resolve(d.result);
+  };
+  const send = (method, params = {}) =>
+    new Promise((resolve, reject) => {
+      const n = ++id;
+      pending.set(n, { resolve, reject });
+      ws.send(JSON.stringify({ id: n, method, params }));
+    });
+  try {
+    const seen = await send('Runtime.evaluate', { expression: 'process.pid', returnByValue: true });
+    if (seen.result?.value !== pid) throw new Error(`the inspector on ${port} is pid ${seen.result?.value}'s, not ${pid}'s`);
+    await send('Profiler.enable');
+    await send('Profiler.setSamplingInterval', { interval: 250 });
+    await send('Profiler.start');
+    const result = await fn();
+    const { profile } = await send('Profiler.stop');
+    return { result, profile };
+  } finally {
+    // Closes the inspector the signal opened; the process goes on as it was.
+    await send('Runtime.evaluate', { expression: 'process._debugEnd()' }).catch(() => {});
+    ws.close();
   }
 }
 
@@ -745,6 +954,22 @@ async function main(opts) {
     say(`orders ${load}: ${JSON.stringify(orders.at(-1))}`);
   }
 
+  let profile = null;
+  if (opts.profile) {
+    if (!rootPids[opts.profile]) throw new Error(`--profile ${opts.profile}: the stack runs no ${opts.profile}`);
+    const p = await profiled(rootPids[opts.profile], () =>
+      orderLoad(testers, { seconds: opts.seconds, paceMs: opts.paceMs, price, tag: `${tag}-profiled` }),
+    );
+    profile = { process: opts.profile, load: '10x', ...profileSummary(p.profile, p.result.cycles) };
+    if (opts.json) {
+      const file = path.join(path.dirname(opts.json), `${opts.label.replace(/[^a-z0-9-]+/gi, '-')}-${opts.profile}.cpuprofile`);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, JSON.stringify(p.profile));
+    }
+    say(`profile of ${opts.profile}: ${JSON.stringify(profile)}`);
+  }
+  const ceilings = Object.keys(opts.maxCpu).length ? { max: opts.maxCpu, over: overCeilings(orders, opts.maxCpu) } : null;
+
   const market = SYMBOL;
   const live = [];
   for (const count of opts.subscribers) {
@@ -770,6 +995,8 @@ async function main(opts) {
     orders,
     live,
     memory,
+    profile,
+    ceilings,
     notes,
   };
   const md = markdown(report);
@@ -781,6 +1008,10 @@ async function main(opts) {
   if (opts.md) fs.appendFileSync(opts.md, `${md}\n`);
   for (const t of testers) t.agent.destroy();
   venueAgent.destroy();
+  if (ceilings?.over.length) {
+    console.error(`desk-bench: over its ceiling: ${JSON.stringify(ceilings.over)}`);
+    return 3;
+  }
   return 0;
 }
 
