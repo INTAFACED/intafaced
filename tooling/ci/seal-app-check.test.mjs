@@ -1,17 +1,19 @@
-// seal-app-check.mjs: the App's `CI merge seal` opens in progress, is reused within its run, closes with the job's
-// status (failing closed on anything unknown), and merge-seal.yml gives the App's key to the steps that need it alone.
+// seal-app-check.mjs: only the newest seal run on a head writes the App's `CI merge seal`; it opens in progress, is
+// reused within its run, and closes with the seal job's final result (failing closed on anything unknown) as the App's
+// newest check; merge-seal.yml gives the App's key to the steps that need it alone.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { APP_ID, SEAL, caller, close, conclusionOf, open, openCheckOf } from './seal-app-check.mjs';
+import { APP_ID, SEAL, caller, close, conclusionOf, newerRun, open, openCheckOf } from './seal-app-check.mjs';
 
 const REPO = 'o/r';
 const SHA = 'a'.repeat(40);
 const RUN = '123';
 const RUN_URL = 'https://github.com/o/r/actions/runs/123';
+const ctx = { repo: REPO, sha: SHA, runId: RUN, runUrl: RUN_URL };
 
-/** A fake GitHub: answers GETs with `listed`, records every call, and gives a new check run id 900. */
-function fakeCall(listed = []) {
+/** A fake GitHub: the App's calls answer GETs with `listed` and give a new check run id 900; the workflow token's reads answer `runs`. */
+function fake({ listed = [], runs = [{ id: 123, event: 'pull_request_target' }] } = {}) {
   const calls = [];
   const call = async (method, path, body) => {
     calls.push({ method, path, body });
@@ -19,12 +21,21 @@ function fakeCall(listed = []) {
     if (method === 'POST') return { id: 900 };
     return {};
   };
-  return { call, calls };
+  const reads = [];
+  const read = async (method, path) => {
+    reads.push(`${method} ${path}`);
+    return { workflow_runs: runs };
+  };
+  return { call, read, calls, reads };
 }
 
 const check = (over) => ({ id: 1, name: SEAL, app: { id: APP_ID }, external_id: RUN, status: 'in_progress', ...over });
+const NEWER = [
+  { id: 123, event: 'pull_request_target' },
+  { id: 200, event: 'pull_request_target' },
+];
 
-test('the conclusion is the job status, and anything unknown fails', () => {
+test('the conclusion is the seal job result, and anything unknown fails', () => {
   assert.equal(conclusionOf('success'), 'success');
   assert.equal(conclusionOf('failure'), 'failure');
   assert.equal(conclusionOf('cancelled'), 'cancelled');
@@ -40,13 +51,30 @@ test("only this run's unfinished App seal is reused, the newest of them", () => 
   assert.equal(openCheckOf(undefined, RUN), null);
 });
 
+test('a newer pull_request_target seal run on the head is the one that writes', () => {
+  assert.equal(newerRun(NEWER, RUN).id, 200);
+  assert.equal(
+    newerRun(
+      [
+        { id: 123, event: 'pull_request_target' },
+        { id: 99, event: 'pull_request_target' },
+      ],
+      RUN,
+    ),
+    null,
+  );
+  assert.equal(newerRun([{ id: 500, event: 'pull_request' }], RUN), null, 'another event is not the seal');
+  assert.equal(newerRun(undefined, RUN), null);
+});
+
 test('--open makes an in-progress check on the head, named by the run, when the run has none open', async () => {
-  const { call, calls } = fakeCall([check({ status: 'completed' })]);
-  assert.equal(await open({ call, repo: REPO, sha: SHA, runId: RUN, runUrl: RUN_URL }), 900);
-  assert.match(calls[0].path, /^\/repos\/o\/r\/commits\/a{40}\/check-runs\?/);
-  assert.match(calls[0].path, new RegExp(`app_id=${APP_ID}`));
-  assert.match(calls[0].path, /filter=all/);
-  const made = calls[1];
+  const f = fake({ listed: [check({ status: 'completed' })] });
+  assert.deepEqual(await open({ ...f, ...ctx }), { id: 900 });
+  assert.match(f.reads[0], /^GET \/repos\/o\/r\/actions\/workflows\/merge-seal\.yml\/runs\?head_sha=a{40}&event=pull_request_target/);
+  assert.match(f.calls[0].path, /^\/repos\/o\/r\/commits\/a{40}\/check-runs\?/);
+  assert.match(f.calls[0].path, new RegExp(`app_id=${APP_ID}`));
+  assert.match(f.calls[0].path, /filter=all/);
+  const made = f.calls[1];
   assert.equal(made.method, 'POST');
   assert.equal(made.path, '/repos/o/r/check-runs');
   assert.deepEqual(
@@ -57,41 +85,58 @@ test('--open makes an in-progress check on the head, named by the run, when the 
 });
 
 test('--open reuses the check this run opened while it waited, so the run keeps one', async () => {
-  const { call, calls } = fakeCall([check({ id: 42 })]);
-  assert.equal(await open({ call, repo: REPO, sha: SHA, runId: RUN, runUrl: RUN_URL }), 42);
+  const f = fake({ listed: [check({ id: 42 })] });
+  assert.deepEqual(await open({ ...f, ...ctx }), { id: 42 });
   assert.deepEqual(
-    calls.map((c) => `${c.method} ${c.path.split('?')[0]}`),
+    f.calls.map((c) => `${c.method} ${c.path.split('?')[0]}`),
     [`GET /repos/o/r/commits/${SHA}/check-runs`, 'PATCH /repos/o/r/check-runs/42'],
   );
-  assert.equal(calls[1].body.status, 'in_progress');
+  assert.equal(f.calls[1].body.status, 'in_progress');
 });
 
-test('--close completes the open check with the verdict, or posts a completed one when none opened', async () => {
+test('an older run writes nothing, open or close: the newest run on the head decides, as for the Actions seal', async () => {
+  for (const step of [open, close]) {
+    const f = fake({ listed: [check({ id: 42 })], runs: NEWER });
+    const r = await step({ ...f, ...ctx, jobStatus: 'success' });
+    assert.match(r.skipped, /run 200 is newer/);
+    assert.deepEqual(f.calls, [], 'no App call');
+  }
+});
+
+test("--close completes this run's check when it is the newest, else posts the verdict as a new newest check", async () => {
   for (const [jobStatus, conclusion] of [
     ['success', 'success'],
     ['failure', 'failure'],
     ['cancelled', 'cancelled'],
     ['', 'failure'],
   ]) {
-    const a = fakeCall();
-    assert.equal(await close({ call: a.call, repo: REPO, sha: SHA, runId: RUN, runUrl: RUN_URL, checkId: '42', jobStatus }), conclusion);
+    const a = fake({ listed: [check({ id: 40, external_id: '99', status: 'completed' }), check({ id: 42 })] });
+    assert.deepEqual(await close({ ...a, ...ctx, jobStatus }), { conclusion });
     assert.deepEqual(
-      a.calls.map((c) => `${c.method} ${c.path}`),
-      ['PATCH /repos/o/r/check-runs/42'],
+      a.calls.map((c) => `${c.method} ${c.path.split('?')[0]}`),
+      [`GET /repos/o/r/commits/${SHA}/check-runs`, 'PATCH /repos/o/r/check-runs/42'],
     );
-    assert.equal(a.calls[0].body.status, 'completed');
-    assert.equal(a.calls[0].body.conclusion, conclusion);
+    assert.equal(a.calls[1].body.status, 'completed');
+    assert.equal(a.calls[1].body.conclusion, conclusion);
 
-    const b = fakeCall();
-    await close({ call: b.call, repo: REPO, sha: SHA, runId: RUN, runUrl: RUN_URL, checkId: '', jobStatus });
-    assert.deepEqual(
-      b.calls.map((c) => `${c.method} ${c.path}`),
-      ['POST /repos/o/r/check-runs'],
-    );
-    assert.deepEqual(
-      { name: b.calls[0].body.name, head_sha: b.calls[0].body.head_sha, conclusion: b.calls[0].body.conclusion },
-      { name: SEAL, head_sha: SHA, conclusion },
-    );
+    // None open (its open failed), or another check made after it: a new completed one, so the newest is this verdict.
+    for (const listed of [[], [check({ id: 42 }), check({ id: 43, external_id: '99' })]]) {
+      const b = fake({ listed });
+      await close({ ...b, ...ctx, jobStatus });
+      assert.deepEqual(
+        b.calls.map((c) => `${c.method} ${c.path.split('?')[0]}`),
+        [`GET /repos/o/r/commits/${SHA}/check-runs`, 'POST /repos/o/r/check-runs'],
+      );
+      assert.deepEqual(
+        {
+          name: b.calls[1].body.name,
+          head_sha: b.calls[1].body.head_sha,
+          status: b.calls[1].body.status,
+          conclusion: b.calls[1].body.conclusion,
+        },
+        { name: SEAL, head_sha: SHA, status: 'completed', conclusion },
+      );
+    }
   }
 });
 
@@ -115,11 +160,11 @@ test('a GitHub call retries a 5xx and a network error, never a refusal or a limi
   await assert.rejects(caller('t', { fetchFn: answers([500, 502, 503]), wait: async () => {} })('GET', '/x'), /GitHub 503/);
 });
 
-test("merge-seal.yml: the App's key reaches only its mint steps, and the token only the seal-app-check steps", () => {
+test("merge-seal.yml: the App's key reaches only its mint steps, the token only seal-app-check, and the verdict is the seal job's final result", () => {
   const text = readFileSync(new URL('../../.github/workflows/merge-seal.yml', import.meta.url), 'utf8');
   const steps = text.split(/\n(?=\s+- (?:name|uses): )/);
   const keyed = steps.filter((s) => s.includes('secrets.MERGE_SEAL_APP_KEY'));
-  assert.equal(keyed.length, 3, 'one mint in the now job, two in the seal job');
+  assert.equal(keyed.length, 3, 'one mint in each of the now, seal and publish jobs');
   for (const s of keyed) {
     assert.match(s, /uses: actions\/create-github-app-token@[0-9a-f]{40} /, 'the official action, pinned by full sha');
     assert.match(s, /app-id: 6023382\b/);
@@ -128,10 +173,11 @@ test("merge-seal.yml: the App's key reaches only its mint steps, and the token o
     assert.doesNotMatch(s, /permission-(?!checks)/, 'no other permission');
     assert.match(s, /continue-on-error: true/, "the App never changes the Actions seal's result");
   }
-  const tokened = steps.filter((s) => /steps\.app-token(?:-close)?\.outputs\.token/.test(s));
+  const tokened = steps.filter((s) => s.includes('outputs.token'));
   assert.equal(tokened.length, 3);
   for (const s of tokened) {
-    assert.deepEqual([...s.matchAll(/^\s+(?:run|uses): (.*)$/gm)].map((m) => m[1]).length, 1, 'one command');
+    assert.match(s, /APP_TOKEN: \$\{\{ steps\.app-token\.outputs\.token \}\}/);
+    assert.equal([...s.matchAll(/^\s+(?:run|uses): (.*)$/gm)].length, 1, 'one command');
     assert.match(s, /^\s+run: node tooling\/ci\/seal-app-check\.mjs --(?:open|close)$/m);
     assert.match(s, /continue-on-error: true/);
   }
@@ -140,7 +186,10 @@ test("merge-seal.yml: the App's key reaches only its mint steps, and the token o
     /pull_request\.head\.(?:ref|repo)|ref: \$\{\{ github\.event\.pull_request/,
     "no step checks out the pull request's code",
   );
-  assert.equal(text.match(/^ {4}environment: merge-seal$/gm)?.length, 2, 'the now and seal jobs');
-  assert.match(text, /JOB_STATUS: \$\{\{ job\.status \}\}/);
-  assert.match(text, /name: Post the App's CI merge seal verdict\n\s+if: always\(\)/);
+  assert.equal(text.match(/^ {4}environment: merge-seal$/gm)?.length, 3, 'the now, seal and publish jobs');
+  const publish = text.slice(text.indexOf('\n  publish:\n'));
+  assert.match(publish, /\n {4}needs: \[now, seal\]\n/);
+  assert.match(publish, /\n {4}if: \$\{\{ always\(\) && needs\.seal\.result != 'skipped' \}\}\n/);
+  assert.match(publish, /JOB_STATUS: \$\{\{ needs\.seal\.result \}\}/);
+  assert.doesNotMatch(text, /job\.status/, 'the verdict is never read before the seal job has ended');
 });

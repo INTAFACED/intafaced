@@ -8,37 +8,47 @@
  * merge-seal.yml's jobs read it, running the default branch's scripts and never a pull request's code. The ruleset can then
  * require `CI merge seal` from this App.
  *
- * One App check per seal run (external_id = the run id), so a waiting seal and a re-run never leave an older verdict
- * standing as the newest:
- *   --open   the `now` job's first steps, and the seal job's: an in_progress check on the head, so from the run's start
- *            the App's newest `CI merge seal` there is unfinished and blocks, as a missing Actions seal does. It reuses
- *            this run's check while that is unfinished (a seal that waited for its inputs, then judged in a re-run).
- *   --close  the seal job's last step, whatever happened before it: this run's check completed with the job's status
- *            (JOB_STATUS: success, failure or cancelled; anything else fails). With no check open (its --open failed)
- *            it posts a completed one.
- * Neither step changes the Actions verdict (continue-on-error in merge-seal.yml). A refusal or a limit is never retried.
+ * GitHub judges the Actions seal by the newest merge-seal.yml run on the head (journey-seal.mjs recheckStep), so only
+ * that run writes the App's check: a run that a newer one on its head has replaced writes nothing, and an older run
+ * can never leave its verdict as the App's newest. One App check per run (external_id = the run id):
+ *   --open   the `now` job (attempt 1) and the start of every seal job, a re-run's included: an in_progress check on the
+ *            head, so from the run's start, and from each re-judgment's, the App's newest `CI merge seal` there is
+ *            unfinished and blocks, as a missing Actions seal does. It reuses this run's unfinished check.
+ *   --close  the `publish` job, once the seal job has finished: its result (JOB_STATUS: success, failure or cancelled;
+ *            anything else fails). It completes this run's check when that is the App's newest on the head, else posts
+ *            a new completed one, so the newest is always this verdict.
+ * Neither changes the Actions verdict (continue-on-error in merge-seal.yml). A refusal or a limit is never retried.
  *
- *   APP_TOKEN=<installation token> REPO=owner/name HEAD_SHA=<sha> RUN_ID=<id> RUN_URL=<url> [CHECK_ID] [JOB_STATUS]
- *   node tooling/ci/seal-app-check.mjs --open | --close
+ *   APP_TOKEN=<installation token> GH_TOKEN=<workflow token, actions: read> REPO=owner/name HEAD_SHA=<sha> RUN_ID=<id>
+ *   RUN_URL=<url> [JOB_STATUS] node tooling/ci/seal-app-check.mjs --open | --close
  */
-import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 export const SEAL = 'CI merge seal';
 export const APP_ID = 6023382;
 export const APP_SLUG = 'intafaced-merge-seal';
+export const WORKFLOW = 'merge-seal.yml';
 
 const CONCLUSIONS = new Set(['success', 'failure', 'cancelled']);
 
-/** The check run's conclusion for the seal job's status: success only for `success`, and a failure for anything unknown. */
+/** The check run's conclusion for the seal job's result: success only for `success`, and a failure for anything unknown. */
 export const conclusionOf = (jobStatus) => (CONCLUSIONS.has(jobStatus) ? jobStatus : 'failure');
+
+const appSeals = (checkRuns) => (checkRuns ?? []).filter((c) => c?.name === SEAL && c?.app?.id === APP_ID);
 
 /** The App's unfinished seal check run of this run on the head, newest first, or null. */
 export function openCheckOf(checkRuns, runId) {
   return (
-    (checkRuns ?? [])
-      .filter((c) => c?.name === SEAL && c?.app?.id === APP_ID && c?.external_id === String(runId) && c?.status !== 'completed')
+    appSeals(checkRuns)
+      .filter((c) => c?.external_id === String(runId) && c?.status !== 'completed')
       .sort((a, b) => b.id - a.id)[0] ?? null
+  );
+}
+
+/** A newer merge-seal.yml run on the head than `runId`, which the Actions seal is judged by instead, or null. */
+export function newerRun(runs, runId) {
+  return (
+    (runs ?? []).filter((r) => r?.event === 'pull_request_target' && Number(r?.id) > Number(runId)).sort((a, b) => b.id - a.id)[0] ?? null
   );
 }
 
@@ -78,22 +88,37 @@ export function caller(token, { fetchFn = fetch, wait = (ms) => new Promise((r) 
   };
 }
 
-/** --open: this run's unfinished check, or a new in_progress one. Returns its id. */
-export async function open({ call, repo, sha, runId, runUrl }) {
-  const q = new URLSearchParams({ check_name: SEAL, app_id: String(APP_ID), filter: 'all', per_page: '100' });
-  const listed = await call('GET', `/repos/${repo}/commits/${sha}/check-runs?${q}`);
-  const body = { status: 'in_progress', details_url: runUrl, output: output(runUrl, 'The seal is judging this head') };
-  const mine = openCheckOf(listed?.check_runs, runId);
-  if (mine) {
-    await call('PATCH', `/repos/${repo}/check-runs/${mine.id}`, body);
-    return mine.id;
-  }
-  const made = await call('POST', `/repos/${repo}/check-runs`, { name: SEAL, head_sha: sha, external_id: String(runId), ...body });
-  return made.id;
+/** The newer run that stops this one from writing, read with the workflow token, or null. */
+async function superseded({ read, repo, sha, runId }) {
+  const q = new URLSearchParams({ head_sha: sha, event: 'pull_request_target', per_page: '100' });
+  const runs = (await read('GET', `/repos/${repo}/actions/workflows/${WORKFLOW}/runs?${q}`))?.workflow_runs;
+  if (!Array.isArray(runs)) throw new Error(`${WORKFLOW} runs on ${sha}: not a list`);
+  return newerRun(runs, runId);
 }
 
-/** --close: the check `checkId` (or a new one) completed with the job's status. Returns the conclusion posted. */
-export async function close({ call, repo, sha, runId, runUrl, checkId, jobStatus }) {
+async function listed({ call, repo, sha }) {
+  const q = new URLSearchParams({ check_name: SEAL, app_id: String(APP_ID), filter: 'all', per_page: '100' });
+  return appSeals((await call('GET', `/repos/${repo}/commits/${sha}/check-runs?${q}`))?.check_runs);
+}
+
+/** --open: this run's unfinished check, or a new in_progress one. Returns its id, or a reason it wrote nothing. */
+export async function open({ call, read, repo, sha, runId, runUrl }) {
+  const newer = await superseded({ read, repo, sha, runId });
+  if (newer) return { skipped: `run ${newer.id} is newer on this head and writes the App's check` };
+  const body = { status: 'in_progress', details_url: runUrl, output: output(runUrl, 'The seal is judging this head') };
+  const mine = openCheckOf(await listed({ call, repo, sha }), runId);
+  if (mine) {
+    await call('PATCH', `/repos/${repo}/check-runs/${mine.id}`, body);
+    return { id: mine.id };
+  }
+  const made = await call('POST', `/repos/${repo}/check-runs`, { name: SEAL, head_sha: sha, external_id: String(runId), ...body });
+  return { id: made.id };
+}
+
+/** --close: the seal job's result as the App's newest check on the head. Returns the conclusion, or a reason it wrote nothing. */
+export async function close({ call, read, repo, sha, runId, runUrl, jobStatus }) {
+  const newer = await superseded({ read, repo, sha, runId });
+  if (newer) return { skipped: `run ${newer.id} is newer on this head and writes the App's check` };
   const conclusion = conclusionOf(jobStatus);
   const body = {
     status: 'completed',
@@ -101,25 +126,32 @@ export async function close({ call, repo, sha, runId, runUrl, checkId, jobStatus
     details_url: runUrl,
     output: output(runUrl, conclusion === 'success' ? 'The seal passed' : `The seal ended: ${conclusion}`),
   };
-  if (/^\d+$/.test(String(checkId ?? ''))) await call('PATCH', `/repos/${repo}/check-runs/${checkId}`, body);
+  const all = await listed({ call, repo, sha });
+  const mine = openCheckOf(all, runId);
+  const newest = all.reduce((m, c) => Math.max(m, Number(c.id)), 0);
+  if (mine && mine.id === newest) await call('PATCH', `/repos/${repo}/check-runs/${mine.id}`, body);
   else await call('POST', `/repos/${repo}/check-runs`, { name: SEAL, head_sha: sha, external_id: String(runId), ...body });
-  return conclusion;
+  return { conclusion };
 }
 
 async function main() {
   const mode = process.argv[2];
-  const { APP_TOKEN, REPO, HEAD_SHA, RUN_ID, RUN_URL, CHECK_ID, JOB_STATUS, GITHUB_OUTPUT } = process.env;
-  if (!['--open', '--close'].includes(mode) || !APP_TOKEN || !REPO || !/^[0-9a-f]{40}$/.test(HEAD_SHA ?? '') || !RUN_ID || !RUN_URL)
-    throw new Error('seal-app-check needs --open or --close, and APP_TOKEN, REPO, HEAD_SHA, RUN_ID and RUN_URL');
-  const ctx = { call: caller(APP_TOKEN), repo: REPO, sha: HEAD_SHA, runId: RUN_ID, runUrl: RUN_URL };
-  if (mode === '--open') {
-    const id = await open(ctx);
-    if (GITHUB_OUTPUT) appendFileSync(GITHUB_OUTPUT, `id=${id}\n`);
-    console.log(`${SEAL} from the App: check run ${id} is in progress on ${HEAD_SHA}`);
-  } else {
-    const conclusion = await close({ ...ctx, checkId: CHECK_ID, jobStatus: JOB_STATUS });
-    console.log(`${SEAL} from the App: ${conclusion} on ${HEAD_SHA}`);
-  }
+  const { APP_TOKEN, GH_TOKEN, REPO, HEAD_SHA, RUN_ID, RUN_URL, JOB_STATUS } = process.env;
+  if (
+    !['--open', '--close'].includes(mode) ||
+    !APP_TOKEN ||
+    !GH_TOKEN ||
+    !REPO ||
+    !/^[0-9a-f]{40}$/.test(HEAD_SHA ?? '') ||
+    !RUN_ID ||
+    !RUN_URL
+  )
+    throw new Error('seal-app-check needs --open or --close, and APP_TOKEN, GH_TOKEN, REPO, HEAD_SHA, RUN_ID and RUN_URL');
+  const ctx = { call: caller(APP_TOKEN), read: caller(GH_TOKEN), repo: REPO, sha: HEAD_SHA, runId: RUN_ID, runUrl: RUN_URL };
+  const r = mode === '--open' ? await open(ctx) : await close({ ...ctx, jobStatus: JOB_STATUS });
+  if (r.skipped) console.log(`${SEAL} from the App: nothing written, ${r.skipped}`);
+  else if (r.id) console.log(`${SEAL} from the App: check run ${r.id} is in progress on ${HEAD_SHA}`);
+  else console.log(`${SEAL} from the App: ${r.conclusion} on ${HEAD_SHA}`);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href)

@@ -262,11 +262,11 @@ test('main: waits while a check is going, then judges once it ends', async () =>
 test('merge-seal.yml runs it first in the seal job, never failing the job, and every later step but the workflow-writes rule is skipped on its pass', () => {
   const text = readFileSync('.github/workflows/merge-seal.yml', 'utf8');
   const seal = text.slice(text.indexOf('\n  seal:\n'));
-  // The seal App's steps (seal-app-check.mjs) open and close its check around the judging and never change the job's
-  // result (seal-app-check.test.mjs holds them to continue-on-error); every judging step is held below as before.
-  const all = seal.split('\n      - ').slice(1);
+  // The seal App's steps (seal-app-check.mjs) open its check before the judging and never change the job's result
+  // (seal-app-check.test.mjs holds them to continue-on-error); every judging step is held below as before.
+  const all = seal.slice(0, seal.indexOf('\n  publish:\n')).split('\n      - ').slice(1);
   const app = all.filter((s) => /^name: (?:Mint the seal App's token|Open the App's|Post the App's)/.test(s));
-  assert.equal(app.length, 4);
+  assert.equal(app.length, 2);
   for (const s of app) assert.match(s, /\n {8}continue-on-error: true\n/);
   const steps = all.filter((s) => !app.includes(s));
   assert.match(steps[0], /^uses: actions\/checkout@/);
