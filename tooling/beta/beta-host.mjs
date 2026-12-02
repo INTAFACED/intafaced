@@ -1278,11 +1278,17 @@ export const nextRoundIn = (status, everyMin) => (status?.state === 'down' ? DOW
 /** How often serve reads whether the beta has been out of `up` too long (beta-down.mjs), rounds included. */
 const DOWN_PASS_EVERY_MS = 60_000;
 
+/** The beta's own down issue (beta-down.mjs): status.json and down-issue.json in its folder, gh as the box is signed in. */
+export function downTick(paths, { deps = ghDeps(), now = Date.now() } = {}) {
+  return downPass({ status: readJson(paths.status, null), file: downIssuePath(paths.root), deps, now });
+}
+
+export { DOWN_ISSUE_AFTER_MS } from './beta-down.mjs';
+
 function downLoop(paths) {
   const tick = () => {
     try {
-      for (const line of downPass({ status: readJson(paths.status, null), file: downIssuePath(paths.root), deps: ghDeps() }))
-        log(paths, line);
+      for (const line of downTick(paths)) log(paths, line);
     } catch (err) {
       log(paths, `down issue: ${err.message}`);
     }

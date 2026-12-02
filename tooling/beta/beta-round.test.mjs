@@ -9,8 +9,6 @@ import path from 'node:path';
 import test from 'node:test';
 import {
   BETA_MOVE_AT,
-  DOWN_RETRY_MS,
-  nextRoundIn,
   READY_WAIT_MS,
   askBack,
   askMove,
@@ -856,7 +854,9 @@ test('#12396: venueReadied tells a stack that answered without prices from a sta
   assert.equal(venueReadied('<html>502</html>').answered, false);
 });
 
-test('#12396: a round that ended down retries in about a minute, not the full 30', () => {
+test('#12396: a round that ended down retries in about a minute, not the full 30', async () => {
+  // Read at run time, so this file loads on the code before the fix and fails here by its own assert.
+  const { DOWN_RETRY_MS, nextRoundIn = () => null } = await import('./beta-host.mjs');
   assert.equal(DOWN_RETRY_MS, 60_000);
   assert.equal(nextRoundIn({ state: 'down' }, 30), 60_000);
   assert.equal(nextRoundIn({ state: 'up' }, 30), 30 * 60_000);
