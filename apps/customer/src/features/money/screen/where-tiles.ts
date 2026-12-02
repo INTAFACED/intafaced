@@ -115,11 +115,7 @@ export function tilesOf({ venue, wallet, partner, moving, priceOf }: TileInput):
   const withdrawable: Tile = answered
     ? {
         ...tileOf(
-          [
-            ...(venue ?? []).map((row) => ({ asset: row.asset, amount: row.withdrawable })),
-            ...(wallet ?? []).map((row) => ({ ...row })),
-            ...(partnerRows ?? []).flatMap((row) => (row.amount === null ? [] : [{ asset: row.asset, amount: row.amount }])),
-          ],
+          [...(venue ?? []).map((row) => ({ asset: row.asset, amount: row.withdrawable })), ...(wallet ?? []).map((row) => ({ ...row }))],
           priceOf,
         ),
         missing: [
