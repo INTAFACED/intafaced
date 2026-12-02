@@ -9,7 +9,7 @@
 import { useId, useMemo, useState } from 'react';
 import { Info } from 'lucide-react';
 import { Button, Field } from '@intafaced/ui/lit';
-import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
+import { displayAmount } from '../../../shared/money';
 import { useSession } from '../../session';
 import { StepUpConfirm } from '../../money';
 import type { StepUpBegin } from '../../account';
@@ -112,10 +112,6 @@ export default function PayYourself({
     ),
   ]);
   const s = summary.data;
-  const plantedTotal =
-    parts.total !== null && s
-      ? formatAmount(parseAmount(parts.total) + onItsWay(s.credits).reduce((sum, c) => sum + parseAmount(c.amount), 0n))
-      : parts.total;
   const realised = s && !('unread' in s.realised) ? s.realised : null;
   const shownAmount = amount ?? (realised && /[1-9]/.test(realised.amount) && !realised.amount.startsWith('-') ? realised.amount : '');
 
@@ -228,7 +224,7 @@ export default function PayYourself({
           <h2>{t('spendableTitle')}</h2>
         )}
         <p data-testid="spendable-total">
-          {plantedTotal !== null ? t('spendableTotal', { amount: displayAmount(plantedTotal) }) : t('spendableNoTotal')}
+          {parts.total !== null ? t('spendableTotal', { amount: displayAmount(parts.total) }) : t('spendableNoTotal')}
         </p>
         <p className="lt-hint" data-how-line="">
           {t('spendableNote')}
