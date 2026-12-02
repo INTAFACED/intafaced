@@ -329,6 +329,7 @@ export interface PositionServiceDeps {
   assertDerivativesAccess?: DerivativesAccessGate;
   /** Test-only crash seam after the external ledger accepts, before DB finalize. */
   afterMarginLedgerPost?: (request: string) => Promise<void>;
+  beforeMarginPostTx?: (request: string) => Promise<void>;
   /**
    * The published liquidation ladder (the same `depth` source and `policy` the liquidation
    * tick uses). When `policy` is set, the "would this be liquidatable" gate on a margin
@@ -628,6 +629,7 @@ export class PositionService {
   private readonly markPolicy: MarkPolicy;
   private readonly maxLeverage: Amount | null;
   private readonly afterMarginLedgerPost: ((request: string) => Promise<void>) | null;
+  private readonly beforeMarginPostTx: ((request: string) => Promise<void>) | null;
   private readonly now: () => Date;
   private readonly matched: MatchedFuturesOrders;
   private readonly openInterestLimits: ((marketId: string) => Promise<OpenInterestLimits | null>) | null;
@@ -641,6 +643,7 @@ export class PositionService {
     this.markPolicy = deps.markPolicy ?? DEFAULT_FUTURES_MARK_POLICY;
     this.maxLeverage = deps.maxLeverage ?? null;
     this.afterMarginLedgerPost = deps.afterMarginLedgerPost ?? null;
+    this.beforeMarginPostTx = deps.beforeMarginPostTx ?? null;
     this.now = deps.now ?? (() => new Date());
     const matchedOrders = deps.matchedOrders;
     this.openInterestLimits = matchedOrders?.openInterestLimits ?? null;
@@ -1448,7 +1451,7 @@ export class PositionService {
     `,
     );
     if (!hold) return;
-    if (hold.funding_in_progress) {
+    if (operation !== 'add_margin' && hold.funding_in_progress) {
       throw new FuturesError('a funding settlement of this position is in progress — retry in a moment', 'trade.funding_in_progress', 409);
     }
     // A planned ADL pair fixed its legs from the margin at plan time; a top-up posted meanwhile would sit in a
@@ -2569,7 +2572,6 @@ export class PositionService {
 
         if (delta > 0n) {
           this.refuseIfFuturesExposureOff();
-          await this.lockCollateral(tx, input.userId, row.margin_asset);
           const figures = await this.collateralForCredit(input.userId, row.margin_asset, tx);
           if (figures.free < delta) {
             throw new FuturesError(
@@ -2625,6 +2627,7 @@ export class PositionService {
       }
       stampedAttemptAt = prepared.attemptAt;
       preparedPriorAttempt = prepared.hadPriorAttempt;
+      await this.beforeMarginPostTx?.(request);
 
       const row = await this.sql.begin(async (tx) => {
         const row = await this.lockOpenIsolatedPositionForAdjustment(tx, {
@@ -2637,9 +2640,23 @@ export class PositionService {
         if (record.status === 'completed' && record.result) return record.result;
         await this.assertLiquidationHold(tx, row.id, 'set_leverage');
 
+        const liveMargin = parseAmount(row.margin_current ?? row.margin_initial);
+        const nextMargin =
+          prepared.delta >= 0n ? liveMargin + prepared.delta : liveMargin > -prepared.delta ? liveMargin + prepared.delta : 0n;
+
         if (prepared.delta > 0n) {
+          this.refuseIfFuturesExposureOff();
           // Held until this transaction writes the new initial margin, so an opening order's check waits and counts it.
           await this.lockCollateral(tx, input.userId, row.margin_asset);
+          const figures = await this.collateralForCredit(input.userId, row.margin_asset, tx);
+          if (figures.free < prepared.delta) {
+            throw new FuturesError(
+              `need ${formatAmount(prepared.delta)} ${row.margin_asset} extra isolated margin, have ${formatAmount(figures.free)}`,
+              LEVERAGE_INSUFFICIENT_MARGIN,
+              400,
+            );
+          }
+          this.assertHaircutCredit(figures, prepared.delta);
           ledgerAttempted = true;
           await this.ledger.postRecipe(
             futuresAddCall({
@@ -2651,6 +2668,15 @@ export class PositionService {
             }),
           );
         } else {
+          const at = this.now();
+          const mark = await this.markFor(row.market_id, row.symbol, at, parseAmount(row.size));
+          if (nextMargin <= 0n || (await this.wouldBeLiquidatable(row, nextMargin, mark.price, `re-leverage-gate:${row.id}`))) {
+            throw new FuturesError(
+              `refusing leverage ${formatAmount(input.leverage)}x — new isolated margin would already be in liquidation at the current mark`,
+              LEVERAGE_WOULD_LIQUIDATE,
+              400,
+            );
+          }
           ledgerAttempted = true;
           await this.ledger.postRecipe(
             futuresReleaseCall({
@@ -2664,9 +2690,6 @@ export class PositionService {
         }
         await this.afterMarginLedgerPost?.(request);
 
-        const liveMargin = parseAmount(row.margin_current ?? row.margin_initial);
-        const nextMargin =
-          prepared.delta >= 0n ? liveMargin + prepared.delta : liveMargin > -prepared.delta ? liveMargin + prepared.delta : 0n;
         const [updated] = PositionRow.array().parse(
           await tx`
           UPDATE trade.positions p
@@ -2700,7 +2723,7 @@ export class PositionService {
     } catch (err) {
       if (!isLockTimeout(err) && !bookedFound) {
         if (stampedAttemptAt !== null) {
-          if (!preparedPriorAttempt && (!ledgerAttempted || provesPostNotCommitted(err))) {
+          if ((!preparedPriorAttempt || (absentPastBound && !ledgerLookupFailed)) && (!ledgerAttempted || provesPostNotCommitted(err))) {
             await this.abandonMarginAdjustment(claimed, { adjustmentId, expectedAttemptAt: stampedAttemptAt });
           }
         } else if (!hadPriorAttempt || (absentPastBound && !ledgerLookupFailed)) {
@@ -2815,6 +2838,7 @@ export class PositionService {
       }
       stampedAttemptAt = prepared.attemptAt;
       preparedPriorAttempt = prepared.hadPriorAttempt;
+      await this.beforeMarginPostTx?.(request);
 
       const row = await this.sql.begin(async (tx) => {
         const row = await this.lockOpenIsolatedPositionForAdjustment(tx, {
@@ -2826,6 +2850,15 @@ export class PositionService {
         const record = await this.loadMarginAdjustmentForUpdate(tx, { positionId: row.id, adjustmentId, request });
         if (record.status === 'completed' && record.result) return record.result;
         await this.assertLiquidationHold(tx, row.id, 'add_margin');
+
+        const available = await this.ledger.balance(userAvailable(input.userId, row.margin_asset));
+        if (available.amount < input.amount) {
+          throw new FuturesError(
+            `need ${formatAmount(input.amount)} ${row.margin_asset} extra isolated margin, have ${formatAmount(available.amount)}`,
+            LEVERAGE_INSUFFICIENT_MARGIN,
+            400,
+          );
+        }
 
         ledgerAttempted = true;
         await this.ledger.postRecipe(
@@ -2871,7 +2904,7 @@ export class PositionService {
     } catch (err) {
       if (!isLockTimeout(err) && !bookedFound) {
         if (stampedAttemptAt !== null) {
-          if (!preparedPriorAttempt && (!ledgerAttempted || provesPostNotCommitted(err))) {
+          if ((!preparedPriorAttempt || (absentPastBound && !ledgerLookupFailed)) && (!ledgerAttempted || provesPostNotCommitted(err))) {
             await this.abandonMarginAdjustment(claimed, { adjustmentId, expectedAttemptAt: stampedAttemptAt });
           }
         } else if (!hadPriorAttempt || (absentPastBound && !ledgerLookupFailed)) {
@@ -2996,6 +3029,7 @@ export class PositionService {
       }
       stampedAttemptAt = prepared.attemptAt;
       preparedPriorAttempt = prepared.hadPriorAttempt;
+      await this.beforeMarginPostTx?.(request);
 
       const row = await this.sql.begin(async (tx) => {
         const row = await this.lockOpenIsolatedPositionForAdjustment(tx, {
@@ -3007,6 +3041,27 @@ export class PositionService {
         const record = await this.loadMarginAdjustmentForUpdate(tx, { positionId: row.id, adjustmentId, request });
         if (record.status === 'completed' && record.result) return record.result;
         await this.assertLiquidationHold(tx, row.id, 'reduce_margin');
+
+        const liveMargin = parseAmount(row.margin_current ?? row.margin_initial);
+        const initial = parseAmount(row.margin_initial);
+        const nextMargin = liveMargin - input.amount;
+        if (nextMargin < initial) {
+          throw new FuturesError(
+            `refusing to pull isolated margin below initial ${formatAmount(initial)} ${row.margin_asset}`,
+            MARGIN_BELOW_INITIAL,
+            400,
+          );
+        }
+
+        const at = this.now();
+        const mark = await this.markFor(row.market_id, row.symbol, at, parseAmount(row.size));
+        if (await this.wouldBeLiquidatable(row, nextMargin, mark.price, `margin-reduce-gate:${row.id}`)) {
+          throw new FuturesError(
+            `refusing isolated margin reduce — remaining collateral would already be in liquidation at the current mark`,
+            MARGIN_WOULD_LIQUIDATE,
+            400,
+          );
+        }
 
         ledgerAttempted = true;
         await this.ledger.postRecipe(
@@ -3020,8 +3075,6 @@ export class PositionService {
         );
         await this.afterMarginLedgerPost?.(request);
 
-        const liveMargin = parseAmount(row.margin_current ?? row.margin_initial);
-        const nextMargin = liveMargin > input.amount ? liveMargin - input.amount : 0n;
         const [updated] = PositionRow.array().parse(
           await tx`
           UPDATE trade.positions p
@@ -3053,7 +3106,7 @@ export class PositionService {
     } catch (err) {
       if (!isLockTimeout(err) && !bookedFound) {
         if (stampedAttemptAt !== null) {
-          if (!preparedPriorAttempt && (!ledgerAttempted || provesPostNotCommitted(err))) {
+          if ((!preparedPriorAttempt || (absentPastBound && !ledgerLookupFailed)) && (!ledgerAttempted || provesPostNotCommitted(err))) {
             await this.abandonMarginAdjustment(claimed, { adjustmentId, expectedAttemptAt: stampedAttemptAt });
           }
         } else if (!hadPriorAttempt || (absentPastBound && !ledgerLookupFailed)) {

@@ -8,6 +8,12 @@ mkdirSync(shots, { recursive: true });
 const forbidden = /unavailable|not connected|restricted|fixture|lifecycle|\broom\b|\bledger\b|\btier\b/i;
 
 const tiles = [
+  ['markets', '/trade', 'Markets', 'Prices for every market'],
+  ['spot', '/trade/spot/BTC-USDT', 'Spot', 'Charts, order book and orders'],
+  ['buy', '/trade/buy', 'Buy and sell', 'Buy crypto in a few steps'],
+  ['convert', '/trade/convert', 'Convert', 'Swap one asset for another'],
+  ['futures', '/trade/futures', 'Futures', 'Perpetual and dated contracts'],
+  ['trading-account', '/trade/account', 'Trading account', 'Your trading funds and venue transfers'],
   ['activity', '/money/activity', 'Activity', 'Trades, orders and transfers'],
   ['pnl', '/money/pnl', 'Profit and loss', 'What your trades have made or lost'],
   ['orders', '/trade/orders', 'Order history', 'Past orders with their fills and fees'],
@@ -24,6 +30,7 @@ const tiles = [
   ['token', '/token', 'Token', 'Access and staking'],
   ['mining', '/mining', 'Mining', 'Pool activity and payouts'],
   ['bank', '/bank', 'Bank', 'Spaces, transfers, earn, loans and cards'],
+  ['spaces', '/bank/spaces', 'Spaces', 'Organise funds for your goals'],
   ['merchant', '/pay/merchant', 'Merchant', 'Accept payments and run your business'],
   ['p2p', '/p2p', 'Person-to-person', 'Offers, orders and counterparties'],
   ['promotions', '/uc/promotion', 'Promotions', 'Referrals, invitations and dividends'],

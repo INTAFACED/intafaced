@@ -3,7 +3,7 @@ import './more-hub.css';
 import { OverviewTemplate } from '@intafaced/ui/lit/templates';
 import type { ScreenProps } from '../../../app/screen-types';
 import { moreCopy } from './copy';
-import { doorLabel, roomTitle } from '../../../app/navigation';
+import { defaultDeskPair, doorLabel, markMenuSpotNavigation, roomTitle } from '../../../app/navigation';
 import { usePreferences } from '../../../shared/preferences';
 import { allServices, sectionId, visibleSections, web3TileBlockers, type ServiceGroupId } from './tiles';
 import { useRoomStates, type RoomState } from './room-state';
@@ -12,6 +12,8 @@ import { useRoomStates, type RoomState } from './room-state';
 export default function MoreScreen(_props: ScreenProps) {
   return <MoreHub states={useRoomStates()} />;
 }
+
+const DEFAULT_SPOT_HREF = `/trade/spot/${defaultDeskPair}`;
 
 /** The hub itself, given each More room tile's state (`useRoomStates`), on the overview template. */
 export function MoreHub({ states }: { states: Record<string, RoomState> }) {
@@ -34,7 +36,13 @@ export function MoreHub({ states }: { states: Record<string, RoomState> }) {
                 <ul className="lt-rows more-tiles">
                   {tiles.map(({ id, href, icon: Icon, title, line, web3 }) => (
                     <li key={id}>
-                      <a data-testid="more-tile" className="lt-row-link more-tile" href={href} data-tile={id}>
+                      <a
+                        data-testid="more-tile"
+                        className="lt-row-link more-tile"
+                        href={href}
+                        data-tile={id}
+                        onClick={href === DEFAULT_SPOT_HREF ? () => markMenuSpotNavigation() : undefined}
+                      >
                         <span data-testid="more-tile__icon" className="more-tile-icon" aria-hidden="true">
                           <Icon size={18} strokeWidth={1.75} />
                         </span>

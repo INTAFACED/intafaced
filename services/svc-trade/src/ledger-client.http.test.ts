@@ -9,9 +9,16 @@
  * backed by the in-memory reference ledger.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MemoryLedger, parseAmount, recipes, userAvailable, formatAmount, type PostRequest } from '@intafaced/ledger-client';
+import {
+  MemoryLedger,
+  parseAmount,
+  recipes,
+  userAvailable,
+  formatAmount,
+  type PostRequest,
+  provesPostNotCommitted,
+} from '@intafaced/ledger-client';
 import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
-import { classifyHoldPostError } from './spot/hold-outcome.js';
 import { acceptConvertQuote, buildFirmConvertQuote, estimateConvert } from './convert/quote.js';
 import { planConvertSettle, postConvertSettle } from './convert/settle.js';
 import { convertSettleIdsFor } from './convert/ids.js';
@@ -218,7 +225,7 @@ describe('createLedgerClient timeout', () => {
       .catch((err: unknown) => err);
     expect(postErr).toBeInstanceOf(DOMException);
     expect((postErr as DOMException).name).toBe('TimeoutError');
-    expect(classifyHoldPostError(postErr)).toBe('unknown');
+    expect(provesPostNotCommitted(postErr)).toBe(false);
 
     await expect(client.balance(userAvailable(USER, 'USDT'))).rejects.toMatchObject({ name: 'TimeoutError' });
     await expect(client.getTxByKey('order.hold:timeout')).rejects.toMatchObject({ name: 'TimeoutError' });

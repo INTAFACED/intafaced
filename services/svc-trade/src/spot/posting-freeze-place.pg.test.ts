@@ -13,7 +13,15 @@ import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
-import { LedgerError, MemoryLedger, parseAmount as amt, recipes, type LedgerTx, type PostRequest } from '@intafaced/ledger-client';
+import {
+  LedgerError,
+  MemoryLedger,
+  parseAmount as amt,
+  recipes,
+  type LedgerTx,
+  type PostRequest,
+  stampPostAttempts,
+} from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { toCcxtError } from '../ccxt-errors.js';
 import { POSTING_FROZEN, SETTLEMENT_PENDING } from '../ledger-public-code.js';
@@ -40,7 +48,10 @@ class FreezableLedger extends MemoryLedger {
   override async post(request: PostRequest): Promise<LedgerTx> {
     if (this.frozen) {
       await this.onRefuse?.();
-      throw new LedgerError('Ledger posting is frozen: TEST freeze', 'ledger.frozen');
+      // One attempt, refused by name: stamped as the HTTP client stamps it.
+      const err = new LedgerError('Ledger posting is frozen: TEST freeze', 'ledger.frozen');
+      stampPostAttempts(err, 1);
+      throw err;
     }
     return super.post(request);
   }

@@ -1,0 +1,10 @@
+/*
+ * A tab's panel may be a keyboard stop, so it never grows taller than the space between the fixed bars, which
+ * `trackObscuringBars` measures onto the root: a longer panel scrolls inside itself, and focusing it never leaves it
+ * partly under the top bar or the phone dock (seen at 200% text on a phone). Less the room the focus scroll keeps clear
+ * above and below a focused part (a11y.css: 0.5rem each side).
+ */
+.terminal-panel {
+  max-block-size: calc(100dvh - var(--a11y-obscured-top, 0rem) - var(--a11y-obscured-bottom, 0rem) - 1rem);
+  overflow: auto;
+}

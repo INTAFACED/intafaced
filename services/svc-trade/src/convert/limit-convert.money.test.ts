@@ -237,6 +237,16 @@ describe('limit convert (PG-hard)', () => {
 
   it('a refused hold that does not prove nothing booked: never held again; ended once the in-flight bound has passed', async () => {
     const trade = service();
+    const post = ledger.post.bind(ledger);
+    // A retried post (2 attempts) does not prove the earlier attempt did not commit, even when the last attempt is refused.
+    vi.spyOn(ledger, 'post').mockImplementation(async (req) => {
+      try {
+        return await post(req);
+      } catch (err) {
+        stampPostAttempts(err, 2);
+        throw err;
+      }
+    });
     await expect(place(trade, '150')).rejects.toMatchObject({ code: 'ledger.insufficient_funds' });
     const [row] = await trade.limitConverts(alice());
     expect(row!.status).toBe('placing');

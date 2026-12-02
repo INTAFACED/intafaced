@@ -71,6 +71,7 @@ describe('margin adjustment recovery on retry and sweep (#12404, Postgres)', () 
   let onNextPostRecipe: ((call: Parameters<TradeLedger['postRecipe']>[0], base: TradeLedger) => Promise<void>) | null = null;
   let getTxByKeyError: Error | null = null;
   let onNextGetTxByKey: ((key: string, base: TradeLedger) => Promise<Awaited<ReturnType<TradeLedger['getTxByKey']>>>) | null = null;
+  let onNextBeforeMarginPostTx: ((request: string) => Promise<void>) | null = null;
 
   const feed = (price: string) => marks.set({ marketId: MARKET, price, quality: 'mid', asOfMs: clock.getTime() });
   const available = async (userId = ALICE) => formatAmount((await ledger.balance(userAvailable(userId, 'USDT'))).amount);
@@ -135,6 +136,13 @@ describe('margin adjustment recovery on retry and sweep (#12404, Postgres)', () 
       maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,
       bus: null,
       now: () => clock,
+      beforeMarginPostTx: async (request) => {
+        if (onNextBeforeMarginPostTx) {
+          const hook = onNextBeforeMarginPostTx;
+          onNextBeforeMarginPostTx = null;
+          await hook(request);
+        }
+      },
       matchedOrders: {
         matching: makeMatching(),
         enabled: matchedEnabled,
@@ -196,6 +204,7 @@ describe('margin adjustment recovery on retry and sweep (#12404, Postgres)', () 
     onNextPostRecipe = null;
     getTxByKeyError = null;
     onNextGetTxByKey = null;
+    onNextBeforeMarginPostTx = null;
     await sql`
       INSERT INTO trade.markets (
         id, symbol, base_asset, quote_asset, kind, tick_size, lot_size, min_qty, min_notional,
@@ -1229,5 +1238,68 @@ describe('margin adjustment recovery on retry and sweep (#12404, Postgres)', () 
 
     expect(await positionState(alice.id!)).toMatchObject({ margin_adjust_seq: 1, margin_adjust_request: null });
     expect(ledger.reconcile()).toEqual({ ok: true });
+  });
+
+  it('setLeverage refuses without posting when a concurrent opening order consumes haircut credit between Tx 2a and Tx 2b', async () => {
+    const prevHaircut = process.env.TRADE_COLLATERAL_HAIRCUT_BPS;
+    process.env.TRADE_COLLATERAL_HAIRCUT_BPS = '2000';
+    try {
+      const ethMarket = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+      await sql`
+        INSERT INTO trade.markets (
+          id, symbol, base_asset, quote_asset, kind, tick_size, lot_size, min_qty, min_notional,
+          maker_bps, taker_bps, status, display_name, listed_at
+        ) VALUES (
+          ${ethMarket}, 'ETH-PERP', 'ETH', 'USDT', 'futures',
+          '0.01', '0.0001', '0.0001', '1', 10, 20, 'active', 'ETH perpetual', now()
+        )
+      `;
+      await deposit(ALICE, '12000');
+      feed('50000');
+      marks.set({ marketId: ethMarket, price: '3000', quality: 'mid', asOfMs: clock.getTime() });
+      const service = makeService();
+      const pos1 = await service.open({
+        clientOpenId: 'haircut-race-pos1',
+        userId: ALICE,
+        symbol: SYMBOL,
+        side: 'long',
+        size: amt('0.5'),
+        leverage: amt('10'),
+      });
+
+      onNextBeforeMarginPostTx = async () => {
+        await service.open({
+          clientOpenId: 'haircut-race-pos2',
+          userId: ALICE,
+          symbol: 'ETH-PERP',
+          side: 'long',
+          size: amt('20'),
+          leverage: amt('10'),
+        });
+      };
+
+      await expect(
+        service.setLeverage({
+          userId: ALICE,
+          symbol: SYMBOL,
+          positionId: pos1.id!,
+          leverage: amt('5'),
+          clientAdjustmentId: 'lev-haircut-race',
+        }),
+      ).rejects.toMatchObject({ code: 'trade.haircut_credit_short', status: 400 });
+
+      expect(ledger.journal().filter((tx) => tx.reason === 'futures.margin.add')).toHaveLength(0);
+      expect(await positionState(pos1.id!)).toMatchObject({
+        margin_adjust_seq: 1,
+        margin_adjust_request: null,
+      });
+      expect(amt((await positionState(pos1.id!)).margin_initial)).toBe(amt('2500'));
+      expect(amt((await positionState(pos1.id!)).margin_current)).toBe(amt('2500'));
+      expect(await pot(pos1.id!)).toBe('2500');
+      expect(ledger.reconcile()).toEqual({ ok: true });
+    } finally {
+      if (prevHaircut === undefined) delete process.env.TRADE_COLLATERAL_HAIRCUT_BPS;
+      else process.env.TRADE_COLLATERAL_HAIRCUT_BPS = prevHaircut;
+    }
   });
 });
