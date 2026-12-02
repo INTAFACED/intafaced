@@ -254,7 +254,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
   async function admit(req: FastifyRequest, reply: FastifyReply, scope: Scope): Promise<Principal | null> {
     const principal = deps.requirePrincipal(req, reply);
     if (!principal) return null;
-    deps.deskUsers?.touch(principal.userId);
     if (await refusedAgentKey(reply, principal, deps)) return null;
     try {
       requireScope(principal, scope);
@@ -262,7 +261,9 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       void venueRefusalReply(reply, error);
       return null;
     }
-    return deps.requireTradeJurisdiction(req, reply, principal) ? principal : null;
+    if (!deps.requireTradeJurisdiction(req, reply, principal)) return null;
+    deps.deskUsers?.touch(principal.userId);
+    return principal;
   }
 
   /**
