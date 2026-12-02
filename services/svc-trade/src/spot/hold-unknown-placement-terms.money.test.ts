@@ -94,12 +94,14 @@ function holdLedger(
   inner: MemoryLedger,
   hooks: {
     onHoldPost?: (book: () => Promise<LedgerTx>) => Promise<LedgerTx>;
+    onHoldRelease?: (release: () => Promise<LedgerTx>) => Promise<LedgerTx>;
     onReadKey?: (key: string) => Promise<LedgerTx | null>;
   },
 ): LedgerClient {
   return {
     post: (req: PostRequest) => {
       if (req.reason === 'order.hold' && hooks.onHoldPost) return hooks.onHoldPost(() => inner.post(req));
+      if (req.reason === 'order.hold.released' && hooks.onHoldRelease) return hooks.onHoldRelease(() => inner.post(req));
       return inner.post(req);
     },
     balance: (ref) => inner.balance(ref),
@@ -574,5 +576,97 @@ describe('svc-trade hold_unknown recovery preserves placement terms (PG-hard)', 
       }),
     ).rejects.toMatchObject({ code: 'trade.client_order_id_conflict' });
     expect(matching.submitted).toHaveLength(0);
+  });
+
+  it('keeps a refused missing-request hold_unknown row recoverable if the release fails once, then completes on retry', async () => {
+    await fund(ALICE, 'BTC', '2');
+    let reads = 0;
+    let releaseAttempts = 0;
+    const client = holdLedger(inner, {
+      onHoldPost: async (book) => {
+        await book();
+        throw lostConnection();
+      },
+      onHoldRelease: async (release) => {
+        releaseAttempts += 1;
+        if (releaseAttempts === 1) throw lostConnection();
+        return release();
+      },
+      onReadKey: async (key) => {
+        reads += 1;
+        if (reads === 1) throw lostConnection();
+        return inner.getTxByKey(key);
+      },
+    });
+    const svc = new LayeredTradeService(sql, tradeLedgerOver(client), matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
+      feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
+      marketLifecycle: READY_MARKET_LIFECYCLE,
+      spotEnabled: true,
+      marketSlippageCapBps: 200,
+      onHoldUnknownAlert: (alert) => alerts.push(alert),
+    });
+
+    const input: PlaceOrderExtra = {
+      marketId: btcusdt.id,
+      side: 'sell',
+      type: 'limit',
+      qty: amt('1'),
+      price: amt('60000'),
+      clientOrderId: 'ts-interrupted-release',
+      trail: amt('500'),
+      mark: amt('60000'),
+    };
+    await expect(placeWithExtras(svc, input)).rejects.toMatchObject({ code: 'trade.hold_unknown' });
+    const [stuck] = await sql<Array<{ id: string }>>`
+      SELECT id FROM trade.orders WHERE client_order_id = 'ts-interrupted-release'
+    `;
+    await sql`UPDATE trade.orders SET engine_request = NULL WHERE id = ${stuck!.id}`;
+
+    // First sweep fails during orderHoldRelease: row must stay hold_unknown (never stranded as open).
+    const first = await svc.sweepHoldUnknown();
+    expect(first.booked).toEqual([]);
+    expect(first.stillUnknown).toEqual([stuck!.id]);
+    const [afterFirst] = await sql<Array<{ status: string }>>`SELECT status::text FROM trade.orders WHERE id = ${stuck!.id}`;
+    expect(afterFirst?.status).toBe('hold_unknown');
+    expect(await heldFor(ALICE, 'BTC', stuck!.id)).toBe('1');
+    expect(matching.submitted).toHaveLength(0);
+
+    // Next recovery (same-key retry) completes the idempotent release and rejects the order.
+    const retried = await placeWithExtras(svc, input);
+    expect(retried.status).toBe('rejected');
+    expect(await heldFor(ALICE, 'BTC', stuck!.id)).toBe('0');
+    expect(await avail(ALICE, 'BTC')).toBe('2');
+    expect(postsWithReason('order.hold.released')).toHaveLength(1);
+    expect(matching.submitted).toHaveLength(0);
+  });
+
+  it('same-key retry of a market GTD order with expireAt resolves hold_unknown without false conflict', async () => {
+    await fund(ALICE, 'USDT', '2000');
+    matching.bids = [['99', '10']];
+    matching.asks = [['100', '10']];
+    const svc = serviceWithBookedHoldUnknown();
+
+    const marketGtd: PlaceOrderExtra = {
+      marketId: btcusdt.id,
+      side: 'buy',
+      type: 'market',
+      qty: amt('1'),
+      tif: 'GTD',
+      expireAt: EXPIRE_GTD,
+      clientOrderId: 'mkt-gtd-retry',
+    };
+
+    await expect(placeWithExtras(svc, marketGtd)).rejects.toMatchObject({ code: 'trade.hold_unknown' });
+    expect(matching.submitted).toHaveLength(0);
+
+    const recovered = await placeWithExtras(svc, marketGtd);
+    expect(recovered.status).toBe('open');
+    expect(matching.submitted).toHaveLength(1);
+    expect(matching.submitted[0]?.request).toMatchObject({
+      tif: 'IOC',
+      qty: '1',
+    });
+    expect(matching.submitted[0]?.request.expireAt).toBeUndefined();
+    expect(postsWithReason('order.hold')).toHaveLength(1);
   });
 });

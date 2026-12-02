@@ -256,6 +256,15 @@ export type CancelEvidence =
   | { readonly engineMissSighted: { readonly floorSeconds: number } }
   | { readonly noEngineFill: 'never_on_engine' | 'paper_market' | 'no_hold' | 'oco_legs_settled' };
 
+interface FinalizeOrderParams {
+  readonly svc: TradeServiceInternal;
+  readonly orderId: string;
+  readonly status: Extract<OrderStatus, 'cancelled' | 'filled' | 'expired' | 'rejected'>;
+  readonly reason?: string | null;
+  readonly evidence?: CancelEvidence;
+  readonly onlyFromHoldUnknown?: boolean;
+}
+
 export async function finalize(
   svc: TradeServiceInternal,
   orderId: string,
@@ -276,6 +285,11 @@ export async function finalize(
   reason?: string | null,
   evidence?: CancelEvidence,
 ): Promise<void> {
+  await finalizeOrder({ svc, orderId, status, reason, evidence });
+}
+
+async function finalizeOrder(params: FinalizeOrderParams): Promise<boolean> {
+  const { svc, orderId, status, reason, evidence, onlyFromHoldUnknown } = params;
   if ((status === 'cancelled' || status === 'expired') && evidence === undefined) {
     // The overloads make this unreachable from typed code; refuse rather than release unguarded if it is reached.
     throw new TradeError(`order ${orderId}: a ${status} close names no engine evidence`, 'trade.cancel_ahead_of_fill');
@@ -286,7 +300,7 @@ export async function finalize(
     if (parent) {
       await svc.finalizeOcoWhenNoLegLive(parent.marketId, orderId, reason, status === 'expired' ? 'expired' : 'cancelled');
     }
-    return;
+    return false;
   }
   const outcome = await transaction(
     svc.sql,
@@ -296,7 +310,10 @@ export async function finalize(
       if (!row) return null;
 
       const order = toOrder(row);
-      if (order.status !== 'open' && order.status !== 'pending' && order.status !== 'recovery_required') return null;
+      const allowed = onlyFromHoldUnknown
+        ? order.status === 'hold_unknown'
+        : order.status === 'open' || order.status === 'pending' || order.status === 'recovery_required';
+      if (!allowed) return null;
 
       // Under the row lock, so a closer cannot pass this check and then release after another closer did.
       if (evidence && 'engineLeftQty' in evidence) {
@@ -432,7 +449,9 @@ export async function finalize(
     await svc.publishOrderUpdated({ ...latest, status: outcome.status });
     // The buyback is the house, not a person: it earns no XP.
     if (outcome.order.filledQty > 0n && !isBuybackUser(outcome.order.userId)) await svc.publishXp(outcome.order, outcome.status);
+    return true;
   }
+  return false;
 }
 
 /**
@@ -521,20 +540,21 @@ export async function holdUnknownSubmitRefusal(svc: TradeServiceInternal, order:
   return null;
 }
 
-/** Claim the booked row and release the full hold. The engine never had it. */
+/**
+ * Release the full hold of a booked `hold_unknown` row and reject it in one transaction.
+ * Keeping the row `hold_unknown` until the idempotent release commits ensures a crash or
+ * ledger failure mid-release leaves it recoverable instead of stranded as `open`.
+ */
 export async function rejectBookedHoldUnknown(svc: TradeServiceInternal, order: OrderRecord, detail: string): Promise<OrderRecord> {
-  const claimed = await svc.sql<Array<{ id: string }>>`
-    UPDATE trade.orders SET status = 'open', updated_at = now()
-     WHERE id = ${order.id} AND status = 'hold_unknown'
-     RETURNING id
-  `;
-  if (claimed.length === 0) {
-    const current = await svc.findOrder(order.id);
-    if (current) return current;
-    throw new TradeError(`order ${order.id} vanished during hold resolution`, 'trade.order_not_found');
+  const transitioned = await finalizeOrder({
+    svc,
+    orderId: order.id,
+    status: 'rejected',
+    onlyFromHoldUnknown: true,
+  });
+  if (transitioned) {
+    svc.noteHoldUnknown({ orderId: order.id, resolution: 'booked', detail });
   }
-  await svc.finalize(order.id, 'rejected');
-  svc.noteHoldUnknown({ orderId: order.id, resolution: 'booked', detail });
   const settled = await svc.findOrder(order.id);
   if (!settled) throw new TradeError(`order ${order.id} vanished during hold resolution`, 'trade.order_not_found');
   return settled;

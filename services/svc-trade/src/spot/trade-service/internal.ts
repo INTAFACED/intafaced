@@ -46,12 +46,20 @@ function amountString(raw: unknown): string | null {
   return null;
 }
 
-function samePlacementExtras(stored: EngineSubmitRequest, input: PlaceOrderInput, tif: TimeInForce): boolean {
+function samePlacementExtras(params: {
+  readonly stored: EngineSubmitRequest;
+  readonly input: PlaceOrderInput;
+  readonly orderType: OrderType;
+  readonly tif: TimeInForce;
+}): boolean {
+  const { stored, input, orderType, tif } = params;
   const trail = Reflect.get(input, 'trail');
   if ((stored.trail ?? null) !== amountString(trail)) return false;
 
+  const effectiveTif = orderType === 'market' ? (tif === 'FOK' ? 'FOK' : 'IOC') : tif;
   const expireAt = Reflect.get(input, 'expireAt');
-  const inputExpireAt = (tif === 'GTD' || tif === 'GTT') && typeof expireAt === 'string' && expireAt.length > 0 ? expireAt : null;
+  const inputExpireAt =
+    (effectiveTif === 'GTD' || effectiveTif === 'GTT') && typeof expireAt === 'string' && expireAt.length > 0 ? expireAt : null;
   if ((stored.expireAt ?? null) !== inputExpireAt) return false;
 
   const iceberg = Reflect.get(input, 'iceberg');
@@ -89,7 +97,7 @@ export function assertSamePlaceCommand(
     order.seeded === seeded &&
     order.replacementOf === (input.replacementOf ?? null) &&
     order.replacementRequestHash === (input.replacementRequestHash ?? null) &&
-    (order.engineRequest == null || samePlacementExtras(order.engineRequest, input, tif));
+    (order.engineRequest == null || samePlacementExtras({ stored: order.engineRequest, input, orderType, tif }));
   if (!same) {
     throw new TradeError('clientOrderId was already used for a different order request', 'trade.client_order_id_conflict');
   }
