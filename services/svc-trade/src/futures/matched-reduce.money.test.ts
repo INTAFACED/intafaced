@@ -2189,5 +2189,296 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
       expect(await bal(userAvailable(CAROL, USDT))).toBe(A('1000'));
       expect(ledger.reconcile()).toEqual({ ok: true });
     });
+
+    it('when a successful cancel reports a partial fill not yet applied, settlement waits until that fill arrives and never pays twice', async () => {
+      await makeMarketDated();
+      await seedPot();
+      const beforeSvc = build({ now: () => BEFORE_EXPIRY });
+      const buy = await beforeSvc.place(
+        principal(ALICE),
+        order({ userId: ALICE, side: 'buy', qty: A('2'), clientOrderId: `a-${randomUUID()}` }),
+      );
+      const sell = await beforeSvc.place(
+        principal(BOB),
+        order({ userId: BOB, side: 'sell', qty: A('2'), clientOrderId: `b-${randomUUID()}` }),
+      );
+      await settle(buy, sell, A('100'), A('2'), beforeSvc);
+      const [alice] = await openOf(ALICE);
+      const [bob] = await openOf(BOB);
+      mark = A('110');
+      const aR = await beforeSvc.place(
+        principal(ALICE),
+        order({ userId: ALICE, side: 'sell', qty: A('2'), limitPrice: A('110'), reduceOnly: true, clientOrderId: `ar-${randomUUID()}` }),
+      );
+      const cB = await beforeSvc.place(
+        principal(CAROL),
+        order({ userId: CAROL, side: 'buy', qty: A('2'), limitPrice: A('110'), clientOrderId: `cb-${randomUUID()}` }),
+      );
+
+      // Engine already matched qty 1 before expiry, so cancel succeeds with remainingQty = '1' while the fill event is still in flight.
+      const origCancel = engine.cancel.bind(engine);
+      engine.cancel = async (marketId, orderId) => {
+        if (orderId === aR.orderId || orderId === cB.orderId) {
+          engine.cancels.push(orderId);
+          return {
+            cancelled: true,
+            orderId,
+            sequence: 9999,
+            cancellation: {
+              orderId,
+              accountId: orderId === aR.orderId ? ALICE : CAROL,
+              remainingQty: '1',
+              sequence: 9999,
+              reason: 'cancel',
+            },
+          };
+        }
+        return origCancel(marketId, orderId);
+      };
+
+      const errors: Array<{ name: string; message: string }> = [];
+      const afterSvc = build({ now: () => NOW });
+      const job = runDatedSettlementTick({
+        svc: afterSvc,
+        now: NOW,
+        settlementFixing: 'owner',
+        ownerSettlementPriceFor: () => '110',
+        onError: (name, err) => errors.push({ name, message: err instanceof Error ? err.message : String(err) }),
+      });
+      try {
+        await job.run();
+        expect(await orderRow(aR.orderId)).toMatchObject({ status: 'cancelled', refusal_code: DATED_FUTURES_EXPIRED });
+        expect(await positionRow(alice!.id), 'settlement waits while 1-unit fill has not been applied').toMatchObject({ status: 'open' });
+        expect(ledger.journal().filter((t) => t.idempotencyKey.includes('dated-settle:'))).toEqual([]);
+        expect(errors.some((e) => e.message.includes('trade.dated_futures_fills_pending'))).toBe(true);
+
+        // Even on a later scan of the already-cancelled row, settlement still waits until the fill arrives.
+        await job.run();
+        expect(await positionRow(alice!.id)).toMatchObject({ status: 'open' });
+        expect(ledger.journal().filter((t) => t.idempotencyKey.includes('dated-settle:'))).toEqual([]);
+
+        // The in-flight 1-unit fill arrives and reduces Alice from 2 to 1 (10 profit under fill key).
+        await settle(aR, cB, A('110'), A('1'), afterSvc);
+        expect(parseAmount((await positionRow(alice!.id)).size)).toBe(A('1'));
+
+        // Next tick sees filled_qty === engine_filled_qty, releases Carol's unfilled hold, and settles Alice's remaining 1 unit.
+        await job.run();
+        expect(await positionRow(alice!.id)).toMatchObject({ status: 'closed' });
+        expect(await positionRow(bob!.id)).toMatchObject({ status: 'closed' });
+        expect(await bal(futuresOrderMarginAccount(CAROL, USDT, cB.orderId))).toBe(0n);
+        expect(await bal(userAvailable(ALICE, USDT)), '10 from pre-expiry fill + 10 from settlement of remainder, never paid twice').toBe(
+          A('1000') + A('20'),
+        );
+        expect(ledger.reconcile()).toEqual({ ok: true });
+      } finally {
+        job.stop();
+      }
+    });
+
+    it('when releasing an unsent opening order hold fails on a ledger outage, the next scan retries and releases the hold', async () => {
+      await makeMarketDated();
+      await seedPot();
+      const beforeSvc = build({ now: () => BEFORE_EXPIRY });
+      const buy = await beforeSvc.place(
+        principal(ALICE),
+        order({ userId: ALICE, side: 'buy', qty: A('2'), clientOrderId: `a-${randomUUID()}` }),
+      );
+      const sell = await beforeSvc.place(
+        principal(BOB),
+        order({ userId: BOB, side: 'sell', qty: A('2'), clientOrderId: `b-${randomUUID()}` }),
+      );
+      await settle(buy, sell, A('100'), A('2'), beforeSvc);
+      const [alice] = await openOf(ALICE);
+
+      const heldId = randomUUID();
+      const hold = orderHoldAmount({ side: 'buy', qty: A('1'), limit: A('100'), mark: A('100'), leverage: A('10') });
+      await sql`
+        INSERT INTO trade.futures_orders (
+          id, user_id, market_id, client_order_id, side, order_type, qty, limit_price, mark_price,
+          band_low, band_high, leverage, hold_asset, status, reduce_only
+        ) VALUES (
+          ${heldId}, ${CAROL}, ${MARKET}, ${`ho-${randomUUID()}`}, 'buy', 'limit', '1', '100', '100',
+          '95', '105', '10', ${USDT}, 'held', false
+        )
+      `;
+      await ledger.post(recipes.futuresOrderMarginHold({ orderId: heldId, userId: CAROL, assetId: USDT, amount: hold }));
+
+      let failRelease = true;
+      const baseLedger = tradeLedgerOver(ledger);
+      const flakyLedger: typeof baseLedger = Object.assign(Object.create(baseLedger) as typeof baseLedger, {
+        postRecipe: async (call: Parameters<typeof baseLedger.postRecipe>[0]) => {
+          if (failRelease && callKey(call).includes(`futures.order.margin.release:${heldId}`)) {
+            throw new Error('ledger temporarily unavailable');
+          }
+          return baseLedger.postRecipe(call);
+        },
+      });
+      const flakySvc = new MatchedFuturesOrders({
+        sql,
+        ledger: flakyLedger,
+        matching: partial<MatchingClient>({
+          submit: (marketId, request) => engine.submit(marketId, request),
+          cancel: (marketId, orderId) => engine.cancel(marketId, orderId),
+        }),
+        enabled: true,
+        priceBand: A('0.05'),
+        maxLeverage: A('10'),
+        now: () => NOW,
+        markFor: async () => mark,
+        assertPositionIdle: async () => undefined,
+        lifecycleProof: async () => PROOF,
+        admission,
+        emailProof: { get: async () => 'accepted' },
+        feeRates: async () => feeRates,
+      });
+
+      const errors: Array<{ name: string; message: string }> = [];
+      const job = runDatedSettlementTick({
+        svc: flakySvc,
+        now: NOW,
+        settlementFixing: 'owner',
+        ownerSettlementPriceFor: () => '110',
+        onError: (name, err) => errors.push({ name, message: err instanceof Error ? err.message : String(err) }),
+      });
+      try {
+        await job.run();
+        expect(await orderRow(heldId)).toMatchObject({ status: 'cancelled', refusal_code: DATED_FUTURES_EXPIRED });
+        expect(await bal(futuresOrderMarginAccount(CAROL, USDT, heldId)), 'hold still locked during ledger outage').toBe(hold);
+        expect(errors.some((e) => e.message.includes('trade.dated_futures_release_failed'))).toBe(true);
+
+        // Next scan after ledger recovers picks up the already-cancelled row with released_amount = 0 and returns the hold.
+        failRelease = false;
+        await job.run();
+        expect(await bal(futuresOrderMarginAccount(CAROL, USDT, heldId))).toBe(0n);
+        expect(await bal(userAvailable(CAROL, USDT))).toBe(A('1000'));
+        expect(await positionRow(alice!.id)).toMatchObject({ status: 'closed' });
+        expect(ledger.reconcile()).toEqual({ ok: true });
+      } finally {
+        job.stop();
+      }
+    });
+
+    it('when expiry passes during the held-to-submitting claim, the order is cancelled without reaching the engine and its hold is released', async () => {
+      await makeMarketDated();
+      const clientOrderId = `claim-cross-${randomUUID()}`;
+      const heldId = randomUUID();
+      const hold = orderHoldAmount({ side: 'buy', qty: A('1'), limit: A('100'), mark: A('100'), leverage: A('10') });
+      await sql`
+        INSERT INTO trade.futures_orders (
+          id, user_id, market_id, client_order_id, side, order_type, qty, limit_price, mark_price,
+          band_low, band_high, leverage, hold_asset, status, reduce_only
+        ) VALUES (
+          ${heldId}, ${CAROL}, ${MARKET}, ${clientOrderId}, 'buy', 'limit', '1', '100', '100',
+          '95', '105', '10', ${USDT}, 'held', false
+        )
+      `;
+      await ledger.post(recipes.futuresOrderMarginHold({ orderId: heldId, userId: CAROL, assetId: USDT, amount: hold }));
+
+      // First two clock reads (top of continueOrder and before claim) are before expiry; third read (after claim, before submit) is past expiry.
+      let nowCalls = 0;
+      const crossingSvc = build({
+        now: () => {
+          nowCalls += 1;
+          return nowCalls <= 2 ? BEFORE_EXPIRY : NOW;
+        },
+      });
+      const submitsBefore = engine.submits.length;
+      await expect(
+        crossingSvc.place(principal(CAROL), order({ userId: CAROL, side: 'buy', qty: A('1'), limitPrice: A('100'), clientOrderId })),
+      ).rejects.toMatchObject({ code: DATED_FUTURES_EXPIRED, status: 403 });
+      expect(engine.submits.length, 'must never reach matching.submit after claim crosses expiry').toBe(submitsBefore);
+      const after = await orderRow(heldId);
+      expect(after).toMatchObject({ status: 'cancelled', refusal_code: DATED_FUTURES_EXPIRED });
+      expect(parseAmount(after.engine_filled_qty!)).toBe(0n);
+      expect(await bal(futuresOrderMarginAccount(CAROL, USDT, heldId))).toBe(0n);
+      expect(await bal(userAvailable(CAROL, USDT))).toBe(A('1000'));
+      expect(ledger.reconcile()).toEqual({ ok: true });
+    });
+
+    it('when matching explicitly rejects a cancel (maintenance) on a submit_unknown order, settlement defers until it is confirmed off-book', async () => {
+      await makeMarketDated();
+      await seedPot();
+      const beforeSvc = build({ now: () => BEFORE_EXPIRY });
+      const buy = await beforeSvc.place(
+        principal(ALICE),
+        order({ userId: ALICE, side: 'buy', qty: A('2'), clientOrderId: `a-${randomUUID()}` }),
+      );
+      const sell = await beforeSvc.place(
+        principal(BOB),
+        order({ userId: BOB, side: 'sell', qty: A('2'), clientOrderId: `b-${randomUUID()}` }),
+      );
+      await settle(buy, sell, A('100'), A('2'), beforeSvc);
+      const [alice] = await openOf(ALICE);
+      const [bob] = await openOf(BOB);
+
+      const unknownId = randomUUID();
+      const hold = orderHoldAmount({ side: 'buy', qty: A('1'), limit: A('100'), mark: A('100'), leverage: A('10') });
+      await sql`
+        INSERT INTO trade.futures_orders (
+          id, user_id, market_id, client_order_id, side, order_type, qty, limit_price, mark_price,
+          band_low, band_high, leverage, hold_asset, status, reduce_only
+        ) VALUES (
+          ${unknownId}, ${CAROL}, ${MARKET}, ${`su-${randomUUID()}`}, 'buy', 'limit', '1', '100', '100',
+          '95', '105', '10', ${USDT}, 'submit_unknown', false
+        )
+      `;
+      await ledger.post(recipes.futuresOrderMarginHold({ orderId: unknownId, userId: CAROL, assetId: USDT, amount: hold }));
+
+      let inMaintenance = true;
+      const origCancel = engine.cancel.bind(engine);
+      engine.cancel = async (marketId, orderId) => {
+        if (orderId === unknownId && inMaintenance) {
+          const refused = {
+            cancelled: false,
+            orderId,
+            sequence: null,
+            cancellation: null,
+            rejected: { code: 'maintenance', message: 'market in maintenance' },
+          };
+          return refused;
+        }
+        if (orderId === unknownId) {
+          engine.cancels.push(orderId);
+          return {
+            cancelled: true,
+            orderId,
+            sequence: 9999,
+            cancellation: { orderId, accountId: CAROL, remainingQty: '1', sequence: 9999, reason: 'cancel' },
+          };
+        }
+        return origCancel(marketId, orderId);
+      };
+
+      const errors: Array<{ name: string; message: string }> = [];
+      const job = runDatedSettlementTick({
+        svc: build({ now: () => NOW }),
+        now: NOW,
+        settlementFixing: 'owner',
+        ownerSettlementPriceFor: () => '110',
+        onError: (name, err) => errors.push({ name, message: err instanceof Error ? err.message : String(err) }),
+      });
+      try {
+        await job.run();
+        expect(await positionRow(alice!.id), 'settlement defers while engine rejected cancel during maintenance').toMatchObject({
+          status: 'open',
+        });
+        expect(await positionRow(bob!.id)).toMatchObject({ status: 'open' });
+        expect(ledger.journal().filter((t) => t.idempotencyKey.includes('dated-settle:'))).toEqual([]);
+        expect(errors.some((e) => e.message.includes('trade.dated_futures_cancel_rejected') && e.message.includes('maintenance'))).toBe(
+          true,
+        );
+
+        inMaintenance = false;
+        await job.run();
+        expect(await orderRow(unknownId)).toMatchObject({ status: 'cancelled', refusal_code: DATED_FUTURES_EXPIRED });
+        expect(await bal(futuresOrderMarginAccount(CAROL, USDT, unknownId))).toBe(0n);
+        expect(await bal(userAvailable(CAROL, USDT))).toBe(A('1000'));
+        expect(await positionRow(alice!.id)).toMatchObject({ status: 'closed' });
+        expect(await positionRow(bob!.id)).toMatchObject({ status: 'closed' });
+        expect(ledger.reconcile()).toEqual({ ok: true });
+      } finally {
+        job.stop();
+      }
+    });
   });
 });

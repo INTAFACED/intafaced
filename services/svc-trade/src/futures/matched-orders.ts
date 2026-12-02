@@ -1723,8 +1723,8 @@ export class MatchedFuturesOrders {
     return this.deps.now().getTime() >= market.futures_expiry_at.getTime() ? market.futures_expiry_at : null;
   }
 
-  /** Cancel an unsent (`pending` or `held`) order at expiry and return its hold if booked. */
-  private async cancelUnsentForExpiry(orderId: string): Promise<boolean> {
+  /** Cancel an unsent (`pending` or `held`) order at expiry; caller releases any booked hold. */
+  private async markUnsentCancelledForExpiry(orderId: string): Promise<{ reduceOnly: boolean } | null> {
     const unsent = ReduceOnlyRow.array().parse(
       await this.deps.sql`
         UPDATE trade.futures_orders
@@ -1736,8 +1736,13 @@ export class MatchedFuturesOrders {
          RETURNING reduce_only
       `,
     );
-    if (!unsent[0]) return false;
-    if (!unsent[0].reduce_only) await this.releaseWhenDone(orderId);
+    return unsent[0] ? { reduceOnly: unsent[0].reduce_only } : null;
+  }
+
+  private async cancelUnsentForExpiry(orderId: string): Promise<boolean> {
+    const unsent = await this.markUnsentCancelledForExpiry(orderId);
+    if (!unsent) return false;
+    if (!unsent.reduceOnly) await this.releaseWhenDone(orderId);
     return true;
   }
 
@@ -1824,6 +1829,23 @@ export class MatchedFuturesOrders {
     `,
     );
     if (claimed.length === 0) return presentOrder(await this.loadOrder(current.id));
+    const expiredAfterClaim = current.liquidation_rung_id == null ? this.expiredDatedAt(market) : null;
+    if (expiredAfterClaim) {
+      await this.deps.sql`
+        UPDATE trade.futures_orders
+           SET status = 'cancelled',
+               engine_filled_qty = 0,
+               refusal_code = COALESCE(refusal_code, ${DATED_FUTURES_EXPIRED}),
+               updated_at = now()
+         WHERE id = ${current.id} AND status = 'submitting'
+      `;
+      if (!current.reduce_only) await this.releaseWhenDone(current.id);
+      refuse(
+        DATED_FUTURES_EXPIRED,
+        `${market.symbol} dated futures expiry ${expiredAfterClaim.toISOString()} has passed — order cancelled`,
+        403,
+      );
+    }
 
     if (!this.deps.matching) refuse('trade.futures_matching_unconfigured', 'the matching engine is not configured', 503);
     const request: EngineSubmitRequest = {
@@ -3284,34 +3306,74 @@ export class MatchedFuturesOrders {
   }
 
   /**
-   * Take every non-liquidation resting or unsent order on an expired dated market off the book and release unused
-   * opening holds. Live liquidation IOCs belong to their rung (`sqlLiquidationPositionLoader` finishes them first, and
-   * `datedSettlementHeld` keeps those positions out of settlement until they finish).
+   * Take every non-liquidation resting or unsent order on an expired dated market off the book, verify every printed
+   * fill has settled, and release unused opening holds. Live liquidation IOCs belong to their rung
+   * (`sqlLiquidationPositionLoader` finishes them first, and `datedSettlementHeld` keeps those positions out of
+   * settlement until they finish).
    *
-   * Any order whose engine cancel throws, or whose engine cancel answers `cancelled: false` while the row is still
-   * `open` or `submitting` (an in-flight submit or an in-flight fill/cancel event not yet applied), is returned in
-   * `failed` so dated settlement defers that market until the book is confirmed clear.
+   * Any order whose cancel fails or is rejected, whose off-book status is still uncertain (`open`, `submitting`,
+   * `submit_unknown`), whose final engine filled quantity is unknown or not yet applied in `filled_qty`, or whose hold
+   * release fails is returned in `failed` so dated settlement defers that market and the next scan retries.
    */
   private async cancelExpiredMarketOrders(marketId: string): Promise<DatedSettlementRestingOrdersCancelResult> {
     const resting = IdRow.array().parse(
       await this.deps.sql`
         SELECT id FROM trade.futures_orders
          WHERE market_id = ${marketId}
-           AND status IN ('pending', 'held', 'submitting', 'open', 'submit_unknown')
            AND liquidation_rung_id IS NULL
+           AND (
+             status IN ('pending', 'held', 'submitting', 'open', 'submit_unknown')
+             OR (
+               status = 'cancelled'
+               AND (
+                 engine_filled_qty IS NULL
+                 OR filled_qty <> engine_filled_qty
+                 OR (NOT reduce_only AND released_amount = 0 AND filled_qty < qty)
+               )
+             )
+           )
          ORDER BY created_at, id
       `,
     );
     const cancelledOrderIds: string[] = [];
     const failed: DatedSettlementRestingOrderFailure[] = [];
+    const releaseForExpiry = async (orderId: string): Promise<void> => {
+      try {
+        await this.releaseWhenDone(orderId);
+      } catch (err) {
+        failed.push({
+          orderId,
+          code: 'trade.dated_futures_release_failed',
+          message: err instanceof Error ? err.message : String(err),
+        });
+      }
+    };
+    const fillsSettled = (order: OrderRow): boolean => {
+      const final = engineFilled(order);
+      if (final == null || parseAmount(order.filled_qty) !== final) {
+        failed.push({
+          orderId: order.id,
+          code: 'trade.dated_futures_fills_pending',
+          message:
+            final == null
+              ? `order ${order.id} left the book without its final filled quantity; settlement waits for the engine cancellation event`
+              : `order ${order.id} applied ${order.filled_qty} of ${formatAmount(final)} engine-filled; settlement waits for pending fills`,
+        });
+        return false;
+      }
+      return true;
+    };
     for (const { id } of resting) {
-      if (await this.cancelUnsentForExpiry(id)) {
+      const unsent = await this.markUnsentCancelledForExpiry(id);
+      if (unsent) {
         cancelledOrderIds.push(id);
+        if (!unsent.reduceOnly) await releaseForExpiry(id);
         continue;
       }
       const order = await this.loadOrder(id);
       if (!LIVE_OR_UNKNOWN.includes(order.status)) {
-        if (!order.reduce_only) await this.releaseWhenDone(order.id);
+        if (order.status === 'cancelled' && !fillsSettled(order)) continue;
+        if (!order.reduce_only) await releaseForExpiry(order.id);
         continue;
       }
       const matching = this.deps.matching;
@@ -3340,22 +3402,31 @@ export class MatchedFuturesOrders {
            WHERE id = ${order.id} AND refusal_code IS NULL
         `;
         await this.markLeftBook(order.id, result.cancellation ? parseAmount(result.cancellation.remainingQty) : null);
-        if (!order.reduce_only) await this.releaseWhenDone(order.id);
         cancelledOrderIds.push(order.id);
+        const afterCancel = await this.loadOrder(order.id);
+        if (!fillsSettled(afterCancel)) continue;
+        if (!afterCancel.reduce_only) await releaseForExpiry(afterCancel.id);
+        continue;
+      }
+      if (result.rejected) {
+        failed.push({
+          orderId: order.id,
+          code: 'trade.dated_futures_cancel_rejected',
+          message: `${result.rejected.code}: ${result.rejected.message}`,
+        });
         continue;
       }
       const after = await this.loadOrder(order.id);
       if (!LIVE_OR_UNKNOWN.includes(after.status)) {
-        if (!after.reduce_only) await this.releaseWhenDone(after.id);
+        if (after.status === 'cancelled' && !fillsSettled(after)) continue;
+        if (!after.reduce_only) await releaseForExpiry(after.id);
         continue;
       }
-      if (after.status === 'open' || after.status === 'submitting') {
-        failed.push({
-          orderId: order.id,
-          code: 'trade.dated_futures_order_not_confirmed_off_book',
-          message: `order ${order.id} is still ${after.status} after engine cancel returned not resting`,
-        });
-      }
+      failed.push({
+        orderId: order.id,
+        code: 'trade.dated_futures_order_not_confirmed_off_book',
+        message: `order ${order.id} is still ${after.status} after engine cancel returned not resting`,
+      });
     }
     return { cancelledOrderIds, failed };
   }
@@ -3376,8 +3447,18 @@ export class MatchedFuturesOrders {
       await this.deps.sql`
         SELECT DISTINCT o.market_id AS id
           FROM trade.futures_orders o JOIN trade.markets m ON m.id = o.market_id
-         WHERE o.status IN ('pending', 'held', 'submitting', 'open', 'submit_unknown')
-           AND o.liquidation_rung_id IS NULL
+         WHERE o.liquidation_rung_id IS NULL
+           AND (
+             o.status IN ('pending', 'held', 'submitting', 'open', 'submit_unknown')
+             OR (
+               o.status = 'cancelled'
+               AND (
+                 o.engine_filled_qty IS NULL
+                 OR o.filled_qty <> o.engine_filled_qty
+                 OR (NOT o.reduce_only AND o.released_amount = 0 AND o.filled_qty < o.qty)
+               )
+             )
+           )
            AND m.kind = 'futures'
            AND m.futures_contract_style = 'dated'
            AND m.futures_expiry_at IS NOT NULL
