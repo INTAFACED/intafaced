@@ -1,3 +1,4 @@
+import { payLedgerOver } from '../ledger-client.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -71,7 +72,7 @@ describe('D-148 per-customer withdrawal limits (real Postgres)', () => {
 
   /** `null` leaves the override read unwired. */
   const money = (env: Record<string, string>, tierOf?: KycTierOf, overrideOf: LimitOverrideOf | null = noOverride) =>
-    new UserMoneyService(sql, ledger, rails, {
+    new UserMoneyService(sql, payLedgerOver(ledger), rails, {
       operatorCreditRails: ['card-sandbox'],
       guards: composeGuards(createWithdrawalLimitGuards({ sql, env, tierOf, overrideOf: overrideOf ?? undefined })),
     });

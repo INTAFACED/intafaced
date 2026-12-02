@@ -413,7 +413,10 @@ describe("postRecipeRequest: svc-bank's loans, business, ramp and cashback recip
     refusesInput({ recipe: 'businessPayroll', input: { payrollId: APPROVAL, from: PRIMARY, recipients: [] } });
     refusesInput({ recipe: 'businessPayroll', input: { payrollId: APPROVAL, from: PRIMARY, recipients: [{ to: PRIMARY, amount: '1' }] } });
     refusesInput({ recipe: 'deposit', input: { ...RAMP, railRef: 'r', confirmed: false } });
-    refusesInput({ recipe: 'withdrawHold', input: { ...WITHDRAW, fee: '0.1' } });
+    // A fee is svc-pay's: the door takes it on the wire, and the ledger's fee binding refuses it from any other caller
+    // (`crates/svc-ledger/tests/post_recipe_pg.rs`, `pay_a_deposit_and_a_withdrawal_with_its_fee_...`). A fee that is not an amount is refused here.
+    refusesInput({ recipe: 'withdrawHold', input: { ...WITHDRAW, fee: '-0.1' } });
+    refusesInput({ recipe: 'withdrawHold', input: { ...WITHDRAW, fee: 0.1 } });
     refusesInput({ recipe: 'withdrawSettle', input: { ...WITHDRAW, amount: '0' } });
     refusesInput({ recipe: 'sweepFeesToRewards', input: { windowId: 'w', sourceModule: 'Trade', assetId: 'USDC', amount: '1' } });
     refusesInput({ recipe: 'sweepFeesToRewards', input: { windowId: 'w', sourceModule: 'm'.repeat(33), assetId: 'USDC', amount: '1' } });
@@ -1528,5 +1531,63 @@ describe("postRecipeRequest: svc-trade's spot fee paid in the token is the regis
 
   it('svc-trade holds the feeCharge grant', () => {
     expect((LEDGER_POST_ALLOWLIST['svc-trade'] as Record<string, unknown>).feeCharge).toBeDefined();
+  });
+});
+
+describe("postRecipeRequest: svc-pay's ramps are the registry's, key and body", () => {
+  const USER_ID = '44444444-4444-4444-8444-444444444444';
+  const REF = `base-sepolia:0x${'ab'.repeat(32)}:0`;
+  const DEPOSIT = { userId: USER_ID, assetId: 'USDC', amount: '25', rail: 'crypto-native', railRef: REF };
+  const REVERSE = { ...DEPOSIT, depositId: `crypto-native:${REF}` };
+  const WITHDRAW = { userId: USER_ID, assetId: 'USDC', amount: '25', rail: 'crypto-native', withdrawalId: `${USER_ID}:0`, fee: '0.5' };
+  const amount = parseAmount('25');
+  const fee = parseAmount('0.5');
+
+  it('a deposit, its reversal and each withdrawal step with its fee are exactly the registry recipes, under their keys', () => {
+    expect(postRecipeRequest({ recipe: 'deposit', input: DEPOSIT }).request).toEqual(recipes.deposit({ ...DEPOSIT, amount }));
+    const reverse = postRecipeRequest({ recipe: 'depositReverse', input: REVERSE }).request;
+    expect(reverse).toEqual(recipes.depositReverse({ ...REVERSE, amount }));
+    expect(reverse.idempotencyKey).toBe(`deposit.reverse:crypto-native:${REF}`);
+    for (const name of ['withdrawHold', 'withdrawSettle', 'withdrawReverse'] as const) {
+      const request = postRecipeRequest({ recipe: name, input: WITHDRAW }).request;
+      expect(request).toEqual(recipes[name]({ ...WITHDRAW, amount, fee }));
+      expect(request.meta).toMatchObject({ fee: '0.5' });
+    }
+  });
+
+  it('the settle sends the amount to the rail and the fee to pay, drawing the whole hold', () => {
+    const settle = postRecipeRequest({ recipe: 'withdrawSettle', input: WITHDRAW }).request;
+    expect(settle.entries.map((e) => [e.direction, formatAmount(e.amount)])).toEqual([
+      ['credit', '25.5'],
+      ['debit', '25'],
+      ['debit', '0.5'],
+    ]);
+    expect(settle.entries[2]!.account).toEqual(houseFees('pay', 'USDC'));
+  });
+
+  it('a zero fee or none books no fee leg, the same as the recipe', () => {
+    const { fee: _fee, ...bare } = WITHDRAW;
+    const none = postRecipeRequest({ recipe: 'withdrawSettle', input: bare }).request;
+    expect(none).toEqual(recipes.withdrawSettle({ ...bare, amount }));
+    expect(none.entries).toHaveLength(2);
+    expect(postRecipeRequest({ recipe: 'withdrawSettle', input: { ...WITHDRAW, fee: '0' } }).request).toEqual(none);
+  });
+
+  it('refuses what the recipes refuse, a deposit id with a space, and a hold whose total does not fit the book', () => {
+    const refusesInput = (body: unknown) =>
+      expect(() => postRecipeRequest(body)).toThrowError(expect.objectContaining({ code: POST_RECIPE_INPUT_INVALID }));
+    refusesInput({ recipe: 'depositReverse', input: { ...REVERSE, amount: '0' } });
+    refusesInput({ recipe: 'depositReverse', input: { ...REVERSE, depositId: 'crypto native' } });
+    refusesInput({ recipe: 'depositReverse', input: DEPOSIT });
+    refusesInput({ recipe: 'withdrawHold', input: { ...WITHDRAW, fee: '-1' } });
+    refusesInput({ recipe: 'withdrawHold', input: { ...WITHDRAW, amount: '0' } });
+    refusesInput({ recipe: 'withdrawHold', input: { ...WITHDRAW, amount: `${'9'.repeat(20)}`, fee: '1' } });
+  });
+
+  it('svc-pay may call the door, and holds a grant for each recipe it names there', () => {
+    expect(LEDGER_POST_RECIPE.access.callers).toContain('svc-pay');
+    const grants = LEDGER_POST_ALLOWLIST['svc-pay'] as Record<string, unknown>;
+    for (const name of ['deposit', 'depositReverse', 'withdrawHold', 'withdrawSettle', 'withdrawReverse'])
+      expect(grants[name]).toBeDefined();
   });
 });

@@ -1,3 +1,4 @@
+import { payLedgerOver } from './ledger-client.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -317,7 +318,7 @@ describe('sandbox payments cannot reach the live book', { timeout: 30_000 }, () 
     const api = createPayRouter(
       pay,
       rails,
-      new UserMoneyService(sql, ledger as LedgerClient, rails, { operatorCreditRails: [] }),
+      new UserMoneyService(sql, payLedgerOver(ledger as LedgerClient), rails, { operatorCreditRails: [] }),
     ).createCaller({
       principal,
       service: null,

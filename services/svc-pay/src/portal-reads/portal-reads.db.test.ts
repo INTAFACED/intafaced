@@ -1,3 +1,4 @@
+import { payLedgerOver } from '../ledger-client.js';
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -124,7 +125,7 @@ describe('merchant portal reads', () => {
     router = createPayRouter(
       pay,
       rails,
-      new UserMoneyService(sql, ledger, rails, { operatorCreditRails: [] }),
+      new UserMoneyService(sql, payLedgerOver(ledger), rails, { operatorCreditRails: [] }),
       null,
       undefined,
       undefined,

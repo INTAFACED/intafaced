@@ -8,6 +8,7 @@ import {
   type HttpLedgerOptions,
   type LedgerClient,
 } from '@intafaced/ledger-client';
+import { createHttpRecipePoster, recipePosterOver, type RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import type { ReceiptAssetPlaces } from './merchant-ops/receipt-branding.js';
 
 /**
@@ -46,11 +47,32 @@ const READ_BUDGET = { timeoutMs: 3_000, retries: 1, deadlineMs: 5_000 } as const
  * Because it is the shared client, a post returns the entries the ledger actually booked, which is what makes
  * `postPayLedger`'s receipt check compare real legs instead of an empty list.
  */
+/** svc-pay's ledger: the reads, the `postRecipe` door, and the raw `post` its payment paths still build. */
+export type PayLedger = LedgerClient & RecipePoster;
+
+/**
+ * What svc-pay's ramps (`UserMoneyService`, `DepositBlockReorg`) hold: the reads and the `postRecipe` door, never a raw
+ * `post`, so a ramp names its recipe and the ledger builds the entries.
+ */
+export type RampLedger = Omit<LedgerClient, 'post'> & RecipePoster;
+
+/** The same door in process, over any ledger (the in-memory one in tests): it books what the door books. */
+export function payLedgerOver(book: LedgerClient): PayLedger {
+  return {
+    ...recipePosterOver(book),
+    post: (request) => book.post(request),
+    balance: (ref) => book.balance(ref),
+    balances: (ownerType, ownerId) => book.balances(ownerType, ownerId),
+    getTx: (txId) => book.getTx(txId),
+    getTxByKey: (idempotencyKey) => book.getTxByKey(idempotencyKey),
+  };
+}
+
 export function createLedgerClient(
   baseUrl: string,
   internalSecret: string,
   s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
-): LedgerClient {
+): PayLedger {
   const shared: Pick<HttpLedgerOptions, 'baseUrl' | 'sign' | 'fetch'> = {
     baseUrl,
     sign: serviceCallSigner({ service: 'svc-pay', audience: 'svc-ledger', legacySecret: internalSecret, s2s }),
@@ -59,10 +81,12 @@ export function createLedgerClient(
     fetch: (input, init) => globalThis.fetch(input, init),
   };
   const writer = createHttpLedgerClient({ ...shared, ...POST_BUDGET });
+  const door = createHttpRecipePoster({ ...shared, ...POST_BUDGET });
   const reader = createHttpLedgerClient({ ...shared, ...READ_BUDGET });
 
   return {
     post: (request) => writer.post(request),
+    postRecipe: (call) => door.postRecipe(call),
     balance: (ref) => reader.balance(ref),
     balances: (ownerType, ownerId) => reader.balances(ownerType, ownerId),
     getTx: (txId) => reader.getTx(txId),

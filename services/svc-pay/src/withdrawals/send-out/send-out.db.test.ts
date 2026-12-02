@@ -1,3 +1,4 @@
+import { payLedgerOver } from '../../ledger-client.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -160,7 +161,7 @@ describe('a send out of the platform: signer, saved address, quote and fee (real
         },
       },
     });
-    return new UserMoneyService(sql, flaky.ledger, rails, { operatorCreditRails: [], sendOut, guards, purchaseHolds });
+    return new UserMoneyService(sql, payLedgerOver(flaky.ledger), rails, { operatorCreditRails: [], sendOut, guards, purchaseHolds });
   }
 
   const quote = (quoteRef: string, amount = '25', networkId = 'ethereum', assetId = 'USDT', userId = USER) =>
