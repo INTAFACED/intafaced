@@ -6,8 +6,8 @@ import type { TestVenueSimulator } from './simulator.js';
 
 /**
  * The TEST venue pushes a market's book as it moves (`GET /book-stream`), so nothing reads its book on a timer: the
- * first event is the book now, and a ladder move is sent level by level as the makers cancel and rest, each event the
- * book `/book` answers at that moment. A venue that goes down while watched says so as an `event: refusal` and keeps
+ * first event is the book now, and each later one the book `/book` answers just after it changed. A ladder move is one
+ * change to the venue's book, sent once; a pull of one side, made of signed cancels, is sent cancel by cancel. A venue that goes down while watched says so as an `event: refusal` and keeps
  * the stream. Every figure is TEST.
  */
 
@@ -77,7 +77,7 @@ const post = async (path: string, body: unknown) => {
 type Book = { value: { symbol: string; sequence: number; bids: Array<{ price: string }>; asks: Array<{ price: string }> } };
 
 describe('the TEST venue pushes its book as it moves', () => {
-  it('sends the book now, then each step of a ladder move, ending on the book /book answers', async () => {
+  it('sends the book now, then a ladder move as one event: the book /book answers after it', async () => {
     const s = await open('/book-stream?symbol=BTC-PERP&depth=5');
     expect(s.res.status).toBe(200);
     expect(s.res.headers.get('content-type')).toBe('text/event-stream');
@@ -99,17 +99,16 @@ describe('the TEST venue pushes its book as it moves', () => {
         ).json()) as Book
       ).value,
     );
-    await new Promise<void>((resolve) => {
-      const check = () =>
-        s.events.length > had && JSON.stringify((JSON.parse(s.events[s.events.length - 1]!.data) as Book).value) === now
-          ? resolve()
-          : void s.next(s.events.length + 1).then(check);
-      check();
-    });
-    // Each maker's cancel and rest is its own event, not one book after the whole move.
-    const moved = s.events.slice(had).map((e) => JSON.parse(e.data) as Book);
-    expect(moved.length).toBeGreaterThan(2);
-    const sequences = moved.map((b) => b.value.sequence);
+    await s.next(had + 1);
+    expect(s.events.slice(had).map((e) => JSON.stringify((JSON.parse(e.data) as Book).value))).toEqual([now]);
+
+    // A pull of the bid side is five signed cancels, each its own change: the bids leave one by one, sequence rising.
+    const before = s.events.length;
+    await post('/test/pull-ladder', { symbol: 'BTC-PERP', side: 'bid' });
+    await s.next(before + 5);
+    const pulled = s.events.slice(before).map((e) => JSON.parse(e.data) as Book);
+    expect(pulled.map((b) => b.value.bids.length)).toEqual([4, 3, 2, 1, 0]);
+    const sequences = pulled.map((b) => b.value.sequence);
     expect([...sequences].sort((a, b) => a - b)).toEqual(sequences);
     s.close();
   });

@@ -130,8 +130,6 @@ describe('the public book, pushed', () => {
       await moveLadder('BTC-PERP', target);
       const answered = performance.now();
       await s.next(had + 1);
-      // The ladder is cancelled and rested level by level, and each step is its own event.
-      await s.next(had + 2);
       expect(bestBid(s.events[s.events.length - 1]!)).toBeDefined();
       after.push(s.events[had]!.at - answered);
     }

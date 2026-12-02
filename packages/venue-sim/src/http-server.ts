@@ -177,8 +177,15 @@ const SEED_LADDERS: Readonly<Record<string, { mid: Amount; step: Amount }>> = Ob
 
 /** A TEST key derived from a public name. It holds nothing anywhere but the simulator's memory. */
 function testMakerKey(name: string) {
-  return privateKeyToAccount(keccak256(toHex(`intafaced TEST venue maker ${name}`)));
+  let key = makerKeys.get(name);
+  if (!key) {
+    key = privateKeyToAccount(keccak256(toHex(`intafaced TEST venue maker ${name}`)));
+    makerKeys.set(name, key);
+  }
+  return key;
 }
+/** Each TEST maker's key, derived once: deriving it is a curve multiplication, and every maker action asked for it. */
+const makerKeys = new Map<string, ReturnType<typeof privateKeyToAccount>>();
 
 export interface TestVenueHttpOptions {
   readonly sim: TestVenueSimulator;
@@ -266,6 +273,19 @@ async function makerRun(sim: TestVenueSimulator, name: string, intent: VenueInte
     throw new Error(`TEST seed: ${name} ${intent.kind} was not accepted: ${JSON.stringify(encodeVenueWire(outcome))}`);
 }
 
+/** One TEST maker action as `/test/ladder-mid` makes it: applied at once, unsigned (`testApplyUnsigned`). */
+async function makerQuick(sim: TestVenueSimulator, name: string, intent: VenueIntent): Promise<void> {
+  const owner = testMakerKey(name).address.toLowerCase();
+  const acct: UserVenueAccount = { venueId: sim.venue.id, owner, subAccount: null };
+  const prepared = await sim.prepare(acct, { role: 'owner', address: owner }, intent);
+  const outcome = sim.testApplyUnsigned(prepared);
+  if (!outcome.definite || !outcome.accepted)
+    throw new Error(`TEST ladder move: ${name} ${intent.kind} was not accepted: ${JSON.stringify(encodeVenueWire(outcome))}`);
+}
+
+/** How a TEST maker's action is sent: signed as any trader's (`makerRun`), or at once (`makerQuick`). */
+type MakerAct = typeof makerRun;
+
 /** A market's ladder mid moved by `/test/ladder-mid`, so a later `/test/seed` rests it around the same price. */
 const ladderMids = new WeakMap<TestVenueSimulator, Map<string, Amount>>();
 
@@ -297,9 +317,10 @@ const seededLevelSize = new WeakMap<TestVenueSimulator, string>();
  */
 export async function seedTestVenue(
   sim: TestVenueSimulator,
-  opts: { readonly levelSize?: string; readonly symbols?: ReadonlySet<string> } = {},
+  opts: { readonly levelSize?: string; readonly symbols?: ReadonlySet<string>; readonly act?: MakerAct } = {},
 ): Promise<{ makers: readonly string[]; orders: number }> {
   const keys = seededKeysOf(sim);
+  const act = opts.act ?? makerRun;
   const size = opts.levelSize ?? seededLevelSize.get(sim) ?? SEED_SIZE;
   seededLevelSize.set(sim, size);
   const levelSize = parseAmount(size);
@@ -317,7 +338,7 @@ export async function seedTestVenue(
       if (market.kind === 'perpetual') {
         const lev = await sim.leverage(acct, market.symbol);
         if (!lev.value)
-          await makerRun(sim, name, {
+          await act(sim, name, {
             kind: 'update_leverage',
             symbol: market.symbol,
             leverageBps: 100_000,
@@ -328,7 +349,7 @@ export async function seedTestVenue(
         if (market.marginAccount) {
           const margin = await sim.marketMargin(acct, market.symbol);
           if (margin.value.free < parseAmount('100000'))
-            await makerRun(sim, name, {
+            await act(sim, name, {
               kind: 'market_margin_transfer',
               symbol: market.symbol,
               direction: 'into_market',
@@ -369,7 +390,7 @@ export async function seedTestVenue(
           clientOrderKey,
           builderFee: null,
         };
-        await makerRun(sim, name, intent);
+        await act(sim, name, intent);
         keys.byId.set(venueClientOrderId(sim.venue.id, clientOrderKey), clientOrderKey);
         orders += 1;
       }
@@ -380,18 +401,21 @@ export async function seedTestVenue(
 
 /**
  * TEST control: the TEST makers cancel both sides of a market's seeded ladder and rest it again around `mid`, so a book
- * follows a TEST mark that moved far (a fill no longer has to cross the old prices). Signed cancels and orders, as any
- * trader's; `/test/seed` keeps the new mid until it is moved again.
+ * follows a TEST mark that moved far (a fill no longer has to cross the old prices). The makers' cancels and orders are
+ * applied at once, unsigned, and the book changes once for the whole move (`holdBookMoves`). `/test/seed` keeps the new
+ * mid until it is moved again.
  */
 export async function moveTestLadder(sim: TestVenueSimulator, symbol: string, mid: Amount): Promise<number> {
   if (!LADDER_SYMBOLS.has(symbol)) throw new VenueWireError(`${symbol} has no TEST ladder`);
   if (compare(mid, ZERO) <= 0) throw new VenueWireError('price must be above zero');
-  await pullTestLadder(sim, symbol, 'bid');
-  await pullTestLadder(sim, symbol, 'ask');
-  const mids = ladderMids.get(sim) ?? new Map<string, Amount>();
-  mids.set(symbol, mid);
-  ladderMids.set(sim, mids);
-  return (await seedTestVenue(sim, { symbols: new Set([symbol]) })).orders;
+  return sim.holdBookMoves(async () => {
+    await pullLadder(sim, { symbol, side: 'bid', act: makerQuick });
+    await pullLadder(sim, { symbol, side: 'ask', act: makerQuick });
+    const mids = ladderMids.get(sim) ?? new Map<string, Amount>();
+    mids.set(symbol, mid);
+    ladderMids.set(sim, mids);
+    return (await seedTestVenue(sim, { symbols: new Set([symbol]), act: makerQuick })).orders;
+  });
 }
 
 /**
@@ -399,6 +423,14 @@ export async function moveTestLadder(sim: TestVenueSimulator, symbol: string, mi
  * order that needs the other side finds no one; `/test/seed` rests it again. Signed cancels, as any trader's.
  */
 export async function pullTestLadder(sim: TestVenueSimulator, symbol: string, side: 'bid' | 'ask'): Promise<number> {
+  return pullLadder(sim, { symbol, side, act: makerRun });
+}
+
+async function pullLadder(
+  sim: TestVenueSimulator,
+  pull: { readonly symbol: string; readonly side: 'bid' | 'ask'; readonly act: MakerAct },
+): Promise<number> {
+  const { symbol, side, act } = pull;
   if (!LADDER_SYMBOLS.has(symbol)) throw new VenueWireError(`${symbol} has no TEST ladder`);
   const owner = testMakerKey(side).address.toLowerCase();
   const acct: UserVenueAccount = { venueId: sim.venue.id, owner, subAccount: null };
@@ -413,7 +445,7 @@ export async function pullTestLadder(sim: TestVenueSimulator, symbol: string, si
         .flatMap((base) => [base, ...[...Array(200).keys()].map((n) => `${base}:again-${n + 1}`)])
         .find((k) => venueClientOrderId(sim.venue.id, k) === order.venueClientOrderId);
     if (!key) continue;
-    await makerRun(sim, side, { kind: 'cancel_order', symbol, clientOrderKey: key });
+    await act(sim, side, { kind: 'cancel_order', symbol, clientOrderKey: key });
     pulled += 1;
   }
   return pulled;

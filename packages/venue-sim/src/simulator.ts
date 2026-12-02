@@ -2373,7 +2373,26 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         `the signature was made by ${recovered ?? 'no valid key'}, not ${prepared.signer.address.toLowerCase()}`,
       );
     }
+    return this.applySigned(prepared, { digest, recovered });
+  }
 
+  /**
+   * TEST controls only (`packages/venue-sim/src/http-server.ts`, its own TEST makers re-quoting a ladder): applies a
+   * prepared action as `submit` does once its signature is checked, with no signature. The makers' keys are derived
+   * from public names and hold nothing anywhere else, so their signatures prove nothing a test needs, and an ECDSA sign
+   * and recover per cancel and order made a ladder move take tens of milliseconds the desk bench counted as its own.
+   */
+  testApplyUnsigned(prepared: PreparedVenueAction): VenueSubmitOutcome {
+    this.up();
+    return this.applySigned(prepared, { digest: prepared.digest, recovered: prepared.signer.address.toLowerCase() });
+  }
+
+  /** What `submit` does with an action whose signature it accepted. */
+  private applySigned(
+    prepared: PreparedVenueAction,
+    signed: { readonly digest: string; readonly recovered: string | null },
+  ): VenueSubmitOutcome {
+    const { digest, recovered } = signed;
     const key = accountKey(prepared.account);
     const byNonce = this.submitted.get(key) ?? new Map<string, SubmittedRecord>();
     this.submitted.set(key, byNonce);
@@ -4901,10 +4920,28 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
 
   private bumpBook(symbol: string): void {
     this.bookSequence.set(symbol, (this.bookSequence.get(symbol) ?? 1) + 1);
-    for (const listener of this.bookMoveListeners) listener(symbol);
+    if (this.heldBookMoves) this.heldBookMoves.add(symbol);
+    else for (const listener of this.bookMoveListeners) listener(symbol);
   }
 
   private readonly bookMoveListeners = new Set<(symbol: string) => void>();
+  private heldBookMoves: Set<string> | null = null;
+
+  /**
+   * Runs `fn` as one change to each book it touches: `onBookMove` hears each market once, when `fn` is done, not each
+   * cancel and order on the way (a TEST ladder move is one move of the venue's book).
+   */
+  async holdBookMoves<T>(fn: () => Promise<T>): Promise<T> {
+    if (this.heldBookMoves) return fn();
+    const held = new Set<string>();
+    this.heldBookMoves = held;
+    try {
+      return await fn();
+    } finally {
+      this.heldBookMoves = null;
+      for (const symbol of held) for (const listener of this.bookMoveListeners) listener(symbol);
+    }
+  }
 
   /** Told each market whose book just changed, as it changes (the TEST venue's book push). Returns the stop. */
   onBookMove(listener: (symbol: string) => void): () => void {
