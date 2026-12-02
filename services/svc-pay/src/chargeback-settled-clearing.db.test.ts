@@ -382,20 +382,22 @@ describe('chargeback fromClearing is capped at what the disputed payment still h
     expect(ledger.reconcile()).toEqual({ ok: true });
   });
 
-  it('settlement skips a payment with a live planned clearing chargeback so its opening cannot land on P2 clearing', async () => {
+  it('settlement racing an in-flight clearing chargeback waits for the clearing lock so neither touches P2 clearing', async () => {
     const merchant = await createMerchant();
     const p1 = await captureCard(merchant.id, '100');
     const p2 = await captureCard(merchant.id, '100');
     expect(await clearingOf(merchant.id)).toBe('200');
 
-    // A settlement runs after P1's chargeback plan is saved and before the opening debit posts.
+    // Start a concurrent settlement while P1's clearing opening debit is in flight under the shared clearing lock.
+    let settlePromise: ReturnType<PayService['settleWindow']> | undefined;
     beforeOpeningPost = async () => {
-      const s = await pay.settleWindow(wideWindow('w-race-settle', merchant.id));
-      expect(s.status).toBe('posted');
-      expect(formatAmount(s.gross)).toBe('100');
+      settlePromise = pay.settleWindow(wideWindow('w-race-settle', merchant.id));
     };
 
     await deliver(p1, 'dispute.opened', 'dp-race-settle', 'evt-race-settle', '100');
+    const s = await settlePromise!;
+    expect(s.status).toBe('posted');
+    expect(formatAmount(s.gross)).toBe('100');
 
     expect((await pay.getPayment(p2.id)).status).toBe('settled');
     expect((await pay.getPayment(p1.id)).status).toBe('disputed');
