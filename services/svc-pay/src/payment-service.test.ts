@@ -18,7 +18,7 @@ import {
   railBoundary,
   recipes,
   userAvailable,
-  type LedgerClient,
+  type MemoryLedgerBook,
   type PostRequest,
 } from '@intafaced/ledger-client';
 import { PayService, PayError, type PaymentView } from './payment-service.js';
@@ -2534,7 +2534,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       // frozen gross — that is how another payment's capture funds the window.
       const base = new MemoryLedger();
       const gate = { blockSettle: true };
-      const ledgerProxy: LedgerClient = {
+      const ledgerProxy: MemoryLedgerBook = {
         post: async (request: PostRequest) => {
           if (gate.blockSettle && request.reason === 'pay.settled') {
             throw new Error('simulated ledger outage during settlement post');
@@ -2624,7 +2624,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
     it('REFUSES to post when frozen gross no longer matches live nets', async () => {
       const base = new MemoryLedger();
       const gate = { blockSettle: true };
-      const ledgerProxy: LedgerClient = {
+      const ledgerProxy: MemoryLedgerBook = {
         post: async (request: PostRequest) => {
           if (gate.blockSettle && request.reason === 'pay.settled') {
             throw new Error('simulated ledger outage during settlement post');
@@ -2699,7 +2699,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
     it('heals a ledger-outage pending settlement on release (does not free for double credit)', async () => {
       const base = new MemoryLedger();
       const gate = { blockSettle: true };
-      const ledgerProxy: LedgerClient = {
+      const ledgerProxy: MemoryLedgerBook = {
         post: async (request: PostRequest) => {
           if (gate.blockSettle && request.reason === 'pay.settled') {
             throw new Error('simulated ledger outage during settlement post');
@@ -2818,7 +2818,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
     it('release after dual-book lag heals projection — no double credit on later window', async () => {
       const base = new MemoryLedger();
       let crashAfterSettle = true;
-      const ledgerProxy: LedgerClient = {
+      const ledgerProxy: MemoryLedgerBook = {
         post: async (request: PostRequest) => {
           const tx = await base.post(request);
           if (crashAfterSettle && request.reason === 'pay.settled') {

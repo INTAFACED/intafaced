@@ -7,8 +7,9 @@ import {
   LedgerError,
   type HttpLedgerOptions,
   type LedgerClient,
+  type MemoryLedgerBook,
 } from '@intafaced/ledger-client';
-import { createHttpRecipePoster, recipePosterOver, type RecipePoster } from '@intafaced/ledger-client/post-recipe';
+import { createHttpRecipePoster, recipePosterOver } from '@intafaced/ledger-client/post-recipe';
 import type { ReceiptAssetPlaces } from './merchant-ops/receipt-branding.js';
 
 /**
@@ -48,7 +49,7 @@ const READ_BUDGET = { timeoutMs: 3_000, retries: 1, deadlineMs: 5_000 } as const
  * `postPayRecipe`'s receipt check compare real legs instead of an empty list.
  */
 /** svc-pay's ledger: the reads and the `postRecipe` door, with no raw `post`. */
-export type PayLedger = Omit<LedgerClient, 'post'> & RecipePoster;
+export type PayLedger = LedgerClient;
 
 /**
  * What svc-pay's ramps (`UserMoneyService`, `DepositBlockReorg`) hold: the reads and the `postRecipe` door, never a raw
@@ -56,8 +57,8 @@ export type PayLedger = Omit<LedgerClient, 'post'> & RecipePoster;
  */
 export type RampLedger = PayLedger;
 
-/** The same door in process, over any ledger (the in-memory one in tests): it books what the door books. */
-export function payLedgerOver(book: LedgerClient): PayLedger {
+/** The same door in process, over any in-memory ledger (in tests): it books what the door books. */
+export function payLedgerOver(book: MemoryLedgerBook): PayLedger {
   return {
     ...recipePosterOver(book),
     balance: (ref) => book.balance(ref),

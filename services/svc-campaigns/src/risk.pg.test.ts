@@ -14,7 +14,7 @@ import {
   rewardOwedAccount,
   rewardsEngine,
   userAvailable,
-  type LedgerClient,
+  type MemoryLedgerBook,
   type PostRequest,
   type RewardCeiling,
 } from '@intafaced/ledger-client';
@@ -107,7 +107,7 @@ function custodyOff(inner: MemoryLedger) {
     posts: [] as string[],
     onReclaim: null as (() => Promise<void>) | null,
   };
-  const ledger: LedgerClient = {
+  const ledger: MemoryLedgerBook = {
     post: async (request: PostRequest) => {
       if (movesCustomerBalance(request.entries)) throw new LedgerError('custody layer off', CUSTODY_LAYER_OFF_CODE);
       if (request.idempotencyKey.startsWith('campaigns:reclaim:')) {

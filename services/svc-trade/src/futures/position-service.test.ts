@@ -22,7 +22,7 @@ import {
   userAvailable,
   futuresLossSink,
   InsufficientFundsError,
-  type LedgerClient,
+  type MemoryLedgerBook,
 } from '@intafaced/ledger-client';
 import { MemoryEventBus } from '@intafaced/events';
 import { FuturesError } from './position-service.js';
@@ -106,7 +106,7 @@ const POT_LOSER = '99999999-9999-4999-8999-999999999999';
  * margin lock and realised loss.
  */
 async function fundClearingPot(
-  ledger: Pick<LedgerClient, 'post'>,
+  ledger: Pick<MemoryLedgerBook, 'post'>,
   input: { loserUserId: string; assetId: string; amount: bigint; seedId: string },
 ): Promise<void> {
   const positionId = `loser-${input.seedId}`;
@@ -857,7 +857,7 @@ describe('svc-trade position-service (H8a PG-hard)', () => {
     await fundProfitSource('500');
     let profitPosts = 0;
     let tickResult: Awaited<ReturnType<typeof runPayoutTick>> | null = null;
-    const racingClient: LedgerClient = {
+    const racingClient: MemoryLedgerBook = {
       ...ledger,
       balance: (ref) => ledger.balance(ref),
       balances: (t, id) => ledger.balances(t, id),
@@ -902,7 +902,7 @@ describe('svc-trade position-service (H8a PG-hard)', () => {
     const flaky = new Proxy(ledger, {
       get(target, prop, receiver) {
         if (prop === 'post') {
-          return async (req: Parameters<LedgerClient['post']>[0]) => {
+          return async (req: Parameters<MemoryLedgerBook['post']>[0]) => {
             if (req.reason === 'futures.margin.release' && failRelease) {
               failRelease = false;
               throw new Error('ledger timeout after commit');
@@ -952,7 +952,7 @@ describe('svc-trade position-service (H8a PG-hard)', () => {
     const racing = new Proxy(ledger, {
       get(target, prop, receiver) {
         if (prop === 'post') {
-          return async (req: Parameters<LedgerClient['post']>[0]) => {
+          return async (req: Parameters<MemoryLedgerBook['post']>[0]) => {
             if (req.reason === 'futures.profit.realized') {
               throw new InsufficientFundsError(formatAccountRef(profitPot()), 'USDT', '1000', '0');
             }

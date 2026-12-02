@@ -25,6 +25,7 @@ import {
   POST_IN_FLIGHT_BOUND_SECONDS,
   recipes,
   type LedgerClient,
+  type MemoryLedgerBook,
   type LedgerTx,
   type PostRequest,
 } from '@intafaced/ledger-client';
@@ -68,7 +69,7 @@ function holdLedger(
     onReadKey?: (key: string) => Promise<LedgerTx | null>;
     onBalance?: (account: Parameters<LedgerClient['balance']>[0]) => ReturnType<LedgerClient['balance']>;
   },
-): LedgerClient {
+): MemoryLedgerBook {
   return {
     post: async (req) => {
       if (req.reason === 'order.hold' && hooks.onHoldPost) {
@@ -141,7 +142,7 @@ describe('stale absent read of order.hold cannot delete, cancel, or end a row af
   let matching: StubMatching;
   let btcusdt: Market;
 
-  function serviceFor(client: LedgerClient, alerts: HoldUnknownAlert[] = []): TradeService {
+  function serviceFor(client: MemoryLedgerBook, alerts: HoldUnknownAlert[] = []): TradeService {
     return new TradeService(sql, tradeLedgerOver(client), matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,

@@ -12,7 +12,7 @@ import {
   parseAmount,
   recipes,
   rewardOwedAccount,
-  type LedgerClient,
+  type MemoryLedgerBook,
   type PostRequest,
 } from '@intafaced/ledger-client';
 import type { CampaignParticipant } from '@intafaced/contracts';
@@ -95,7 +95,7 @@ const definition = (over: Partial<CampaignDefinitionInput> = {}): CampaignDefini
 });
 
 let book: MemoryLedger;
-let ledger: LedgerClient;
+let ledger: MemoryLedgerBook;
 let saga: PayoutSaga;
 let campaigns: CampaignService;
 let fills: Map<string, CompetitionFill[] | 'unread'>;

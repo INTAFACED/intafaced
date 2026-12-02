@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
-import { MemoryLedger, parseAmount, recipes, type LedgerClient } from '@intafaced/ledger-client';
+import { MemoryLedger, parseAmount, recipes } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
@@ -64,7 +64,7 @@ describe('svc-p2p contract escrow (RC-p2p-02, J-p2p-21)', () => {
     posts = [];
     // Every post the service sends, by its business key: a contract order must add none.
     const post = ledger.post.bind(ledger);
-    ledger.post = (tx: Parameters<LedgerClient['post']>[0]) => {
+    ledger.post = (tx: Parameters<MemoryLedger['post']>[0]) => {
       posts.push(tx.idempotencyKey);
       return post(tx);
     };

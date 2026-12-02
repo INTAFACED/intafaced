@@ -22,7 +22,7 @@ const databaseUrl = process.env.DATABASE_URL?.trim();
 const edgeSecret = process.env.EDGE_PRINCIPAL_SECRET;
 // Per-service keys (S2S v3): unset S2S_AUTH_MODE leaves the ledger calls on the shared secret alone.
 const s2s = s2sFromEnv(process.env, 'svc-mining-pool');
-const ledger: (Pick<LedgerClient, 'post'> & Pick<LedgerClient, 'getTxByKey'>) | null =
+const ledger: Pick<LedgerClient, 'postRecipe' | 'getTxByKey'> | null =
   ledgerUrl && internalSecret
     ? createLedgerClient(ledgerUrl, internalSecret, s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined)
     : null;

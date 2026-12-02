@@ -12,7 +12,7 @@ import {
   formatAmount,
   merchantClearing,
   merchantProceeds,
-  type LedgerClient,
+  type MemoryLedgerBook,
   type PostRequest,
 } from '@intafaced/ledger-client';
 import { PayService } from './payment-service.js';
@@ -211,7 +211,7 @@ describe('svc-pay public REST money paths PG-hard', { timeout: 30_000 }, () => {
   let ledger: MemoryLedger;
   /** Every idempotency key the ledger was ever asked to post under. */
   let postedKeys: string[];
-  let recording: LedgerClient;
+  let recording: MemoryLedgerBook;
   let pay: PayService;
   let app: FastifyInstance | undefined;
 

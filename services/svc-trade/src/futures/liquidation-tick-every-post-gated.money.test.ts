@@ -26,7 +26,7 @@ import { memoryLiquidationRungStore, type RungPlan, type RungRowBook } from './l
 import { tradeLedgerOver } from '../trade-ledger.js';
 import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { futuresLossCall, futuresReleaseCall } from './close-calls.js';
-import type { LedgerClient } from '@intafaced/ledger-client';
+import type { MemoryLedgerBook } from '@intafaced/ledger-client';
 
 /** The tick line that called the gate: the frame below `postGuarded`, which is the first liquidation-tick frame. */
 function callSite(stack: string | undefined): string {
@@ -164,7 +164,7 @@ function harness(opts: { insurance?: Amount; pot?: Amount; rungStore?: boolean }
               : amt('1000000');
         return { account: ref, accountId: 'x', amount };
       },
-    } as Pick<LedgerClient, 'post' | 'balance'>),
+    } as Pick<MemoryLedgerBook, 'post' | 'balance'>),
     now: () => AT,
     ladder: {
       depth: {

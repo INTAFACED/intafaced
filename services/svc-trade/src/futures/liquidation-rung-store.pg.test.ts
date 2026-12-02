@@ -25,10 +25,10 @@ import { sqlLiquidationAttemptStore, sqlLiquidationRungStore, sqlPositionCloser,
 import { tradeLedgerOver } from '../trade-ledger.js';
 import { futuresLossCall, futuresReleaseCall } from './close-calls.js';
 import { postRecipeRequest } from '@intafaced/ledger-client/post-recipe';
-import type { LedgerClient } from '@intafaced/ledger-client';
+import type { MemoryLedgerBook } from '@intafaced/ledger-client';
 
 /** The tick's ledger, as this test drives it: its door posts through this `post`. */
-type LedgerWithPost = LiquidationTickDeps['ledger'] & Pick<LedgerClient, 'post' | 'getTxByKey'>;
+type LedgerWithPost = LiquidationTickDeps['ledger'] & Pick<MemoryLedgerBook, 'post' | 'getTxByKey'>;
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -196,7 +196,7 @@ describe('liquidation rungs (Postgres)', () => {
         async getTxByKey() {
           throw new Error('getTxByKey is not exposed over the internal ledger API — query svc-ledger directly');
         },
-      } as Pick<LedgerClient, 'post' | 'balance'>),
+      } as Pick<MemoryLedgerBook, 'post' | 'balance'>),
       now: () => AT,
       ladder: {
         depth: {

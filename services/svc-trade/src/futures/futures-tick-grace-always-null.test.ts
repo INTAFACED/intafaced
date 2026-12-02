@@ -10,7 +10,7 @@
  * 7. Collision: none — liquidation-tick.test.ts drives the margin-call rung; this records what it asks the seal
  */
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
-import { parseAmount as amt, type LedgerClient, type PostRequest } from '@intafaced/ledger-client';
+import { parseAmount as amt, type MemoryLedgerBook, type PostRequest } from '@intafaced/ledger-client';
 import type { FuturesLadderPolicy } from './maintenance-ladder.js';
 import type { LiquidationPositionRow, QuotedMarkSource } from './liquidation-tick.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
@@ -64,7 +64,7 @@ const quotedAt = (price: string, at: Date): QuotedMarkSource => ({
 async function tickAt(now: Date, delivered: boolean) {
   const posts: PostRequest[] = [];
   const closed: string[] = [];
-  const ledger: Pick<LedgerClient, 'post' | 'balance'> = {
+  const ledger: Pick<MemoryLedgerBook, 'post' | 'balance'> = {
     async post(req) {
       posts.push(req);
       return { id: 'tx' } as never;

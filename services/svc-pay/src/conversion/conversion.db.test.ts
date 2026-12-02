@@ -15,7 +15,7 @@ import {
   userAvailable,
   venueBoundary,
   type Amount,
-  type LedgerClient,
+  type MemoryLedgerBook,
 } from '@intafaced/ledger-client';
 import { VenueUnavailableError, type PlaceOrderRequest, type VenueOrder } from '@intafaced/venue-contracts';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -111,7 +111,7 @@ describe('W6 USD to USDT conversion', () => {
     return { userId, merchantId, settlementId: settlements[0]!.id, caller: asUser(userId) };
   }
 
-  async function fund(ledger: LedgerClient, merchantId: string, amount: Amount = HUNDRED): Promise<void> {
+  async function fund(ledger: MemoryLedgerBook, merchantId: string, amount: Amount = HUNDRED): Promise<void> {
     await ledger.post(
       recipes.paymentCapture({
         paymentId: randomUUID(),
@@ -136,7 +136,7 @@ describe('W6 USD to USDT conversion', () => {
 
   function service(
     venue: ConversionVenue,
-    extra: Partial<Omit<ConversionServiceDeps, 'ledger'>> & { ledger?: LedgerClient | ConversionLedger } = {},
+    extra: Partial<Omit<ConversionServiceDeps, 'ledger'>> & { ledger?: MemoryLedgerBook | ConversionLedger } = {},
   ): ConversionService {
     const ledger = extra.ledger
       ? 'postRecipe' in extra.ledger
@@ -1179,7 +1179,7 @@ describe('W6 USD to USDT conversion', () => {
     const inner = new MemoryLedger();
     await fund(inner, who.merchantId);
     let thrown = false;
-    const ledger: LedgerClient = {
+    const ledger: MemoryLedgerBook = {
       async post(request) {
         const tx = await inner.post(request);
         if (!thrown && request.idempotencyKey.startsWith('pay.conversion.hold:')) {
@@ -1211,7 +1211,7 @@ describe('W6 USD to USDT conversion', () => {
     const inner = new MemoryLedger();
     await fund(inner, who.merchantId);
     let failNext = true;
-    const ledger: LedgerClient = {
+    const ledger: MemoryLedgerBook = {
       async post(request) {
         if (failNext && request.idempotencyKey.startsWith('pay.conversion.hold:')) {
           failNext = false;
@@ -1923,7 +1923,7 @@ describe('W6 USD to USDT conversion', () => {
     await inner.post(
       recipes.fxConversionHold({ conversionId: other, merchantId: who.merchantId, fromAsset: 'USD', amount: parseAmount('10') }),
     );
-    const ledger: LedgerClient = {
+    const ledger: MemoryLedgerBook = {
       async post(request) {
         if (request.idempotencyKey === `pay.conversion.release:${stuck}:0`) {
           throw Object.assign(new Error('conflict'), { code: 'ledger.idempotency_conflict' });

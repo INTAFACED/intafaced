@@ -25,7 +25,7 @@ import {
   recipes,
   userAvailable,
   type AccountRef,
-  type LedgerClient,
+  type MemoryLedgerBook,
   type PostRequest,
 } from '@intafaced/ledger-client';
 import type { Principal } from '@intafaced/auth';
@@ -295,7 +295,7 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
     }
   });
 
-  function build(overrides: Partial<MatchedOrdersDeps> = {}, ledgerImpl: LedgerClient = ledger): MatchedFuturesOrders {
+  function build(overrides: Partial<MatchedOrdersDeps> = {}, ledgerImpl: MemoryLedgerBook = ledger): MatchedFuturesOrders {
     return new MatchedFuturesOrders({
       sql,
       ledger: tradeLedgerOver(ledgerImpl),
@@ -355,7 +355,7 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
     await ledger.post(recipes.futuresInsuranceTopup({ topupId: `top-${id}`, assetId: USDT, amount: A(amount) }));
   }
 
-  function adlDeps(ledgerImpl: Pick<LedgerClient, 'post' | 'balance' | 'getTxByKey'> = ledger): LiquidationAdlDeps {
+  function adlDeps(ledgerImpl: Pick<MemoryLedgerBook, 'post' | 'balance' | 'getTxByKey'> = ledger): LiquidationAdlDeps {
     const reducer = sqlAdlPairReducer(sql, tradeLedgerOver(ledgerImpl));
     return {
       policy: { maxReduceBps: 10_000 },
@@ -832,7 +832,7 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
           if (ref.ownerId !== 'insurance-fund' || !drained || reads++ === 0) return real;
           return { ...real, amount: A('3') };
         },
-      } as LedgerClient;
+      } as MemoryLedgerBook;
       const svc = build({}, view);
       expect((await tick({ svc, adl: adlDeps() })).items.find((i) => i.positionId === alice.id)).toMatchObject({
         outcome: 'skipped_insurance_underfunded',
@@ -879,7 +879,7 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
           }
           return tx;
         },
-      } as LedgerClient;
+      } as MemoryLedgerBook;
       const svc = build({}, view);
       expect((await tick({ svc, adl: adlDeps() })).items.find((i) => i.positionId === alice.id)).toMatchObject({ outcome: 'errored' });
       expect(await rungs()).toMatchObject([{ kind: 'matched', state: 'planned' }]);
@@ -988,7 +988,7 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
           if (ref.ownerId === 'insurance-fund') throw new Error('ledger read timed out');
           return ledger.balance(ref);
         },
-      } as LedgerClient;
+      } as MemoryLedgerBook;
       await tick({ svc: build({}, blind) });
       expect(parseAmount((await liquidationOrders())[0]!.limit_price)).toBe(A('90'));
       expect(await bal(FUND)).toBe(A('10'));
@@ -1095,7 +1095,7 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
           }
           return tx;
         },
-      } as LedgerClient;
+      } as MemoryLedgerBook;
       const first = await tick({ svc: build({}, crashing) });
       expect(first.items.find((i) => i.positionId === alice.id)).toMatchObject({ outcome: 'errored' });
       expect(await sql`SELECT 1 FROM trade.futures_order_fills WHERE state = 'pending'`).toHaveLength(1);
@@ -1191,7 +1191,7 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
           }
           return tx;
         },
-      } as LedgerClient;
+      } as MemoryLedgerBook;
       const a = tick({ svc: build({}, slow) });
       while (!blocked) await new Promise((resolve) => setTimeout(resolve, 5));
       expect((await tick()).items.find((i) => i.positionId === alice.id)).toMatchObject({
@@ -1252,7 +1252,7 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
           }
           return tx;
         },
-      } as LedgerClient;
+      } as MemoryLedgerBook;
 
       let stateAtAdl: string | undefined;
       let marginAtAdl: string | undefined;
@@ -1308,7 +1308,7 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
           }
           return tx;
         },
-      } as LedgerClient;
+      } as MemoryLedgerBook;
 
       const first = await tick({ svc: build({}, recording) });
       expect(first.items.find((i) => i.positionId === alice.id)).toMatchObject({ outcome: 'errored' });
@@ -1404,7 +1404,7 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
           }
           return ledger.post(r);
         },
-      } as LedgerClient;
+      } as MemoryLedgerBook;
 
       const res = await tick({ svc: build({}, beforeRelease) });
       expect(charged).toBe(true);
@@ -1443,7 +1443,7 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
           }
           return tx;
         },
-      } as LedgerClient;
+      } as MemoryLedgerBook;
 
       expect((await tick({ svc: build({}, crashOnce) })).items.find((i) => i.positionId === alice.id)).toMatchObject({
         outcome: 'errored',
@@ -1487,7 +1487,7 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
           }
           return ledger.post(r);
         },
-      } as LedgerClient;
+      } as MemoryLedgerBook;
 
       expect((await tick({ svc: build({}, captureAndAbort) })).items.find((i) => i.positionId === alice.id)).toMatchObject({
         outcome: 'errored',
@@ -1619,7 +1619,7 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
       await acks.recordAck(BOB, ADL_DISCLOSURE_VERSION, NOW);
       mark = A('89');
       let armed = true;
-      const failing: Pick<LedgerClient, 'post' | 'balance' | 'getTxByKey'> = {
+      const failing: Pick<MemoryLedgerBook, 'post' | 'balance' | 'getTxByKey'> = {
         balance: (ref) => ledger.balance(ref),
         getTxByKey: (key) => ledger.getTxByKey(key),
         post: async (req) => {

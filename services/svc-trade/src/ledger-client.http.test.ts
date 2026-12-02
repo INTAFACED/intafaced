@@ -175,9 +175,10 @@ describe('createLedgerClient receipts', () => {
     const ledger = new MemoryLedger();
     vi.stubGlobal('fetch', ledgerDoorOver(ledger, []));
     const client = createLedgerClient('http://ledger.test', SECRET);
-    const tx = await client.post(
-      recipes.deposit({ userId: USER, assetId: 'USDT', amount: parseAmount('10'), rail: 'test', railRef: 'rcpt' }),
-    );
+    const tx = await client.postRecipe({
+      recipe: 'deposit',
+      input: { userId: USER, assetId: 'USDT', amount: '10', rail: 'test', railRef: 'rcpt' },
+    });
     expect(tx.entries.length).toBeGreaterThanOrEqual(2);
     expect(tx.entries.some((e) => e.assetId === 'USDT' && formatAmount(e.amount) === '10')).toBe(true);
   });
@@ -189,7 +190,7 @@ describe('createLedgerClient receipts', () => {
     );
     const client = createLedgerClient('http://ledger.test', SECRET);
     await expect(
-      client.post(recipes.deposit({ userId: USER, assetId: 'USDT', amount: parseAmount('1'), rail: 'test', railRef: 'bad-ack' })),
+      client.postRecipe({ recipe: 'deposit', input: { userId: USER, assetId: 'USDT', amount: '1', rail: 'test', railRef: 'bad-ack' } }),
     ).rejects.toThrow(/outcome unknown/);
   });
 
@@ -218,7 +219,7 @@ describe('createLedgerClient timeout', () => {
     );
     const client = createLedgerClient('http://ledger.test', SECRET);
     const postErr = await client
-      .post(recipes.deposit({ userId: USER, assetId: 'USDT', amount: parseAmount('1'), rail: 'test', railRef: 'timeout' }))
+      .postRecipe({ recipe: 'deposit', input: { userId: USER, assetId: 'USDT', amount: '1', rail: 'test', railRef: 'timeout' } })
       .then(() => {
         throw new Error('post resolved');
       })
