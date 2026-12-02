@@ -80,7 +80,7 @@ export interface PendingOrder {
 export interface HeldKey {
   readonly address: string;
   readonly privateKey: `0x${string}`;
-  /** The session ticket's next order count: kept with the key, so a reload never reuses an order's business key. */
+  /** The session ticket's next order count: kept with the key, so no order in this tab reuses a business key; a reload loses both, and the tab's next key is a new lane or session. */
   readonly nextTicket: number;
   readonly pendingOrder: PendingOrder | null;
   /** This tab's own ticket lane under the key ('' for the tab that made it), so two tabs never number one order alike. */
