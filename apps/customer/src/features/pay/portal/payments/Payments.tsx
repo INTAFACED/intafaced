@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Button } from '@intafaced/ui';
+import { Button, ButtonLink } from '@intafaced/ui/lit';
 import type { PaymentViewColumn } from '@intafaced/contracts/pay-payment-views';
 import { EmptyState } from '../../ui-kit';
 import { useResource, type Resource } from '../../../../shared/resource';
@@ -166,9 +166,9 @@ export function PaymentsView({
             title={t(filtered ? 'pay_emptyFilteredTitle' : 'pay_emptyTitle')}
             action={
               filtered ? undefined : (
-                <Button variant="primary" nativeButton={false} role="link" render={<a href="/pay/links/new" />}>
+                <ButtonLink tone="primary" href="/pay/links/new">
                   {t('createLink')}
-                </Button>
+                </ButtonLink>
               )
             }
           >
@@ -191,7 +191,7 @@ export function PaymentsView({
             />
             <div className="lt-actions">
               {list.hasMore && (
-                <Button variant="secondary" onClick={loadMore} disabled={list.more === 'loading'}>
+                <Button tone="secondary" onClick={loadMore} disabled={list.more === 'loading'}>
                   {list.more === 'loading' ? t('pay_loadingMore') : t('pay_loadMore')}
                 </Button>
               )}
@@ -393,14 +393,9 @@ export function PaymentDetailView({
                 action={
                   canRefund(p) ? (
                     <MoneyAction kind="refund">
-                      <Button
-                        variant="primary"
-                        nativeButton={false}
-                        role="link"
-                        render={<a href={`/pay/refunds/new?payment=${encodeURIComponent(p.id)}`} />}
-                      >
+                      <ButtonLink tone="primary" href={`/pay/refunds/new?payment=${encodeURIComponent(p.id)}`}>
                         {t('pay_refund')}
-                      </Button>
+                      </ButtonLink>
                     </MoneyAction>
                   ) : undefined
                 }
