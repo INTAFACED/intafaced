@@ -11,9 +11,7 @@ import path from 'node:path';
 import test from 'node:test';
 import * as host from './beta-host.mjs';
 import {
-  ANVIL_DIR_LABEL,
   ANVIL_IMAGE,
-  ANVIL_SLOT_LABEL,
   BETA_CUSTODY,
   BETA_LINK,
   BETA_OWN_HOSTS,
@@ -627,11 +625,13 @@ test("the beta runs its TEST chain with the journeys' pinned anvil image, so the
     false,
     'the same launcher is not new',
   );
+  assert.equal(host.ANVIL_DIR_LABEL, 'intafaced.beta.anvil');
+  assert.equal(host.ANVIL_SLOT_LABEL, 'intafaced.beta.slot');
   assert.equal(fs.readFileSync(paths.anvil, 'utf8'), anvilLauncher(paths));
   assert.match(
     anvilLauncher(paths),
     new RegExp(
-      `^#!/bin/sh\\nexec docker run --rm --init --network host --label '${ANVIL_DIR_LABEL}=${path.resolve(paths.root).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}' --label '${ANVIL_SLOT_LABEL}=${BETA_SLOT}' ghcr\\.io/foundry-rs/foundry:v1\\.9\\.0 "anvil \\$\\*"\\n$`,
+      `^#!/bin/sh\\nexec docker run --rm --init --network host --label '${host.ANVIL_DIR_LABEL}=${path.resolve(paths.root).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}' --label '${host.ANVIL_SLOT_LABEL}=${BETA_SLOT}' ghcr\\.io/foundry-rs/foundry:v1\\.9\\.0 "anvil \\$\\*"\\n$`,
     ),
   );
   // A launcher on another image (the journeys' v1.5.1, which the beta ran until now) or an older unlabeled launcher is

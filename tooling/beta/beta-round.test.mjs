@@ -9,15 +9,12 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import {
-  ANVIL_DIR_LABEL,
-  ANVIL_SLOT_LABEL,
   BETA_MOVE_AT,
   BETA_SLOT,
   READY_WAIT_MS,
   askBack,
   askMove,
   betaPaths,
-  chainAlive,
   decide,
   ensureAnvil,
   frontAction,
@@ -27,7 +24,6 @@ import {
   round,
   slotStart,
   statusLine,
-  stopLeftoverAnvils,
   syncFront,
   venueReadied,
 } from './beta-host.mjs';
@@ -1019,6 +1015,8 @@ if (args[0] === 'run') {
 }
 
 test('#12445: after a host kill leaves a beta TEST chain container on the slot port, the next round stops and replaces it; an unrelated process still refuses', async () => {
+  // Read new exports at run time, so this file loads on the code before the fix and fails here by its own assert.
+  const { stopLeftoverAnvils } = await import('./beta-host.mjs');
   const { startNewAnvil } = await import('../scripts/local-test-stack.mjs');
   const { CHAIN_PORTS } = await import('../scripts/local-test-chain.mjs');
   const paths = home();
@@ -1056,7 +1054,7 @@ test('#12445: after a host kill leaves a beta TEST chain container on the slot p
       return round(paths, {
         ...io,
         anvil: (p) => ensureAnvil(p, docker.sh),
-        reapAnvil: (p) => stopLeftoverAnvils(p, { sh: docker.sh }),
+        ...(stopLeftoverAnvils ? { reapAnvil: (p) => stopLeftoverAnvils(p, { sh: docker.sh }) } : {}),
         run: async (_p, _cmd, args) => {
           if (!args.includes('launch')) return 0;
           refused = null;
@@ -1124,6 +1122,10 @@ test('#12445: after a host kill leaves a beta TEST chain container on the slot p
 });
 
 test('#12445: stopLeftoverAnvils ignores strangers (unlabeled, other dir, other slot) and never stops containers while chain is alive', async () => {
+  // Read new exports at run time, so this file loads on the code before the fix and fails here by its own assert.
+  const { ANVIL_DIR_LABEL, ANVIL_SLOT_LABEL, chainAlive, stopLeftoverAnvils } = await import('./beta-host.mjs');
+  assert.equal(typeof stopLeftoverAnvils, 'function', 'beta-host.mjs exports stopLeftoverAnvils');
+  assert.equal(typeof chainAlive, 'function', 'beta-host.mjs exports chainAlive');
   const paths = home();
   const docker = makeFakeDocker(paths.root);
   const children = [];
