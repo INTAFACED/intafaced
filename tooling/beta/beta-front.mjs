@@ -340,6 +340,16 @@ const SEEN_FILE = path.join(os.homedir(), '.intafaced', 'beta', 'seen.json');
 const EVENTS_FILE = path.join(os.homedir(), '.intafaced', 'beta', 'front-events.log');
 /** Where the app's page sends an uncaught error or rejected promise. */
 export const BEACON_PATH = '/__beta/error';
+/**
+ * The beta's closing question (project-state decision PR #4265; apps/customer BetaMoveQuestion.tsx): "Would you move your trading
+ * here?". A viewer's POST to ANSWER_PATH keeps their answer (yes, not-yet or no) and their why in ANSWERS_FILE, one per
+ * viewer, the newest; their GET reads it back. The why is the tester's own words: it stays in this private file on the
+ * box, never in an issue (beta-testers.mjs counts the answers).
+ */
+export const ANSWER_PATH = '/__beta/answer';
+const ANSWERS_FILE = path.join(os.homedir(), '.intafaced', 'beta', 'answers.json');
+export const MOVE_ANSWERS = Object.freeze(['yes', 'not-yet', 'no']);
+const WHY_MAX = 1000;
 /** The `msg` of each line in EVENTS_FILE. */
 export const FRONT_EVENT = Object.freeze({ identity: 'front.identity_failure', client: 'front.client_error' });
 /** A viewer's repeat request rewrites their seen time at most this often. */
@@ -522,6 +532,33 @@ function statusReader(file, cacheMs) {
   };
 }
 
+/** The answers file, or an empty one. */
+export function readAnswers(file = ANSWERS_FILE) {
+  try {
+    const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (doc && typeof doc.viewers === 'object' && doc.viewers !== null) return doc;
+  } catch {}
+  return { kind: 'intafaced-beta-answers', label: 'TEST beta: each viewer\'s answer to "Would you move your trading here?"', viewers: {} };
+}
+
+/** An answer's body as `{ answer, why }`, or null when it names no known answer. */
+function answerOf(text) {
+  let b;
+  try {
+    b = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!b || typeof b !== 'object' || !MOVE_ANSWERS.includes(b.answer)) return null;
+  return {
+    answer: b.answer,
+    why: String(b.why ?? '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, WHY_MAX),
+  };
+}
+
 const REVOKED_COPY = 'Your beta invite was removed. Ask the person who invited you if you think this is a mistake.';
 const ODD_PATH_COPY = 'refused: the request path is not in its normal form (no "." or ".." segments, no backslashes)';
 
@@ -551,6 +588,7 @@ export function frontApp({
   cacheMs = 1000,
   eventsFile = EVENTS_FILE,
   seenFile = SEEN_FILE,
+  answersFile = ANSWERS_FILE,
 } = {}) {
   const status = statusReader(statusFile, cacheMs);
   const changes = statusReader(changedFile, cacheMs);
@@ -595,6 +633,33 @@ export function frontApp({
         record(event);
         res.writeHead(204, { 'cache-control': 'no-store' });
         res.end();
+      });
+    }
+    if (pathname === ANSWER_PATH) {
+      if (!who) return void (req.resume(), refuse(res, 403, 'no viewer'));
+      if (req.method === 'GET') {
+        const kept = readAnswers(answersFile).viewers[who] ?? { answer: null };
+        return send(res, 200, 'application/json; charset=utf-8', JSON.stringify(kept));
+      }
+      if (req.method !== 'POST') return void (req.resume(), refuse(res, 405, 'GET or POST'));
+      const chunks = [];
+      let size = 0;
+      req.on('data', (c) => {
+        size += c.length;
+        if (size <= BEACON_MAX_BYTES) chunks.push(c);
+      });
+      return void req.on('end', () => {
+        if (size > BEACON_MAX_BYTES) return refuse(res, 413, 'request too large');
+        const answer = answerOf(Buffer.concat(chunks).toString('utf8'));
+        if (!answer) return refuse(res, 400, 'not an answer');
+        const doc = readAnswers(answersFile);
+        doc.viewers[who] = { ...answer, at: new Date().toISOString() };
+        try {
+          writePrivate(answersFile, doc);
+        } catch {
+          return refuse(res, 500, 'answer not kept');
+        }
+        send(res, 200, 'application/json; charset=utf-8', JSON.stringify(doc.viewers[who]));
       });
     }
     if (pathname === STATE_PATH) {
