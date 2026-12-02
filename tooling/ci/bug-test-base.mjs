@@ -109,12 +109,15 @@ export function generatedProof(changedStatus) {
   return [...checks];
 }
 
-/** The issues a pull request says it closes, and the one its claim branch (`fix/<n>`) names, in order, once each. */
+/**
+ * The issues a pull request says it closes, and the one its claim branch names, in order, once each. A claim branch is
+ * `fix/<n>`, or `fix/<n>-<words>` / `fix/<n>/<words>` (#12437's `fix/12398-edge` had no closing line and was skipped).
+ */
 export function bugCandidates({ body = '', headRef = '' } = {}) {
   const found = [];
   const re = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+(?:INTAFACED\/intafaced)?#(\d+)\b/gi;
   for (const m of String(body ?? '').matchAll(re)) found.push(Number(m[1]));
-  const branch = /^fix\/(\d+)$/.exec(String(headRef ?? ''));
+  const branch = /^fix\/(\d+)(?:[-/].+)?$/.exec(String(headRef ?? ''));
   if (branch) found.push(Number(branch[1]));
   return [...new Set(found)];
 }

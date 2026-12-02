@@ -31,6 +31,18 @@ test('the bug a pull request fixes: its closing words, then its claim branch, on
   assert.deepEqual(bugCandidates({ body: null, headRef: 'fix/11267' }), [11267]);
 });
 
+test('a claim branch with words after its number names the bug: fix/<n>-<words> and fix/<n>/<words>', () => {
+  // #12437 (fix/12398-edge), #12403 (fix/12339-notes) and #12443 (fix/12374-oco-expiry) had no closing line, and the job
+  // skipped them.
+  assert.deepEqual(bugCandidates({ body: '', headRef: 'fix/12398-edge' }), [12398]);
+  assert.deepEqual(bugCandidates({ body: 'See #1.', headRef: 'fix/12374-oco-expiry' }), [12374]);
+  assert.deepEqual(bugCandidates({ body: null, headRef: 'fix/12339/notes' }), [12339]);
+  assert.deepEqual(bugCandidates({ body: 'Fixes #12398', headRef: 'fix/12398-edge' }), [12398]);
+  // Not a claim branch: a weed's, a number run into words, or the number elsewhere in the name.
+  for (const headRef of ['fix/ps-4100', 'fix/ps-4100-x', 'fix/12398edge', 'fix/x-12398', 'refix/12398-a', 'fix/12398_a'])
+    assert.deepEqual(bugCandidates({ body: '', headRef }), [], headRef);
+});
+
 test('which candidate is a bug; one that cannot be read, refused or unreachable, is checked as a bug', async () => {
   const answer = (body, ok = true, status = 200) => ({ ok, status, json: async () => body });
   const issues = {

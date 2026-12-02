@@ -28,6 +28,7 @@ const POLICY = {
   maxAttempts: 3,
   requestMax: 2,
   requestWindowSeconds: 3600,
+  sourceRequestMax: 100,
   subjectKey: 'test-only-flow-subject-key-0123456789abcdef',
   notifyUnknown: false,
 } as const;
@@ -301,7 +302,7 @@ if (!available) {
 
     it('answers a known and an unknown address in about the same time', async () => {
       const user = await register();
-      auth.usePasswordResetPolicy({ ...POLICY, requestMax: 1_000 });
+      auth.usePasswordResetPolicy({ ...POLICY, requestMax: 1_000, sourceRequestMax: 1_000 });
       auth.useMailRelayTrigger(undefined);
       const time = async (email: string) => {
         const t0 = performance.now();

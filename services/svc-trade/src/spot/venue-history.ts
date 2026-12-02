@@ -119,6 +119,7 @@ const bookRowSchema = z.object({
 const readsRowSchema = z.object({ reads: z.coerce.number().int(), unbroken: z.coerce.number().int() });
 const gapRowSchema = z.object({ after_sequence: pgBigint, before_sequence: pgBigint });
 const dayRowSchema = z.object({ day: z.string() });
+const stalePrintDayRowSchema = z.object({ day: z.string(), need_trades: z.boolean(), need_candles: z.boolean() });
 
 /** The lowest and highest of a list of sequences, without spreading a day's worth into one call. */
 function span(seqs: readonly number[]): { firstSequence: number | null; lastSequence: number | null } {
@@ -227,6 +228,73 @@ export class SqlVenueHistory {
               ${JSON.stringify(levels(book.asks))}::text::jsonb)
     `;
     return true;
+  }
+
+  /**
+   * The UTC days (newest first, at most 31) whose dataset file actually needs building: either no file exists yet, or
+   * the day's window has closed (`window_end <= now()`) and its source table holds a newer sequence than the published
+   * manifest. Open windows already published keep their first file (`upsertDataset` discards updates while open), and
+   * closed days whose `last_sequence` already matches `MAX(sequence)` are already complete.
+   */
+  async daysToBuild(
+    { venueId, symbol }: VenueMarket,
+    opts: { readonly includeBooks?: boolean } = {},
+  ): Promise<{ tradeDays: string[]; candleDays: string[]; bookDays: string[] }> {
+    const tradesPrefix = `history:venue:${venueId}:${symbol}:trades:`;
+    const candlesPrefix = `history:venue:${venueId}:${symbol}:candles:`;
+    const booksPrefix = `history:venue:${venueId}:${symbol}:book_snapshots:`;
+    const [prints, books] = await Promise.all([
+      this.sql`
+        WITH days AS (
+          SELECT to_char(traded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
+                 MAX(sequence) AS max_seq
+            FROM trade.history_venue_prints
+           WHERE venue_id = ${venueId} AND symbol = ${symbol}
+           GROUP BY 1
+           ORDER BY 1 DESC
+           LIMIT 31
+        )
+        SELECT d.day,
+               (dt.dataset_key IS NULL OR (dt.window_end <= now() AND dt.last_sequence IS DISTINCT FROM d.max_seq)) AS need_trades,
+               (dc.dataset_key IS NULL OR (dc.window_end <= now() AND dc.last_sequence IS DISTINCT FROM d.max_seq)) AS need_candles
+          FROM days d
+          LEFT JOIN trade.history_datasets dt ON dt.dataset_key = ${tradesPrefix} || d.day
+          LEFT JOIN trade.history_datasets dc ON dc.dataset_key = ${candlesPrefix} || d.day
+         WHERE dt.dataset_key IS NULL
+            OR dc.dataset_key IS NULL
+            OR (dt.window_end <= now() AND dt.last_sequence IS DISTINCT FROM d.max_seq)
+            OR (dc.window_end <= now() AND dc.last_sequence IS DISTINCT FROM d.max_seq)
+         ORDER BY d.day DESC
+      `,
+      opts.includeBooks === false
+        ? Promise.resolve([])
+        : this.sql`
+            WITH days AS (
+              SELECT to_char(captured_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
+                     MAX(sequence) AS max_seq
+                FROM trade.history_venue_book_snapshots
+               WHERE venue_id = ${venueId} AND symbol = ${symbol}
+               GROUP BY 1
+               ORDER BY 1 DESC
+               LIMIT 31
+            )
+            SELECT d.day
+              FROM days d
+              LEFT JOIN trade.history_datasets db ON db.dataset_key = ${booksPrefix} || d.day
+             WHERE db.dataset_key IS NULL
+                OR (db.window_end <= now() AND db.last_sequence IS DISTINCT FROM d.max_seq)
+             ORDER BY d.day DESC
+          `,
+    ]);
+    const printRows = stalePrintDayRowSchema.array().parse(prints);
+    return {
+      tradeDays: printRows.filter((r) => r.need_trades).map((r) => r.day),
+      candleDays: printRows.filter((r) => r.need_candles).map((r) => r.day),
+      bookDays: dayRowSchema
+        .array()
+        .parse(books)
+        .map((r) => r.day),
+    };
   }
 
   /** The UTC days (newest first, at most 31) with kept prints, and with kept book captures. */

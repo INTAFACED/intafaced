@@ -63,7 +63,7 @@ describe('the trading session key, on this device only', () => {
     expect(heldKey('user-1', store)).toBeNull();
   });
 
-  it('the ticket count and an order still waiting for its answer are kept with the key, so a reload never reuses an order key', () => {
+  it('the ticket count and an order still waiting for its answer are kept with the key, so no press in this tab reuses an order key', () => {
     const store = memoryStorage();
     const key = freshKey('user-1', store);
     expect(key).toMatchObject({ nextTicket: 1, pendingOrder: null });

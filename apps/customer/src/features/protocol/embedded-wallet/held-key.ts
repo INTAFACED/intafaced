@@ -5,7 +5,7 @@ const privateKey = z.string().regex(/^0x[0-9a-f]{64}$/);
 /** A tab's own order-ticket lane under one key: '' for the tab that made it, `1`, `1.2`, … for tabs it was handed to. */
 const lane = z.string().regex(/^(?:[1-9]\d*(?:\.[1-9]\d*)*)?$/);
 
-/** The session key as this tab keeps it in sessionStorage (trading-session.ts): a browser record, never a service answer. */
+/** The session key as this tab keeps it in memory (trading-session.ts): a browser record, never a service answer. */
 export const heldSchema = z.object({
   address,
   privateKey,
