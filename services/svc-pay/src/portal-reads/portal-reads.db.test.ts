@@ -7,7 +7,7 @@ import { testPostgres } from '@intafaced/db/test-postgres';
 import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import { MemoryLedger, parseAmount, recipes, type LedgerClient } from '@intafaced/ledger-client';
+import { MemoryLedger, parseAmount, recipes, type MemoryLedgerBook } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { maskDestination } from '../control/mask-destination.js';
 import { teamReadFromSql } from '../merchant-team-read.js';
@@ -97,7 +97,7 @@ describe('merchant portal reads', () => {
   let adminStop: () => Promise<void> = async () => undefined;
   let db: TestDatabase | undefined;
   let sql!: TestDatabase['sql'];
-  let ledger!: LedgerClient;
+  let ledger!: MemoryLedgerBook;
   let pay!: PayService;
   let router!: ReturnType<typeof createPayRouter>;
 

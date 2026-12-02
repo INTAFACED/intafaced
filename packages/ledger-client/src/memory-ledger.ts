@@ -24,6 +24,10 @@ import {
 import { assetIds, crossShardAnchor, hashAssetTx } from './sharding.js';
 import { balanceAllowed, heldForRefusal } from './accounts.js';
 import { POST_ATTEMPTS_FIELD, stampPostAttempts } from './post-outcome.js';
+import { postRecipeRequest, type PostRecipeCall } from './post-recipe-record.js';
+
+/** Reference in-memory book surface used by conformance tests and in-process door wrappers (`recipePosterOver`). */
+export type MemoryLedgerBook = Pick<MemoryLedger, 'post' | 'balance' | 'balances' | 'getTx' | 'getTxByKey'>;
 
 /**
  * Reference ledger implementation, in memory.
@@ -56,6 +60,14 @@ export class MemoryLedger implements LedgerClient {
   // Which balances an entry may leave is `balanceAllowed` (accounts.ts): `treasury`, the boundary with the outside world,
   // may run negative (by exactly what is out there); every other owner is hard non-negative; and an own-funds place, whose
   // negative balance is our money there, may never go above zero. Postgres applies the same function.
+
+  /**
+   * In-process `postRecipe` door: builds the post with the same function svc-ledger runs
+   * and books it through this in-memory engine.
+   */
+  async postRecipe(call: PostRecipeCall): Promise<LedgerTx> {
+    return this.post(postRecipeRequest(call).request);
+  }
 
   /**
    * One in-process call is one attempt, so a refusal carries the count the HTTP client would stamp on a single attempt

@@ -25,6 +25,7 @@ import {
   recipes,
   userAvailable,
   type LedgerClient,
+  type MemoryLedgerBook,
   type PostRequest,
 } from '@intafaced/ledger-client';
 import type { Principal } from '@intafaced/auth';
@@ -180,7 +181,7 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
     }
   });
 
-  function build(overrides: Partial<MatchedOrdersDeps> = {}, ledgerImpl: LedgerClient = ledger): MatchedFuturesOrders {
+  function build(overrides: Partial<MatchedOrdersDeps> = {}, ledgerImpl: MemoryLedgerBook = ledger): MatchedFuturesOrders {
     return new MatchedFuturesOrders({
       sql,
       ledger: tradeLedgerOver(ledgerImpl),
@@ -664,7 +665,7 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
             return tx;
           },
           balance: (ref: Parameters<LedgerClient['balance']>[0]) => ledger.balance(ref),
-        } as LedgerClient;
+        } as MemoryLedgerBook;
         const fill = {
           marketId: MARKET,
           makerOrderId: aR.orderId,
@@ -828,7 +829,7 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
           return ledger.post(request);
         },
         balance: (ref: Parameters<LedgerClient['balance']>[0]) => ledger.balance(ref),
-      } as LedgerClient;
+      } as MemoryLedgerBook;
       const reduceFill = { marketId: MARKET, makerOrderId: aR.orderId, takerOrderId: carol.orderId, price: '100', qty: '1', sequence: 70 };
       await expect(build({}, throwing).settleFill(reduceFill)).rejects.toThrow('ledger unreachable');
 
@@ -853,7 +854,7 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
           return ledger.post(request);
         },
         balance: (ref: Parameters<LedgerClient['balance']>[0]) => ledger.balance(ref),
-      } as LedgerClient;
+      } as MemoryLedgerBook;
       // Alice's order is the taker, so her side records first and is the one left pending.
       const growFill = {
         marketId: MARKET,
@@ -878,7 +879,7 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
           return ledger.post(request);
         },
         balance: (ref: Parameters<LedgerClient['balance']>[0]) => ledger.balance(ref),
-      } as LedgerClient;
+      } as MemoryLedgerBook;
       const reduceFill = { marketId: MARKET, makerOrderId: aR.orderId, takerOrderId: carol.orderId, price: '100', qty: '1', sequence: 51 };
       await expect(build({}, throwing).settleFill(reduceFill)).rejects.toThrow('ledger unreachable');
       const pending = await sql<{ kind: string }[]>`SELECT kind FROM trade.futures_order_fills WHERE state = 'pending'`;

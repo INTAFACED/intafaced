@@ -13,7 +13,7 @@ import {
   recipes,
   userAvailable,
   orderHoldAccount,
-  type LedgerClient,
+  type MemoryLedgerBook,
   POST_IN_FLIGHT_BOUND_SECONDS,
 } from '@intafaced/ledger-client';
 import { fillsProveNoFill } from './trade-service.js';
@@ -243,7 +243,7 @@ describe('svc-trade order-route-reconcile (H8a PG-hard)', () => {
         )
       `;
 
-      const wrapped: LedgerClient = {
+      const wrapped: MemoryLedgerBook = {
         post: (req) => ledger.post(req),
         balance: async (ref) => {
           const snap = await ledger.balance(ref);

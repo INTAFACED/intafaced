@@ -8,7 +8,7 @@ import {
   parseAmount as amt,
   recipes,
   railBoundary,
-  type LedgerClient,
+  type MemoryLedgerBook,
 } from '@intafaced/ledger-client';
 import {
   chargebackKeys,
@@ -230,7 +230,7 @@ describe('postDisputeOpening — ledger-client only', () => {
 
 describe('chargeback posts check the ledger receipt', () => {
   /** A ledger that answers every post with an earlier, unrelated transaction: the foreign receipt the check exists for. */
-  async function foreignReceiptLedger(): Promise<LedgerClient> {
+  async function foreignReceiptLedger(): Promise<MemoryLedgerBook> {
     const inner = new MemoryLedger();
     const foreign = await inner.post(
       recipes.paymentCapture({
@@ -242,7 +242,7 @@ describe('chargeback posts check the ledger receipt', () => {
         railRef: 'ch_pay-foreign',
       }),
     );
-    return Object.assign(Object.create(inner) as LedgerClient, { post: async () => foreign });
+    return Object.assign(Object.create(inner) as MemoryLedgerBook, { post: async () => foreign });
   }
   const open = {
     disputeId: 'dsp-foreign',
@@ -255,7 +255,7 @@ describe('chargeback posts check the ledger receipt', () => {
     fromMerchantBalance: amt('0'),
   };
   const short = { disputeId: 'dsp-foreign', paymentId: PAYMENT, merchantId: MERCHANT, assetId: 'USDT', rail: RAIL, amount: amt('3') };
-  const cases: [string, (ledger: LedgerClient) => Promise<unknown>][] = [
+  const cases: [string, (ledger: MemoryLedgerBook) => Promise<unknown>][] = [
     ['opening', (l) => postDisputeOpening(payLedgerOver(l), open)],
     ['shortfall', (l) => postDisputeShortfall(payLedgerOver(l), short)],
     ['won', (l) => postDisputeWon(payLedgerOver(l), open)],

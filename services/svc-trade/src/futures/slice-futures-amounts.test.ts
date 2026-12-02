@@ -6,7 +6,7 @@ import {
   parseAmount as amt,
   recipes,
   type AccountRef,
-  type LedgerClient,
+  type MemoryLedgerBook,
   type PostRequest,
   stampPostAttempts,
 } from '@intafaced/ledger-client';
@@ -365,7 +365,7 @@ function creditBook(options?: { balanceThrows?: boolean; ladder?: { depth: Depth
   const marks = memoryMarkBook();
   const ledger = new MemoryLedger();
   const readBalance = ledger.balance.bind(ledger);
-  const client: LedgerClient = {
+  const client: MemoryLedgerBook = {
     async post(request: PostRequest) {
       return ledger.post(request);
     },
@@ -377,7 +377,7 @@ function creditBook(options?: { balanceThrows?: boolean; ladder?: { depth: Depth
       if (options?.balanceThrows) throw new Error('balance down');
       return ledger.balances(...args);
     },
-  } as LedgerClient;
+  } as MemoryLedgerBook;
 
   process.env.TRADE_FUTURES_ENABLED = 'true';
   process.env.TRADE_FUTURES_JOBS_ENABLED = 'true';

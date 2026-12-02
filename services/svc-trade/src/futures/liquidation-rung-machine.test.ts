@@ -41,10 +41,10 @@ import {
 import { tradeLedgerOver } from '../trade-ledger.js';
 import { postRecipeRequest } from '@intafaced/ledger-client/post-recipe';
 import { futuresLossCall, futuresReleaseCall } from './close-calls.js';
-import type { LedgerClient } from '@intafaced/ledger-client';
+import type { MemoryLedgerBook } from '@intafaced/ledger-client';
 
 /** The tick's ledger, as this test drives it: its door posts through this `post`. */
-type LedgerWithPost = LiquidationTickDeps['ledger'] & Pick<LedgerClient, 'post' | 'getTxByKey'>;
+type LedgerWithPost = LiquidationTickDeps['ledger'] & Pick<MemoryLedgerBook, 'post' | 'getTxByKey'>;
 
 const USER = '11111111-1111-4111-8111-111111111111';
 const AT = new Date('2026-08-12T14:00:00.000Z');
@@ -180,7 +180,7 @@ function harness(opts: { insurance?: Amount; pot?: Amount } = {}) {
       async getTxByKey() {
         throw new Error('getTxByKey is not exposed over the internal ledger API — query svc-ledger directly');
       },
-    } as Pick<LedgerClient, 'post' | 'balance'>),
+    } as Pick<MemoryLedgerBook, 'post' | 'balance'>),
     now: () => AT,
     ladder: {
       depth: {

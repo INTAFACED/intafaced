@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { MemoryEventBus } from '@intafaced/events';
-import { burnAccount, parseAmount, type LedgerClient } from '@intafaced/ledger-client';
+import { burnAccount, parseAmount, type MemoryLedgerBook } from '@intafaced/ledger-client';
 import { DEFAULT_BUYBACK_PARAMS } from './economics/buyback.js';
 import { DEFAULT_EMISSION_PARAMS } from './economics/emission.js';
 import { recordingSql } from './sql-recorder.testkit.js';
@@ -195,7 +195,7 @@ describe('treasury view', () => {
       },
     ]);
     const asked: string[] = [];
-    const ledger = new Proxy({} as LedgerClient, {
+    const ledger = new Proxy({} as MemoryLedgerBook, {
       get: (_target, method: string) =>
         method === 'balance'
           ? async (account: unknown) => {

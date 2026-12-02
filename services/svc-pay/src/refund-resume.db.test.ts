@@ -5,7 +5,7 @@ import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Hex } from 'viem';
-import { formatAmount, MemoryLedger, merchantClearing, parseAmount as amt, type LedgerClient } from '@intafaced/ledger-client';
+import { formatAmount, MemoryLedger, merchantClearing, parseAmount as amt, type MemoryLedgerBook } from '@intafaced/ledger-client';
 import { PayService, type PaymentView } from './payment-service.js';
 import { installPayoutDestinationShim } from './payout-destination.testkit.js';
 import { truncatePayForTest } from './payment-events-test-reset.js';
@@ -92,7 +92,7 @@ describe('refund resumed after a lost rail reply', { timeout: 30_000 }, () => {
       crypto,
       new BankPayoutAbsentAdapter(),
     ]);
-    pay = new PayService(sql, payLedgerOver(ledger as LedgerClient), rails, {
+    pay = new PayService(sql, payLedgerOver(ledger as MemoryLedgerBook), rails, {
       payoutDestinations: memoryPayoutDestinations(),
       checkoutRiskBand: 'low',
       routingProfiles: REFERENCE_RAIL_ROUTING_PROFILES.map((p) =>
@@ -272,7 +272,7 @@ describe('refund resumed after a lost rail reply', { timeout: 30_000 }, () => {
       adapter,
       new BankPayoutAbsentAdapter(),
     ]);
-    return new PayService(sql, payLedgerOver(ledger as LedgerClient), rails, {
+    return new PayService(sql, payLedgerOver(ledger as MemoryLedgerBook), rails, {
       payoutDestinations: memoryPayoutDestinations(),
       checkoutRiskBand: 'low',
       routingProfiles: REFERENCE_RAIL_ROUTING_PROFILES.map((p) =>

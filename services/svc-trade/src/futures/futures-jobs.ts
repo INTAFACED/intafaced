@@ -114,7 +114,7 @@ export interface FuturesJobsConfig {
 
 export interface FuturesJobsDeps {
   sql: Sql;
-  ledger: Pick<LedgerClient, 'post' | 'balance'> & RecipePoster;
+  ledger: Pick<LedgerClient, 'balance'> & RecipePoster;
   matching: MatchingClient;
   bus: EventBus | null;
   config: FuturesJobsConfig;

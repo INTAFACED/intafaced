@@ -15,7 +15,7 @@ import {
   positionCollateralAccount,
   recipes,
   userAvailable,
-  type LedgerClient,
+  type MemoryLedgerBook,
 } from '@intafaced/ledger-client';
 import { reportDatedSettlement } from './futures-jobs.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
@@ -52,7 +52,7 @@ async function seed(ledger: MemoryLedger) {
  * lock and realised loss. `futuresRealizeProfit` pays winners from that pot.
  */
 async function fundClearingPot(
-  ledger: Pick<LedgerClient, 'post'>,
+  ledger: Pick<MemoryLedgerBook, 'post'>,
   input: { loserUserId: string; assetId: string; amount: bigint; seedId: string },
 ): Promise<void> {
   const positionId = `loser-${input.seedId}`;

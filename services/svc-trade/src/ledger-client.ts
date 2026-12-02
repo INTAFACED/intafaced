@@ -1,5 +1,4 @@
 import { createHttpLedgerClient } from '@intafaced/ledger-client';
-import { createHttpRecipePoster } from '@intafaced/ledger-client/post-recipe';
 import type { TradeLedger } from './trade-ledger.js';
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
@@ -38,5 +37,5 @@ export function createLedgerClient(
     timeoutMs: LEDGER_CALL_DEADLINE_MS,
     deadlineMs: LEDGER_CALL_DEADLINE_MS,
   };
-  return Object.assign(createHttpLedgerClient(options), createHttpRecipePoster(options));
+  return createHttpLedgerClient(options);
 }

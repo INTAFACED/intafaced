@@ -21,7 +21,7 @@ import {
   recipes,
   userAvailable,
   type Amount,
-  type LedgerClient,
+  type MemoryLedgerBook,
   type LedgerTx,
   type PostRequest,
 } from '@intafaced/ledger-client';
@@ -103,7 +103,7 @@ function holdLedger(
     onHoldRelease?: (release: () => Promise<LedgerTx>) => Promise<LedgerTx>;
     onReadKey?: (key: string) => Promise<LedgerTx | null>;
   },
-): LedgerClient {
+): MemoryLedgerBook {
   return {
     post: (req: PostRequest) => {
       if (req.reason === 'order.hold' && hooks.onHoldPost) return hooks.onHoldPost(() => inner.post(req));

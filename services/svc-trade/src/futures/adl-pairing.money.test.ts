@@ -21,7 +21,7 @@ import {
   recipes,
   userAvailable,
   type Amount,
-  type LedgerClient,
+  type MemoryLedgerBook,
 } from '@intafaced/ledger-client';
 import { ADL_DISCLOSURE_VERSION, memoryAdlDisclosureStore, type AdlDisclosureStore } from './adl-disclosure.js';
 import { ADL_UNCONFIGURED, memoryAdlDisclosureEventStore } from './adl-last-resort.js';
@@ -103,7 +103,7 @@ describe('ADL pairs at the bankruptcy price (PG-hard)', () => {
     return id;
   }
 
-  const bal = async (ref: Parameters<LedgerClient['balance']>[0]) => formatAmount((await ledger.balance(ref)).amount);
+  const bal = async (ref: Parameters<MemoryLedgerBook['balance']>[0]) => formatAmount((await ledger.balance(ref)).amount);
   const pot = () => bal(futuresLossSink('USDT'));
   const row = async (id: string) =>
     (
@@ -112,7 +112,7 @@ describe('ADL pairs at the bankruptcy price (PG-hard)', () => {
     )[0]!;
 
   function adlDeps(
-    over: { ledger?: Pick<LedgerClient, 'post' | 'balance' | 'getTxByKey'>; ranking?: typeof TEST_ADL_RANKING | null } = {},
+    over: { ledger?: Pick<MemoryLedgerBook, 'post' | 'balance' | 'getTxByKey'>; ranking?: typeof TEST_ADL_RANKING | null } = {},
   ) {
     const reducer = sqlAdlPairReducer(sql, tradeLedgerOver(over.ledger ?? ledger));
     return {
@@ -141,7 +141,7 @@ describe('ADL pairs at the bankruptcy price (PG-hard)', () => {
   }
 
   /** The ledger, failing the first post of `reason` once. */
-  function failOnce(reason: string): Pick<LedgerClient, 'post' | 'balance' | 'getTxByKey'> {
+  function failOnce(reason: string): Pick<MemoryLedgerBook, 'post' | 'balance' | 'getTxByKey'> {
     let armed = true;
     return {
       balance: (ref) => ledger.balance(ref),
@@ -293,7 +293,7 @@ describe('ADL pairs at the bankruptcy price (PG-hard)', () => {
     const flaky = new Proxy(ledger, {
       get(target, prop, receiver) {
         if (prop === 'post') {
-          return async (req: Parameters<LedgerClient['post']>[0]) => {
+          return async (req: Parameters<MemoryLedgerBook['post']>[0]) => {
             if (req.reason === 'futures.margin.release' && failRelease) {
               failRelease = false;
               throw new Error('ledger timeout');
@@ -486,7 +486,7 @@ describe('ADL pairs at the bankruptcy price (PG-hard)', () => {
     const lossKey = `futures.loss:${(await sql<{ pair_id: string }[]>`SELECT pair_id FROM trade.futures_adl_pairs`)[0]!.pair_id}:loss`;
     let firstLook = true;
     let landed = false;
-    const racing: Pick<LedgerClient, 'post' | 'balance' | 'getTxByKey'> = {
+    const racing: Pick<MemoryLedgerBook, 'post' | 'balance' | 'getTxByKey'> = {
       balance: (ref) => ledger.balance(ref),
       getTxByKey: async (key) => {
         if (key === lossKey && firstLook) {

@@ -7,7 +7,8 @@
  * (no approved options settlement recipe — PX-S08-O02).
  */
 import type { Sql } from 'postgres';
-import { parseAmount, type Amount, type LedgerClient } from '@intafaced/ledger-client';
+import { parseAmount, type Amount } from '@intafaced/ledger-client';
+import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import { createJobHost, type JobHost } from '../futures/job-host.js';
 import {
   runOptionsExerciseJob,
@@ -49,7 +50,7 @@ export interface OptionsExerciseJobsConfig {
 
 export interface OptionsExerciseJobsDeps {
   sql: Sql;
-  ledger: Pick<LedgerClient, 'post'>;
+  ledger: RecipePoster;
   config: OptionsExerciseJobsConfig;
   now?: () => Date;
   onError?: (name: string, err: unknown) => void;
@@ -176,7 +177,7 @@ export async function runOptionsExerciseScan(input: {
   readonly markPrice?: string | null;
   readonly markets: OptionsExerciseMarkets;
   readonly positions: OptionsExercisePositions;
-  readonly ledger: Pick<LedgerClient, 'post'>;
+  readonly ledger: RecipePoster;
 }): Promise<readonly OptionsExerciseJobResult[]> {
   void input.lastTradePrice;
   void input.markPrice;

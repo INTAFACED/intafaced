@@ -6,6 +6,7 @@ import {
   type AccountRef,
   type HttpLedgerOptions,
   type LedgerClient,
+  type MemoryLedger,
 } from '@intafaced/ledger-client';
 import {
   LEDGER_POST_RECIPE,
@@ -28,8 +29,8 @@ export interface P2pLedger extends RecipePoster {
   getTxByKey: LedgerClient['getTxByKey'];
 }
 
-/** The same door in process, over any ledger (the in-memory one in tests): it books what the door books. */
-export function p2pLedgerOver(ledger: Pick<LedgerClient, 'post' | 'balance' | 'getTxByKey'>): P2pLedger {
+/** The same door in process, over any in-memory ledger (in tests): it books what the door books. */
+export function p2pLedgerOver(ledger: Pick<MemoryLedger, 'post' | 'balance' | 'getTxByKey'>): P2pLedger {
   return {
     ...recipePosterOver(ledger),
     balance: (ref) => ledger.balance(ref),

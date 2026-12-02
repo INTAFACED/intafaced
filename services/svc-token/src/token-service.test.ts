@@ -16,7 +16,7 @@ import {
   houseFees,
   rewardsEngine,
   userAvailable,
-  type LedgerClient,
+  type MemoryLedgerBook,
   type LedgerTx,
 } from '@intafaced/ledger-client';
 import { postRecipeRequest } from '@intafaced/ledger-client/post-recipe';
@@ -1856,7 +1856,7 @@ describe('svc-token money PG-hard', () => {
      * Live svc-token HTTP client throws on getTxByKey — S2S has no such door.
      * Production recordBuyback must still be TokenError, never that throw.
      */
-    function s2sShapedLedger(inner: MemoryLedger): LedgerClient {
+    function s2sShapedLedger(inner: MemoryLedger): MemoryLedgerBook {
       return {
         post: inner.post.bind(inner),
         balance: inner.balance.bind(inner),
@@ -1943,7 +1943,7 @@ describe('svc-token money PG-hard', () => {
     it('does not settle from coincidental engine+burn deltas — this run posted no recipe', async () => {
       const inner = ledger;
       const reads = new Map<string, number>();
-      const lying: LedgerClient = {
+      const lying: MemoryLedgerBook = {
         post: inner.post.bind(inner),
         balances: inner.balances.bind(inner),
         getTx: inner.getTx.bind(inner),
