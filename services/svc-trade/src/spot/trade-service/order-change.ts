@@ -359,6 +359,7 @@ export async function amendOrder(
     if (input.expectedVersion != null && input.expectedVersion !== expectedVersion) {
       return svc.amendOutcome(order, 'NOT_AMENDABLE', 'trade.amend_stale', false, false, null);
     }
+    const committedBefore = await committedFillQty(svc.sql, order.id);
     if (
       await isAmendAheadOfFill(svc.sql, svc.ledger, {
         order,
@@ -366,12 +367,13 @@ export async function amendOrder(
         engineRemaining,
         engineVersion: expectedVersion,
         inputQty: input.qty,
+        committedFilled: committedBefore,
       })
     ) {
       return svc.amendOutcome(order, 'NOT_AMENDABLE', 'trade.amend_ahead_of_fill', false, false, null);
     }
     if (engineRemaining === input.qty) {
-      if (expectedVersion > order.engineVersion) {
+      if (expectedVersion > 1) {
         await svc.applyNativeAmendHold(order, market, input.qty, expectedVersion, live.sequence);
       }
       const settled = (await svc.findOrder(order.id)) ?? order;
@@ -417,7 +419,10 @@ export async function amendOrder(
     }
 
     const version = result.version ?? expectedVersion + 1;
-    await svc.applyNativeAmendHold(afterFills, market, input.qty, version, result.sequence, engineRemaining);
+    await svc.applyNativeAmendHold(afterFills, market, input.qty, version, result.sequence, {
+      engineBeforeRemaining: engineRemaining,
+      committedBefore,
+    });
     const settled = (await svc.findOrder(order.id)) ?? afterFills;
     return svc.amendOutcome(settled, 'AMENDED', null, false, false, result.priority);
   });
@@ -457,10 +462,11 @@ export async function isAmendAheadOfFill(
     readonly engineRemaining: Amount;
     readonly engineVersion: number;
     readonly inputQty: Amount;
+    readonly committedFilled?: Amount;
   },
 ): Promise<boolean> {
   const { order, market, engineRemaining, engineVersion, inputQty } = input;
-  const committed = await committedFillQty(sql, order.id);
+  const committed = input.committedFilled ?? (await committedFillQty(sql, order.id));
   if (engineVersion === order.engineVersion) {
     const engineExecuted = sub(order.qty, engineRemaining);
     return engineExecuted > 0n && committed < engineExecuted;
@@ -485,6 +491,11 @@ export async function isAmendAheadOfFill(
   return true;
 }
 
+export interface NativeAmendContext {
+  readonly engineBeforeRemaining: Amount;
+  readonly committedBefore: Amount;
+}
+
 export function amendOutcome(
   svc: TradeServiceInternal,
   order: OrderRecord,
@@ -506,16 +517,28 @@ export function amendOutcome(
   };
 }
 
+async function lockOrderRow(tx: Queryable, orderId: string): Promise<OrderRecord | null> {
+  const rows = await tx<OrderRow[]>`SELECT * FROM trade.orders WHERE id = ${orderId} FOR UPDATE`;
+  return rows[0] ? toOrder(rows[0]) : null;
+}
+
+async function bookedAmendReleasesThrough(ledger: Pick<LedgerClient, 'getTxByKey'>, orderId: string, version: number): Promise<Amount> {
+  let total = 0n;
+  for (let v = 2; v <= version; v += 1) {
+    const booked = await ledger.getTxByKey(`order.release:${orderId}:${v}`);
+    if (!booked) continue;
+    total += booked.entries.find((entry) => entry.direction === 'credit')?.amount ?? 0n;
+  }
+  return total;
+}
+
 /**
- * After a proven engine remaining, shrink qty and post the exact leftover
- * hold. Sequence is the new instruction version so it never collides with
- * the terminal sequence-0 release.
- *
- * Qty is the committed fill sum plus the new remaining. `filled_qty` is a
- * cache `refreshFilledQty` rewrites after the fill row commits and before
- * `tradeFill` posts. Using the cache can store a qty below that sum; the
- * overfill check then rejects every refresh and the hold slice
- * `remainingHold` already counted stays in the order-hold account.
+ * Apply an accepted native qty-down amend in two steps:
+ * 1. Persist `qty = committedBefore + newRemaining` and `engine_version = version` before touching
+ *    the ledger so a failed release remains retryable/cancellable and fills committing after PATCH
+ *    are never double-counted into `qty`.
+ * 2. Release excess hold over `locked.qty - committedFilled` under `order.release:<orderId>:<version>`
+ *    and verify lost replies by reading that ledger key rather than comparing hold pot balances.
  */
 export async function applyNativeAmendHold(
   svc: TradeServiceInternal,
@@ -524,34 +547,25 @@ export async function applyNativeAmendHold(
   newRemaining: Amount,
   version: number,
   sequence: number | null,
-  engineBeforeRemaining?: Amount,
+  amendContext?: NativeAmendContext,
 ): Promise<void> {
-  // A buyback order is IOC and never rests, and its hold lives in the buyback account under its own
-  // release recipe. Refuse before reading or releasing a customer order-hold account for it.
   if (isBuybackUser(order.userId)) {
     throw new TradeError(`buyback order ${order.id} is never amended`, BUYBACK_INVALID);
   }
   if (order.price == null) return;
-  // The release post commits in the ledger on its own. If its reply is lost
-  // (or Postgres retries on serialization), read back the release's own
-  // idempotency key (`order.release:<orderId>:<version>`) rather than
-  // comparing pot balances: a concurrent fill debiting the same pot changes
-  // the pot delta and would misread a landed release as missed or vice versa.
-  let landedThenCrashed: unknown = null;
+
   await transaction(
     svc.sql,
     async (tx) => {
-      const rows = await tx<OrderRow[]>`SELECT * FROM trade.orders WHERE id = ${order.id} FOR UPDATE`;
-      const row = rows[0];
-      if (!row) return;
-      const locked = toOrder(row);
+      const locked = await lockOrderRow(tx, order.id);
+      if (!locked) return;
       if (locked.status !== 'open' && locked.status !== 'recovery_required') return;
       if (locked.price == null) return;
       if (locked.engineVersion >= version) return;
 
       const committedFilled = await committedFillQty(tx, locked.id);
-      if (engineBeforeRemaining !== undefined) {
-        const engineExecuted = sub(locked.qty, engineBeforeRemaining);
+      if (amendContext !== undefined) {
+        const engineExecuted = sub(locked.qty, amendContext.engineBeforeRemaining);
         if (engineExecuted > 0n && committedFilled < engineExecuted) {
           throw new TradeError(
             `order ${locked.id}: the engine filled ${formatAmount(engineExecuted)} but ${formatAmount(committedFilled)} is settled; the amend waits for the fill`,
@@ -561,21 +575,62 @@ export async function applyNativeAmendHold(
         }
       }
 
+      const newQty = (amendContext ? amendContext.committedBefore : committedFilled) + newRemaining;
+      await appendOrderEvent(tx, {
+        orderId: locked.id,
+        parentId: parentIdFromClientOrder(locked.clientOrderId),
+        kind: 'amend',
+        quantity: formatAmount(newQty),
+        price: formatAmount(locked.price),
+        code: `amend:${version}`,
+      });
+      await tx`
+        UPDATE trade.orders
+           SET qty = ${formatAmount(newQty)}::numeric,
+               engine_version = ${version},
+               engine_sequence = COALESCE(${sequence}, engine_sequence),
+               status = 'open',
+               recovery_reason = NULL,
+               reconciliation_key = NULL,
+               updated_at = now()
+         WHERE id = ${locked.id}
+      `;
+    },
+    { isolation: 'read committed', maxAttempts: 5 },
+  );
+
+  let landedThenCrashed: unknown = null;
+  let filledComplete = false;
+  await transaction(
+    svc.sql,
+    async (tx) => {
+      const locked = await lockOrderRow(tx, order.id);
+      if (!locked) return;
+      if (locked.status !== 'open' && locked.status !== 'recovery_required') return;
+      if (locked.price == null) return;
+
+      const committedFilled = await committedFillQty(tx, locked.id);
+      const openQty = locked.qty > committedFilled ? sub(locked.qty, committedFilled) : 0n;
+      filledComplete = committedFilled >= locked.qty;
+      const requiredHold = openQty > 0n ? holdFor(market, locked.side, locked.price, openQty).amount : 0n;
       const leftover = await svc.remainingHold(tx, locked);
-      const newHold = holdFor(market, locked.side, locked.price, newRemaining).amount;
-      if (leftover < newHold) {
+      if (leftover < requiredHold) {
         throw new TradeError(
-          `order ${locked.id} remaining hold ${formatAmount(leftover)} cannot cover amended hold ${formatAmount(newHold)}`,
+          `order ${locked.id} remaining hold ${formatAmount(leftover)} cannot cover amended hold ${formatAmount(requiredHold)}`,
           'trade.hold_uncovered',
         );
       }
-      const release = sub(leftover, newHold);
+      const release = sub(leftover, requiredHold);
+      if (release <= 0n) return;
+
       const releaseKey = `order.release:${locked.id}:${version}`;
       const alreadyBooked = await svc.ledger.getTxByKey(releaseKey);
-      let actualRelease = 0n;
+      let nextAmendReleased: Amount;
       if (alreadyBooked) {
-        actualRelease = alreadyBooked.entries.find((entry) => entry.direction === 'credit')?.amount ?? 0n;
-      } else if (release > 0n) {
+        const totalBooked = await bookedAmendReleasesThrough(svc.ledger, locked.id, version);
+        if (totalBooked <= locked.amendReleased) return;
+        nextAmendReleased = totalBooked;
+      } else {
         const releaseCall: PostRecipeCall = {
           recipe: 'orderHoldRelease',
           input: {
@@ -589,10 +644,8 @@ export async function applyNativeAmendHold(
         const key = postRecipeRequest(releaseCall).request.idempotencyKey;
         try {
           await svc.ledger.postRecipe(withCallAttribution(releaseCall, attributionFromOrder(locked)));
-          actualRelease = release;
+          nextAmendReleased = locked.amendReleased + release;
         } catch (err) {
-          // A throw after the commit: read back this release's own ledger key
-          // (never the pot delta, which a concurrent fill also moves).
           let booked: Awaited<ReturnType<typeof svc.ledger.getTxByKey>>;
           try {
             booked = await svc.ledger.getTxByKey(key);
@@ -600,35 +653,24 @@ export async function applyNativeAmendHold(
             throw err;
           }
           if (!booked) throw err;
-          actualRelease = booked.entries.find((entry) => entry.direction === 'credit')?.amount ?? 0n;
+          const bookedCredit = booked.entries.find((entry) => entry.direction === 'credit')?.amount ?? 0n;
+          nextAmendReleased = locked.amendReleased + bookedCredit;
           landedThenCrashed = err;
         }
       }
-      const newQty = committedFilled + newRemaining;
-      const amendReleased = locked.amendReleased + actualRelease;
-      await appendOrderEvent(tx, {
-        orderId: locked.id,
-        parentId: parentIdFromClientOrder(locked.clientOrderId),
-        kind: 'amend',
-        quantity: formatAmount(newQty),
-        price: formatAmount(locked.price),
-        code: `amend:${version}`,
-      });
+
       await tx`
         UPDATE trade.orders
-           SET qty = ${formatAmount(newQty)}::numeric,
-               amend_released = ${formatAmount(amendReleased)}::numeric,
-               engine_version = ${version},
-               engine_sequence = COALESCE(${sequence}, engine_sequence),
-               status = 'open',
-               recovery_reason = NULL,
-               reconciliation_key = NULL,
+           SET amend_released = ${formatAmount(nextAmendReleased)}::numeric,
                updated_at = now()
          WHERE id = ${locked.id}
       `;
     },
     { isolation: 'read committed', maxAttempts: 5 },
   );
+  if (filledComplete && !landedThenCrashed) {
+    await svc.finalizeIfComplete(order.id);
+  }
   if (landedThenCrashed) throw landedThenCrashed;
 }
 

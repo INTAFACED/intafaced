@@ -8,7 +8,7 @@ import type { EngineAmendRequest, EngineAmendResult, MatchingClient } from './ma
 import { BUYBACK_INVALID, isBuybackUser } from './buyback-order.js';
 import { TradeError, type AmendOrderOutcome, type AmendOutcomeCode, type AmendPriority, type Market, type OrderRecord } from './types.js';
 import { TradeService, type AmendOrderInput } from './trade-service.js';
-import { isAmendAheadOfFill } from './trade-service/order-change.js';
+import { committedFillQty, isAmendAheadOfFill, type NativeAmendContext } from './trade-service/order-change.js';
 
 /**
  * Native amend on the existing PATCH door.
@@ -37,7 +37,7 @@ type AmendHost = {
     newRemaining: Amount,
     version: number,
     sequence: number | null,
-    engineBeforeRemaining?: Amount,
+    amendContext?: NativeAmendContext,
   ) => Promise<void>;
   settleOutcome: (market: Market, fills: EngineAmendResult['fills'], cancellations: EngineAmendResult['cancellations']) => Promise<void>;
   amendOutcome: (
@@ -191,6 +191,7 @@ async function amendOrderWithQtyUp(
     if (leftover < newHold) {
       return host.amendOutcome(order, 'NOT_AMENDABLE', 'trade.hold_uncovered', false, false, null);
     }
+    const committedBefore = await committedFillQty(host.sql, order.id);
     if (
       await isAmendAheadOfFill(host.sql, host.ledger, {
         order,
@@ -198,6 +199,7 @@ async function amendOrderWithQtyUp(
         engineRemaining,
         engineVersion: expectedVersion,
         inputQty: input.qty,
+        committedFilled: committedBefore,
       })
     ) {
       return host.amendOutcome(order, 'NOT_AMENDABLE', 'trade.amend_ahead_of_fill', false, false, null);
@@ -206,7 +208,7 @@ async function amendOrderWithQtyUp(
     const funded = order;
 
     if (engineRemaining === input.qty) {
-      if (expectedVersion > order.engineVersion) {
+      if (expectedVersion > 1) {
         await host.applyNativeAmendHold(funded, market, input.qty, expectedVersion, live.sequence);
       }
       const settled = (await host.findOrder(order.id)) ?? funded;
@@ -253,7 +255,10 @@ async function amendOrderWithQtyUp(
     }
 
     const version = result.version ?? expectedVersion + 1;
-    await host.applyNativeAmendHold(afterFills, market, input.qty, version, result.sequence, engineRemaining);
+    await host.applyNativeAmendHold(afterFills, market, input.qty, version, result.sequence, {
+      engineBeforeRemaining: engineRemaining,
+      committedBefore,
+    });
     const settled = (await host.findOrder(order.id)) ?? afterFills;
     return host.amendOutcome(settled, 'AMENDED', null, false, false, result.priority);
   });
