@@ -19,7 +19,7 @@ import {
 } from './index.js';
 
 /**
- * Strict real-venue mode (#12367): venue-sim matches the real venue's refusals and omissions so venue bugs break CI
+ * Strict real-venue mode: venue-sim matches the real venue's refusals and omissions so venue bugs break CI
  * before the hosted beta:
  *   1. prices at 5 significant figures or fewer (whole numbers always allowed), a longer one refused as Hyperliquid refuses it;
  *   2. `null` price bands and unpublished per-market fees (`ratesByTier: true`) where the venue publishes none;
@@ -79,7 +79,7 @@ async function refuseOf(fn: () => Promise<unknown>): Promise<VenueRefusalError['
   throw new Error('expected VenueRefusalError, but call succeeded');
 }
 
-describe('strict real-venue mode (#12367)', () => {
+describe('strict real-venue mode', () => {
   it('1. caps fractional prices at 5 significant figures (whole numbers allowed) and refuses longer ones as Hyperliquid does', async () => {
     const { sim, account } = makeStrictSim();
     sim.deposit(account, 'USDC', a('100000'), 'dep:sigfig:1');
@@ -98,7 +98,7 @@ describe('strict real-venue mode (#12367)', () => {
       builderFee: null,
     });
 
-    // 6 significant figures (the exact beta walk #10996 / #11018 failure price: 62744.2): refused with venue's words.
+    // 6 significant figures (e.g. 62744.2): refused with the venue's words.
     const sixSig = await refuseOf(() => sim.preview(account, orderAt('62744.2', 'order:strict:6sig') as never));
     expect(sixSig.code).toBe('venue_rejected');
     expect(sixSig.detail).toContain('BTC-PERP: price 62744.2 has 6 significant figures; the venue takes at most 5 (or a whole number)');

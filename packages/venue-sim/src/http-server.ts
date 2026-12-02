@@ -647,7 +647,7 @@ const LIGHT_WEIGHT_PATHS: ReadonlySet<string> = new Set([
   '/liquidation-status',
 ]);
 
-/** Request weight charged by strict real-venue mode (#12367) for one HTTP path: 2 light, 20 heavy, 1 action, 0 TEST/health. */
+/** Request weight charged by strict real-venue mode for one HTTP path: 2 light, 20 heavy, 1 action, 0 TEST/health. */
 export function requestWeightOf(path: string): number {
   if (path === '/health' || path === '/venue' || path === '/book-stream' || path.startsWith('/test/')) return 0;
   if (path === '/prepare' || path === '/submit') return 1;
@@ -1515,8 +1515,8 @@ export function testVenueHandler(
       const path = url.pathname;
       void answerTestVenue(sim, req.method ?? 'GET', path, Buffer.concat(chunks).toString('utf8'), deposit).then(([status, body]) => {
         const retryAfter =
-          status === 429 && body !== null && typeof body === 'object' && 'retryAfterSec' in body
-            ? String((body as { retryAfterSec: unknown }).retryAfterSec)
+          status === 429 && body !== null && typeof body === 'object' && 'retryAfterSec' in body && typeof body.retryAfterSec === 'number'
+            ? String(body.retryAfterSec)
             : null;
         res.writeHead(status, {
           'content-type': 'application/json',
@@ -1555,7 +1555,7 @@ export interface StartTestVenueOptions {
   readonly positionMoves?: boolean;
   /** The deposit route `GET /venue` names (the TEST chain's watcher is started by the caller, chain-deposits.ts). */
   readonly deposit?: UserVenueDepositRoute | null;
-  /** Strict real-venue mode (#12367): Hyperliquid's rules on sig figs, unpublished bands/fees, not_offered arrivals, cancel lag, and 429 budget. */
+  /** Strict real-venue mode: Hyperliquid's rules on sig figs, unpublished bands/fees, not_offered arrivals, cancel lag, and 429 budget. */
   readonly realVenue?: boolean;
   /** Override the per-minute request-weight cap (null disables); defaults to `REAL_VENUE_WEIGHT_BUDGET_PER_MINUTE` when `realVenue` is true. */
   readonly weightBudgetPerMinute?: number | null;

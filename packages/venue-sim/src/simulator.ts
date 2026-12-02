@@ -514,21 +514,21 @@ export interface SimSwitches {
   /** The venue publishes no cross maintenance tiers (J-derivatives-25 #5): a switch to cross is refused before it is signed. */
   crossTiersUnpublished: boolean;
   loseAnswers: number;
-  /** Strict real-venue mode (#12367): `arrivals()` refuses `not_offered`, as Hyperliquid offers no arrivals endpoint. */
+  /** Strict real-venue mode: `arrivals()` refuses `not_offered`, as Hyperliquid offers no arrivals endpoint. */
   arrivalsNotOffered: boolean;
   /**
-   * Strict real-venue mode (#12367): the venue charges by account tier (`feeStatus().ratesByTier = true`), so
+   * Strict real-venue mode: the venue charges by account tier (`feeStatus().ratesByTier = true`), so
    * `markets(null)` leaves per-market fees unpublished (`known: false`) and `markets(account)` answers the account's tier.
    */
   ratesByTier: boolean;
-  /** Strict real-venue mode (#12367): a signed cancel's effect is visible on `openOrders` and `orderByClientId` one poll later. */
+  /** Strict real-venue mode: a signed cancel's effect is visible on `openOrders` and `orderByClientId` one poll later. */
   cancelVisibleNextPoll: boolean;
-  /** Strict real-venue mode (#12367): per-minute request-weight cap enforced by the HTTP server (HTTP 429 once spent); null disables. */
+  /** Strict real-venue mode: per-minute request-weight cap enforced by the HTTP server (HTTP 429 once spent); null disables. */
   weightBudgetPerMinute: number | null;
 }
 
 /**
- * The default per-minute request-weight cap in strict real-venue mode (#12367). Hyperliquid caps one IP at 1,200/min
+ * The default per-minute request-weight cap in strict real-venue mode. Hyperliquid caps one IP at 1,200/min
  * behind `venue-hyperliquid`'s `shareReads` cache; `venue-sim` has no read cache in front of it, so 6,000/min leaves
  * headroom for one active desk polling every 2 s while still refusing runaway polling storms with HTTP 429. Callers and
  * tests can set any budget (e.g. 1,200) via `SimOptions.weightBudgetPerMinute` or `/test/switches`.
@@ -582,7 +582,7 @@ export interface SimOptions {
   /** True when this TEST venue moves an open position between the main account and a sub-account (`move_position`). */
   readonly positionMoves?: boolean;
   /**
-   * Strict real-venue mode (#12367): prices capped at 5 significant figures (whole numbers allowed), `null` price bands
+   * Strict real-venue mode: prices capped at 5 significant figures (whole numbers allowed), `null` price bands
    * and per-market fees where the venue publishes none (`ratesByTier: true`), `not_offered` arrivals, a cancel visible
    * only one poll later, and a per-minute request-weight cap answering HTTP 429. Default `false`.
    */
@@ -920,12 +920,12 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   private readonly priceSamples = new Map<string, { mark: VenuePriceSample[]; index: VenuePriceSample[] }>();
   /** Perpetuals whose index the venue does not publish now (`setIndexPublished`). */
   private readonly indexUnpublished = new Set<string>();
-  /** True when this simulator runs in strict real-venue mode (#12367). */
+  /** True when this simulator runs in strict real-venue mode. */
   readonly realVenue: boolean;
   /** Markets whose fees were explicitly overridden via `setMarketFees` (respected even in `ratesByTier` mode). */
   private readonly marketFeesOverridden = new Set<string>();
   /**
-   * Strict real-venue mode (#12367): cancelled orders whose cancel is not yet visible on the venue's read side
+   * Strict real-venue mode: cancelled orders whose cancel is not yet visible on the venue's read side
    * (`openOrders` and `orderByClientId`), each held for one poll per read path before showing `canceled`.
    */
   private readonly cancelLag = new Map<
@@ -1598,8 +1598,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     const state = account ? this.account(account) : null;
     const listed = [...this.marketsBySymbol.values()].filter((m) => !(this.switches.unlistPerpetuals && m.kind === 'perpetual'));
     const list: UserVenueMarket[] = listed.map((m) => {
-      // In `ratesByTier` mode (strict real-venue mode, #12367), the venue publishes no per-market rate on a public
-      // `markets(null)` read (just like Hyperliquid `reads.ts`), and answers the account's tier rate on `markets(account)`.
       const fees: VenueFeeRates = this.switches.ratesByTier
         ? state
           ? this.ratesOf(state, m)
@@ -2782,8 +2780,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       account: {
         tierName: tier?.name ?? null,
         volume: state.feeTier ? { known: true, value: state.feeTier.volume } : { known: false },
-        // In per-market mode, the base tier charges each market's own published rates (`ratesOf`), so the account has no
-        // one rate there; in `ratesByTier` mode (strict real-venue mode), Tier 0 reports its own spot and perp rates.
         spot: rates('spot'),
         perpetual: rates('perpetual'),
         tierUpdatedAt: state.feeTier?.updatedAt ?? null,
@@ -4144,7 +4140,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   }
 
   /**
-   * Strict real-venue mode (#12367): Hyperliquid accepts any whole-number price, or a fractional price with at most 5
+   * Strict real-venue mode: Hyperliquid accepts any whole-number price, or a fractional price with at most 5
    * significant figures (packages/venue-hyperliquid/src/wire.ts `priceProblem`). Refused with the same words.
    */
   private checkRealVenuePrice(symbol: string, price: Amount, label: '' | ' trigger' = ''): void {
@@ -4262,7 +4258,8 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   }
 
   /** One cancel inside a signed action: the venue's own answer for that order. */
-  private cancelOne(state: AccountState, symbol: string, cloid: string, lagCancel = false): VenueLegOutcome {
+  private cancelOne(state: AccountState, target: { readonly symbol: string; readonly cloid: string }, lagCancel = false): VenueLegOutcome {
+    const { symbol, cloid } = target;
     const now = this.clock();
     const found = state.orders.get(cloid);
     if (!found || found.order.symbol !== symbol)
@@ -4306,13 +4303,13 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         accepted: true,
         venueRef: null,
         order: null,
-        legs: [this.cancelOne(state, intent.symbol, intent.venueClientOrderId), leg],
+        legs: [this.cancelOne(state, { symbol: intent.symbol, cloid: intent.venueClientOrderId }), leg],
         asOf: now,
       };
     }
     const refusal = this.refusalAtSubmit(prepared);
     if (refusal) return refusal;
-    const cancel = this.cancelOne(state, intent.symbol, intent.venueClientOrderId);
+    const cancel = this.cancelOne(state, { symbol: intent.symbol, cloid: intent.venueClientOrderId });
     if (!cancel.accepted) return cancel;
     const leg = this.apply({ ...prepared, intent: intent.order, venueClientOrderId: newId });
     this.runTriggers();
@@ -4341,7 +4338,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     const refusal = this.refusalAtSubmit(prepared);
     if (refusal) return refusal;
     const state = this.account(prepared.account);
-    const legs = intent.orders.map((o) => this.cancelOne(state, o.symbol, o.venueClientOrderId, lagCancel));
+    const legs = intent.orders.map((o) => this.cancelOne(state, { symbol: o.symbol, cloid: o.venueClientOrderId }, lagCancel));
     return { definite: true, accepted: true, venueRef: null, order: null, legs, asOf: this.clock() };
   }
 
