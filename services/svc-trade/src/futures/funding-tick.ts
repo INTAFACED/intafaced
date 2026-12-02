@@ -218,8 +218,9 @@ export async function runFundingTick(deps: FundingTickDeps, marketId: string): P
     return { status: 'skipped', reason: 'already_settled', periodId: quote.periodId };
   }
 
+  const prior = await deps.periods.peekRate(quote.periodId);
   const open = await deps.positions.listOpenForMarket(marketId);
-  if (open.length === 0) {
+  if (open.length === 0 && prior === null) {
     await deps.periods.recordSkip?.(quote.periodId, { marketId, reason: 'no_positions' });
     return { status: 'skipped', reason: 'no_positions', periodId: quote.periodId };
   }
@@ -229,7 +230,6 @@ export async function runFundingTick(deps: FundingTickDeps, marketId: string): P
   // then settled from that stale snapshot once the publisher corrected the rate.
   // When a rate is already frozen the quote is irrelevant (the frozen one is what posts), so a later over-bound
   // republish cannot block a period whose legs are already in the ledger at a valid rate.
-  const prior = await deps.periods.peekRate(quote.periodId);
   if (prior === null) assertFundingRateWithinBound(quote.rate, deps.maxAbsRate);
 
   // Membership + size/notional frozen on the first plan for this periodId.

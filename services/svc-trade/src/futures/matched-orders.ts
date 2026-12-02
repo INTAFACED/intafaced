@@ -65,7 +65,7 @@ import { createHash } from 'node:crypto';
 import type { Sql, TransactionSql } from 'postgres';
 import { z } from 'zod';
 import type { Principal } from '@intafaced/auth';
-import { formatAmount, MoneyError, parseAmount, userAvailable, type Amount } from '@intafaced/ledger-client';
+import { formatAmount, MoneyError, parseAmount, positionCollateralAccount, userAvailable, type Amount } from '@intafaced/ledger-client';
 import type { TradeLedger } from '../trade-ledger.js';
 import type { EngineSubmitRequest, EngineSubmitResult, MatchingClient } from '../spot/matching-client.js';
 import type { LifecycleAdmissionProof } from '../lifecycle-proof.js';
@@ -2663,6 +2663,30 @@ export class MatchedFuturesOrders {
    */
   private async settleLiquidationBook(orderId: string, rungId: string): Promise<LiquidationBookResult | null> {
     const order = await this.loadOrder(orderId);
+    const root = liquidationSettlementRoot(orderId);
+    let bookedReleaseAmount: Amount | null = null;
+    if (order.position_id != null) {
+      const [existing] = RungSettlementRow.array().parse(
+        await this.deps.sql`
+        SELECT state, plan->'bookSettlement' AS book_settlement
+          FROM trade.liquidation_rungs WHERE rung_id = ${rungId}
+      `,
+      );
+      if (!existing || existing.state !== 'planned') return null;
+      if (!existing.book_settlement) {
+        const releaseKey = callKey(
+          futuresReleaseCall({
+            releaseId: `${root}:release`,
+            positionId: order.position_id,
+            userId: order.user_id,
+            assetId: order.hold_asset,
+            amount: 1n,
+          }),
+        );
+        const booked = await this.deps.ledger.getTxByKey(releaseKey);
+        bookedReleaseAmount = booked?.entries.find((e) => e.direction === 'credit')?.amount ?? null;
+      }
+    }
     const planned = await this.deps.sql.begin(async (tx) => {
       const [position] = PositionRowLite.array().parse(
         await tx`
@@ -2703,9 +2727,10 @@ export class MatchedFuturesOrders {
         prior,
         roundingAllowance: BigInt(earlier?.n ?? '0'),
       });
+      const releaseAmount = bookedReleaseAmount ?? plan.release;
       const stored = {
         fromInsurance: formatAmount(plan.fromInsurance),
-        release: formatAmount(plan.release),
+        release: formatAmount(releaseAmount),
         profit: formatAmount(plan.profit),
       };
       await tx`
@@ -2717,14 +2742,13 @@ export class MatchedFuturesOrders {
         position,
         settlement: {
           fromInsurance: plan.fromInsurance,
-          release: plan.release,
+          release: releaseAmount,
           profit: plan.profit,
         },
       };
     });
     if (!planned) return null;
     const { position, settlement } = planned;
-    const root = liquidationSettlementRoot(orderId);
     if (settlement.fromInsurance > 0n) {
       const loss = futuresLossCall({
         positionId: position.id,
@@ -2752,16 +2776,60 @@ export class MatchedFuturesOrders {
       }
       await this.deps.ledger.postRecipe(loss);
     }
-    if (settlement.release > 0n) {
-      await this.deps.ledger.postRecipe(
-        futuresReleaseCall({
-          releaseId: `${root}:release`,
-          positionId: position.id,
-          userId: position.user_id,
-          assetId: position.margin_asset,
-          amount: settlement.release,
-        }),
-      );
+    let release = settlement.release;
+    if (release > 0n) {
+      const releaseCall = futuresReleaseCall({
+        releaseId: `${root}:release`,
+        positionId: position.id,
+        userId: position.user_id,
+        assetId: position.margin_asset,
+        amount: release,
+      });
+      try {
+        await this.deps.ledger.postRecipe(releaseCall);
+      } catch (err) {
+        if (!isInsufficientFunds(err)) throw err;
+        if (await this.deps.ledger.getTxByKey(callKey(releaseCall))) throw err;
+        const { amount: pot } = await this.deps.ledger.balance(
+          positionCollateralAccount(position.user_id, position.margin_asset, position.id),
+        );
+        const affordable = pot > 0n ? (pot < release ? pot : release) : 0n;
+        const expected = formatAmount(release);
+        const nextRelease = await this.deps.sql.begin(async (tx) => {
+          await tx`SELECT id FROM trade.positions WHERE id = ${position.id} FOR UPDATE`;
+          const [live] = RungSettlementRow.array().parse(
+            await tx`
+            SELECT state, plan->'bookSettlement' AS book_settlement
+              FROM trade.liquidation_rungs WHERE rung_id = ${rungId} FOR UPDATE
+          `,
+          );
+          if (!live || live.state !== 'planned' || !live.book_settlement) return null;
+          if (live.book_settlement.release !== expected) {
+            return parseAmount(live.book_settlement.release);
+          }
+          if (affordable >= release) return release;
+          await tx`
+            UPDATE trade.liquidation_rungs
+               SET plan = plan || ${tx.json({ bookSettlement: { ...live.book_settlement, release: formatAmount(affordable) } })},
+                   updated_at = now()
+             WHERE rung_id = ${rungId} AND state = 'planned'
+          `;
+          return affordable;
+        });
+        if (nextRelease === null) return null;
+        release = nextRelease;
+        if (release > 0n) {
+          await this.deps.ledger.postRecipe(
+            futuresReleaseCall({
+              releaseId: `${root}:release`,
+              positionId: position.id,
+              userId: position.user_id,
+              assetId: position.margin_asset,
+              amount: release,
+            }),
+          );
+        }
+      }
     }
     if (settlement.profit > 0n) {
       await payOrOweProfit({
@@ -2784,8 +2852,8 @@ export class MatchedFuturesOrders {
       if (!live || live.state !== 'planned') return;
       const moved = await tx`
         UPDATE trade.positions
-           SET margin_current = margin_current - ${formatAmount(settlement.release)}::numeric, updated_at = now()
-         WHERE id = ${position.id} AND status = 'open' AND margin_current >= ${formatAmount(settlement.release)}::numeric
+           SET margin_current = margin_current - ${formatAmount(release)}::numeric, updated_at = now()
+         WHERE id = ${position.id} AND status = 'open' AND margin_current >= ${formatAmount(release)}::numeric
       `;
       if (moved.count !== 1) {
         refuse(
