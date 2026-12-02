@@ -26,7 +26,8 @@ import { LedgerError, type PostRequest } from './types.js';
  *
  * Adding a recipe to the door is one entry in `RECIPE_DOORS` (its inputs' wire shape and the conversion to its bigints),
  * its line in `postRecipeInput`, and its grant in the ledger gate's `gate/caller-allowlist.ts`. On the door now: svc-academy's two
- * recipes, svc-agents' usage charge (`feeCharge` in its asset mode, `chargeEarn`, `chargeCollect`), and svc-bank's
+ * recipes, svc-agents' usage charge (`feeCharge` in its asset mode, `chargeEarn`, `chargeCollect`), svc-trade's spot fee paid in the
+ * token (`feeCharge` in its token mode), and svc-bank's
  * transfer (`bankTransfer`, every key space), its holds on received funds (`payReceivedHold`, `payReceivedRelease`,
  * `payReceivedReturn`), its earn pools (`earnDeposit`, `earnWithdraw`, `earnPoolFund`, `earnInterest`), its loans
  * (`loanCollateralLock`, `loanCollateralRelease`, `loanDraw`, `loanRepay`, `loanReserveFund`, `loanLiquidate`,
@@ -162,12 +163,12 @@ const ACCRUAL_DATE = z.string().regex(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/);
 
 /** One recipe on the door: its inputs' wire shape, and how they become the registry recipe's own inputs. */
 interface RecipeDoor {
-  readonly wire: z.ZodObject;
+  readonly wire: z.ZodObject | z.ZodDiscriminatedUnion;
   /** Parses the wire inputs by `wire` and builds the post with the registry recipe (`recipes.<name>`), never a copy. */
   readonly run: (input: unknown) => PostRequest;
 }
 
-function door<S extends z.ZodObject>(wire: S, build: (input: z.output<S>) => PostRequest): RecipeDoor {
+function door<S extends z.ZodObject>(wire: S, build: (input: z.output<S>) => PostRequest): RecipeDoor & { readonly wire: z.ZodObject } {
   return { wire, run: (input) => build(wire.parse(input)) };
 }
 
@@ -175,18 +176,24 @@ function door<S extends z.ZodObject>(wire: S, build: (input: z.output<S>) => Pos
 const academyFields = { course: COURSE, userId: UUID, n: COUNTER, assetId: ASSET, amount: AMOUNT, paymentId: CHAIN_TX };
 const academyPurchaseWire = z.object({ ...academyFields, to: PLACE }).strict();
 const academyRefundWire = z.object({ ...academyFields, from: PLACE }).strict();
-/** `feeCharge` in its asset mode only: the custodial charge (refused while the custody layer is off). */
-const feeChargeWire = z
-  .object({
-    chargeId: CHARGE_ID,
-    userId: UUID,
-    module: MODULE,
-    mode: z.literal('asset'),
-    assetId: ASSET,
-    amount: AMOUNT,
-    reason: REASON.optional(),
-  })
-  .strict();
+/**
+ * `feeCharge` in either mode, both custodial (refused while the custody layer is off): the asset mode takes a fee in the
+ * asset itself (svc-agents' usage charge); the token mode takes the platform token at the payer's stake discount, the
+ * recipe rounding the discount in the payer's favour (svc-trade's spot fee paid in the token, `fee-ifc.ts`).
+ */
+const feeChargeFields = { chargeId: CHARGE_ID, userId: UUID, module: MODULE, reason: REASON.optional() };
+const feeChargeWire = z.discriminatedUnion('mode', [
+  z.object({ ...feeChargeFields, mode: z.literal('asset'), assetId: ASSET, amount: AMOUNT }).strict(),
+  z
+    .object({
+      ...feeChargeFields,
+      mode: z.literal('token'),
+      tokenAssetId: ASSET,
+      grossTokenAmount: AMOUNT,
+      discountBps: z.number().int().min(0).max(9_999),
+    })
+    .strict(),
+]);
 /** `chargeEarn`: the price is required here; an unset price never reaches the door (the caller refuses first). */
 const chargeEarnWire = z
   .object({
@@ -795,7 +802,15 @@ const RECIPE_DOORS = {
   academyPurchaseRefund: door(academyRefundWire, (i) =>
     recipes.academyPurchaseRefund({ ...i, n: BigInt(i.n), amount: parseAmount(i.amount) }),
   ),
-  feeCharge: door(feeChargeWire, (i) => recipes.feeCharge({ ...i, amount: parseAmount(i.amount) })),
+  feeCharge: {
+    wire: feeChargeWire,
+    run: (input) => {
+      const i = feeChargeWire.parse(input);
+      return recipes.feeCharge(
+        i.mode === 'asset' ? { ...i, amount: parseAmount(i.amount) } : { ...i, grossTokenAmount: parseAmount(i.grossTokenAmount) },
+      );
+    },
+  },
   chargeEarn: door(chargeEarnWire, (i) => {
     const perUnit = parseAmount(i.price.perUnit);
     const units = BigInt(i.units);
@@ -1133,6 +1148,17 @@ const sampleFee = {
   amount: '0.25',
   reason: 'agents.usage.metered',
 };
+/** svc-trade's spot fee paid in the token: 100 IFC gross at a 20% stake discount, 80 charged. */
+const sampleTokenFee = {
+  chargeId: 'ifc:BTC-USDT:7:taker',
+  userId: SAMPLE_USER,
+  module: 'trade',
+  reason: 'trade.fill.fee_ifc',
+  mode: 'token',
+  tokenAssetId: 'IFC',
+  grossTokenAmount: '100',
+  discountBps: 2000,
+};
 const sampleEarn = {
   module: 'agents',
   saleId: `${SAMPLE_BUSINESS}.w1`,
@@ -1375,6 +1401,7 @@ export const LEDGER_POST_RECIPE = defineProcedure({
       },
     },
     { verdict: 'accept', input: { recipe: 'feeCharge', input: sampleFee } },
+    { verdict: 'accept', input: { recipe: 'feeCharge', input: sampleTokenFee } },
     { verdict: 'accept', input: { recipe: 'chargeEarn', input: sampleEarn } },
     { verdict: 'accept', input: { recipe: 'chargeCollect', input: sampleCollect } },
     { verdict: 'accept', input: { recipe: 'bankTransfer', input: sampleTransfer } },
@@ -1637,6 +1664,8 @@ export const LEDGER_POST_RECIPE = defineProcedure({
     { verdict: 'refuse', input: { recipe: 'payReceivedReturn', input: { ...sampleHold, heldAmount: '12.5' } } },
     { verdict: 'refuse', input: { recipe: 'feeCharge', input: { ...sampleFee, mode: 'token' } } },
     { verdict: 'refuse', input: { recipe: 'feeCharge', input: { ...sampleFee, chargeId: 'a b' } } },
+    { verdict: 'refuse', input: { recipe: 'feeCharge', input: { ...sampleTokenFee, discountBps: 10_000 } } },
+    { verdict: 'refuse', input: { recipe: 'feeCharge', input: { ...sampleTokenFee, amount: '80' } } },
     { verdict: 'refuse', input: { recipe: 'chargeEarn', input: { ...sampleEarn, price: { perUnit: null } } } },
     { verdict: 'refuse', input: { recipe: 'chargeEarn', input: { ...sampleEarn, units: '0' } } },
     { verdict: 'refuse', input: { recipe: 'chargeEarn', input: { ...sampleEarn, saleId: 'a:b' } } },

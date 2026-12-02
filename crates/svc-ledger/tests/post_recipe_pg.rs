@@ -3282,3 +3282,117 @@ fn trade_a_spot_fill_a_rebate_and_a_buyback_fill_are_refused_with_the_custody_la
     );
     assert_eq!(k.rows(&format!("trade.fill.rebate:{QUOTE_FILL}")), 0);
 }
+
+// ── svc-trade's spot fee paid in the token (`feeCharge` in its token mode, `fee-ifc.ts`) ───────────────────────────
+
+/// One fill leg's fee in the token: `gross` IFC at the order's 20% stake discount, stamped with the order's session.
+fn token_fee(gross: &str) -> Json {
+    attributed(
+        call(
+            "feeCharge",
+            Json::obj([
+                ("chargeId", Json::str(format!("ifc:{QUOTE_FILL}:taker"))),
+                ("userId", Json::str(QUOTE_TAKER)),
+                ("module", Json::str("trade")),
+                ("reason", Json::str("trade.fill.fee_ifc")),
+                ("mode", Json::str("token")),
+                ("tokenAssetId", Json::str("IFC")),
+                ("grossTokenAmount", Json::str(gross)),
+                ("discountBps", Json::Number(2_000.0)),
+            ]),
+        ),
+        Some(SPOT_SESSION),
+        None,
+    )
+}
+
+#[test]
+fn trade_a_token_fee_books_once_at_the_discount_with_the_stamp_and_a_short_balance_is_refused_with_nothing_booked()
+ {
+    let Some((_db, k)) = quote_door(true) else {
+        return;
+    };
+    let payer = quote_account("user", QUOTE_TAKER, "IFC", "");
+    let fees = quote_account("house", "fees:trade", "IFC", "");
+    let key = format!("fee:trade:ifc:{QUOTE_FILL}:taker");
+    seed_quote(&k, "deposit:test:ifc-fee", payer.clone(), "IFC", "80");
+    // 100.000000000000000001 gross at 20% charges 80.000000000000000001 less a discount rounded up: more than 80 held.
+    let (status, body) = trade(&k, &token_fee("100.000000000000000002"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(INSUFFICIENT_FUNDS)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&key), 0);
+    assert_eq!(
+        (k.bal(&payer), k.bal(&fees)),
+        ("80".to_owned(), "0".to_owned())
+    );
+    // The discount rounds in the payer's favour: 100.000000000000000001 gross charges exactly 80, once.
+    let charge = token_fee("100.000000000000000001");
+    let first = booked(trade(&k, &charge));
+    let again = booked(trade(&k, &charge));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(k.rows(&key), 1);
+    assert_eq!(
+        (k.bal(&payer), k.bal(&fees)),
+        ("0".to_owned(), "80".to_owned())
+    );
+    let (_, meta) = k.tx(&key).unwrap();
+    assert_eq!(meta.get("mode"), Some(&Json::str("token")));
+    assert_eq!(meta.get("discountBps"), Some(&Json::Number(2_000.0)));
+    assert_eq!(meta.get("gross"), Some(&Json::str("100000000000000000001")));
+    assert_eq!(meta.get("sessionId"), Some(&Json::str(SPOT_SESSION)));
+    assert_eq!(meta.get("apiKeyId"), Some(&Json::Null));
+    // A token body carrying the asset mode's fields never reaches the book.
+    let mut mixed = call(
+        "feeCharge",
+        Json::obj([
+            ("chargeId", Json::str("ifc:mixed")),
+            ("userId", Json::str(QUOTE_TAKER)),
+            ("module", Json::str("trade")),
+            ("mode", Json::str("token")),
+            ("tokenAssetId", Json::str("IFC")),
+            ("grossTokenAmount", Json::str("1")),
+            ("discountBps", Json::Number(0.0)),
+            ("assetId", Json::str("IFC")),
+            ("amount", Json::str("1")),
+        ]),
+    );
+    let (status, body) = trade(&k, &mixed);
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(POST_RECIPE_INPUT_INVALID)),
+        "{}",
+        body.compact()
+    );
+    // svc-market holds no grant for the fee charge.
+    mixed = token_fee("1");
+    let (status, body) = market(&k, &mixed);
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (403, Some(CALLER_FORBIDDEN)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows("fee:trade:ifc:mixed"), 0);
+}
+
+#[test]
+fn trade_a_token_fee_is_refused_with_the_custody_layer_off() {
+    let Some((_db, k)) = quote_door(false) else {
+        return;
+    };
+    // No customer balance can be seeded with the layer off: the charge is refused before the balance is read.
+    let payer = quote_account("user", QUOTE_TAKER, "IFC", "");
+    let (status, body) = trade(&k, &token_fee("100"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (412, Some(CUSTODY_LAYER_OFF)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&format!("fee:trade:ifc:{QUOTE_FILL}:taker")), 0);
+    assert_eq!(k.bal(&payer), "0");
+}

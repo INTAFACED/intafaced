@@ -5,7 +5,6 @@
  * (API key). Never mint a session. Passkey attestation stays in svc-identity.
  */
 import type { Principal } from '@intafaced/auth';
-import type { PostRequest } from '@intafaced/ledger-client';
 import type { PostRecipeAttribution, PostRecipeCall, PostRecipeFillAttribution } from '@intafaced/ledger-client/post-recipe';
 import { TradeError } from './types.js';
 
@@ -67,21 +66,9 @@ export function houseMmAttribution(): AuthAttribution {
   return requireAuthAttribution(stampAuthAttribution({ sessionId: null, apiKeyId: HOUSE_MM_API_KEY_ID }));
 }
 
-export function withLedgerAttribution(post: PostRequest, stamp: AuthAttribution): PostRequest {
-  const attributed = requireAuthAttribution(stamp);
-  return {
-    ...post,
-    meta: {
-      ...post.meta,
-      sessionId: attributed.sessionId,
-      apiKeyId: attributed.apiKeyId,
-    },
-  };
-}
-
 /**
- * A door call stamped with who placed it: the ledger writes both ids into the post's meta, as `withLedgerAttribution`
- * stamps a post the caller built. Refuses `trade.auth_attribution_missing` when the stamp names neither.
+ * A door call stamped with who placed it: the ledger writes both ids into the post's meta, after the
+ * recipe's own keys. Refuses `trade.auth_attribution_missing` when the stamp names neither.
  */
 export function withCallAttribution<C extends PostRecipeCall>(call: C, stamp: AuthAttribution): C & { attribution: PostRecipeAttribution } {
   return { ...call, attribution: doorStamp(stamp) };

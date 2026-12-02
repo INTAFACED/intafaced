@@ -5,7 +5,8 @@
  * function here, which passes itself as `svc`.
  */
 import type { EventBus } from '@intafaced/events';
-import { formatAmount, makerRebateFor, mul, mulBps, parseAmount, type Amount, type PostRequest } from '@intafaced/ledger-client';
+import { formatAmount, makerRebateFor, mul, mulBps, parseAmount, type Amount } from '@intafaced/ledger-client';
+import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { fillIdFor, fillLegIdFor } from '../ids.js';
 import { ocoLegParent, settlementOrderId } from '../oco-legs.js';
 import { type FillRow } from '../rows.js';
@@ -24,7 +25,6 @@ import {
   requireAuthAttribution,
   withCallAttribution,
   withFillCallAttribution,
-  withLedgerAttribution,
   type AuthAttribution,
 } from '../auth-attribution.js';
 import { TradeError, type Market, type OrderRecord } from '../types.js';
@@ -944,12 +944,12 @@ export async function settleFill(svc: PublishingService, market: Market, fill: E
   }
 }
 
-/** What a token fee charge runs on: the ledger posting as the leg's own order, and the order's schedule version. */
+/** What a token fee charge runs on: the ledger's door stamped as the leg's own order, and the order's schedule version. */
 function ifcDeps(svc: TradeServiceInternal, attribution: AuthAttribution) {
   return {
     sql: svc.sql,
     ledger: {
-      post: (req: PostRequest) => svc.ledger.post(withLedgerAttribution(req, attribution)),
+      postRecipe: (call: PostRecipeCall) => svc.ledger.postRecipe(withCallAttribution(call, attribution)),
       getTxByKey: (key: string) => svc.ledger.getTxByKey(key),
     },
     termsAt: async (at: Date) => {
