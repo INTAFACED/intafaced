@@ -97,6 +97,9 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, P, TEST_FUTURES_LADDER_POLICY
     // env.ts TRADE_MARKET_SPREAD_LIMIT_BPS): 100 bps, wide of the TEST venue's ladder. `LOCAL_STACK_TRADE_SPREAD_LIMIT=off`
     // on a restart leaves it blank, so J-cex-spot-03 #2 sees a market order refused "protection not set".
     TRADE_MARKET_SPREAD_LIMIT_BPS: process.env.LOCAL_STACK_TRADE_SPREAD_LIMIT === 'off' ? '' : '100',
+    // LOCAL TEST, not an owner decision: the largest order the desk sends without its review (services/svc-trade/src/env.ts
+    // TRADE_INSTANT_ORDER_MAX_QUOTE), 10,000 in the quote asset, above the desk's instant journeys' orders.
+    TRADE_INSTANT_ORDER_MAX_QUOTE: '10000',
     // LOCAL TEST: the close tolerance a stop's market exit and a reduce-only close cross by (services/svc-trade/src/env.ts
     // TRADE_CLOSE_SLIPPAGE_BPS): 1000 bps, 10%. `LOCAL_STACK_TRADE_CLOSE_SLIPPAGE=off` on a restart leaves it blank, so every
     // such close is refused by name (trade.close_slippage_unset).
