@@ -50,8 +50,8 @@ import { LedgerError, type PostRequest } from './types.js';
  * And svc-pay's chargebacks: the dispute's debit (`chargebackOpen`), the insurance fund's cover (`chargebackShortfall`),
  * a won representment (`chargebackWon`) and the fund's repayment (`chargebackShortfallRecovered`).
  * And svc-pay's FX conversions: the clearing hold and its release (`fxConversionHold`, `fxConversionRelease`), a booked
- * fill and an under-minimum reversal onto house inventory (`fxConversion`, `fxConversionReverse`), and a late fill
- * funded from merchant clearing or house inventory (`fxConversionLateFill`).
+ * fill and an under-minimum settlement straight onto house inventory (`fxConversion`, `fxConversionReverse`), and a late
+ * fill funded from merchant clearing or house inventory (`fxConversionLateFill`).
  * And svc-pay's payment capture, outside-custody fees and refunds: rail capture into clearing (`paymentCapture`),
  * our fee on an outside-custody merchant-wallet or partner-processed payment (`merchantFeeEarn`, `partnerFeeEarn`,
  * refusing `ledger.merchant_fee_unset` and `ledger.partner_fee_rate_unset` while blank), and refunds and their
@@ -444,7 +444,7 @@ const fxConversionFields = {
   feeAmount: AMOUNT,
   spreadAmount: AMOUNT,
 };
-/** `fxConversion` and `fxConversionReverse`: a booked fill from the hold, or its under-minimum reversal onto house inventory. */
+/** `fxConversion` and `fxConversionReverse`: a booked fill from the hold, or an under-minimum fill settled straight onto house inventory. */
 const fxConversionWire = z.object(fxConversionFields).strict();
 /** The recipe's `FxConversionInput` from the wire: all amounts parsed, and `grossTo` (`to + fee + spread`) must fit the book. */
 const fxConversionInput = (i: z.infer<typeof fxConversionWire>) => {
