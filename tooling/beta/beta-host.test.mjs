@@ -703,7 +703,7 @@ test('recordLimits keeps the outside limits in status.json and says a new warnin
   const limits = await recordLimits(paths, deps);
   assert.deepEqual(
     limits.map((l) => l.name),
-    ['wallet-provider', 'funder', 'venue-weight', 'login-seats'],
+    ['wallet-provider', 'funder', 'venue-weight', 'login-seats', 'backup'],
   );
   const s = JSON.parse(fs.readFileSync(paths.status, 'utf8'));
   assert.equal(s.state, 'up', "the round's own fields stay");
@@ -711,14 +711,16 @@ test('recordLimits keeps the outside limits in status.json and says a new warnin
   assert.deepEqual(s.limits, limits);
   // On the TEST wallet provider (BETA_WALLET_PROVIDER, #11092) with no signature at the owner's provider in svc-protocol's
   // log, the provider's limit is ok; with the paid-signature ceiling blank there is no paid-signature limit to read.
-  assert.match(s.limitsLine, /^limits: warn \(funder\); unread \(venue-weight, login-seats\); ok \(wallet-provider\)$/);
+  assert.match(s.limitsLine, /^limits: warn \(funder, backup\); unread \(venue-weight, login-seats\); ok \(wallet-provider\)$/);
   await recordLimits(paths, deps);
   const warned = fs
     .readFileSync(paths.log, 'utf8')
     .split('\n')
     .filter((l) => l.includes('limit: warn'));
-  assert.equal(warned.length, 1, 'the same warning is said once');
+  // Two warnings, the funder's and the backup's (none yet, #12400), each said once.
+  assert.equal(warned.length, 2, 'the same warning is said once');
   assert.match(warned[0], /covers 2 testers/);
+  assert.match(warned[1], /backup: none yet/);
 });
 
 // #11092, #11567: the beta's new wallets are made at the owner's paid provider, one setting the stack and status read;
