@@ -467,6 +467,7 @@ const LiquidationHoldRow = z.object({
   latest_state: z.string().nullable(),
   claimed: z.boolean(),
   adl_planned: z.boolean(),
+  funding_in_progress: z.boolean(),
 });
 const FillSumsRow = z.object({
   position_id: z.string(),
@@ -1025,12 +1026,18 @@ export class PositionService {
           WHERE r.position_id = ${positionId} AND r.state IN ('planned', 'posted') LIMIT 1) AS live_kind,
         EXISTS (SELECT 1 FROM trade.futures_adl_pairs q
           WHERE q.state = 'planned' AND (q.bankrupt_position_id = ${positionId} OR q.candidate_position_id = ${positionId})) AS adl_planned,
+        EXISTS (SELECT 1 FROM trade.funding_period_membership m
+          WHERE ${positionId}::text = ANY(m.member_position_ids)
+            AND NOT EXISTS (SELECT 1 FROM trade.funding_periods fp WHERE fp.period_id = m.period_id)) AS funding_in_progress,
         (SELECT r.state FROM trade.liquidation_rungs r
           WHERE r.position_id = ${positionId} ORDER BY r.created_at DESC, r.rung_id DESC LIMIT 1) AS latest_state,
         EXISTS (SELECT 1 FROM trade.liquidation_attempts a WHERE a.liquidation_id = ${defaultLiquidationId(positionId)}) AS claimed
     `,
     );
     if (!hold) return;
+    if (hold.funding_in_progress) {
+      throw new FuturesError('a funding settlement of this position is in progress — retry in a moment', 'trade.funding_in_progress', 409);
+    }
     // A planned ADL pair fixed its legs from the margin at plan time; a top-up posted meanwhile would sit in a
     // position the pair then closes, with nothing to release it. So a planned pair refuses every change, top-ups included.
     if (hold.adl_planned) {
