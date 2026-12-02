@@ -10,7 +10,7 @@ import { LedgerError } from '@intafaced/ledger-client';
  * services/svc-ledger/src/db/connection-options.ts:31-52. The ledger makes it a
  * guarantee: it refuses, under its posting lock, a post signed more than 6 minutes
  * before it reaches the lock (`POST_SIGNATURE_MAX_AGE_SECONDS`,
- * crates/svc-ledger/src/posting/engine.rs), so no hold lands after this wait (#12375).
+ * crates/svc-ledger/src/posting/engine.rs), so no hold lands after this wait.
  */
 export const HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS = 7 * 60;
 
