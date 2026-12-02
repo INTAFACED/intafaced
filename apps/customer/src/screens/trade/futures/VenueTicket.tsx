@@ -626,7 +626,7 @@ export function Ticket({
         setAwaiting({ entry, legs, entryCloid: entryCloid as string, covered: filled });
         if (await attach(entry, legs, filled, null)) return true;
         setAwaiting(null);
-        setAttached(sayLaterFillsUnprotected);
+        setAttached(sayLaterFillsUnprotected({ covered: '0', total: filled }));
         return false;
       }
       const refused = !created.ok
@@ -662,7 +662,7 @@ export function Ticket({
       setAwaiting(due.resting ? { ...awaiting, covered: total } : null);
       if (await attach(awaiting.entry, awaiting.legs, due.size, null, total)) return;
       setAwaiting(null);
-      if (due.resting) setAttached(sayLaterFillsUnprotected);
+      if (due.resting) setAttached(sayLaterFillsUnprotected({ covered: canonical(awaiting.covered), total }));
     },
     () => VENUE_POLL_MS,
   );
@@ -1290,13 +1290,14 @@ type Attached =
       filled: string;
       set: Array<'take_profit' | 'stop_loss'>;
       refusal: { message: string; code: string | null };
-      /** The entry still rests and the desk stopped setting exits on its parts: later fills get none. */
-      laterUnprotected?: true;
+      /** The entry still rests and the desk stopped setting exits on its parts: later fills get none. `covered` is what
+       *  both exits cover of the `total` it has filled. */
+      laterUnprotected?: { covered: string; total: string };
     };
 
 /** A part refused ends the reading of a resting entry: any later fill gets no exits, and the failed line says so. */
-function sayLaterFillsUnprotected(now: Attached | null): Attached | null {
-  return now?.state === 'failed' ? { ...now, laterUnprotected: true } : now;
+function sayLaterFillsUnprotected(protectedSoFar: { covered: string; total: string }) {
+  return (now: Attached | null): Attached | null => (now?.state === 'failed' ? { ...now, laterUnprotected: protectedSoFar } : now);
 }
 
 /** What became of the take profit and stop loss attached to an entry order. */
@@ -1326,7 +1327,7 @@ function AttachedLine({ attached }: { attached: Attached }) {
         {attached.set.length > 0 ? <p>{setWords(attached.set, attached.filled)}</p> : null}
         <p>{t('Attach failed', { kind: t(`kind_${attached.kind}`).toLowerCase(), detail: attached.refusal.message })}</p>
         {attached.refusal.code ? <p className="lt-quiet">{t('Code', { code: attached.refusal.code })}</p> : null}
-        {attached.laterUnprotected ? <p data-testid="venue-attached-stopped">{t('Attach stopped')}</p> : null}
+        {attached.laterUnprotected ? <p data-testid="venue-attached-stopped">{t('Attach stopped', attached.laterUnprotected)}</p> : null}
       </div>
     );
   }
