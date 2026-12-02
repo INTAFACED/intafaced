@@ -4,8 +4,8 @@
  * `trade.account_restricted` on (`operation-identity-decisions.ts`): the account's trading restriction
  * (`trading_restrictions.restricted`, which a support agent's account freeze and the founder controls set) or a staff
  * close with a grace date, which ends trading first. With it, whether the current email is proved, exactly as
- * `/internal/email-proof` answers it (`isEmailConfirmed`), so one read makes both of the door's per-order checks
- *. svc-trade's user-venue door reads it per order, since it relays
+ * `/internal/email-proof` answers it (`isEmailConfirmed`), so one read makes both of the door's per-order checks.
+ * svc-trade's user-venue door reads it per order, since it relays
  * the person's own signed venue order and asks no operation decision; it keeps no copy.
  *
  * Only svc-trade may call it: unsigned is 401, any other service 403, a malformed or unknown person 404 (which the caller
