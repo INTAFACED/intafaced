@@ -4,6 +4,8 @@ import { defineCopy } from '../../../shared/i18n';
 export const venueProtectCopy = defineCopy('trade.futures.venue.protect', {
   'Protect button': 'Exit orders {symbol}',
   'Reverse button': 'Reverse {symbol}',
+  'Protect key': 'Exit orders',
+  'Reverse key': 'Reverse',
   'Protect title': 'Exit orders for {symbol}',
   'Reverse title': 'Reverse {symbol}',
   'Protection kind': 'Kind of exit order',

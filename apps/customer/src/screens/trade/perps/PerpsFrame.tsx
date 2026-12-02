@@ -20,6 +20,7 @@ import { AccountChip, HotkeysEntry } from './DeskAccount';
 import { DeskMarkets } from './DeskMarkets';
 import { Panel, type PanelHead } from './Panel';
 import { PerpsChart, useChartView } from './PerpsChart';
+import { useTradingKeys } from './trading-keys';
 import {
   activeLayout,
   chooseIn,
@@ -104,6 +105,7 @@ export function PerpsFrame(parts: DeskParts) {
     });
   };
   useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (e) => layoutKey(e, setState, setAdding));
+  useTradingKeys(parts.keys);
   const tree = treeOf(desk);
   const panelProps = {
     parts,
@@ -112,7 +114,7 @@ export function PerpsFrame(parts: DeskParts) {
     layer,
     setDesk,
     applyLink,
-    openAlert: () => setAlertDialog({ mode: 'create' }),
+    openAlert: (symbol: string) => setAlertDialog({ mode: 'create', symbol }),
   };
   return (
     <RoomFrame
@@ -248,6 +250,15 @@ function LayoutTabs({
   const [renaming, setRenaming] = useState<PerpLayout | null>(null);
   const [deleting, setDeleting] = useState<PerpLayout | null>(null);
   const popover = useId();
+  const add = useRef<HTMLButtonElement | null>(null);
+  useEventListener<KeyboardEvent>(typeof window === 'undefined' || !adding ? null : window, 'keydown', (e) => {
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    e.preventDefault();
+    const box = document.getElementById(popover);
+    const inside = box !== null && e.composedPath().includes(box);
+    setAdding(false);
+    if (inside) add.current?.focus();
+  });
   return (
     <div className="pd-layouts">
       <nav className="pd-tabs" aria-label={t('Layouts')} data-testid="perps-layouts">
@@ -289,6 +300,7 @@ function LayoutTabs({
       </nav>
       <div className="pd-add">
         <Button
+          ref={add}
           tone="quiet"
           size="sm"
           aria-label={t('New layout key')}
@@ -301,16 +313,7 @@ function LayoutTabs({
           <Plus aria-hidden="true" />
         </Button>
         {adding ? (
-          <div
-            id={popover}
-            className="pd-presets"
-            role="dialog"
-            aria-label={t('New layout')}
-            data-testid="perps-presets"
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') setAdding(false);
-            }}
-          >
+          <div id={popover} className="pd-presets" role="dialog" aria-label={t('New layout')} data-testid="perps-presets">
             <Button tone="quiet" className="pd-preset" onClick={() => create('scratch')} data-testid="perps-preset-scratch">
               <span className="pd-preset-title">{t('Start from scratch')}</span>
               <PresetArt desk={startFrom('scratch', markets)} />
@@ -434,7 +437,8 @@ type PanelProps = {
   layer: React.RefObject<HTMLDivElement | null>;
   setDesk: (next: DeskWorkspaceV2) => void;
   applyLink: (change: LinkChange) => void;
-  openAlert: () => void;
+  /** Opens the alert dialog on the market of the chart whose alert control was pressed. */
+  openAlert: (symbol: string) => void;
 };
 
 /** One part of the tree: a panel, or two parts with the border between them. */
@@ -499,7 +503,7 @@ const COLOUR_NUMBER: Record<DeskLinkColour, 1 | 2 | 3 | 4> = { green: 1, blue: 2
  */
 function LayoutPanel({ parts, desk, deskMarket, layer, setDesk, applyLink, openAlert, panel }: PanelProps & { panel: DeskPanel }) {
   const { t } = perpsCopy.useCopy();
-  const chartView = useChartView();
+  const chartView = useChartView(panel.id);
   const name = usePanelName(desk, panel);
   const shownContext = marketOf(desk, panel, deskMarket);
   const shown = parts.perps.find((m) => m.symbol === shownContext.symbol) ?? parts.market;
@@ -551,18 +555,16 @@ function LayoutPanel({ parts, desk, deskMarket, layer, setDesk, applyLink, openA
         testId={testId}
         bookStartsOpen={charts.length === 1}
         alertKey={
-          onDesk ? (
-            <Button
-              tone="quiet"
-              size="sm"
-              aria-label={t('Chart alert', { symbol: shown.symbol })}
-              title={t('Chart alert', { symbol: shown.symbol })}
-              onClick={openAlert}
-              data-testid="perps-chart-alert"
-            >
-              <BellPlus aria-hidden="true" />
-            </Button>
-          ) : null
+          <Button
+            tone="quiet"
+            size="sm"
+            aria-label={t('Chart alert', { symbol: shown.symbol })}
+            title={t('Chart alert', { symbol: shown.symbol })}
+            onClick={() => openAlert(shown.symbol)}
+            data-testid={`${testId}-alert`}
+          >
+            <BellPlus aria-hidden="true" />
+          </Button>
         }
       />
     );

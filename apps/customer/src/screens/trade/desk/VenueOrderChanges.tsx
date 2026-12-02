@@ -13,6 +13,7 @@ import { heldKeys, useVenueApi, type ActionResult, type RunAction } from '../../
 import { Button } from '@intafaced/ui/lit';
 import { DecimalInput, Sheet } from '@intafaced/ui/lit/templates';
 import { placesOf } from './text';
+import { TriggerEdit } from '../futures/TriggerEdit';
 import { spotVenueCopy } from './venue-copy';
 
 // J-cex-spot-05 on the venue spot desk: a resting venue order lowered (in place where the venue amends in place, else a
@@ -90,20 +91,7 @@ function replaced(t: T, answer: ActionResult, newId: string): Note {
   };
 }
 
-/**
- * Change one resting order. A lower amount at the same price is the venue's amend in place where it offers one (the
- * order keeps its place in the queue), otherwise a cancel-and-replace, reviewed first and signed once. A new price is
- * always a cancel-and-replace, reviewed first. A higher amount is refused by the door from the venue's own record.
- */
-export function VenueEditOrder({
-  order,
-  market,
-  status,
-  owner,
-  run,
-  onDone,
-  onClose,
-}: {
+type EditProps = {
   order: VenueOrder;
   market: VenueMarket | null;
   status: VenueUp;
@@ -111,7 +99,24 @@ export function VenueEditOrder({
   run: RunAction;
   onDone: () => void;
   onClose: () => void;
-}) {
+};
+
+/**
+ * Change one resting order. A trigger order (a stop or target resting on the venue) changes only its trigger, by the
+ * venue's trigger move, so it stays a trigger order: never a cancel-and-replace with a plain order, which on a long's
+ * stop below the mark would sell at once. Any other order is changed by `LimitEdit`.
+ */
+export function VenueEditOrder(props: EditProps) {
+  const { order } = props;
+  return order.trigger ? <TriggerEdit {...props} order={{ ...order, trigger: order.trigger }} /> : <LimitEdit {...props} />;
+}
+
+/**
+ * Change one resting order. A lower amount at the same price is the venue's amend in place where it offers one (the
+ * order keeps its place in the queue), otherwise a cancel-and-replace, reviewed first and signed once. A new price is
+ * always a cancel-and-replace, reviewed first. A higher amount is refused by the door from the venue's own record.
+ */
+function LimitEdit({ order, market, status, owner, run, onDone, onClose }: EditProps) {
   const { t } = spotVenueCopy.useCopy();
   const venue = useVenueApi();
   const [ask, signing] = useAsk(run);

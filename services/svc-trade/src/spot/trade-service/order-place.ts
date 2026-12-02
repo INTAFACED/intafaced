@@ -7,7 +7,7 @@
 import { TradingControlError, canonicalPayload, type TradingOperationKind } from '../../controls/trading-controls.js';
 import { businessPayload } from '../../controls/business-payload.js';
 import { requireScope, type Principal } from '@intafaced/auth';
-import { formatAmount, parseAmount, recipes, type Amount } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { withMoneySpan } from '../../tracing.js';
 import { orderIdFor } from '../ids.js';
 import { REGULAR_FEE_TIER } from '../fee-schedule.js';
@@ -36,7 +36,7 @@ import { assertSubAccountOwned } from '../sub-account-ownership.js';
 import { assertEmailProved } from '../email-proof.js';
 import { type EngineSubmitRequest } from '../matching-client.js';
 import { judgeEngineSequence, probeEngineSequence } from '../sequence-guard.js';
-import { attributionFromPrincipal, withLedgerAttribution, type AuthAttribution } from '../auth-attribution.js';
+import { attributionFromPrincipal, withCallAttribution, type AuthAttribution } from '../auth-attribution.js';
 import { type LifecycleAdmissionProof } from '../../lifecycle-proof.js';
 import { TradeError, type Market, type OrderRecord, type OrderType, type TimeInForce } from '../types.js';
 import type { PlaceOrderInput, TradeServiceInternal } from '../trade-service.js';
@@ -544,8 +544,11 @@ export async function executeAdmittedOrder(svc: TradeServiceInternal, evidence: 
   // Quote for buys, base for sells (§5.2). Keyed `order.hold:<orderId>` — a
   // business key, never a random one, so a retry finds the original post.
   try {
-    await svc.ledger.post(
-      withLedgerAttribution(recipes.orderHold({ orderId, userId, assetId: hold.assetId, amount: hold.amount }), attribution),
+    await svc.ledger.postRecipe(
+      withCallAttribution(
+        { recipe: 'orderHold', input: { orderId, userId, assetId: hold.assetId, amount: formatAmount(hold.amount) } },
+        attribution,
+      ),
     );
   } catch (err) {
     const outcome = classifyHoldPostError(err);

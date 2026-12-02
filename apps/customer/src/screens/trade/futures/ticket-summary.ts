@@ -8,7 +8,7 @@ import { calculateVenueMargin } from './venue-calculator-logic';
 export interface TicketSummary {
   /** Size times the entry, in the quote asset. */
   readonly value: string;
-  /** The account's leverage on this market, from its open position there; null until the venue reports one. */
+  /** The account's leverage on this market, from its open position there or else the leverage it set; null until the venue reports one. */
   readonly leverage: string | null;
   readonly margin: string | null;
   /** Isolated margin only: a cross position's liquidation depends on the whole account. */
@@ -57,6 +57,7 @@ export function ticketSummary(input: {
   book: BookTop | null;
   size: string;
   entry: string | null;
+  /** The open position on this market, or with none the leverage and margin mode the account set there. */
   position: Pick<VenuePosition, 'leverageBps' | 'marginMode'> | undefined;
   builderFeeBps: string | null;
 }): TicketSummary | null {
