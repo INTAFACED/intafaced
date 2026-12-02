@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { displayAmount } from '../../../shared/money';
 import { draftId, keys, type VenueMarket, type VenueOrder, type VenuePosition } from '../../../features/trade/venue-api';
@@ -18,6 +18,11 @@ import {
 
 /** How long Flatten is held before it sends: long enough that a stray click never closes anything, and no longer. */
 const FLATTEN_HOLD_MS = 650;
+
+export interface FlattenHoldHandle {
+  start(): void;
+  stop(): void;
+}
 
 /**
  * Flatten everything (J-derivatives-33): hold the button 0.65 s and every open order on this venue account is cancelled
@@ -41,6 +46,7 @@ export function FlattenHold({
   heldKey,
   venueName,
   onSettled,
+  handle,
 }: {
   positions: readonly VenuePosition[];
   orders: readonly VenueOrder[];
@@ -57,6 +63,8 @@ export function FlattenHold({
   venueName: string;
   /** The account's rooms read again from the venue once a flatten or a retry is settled. */
   onSettled: () => void;
+  /** The hold's start and let-go, for a key that holds it as the button does. */
+  handle?: Ref<FlattenHoldHandle>;
 }) {
   const { t } = futuresVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
@@ -77,7 +85,6 @@ export function FlattenHold({
   const exitDoorKeys = useRef(new Map<string, string>());
 
   const anything = positions.length > 0 || orders.length > 0;
-  if (!anything && legs.length === 0) return null;
   const sessionSigns = signing?.live != null;
 
   const show = (next: FlattenLeg[]) => {
@@ -238,6 +245,8 @@ export function FlattenHold({
     setHolding(false);
   };
   const pct = closeSlippageBps === null ? null : String(closeSlippageBps / 100);
+  useImperativeHandle(handle, () => ({ start, stop }));
+  if (!anything && legs.length === 0) return null;
 
   return (
     <div className="xd-flatten" data-testid="venue-flatten">

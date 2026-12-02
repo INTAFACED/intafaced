@@ -475,7 +475,7 @@ describe('postRecipeRequest: the post the door books', () => {
   });
 
   it('refuses a recipe it does not post, by code', () => {
-    for (const body of [{ recipe: 'tradeFill', input: {} }, { recipe: 'hasOwnProperty' }, null, 'academyPurchase']) {
+    for (const body of [{ recipe: 'tradeFillFeeCorrection', input: {} }, { recipe: 'hasOwnProperty' }, null, 'academyPurchase']) {
       expect(() => postRecipeRequest(body)).toThrow(expect.objectContaining({ code: POST_RECIPE_UNKNOWN }));
     }
   });
@@ -571,7 +571,9 @@ describe('createHttpRecipePoster: the same transport as post', () => {
     await expect(poster(fetch).postRecipe({ recipe: 'academyPurchase', input: { ...PURCHASE, amount: '0' } })).rejects.toMatchObject({
       code: POST_RECIPE_INPUT_INVALID,
     });
-    await expect(poster(fetch).postRecipe({ recipe: 'tradeFill' } as never)).rejects.toMatchObject({ code: POST_RECIPE_UNKNOWN });
+    await expect(poster(fetch).postRecipe({ recipe: 'tradeFillFeeCorrection' } as never)).rejects.toMatchObject({
+      code: POST_RECIPE_UNKNOWN,
+    });
     expect(sent).toEqual([]);
   });
 
@@ -1392,5 +1394,91 @@ describe("postRecipeRequest: svc-trade's spot holds, and a call's attribution", 
     const grants = LEDGER_POST_ALLOWLIST['svc-trade'] as Record<string, unknown>;
     expect(grants.buybackOrderHold).toBeDefined();
     expect(grants.buybackOrderHoldRelease).toBeDefined();
+  });
+});
+
+describe("postRecipeRequest: svc-trade's spot fills, and a fill's attribution", () => {
+  const MAKER = '33333333-3333-4333-8333-333333333333';
+  const SESSION = '6c6d6e6f-7071-4273-8475-767778797a7b';
+  const FILL = {
+    fillId: '2a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d',
+    makerId: MAKER,
+    takerId: USER,
+    makerOrderId: '4a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d',
+    takerOrderId: '0a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d',
+    baseAsset: 'BTC',
+    quoteAsset: 'USDT',
+    qty: '0.001',
+    quoteAmount: '100',
+    takerSide: 'buy' as const,
+    makerFeeBps: 10,
+    takerFeeBps: 20,
+  };
+  const amounts = { qty: parseAmount('0.001'), quoteAmount: parseAmount('100') };
+  const BUYBACK = {
+    fillId: FILL.fillId,
+    makerId: MAKER,
+    makerOrderId: FILL.makerOrderId,
+    takerOrderId: FILL.takerOrderId,
+    baseAsset: 'IFC',
+    quoteAsset: 'USDT',
+    qty: '5',
+    quoteAmount: '100',
+    makerFeeBps: 10,
+  };
+
+  it('each fill is exactly the registry recipe, under its key', () => {
+    const fill = postRecipeRequest({ recipe: 'tradeFill', input: FILL }).request;
+    expect(fill).toEqual(recipes.tradeFill({ ...FILL, ...amounts }));
+    expect(fill.idempotencyKey).toBe(`trade.fill:${FILL.fillId}`);
+    const rebateInput = { ...FILL, makerFeeBps: 0, makerRebateBps: 5 };
+    const rebate = postRecipeRequest({ recipe: 'tradeFillMakerRebate', input: rebateInput }).request;
+    expect(rebate).toEqual(recipes.tradeFillMakerRebate({ ...rebateInput, ...amounts }));
+    expect(rebate.idempotencyKey).toBe(`trade.fill.rebate:${FILL.fillId}`);
+    const buyback = postRecipeRequest({ recipe: 'buybackTakerFill', input: BUYBACK }).request;
+    expect(buyback).toEqual(recipes.buybackTakerFill({ ...BUYBACK, qty: parseAmount('5'), quoteAmount: parseAmount('100') }));
+    expect(buyback.idempotencyKey).toBe(`trade.fill.buyback:${FILL.fillId}`);
+  });
+
+  it('refuses a fee that leaves a side nothing, a rebate not below the taker fee, one asset on both sides, and ids that are not UUIDs', () => {
+    refusesInput({ recipe: 'tradeFill', input: { ...FILL, qty: '0.000000000000000001', takerFeeBps: 1 } });
+    refusesInput({ recipe: 'tradeFill', input: { ...FILL, makerId: 'u1' } });
+    refusesInput({ recipe: 'tradeFillMakerRebate', input: { ...FILL, makerFeeBps: 0, makerRebateBps: 20 } });
+    refusesInput({ recipe: 'tradeFillMakerRebate', input: { ...FILL, makerRebateBps: 5 } });
+    refusesInput({ recipe: 'tradeFillMakerRebate', input: FILL });
+    refusesInput({ recipe: 'buybackTakerFill', input: { ...BUYBACK, baseAsset: 'USDT' } });
+    refusesInput({ recipe: 'buybackTakerFill', input: FILL });
+  });
+
+  it("a fill's attribution is the stamp svc-trade put on a fill it built: four ids in the meta, after the recipe's own", () => {
+    const plain = recipes.tradeFill({ ...FILL, ...amounts });
+    const maker = { sessionId: SESSION, apiKeyId: null };
+    const taker = { sessionId: null, apiKeyId: 'house-buyback' };
+    const { request } = postRecipeRequest({ recipe: 'tradeFill', input: FILL, attribution: { maker, taker } });
+    expect(request).toEqual({
+      ...plain,
+      meta: { ...plain.meta, makerSessionId: SESSION, makerApiKeyId: null, takerSessionId: null, takerApiKeyId: 'house-buyback' },
+    });
+    expect(Object.keys(request.meta ?? {}).slice(-4)).toEqual(['makerSessionId', 'makerApiKeyId', 'takerSessionId', 'takerApiKeyId']);
+  });
+
+  it('refuses a fill attribution missing a side, with a side that names neither id, or mixed with a single stamp', () => {
+    const stamp = { sessionId: SESSION, apiKeyId: null };
+    for (const attribution of [
+      { maker: stamp },
+      { taker: stamp },
+      { maker: stamp, taker: { sessionId: null, apiKeyId: null } },
+      { maker: stamp, taker: stamp, extra: 1 },
+      { ...stamp, maker: stamp, taker: stamp },
+    ]) {
+      refusesInput({ recipe: 'tradeFill', input: FILL, attribution });
+    }
+  });
+
+  it('svc-trade holds all three grants', () => {
+    const grants = LEDGER_POST_ALLOWLIST['svc-trade'] as Record<string, unknown>;
+    expect(grants.tradeFill).toBeDefined();
+    expect(grants.tradeFillMakerRebate).toBeDefined();
+    expect(grants.buybackTakerFill).toBeDefined();
   });
 });

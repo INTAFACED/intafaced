@@ -59,10 +59,13 @@ import { LedgerError, type PostRequest } from './types.js';
  * fill and release (`futuresOrderMarginHold`, `futuresOrderMarginApply`, `futuresOrderMarginRelease`). And svc-trade's
  * funding: one period's payment from a payer position's pot to a payee's available (`futuresFundingPay`). And svc-trade's
  * spot holds: a customer order's hold and its releases (`orderHold`, `orderHoldRelease`), and the token buyback's hold
- * and its release (`buybackOrderHold`, `buybackOrderHoldRelease`).
+ * and its release (`buybackOrderHold`, `buybackOrderHoldRelease`). And svc-trade's spot fills: two customers' orders
+ * matched on the book (`tradeFill`), the maker's rebate paid from that fill's taker fee (`tradeFillMakerRebate`), and the
+ * token buyback taking a customer's resting ask (`buybackTakerFill`).
  *
- * A call may name who placed it (`attribution`: the session id, the API key id, or both): the door writes them into the
- * built post's meta and nothing else, so a caller that stamps its posts never edits a post the recipe built.
+ * A call may name who placed it (`attribution`: the session id, the API key id, or both; on a fill, one such stamp for
+ * the maker and one for the taker): the door writes them into the built post's meta and nothing else, so a caller that
+ * stamps its posts never edits a post the recipe built.
  */
 
 /** A positive or zero decimal string, at most 18 places: the recipe refuses zero where it must. */
@@ -594,6 +597,48 @@ const marketMakerMakerFillWire = z
   })
   .strict();
 /**
+ * `tradeFill`: two customers' orders matched on the book. Each side leaves its own order's hold; each receives what the
+ * other paid less its own fee, rounded up into `trade`'s fee pot. A fee that leaves a side nothing is refused.
+ */
+const tradeFillWire = z
+  .object({
+    fillId: ORDER_ID,
+    makerId: UUID,
+    takerId: UUID,
+    makerOrderId: ORDER_ID,
+    takerOrderId: ORDER_ID,
+    baseAsset: ACCOUNT_ASSET,
+    quoteAsset: ACCOUNT_ASSET,
+    qty: AMOUNT,
+    quoteAmount: AMOUNT,
+    takerSide: z.enum(['buy', 'sell']),
+    makerFeeBps: FILL_FEE_BPS,
+    takerFeeBps: FILL_FEE_BPS,
+  })
+  .strict();
+/**
+ * `tradeFillMakerRebate`: the fill's own inputs and the maker's rebate rate. Paid from `trade`'s fee pot to the maker,
+ * rounded down, below that fill's taker fee; the maker fee must be 0. The ledger books it only against the posted fill.
+ */
+const tradeFillMakerRebateWire = tradeFillWire.extend({ makerRebateBps: FILL_FEE_BPS }).strict();
+/**
+ * `buybackTakerFill`: the token buyback's IOC order takes a customer's resting ask. Quote leaves the buyback order's
+ * hold to the maker less the maker fee; base leaves the maker's order hold into the rewards engine.
+ */
+const buybackTakerFillWire = z
+  .object({
+    fillId: ORDER_ID,
+    makerId: UUID,
+    makerOrderId: ORDER_ID,
+    takerOrderId: ORDER_ID,
+    baseAsset: ACCOUNT_ASSET,
+    quoteAsset: ACCOUNT_ASSET,
+    qty: AMOUNT,
+    quoteAmount: AMOUNT,
+    makerFeeBps: FILL_FEE_BPS,
+  })
+  .strict();
+/**
  * `futuresInsuranceTopup`: `trade`'s fee pot into the futures insurance fund, keyed by the operator's request id (at most
  * 128, no spaces).
  */
@@ -914,6 +959,13 @@ const RECIPE_DOORS = {
   buybackOrderHoldRelease: door(buybackOrderHoldReleaseWire, (i) =>
     recipes.buybackOrderHoldRelease({ ...i, amount: parseAmount(i.amount) }),
   ),
+  tradeFill: door(tradeFillWire, (i) => recipes.tradeFill({ ...i, qty: parseAmount(i.qty), quoteAmount: parseAmount(i.quoteAmount) })),
+  tradeFillMakerRebate: door(tradeFillMakerRebateWire, (i) =>
+    recipes.tradeFillMakerRebate({ ...i, qty: parseAmount(i.qty), quoteAmount: parseAmount(i.quoteAmount) }),
+  ),
+  buybackTakerFill: door(buybackTakerFillWire, (i) =>
+    recipes.buybackTakerFill({ ...i, qty: parseAmount(i.qty), quoteAmount: parseAmount(i.quoteAmount) }),
+  ),
 } as const satisfies Partial<Record<RecipeName, RecipeDoor>>;
 
 export type PostRecipeName = keyof typeof RECIPE_DOORS;
@@ -940,11 +992,32 @@ const ATTRIBUTION_ID = z
  * writes both into the post's meta (`sessionId`, `apiKeyId`, a missing one as null), after the recipe's own, exactly as
  * svc-trade stamped a post it built; it changes no leg, key, module or reason.
  */
-const ATTRIBUTION = z.union([
+const STAMP = z.union([
   z.object({ sessionId: ATTRIBUTION_ID, apiKeyId: ATTRIBUTION_ID.nullable() }).strict(),
   z.object({ sessionId: z.literal(null), apiKeyId: ATTRIBUTION_ID }).strict(),
 ]);
-export type PostRecipeAttribution = z.output<typeof ATTRIBUTION>;
+/**
+ * On a fill, who placed each side: one stamp for the maker's order and one for the taker's. The door writes
+ * `makerSessionId`, `makerApiKeyId`, `takerSessionId` and `takerApiKeyId` into the post's meta, after the recipe's own,
+ * exactly as svc-trade stamped a fill it built.
+ */
+const FILL_STAMP = z.object({ maker: STAMP, taker: STAMP }).strict();
+const ATTRIBUTION = z.union([STAMP, FILL_STAMP]);
+export type PostRecipeAttribution = z.output<typeof STAMP>;
+export type PostRecipeFillAttribution = z.output<typeof FILL_STAMP>;
+
+/** The meta keys an attribution writes, in the order svc-trade wrote them. */
+function attributionMeta(stamp: z.output<typeof ATTRIBUTION>): Record<string, string | null> {
+  if ('maker' in stamp) {
+    return {
+      makerSessionId: stamp.maker.sessionId,
+      makerApiKeyId: stamp.maker.apiKeyId,
+      takerSessionId: stamp.taker.sessionId,
+      takerApiKeyId: stamp.taker.apiKeyId,
+    };
+  }
+  return { sessionId: stamp.sessionId, apiKeyId: stamp.apiKeyId };
+}
 
 const variant = <N extends PostRecipeName>(name: N) =>
   z.object({ recipe: z.literal(name), input: RECIPE_DOORS[name].wire, attribution: ATTRIBUTION.optional() }).strict();
@@ -1022,6 +1095,9 @@ const postRecipeInput = z.discriminatedUnion('recipe', [
   variant('futuresFundingPay'),
   variant('buybackOrderHold'),
   variant('buybackOrderHoldRelease'),
+  variant('tradeFill'),
+  variant('tradeFillMakerRebate'),
+  variant('buybackTakerFill'),
 ]);
 
 const postedEntry = z.object({
@@ -1226,6 +1302,7 @@ const sampleMmFill = {
   makerFeeBps: 0,
   takerFeeBps: 0,
 };
+const sampleTradeFill = { ...sampleMmFill, makerId: '33333333-3333-4333-8333-333333333333' };
 const sampleMarketRelease = {
   ...sampleMarket,
   amount: '25',
@@ -1426,6 +1503,40 @@ export const LEDGER_POST_RECIPE = defineProcedure({
       verdict: 'accept',
       input: { recipe: 'buybackOrderHoldRelease', input: { orderId: SAMPLE_ORDER, quoteAsset: 'USDT', amount: '1', sequence: 0 } },
     },
+    {
+      verdict: 'accept',
+      input: {
+        recipe: 'tradeFill',
+        input: sampleTradeFill,
+        attribution: { maker: { sessionId: SAMPLE_USER, apiKeyId: null }, taker: { sessionId: null, apiKeyId: 'k1' } },
+      },
+    },
+    { verdict: 'accept', input: { recipe: 'tradeFillMakerRebate', input: { ...sampleTradeFill, takerFeeBps: 10, makerRebateBps: 2 } } },
+    {
+      verdict: 'accept',
+      input: {
+        recipe: 'buybackTakerFill',
+        input: {
+          fillId: sampleMmFill.fillId,
+          makerId: SAMPLE_USER,
+          makerOrderId: SAMPLE_MM_ORDER,
+          takerOrderId: SAMPLE_ORDER,
+          baseAsset: 'IFC',
+          quoteAsset: 'USDT',
+          qty: '5',
+          quoteAmount: '100',
+          makerFeeBps: 10,
+        },
+      },
+    },
+    {
+      verdict: 'refuse',
+      input: { recipe: 'tradeFill', input: sampleTradeFill, attribution: { maker: { sessionId: SAMPLE_USER, apiKeyId: null } } },
+    },
+    {
+      verdict: 'refuse',
+      input: { recipe: 'tradeFillMakerRebate', input: { ...sampleTradeFill, takerFeeBps: 10, makerRebateBps: 10_000 } },
+    },
     { verdict: 'accept', input: { recipe: 'marketMakerOrderHold', input: sampleMmHold } },
     { verdict: 'accept', input: { recipe: 'marketMakerOrderHoldRelease', input: { ...sampleMmHold, sequence: 0 } } },
     { verdict: 'accept', input: { recipe: 'marketMakerMakerFill', input: sampleMmFill } },
@@ -1600,7 +1711,7 @@ export function postRecipeRequest(body: unknown): { readonly recipe: PostRecipeN
     const stamp = parsed.data.attribution;
     return {
       recipe: named,
-      request: stamp ? { ...request, meta: { ...request.meta, sessionId: stamp.sessionId, apiKeyId: stamp.apiKeyId } } : request,
+      request: stamp ? { ...request, meta: { ...request.meta, ...attributionMeta(stamp) } } : request,
     };
   } catch (err) {
     // The recipe's own refusal (`InvalidEntryError`) or an amount the book cannot hold (`MoneyError`): the caller's inputs.

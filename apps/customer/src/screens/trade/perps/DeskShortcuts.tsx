@@ -1,5 +1,6 @@
 /**
- * The desk's keyboard shortcuts, in groups: the keys that work today, each where it works. Opened from the settings
+ * The desk's keyboard shortcuts, in groups: the keys that work today, each where it works. The trading keys are
+ * `trading-keys.ts`. Opened from the settings
  * menu and from the top bar's Hotkeys entry. The full chart's view keys are `chart-keys.ts`; the drawing keys are the
  * drawing tools' own (`charts/drawings/useDrawings.ts`).
  */
@@ -12,7 +13,7 @@ import './desk-chart-settings.css';
 type Copy = ReturnType<typeof perpsSettingsCopy.useCopy>['t'];
 /** Every word without a value to fill in. */
 type Key = Exclude<Parameters<Copy>[0], 'Not saved'>;
-type Tab = 'general' | 'chart';
+type Tab = 'general' | 'trading' | 'chart';
 
 /** One shortcut: its words, and the ways to press it (each a list of keys pressed together). */
 interface Shortcut {
@@ -47,6 +48,20 @@ const SHORTCUTS: Record<Tab, readonly Group[]> = {
     },
     { title: 'Section menus', keys: [{ what: 'Key close', ways: [['Esc']] }] },
   ],
+  trading: [
+    {
+      title: 'Section orders',
+      note: 'Order keys note',
+      keys: [
+        { what: 'Key buy market', ways: [['B']] },
+        { what: 'Key sell market', ways: [['S']] },
+        { what: 'Key buy limit', ways: [['Shift', 'B']] },
+        { what: 'Key sell limit', ways: [['Shift', 'S']] },
+        { what: 'Key size', ways: [['Shift', 'Q']] },
+        { what: 'Key flatten', ways: [['F']] },
+      ],
+    },
+  ],
   chart: [
     {
       title: 'Section drawings',
@@ -78,6 +93,7 @@ const SHORTCUTS: Record<Tab, readonly Group[]> = {
 
 const TABS: readonly { id: Tab; label: Key }[] = [
   { id: 'general', label: 'Tab general' },
+  { id: 'trading', label: 'Tab trading' },
   { id: 'chart', label: 'Tab chart' },
 ];
 

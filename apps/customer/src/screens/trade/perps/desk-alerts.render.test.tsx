@@ -225,6 +225,16 @@ describe('the perp desk alerts panel', () => {
     expect(q('[data-testid="perps-alert-dialog"] [role="alert"]')?.textContent).toBe('NOPE-PERP is not a market the venue lists.');
   });
 
+  it("opened from a chart on another market, the dialog names that chart's market, its mark and its tick (#12312)", async () => {
+    act(() => root.render(<Desk panel={false} start={{ mode: 'create', symbol: 'ETH-PERP' }} />));
+    await settle();
+    expect(field('Market').value).toBe('ETH-PERP');
+    expect(field('Target price').value).toBe('3000');
+    expect(q('[data-testid="perps-alert-dialog"]')!.textContent).toContain('Mark: 3000');
+    act(() => byLabel('Increase target price')!.click());
+    expect(field('Target price').value).toBe('3000.01');
+  });
+
   it('naming another listed market shows its mark, puts an untouched target at it, and steps by its tick (#12086)', async () => {
     act(() => root.render(<Desk panel={false} start={{ mode: 'create' }} />));
     await settle();

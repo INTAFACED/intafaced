@@ -5,7 +5,7 @@
  * function here, which passes itself as `svc`.
  */
 import type { EventBus } from '@intafaced/events';
-import { formatAmount, makerRebateFor, mul, mulBps, parseAmount, recipes, type Amount, type PostRequest } from '@intafaced/ledger-client';
+import { formatAmount, makerRebateFor, mul, mulBps, parseAmount, type Amount, type PostRequest } from '@intafaced/ledger-client';
 import { fillIdFor, fillLegIdFor } from '../ids.js';
 import { ocoLegParent, settlementOrderId } from '../oco-legs.js';
 import { type FillRow } from '../rows.js';
@@ -22,7 +22,8 @@ import {
   attributionFromOrder,
   houseMmAttribution,
   requireAuthAttribution,
-  withFillLedgerAttribution,
+  withCallAttribution,
+  withFillCallAttribution,
   withLedgerAttribution,
   type AuthAttribution,
 } from '../auth-attribution.js';
@@ -610,21 +611,24 @@ export async function settleFill(svc: PublishingService, market: Market, fill: E
     await svc.refreshFilledQty(taker.id);
     await svc.notePartialIfOpen(taker.id, formatAmount(qty), formatAmount(price), `fill:${fill.sequence}:taker`);
 
-    await svc.ledger.post(
-      withFillLedgerAttribution(
-        recipes.marketMakerMakerFill({
-          fillId: fillIdFor(market.id, fill.sequence),
-          takerId: taker.userId,
-          makerOrderId: fill.makerOrderId,
-          takerOrderId: taker.id,
-          baseAsset: market.baseAsset,
-          quoteAsset: market.quoteAsset,
-          qty,
-          quoteAmount,
-          takerSide: fill.takerSide,
-          makerFeeBps: rates.makerFeeBps,
-          takerFeeBps: takerFillFeeBps,
-        }),
+    await svc.ledger.postRecipe(
+      withFillCallAttribution(
+        {
+          recipe: 'marketMakerMakerFill',
+          input: {
+            fillId: fillIdFor(market.id, fill.sequence),
+            takerId: taker.userId,
+            makerOrderId: fill.makerOrderId,
+            takerOrderId: taker.id,
+            baseAsset: market.baseAsset,
+            quoteAsset: market.quoteAsset,
+            qty: formatAmount(qty),
+            quoteAmount: formatAmount(quoteAmount),
+            takerSide: fill.takerSide,
+            makerFeeBps: rates.makerFeeBps,
+            takerFeeBps: takerFillFeeBps,
+          },
+        },
         mmAttribution,
         takerAttribution,
       ),
@@ -861,7 +865,8 @@ export async function settleFill(svc: PublishingService, market: Market, fill: E
   // The six-entry atomic fill. Both sides' holds are drawn down and both
   // sides' fees land in `houseFees('trade', …)` in one transaction, so there
   // is no interleaving in which one side has paid and the other has not.
-  await svc.ledger.post(withFillLedgerAttribution(recipes.tradeFill(fillInput), makerAttribution, takerAttribution));
+  const fillCall = { ...fillInput, qty: formatAmount(fillInput.qty), quoteAmount: formatAmount(fillInput.quoteAmount) };
+  await svc.ledger.postRecipe(withFillCallAttribution({ recipe: 'tradeFill', input: fillCall }, makerAttribution, takerAttribution));
 
   // ── 5b · THE MAKER REBATE ───────────────────────────────────────────────
   //
@@ -869,8 +874,8 @@ export async function settleFill(svc: PublishingService, market: Market, fill: E
   // between the two leaves the rebate unpaid and nothing held: a redelivery re-runs this method, the fill key returns
   // the first post and this key pays the rebate once.
   if (paidRebate) {
-    await svc.ledger.post(
-      withLedgerAttribution(recipes.tradeFillMakerRebate({ ...fillInput, makerRebateBps: paidRebate.bps }), makerAttribution),
+    await svc.ledger.postRecipe(
+      withCallAttribution({ recipe: 'tradeFillMakerRebate', input: { ...fillCall, makerRebateBps: paidRebate.bps } }, makerAttribution),
     );
   }
 
@@ -1172,19 +1177,22 @@ export async function settleBuybackFill(
     await svc.notePartialIfOpen(order.id, formatAmount(qty), formatAmount(price), `fill:${fill.sequence}:${role}`);
   }
 
-  await svc.ledger.post(
-    withFillLedgerAttribution(
-      recipes.buybackTakerFill({
-        fillId: fillIdFor(market.id, fill.sequence),
-        makerId: maker.userId,
-        makerOrderId: maker.id,
-        takerOrderId: taker.id,
-        baseAsset: market.baseAsset,
-        quoteAsset: market.quoteAsset,
-        qty,
-        quoteAmount,
-        makerFeeBps: makerIfc.charged ? 0 : rates.makerFeeBps,
-      }),
+  await svc.ledger.postRecipe(
+    withFillCallAttribution(
+      {
+        recipe: 'buybackTakerFill',
+        input: {
+          fillId: fillIdFor(market.id, fill.sequence),
+          makerId: maker.userId,
+          makerOrderId: maker.id,
+          takerOrderId: taker.id,
+          baseAsset: market.baseAsset,
+          quoteAsset: market.quoteAsset,
+          qty: formatAmount(qty),
+          quoteAmount: formatAmount(quoteAmount),
+          makerFeeBps: makerIfc.charged ? 0 : rates.makerFeeBps,
+        },
+      },
       makerAttribution,
       houseAttribution,
     ),

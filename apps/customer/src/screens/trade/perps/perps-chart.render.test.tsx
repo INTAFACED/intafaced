@@ -273,6 +273,27 @@ describe('the perp chart panel', () => {
     expect(size().value).toBe('0.01');
   });
 
+  it("the ladder's middle shows the venue's last trade, highlighted, between the best ask and the best bid", () => {
+    draw(layers());
+    const last = byId('perps-book-last');
+    // The tape's newest print (60030), on the ladder's tick, as the levels around it read.
+    expect(last.textContent).toBe('60,030');
+    const price = (text: string) =>
+      [...host.querySelectorAll<HTMLElement>('[data-testid="perps-book-price"]')].find((p) => p.textContent === text)!;
+    const after = (a: Node, b: Node) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(after(price('60,031'), last)).toBe(true);
+    expect(after(last, price('60,029'))).toBe(true);
+    // The spread stays beside it.
+    expect(byId('venue-book-tape').querySelector('.lt-book-mid')!.textContent).toContain('Spread');
+  });
+
+  it('with no print yet the ladder shows no last trade, only the spread', () => {
+    reads['venue-tape:BTC-PERP'] = [];
+    draw(layers());
+    expect(host.querySelector('[data-testid="perps-book-last"]')).toBeNull();
+    expect(byId('venue-book-tape').querySelector('.lt-book-mid')!.textContent).toContain('Spread');
+  });
+
   it("shows the position's open P&L and the account's day P&L, each the venue's own", () => {
     draw(layers());
     expect(byId('perps-book-open-pnl').textContent).toBe('+500.25 USDC');

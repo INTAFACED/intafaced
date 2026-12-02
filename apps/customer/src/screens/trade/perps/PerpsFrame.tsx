@@ -20,6 +20,7 @@ import { AccountChip, HotkeysEntry } from './DeskAccount';
 import { DeskMarkets } from './DeskMarkets';
 import { Panel, type PanelHead } from './Panel';
 import { PerpsChart, useChartView } from './PerpsChart';
+import { useTradingKeys } from './trading-keys';
 import {
   activeLayout,
   chooseIn,
@@ -104,6 +105,7 @@ export function PerpsFrame(parts: DeskParts) {
     });
   };
   useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (e) => layoutKey(e, setState, setAdding));
+  useTradingKeys(parts.keys);
   const tree = treeOf(desk);
   const panelProps = {
     parts,
@@ -112,7 +114,7 @@ export function PerpsFrame(parts: DeskParts) {
     layer,
     setDesk,
     applyLink,
-    openAlert: () => setAlertDialog({ mode: 'create' }),
+    openAlert: (symbol: string) => setAlertDialog({ mode: 'create', symbol }),
   };
   return (
     <RoomFrame
@@ -435,7 +437,8 @@ type PanelProps = {
   layer: React.RefObject<HTMLDivElement | null>;
   setDesk: (next: DeskWorkspaceV2) => void;
   applyLink: (change: LinkChange) => void;
-  openAlert: () => void;
+  /** Opens the alert dialog on the market of the chart whose alert control was pressed. */
+  openAlert: (symbol: string) => void;
 };
 
 /** One part of the tree: a panel, or two parts with the border between them. */
@@ -552,18 +555,16 @@ function LayoutPanel({ parts, desk, deskMarket, layer, setDesk, applyLink, openA
         testId={testId}
         bookStartsOpen={charts.length === 1}
         alertKey={
-          onDesk ? (
-            <Button
-              tone="quiet"
-              size="sm"
-              aria-label={t('Chart alert', { symbol: shown.symbol })}
-              title={t('Chart alert', { symbol: shown.symbol })}
-              onClick={openAlert}
-              data-testid="perps-chart-alert"
-            >
-              <BellPlus aria-hidden="true" />
-            </Button>
-          ) : null
+          <Button
+            tone="quiet"
+            size="sm"
+            aria-label={t('Chart alert', { symbol: shown.symbol })}
+            title={t('Chart alert', { symbol: shown.symbol })}
+            onClick={() => openAlert(shown.symbol)}
+            data-testid={`${testId}-alert`}
+          >
+            <BellPlus aria-hidden="true" />
+          </Button>
         }
       />
     );

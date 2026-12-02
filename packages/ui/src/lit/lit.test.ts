@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { roleNames, roleVar, templateSlots, templates, typeRoles } from './contracts.js';
+import { roleNames, roleVar, templateSlots, templates, typeRoles, type Role } from './contracts.js';
 import { formattedLitCss } from './format.js';
 import { looks } from '../theme/tokens.js';
 import { flat, flatTypeMap, limeA, lit, litLight, pro } from './tokens.js';
@@ -483,17 +483,15 @@ describe("Lime A: the new perp desk's palette, scoped to the desk (intafaced iss
   });
 });
 
-describe("the desk's Buy and Sell buttons (intafaced issue 12164)", () => {
+describe("the desk's Buy and Sell labels hold 4.5:1 on their fills in every scheme (intafaced issues 12164, 12300)", () => {
   const components = readFileSync(join(here, 'components/components.css'), 'utf8');
-  const rule = (tone: string) => {
-    const m = new RegExp(`\\.lit-button\\[data-tone='${tone}'\\] \\{([^}]*)\\}`).exec(components);
-    if (!m) throw new Error(`no desk button rule for ${tone}`);
-    const role = (prop: string) => {
-      const r = new RegExp(`(?:^|;|\\n)\\s*${prop}: var\\(--lit-([a-z0-9-]+)\\);`).exec(m[1]!);
-      if (!r) throw new Error(`${tone} ${prop} is not one role token`);
-      return r[1] as keyof typeof lit;
-    };
-    return { fill: role('background'), label: role('color') };
+  /** The one role token a desk button's rule sets for a property. */
+  const role = (selector: string, prop: string) => {
+    const body = new RegExp(`\\n${selector.replace(/[[\]().:]/g, '\\$&')} \\{([^}]*)\\}`).exec(components)?.[1];
+    if (body === undefined) throw new Error(`no rule ${selector}`);
+    const r = new RegExp(`(?:^|;|\\n)\\s*${prop}: var\\(--lit-([a-z0-9-]+)\\);`).exec(body);
+    if (!r) throw new Error(`${selector} ${prop} is not one role token`);
+    return r[1] as Role;
   };
   /** color-mix(in srgb, a p%, b) on two opaque hexes, as the hover draws it. */
   const mix = (a: string, p: number, b: string) =>
@@ -502,10 +500,18 @@ describe("the desk's Buy and Sell buttons (intafaced issue 12164)", () => {
       .map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * p + parseInt(b.slice(i, i + 2), 16) * (1 - p)))
       .map((c) => c.toString(16).padStart(2, '0'))
       .join('');
+  const schemes = [
+    ['dark', lit],
+    ['light', { ...lit, ...litLight }],
+    ['Lime A', { ...lit, ...limeA }],
+  ] as const;
+  const cases = schemes.flatMap(([scheme, m]) => (['up', 'down'] as const).map((tone) => [scheme, tone, m] as const));
 
-  it.each(['up', 'down'])('dark: the %s label meets 4.5:1 on its fill and on its hover', (tone) => {
-    const { fill, label } = rule(tone);
-    expect(contrast(lit[label], lit[fill]), `${label} on ${fill}`).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(lit[label], mix(lit[fill], 0.88, lit['text-1'])), `${label} on hovered ${fill}`).toBeGreaterThanOrEqual(4.5);
+  it.each(cases)('%s: the %s label meets 4.5:1 on its fill and on its hover', (_scheme, tone, m) => {
+    const button = `.lit-button[data-tone='${tone}']`;
+    const fill = m[role(button, 'background')];
+    const label = m[role(button, 'color')];
+    expect(contrast(label, fill), `label on ${tone}`).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(label, mix(fill, 0.88, m['text-1'])), `label on hovered ${tone}`).toBeGreaterThanOrEqual(4.5);
   });
 });
