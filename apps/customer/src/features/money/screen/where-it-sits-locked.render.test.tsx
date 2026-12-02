@@ -1,48 +1,102 @@
 import { Window } from 'happy-dom';
 import { renderToString } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { VenueRead } from './standing-data';
-import { whereCopy } from './where-it-sits-copy';
-import { LockedCell } from './WhereItSits';
 
-type Row = VenueRead['rows'][number];
+const state = vi.hoisted(() => ({
+  rows: [] as VenueRead['rows'],
+}));
 
-function renderCell(row: Row) {
-  function Draw() {
-    const { t } = whereCopy.useCopy();
-    return (
-      <table>
-        <tbody>
-          <tr>
-            <LockedCell row={row} t={t} />
-          </tr>
-        </tbody>
-      </table>
-    );
+vi.mock('../../../shared/preferences', async (original) => {
+  const real = await original<typeof import('../../../shared/preferences')>();
+  return { ...real, usePreferences: () => real.currentPreferences() };
+});
+vi.mock('../../session', () => ({ useSession: () => ({ api: {} }) }));
+vi.mock('../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'ready', data: { value: [] } } }) }));
+vi.mock('..', () => ({
+  PartnerHolds: () => null,
+  PartnerSend: () => null,
+  usePartnerWithdrawable: () => ({ state: 'none' }),
+}));
+vi.mock('../../protocol', async (original) => {
+  const real = await original<typeof import('../../protocol')>();
+  return {
+    ...real,
+    WalletProvider: ({ children }: { children: unknown }) => children,
+    createVenueAccountApi: () => ({ deposits: async () => ({ value: [] }) }),
+  };
+});
+vi.mock('../../trade', async (original) => {
+  const real = await original<typeof import('../../trade')>();
+  return {
+    ...real,
+    WalletBar: () => null,
+    useTradingAddress: () => '0x00000000000000000000000000000000000000aa',
+  };
+});
+vi.mock('./standing-data', async (original) => {
+  const real = await original<typeof import('./standing-data')>();
+  return {
+    ...real,
+    useStanding: () => ({
+      wallet: { data: null, failure: null },
+      venue: {
+        data: {
+          asOf: '2026-11-28T12:00:00.000Z',
+          rows: state.rows,
+          vaults: { read: true, holdings: { positions: [] } },
+          staking: { read: false, detail: '' },
+        },
+        failure: null,
+      },
+      partner: { state: 'none' },
+      standing: { totalUsd: null, parts: [], prices: null, valuation: null },
+      pricesFailed: false,
+      prices: null,
+    }),
+  };
+});
+vi.mock('./SourceActivity', () => ({ SourceActivity: () => null }));
+vi.mock('./WhereSide', () => ({ WhereSide: () => null }));
+vi.mock('./WhereHoldingsChange', () => ({ WhereHoldingsChange: () => null }));
+
+import { WhereItSits } from './WhereItSits';
+
+const STATUS = {
+  available: true,
+  test: true,
+  chainId: 421614,
+  venue: { id: 'test-venue', displayName: 'TEST venue (testnet)' },
+} as never;
+
+function renderLockedCells(rows: VenueRead['rows']) {
+  state.rows = rows;
+  const win = new Window({ url: 'https://example.test/money' });
+  const prevLocation = globalThis.location;
+  Object.defineProperty(globalThis, 'location', { value: win.location, configurable: true });
+  try {
+    win.document.body.innerHTML = renderToString(<WhereItSits status={STATUS} />);
+  } finally {
+    Object.defineProperty(globalThis, 'location', { value: prevLocation, configurable: true });
   }
-  const win = new Window();
-  win.document.body.innerHTML = renderToString(<Draw />);
-  const td = win.document.querySelector('td[data-cell="locked"]');
-  if (!td) throw new Error('expected locked cell');
-  return td;
+  return [...win.document.querySelectorAll('section[data-testid="source-venue"] td[data-cell="locked"]')];
 }
 
 describe('Venue locked cell on a phone (#12569)', () => {
   it('keeps the locked figure and its split list inside one block so the kit never column-stacks Locked under Free', () => {
-    const td = renderCell({
-      asset: 'USDC-PERP',
-      free: '22976.9',
-      locked: '2466.52',
-      total: '25443.42',
-      withdrawable: '22976.9',
-      split: { inOrders: '0', collateral: '2466.52', stake: '0' },
-      orders: [],
-    });
+    const [td] = renderLockedCells([
+      {
+        asset: 'USDC-PERP',
+        free: '22976.9',
+        locked: '2466.52',
+        total: '25443.42',
+        withdrawable: '22976.9',
+        split: { inOrders: '0', collateral: '2466.52', stake: '0' },
+        orders: [],
+      },
+    ]);
+    if (!td) throw new Error('expected locked cell');
 
-    // The kit stacks `td[data-label]:has(> ul)` vertically (`flex-direction: column`), which under `data-align="end"`
-    // pushes the "Locked" label to the end edge under Free's figure and puts item gaps between Locked, the figure and
-    // the breakdown. A single block child keeps "Locked" at the start edge beside the figure and the breakdown right
-    // underneath it (the same structure ValueCells uses).
     expect(td.querySelector(':scope > ul')).toBeNull();
     expect(td.childNodes).toHaveLength(1);
     expect(td.children).toHaveLength(1);
@@ -51,22 +105,25 @@ describe('Venue locked cell on a phone (#12569)', () => {
   });
 
   it('keeps open-order lock notes and unknown-split notes inside the same single block', () => {
-    const withOrders = renderCell({
-      asset: 'USDC',
-      free: '480',
-      locked: '20',
-      total: '500',
-      withdrawable: '480',
-      split: null,
-      orders: [{ id: 'order:0xaa:btc-usdc:abc', symbol: 'BTC-USDC', side: 'buy', locked: '20' }],
-    });
+    const [td] = renderLockedCells([
+      {
+        asset: 'USDC',
+        free: '480',
+        locked: '20',
+        total: '500',
+        withdrawable: '480',
+        split: null,
+        orders: [{ id: 'order:0xaa:btc-usdc:abc', symbol: 'BTC-USDC', side: 'buy', locked: '20' }],
+      },
+    ]);
+    if (!td) throw new Error('expected locked cell');
 
-    expect(withOrders.querySelector(':scope > ul')).toBeNull();
-    expect(withOrders.querySelector(':scope > p')).toBeNull();
-    expect(withOrders.childNodes).toHaveLength(1);
-    expect(withOrders.querySelector('[data-testid="source-venue-split-unknown"]')?.textContent).toBe(
+    expect(td.querySelector(':scope > ul')).toBeNull();
+    expect(td.querySelector(':scope > p')).toBeNull();
+    expect(td.childNodes).toHaveLength(1);
+    expect(td.querySelector('[data-testid="source-venue-split-unknown"]')?.textContent).toBe(
       'The venue does not say what holds this lock.',
     );
-    expect(withOrders.querySelectorAll('[data-testid="source-venue-locks"] li')).toHaveLength(1);
+    expect(td.querySelectorAll('[data-testid="source-venue-locks"] li')).toHaveLength(1);
   });
 });
