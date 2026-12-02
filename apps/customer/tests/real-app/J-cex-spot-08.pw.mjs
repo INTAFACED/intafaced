@@ -334,6 +334,8 @@ test(`${J} #1 places a stop-limit with a trigger and a limit: the trigger is sto
   // The other branch: a venue that holds stops on spot. TEST control: this file's own market now declares stops judged on
   // its last trade (put back after this step), so the same stop-limit rests on the venue as its own trigger order.
   expect((await testVenue('/test/market-triggers', { symbol: s.market.symbol, sources: ['last'] })).status).toBe(200);
+  let heldCloid = null;
+  let heldKey = null;
   try {
     const holds = (await testVenue('/markets', {})).body.value.find((m) => m.symbol === s.market.symbol);
     expect(holds).toMatchObject({ kind: 'spot', triggerSources: ['last'] });
@@ -352,14 +354,15 @@ test(`${J} #1 places a stop-limit with a trigger and a limit: the trigger is sto
     // 200, not 201: svc-trade stores nothing for a stop the venue holds, it only prepares the person's own order to sign.
     expect(answer.status(), await answer.text()).toBe(200);
     expect(await answer.json()).toMatchObject({ restsOn: 'venue' });
-    // The person's own order: their wallet signs it once, and the venue takes it.
-    await continueInWallet(page);
+    // The person's own order: their wallet signs the prepared order once (no review sheet: svc-trade prepared it), and the
+    // venue takes it.
     await expect(panel(page).getByTestId('spot-conditional-outcome')).toHaveText('Rests on the venue as its trigger order.', {
       timeout: 15_000,
     });
     expect(signatures(wallet)).toBe(signedBefore + 1);
     // The trigger is stored on the venue, which locks the 1 coin now, at placement.
-    const heldCloid = cloidOf(venueId, legKey(s, heldId, 'venue'));
+    heldKey = legKey(s, heldId, 'venue');
+    heldCloid = cloidOf(venueId, heldKey);
     const resting = await venueOrder(s, heldCloid);
     expect(resting).toMatchObject({
       side: 'sell',
@@ -391,6 +394,11 @@ test(`${J} #1 places a stop-limit with a trigger and a limit: the trigger is sto
     await expect(heldRow.locator('[data-cell="status"]')).toHaveAttribute('data-status', 'canceled', { timeout: 20_000 });
     await stepPicture(page);
   } finally {
+    // A step stopped early leaves nothing of its own resting on the venue for the next step.
+    if (heldCloid && (await openOn(s)).some((o) => o.venueClientOrderId === heldCloid))
+      await throughUs(s, { kind: 'cancel_order', symbol: s.market.symbol, clientOrderKey: heldKey }, `cancel:${heldKey}`).catch(
+        () => undefined,
+      );
     await testVenue('/test/market-triggers', { symbol: s.market.symbol, sources: [] });
   }
   expect(await ledgerView(s.account)).toEqual(s.ledgerStart);
