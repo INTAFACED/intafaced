@@ -5,12 +5,14 @@
  * function here, which passes itself as `svc`.
  */
 import type { Queryable } from '@intafaced/db';
+import { z } from 'zod';
 import { recordFundsPending } from './funds.js';
 import { assertCategoryAllows, merchantCategoryRule } from '../onboarding-policy/category.js';
 import { postPayRecipe } from '../ledger-receipt.js';
 import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import {
   CaptureReconcileError,
+  captureLedgerKey,
   runCaptureReconcile,
   type BookedCaptureCompletion,
   type CaptureReconcileInput,
@@ -190,8 +192,11 @@ export async function classifyPaymentAdmission(
   tx: Queryable,
   input: PreparedPaymentOperation,
 ): Promise<GuardReplay> {
-  const rows = await tx<Array<{ status: PaymentStatus }>>`SELECT status FROM pay.payments WHERE id=${input.paymentId}`;
-  const status = rows[0]?.status;
+  const rows = await tx<Array<{ status: PaymentStatus; custody: PaymentRow['custody']; rail_adapter: string }>>`
+    SELECT status, custody, rail_adapter FROM pay.payments WHERE id=${input.paymentId}
+  `;
+  const row = rows[0];
+  const status = row?.status;
   if (!status) return FRESH;
   if (input.kind === 'payment.create') return { kind: 'replay', reason: 'payment_exists' };
   const beyondCapture = BEYOND_CAPTURE.has(status);
@@ -199,7 +204,10 @@ export async function classifyPaymentAdmission(
     return beyondCapture || status === 'authorized' ? { kind: 'replay', reason: 'already_authorized' } : FRESH;
   }
   if (beyondCapture) return { kind: 'replay', reason: 'already_captured' };
-  if (status === 'authorized' && (await svc.ledger.getTxByKey(`payment.capture:${input.paymentId.toLowerCase()}`)))
+  if (
+    status === 'authorized' &&
+    (await svc.ledger.getTxByKey(captureLedgerKey({ id: input.paymentId, custody: row.custody, rail_adapter: row.rail_adapter })))
+  )
     return { kind: 'recovery', reason: 'ledger_already_booked' };
   return FRESH;
 }
@@ -659,6 +667,8 @@ export async function finishBookedCapture(
   return svc.view(tx, { ...row, status: 'captured' });
 }
 
+const PricingHistoryRow = z.object({ from_fee_bps: z.number().int() });
+
 /**
  * Finish `authorized` payments whose ledger capture key already exists.
  * Does not post. `mode: 'off'` throws and reads nothing.
@@ -676,9 +686,42 @@ export async function reconcileAuthorizedCaptures(
         lockMerchant: async (tx, merchantId) => {
           await svc.lockMerchantEligibility(tx, merchantId);
         },
-        complete: (tx, row, booked) => svc.finishBookedCapture(tx, row as PaymentRow, booked),
+        complete: async (tx, row, booked) => {
+          if (booked.funds?.state === 'pending') {
+            await recordFundsPending(tx, row.id, {
+              ...(booked.funds.availableOn ? { availableOn: booked.funds.availableOn } : {}),
+              source: 'rail.capture',
+            });
+          }
+          return svc.finishBookedCapture(tx, row as PaymentRow, booked);
+        },
         onReconciled: (view) => {
           if (view.status === 'captured') svc.notifyPaymentEvent('payment.captured', view as PaymentView);
+        },
+        feeBpsFor: async (tx, row, asOf) => {
+          if (row.custody === 'merchant_wallet') {
+            if (asOf) {
+              const history = PricingHistoryRow.array().parse(
+                await tx`
+                  SELECT from_fee_bps
+                    FROM pay.merchant_pricing_events
+                   WHERE merchant_id = ${row.merchant_id}
+                     AND created_at > ${asOf}
+                   ORDER BY created_at ASC, seq ASC
+                   LIMIT 1
+                `,
+              );
+              if (history[0]) return history[0].from_fee_bps;
+            }
+            return paymentFeeBpsOf(await svc.getMerchant(row.merchant_id, tx), svc.defaultFeeBps);
+          }
+          return partnerFeeBpsOf(svc.partnerFeeBps, row.rail_adapter);
+        },
+        queryRailCapture: async (railAdapter, railRef) => {
+          if (!svc.rails.has(railAdapter)) return { status: 'unknown' };
+          const adapter = svc.rails.get(railAdapter);
+          if (typeof adapter.queryCapture !== 'function') return { status: 'unknown' };
+          return adapter.queryCapture(railRef);
         },
       },
       input,

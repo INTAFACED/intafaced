@@ -286,6 +286,7 @@ export async function refundInner(
         const resumedSource = pending.source === 'settled' ? ('settled' as const) : ('clearing' as const);
         return {
           replay: false as const,
+          resumed: true as const,
           row,
           refundId: pending.refund_id,
           source: resumedSource,
@@ -294,6 +295,7 @@ export async function refundInner(
           merchant: resumedMerchant,
           captured: totals.captured,
           refunded: totals.refunded,
+          capturedTxHashes: await readCapturedTxHashes(tx, row.id),
         };
       }
 
@@ -367,6 +369,7 @@ export async function refundInner(
 
       return {
         replay: false as const,
+        resumed: false as const,
         row,
         refundId,
         source,
@@ -374,6 +377,7 @@ export async function refundInner(
         merchant,
         captured: totals.captured,
         refunded: totals.refunded,
+        capturedTxHashes: await readCapturedTxHashes(tx, row.id),
       };
     },
     { isolation: 'read committed', maxAttempts: 5 },
@@ -388,7 +392,13 @@ export async function refundInner(
   const railRef = prepared.row.rail_ref!;
   let result: RailResult;
   try {
-    result = await withRailSpan(adapter.id, 'refund', async () => adapter.refund(railRef, amount, { refundId: prepared.refundId }));
+    result = await withRailSpan(adapter.id, 'refund', async () =>
+      adapter.refund(railRef, amount, {
+        refundId: prepared.refundId,
+        assetId: prepared.row.currency,
+        capturedTxHashes: prepared.capturedTxHashes,
+      }),
+    );
   } catch (error) {
     // The book already says the refund is on its way out. Counting may halt
     // later payouts. It does not reverse, replay, or replace this throw.
@@ -398,6 +408,36 @@ export async function refundInner(
       railId: prepared.row.rail_adapter,
     });
     throw error;
+  }
+
+  if (!result.ok && (prepared.resumed || adapter.refundIsIdempotentByRefundId === true)) {
+    let provedNotSent = false;
+    if (typeof adapter.refundIdempotencyKey === 'function' && typeof adapter.queryRefund === 'function') {
+      const refundKey = adapter.refundIdempotencyKey(railRef, prepared.refundId);
+      try {
+        const queried = await withRailSpan(adapter.id, 'queryRefund', async () => adapter.queryRefund!(refundKey));
+        provedNotSent = queried.status === 'not_sent';
+      } catch {
+        provedNotSent = false;
+      }
+    }
+    if (!provedNotSent) {
+      await svc.accountRailOutcome({
+        kind: 'throw',
+        target: { level: 'merchant', merchantId: prepared.row.merchant_id },
+        railId: prepared.row.rail_adapter,
+      });
+      throw new PayError(
+        result.failureReason
+          ? `Resumed refund failed (${result.failureReason}) without proof nothing was sent; refund stays in flight`
+          : 'Resumed refund failed without proof nothing was sent; refund stays in flight',
+        'pay.rail_outcome_unknown',
+        {
+          failureCode: result.failureCode,
+          refundId: prepared.refundId,
+        },
+      );
+    }
   }
 
   // ── Phase 3: record what the rail did, and reverse the ledger if it refused.
@@ -491,6 +531,23 @@ export async function refundInner(
   });
   svc.notifyPaymentEvent('payment.refunded', settled.view);
   return settled.view;
+}
+
+/** Transfer hashes recorded on the payment's successful `rail.capture` event, if the rail reported them. */
+async function readCapturedTxHashes(tx: Queryable, paymentId: string): Promise<readonly string[] | undefined> {
+  const rows = await tx`
+    SELECT payload->'txHashes' AS tx_hashes
+      FROM pay.payment_events
+     WHERE payment_id = ${paymentId}
+       AND event = 'rail.capture'
+       AND payload->>'ok' = 'true'
+     ORDER BY seq DESC
+     LIMIT 1
+  `;
+  const raw: unknown = rows[0]?.tx_hashes;
+  if (!Array.isArray(raw)) return undefined;
+  const valid = raw.filter((h): h is string => typeof h === 'string' && h.length > 0);
+  return valid.length > 0 ? valid : undefined;
 }
 
 /**
