@@ -3,16 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import {
-  ACCOUNT_CALL_MSG,
-  STUCK_AFTER_MS,
-  compactCalls,
-  parseCallLine,
-  readCalls,
-  readCallsSince,
-  testerView,
-  viewText,
-} from './beta-testers.mjs';
+import { ACCOUNT_CALL_MSG, STUCK_AFTER_MS, compactCalls, parseCallLine, readCallsSince, testerView, viewText } from './beta-testers.mjs';
 
 const TOKEN = 'walker-0123456789';
 const tokens = new Set([TOKEN]);
@@ -110,7 +101,7 @@ test('a server error is listed and marks the tester stuck', () => {
   assert.match(r.stuck, /503/);
 });
 
-test('readCalls reads only the account call lines from an edge log', async () => {
+test('readCallsSince reads only the account call lines from an edge log', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-testers-'));
   const file = path.join(dir, 'edge.log');
   fs.writeFileSync(
@@ -120,13 +111,13 @@ test('readCalls reads only the account call lines from an edge log', async () =>
       'not json',
       ...walk.map((l) => JSON.stringify(l)),
       JSON.stringify({ ...walk[0], accountId: outsider.id }),
-    ].join('\n'),
+    ].join('\n') + '\n', // a log's lines each end in a newline; a half-written last one waits for the next pass
   );
-  const { calls, lines } = await readCalls(file, new Set([walker.id]));
-  assert.equal(lines, walk.length + 1);
-  assert.equal(calls.get(walker.id).length, walk.length);
+  const { calls, read } = readCallsSince({ file, accountIds: new Set([walker.id]) });
+  assert.equal(read, walk.length + 1);
+  assert.deepEqual(calls.get(walker.id), compactCalls(walk.map((l) => parseCallLine(JSON.stringify(l)))));
   assert.equal(calls.has(outsider.id), false);
-  assert.deepEqual((await readCalls(path.join(dir, 'missing.log'))).lines, 0);
+  assert.deepEqual(readCallsSince({ file: path.join(dir, 'missing.log') }).read, 0);
   fs.rmSync(dir, { recursive: true });
 });
 
