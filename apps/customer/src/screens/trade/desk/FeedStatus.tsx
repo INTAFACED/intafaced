@@ -1,7 +1,9 @@
 import { memo } from 'react';
+import type { OrderBook } from '@intafaced/exchange-contract/schemas';
+import type { Loadable } from '../../../data/types';
 import { useSession } from '../../../features/session/session';
 import { deskCopy } from './copy';
-import { DESK_INTERVALS, useBalances, useBook, useOpenOrders } from './data';
+import { DESK_INTERVALS, useBalances, useOpenOrders } from './data';
 import { Popover, PopoverContent, PopoverTrigger, useTicker } from './deps';
 import { overall, streamOf, type Stream, type StreamState } from './feed-status';
 import { useNow } from './hooks';
@@ -28,13 +30,10 @@ const STATE_KEY = {
  * One chip, one popover: each feed on its own line with its own state and age. The words say "Data", never "Connected":
  * the desk reads the service every few seconds, and a single green dot would hide an order list that failed.
  */
-export const FeedStatus = memo(function FeedStatus({ symbol }: { symbol: string }) {
+export const FeedStatus = memo(function FeedStatus({ symbol, book }: { symbol: string; book: Loadable<OrderBook> }) {
   const { t } = deskCopy.useCopy();
   const { userId } = useSession();
   const signedIn = userId !== null;
-  // The same reads the desk already makes (the scheduler shares identical ones), so this adds no requests. Only this
-  // chip re-renders when they change or age: the rest of the desk never sees it.
-  const book = useBook(symbol);
   const ticker = useTicker(symbol, { intervalMs: DESK_INTERVALS.ticker });
   const openOrders = useOpenOrders();
   const balances = useBalances();
@@ -43,7 +42,7 @@ export const FeedStatus = memo(function FeedStatus({ symbol }: { symbol: string 
     { id: 'session', state: signedIn ? 'ok' : 'off', ageSeconds: null },
     streamOf('book', book, {
       now,
-      intervalMs: DESK_INTERVALS.book,
+      intervalMs: STALE_BOOK_MS,
       stampedAt: book.status === 'ready' ? book.data.timestamp : undefined,
       stampStaleMs: STALE_BOOK_MS,
     }),
