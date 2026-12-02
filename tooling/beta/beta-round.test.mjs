@@ -852,6 +852,11 @@ test('#12396: venueReadied tells a stack that answered without prices from a sta
   assert.equal(venueReadied(JSON.stringify({ code: 'trade.venue_unreachable' })).answered, true);
   assert.equal(venueReadied(null).answered, false);
   assert.equal(venueReadied('<html>502</html>').answered, false);
+  assert.equal(
+    venueReadied(JSON.stringify({ code: 'edge.unauthorized' })).answered,
+    false,
+    'an error from outside svc-trade is not the stack serving',
+  );
 });
 
 test('#12396: a round that ended down retries in about a minute, not the full 30', async () => {

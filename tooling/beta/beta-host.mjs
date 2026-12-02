@@ -630,8 +630,14 @@ export function venueReadied(text) {
   // (#12396): sign-up, wallet and money need no venue price, so the beta stays up with a notice.
   if (!read || typeof read !== 'object') return { ok: false, answered: false, why: "the venue's prices did not answer" };
   const rows = typeof read.value === 'object' && read.value ? Object.values(read.value) : null;
+  // Only svc-trade's own refusal (a `trade.` code) is the stack serving; any other error (the edge, sign-in) is not.
+  const code = read.code ?? read.intafacedCode ?? null;
   if (!rows)
-    return { ok: false, answered: true, why: `the venue's prices did not answer (${read.code ?? read.intafacedCode ?? 'no value'})` };
+    return {
+      ok: false,
+      answered: String(code ?? '').startsWith('trade.'),
+      why: `the venue's prices did not answer (${code ?? 'no value'})`,
+    };
   const priced = rows.filter((t) => Number.isFinite(Number.parseFloat(t?.last)));
   return priced.length
     ? { ok: true, answered: true, why: `${priced.length} of ${rows.length} of the venue's markets (${read.venueId}) have a price` }

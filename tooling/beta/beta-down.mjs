@@ -21,9 +21,11 @@ export const DOWN_ISSUE_AFTER_MS = 10 * 60_000;
 export const downIssuePath = (root) => path.join(root, 'down-issue.json');
 
 const short = (sha) => String(sha ?? '').slice(0, 9);
+// This repo is public: a reason quoting git's stderr names the box's paths, so each absolute path reads <path>.
 const oneLine = (s, max) =>
   String(s ?? '')
     .replace(/[`\r\n]+/g, ' ')
+    .replace(/(?:~|\/)(?:\/?[\w.@+-]+)*\/[\w.@+-]+/g, '<path>')
     .slice(0, max);
 
 /**

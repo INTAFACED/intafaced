@@ -53,6 +53,18 @@ test('#12396: out of up for more than 10 minutes opens one issue; up again close
   assert.equal(opened.length, 1);
   assert.match(opened[0][1], /^beta: not up for more than 10 minutes \(down: checkout of bbbb failed/);
   assert.ok(opened[0][2].startsWith(marker('beta-down:2026-12-02T02:27:50.000Z')));
+  // The repo is public: git's stderr names the box's paths, which never reach the issue.
+  const withPath = {
+    ...down,
+    reason: 'checkout of bbbb failed: fatal: unable to read /home/someone/.intafaced/beta/checkout/.git/objects/ab',
+  };
+  const other = beta();
+  const gh2 = fakeGh();
+  other(withPath, gh2, T0);
+  other(withPath, gh2, T0 + 11 * MIN);
+  const [, title2, body2] = gh2.calls.find(([k]) => k === 'open');
+  assert.ok(!/home|someone/.test(title2 + body2), title2);
+  assert.match(body2, /unable to read <path>/);
   // Still down: never a second issue.
   assert.deepEqual(pass(down, gh, T0 + 15 * MIN), []);
   assert.equal(gh.calls.filter(([k]) => k === 'open').length, 1);
