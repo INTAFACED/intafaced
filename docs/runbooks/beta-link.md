@@ -83,6 +83,26 @@ the stack started and fails when any address names a host other than this machin
 chain, venue, bank or card rail. It also checks that the page carries the TEST banner. A failed check stops the stack.
 Blank prices and limits refuse, as on every test stack. Every rail is a TEST stand-in (`docs/LOCAL-TEST-STACK.md`).
 
+**The nightly backup** (`tooling/beta/beta-backup.mjs`, #12400): at the first round after 19:17 UTC (03:17 in Bali;
+`BETA_BACKUP_AT=HH:MM` in the service's environment sets another), `serve` dumps the stack's Postgres (every database
+and its roles, with `tooling/infra/backup/pg-backup.sh`) and copies `invited.json`, `granted.json`,
+`testnet-funded.json`, `reports.json`, `served.json` and the stack's `state/secrets.json`, each with its checksum, into
+`~/.intafaced/beta/backups/<UTC stamp>/` (the newest 3 stay). It sends that folder off the box with `restic` into the
+repository `~/.intafaced/beta/backup.env` names (mode 600, `NAME=value` lines: `RESTIC_REPOSITORY`,
+`RESTIC_PASSWORD_FILE` and the store's own credentials, restic's variables), encrypted with that password, keeping a
+copy a day for 14 days. Then the restore test reads the copy back from the store, checks every checksum and state file,
+restores the dump into a scratch database on the stack's server, counts its tables against the live database's, and
+drops it. A failed night is tried again two hours later. What happened is `~/.intafaced/beta/backup.json`, and
+`beta-host.mjs status` says it among the limits: `ok` only for a copy off the box under a day old; with no
+`backup.env`, the copy stays on the box and the line warns. One now: `node tooling/beta/beta-host.mjs backup`. To
+restore the box: `restic restore latest --tag intafaced-beta --target /tmp/r`, put the files back, and restore the dump
+with `pg-backup.sh restore <dir>` into a fresh server.
+
+**Sized for a room of testers** (#12400): svc-ws starts with 1,000 sockets per address and per hub
+(`BETA_WS_SOCKETS` in `beta-host.mjs`): 50 testers on one network, 4 tabs each, at most 2 sockets a tab, and a
+reconnect wave that opens them all again before the old ones close (`tooling/beta/beta-sockets.test.mjs`). A desk tab
+on the venue opens no socket (2 Dec): it reads its book and candles over HTTP.
+
 ## Sign in as a test customer, on the phone
 
 1. Open `https://beta.intafaced.com/`. Cloudflare asks for your email. Enter an invited one, then type the 6-digit code

@@ -32,6 +32,8 @@
  *                                             commit the beta serves and why, and what the last round found
  *   node tooling/beta/beta-host.mjs testers [--json]   where each invited tester is: stages, venue refusals with their
  *                                             words, errors, last action, and STUCK (beta-testers.mjs)
+ *   node tooling/beta/beta-host.mjs backup    one backup now (beta-backup.mjs): the database and state files off the box,
+ *                                             read back and restored; `serve` runs one a day at BETA_BACKUP_AT (#12400)
  *   node tooling/beta/beta-host.mjs stop      stop the beta stack (the supervisor's next round starts it again)
  *   node tooling/beta/beta-host.mjs install   write and start the systemd user service that runs `serve`
  *   node tooling/beta/beta-host.mjs invited-test [--checkout <dir>] [--root <dir>] [--watch]
@@ -64,6 +66,7 @@ import { fileURLToPath } from 'node:url';
 import { PUBLIC_ORIGIN } from './beta-front.mjs';
 import { AGENTS_INVITE_PREFIX, INVITED_RECENT_MS, invitedPaths, readInvited, recordInvited } from './beta-invited.mjs';
 import { limitsLine, limitsReport, readLimits } from './beta-limits.mjs';
+import { BETA_BACKUP_AT, backupDue, backupPaths } from './beta-backup.mjs';
 import { liveDeps } from './beta-testnet.mjs';
 import { refusedIssuePath, refusedPass } from './beta-refused.mjs';
 import { ghDeps } from './beta-reports.mjs';
@@ -208,7 +211,14 @@ const PROVIDER_WORDS = { test: 'the TEST provider', turnkey: "the owner's wallet
  * builders. A room whose service is off says it is not connected here (#11075).
  * `LOCAL_STACK_CHAIN_HISTORY=3600` keeps the TEST chain's last hour of block states (it mines one a second) instead of
  * every block's: unbounded, the chain held 26 GB of the box's memory after 21 hours (local-test-chain.mjs anvilArgs).
+ * `LOCAL_STACK_WS_MAX_CONNECTIONS` and `LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS` size svc-ws for a room (#12400): 50
+ * testers on one network, 4 tabs each, at most 2 sockets a tab (a desk tab on the venue opens none, measured 2 Dec; a
+ * chart on one of our own markets opens its trades and candle streams) is 400 sockets from one address, and a reconnect
+ * wave opens them all again before the old ones close: 800. The TEST profile's 64 per address and 200 per hub refused
+ * the room's 65th socket, and its storm ban then shut the whole network out for 20 s. Both are BETA_WS_SOCKETS; the
+ * ban stays on, since the room never reaches the cap (beta-sockets.test.mjs).
  */
+const BETA_WS_SOCKETS = '1000';
 const betaStackSettings = (ceiling) =>
   Object.freeze({
     LOCAL_STACK_PUBLIC_ORIGIN: PUBLIC_ORIGIN,
@@ -223,6 +233,8 @@ const betaStackSettings = (ceiling) =>
     LOCAL_STACK_CUSTODY_LAYER: LAUNCH_CUSTODY_LAYER,
     LOCAL_STACK_PROFILE: 'launch-desk',
     LOCAL_STACK_CHAIN_HISTORY: '3600',
+    LOCAL_STACK_WS_MAX_CONNECTIONS: BETA_WS_SOCKETS,
+    LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS: BETA_WS_SOCKETS,
   });
 const BETA_STACK_SETTINGS = betaStackSettings(BETA_PAID_SIGNATURES_PER_MONTH);
 /** The custody switch every process of the beta stack runs (BETA_STACK_SETTINGS), as launch does. */
@@ -764,6 +776,7 @@ const limitPaths = (paths) => ({
   invited: paths.invited,
   venueLog: path.join(paths.state, 'logs', 'test-venue.log'),
   protocolLog: path.join(paths.state, 'logs', 'protocol.log'),
+  backupRecord: backupPaths(paths.root).record,
 });
 
 /**
@@ -1232,6 +1245,21 @@ function passLoop(paths, { script, args, every }) {
   return () => clearInterval(timer);
 }
 
+/**
+ * The nightly backup (beta-backup.mjs, #12400), in its own process so the mailbox this process serves never waits on it:
+ * at the first round after BETA_BACKUP_AT (UTC; the service's environment may set another), and again two hours after a
+ * failed one. Its line goes to round.log and its record to backup.json, which status reads with the limits.
+ */
+async function backupIfDue(paths, now = Date.now()) {
+  const record = readJson(backupPaths(paths.root).record, null);
+  if (!backupDue({ record, now, at: process.env.BETA_BACKUP_AT ?? BETA_BACKUP_AT })) return;
+  const code = await run(paths, 'node', [path.join(paths.checkout, 'tooling', 'beta', 'beta-backup.mjs'), 'run', '--root', paths.root], {
+    cwd: paths.checkout,
+    env: process.env,
+  });
+  if (code !== 0) log(paths, `backup: exited ${code}; see the line above and backup.json`);
+}
+
 async function serve(paths) {
   const everyMin = Number(process.env.BETA_EVERY_MIN ?? 30);
   if (!Number.isFinite(everyMin) || everyMin < 5 || everyMin > 55) throw new Error('BETA_EVERY_MIN must be 5 to 55');
@@ -1250,6 +1278,11 @@ async function serve(paths) {
         log(paths, line);
     } catch (err) {
       log(paths, `refused issue: ${err.message}`);
+    }
+    try {
+      await backupIfDue(paths);
+    } catch (err) {
+      log(paths, `backup: ${err.message}`);
     }
     try {
       await recordLimits(paths);
@@ -1487,6 +1520,10 @@ async function main(argv) {
     );
     return;
   }
+  if (cmd === 'backup') {
+    const r = spawnSync(process.execPath, [path.join(HERE, 'beta-backup.mjs'), 'run', '--root', paths.root], { stdio: 'inherit' });
+    process.exit(r.status ?? 1);
+  }
   if (cmd === 'stop') process.exit(await stopStack(paths));
   if (cmd === 'owner-walk') {
     // One walk opted in to the owner's wallet provider (#11567): the walker account with this email gets its wallet
@@ -1525,7 +1562,7 @@ async function main(argv) {
     return;
   }
   console.error(
-    'usage: beta-host.mjs serve | round | move | back [<sha>] | check [--state <dir>] [--hosted <beta-host>] | status | testers [--json] | stop | install | invited-test [--watch] | owner-walk <email> | owner-walk --clear',
+    'usage: beta-host.mjs serve | round | move | back [<sha>] | check [--state <dir>] [--hosted <beta-host>] | status | testers [--json] | backup | stop | install | invited-test [--watch] | owner-walk <email> | owner-walk --clear',
   );
   process.exit(2);
 }
