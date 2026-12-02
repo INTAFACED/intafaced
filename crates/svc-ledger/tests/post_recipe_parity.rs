@@ -50,6 +50,7 @@ const PAY: &str = include_str!("fixtures/post-recipe-pay.golden.jsonl");
 const PAY_CHARGEBACKS: &str = include_str!("fixtures/post-recipe-pay-chargebacks.golden.jsonl");
 const PAY_FX: &str = include_str!("fixtures/post-recipe-pay-fx.golden.jsonl");
 const PAY_2: &str = include_str!("fixtures/post-recipe-pay-2.golden.jsonl");
+const PAY_3: &str = include_str!("fixtures/post-recipe-pay-3.golden.jsonl");
 
 /// A recorded caller (`{ kind, service }`, `{ kind, claimed }`, or `null` for a direct call).
 fn caller_of(c: &Json) -> Option<Caller> {
@@ -226,6 +227,7 @@ fn the_door_refuses_and_builds_what_the_typescript_door_does() {
     let pay_chargebacks = hold(PAY_CHARGEBACKS, &[]);
     let pay_fx = hold(PAY_FX, &[]);
     let pay_2 = hold(PAY_2, &[]);
+    let pay_3 = hold(PAY_3, &[]);
     // The deleted service did not post `deposit`: its frozen answers for that name are the door before it took it, and
     // the svc-bank recordings hold those bodies now.
     let superseded: Vec<String> = bank
@@ -246,6 +248,7 @@ fn the_door_refuses_and_builds_what_the_typescript_door_does() {
         .chain(&pay_chargebacks.recipes)
         .chain(&pay_fx.recipes)
         .chain(&pay_2.recipes)
+        .chain(&pay_3.recipes)
         .cloned()
         .collect();
     let frozen = hold(GOLDEN, &superseded);
@@ -269,6 +272,7 @@ fn the_door_refuses_and_builds_what_the_typescript_door_does() {
             .chain(&pay_chargebacks.recipes)
             .chain(&pay_fx.recipes)
             .chain(&pay_2.recipes)
+            .chain(&pay_3.recipes)
             .map(String::as_str)
             .collect::<Vec<_>>(),
         NAMES,
@@ -292,6 +296,7 @@ fn the_door_refuses_and_builds_what_the_typescript_door_does() {
         ("post-recipe-pay-chargebacks", &pay_chargebacks),
         ("post-recipe-pay-fx", &pay_fx),
         ("post-recipe-pay-2", &pay_2),
+        ("post-recipe-pay-3", &pay_3),
     ] {
         assert!(
             held.posts > 0,

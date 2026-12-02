@@ -4408,3 +4408,267 @@ fn pay_capture_and_refunds_refuse_custody_layer_off_while_outside_custody_fees_s
         ("3.5".to_owned(), "-1".to_owned(), "-2.5".to_owned())
     );
 }
+
+// ── svc-pay's settlements, merchant proceeds payouts and returned withdrawals ────────────────────────────────────────
+
+fn pay_settlement(window: &str, gross: &str, fee: &str) -> Json {
+    call(
+        "merchantSettlement",
+        Json::obj([
+            ("merchantId", Json::str(PAY_MERCHANT)),
+            ("window", Json::str(window)),
+            ("assetId", Json::str("USDC")),
+            ("gross", Json::str(gross)),
+            ("fee", Json::str(fee)),
+        ]),
+    )
+}
+
+fn pay_proceeds_payout(recipe: &str, withdrawal_id: &str, amount: &str) -> Json {
+    call(
+        recipe,
+        Json::obj([
+            ("merchantId", Json::str(PAY_MERCHANT)),
+            ("assetId", Json::str("USDC")),
+            ("amount", Json::str(amount)),
+            ("rail", Json::str("crypto-native")),
+            ("withdrawalId", Json::str(withdrawal_id)),
+        ]),
+    )
+}
+
+fn pay_withdraw_returned(withdrawal_id: &str, amount: &str) -> Json {
+    call(
+        "withdrawReturned",
+        Json::obj([
+            ("userId", Json::str(PAY_USER)),
+            ("assetId", Json::str("USDC")),
+            ("amount", Json::str(amount)),
+            ("rail", Json::str("card-sandbox")),
+            ("withdrawalId", Json::str(withdrawal_id)),
+        ]),
+    )
+}
+
+#[test]
+fn pay_settlement_proceeds_payout_and_withdraw_returned_book_once_and_refuse_unfunded_unbound_and_wrong_caller()
+ {
+    let Some((_db, k)) = pay_door(true) else {
+        return;
+    };
+    let clearing = usdc_account(
+        "module",
+        &format!("pay:clearing:{PAY_MERCHANT}"),
+        "available",
+        None,
+    );
+    let proceeds = usdc_account(
+        "module",
+        &format!("pay:proceeds:{PAY_MERCHANT}"),
+        "available",
+        None,
+    );
+    let hold_1 = usdc_account(
+        "module",
+        &format!("pay:proceeds:{PAY_MERCHANT}"),
+        "hold",
+        Some("payout:s-1:0"),
+    );
+    let hold_2 = usdc_account(
+        "module",
+        &format!("pay:proceeds:{PAY_MERCHANT}"),
+        "hold",
+        Some("payout:s-1:1"),
+    );
+    let fees = usdc_account("house", "fees:pay", "available", None);
+    let user = usdc_account("user", PAY_USER, "available", None);
+    // Capture 100 into clearing, then settle with 2.5 fee -> 97.5 proceeds + 2.5 house fees, once.
+    booked(pay(&k, &pay_capture(PAY_PAYMENT_ID, "100")));
+    let settle = pay_settlement("2026-12-02", "100", "2.5");
+    let s1 = booked(pay(&k, &settle));
+    let s2 = booked(pay(&k, &settle));
+    assert_eq!(s(&s1, "txId"), s(&s2, "txId"));
+    assert_eq!(
+        k.rows(&format!("settlement:{PAY_MERCHANT}:2026-12-02:USDC")),
+        1
+    );
+    assert_eq!(
+        (k.bal(&clearing), k.bal(&proceeds), k.bal(&fees)),
+        ("0".to_owned(), "97.5".to_owned(), "2.5".to_owned())
+    );
+    // Settling past clearing is refused, nothing booked.
+    let (status, body) = pay(&k, &pay_settlement("2026-12-03", "10", "0"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(INSUFFICIENT_FUNDS)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(
+        k.rows(&format!("settlement:{PAY_MERCHANT}:2026-12-03:USDC")),
+        0
+    );
+    // Proceeds payout hold -> reverse puts money back into proceeds, once each.
+    let p_hold_1 = pay_proceeds_payout("merchantProceedsPayoutHold", "s-1:0", "97.5");
+    let p_rev_1 = pay_proceeds_payout("merchantProceedsPayoutReverse", "s-1:0", "97.5");
+    let h1 = booked(pay(&k, &p_hold_1));
+    let h1_again = booked(pay(&k, &p_hold_1));
+    assert_eq!(s(&h1, "txId"), s(&h1_again, "txId"));
+    assert_eq!(k.rows("pay.proceeds.payout.hold:s-1:0"), 1);
+    assert_eq!(
+        (k.bal(&proceeds), k.bal(&hold_1)),
+        ("0".to_owned(), "97.5".to_owned())
+    );
+    booked(pay(&k, &p_rev_1));
+    booked(pay(&k, &p_rev_1));
+    assert_eq!(k.rows("pay.proceeds.payout.reverse:s-1:0"), 1);
+    assert_eq!(
+        (k.bal(&proceeds), k.bal(&hold_1)),
+        ("97.5".to_owned(), "0".to_owned())
+    );
+    // Second attempt: hold -> settle out through the rail, once each; over-hold is refused.
+    let (status, body) = pay(
+        &k,
+        &pay_proceeds_payout("merchantProceedsPayoutHold", "s-over:0", "100"),
+    );
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(INSUFFICIENT_FUNDS)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows("pay.proceeds.payout.hold:s-over:0"), 0);
+    booked(pay(
+        &k,
+        &pay_proceeds_payout("merchantProceedsPayoutHold", "s-1:1", "97.5"),
+    ));
+    let p_settle_2 = pay_proceeds_payout("merchantProceedsPayoutSettle", "s-1:1", "97.5");
+    booked(pay(&k, &p_settle_2));
+    booked(pay(&k, &p_settle_2));
+    assert_eq!(k.rows("pay.proceeds.payout.settle:s-1:1"), 1);
+    assert_eq!(
+        (k.bal(&proceeds), k.bal(&hold_2)),
+        ("0".to_owned(), "0".to_owned())
+    );
+    // withdrawReturned without a posted settle is refused by the binding check (`ledger.withdraw_return_unbound`).
+    let (status, body) = pay(&k, &pay_withdraw_returned("w-none:0", "10"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some("ledger.withdraw_return_unbound")),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows("withdraw.returned:w-none:0"), 0);
+    // Fund user, hold and settle a withdrawal, then return a partial amount once; over-return is refused.
+    booked(pay(
+        &k,
+        &call(
+            "deposit",
+            Json::obj([
+                ("userId", Json::str(PAY_USER)),
+                ("assetId", Json::str("USDC")),
+                ("amount", Json::str("100")),
+                ("rail", Json::str("card-sandbox")),
+                ("railRef", Json::str("dep-ret-1")),
+            ]),
+        ),
+    ));
+    let wd = Json::obj([
+        ("userId", Json::str(PAY_USER)),
+        ("assetId", Json::str("USDC")),
+        ("amount", Json::str("40")),
+        ("rail", Json::str("card-sandbox")),
+        ("withdrawalId", Json::str("w-ret:0")),
+    ]);
+    booked(pay(&k, &call("withdrawHold", wd.clone())));
+    booked(pay(&k, &call("withdrawSettle", wd)));
+    assert_eq!(k.bal(&user), "60");
+    let (status, body) = pay(&k, &pay_withdraw_returned("w-ret:0", "40.01"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some("ledger.withdraw_return_unbound")),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows("withdraw.returned:w-ret:0"), 0);
+    let ret = pay_withdraw_returned("w-ret:0", "25");
+    let r1 = booked(pay(&k, &ret));
+    let r2 = booked(pay(&k, &ret));
+    assert_eq!(s(&r1, "txId"), s(&r2, "txId"));
+    assert_eq!(k.rows("withdraw.returned:w-ret:0"), 1);
+    assert_eq!(k.bal(&user), "85");
+    // svc-bank holds no grant for merchantSettlement, proceeds payouts or withdrawReturned.
+    for body in [
+        pay_settlement("2026-12-04", "10", "0"),
+        pay_proceeds_payout("merchantProceedsPayoutHold", "s-unauth:0", "10"),
+        pay_withdraw_returned("w-ret:0", "10"),
+    ] {
+        let (status, reply) = k.keyed("svc-bank", "/trpc/postRecipe", &body);
+        assert_eq!(
+            (status, code(&reply).as_deref()),
+            (403, Some(CALLER_FORBIDDEN)),
+            "{}",
+            reply.compact()
+        );
+    }
+}
+
+#[test]
+fn pay_settlement_proceeds_payout_and_withdraw_returned_refuse_custody_layer_off() {
+    let Some((db, on)) = pay_door(true) else {
+        return;
+    };
+    // Seed a historical settled withdrawal while custody was on so `bindings::withdraw_return` passes once custody is
+    // switched off and the custody gate itself is reached.
+    booked(pay(
+        &on,
+        &call(
+            "deposit",
+            Json::obj([
+                ("userId", Json::str(PAY_USER)),
+                ("assetId", Json::str("USDC")),
+                ("amount", Json::str("40")),
+                ("rail", Json::str("card-sandbox")),
+                ("railRef", Json::str("dep-w-off")),
+            ]),
+        ),
+    ));
+    let wd = Json::obj([
+        ("userId", Json::str(PAY_USER)),
+        ("assetId", Json::str("USDC")),
+        ("amount", Json::str("40")),
+        ("rail", Json::str("card-sandbox")),
+        ("withdrawalId", Json::str("w-off:0")),
+    ]);
+    booked(pay(&on, &call("withdrawHold", wd.clone())));
+    booked(pay(&on, &call("withdrawSettle", wd)));
+    drop(on);
+    let k = Kit::new(
+        &db,
+        &Setup {
+            mode: Some(Mode::Keypair),
+            services: &["svc-pay", "svc-bank"],
+            custody_on: false,
+        },
+    );
+    for body in [
+        pay_settlement("2026-12-02", "100", "2.5"),
+        pay_proceeds_payout("merchantProceedsPayoutHold", "s-off:0", "97.5"),
+        pay_proceeds_payout("merchantProceedsPayoutSettle", "s-off:0", "97.5"),
+        pay_proceeds_payout("merchantProceedsPayoutReverse", "s-off:0", "97.5"),
+        pay_withdraw_returned("w-off:0", "25"),
+    ] {
+        let (status, reply) = pay(&k, &body);
+        assert_eq!(
+            (status, code(&reply).as_deref()),
+            (412, Some(CUSTODY_LAYER_OFF)),
+            "{}",
+            reply.compact()
+        );
+    }
+    assert_eq!(
+        k.rows(&format!("settlement:{PAY_MERCHANT}:2026-12-02:USDC")),
+        0
+    );
+    assert_eq!(k.rows("withdraw.returned:w-off:0"), 0);
+}
