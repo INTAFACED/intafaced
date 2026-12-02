@@ -4,7 +4,7 @@ import { classifyRefusal } from '../../../data/refusal-codes';
 import { networkLabel } from '../../protocol';
 import { APP_CHAIN_ID } from '../../protocol';
 import { WalletProvider } from '../../protocol';
-import { useOwner } from '../../trade';
+import { useTradingAddress } from '../../trade';
 import { WalletBar } from '../../trade';
 import type { VenueUp } from '../../trade';
 import { useVenueMode } from '../../trade';
@@ -62,7 +62,7 @@ export function StandingScope({ status, children }: { status: VenueUp | null; ch
 }
 
 function Owner({ status, chainId, children }: { status: VenueUp; chainId: number; children: ReactNode }) {
-  const owner = useOwner();
+  const owner = useTradingAddress();
   if (!owner) return <StandingContext.Provider value={{ status, owner: null }}>{children}</StandingContext.Provider>;
   return (
     <OwnerRead owner={owner} status={status} chainId={chainId}>
