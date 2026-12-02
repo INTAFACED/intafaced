@@ -259,7 +259,7 @@ test('main: waits while a check is going, then judges once it ends', async () =>
   assert.equal(output(out), 'pass=true\n');
 });
 
-test('merge-seal.yml runs it first in the seal job, never failing the job, and every later step is skipped on its pass', () => {
+test('merge-seal.yml runs it first in the seal job, never failing the job, and every later step but the workflow-writes rule is skipped on its pass', () => {
   const text = readFileSync('.github/workflows/merge-seal.yml', 'utf8');
   const seal = text.slice(text.indexOf('\n  seal:\n'));
   const steps = seal.split('\n      - ').slice(1);
@@ -268,7 +268,12 @@ test('merge-seal.yml runs it first in the seal job, never failing the job, and e
   assert.ok(steps[1].startsWith(`name: '${REPAIR_STEP}'`), steps[1].slice(0, 80));
   assert.match(steps[1], /\n {8}id: repair\n {8}continue-on-error: true\n/);
   assert.match(steps[1], /run: node tooling\/ci\/judge-repair\.mjs\n/);
-  for (const s of steps.slice(2)) assert.match(s, /\n {8}if: .*steps\.repair\.outputs\.pass != 'true'/, s.slice(0, 80));
+  // The one step a repair's pass never skips: no change, a change to the judges alone included, brings a workflow that may
+  // write statuses or checks (workflow-writes.mjs). It is last, so every other verdict still shows.
+  const writes = steps.at(-1);
+  assert.match(writes, /\n {8}if: \$\{\{ !cancelled\(\) \}\}\n/);
+  assert.match(writes, /run: node tooling\/ci\/workflow-writes\.mjs --seal\n?$/);
+  for (const s of steps.slice(2, -1)) assert.match(s, /\n {8}if: .*steps\.repair\.outputs\.pass != 'true'/, s.slice(0, 80));
 });
 
 test('a re-check leaves a seal still in the repair step alone, as one still in the wait step', () => {

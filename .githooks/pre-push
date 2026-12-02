@@ -1,6 +1,6 @@
 #!/bin/sh
 #
-# Refuse a direct push to main, and run before a push only the cheap checks whose failure would cost a CI round trip:
+# Refuse a direct push to main and a workflow that may write statuses or checks, and run before a push only the cheap checks whose failure would cost a CI round trip:
 # the lint ratchet on the pushed files; CI's checks on the changed files (tooling/scripts/pre-push-changed.mjs: format,
 # dead code, the tooling tests beside the changed tooling files, a fix/<n> branch's test file, and each generated or recorded file whose inputs the push changed, re-checked: the procedure registries, the
 # Volt count, the recorded calls, the ui tokens, the ops-desk catalog and the render record of the parts the change most
@@ -125,6 +125,13 @@ if [ "$NOTHING_NEW" = yes ]; then
   rm -f "$PUSHED"
   ci_note
   exit 0
+fi
+
+# Workflows may not write commit statuses or checks (tooling/ci/workflow-writes.mjs): every workflow in each pushed tip,
+# against origin/main's copy. A branch's workflow runs as soon as it is pushed, so CI's seal alone would stop it too late.
+# shellcheck disable=SC2046 # one sha per word
+if [ -f "$TOP/tooling/ci/workflow-writes.mjs" ] && ! (CDPATH= cd -- "$TOP" && node tooling/ci/workflow-writes.mjs --pushed $(awk '$2 != "0000000000000000000000000000000000000000" { print $2 }' "$PUSHED")) </dev/null; then
+  refuse 'workflow writes'
 fi
 
 # CI's checks on the changed files (tooling/scripts/pre-push-changed.mjs): format, dead code, the tooling tests beside the

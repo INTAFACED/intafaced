@@ -178,3 +178,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
         run: node tooling/ci/factory-switch.mjs
+      # Workflows may not write commit statuses or checks (workflow-writes.mjs): each workflow on the head that differs
+      # from the default branch's. It runs whatever the steps above decided, a change to the judges alone included, so
+      # no change brings such a workflow to main.
+      - name: No workflow on this head may write statuses or checks
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node tooling/ci/workflow-writes.mjs --seal
