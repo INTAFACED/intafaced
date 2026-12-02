@@ -9,7 +9,7 @@ import { useMounted } from '../../shared/outside';
 import { useSession } from '../session';
 import { StepUpConfirm } from '../money';
 import { useWallet } from '../protocol';
-import { useVenueMode, VoltVenueFrame as VenueFrame, VoltWalletBar as WalletBar } from '../trade';
+import { useVenueMode, VoltVenueFrame as VenueFrame, WalletBar } from '../trade';
 import { endOfDayUtc } from '../account';
 import { EmptyNote, FailureNote, ScrollTable, Section, Waiting } from './volt-parts';
 import {

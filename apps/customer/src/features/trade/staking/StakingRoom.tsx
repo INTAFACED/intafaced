@@ -4,11 +4,11 @@ import { Button, Field } from '@intafaced/ui/lit';
 import { MonitorTemplate } from '@intafaced/ui/lit/templates';
 import type { RoomState } from '@intafaced/ui/lit/templates';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
-import { WalletProvider, usePolled, useWallet } from '../../protocol';
+import { WalletProvider, usePolled } from '../../protocol';
 import { useSession } from '../../session';
 import { useVenueMode } from '../use-venue-mode';
 import { draftId, keys, type VenueStaking, type VenueStakingAccount, type VenueUp } from '../venue-api';
-import { useOwner, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
+import { WalletBar, useOwner, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
 import { stakingCopy } from './staking-copy';
 import { localeDateTime } from '@intafaced/i18n/display';
 
@@ -48,48 +48,6 @@ export function StakingRoom() {
     <WalletProvider chainId={status.chainId ?? undefined} scope="venue-desk">
       <Room status={status} />
     </WalletProvider>
-  );
-}
-
-/** Connect, the connected address and network, and the switch when the wallet is on another network. */
-function WalletBar({ t }: { t: T }) {
-  const wallet = useWallet();
-  return (
-    <section aria-label={t('walletTitle')} data-testid="venue-wallet">
-      <h2>{t('walletTitle')}</h2>
-      {wallet.status === 'connected' && wallet.address ? (
-        <>
-          <dl>
-            <div>
-              <dt>{t('connectedAddress')}</dt>
-              <dd data-testid="venue-wallet-address">{wallet.address.toLowerCase()}</dd>
-            </div>
-            <div>
-              <dt>{t('network')}</dt>
-              <dd>{wallet.chainId ?? ''}</dd>
-            </div>
-          </dl>
-          {wallet.guard && !wallet.guard.ok ? (
-            <p role="alert">
-              {t('wrongNetwork', { observed: String(wallet.guard.observed ?? ''), configured: String(wallet.guard.configured) })}{' '}
-              <Button onClick={() => void wallet.switchNetwork()}>{t('switchNetwork')}</Button>
-            </p>
-          ) : null}
-          <Button tone="quiet" onClick={wallet.disconnect}>
-            {t('disconnect')}
-          </Button>
-        </>
-      ) : wallet.wallets.length === 0 ? (
-        <p>{t('noWallet')}</p>
-      ) : (
-        wallet.wallets.map((entry) => (
-          <Button key={entry.info.uuid} disabled={wallet.status === 'connecting'} onClick={() => void wallet.connect(entry)}>
-            {t('connectWallet', { name: entry.info.name })}
-          </Button>
-        ))
-      )}
-      {wallet.problem ? <p role="alert">{wallet.problem}</p> : null}
-    </section>
   );
 }
 
@@ -197,7 +155,7 @@ function Room({ status }: { status: VenueUp }) {
       actions={
         <div>
           <TestMark test={status.test} t={t} />
-          <WalletBar t={t} />
+          <WalletBar />
           {owner ? null : <p>{t('connectFirst')}</p>}
         </div>
       }

@@ -20,6 +20,7 @@ vi.mock('../../trade', async (original) => {
     VenueFrame: ({ children }: { children: React.ReactNode }) => <div data-mock="venue-frame">{children}</div>,
     WalletBar: () => <div data-mock="wallet-bar" />,
     useOwner: () => state.owner,
+    useTradingAddress: () => state.owner,
     useVenueAccount: () => ({
       balances: { data: null, failure: null, loading: false },
       openOrders: { data: { venueId: 'test', asOf: '2026-11-24T12:00:00.000Z', value: [] }, failure: null, loading: false },

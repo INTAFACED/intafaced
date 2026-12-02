@@ -24,9 +24,10 @@ import {
   type VenueUp,
 } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
-import { AsOfLine, Known, OutcomeLine, TestMark, VenueFrame, WalletBar } from '../venue/volt/VoltVenue';
+import { AsOfLine, Known, OutcomeLine, TestMark, VenueFrame } from '../venue/volt/VoltVenue';
 import {
   DeskSigningContext,
+  WalletBar,
   keepsDraft,
   useOwner,
   useVenueActions,
