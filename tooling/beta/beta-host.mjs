@@ -1193,6 +1193,32 @@ const fileHash = (file) => {
 /** This copy's hash as loaded: a checkout moved to a main that changes it holds a newer supervisor than the one running. */
 const LOADED = selfHash();
 
+/** A stack log over this size is rotated (rotateLogs): the edge's grew past 1 GB on the beta before it was (#12397). */
+const LOG_ROTATE_BYTES = 100 * 1024 * 1024;
+
+/**
+ * Each log in the stack's log folder over `maxBytes` is copied to `<name>.1` (replacing the older copy) and emptied in
+ * place. The services hold their logs open to append (local-test-stack.mjs startProc), so emptying in place, not moving,
+ * keeps them writing to it; a line written between the copy and the emptying is lost. Returns the names rotated.
+ */
+export function rotateLogs(dir, { maxBytes = LOG_ROTATE_BYTES } = {}) {
+  let names;
+  try {
+    names = fs.readdirSync(dir).filter((n) => n.endsWith('.log'));
+  } catch {
+    return [];
+  }
+  const rotated = [];
+  for (const name of names) {
+    const file = path.join(dir, name);
+    if (fs.statSync(file).size <= maxBytes) continue;
+    fs.copyFileSync(file, `${file}.1`);
+    fs.truncateSync(file, 0);
+    rotated.push(name);
+  }
+  return rotated;
+}
+
 /** How often the invited testers' pass runs (beta-invited.mjs): a Full request is approved and funded within a minute. */
 const INVITED_EVERY_MS = 15_000;
 
@@ -1267,6 +1293,11 @@ async function serve(paths) {
       await recordLimits(paths);
     } catch (err) {
       log(paths, `limits: ${err.message}`);
+    }
+    try {
+      for (const name of rotateLogs(path.join(paths.state, 'logs'))) log(paths, `logs: ${name} rotated to ${name}.1`);
+    } catch (err) {
+      log(paths, `logs: ${err.message}`);
     }
     try {
       syncFront(paths);
