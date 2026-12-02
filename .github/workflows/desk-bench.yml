@@ -47,6 +47,9 @@ jobs:
       LOCAL_STACK_VALUATION_PRICES: test
       LOCAL_STACK_CHAIN_HISTORY: '3600'
       LOCAL_STACK_WS_MAX_CONNECTIONS: '2000'
+      # As the beta: no service runs the journeys' code-reach recorder (tooling/scripts/service-reach.mjs). Its precise
+      # coverage, read every 500 ms in each service, was most of svc-trade's idle CPU in the bench, not svc-trade's own code.
+      LOCAL_STACK_CODE_REACH: 'off'
       BENCH_SECONDS: ${{ inputs.seconds || '30' }}
     steps:
       - name: Screening placeholder is set
