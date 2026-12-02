@@ -662,7 +662,7 @@ test(
     const effect = "import { useEffect } from 'react';\nexport function R() {\n  useEffect(() => {}, []);\n  return null;\n}\n";
     const out = lint({
       'apps/customer/src/features/money/Room.tsx': effect,
-      'apps/customer/src/screens/home/index.tsx': effect.replace(/useEffect/g, 'useLayoutEffect'),
+      'apps/customer/src/features/home/screen/index.tsx': effect.replace(/useEffect/g, 'useLayoutEffect'),
       'apps/customer/src/app/Shell.tsx':
         "import React from 'react';\nexport function S() {\n  React.useEffect(() => {}, []);\n  return null;\n}\n",
       'apps/customer/src/shared/resource.ts': effect,
@@ -674,7 +674,7 @@ test(
     });
     for (const f of [
       'apps/customer/src/features/money/Room.tsx',
-      'apps/customer/src/screens/home/index.tsx',
+      'apps/customer/src/features/home/screen/index.tsx',
       'apps/customer/src/app/Shell.tsx',
       'apps/admin/src/components/desk.tsx',
     ])

@@ -133,7 +133,8 @@ export function ciNode(
       };
 }
 
-const git = (args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+const git = (args) =>
+  execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
 
 function changedFiles(mergeBase) {
   const tracked = git(['diff', '--name-only', '--no-renames', mergeBase]);

@@ -19,6 +19,8 @@ vi.mock('../trade/chart/candles', async (original) => ({
 vi.mock('./owner-values', async (original) => ({
   ...(await original<typeof import('./owner-values')>()),
   useChartOwnerValues: () => ({ status: 'ready', data: { compareCap: 3 }, asOf: 0 }),
+  // Read only on a venue chart (the owner's counts alone); these charts are the engine's.
+  useChartOwnerCounts: () => ({ status: 'empty' }),
 }));
 import { CompareTools } from './CompareTools';
 

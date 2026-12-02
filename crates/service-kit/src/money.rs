@@ -84,11 +84,6 @@ impl Amount {
         Amount(self.0.abs())
     }
 
-    /// `-1`, `0` or `1`.
-    pub const fn signum(self) -> i128 {
-        self.0.signum()
-    }
-
     pub fn checked_add(self, other: Amount) -> Option<Amount> {
         self.0.checked_add(other.0).map(Amount)
     }
@@ -123,11 +118,6 @@ impl Amount {
     /// `self * count`, saturating past i128.
     pub fn saturating_times(self, count: i128) -> Amount {
         Amount(self.0.saturating_mul(count))
-    }
-
-    /// `self / count`, `None` for a zero count.
-    pub fn checked_div_count(self, count: i128) -> Option<Amount> {
-        self.0.checked_div(count).map(Amount)
     }
 
     /// `self % count` on the scaled integer.

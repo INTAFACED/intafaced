@@ -23,13 +23,12 @@ import {
   StateBlock,
   StatusTag,
   Table,
-  useToast,
   type TableColumn,
 } from '@intafaced/ui';
 import { AreaChart, QuickSend, type Point } from '@intafaced/ui/lit/templates';
-import { contrastRatio, deltaE2000, toHex } from '@intafaced/ui/lit';
-import { VoltStack } from '../../screens/home/VoltStack';
-import type { HomePortfolio } from '../../screens/home/deps';
+import { contrastRatio, deltaE2000, toHex, useToast } from '@intafaced/ui/lit';
+import { VoltStack } from '../../features/home/screen/VoltStack';
+import type { HomePortfolio } from '../../features/home/screen/deps';
 import { MobileTabs } from '../TopBar';
 import { useResolvedColours } from '../../shared/resolved-colours';
 import {

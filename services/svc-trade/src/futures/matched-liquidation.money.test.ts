@@ -55,6 +55,7 @@ import { memoryAdlDisclosureEventStore } from './adl-last-resort.js';
 import { TEST_ADL_RANKING, sqlAdlCandidates, sqlAdlPairReducer } from './adl-pairing.js';
 import { runPayoutTick } from './futures-payouts.js';
 import { runLastResortAdlAfterInsuranceUnderfunded } from './liquidation-adl-gate.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -288,7 +289,7 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
   function build(overrides: Partial<MatchedOrdersDeps> = {}, ledgerImpl: LedgerClient = ledger): MatchedFuturesOrders {
     return new MatchedFuturesOrders({
       sql,
-      ledger: ledgerImpl,
+      ledger: tradeLedgerOver(ledgerImpl),
       matching: engine as unknown as MatchingClient,
       enabled: true,
       priceBand: A('0.05'),
@@ -346,7 +347,7 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
   }
 
   function adlDeps(ledgerImpl: Pick<LedgerClient, 'post' | 'balance' | 'getTxByKey'> = ledger): LiquidationAdlDeps {
-    const reducer = sqlAdlPairReducer(sql, ledgerImpl);
+    const reducer = sqlAdlPairReducer(sql, tradeLedgerOver(ledgerImpl));
     return {
       policy: { maxReduceBps: 10_000 },
       ranking: TEST_ADL_RANKING,
@@ -375,7 +376,7 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
         reducer: sqlPositionReducer(sql),
         policy: FULL_CLOSE_LADDER,
       },
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       now: () => NOW,
       // As production wires it (futures-jobs.ts): the port, and its book of the account's resting orders.
       matched: port.liquidationPort,
@@ -1617,7 +1618,7 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
       expect(await openOf(CAROL)).toHaveLength(0);
       expect(await openOf(ERIN)).toMatchObject([{ side: 'long', size: '1.000000000000000000' }]);
       await check();
-      await runPayoutTick({ sql, ledger });
+      await runPayoutTick({ sql, ledger: tradeLedgerOver(ledger) });
       await check();
 
       // A second round: Carol long 1 at 95 (bankrupt at 85.5). Dave's reduce-only bid at 84 meets half her
@@ -1634,7 +1635,7 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
       expect(await openOf(DAVE)).toHaveLength(0);
       expect(await bal(FUND)).toBeLessThanOrEqual(A('5'));
       await check();
-      await runPayoutTick({ sql, ledger });
+      await runPayoutTick({ sql, ledger: tradeLedgerOver(ledger) });
       await check();
       const finished = await rungs();
       expect(finished).toHaveLength(3);

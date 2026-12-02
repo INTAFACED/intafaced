@@ -1,14 +1,16 @@
 import { ActionLimitWarning } from '../../../features/trade';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { DeskTemplate } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../app/location';
 import { VenueMarketPanel } from '../desk/VenueMarketData';
 import { WorkbenchLink } from '../desk/ChartPanel';
 import '../desk/exchange-desk.css';
 import { Button } from '@intafaced/ui/lit';
-import { displayAmount, parseAmount } from '../../../shared/money';
+import { parseAmount } from '../../../shared/money';
 import type { VenueMode } from '../../../features/trade/use-venue-mode';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
+import { holdInView } from '../../../shared/hold-in-view';
+import type { FlattenHoldHandle } from './VenueFlatten';
 import {
   canonicalDecimal,
   draftId,
@@ -50,13 +52,17 @@ import { VenueCollateral, VenueTiers } from './VenueRisk';
 import { ExitLines } from './ExitLines';
 import { feeBasis, netAt } from './exit-figures';
 import { useBreakeven } from './use-breakeven';
-import { positionLines, type PositionLine } from './risk-strip';
+import { positionLines, restingLines } from './risk-strip';
 import type { ChartOrderLine } from '../chart/PriceChart';
+import { ChartLookContext, drawsOrderKind, orderKindOf } from '../../charts/chart-look';
+import { chartLineOf, openOrderLines } from './chart-lines';
+import type { ChartOrderHost } from '../../charts/chart-host';
 import { TicketPreview } from './TicketPreview';
 import { VenueAccount as VenueAccountPanel } from './VenueAccount';
-import { Ticket } from './VenueTicket';
+import { Ticket, type TicketFill, type TicketHandle } from './VenueTicket';
+import { useDeskView } from './desk-view';
 import { Blotter } from './VenueBlotter';
-import { VenueContractList, VenueRiskRow, VenueTopRow } from './VenueTopRow';
+import { VenueRiskRow, VenueTopRow } from './VenueTopRow';
 import { ContractStrip, MarketRules } from './VenueContractRules';
 
 export { percentOf, totalToCommit } from './VenueTicket';
@@ -71,20 +77,57 @@ const MODES: readonly VenueMarginMode[] = ['isolated', 'cross'];
 export interface DeskParts {
   status: VenueUp;
   market: VenueMarket;
+  /** Every perpetual the venue lists, to pick the desk's market from. */
+  perps: readonly VenueMarket[];
+  /** Moves the desk, every panel with it, to the market with this symbol. */
+  choose: (symbol: string) => void;
   /** The venue's header: its name, trading mode and the email notice. */
   header: React.ReactNode;
   /** The action limit warning and a markets read problem, above the desk. */
   alerts: React.ReactNode;
-  /** The contracts to pick from (VenueContractList). */
-  markets: React.ReactNode;
+  /** Every market the venue lists, spot included (the new desk's market search and watchlists). */
+  listing: VenueMarket[];
+  /** The connected wallet the venue account belongs to, or null with none. */
+  owner: string | null;
   /** The risk strip, the breakeven note and the flatten hold (VenueRiskRow): the totals strip. */
   totals: React.ReactNode;
   chart: React.ReactNode;
+  /**
+   * What today's chart draws over itself and beside it, for a frame that draws its own chart panel (the perp desk's,
+   * screens/trade/perps/PerpsChart): the draggable exit lines, the position's lines, the wallet, the position on this
+   * market, its open orders' count and the keys that bring the ticket up on a side.
+   */
+  chartLayers: {
+    orders: ((host: ChartOrderHost | null) => React.ReactNode) | undefined;
+    lines: readonly ChartOrderLine[];
+    /** The person's other open orders on this market (not the position's stop and target), each a line of its kind. */
+    orderLines: readonly ChartOrderLine[];
+    owner: string | null;
+    position: VenuePosition | null;
+    openOrders: number;
+    /** Brings the ticket up on a side; with a fill, its size too, and with a price, a limit order there in review. */
+    toTicket: (side: 'buy' | 'sell', fill?: TicketFill) => void;
+  };
+  /** The same layers for a chart on another listed market (a second chart in its own link group). */
+  chartLayersOf: (market: VenueMarket) => DeskParts['chartLayers'];
   ticket: React.ReactNode;
+  /**
+   * What the perp desk's trading keys do: each only fills the ticket and opens its review, puts focus on its size,
+   * or starts and lets go of the flatten hold. None sends an order.
+   */
+  keys: DeskKeys;
   /** The positions, orders and history tabs (Blotter), the routes and the venue account. */
   blotter: React.ReactNode;
   /** The contract's fixed specs, the gated list, the market's rules and its margin tiers. */
   specs: React.ReactNode;
+}
+
+export interface DeskKeys {
+  /** A market order, or a limit at the best price it meets, on the ticket with its review open. */
+  trade: (side: 'buy' | 'sell', type: 'market' | 'limit') => void;
+  focusSize: () => void;
+  holdFlatten: () => void;
+  letGoFlatten: () => void;
 }
 
 /** A layout of the desk's parts; absent, today's DeskTemplate arrangement. */
@@ -147,7 +190,16 @@ function Desk({
   if (markets.data && perps.length > 0)
     return (
       <div data-testid="if-futures" className="xd" data-venue="on">
-        <Contracts status={status} perps={perps} requested={requested} head={head} header={header} alerts={alerts} frame={frame} />
+        <Contracts
+          status={status}
+          listing={markets.data.value}
+          perps={perps}
+          requested={requested}
+          head={head}
+          header={header}
+          alerts={alerts}
+          frame={frame}
+        />
       </div>
     );
   return (
@@ -222,6 +274,7 @@ function GatedList({ status }: { status: VenueUp }) {
  */
 function Contracts({
   status,
+  listing,
   perps,
   requested,
   head,
@@ -230,6 +283,7 @@ function Contracts({
   frame,
 }: {
   status: VenueUp;
+  listing: VenueMarket[];
   perps: VenueMarket[];
   requested: string | null;
   head: React.ReactNode;
@@ -243,8 +297,7 @@ function Contracts({
   const [addressed, setAddressed] = useState(requested);
   if (addressed !== requested) {
     setAddressed(requested);
-    const named = listed(requested);
-    if (named) setChosen(named);
+    setChosen(listed(requested) ?? perps[0]!.symbol);
   }
   const choose = (symbol: string) => {
     setChosen(symbol);
@@ -254,6 +307,7 @@ function Contracts({
   };
   const market = perps.find((m) => m.symbol === chosen) ?? perps[0]!;
   const owner = useOwner();
+  const { hideBalances } = useDeskView();
   const account = useVenueAccount(owner, { positions: true });
   // A venue whose orders a trading session's key signs (status `tradesSignedBy`): the desk signs with this tab's live key.
   const session = useDeskSession(owner, status);
@@ -286,11 +340,45 @@ function Contracts({
     );
   const netFor = (p: VenuePosition, price: string) => netAt(p, price, basisOf(p));
   const breakeven = useBreakeven(owner ?? '', account.reload);
-  const held = positionsNow.find((p) => p.symbol === market.symbol && parseAmount(p.size) > 0n) ?? null;
   // A phone: the ticket is far below the chart, so Long and Short wait at the bottom and bring it into view.
-  const toTicket = (s: 'buy' | 'sell') => {
+  const ticketHandle = useRef<TicketHandle | null>(null);
+  const pendingFill = useRef<{ side: 'buy' | 'sell'; fill: TicketFill } | null>(null);
+  const takeTicket = useCallback((h: TicketHandle | null) => {
+    ticketHandle.current = h;
+    const pending = pendingFill.current;
+    if (!h || !pending) return;
+    pendingFill.current = null;
+    h.fill(pending.side, pending.fill);
+  }, []);
+  const toTicket = (s: 'buy' | 'sell', fill?: TicketFill) => {
     setSide(s);
-    ticketRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    if (fill) ticketHandle.current?.fill(s, fill);
+    if (ticketRef.current) holdInView(ticketRef.current);
+  };
+  const flattenHold = useRef<FlattenHoldHandle | null>(null);
+  const keys: DeskKeys = {
+    trade: (s, type) => {
+      setSide(s);
+      if (ticketRef.current) holdInView(ticketRef.current);
+      ticketHandle.current?.key(s, type);
+    },
+    focusSize: () => {
+      if (ticketRef.current) holdInView(ticketRef.current);
+      ticketHandle.current?.focusSize();
+    },
+    holdFlatten: () => flattenHold.current?.start(),
+    letGoFlatten: () => flattenHold.current?.stop(),
+  };
+  const toTicketOn = (shown: VenueMarket) => (s: 'buy' | 'sell', fill?: TicketFill) => {
+    if (shown.symbol === market.symbol) return toTicket(s, fill);
+    pendingFill.current = fill ? { side: s, fill } : null;
+    setSide(s);
+    choose(shown.symbol);
+    if (ticketRef.current) holdInView(ticketRef.current);
+  };
+  const toTicketField = () => {
+    if (ticketRef.current) holdInView(ticketRef.current);
+    ticketRef.current?.querySelector<HTMLElement>('input:not([disabled]), button:not([disabled])')?.focus({ preventScroll: true });
   };
   const topRow = {
     status,
@@ -301,11 +389,60 @@ function Contracts({
     positions: positionsNow,
     orders: ordersNow,
     netAt: netFor,
+    whyUnknown: (p: VenuePosition) => {
+      const basis = basisOf(p);
+      return basis.ok ? null : basis.missing;
+    },
     breakevenNote: breakeven.note,
     run,
     heldKey: (id: string) => flattenKeys?.get(id),
     onSettled: account.reload,
+    flattenHold,
   };
+  const look = useContext(ChartLookContext);
+  const layersFor = (shown: VenueMarket): DeskParts['chartLayers'] => {
+    const heldThere = positionsNow.find((p) => p.symbol === shown.symbol && parseAmount(p.size) > 0n) ?? null;
+    const position = positionsNow.find((p) => p.symbol === shown.symbol);
+    return {
+      orders: owner
+        ? (host) => (
+            <ExitLines
+              host={host}
+              market={shown}
+              owner={owner}
+              position={heldThere}
+              openOrders={ordersNow}
+              basis={heldThere ? basisOf(heldThere) : null}
+              movesInPlace={status.movesTriggersInPlace === true}
+              breakeven={(symbol) => void breakeven.run(symbol)}
+              breakevenBusy={breakeven.busy}
+              onChanged={account.reload}
+            />
+          )
+        : undefined,
+      lines: positionLines(position, ordersNow)
+        // With a wallet, the stop and target are the draggable lines the venue holds (ExitLines), drawn once.
+        .filter((line) => !owner || (line.kind !== 'stop' && line.kind !== 'target'))
+        .filter((line) => (line.order ? drawsOrderKind(look, orderKindOf(line.order)) : look.openPositions))
+        .map((line) => chartLineOf(line, t, position, look.pnlUnit, hideBalances))
+        .concat(
+          restingLines(
+            shown.symbol,
+            ordersNow.filter((o) => drawsOrderKind(look, orderKindOf(o))),
+          ).map((o) => ({
+            price: o.price,
+            side: o.side,
+            title: t(o.side === 'buy' ? 'Line order buy' : 'Line order sell', { size: o.size }),
+          })),
+        ),
+      orderLines: openOrderLines(shown.symbol, position, ordersNow, look, t),
+      owner,
+      position: heldThere,
+      openOrders: ordersNow.filter((o) => o.symbol === shown.symbol).length,
+      toTicket: toTicketOn(shown),
+    };
+  };
+  const { orders: chartOrders, lines: chartLines } = layersFor(market);
   const chart = (
     <VenueMarketPanel
       key={`m:${market.symbol}`}
@@ -314,37 +451,8 @@ function Contracts({
       venueName={status.venue.displayName}
       collapsibleBookTape
       chartTools={<WorkbenchLink symbol={market.symbol} />}
-      chartOrders={
-        owner
-          ? (host) => (
-              <ExitLines
-                host={host}
-                market={market}
-                owner={owner}
-                position={held}
-                openOrders={ordersNow}
-                basis={held ? basisOf(held) : null}
-                movesInPlace={status.movesTriggersInPlace === true}
-                breakeven={(symbol) => void breakeven.run(symbol)}
-                breakevenBusy={breakeven.busy}
-                onChanged={account.reload}
-              />
-            )
-          : undefined
-      }
-      chartLines={positionLines(
-        account.positions.data?.value.find((p) => p.symbol === market.symbol),
-        account.openOrders.data?.value ?? [],
-      )
-        // With a wallet, the stop and target are the draggable lines the venue holds (ExitLines), drawn once.
-        .filter((line) => !owner || (line.kind !== 'stop' && line.kind !== 'target'))
-        .map((line) =>
-          chartLineOf(
-            line,
-            t,
-            account.positions.data?.value.find((p) => p.symbol === market.symbol),
-          ),
-        )}
+      chartOrders={chartOrders}
+      chartLines={chartLines}
     />
   );
   const ticket = (
@@ -352,7 +460,9 @@ function Contracts({
       {/* No wallet yet: the order form with its one step, connecting it; then the wallet. Connected: the ticket
           comes first, the wallet under it; with no live trading session on a venue a session signs, starting one
           comes first and the ticket waits for it. */}
-      {owner ? null : <TicketPreview status={status} market={market} side={side} setSide={setSide} />}
+      {owner ? null : (
+        <TicketPreview key={`p:${market.symbol}`} status={status} market={market} side={side} setSide={setSide} handle={takeTicket} />
+      )}
       {owner ? null : <WalletBar />}
       {owner && needsSession ? <VenueSessionPanel session={session} owner={owner} status={status} /> : null}
       {owner ? (
@@ -367,6 +477,7 @@ function Contracts({
           side={side}
           setSide={setSide}
           disabled={needsSession}
+          handle={takeTicket}
         />
       ) : null}
       {owner ? <WalletBar /> : null}
@@ -376,7 +487,7 @@ function Contracts({
       ) : null}
       {owner ? <MarginStep key={market.symbol} market={market} owner={owner} run={run} test={status.test} disabled={false} /> : null}
       <ReadProblem failure={account.balances.failure} venueName={status.venue.displayName} />
-      {owner ? <BalancesPanel balances={account.balances.data} test={status.test} /> : null}
+      {owner ? <BalancesPanel balances={account.balances.data} test={status.test} hidden={hideBalances} /> : null}
       {owner ? (
         <VenueCollateral market={market} venueName={status.venue.displayName} balances={account.balances.data} test={status.test} />
       ) : null}
@@ -388,11 +499,13 @@ function Contracts({
         <Blotter
           status={status}
           market={market}
+          perps={perps}
           owner={owner}
           account={account}
           run={run}
           onBreakeven={(symbol) => void breakeven.run(symbol)}
           breakevenBusy={breakeven.busy}
+          desk={frame ? { onTrade: toTicketField } : undefined}
         />
       ) : null}
       {owner && status.routes ? <PrimaryLeverageRoutes symbol={market.symbol} owner={owner} side={side} run={run} /> : null}
@@ -429,12 +542,18 @@ function Contracts({
         {frame({
           status,
           market,
+          perps,
+          choose,
           header,
           alerts,
-          markets: <VenueContractList {...topRow} />,
+          listing,
+          owner,
           totals: <VenueRiskRow {...topRow} />,
           chart,
+          chartLayers: layersFor(market),
+          chartLayersOf: layersFor,
           ticket,
+          keys,
           blotter,
           specs,
         })}
@@ -672,31 +791,3 @@ function MarginStep({
 }
 
 /** A position line in the chart's words: "Long 0.25 · +285.00", "Stop −260.00", "Target +890.00", "Liquidation, est.". */
-function chartLineOf(
-  line: PositionLine,
-  t: ReturnType<typeof futuresVenueCopy.useCopy>['t'],
-  position: VenuePosition | undefined,
-): ChartOrderLine {
-  const signed = (v: string | null) => (v === null ? '' : `${v.startsWith('-') ? '' : '+'}${displayAmount(v, 2)}`);
-  const side = position?.side === 'short' ? 'sell' : 'buy';
-  if (line.kind === 'entry')
-    return {
-      price: line.price,
-      side,
-      tone: 'neutral',
-      dashed: false,
-      title: t('Line entry', {
-        side: t(position?.side === 'short' ? 'side_short' : 'side_long'),
-        size: position?.size ?? '',
-        result: signed(line.result),
-      }),
-    };
-  if (line.kind === 'liquidation') return { price: line.price, side, tone: 'neutral', title: t('Line liquidation') };
-  return {
-    price: line.price,
-    side,
-    tone: line.kind === 'stop' ? 'down' : 'up',
-    dashed: false,
-    title: t(line.kind === 'stop' ? 'Line stop' : 'Line target', { result: signed(line.result) }),
-  };
-}

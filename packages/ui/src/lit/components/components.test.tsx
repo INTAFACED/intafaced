@@ -531,9 +531,13 @@ describe('b2 controls the desk rooms use', () => {
   it('KeyValue marks each row, so a reader finds a value by its label', () => {
     expect(html(<B2.KeyValue rows={[{ label: 'Start price', value: '0.99' }]} />)).toContain('<div data-slot="key-value-row">');
     expect(html(<B2.TestTag />)).toBe('<span class="lt-test">TEST</span>');
-    expect(html(<B2.Checkbox label="Random slice sizes" checked onChange={() => undefined} />)).toBe(
-      '<label class="lt-field"><input type="checkbox" checked=""/><span>Random slice sizes</span></label>',
-    );
+    expect(
+      html(
+        <Checkbox checked onCheckedChange={() => undefined}>
+          Random slice sizes
+        </Checkbox>,
+      ),
+    ).toBe('<label class="lt-field"><input type="checkbox" checked=""/><span>Random slice sizes</span></label>');
   });
 
   it('FreshnessChip says the freshness in a word, its time when asked, and why when it is unknown', () => {
@@ -638,9 +642,13 @@ describe('b2 parts carry what the spot desk needs, so it uses them and no second
   });
 
   it('Checkbox may keep its name for assistive tech only (a row’s pick box)', () => {
-    expect(html(<B2.Checkbox label={<span className="lt-sr">Select order a-1</span>} checked={false} onChange={() => undefined} />)).toBe(
-      '<label class="lt-field"><input type="checkbox"/><span><span class="lt-sr">Select order a-1</span></span></label>',
-    );
+    expect(
+      html(
+        <Checkbox checked={false} onCheckedChange={() => undefined}>
+          <span className="lt-sr">Select order a-1</span>
+        </Checkbox>,
+      ),
+    ).toBe('<label class="lt-field"><input type="checkbox"/><span><span class="lt-sr">Select order a-1</span></span></label>');
   });
 
   it('DecimalInput with a tick draws its steppers, and its Max and BBO keys when asked', () => {

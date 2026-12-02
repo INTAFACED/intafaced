@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { OAUTH_REDIRECT_URLS_MAX, type OAuthApp } from '@intafaced/contracts/oauth';
-import { Button } from '@intafaced/ui';
+import { Button } from '@intafaced/ui/lit';
 import { EmptyState, Failure, Loading, Page } from '../../../shared/ui';
 import type { ApiResult } from '../../../shared/api';
 import { useResource } from '../../../shared/resource';
@@ -28,7 +28,7 @@ function SecretPanel({ shown, onDone, t }: { shown: Shown; onDone: () => void; t
       ) : (
         <p>{shown.replay ? t('replay', { name: shown.name }) : t('secretPublic', { name: shown.name })}</p>
       )}
-      <Button variant="secondary" size={40} onClick={onDone}>
+      <Button tone="secondary" onClick={onDone}>
         {t('secretDone')}
       </Button>
     </section>
@@ -79,7 +79,7 @@ function AppRow({ app, onRolled, t }: { app: OAuthApp; onRolled: (shown: Shown) 
       {app.confidential ? (
         <>
           <p className="lt-muted">{t('rollNote')}</p>
-          <Button variant="secondary" size={40} disabled={busy} onClick={roll}>
+          <Button tone="secondary" disabled={busy} onClick={roll}>
             {busy ? t('rolling') : t('rollSecret')}
           </Button>
         </>
@@ -177,7 +177,7 @@ function RegisterForm({ onDone, t }: { onDone: (shown: Shown) => void; t: T }) {
         </p>
       ) : null}
       {refused ? <Refused failure={refused} t={t} /> : null}
-      <Button type="submit" disabled={busy}>
+      <Button tone="primary" type="submit" disabled={busy}>
         {busy ? t('submitting') : t('submit')}
       </Button>
     </form>

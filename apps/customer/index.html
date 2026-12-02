@@ -24,7 +24,7 @@
       /*
        * Home's frame, shown while the app's code downloads, only where the boot script (src/app/boot.ts) marks the page
        * as Simple Home. It holds no figures and no words but the wordmark, and puts each block where Volt's Home draws
-       * its loading state: the page is drawn with the kit's page grid and Home's own classes (screens/home/command.css,
+       * its loading state: the page is drawn with the kit's page grid and Home's own classes (features/home/screen/command.css,
        * in the entry stylesheet), so the hand-over moves nothing. The
        * script takes the mark off once Home's root is in the page. Sizes are the kit's tokens and classes (the entry
        * stylesheet, render-blocking, so they are set before this paints) or rem; the app's root size is 14 pixels, so
@@ -159,7 +159,7 @@
   <body>
     <div id="boot-frame" aria-hidden="true">
       <div class="bf-top"><span class="bf-brand"></span></div>
-      <div class="hm">
+      <div class="hm" data-lit-segmented="compact">
         <div class="lt-page" data-scale="auto">
           <div class="lt-page-grid" data-layout="split">
             <div class="lt-page-col hm-main">
@@ -176,7 +176,7 @@
                       </div>
                     </div>
                   </div>
-                  <div class="lt-segmented bf-ranges"></div>
+                  <div class="lit-segmented bf-ranges"></div>
                 </div>
                 <div class="hm-chart">
                   <div class="lt-ghost" data-ghost="chart" data-busy=""><span class="lt-ghost-item"></span></div>
@@ -191,7 +191,7 @@
               <div class="lit-surface hm-markets" data-layer="content" data-material="solid">
                 <div class="lt-panel-head" data-part="panel-head">
                   <span class="lt-panel-title"></span>
-                  <div class="lt-panel-aside"><div class="lt-segmented bf-markets-view"></div></div>
+                  <div class="lt-panel-aside"><div class="lit-segmented bf-markets-view"></div></div>
                 </div>
               </div>
             </div>

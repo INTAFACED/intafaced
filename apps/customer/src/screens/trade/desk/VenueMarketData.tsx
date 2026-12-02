@@ -20,25 +20,28 @@ import { dateTimeFormatter, localeTime } from '@intafaced/i18n/display';
 
 const NO_LINES: readonly ChartOrderLine[] = [];
 /** How many book levels a side shows, and how many prints the tape lists. */
-const BOOK_DEPTH = 10;
-const TAPE_ROWS = 30;
+export const BOOK_DEPTH = 10;
+export const TAPE_ROWS = 30;
 /** Candles the chart asks the venue for. */
-const CANDLE_LIMIT = 240;
+export const CANDLE_LIMIT = 240;
 
-const intervalLabel = (interval: ChartInterval) => (interval === '1d' ? '1D' : interval === '1w' ? '1W' : interval);
+export const intervalLabel = (interval: ChartInterval) => (interval === '1d' ? '1D' : interval === '1w' ? '1W' : interval);
 
 /** The venue's candles as the chart draws them: a silent interval carries the previous close (as today's desk chart). */
-export function venueChartCandles(rows: readonly VenueCandle[], interval: ChartInterval, nowMs: number): Candle[] {
+export function venueChartCandles(
+  rows: readonly VenueCandle[],
+  interval: ChartInterval,
+  nowMs: number,
+  limit: number = CANDLE_LIMIT,
+): Candle[] {
   const ohlcv: OhlcvRow[] = rows.map((c) => [Date.parse(c.openAt), c.openPrice, c.highPrice, c.lowPrice, c.closePrice, c.baseVolume]);
   if (interval === '1w') return ohlcv.map(([t, o, h, l, c, v]) => ({ t, o, h, l, c, v, filled: false }));
   const stepMs = TIMEFRAME_MS[interval];
-  return forwardFill(ohlcv, { stepMs, nowMs, fromMs: Math.floor(nowMs / stepMs) * stepMs - (CANDLE_LIMIT - 1) * stepMs }).slice(
-    -CANDLE_LIMIT,
-  );
+  return forwardFill(ohlcv, { stepMs, nowMs, fromMs: Math.floor(nowMs / stepMs) * stepMs - (limit - 1) * stepMs }).slice(-limit);
 }
 
 /** The spread between the best bid and ask, and in basis points of the bid (to a tenth). */
-function spreadText(
+export function spreadText(
   bid: string | undefined,
   ask: string | undefined,
   t: (key: 'Spread value', values: { spread: string; bps: string }) => string,
@@ -51,15 +54,15 @@ function spreadText(
   return t('Spread value', { spread: formatAmount(diff), bps: `${tenths / 10n}.${tenths % 10n}` });
 }
 
-/** Each level with its depth bar: the running total from the best level over the deeper side's whole, in thousandths. */
 /** A column's formatter: the most decimals among `values`, at most the step's, applied to every row. */
-function columnFormat(values: readonly string[], step: string): (value: string) => string {
+export function columnFormat(values: readonly string[], step: string): (value: string) => string {
   const cap = fractionDigits(step) ?? 0;
   const places = Math.min(cap, Math.max(0, ...values.map((v) => fractionDigits(v) ?? 0)));
   return (value) => displayAmount(value, places);
 }
 
-function withDepth(asks: readonly VenueLevel[], bids: readonly VenueLevel[]) {
+/** Each level with its depth bar: the running total from the best level over the deeper side's whole, in thousandths. */
+export function withDepth(asks: readonly VenueLevel[], bids: readonly VenueLevel[]) {
   const total = (levels: readonly VenueLevel[]) => levels.reduce((sum, l) => sum + parseAmount(l.amount), 0n);
   const whole = [total(asks), total(bids)].reduce((a, b) => (a > b ? a : b));
   const side = (levels: readonly VenueLevel[]) => {
@@ -144,6 +147,7 @@ export function VenueMarketPanel({
       high: d('H'),
       low: d('L'),
       close: d('C'),
+      volume: d('Vol'),
       change: d('Change'),
       chart: d('Chart of {pair}', { pair: market.symbol }),
     }),

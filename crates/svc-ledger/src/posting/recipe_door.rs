@@ -27,8 +27,16 @@
 //! fee share on a venue copy), and `recipes/index.ts`'s `orderHold`, `marketMakerOrderHold`,
 //! `marketMakerOrderHoldRelease` and `marketMakerMakerFill` (svc-trade's house-maker quotes: OTC and the seed book) and
 //! `orderHoldRelease` (Convert's release of the customer's hold when the house cannot cover its side), and
-//! `futuresInsuranceTopup` (svc-trade's operator top-up of the futures insurance fund from its trade fees),
-//! held to them case for case by `tests/post_recipe_parity.rs` (what the TypeScript door hands its ledger for each recorded body and
+//! `futuresInsuranceTopup` (svc-trade's operator top-up of the futures insurance fund from its trade fees), and
+//! `futuresRealizeProfit` (svc-trade's futures payout: a winner paid from the clearing pot), and `futuresRealizeLoss` and
+//! `futuresMarginRelease` (svc-trade's futures close legs: a loss into the clearing pot and the margin pot's release), and
+//! `futuresMarginLock`, `futuresMarginAdd`, `futuresOrderMarginHold`, `futuresOrderMarginRelease` and
+//! `futuresOrderMarginApply` (svc-trade's futures margin: a position's lock and top-ups, an order's hold, fill and release),
+//! and `futuresFundingPay` (svc-trade's funding: one period's payment from a payer position's pot to a payee's available),
+//! and `buyback.ts`'s `buybackOrderHold` and `buybackOrderHoldRelease` (the token buyback's hold and its release),
+//! `tradeFill`, `tradeFillMakerRebate` and `buybackTakerFill` (svc-trade's spot fills: two customers matched, the maker's
+//! rebate, and the token buyback taking a resting ask), and a call's `attribution` (the session and API key ids written
+//! into the post's meta; on a fill, the maker's and the taker's), held to them case for case by `tests/post_recipe_parity.rs` (what the TypeScript door hands its ledger for each recorded body and
 //! caller).
 
 use service_kit::json::Json;
@@ -43,7 +51,7 @@ use crate::posting::Posting;
 use crate::posting::gate::{Caller, grant_for};
 
 /// `POST_RECIPE_NAMES`: the recipes the door posts, in the record's order.
-pub const NAMES: [&str; 62] = [
+pub const NAMES: [&str; 76] = [
     "academyPurchase",
     "academyPurchaseRefund",
     "feeCharge",
@@ -106,6 +114,20 @@ pub const NAMES: [&str; 62] = [
     "marketMakerOrderHoldRelease",
     "marketMakerMakerFill",
     "futuresInsuranceTopup",
+    "futuresRealizeProfit",
+    "futuresRealizeLoss",
+    "futuresMarginRelease",
+    "futuresMarginLock",
+    "futuresMarginAdd",
+    "futuresOrderMarginHold",
+    "futuresOrderMarginRelease",
+    "futuresOrderMarginApply",
+    "futuresFundingPay",
+    "buybackOrderHold",
+    "buybackOrderHoldRelease",
+    "tradeFill",
+    "tradeFillMakerRebate",
+    "buybackTakerFill",
 ];
 
 /// `ACADEMY_PURCHASE_MODULE`.
@@ -191,6 +213,7 @@ pub fn prepare(caller: Option<&Caller>, body: Option<&Json>) -> Result<Prepared,
         "feeShareOwe" => fee_share_owe(&fields)?,
         _ => build(named, &fields).map_err(|why| input_invalid(named, &why))?,
     };
+    let request = attributed(request, input.get("attribution"));
     if let (Some(Caller::Bound(service)), Some(module)) = (caller, grant)
         && module != request.module
     {
@@ -215,6 +238,38 @@ pub fn prepare(caller: Option<&Caller>, body: Option<&Json>) -> Result<Prepared,
         module: request.module,
         reason: request.reason,
     })
+}
+
+/// `postRecipeRequest`'s stamp: a call's `attribution` (the record took a session id, an API key id or both, the other
+/// null) written into the built post's meta as `{ ...meta, sessionId, apiKeyId }`; on a fill (`{ maker, taker }`, one
+/// such stamp each) as `{ ...meta, makerSessionId, makerApiKeyId, takerSessionId, takerApiKeyId }`. A key the recipe
+/// already wrote is kept in its place. Nothing else of the post changes.
+fn attributed(mut request: Request, attribution: Option<&Json>) -> Request {
+    let Some(stamp @ Json::Object(_)) = attribution else {
+        return request;
+    };
+    let id = |side: Option<&Json>, key: &str| {
+        side.and_then(|s| s.get(key)).cloned().unwrap_or(Json::Null)
+    };
+    let written: Vec<(&str, Json)> = match (stamp.get("maker"), stamp.get("taker")) {
+        (Some(maker), Some(taker)) => vec![
+            ("makerSessionId", id(Some(maker), "sessionId")),
+            ("makerApiKeyId", id(Some(maker), "apiKeyId")),
+            ("takerSessionId", id(Some(taker), "sessionId")),
+            ("takerApiKeyId", id(Some(taker), "apiKeyId")),
+        ],
+        _ => vec![
+            ("sessionId", id(Some(stamp), "sessionId")),
+            ("apiKeyId", id(Some(stamp), "apiKeyId")),
+        ],
+    };
+    for (key, value) in written {
+        match request.meta.iter_mut().find(|(k, _)| k == key) {
+            Some((_, at)) => *at = value,
+            None => request.meta.push((key.to_owned(), value)),
+        }
+    }
+    request
 }
 
 /// `handleS2sPostRecipe`: the post booked through `post`'s pipeline, and the receipt the record names.
@@ -363,11 +418,26 @@ fn build(named: &str, input: &Json) -> Result<Request, String> {
         "builderFeeEarn" | "builderFeeReceive" => return builder_fee(named, input),
         "ownFundsMove" => return own_funds_move(input),
         "orderHold" | "orderHoldRelease" => return order_hold(named, input),
+        "buybackOrderHold" | "buybackOrderHoldRelease" => {
+            return buyback_order_hold(named, input);
+        }
         "marketMakerOrderHold" | "marketMakerOrderHoldRelease" => {
             return market_maker_order_hold(named, input);
         }
         "marketMakerMakerFill" => return market_maker_maker_fill(input),
+        "tradeFill" => return trade_fill(input),
+        "tradeFillMakerRebate" => return trade_fill_maker_rebate(input),
+        "buybackTakerFill" => return buyback_taker_fill(input),
         "futuresInsuranceTopup" => return futures_insurance_topup(input),
+        "futuresRealizeProfit" => return futures_realize_profit(input),
+        "futuresRealizeLoss" => return futures_realize_loss(input),
+        "futuresMarginRelease" => return futures_margin_release(input),
+        "futuresMarginLock" | "futuresMarginAdd" => return futures_margin_lock(named, input),
+        "futuresOrderMarginHold" | "futuresOrderMarginRelease" => {
+            return futures_order_margin_hold(named, input);
+        }
+        "futuresOrderMarginApply" => return futures_order_margin_apply(input),
+        "futuresFundingPay" => return futures_funding_pay(input),
         _ => {}
     }
     // `parseAmount(i.amount)` runs before the recipe, so a figure the book cannot hold is refused first.
@@ -623,26 +693,62 @@ fn house_fees(module: &str, asset_id: &str, direction: &'static str, amount: Amo
     )
 }
 
-/// `feeCharge({ ...i, amount: parseAmount(i.amount) })` in its asset mode: the person's available down, the module's fee
-/// pot up. Custodial: the custody switch refuses it while the layer is off.
+/// `feeCharge` in either mode, custodial both (the custody switch refuses it while the layer is off). The asset mode
+/// (`{ ...i, amount: parseAmount(i.amount) }`): the person's available down, the module's fee pot up, in the asset. The
+/// token mode (`{ ...i, grossTokenAmount: parseAmount(i.grossTokenAmount) }`): the same legs in the token, for the gross
+/// less the stake discount, the discount rounded up in the payer's favour.
 fn fee_charge(input: &Json) -> Result<Request, String> {
-    let amount = parse_amount(field(input, "amount"))?;
-    if amount <= Amount::ZERO {
-        return Err("fee amount must be positive".to_owned());
-    }
     let module = field(input, "module");
-    let asset_id = field(input, "assetId");
+    let user_id = field(input, "userId");
     let reason = match input.get("reason") {
         Some(Json::String(r)) => r.clone(),
         _ => "fee.charged".to_owned(),
     };
+    let key = format!("fee:{module}:{}", field(input, "chargeId"));
+    let (asset_id, amount, meta) = if field(input, "mode") == "token" {
+        let gross = parse_amount(field(input, "grossTokenAmount"))?;
+        if gross <= Amount::ZERO {
+            return Err("fee amount must be positive".to_owned());
+        }
+        // The record took a whole number in 0..=9999 (`discountBps`); the recipe's own bounds, as it writes them.
+        let sent = count(input, "discountBps");
+        let bps = match &sent {
+            Json::Number(n) if n.fract() == 0.0 && (0.0..=9_999.0).contains(n) => {
+                (0..=9_999_i128).find(|b| (*b as f64) == *n)
+            }
+            _ => None,
+        }
+        .ok_or_else(|| {
+            format!(
+                "Fee discount must be between 0 and 9999 bps, got {}",
+                sent.compact()
+            )
+        })?;
+        let net = gross - mul_ratio(gross, bps, 10_000, Rounding::Ceil);
+        if net <= Amount::ZERO {
+            return Err("discounted fee amount must be positive".to_owned());
+        }
+        let meta = vec![
+            ("mode".to_owned(), Json::str("token")),
+            ("discountBps".to_owned(), sent),
+            ("gross".to_owned(), scaled_text(gross)),
+        ];
+        (field(input, "tokenAssetId"), net, meta)
+    } else {
+        let amount = parse_amount(field(input, "amount"))?;
+        if amount <= Amount::ZERO {
+            return Err("fee amount must be positive".to_owned());
+        }
+        let meta = vec![("mode".to_owned(), Json::str("asset"))];
+        (field(input, "assetId"), amount, meta)
+    };
     Ok(Request {
-        idempotency_key: format!("fee:{module}:{}", field(input, "chargeId")),
+        idempotency_key: key,
         module: module.to_owned(),
         reason,
-        meta: vec![("mode".to_owned(), Json::str("asset"))],
+        meta,
         entries: vec![
-            Leg::available("user", field(input, "userId"), asset_id, "credit", amount),
+            Leg::available("user", user_id, asset_id, "credit", amount),
             house_fees(module, asset_id, "debit", amount),
         ],
     })
@@ -3017,6 +3123,56 @@ fn order_hold(named: &str, input: &Json) -> Result<Request, String> {
     })
 }
 
+/// `buybackOrderHold` (the rewards engine's available into its own hold for one buyback IOC order, keyed
+/// `order.hold.buyback:<orderId>`) and `buybackOrderHoldRelease` (back out, keyed
+/// `order.release.buyback:<orderId>:<sequence>`). The record took the order id as a lowercase UUID and the asset with no
+/// space, so only the amount remains for the recipe to refuse.
+fn buyback_order_hold(named: &str, input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    let release = named == "buybackOrderHoldRelease";
+    require_positive(
+        if release {
+            "buyback order release amount"
+        } else {
+            "buyback order hold amount"
+        },
+        amount,
+    )?;
+    let order_id = field(input, "orderId");
+    let asset_id = field(input, "quoteAsset");
+    let meta = vec![
+        ("orderId".to_owned(), Json::str(order_id)),
+        ("house".to_owned(), Json::str("buyback")),
+    ];
+    let engine = rewards_engine(asset_id);
+    let hold = purposed(
+        "house",
+        "rewards-engine",
+        asset_id,
+        "hold",
+        &format!("order:{order_id}"),
+    );
+    if release {
+        return Ok(Request {
+            idempotency_key: format!(
+                "order.release.buyback:{order_id}:{}",
+                count(input, "sequence").compact()
+            ),
+            module: "trade".to_owned(),
+            reason: "order.hold.buyback.released".to_owned(),
+            meta,
+            entries: vec![leg(hold, "credit", amount), leg(engine, "debit", amount)],
+        });
+    }
+    Ok(Request {
+        idempotency_key: format!("order.hold.buyback:{order_id}"),
+        module: "trade".to_owned(),
+        reason: "order.hold.buyback".to_owned(),
+        meta,
+        entries: vec![leg(engine, "credit", amount), leg(hold, "debit", amount)],
+    })
+}
+
 /// `marketMakerOrderHold` (the house maker's available into the hold for one of its orders, keyed
 /// `order.hold.mm:<orderId>`) and `marketMakerOrderHoldRelease` (back out, keyed `order.release.mm:<orderId>:<sequence>`).
 fn market_maker_order_hold(named: &str, input: &Json) -> Result<Request, String> {
@@ -3157,6 +3313,207 @@ fn market_maker_maker_fill(input: &Json) -> Result<Request, String> {
     })
 }
 
+// ── svc-trade's spot fills (`recipes/index.ts` `tradeFill`, `fill-rebate.ts`, `buyback.ts` `buybackTakerFill`) ────────────
+
+/// `tradeFill`: two customers' orders matched on the book. What the taker pays leaves the taker order's hold to the
+/// maker, less the maker's fee; what the maker pays leaves the maker order's hold to the taker, less the taker's fee; each
+/// fee rounded up to `trade`'s fee pot, and no fee leg at zero. A fee that leaves a side nothing is refused. Keyed
+/// `trade.fill:<fillId>`.
+fn trade_fill(input: &Json) -> Result<Request, String> {
+    let qty = parse_amount(field(input, "qty"))?;
+    let quote_amount = parse_amount(field(input, "quoteAmount"))?;
+    require_positive("fill qty", qty)?;
+    require_positive("fill quote amount", quote_amount)?;
+    let taker_buys = field(input, "takerSide") == "buy";
+    let base = field(input, "baseAsset");
+    let quote = field(input, "quoteAsset");
+    let (taker_pays_asset, taker_pays) = if taker_buys {
+        (quote, quote_amount)
+    } else {
+        (base, qty)
+    };
+    let (maker_pays_asset, maker_pays) = if taker_buys {
+        (base, qty)
+    } else {
+        (quote, quote_amount)
+    };
+    let (taker_bps, taker_bps_sent) = fill_fee_bps(input, "takerFeeBps")?;
+    let (maker_bps, maker_bps_sent) = fill_fee_bps(input, "makerFeeBps")?;
+    let taker_fee = mul_ratio(maker_pays, taker_bps, 10_000, Rounding::Ceil);
+    let maker_fee = mul_ratio(taker_pays, maker_bps, 10_000, Rounding::Ceil);
+    let taker_receives = maker_pays - taker_fee;
+    let maker_receives = taker_pays - maker_fee;
+    if taker_receives <= Amount::ZERO || maker_receives <= Amount::ZERO {
+        return Err("Fee exceeds fill value — check fee bps configuration".to_owned());
+    }
+    let fill_id = field(input, "fillId");
+    let maker_id = field(input, "makerId");
+    let taker_id = field(input, "takerId");
+    let maker_order_id = field(input, "makerOrderId");
+    let taker_order_id = field(input, "takerOrderId");
+    let mut entries = vec![
+        leg(
+            order_hold_account(taker_id, taker_pays_asset, taker_order_id),
+            "credit",
+            taker_pays,
+        ),
+        leg(
+            available("user", maker_id, taker_pays_asset),
+            "debit",
+            maker_receives,
+        ),
+    ];
+    if maker_fee > Amount::ZERO {
+        entries.push(house_fees("trade", taker_pays_asset, "debit", maker_fee));
+    }
+    entries.push(leg(
+        order_hold_account(maker_id, maker_pays_asset, maker_order_id),
+        "credit",
+        maker_pays,
+    ));
+    entries.push(leg(
+        available("user", taker_id, maker_pays_asset),
+        "debit",
+        taker_receives,
+    ));
+    if taker_fee > Amount::ZERO {
+        entries.push(house_fees("trade", maker_pays_asset, "debit", taker_fee));
+    }
+    Ok(Request {
+        idempotency_key: format!("trade.fill:{fill_id}"),
+        module: "trade".to_owned(),
+        reason: "trade.fill".to_owned(),
+        meta: vec![
+            ("fillId".to_owned(), Json::str(fill_id)),
+            ("takerSide".to_owned(), Json::str(field(input, "takerSide"))),
+            ("makerFeeBps".to_owned(), maker_bps_sent),
+            ("takerFeeBps".to_owned(), taker_bps_sent),
+            ("makerOrderId".to_owned(), Json::str(maker_order_id)),
+            ("takerOrderId".to_owned(), Json::str(taker_order_id)),
+        ],
+        entries,
+    })
+}
+
+/// `tradeFillMakerRebate`: the fill's own inputs and the maker's rebate rate, paid from `trade`'s fee pot to the maker in
+/// the asset the maker paid, rounded down. A rate of 0, a maker fee other than 0, a rate not below the taker fee, or a
+/// rebate that rounds to nothing is refused. Keyed `trade.fill.rebate:<fillId>`; the ledger books it only against the
+/// posted `trade.fill:<fillId>`.
+fn trade_fill_maker_rebate(input: &Json) -> Result<Request, String> {
+    let qty = parse_amount(field(input, "qty"))?;
+    let quote_amount = parse_amount(field(input, "quoteAmount"))?;
+    let (rebate_bps, rebate_bps_sent) = fill_fee_bps(input, "makerRebateBps")?;
+    let (taker_bps, taker_bps_sent) = fill_fee_bps(input, "takerFeeBps")?;
+    let (maker_bps, _) = fill_fee_bps(input, "makerFeeBps")?;
+    if rebate_bps == 0 {
+        return Err("A maker rebate of 0 bps is no rebate".to_owned());
+    }
+    if maker_bps != 0 {
+        return Err("A maker rebate needs a maker fee of 0 bps".to_owned());
+    }
+    if rebate_bps >= taker_bps {
+        return Err("A maker rebate must be below the taker fee on the same fill".to_owned());
+    }
+    if qty <= Amount::ZERO || quote_amount <= Amount::ZERO {
+        return Err("fill qty and quote amount must be positive".to_owned());
+    }
+    let taker_buys = field(input, "takerSide") == "buy";
+    let (asset_id, paid) = if taker_buys {
+        (field(input, "baseAsset"), qty)
+    } else {
+        (field(input, "quoteAsset"), quote_amount)
+    };
+    let rebate = mul_ratio(paid, rebate_bps, 10_000, Rounding::Floor);
+    if rebate <= Amount::ZERO {
+        return Err("This maker rebate rounds to nothing on this fill; post none".to_owned());
+    }
+    let fill_id = field(input, "fillId");
+    let maker_id = field(input, "makerId");
+    Ok(Request {
+        idempotency_key: format!("trade.fill.rebate:{fill_id}"),
+        module: "trade".to_owned(),
+        reason: "trade.fill.rebate".to_owned(),
+        meta: vec![
+            ("fillId".to_owned(), Json::str(fill_id)),
+            (
+                "makerOrderId".to_owned(),
+                Json::str(field(input, "makerOrderId")),
+            ),
+            ("makerRebateBps".to_owned(), rebate_bps_sent),
+            ("takerFeeBps".to_owned(), taker_bps_sent),
+            ("makerRebate".to_owned(), scaled_text(rebate)),
+        ],
+        entries: vec![
+            house_fees("trade", asset_id, "credit", rebate),
+            leg(available("user", maker_id, asset_id), "debit", rebate),
+        ],
+    })
+}
+
+/// `buybackTakerFill`: the token buyback's IOC order takes a customer's resting ask. Quote leaves the buyback order's
+/// hold: the maker receives it less the maker fee (rounded up, to `trade`'s fee pot, no leg at zero). Base leaves the
+/// maker's order hold into the rewards engine in full. Two equal assets, or a fee that leaves the maker nothing, are
+/// refused. Keyed `trade.fill.buyback:<fillId>`.
+fn buyback_taker_fill(input: &Json) -> Result<Request, String> {
+    let qty = parse_amount(field(input, "qty"))?;
+    let quote_amount = parse_amount(field(input, "quoteAmount"))?;
+    require_positive("fill qty", qty)?;
+    require_positive("fill quote amount", quote_amount)?;
+    let (maker_bps, maker_bps_sent) = fill_fee_bps(input, "makerFeeBps")?;
+    let base = field(input, "baseAsset");
+    let quote = field(input, "quoteAsset");
+    if base == quote {
+        return Err("A buyback fill needs two different assets".to_owned());
+    }
+    let maker_fee = mul_ratio(quote_amount, maker_bps, 10_000, Rounding::Ceil);
+    let maker_receives = quote_amount - maker_fee;
+    if maker_receives <= Amount::ZERO {
+        return Err("Fee exceeds fill value — check fee bps configuration".to_owned());
+    }
+    let fill_id = field(input, "fillId");
+    let maker_id = field(input, "makerId");
+    let maker_order_id = field(input, "makerOrderId");
+    let taker_order_id = field(input, "takerOrderId");
+    let mut entries = vec![
+        leg(
+            purposed(
+                "house",
+                "rewards-engine",
+                quote,
+                "hold",
+                &format!("order:{taker_order_id}"),
+            ),
+            "credit",
+            quote_amount,
+        ),
+        leg(available("user", maker_id, quote), "debit", maker_receives),
+    ];
+    if maker_fee > Amount::ZERO {
+        entries.push(house_fees("trade", quote, "debit", maker_fee));
+    }
+    entries.push(leg(
+        order_hold_account(maker_id, base, maker_order_id),
+        "credit",
+        qty,
+    ));
+    entries.push(leg(rewards_engine(base), "debit", qty));
+    Ok(Request {
+        idempotency_key: format!("trade.fill.buyback:{fill_id}"),
+        module: "trade".to_owned(),
+        reason: "trade.fill.buyback".to_owned(),
+        meta: vec![
+            ("fillId".to_owned(), Json::str(fill_id)),
+            ("takerSide".to_owned(), Json::str("buy")),
+            ("makerFeeBps".to_owned(), maker_bps_sent),
+            ("takerFeeBps".to_owned(), Json::Number(0.0)),
+            ("makerOrderId".to_owned(), Json::str(maker_order_id)),
+            ("takerOrderId".to_owned(), Json::str(taker_order_id)),
+            ("house".to_owned(), Json::str("buyback")),
+        ],
+        entries,
+    })
+}
+
 // ── svc-trade's futures insurance fund (`recipes/index.ts` `futuresInsuranceTopup`) ─────────────────────────────────────
 
 /// `futuresInsuranceTopup`: `trade`'s fee pot into the futures insurance fund, keyed `futures.insurance.topup:<topupId>`.
@@ -3175,6 +3532,342 @@ fn futures_insurance_topup(input: &Json) -> Result<Request, String> {
             house_fees("trade", asset_id, "credit", amount),
             leg(
                 available("house", "insurance-fund", asset_id),
+                "debit",
+                amount,
+            ),
+        ],
+    })
+}
+
+// ── svc-trade's futures payout (`recipes/index.ts` `futuresRealizeProfit`) ─────────────────────────────────────────────
+
+/// `futuresRealizeProfit`: the clearing pot (`house:futures-loss`) into the winner's available, keyed
+/// `futures.profit:<profitId>`. The meta's amount is the recipe's bigint as text: the scaled integer, not the decimal.
+fn futures_realize_profit(input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    require_positive("futures realized profit", amount)?;
+    let profit_id = field(input, "profitId");
+    let user_id = field(input, "userId");
+    let asset_id = field(input, "assetId");
+    Ok(Request {
+        idempotency_key: format!("futures.profit:{profit_id}"),
+        module: "trade".to_owned(),
+        reason: "futures.profit.realized".to_owned(),
+        meta: vec![
+            (
+                "positionId".to_owned(),
+                Json::str(field(input, "positionId")),
+            ),
+            ("amount".to_owned(), scaled_text(amount)),
+        ],
+        entries: vec![
+            leg(
+                available("house", "futures-loss", asset_id),
+                "credit",
+                amount,
+            ),
+            leg(available("user", user_id, asset_id), "debit", amount),
+        ],
+    })
+}
+
+// ── svc-trade's futures close legs (`recipes/index.ts` `futuresRealizeLoss`, `futuresMarginRelease`) ─────────────────────
+
+/// `positionCollateralAccount(userId, assetId, positionId)`: the owner's own `collateral`, purpose `position:<id>`.
+fn position_collateral(user_id: &str, asset_id: &str, position_id: &str) -> Json {
+    purposed(
+        "user",
+        user_id,
+        asset_id,
+        "collateral",
+        &format!("position:{position_id}"),
+    )
+}
+
+/// `futuresRealizeLoss`: the position's margin pot (`fromMargin`) and the insurance fund (`fromInsurance`) into the
+/// clearing pot (`house:futures-loss`), keyed `futures.loss:<lossId>`. A zero leg is left out; a zero total is refused.
+/// The meta's amounts are the recipe's bigints as text: the scaled integers, not the decimals.
+fn futures_realize_loss(input: &Json) -> Result<Request, String> {
+    let from_margin = parse_amount(field(input, "fromMargin"))?;
+    let from_insurance = parse_amount(field(input, "fromInsurance"))?;
+    if from_margin < Amount::ZERO || from_insurance < Amount::ZERO {
+        return Err("futures loss legs must be non-negative".to_owned());
+    }
+    // The recipe adds the legs as bigints and leaves a total past the book to `post`'s own input, which refuses any
+    // entry past numeric(38,18) with the same message whatever its value: a saturated sum is refused there too.
+    let total = from_margin.saturating_add(from_insurance);
+    require_positive("futures realized loss total", total)?;
+    let position_id = field(input, "positionId");
+    let user_id = field(input, "userId");
+    let asset_id = field(input, "assetId");
+    let mut entries = Vec::new();
+    if from_margin > Amount::ZERO {
+        entries.push(leg(
+            position_collateral(user_id, asset_id, position_id),
+            "credit",
+            from_margin,
+        ));
+    }
+    if from_insurance > Amount::ZERO {
+        entries.push(leg(
+            available("house", "insurance-fund", asset_id),
+            "credit",
+            from_insurance,
+        ));
+    }
+    entries.push(leg(
+        available("house", "futures-loss", asset_id),
+        "debit",
+        total,
+    ));
+    Ok(Request {
+        idempotency_key: format!("futures.loss:{}", field(input, "lossId")),
+        module: "trade".to_owned(),
+        reason: "futures.loss.realized".to_owned(),
+        meta: vec![
+            ("positionId".to_owned(), Json::str(position_id)),
+            ("fromMargin".to_owned(), scaled_text(from_margin)),
+            ("fromInsurance".to_owned(), scaled_text(from_insurance)),
+        ],
+        entries,
+    })
+}
+
+/// `futuresMarginRelease`: the position's margin pot back to its owner's available, and a closing fill's fee, if any,
+/// into `trade`'s fee pot in the same post, keyed `futures.margin.release:<positionId>:<releaseId>`. With no fee the
+/// amount must be positive; with a fee it may be zero, and that leg is left out.
+fn futures_margin_release(input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    let fee = match input.get("fee") {
+        Some(Json::String(s)) => parse_amount(s)?,
+        _ => Amount::ZERO,
+    };
+    if fee < Amount::ZERO {
+        return Err("futures margin release fee must not be negative".to_owned());
+    }
+    if fee == Amount::ZERO {
+        require_positive("futures margin release amount", amount)?;
+    } else if amount < Amount::ZERO {
+        return Err("futures margin release amount must not be negative".to_owned());
+    }
+    let position_id = field(input, "positionId");
+    let user_id = field(input, "userId");
+    let asset_id = field(input, "assetId");
+    let mut meta = vec![("positionId".to_owned(), Json::str(position_id))];
+    if fee > Amount::ZERO {
+        meta.push(("fee".to_owned(), scaled_text(fee)));
+    }
+    let mut entries = vec![leg(
+        position_collateral(user_id, asset_id, position_id),
+        "credit",
+        // Past the book, `post`'s own input refuses it, as it does the recipe's bigint sum.
+        amount.saturating_add(fee),
+    )];
+    if amount > Amount::ZERO {
+        entries.push(leg(available("user", user_id, asset_id), "debit", amount));
+    }
+    if fee > Amount::ZERO {
+        entries.push(house_fees("trade", asset_id, "debit", fee));
+    }
+    Ok(Request {
+        idempotency_key: format!(
+            "futures.margin.release:{position_id}:{}",
+            field(input, "releaseId")
+        ),
+        module: "trade".to_owned(),
+        reason: "futures.margin.release".to_owned(),
+        meta,
+        entries,
+    })
+}
+
+// ── svc-trade's futures margin (`recipes/index.ts` `futuresMarginLock`, `futuresMarginAdd`; `futures-order-margin.ts`) ──
+
+/// `futuresMarginLock` (the owner's available into the position's pot, keyed `futures.margin.lock:<positionId>`) and
+/// `futuresMarginAdd` (the same pot topped up, keyed `futures.margin.add:<positionId>:<sequence>`, the sequence at least 1).
+fn futures_margin_lock(named: &str, input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    let add = named == "futuresMarginAdd";
+    require_positive(
+        if add {
+            "futures margin add amount"
+        } else {
+            "futures margin lock amount"
+        },
+        amount,
+    )?;
+    let position_id = field(input, "positionId");
+    let user_id = field(input, "userId");
+    let asset_id = field(input, "assetId");
+    let entries = vec![
+        leg(available("user", user_id, asset_id), "credit", amount),
+        leg(
+            position_collateral(user_id, asset_id, position_id),
+            "debit",
+            amount,
+        ),
+    ];
+    let mut meta = vec![("positionId".to_owned(), Json::str(position_id))];
+    let (key, reason) = if add {
+        let sequence = count(input, "sequence");
+        if !matches!(sequence, Json::Number(n) if n >= 1.0) {
+            return Err("futures margin add sequence must be >= 1".to_owned());
+        }
+        let key = format!("futures.margin.add:{position_id}:{}", sequence.compact());
+        meta.push(("sequence".to_owned(), sequence));
+        (key, "futures.margin.add")
+    } else {
+        (
+            format!("futures.margin.lock:{position_id}"),
+            "futures.margin.lock",
+        )
+    };
+    Ok(Request {
+        idempotency_key: key,
+        module: "trade".to_owned(),
+        reason: reason.to_owned(),
+        meta,
+        entries,
+    })
+}
+
+/// `futuresOrderMarginAccount(userId, assetId, orderId)`: the owner's own `hold`, purpose `futures-order:<id>`.
+fn futures_order_margin_account(user_id: &str, asset_id: &str, order_id: &str) -> Json {
+    purposed(
+        "user",
+        user_id,
+        asset_id,
+        "hold",
+        &format!("futures-order:{order_id}"),
+    )
+}
+
+/// `futuresOrderMarginHold` (available into the order's hold, keyed `futures.order.margin.hold:<orderId>`) and
+/// `futuresOrderMarginRelease` (back out, keyed `futures.order.margin.release:<orderId>:<sequence>`).
+fn futures_order_margin_hold(named: &str, input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    let release = named == "futuresOrderMarginRelease";
+    require_positive(
+        if release {
+            "futures order margin release amount"
+        } else {
+            "futures order margin hold amount"
+        },
+        amount,
+    )?;
+    let order_id = field(input, "orderId");
+    let user_id = field(input, "userId");
+    let asset_id = field(input, "assetId");
+    let customer = available("user", user_id, asset_id);
+    let hold = futures_order_margin_account(user_id, asset_id, order_id);
+    let mut meta = vec![("orderId".to_owned(), Json::str(order_id))];
+    if release {
+        let sequence = count(input, "sequence");
+        meta.push(("sequence".to_owned(), sequence.clone()));
+        return Ok(Request {
+            idempotency_key: format!(
+                "futures.order.margin.release:{order_id}:{}",
+                sequence.compact()
+            ),
+            module: "trade".to_owned(),
+            reason: "futures.order.margin.release".to_owned(),
+            meta,
+            entries: vec![leg(hold, "credit", amount), leg(customer, "debit", amount)],
+        });
+    }
+    Ok(Request {
+        idempotency_key: format!("futures.order.margin.hold:{order_id}"),
+        module: "trade".to_owned(),
+        reason: "futures.order.margin.hold".to_owned(),
+        meta,
+        entries: vec![leg(customer, "credit", amount), leg(hold, "debit", amount)],
+    })
+}
+
+/// `futuresOrderMarginApply`: one fill's margin drawn from the order's hold through the owner's available into the
+/// position's pot, and the fill's fee, if any, from the hold to `trade`'s fee pot, in one post keyed `futures.fill:<fillId>`.
+/// The meta's amounts are the recipe's bigints as text; the door returns no unused part of the hold, so `released` is 0.
+fn futures_order_margin_apply(input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    let fee = match input.get("fee") {
+        Some(Json::String(s)) => parse_amount(s)?,
+        _ => Amount::ZERO,
+    };
+    require_positive("futures order margin apply amount", amount)?;
+    if fee < Amount::ZERO {
+        return Err("futures order margin apply fee must not be negative".to_owned());
+    }
+    let order_id = field(input, "orderId");
+    let user_id = field(input, "userId");
+    let asset_id = field(input, "assetId");
+    let position_id = field(input, "positionId");
+    let fill_id = field(input, "fillId");
+    let customer = available("user", user_id, asset_id);
+    let mut meta = vec![
+        ("orderId".to_owned(), Json::str(order_id)),
+        ("positionId".to_owned(), Json::str(position_id)),
+        ("fillId".to_owned(), Json::str(fill_id)),
+        ("amount".to_owned(), scaled_text(amount)),
+        ("released".to_owned(), Json::str("0")),
+    ];
+    if fee > Amount::ZERO {
+        meta.push(("fee".to_owned(), scaled_text(fee)));
+    }
+    let mut entries = vec![
+        leg(
+            futures_order_margin_account(user_id, asset_id, order_id),
+            "credit",
+            // Past the book, `post`'s own input refuses it, as it does the recipe's bigint sum.
+            amount.saturating_add(fee),
+        ),
+        leg(customer.clone(), "debit", amount),
+        leg(customer, "credit", amount),
+        leg(
+            position_collateral(user_id, asset_id, position_id),
+            "debit",
+            amount,
+        ),
+    ];
+    if fee > Amount::ZERO {
+        entries.push(house_fees("trade", asset_id, "debit", fee));
+    }
+    Ok(Request {
+        idempotency_key: format!("futures.fill:{fill_id}"),
+        module: "trade".to_owned(),
+        reason: "futures.order.margin.applied".to_owned(),
+        meta,
+        entries,
+    })
+}
+
+// ── svc-trade's funding (`recipes/index.ts` `futuresFundingPay`) ──────────────────────────────────────────────────────
+
+/// `futuresFundingPay`: one funding period's payment out of the payer position's pot into the payee's available, keyed
+/// `futures.funding:<fundingId>`.
+fn futures_funding_pay(input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    require_positive("futures funding amount", amount)?;
+    let funding_id = field(input, "fundingId");
+    let payer_position_id = field(input, "payerPositionId");
+    let payee_position_id = field(input, "payeePositionId");
+    let asset_id = field(input, "assetId");
+    Ok(Request {
+        idempotency_key: format!("futures.funding:{funding_id}"),
+        module: "trade".to_owned(),
+        reason: "futures.funding.paid".to_owned(),
+        meta: vec![
+            ("fundingId".to_owned(), Json::str(funding_id)),
+            ("payerPositionId".to_owned(), Json::str(payer_position_id)),
+            ("payeePositionId".to_owned(), Json::str(payee_position_id)),
+        ],
+        entries: vec![
+            leg(
+                position_collateral(field(input, "payerUserId"), asset_id, payer_position_id),
+                "credit",
+                amount,
+            ),
+            leg(
+                available("user", field(input, "payeeUserId"), asset_id),
                 "debit",
                 amount,
             ),

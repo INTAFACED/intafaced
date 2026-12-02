@@ -102,6 +102,20 @@ function paneBoxes(host: ChartHost): PaneBox[] {
   return boxes;
 }
 
+/**
+ * A pointer's position in an element's pixels, read the way the chart's crosshair reads it, so a drawing lands where the
+ * crosshair reads. The chart reads a mouse or pen from the browser's mouse events, whose page position the browser
+ * gives in whole pixels (Chromium cuts the fraction off: a pointer at 595.5 is a mouse event at 595), and a touch from touch
+ * events, whose position keeps its fraction. A pointer event keeps the fraction for every kind, so a chart that starts on a
+ * fractional pixel would read a mouse half a pixel from where its crosshair does.
+ */
+function chartPixel(e: Pick<PointerEvent, 'clientX' | 'clientY' | 'pointerType'>, rect: Pick<DOMRect, 'left' | 'top'>) {
+  const whole = e.pointerType !== 'touch';
+  const x = whole ? Math.trunc(e.clientX) : e.clientX;
+  const y = whole ? Math.trunc(e.clientY) : e.clientY;
+  return { x: x - rect.left, y: y - rect.top };
+}
+
 /** The pane under a height in the chart element: the price pane above the first pane's top, the last one below the end. */
 function paneAt(boxes: readonly PaneBox[], y: number): PaneBox {
   for (const box of boxes) if (y >= box.top && y < box.top + box.height) return box;
@@ -130,7 +144,18 @@ export interface DrawingsOptions {
   magnetSensitivityPx?: number | null;
   /** Defaults to this device's local storage; tests pass their own. */
   storage?: Pick<Storage, 'getItem' | 'setItem'> | null;
+  /**
+   * Kept with the account instead of on this device (the perp desk): the drawings as the account holds them, and the
+   * write of each committed change, which answers whether the account stored it. Read once, when the tools mount.
+   */
+  account?: AccountDrawings;
   newId?: () => string;
+}
+
+/** Drawings kept with the account: what it holds, and a write that says whether it was stored. */
+export interface AccountDrawings {
+  doc: DrawingDoc;
+  save: (doc: DrawingDoc) => Promise<boolean>;
 }
 
 export interface DrawingsApi {
@@ -245,7 +270,8 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
   const newId = options.newId ?? defaultId;
   const sensitivity = options.magnetSensitivityPx === undefined ? MAGNET_SENSITIVITY_DEFAULT : options.magnetSensitivityPx;
 
-  const [hist, dispatch] = useReducer(reduceHistory, undefined, () => startHistory(readDoc(storage, storageKey)));
+  const account = options.account;
+  const [hist, dispatch] = useReducer(reduceHistory, undefined, () => startHistory(account ? account.doc : readDoc(storage, storageKey)));
   const liveRef = useRef<DrawingDoc | null>(null);
   const [live, setLive] = useState<DrawingDoc | null>(null);
   const doc = live ?? hist.present;
@@ -534,8 +560,7 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
   type Press = { drag: Drag | null; downAt: { x: number; y: number } | null };
   type Gesture = FollowContext<ChartHost['chart'], Press>;
   const local = (g: Gesture, e: PointerEvent) => {
-    const r = g.element.getBoundingClientRect();
-    return { x: e.clientX - r.left, y: e.clientY - r.top };
+    return chartPixel(e, g.element.getBoundingClientRect());
   };
   const freeze = (g: Gesture, on: boolean) => g.owner.applyOptions({ handleScroll: !on, handleScale: !on });
 
@@ -717,8 +742,7 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
   // Pointer moves over the chart update the preview of a drawing being placed. They are read in the chart element's pixels,
   // like the clicks, so a preview on an indicator pane is read on that pane.
   useEventListener<PointerEvent>(host?.element, 'pointermove', (e) => {
-    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    cursorRef.current = { x: e.clientX - r.left, y: e.clientY - r.top };
+    cursorRef.current = chartPixel(e, (e.currentTarget as HTMLElement).getBoundingClientRect());
     if (draftRef.current.length > 0) refreshPrimitive();
   });
   useEventListener(host?.element, 'pointerleave', () => {
@@ -823,8 +847,15 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
     }
   });
 
-  // Save each committed change to this device. A failed write is shown, never dropped.
-  useSaveOnChange(hist.present, storageKey, (key, value) => writeDoc(storage, key, value), setSaved);
+  // Save each committed change to this device or the account. A failed write is shown, never dropped.
+  const save = (key: string, value: DrawingDoc): boolean => {
+    if (!account) return writeDoc(storage, key, value);
+    void account.save(value).then((ok) => {
+      if (latest.current.doc === value || !ok) setSaved(ok);
+    });
+    return true;
+  };
+  useSaveOnChange(hist.present, storageKey, save, setSaved);
 
   const removeById = (id: string) => {
     const result = removeDrawing(latest.current.doc, id);
@@ -932,7 +963,7 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
       commitDoc(clearDoc(latest.current.doc));
     },
     saved,
-    retrySave: () => setSaved(writeDoc(storage, storageKey, latest.current.doc)),
+    retrySave: () => setSaved(save(storageKey, latest.current.doc)),
     drawings: doc.drawings,
     figures: (drawing) => figureLines(drawing, options.tickSize, (time) => barIndexAt(barTimes, time), t),
   };

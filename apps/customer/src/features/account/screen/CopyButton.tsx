@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTimeout } from '../../../shared/outside';
-import { Button } from '@intafaced/ui';
+import { Button } from '@intafaced/ui/lit';
 import { accountScreenCopy } from './copy';
 
 /** Copies `value` to the clipboard and says so for two seconds. The value is shown by the caller, never changed here. */
@@ -20,7 +20,7 @@ export function CopyButton({ value, label }: { value: string; label?: string }) 
   }
   return (
     <>
-      <Button variant="secondary" size={32} aria-label={label ?? t('Copy account ID')} onClick={() => void copy()}>
+      <Button tone="secondary" size="sm" aria-label={label ?? t('Copy account ID')} onClick={() => void copy()}>
         {state === 'done' ? t('Copied') : t('Copy')}
       </Button>
       <span className="acct-sr" role="status">

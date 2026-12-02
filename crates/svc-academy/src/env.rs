@@ -53,21 +53,6 @@ impl AcademyEnv {
     pub fn flag(&self, key: &str) -> bool {
         matches!(self.get(key), Some(Json::Bool(true)))
     }
-
-    /// A list value (the upload types).
-    pub fn list(&self, key: &str) -> Option<Vec<String>> {
-        match self.get(key) {
-            Some(Json::Array(a)) => Some(
-                a.iter()
-                    .filter_map(|v| match v {
-                        Json::String(s) => Some(s.clone()),
-                        _ => None,
-                    })
-                    .collect(),
-            ),
-            _ => None,
-        }
-    }
 }
 
 const MAX_SAFE: f64 = 9_007_199_254_740_991.0;

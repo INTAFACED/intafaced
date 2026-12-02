@@ -4,7 +4,7 @@
  * owner's compare cap: a blank cap refuses every add. Snapshot is a PNG of the chart at its size; the link names the
  * market, interval and style only; a public page is refused because no publishing store exists.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { Candle } from '../../data/types';
 import { usePreferences } from '../../shared/preferences';
 import { useChartCandles, type ChartInterval } from '../trade/chart/candles';
@@ -15,7 +15,9 @@ import { barsCsv, chartLink, fileStem, visibleBars } from './chart-files';
 import type { ChartHost, ChartSeries } from './chart-host';
 import { firstHeldValue, percentBase, rebasePoints, type ChartStyle, type DrawnPoint } from './chart-style';
 import { chartsCopy } from './copy';
-import { OWNER_VALUE_UNSET, ownerValue, useChartOwnerValues } from './owner-values';
+import { ChartLookContext, compareSeriesLook } from './chart-look';
+import { OWNER_VALUE_UNSET, ownerValue, useChartOwnerCounts, useChartOwnerValues } from './owner-values';
+import { useChartSource } from '../trade/chart/chart-source';
 import { boxColours } from '../../shared/box-colours';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 
@@ -64,9 +66,10 @@ function CompareLine({
       }
     };
   }, [host, symbol, token]);
+  const look = useContext(ChartLookContext);
   useEffect(() => {
-    series.current?.applyOptions({ priceScaleId: percent ? 'right' : 'left' });
-  }, [percent, host]);
+    series.current?.applyOptions({ priceScaleId: percent ? 'right' : 'left', ...compareSeriesLook(look, symbol) });
+  }, [percent, host, look, symbol]);
   useEffect(() => {
     const line = series.current;
     if (read.status !== 'ready') {
@@ -101,6 +104,8 @@ export function CompareTools({
   bars,
   percent,
   onPercent,
+  compared,
+  onCompared,
 }: {
   host: ChartHost | null;
   market: DeskMarket;
@@ -110,13 +115,23 @@ export function CompareTools({
   /** The bars the chart draws now, in the order its visible range counts them. */
   bars: readonly Candle[];
   percent: boolean;
-  onPercent: (percent: boolean) => void;
+  /** Absent where the main chart draws prices only (the perp desk): no percent switch is offered. */
+  onPercent?: (percent: boolean) => void;
+  /** The compared markets, when the caller keeps them (the perp desk keeps them with the account); else kept here. */
+  compared?: readonly string[];
+  onCompared?: (next: string[]) => void;
 }) {
   const { t } = chartsCopy.useCopy();
   const { timeZone } = usePreferences();
-  const owner = useChartOwnerValues(market.symbol);
+  const venue = useChartSource().kind === 'venue';
+  const engineOwner = useChartOwnerValues(market.symbol, !venue);
+  const venueOwner = useChartOwnerCounts(venue);
+  const owner = venue ? venueOwner : engineOwner;
   const cap = ownerValue(owner, 'compareCap');
-  const [added, setAdded] = useState<string[]>([]);
+  const [own, setOwn] = useState<string[]>([]);
+  const added = compared ?? own;
+  const setAdded = (update: (now: readonly string[]) => string[]) =>
+    onCompared ? onCompared(update(added)) : setOwn((now) => update(now));
   const [states, setStates] = useState<Record<string, LineReport>>({});
   const [pick, setPick] = useState('');
   const [note, setNote] = useState<{ code?: string; text: string } | null>(null);
@@ -208,10 +223,12 @@ export function CompareTools({
       <button type="button" className="cw-option" onClick={add} disabled={others.length === 0}>
         {t('Add to chart')}
       </button>
-      <label className="cw-check">
-        <input type="checkbox" checked={percent} onChange={(event) => onPercent(event.target.checked)} />
-        <span>{t('Percent')}</span>
-      </label>
+      {onPercent && (
+        <label className="cw-check">
+          <input type="checkbox" checked={percent} onChange={(event) => onPercent(event.target.checked)} />
+          <span>{t('Percent')}</span>
+        </label>
+      )}
       {added.length > 0 && (
         <ul className="cw-compare-list" aria-label={t('Compared markets')}>
           {added.map((symbol, i) => (

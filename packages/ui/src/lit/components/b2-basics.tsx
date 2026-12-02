@@ -1,6 +1,7 @@
 /**
  * Owner: lane B2 (templates). Components the templates need first: EqualChoice, Stepper, Skeleton, KeyValue,
- * StatusChip, FreshnessChip, Tabs, SectionTabs, TabList, Disclosure, Checkbox, Dialog, Sheet, Select, DecimalInput. They read only `--lit-*` roles (styles in `../templates/templates.css`).
+ * StatusChip, FreshnessChip, Tabs, SectionTabs, TabList, Disclosure, Dialog, Sheet, Select, DecimalInput. The kit's one
+ * Segmented and one Checkbox are in `./index.tsx`. They read only `--lit-*` roles (styles in `../templates/templates.css`).
  */
 import * as React from 'react';
 import type { MoneyStatus } from '../contracts.js';
@@ -29,39 +30,6 @@ export function EqualChoice({ choices }: { choices: readonly { label: string; on
           </button>
         ),
       )}
-    </div>
-  );
-}
-
-/**
- * One choice of two or more that stays selected (Buy or Sell on a ticket): a radio group drawn as one switch. The
- * options keep equal size and style; only the selected one is marked, by a state the switch shows, not by colour.
- */
-export function Segmented({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  label: string;
-  options: readonly { value: string; label: string }[];
-  value: string;
-  onChange?: (value: string) => void;
-}) {
-  return (
-    <div className="lt-segmented" role="radiogroup" aria-label={label}>
-      {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          role="radio"
-          aria-checked={o.value === value}
-          className="lt-segment"
-          onClick={() => onChange?.(o.value)}
-        >
-          {o.label}
-        </button>
-      ))}
     </div>
   );
 }
@@ -519,16 +487,6 @@ export function Disclosure({
   );
 }
 
-/** A tick with its words, one row: the box, then the label. Every other attribute goes to the native checkbox. */
-export function Checkbox({ label, ...input }: Omit<React.InputHTMLAttributes<HTMLInputElement>, 'type'> & { label: React.ReactNode }) {
-  return (
-    <label className="lt-field">
-      <input {...input} type="checkbox" />
-      <span>{label}</span>
-    </label>
-  );
-}
-
 /**
  * A modal dialog in the middle of the screen: a review before a step that cannot be undone, or one short task. It is
  * open while it is drawn (the caller decides when it shows and owns its own submission), keeps focus inside, and closes
@@ -891,7 +849,7 @@ export function DecimalInput({
   return (
     <div className="lt-field" data-unit={unit ? '' : undefined}>
       <label htmlFor={id}>{label}</label>
-      <div className="lt-field-row">
+      <div className="lt-field-row lt-field-row-decimal">
         <DecimalBox {...props} id={id} dir="ltr" aria-invalid={error ? true : props['aria-invalid']} aria-describedby={describedBy} />
         {unit ? <span className="lt-field-unit">{unit}</span> : null}
         {showSteppers ? (

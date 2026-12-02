@@ -4,6 +4,7 @@
 // Playwright's own, or the machine's Chrome (GitHub's runners have one); with neither it says so and skips.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { connectDemoWallet } from '../../../apps/customer/tests/demo-world/page.mjs';
 import { decodePng } from './png.mjs';
 import {
   CLIPPED_COPY,
@@ -227,6 +228,29 @@ test('the pointer: a click on landing leaves no hover drawn in the shot (#11334)
     await page.mouse.click(200, 150);
     await parkPointer(page);
     assert.equal(await page.evaluate(() => document.querySelector('#chart:hover') === null), true, 'nothing is hovered');
+  } finally {
+    await close();
+  }
+});
+
+test('the pointer: a chart drawn under the Connect click keeps no hover once parked (#12277)', { skip }, async () => {
+  // venue /trade/spot/PURR-USDC on #12246: the price chart drew under the pointer Connect TEST Wallet's click left behind,
+  // and its axis plus, which stays where the pointer last was so it can be reached, stayed in the shot after parking.
+  const { page, close } = await pageOf(
+    `<style>#chart{position:fixed;inset:0;display:none;background:#111}</style>
+     <div id="chart"></div>
+     <button style="margin:150px">Connect TEST Wallet</button>
+     <script>
+       const chart = document.querySelector('#chart');
+       chart.addEventListener('mouseover', () => (chart.dataset.plus = 'shown'));
+       document.querySelector('button').addEventListener('click', () => setTimeout(() => (chart.style.display = 'block'), 100));
+     </script>`,
+  );
+  try {
+    await connectDemoWallet(page, { signedIn: true });
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await parkPointer(page);
+    assert.equal(await page.evaluate(() => document.querySelector('#chart').dataset.plus), undefined, 'the chart was never hovered');
   } finally {
     await close();
   }

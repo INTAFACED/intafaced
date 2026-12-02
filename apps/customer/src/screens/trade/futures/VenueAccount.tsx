@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useBalance } from './desk-view';
 import { Segmented } from '@intafaced/ui/lit';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import type { VenueFeeRates, VenueMarket, VenueOtherFee, VenuePublicFees, VenueUp } from '../../../features/trade/venue-api';
@@ -234,6 +235,7 @@ function AccountPanel({ venue, owner }: { venue: VenueRef; owner: string }) {
   );
   const summary = useVenueRead((signal) => api.accountSummary(owner, signal, venue.id), `acct-sum:${venue.id}:${owner}`, ACCOUNT_POLL_MS);
   const markets = useVenueRead((signal) => api.markets(signal, venue.id), `acct-mkts:${venue.id}`, ACCOUNT_POLL_MS * 6);
+  const shown = useBalance();
   const rows = balances.data?.value ?? null;
   const s = summary.data?.value ?? null;
   const perps = (markets.data?.value ?? []).filter((m) => m.kind === 'perpetual');
@@ -258,13 +260,13 @@ function AccountPanel({ venue, owner }: { venue: VenueRef; owner: string }) {
                 <tr key={b.asset} data-asset={b.asset}>
                   <th scope="row">{b.asset}</th>
                   <td className="lt-num" data-cell="free">
-                    {b.free}
+                    {shown(b.free)}
                   </td>
                   <td className="lt-num" data-cell="locked">
-                    {b.locked}
+                    {shown(b.locked)}
                   </td>
                   <td className="lt-num" data-cell="total">
-                    {b.total}
+                    {shown(b.total)}
                   </td>
                 </tr>
               ))}
@@ -280,7 +282,12 @@ function AccountPanel({ venue, owner }: { venue: VenueRef; owner: string }) {
           <SummaryLine name="free" label={t('Summary free')} value={`${s.free} ${s.asset}`} />
           <SummaryLine name="used" label={t('Used margin')} value={`${s.usedMargin} ${s.asset}`} />
           <SummaryLine name="maintenance" label={t('Maintenance margin')} value={`${s.maintenanceMargin} ${s.asset}`} />
-          <SummaryLine name="ratio" label={t('Margin ratio')} value={s.marginRatio.known ? s.marginRatio.value : t('Not reported')} />
+          <SummaryLine
+            name="ratio"
+            balance={false}
+            label={t('Margin ratio')}
+            value={s.marginRatio.known ? s.marginRatio.value : t('Not reported')}
+          />
         </dl>
       ) : null}
       <h4 className="lt-panel-title">{t('Config title')}</h4>
@@ -307,12 +314,13 @@ function AccountPanel({ venue, owner }: { venue: VenueRef; owner: string }) {
   );
 }
 
-function SummaryLine({ name, label, value }: { name: string; label: string; value: string }) {
+function SummaryLine({ name, label, value, balance = true }: { name: string; label: string; value: string; balance?: boolean }) {
+  const shown = useBalance();
   return (
     <div>
       <dt>{label}</dt>
       <dd className="lt-num" data-line={name}>
-        {value}
+        {balance ? shown(value) : value}
       </dd>
     </div>
   );

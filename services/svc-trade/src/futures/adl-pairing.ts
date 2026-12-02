@@ -34,19 +34,12 @@
  * Ranking is the owner's formula and stays blank on live (`trade.adl_unconfigured`).
  * `TEST_ADL_RANKING` exists for the test rig and says so in its label.
  */
-import {
-  div,
-  formatAmount,
-  mul,
-  parseAmount,
-  positionCollateralAccount,
-  recipes,
-  type Amount,
-  type LedgerClient,
-} from '@intafaced/ledger-client';
+import { div, formatAmount, mul, parseAmount, positionCollateralAccount, type Amount, type LedgerClient } from '@intafaced/ledger-client';
+import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import type { Sql, TransactionSql } from 'postgres';
 import type { AdlBankruptPosition, AdlCandidate, AdlReducePort } from './adl-last-resort.js';
 import { unrealizedPnl } from './liquidation-planner.js';
+import { callKey, futuresLossCall, futuresReleaseCall } from './close-calls.js';
 import { isInsufficientFunds, payOrOweProfit } from './futures-payouts.js';
 
 export const ADL_PAIR_REPLAYED = 'trade.adl_pair_replayed' as const;
@@ -206,7 +199,7 @@ export interface AdlPairReducer extends AdlReducePort {
  * The ADL reducer on Postgres and the ledger: plan the pair under both row
  * locks, post its legs, then apply both rows. See the header.
  */
-export function sqlAdlPairReducer(sql: Sql, ledger: Pick<LedgerClient, 'post' | 'balance' | 'getTxByKey'>): AdlPairReducer {
+export function sqlAdlPairReducer(sql: Sql, ledger: Pick<LedgerClient, 'balance' | 'getTxByKey'> & RecipePoster): AdlPairReducer {
   async function lockPair(tx: TransactionSql, a: string, b: string): Promise<Map<string, PositionRow>> {
     await tx`SELECT p.id FROM trade.positions p WHERE p.id IN (${a}, ${b}) ORDER BY p.id FOR UPDATE OF p`;
     // Read the rows and their holds in a second statement, after the locks. Under READ COMMITTED a statement's
@@ -293,7 +286,7 @@ export function sqlAdlPairReducer(sql: Sql, ledger: Pick<LedgerClient, 'post' | 
   async function drive(pair: PairRow): Promise<'applied' | 'abandoned' | 'gone'> {
     const size = parseAmount(pair.size);
     const taken = parseAmount(pair.bankrupt_margin_taken);
-    const loss = recipes.futuresRealizeLoss({
+    const loss = futuresLossCall({
       positionId: pair.bankrupt_position_id,
       userId: pair.bankrupt_user_id,
       assetId: pair.asset_id,
@@ -301,13 +294,14 @@ export function sqlAdlPairReducer(sql: Sql, ledger: Pick<LedgerClient, 'post' | 
       fromInsurance: 0n,
       lossId: `${pair.pair_id}:loss`,
     });
+    const lossKey = callKey(loss);
     const release = (amount: Amount) =>
-      recipes.futuresMarginRelease({
+      futuresReleaseCall({
+        releaseId: pair.candidate_release_sequence,
         positionId: pair.candidate_position_id,
         userId: pair.candidate_user_id,
         assetId: pair.asset_id,
         amount,
-        sequence: pair.candidate_release_sequence,
       });
     return sql.begin(async (tx) => {
       const [still] = await tx<{ state: string }[]>`
@@ -318,15 +312,15 @@ export function sqlAdlPairReducer(sql: Sql, ledger: Pick<LedgerClient, 'post' | 
       const fullCandidate = parseAmount(rows.get(pair.candidate_position_id)?.size ?? '0') === size;
       let released = parseAmount(pair.candidate_margin_released);
 
-      if (taken > 0n && !(await ledger.getTxByKey(loss.idempotencyKey))) {
+      if (taken > 0n && !(await ledger.getTxByKey(lossKey))) {
         try {
-          await ledger.post(loss);
+          await ledger.postRecipe(loss);
         } catch (err) {
           if (!isInsufficientFunds(err)) throw err;
           // The ledger checks the key before the funds, so a refusal for funds means this key had not
           // posted when it checked. An earlier attempt whose outcome was unknown may have landed since,
           // so look once more: only a loss that is still unposted abandons the pair.
-          if (!(await ledger.getTxByKey(loss.idempotencyKey))) {
+          if (!(await ledger.getTxByKey(lossKey))) {
             await tx`
               UPDATE trade.futures_adl_pairs SET state = 'abandoned', abandoned_at = now() WHERE pair_id = ${pair.pair_id}
             `;
@@ -335,7 +329,7 @@ export function sqlAdlPairReducer(sql: Sql, ledger: Pick<LedgerClient, 'post' | 
         }
       }
 
-      const posted = await ledger.getTxByKey(release(1n).idempotencyKey);
+      const posted = await ledger.getTxByKey(callKey(release(1n)));
       if (posted) {
         // Posted on an earlier run whose row writes rolled back: the amount that posted is the ledger's,
         // not the column's (an adjusted amount is written in the same transaction and may not have committed).
@@ -343,7 +337,7 @@ export function sqlAdlPairReducer(sql: Sql, ledger: Pick<LedgerClient, 'post' | 
       } else {
         const held = await collateral(pair.candidate_user_id, pair.asset_id, pair.candidate_position_id);
         released = fullCandidate || held < released ? held : released;
-        if (released > 0n) await ledger.post(release(released));
+        if (released > 0n) await ledger.postRecipe(release(released));
       }
       await tx`
         UPDATE trade.futures_adl_pairs SET candidate_margin_released = ${formatAmount(released)}::numeric

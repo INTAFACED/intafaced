@@ -12,7 +12,6 @@ use std::collections::BTreeMap;
 use service_kit::json::{self, Json};
 use service_kit::money::{format_amount, js_trim};
 use service_kit::schema::Value;
-use service_kit::server::Response;
 use service_kit::time::Instant;
 
 use super::{Deps, refuse};
@@ -561,11 +560,6 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
             "svc-bank in Rust: bankAccount.{other} is in no ported call"
         ))),
     })())
-}
-
-/// This part has no job door.
-pub fn job(_d: &Deps<'_>, _path: &str, _body: &Value) -> Option<Response> {
-    None
 }
 
 #[cfg(test)]

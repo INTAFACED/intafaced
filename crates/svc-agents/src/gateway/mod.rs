@@ -23,8 +23,8 @@ use service_kit::time::Instant;
 use crate::errors::AgentError;
 use changes::{RouteOverride, with_overrides};
 use providers::{
-    ChatMessage, CompletionRequest, CompletionResult, EmbedRequest, EmbedResult, Failure, Provider,
-    UNPROBED, is_usable, supports,
+    ChatMessage, CompletionRequest, CompletionResult, Failure, Provider, UNPROBED, is_usable,
+    supports,
 };
 use routing::{Engine, Route, RoutingTable, resolve_route, route_is_metered};
 
@@ -44,12 +44,6 @@ pub struct TaskRequest {
 pub struct GatewayCompletion {
     pub route: Route,
     pub result: CompletionResult,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct GatewayEmbedding {
-    pub route: Route,
-    pub result: EmbedResult,
 }
 
 /// `ModelGateway`, holding the routing table.
@@ -184,35 +178,6 @@ impl Gateway {
             .complete(&completion)
             .map_err(|f| rethrow(provider.id(), f))?;
         Ok(GatewayCompletion { route, result })
-    }
-
-    /// `embed(task, inputs)`.
-    pub fn embed(
-        &self,
-        task: &str,
-        inputs: &[String],
-        now: Instant,
-    ) -> Result<GatewayEmbedding, AgentError> {
-        let table = self.routing_table(now);
-        let route = resolve_route(&table, task)?.clone();
-        let provider = self.provider_for(&route, now)?;
-        let request = EmbedRequest {
-            model: route.model.clone(),
-            inputs: inputs.to_vec(),
-        };
-        match provider.embed(&request) {
-            None => Err(AgentError::declared(
-                "agents.capability_unavailable",
-                "agents.error.capability_unavailable",
-                format!(
-                    "Provider \"{}\" declared the embed capability but does not implement it",
-                    provider.id()
-                ),
-            )),
-            Some(out) => out
-                .map(|result| GatewayEmbedding { route, result })
-                .map_err(|f| rethrow(provider.id(), f)),
-        }
     }
 }
 

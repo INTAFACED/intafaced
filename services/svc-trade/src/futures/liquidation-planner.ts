@@ -9,7 +9,9 @@
  * or below a **named** maintenance threshold. There is no product default of
  * 50% — omitted `maintenanceBps` is D3 unset, not an invented table.
  */
-import { formatAmount, mul, mulBps, parseAmount, recipes, type Amount, type PostRequest } from '@intafaced/ledger-client';
+import { formatAmount, mul, mulBps, parseAmount, type Amount } from '@intafaced/ledger-client';
+import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
+import { futuresLossCall, futuresReleaseCall } from './close-calls.js';
 
 const SCALE = 10n ** 18n;
 
@@ -47,7 +49,8 @@ export interface LiquidationPlan {
   fromMargin: Amount;
   fromInsurance: Amount;
   residualRelease: Amount;
-  recipes: PostRequest[];
+  /** The ledger legs, named on the ledger's `postRecipe` door: the ledger builds each post. */
+  calls: PostRecipeCall[];
   reason: string;
 }
 
@@ -152,10 +155,10 @@ export function planLiquidation(input: LiquidationPlanInput): LiquidationDecisio
   const fromInsurance = loss > position.margin ? loss - position.margin : 0n;
   const residualRelease = position.margin - fromMargin;
 
-  const posts: PostRequest[] = [];
+  const calls: PostRecipeCall[] = [];
   if (fromMargin > 0n || fromInsurance > 0n) {
-    posts.push(
-      recipes.futuresRealizeLoss({
+    calls.push(
+      futuresLossCall({
         positionId: position.positionId,
         userId: position.userId,
         assetId: position.marginAsset,
@@ -166,13 +169,13 @@ export function planLiquidation(input: LiquidationPlanInput): LiquidationDecisio
     );
   }
   if (residualRelease > 0n) {
-    posts.push(
-      recipes.futuresMarginRelease({
+    calls.push(
+      futuresReleaseCall({
         positionId: position.positionId,
         userId: position.userId,
         assetId: position.marginAsset,
         amount: residualRelease,
-        sequence: 1,
+        releaseId: 1,
       }),
     );
   }
@@ -185,7 +188,7 @@ export function planLiquidation(input: LiquidationPlanInput): LiquidationDecisio
     fromMargin,
     fromInsurance,
     residualRelease,
-    recipes: posts,
+    calls,
     reason,
   };
 }

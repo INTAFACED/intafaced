@@ -77,6 +77,7 @@ export const roles = {
   down: 'Losses: chart lines and fills',
   'up-text': 'Gains as text; meets 4.5:1',
   'down-text': 'Losses as text; meets 4.5:1',
+  'on-market': "Label on an up or down fill (a desk's Buy and Sell); meets 4.5:1 on both fills and on their hover",
 
   // Surfaces. Content-layer panels are solid; glass is only for the nav and sheet layers (plan v2 budgets).
   'solid-bg': 'Content-layer panel: opaque, money sits here',
@@ -168,6 +169,7 @@ export const roles = {
   'gap-item': 'Between items in a list or grid',
   'pad-panel': 'Inside a panel',
   'row-h': 'List and table row height',
+  'table-head-h': "A data table's header row (the redesign's 30 px, 1 Dec)",
   'control-h': 'Control height',
 
   // Fixed bars, so focus scroll-padding and sticky offsets can read them
@@ -333,7 +335,7 @@ export const components = {
   RoomBar:
     "(B2) A room's own bar (an asset's name, price and sections), drawn first by the frame and staying under the top bar's measured bottom edge as the page scrolls",
   Disclosure: '(B2) Sections that fold: a heading button each, the open body a region named by it',
-  Checkbox: '(B2) A tick with its words on one row',
+  Checkbox: 'A tick with its words on one row, the one tick box of the kit',
   LineChart: '(B2) Price or value over time',
   AreaChart: '(B2) Value over time with a lit fill',
   Sparkline: '(B2) A small trend line for a card or a row, named for a screen reader; nothing from fewer than two points',

@@ -338,10 +338,14 @@ export const NOT_GATES = {
     "which customer-app paths the hosted beta hides, by the beta build's own rule (beta-volt.ts betaHides over beta-screens.json, the rooms Order 1's steps showed); journey-verdict.mjs runs it on a journeys run's recorded screens to name the steps not proven on the beta (notOnBeta). Not a doctrine gate: it judges nothing on its own and needs a run's screens; its tests are in journey-verdict.test.mjs.",
   'journey-verdict.mjs':
     "the Real-app journeys run's verdict against docs/runbooks/journey-baseline.json, run by the Real-app journeys job of real-app-journeys.yml on a finished run's merged report. Not a doctrine gate: it needs a run's report, its baseline's named run and the pass history since, so a laptop verify has no input. Its tests are journey-verdict.test.mjs, run in the `changes` job of ci.yml.",
+  'look-base.mjs':
+    "not a gate: the look gate's base on a pull request (look-pr.yml `Build (before)`, #12150): the Customer app built at main's tip, or while that does not build, the newest of main's last 64 first-parent commits that does (searched out 1, 2, 4… back, then halved), with a notice naming it. A head that does not build still fails `Build (after)`. Its tests are look-base.test.mjs.",
   'look-paths.mjs':
     "not a gate: the paths that draw a Customer room or kit part (reachesLook), read by ci-affected.mjs, review-marker.mjs and journey-touch.mjs. It changes no pass or fail by itself. Its tests are ci-affected.test.mjs's reachesLook cases.",
   'ci-affected.mjs':
     'path classifier for named CI test shards and the merge-seal aggregator. Invoked from ci.yml `changes` / `merge-seal` jobs. Not a doctrine gate: a laptop verify has no GitHub event payload, and reddening verify over missing GITHUB_OUTPUT is how a classifier gets deleted. Its tests are ci-affected.test.mjs.',
+  'rust-scope.mjs':
+    "not a gate: the cargo arguments ci.yml's `Rust` and `Rust a year ahead` jobs build and test with (#12185): the crates a change touched (ci-affected.mjs rustScope) and every crate that depends on them, read from `cargo metadata`, else the whole workspace. A laptop verify has no change to scope. Its tests are rust-scope.test.mjs.",
   'bug-test-base.mjs':
     "runs from ci.yml's `Bug test on the base` job on a pull request that closes a `bug` issue: puts the change's non-test files back to main and runs its changed tests there (#11267). Not a doctrine gate: it needs the pull request's merge commit, its issue and the test databases, so a laptop verify has no input. bug-test-base.test.mjs runs it on a throwaway repository.",
   'bug-test-base-reporter.mjs':
@@ -501,7 +505,8 @@ export function gatesToRun(gates, changed) {
  * say (no origin/main, not a repo), so the caller runs everything rather than guessing a diff is product-only.
  */
 export function changedSinceMain(cwd = ROOT, base = 'origin/main') {
-  const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  const git = (...args) =>
+    execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
   try {
     const mergeBase = git('merge-base', 'HEAD', base).trim();
     const tracked = git('diff', '--name-only', '--no-renames', mergeBase);

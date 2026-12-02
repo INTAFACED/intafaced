@@ -33228,7 +33228,7 @@
                                     },
                                     "preset": {
                                       "type": "string",
-                                      "enum": ["classic", "advanced"]
+                                      "enum": ["classic", "advanced", "trade", "chart-focus", "two-charts"]
                                     },
                                     "panels": {
                                       "minItems": 1,
@@ -33607,7 +33607,7 @@
                                     },
                                     "preset": {
                                       "type": "string",
-                                      "enum": ["classic", "advanced"]
+                                      "enum": ["classic", "advanced", "trade", "chart-focus", "two-charts"]
                                     },
                                     "panels": {
                                       "minItems": 1,
@@ -34132,6 +34132,100 @@
                           "alertLevels": {
                             "type": "boolean"
                           },
+                          "zoom": {
+                            "type": "string",
+                            "enum": ["right", "cursor"]
+                          },
+                          "snap": {
+                            "type": "boolean"
+                          },
+                          "snapTo": {
+                            "type": "string",
+                            "enum": ["open", "close", "ohlc", "high", "low"]
+                          },
+                          "gridMode": {
+                            "type": "string",
+                            "enum": ["both", "vertical", "horizontal"]
+                          },
+                          "highLow": {
+                            "type": "boolean"
+                          },
+                          "mainMarkers": {
+                            "type": "boolean"
+                          },
+                          "mainPriceLine": {
+                            "type": "boolean"
+                          },
+                          "mainPriceLabel": {
+                            "type": "boolean"
+                          },
+                          "mainName": {
+                            "type": "boolean"
+                          },
+                          "compareMarkers": {
+                            "type": "boolean"
+                          },
+                          "comparePriceLine": {
+                            "type": "boolean"
+                          },
+                          "comparePriceLabel": {
+                            "type": "boolean"
+                          },
+                          "compareName": {
+                            "type": "boolean"
+                          },
+                          "studyMarkers": {
+                            "type": "boolean"
+                          },
+                          "studyLastLine": {
+                            "type": "boolean"
+                          },
+                          "studyLastLabel": {
+                            "type": "boolean"
+                          },
+                          "openOrders": {
+                            "type": "boolean"
+                          },
+                          "orderKinds": {
+                            "type": "object",
+                            "properties": {
+                              "market": {
+                                "type": "boolean"
+                              },
+                              "limit": {
+                                "type": "boolean"
+                              },
+                              "stopMarket": {
+                                "type": "boolean"
+                              },
+                              "stopLimit": {
+                                "type": "boolean"
+                              },
+                              "trailingStop": {
+                                "type": "boolean"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "openPositions": {
+                            "type": "boolean"
+                          },
+                          "pnlUnit": {
+                            "type": "string",
+                            "enum": ["amount", "percent"]
+                          },
+                          "stackLabels": {
+                            "type": "boolean"
+                          },
+                          "candleBody": {
+                            "type": "boolean"
+                          },
+                          "candleBorder": {
+                            "type": "boolean"
+                          },
+                          "candleWick": {
+                            "type": "boolean"
+                          },
                           "interval": {
                             "type": "string",
                             "enum": ["1m", "5m", "15m", "1h", "4h", "1d", "3m", "30m", "2h", "6h", "12h", "1w"]
@@ -34139,6 +34233,144 @@
                           "mode": {
                             "type": "string",
                             "enum": ["candles", "line"]
+                          },
+                          "compare": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string",
+                              "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?)$"
+                            },
+                            "additionalProperties": {
+                              "maxItems": 8,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?)$"
+                              }
+                            }
+                          },
+                          "drawings": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string",
+                              "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?)$"
+                            },
+                            "additionalProperties": {
+                              "type": "object",
+                              "properties": {
+                                "version": {
+                                  "type": "number",
+                                  "const": 1
+                                },
+                                "drawings": {
+                                  "maxItems": 100,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "pattern": "^[A-Za-z0-9:_-]{1,64}$"
+                                      },
+                                      "kind": {
+                                        "type": "string",
+                                        "pattern": "^[a-zA-Z]{1,24}$"
+                                      },
+                                      "points": {
+                                        "minItems": 1,
+                                        "maxItems": 500,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "time": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "price": {
+                                              "type": "string",
+                                              "pattern": "^-?\\d{1,20}(\\.\\d{1,18})?$"
+                                            }
+                                          },
+                                          "required": ["time", "price"],
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "variant": {
+                                        "type": "string",
+                                        "enum": ["abcd", "xabcd"]
+                                      },
+                                      "text": {
+                                        "type": "string",
+                                        "maxLength": 200
+                                      },
+                                      "size": {
+                                        "type": "integer",
+                                        "minimum": 8,
+                                        "maximum": 64
+                                      },
+                                      "tone": {
+                                        "type": "string",
+                                        "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
+                                      },
+                                      "pane": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 12
+                                      },
+                                      "levels": {
+                                        "maxItems": 24,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "pattern": "^-?\\d{1,20}(\\.\\d{1,18})?$"
+                                        }
+                                      },
+                                      "locked": {
+                                        "type": "boolean"
+                                      },
+                                      "hidden": {
+                                        "type": "boolean"
+                                      },
+                                      "groupId": {
+                                        "type": "string",
+                                        "pattern": "^[A-Za-z0-9:_-]{1,64}$"
+                                      }
+                                    },
+                                    "required": ["id", "kind", "points", "tone", "locked", "hidden"],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "groups": {
+                                  "maxItems": 50,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "pattern": "^[A-Za-z0-9:_-]{1,64}$"
+                                      },
+                                      "name": {
+                                        "type": "string",
+                                        "maxLength": 64
+                                      },
+                                      "hidden": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": ["id", "name", "hidden"],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "hiddenAll": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": ["version", "drawings", "groups", "hiddenAll"],
+                              "additionalProperties": false
+                            }
                           }
                         },
                         "additionalProperties": false
@@ -34268,6 +34500,14 @@
         },
         "template_drawings_holds": {
           "at": "output|10.value.templates[].drawings",
+          "says": "each drawing id once"
+        },
+        "desk_comparisons_holds": {
+          "at": "output|11.value.chart.compare",
+          "says": "each compared market once, never the market itself"
+        },
+        "desk_drawings_holds": {
+          "at": "output|11.value.chart.drawings{value}",
           "says": "each drawing id once"
         }
       },
@@ -35169,7 +35409,7 @@
                                     },
                                     "preset": {
                                       "type": "string",
-                                      "enum": ["classic", "advanced"]
+                                      "enum": ["classic", "advanced", "trade", "chart-focus", "two-charts"]
                                     },
                                     "panels": {
                                       "minItems": 1,
@@ -35548,7 +35788,7 @@
                                     },
                                     "preset": {
                                       "type": "string",
-                                      "enum": ["classic", "advanced"]
+                                      "enum": ["classic", "advanced", "trade", "chart-focus", "two-charts"]
                                     },
                                     "panels": {
                                       "minItems": 1,
@@ -36081,6 +36321,100 @@
                           "alertLevels": {
                             "type": "boolean"
                           },
+                          "zoom": {
+                            "type": "string",
+                            "enum": ["right", "cursor"]
+                          },
+                          "snap": {
+                            "type": "boolean"
+                          },
+                          "snapTo": {
+                            "type": "string",
+                            "enum": ["open", "close", "ohlc", "high", "low"]
+                          },
+                          "gridMode": {
+                            "type": "string",
+                            "enum": ["both", "vertical", "horizontal"]
+                          },
+                          "highLow": {
+                            "type": "boolean"
+                          },
+                          "mainMarkers": {
+                            "type": "boolean"
+                          },
+                          "mainPriceLine": {
+                            "type": "boolean"
+                          },
+                          "mainPriceLabel": {
+                            "type": "boolean"
+                          },
+                          "mainName": {
+                            "type": "boolean"
+                          },
+                          "compareMarkers": {
+                            "type": "boolean"
+                          },
+                          "comparePriceLine": {
+                            "type": "boolean"
+                          },
+                          "comparePriceLabel": {
+                            "type": "boolean"
+                          },
+                          "compareName": {
+                            "type": "boolean"
+                          },
+                          "studyMarkers": {
+                            "type": "boolean"
+                          },
+                          "studyLastLine": {
+                            "type": "boolean"
+                          },
+                          "studyLastLabel": {
+                            "type": "boolean"
+                          },
+                          "openOrders": {
+                            "type": "boolean"
+                          },
+                          "orderKinds": {
+                            "type": "object",
+                            "properties": {
+                              "market": {
+                                "type": "boolean"
+                              },
+                              "limit": {
+                                "type": "boolean"
+                              },
+                              "stopMarket": {
+                                "type": "boolean"
+                              },
+                              "stopLimit": {
+                                "type": "boolean"
+                              },
+                              "trailingStop": {
+                                "type": "boolean"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "openPositions": {
+                            "type": "boolean"
+                          },
+                          "pnlUnit": {
+                            "type": "string",
+                            "enum": ["amount", "percent"]
+                          },
+                          "stackLabels": {
+                            "type": "boolean"
+                          },
+                          "candleBody": {
+                            "type": "boolean"
+                          },
+                          "candleBorder": {
+                            "type": "boolean"
+                          },
+                          "candleWick": {
+                            "type": "boolean"
+                          },
                           "interval": {
                             "type": "string",
                             "enum": ["1m", "5m", "15m", "1h", "4h", "1d", "3m", "30m", "2h", "6h", "12h", "1w"]
@@ -36088,6 +36422,144 @@
                           "mode": {
                             "type": "string",
                             "enum": ["candles", "line"]
+                          },
+                          "compare": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string",
+                              "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?)$"
+                            },
+                            "additionalProperties": {
+                              "maxItems": 8,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?)$"
+                              }
+                            }
+                          },
+                          "drawings": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string",
+                              "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?)$"
+                            },
+                            "additionalProperties": {
+                              "type": "object",
+                              "properties": {
+                                "version": {
+                                  "type": "number",
+                                  "const": 1
+                                },
+                                "drawings": {
+                                  "maxItems": 100,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "pattern": "^[A-Za-z0-9:_-]{1,64}$"
+                                      },
+                                      "kind": {
+                                        "type": "string",
+                                        "pattern": "^[a-zA-Z]{1,24}$"
+                                      },
+                                      "points": {
+                                        "minItems": 1,
+                                        "maxItems": 500,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "time": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "price": {
+                                              "type": "string",
+                                              "pattern": "^-?\\d{1,20}(\\.\\d{1,18})?$"
+                                            }
+                                          },
+                                          "required": ["time", "price"],
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "variant": {
+                                        "type": "string",
+                                        "enum": ["abcd", "xabcd"]
+                                      },
+                                      "text": {
+                                        "type": "string",
+                                        "maxLength": 200
+                                      },
+                                      "size": {
+                                        "type": "integer",
+                                        "minimum": 8,
+                                        "maximum": 64
+                                      },
+                                      "tone": {
+                                        "type": "string",
+                                        "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
+                                      },
+                                      "pane": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 12
+                                      },
+                                      "levels": {
+                                        "maxItems": 24,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "pattern": "^-?\\d{1,20}(\\.\\d{1,18})?$"
+                                        }
+                                      },
+                                      "locked": {
+                                        "type": "boolean"
+                                      },
+                                      "hidden": {
+                                        "type": "boolean"
+                                      },
+                                      "groupId": {
+                                        "type": "string",
+                                        "pattern": "^[A-Za-z0-9:_-]{1,64}$"
+                                      }
+                                    },
+                                    "required": ["id", "kind", "points", "tone", "locked", "hidden"],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "groups": {
+                                  "maxItems": 50,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "pattern": "^[A-Za-z0-9:_-]{1,64}$"
+                                      },
+                                      "name": {
+                                        "type": "string",
+                                        "maxLength": 64
+                                      },
+                                      "hidden": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": ["id", "name", "hidden"],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "hiddenAll": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": ["version", "drawings", "groups", "hiddenAll"],
+                              "additionalProperties": false
+                            }
                           }
                         },
                         "additionalProperties": false
@@ -36221,6 +36693,14 @@
         },
         "template_drawings_holds": {
           "at": "output|10.value.templates[].drawings",
+          "says": "each drawing id once"
+        },
+        "desk_comparisons_holds": {
+          "at": "output|11.value.chart.compare",
+          "says": "each compared market once, never the market itself"
+        },
+        "desk_drawings_holds": {
+          "at": "output|11.value.chart.drawings{value}",
           "says": "each drawing id once"
         }
       },

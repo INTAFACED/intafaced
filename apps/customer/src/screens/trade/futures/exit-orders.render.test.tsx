@@ -33,8 +33,8 @@ vi.mock('../../../features/trade/risk/daily-loss-source', async (original) => ({
   ...(await original<typeof import('../../../features/trade/risk/daily-loss-source')>()),
   useDailyLoss: () => ({ status: 'empty' }),
 }));
-vi.mock('../../../features/protocol/wallet/use-polled', () => ({
-  usePolled: (_fn: unknown, key: string) => {
+vi.mock('../../../features/trade/venue/shared-read', () => ({
+  useVenueRead: (_fn: unknown, key: string) => {
     if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
     if (key === 'venue-gated-list')
       return {
@@ -66,7 +66,12 @@ vi.mock('../../../features/trade/venue/VenueKit', async (original) => {
     useOwner: () => '0x1111111111111111111111111111111111111111',
     useVenueAccount: () => ({ balances: empty, positions: empty, openOrders: empty, fills: empty, reload: vi.fn() }),
     useVenueActions: () => ({ run, resend: vi.fn() }),
-    useVenueApi: () => ({ preview, bestPrices, createProtection }),
+    useVenueApi: () => ({
+      preview,
+      bestPrices,
+      createProtection,
+      markets: async () => ({ ok: true, data: { asOf: ASOF, value: mockState.markets } }),
+    }),
   };
 });
 vi.mock('../../../features/trade', () => ({ ActionLimitWarning: () => null }));

@@ -19,18 +19,14 @@
  * `profit_id` is the money. Replays are safe in both directions because the
  * ledger posts a key once: a close retried after its profit already posted
  * returns the original transaction, and the tick does the same.
+ *
+ * The profit is named on the ledger's `postRecipe` door (`futuresRealizeProfit` and its inputs): the ledger builds the
+ * post, so a raw post does not compile here.
  */
 import type { Queryable } from '@intafaced/db';
-import {
-  InsufficientFundsError,
-  LedgerError,
-  formatAmount,
-  parseAmount,
-  recipes,
-  type Amount,
-  type LedgerClient,
-  type PostRequest,
-} from '@intafaced/ledger-client';
+import { InsufficientFundsError, LedgerError, formatAmount, parseAmount, type Amount, type LedgerClient } from '@intafaced/ledger-client';
+import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
+import { futuresProfitCall } from './close-calls.js';
 import type { Sql } from 'postgres';
 
 export const CLEARING_POT_SHORT = 'trade.clearing_pot_short' as const;
@@ -61,26 +57,16 @@ interface PayoutRow {
   paid_at: Date | null;
 }
 
-/** The profit leg of a close plan, if it has one. */
-export function profitLegOf(posts: readonly PostRequest[]): PostRequest | undefined {
-  return posts.find((p) => p.reason === 'futures.profit.realized');
-}
-
 /** True when the ledger refused a post because an account would go below zero. */
 export function isInsufficientFunds(err: unknown): boolean {
   return err instanceof InsufficientFundsError || (err instanceof LedgerError && err.code === 'ledger.insufficient_funds');
 }
 
-/** `futuresRealizeProfit` exactly as the payout row describes it, so a retry posts the identical body. */
-export function payoutRecipe(row: { profitId: string; positionId: string; userId: string; assetId: string; amount: Amount }): PostRequest {
-  return recipes.futuresRealizeProfit({
-    positionId: row.positionId,
-    userId: row.userId,
-    assetId: row.assetId,
-    amount: row.amount,
-    profitId: row.profitId,
-  });
-}
+/** `futuresRealizeProfit` on the door exactly as the payout row describes it, so a retry names the identical call. */
+const payoutCall = futuresProfitCall;
+
+/** The door plus the balance read: no `post`, so a profit the caller assembled does not compile here. */
+export type PayoutLedger = Pick<LedgerClient, 'balance'> & RecipePoster;
 
 /**
  * Post the profit leg if the clearing pot holds it, otherwise record it as owed.
@@ -94,14 +80,14 @@ export function payoutRecipe(row: { profitId: string; positionId: string; userId
  */
 export async function payOrOweProfit(input: {
   tx: Queryable;
-  ledger: Pick<LedgerClient, 'post' | 'balance'>;
+  ledger: PayoutLedger;
   profitId: string;
   positionId: string;
   userId: string;
   assetId: string;
   amount: Amount;
 }): Promise<PayoutState> {
-  const recipe = payoutRecipe(input);
+  const call = payoutCall(input);
   // The intent row goes in first, in the close's transaction, so the close never
   // commits without it; it only turns `paid` once the ledger has taken the post.
   await input.tx`
@@ -117,7 +103,7 @@ export async function payOrOweProfit(input: {
   // posted must reach the ledger to be recognised by its key, and the pot is a
   // house account the ledger never lets go below zero.
   try {
-    await input.ledger.post(recipe);
+    await input.ledger.postRecipe(call);
   } catch (err) {
     if (isInsufficientFunds(err)) return 'pending';
     throw err;
@@ -144,11 +130,7 @@ export interface PayoutTickResult {
  * book's (engine spec X-4). A row the pot cannot cover stays pending; a later,
  * smaller row that fits is still paid.
  */
-export async function runPayoutTick(input: {
-  sql: Sql;
-  ledger: Pick<LedgerClient, 'post' | 'balance'>;
-  limit?: number;
-}): Promise<PayoutTickResult> {
+export async function runPayoutTick(input: { sql: Sql; ledger: PayoutLedger; limit?: number }): Promise<PayoutTickResult> {
   const ids = await input.sql<{ profit_id: string }[]>`
     SELECT profit_id FROM trade.futures_payouts
     WHERE state = 'pending'
@@ -170,8 +152,8 @@ export async function runPayoutTick(input: {
         const amount = parseAmount(row.amount);
         let posted = false;
         try {
-          await input.ledger.post(
-            payoutRecipe({ profitId: row.profit_id, positionId: row.position_id, userId: row.user_id, assetId: row.asset_id, amount }),
+          await input.ledger.postRecipe(
+            payoutCall({ profitId: row.profit_id, positionId: row.position_id, userId: row.user_id, assetId: row.asset_id, amount }),
           );
           posted = true;
         } catch (err) {

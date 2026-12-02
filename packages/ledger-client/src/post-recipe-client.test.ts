@@ -4,7 +4,7 @@ import { MemoryLedger } from './memory-ledger.js';
 import { formatAmount, parseAmount } from './money.js';
 import { classifyPostOutcome } from './post-outcome.js';
 import { LEDGER_ACK_INVALID_MESSAGE } from './http-client.js';
-import { rewardsEngine } from './accounts.js';
+import { houseFees, rewardsEngine, userAvailable } from './accounts.js';
 import { recipes } from './recipes/index.js';
 import { LedgerError } from './types.js';
 import { LEDGER_POST_ALLOWLIST } from './gate/caller-allowlist.js';
@@ -475,7 +475,7 @@ describe('postRecipeRequest: the post the door books', () => {
   });
 
   it('refuses a recipe it does not post, by code', () => {
-    for (const body of [{ recipe: 'tradeFill', input: {} }, { recipe: 'hasOwnProperty' }, null, 'academyPurchase']) {
+    for (const body of [{ recipe: 'tradeFillFeeCorrection', input: {} }, { recipe: 'hasOwnProperty' }, null, 'academyPurchase']) {
       expect(() => postRecipeRequest(body)).toThrow(expect.objectContaining({ code: POST_RECIPE_UNKNOWN }));
     }
   });
@@ -571,7 +571,9 @@ describe('createHttpRecipePoster: the same transport as post', () => {
     await expect(poster(fetch).postRecipe({ recipe: 'academyPurchase', input: { ...PURCHASE, amount: '0' } })).rejects.toMatchObject({
       code: POST_RECIPE_INPUT_INVALID,
     });
-    await expect(poster(fetch).postRecipe({ recipe: 'tradeFill' } as never)).rejects.toMatchObject({ code: POST_RECIPE_UNKNOWN });
+    await expect(poster(fetch).postRecipe({ recipe: 'tradeFillFeeCorrection' } as never)).rejects.toMatchObject({
+      code: POST_RECIPE_UNKNOWN,
+    });
     expect(sent).toEqual([]);
   });
 
@@ -1138,5 +1140,393 @@ describe("postRecipeRequest: svc-trade's futures insurance top-up is the registr
 
   it('svc-trade holds the grant for it', () => {
     expect((LEDGER_POST_ALLOWLIST['svc-trade'] as Record<string, unknown>).futuresInsuranceTopup).toBeDefined();
+  });
+});
+
+describe("postRecipeRequest: svc-trade's futures payout is the registry's", () => {
+  const PROFIT = {
+    profitId: 'fill:0a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d:profit',
+    positionId: '3a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d',
+    userId: '11111111-1111-4111-8111-111111111111',
+    assetId: 'USDT',
+    amount: '42.5',
+  };
+
+  it('is exactly the registry recipe, under the profit id', () => {
+    const profit = postRecipeRequest({ recipe: 'futuresRealizeProfit', input: PROFIT }).request;
+    expect(profit).toEqual(recipes.futuresRealizeProfit({ ...PROFIT, amount: parseAmount('42.5') }));
+    expect(profit.idempotencyKey).toBe('futures.profit:fill:0a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d:profit');
+  });
+
+  it('refuses a zero amount, a user that is not a UUID, an id with a space or past its length', () => {
+    refusesInput({ recipe: 'futuresRealizeProfit', input: { ...PROFIT, amount: '0' } });
+    refusesInput({ recipe: 'futuresRealizeProfit', input: { ...PROFIT, userId: 'u1' } });
+    refusesInput({ recipe: 'futuresRealizeProfit', input: { ...PROFIT, profitId: 'a b:profit' } });
+    refusesInput({ recipe: 'futuresRealizeProfit', input: { ...PROFIT, profitId: 'p'.repeat(186) } });
+    refusesInput({ recipe: 'futuresRealizeProfit', input: { ...PROFIT, positionId: 'p'.repeat(129) } });
+  });
+
+  it('the longest profit id still fits the ledger key', () => {
+    const profit = postRecipeRequest({ recipe: 'futuresRealizeProfit', input: { ...PROFIT, profitId: 'p'.repeat(185) } }).request;
+    expect(profit.idempotencyKey.length).toBe(200);
+  });
+
+  it('svc-trade holds the grant for it', () => {
+    expect((LEDGER_POST_ALLOWLIST['svc-trade'] as Record<string, unknown>).futuresRealizeProfit).toBeDefined();
+  });
+});
+
+describe("postRecipeRequest: svc-trade's futures close legs are the registry's", () => {
+  const POSITION = '3a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d';
+  const ROOT = `fill:BTC-PERP:7:${POSITION}`;
+  const LOSS = {
+    lossId: `${ROOT}:loss`,
+    positionId: POSITION,
+    userId: '11111111-1111-4111-8111-111111111111',
+    assetId: 'USDT',
+    fromMargin: '10',
+    fromInsurance: '2.5',
+  };
+  const RELEASE = {
+    releaseId: `${ROOT}:release`,
+    positionId: POSITION,
+    userId: '11111111-1111-4111-8111-111111111111',
+    assetId: 'USDT',
+    amount: '30',
+    fee: '0.25',
+  };
+
+  it('the loss is exactly the registry recipe, under the loss id', () => {
+    const loss = postRecipeRequest({ recipe: 'futuresRealizeLoss', input: LOSS }).request;
+    expect(loss).toEqual(recipes.futuresRealizeLoss({ ...LOSS, fromMargin: parseAmount('10'), fromInsurance: parseAmount('2.5') }));
+    expect(loss.idempotencyKey).toBe(`futures.loss:${ROOT}:loss`);
+  });
+
+  it('the release is exactly the registry recipe, under the release id, with and without a fee', () => {
+    const release = postRecipeRequest({ recipe: 'futuresMarginRelease', input: RELEASE }).request;
+    expect(release).toEqual(recipes.futuresMarginRelease({ ...RELEASE, amount: parseAmount('30'), fee: parseAmount('0.25') }));
+    expect(release.idempotencyKey).toBe(`futures.margin.release:${POSITION}:${ROOT}:release`);
+    const { fee: _fee, releaseId: _root, ...noFee } = RELEASE;
+    const plain = postRecipeRequest({ recipe: 'futuresMarginRelease', input: { ...noFee, releaseId: '2' } }).request;
+    expect(plain).toEqual(recipes.futuresMarginRelease({ ...noFee, amount: parseAmount('30'), sequence: 2 }));
+  });
+
+  it('refuses a zero loss, a zero release with no fee, a user that is not a UUID, or an id with a space or past its length', () => {
+    refusesInput({ recipe: 'futuresRealizeLoss', input: { ...LOSS, fromMargin: '0', fromInsurance: '0' } });
+    refusesInput({ recipe: 'futuresRealizeLoss', input: { ...LOSS, userId: 'u1' } });
+    refusesInput({ recipe: 'futuresRealizeLoss', input: { ...LOSS, lossId: 'a b:loss' } });
+    refusesInput({ recipe: 'futuresRealizeLoss', input: { ...LOSS, lossId: 'l'.repeat(188) } });
+    refusesInput({ recipe: 'futuresMarginRelease', input: { ...RELEASE, amount: '0', fee: '0' } });
+    refusesInput({ recipe: 'futuresMarginRelease', input: { ...RELEASE, userId: 'u1' } });
+    refusesInput({ recipe: 'futuresMarginRelease', input: { ...RELEASE, releaseId: 'r'.repeat(113) } });
+    refusesInput({ recipe: 'futuresMarginRelease', input: { ...RELEASE, positionId: 'p'.repeat(65) } });
+  });
+
+  it('the longest ids still fit the ledger key', () => {
+    const loss = postRecipeRequest({ recipe: 'futuresRealizeLoss', input: { ...LOSS, lossId: 'l'.repeat(187) } }).request;
+    expect(loss.idempotencyKey.length).toBe(200);
+    const release = postRecipeRequest({
+      recipe: 'futuresMarginRelease',
+      input: { ...RELEASE, releaseId: 'r'.repeat(112), positionId: 'p'.repeat(64) },
+    }).request;
+    expect(release.idempotencyKey.length).toBe(200);
+  });
+
+  it('svc-trade holds the grant for both', () => {
+    const grants = LEDGER_POST_ALLOWLIST['svc-trade'] as Record<string, unknown>;
+    expect(grants.futuresRealizeLoss).toBeDefined();
+    expect(grants.futuresMarginRelease).toBeDefined();
+  });
+});
+
+describe("postRecipeRequest: svc-trade's futures margin is the registry's", () => {
+  const POSITION = '3a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d';
+  const ORDER = '4a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d';
+  const USER = '11111111-1111-4111-8111-111111111111';
+  const LOCK = { positionId: POSITION, userId: USER, assetId: 'USDT', amount: '40' };
+  const HOLD = { orderId: ORDER, userId: USER, assetId: 'USDT', amount: '41' };
+  const APPLY = { ...HOLD, amount: '40', positionId: POSITION, fillId: `${ORDER}:7:${POSITION}`, fee: '0.25' };
+
+  it('the lock and each top-up are exactly the registry recipes, under their keys', () => {
+    const lock = postRecipeRequest({ recipe: 'futuresMarginLock', input: LOCK }).request;
+    expect(lock).toEqual(recipes.futuresMarginLock({ ...LOCK, amount: parseAmount('40') }));
+    expect(lock.idempotencyKey).toBe(`futures.margin.lock:${POSITION}`);
+    const add = postRecipeRequest({ recipe: 'futuresMarginAdd', input: { ...LOCK, amount: '5', sequence: 2 } }).request;
+    expect(add).toEqual(recipes.futuresMarginAdd({ ...LOCK, amount: parseAmount('5'), sequence: 2 }));
+    expect(add.idempotencyKey).toBe(`futures.margin.add:${POSITION}:2`);
+  });
+
+  it("the order's hold, release and fill are exactly the registry recipes, under their keys, with and without a fee", () => {
+    const hold = postRecipeRequest({ recipe: 'futuresOrderMarginHold', input: HOLD }).request;
+    expect(hold).toEqual(recipes.futuresOrderMarginHold({ ...HOLD, amount: parseAmount('41') }));
+    expect(hold.idempotencyKey).toBe(`futures.order.margin.hold:${ORDER}`);
+    const release = postRecipeRequest({ recipe: 'futuresOrderMarginRelease', input: { ...HOLD, amount: '1', sequence: 0 } }).request;
+    expect(release).toEqual(recipes.futuresOrderMarginRelease({ ...HOLD, amount: parseAmount('1'), sequence: 0 }));
+    expect(release.idempotencyKey).toBe(`futures.order.margin.release:${ORDER}:0`);
+    const apply = postRecipeRequest({ recipe: 'futuresOrderMarginApply', input: APPLY }).request;
+    expect(apply).toEqual(recipes.futuresOrderMarginApply({ ...APPLY, amount: parseAmount('40'), fee: parseAmount('0.25') }));
+    expect(apply.idempotencyKey).toBe(`futures.fill:${ORDER}:7:${POSITION}`);
+    const { fee: _fee, ...noFee } = APPLY;
+    const plain = postRecipeRequest({ recipe: 'futuresOrderMarginApply', input: noFee }).request;
+    expect(plain).toEqual(recipes.futuresOrderMarginApply({ ...noFee, amount: parseAmount('40') }));
+  });
+
+  it('refuses a zero amount, a top-up sequence below 1, a user or order that is not a UUID, or an id with a space or past its length', () => {
+    refusesInput({ recipe: 'futuresMarginLock', input: { ...LOCK, amount: '0' } });
+    refusesInput({ recipe: 'futuresMarginLock', input: { ...LOCK, userId: 'u1' } });
+    refusesInput({ recipe: 'futuresMarginLock', input: { ...LOCK, positionId: 'p'.repeat(129) } });
+    refusesInput({ recipe: 'futuresMarginAdd', input: { ...LOCK, sequence: 0 } });
+    refusesInput({ recipe: 'futuresOrderMarginHold', input: { ...HOLD, orderId: 'order-1' } });
+    refusesInput({ recipe: 'futuresOrderMarginRelease', input: { ...HOLD, amount: '0', sequence: 0 } });
+    refusesInput({ recipe: 'futuresOrderMarginApply', input: { ...APPLY, amount: '0' } });
+    refusesInput({ recipe: 'futuresOrderMarginApply', input: { ...APPLY, fillId: 'a b' } });
+    refusesInput({ recipe: 'futuresOrderMarginApply', input: { ...APPLY, fillId: 'f'.repeat(188) } });
+  });
+
+  it('the longest fill id still fits the ledger key', () => {
+    const apply = postRecipeRequest({ recipe: 'futuresOrderMarginApply', input: { ...APPLY, fillId: 'f'.repeat(187) } }).request;
+    expect(apply.idempotencyKey.length).toBe(200);
+  });
+
+  it('svc-trade holds the grant for all five', () => {
+    const grants = LEDGER_POST_ALLOWLIST['svc-trade'] as Record<string, unknown>;
+    for (const name of [
+      'futuresMarginLock',
+      'futuresMarginAdd',
+      'futuresOrderMarginHold',
+      'futuresOrderMarginRelease',
+      'futuresOrderMarginApply',
+    ]) {
+      expect(grants[name]).toBeDefined();
+    }
+  });
+});
+
+describe("postRecipeRequest: svc-trade's funding is the registry's", () => {
+  const PAYER_POSITION = '3a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d';
+  const PAYEE_POSITION = '5b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e';
+  const FUNDING = {
+    fundingId: `BTC-PERP:2026-09-03T00:00:00.000Z:${PAYER_POSITION}:${PAYEE_POSITION}`,
+    payerUserId: '11111111-1111-4111-8111-111111111111',
+    payerPositionId: PAYER_POSITION,
+    payeeUserId: '22222222-2222-4222-8222-222222222222',
+    payeePositionId: PAYEE_POSITION,
+    assetId: 'USDT',
+    amount: '2.5',
+  };
+
+  it('a period payment is exactly the registry recipe, under its key', () => {
+    const pay = postRecipeRequest({ recipe: 'futuresFundingPay', input: FUNDING }).request;
+    expect(pay).toEqual(recipes.futuresFundingPay({ ...FUNDING, amount: parseAmount('2.5') }));
+    expect(pay.idempotencyKey).toBe(`futures.funding:${FUNDING.fundingId}`);
+  });
+
+  it('refuses a zero amount, a user that is not a UUID, or an id with a space or past its length', () => {
+    refusesInput({ recipe: 'futuresFundingPay', input: { ...FUNDING, amount: '0' } });
+    refusesInput({ recipe: 'futuresFundingPay', input: { ...FUNDING, payerUserId: 'u1' } });
+    refusesInput({ recipe: 'futuresFundingPay', input: { ...FUNDING, payeeUserId: 'u2' } });
+    refusesInput({ recipe: 'futuresFundingPay', input: { ...FUNDING, payeePositionId: 'p'.repeat(129) } });
+    refusesInput({ recipe: 'futuresFundingPay', input: { ...FUNDING, fundingId: 'a b' } });
+    refusesInput({ recipe: 'futuresFundingPay', input: { ...FUNDING, fundingId: 'f'.repeat(185) } });
+  });
+
+  it('the longest funding id still fits the ledger key', () => {
+    const pay = postRecipeRequest({ recipe: 'futuresFundingPay', input: { ...FUNDING, fundingId: 'f'.repeat(184) } }).request;
+    expect(pay.idempotencyKey.length).toBe(200);
+  });
+
+  it('svc-trade holds the grant', () => {
+    expect((LEDGER_POST_ALLOWLIST['svc-trade'] as Record<string, unknown>).futuresFundingPay).toBeDefined();
+  });
+});
+
+describe("postRecipeRequest: svc-trade's spot holds, and a call's attribution", () => {
+  const ORDER = '0a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d';
+  const SESSION = '6c6d6e6f-7071-4273-8475-767778797a7b';
+  const HOLD = { orderId: ORDER, userId: USER, assetId: 'USDT', amount: '100' };
+  const BUYBACK = { orderId: ORDER, quoteAsset: 'USDT', amount: '100' };
+
+  it('the buyback hold and its release are exactly the registry recipes, under their keys', () => {
+    const hold = postRecipeRequest({ recipe: 'buybackOrderHold', input: BUYBACK }).request;
+    expect(hold).toEqual(recipes.buybackOrderHold({ ...BUYBACK, amount: parseAmount('100') }));
+    expect(hold.idempotencyKey).toBe(`order.hold.buyback:${ORDER}`);
+    const release = postRecipeRequest({ recipe: 'buybackOrderHoldRelease', input: { ...BUYBACK, amount: '2.5', sequence: 0 } }).request;
+    expect(release).toEqual(recipes.buybackOrderHoldRelease({ ...BUYBACK, amount: parseAmount('2.5'), sequence: 0 }));
+    expect(release.idempotencyKey).toBe(`order.release.buyback:${ORDER}:0`);
+  });
+
+  it('the buyback refuses a zero amount, an order id that is not a UUID, a spaced asset or a missing sequence', () => {
+    refusesInput({ recipe: 'buybackOrderHold', input: { ...BUYBACK, amount: '0' } });
+    refusesInput({ recipe: 'buybackOrderHold', input: { ...BUYBACK, orderId: 'order-1' } });
+    refusesInput({ recipe: 'buybackOrderHold', input: { ...BUYBACK, quoteAsset: ' USDT' } });
+    refusesInput({ recipe: 'buybackOrderHoldRelease', input: BUYBACK });
+  });
+
+  it('an attribution is the stamp svc-trade put on a post it built: both ids in the meta, after the recipe’s own, nothing else changed', () => {
+    const plain = recipes.orderHold({ ...HOLD, amount: parseAmount('100') });
+    for (const attribution of [
+      { sessionId: SESSION, apiKeyId: null },
+      { sessionId: null, apiKeyId: 'house-buyback' },
+      { sessionId: SESSION, apiKeyId: 'k1' },
+    ]) {
+      const { request } = postRecipeRequest({ recipe: 'orderHold', input: HOLD, attribution });
+      expect(request).toEqual({ ...plain, meta: { ...plain.meta, ...attribution } });
+      expect(Object.keys(request.meta ?? {})).toEqual(['orderId', 'sessionId', 'apiKeyId']);
+    }
+    expect(postRecipeRequest({ recipe: 'orderHold', input: HOLD }).request).toEqual(plain);
+  });
+
+  it('refuses an attribution that names neither id, misses one, or holds an empty, spaced or overlong id', () => {
+    for (const attribution of [
+      { sessionId: null, apiKeyId: null },
+      { sessionId: SESSION },
+      { sessionId: '', apiKeyId: 'k1' },
+      { sessionId: ' x', apiKeyId: null },
+      { sessionId: null, apiKeyId: 'k'.repeat(257) },
+      { sessionId: SESSION, apiKeyId: null, extra: 1 },
+      null,
+    ]) {
+      refusesInput({ recipe: 'orderHold', input: HOLD, attribution });
+    }
+  });
+
+  it('svc-trade holds both buyback grants', () => {
+    const grants = LEDGER_POST_ALLOWLIST['svc-trade'] as Record<string, unknown>;
+    expect(grants.buybackOrderHold).toBeDefined();
+    expect(grants.buybackOrderHoldRelease).toBeDefined();
+  });
+});
+
+describe("postRecipeRequest: svc-trade's spot fills, and a fill's attribution", () => {
+  const MAKER = '33333333-3333-4333-8333-333333333333';
+  const SESSION = '6c6d6e6f-7071-4273-8475-767778797a7b';
+  const FILL = {
+    fillId: '2a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d',
+    makerId: MAKER,
+    takerId: USER,
+    makerOrderId: '4a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d',
+    takerOrderId: '0a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d',
+    baseAsset: 'BTC',
+    quoteAsset: 'USDT',
+    qty: '0.001',
+    quoteAmount: '100',
+    takerSide: 'buy' as const,
+    makerFeeBps: 10,
+    takerFeeBps: 20,
+  };
+  const amounts = { qty: parseAmount('0.001'), quoteAmount: parseAmount('100') };
+  const BUYBACK = {
+    fillId: FILL.fillId,
+    makerId: MAKER,
+    makerOrderId: FILL.makerOrderId,
+    takerOrderId: FILL.takerOrderId,
+    baseAsset: 'IFC',
+    quoteAsset: 'USDT',
+    qty: '5',
+    quoteAmount: '100',
+    makerFeeBps: 10,
+  };
+
+  it('each fill is exactly the registry recipe, under its key', () => {
+    const fill = postRecipeRequest({ recipe: 'tradeFill', input: FILL }).request;
+    expect(fill).toEqual(recipes.tradeFill({ ...FILL, ...amounts }));
+    expect(fill.idempotencyKey).toBe(`trade.fill:${FILL.fillId}`);
+    const rebateInput = { ...FILL, makerFeeBps: 0, makerRebateBps: 5 };
+    const rebate = postRecipeRequest({ recipe: 'tradeFillMakerRebate', input: rebateInput }).request;
+    expect(rebate).toEqual(recipes.tradeFillMakerRebate({ ...rebateInput, ...amounts }));
+    expect(rebate.idempotencyKey).toBe(`trade.fill.rebate:${FILL.fillId}`);
+    const buyback = postRecipeRequest({ recipe: 'buybackTakerFill', input: BUYBACK }).request;
+    expect(buyback).toEqual(recipes.buybackTakerFill({ ...BUYBACK, qty: parseAmount('5'), quoteAmount: parseAmount('100') }));
+    expect(buyback.idempotencyKey).toBe(`trade.fill.buyback:${FILL.fillId}`);
+  });
+
+  it('refuses a fee that leaves a side nothing, a rebate not below the taker fee, one asset on both sides, and ids that are not UUIDs', () => {
+    refusesInput({ recipe: 'tradeFill', input: { ...FILL, qty: '0.000000000000000001', takerFeeBps: 1 } });
+    refusesInput({ recipe: 'tradeFill', input: { ...FILL, makerId: 'u1' } });
+    refusesInput({ recipe: 'tradeFillMakerRebate', input: { ...FILL, makerFeeBps: 0, makerRebateBps: 20 } });
+    refusesInput({ recipe: 'tradeFillMakerRebate', input: { ...FILL, makerRebateBps: 5 } });
+    refusesInput({ recipe: 'tradeFillMakerRebate', input: FILL });
+    refusesInput({ recipe: 'buybackTakerFill', input: { ...BUYBACK, baseAsset: 'USDT' } });
+    refusesInput({ recipe: 'buybackTakerFill', input: FILL });
+  });
+
+  it("a fill's attribution is the stamp svc-trade put on a fill it built: four ids in the meta, after the recipe's own", () => {
+    const plain = recipes.tradeFill({ ...FILL, ...amounts });
+    const maker = { sessionId: SESSION, apiKeyId: null };
+    const taker = { sessionId: null, apiKeyId: 'house-buyback' };
+    const { request } = postRecipeRequest({ recipe: 'tradeFill', input: FILL, attribution: { maker, taker } });
+    expect(request).toEqual({
+      ...plain,
+      meta: { ...plain.meta, makerSessionId: SESSION, makerApiKeyId: null, takerSessionId: null, takerApiKeyId: 'house-buyback' },
+    });
+    expect(Object.keys(request.meta ?? {}).slice(-4)).toEqual(['makerSessionId', 'makerApiKeyId', 'takerSessionId', 'takerApiKeyId']);
+  });
+
+  it('refuses a fill attribution missing a side, with a side that names neither id, or mixed with a single stamp', () => {
+    const stamp = { sessionId: SESSION, apiKeyId: null };
+    for (const attribution of [
+      { maker: stamp },
+      { taker: stamp },
+      { maker: stamp, taker: { sessionId: null, apiKeyId: null } },
+      { maker: stamp, taker: stamp, extra: 1 },
+      { ...stamp, maker: stamp, taker: stamp },
+    ]) {
+      refusesInput({ recipe: 'tradeFill', input: FILL, attribution });
+    }
+  });
+
+  it('svc-trade holds all three grants', () => {
+    const grants = LEDGER_POST_ALLOWLIST['svc-trade'] as Record<string, unknown>;
+    expect(grants.tradeFill).toBeDefined();
+    expect(grants.tradeFillMakerRebate).toBeDefined();
+    expect(grants.buybackTakerFill).toBeDefined();
+  });
+});
+
+describe("postRecipeRequest: svc-trade's spot fee paid in the token is the registry's feeCharge, key and body", () => {
+  const PAYER = 'abcdef33-3333-4333-8333-333333333333';
+  const TOKEN_FEE = {
+    chargeId: 'ifc:BTC-USDT:7:taker',
+    userId: PAYER,
+    module: 'trade',
+    reason: 'trade.fill.fee_ifc',
+    mode: 'token',
+    tokenAssetId: 'IFC',
+    grossTokenAmount: '100.000000000000000001',
+    discountBps: 2000,
+  } as const;
+
+  it('is exactly recipes.feeCharge in token mode, under fee:trade:<chargeId>, the discount rounded in the payer favour', () => {
+    const { request } = postRecipeRequest({ recipe: 'feeCharge', input: TOKEN_FEE });
+    expect(request).toEqual(recipes.feeCharge({ ...TOKEN_FEE, grossTokenAmount: parseAmount(TOKEN_FEE.grossTokenAmount) }));
+    expect(request.idempotencyKey).toBe('fee:trade:ifc:BTC-USDT:7:taker');
+    // 20% of 100.000000000000000001 is 20.0000000000000000002, rounded up to ...001: the payer pays 80, not 80.000000000000000001.
+    expect(request.entries.map((e) => [e.account, e.direction, e.amount])).toEqual([
+      [userAvailable(PAYER, 'IFC'), 'credit', parseAmount('80')],
+      [houseFees('trade', 'IFC'), 'debit', parseAmount('80')],
+    ]);
+    expect(request.meta).toEqual({ mode: 'token', discountBps: 2000, gross: parseAmount(TOKEN_FEE.grossTokenAmount).toString() });
+  });
+
+  it("carries the order's stamp after the recipe's meta, as svc-trade stamped the charge it built", () => {
+    const { request } = postRecipeRequest({ recipe: 'feeCharge', input: TOKEN_FEE, attribution: { sessionId: 'sess-1', apiKeyId: null } });
+    expect(Object.entries(request.meta ?? {}).slice(-2)).toEqual([
+      ['sessionId', 'sess-1'],
+      ['apiKeyId', null],
+    ]);
+  });
+
+  it('refuses a discount of 10 000 bps or more, a net of nothing, a fractional bps, and a token body carrying the asset fields', () => {
+    refusesInput({ recipe: 'feeCharge', input: { ...TOKEN_FEE, discountBps: 10_000 } });
+    refusesInput({ recipe: 'feeCharge', input: { ...TOKEN_FEE, discountBps: -1 } });
+    refusesInput({ recipe: 'feeCharge', input: { ...TOKEN_FEE, discountBps: 2.5 } });
+    refusesInput({ recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: '0.000000000000000001', discountBps: 1 } });
+    refusesInput({ recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: '0' } });
+    refusesInput({ recipe: 'feeCharge', input: { ...TOKEN_FEE, assetId: 'IFC', amount: '80' } });
+    refusesInput({ recipe: 'feeCharge', input: { ...TOKEN_FEE, mode: 'asset' } });
+  });
+
+  it('svc-trade holds the feeCharge grant', () => {
+    expect((LEDGER_POST_ALLOWLIST['svc-trade'] as Record<string, unknown>).feeCharge).toBeDefined();
   });
 });

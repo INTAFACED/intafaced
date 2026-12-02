@@ -19,9 +19,6 @@ use crate::errors::Refusal;
 use crate::partner::refuse;
 use crate::spaces::space::{at, pg, with};
 
-/// `PUBLISH_TRANSFER_TERMS_ACTION`: the approval's action type.
-pub const PUBLISH_TRANSFER_TERMS_ACTION: &str = "bank.ops.publishTransferTerms";
-
 /// `STALE_RESERVATION_MS`: a reservation older than this is released by the person's next send.
 pub const STALE_RESERVATION_MS: i64 = 15 * 60 * 1000;
 

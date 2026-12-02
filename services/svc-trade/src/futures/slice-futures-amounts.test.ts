@@ -47,6 +47,7 @@ import { LIQUIDATION_NOT_SCHEDULED, presentFuturesJobsHealth } from './futures-j
 import { startFuturesJobs } from './futures-jobs.js';
 import { layeredStandIn } from '../layered.testkit.js';
 import { layered } from '../layered.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 // The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
 const LayeredPositionService = layered(PositionService, withCollateralHaircutOpen);
@@ -367,7 +368,7 @@ function creditBook(options?: { balanceThrows?: boolean; ladder?: { depth: Depth
   process.env.TRADE_FUTURES_JOBS_ENABLED = 'true';
   process.env.TRADE_COLLATERAL_HAIRCUT_BPS = '1000';
 
-  const service = new LayeredPositionService(tag as unknown as Sql, client, {
+  const service = new LayeredPositionService(tag as unknown as Sql, tradeLedgerOver(client), {
     marks: marks.source(),
     profitSource: profitSourceFromConfig(formatAccountRef(recipeProfitFundingAccount('USDT'))),
     maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,
@@ -883,7 +884,7 @@ describe('S08 liquidation pulls increasing orders before the rung posts', () => 
       closer: { async markLiquidated() {} },
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger: book,
+      ledger: tradeLedgerOver(book),
       ladder: deepFullCloseLadder(),
       increasingOrders: {
         async list() {
@@ -919,7 +920,7 @@ describe('S08 liquidation pulls increasing orders before the rung posts', () => 
       },
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger: book,
+      ledger: tradeLedgerOver(book),
       ladder: deepFullCloseLadder(),
       increasingOrders: {
         async list() {
@@ -966,7 +967,7 @@ describe('TRADEV4-0005 liquidation off alert', () => {
   it('the explicit off switch stays off in the jobs handle, and enabling clears the alert', () => {
     const off = startFuturesJobs({
       sql: {} as never,
-      ledger: { post: async () => ({}) as never, balance: async () => ({}) as never },
+      ledger: tradeLedgerOver({ post: async () => ({}) as never, balance: async () => ({}) as never }),
       matching: { depth: async () => ({ bids: [], asks: [], sequence: 1 }) } as never,
       bus: null,
       config: {
@@ -983,7 +984,7 @@ describe('TRADEV4-0005 liquidation off alert', () => {
 
     const on = startFuturesJobs({
       sql: {} as never,
-      ledger: { post: async () => ({}) as never, balance: async () => ({}) as never },
+      ledger: tradeLedgerOver({ post: async () => ({}) as never, balance: async () => ({}) as never }),
       matching: { depth: async () => ({ bids: [], asks: [], sequence: 1 }) } as never,
       bus: null,
       config: {

@@ -26,7 +26,8 @@ import { LedgerError, type PostRequest } from './types.js';
  *
  * Adding a recipe to the door is one entry in `RECIPE_DOORS` (its inputs' wire shape and the conversion to its bigints),
  * its line in `postRecipeInput`, and its grant in the ledger gate's `gate/caller-allowlist.ts`. On the door now: svc-academy's two
- * recipes, svc-agents' usage charge (`feeCharge` in its asset mode, `chargeEarn`, `chargeCollect`), and svc-bank's
+ * recipes, svc-agents' usage charge (`feeCharge` in its asset mode, `chargeEarn`, `chargeCollect`), svc-trade's spot fee paid in the
+ * token (`feeCharge` in its token mode), and svc-bank's
  * transfer (`bankTransfer`, every key space), its holds on received funds (`payReceivedHold`, `payReceivedRelease`,
  * `payReceivedReturn`), its earn pools (`earnDeposit`, `earnWithdraw`, `earnPoolFund`, `earnInterest`), its loans
  * (`loanCollateralLock`, `loanCollateralRelease`, `loanDraw`, `loanRepay`, `loanReserveFund`, `loanLiquidate`,
@@ -52,7 +53,20 @@ import { LedgerError, type PostRequest } from './types.js';
  * house maker's inventory hold and its release (`marketMakerOrderHold`, `marketMakerOrderHoldRelease`), and the fill
  * where the house maker is the maker (`marketMakerMakerFill`). And Convert's release of the customer's hold when the house
  * cannot cover its side (`orderHoldRelease`). And svc-trade's operator top-up of the futures insurance fund from its trade
- * fees (`futuresInsuranceTopup`).
+ * fees (`futuresInsuranceTopup`). And svc-trade's futures payout: a winner paid from the clearing pot
+ * (`futuresRealizeProfit`), now or once the pot holds it, under the same key either way. And svc-trade's futures close
+ * legs: a loss into the clearing pot (`futuresRealizeLoss`) and the margin pot's release (`futuresMarginRelease`). And
+ * svc-trade's futures margin: a position's lock and top-ups (`futuresMarginLock`, `futuresMarginAdd`) and an order's hold,
+ * fill and release (`futuresOrderMarginHold`, `futuresOrderMarginApply`, `futuresOrderMarginRelease`). And svc-trade's
+ * funding: one period's payment from a payer position's pot to a payee's available (`futuresFundingPay`). And svc-trade's
+ * spot holds: a customer order's hold and its releases (`orderHold`, `orderHoldRelease`), and the token buyback's hold
+ * and its release (`buybackOrderHold`, `buybackOrderHoldRelease`). And svc-trade's spot fills: two customers' orders
+ * matched on the book (`tradeFill`), the maker's rebate paid from that fill's taker fee (`tradeFillMakerRebate`), and the
+ * token buyback taking a customer's resting ask (`buybackTakerFill`).
+ *
+ * A call may name who placed it (`attribution`: the session id, the API key id, or both; on a fill, one such stamp for
+ * the maker and one for the taker): the door writes them into the built post's meta and nothing else, so a caller that
+ * stamps its posts never edits a post the recipe built.
  */
 
 /** A positive or zero decimal string, at most 18 places: the recipe refuses zero where it must. */
@@ -149,12 +163,12 @@ const ACCRUAL_DATE = z.string().regex(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/);
 
 /** One recipe on the door: its inputs' wire shape, and how they become the registry recipe's own inputs. */
 interface RecipeDoor {
-  readonly wire: z.ZodObject;
+  readonly wire: z.ZodObject | z.ZodDiscriminatedUnion;
   /** Parses the wire inputs by `wire` and builds the post with the registry recipe (`recipes.<name>`), never a copy. */
   readonly run: (input: unknown) => PostRequest;
 }
 
-function door<S extends z.ZodObject>(wire: S, build: (input: z.output<S>) => PostRequest): RecipeDoor {
+function door<S extends z.ZodObject>(wire: S, build: (input: z.output<S>) => PostRequest): RecipeDoor & { readonly wire: z.ZodObject } {
   return { wire, run: (input) => build(wire.parse(input)) };
 }
 
@@ -162,18 +176,24 @@ function door<S extends z.ZodObject>(wire: S, build: (input: z.output<S>) => Pos
 const academyFields = { course: COURSE, userId: UUID, n: COUNTER, assetId: ASSET, amount: AMOUNT, paymentId: CHAIN_TX };
 const academyPurchaseWire = z.object({ ...academyFields, to: PLACE }).strict();
 const academyRefundWire = z.object({ ...academyFields, from: PLACE }).strict();
-/** `feeCharge` in its asset mode only: the custodial charge (refused while the custody layer is off). */
-const feeChargeWire = z
-  .object({
-    chargeId: CHARGE_ID,
-    userId: UUID,
-    module: MODULE,
-    mode: z.literal('asset'),
-    assetId: ASSET,
-    amount: AMOUNT,
-    reason: REASON.optional(),
-  })
-  .strict();
+/**
+ * `feeCharge` in either mode, both custodial (refused while the custody layer is off): the asset mode takes a fee in the
+ * asset itself (svc-agents' usage charge); the token mode takes the platform token at the payer's stake discount, the
+ * recipe rounding the discount in the payer's favour (svc-trade's spot fee paid in the token, `fee-ifc.ts`).
+ */
+const feeChargeFields = { chargeId: CHARGE_ID, userId: UUID, module: MODULE, reason: REASON.optional() };
+const feeChargeWire = z.discriminatedUnion('mode', [
+  z.object({ ...feeChargeFields, mode: z.literal('asset'), assetId: ASSET, amount: AMOUNT }).strict(),
+  z
+    .object({
+      ...feeChargeFields,
+      mode: z.literal('token'),
+      tokenAssetId: ASSET,
+      grossTokenAmount: AMOUNT,
+      discountBps: z.number().int().min(0).max(9_999),
+    })
+    .strict(),
+]);
 /** `chargeEarn`: the price is required here; an unset price never reaches the door (the caller refuses first). */
 const chargeEarnWire = z
   .object({
@@ -551,6 +571,10 @@ const orderHoldWire = z.object({ orderId: ORDER_ID, userId: UUID, assetId: ACCOU
 const orderHoldReleaseWire = z
   .object({ orderId: ORDER_ID, userId: UUID, assetId: ACCOUNT_ASSET, amount: AMOUNT, sequence: SEQUENCE })
   .strict();
+/** `buybackOrderHold`: the rewards engine's available into its own hold for one buyback IOC order (`order:<orderId>`). */
+const buybackOrderHoldWire = z.object({ orderId: ORDER_ID, quoteAsset: ACCOUNT_ASSET, amount: AMOUNT }).strict();
+/** `buybackOrderHoldRelease`: back out of that hold to the rewards engine; the sequence names which release it is. */
+const buybackOrderHoldReleaseWire = z.object({ orderId: ORDER_ID, quoteAsset: ACCOUNT_ASSET, amount: AMOUNT, sequence: SEQUENCE }).strict();
 /** `marketMakerOrderHold`: the house maker's available into the hold for one of its orders. */
 const marketMakerOrderHoldWire = z.object({ orderId: ORDER_ID, assetId: ACCOUNT_ASSET, amount: AMOUNT }).strict();
 /** `marketMakerOrderHoldRelease`: back out of that hold; the sequence names which release of the order it is. */
@@ -580,6 +604,48 @@ const marketMakerMakerFillWire = z
   })
   .strict();
 /**
+ * `tradeFill`: two customers' orders matched on the book. Each side leaves its own order's hold; each receives what the
+ * other paid less its own fee, rounded up into `trade`'s fee pot. A fee that leaves a side nothing is refused.
+ */
+const tradeFillWire = z
+  .object({
+    fillId: ORDER_ID,
+    makerId: UUID,
+    takerId: UUID,
+    makerOrderId: ORDER_ID,
+    takerOrderId: ORDER_ID,
+    baseAsset: ACCOUNT_ASSET,
+    quoteAsset: ACCOUNT_ASSET,
+    qty: AMOUNT,
+    quoteAmount: AMOUNT,
+    takerSide: z.enum(['buy', 'sell']),
+    makerFeeBps: FILL_FEE_BPS,
+    takerFeeBps: FILL_FEE_BPS,
+  })
+  .strict();
+/**
+ * `tradeFillMakerRebate`: the fill's own inputs and the maker's rebate rate. Paid from `trade`'s fee pot to the maker,
+ * rounded down, below that fill's taker fee; the maker fee must be 0. The ledger books it only against the posted fill.
+ */
+const tradeFillMakerRebateWire = tradeFillWire.extend({ makerRebateBps: FILL_FEE_BPS }).strict();
+/**
+ * `buybackTakerFill`: the token buyback's IOC order takes a customer's resting ask. Quote leaves the buyback order's
+ * hold to the maker less the maker fee; base leaves the maker's order hold into the rewards engine.
+ */
+const buybackTakerFillWire = z
+  .object({
+    fillId: ORDER_ID,
+    makerId: UUID,
+    makerOrderId: ORDER_ID,
+    takerOrderId: ORDER_ID,
+    baseAsset: ACCOUNT_ASSET,
+    quoteAsset: ACCOUNT_ASSET,
+    qty: AMOUNT,
+    quoteAmount: AMOUNT,
+    makerFeeBps: FILL_FEE_BPS,
+  })
+  .strict();
+/**
  * `futuresInsuranceTopup`: `trade`'s fee pot into the futures insurance fund, keyed by the operator's request id (at most
  * 128, no spaces).
  */
@@ -594,6 +660,138 @@ const futuresInsuranceTopupWire = z
     amount: AMOUNT,
   })
   .strict();
+/**
+ * `futuresRealizeProfit`: the clearing pot into a winner's available, keyed `futures.profit:<profitId>`. The profit id is
+ * the close's, the reduce fill's or the ADL pair's (`<root>:profit`), at most 185 so the key fits the ledger's 200.
+ */
+const futuresRealizeProfitWire = z
+  .object({
+    profitId: z
+      .string()
+      .min(1)
+      .max(185)
+      .regex(/^[^\s]+$/),
+    positionId: z
+      .string()
+      .min(1)
+      .max(128)
+      .regex(/^[^\s]+$/),
+    userId: UUID,
+    assetId: ACCOUNT_ASSET,
+    amount: AMOUNT,
+  })
+  .strict();
+
+/**
+ * `futuresRealizeLoss`: a closed position's loss from its margin pot and, past that, the insurance fund, into the clearing
+ * pot, keyed `futures.loss:<lossId>`. The loss id is the close's, the reduce fill's, the tranche's or the ADL pair's
+ * (`<root>:loss`), at most 187 so the key fits the ledger's 200. The door takes no sub-account: no caller on it names one.
+ */
+const futuresRealizeLossWire = z
+  .object({
+    lossId: z
+      .string()
+      .min(1)
+      .max(187)
+      .regex(/^[^\s]+$/),
+    positionId: z
+      .string()
+      .min(1)
+      .max(128)
+      .regex(/^[^\s]+$/),
+    userId: UUID,
+    assetId: ACCOUNT_ASSET,
+    fromMargin: AMOUNT,
+    fromInsurance: AMOUNT,
+  })
+  .strict();
+/**
+ * `futuresMarginRelease`: a position's margin pot back to its owner's available, and a closing fill's fee, if any, to
+ * `trade`'s fee pot in the same post, keyed `futures.margin.release:<positionId>:<releaseId>`. The release id is a
+ * sequence (`2`) or a fill's or settlement's own root (`<root>:release`); position id at most 64 and release id at most
+ * 112, so the key fits the ledger's 200. The door takes no sub-account: no caller on it names one.
+ */
+const futuresMarginReleaseWire = z
+  .object({
+    releaseId: z
+      .string()
+      .min(1)
+      .max(112)
+      .regex(/^[^\s]+$/),
+    positionId: z
+      .string()
+      .min(1)
+      .max(64)
+      .regex(/^[^\s]+$/),
+    userId: UUID,
+    assetId: ACCOUNT_ASSET,
+    amount: AMOUNT,
+    fee: AMOUNT.optional(),
+  })
+  .strict();
+/** A futures position id, no spaces: within `limit` so its key fits the ledger's 200. */
+const positionIdText = (limit: number) =>
+  z
+    .string()
+    .min(1)
+    .max(limit)
+    .regex(/^[^\s]+$/);
+/**
+ * `futuresMarginLock`: an opening position's margin from its owner's available into the position's pot, keyed
+ * `futures.margin.lock:<positionId>`. The door takes no sub-account: no caller on it names one.
+ */
+const futuresMarginLockWire = z.object({ positionId: positionIdText(128), userId: UUID, assetId: ACCOUNT_ASSET, amount: AMOUNT }).strict();
+/**
+ * `futuresMarginAdd`: more margin into an open position's pot, keyed `futures.margin.add:<positionId>:<sequence>`; the
+ * sequence (at least 1) keeps each top-up apart from the opening lock and from each other.
+ */
+const futuresMarginAddWire = z
+  .object({ positionId: positionIdText(128), userId: UUID, assetId: ACCOUNT_ASSET, amount: AMOUNT, sequence: SEQUENCE })
+  .strict();
+/** `futuresOrderMarginHold`: a resting futures order's initial margin and fee reserve into its own hold, keyed on the order. */
+const futuresOrderMarginHoldWire = z.object({ orderId: ORDER_ID, userId: UUID, assetId: ACCOUNT_ASSET, amount: AMOUNT }).strict();
+/** `futuresOrderMarginRelease`: what a done order's hold no longer needs, back to available; the sequence names the release. */
+const futuresOrderMarginReleaseWire = z
+  .object({ orderId: ORDER_ID, userId: UUID, assetId: ACCOUNT_ASSET, amount: AMOUNT, sequence: SEQUENCE })
+  .strict();
+/**
+ * `futuresOrderMarginApply`: one fill's margin from the order's hold into the position's pot, and the fill's fee, if any,
+ * to `trade`'s fee pot in the same post, keyed `futures.fill:<fillId>`. The fill id is `<marketId>:<sequence>:<positionId>`,
+ * at most 187 so the key fits the ledger's 200. The door takes no sub-account and no unused-hold return: no caller on it
+ * names either.
+ */
+const futuresOrderMarginApplyWire = z
+  .object({
+    orderId: ORDER_ID,
+    userId: UUID,
+    assetId: ACCOUNT_ASSET,
+    positionId: positionIdText(128),
+    fillId: z
+      .string()
+      .min(1)
+      .max(187)
+      .regex(/^[^\s]+$/),
+    amount: AMOUNT,
+    fee: AMOUNT.optional(),
+  })
+  .strict();
+
+/**
+ * `futuresFundingPay`: one funding period's payment from the payer position's pot to the payee's available, keyed
+ * `futures.funding:<fundingId>`. The funding id is `<periodId>:<payerPositionId>:<payeePositionId>`, at most 184 so the
+ * key fits the ledger's 200.
+ */
+const futuresFundingPayWire = z
+  .object({
+    fundingId: positionIdText(184),
+    payerUserId: UUID,
+    payerPositionId: positionIdText(128),
+    payeeUserId: UUID,
+    payeePositionId: positionIdText(128),
+    assetId: ACCOUNT_ASSET,
+    amount: AMOUNT,
+  })
+  .strict();
 
 /**
  * The recipes the door posts, one entry each, plus its line in `postRecipeInput` below. TypeScript checks each `build`
@@ -604,7 +802,15 @@ const RECIPE_DOORS = {
   academyPurchaseRefund: door(academyRefundWire, (i) =>
     recipes.academyPurchaseRefund({ ...i, n: BigInt(i.n), amount: parseAmount(i.amount) }),
   ),
-  feeCharge: door(feeChargeWire, (i) => recipes.feeCharge({ ...i, amount: parseAmount(i.amount) })),
+  feeCharge: {
+    wire: feeChargeWire,
+    run: (input) => {
+      const i = feeChargeWire.parse(input);
+      return recipes.feeCharge(
+        i.mode === 'asset' ? { ...i, amount: parseAmount(i.amount) } : { ...i, grossTokenAmount: parseAmount(i.grossTokenAmount) },
+      );
+    },
+  },
   chargeEarn: door(chargeEarnWire, (i) => {
     const perUnit = parseAmount(i.price.perUnit);
     const units = BigInt(i.units);
@@ -747,6 +953,34 @@ const RECIPE_DOORS = {
     }),
   ),
   futuresInsuranceTopup: door(futuresInsuranceTopupWire, (i) => recipes.futuresInsuranceTopup({ ...i, amount: parseAmount(i.amount) })),
+  futuresRealizeProfit: door(futuresRealizeProfitWire, (i) => recipes.futuresRealizeProfit({ ...i, amount: parseAmount(i.amount) })),
+  futuresRealizeLoss: door(futuresRealizeLossWire, (i) =>
+    recipes.futuresRealizeLoss({ ...i, fromMargin: parseAmount(i.fromMargin), fromInsurance: parseAmount(i.fromInsurance) }),
+  ),
+  futuresMarginRelease: door(futuresMarginReleaseWire, ({ fee, ...i }) =>
+    recipes.futuresMarginRelease({ ...i, amount: parseAmount(i.amount), ...(fee === undefined ? {} : { fee: parseAmount(fee) }) }),
+  ),
+  futuresMarginLock: door(futuresMarginLockWire, (i) => recipes.futuresMarginLock({ ...i, amount: parseAmount(i.amount) })),
+  futuresMarginAdd: door(futuresMarginAddWire, (i) => recipes.futuresMarginAdd({ ...i, amount: parseAmount(i.amount) })),
+  futuresOrderMarginHold: door(futuresOrderMarginHoldWire, (i) => recipes.futuresOrderMarginHold({ ...i, amount: parseAmount(i.amount) })),
+  futuresOrderMarginRelease: door(futuresOrderMarginReleaseWire, (i) =>
+    recipes.futuresOrderMarginRelease({ ...i, amount: parseAmount(i.amount) }),
+  ),
+  futuresOrderMarginApply: door(futuresOrderMarginApplyWire, ({ fee, ...i }) =>
+    recipes.futuresOrderMarginApply({ ...i, amount: parseAmount(i.amount), ...(fee === undefined ? {} : { fee: parseAmount(fee) }) }),
+  ),
+  futuresFundingPay: door(futuresFundingPayWire, (i) => recipes.futuresFundingPay({ ...i, amount: parseAmount(i.amount) })),
+  buybackOrderHold: door(buybackOrderHoldWire, (i) => recipes.buybackOrderHold({ ...i, amount: parseAmount(i.amount) })),
+  buybackOrderHoldRelease: door(buybackOrderHoldReleaseWire, (i) =>
+    recipes.buybackOrderHoldRelease({ ...i, amount: parseAmount(i.amount) }),
+  ),
+  tradeFill: door(tradeFillWire, (i) => recipes.tradeFill({ ...i, qty: parseAmount(i.qty), quoteAmount: parseAmount(i.quoteAmount) })),
+  tradeFillMakerRebate: door(tradeFillMakerRebateWire, (i) =>
+    recipes.tradeFillMakerRebate({ ...i, qty: parseAmount(i.qty), quoteAmount: parseAmount(i.quoteAmount) }),
+  ),
+  buybackTakerFill: door(buybackTakerFillWire, (i) =>
+    recipes.buybackTakerFill({ ...i, qty: parseAmount(i.qty), quoteAmount: parseAmount(i.quoteAmount) }),
+  ),
 } as const satisfies Partial<Record<RecipeName, RecipeDoor>>;
 
 export type PostRecipeName = keyof typeof RECIPE_DOORS;
@@ -762,7 +996,46 @@ export const POST_RECIPE_UNKNOWN = 'ledger.recipe_unknown';
 /** The door's refusal when the inputs are not that recipe's, or the recipe refuses them. Nothing is read or booked. */
 export const POST_RECIPE_INPUT_INVALID = 'ledger.recipe_input_invalid';
 
-const variant = <N extends PostRecipeName>(name: N) => z.object({ recipe: z.literal(name), input: RECIPE_DOORS[name].wire }).strict();
+/** A session or API-key id as svc-trade stamps it (`auth-attribution.ts`): trimmed, never empty. */
+const ATTRIBUTION_ID = z
+  .string()
+  .min(1)
+  .max(256)
+  .regex(/^[^\s]+$/);
+/**
+ * Who placed what the post books: the signed principal's session id, its API key id, or both, never neither. The door
+ * writes both into the post's meta (`sessionId`, `apiKeyId`, a missing one as null), after the recipe's own, exactly as
+ * svc-trade stamped a post it built; it changes no leg, key, module or reason.
+ */
+const STAMP = z.union([
+  z.object({ sessionId: ATTRIBUTION_ID, apiKeyId: ATTRIBUTION_ID.nullable() }).strict(),
+  z.object({ sessionId: z.literal(null), apiKeyId: ATTRIBUTION_ID }).strict(),
+]);
+/**
+ * On a fill, who placed each side: one stamp for the maker's order and one for the taker's. The door writes
+ * `makerSessionId`, `makerApiKeyId`, `takerSessionId` and `takerApiKeyId` into the post's meta, after the recipe's own,
+ * exactly as svc-trade stamped a fill it built.
+ */
+const FILL_STAMP = z.object({ maker: STAMP, taker: STAMP }).strict();
+const ATTRIBUTION = z.union([STAMP, FILL_STAMP]);
+export type PostRecipeAttribution = z.output<typeof STAMP>;
+export type PostRecipeFillAttribution = z.output<typeof FILL_STAMP>;
+
+/** The meta keys an attribution writes, in the order svc-trade wrote them. */
+function attributionMeta(stamp: z.output<typeof ATTRIBUTION>): Record<string, string | null> {
+  if ('maker' in stamp) {
+    return {
+      makerSessionId: stamp.maker.sessionId,
+      makerApiKeyId: stamp.maker.apiKeyId,
+      takerSessionId: stamp.taker.sessionId,
+      takerApiKeyId: stamp.taker.apiKeyId,
+    };
+  }
+  return { sessionId: stamp.sessionId, apiKeyId: stamp.apiKeyId };
+}
+
+const variant = <N extends PostRecipeName>(name: N) =>
+  z.object({ recipe: z.literal(name), input: RECIPE_DOORS[name].wire, attribution: ATTRIBUTION.optional() }).strict();
 const postRecipeInput = z.discriminatedUnion('recipe', [
   variant('academyPurchase'),
   variant('academyPurchaseRefund'),
@@ -826,6 +1099,20 @@ const postRecipeInput = z.discriminatedUnion('recipe', [
   variant('marketMakerOrderHoldRelease'),
   variant('marketMakerMakerFill'),
   variant('futuresInsuranceTopup'),
+  variant('futuresRealizeProfit'),
+  variant('futuresRealizeLoss'),
+  variant('futuresMarginRelease'),
+  variant('futuresMarginLock'),
+  variant('futuresMarginAdd'),
+  variant('futuresOrderMarginHold'),
+  variant('futuresOrderMarginRelease'),
+  variant('futuresOrderMarginApply'),
+  variant('futuresFundingPay'),
+  variant('buybackOrderHold'),
+  variant('buybackOrderHoldRelease'),
+  variant('tradeFill'),
+  variant('tradeFillMakerRebate'),
+  variant('buybackTakerFill'),
 ]);
 
 const postedEntry = z.object({
@@ -860,6 +1147,17 @@ const sampleFee = {
   assetId: 'USDC',
   amount: '0.25',
   reason: 'agents.usage.metered',
+};
+/** svc-trade's spot fee paid in the token: 100 IFC gross at a 20% stake discount, 80 charged. */
+const sampleTokenFee = {
+  chargeId: 'ifc:BTC-USDT:7:taker',
+  userId: SAMPLE_USER,
+  module: 'trade',
+  reason: 'trade.fill.fee_ifc',
+  mode: 'token',
+  tokenAssetId: 'IFC',
+  grossTokenAmount: '100',
+  discountBps: 2000,
 };
 const sampleEarn = {
   module: 'agents',
@@ -1010,6 +1308,13 @@ const SAMPLE_ORDER = '0a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d';
 const SAMPLE_MM_ORDER = '1a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d';
 const sampleOrderHold = { orderId: SAMPLE_ORDER, userId: SAMPLE_USER, assetId: 'USDT', amount: '100' };
 const sampleMmHold = { orderId: SAMPLE_MM_ORDER, assetId: 'BTC', amount: '0.001' };
+const sampleFuturesProfit = {
+  profitId: 'close-7f3c:profit',
+  positionId: '3a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d',
+  userId: SAMPLE_USER,
+  assetId: 'USDT',
+  amount: '42.5',
+};
 const sampleMmFill = {
   fillId: '2a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d',
   takerId: SAMPLE_USER,
@@ -1023,6 +1328,7 @@ const sampleMmFill = {
   makerFeeBps: 0,
   takerFeeBps: 0,
 };
+const sampleTradeFill = { ...sampleMmFill, makerId: '33333333-3333-4333-8333-333333333333' };
 const sampleMarketRelease = {
   ...sampleMarket,
   amount: '25',
@@ -1095,6 +1401,7 @@ export const LEDGER_POST_RECIPE = defineProcedure({
       },
     },
     { verdict: 'accept', input: { recipe: 'feeCharge', input: sampleFee } },
+    { verdict: 'accept', input: { recipe: 'feeCharge', input: sampleTokenFee } },
     { verdict: 'accept', input: { recipe: 'chargeEarn', input: sampleEarn } },
     { verdict: 'accept', input: { recipe: 'chargeCollect', input: sampleCollect } },
     { verdict: 'accept', input: { recipe: 'bankTransfer', input: sampleTransfer } },
@@ -1207,17 +1514,77 @@ export const LEDGER_POST_RECIPE = defineProcedure({
     },
     { verdict: 'accept', input: { recipe: 'orderHold', input: sampleOrderHold } },
     { verdict: 'accept', input: { recipe: 'orderHoldRelease', input: { ...sampleOrderHold, sequence: 0 } } },
+    {
+      verdict: 'accept',
+      input: { recipe: 'orderHold', input: sampleOrderHold, attribution: { sessionId: SAMPLE_USER, apiKeyId: null } },
+    },
+    {
+      verdict: 'accept',
+      input: {
+        recipe: 'buybackOrderHold',
+        input: { orderId: SAMPLE_ORDER, quoteAsset: 'USDT', amount: '100' },
+        attribution: { sessionId: null, apiKeyId: 'house-buyback' },
+      },
+    },
+    {
+      verdict: 'accept',
+      input: { recipe: 'buybackOrderHoldRelease', input: { orderId: SAMPLE_ORDER, quoteAsset: 'USDT', amount: '1', sequence: 0 } },
+    },
+    {
+      verdict: 'accept',
+      input: {
+        recipe: 'tradeFill',
+        input: sampleTradeFill,
+        attribution: { maker: { sessionId: SAMPLE_USER, apiKeyId: null }, taker: { sessionId: null, apiKeyId: 'k1' } },
+      },
+    },
+    { verdict: 'accept', input: { recipe: 'tradeFillMakerRebate', input: { ...sampleTradeFill, takerFeeBps: 10, makerRebateBps: 2 } } },
+    {
+      verdict: 'accept',
+      input: {
+        recipe: 'buybackTakerFill',
+        input: {
+          fillId: sampleMmFill.fillId,
+          makerId: SAMPLE_USER,
+          makerOrderId: SAMPLE_MM_ORDER,
+          takerOrderId: SAMPLE_ORDER,
+          baseAsset: 'IFC',
+          quoteAsset: 'USDT',
+          qty: '5',
+          quoteAmount: '100',
+          makerFeeBps: 10,
+        },
+      },
+    },
+    {
+      verdict: 'refuse',
+      input: { recipe: 'tradeFill', input: sampleTradeFill, attribution: { maker: { sessionId: SAMPLE_USER, apiKeyId: null } } },
+    },
+    {
+      verdict: 'refuse',
+      input: { recipe: 'tradeFillMakerRebate', input: { ...sampleTradeFill, takerFeeBps: 10, makerRebateBps: 10_000 } },
+    },
     { verdict: 'accept', input: { recipe: 'marketMakerOrderHold', input: sampleMmHold } },
     { verdict: 'accept', input: { recipe: 'marketMakerOrderHoldRelease', input: { ...sampleMmHold, sequence: 0 } } },
     { verdict: 'accept', input: { recipe: 'marketMakerMakerFill', input: sampleMmFill } },
     { verdict: 'accept', input: { recipe: 'marketMakerMakerFill', input: { ...sampleMmFill, takerSide: 'sell', product: 'convert' } } },
     { verdict: 'refuse', input: { recipe: 'orderHold', input: { ...sampleOrderHold, orderId: 'order-1' } } },
     { verdict: 'refuse', input: { recipe: 'orderHoldRelease', input: sampleOrderHold } },
+    {
+      verdict: 'refuse',
+      input: { recipe: 'orderHold', input: sampleOrderHold, attribution: { sessionId: null, apiKeyId: null } },
+    },
+    {
+      verdict: 'refuse',
+      input: { recipe: 'buybackOrderHold', input: { orderId: 'buyback-1', quoteAsset: 'USDT', amount: '100' } },
+    },
     { verdict: 'refuse', input: { recipe: 'marketMakerOrderHoldRelease', input: sampleMmHold } },
     { verdict: 'refuse', input: { recipe: 'marketMakerMakerFill', input: { ...sampleMmFill, takerFeeBps: 10_000 } } },
     { verdict: 'refuse', input: { recipe: 'marketMakerMakerFill', input: { ...sampleMmFill, product: 'otc' } } },
     { verdict: 'accept', input: { recipe: 'futuresInsuranceTopup', input: { topupId: 'topup-1', assetId: 'USDT', amount: '250' } } },
     { verdict: 'refuse', input: { recipe: 'futuresInsuranceTopup', input: { topupId: 'top up 1', assetId: 'USDT', amount: '250' } } },
+    { verdict: 'accept', input: { recipe: 'futuresRealizeProfit', input: sampleFuturesProfit } },
+    { verdict: 'refuse', input: { recipe: 'futuresRealizeProfit', input: { ...sampleFuturesProfit, userId: 'u1' } } },
     { verdict: 'refuse', input: { recipe: 'builderFeeEarn', input: { ...sampleBuilderEarn, fillId: 'fill:1' } } },
     { verdict: 'refuse', input: { recipe: 'builderFeeEarn', input: { ...sampleBuilderEarn, venueId: 'Test-Venue' } } },
     { verdict: 'refuse', input: { recipe: 'builderFeeReceive', input: { ...sampleBuilderClaim, amount: 0.25 } } },
@@ -1297,6 +1664,8 @@ export const LEDGER_POST_RECIPE = defineProcedure({
     { verdict: 'refuse', input: { recipe: 'payReceivedReturn', input: { ...sampleHold, heldAmount: '12.5' } } },
     { verdict: 'refuse', input: { recipe: 'feeCharge', input: { ...sampleFee, mode: 'token' } } },
     { verdict: 'refuse', input: { recipe: 'feeCharge', input: { ...sampleFee, chargeId: 'a b' } } },
+    { verdict: 'refuse', input: { recipe: 'feeCharge', input: { ...sampleTokenFee, discountBps: 10_000 } } },
+    { verdict: 'refuse', input: { recipe: 'feeCharge', input: { ...sampleTokenFee, amount: '80' } } },
     { verdict: 'refuse', input: { recipe: 'chargeEarn', input: { ...sampleEarn, price: { perUnit: null } } } },
     { verdict: 'refuse', input: { recipe: 'chargeEarn', input: { ...sampleEarn, units: '0' } } },
     { verdict: 'refuse', input: { recipe: 'chargeEarn', input: { ...sampleEarn, saleId: 'a:b' } } },
@@ -1367,7 +1736,12 @@ export function postRecipeRequest(body: unknown): { readonly recipe: PostRecipeN
     );
   }
   try {
-    return { recipe: named, request: RECIPE_DOORS[named].run(parsed.data.input) };
+    const request = RECIPE_DOORS[named].run(parsed.data.input);
+    const stamp = parsed.data.attribution;
+    return {
+      recipe: named,
+      request: stamp ? { ...request, meta: { ...request.meta, ...attributionMeta(stamp) } } : request,
+    };
   } catch (err) {
     // The recipe's own refusal (`InvalidEntryError`) or an amount the book cannot hold (`MoneyError`): the caller's inputs.
     if (err instanceof MoneyError || (err instanceof LedgerError && err.code === 'ledger.invalid_entry')) {

@@ -6,8 +6,11 @@ import type { VenueOrder, VenuePosition } from '../../../features/trade/venue-ap
  * one leg each, and "All clear" only from the venue's own read of the account afterwards.
  */
 
-/** One leg's state on its line: sent to the venue, then done or failed as the venue answers; unknown is read back. */
-export type LegState = 'waiting' | 'sent' | 'done' | 'failed' | 'unknown';
+/**
+ * One leg's state on its line: waiting its turn; signing while the owner's wallet is asked (no trading session signs
+ * it); sent to the venue only once signed, then done or failed as the venue answers; unknown is read back.
+ */
+export type LegState = 'waiting' | 'signing' | 'sent' | 'done' | 'failed' | 'unknown';
 
 export type FlattenLeg =
   | {
@@ -103,3 +106,31 @@ export function verdictOf(
 
 /** The later of two venue read times (ISO), so "read at" is when the last of them was read. */
 export const laterOf = (a: string, b: string) => (Date.parse(a) >= Date.parse(b) ? a : b);
+
+/**
+ * The exits our door placed for the person (a stop or target attached to an entry, J-derivatives-03), by the venue's
+ * client id, lowercase: each is cancelled by the key it was placed under, as its own Cancel does, though this browser
+ * holds no key for it.
+ */
+export function exitDoorKeysOf(
+  protections: readonly { restsOn: string; actionKey: string | null; venueClientOrderId: string | null }[],
+): Map<string, string> {
+  const keys = new Map<string, string>();
+  for (const x of protections)
+    if (x.restsOn === 'venue' && x.actionKey && x.venueClientOrderId) keys.set(x.venueClientOrderId.toLowerCase(), x.actionKey);
+  return keys;
+}
+
+/**
+ * The legs once the venue's account is read after a flatten: a cancel whose order the venue no longer lists open is
+ * done, however its own answer went (the venue drops a position's exits when it closes), so no failed cancel and no
+ * Retry stand beside "All clear".
+ */
+export function cancelsGoneAreDone(legs: readonly FlattenLeg[], openOrders: readonly VenueOrder[]): FlattenLeg[] {
+  const open = new Set(openOrders.map((o) => o.venueClientOrderId?.toLowerCase()));
+  return legs.map((l) =>
+    l.kind === 'cancel' && l.state !== 'done' && !open.has(l.order.venueClientOrderId?.toLowerCase())
+      ? { ...l, state: 'done', reason: null }
+      : l,
+  );
+}

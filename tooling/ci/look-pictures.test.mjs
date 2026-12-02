@@ -50,7 +50,7 @@ test('the wait: for a CI run, then for every look gate shard; none when the Look
 test('the review waits only for a change CI runs the look gate for', () => {
   const diff = (p) => `diff --git a/${p} b/${p}\nindex 1..2 100644\n--- a/${p}\n+++ b/${p}\n@@ -1 +1 @@\n-a\n+b\n`;
   assert.deepEqual(diffPaths(diff('apps/customer/src/x.tsx')), ['apps/customer/src/x.tsx', 'apps/customer/src/x.tsx']);
-  assert.equal(reachesLook(diffPaths(diff('apps/customer/src/screens/pay/index.tsx'))), true);
+  assert.equal(reachesLook(diffPaths(diff('apps/customer/src/features/pay/screen/index.tsx'))), true);
   assert.equal(reachesLook(diffPaths(diff('packages/ui/src/lit/lit.css'))), true);
   assert.equal(reachesLook(diffPaths(diff('services/svc-bank/src/index.ts'))), false);
 });

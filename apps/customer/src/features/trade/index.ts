@@ -42,3 +42,6 @@ export { ActionLimitWarning, SpotShortOffer, useAccountMode } from './account/Ac
 export type { Order } from './trade-api';
 export { DeskSessionLine, DeskSessionProvider } from './venue/VenueSession';
 export { venueConvertApi } from './venue-convert-api';
+export { createTradeApi } from './trade-api';
+/** The vendored chart library, loaded on demand: a page that draws a chart reads it when it draws one. */
+export const loadChartLibrary = () => import('./vendor/lightweight-charts.standalone.production.js');

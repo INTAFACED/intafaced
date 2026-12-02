@@ -1,0 +1,867 @@
+// The perp desk's docked frame at a 1440x900 computer with a position open: the chart panel shows the whole
+// plot, its candles and its time axis, above the positions panel, with nothing scrolled. The demo world's seeded trader
+// holds a BTC-PERP long and a resting order, so the totals strip, the flatten hold and the position lines are all drawn.
+import { expect, test } from '@playwright/test';
+import { connectDemoWallet, LOADING, prepareDemoPage, startDemoNode } from '../../../../tests/demo-world/page.mjs';
+import { DEMO_NOW, demoAnswer } from '../../../../tests/demo-world/index.mjs';
+
+/** The least plot height that still reads as a chart: the kit's short canvas (templates.css, .lt-canvas-short, 12rem). */
+const LEAST_PLOT = 12 * 16;
+
+let node;
+test.beforeAll(async () => {
+  node = await startDemoNode();
+});
+test.afterAll(async () => {
+  await node?.close();
+});
+
+test('desk at 1440x900: the whole chart plot and its time axis show above the positions panel', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await page.goto('/trade/perps');
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+
+  const chart = page.getByTestId('perps-chart');
+  const plot = chart.getByTestId('pc-host');
+  await expect(plot.locator('canvas').first()).toBeAttached();
+  // A position is open: its row is in the positions panel.
+  await expect(page.getByTestId('perps-blotter').getByRole('row').filter({ hasText: 'BTC-PERP' }).first()).toBeVisible();
+  // From the top of the page, as the desk opens.
+  await page.evaluate(() => {
+    window.scrollTo(0, 0);
+    return new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+  });
+
+  const fit = await chart.evaluate((panel) => {
+    const body = panel.querySelector('.pd-panel-body');
+    const host = panel.querySelector('[data-testid="pc-host"]');
+    const blotter = document.querySelector('[data-testid="perps-blotter"]');
+    const b = body.getBoundingClientRect();
+    const h = host.getBoundingClientRect();
+    return {
+      scrolled: body.scrollTop,
+      bodyTop: b.top,
+      bodyBottom: b.bottom,
+      plotTop: h.top,
+      plotBottom: h.bottom,
+      plotHeight: h.height,
+      blotterTop: blotter.getBoundingClientRect().top,
+      windowBottom: innerHeight,
+    };
+  });
+  // Nothing scrolled: the default desk as it opens.
+  expect(fit.scrolled).toBe(0);
+  // The plot (candles and time axis, which the engine draws inside its host) lies wholly inside the chart panel's
+  // visible body, and so above the positions panel.
+  expect(fit.plotTop).toBeGreaterThanOrEqual(fit.bodyTop);
+  expect(fit.plotBottom, JSON.stringify(fit)).toBeLessThanOrEqual(fit.bodyBottom + 0.5);
+  expect(fit.plotBottom).toBeLessThanOrEqual(fit.blotterTop);
+  expect(fit.plotBottom).toBeLessThanOrEqual(fit.windowBottom);
+  expect(fit.plotHeight).toBeGreaterThanOrEqual(LEAST_PLOT);
+});
+
+// The book column's order row and middle: Long, the size stepper and Short on one line inside
+// the column, and the venue's last trade highlighted between the asks and the bids, the same print the tape shows first.
+test('desk at 1440x900: the ladder keeps its size stepper between Long and Short on one row, and shows the last trade', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await page.goto('/trade/perps');
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+
+  const column = page.getByTestId('perps-chart').getByTestId('venue-book-tape');
+  await expect(column.getByTestId('perps-book-row').first()).toBeVisible();
+  const col = await column.boundingBox();
+  const keys = [];
+  for (const id of ['perps-book-long', 'perps-book-size', 'perps-book-short']) {
+    const box = await column.getByTestId(id).boundingBox();
+    expect(box, id).not.toBeNull();
+    keys.push({ id, ...box });
+  }
+  const [long, size, short] = keys;
+  // One row: each key's middle on the same line, in the order Long, the size, Short, none on another.
+  for (const key of [size, short]) expect(Math.abs(key.y + key.height / 2 - (long.y + long.height / 2)), key.id).toBeLessThanOrEqual(2);
+  expect(long.x + long.width).toBeLessThanOrEqual(size.x + 0.5);
+  expect(size.x + size.width).toBeLessThanOrEqual(short.x + 0.5);
+  // All inside the column, with the words of both keys whole.
+  expect(long.x).toBeGreaterThanOrEqual(col.x - 0.5);
+  expect(short.x + short.width).toBeLessThanOrEqual(col.x + col.width + 0.5);
+  for (const id of ['perps-book-long', 'perps-book-short']) {
+    const cut = await column.getByTestId(id).evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+    expect(cut, `${id} cuts its word`).toBe(false);
+  }
+  const input = await column
+    .getByTestId('perps-book-size')
+    .locator('input')
+    .evaluate((el) => ({ value: el.value, scroll: el.scrollWidth, client: el.clientWidth }));
+  expect(input.scroll, `the size shows whole: ${JSON.stringify(input)}`).toBeLessThanOrEqual(input.client + 1);
+
+  // The last trade sits between the best ask and the best bid, and it is the tape's newest print.
+  const last = column.getByTestId('perps-book-last');
+  await expect(last).toBeVisible();
+  const lastText = (await last.textContent()).trim();
+  const order = await column.evaluate((el) => {
+    const mid = el.querySelector('[data-testid="perps-book-last"]');
+    const asks = [...el.querySelectorAll('[data-testid="perps-book-row"][data-side="ask"]')];
+    const bids = [...el.querySelectorAll('[data-testid="perps-book-row"][data-side="bid"]')];
+    const follows = (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    return { afterAsks: asks.every((a) => follows(a, mid)), beforeBids: bids.every((b) => follows(mid, b)) };
+  });
+  expect(order).toEqual({ afterAsks: true, beforeBids: true });
+  await column.getByRole('tab', { name: 'Last trades' }).click();
+  const newest = (await column.getByTestId('perps-tape-row').first().locator('td').first().textContent()).trim();
+  expect(lastText).toBe(newest);
+});
+
+// Each of the three presets, switched from its layout tab: every panel it names is drawn, inside the window, beside its
+// neighbours with none on another's cells, and a picture of it is kept for the review (PERPS_FIT_SHOTS, when set).
+const PRESETS = [
+  { tab: 'Trade', panels: ['perps-markets', 'perps-chart', 'perps-blotter', 'perps-ticket'] },
+  { tab: 'Chart focus', panels: ['perps-chart', 'perps-blotter', 'perps-ticket'] },
+  { tab: 'Two charts', panels: ['perps-chart', 'perps-chart-2', 'perps-blotter', 'perps-ticket'] },
+];
+
+test('desk at 1440x900: each preset draws its panels inside the window, none on another, every chart with a whole plot', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await page.goto('/trade/perps');
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+  const layouts = page.getByRole('navigation', { name: 'Layouts' });
+  for (const preset of PRESETS) {
+    await layouts.getByRole('button', { name: preset.tab, exact: true }).click();
+    await expect(layouts.getByRole('button', { name: preset.tab, exact: true })).toHaveAttribute('aria-current', 'true');
+    const frame = page.getByTestId('perps-frame');
+    const shown = await frame.locator('section.pd-panel').evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')));
+    expect(shown).toEqual(preset.panels);
+    const boxes = [];
+    for (const id of preset.panels) {
+      const box = await page.getByTestId(id).boundingBox();
+      expect(box, id).not.toBeNull();
+      expect(box.width, id).toBeGreaterThan(100);
+      expect(box.height, id).toBeGreaterThan(100);
+      expect(box.y + box.height, id).toBeLessThanOrEqual(900 + 0.5);
+      expect(box.x + box.width, id).toBeLessThanOrEqual(1440 + 0.5);
+      boxes.push({ id, ...box });
+    }
+    for (const a of boxes)
+      for (const b of boxes) {
+        if (a === b) continue;
+        const across = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+        const down = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+        expect(across > 1 && down > 1, `${a.id} on ${b.id}`).toBe(false);
+      }
+    // Every chart in the preset draws a plot at least the kit's short canvas high.
+    for (const id of preset.panels.filter((one) => one.startsWith('perps-chart'))) {
+      const plot = await page.getByTestId(id).getByTestId('pc-host').boundingBox();
+      expect(plot?.height ?? 0, id).toBeGreaterThanOrEqual(LEAST_PLOT);
+    }
+    if (process.env.PERPS_FIT_SHOTS)
+      await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/${preset.tab.toLowerCase().replace(/ /g, '-')}-1440.png` });
+  }
+});
+
+// On a phone the positions stack as cards, and the headers they hide must still leave a sort key a finger can
+// reach: the Size key is drawn on screen, a real tap (no force) lands on it, and the column turns sorted with its arrow.
+test('desk at 390x844: the positions can be sorted by Size with a tap (a real pointer click, no force)', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await page.goto('/trade/perps');
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+
+  const positions = page.getByTestId('perps-blotter').getByTestId('venue-positions');
+  await expect(positions.getByRole('row').filter({ hasText: 'BTC-PERP' }).first()).toBeVisible();
+  const size = positions.locator('thead').getByRole('button', { name: /^Size/ });
+  await size.scrollIntoViewIfNeeded();
+  const box = await size.boundingBox();
+  expect(box, 'the Size sort key has a box on screen').not.toBeNull();
+  // A key a finger can find: not clipped to nothing.
+  expect(box.width).toBeGreaterThanOrEqual(16);
+  expect(box.height).toBeGreaterThanOrEqual(16);
+  await size.click({ timeout: 5_000 });
+  const head = positions.locator('thead th').filter({ has: page.getByRole('button', { name: /^Size/ }) });
+  await expect(head).toHaveAttribute('aria-sort', 'descending');
+  await expect(head.locator('.lt-arrow-down')).toHaveCount(1);
+});
+
+/**
+ * The figures a running venue publishes for the demo world's perpetuals, which its recording leaves unpublished: a mark,
+ * a funding rate (one paid each way) and open interest, each as wide as a live list shows them: the figures, not the
+ * headers, are what widen the table.
+ */
+const LIVE_FIGURES = {
+  'BTC-PERP': { mark: '59990', rate: '0.0000125', openInterest: '28412.53' },
+  'ETH-PERP': { mark: '3000', rate: '-0.0000125', openInterest: '612345.8' },
+};
+
+/**
+ * More perpetuals, as the TEST venue simulator lists them: longer symbols than the demo world's in the Market column, and
+ * enough rows for a two-digit rank.
+ */
+const MORE_PERPS = ['XSTK', 'XSTD', 'XRSK', 'XLIQ', 'XFND', 'XBIL', 'XCRS', 'XTGM', 'XDEV'].map((base) => ({
+  symbol: `${base}-PERP`,
+  baseAsset: base,
+  mark: '100',
+  rate: '0.0000125',
+  openInterest: '1500',
+}));
+
+/** The demo world's markets answer with each perpetual's live figures filled in, and the simulator's perpetuals after them. */
+async function publishLiveFigures(page) {
+  await page.route(/\/api\/v1\/venue\/markets(\?|$)/, (route) => {
+    const r = route.request();
+    const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn: true, now: DEMO_NOW });
+    if (!answer) return route.fallback();
+    const listed = answer.json.value;
+    const template = listed.find((m) => m.symbol === 'ETH-PERP');
+    const extra = template ? MORE_PERPS.map((m) => ({ ...template, symbol: m.symbol, baseAsset: m.baseAsset })) : [];
+    const markets = [...listed, ...extra].map((m) => {
+      const live = MORE_PERPS.find((p) => p.symbol === m.symbol) ?? LIVE_FIGURES[m.symbol];
+      if (!live) return m;
+      return {
+        ...m,
+        mark: { known: true, value: live.mark },
+        funding: {
+          known: true,
+          value: { rate: live.rate, intervalSeconds: 3600, nextFundingAt: new Date(DEMO_NOW + 3_600_000).toISOString() },
+        },
+        openInterest: { known: true, value: { size: live.openInterest, capSize: null } },
+      };
+    });
+    return route.fulfill({
+      status: answer.status,
+      contentType: 'application/json',
+      body: JSON.stringify({ ...answer.json, value: markets }),
+    });
+  });
+}
+
+// The markets column at a 1440x900 computer, as the desk opens, shows its headers whole: Market, Mark, Funding and
+// Open interest each lie inside the column's visible box with nothing scrolled, and no header's words are cut, with the
+// figures a running venue publishes in the rows, not only the demo world's unpublished dashes.
+test('desk at 1440x900: the markets column shows Market, Mark, Funding and Open interest whole', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await publishLiveFigures(page);
+  await page.goto('/trade/perps');
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+
+  const markets = page.getByTestId('venue-contract-list');
+  const table = markets.getByRole('grid', { name: 'Markets' });
+  await expect(table.getByRole('row').nth(1)).toBeVisible();
+  // The live figures are drawn: the widths below are measured with them in the rows.
+  await expect(table.getByRole('row').filter({ hasText: 'BTC-PERP' })).toContainText('59,990');
+  await expect(table.getByRole('row').filter({ hasText: 'ETH-PERP' })).toContainText('612,345.8');
+  await expect(table.getByRole('row').filter({ hasText: 'XDEV-PERP' })).toContainText('11');
+
+  const heads = await markets.evaluate((column) => {
+    const region = column.querySelector('.lt-table-scroll') ?? column;
+    const r = region.getBoundingClientRect();
+    return {
+      scrolled: region.scrollLeft,
+      regionStart: r.left,
+      regionEnd: r.right,
+      cells: [...column.querySelectorAll('thead th')].map((th) => {
+        const box = th.getBoundingClientRect();
+        // The header's words, measured as drawn: a range over its text, so a sort button's own clipping counts too.
+        const range = document.createRange();
+        range.selectNodeContents(th);
+        const words = range.getBoundingClientRect();
+        const clipped = [th, ...th.querySelectorAll('*')].some((el) => el.scrollWidth > el.clientWidth + 0.5);
+        return { text: th.textContent.trim(), start: box.left, end: box.right, wordsEnd: words.right, clipped };
+      }),
+    };
+  });
+  const named = (text) => heads.cells.find((c) => c.text.startsWith(text));
+  expect(heads.scrolled).toBe(0);
+  for (const text of ['Market', 'Mark', 'Funding', 'Open interest']) {
+    const cell = named(text);
+    expect(cell, `${text} header: ${JSON.stringify(heads)}`).toBeTruthy();
+    expect(cell.clipped, `${text} header's words cut: ${JSON.stringify(heads)}`).toBe(false);
+    expect(cell.start, `${text} header starts in view: ${JSON.stringify(heads)}`).toBeGreaterThanOrEqual(heads.regionStart - 0.5);
+    expect(cell.end, `${text} header ends in view: ${JSON.stringify(heads)}`).toBeLessThanOrEqual(heads.regionEnd + 0.5);
+    expect(cell.wordsEnd, `${text} header's words end in view: ${JSON.stringify(heads)}`).toBeLessThanOrEqual(heads.regionEnd + 0.5);
+  }
+});
+
+// The market search at a 1440x900 computer (intafaced issue 12226): with BTC-PERP picked in Markets, the watchlist's
+// magnifier opens the whole popup over the workspace: its search box, the All, Perps and Spot chips, each result's open
+// key from its first letter and its add key, and the close key all lie inside the window and are what a pointer hits
+// there (no ancestor clips them), with the Markets column not scrolled sideways to show them. The Markets column is
+// first narrowed as far as its border goes (a person may drag it there), so the popup is wider than the column.
+test('desk at 1440x900: the market search popup shows its box, chips and results whole over the workspace', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await page.goto('/trade/perps');
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+
+  // The border at the Markets column's end, moved back by keys until it stops: the column at its least width.
+  const column = page.getByTestId('perps-markets');
+  const end = (await column.boundingBox()).x + (await column.boundingBox()).width;
+  const borders = page.getByRole('separator');
+  let border = null;
+  for (let i = 0; i < (await borders.count()); i += 1) {
+    const box = await borders.nth(i).boundingBox();
+    if (box && box.height > 300 && Math.abs(box.x + box.width / 2 - end) < 12) border = borders.nth(i);
+  }
+  expect(border, 'the Markets column has a border to drag').not.toBeNull();
+  const least = await border.getAttribute('aria-valuemin');
+  for (let i = 0; i < 24 && (await border.getAttribute('aria-valuenow')) !== least; i += 1) await border.press('ArrowLeft');
+  await expect(border).toHaveAttribute('aria-valuenow', least);
+  const narrow = await column.boundingBox();
+  expect(narrow.width, 'the column is now narrower than the popup').toBeLessThan(320);
+
+  const markets = page.getByTestId('venue-contract-list');
+  await markets
+    .getByLabel(/^BTC-PERP · /)
+    .first()
+    .click();
+  await page.getByTestId('perps-market-search-open').click();
+  const search = page.getByRole('dialog', { name: 'Search markets' });
+  await expect(search).toBeVisible();
+  await expect(search.getByRole('textbox', { name: 'Search markets', exact: true })).toBeFocused();
+  await expect(search.locator('.pdm-hit').first()).toBeVisible();
+
+  const seen = await search.evaluate((popup) => {
+    // A part is seen whole when its box lies in the window and a pointer at its start, middle and end lands on it.
+    const whole = (el) => {
+      const r = el.getBoundingClientRect();
+      const y = r.top + r.height / 2;
+      const hits = [r.left + 2, r.left + r.width / 2, r.right - 2].map((x) => {
+        const at = document.elementFromPoint(x, y);
+        return at !== null && (at === el || el.contains(at));
+      });
+      return { left: r.left, right: r.right, inWindow: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, hits };
+    };
+    const parts = {
+      field: popup.querySelector('input'),
+      close: popup.querySelector('button[aria-label="Close"]'),
+      ...Object.fromEntries([...popup.querySelectorAll('.pdm-chips button')].map((b) => [`chip ${b.textContent.trim()}`, b])),
+    };
+    for (const [i, hit] of [...popup.querySelectorAll('.pdm-hit')].slice(0, 3).entries()) {
+      parts[`result ${i} open`] = hit.querySelector('.pdm-hit-open');
+      const key = hit.querySelector('button:not(.pdm-hit-open)');
+      if (key) parts[`result ${i} add`] = key;
+    }
+    const column = document.querySelector('[data-testid="perps-markets"]');
+    const scrolled = [column, ...column.querySelectorAll('*')].some((el) => el.scrollLeft > 0);
+    const c = column.getBoundingClientRect();
+    return {
+      scrolled,
+      column: { left: c.left, right: c.right },
+      parts: Object.fromEntries(Object.entries(parts).map(([k, el]) => [k, el ? whole(el) : null])),
+    };
+  });
+  expect(seen.scrolled, `the Markets column scrolled sideways: ${JSON.stringify(seen)}`).toBe(false);
+  // Every key drawn: the add keys too, when the signed-in list has loaded.
+  for (const name of ['field', 'close', 'chip All', 'chip Perps', 'chip Spot', 'result 0 open', ...Object.keys(seen.parts)]) {
+    const part = seen.parts[name];
+    expect(part, `${name}: ${JSON.stringify(seen)}`).toBeTruthy();
+    expect(part.inWindow, `${name} in the window: ${JSON.stringify(seen)}`).toBe(true);
+    expect(part.hits, `${name} seen at its start, middle and end: ${JSON.stringify(seen)}`).toEqual([true, true, true]);
+  }
+  if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/market-search-1440.png` });
+});
+
+// S10: + beside the layout tabs opens the new-layout chooser, drawn whole over the desk: Start from scratch and
+// each template lie inside the window, the point at each one's centre hits that option (nothing clips it or lies on
+// it), and a real pointer click on a template adds and shows its layout. On a 390x844 phone + sits at the bar's end
+// edge, so the chooser must still open whole inside the window.
+for (const { width, height } of [
+  { width: 1440, height: 900 },
+  { width: 390, height: 844 },
+])
+  test(`desk at ${width}x${height}: + opens the new-layout chooser over the desk, every option seen and clickable`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await prepareDemoPage(page, {
+      signedIn: true,
+      node: node.url,
+      refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+    });
+    await page.goto('/trade/perps');
+    await connectDemoWallet(page, { signedIn: true });
+    await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+
+    const add = page.getByTestId('perps-layout-add');
+    await add.click();
+    await expect(add).toHaveAttribute('aria-expanded', 'true');
+    const chooser = page.getByRole('dialog', { name: 'New layout' });
+    await expect(chooser).toBeVisible();
+    const options = ['perps-preset-scratch', 'perps-preset-trade', 'perps-preset-chart-focus', 'perps-preset-two-charts'];
+    const seen = await page.evaluate((ids) => {
+      return ids.map((id) => {
+        const el = document.querySelector(`[data-testid="${id}"]`);
+        const r = el.getBoundingClientRect();
+        const x = r.left + r.width / 2;
+        const y = r.top + r.height / 2;
+        const hit = document.elementFromPoint(x, y);
+        return {
+          id,
+          top: r.top,
+          bottom: r.bottom,
+          left: r.left,
+          right: r.right,
+          hits: !!hit && el.contains(hit),
+          hit: hit?.outerHTML.slice(0, 120),
+        };
+      });
+    }, options);
+    for (const one of seen) {
+      expect(one.hits, `${one.id} is the element at its own centre: ${JSON.stringify(one)}`).toBe(true);
+      expect(one.top, one.id).toBeGreaterThanOrEqual(0);
+      expect(one.bottom, one.id).toBeLessThanOrEqual(height + 0.5);
+      expect(one.left, one.id).toBeGreaterThanOrEqual(0);
+      expect(one.right, one.id).toBeLessThanOrEqual(width + 0.5);
+    }
+    await expect(chooser.getByRole('button', { name: /Start from scratch/ })).toBeVisible();
+    await page.getByTestId('perps-preset-two-charts').click({ timeout: 5_000 });
+    await expect(chooser).toHaveCount(0);
+    const layouts = page.getByRole('navigation', { name: 'Layouts' });
+    await expect(layouts.getByRole('button', { name: 'Two charts 2', exact: true })).toHaveAttribute('aria-current', 'true');
+  });
+
+// The positions panel at a 1440x900 computer, as the desk opens: the open position's close controls (its percentage
+// field and its Close key) lie wholly inside the positions table's visible box, with nothing scrolled sideways.
+test('desk at 1440x900: the open position shows its Close key and its percentage field with nothing scrolled', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await page.goto('/trade/perps');
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+
+  const positions = page.getByTestId('perps-blotter').getByTestId('venue-positions');
+  const row = positions.getByRole('row').filter({ hasText: 'BTC-PERP' }).first();
+  await expect(row).toBeVisible();
+  const close = row.getByTestId('venue-close');
+  await expect(close.getByRole('button', { name: /^Close \d+%$/ })).toBeVisible();
+
+  const fit = await positions.evaluate((panel) => {
+    const region = panel.querySelector('.lt-table-scroll') ?? panel;
+    const r = region.getBoundingClientRect();
+    const control = panel.querySelector('tr[data-symbol="BTC-PERP"] [data-testid="venue-close"]');
+    const box = (el) => {
+      const b = el.getBoundingClientRect();
+      return { start: b.left, end: b.right };
+    };
+    return {
+      scrolled: region.scrollLeft,
+      regionStart: r.left,
+      regionEnd: r.right,
+      field: box(control.querySelector('input')),
+      key: box(control.querySelector('button')),
+    };
+  });
+  expect(fit.scrolled).toBe(0);
+  for (const [name, part] of [
+    ['percentage field', fit.field],
+    ['Close key', fit.key],
+  ]) {
+    expect(part.start, `${name} starts in view: ${JSON.stringify(fit)}`).toBeGreaterThanOrEqual(fit.regionStart - 0.5);
+    expect(part.end, `${name} ends in view: ${JSON.stringify(fit)}`).toBeLessThanOrEqual(fit.regionEnd + 0.5);
+  }
+});
+
+// The Trade layout at a 1440x900 computer, as the desk opens with a position held: the positions panel, scrolled to its
+// top, shows the first position's figures and its Close key inside its visible body, never below its edge (issue 12302).
+test('desk at 1440x900: the first open position, its figures and its Close key show in the positions panel with nothing scrolled', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await page.goto('/trade/perps');
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+
+  const panel = page.getByTestId('perps-blotter');
+  const row = panel.getByTestId('venue-positions').getByRole('row').filter({ hasText: 'BTC-PERP' }).first();
+  await expect(row).toBeAttached();
+  await expect(row.getByTestId('venue-close').getByRole('button', { name: /^Close \d+%$/ })).toBeAttached();
+  await page.evaluate(() => {
+    window.scrollTo(0, 0);
+    return new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+  });
+
+  const fit = await panel.evaluate((root) => {
+    const body = root.querySelector('.pd-panel-body');
+    const tr = root.querySelector('[data-testid="venue-positions"] tr[data-symbol="BTC-PERP"]');
+    // A figure's box is its drawn text (a range over the cell's contents), not the cell, which may be taller.
+    const text = (cell) => {
+      const range = document.createRange();
+      range.selectNodeContents(cell);
+      const b = range.getBoundingClientRect();
+      return { top: b.top, bottom: b.bottom };
+    };
+    const key = tr.querySelector('[data-testid="venue-close"] button').getBoundingClientRect();
+    const b = body.getBoundingClientRect();
+    return {
+      scrolled: body.scrollTop,
+      bodyTop: b.top,
+      bodyBottom: b.bottom,
+      market: text(tr.querySelector('td, th')),
+      size: text(tr.querySelector('[data-cell="size"]')),
+      liquidation: text(tr.querySelector('[data-cell="liquidation"]')),
+      closeKey: { top: key.top, bottom: key.bottom },
+    };
+  });
+  // As the desk opens: nothing scrolled.
+  expect(fit.scrolled).toBe(0);
+  for (const [name, part] of [
+    ['market', fit.market],
+    ['size', fit.size],
+    ['liquidation price', fit.liquidation],
+    ['Close key', fit.closeKey],
+  ]) {
+    expect(part.top, `${name} starts inside the panel: ${JSON.stringify(fit)}`).toBeGreaterThanOrEqual(fit.bodyTop - 0.5);
+    expect(part.bottom, `${name} ends inside the panel: ${JSON.stringify(fit)}`).toBeLessThanOrEqual(fit.bodyBottom + 0.5);
+  }
+});
+
+// On a phone the positions stack as cards, and a card's close percent stays on one row with its Close key: the desk's
+// stacked close controls are for the computer's table only, so the card's keys never run onto the next card.
+test('desk at 390x844: a position card keeps its percentage field and its Close key on one row', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await page.goto('/trade/perps');
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+
+  const close = page.getByTestId('perps-blotter').locator('tr[data-symbol="BTC-PERP"] [data-testid="venue-close"]');
+  await expect(close.getByRole('button', { name: /^Close \d+%$/ })).toBeVisible();
+  const field = await close.locator('input').boundingBox();
+  const key = await close.getByRole('button', { name: /^Close \d+%$/ }).boundingBox();
+  // Side by side: the key starts after the field ends, and the two overlap in height.
+  expect(key.x, JSON.stringify({ field, key })).toBeGreaterThanOrEqual(field.x + field.width - 0.5);
+  expect(Math.min(field.y + field.height, key.y + key.height) - Math.max(field.y, key.y)).toBeGreaterThan(0);
+});
+
+// The account panel (intafaced issue 12294): the account key in the desk's bar opens the whole panel inside the window,
+// its Venue account heading, its close key and what it says lying wholly on screen and being what a pointer hits there.
+// On a 390x844 phone the account key sits mid-bar, so a panel hung from its end edge ran 62px past the window's start;
+// before a wallet is connected the panel says to connect one, and with one it shows the equity. The docked computer
+// desk keeps its panel under the key.
+for (const { width, height, wallet } of [
+  { width: 390, height: 844, wallet: false },
+  { width: 390, height: 844, wallet: true },
+  { width: 1440, height: 900, wallet: true },
+])
+  test(`desk at ${width}x${height}${wallet ? '' : ' before a wallet is connected'}: the account key opens the whole account panel inside the window`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await prepareDemoPage(page, {
+      signedIn: true,
+      node: node.url,
+      refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+    });
+    await page.goto('/trade/perps');
+    if (wallet) await connectDemoWallet(page, { signedIn: true });
+    await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+
+    await page.getByTestId('perps-account-chip').click({ timeout: 5_000 });
+    const panel = page.getByRole('dialog', { name: 'Venue account' });
+    await expect(panel).toBeVisible();
+    await expect(panel.getByRole('heading', { name: /Venue account/ })).toBeVisible();
+    if (!wallet) await expect(panel).toContainText('Connect the wallet your venue account belongs to, and its equity shows here.');
+
+    const seen = await panel.evaluate((box) => {
+      const parts = [
+        box,
+        box.querySelector('.pdx-title'),
+        box.querySelector('.pdx-head button'),
+        box.querySelector('.pdx-note, .pdx-body'),
+      ];
+      return parts.map((el, i) => {
+        el.scrollIntoView({ block: 'nearest' });
+        const r = el.getBoundingClientRect();
+        const at = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 8));
+        return {
+          id: ['panel', 'heading', 'close', 'words'][i],
+          top: r.top,
+          bottom: r.bottom,
+          left: r.left,
+          right: r.right,
+          hits: el === at || el.contains(at),
+        };
+      });
+    });
+    for (const one of seen) {
+      expect(one.hits, `${one.id} is the element at its own centre: ${JSON.stringify(one)}`).toBe(true);
+      expect(one.left, `${one.id}: ${JSON.stringify(one)}`).toBeGreaterThanOrEqual(0);
+      expect(one.right, `${one.id}: ${JSON.stringify(one)}`).toBeLessThanOrEqual(width + 0.5);
+      expect(one.top, `${one.id}: ${JSON.stringify(one)}`).toBeGreaterThanOrEqual(0);
+      expect(one.bottom, `${one.id}: ${JSON.stringify(one)}`).toBeLessThanOrEqual(height + 0.5);
+    }
+    await panel.getByRole('button', { name: 'Close' }).click({ timeout: 5_000 });
+    await expect(panel).toHaveCount(0);
+  });
+
+/** The demo venue's own listing and market states, each perpetual's entry copied under TEST symbols to make `total`. */
+async function listMorePerps(page, total) {
+  const widen = (list) => {
+    const perps = list.filter((m) => m.kind === 'perpetual');
+    const extra = Array.from({ length: Math.max(0, total - perps.length) }, (_, i) => {
+      const base = `TST${String(i + 1).padStart(2, '0')}`;
+      return { ...perps[i % perps.length], symbol: `${base}-PERP`, baseAsset: base };
+    });
+    return [...list, ...extra];
+  };
+  for (const [path, at] of [
+    ['/api/v1/venue/markets', (json, f) => ({ ...json, value: f(json.value) })],
+    ['/api/v1/venue/market-states', (json, f) => ({ ...json, value: { ...json.value, markets: f(json.value.markets) } })],
+  ])
+    await page.route(
+      (url) => url.pathname === path,
+      (route) => {
+        const r = route.request();
+        const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn: true, now: DEMO_NOW });
+        return route.fulfill({ status: answer.status, contentType: 'application/json', body: JSON.stringify(at(answer.json, widen)) });
+      },
+    );
+}
+
+// The default desk's Markets panel at a computer, with more perpetuals listed than it shows at once: every perpetual a
+// distinct numbered row, "+ Add" below the list and the venue's information below that, no text drawn over other text.
+test('desk at 1440x900: the Markets rows, + Add and the venue information are drawn apart', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await listMorePerps(page, 16);
+  await page.goto('/trade/perps');
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+
+  const panel = page.getByTestId('perps-markets');
+  const grid = panel.getByRole('grid', { name: 'Markets' });
+  const rows = grid.getByRole('row').filter({ has: page.getByRole('gridcell') });
+  await expect(rows.first()).toBeVisible();
+  const count = await rows.count();
+  expect(count, 'every perpetual listed is a row').toBe(16);
+  for (let i = 0; i < count; i++) await expect(rows.nth(i).getByRole('gridcell').first()).toHaveText(String(i + 1));
+
+  const add = panel.getByTestId('perps-watchlist-add');
+  const list = await panel.getByTestId('venue-contract-list').boundingBox();
+  const addBox = await add.boundingBox();
+  expect(addBox.y, '+ Add starts below the list').toBeGreaterThanOrEqual(list.y + list.height - 0.5);
+  // Each row, as far as it is painted (cut to every box that scrolls or clips it), lies clear of "+ Add" and of
+  // everything after the markets column: the venue's information.
+  const crossings = await panel.evaluate((root) => {
+    const column = root.querySelector('[data-testid="perps-watchlist"]');
+    const painted = (el) => {
+      let r = el.getBoundingClientRect();
+      let box = { top: r.top, bottom: r.bottom, left: r.left, right: r.right };
+      for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+        const c = getComputedStyle(a);
+        if (c.overflowX === 'visible' && c.overflowY === 'visible') continue;
+        r = a.getBoundingClientRect();
+        box = {
+          top: Math.max(box.top, r.top),
+          bottom: Math.min(box.bottom, r.bottom),
+          left: Math.max(box.left, r.left),
+          right: Math.min(box.right, r.right),
+        };
+      }
+      return box.bottom - box.top > 1 && box.right - box.left > 1 ? box : null;
+    };
+    const others = [column.querySelector('[data-testid="perps-watchlist-add"]')];
+    for (let next = column.nextElementSibling; next; next = next.nextElementSibling) others.push(next);
+    const found = [];
+    for (const row of column.querySelectorAll('tbody tr')) {
+      const a = painted(row);
+      if (!a) continue;
+      for (const other of others) {
+        const b = painted(other);
+        if (!b) continue;
+        const across = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+        const down = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+        if (across > 1 && down > 1) found.push(`${row.textContent.trim().slice(0, 20)} × ${other.textContent.trim().slice(0, 30)}`);
+      }
+    }
+    return found;
+  });
+  expect(crossings, 'a Markets row drawn over + Add or the venue information').toEqual([]);
+});
+
+// The chart's head is one slim row at 1440: the market, the last price and the change (with its "since") on
+// the left, every toolbar key and the ⋮ menu on the same line at its end, none wrapped onto a second row.
+test('desk at 1440x900: the chart head keeps the market, price, change and every toolbar key on one row', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await page.goto('/trade/perps');
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+
+  const chart = page.getByTestId('perps-chart');
+  await expect(chart.getByTestId('perps-chart-last')).toBeVisible();
+  await expect(chart.getByTestId('perps-chart-change')).toBeVisible();
+  await expect(chart.getByTestId('perps-chart-change')).toContainText('since');
+  const row = await chart.evaluate((panel) => {
+    const head = panel.querySelector('.pd-panel-head');
+    const box = (el) => {
+      const r = el.getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom, left: r.left, right: r.right };
+    };
+    const keys = [...head.querySelectorAll('.pdc-tools > *'), head.querySelector(':scope > :last-child')];
+    return {
+      head: box(head),
+      name: box(head.querySelector('.pd-panel-name')),
+      search: box(head.querySelector('.pd-panel-search')),
+      figures: [...head.querySelectorAll('.pdc-figures > *')].map(box),
+      keys: keys.map(box),
+    };
+  });
+  const middle = (b) => (b.top + b.bottom) / 2;
+  const line = middle(row.name);
+  const parts = [row.search, ...row.figures, ...row.keys];
+  // One line: every part's middle within a few pixels of the panel name's, and the head no taller than a slim row.
+  for (const part of parts) expect(Math.abs(middle(part) - line), JSON.stringify(row)).toBeLessThanOrEqual(4);
+  expect(row.head.bottom - row.head.top, JSON.stringify(row.head)).toBeLessThanOrEqual(40);
+  // Nothing past the panel's end: the last key (the ⋮ menu) ends inside the head.
+  expect(row.keys.at(-1).right).toBeLessThanOrEqual(row.head.right + 0.5);
+  // The keys sit after the figures, at the row's end.
+  expect(row.keys[0].left).toBeGreaterThanOrEqual(Math.max(...row.figures.map((f) => f.right)));
+});
+
+// A 390 px phone: the layout strip runs past the window's edge, and it shows that it does. Until it is scrolled to its
+// end a shade covers its end edge, + beside it stays whole in the window, and scrolled to its end the shade lifts and
+// the last tab's menu key shows whole.
+test('desk at 390x844: the layout strip fades at its end edge until scrolled there, with + always whole', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await page.goto('/trade/perps');
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+  const layouts = page.getByRole('navigation', { name: 'Layouts' });
+  await expect(layouts.getByRole('button', { name: 'Two charts', exact: true })).toBeAttached();
+  // Measured until the bar settles (its chips fill in as the demo world answers).
+  const measure = () =>
+    layouts.evaluate((strip) => {
+      const whole = (key) => {
+        const b = key.getBoundingClientRect();
+        return b.left >= -0.5 && b.right <= innerWidth + 0.5;
+      };
+      const keys = [...strip.querySelectorAll('button')];
+      return {
+        more: strip.scrollWidth - strip.clientWidth > 0,
+        faded: getComputedStyle(strip, '::after').content !== 'none',
+        add: whole(document.querySelector('[data-testid="perps-layout-add"]')),
+        last: whole(keys.at(-1)),
+      };
+    });
+  // As the desk opens: more tabs than fit, the end edge faded, + whole.
+  await expect.poll(measure, { timeout: 10_000 }).toMatchObject({ more: true, faded: true, add: true });
+  // Scrolled to its end: the fade lifts and the last tab's menu key shows whole.
+  await layouts.evaluate((strip) => strip.scrollTo({ left: strip.scrollWidth }));
+  await expect.poll(measure, { timeout: 10_000 }).toEqual({ more: true, faded: false, add: true, last: true });
+});
+
+// The Trade layout at a 1440x900 computer: a limit order filled in, the ticket at its top. Its foot, Clear and
+// Review long, sits inside the panel's visible body with nothing drawn under it, the fields scrolling above (issue 12329).
+test('desk at 1440x900: the order ticket shows Clear and Review long at its visible foot with nothing scrolled', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await page.goto('/trade/perps');
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+
+  const ticket = page.getByTestId('perps-ticket');
+  await ticket.getByRole('group', { name: 'Order types' }).getByRole('button', { name: 'Limit', exact: true }).click();
+  await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill('59000');
+  await ticket.getByRole('textbox', { name: /^Size/ }).fill('0.01');
+  const clear = ticket.getByTestId('perps-ticket-clear');
+  const review = ticket.getByRole('button', { name: 'Review long' });
+  await expect(clear).toBeAttached();
+  await expect(review).toBeAttached();
+  // The ticket at its top: the order panel scrolled to the ticket's first line, its fields unscrolled. A live trading
+  // session puts the ticket first in the column; the demo world's trader has none, so the offer to start one sits above.
+  await ticket.evaluate((panel) => {
+    const body = panel.querySelector('.pd-panel-body');
+    for (const box of panel.querySelectorAll('.pdt-fields')) box.scrollTop = 0;
+    body.scrollTop += panel.querySelector('[data-testid="venue-ticket"]').getBoundingClientRect().top - body.getBoundingClientRect().top;
+    return new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+  });
+
+  const fit = await ticket.evaluate((panel) => {
+    const body = panel.querySelector('.pd-panel-body').getBoundingClientRect();
+    const keys = [
+      panel.querySelector('[data-testid="perps-ticket-clear"]'),
+      [...panel.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Review long'),
+    ];
+    return {
+      body: { top: body.top, bottom: body.bottom },
+      window: innerHeight,
+      keys: keys.map((key) => {
+        const r = key.getBoundingClientRect();
+        // What is drawn at the key's centre is the key itself: no field or note lies under or over it.
+        const hit = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+        return { name: key.textContent.trim(), top: r.top, bottom: r.bottom, own: !!hit && key.contains(hit) };
+      }),
+    };
+  });
+  for (const key of fit.keys) {
+    expect(key.top, `${key.name} starts inside the order panel: ${JSON.stringify(fit)}`).toBeGreaterThanOrEqual(fit.body.top - 0.5);
+    expect(key.bottom, `${key.name} ends inside the order panel's visible body: ${JSON.stringify(fit)}`).toBeLessThanOrEqual(
+      Math.min(fit.body.bottom, fit.window) + 0.5,
+    );
+    expect(key.own, `${key.name} is the one thing drawn at its centre: ${JSON.stringify(fit)}`).toBe(true);
+  }
+});

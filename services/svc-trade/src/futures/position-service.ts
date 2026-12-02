@@ -41,13 +41,12 @@ import {
   futuresOrderMarginAccount,
   parseAmount,
   positionCollateralAccount,
-  recipes,
   SCALE as LEDGER_SCALE,
   userAvailable,
   type Amount,
-  type LedgerClient,
-  type PostRequest,
 } from '@intafaced/ledger-client';
+import type { TradeLedger } from '../trade-ledger.js';
+import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import type { Position } from '@intafaced/exchange-contract';
 import type { EventBus } from '@intafaced/events';
 import { checkLeverage, initialMargin, LEVERAGE_CAP_UNSET } from './initial-margin.js';
@@ -76,7 +75,9 @@ import {
   type MarkPolicy,
 } from './mark-policy.js';
 import { PROFIT_SOURCE_UNCONFIGURED, type ProfitSource } from './profit-source.js';
-import { payOrOweProfit, profitLegOf } from './futures-payouts.js';
+import { futuresReleaseCall } from './close-calls.js';
+import { futuresAddCall, futuresLockCall } from './margin-recipe-calls.js';
+import { payOrOweProfit } from './futures-payouts.js';
 import { INSURANCE_UNDERFUNDED, checkInsuranceBound } from './insurance-bound.js';
 import { breakerBasis, readAcceptedMark, type PreviousMark } from './accepted-mark.js';
 import { TradeError } from '../spot/types.js';
@@ -542,7 +543,7 @@ export class PositionService {
 
   constructor(
     private readonly sql: Sql,
-    private readonly ledger: LedgerClient,
+    private readonly ledger: TradeLedger,
     private readonly deps: PositionServiceDeps,
   ) {
     this.bus = deps.bus ?? null;
@@ -1864,8 +1865,8 @@ export class PositionService {
       throw new FuturesError('this open was rolled back; submit it again with a new clientOpenId', OPEN_ROLLED_BACK, 409);
     }
     // Money first — never a position row without a ledger claim.
-    await this.ledger.post(
-      recipes.futuresMarginLock({
+    await this.ledger.postRecipe(
+      futuresLockCall({
         positionId,
         userId: input.userId,
         assetId: m.quote_asset,
@@ -1964,13 +1965,13 @@ export class PositionService {
   }
 
   private async releaseFailedOpenMargin(userId: string, positionId: string, assetId: string, amount: Amount): Promise<void> {
-    await this.ledger.post(
-      recipes.futuresMarginRelease({
+    await this.ledger.postRecipe(
+      futuresReleaseCall({
+        releaseId: 1,
         positionId,
         userId,
         assetId,
         amount,
-        sequence: 1,
       }),
     );
   }
@@ -2147,8 +2148,8 @@ export class PositionService {
           }
           this.assertHaircutCredit(figures, delta);
           ledgerAttempted = true;
-          await this.ledger.post(
-            recipes.futuresMarginAdd({
+          await this.ledger.postRecipe(
+            futuresAddCall({
               positionId: row.id,
               userId: input.userId,
               assetId: row.margin_asset,
@@ -2158,13 +2159,13 @@ export class PositionService {
           );
         } else if (delta < 0n) {
           ledgerAttempted = true;
-          await this.ledger.post(
-            recipes.futuresMarginRelease({
+          await this.ledger.postRecipe(
+            futuresReleaseCall({
+              releaseId: seq,
               positionId: row.id,
               userId: input.userId,
               assetId: row.margin_asset,
               amount: -delta,
-              sequence: seq,
             }),
           );
         }
@@ -2301,8 +2302,8 @@ export class PositionService {
         }
 
         ledgerAttempted = true;
-        await this.ledger.post(
-          recipes.futuresMarginAdd({
+        await this.ledger.postRecipe(
+          futuresAddCall({
             positionId: row.id,
             userId: input.userId,
             assetId: row.margin_asset,
@@ -2449,13 +2450,13 @@ export class PositionService {
         const seq = (Number.isFinite(prevSeq) && prevSeq >= 1 ? prevSeq : 1) + 1;
 
         ledgerAttempted = true;
-        await this.ledger.post(
-          recipes.futuresMarginRelease({
+        await this.ledger.postRecipe(
+          futuresReleaseCall({
+            releaseId: seq,
             positionId: row.id,
             userId: input.userId,
             assetId: row.margin_asset,
             amount: input.amount,
-            sequence: seq,
           }),
         );
         await this.afterMarginLedgerPost?.(request);
@@ -2778,7 +2779,7 @@ export class PositionService {
           }
         }
 
-        await this.postClosePlan(tx, { userId, positionId: row.id, assetId: row.margin_asset, posts: plan.recipes });
+        await this.postClosePlan(tx, { userId, positionId: row.id, assetId: row.margin_asset, plan });
 
         /**
          * `accepted_mark` moves here and nowhere else on this path — INSIDE the
@@ -2856,26 +2857,32 @@ export class PositionService {
   /**
    * Post a close plan: the profit leg first through `payOrOweProfit` (paid from
    * the clearing pot, or owed until it holds it), then every other leg in plan
-   * order. Runs under the position row lock, inside the close transaction.
+   * order, each named on the ledger's `postRecipe` door. Runs under the position
+   * row lock, inside the close transaction.
    */
   private async postClosePlan(
     tx: TransactionSql,
-    input: { userId: string; positionId: string; assetId: string; posts: readonly PostRequest[] },
+    input: {
+      userId: string;
+      positionId: string;
+      assetId: string;
+      plan: { readonly calls: readonly PostRecipeCall[]; readonly profitId: string | null; readonly profit: Amount };
+    },
   ): Promise<void> {
-    const profitLeg = profitLegOf(input.posts);
-    if (profitLeg) {
+    const { plan } = input;
+    if (plan.profitId !== null) {
       await payOrOweProfit({
         tx,
         ledger: this.ledger,
-        profitId: profitLeg.idempotencyKey.slice('futures.profit:'.length),
+        profitId: plan.profitId,
         positionId: input.positionId,
         userId: input.userId,
         assetId: input.assetId,
-        amount: profitLeg.entries[0]!.amount,
+        amount: plan.profit,
       });
     }
-    for (const recipe of input.posts) {
-      if (recipe !== profitLeg) await this.ledger.post(recipe);
+    for (const call of plan.calls) {
+      if (call.recipe !== 'futuresRealizeProfit') await this.ledger.postRecipe(call);
     }
   }
 
@@ -3154,7 +3161,7 @@ export class PositionService {
             throw new FuturesError(`Cannot close through insurance shortfall — ${insurance.reason}`, INSURANCE_UNDERFUNDED, 409);
           }
         }
-        await this.postClosePlan(tx, { userId, positionId: row.id, assetId: row.margin_asset, posts: plan.recipes });
+        await this.postClosePlan(tx, { userId, positionId: row.id, assetId: row.margin_asset, plan });
 
         const closedFull = plan.full;
         const [updated] = closedFull

@@ -1,11 +1,12 @@
+import type { Ref } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { displayAmount } from '../../../shared/money';
 import type { VenueMarket, VenueOrder, VenuePosition, VenueUp } from '../../../features/trade/venue-api';
 import { TestMark, type RunAction } from '../../../features/trade/venue/VenueKit';
 import { futuresVenueCopy } from './venue-copy';
-import { FlattenHold } from './VenueFlatten';
+import { FlattenHold, type FlattenHoldHandle } from './VenueFlatten';
 import { RiskStrip } from './RiskStrip';
-import type { NetAt } from './risk-strip';
+import type { NetAt, WhyUnknown } from './risk-strip';
 import type { BreakevenNote } from './use-breakeven';
 import { closeWorstPrice } from './VenueBlotter';
 
@@ -19,10 +20,13 @@ export interface VenueTopRowProps {
   positions: VenuePosition[];
   orders: VenueOrder[];
   netAt: NetAt;
+  whyUnknown: WhyUnknown;
   breakevenNote: BreakevenNote | null;
   run: RunAction;
   heldKey: (venueClientOrderId: string) => string | undefined;
   onSettled: () => void;
+  /** The flatten hold's start and let-go, for the perp desk's F key. */
+  flattenHold?: Ref<FlattenHoldHandle>;
 }
 
 /**
@@ -40,7 +44,7 @@ export function VenueTopRow(props: VenueTopRowProps) {
 }
 
 /** The contracts to pick from, each with its mark, and one TEST mark for the list. */
-export function VenueContractList({ status, perps, market, onChoose }: VenueTopRowProps) {
+function VenueContractList({ status, perps, market, onChoose }: VenueTopRowProps) {
   const { t } = futuresVenueCopy.useCopy();
   return (
     <ul className="xd-contracts" aria-label={t('Contracts')} data-testid="venue-contract-list">
@@ -74,14 +78,16 @@ export function VenueRiskRow({
   positions,
   orders,
   netAt,
+  whyUnknown,
   breakevenNote,
   run,
   heldKey,
   onSettled,
+  flattenHold,
 }: VenueTopRowProps) {
   return (
     <div className="xd-risk-row">
-      <RiskStrip positions={positions} orders={orders} quote={market.quoteAsset} netAt={netAt} />
+      <RiskStrip positions={positions} orders={orders} quote={market.quoteAsset} netAt={netAt} whyUnknown={whyUnknown} />
       {breakevenNote ? (
         <p
           className={breakevenNote.tone === 'good' ? 'lt-note lt-note-good' : 'lt-note lt-note-bad'}
@@ -106,6 +112,7 @@ export function VenueRiskRow({
           heldKey={heldKey}
           venueName={status.venue.displayName}
           onSettled={onSettled}
+          handle={flattenHold}
         />
       ) : null}
     </div>

@@ -63,11 +63,9 @@
 <kbd aria-hidden="true">Ctrl K</kbd>
 </div>
 <span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
-<div data-orientation="horizontal" role="group" data-slot="segmented-control" aria-label="Simple or Pro layout" class="relative grid items-stretch rounded-pill bg-field p-0.5 w-fit h-7 text-sm" style="grid-template-columns: repeat(2, minmax(0, 1fr));">
-<span aria-hidden="true" style="width: calc((100% - 4px) / 2); transform: translateX(calc(0% * var(--seg-dir, 1)));" class="pointer-events-none absolute inset-y-0.5 start-0.5 rounded-pill rtl:[--seg-dir:-1] transition-[transform,background-color] duration-(--if-t-tab) ease-if bg-raised">
-</span>
-<button type="button" data-pressed="" aria-disabled="false" tabindex="0" aria-pressed="true" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Simple</button>
-<button type="button" aria-disabled="false" tabindex="-1" aria-pressed="false" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Pro</button>
+<div class="lit-segmented" role="group" aria-label="Simple or Pro layout">
+<button type="button" aria-pressed="true">Simple</button>
+<button type="button" aria-pressed="false">Pro</button>
 </div>
 </span>
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
@@ -144,12 +142,12 @@
 <div class="grid gap-4 lg:grid-cols-[360px_minmax(0,1fr)]">
 <section aria-label="New schedule" class="flex flex-col gap-3 rounded-md border border-line bg-panel p-3">
 <h3 class="m-0 text-md font-medium text-fg">New schedule</h3>
-<div data-slot="field" data-density="comfortable" data-orientation="vertical" class="flex min-w-0 flex-col gap-1.5" data-filled="">
+<div data-slot="field" data-density="comfortable" data-orientation="vertical" class="flex min-w-0 flex-col gap-2" data-filled="">
 <div data-slot="field-label-row" class="flex min-w-0 items-center justify-between gap-2">
-<label id="base-ui-_r_9_" for="base-ui-_r_10_" data-slot="field-label" class="min-w-0 font-medium text-fg-2 data-disabled:opacity-40 text-sm" data-filled="">Market</label>
+<label id="base-ui-_r_9_" for="base-ui-_r_10_" data-slot="field-label" class="min-w-0 font-normal text-fg-2 data-disabled:opacity-40 text-sm" data-filled="">Market</label>
 </div>
 <div class="min-w-0">
-<button type="button" tabindex="0" id="base-ui-_r_10_" role="combobox" aria-expanded="false" aria-haspopup="listbox" data-slot="select-trigger" aria-label="Market" class="inline-flex min-w-0 select-none items-center justify-between gap-2 whitespace-nowrap rounded-sm bg-field px-3 text-fg transition-colors duration-(--if-t-fast) ease-if hover:bg-raised data-popup-open:bg-raised data-disabled:cursor-not-allowed data-disabled:opacity-40 h-8 text-sm outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus w-full" data-filled="" aria-labelledby="base-ui-_r_9_">
+<button type="button" tabindex="0" id="base-ui-_r_10_" role="combobox" aria-expanded="false" aria-haspopup="listbox" data-slot="select-trigger" aria-label="Market" class="inline-flex min-w-0 select-none items-center justify-between gap-2 whitespace-nowrap border border-transparent bg-field px-3 text-fg rounded-[calc(var(--if-r-xs)+var(--if-r-2xs))] transition-[background-color,border-color] duration-(--if-t-fast) ease-if hover:bg-raised data-popup-open:border-line-stronger data-popup-open:bg-raised data-disabled:cursor-not-allowed data-disabled:opacity-40 h-8 text-sm outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus w-full" data-filled="" aria-labelledby="base-ui-_r_9_">
 <span data-slot="select-value" class="truncate">BTC-USDT</span>
 <span aria-hidden="true" class="shrink-0 text-fg-2 transition-transform duration-(--if-t-fast) ease-if data-popup-open:rotate-180">
 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down" aria-hidden="true">
@@ -161,18 +159,18 @@
 <input id="base-ui-_r_10_-hidden-input" style="clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: 0px; position: fixed; top: 0px; left: 0px;" tabindex="-1" aria-hidden="true" value="BTC-USDT">
 </div>
 </div>
-<div data-orientation="horizontal" role="group" data-slot="segmented-control" aria-label="Side" class="relative grid items-stretch rounded-pill bg-field p-0.5 w-full h-8 text-sm" style="grid-template-columns: repeat(2, minmax(0, 1fr));">
-<span aria-hidden="true" style="width: calc((100% - 4px) / 2); transform: translateX(calc(0% * var(--seg-dir, 1)));" class="pointer-events-none absolute inset-y-0.5 start-0.5 rounded-pill rtl:[--seg-dir:-1] transition-[transform,background-color] duration-(--if-t-tab) ease-if bg-up">
+<div data-orientation="horizontal" role="group" data-slot="segmented-control" aria-label="Side" class="relative grid items-stretch bg-field p-0.5 rounded-[calc(var(--if-r-xs)+var(--if-r-2xs))] w-full h-8 text-sm" style="grid-template-columns: repeat(2, minmax(0, 1fr));">
+<span aria-hidden="true" style="width: calc((100% - 4px) / 2); transform: translateX(calc(0% * var(--seg-dir, 1)));" class="pointer-events-none absolute inset-y-0.5 start-0.5 rounded-xs rtl:[--seg-dir:-1] transition-[transform,background-color] duration-(--if-t-tab) ease-if bg-up">
 </span>
-<button type="button" data-pressed="" aria-disabled="false" tabindex="0" aria-pressed="true" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-on-up outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Buy</button>
-<button type="button" aria-disabled="false" tabindex="-1" aria-pressed="false" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-on-down outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Sell</button>
+<button type="button" data-pressed="" aria-disabled="false" tabindex="0" aria-pressed="true" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-xs px-3 font-semibold text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-on-up outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Buy</button>
+<button type="button" aria-disabled="false" tabindex="-1" aria-pressed="false" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-xs px-3 font-semibold text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-on-down outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Sell</button>
 </div>
-<div data-slot="field" data-density="comfortable" data-orientation="vertical" class="flex min-w-0 flex-col gap-1.5" data-filled="">
+<div data-slot="field" data-density="comfortable" data-orientation="vertical" class="flex min-w-0 flex-col gap-2" data-filled="">
 <div data-slot="field-label-row" class="flex min-w-0 items-center justify-between gap-2">
-<label id="base-ui-_r_11_" for="base-ui-_r_12_" data-slot="field-label" class="min-w-0 font-medium text-fg-2 data-disabled:opacity-40 text-sm" data-filled="">Kind</label>
+<label id="base-ui-_r_11_" for="base-ui-_r_12_" data-slot="field-label" class="min-w-0 font-normal text-fg-2 data-disabled:opacity-40 text-sm" data-filled="">Kind</label>
 </div>
 <div class="min-w-0">
-<button type="button" tabindex="0" id="base-ui-_r_12_" role="combobox" aria-expanded="false" aria-haspopup="listbox" data-slot="select-trigger" aria-label="Kind" class="inline-flex min-w-0 select-none items-center justify-between gap-2 whitespace-nowrap rounded-sm bg-field px-3 text-fg transition-colors duration-(--if-t-fast) ease-if hover:bg-raised data-popup-open:bg-raised data-disabled:cursor-not-allowed data-disabled:opacity-40 h-8 text-sm outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus w-full" data-filled="" aria-labelledby="base-ui-_r_11_">
+<button type="button" tabindex="0" id="base-ui-_r_12_" role="combobox" aria-expanded="false" aria-haspopup="listbox" data-slot="select-trigger" aria-label="Kind" class="inline-flex min-w-0 select-none items-center justify-between gap-2 whitespace-nowrap border border-transparent bg-field px-3 text-fg rounded-[calc(var(--if-r-xs)+var(--if-r-2xs))] transition-[background-color,border-color] duration-(--if-t-fast) ease-if hover:bg-raised data-popup-open:border-line-stronger data-popup-open:bg-raised data-disabled:cursor-not-allowed data-disabled:opacity-40 h-8 text-sm outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus w-full" data-filled="" aria-labelledby="base-ui-_r_11_">
 <span data-slot="select-value" class="truncate">TWAP, equal slices over time</span>
 <span aria-hidden="true" class="shrink-0 text-fg-2 transition-transform duration-(--if-t-fast) ease-if data-popup-open:rotate-180">
 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down" aria-hidden="true">
@@ -184,22 +182,22 @@
 <input id="base-ui-_r_12_-hidden-input" style="clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: 0px; position: fixed; top: 0px; left: 0px;" tabindex="-1" aria-hidden="true" value="twap">
 </div>
 </div>
-<div data-slot="field" data-density="comfortable" data-orientation="vertical" class="flex min-w-0 flex-col gap-1.5">
+<div data-slot="field" data-density="comfortable" data-orientation="vertical" class="flex min-w-0 flex-col gap-2">
 <div data-slot="field-label-row" class="flex min-w-0 items-center justify-between gap-2">
-<label id="base-ui-_r_13_" for="base-ui-_r_14_" data-slot="field-label" class="min-w-0 font-medium text-fg-2 data-disabled:opacity-40 text-sm">Total size (BTC)</label>
+<label id="base-ui-_r_13_" for="base-ui-_r_14_" data-slot="field-label" class="min-w-0 font-normal text-fg-2 data-disabled:opacity-40 text-sm">Total size (BTC)</label>
 </div>
 <div class="min-w-0">
-<div data-slot="input" data-kind="decimal" data-density="dense" class="flex w-full min-w-0 items-center gap-2 rounded-sm border bg-field text-fg transition-colors duration-(--if-t-fast) ease-if h-(--if-ctl-h-dense) text-sm px-2 border-transparent hover:bg-raised has-[input:focus-visible]:outline-solid has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus">
+<div data-slot="input" data-kind="decimal" data-density="dense" class="flex w-full min-w-0 items-center gap-2 text-fg rounded-[calc(var(--if-r-xs)+var(--if-r-2xs))] border border-transparent bg-field transition-[background-color,border-color] duration-(--if-t-fast) ease-if has-[input:focus]:border-line-stronger h-(--if-ctl-h-dense) text-sm px-2 hover:bg-raised has-[input:focus-visible]:outline-solid has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus">
 <input id="base-ui-_r_14_" aria-label="Total size (BTC)" inputmode="decimal" autocomplete="off" autocorrect="off" spellcheck="false" data-slot="input-control" class="min-w-0 flex-1 bg-transparent text-fg outline-none placeholder:text-fg-3 disabled:cursor-not-allowed text-end tabular-nums" type="text" value="" aria-labelledby="base-ui-_r_13_">
 </div>
 </div>
 </div>
-<div data-slot="field" data-density="comfortable" data-orientation="vertical" class="flex min-w-0 flex-col gap-1.5" data-filled="">
+<div data-slot="field" data-density="comfortable" data-orientation="vertical" class="flex min-w-0 flex-col gap-2" data-filled="">
 <div data-slot="field-label-row" class="flex min-w-0 items-center justify-between gap-2">
-<label id="base-ui-_r_15_" for="base-ui-_r_16_" data-slot="field-label" class="min-w-0 font-medium text-fg-2 data-disabled:opacity-40 text-sm" data-filled="">Duration</label>
+<label id="base-ui-_r_15_" for="base-ui-_r_16_" data-slot="field-label" class="min-w-0 font-normal text-fg-2 data-disabled:opacity-40 text-sm" data-filled="">Duration</label>
 </div>
 <div class="min-w-0">
-<button type="button" tabindex="0" id="base-ui-_r_16_" role="combobox" aria-expanded="false" aria-haspopup="listbox" data-slot="select-trigger" aria-label="Duration" class="inline-flex min-w-0 select-none items-center justify-between gap-2 whitespace-nowrap rounded-sm bg-field px-3 text-fg transition-colors duration-(--if-t-fast) ease-if hover:bg-raised data-popup-open:bg-raised data-disabled:cursor-not-allowed data-disabled:opacity-40 h-8 text-sm outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus w-full" data-filled="" aria-labelledby="base-ui-_r_15_">
+<button type="button" tabindex="0" id="base-ui-_r_16_" role="combobox" aria-expanded="false" aria-haspopup="listbox" data-slot="select-trigger" aria-label="Duration" class="inline-flex min-w-0 select-none items-center justify-between gap-2 whitespace-nowrap border border-transparent bg-field px-3 text-fg rounded-[calc(var(--if-r-xs)+var(--if-r-2xs))] transition-[background-color,border-color] duration-(--if-t-fast) ease-if hover:bg-raised data-popup-open:border-line-stronger data-popup-open:bg-raised data-disabled:cursor-not-allowed data-disabled:opacity-40 h-8 text-sm outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus w-full" data-filled="" aria-labelledby="base-ui-_r_15_">
 <span data-slot="select-value" class="truncate">1 hour</span>
 <span aria-hidden="true" class="shrink-0 text-fg-2 transition-transform duration-(--if-t-fast) ease-if data-popup-open:rotate-180">
 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down" aria-hidden="true">
@@ -211,58 +209,58 @@
 <input id="base-ui-_r_16_-hidden-input" style="clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: 0px; position: fixed; top: 0px; left: 0px;" tabindex="-1" aria-hidden="true" value="1h">
 </div>
 </div>
-<div data-slot="field" data-density="comfortable" data-orientation="vertical" class="flex min-w-0 flex-col gap-1.5">
+<div data-slot="field" data-density="comfortable" data-orientation="vertical" class="flex min-w-0 flex-col gap-2">
 <div data-slot="field-label-row" class="flex min-w-0 items-center justify-between gap-2">
-<label id="base-ui-_r_17_" for="base-ui-_r_18_" data-slot="field-label" class="min-w-0 font-medium text-fg-2 data-disabled:opacity-40 text-sm">Slice interval, in seconds</label>
+<label id="base-ui-_r_17_" for="base-ui-_r_18_" data-slot="field-label" class="min-w-0 font-normal text-fg-2 data-disabled:opacity-40 text-sm">Slice interval, in seconds</label>
 </div>
 <div class="min-w-0">
-<div data-slot="input" data-kind="text" data-density="dense" class="flex w-full min-w-0 items-center gap-2 rounded-sm border bg-field text-fg transition-colors duration-(--if-t-fast) ease-if h-(--if-ctl-h-dense) text-sm px-2 border-transparent hover:bg-raised has-[input:focus-visible]:outline-solid has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus">
+<div data-slot="input" data-kind="text" data-density="dense" class="flex w-full min-w-0 items-center gap-2 text-fg rounded-[calc(var(--if-r-xs)+var(--if-r-2xs))] border border-transparent bg-field transition-[background-color,border-color] duration-(--if-t-fast) ease-if has-[input:focus]:border-line-stronger h-(--if-ctl-h-dense) text-sm px-2 hover:bg-raised has-[input:focus-visible]:outline-solid has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus">
 <input id="base-ui-_r_18_" aria-label="Slice interval, in seconds" aria-describedby="_r_19_-hint" data-slot="input-control" class="min-w-0 flex-1 bg-transparent text-fg outline-none placeholder:text-fg-3 disabled:cursor-not-allowed text-start" type="text" value="" aria-labelledby="base-ui-_r_17_">
 </div>
 </div>
 <p id="_r_19_-hint" data-slot="field-hint" class="text-xs text-fg-2">Left empty it uses 300 s, about twelve slices.</p>
 </div>
-<div data-slot="field" data-density="comfortable" data-orientation="vertical" class="flex min-w-0 flex-col gap-1.5">
+<div data-slot="field" data-density="comfortable" data-orientation="vertical" class="flex min-w-0 flex-col gap-2">
 <div data-slot="field-label-row" class="flex min-w-0 items-center justify-between gap-2">
-<label id="base-ui-_r_20_" for="base-ui-_r_21_" data-slot="field-label" class="min-w-0 font-medium text-fg-2 data-disabled:opacity-40 text-sm">Limit price (optional)</label>
+<label id="base-ui-_r_20_" for="base-ui-_r_21_" data-slot="field-label" class="min-w-0 font-normal text-fg-2 data-disabled:opacity-40 text-sm">Limit price (optional)</label>
 </div>
 <div class="min-w-0">
-<div data-slot="input" data-kind="decimal" data-density="dense" class="flex w-full min-w-0 items-center gap-2 rounded-sm border bg-field text-fg transition-colors duration-(--if-t-fast) ease-if h-(--if-ctl-h-dense) text-sm px-2 border-transparent hover:bg-raised has-[input:focus-visible]:outline-solid has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus">
+<div data-slot="input" data-kind="decimal" data-density="dense" class="flex w-full min-w-0 items-center gap-2 text-fg rounded-[calc(var(--if-r-xs)+var(--if-r-2xs))] border border-transparent bg-field transition-[background-color,border-color] duration-(--if-t-fast) ease-if has-[input:focus]:border-line-stronger h-(--if-ctl-h-dense) text-sm px-2 hover:bg-raised has-[input:focus-visible]:outline-solid has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus">
 <input id="base-ui-_r_21_" aria-label="Limit price (optional)" inputmode="decimal" autocomplete="off" autocorrect="off" spellcheck="false" aria-describedby="_r_22_-hint" data-slot="input-control" class="min-w-0 flex-1 bg-transparent text-fg outline-none placeholder:text-fg-3 disabled:cursor-not-allowed text-end tabular-nums" type="text" value="" aria-labelledby="base-ui-_r_20_">
 </div>
 </div>
 <p id="_r_22_-hint" data-slot="field-hint" class="text-xs text-fg-2">No limit means each slice goes in at the market.</p>
 </div>
 <label class="flex items-center gap-2 text-sm text-fg" id="base-ui-_r_23_-label">
-<span data-unchecked="" role="checkbox" tabindex="0" id="base-ui-_r_24_" aria-checked="false" data-slot="checkbox" class="inline-flex size-5 shrink-0 items-center justify-center rounded-xs border border-line-strong bg-field text-on-lime transition-colors duration-(--if-t-fast) ease-if hover:bg-raised data-checked:border-lime data-checked:bg-lime data-indeterminate:border-lime data-indeterminate:bg-lime data-disabled:cursor-not-allowed data-disabled:opacity-40 outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus" aria-labelledby="base-ui-_r_23_-label">
+<span data-unchecked="" role="checkbox" tabindex="0" id="base-ui-_r_24_" aria-checked="false" data-slot="checkbox" class="inline-flex size-4 shrink-0 items-center justify-center rounded-xs border border-line-strong bg-field text-fg transition-colors duration-(--if-t-fast) ease-if hover:border-line-stronger data-checked:border-line-stronger data-checked:bg-bg data-indeterminate:border-line-stronger data-indeterminate:bg-bg data-disabled:cursor-not-allowed data-disabled:opacity-40 outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus" aria-labelledby="base-ui-_r_23_-label">
 </span>
 <input id="base-ui-_r_23_" style="clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: 0px; position: fixed; top: 0px; left: 0px;" tabindex="-1" aria-hidden="true" type="checkbox">
 <span>Random slice sizes</span>
 </label>
-<div data-slot="field" data-density="comfortable" data-orientation="vertical" class="flex min-w-0 flex-col gap-1.5">
+<div data-slot="field" data-density="comfortable" data-orientation="vertical" class="flex min-w-0 flex-col gap-2">
 <div data-slot="field-label-row" class="flex min-w-0 items-center justify-between gap-2">
-<label id="base-ui-_r_25_" for="base-ui-_r_26_" data-slot="field-label" class="min-w-0 font-medium text-fg-2 data-disabled:opacity-40 text-sm">Start when the price reaches</label>
+<label id="base-ui-_r_25_" for="base-ui-_r_26_" data-slot="field-label" class="min-w-0 font-normal text-fg-2 data-disabled:opacity-40 text-sm">Start when the price reaches</label>
 </div>
 <div class="min-w-0">
-<div data-slot="input" data-kind="decimal" data-density="dense" class="flex w-full min-w-0 items-center gap-2 rounded-sm border bg-field text-fg transition-colors duration-(--if-t-fast) ease-if h-(--if-ctl-h-dense) text-sm px-2 border-transparent hover:bg-raised has-[input:focus-visible]:outline-solid has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus">
+<div data-slot="input" data-kind="decimal" data-density="dense" class="flex w-full min-w-0 items-center gap-2 text-fg rounded-[calc(var(--if-r-xs)+var(--if-r-2xs))] border border-transparent bg-field transition-[background-color,border-color] duration-(--if-t-fast) ease-if has-[input:focus]:border-line-stronger h-(--if-ctl-h-dense) text-sm px-2 hover:bg-raised has-[input:focus-visible]:outline-solid has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus">
 <input id="base-ui-_r_26_" aria-label="Start when the price reaches" inputmode="decimal" autocomplete="off" autocorrect="off" spellcheck="false" aria-describedby="_r_27_-hint" data-slot="input-control" class="min-w-0 flex-1 bg-transparent text-fg outline-none placeholder:text-fg-3 disabled:cursor-not-allowed text-end tabular-nums" type="text" value="" aria-labelledby="base-ui-_r_25_">
 </div>
 </div>
 <p id="_r_27_-hint" data-slot="field-hint" class="text-xs text-fg-2">Optional. The schedule waits until the market price reaches this price, then starts slicing.</p>
 </div>
-<div data-slot="field" data-density="comfortable" data-orientation="vertical" class="flex min-w-0 flex-col gap-1.5" data-filled="">
+<div data-slot="field" data-density="comfortable" data-orientation="vertical" class="flex min-w-0 flex-col gap-2" data-filled="">
 <div data-slot="field-label-row" class="flex min-w-0 items-center justify-between gap-2">
-<label id="base-ui-_r_28_" for="base-ui-_r_29_" data-slot="field-label" class="min-w-0 font-medium text-fg-2 data-disabled:opacity-40 text-sm" data-filled="">Request id</label>
+<label id="base-ui-_r_28_" for="base-ui-_r_29_" data-slot="field-label" class="min-w-0 font-normal text-fg-2 data-disabled:opacity-40 text-sm" data-filled="">Request id</label>
 </div>
 <div class="min-w-0">
-<div data-slot="input" data-kind="text" data-density="dense" data-readonly="" class="flex w-full min-w-0 items-center gap-2 rounded-sm border text-fg transition-colors duration-(--if-t-fast) ease-if h-(--if-ctl-h-dense) text-sm px-2 border-transparent bg-panel has-[input:focus-visible]:outline-solid has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus">
+<div data-slot="input" data-kind="text" data-density="dense" data-readonly="" class="flex w-full min-w-0 items-center gap-2 text-fg rounded-[calc(var(--if-r-xs)+var(--if-r-2xs))] border border-transparent transition-[background-color,border-color] duration-(--if-t-fast) ease-if has-[input:focus]:border-line-stronger h-(--if-ctl-h-dense) text-sm px-2 bg-panel has-[input:focus-visible]:outline-solid has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus">
 <input id="base-ui-_r_29_" aria-label="Request id" readonly="" aria-describedby="_r_30_-hint" data-slot="input-control" class="min-w-0 flex-1 bg-transparent text-fg outline-none placeholder:text-fg-3 disabled:cursor-not-allowed text-start" type="text" value="algo-000000000000" data-filled="" aria-labelledby="base-ui-_r_28_">
 </div>
 </div>
 <p id="_r_30_-hint" data-slot="field-hint" class="text-xs text-fg-2" data-filled="">Made once for this request, so sending it again cannot create a second schedule.</p>
 </div>
 <p role="note" class="m-0 text-sm text-warn">Could not check whether scheduled execution is active, so new schedules are temporarily unavailable.</p>
-<button type="button" data-disabled="" tabindex="0" disabled="" data-slot="button" data-variant="primary" class="inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap font-medium transition-[background-color,filter,color] duration-(--if-t-fast) ease-if data-disabled:cursor-not-allowed data-disabled:opacity-40 [&amp;_svg]:pointer-events-none [&amp;_svg]:shrink-0 outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus bg-lime text-on-lime hover:bg-lime-hover active:bg-lime-press h-10 px-5 text-base rounded-pill w-full">Review schedule</button>
+<button type="button" data-disabled="" tabindex="0" disabled="" data-slot="button" data-variant="primary" class="inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap font-semibold transition-[background-color,border-color,filter,color] duration-(--if-t-fast) ease-if data-disabled:cursor-not-allowed data-disabled:opacity-40 [&amp;_svg]:pointer-events-none [&amp;_svg]:shrink-0 outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus bg-lime text-on-lime hover:bg-lime-hover active:bg-lime-press h-10 px-5 text-base rounded-xs w-full">Review schedule</button>
 </section>
 <div class="lt-stack">
 <div class="lt-stack" aria-live="polite">
@@ -281,22 +279,22 @@
 <p data-slot="empty-state-reason" class="m-0 text-fg-2 text-sm">The connection dropped or did not answer. Nothing was changed.</p>
 </div>
 <div data-slot="empty-state-actions" class="flex flex-wrap items-center gap-2 ml-auto">
-<button type="button" tabindex="0" data-slot="button" data-variant="secondary" class="inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap font-medium transition-[background-color,filter,color] duration-(--if-t-fast) ease-if data-disabled:cursor-not-allowed data-disabled:opacity-40 [&amp;_svg]:pointer-events-none [&amp;_svg]:shrink-0 outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus bg-field text-fg hover:bg-raised active:bg-pill-active h-8 px-4 text-sm rounded-pill">Try again</button>
+<button type="button" tabindex="0" data-slot="button" data-variant="secondary" class="inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap font-semibold transition-[background-color,border-color,filter,color] duration-(--if-t-fast) ease-if data-disabled:cursor-not-allowed data-disabled:opacity-40 [&amp;_svg]:pointer-events-none [&amp;_svg]:shrink-0 outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus border border-line-strong bg-field text-fg hover:bg-raised active:bg-pill-active h-8 px-4 text-sm rounded-xs">Try again</button>
 </div>
 </div>
 <div class="lt-field-row">
-<div data-slot="field" data-density="comfortable" data-orientation="vertical" class="flex flex-col gap-1.5 min-w-64 flex-1">
+<div data-slot="field" data-density="comfortable" data-orientation="vertical" class="flex flex-col gap-2 min-w-64 flex-1">
 <div data-slot="field-label-row" class="flex min-w-0 items-center justify-between gap-2">
-<label id="base-ui-_r_31_" for="base-ui-_r_32_" data-slot="field-label" class="min-w-0 font-medium text-fg-2 data-disabled:opacity-40 text-sm">Find a schedule by reference</label>
+<label id="base-ui-_r_31_" for="base-ui-_r_32_" data-slot="field-label" class="min-w-0 font-normal text-fg-2 data-disabled:opacity-40 text-sm">Find a schedule by reference</label>
 </div>
 <div class="min-w-0">
-<div data-slot="input" data-kind="text" data-density="dense" class="flex w-full min-w-0 items-center gap-2 rounded-sm border bg-field text-fg transition-colors duration-(--if-t-fast) ease-if h-(--if-ctl-h-dense) text-sm px-2 border-transparent hover:bg-raised has-[input:focus-visible]:outline-solid has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus">
+<div data-slot="input" data-kind="text" data-density="dense" class="flex w-full min-w-0 items-center gap-2 text-fg rounded-[calc(var(--if-r-xs)+var(--if-r-2xs))] border border-transparent bg-field transition-[background-color,border-color] duration-(--if-t-fast) ease-if has-[input:focus]:border-line-stronger h-(--if-ctl-h-dense) text-sm px-2 hover:bg-raised has-[input:focus-visible]:outline-solid has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus">
 <input id="base-ui-_r_32_" aria-label="Find a schedule by reference" aria-describedby="_r_33_-hint" data-slot="input-control" class="min-w-0 flex-1 bg-transparent text-fg outline-none placeholder:text-fg-3 disabled:cursor-not-allowed text-start" type="text" value="" aria-labelledby="base-ui-_r_31_">
 </div>
 </div>
 <p id="_r_33_-hint" data-slot="field-hint" class="text-xs text-fg-2">Paste a schedule reference to open one not shown in the list.</p>
 </div>
-<button type="button" data-disabled="" tabindex="0" disabled="" data-slot="button" data-variant="secondary" class="inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap font-medium transition-[background-color,filter,color] duration-(--if-t-fast) ease-if data-disabled:cursor-not-allowed data-disabled:opacity-40 [&amp;_svg]:pointer-events-none [&amp;_svg]:shrink-0 outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus bg-field text-fg hover:bg-raised active:bg-pill-active h-8 px-4 text-sm rounded-pill">Open</button>
+<button type="button" data-disabled="" tabindex="0" disabled="" data-slot="button" data-variant="secondary" class="inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap font-semibold transition-[background-color,border-color,filter,color] duration-(--if-t-fast) ease-if data-disabled:cursor-not-allowed data-disabled:opacity-40 [&amp;_svg]:pointer-events-none [&amp;_svg]:shrink-0 outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus border border-line-strong bg-field text-fg hover:bg-raised active:bg-pill-active h-8 px-4 text-sm rounded-xs">Open</button>
 </div>
 </div>
 </div>
@@ -351,5 +349,7 @@
 </rect>
 </svg>More</a>
 </nav>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
 </div>
 </div>

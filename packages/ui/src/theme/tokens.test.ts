@@ -151,9 +151,9 @@ describe('kit additions (feat/ui-kit-core)', () => {
   it('adds the table and control sizes without changing an existing one', () => {
     expect(sizes['ctl-h']).toBe('44px');
     expect(sizes['ctl-h-dense']).toBe('32px');
-    expect(sizes['table-row-h']).toBe('44px');
+    expect(sizes['table-row-h']).toBe('40px');
     expect(sizes['table-row-h-dense']).toBe('32px');
-    expect(sizes['table-head-h']).toBe('39px');
+    expect(sizes['table-head-h']).toBe('30px');
     expect(sizes['table-head-h-dense']).toBe('28px');
     expect(sizes['row-h']).toBe('60px');
     expect(sizes['book-row-h']).toBe('22px');

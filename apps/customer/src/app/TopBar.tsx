@@ -1,11 +1,11 @@
 import { Suspense, lazy, useId, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
-import { SegmentedControl, Tooltip, TooltipContent, TooltipTrigger, BrandBar } from '@intafaced/ui';
+import { BrandBar, Segmented, Tooltip, TooltipContent, TooltipTrigger } from '@intafaced/ui/lit';
 import { useSession } from '../features/session/session';
 import { usePreferences, savePreferences } from '../shared/preferences';
 import { useEventListener, useTimeout } from '../shared/outside';
 import { useBannerOffset } from '../shared/banner-offset';
-import { proCopy } from '../screens/home/pro-copy';
+import { proCopy } from '../features/home/screen/pro-copy';
 import { BellPopover } from '../screens/notifications/BellPopover';
 import { currentReturnLocation } from './location';
 import { defaultDeskPair, doorLabel, markMenuSpotNavigation, safeReturnTo, type Door } from './navigation';
@@ -213,12 +213,11 @@ function ModeControl() {
   const { t: tp } = proCopy.useCopy();
   const { layoutMode } = usePreferences();
   return (
-    <SegmentedControl
-      size={28}
-      aria-label={tp('Switch name')}
+    <Segmented
+      label={tp('Switch name')}
       value={layoutMode}
-      onValueChange={(value) => savePreferences({ layoutMode: value === 'pro' ? 'pro' : 'simple' })}
-      items={[
+      onChange={(value) => savePreferences({ layoutMode: value })}
+      options={[
         { value: 'simple', label: t('Simple') },
         { value: 'pro', label: t('Pro') },
       ]}

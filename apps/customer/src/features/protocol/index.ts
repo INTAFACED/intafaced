@@ -9,6 +9,7 @@ export {
   withDomainTypes,
   type VenueDepositRoute,
   type VenueWithdrawal,
+  type VenueWithdrawalTerms,
 } from './venue-wallet/venue-account-api';
 export { WalletAccountLink } from './venue-wallet/AccountLink';
 export { APP_CHAIN_ID, refuseReason, shortAddress, type Eip1193Provider, type TypedDataDocument } from './wallet/eip1193';

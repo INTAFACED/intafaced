@@ -4,17 +4,6 @@
 
 use service_kit::schema::{Refiner, Value};
 
-/// Every refine the schemas name.
-pub const NAMES: [&str; 7] = [
-    "account_profile",
-    "no_control_characters",
-    "note_or_report",
-    "some_nonzero_digit",
-    "calendar_day",
-    "at_most_eight_keys",
-    "two_different_users",
-];
-
 /// The refines, for the kit's zod engine.
 pub struct BankRefines;
 

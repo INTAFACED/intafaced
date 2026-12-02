@@ -7,8 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The vendored library sets window.LightweightCharts when it loads; here a recording stand-in is set instead.
 vi.mock('../../../features/trade/vendor/lightweight-charts.standalone.production.js', () => ({}));
-import { PriceChart } from './PriceChart';
+import { PriceChart, type ChartView } from './PriceChart';
 import { inheritedStyle } from '../../../shared/inherited-style.fixtures';
+import type { Candle } from '../../../data/types';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -59,13 +60,13 @@ afterEach(() => {
   delete win.LightweightCharts;
 });
 
-async function mount() {
+async function mount(candles: Candle[] = [], view?: ChartView) {
   root = createRoot(host);
   const mounted = root;
   await act(async () =>
     mounted.render(
       <PriceChart
-        candles={[]}
+        candles={candles}
         mode="candles"
         interval="1h"
         resetKey="BTC-USDT:1h"
@@ -73,7 +74,18 @@ async function mount() {
         orderLines={[]}
         fills={[]}
         timeZone="UTC"
-        labels={{ buy: 'Buy', sell: 'Sell', open: 'O', high: 'H', low: 'L', close: 'C', change: 'Change', chart: 'TEST chart' }}
+        labels={{
+          buy: 'Buy',
+          sell: 'Sell',
+          open: 'O',
+          high: 'H',
+          low: 'L',
+          close: 'C',
+          change: 'Change',
+          volume: 'Vol',
+          chart: 'TEST chart',
+        }}
+        view={view}
       />,
     ),
   );
@@ -96,5 +108,55 @@ describe('trade price chart colours', () => {
     const options = createChart.mock.calls[0]![1];
     expect(options.layout.background.color).toBe('rgb(0, 0, 0)');
     expect(options.layout.textColor).toBe('rgb(1, 1, 1)');
+  });
+});
+
+describe('trade price chart readout', () => {
+  it("reads the candle's volume as a number beside its open, high, low and close (#12140)", async () => {
+    await mount([{ t: 3_600_000, o: '58000', h: '60100', l: '57900', c: '60030', v: '12.75', filled: false }]);
+    const legend = host.querySelector('[data-testid="pc-legend"]')!;
+    expect([...legend.querySelectorAll('[data-testid="pc-ohlc"] b')].map((b) => b.textContent)).toEqual([
+      '58,000.00',
+      '60,100.00',
+      '57,900.00',
+      '60,030.00',
+    ]);
+    expect(legend.querySelector('[data-testid="pc-volume"]')?.textContent).toBe('Vol 12.75');
+  });
+});
+
+describe('trade price chart settings (the perp desk’s, held with the account)', () => {
+  const BAR: Candle = { t: 3_600_000, o: '58000', h: '60100', l: '57900', c: '60030', v: '12.75', filled: false };
+  const ALL: ChartView = { showTime: true, showChange: true, priceScale: true, timeScale: true, logScale: false, gridLines: true };
+
+  it('the readout drops its time or its change when the settings say so', async () => {
+    await mount([BAR], { ...ALL, showTime: false, showChange: false });
+    const legend = host.querySelector('[data-testid="pc-legend"]')!;
+    expect(legend.textContent).not.toContain('1 Jan, 01:00');
+    expect(legend.textContent).not.toContain('Change');
+    expect(legend.querySelectorAll('[data-testid="pc-ohlc"]')).toHaveLength(4);
+  });
+
+  it('the readout shows both with no settings given, as before', async () => {
+    await mount([BAR]);
+    const legend = host.querySelector('[data-testid="pc-legend"]')!;
+    expect(legend.firstElementChild?.textContent).toBe('1 Jan, 01:00');
+    expect(legend.querySelector('.lt-signed')?.textContent).toBe('Change +2,030.00 (+3.50%)');
+  });
+
+  it('applies the scales and grid to the chart in place', async () => {
+    TOKENS.forEach((token, i) => document.documentElement.style.setProperty(token, `rgb(${i}, ${i}, ${i})`));
+    const applied = vi.fn();
+    const chart: unknown = new Proxy(() => chart, {
+      get: (_t, key) => (key === 'applyOptions' ? applied : key === 'then' ? undefined : anything),
+    });
+    createChart.mockImplementationOnce(() => chart);
+    await mount([BAR], { ...ALL, priceScale: false, timeScale: false, logScale: true, gridLines: false });
+    expect(applied).toHaveBeenLastCalledWith({
+      crosshair: { mode: 0 },
+      rightPriceScale: { visible: false, mode: 1 },
+      timeScale: { visible: false, rightBarStaysOnScroll: false },
+      grid: { vertLines: { visible: false }, horzLines: { visible: false } },
+    });
   });
 });

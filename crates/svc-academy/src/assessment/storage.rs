@@ -11,7 +11,7 @@ use service_kit::json::Json;
 use service_kit::schema::js_trim;
 use service_kit::time::Instant;
 
-use super::{num, refuse, sha256_hex};
+use super::{num, refuse};
 use crate::errors::Refusal;
 use crate::settings::Settings;
 
@@ -255,11 +255,6 @@ impl ObjectBytes for HttpObjectBytes {
             .map_err(|e| e.to_string())?;
         Ok((status, bytes))
     }
-}
-
-/// The sha256 of bytes, hex.
-pub fn sha256_of(bytes: &[u8]) -> String {
-    sha256_hex(bytes)
 }
 
 #[cfg(test)]

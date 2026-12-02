@@ -25,7 +25,14 @@ test('the unit tests run a year ahead on the same shards as the Tests job, and t
     /clock-ahead\.sh pnpm test --filter=@intafaced\/events --only -- src\/planted-clock-ahead\.test\.ts/,
     'the plant goes through turbo',
   );
-  assert.match(job('rust-ahead'), /bash tooling\/ci\/clock-ahead\.sh cargo test --workspace --locked --no-fail-fast/);
+  // The crates the `rust` job tests (#12185: the touched crates and their dependents, else the whole workspace).
+  assert.match(job('rust-ahead'), /bash tooling\/ci\/clock-ahead\.sh cargo test \$RUST_SCOPE --locked --no-fail-fast/);
+  for (const id of ['rust', 'rust-ahead'])
+    assert.match(
+      job(id),
+      /scope=\$\(node tooling\/ci\/rust-scope\.mjs \$RUST_CRATES\)\n\s+echo "RUST_SCOPE=\$scope" >> "\$GITHUB_ENV"/,
+      `${id} reads its crates`,
+    );
   assert.match(job('rust-ahead'), /CLOCK_AHEAD_WITH: shift/, 'the Rust tests use the compiled shift, which a cleared environment keeps');
   for (const id of ['ahead', 'rust-ahead'])
     assert.match(job(id), /CLOCK_AHEAD_SYSTEM: '1'\n[^]*?bash tooling\/ci\/clock-ahead\.sh /, `${id} preloads the shift for every process`);
@@ -44,6 +51,17 @@ test('turbo lets the preload through to every task, so the vitest workers read t
     'FAKETIME_SKIP_CMDS',
   ])
     assert.ok(turbo.globalPassThroughEnv.includes(name), `turbo.json globalPassThroughEnv lacks ${name}`);
+});
+
+test("the machine's /tmp cleaner is held before the shift goes system-wide, and started again after", () => {
+  // Under the shift systemd-tmpfiles-clean reads every file in /tmp as a year old and deletes it mid-run (job 142460712138).
+  const script = readFileSync(SCRIPT, 'utf8');
+  assert.match(script, /^timer=systemd-tmpfiles-clean\.timer$/m);
+  const hold = script.search(/^  sudo systemctl stop "\$timer"$/m);
+  const preload = script.search(/^printf '%s\\n' "\$lib" \| sudo tee \/etc\/ld\.so\.preload/m);
+  assert.ok(hold > 0, 'clock-ahead.sh stops systemd-tmpfiles-clean.timer');
+  assert.ok(preload > hold, 'the timer is stopped before /etc/ld.so.preload is written');
+  assert.match(script, /restore\(\) \{[^}]*sudo systemctl start "\$timer"/, 'restore starts the timer again');
 });
 
 const LIB = process.env.CLOCK_AHEAD_LIB ?? '/usr/lib/x86_64-linux-gnu/faketime/libfaketimeMT.so.1';

@@ -31,6 +31,7 @@ import type { TradingAdmissionPort } from '../controls/trading-controls.js';
 import { MemoryApprovalBook, payloadHash } from './common.js';
 import { TradeOpsAdmin } from './service.js';
 import { tradeOpsAdminRouter } from './router.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -642,7 +643,7 @@ describe('risk agreements, margin terms and derivatives eligibility (D-account-0
       gate?: Parameters<typeof derivativesAccessGate>[0] | ((s: never) => Promise<void>),
       extra: { ledger?: LedgerClient; accountAdmission?: TradingAdmissionPort } = {},
     ) {
-      return new PositionService(db.sql, extra.ledger ?? new MemoryLedger(), {
+      return new PositionService(db.sql, tradeLedgerOver(extra.ledger ?? new MemoryLedger()), {
         marks: MARKS.source(),
         profitSource,
         maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,
