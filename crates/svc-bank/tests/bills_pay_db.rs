@@ -230,6 +230,7 @@ type SubmitHook = Arc<dyn Fn(&pay::Submit) + Send + Sync>;
 struct Rail {
     state: Arc<Mutex<(Answer, usize)>>,
     on_submit: Arc<Mutex<Option<SubmitHook>>>,
+    lookup: Arc<Mutex<pay::RailLookup>>,
 }
 
 impl Rail {
@@ -237,10 +238,15 @@ impl Rail {
         Rail {
             state: Arc::new(Mutex::new((answer, 0))),
             on_submit: Arc::new(Mutex::new(None)),
+            lookup: Arc::new(Mutex::new(pay::RailLookup::Unknown)),
         }
     }
     fn with_on_submit(self, hook: SubmitHook) -> Rail {
         *self.on_submit.lock().unwrap() = Some(hook);
+        self
+    }
+    fn with_lookup(self, answer: pay::RailLookup) -> Rail {
+        *self.lookup.lock().unwrap() = answer;
         self
     }
     fn submits(&self) -> usize {
@@ -272,6 +278,9 @@ impl pay::Rail for Rail {
             Answer::Refused => Ok(pay::RailAnswer::Refused),
             Answer::Lost => Err("socket hang up".to_owned()),
         }
+    }
+    fn lookup(&self, _payment_id: &str, _idempotency_key: &str) -> Result<pay::RailLookup, String> {
+        Ok(self.lookup.lock().unwrap().clone())
     }
 }
 
@@ -1558,4 +1567,55 @@ fn final_status_update_does_not_report_success_over_an_already_failed_bill_payme
         1
     );
     drop(rail);
+}
+
+#[test]
+fn bill_submit_attempt_is_recorded_before_first_submit_and_confirmed_unpaid_lookup_allows_reversal()
+{
+    let seen_attempt = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let rail = Rail::new(Answer::Lost).with_lookup(pay::RailLookup::NotPaid);
+    let Some(b) = mount(Mount {
+        bills: live_bills(&rail),
+        ..Mount::default()
+    }) else {
+        return;
+    };
+    let url = b._db.url.clone();
+    let seen_attempt_hook = Arc::clone(&seen_attempt);
+    let rail = rail.with_on_submit(Arc::new(move |sub| {
+        let mut c = postgres::Client::connect(&url, postgres::NoTls).unwrap();
+        let recorded: bool = c
+            .query_one(
+                "SELECT submit_attempted_at IS NOT NULL FROM bank.bill_payments WHERE id = $1::text::uuid",
+                &[&sub.payment_id],
+            )
+            .unwrap()
+            .get(0);
+        if recorded {
+            seen_attempt_hook.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+    }));
+    let space = b.funded(USER);
+    let input = pay_input("bill-lookup-unpaid-01", "10", &space);
+    assert_eq!(
+        b.call(USER, WRITE, "bills.pay", &input).cause(),
+        "bank.bills_outcome_unknown"
+    );
+    assert!(
+        seen_attempt.load(std::sync::atomic::Ordering::SeqCst),
+        "submit_attempted_at must be recorded before rail.submit runs"
+    );
+
+    // Retry gets Refused, lookup confirms NotPaid -> reverses once and fails.
+    rail.answer(Answer::Refused);
+    assert_eq!(
+        b.call(USER, WRITE, "bills.pay", &input).cause(),
+        "bank.bills_rail_refused"
+    );
+    assert_eq!(b.ledger.transfers(), 2);
+    assert_eq!(b.ledger.main(USER), amt("100"));
+    assert_eq!(
+        b.count("SELECT count(*) FROM bank.bill_payments WHERE status = 'failed' AND failure_code = 'bank.bills_rail_refused' AND ledger_tx_id IS NULL"),
+        1
+    );
 }

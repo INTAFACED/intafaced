@@ -46,7 +46,7 @@ use service_kit::s2s_verify::BodyBind;
 use service_kit::server::Request;
 use svc_bank::door::{self, BankDoor, DoorConfig, Kind, ServiceAuth};
 use svc_bank::global::ports::{
-    BicHit, Corridor, EmptyPorts, FxQuote, GlobalPorts, Live, Payout, PayoutAnswer,
+    BicHit, Corridor, EmptyPorts, FxQuote, GlobalPorts, Live, Payout, PayoutAnswer, PayoutLookup,
     TravelRuleDecision,
 };
 use svc_bank::global::refusals;
@@ -325,6 +325,7 @@ struct Ports {
     /// Every payout asked for, in order.
     seen: Arc<Mutex<Vec<Payout>>>,
     on_submit: Arc<Mutex<Option<SubmitHook>>>,
+    lookup: Arc<Mutex<PayoutLookup>>,
 }
 
 fn accepted(provider_ref: &str, status: &str) -> PayoutAnswer {
@@ -346,6 +347,7 @@ fn live_global() -> Ports {
         fixed: accepted("payout-1", "sent"),
         seen: Arc::new(Mutex::new(Vec::new())),
         on_submit: Arc::new(Mutex::new(None)),
+        lookup: Arc::new(Mutex::new(PayoutLookup::Unknown)),
     }
 }
 
@@ -360,6 +362,10 @@ impl Ports {
     }
     fn with_on_submit(self, hook: SubmitHook) -> Ports {
         *self.on_submit.lock().unwrap() = Some(hook);
+        self
+    }
+    fn with_lookup(self, answer: PayoutLookup) -> Ports {
+        *self.lookup.lock().unwrap() = answer;
         self
     }
     /// `payout: { status: () => 'unset', railId: () => '', submit: async () => ({ ok: false }) }`.
@@ -441,6 +447,13 @@ impl GlobalPorts for Ports {
                 Some(Reply::Lost) | None => Err("payout reply lost".to_owned()),
             },
         }
+    }
+    fn payout_lookup(
+        &self,
+        _send_id: &str,
+        _idempotency_key: &str,
+    ) -> Result<PayoutLookup, String> {
+        Ok(self.lookup.lock().unwrap().clone())
     }
     fn travel_rule(&self) -> Option<TravelRuleDecision> {
         self.travel_rule.then(|| TravelRuleDecision {
@@ -2476,5 +2489,45 @@ fn final_status_update_does_not_report_success_over_an_already_failed_global_sen
     assert_eq!(
         (status.as_str(), failure.as_deref(), tx, provider),
         ("failed", Some("bank.global_payout_refused"), None, None)
+    );
+}
+
+#[test]
+fn submit_attempt_is_recorded_before_first_submit_and_confirmed_unpaid_lookup_allows_reversal() {
+    let Some(db) = env() else { return };
+    let url = db.url.clone();
+    let seen_attempt = Arc::new(AtomicBool::new(false));
+    let seen_attempt_hook = Arc::clone(&seen_attempt);
+    let ports = live_global()
+        .scripted(vec![Reply::Lost, Reply::Answer(PayoutAnswer::Refused)])
+        .with_lookup(PayoutLookup::NotPaid)
+        .with_on_submit(Arc::new(move |p| {
+            let mut c = Client::connect(&url, NoTls).unwrap();
+            let recorded: bool = c
+                .query_one(
+                    "SELECT submit_attempted_at IS NOT NULL FROM bank.global_sends WHERE id = $1::text::uuid",
+                    &[&p.send_id],
+                )
+                .unwrap()
+                .get(0);
+            if recorded {
+                seen_attempt_hook.store(true, Ordering::SeqCst);
+            }
+        }));
+    let r = ready(&db, ports);
+    r.send().refused("bank.global_outcome_unknown");
+    assert!(
+        seen_attempt.load(Ordering::SeqCst),
+        "submit_attempted_at must be recorded before payout_submit runs"
+    );
+    // Retry gets Refused, lookup confirms NotPaid -> reverses once and fails.
+    r.send().refused("bank.global_payout_refused");
+    let id = r.b.ids()[0].clone();
+    assert_eq!(r.b.ledger.rail(), vec![forward_key(&id), reverse_key(&id)]);
+    assert_eq!(r.b.balance(), "100");
+    let (status, failure, tx, _) = r.row();
+    assert_eq!(
+        (status.as_str(), failure.as_deref(), tx),
+        ("failed", Some("bank.global_payout_refused"), None)
     );
 }
