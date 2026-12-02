@@ -108,18 +108,30 @@ const watch = (page) => {
 const rem = (page) => page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
 const noOverflow = (page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
-test('layout a: a 13.75rem rail beside a room column of up to 60rem, current link marked, links stay on live screens', async ({ page }) => {
+test('layout c: docked panel with header bar, 13.75rem rail beside the room, current link marked, ?look=a and ?look=b draw c', async ({
+  page,
+}) => {
   const errors = watch(page);
   await mock(page);
   await open(page, '/uc/account');
-  await expect(page.getByTestId('acct')).toHaveAttribute('data-layout', 'a');
+  const frame = page.getByTestId('acct');
+  expect(await frame.getAttribute('data-layout')).toBe(null);
   const unit = await rem(page);
-  const nav = await page.getByTestId('acct-nav').boundingBox();
-  const body = await page.getByTestId('acct-body').boundingBox();
-  expect(Math.round(nav.width)).toBe(Math.round(13.75 * unit));
-  expect(body.width).toBeLessThanOrEqual(60 * unit + 0.5);
-  expect(body.width).toBeGreaterThan(40 * unit);
-  expect(body.x).toBeGreaterThan(nav.x + nav.width);
+  const title = page.getByTestId('acct-nav').locator('.acct-nav__title');
+  const rail = page.getByTestId('acct-nav').locator('ul');
+  const body = page.getByTestId('acct-body');
+  const [frameBox, titleBox, railBox, bodyBox] = [
+    await frame.boundingBox(),
+    await title.boundingBox(),
+    await rail.boundingBox(),
+    await body.boundingBox(),
+  ];
+  expect(Math.round(titleBox.width)).toBe(Math.round(frameBox.width - 2));
+  expect(Math.round(railBox.width)).toBe(Math.round(13.75 * unit));
+  expect(railBox.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height - 1);
+  expect(bodyBox.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height - 1);
+  expect(bodyBox.x).toBeGreaterThanOrEqual(railBox.x + railBox.width - 1);
+  expect(bodyBox.width).toBeGreaterThan(40 * unit);
   const links = page.getByTestId('acct-nav').locator('a');
   expect(await links.allTextContents()).toEqual(['Account', 'Security', 'Trading permissions', 'Verification', 'Display']);
   expect(await links.evaluateAll((nodes) => nodes.map((node) => Math.round(node.getBoundingClientRect().height)))).toEqual(
@@ -141,6 +153,29 @@ test('layout a: a 13.75rem rail beside a room column of up to 60rem, current lin
   await expect(page.getByRole('heading', { level: 1, name: 'Display' })).toBeVisible();
   await expect(page.getByTestId('acct-nav').locator('a[aria-current="page"]')).toHaveText('Display');
   expect(await noOverflow(page)).toBe(true);
+  // ?look=a and ?look=b render the same docked panel c, with plain section links.
+  for (const variant of ['a', 'b']) {
+    await open(page, `/uc/account?look=${variant}`);
+    expect(await frame.getAttribute('data-layout')).toBe(null);
+    expect(Math.round((await rail.boundingBox()).width)).toBe(Math.round(13.75 * unit));
+    expect(await links.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('href')))).toEqual([
+      '/uc/account',
+      '/uc/safe',
+      '/uc/trading-permissions',
+      '/verification',
+      '/view',
+    ]);
+  }
+  // Phone: docked panel keeps its header bar, with the section links as a wrapped row under it.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, '/uc/account?look=a');
+  await expect(title).toBeVisible();
+  const [phoneTitle, phoneRail, phoneBody] = [await title.boundingBox(), await rail.boundingBox(), await body.boundingBox()];
+  expect(phoneRail.y).toBeGreaterThanOrEqual(phoneTitle.y + phoneTitle.height - 1);
+  expect(phoneBody.y).toBeGreaterThanOrEqual(phoneRail.y + phoneRail.height - 1);
+  expect(await noOverflow(page)).toBe(true);
+  await snap(page, 'account-phone-390x844');
+  await page.setViewportSize({ width: 1440, height: 900 });
   expect(errors).toEqual([]);
 });
 
@@ -280,15 +315,15 @@ for (const [tier, tag, status] of [
     // The level is drawn as the kit's figure, larger than the words around it.
     const sizeOf = (locator) => locator.evaluate((node) => parseFloat(getComputedStyle(node).fontSize));
     expect(await sizeOf(level)).toBeGreaterThan(await sizeOf(page.getByTestId('verification__request')));
-    // Order: level, then the request form, then the requests.
-    const top = async (selector) => Math.round((await page.locator(selector).boundingBox()).y);
-    const [tierTop, formTop, recordsTop] = [
-      await top('[data-testid="verification__tier"]'),
-      await top('[data-testid="verification__request"]'),
-      await top('[data-testid="verification__records"]'),
+    // Order: level above the request form in the primary column, with requests beside them in the split column at 1440×900.
+    const box = (selector) => page.locator(selector).boundingBox();
+    const [tierBox, formBox, recordsBox] = [
+      await box('[data-testid="verification__tier"]'),
+      await box('[data-testid="verification__request"]'),
+      await box('[data-testid="verification__records"]'),
     ];
-    expect(tierTop).toBeLessThan(formTop);
-    expect(formTop).toBeLessThan(recordsTop);
+    expect(Math.round(tierBox.y)).toBeLessThan(Math.round(formBox.y));
+    expect(Math.round(recordsBox.x)).toBeGreaterThanOrEqual(Math.round(formBox.x + formBox.width));
     await expect(page.getByTestId('verification__request')).toContainText(
       'Sending this asks for a review. It doesn’t change your level unless it’s approved.',
     );

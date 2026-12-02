@@ -1,5 +1,3 @@
-import type { LookVariant } from '../../../shared/look-variant';
-
 export type Section = 'account' | 'security' | 'permissions' | 'verification' | 'display';
 
 /** The sub-nav links (UI-SPEC 5.13), each on a live route; Trading permissions is J-derivatives-30 #1. */
@@ -27,9 +25,4 @@ export function sectionFor(path: string): Section {
         : clean === '/view'
           ? 'display'
           : 'account';
-}
-
-/** A sub-nav link: while layout b or c is shown, it carries the same `?look=`, so the next section draws it too. */
-export function sectionHref(href: string, layout: LookVariant): string {
-  return layout === 'a' ? href : `${href}?look=${layout}`;
 }
