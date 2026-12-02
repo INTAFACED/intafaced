@@ -67,8 +67,6 @@ describe('sqlFundingPeriodStore', () => {
         margin_asset: 'USDT',
         status: 'open',
         adjusting: false,
-        pending_fill: false,
-        adl_planned: false,
       },
       {
         id: 'pos-b',
@@ -80,8 +78,6 @@ describe('sqlFundingPeriodStore', () => {
         margin_asset: 'USDT',
         status: 'open',
         adjusting: false,
-        pending_fill: false,
-        adl_planned: false,
       },
       {
         id: 'pos-c',
@@ -93,8 +89,6 @@ describe('sqlFundingPeriodStore', () => {
         margin_asset: 'USDT',
         status: 'open',
         adjusting: false,
-        pending_fill: false,
-        adl_planned: false,
       },
     ];
     const query = (strings: TemplateStringsArray, ...values: unknown[]) => {

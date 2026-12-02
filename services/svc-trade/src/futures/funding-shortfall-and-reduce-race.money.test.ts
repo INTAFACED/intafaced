@@ -22,6 +22,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import {
   InsufficientFundsError,
   MemoryLedger,
+  POST_IN_FLIGHT_BOUND_SECONDS,
   parseAmount,
   positionCollateralAccount,
   recipes,
@@ -851,5 +852,225 @@ describe('futures funding shortfall and closing reduce-fill race (#12405)', () =
     const closed = await buildPositionService().close(ALICE, posA);
     expect(closed.status).toBe('closed');
     expect(await potOf(ALICE, posA)).toBe(0n);
+  });
+
+  it('freezeMembership sees a pending reduce fill committed while it waited on the position FOR UPDATE lock', async () => {
+    const { alicePosId, bobPosId, reduceFill } = await openAliceLongWithClosingReduceOrder();
+    const candidates = await sqlFundingPositionLoader(sql).listOpenForMarket(MARKET);
+    expect(candidates.map((c) => c.positionId)).toContain(alicePosId);
+
+    let signalLockHeld!: () => void;
+    const lockHeld = new Promise<void>((r) => {
+      signalLockHeld = r;
+    });
+    let releaseHolder!: () => void;
+    const holderGate = new Promise<void>((r) => {
+      releaseHolder = r;
+    });
+
+    // Hold FOR UPDATE on Alice's position, wait until freezeMembership is blocked on that lock,
+    // then commit a pending reduce fill inside the holding transaction.
+    const holder = sql.begin(async (tx) => {
+      await tx`SELECT id FROM trade.positions WHERE id = ${alicePosId} FOR UPDATE`;
+      signalLockHeld();
+      await holderGate;
+      await tx`
+        INSERT INTO trade.futures_order_fills (
+          fill_key, order_id, market_id, engine_sequence, position_id, qty, price, amount,
+          new_filled, new_adverse, new_applied, state, kind,
+          realized_pnl, loss_from_margin, loss_from_insurance, loss_unbooked, profit, margin_release,
+          pot_out, initial_out, closes_position, fee, fee_waived, fee_role
+        ) VALUES (
+          ${`${MARKET}:${reduceFill.sequence}:${alicePosId}`}, ${reduceFill.makerOrderId}, ${MARKET},
+          ${reduceFill.sequence}, ${alicePosId}, '1', '100', '0',
+          '1', '0', '0', 'pending', 'reduce',
+          '0', '0', '0', '0', '0', '10',
+          '10', '10', true, '0', '0', 'maker'
+        )
+      `;
+    });
+
+    await lockHeld;
+    const periodId = `${MARKET}:2026-12-04T00:00:00.000Z`;
+    const freezePromise = sqlFundingPeriodStore(sql).freezeMembership(periodId, candidates);
+
+    // Wait deterministically until Postgres reports the freeze query waiting on a lock.
+    for (let i = 0; i < 200; i += 1) {
+      const waiting = await sql<{ n: string }[]>`
+        SELECT count(*)::text AS n FROM pg_locks WHERE NOT granted
+      `;
+      if (Number(waiting[0]?.n ?? '0') > 0) break;
+    }
+
+    releaseHolder();
+    await holder;
+    const frozen = await freezePromise;
+    expect(frozen.map((m) => m.positionId)).not.toContain(alicePosId);
+    expect(frozen.map((m) => m.positionId)).toContain(bobPosId);
+  });
+
+  it('recovers an unsettled frozen period even after the quote expires, releasing the funding hold on waiting fills', async () => {
+    const { alicePosId, bobPosId, reduceFill } = await openAliceLongWithClosingReduceOrder();
+    const matched = buildMatched();
+    const periodId = `${MARKET}:2026-12-04T08:00:00.000Z`;
+
+    // Run 1 crashes after freezing rate + membership, before ledger posts land.
+    const failingLedger = recipePosterOver({
+      async post() {
+        throw new Error('ledger outage after freeze');
+      },
+    });
+    await expect(
+      runFundingTick(
+        {
+          rates: fixedRate('0.01', periodId),
+          positions: sqlFundingPositionLoader(sql),
+          periods: sqlFundingPeriodStore(sql),
+          margins: sqlFundingMarginApplier(sql),
+          ledger: failingLedger,
+          maxAbsRate: '1',
+          now: () => NOW,
+        },
+        MARKET,
+      ),
+    ).rejects.toThrow(/ledger outage after freeze/);
+
+    // While P1 is unsettled, Alice's closing reduce fill waits.
+    expect(await matched.settleFillOrWait(reduceFill)).toBe('waiting');
+
+    // Oracle quote has now expired (returns null), yet the next tick recovers and settles P1.
+    const recovery = await runFundingTick(
+      {
+        rates: {
+          async quote() {
+            return null;
+          },
+        },
+        positions: sqlFundingPositionLoader(sql),
+        periods: sqlFundingPeriodStore(sql),
+        margins: sqlFundingMarginApplier(sql),
+        ledger: recipePosterOver(ledger),
+        maxAbsRate: '1',
+        now: () => new Date(NOW.getTime() + 60_000),
+      },
+      MARKET,
+    );
+    expect(recovery.status).toBe('skipped');
+    expect(await sqlFundingPeriodStore(sql).isSettled(periodId)).toBe(true);
+    expect(parseAmount((await readPosition(alicePosId)).margin_current)).toBe(await potOf(ALICE, alicePosId));
+    expect(await potOf(ALICE, alicePosId)).toBe(A('9'));
+
+    // With P1 settled, the waiting closing reduce fill settles cleanly.
+    const retried = await matched.retryWaitingFills(10);
+    expect(retried).toEqual({ settled: 1, waiting: 0, failed: [] });
+    expect((await readPosition(alicePosId)).status).toBe('closed');
+    expect(await potOf(ALICE, alicePosId)).toBe(0n);
+    expect(parseAmount((await readPosition(bobPosId)).margin_current)).toBe(await potOf(BOB, bobPosId));
+  });
+
+  it('replay after a timed-out post waits POST_IN_FLIGHT_BOUND_SECONDS before skipping a short leg, then settles cleanly', async () => {
+    const posA = await seedOpenPosition({
+      userId: ALICE,
+      side: 'long',
+      size: '4',
+      entryPrice: '100',
+      margin: '10',
+      openedAt: new Date(NOW.getTime() - 2000),
+    });
+    const posB = await seedOpenPosition({
+      userId: BOB,
+      side: 'long',
+      size: '3',
+      entryPrice: '100',
+      margin: '10',
+      openedAt: new Date(NOW.getTime() - 1000),
+    });
+    await seedOpenPosition({
+      userId: DAVE,
+      side: 'short',
+      size: '7',
+      entryPrice: '100',
+      margin: '100',
+      openedAt: new Date(NOW.getTime() - 3000),
+    });
+
+    const periodId = `${MARKET}:2026-12-04T16:00:00.000Z`;
+    const periods = sqlFundingPeriodStore(sql);
+
+    // Run 1 at t0: A's leg posts, B's leg times out (unknown outcome).
+    let timedOutOnce = false;
+    const timeoutLedger = recipePosterOver({
+      async post(req: PostRequest) {
+        if (!timedOutOnce && req.idempotencyKey.includes(posB)) {
+          timedOutOnce = true;
+          throw new Error('socket timeout');
+        }
+        return ledger.post(req);
+      },
+    });
+    await expect(
+      runFundingTick(
+        {
+          rates: fixedRate('0.01', periodId),
+          positions: sqlFundingPositionLoader(sql),
+          periods,
+          margins: sqlFundingMarginApplier(sql),
+          ledger: timeoutLedger,
+          maxAbsRate: '1',
+          now: () => NOW,
+        },
+        MARKET,
+      ),
+    ).rejects.toThrow(/socket timeout/);
+
+    // B's pot is now drained to 2 USDT (< 3 USDT leg).
+    await ledger.post(
+      recipes.futuresRealizeLoss({
+        positionId: posB,
+        userId: BOB,
+        assetId: USDT,
+        fromMargin: A('8'),
+        fromInsurance: 0n,
+        lossId: 'drain-after-timeout-b',
+      }),
+    );
+    await sql`UPDATE trade.positions SET margin_current = '2' WHERE id = ${posB}`;
+
+    // Run 2 at t0 + 60s (inside POST_IN_FLIGHT_BOUND_SECONDS): must NOT skip B or mark settled yet.
+    await expect(
+      runFundingTick(
+        {
+          rates: fixedRate('0.01', periodId),
+          positions: sqlFundingPositionLoader(sql),
+          periods,
+          margins: sqlFundingMarginApplier(sql),
+          ledger: recipePosterOver(ledger),
+          maxAbsRate: '1',
+          now: () => new Date(NOW.getTime() + 60_000),
+        },
+        MARKET,
+      ),
+    ).rejects.toThrow(/Insufficient USDT/);
+    expect(await periods.isSettled(periodId)).toBe(false);
+
+    // Run 3 past POST_IN_FLIGHT_BOUND_SECONDS: earlier timed-out attempt can no longer land, so B is skipped and period settles.
+    const settled = await runFundingTick(
+      {
+        rates: fixedRate('0.01', periodId),
+        positions: sqlFundingPositionLoader(sql),
+        periods,
+        margins: sqlFundingMarginApplier(sql),
+        ledger: recipePosterOver(ledger),
+        maxAbsRate: '1',
+        now: () => new Date(NOW.getTime() + (POST_IN_FLIGHT_BOUND_SECONDS + 1) * 1000),
+      },
+      MARKET,
+    );
+    expect(settled.status).toBe('settled');
+    expect(await periods.isSettled(periodId)).toBe(true);
+    expect(parseAmount((await readPosition(posA)).margin_current)).toBe(await potOf(ALICE, posA));
+    expect(await potOf(ALICE, posA)).toBe(A('6'));
+    expect(parseAmount((await readPosition(posB)).margin_current)).toBe(await potOf(BOB, posB));
+    expect(await potOf(BOB, posB)).toBe(A('2'));
   });
 });

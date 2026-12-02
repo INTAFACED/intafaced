@@ -13,7 +13,7 @@
  */
 import type { Amount } from '@intafaced/ledger-client';
 import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
-import { formatAmount, parseAmount, refusedWith } from '@intafaced/ledger-client';
+import { POST_IN_FLIGHT_BOUND_SECONDS, formatAmount, parseAmount, refusedWith } from '@intafaced/ledger-client';
 import { planFundingSettlement, summarizeFundingPlan, type FundingOpenPosition, type FundingLeg } from './funding-settlement.js';
 import { assertFundingRateWithinBound } from './funding-rate-bound.js';
 
@@ -89,6 +89,15 @@ export interface FundingPositionLoader {
  */
 export type FundingSkipReason = 'no_rate' | 'no_positions';
 
+export interface UnsettledFundingPeriod {
+  readonly periodId: string;
+  readonly marketId: string;
+  readonly members: readonly FundingOpenPosition[];
+  readonly rate: string | null;
+  readonly frozenAt: Date;
+  readonly lastAttemptAt: Date | null;
+}
+
 export interface FundingPeriodStore {
   isSettled(periodId: string): Promise<boolean>;
   markSettled(periodId: string, meta: { legCount: number; totalPosted: number }): Promise<void>;
@@ -127,6 +136,12 @@ export interface FundingPeriodStore {
   lastSkip?(periodId: string): Promise<{ reason: FundingSkipReason; marketId: string } | null>;
   /** Settled leg_count when period is settled; null if not settled. */
   settledLegCount?(periodId: string): Promise<number | null>;
+  /** Frozen periods for this market not yet recorded in `funding_periods`, oldest first. */
+  listUnsettledForMarket?(marketId: string): Promise<readonly UnsettledFundingPeriod[]>;
+  /** Durable timestamps for a frozen period, used to bound replays after an unknown ledger outcome. */
+  getAttemptState?(periodId: string): Promise<{ frozenAt: Date; lastAttemptAt: Date | null } | null>;
+  /** Record the wall-clock time of a posting attempt (initial or after an unknown outcome). */
+  markAttempted?(periodId: string, at: Date): Promise<void>;
 }
 
 /**
@@ -207,85 +222,109 @@ export type FundingTickResult =
 /**
  * Run one funding settlement tick for a market.
  * Idempotent on periodId via FundingPeriodStore + ledger recipe keys.
+ * Recovers any previously frozen unsettled periods for the market before handling the current quote.
  */
 export async function runFundingTick(deps: FundingTickDeps, marketId: string): Promise<FundingTickResult> {
   const at = (deps.now ?? (() => new Date()))();
   const quote = await deps.rates.quote({ marketId, at });
-  if (!quote) {
-    // No rate from oracle — record skip (does not invent a rate, does not block
-    // a later period id when the oracle returns). Synthetic period id so the
-    // audit row is queryable by market+clock.
+  const validQuote = quote && quote.marketId === marketId ? quote : null;
+
+  const unsettled = (await deps.periods.listUnsettledForMarket?.(marketId)) ?? [];
+  for (const item of unsettled) {
+    if (validQuote && item.periodId === validQuote.periodId) continue;
+    if (item.members.length === 0 || item.rate === null) {
+      await deps.periods.markSettled(item.periodId, { legCount: 0, totalPosted: 0 });
+      continue;
+    }
+    await settleFrozenPeriod(deps, {
+      periodId: item.periodId,
+      marketId: item.marketId,
+      rate: item.rate,
+      members: item.members,
+      at,
+    });
+  }
+
+  if (!validQuote) {
     const skipId = `${marketId}:no_rate:${at.toISOString()}`;
     await deps.periods.recordSkip?.(skipId, { marketId, reason: 'no_rate' });
     return { status: 'skipped', reason: 'no_rate', periodId: skipId };
   }
-  if (quote.marketId !== marketId) {
-    // Misconfigured source — refuse rather than settle under the wrong market.
-    const skipId = `${marketId}:no_rate:${at.toISOString()}`;
-    await deps.periods.recordSkip?.(skipId, { marketId, reason: 'no_rate' });
-    return { status: 'skipped', reason: 'no_rate', periodId: skipId };
+
+  if (await deps.periods.isSettled(validQuote.periodId)) {
+    return { status: 'skipped', reason: 'already_settled', periodId: validQuote.periodId };
   }
 
-  if (await deps.periods.isSettled(quote.periodId)) {
-    return { status: 'skipped', reason: 'already_settled', periodId: quote.periodId };
+  const alreadyFrozen = unsettled.find((u) => u.periodId === validQuote.periodId);
+  const open = alreadyFrozen ? [] : await deps.positions.listOpenForMarket(marketId);
+  if (!alreadyFrozen && open.length === 0) {
+    await deps.periods.recordSkip?.(validQuote.periodId, { marketId, reason: 'no_positions' });
+    return { status: 'skipped', reason: 'no_positions', periodId: validQuote.periodId };
   }
 
-  const open = await deps.positions.listOpenForMarket(marketId);
-  if (open.length === 0) {
-    await deps.periods.recordSkip?.(quote.periodId, { marketId, reason: 'no_positions' });
-    return { status: 'skipped', reason: 'no_positions', periodId: quote.periodId };
-  }
+  const prior = await deps.periods.peekRate(validQuote.periodId);
+  assertFundingRateWithinBound(prior ?? validQuote.rate, deps.maxAbsRate);
 
-  const prior = await deps.periods.peekRate(quote.periodId);
-  assertFundingRateWithinBound(prior ?? quote.rate, deps.maxAbsRate);
-
-  // Membership + size/notional frozen on the first plan for this periodId.
-  // Replays plan from that snapshot only — never open-now size, never a mid-gap
-  // opener (C14 + W8 notional freeze residual).
-  const members = await deps.periods.freezeMembership(quote.periodId, open);
+  const rate = prior ?? (await deps.periods.freezeRate(validQuote.periodId, validQuote.rate));
+  const members = await deps.periods.freezeMembership(validQuote.periodId, open);
   if (members.length === 0) {
-    await deps.periods.markSettled(quote.periodId, { legCount: 0, totalPosted: 0 });
-    return { status: 'skipped', reason: 'no_legs', periodId: quote.periodId };
+    await deps.periods.markSettled(validQuote.periodId, { legCount: 0, totalPosted: 0 });
+    return { status: 'skipped', reason: 'no_legs', periodId: validQuote.periodId };
   }
 
-  // Rate frozen with the membership, once per periodId. A replay plans from the
-  // first rate seen even if the oracle now quotes a different one for the same
-  // period — otherwise leg 1 re-posts under the same key with a new amount.
-  //
-  // The quote was bound-checked above, before the membership froze, so only a rate that would actually be posted
-  // is frozen here.
-  const rate = prior ?? (await deps.periods.freezeRate(quote.periodId, quote.rate));
+  return settleFrozenPeriod(deps, {
+    periodId: validQuote.periodId,
+    marketId: validQuote.marketId,
+    rate,
+    members,
+    at,
+  });
+}
 
-  // Bound check before plan so an absurd rate never reaches leg construction
-  // or postLegs. assert is also inside planFundingSettlement (belt); this is
-  // the explicit money-path gate with the tick's configured max. It runs on the
-  // FROZEN rate: that is the one that will be posted.
-  assertFundingRateWithinBound(rate, deps.maxAbsRate);
+async function settleFrozenPeriod(
+  deps: FundingTickDeps,
+  input: { periodId: string; marketId: string; rate: string; members: readonly FundingOpenPosition[]; at: Date },
+): Promise<FundingTickResult> {
+  assertFundingRateWithinBound(input.rate, deps.maxAbsRate);
 
   const legs = planFundingSettlement({
-    periodId: quote.periodId,
-    marketId: quote.marketId,
-    rate,
+    periodId: input.periodId,
+    marketId: input.marketId,
+    rate: input.rate,
     maxAbsRate: deps.maxAbsRate,
-    positions: members,
+    positions: input.members,
   });
 
   if (legs.length === 0) {
-    // Zero rate or one-sided book — period BLOCKED as settled_no_legs (legCount 0).
-    // This is deliberately NOT recordSkip: zero-rate is a completed period outcome.
-    await deps.periods.markSettled(quote.periodId, { legCount: 0, totalPosted: 0 });
-    return { status: 'skipped', reason: 'no_legs', periodId: quote.periodId };
+    await deps.periods.markSettled(input.periodId, { legCount: 0, totalPosted: 0 });
+    return { status: 'skipped', reason: 'no_legs', periodId: input.periodId };
   }
 
-  const { posted, refused } = await postLegs(deps.ledger, legs);
+  const attemptState = await deps.periods.getAttemptState?.(input.periodId);
+  const priorAttemptAt = attemptState?.lastAttemptAt ?? null;
+  const allowRefusalSkip = priorAttemptAt === null || input.at.getTime() - priorAttemptAt.getTime() >= POST_IN_FLIGHT_BOUND_SECONDS * 1000;
+  if (priorAttemptAt === null) {
+    await deps.periods.markAttempted?.(input.periodId, input.at);
+  }
+
+  let posted: FundingLeg[];
+  let refused: FundingLeg[];
+  try {
+    ({ posted, refused } = await postLegs(deps.ledger, legs, allowRefusalSkip));
+  } catch (err) {
+    if (!refusedWith(err, ['ledger.insufficient_funds'], { singleAttempt: true })) {
+      await deps.periods.markAttempted?.(input.periodId, input.at);
+    }
+    throw err;
+  }
 
   if (posted.length > 0) {
     const nets = netFundingPaid(posted);
     assertFundingNetsZero(nets);
-    await deps.margins.applyFundingNets(nets, quote.periodId);
+    await deps.margins.applyFundingNets(nets, input.periodId);
   }
 
-  await deps.periods.markSettled(quote.periodId, {
+  await deps.periods.markSettled(input.periodId, {
     legCount: posted.length,
     totalPosted: posted.length,
   });
@@ -300,9 +339,9 @@ export async function runFundingTick(deps: FundingTickDeps, marketId: string): P
 
   return {
     status: 'settled',
-    periodId: quote.periodId,
-    marketId: quote.marketId,
-    rate,
+    periodId: input.periodId,
+    marketId: input.marketId,
+    rate: input.rate,
     legCount: posted.length,
     summary,
     ...(refusedLegs.length > 0 ? { refusedLegs } : {}),
@@ -312,11 +351,17 @@ export async function runFundingTick(deps: FundingTickDeps, marketId: string): P
 /**
  * Post each planned leg to the ledger.
  *
- * A definite single-attempt `ledger.insufficient_funds` refusal is recorded and skipped instead of
- * throwing part-way, so booked legs still get their margin updates and the period settles cleanly.
- * Retried refusals and any other error rethrow so the period stays unsettled and replays.
+ * When `allowRefusalSkip` holds (first attempt under this period's keys, or a replay past
+ * `POST_IN_FLIGHT_BOUND_SECONDS` since the last unknown outcome), a definite single-attempt
+ * `ledger.insufficient_funds` refusal is recorded and skipped instead of throwing part-way,
+ * so booked legs still get their margin updates and the period settles cleanly. Retried refusals,
+ * replays inside the in-flight bound, and any other error rethrow so the period stays unsettled.
  */
-async function postLegs(ledger: RecipePoster, legs: readonly FundingLeg[]): Promise<{ posted: FundingLeg[]; refused: FundingLeg[] }> {
+async function postLegs(
+  ledger: RecipePoster,
+  legs: readonly FundingLeg[],
+  allowRefusalSkip: boolean,
+): Promise<{ posted: FundingLeg[]; refused: FundingLeg[] }> {
   const posted: FundingLeg[] = [];
   const refused: FundingLeg[] = [];
   for (const leg of legs) {
@@ -324,7 +369,7 @@ async function postLegs(ledger: RecipePoster, legs: readonly FundingLeg[]): Prom
       await ledger.postRecipe(leg.call);
       posted.push(leg);
     } catch (err) {
-      if (refusedWith(err, ['ledger.insufficient_funds'], { singleAttempt: true })) {
+      if (allowRefusalSkip && refusedWith(err, ['ledger.insufficient_funds'], { singleAttempt: true })) {
         refused.push(leg);
         continue;
       }
@@ -412,6 +457,8 @@ export function memoryFundingPeriodStore(): FundingPeriodStore {
   const settled = new Map<string, number>();
   const skips = new Map<string, { reason: FundingSkipReason; marketId: string }>();
   const membership = new Map<string, readonly FundingOpenPosition[]>();
+  const frozenAt = new Map<string, Date>();
+  const lastAttemptAt = new Map<string, Date>();
   const rates = new Map<string, string>();
   return {
     async isSettled(periodId) {
@@ -422,7 +469,6 @@ export function memoryFundingPeriodStore(): FundingPeriodStore {
     },
     async freezeMembership(periodId, candidates) {
       if (!membership.has(periodId)) {
-        // Deep-copy amounts so later mutation of caller arrays cannot resize the freeze.
         membership.set(
           periodId,
           candidates.map((p) => ({
@@ -435,6 +481,7 @@ export function memoryFundingPeriodStore(): FundingPeriodStore {
             ...(p.margin !== undefined ? { margin: p.margin } : {}),
           })),
         );
+        frozenAt.set(periodId, new Date());
       }
       return membership.get(periodId)!;
     },
@@ -453,6 +500,31 @@ export function memoryFundingPeriodStore(): FundingPeriodStore {
     },
     async settledLegCount(periodId) {
       return settled.has(periodId) ? (settled.get(periodId) ?? 0) : null;
+    },
+    async listUnsettledForMarket(marketId) {
+      const out: UnsettledFundingPeriod[] = [];
+      for (const [periodId, members] of membership.entries()) {
+        if (settled.has(periodId)) continue;
+        const prefix = periodId.includes(':') ? periodId.slice(0, periodId.indexOf(':')) : periodId;
+        if (prefix !== marketId) continue;
+        out.push({
+          periodId,
+          marketId: prefix,
+          members,
+          rate: rates.get(periodId) ?? null,
+          frozenAt: frozenAt.get(periodId) ?? new Date(0),
+          lastAttemptAt: lastAttemptAt.get(periodId) ?? null,
+        });
+      }
+      return out;
+    },
+    async getAttemptState(periodId) {
+      const frozen = frozenAt.get(periodId);
+      if (!frozen) return null;
+      return { frozenAt: frozen, lastAttemptAt: lastAttemptAt.get(periodId) ?? null };
+    },
+    async markAttempted(periodId, at) {
+      lastAttemptAt.set(periodId, at);
     },
   };
 }

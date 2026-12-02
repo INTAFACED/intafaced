@@ -74,8 +74,20 @@ const LockedFundingPositionRow = z.object({
   margin_asset: z.string(),
   status: z.string(),
   adjusting: z.boolean(),
-  pending_fill: z.boolean(),
-  adl_planned: z.boolean(),
+});
+const PositionIdRow = z.object({ id: z.string() });
+const UnsettledFundingRow = z.object({
+  period_id: z.string(),
+  market_id: z.string(),
+  member_position_ids: z.array(z.string()),
+  member_snapshots: z.array(FundingMemberSnapshotSchema).nullable(),
+  rate: z.string().nullable(),
+  frozen_at: z.coerce.date(),
+  last_attempt_at: z.coerce.date().nullable(),
+});
+const AttemptStateRow = z.object({
+  frozen_at: z.coerce.date(),
+  last_attempt_at: z.coerce.date().nullable(),
 });
 
 export function sqlFundingMarginApplier(sql: Sql): FundingMarginApplier {
@@ -207,26 +219,37 @@ export function sqlFundingPeriodStore(sql: Sql): FundingPeriodStore {
                 SELECT p.id::text AS id, p.user_id, p.side, p.size::text AS size,
                        p.entry_price::text AS entry_price, p.margin_current::text AS margin_current,
                        p.margin_asset, p.status,
-                       (p.margin_adjust_request IS NOT NULL) AS adjusting,
-                       EXISTS (
-                         SELECT 1 FROM trade.futures_order_fills f
-                          WHERE f.position_id = p.id AND f.state = 'pending'
-                       ) AS pending_fill,
-                       EXISTS (
-                         SELECT 1 FROM trade.futures_adl_pairs q
-                          WHERE q.state = 'planned'
-                            AND (q.bankrupt_position_id = p.id OR q.candidate_position_id = p.id)
-                       ) AS adl_planned
+                       (p.margin_adjust_request IS NOT NULL) AS adjusting
                   FROM trade.positions p
                  WHERE p.id = ANY(${candidateIds}::uuid[])
                  ORDER BY p.id ASC
                    FOR UPDATE OF p
               `,
             );
+            const openIds = locked.filter((r) => r.status === 'open' && !r.adjusting).map((r) => r.id);
+            const busyIds = new Set<string>();
+            if (openIds.length > 0) {
+              const busy = PositionIdRow.array().parse(
+                await tx`
+                  SELECT f.position_id::text AS id
+                    FROM trade.futures_order_fills f
+                   WHERE f.position_id = ANY(${openIds}::uuid[]) AND f.state = 'pending'
+                  UNION
+                  SELECT q.bankrupt_position_id::text AS id
+                    FROM trade.futures_adl_pairs q
+                   WHERE q.state = 'planned' AND q.bankrupt_position_id = ANY(${openIds}::uuid[])
+                  UNION
+                  SELECT q.candidate_position_id::text AS id
+                    FROM trade.futures_adl_pairs q
+                   WHERE q.state = 'planned' AND q.candidate_position_id = ANY(${openIds}::uuid[])
+                `,
+              );
+              for (const row of busy) busyIds.add(row.id);
+            }
             const byId = new Map(locked.map((r) => [r.id, r]));
             for (const c of candidates) {
               const live = byId.get(c.positionId);
-              if (!live || live.status !== 'open' || live.adjusting || live.pending_fill || live.adl_planned) continue;
+              if (!live || live.status !== 'open' || live.adjusting || busyIds.has(live.id)) continue;
               eligible.push({
                 positionId: live.id,
                 userId: live.user_id,
@@ -309,6 +332,48 @@ export function sqlFundingPeriodStore(sql: Sql): FundingPeriodStore {
         SELECT leg_count FROM trade.funding_periods WHERE period_id = ${periodId} LIMIT 1
       `;
       return rows[0] ? rows[0].leg_count : null;
+    },
+    async listUnsettledForMarket(marketId) {
+      const rows = UnsettledFundingRow.array().parse(
+        await sql`
+          SELECT m.period_id, m.market_id, m.member_position_ids, m.member_snapshots,
+                 r.rate, m.frozen_at, m.last_attempt_at
+            FROM trade.funding_period_membership m
+            LEFT JOIN trade.funding_period_rates r ON r.period_id = m.period_id
+           WHERE m.market_id = ${marketId}
+             AND NOT EXISTS (
+               SELECT 1 FROM trade.funding_periods fp WHERE fp.period_id = m.period_id
+             )
+           ORDER BY m.frozen_at ASC, m.period_id ASC
+        `,
+      );
+      return rows.map((row) => ({
+        periodId: row.period_id,
+        marketId: row.market_id,
+        members: decodeMembershipRow(row.period_id, row),
+        rate: row.rate,
+        frozenAt: row.frozen_at,
+        lastAttemptAt: row.last_attempt_at,
+      }));
+    },
+    async getAttemptState(periodId) {
+      const rows = AttemptStateRow.array().parse(
+        await sql`
+          SELECT frozen_at, last_attempt_at
+            FROM trade.funding_period_membership
+           WHERE period_id = ${periodId}
+           LIMIT 1
+        `,
+      );
+      const row = rows[0];
+      return row ? { frozenAt: row.frozen_at, lastAttemptAt: row.last_attempt_at } : null;
+    },
+    async markAttempted(periodId, at) {
+      await sql`
+        UPDATE trade.funding_period_membership
+           SET last_attempt_at = ${at}
+         WHERE period_id = ${periodId}
+      `;
     },
   };
 }
