@@ -440,6 +440,20 @@ impl Book {
         self.by_key.get(key)
     }
 
+    /// Every move on the book whose key starts with `prefix` and whose `moved_at` falls in `[from, to)`. Read-only.
+    pub fn moves_with_prefix_in_period(
+        &self,
+        prefix: &str,
+        from: Instant,
+        to: Instant,
+    ) -> Vec<Move> {
+        self.by_key
+            .values()
+            .filter(|m| m.key.starts_with(prefix) && m.moved_at >= from && m.moved_at < to)
+            .cloned()
+            .collect()
+    }
+
     /// How many instructed moves the book holds.
     pub fn moves_held(&self) -> usize {
         self.by_key.len()
@@ -612,7 +626,7 @@ impl State {
         }
     }
 
-    fn down(&self, user_id: &str) -> bool {
+    pub(crate) fn down(&self, user_id: &str) -> bool {
         self.board.read(user_id, |s| s.down)
     }
 

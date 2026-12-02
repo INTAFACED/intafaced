@@ -301,4 +301,16 @@ describe('the registry under parallel changes', () => {
     r.change('y', 'c', 'C5');
     expect(r.merge('y', 'x')).toBe(false);
   });
+
+  it('registers bank.ops.partnerPayInRecon for founder partner pay-in reconciliation (#12380)', () => {
+    const proc = CONTRACT_PROCEDURES.find((p) => p.name === 'bank.ops.partnerPayInRecon');
+    expect(proc).toBeDefined();
+    expect(proc).toMatchObject({
+      service: 'svc-bank',
+      transport: 'trpc',
+      kind: 'query',
+      path: 'ops.partnerPayInRecon',
+      access: { caller: 'scope', scope: 'admin:read' },
+    });
+  });
 });
