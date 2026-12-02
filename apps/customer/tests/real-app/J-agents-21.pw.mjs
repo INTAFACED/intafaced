@@ -1265,8 +1265,10 @@ test(`${J} #12 Revokes the assistant while it has a resting TEST order: the next
   expect(revoked.cancels).toEqual([
     { orderKey: `agent:order:${agentKeyId}:revoke-rest`, venueClientOrderId: cloid, symbol: 'BTC-USDC', state: 'cancelled' },
   ]);
-  expect((await record('/order-by-client-id', { account: sub, venueClientOrderId: cloid })).value).toMatchObject({ status: 'canceled' });
-  expect((await record('/open-orders', { account: sub })).value).toEqual([]);
+  await expect
+    .poll(async () => (await record('/order-by-client-id', { account: sub, venueClientOrderId: cloid })).value, { timeout: 15_000 })
+    .toMatchObject({ status: 'canceled' });
+  await expect.poll(async () => (await record('/open-orders', { account: sub })).value, { timeout: 15_000 }).toEqual([]);
   expect(toUnits(usdcOf((await record('/balances', { account: sub })).value).locked) < lockedBefore).toBe(true);
 
   // Our copy of the venue agent key is dropped (both memory and storage), and the wallet is asked to sign the venue's

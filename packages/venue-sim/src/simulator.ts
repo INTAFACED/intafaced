@@ -528,12 +528,13 @@ export interface SimSwitches {
 }
 
 /**
- * The default per-minute request-weight cap in strict real-venue mode. Hyperliquid caps one IP at 1,200/min
- * behind `venue-hyperliquid`'s `shareReads` cache; `venue-sim` has no read cache in front of it, so 6,000/min leaves
- * headroom for one active desk polling every 2 s while still refusing runaway polling storms with HTTP 429. Callers and
- * tests can set any budget (e.g. 1,200) via `SimOptions.weightBudgetPerMinute` or `/test/switches`.
+ * The default per-minute request-weight cap in strict real-venue mode. Hyperliquid caps one IP at 1,200/min behind
+ * `venue-hyperliquid`'s `shareReads` cache; `venue-sim` has no read cache in front of it and CI shards run multiple
+ * sequential steps plus background loops and direct test polls in the same minute, so 20,000/min leaves headroom for
+ * healthy shards while still refusing runaway polling storms with HTTP 429. Callers and tests can set any tighter
+ * budget (e.g. 1,200) via `SimOptions.weightBudgetPerMinute` or `/test/switches`.
  */
-export const REAL_VENUE_WEIGHT_BUDGET_PER_MINUTE = 6_000;
+export const REAL_VENUE_WEIGHT_BUDGET_PER_MINUTE = 20_000;
 
 /** The most significant figures Hyperliquid accepts on a non-integer price (packages/venue-hyperliquid/src/wire.ts). */
 export const REAL_VENUE_MAX_PRICE_SIG_FIGS = 5;

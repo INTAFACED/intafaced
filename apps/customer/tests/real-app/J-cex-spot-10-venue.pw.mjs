@@ -252,38 +252,42 @@ test(`${J} #1 previews a maker limit and a taker market: the venue's maker and t
   test.setTimeout(420_000);
   await startsLine(browser);
   const s = state();
-  const market = await stepMarket('A', s, '10');
-  run.write({ marketA: market });
-  // The other side: a bid at 99.8 the market sell meets, and an ask at 100.2 (a spread inside the owner's TEST spread
-  // limit, so a market order may be prepared), so a sell at 150 can only rest.
-  await traderOrder(MAKER, market.symbol, 'buy', '99.8', '5', 'GTC');
-  await traderOrder(MAKER, market.symbol, 'sell', '100.2', '5', 'GTC');
-  const listed = await venueMarket(market.symbol);
-  expect(listed).toMatchObject({ makerFeeBps: { known: true }, takerFeeBps: { known: true } });
-
-  // The desk reads the venue's market list once, as it opens: its header names the rates listed then.
-  const wallet = await openVenueDesk(page, s.account, desk(market.symbol), s.walletKey);
-  const sent = venueWrites(page);
-  const asked = wallet.requests.length;
-  const listedWords = `maker ${listed.makerFeeBps.value} bps, taker ${listed.takerFeeBps.value} bps`;
-  await expect(page.getByTestId('venue-header')).toContainText(listedWords);
-  const ledgerBefore = await ledgerOf(s);
-  const coinBefore = await balanceOf(s.owner, market.base);
-  // Every read of the market list from here on: a review that took its rates from a list read again as it opens would
-  // show the venue's new rates too, so the list must not be read at all while the reviews are drawn.
-  const listReads = [];
-  page.on('request', (r) => {
-    if (new URL(r.url()).pathname === '/api/v1/venue/markets') listReads.push(r.url());
-  });
-
-  // Then the venue changes this market's TEST rates (its own control, as a venue publishes a new schedule): the list the
-  // page holds is now out of date, and only a preview of this order can carry the rates the venue charges now.
-  const makerRate = '2.5';
-  const takerRate = '6.5';
-  expect([makerRate, takerRate]).not.toEqual([listed.makerFeeBps.value, listed.takerFeeBps.value]);
-  const changed = await testVenue('/test/market-fees', { symbol: market.symbol, makerFeeBps: makerRate, takerFeeBps: takerRate });
-  expect(changed.status, JSON.stringify(changed.body)).toBe(200);
+  const prevSwitches = (await testVenue('/test/switches', {})).body;
+  if (prevSwitches.ratesByTier) expect((await testVenue('/test/switches', { ratesByTier: false })).status).toBe(200);
+  let market = null;
+  let listed = null;
   try {
+    market = await stepMarket('A', s, '10');
+    run.write({ marketA: market });
+    // The other side: a bid at 99.8 the market sell meets, and an ask at 100.2 (a spread inside the owner's TEST spread
+    // limit, so a market order may be prepared), so a sell at 150 can only rest.
+    await traderOrder(MAKER, market.symbol, 'buy', '99.8', '5', 'GTC');
+    await traderOrder(MAKER, market.symbol, 'sell', '100.2', '5', 'GTC');
+    listed = await venueMarket(market.symbol);
+    expect(listed).toMatchObject({ makerFeeBps: { known: true }, takerFeeBps: { known: true } });
+
+    // The desk reads the venue's market list once, as it opens: its header names the rates listed then.
+    const wallet = await openVenueDesk(page, s.account, desk(market.symbol), s.walletKey);
+    const sent = venueWrites(page);
+    const asked = wallet.requests.length;
+    const listedWords = `maker ${listed.makerFeeBps.value} bps, taker ${listed.takerFeeBps.value} bps`;
+    await expect(page.getByTestId('venue-header')).toContainText(listedWords);
+    const ledgerBefore = await ledgerOf(s);
+    const coinBefore = await balanceOf(s.owner, market.base);
+    // Every read of the market list from here on: a review that took its rates from a list read again as it opens would
+    // show the venue's new rates too, so the list must not be read at all while the reviews are drawn.
+    const listReads = [];
+    page.on('request', (r) => {
+      if (new URL(r.url()).pathname === '/api/v1/venue/markets') listReads.push(r.url());
+    });
+
+    // Then the venue changes this market's TEST rates (its own control, as a venue publishes a new schedule): the list the
+    // page holds is now out of date, and only a preview of this order can carry the rates the venue charges now.
+    const makerRate = '2.5';
+    const takerRate = '6.5';
+    expect([makerRate, takerRate]).not.toEqual([listed.makerFeeBps.value, listed.takerFeeBps.value]);
+    const changed = await testVenue('/test/market-fees', { symbol: market.symbol, makerFeeBps: makerRate, takerFeeBps: takerRate });
+    expect(changed.status, JSON.stringify(changed.body)).toBe(200);
     // The person's own rates as the venue reports them for their account now (the base tier: the market's own ones).
     const own = (await venueRecord(s.owner, '/fee-status')).value.account;
     expect(own.tierName).toBe('TEST base');
@@ -360,11 +364,14 @@ test(`${J} #1 previews a maker limit and a taker market: the venue's maker and t
     expect(await ledgerOf(s)).toEqual(ledgerBefore);
   } finally {
     // This step's own market goes back to the rates it listed, for #3 and #9, which trade on it.
-    await testVenue('/test/market-fees', {
-      symbol: market.symbol,
-      makerFeeBps: listed.makerFeeBps.value,
-      takerFeeBps: listed.takerFeeBps.value,
-    });
+    if (market && listed) {
+      await testVenue('/test/market-fees', {
+        symbol: market.symbol,
+        makerFeeBps: listed.makerFeeBps.value,
+        takerFeeBps: listed.takerFeeBps.value,
+      });
+    }
+    if (prevSwitches.ratesByTier) await testVenue('/test/switches', { ratesByTier: true });
   }
 });
 

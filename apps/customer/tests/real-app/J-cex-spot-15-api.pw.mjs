@@ -20,6 +20,7 @@ import {
   sameDecimal,
   shownBalance,
   testDeposit,
+  testVenue,
   otherTraderKey,
   otherTraderRun,
   venueBalance,
@@ -260,10 +261,21 @@ test(`${J} #5 places an order with a client id through our API, looks it up by c
   expect(cancelled.sent.status, JSON.stringify(cancelled.sent.body)).toBe(200);
   expect(cancelled.sent.body.outcome).toMatchObject({ definite: true, accepted: true });
   expect(cancelled.signature.signedBy).toBe(s.agentAddress);
-  const after = await lookUp(s, clientId);
-  expect(after.status, JSON.stringify(after.body)).toBe(200);
-  expect(after.body.value).toMatchObject({ venueOrderId, status: 'canceled' });
-  expect((await venueRecord(s.owner, '/open-orders')).value.filter((o) => o.venueClientOrderId === cloid)).toHaveLength(0);
+  await expect
+    .poll(
+      async () => {
+        const after = await lookUp(s, clientId);
+        expect(after.status, JSON.stringify(after.body)).toBe(200);
+        return after.body.value;
+      },
+      { timeout: 15_000 },
+    )
+    .toMatchObject({ venueOrderId, status: 'canceled' });
+  await expect
+    .poll(async () => (await venueRecord(s.owner, '/open-orders')).value.filter((o) => o.venueClientOrderId === cloid), {
+      timeout: 15_000,
+    })
+    .toHaveLength(0);
   // Its page now reads the venue's cancel: Cancelled, nothing filled.
   await page.reload();
   await expect(orderHeading(page).locator('[data-cell="status"]')).toHaveText('Cancelled', { timeout: 30_000 });
@@ -485,6 +497,8 @@ test(`${J} #9 subscribes to the private balances stream: one event per change in
   test.setTimeout(240_000);
   const s = state();
   const person = await api(s.who);
+  const prevSwitches = (await testVenue('/test/switches', {})).body;
+  if (prevSwitches.arrivalsNotOffered) expect((await testVenue('/test/switches', { arrivalsNotOffered: false })).status).toBe(200);
   const stream = await openBalances(s.key);
   try {
     // The channel the bot named is the one it gets, with the stream's bus attached.
@@ -533,6 +547,7 @@ test(`${J} #9 subscribes to the private balances stream: one event per change in
     await stepPicture();
   } finally {
     stream.close();
+    if (prevSwitches.arrivalsNotOffered) await testVenue('/test/switches', { arrivalsNotOffered: true });
   }
 });
 

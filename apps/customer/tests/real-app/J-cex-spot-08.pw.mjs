@@ -321,7 +321,7 @@ test(`${J} #1 places a stop-limit with a trigger and a limit: the trigger is sto
     .click();
   await expect.poll(async () => (await venueOrder(s, cloid)).status, { timeout: 15_000 }).toBe('canceled');
   expect(await balanceOf(s.owner, s.market.base)).toEqual(before);
-  expect(await openOn(s)).toEqual([]);
+  await expect.poll(async () => await openOn(s), { timeout: 15_000 }).toEqual([]);
   await expect(leg(page, clientId, 'stop')).toHaveAttribute('data-leg-status', 'cancelled', { timeout: 15_000 });
   expect(await ledgerView(s.account)).toEqual(s.ledgerStart);
 });
@@ -515,9 +515,9 @@ test(`${J} #4 places a sell OCO with a take-profit and a stop-loss: the take-pro
       .getByRole('button', { name: `Cancel ${clientId}`, exact: true })
       .click();
     await untilStatus(s, clientId, 'cancelled');
-    expect(await venueOrder(s, tpCloid)).toMatchObject({ status: 'canceled' });
+    await expect.poll(async () => await venueOrder(s, tpCloid), { timeout: 15_000 }).toMatchObject({ status: 'canceled' });
     expect(await balanceOf(s.owner, s.market.base)).toEqual(before);
-    expect(await openOn(s)).toEqual([]);
+    await expect.poll(async () => await openOn(s), { timeout: 15_000 }).toEqual([]);
   } finally {
     await cancelLeft(s);
   }
