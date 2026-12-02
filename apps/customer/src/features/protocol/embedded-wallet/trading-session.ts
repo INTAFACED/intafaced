@@ -14,7 +14,7 @@ import {
 } from '@intafaced/contracts/protocol-trading-session';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import type { ApiClient } from '../../../shared/api';
-import { DEVICE_SESSION_KEY_PREFIX } from '../../../shared/device-session-key';
+import { DEVICE_SESSION_KEY_PREFIX, tabKeyStore } from '../../../shared/device-session-key';
 import { heldSchema, keyAskSchema, keyGiveSchema, keyGivenSchema, lanesGivenSchema } from './held-key';
 
 /**
@@ -23,8 +23,9 @@ import { heldSchema, keyAskSchema, keyGiveSchema, keyGivenSchema, lanesGivenSche
  * trade on the venue and can never withdraw or approve; orders in the session are signed by it with no passkey.
  *
  * The key never leaves this browser in a form that can sign: svc-trade is told its address only
- * (`POST /api/v1/venue/session/start`), and the key itself is kept in each tab's sessionStorage, which the browser
- * clears when the tab closes, and which a sign-out empties at once (shared/device-session-key.ts). The venue keeps one
+ * (`POST /api/v1/venue/session/start`), and the key itself is kept in each tab's memory only, never where page script can
+ * read it back (no sessionStorage or localStorage); a reload or closed tab loses it, and a sign-out drops it at once
+ * (shared/device-session-key.ts). The venue keeps one
  * key per account, so the person's other tabs share it rather than each approving its own: a tab that sees the live
  * session under a key it does not hold asks the browser's other tabs for it over a same-origin channel
  * (`keyFromOtherTab`, answered by `answerSessionKeyAsks`). It is used only
@@ -91,11 +92,7 @@ export interface HeldKey {
 type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem' | 'removeItem'>;
 const storeKey = (userId: string) => `${DEVICE_SESSION_KEY_PREFIX}${userId}`;
 function storage(): Storage | null {
-  try {
-    return typeof window === 'undefined' ? null : window.sessionStorage;
-  } catch {
-    return null;
-  }
+  return tabKeyStore();
 }
 
 /** The key this tab holds for the person, if any. */
@@ -109,7 +106,7 @@ export function heldKey(userId: string, store: Storage | null = storage()): Held
   }
 }
 
-/** A fresh key, made here and kept in this tab. Never sent anywhere; its address is what svc-trade is told. */
+/** A fresh key, made here and kept in this tab's memory. Never sent anywhere or stored; its address is what svc-trade is told. */
 export function freshKey(userId: string, store: Storage | null = storage(), make: () => `0x${string}` = generatePrivateKey): HeldKey {
   const privateKey = make();
   return keepKey(
@@ -119,7 +116,7 @@ export function freshKey(userId: string, store: Storage | null = storage(), make
   );
 }
 
-/** Keep the key's ticket state in this tab. */
+/** Keep the key and its ticket state in this tab's memory. */
 export function keepKey(userId: string, key: HeldKey, store: Storage | null = storage()): HeldKey {
   try {
     store?.setItem(storeKey(userId), JSON.stringify(key));
