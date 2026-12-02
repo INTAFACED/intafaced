@@ -1301,8 +1301,9 @@ export class TradeService {
     newRemaining: Amount,
     version: number,
     sequence: number | null,
+    amendContext?: orderChange.NativeAmendContext,
   ): Promise<void> {
-    return orderChange.applyNativeAmendHold(this.internal, order, market, newRemaining, version, sequence);
+    return orderChange.applyNativeAmendHold(this.internal, order, market, newRemaining, version, sequence, amendContext);
   }
 
   /**

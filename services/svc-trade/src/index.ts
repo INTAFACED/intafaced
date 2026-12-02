@@ -131,6 +131,8 @@ import { BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE, VenueBalanceWatch } from './
 import { ActiveUsers, VENUE_DESK_ACTIVE_MS } from './venue/active-users.js';
 import { SqlBalanceWatchStore } from './venue/balance-watch-store.js';
 import { busRiskAlertNotices, VenueRiskAlerts } from './venue/risk-alerts.js';
+import { MarginUseLevelsUnsetError, MarginUseWatch, marginUseLevels } from './venue/margin-use-watch.js';
+import { SqlMarginUseStore } from './venue/margin-use-store.js';
 import { SqlRiskAlertStore } from './venue/risk-alerts-store.js';
 import { busProfitLockNotices, VenueProfitLocks } from './venue/profit-lock.js';
 import { ageProfitLock, SqlProfitLockStore } from './venue/profit-lock-store.js';
@@ -682,6 +684,30 @@ const venueBalanceWatch = userVenue
       now: () => new Date(),
     })
   : null;
+const marginUseLevelsSet = (() => {
+  try {
+    return marginUseLevels(env.TRADE_MARGIN_USE_WARN_LEVELS);
+  } catch (err) {
+    if (!(err instanceof MarginUseLevelsUnsetError)) throw err;
+    process.stderr.write(`${JSON.stringify({ level: 'warn', msg: err.code, message: err.message })}\n`);
+    return null;
+  }
+})();
+const marginUseWatch = new MarginUseWatch({
+  venue: userVenue ? () => userVenue.venue() : null,
+  accounts: (venueId) => userVenueStore.ownerSignedAccountsAll(venueId),
+  store: new SqlMarginUseStore(sql),
+  publish: async (w) => {
+    await bus.publish('venueMarginUseWarned', w, { idempotencyKey: w.alertKey });
+  },
+  levels: marginUseLevelsSet,
+  now: () => new Date(),
+  pace: new AccountPace(
+    accountPaceSetting(env.TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE, 'TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE') ??
+      BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE,
+    () => new Date(),
+  ),
+});
 // Margin and liquidation-risk alerts on a position on the person's own venue account (J-derivatives-06 #6 #7): one alert
 // per crossing of a level, published to svc-notify after its row is written, ticked with the protections. Off with the door.
 // The person's own daily loss limit: its settings (trade.dailyLoss.*); every door checks it (venue/wire.ts).
@@ -745,6 +771,22 @@ if (venueBalanceWatch && protectionEngineMs > 0 && balanceWatchMs > 0) {
         busy = false;
       });
   }, balanceWatchMs).unref();
+}
+const marginUseWatchMs = balanceWatchMs > 0 ? balanceWatchMs : protectionEngineMs;
+if (userVenue && marginUseWatchMs > 0) {
+  let busy = false;
+  setInterval(() => {
+    if (busy) return;
+    busy = true;
+    marginUseWatch
+      .tick()
+      .catch((err: unknown) =>
+        process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.margin_use_watch.tick_failed', message: String(err) })}\n`),
+      )
+      .finally(() => {
+        busy = false;
+      });
+  }, marginUseWatchMs).unref();
 }
 // Live strategy runs on the person's own venue sub-account (J-algo-dev-07): their rows here, the strategy version read
 // from svc-quant as the person, the owner's freeze read from svc-identity. Off with the door; TRADE_QUANT_LIVE not `on`
@@ -1150,6 +1192,7 @@ export const appRouter = createTradeRouter(
   venueDailyLoss,
   userVenue,
   venueProfitLocks,
+  marginUseWatch,
 );
 export type AppRouter = typeof appRouter;
 const edgeContext = createEdgeContext({
@@ -1310,7 +1353,7 @@ if (venueCopy && userVenue && env.TRADE_BUILDER_FEE_COLLECT === 'on') {
       ledger,
       store: venueFeeShareStore,
       copyFills: () => venueCopy.copiedFills(),
-      claims: claimReader(await userVenue.venue()),
+      claims: claimReader(await userVenue.venue(), builderFeeWiring.unsupportedCapabilities),
       builder: feeShareBuilder,
     });
     if (run.status === 'waiting') app.log.warn({ job: 'copy.venue_fee_shares', reason: run.reason }, 'copy fee shares: nothing recorded');
@@ -1467,10 +1510,7 @@ const historyJobs = startHistoryJobs({
     ? {
         store: new SqlVenueHistory(sql, historyDatasets),
         source: {
-          listed: async () => {
-            const read = await userVenue.markets();
-            return { venueId: read.venueId, symbols: read.value.filter((m) => m.kind === 'spot').map((m) => m.symbol) };
-          },
+          listed: () => userVenue.listedSpotSymbols(),
           trades: async (symbol, limit) => (await userVenue.marketTrades(symbol, limit)).value,
           book: async (symbol, depth) => (await userVenue.marketBook(symbol, depth)).value,
         },

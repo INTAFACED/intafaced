@@ -135,6 +135,8 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, P, TEST_FUTURES_LADDER_POLICY
     // seconds, as retail exchanges publish them (OKX accepts 10 to 120). Without them arming refuses
     // trade.cancel_all_after_unset. The sweep runs every second here so a journey does not wait on the 5 s default.
     TRADE_CANCEL_ALL_AFTER_TIMEOUTS_SEC: '10,30,60,120',
+    // TEST margin-use levels (tooling/profiles/test-owner-values/trade.json): every linked venue account's in-app warning.
+    TRADE_MARGIN_USE_WARN_LEVELS: testValue('TRADE_MARGIN_USE_WARN_LEVELS'),
     TRADE_CANCEL_ALL_AFTER_SWEEP_INTERVAL_MS: '1000',
     // LOCAL TEST, not an owner decision: how often the fee tier snapshot job looks for a due snapshot. It runs a
     // snapshot only when the schedule in force has a tier programme with a snapshot time (spot/fee-tier-jobs.ts), so
@@ -386,6 +388,10 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, P, TEST_FUTURES_LADDER_POLICY
                 TRADE_BUILDER_FEE_POSTER_ACCOUNTS_PER_MINUTE: '3',
                 TRADE_BUILDER_FEE_RECON_ACCOUNTS_PER_MINUTE: '2',
                 TRADE_BUILDER_FEE_RECON_INTERVAL_MS: '3600000',
+                // On the beta, history capture and materializer run once a minute instead of the journey stack's
+                // 2 s / 5 s cadence (#12448): keeps live book/print history without churning /trades, /book and Postgres.
+                TRADE_HISTORY_JOBS_INTERVAL_MS: '60000',
+                ...(process.env.LOCAL_STACK_TRADE_HISTORY_BOOK_INTERVAL === 'off' ? {} : { TRADE_HISTORY_BOOK_INTERVAL_MS: '60000' }),
               }
             : {}),
           // Collect (J-derivatives-17, J-campaigns-03): every 2 seconds the TEST venue's own claim record is read and each

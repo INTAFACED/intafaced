@@ -23,6 +23,7 @@ const TITLE = {
   'bank.card.frozen_by_you': 'Work card frozen by you',
   'bank.card.frozen_by_bank': 'Work card frozen by bank',
   'bank.card.frozen': 'Work kind card_frozen',
+  'trade.margin_use.high': 'Work trade margin use high',
 } as const;
 const titleOf = (key: string) => (Object.hasOwn(TITLE, key) ? TITLE[key as keyof typeof TITLE] : undefined);
 const KIND_TITLE = {
@@ -32,11 +33,14 @@ const KIND_TITLE = {
   loan_payment_due: 'Work kind loan_payment_due',
   card_frozen: 'Work kind card_frozen',
   payout_waiting: 'Work kind payout_waiting',
+  margin_use: 'Work kind margin_use',
 } as const satisfies Record<WorkItemKind, string>;
-const SOURCE_NAME = { identity: 'Work source identity', bank: 'Work source bank', pay: 'Work source pay' } as const satisfies Record<
-  WorkItemSource,
-  string
->;
+const SOURCE_NAME = {
+  identity: 'Work source identity',
+  bank: 'Work source bank',
+  pay: 'Work source pay',
+  trade: 'Work source trade',
+} as const satisfies Record<WorkItemSource, string>;
 const SEVERITY = {
   action: { status: 'pending', label: 'Work severity action' },
   warning: { status: 'failed', label: 'Work severity warning' },

@@ -26,6 +26,7 @@ import {
   ledgerFreezeUpdated,
   venueDelistingScheduled,
   venueRiskAlerted,
+  venueMarginUseWarned,
   venueProfitLockReady,
   orderUpdated,
   p2pEscrowLocked,
@@ -1235,6 +1236,31 @@ export async function subscribeNotificationEvents(
           href: '/trade/positions',
           severity: 'action',
           sourceSubject: venueRiskAlerted.subject,
+          sourceIdempotencyKey: payload.alertKey,
+          outOfApp: true,
+        }),
+      );
+    }),
+  );
+
+  attachments.push(
+    await attach(bus, 'venueMarginUseWarned', venueMarginUseWarned.subject, 'notify-venue-margin-use', async (payload) => {
+      nakIfRetryable(
+        await notify.create({
+          userId: payload.userId,
+          kind: 'trade.margin_use',
+          titleKey: payload.test ? 'notify.trade.margin_use.title_test' : 'notify.trade.margin_use.title',
+          bodyKey: 'notify.trade.margin_use.body',
+          params: {
+            level: payload.level,
+            use: payload.marginUse,
+            used: payload.marginUsed,
+            value: payload.accountValue,
+            asset: payload.asset,
+          },
+          href: '/trade/positions',
+          severity: 'action',
+          sourceSubject: venueMarginUseWarned.subject,
           sourceIdempotencyKey: payload.alertKey,
           outOfApp: true,
         }),

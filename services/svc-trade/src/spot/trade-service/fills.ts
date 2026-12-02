@@ -4,6 +4,7 @@
  * Moved out of `trade-service.ts` as it was (owner decision 2026-10-23): `TradeService` keeps one method per
  * function here, which passes itself as `svc`.
  */
+import { z } from 'zod';
 import type { EventBus } from '@intafaced/events';
 import { formatAmount, makerRebateFor, mul, mulBps, parseAmount, type Amount } from '@intafaced/ledger-client';
 import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
@@ -184,7 +185,12 @@ export async function finalizeOcoWhenNoLegLive(
   // Release only when the settled fills cover everything the legs executed; otherwise the hold stays and the
   // late fill's own settlement closes the order (filled, or through the next leg event).
   if (!(await svc.ocoExecutionSettled(parentId))) return false;
-  await svc.finalize(parentId, status, reason, { noEngineFill: 'oco_legs_settled' });
+  const parent = await svc.findOrder(parentId);
+  if (parent && parent.filledQty >= parent.qty) {
+    await svc.finalize(parentId, 'filled');
+  } else {
+    await svc.finalize(parentId, status, reason, { noEngineFill: 'oco_legs_settled' });
+  }
   return true;
 }
 
@@ -206,11 +212,14 @@ export async function recordOcoLegEnd(
 }
 
 /**
- * True when the parent's settled fills cover what its legs executed. By default both legs must have a recorded
- * end: a leg with none is gone because it filled, and its last fill may be unsettled. Fails closed. A caller
- * that has itself just pulled the resting legs passes `requireBothLegs: false`: a leg with no record is then the
- * sibling the engine cancelled unfilled on a first fill, which executed nothing.
+ * True when the parent's committed fills cover what its legs executed. By default every leg is accounted for:
+ * a leg with a recorded end executed `qty - remaining_qty`, and a leg with no recorded end left the book by
+ * filling completely (`qty`) or its cancellation has not landed yet, so its full size counts as executed.
+ * Fails closed. A caller that has itself just pulled a live resting leg passes `requireBothLegs: false`:
+ * an unrecorded sibling is then the one the engine cancelled unfilled on that leg's first fill.
  */
+const FillQtyRow = z.object({ qty: z.string() });
+
 export async function ocoExecutionSettled(
   svc: TradeServiceInternal,
   parentId: string,
@@ -221,10 +230,19 @@ export async function ocoExecutionSettled(
   const ends = await svc.sql<Array<{ leg: string; remaining_qty: string }>>`
     SELECT leg, remaining_qty::text AS remaining_qty FROM trade.oco_leg_end WHERE parent_id = ${parentId}
   `;
-  if (ends.length < 2 && opts.requireBothLegs !== false) return false;
+  const [written] = FillQtyRow.array().parse(
+    await svc.sql`SELECT COALESCE(SUM(qty), 0)::text AS qty FROM trade.fills WHERE order_id = ${parentId}`,
+  );
+  const recorded = parseAmount(written?.qty ?? '0');
   let executed = 0n;
-  for (const end of ends) executed += parent.qty - parseAmount(end.remaining_qty);
-  return parent.filledQty >= executed;
+  for (const end of ends) {
+    const remaining = parseAmount(end.remaining_qty);
+    if (parent.qty > remaining) executed += parent.qty - remaining;
+  }
+  if (ends.length < 2 && opts.requireBothLegs !== false) {
+    executed += BigInt(2 - ends.length) * parent.qty;
+  }
+  return recorded >= executed && parent.filledQty >= executed;
 }
 
 /**

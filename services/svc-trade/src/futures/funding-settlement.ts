@@ -55,6 +55,12 @@ export interface FundingOpenPosition {
   size: Amount;
   entryPrice: Amount;
   marginAsset: string;
+  /**
+   * Available collateral pot (`margin_current`) when known.
+   * When present, a payer's planned legs never sum to more than this amount,
+   * so funding never plans a leg the ledger must refuse for insufficient funds.
+   */
+  margin?: Amount;
 }
 
 export interface FundingPlanInput {
@@ -175,7 +181,9 @@ export function planFundingSettlement(input: FundingPlanInput): FundingLeg[] {
 
   const legs: FundingLeg[] = [];
   for (const { p: payer, n: pn } of payers) {
-    const payerShare = (total * pn) / payerPool;
+    const owed = (total * pn) / payerPool;
+    if (owed <= 0n) continue;
+    const payerShare = payer.margin !== undefined ? (payer.margin <= 0n ? 0n : owed < payer.margin ? owed : payer.margin) : owed;
     if (payerShare <= 0n) continue;
     let remaining = payerShare;
     for (let i = 0; i < payees.length; i++) {

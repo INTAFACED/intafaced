@@ -499,7 +499,7 @@ export async function executeAdmittedOrder(svc: TradeServiceInternal, evidence: 
     INSERT INTO trade.orders (
       id, user_id, sub_account_id, market_id, client_order_id, side, type,
       price, qty, status, tif, hold_asset, hold_amount, fee_discount_bps, fee_tier, tier_volume, fee_currency, fee_ifc_discount_bps,
-      protection_price, seeded, lifecycle_proof, replacement_of, replacement_request_hash, session_id, api_key_id, tag
+      protection_price, seeded, lifecycle_proof, engine_request, replacement_of, replacement_request_hash, session_id, api_key_id, tag
     ) VALUES (
       ${orderId}, ${userId}, ${input.subAccountId ?? null}, ${market.id}, ${input.clientOrderId!},
       ${input.side}, ${orderType},
@@ -508,7 +508,7 @@ export async function executeAdmittedOrder(svc: TradeServiceInternal, evidence: 
       ${hold.assetId}, ${formatAmount(hold.amount)}::numeric, ${perks.feeDiscountBps}, ${feeTier}, ${tierVolume},
       ${feeIfc?.tokenAsset ?? null}, ${feeIfc?.discountBps ?? null},
       ${protectionPrice === null ? null : formatAmount(protectionPrice)}::numeric,
-      ${seeded}, ${JSON.stringify(lifecycleProof)}::text::jsonb,
+      ${seeded}, ${JSON.stringify(lifecycleProof)}::text::jsonb, ${JSON.stringify(engineRequest)}::text::jsonb,
       ${input.replacementOf ?? null}, ${input.replacementRequestHash ?? null},
       ${attribution.sessionId}, ${attribution.apiKeyId}, ${input.tag ?? null}
     )

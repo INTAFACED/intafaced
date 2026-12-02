@@ -987,6 +987,21 @@ impl OrderBook {
                 ),
             );
         }
+        if let Some(expected_remaining) = cmd.expected_remaining
+            && expected_remaining != resting.remaining
+        {
+            return AmendResult::refused(
+                id,
+                Reject::new(
+                    "remaining_mismatch",
+                    format!(
+                        "order {id} has remaining {}, not {}",
+                        format_amount(resting.remaining),
+                        format_amount(expected_remaining),
+                    ),
+                ),
+            );
+        }
         if cmd.stop_price.is_some() {
             return AmendResult::refused(
                 id,
@@ -1122,6 +1137,21 @@ impl OrderBook {
                 Reject::new(
                     "version_mismatch",
                     format!("order {id} is at version {}", stop.version),
+                ),
+            );
+        }
+        if let Some(expected_remaining) = cmd.expected_remaining
+            && expected_remaining != stop.qty
+        {
+            return AmendResult::refused(
+                id,
+                Reject::new(
+                    "remaining_mismatch",
+                    format!(
+                        "order {id} has remaining {}, not {}",
+                        format_amount(stop.qty),
+                        format_amount(expected_remaining),
+                    ),
                 ),
             );
         }

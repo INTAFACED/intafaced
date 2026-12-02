@@ -265,7 +265,8 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
     await sql`
       TRUNCATE trade.futures_order_fills, trade.futures_orders, trade.positions, trade.markets, trade.futures_payouts,
                trade.futures_fill_waits, trade.account_position_modes, trade.liquidation_rungs, trade.futures_adl_pairs,
-               trade.liquidation_attempts
+               trade.liquidation_attempts, trade.funding_periods, trade.funding_period_membership,
+               trade.funding_period_rates, trade.funding_period_skips, trade.position_funding_applied
       RESTART IDENTITY CASCADE
     `;
     // The listing row's maker_bps/taker_bps are not a fee schedule and are never charged: the rates come from `feeRates`
@@ -1205,15 +1206,37 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
       await assertBooksAgree();
     });
 
-    it('a funding charge applied between the release post and the row update still lets the rung reach posted with row and pot equal (#12407)', async () => {
-      const { alice } = await aliceLongBobShort();
-      // A funding period frozen before the rung began (Alice long 200 notional, Bob short 200, rate 0.0025 => Alice pays Bob 0.5).
-      const periods = sqlFundingPeriodStore(sql);
-      const periodId = `${MARKET}:p-mid-settle`;
-      const frozen = await sqlFundingPositionLoader(sql).listOpenForMarket(MARKET);
-      await periods.freezeMembership(periodId, frozen);
-      await periods.freezeRate(periodId, '0.0025');
+    const chargeFunding = async (
+      payerPositionId: string,
+      payerUserId: string,
+      payeePositionId: string,
+      payeeUserId: string,
+      amount: bigint,
+      periodId: string,
+    ) => {
+      await tradeLedgerOver(ledger).postRecipe({
+        recipe: 'futuresFundingPay',
+        input: {
+          fundingId: `${periodId}:${payerPositionId}:${payeePositionId}`,
+          payerUserId,
+          payerPositionId,
+          payeeUserId,
+          payeePositionId,
+          assetId: USDT,
+          amount: formatAmount(amount),
+        },
+      });
+      await sqlFundingMarginApplier(sql).applyFundingNets(
+        [
+          { positionId: payerPositionId, paid: amount },
+          { positionId: payeePositionId, paid: -amount },
+        ],
+        periodId,
+      );
+    };
 
+    it('a funding charge applied between the release post and the row update still lets the rung reach posted with row and pot equal (#12407)', async () => {
+      const { alice, bob } = await aliceLongBobShort();
       await carolBids(A('1'), A('91'));
       mark = A('89');
       let charged = false;
@@ -1225,23 +1248,7 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
           const tx = await ledger.post(r);
           if (!charged && r.idempotencyKey.includes(':settle:release')) {
             charged = true;
-            const funded = await runFundingTick(
-              {
-                rates: {
-                  async quote() {
-                    return { marketId: MARKET, periodId, rate: '0.0025' };
-                  },
-                },
-                positions: sqlFundingPositionLoader(sql),
-                periods,
-                ledger: tradeLedgerOver(ledger),
-                margins: sqlFundingMarginApplier(sql),
-                maxAbsRate: '0.05',
-                now: () => NOW,
-              },
-              MARKET,
-            );
-            expect(funded.status).toBe('settled');
+            await chargeFunding(alice.id, ALICE, bob.id, BOB, A('0.5'), `${MARKET}:p-mid-settle`);
           }
           return tx;
         },
@@ -1283,13 +1290,7 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
     });
 
     it('a replay after a crash between the settlement posts and the row update re-posts identical bodies under the same keys (#12407)', async () => {
-      const { alice } = await aliceLongBobShort();
-      const periods = sqlFundingPeriodStore(sql);
-      const periodId = `${MARKET}:p-crash-replay`;
-      const frozen = await sqlFundingPositionLoader(sql).listOpenForMarket(MARKET);
-      await periods.freezeMembership(periodId, frozen);
-      await periods.freezeRate(periodId, '0.0025');
-
+      const { alice, bob } = await aliceLongBobShort();
       await carolBids(A('1'), A('91'));
       mark = A('89');
       const settlePosts: PostRequest[] = [];
@@ -1315,23 +1316,7 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
       expect(settlePosts).toHaveLength(1);
 
       // Funding lands while the rung is still planned after the crash: row drops from 11 to 10.5, pot from 10 to 9.5.
-      const funded = await runFundingTick(
-        {
-          rates: {
-            async quote() {
-              return { marketId: MARKET, periodId, rate: '0.0025' };
-            },
-          },
-          positions: sqlFundingPositionLoader(sql),
-          periods,
-          ledger: tradeLedgerOver(ledger),
-          margins: sqlFundingMarginApplier(sql),
-          maxAbsRate: '0.05',
-          now: () => NOW,
-        },
-        MARKET,
-      );
-      expect(funded.status).toBe('settled');
+      await chargeFunding(alice.id, ALICE, bob.id, BOB, A('0.5'), `${MARKET}:p-crash-replay`);
       expect(await positionRow(alice.id)).toMatchObject({ margin_current: '10.500000000000000000' });
 
       // Replay must re-post the exact same body under the same key — no idempotency conflict — and finish cleanly.
@@ -1360,7 +1345,8 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
       await carolBids(A('1'), A('91'));
       mark = A('89');
       const fundedIds = async () => (await sqlFundingPositionLoader(sql).listOpenForMarket(MARKET)).map((p) => p.positionId);
-      expect(await fundedIds()).toEqual(expect.arrayContaining([alice.id, bob.id]));
+      const staleCandidates = await sqlFundingPositionLoader(sql).listOpenForMarket(MARKET);
+      expect(staleCandidates.map((p) => p.positionId)).toEqual(expect.arrayContaining([alice.id, bob.id]));
 
       // Planned rung: crash before IOC submit leaves the rung planned.
       let dead = true;
@@ -1374,6 +1360,11 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
       expect(await rungs()).toMatchObject([{ kind: 'matched', state: 'planned' }]);
       expect(await fundedIds()).not.toContain(alice.id);
       expect(await fundedIds()).toContain(bob.id);
+      // Even a funding freeze given stale pre-rung candidates excludes Alice under the row lock.
+      const periods = sqlFundingPeriodStore(sql);
+      const frozenDuringPlanned = await periods.freezeMembership(`${MARKET}:p-during-planned`, staleCandidates);
+      expect(frozenDuringPlanned.map((p) => p.positionId)).toEqual([bob.id]);
+      await periods.markSettled(`${MARKET}:p-during-planned`, { legCount: 0, totalPosted: 0 });
 
       // Posted rung: let the book settle, then crash before ADL so the rung stays posted.
       dead = false;
@@ -1397,14 +1388,7 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
     });
 
     it('a funding charge that leaves less than the saved release amends the unposted release to the remaining pot (#12407)', async () => {
-      const { alice } = await aliceLongBobShort();
-      // Pre-rung funding period charging Alice 10.5 (200 * 0.0525), leaving only 0.5 of the 11 pot after the fill.
-      const periods = sqlFundingPeriodStore(sql);
-      const periodId = `${MARKET}:p-before-release`;
-      const frozen = await sqlFundingPositionLoader(sql).listOpenForMarket(MARKET);
-      await periods.freezeMembership(periodId, frozen);
-      await periods.freezeRate(periodId, '0.0525');
-
+      const { alice, bob } = await aliceLongBobShort();
       await carolBids(A('1'), A('91'));
       mark = A('89');
       let charged = false;
@@ -1415,23 +1399,8 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
         post: async (r: PostRequest) => {
           if (!charged && r.idempotencyKey.includes(':settle:release')) {
             charged = true;
-            const funded = await runFundingTick(
-              {
-                rates: {
-                  async quote() {
-                    return { marketId: MARKET, periodId, rate: '0.0525' };
-                  },
-                },
-                positions: sqlFundingPositionLoader(sql),
-                periods,
-                ledger: tradeLedgerOver(ledger),
-                margins: sqlFundingMarginApplier(sql),
-                maxAbsRate: '0.1',
-                now: () => NOW,
-              },
-              MARKET,
-            );
-            expect(funded.status).toBe('settled');
+            // Funding takes 10.5 out of the 11 pot after bookSettlement saved release=1, leaving only 0.5.
+            await chargeFunding(alice.id, ALICE, bob.id, BOB, A('10.5'), `${MARKET}:p-before-release`);
           }
           return ledger.post(r);
         },
@@ -1458,13 +1427,7 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
     });
 
     it('an upgrade replay of a rung whose release booked before bookSettlement existed recovers the booked release (#12407)', async () => {
-      const { alice } = await aliceLongBobShort();
-      const periods = sqlFundingPeriodStore(sql);
-      const periodId = `${MARKET}:p-upgrade-replay`;
-      const frozen = await sqlFundingPositionLoader(sql).listOpenForMarket(MARKET);
-      await periods.freezeMembership(periodId, frozen);
-      await periods.freezeRate(periodId, '0.0025');
-
+      const { alice, bob } = await aliceLongBobShort();
       await carolBids(A('1'), A('91'));
       mark = A('89');
       let crashed = false;
@@ -1488,23 +1451,7 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
       // Strip bookSettlement to model a rung that posted under the previous release before this patch landed.
       await sql`UPDATE trade.liquidation_rungs SET plan = plan - 'bookSettlement'`;
 
-      const funded = await runFundingTick(
-        {
-          rates: {
-            async quote() {
-              return { marketId: MARKET, periodId, rate: '0.0025' };
-            },
-          },
-          positions: sqlFundingPositionLoader(sql),
-          periods,
-          ledger: tradeLedgerOver(ledger),
-          margins: sqlFundingMarginApplier(sql),
-          maxAbsRate: '0.05',
-          now: () => NOW,
-        },
-        MARKET,
-      );
-      expect(funded.status).toBe('settled');
+      await chargeFunding(alice.id, ALICE, bob.id, BOB, A('0.5'), `${MARKET}:p-upgrade-replay`);
       expect(await positionRow(alice.id)).toMatchObject({ margin_current: '10.500000000000000000' });
 
       const recovered = await tick();

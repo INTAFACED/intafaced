@@ -148,6 +148,7 @@ export const FILL_WAIT_CODES: readonly string[] = [
   'trade.position_under_review',
   'trade.futures_fill_in_progress',
   'trade.margin_adjustment_in_progress',
+  'trade.funding_in_progress',
   INSURANCE_UNDERFUNDED,
 ];
 
@@ -545,7 +546,13 @@ const PositionIdRow = z.object({ position_id: z.string() });
 const LiquidationIdRow = z.object({ liquidation_id: z.string() });
 const LotSizeRow = z.object({ lot_size: z.string().nullable() });
 const MarketSymbolRow = z.object({ market_id: z.string(), symbol: z.string() });
-const PositionHoldRow = z.object({ live_rung: z.boolean(), adl_planned: z.boolean(), parked: z.boolean(), adjusting: z.boolean() });
+const PositionHoldRow = z.object({
+  live_rung: z.boolean(),
+  adl_planned: z.boolean(),
+  parked: z.boolean(),
+  adjusting: z.boolean(),
+  funding_in_progress: z.boolean(),
+});
 const LiquidationSumsRow = z.object({ qty: z.string(), pnl: z.string(), from_margin: z.string() });
 const ReduceClaimRow = z.object({
   id: z.string(),
@@ -746,6 +753,9 @@ async function refuseIfPositionBusy(sql: Sql | TransactionSql, positionId: strin
                  AND r.rung_id IS DISTINCT FROM ${ownRungId}::uuid) AS live_rung,
       EXISTS (SELECT 1 FROM trade.futures_adl_pairs q
                WHERE q.state = 'planned' AND (q.bankrupt_position_id = ${positionId} OR q.candidate_position_id = ${positionId})) AS adl_planned,
+      EXISTS (SELECT 1 FROM trade.funding_period_membership m
+               WHERE ${positionId}::text = ANY(m.member_position_ids)
+                 AND NOT EXISTS (SELECT 1 FROM trade.funding_periods fp WHERE fp.period_id = m.period_id)) AS funding_in_progress,
       (COALESCE((SELECT r.state FROM trade.liquidation_rungs r WHERE r.position_id = ${positionId}
                   ORDER BY r.created_at DESC, r.rung_id DESC LIMIT 1), '') = 'abandoned'
         OR EXISTS (SELECT 1 FROM trade.liquidation_attempts a WHERE a.liquidation_id = ${defaultLiquidationId(positionId)})) AS parked
@@ -763,6 +773,13 @@ async function refuseIfPositionBusy(sql: Sql | TransactionSql, positionId: strin
     refuse(
       'trade.margin_adjustment_in_progress',
       `position ${positionId} has a margin adjustment in flight — the fill waits until it finishes`,
+      409,
+    );
+  }
+  if (hold?.funding_in_progress) {
+    refuse(
+      'trade.funding_in_progress',
+      `position ${positionId} is in an unsettled funding period — the fill waits until funding finishes`,
       409,
     );
   }

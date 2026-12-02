@@ -284,6 +284,11 @@ await sql`SELECT hits FROM handle_lookup_budget LIMIT 0`.catch(() => {
     'identity schema is out of date: handle_lookup_budget is missing — apply drizzle/20261113152845_handle_lookup_budget.sql before starting svc-identity',
   );
 });
+await sql`SELECT source_hash FROM mail_source_attempts LIMIT 0`.catch(() => {
+  throw new Error(
+    'identity schema is out of date: mail_source_attempts is missing — apply drizzle/20261202045506_mail_source_attempts.sql before starting svc-identity',
+  );
+});
 
 // Same for 0028: registerFounder would otherwise fail on the first invite, not at boot.
 await sql`SELECT hash FROM founder_invites_used LIMIT 0`.catch(() => {
@@ -484,6 +489,7 @@ auth.usePasswordResetPolicy({
   maxAttempts: env.IDENTITY_PASSWORD_RESET_MAX_ATTEMPTS,
   requestMax: env.IDENTITY_PASSWORD_RESET_REQUEST_MAX,
   requestWindowSeconds: env.IDENTITY_PASSWORD_RESET_REQUEST_WINDOW_SECONDS,
+  sourceRequestMax: env.IDENTITY_PASSWORD_RESET_SOURCE_REQUEST_MAX,
   subjectKey: env.IDENTITY_FLOW_SUBJECT_KEY,
   notifyUnknown: env.IDENTITY_RESET_NOTIFY_UNKNOWN,
 });
@@ -507,6 +513,7 @@ auth.useEmailConfirmation({
   ttlSeconds: env.IDENTITY_EMAIL_CONFIRM_TTL_SECONDS,
   rateMax: env.IDENTITY_EMAIL_CONFIRM_RATE_MAX,
   rateWindowSeconds: env.IDENTITY_EMAIL_CONFIRM_RATE_WINDOW_SECONDS,
+  sourceRateMax: env.IDENTITY_EMAIL_CONFIRM_SOURCE_RATE_MAX,
   resendSeconds: env.IDENTITY_EMAIL_CONFIRM_RESEND_SECONDS,
   codeMaxAttempts: env.IDENTITY_EMAIL_CONFIRM_CODE_MAX_ATTEMPTS,
   subjectKey: env.IDENTITY_FLOW_SUBJECT_KEY,
@@ -519,6 +526,7 @@ auth.useSignUpPolicy({
   resendSeconds: env.IDENTITY_SIGNUP_RESEND_SECONDS,
   requestMax: env.IDENTITY_SIGNUP_REQUEST_MAX,
   requestWindowSeconds: env.IDENTITY_SIGNUP_REQUEST_WINDOW_SECONDS,
+  sourceRequestMax: env.IDENTITY_SIGNUP_SOURCE_REQUEST_MAX,
   closedCountries: env.IDENTITY_SIGNUP_CLOSED_COUNTRIES,
   // The date of birth is kept sealed under the KYC document key for the trading checks; unset, it is not kept.
   birthDateKey: parseKycDocKey(env.IDENTITY_KYC_DOC_KEY),
@@ -530,6 +538,7 @@ auth.useLoginCodePolicy({
   resendSeconds: env.IDENTITY_LOGIN_CODE_RESEND_SECONDS,
   requestMax: env.IDENTITY_LOGIN_CODE_REQUEST_MAX,
   requestWindowSeconds: env.IDENTITY_LOGIN_CODE_REQUEST_WINDOW_SECONDS,
+  sourceRequestMax: env.IDENTITY_LOGIN_CODE_SOURCE_REQUEST_MAX,
 });
 // The locked-out second-factor reset waits the owner's time; blank refuses and the sign-in page points to Support.
 auth.useMfaResetWait(env.IDENTITY_MFA_RESET_WAIT_SECONDS);
@@ -1051,7 +1060,7 @@ account.useLog({
 const refreshCookieOf = installRefreshCookieHooks(app);
 
 app.addHook('onRequest', (req, _reply, done) => {
-  const rawIp = req.headers['x-forwarded-for'] ?? req.headers['x-real-ip'];
+  const rawIp = req.headers['x-intafaced-client-ip'] ?? req.headers['x-forwarded-for'] ?? req.headers['x-real-ip'];
   const forwarded = Array.isArray(rawIp) ? rawIp[0] : rawIp;
   const clientIp = typeof forwarded === 'string' ? forwarded.split(',')[0]?.trim() : undefined;
   const rawProduct = req.headers['x-product'];

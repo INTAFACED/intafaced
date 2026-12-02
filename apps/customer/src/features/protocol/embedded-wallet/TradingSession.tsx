@@ -230,7 +230,7 @@ export function TradingSession(props: {
       if (!current || !held || use !== 'use') return;
       let key = held;
       // An order sent with no definite answer is re-sent as that same order (one business key, one venue order); a new
-      // order takes the next ticket, kept with the key so a reload never reuses one.
+      // order takes the next ticket, kept with the key so no press reuses one.
       const pending = key.pendingOrder ?? {
         key: orderKey(userId, current.sessionId, key.nextTicket, key.lane),
         intent: {
