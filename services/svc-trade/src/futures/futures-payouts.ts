@@ -107,7 +107,6 @@ export async function payOrOweProfit(input: {
     decide: async (rows, tx) => {
       const [row] = PayoutRowSchema.array().parse(rows);
       if (!row) throw new Error(`payout ${input.profitId} missing after insert`);
-      if (row.state === 'paid') return 'paid';
       const call = payoutCall({
         profitId: row.profit_id,
         positionId: row.position_id,

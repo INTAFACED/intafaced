@@ -1129,11 +1129,11 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
       // The rung starts after the whole-fill check and before the intent: Carol's side records first, Alice's refuses.
       const original = sql.begin.bind(sql);
       let calls = 0;
-      const spy = vi.spyOn(sql, 'begin').mockImplementation(((fn: never) => {
+      const spy = vi.spyOn(sql, 'begin').mockImplementation(((...args: Parameters<typeof sql.begin>) => {
         calls += 1;
-        if (calls === 2) return rung(positionId, 'planned').then(() => original(fn));
-        return original(fn);
-      }) as never);
+        if (calls === 2) return rung(positionId, 'planned').then(() => original(...args));
+        return original(...args);
+      }) as typeof sql.begin);
       try {
         await expect(
           svc.settleFill({ marketId: MARKET, makerOrderId: a2.orderId, takerOrderId: c1.orderId, price: '100', qty: '1', sequence: 3 }),
