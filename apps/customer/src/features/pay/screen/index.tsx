@@ -21,6 +21,7 @@ import { RecentPanel } from './RecentPanel';
 import { WaitingForYou } from './WaitingForYou';
 import { rooms, roomTitle } from '../../../app/navigation';
 import { usePreferences } from '../../../shared/preferences';
+import './pay-hub.css';
 
 /**
  * The other personal Pay rooms beyond the card's own tabs (J-pay-01 #1), read from the one route table so a new room is
@@ -153,7 +154,7 @@ function PayTabs({ path, search }: ScreenProps) {
   // card leading it, what waits for the person above it and recent payments beside it.
   const own = path.split('?')[0]!.replace(/\/+$/, '') === '/pay';
   return (
-    <div data-testid="if-pay">
+    <div data-testid="if-pay" className="pay-hub">
       {own ? (
         <OverviewTemplate
           title={t('Pay')}
