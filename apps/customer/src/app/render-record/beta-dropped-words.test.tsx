@@ -26,7 +26,8 @@ const list: BetaRooms = betaRoomList(betaScreens.rooms, rooms);
 describe("the beta's Transfers and Analytics keep no words of a link the beta drops", () => {
   it('leaves Direct debits, the calendar and rules out of the beta, and Transfers too (held off the proof count)', () => {
     vi.stubGlobal('__BETA_VOLT_ROOMS__', list);
-    expect(['/bank/direct-debits', '/bank/calendar', '/bank/rules', '/bank/transfers'].map(betaHidden)).toEqual([true, true, true, true]);
+    expect(['/bank/direct-debits', '/bank/calendar', '/bank/rules'].map(betaHidden)).toEqual([true, true, true]);
+    expect(betaHidden('/bank/transfers')).toBe(true);
     vi.unstubAllGlobals();
   });
 
