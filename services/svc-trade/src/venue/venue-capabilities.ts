@@ -16,14 +16,14 @@ export function isRateLimitError(err: unknown): boolean {
   let cur: unknown = err;
   for (let i = 0; i < 4 && cur !== null && cur !== undefined; i += 1) {
     if (cur instanceof VenueRefusalError) {
-      if ((cur.refusal.code as string) === 'rate_limited') return true;
+      if (String(cur.refusal.code) === 'rate_limited') return true;
       if (RATE_LIMIT_RE.test(cur.refusal.detail)) return true;
     }
     if (typeof cur === 'object') {
-      const rec = cur as { status?: unknown; code?: unknown; message?: unknown; cause?: unknown };
-      if (rec.status === 429 || rec.code === 'rate_limited') return true;
-      if (typeof rec.message === 'string' && RATE_LIMIT_RE.test(rec.message)) return true;
-      cur = rec.cause;
+      if ('status' in cur && cur.status === 429) return true;
+      if ('code' in cur && cur.code === 'rate_limited') return true;
+      if ('message' in cur && typeof cur.message === 'string' && RATE_LIMIT_RE.test(cur.message)) return true;
+      cur = 'cause' in cur ? cur.cause : undefined;
       continue;
     }
     if (typeof cur === 'string' && RATE_LIMIT_RE.test(cur)) return true;

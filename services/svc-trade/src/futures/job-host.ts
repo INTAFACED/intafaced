@@ -56,7 +56,7 @@ export function createJobHost(opts?: {
       let backoffUntil = 0;
       const id = setI(() => {
         if (running) return; // skip overlap — no invent backlog
-        if (backoffUntil > now()) return; // rate-limit backoff after 429
+        if (backoffUntil > now()) return;
         running = true;
         return Promise.resolve()
           .then(() => tick())

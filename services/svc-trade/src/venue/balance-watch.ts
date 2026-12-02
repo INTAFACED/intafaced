@@ -326,7 +326,6 @@ export class VenueBalanceWatch {
     const paced = this.deps.pace ? this.deps.pace.take(rest, (e) => accountTag(e.account)).due : rest;
     const due = [...desk.values(), ...paced];
     if (due.length === 0) return { accounts: owners.size, read: 0, published: 0, failed: 0 };
-    // Load markets lazily only if at least one account actually moved (or has no cursor yet): idle ticks make zero /markets reads.
     let marketsPromise: Promise<readonly UserVenueMarket[]> | null = null;
     const loadMarkets = () => (marketsPromise ??= venue.markets(null).then((r) => r.value));
     let published = 0;

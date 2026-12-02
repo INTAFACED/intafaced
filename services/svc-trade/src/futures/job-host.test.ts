@@ -67,18 +67,11 @@ describe('createJobHost', () => {
   });
 
   it('backs off exponentially after HTTP 429 errors and resets on a successful tick (#12448)', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.useFakeTimers();
     try {
-      let now = 1_000_000;
-      vi.setSystemTime(now);
-      const timers: Array<{ fn: () => Promise<void> }> = [];
+      vi.setSystemTime(1_000_000);
       const errors: unknown[] = [];
       const host = createJobHost({
-        setIntervalFn: ((fn: () => Promise<void>) => {
-          timers.push({ fn });
-          return 1 as unknown as ReturnType<typeof setInterval>;
-        }) as typeof setInterval,
-        clearIntervalFn: (() => {}) as typeof clearInterval,
         onError: (_name, err) => errors.push(err),
       });
 
@@ -96,39 +89,33 @@ describe('createJobHost', () => {
         if (outcome === 'other') throw new Error('transient 502');
       });
 
-      const fireAt = async (t: number) => {
-        now = t;
-        vi.setSystemTime(now);
-        await timers[0]!.fn();
-      };
-
-      // First 429 at t=1_000_000 backs off by 2 * interval (2000 ms -> until 1_002_000).
-      await fireAt(1_000_000);
+      // First tick at t+1000 fails with 429 -> backs off 2000 ms (next eligible at t+3000).
+      await vi.advanceTimersByTimeAsync(1000);
       expect(calls).toBe(1);
-      await fireAt(1_001_000);
+      await vi.advanceTimersByTimeAsync(1000);
       expect(calls).toBe(1); // skipped during backoff
 
-      // Second 429 at t=1_002_000 backs off by 4 * interval (4000 ms -> until 1_006_000).
-      await fireAt(1_002_000);
+      // At t+3000: second 429 -> backs off 4000 ms (next eligible at t+7000).
+      await vi.advanceTimersByTimeAsync(1000);
       expect(calls).toBe(2);
-      await fireAt(1_003_000);
-      await fireAt(1_005_000);
+      await vi.advanceTimersByTimeAsync(3000);
       expect(calls).toBe(2); // still backed off
 
-      // Succeeds at t=1_006_000 -> backoff resets, next normal tick runs immediately.
+      // At t+7000: succeeds -> backoff resets, next tick at t+8000 runs immediately.
       outcome = 'ok';
-      await fireAt(1_006_000);
+      await vi.advanceTimersByTimeAsync(1000);
       expect(calls).toBe(3);
-      await fireAt(1_007_000);
+      await vi.advanceTimersByTimeAsync(1000);
       expect(calls).toBe(4);
 
       // Non-429 errors do not trigger rate-limit backoff.
       outcome = 'other';
-      await fireAt(1_008_000);
+      await vi.advanceTimersByTimeAsync(1000);
       expect(calls).toBe(5);
-      await fireAt(1_009_000);
+      await vi.advanceTimersByTimeAsync(1000);
       expect(calls).toBe(6);
       expect(errors).toHaveLength(4);
+      host.stopAll();
     } finally {
       vi.useRealTimers();
     }

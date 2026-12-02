@@ -218,7 +218,6 @@ describe('SqlVenueHistory (real PostgreSQL, J-cex-spot-15 #10)', () => {
   it('runVenueHistoryOnce skips already-built open and closed days, and rebuilds a closed day only when a newer sequence arrives (#12448)', async () => {
     const level = (price: string, amount: string) => ({ price: parseAmount(price), amount: parseAmount(amount) });
     const now = new Date();
-    const today = utcDayOf(now);
     await tape.recordPrints(MARKET, { prints: [print('p1', '01:00:00', '42')], at: at('01:00:01') });
     await tape.captureBook(MARKET, { bids: [level('40', '1')], asks: [level('42', '1')], at: at('01:00:02') });
     await tape.recordPrints(MARKET, { prints: [{ ...print('t1', '00:00:00', '43'), tradedAt: now }], at: now });

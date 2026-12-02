@@ -131,7 +131,7 @@ describe('collect on the TEST venue claim record', () => {
     const host = createJobHost({
       setIntervalFn: ((fn: () => Promise<void>) => {
         ticks.set(`t-${ticks.size}`, fn);
-        return ticks.size as unknown as ReturnType<typeof setInterval>;
+        return partial<ReturnType<typeof setInterval>>({});
       }) as typeof setInterval,
       clearIntervalFn: (() => {}) as typeof clearInterval,
       onError: (name, err) => jobErrors.push({ name, err }),
