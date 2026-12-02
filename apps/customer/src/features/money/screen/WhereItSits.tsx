@@ -742,6 +742,63 @@ function StakingLines({ data, venue, t }: { data: VenueRead; venue: string; t: T
 
 const nonZero = (amount: string) => /[1-9]/.test(amount);
 
+/**
+ * The locked cell of a venue row: the total figure and any split or order-lock notes sit in one block, so on a phone
+ * the stacked row keeps "Locked" at the start edge beside the figure (like ValueCells) instead of matching the kit's
+ * `td[data-label]:has(> ul)` column-stack rule.
+ */
+export function LockedCell({ row, t }: { row: VenueRead['rows'][number]; t: T }) {
+  return (
+    <td data-cell="locked" data-label={t('Locked')} title={t('Locked note')} data-align="end" className="lt-num">
+      <div>
+        {displayAmount(row.locked)}
+        {row.split ? (
+          <ul data-testid="source-venue-split" className="lt-hint money-where__cell-notes">
+            <li data-part="in-orders" data-amount={row.split.inOrders} className={nonZero(row.split.inOrders) ? undefined : 'lt-sr'}>
+              {t('In orders', { amount: displayAmount(row.split.inOrders) })}
+            </li>
+            <li data-part="collateral" data-amount={row.split.collateral} className={nonZero(row.split.collateral) ? undefined : 'lt-sr'}>
+              {t('Collateral', { amount: displayAmount(row.split.collateral) })}
+            </li>
+            <li data-part="stake" data-amount={row.split.stake} className={nonZero(row.split.stake) ? undefined : 'lt-sr'}>
+              {t('Stake', { amount: displayAmount(row.split.stake) })}
+            </li>
+            {row.split.delegated !== undefined ? (
+              <li data-part="delegated" data-amount={row.split.delegated} className={nonZero(row.split.delegated) ? undefined : 'lt-sr'}>
+                {t('Delegated', { amount: displayAmount(row.split.delegated) })}
+              </li>
+            ) : null}
+            {row.split.unstaking !== undefined ? (
+              <li data-part="unstaking" data-amount={row.split.unstaking} className={nonZero(row.split.unstaking) ? undefined : 'lt-sr'}>
+                {t('Unstaking', { amount: displayAmount(row.split.unstaking) })}
+              </li>
+            ) : null}
+          </ul>
+        ) : nonZero(row.locked) ? (
+          <p data-testid="source-venue-split-unknown" className="lt-hint">
+            {t('Split not reported')}
+          </p>
+        ) : null}
+        {row.orders.length > 0 ? (
+          <ul data-testid="source-venue-locks" className="lt-hint money-where__cell-notes">
+            {row.orders.map((order) => (
+              <li key={order.id} data-order={order.id} title={order.id}>
+                {t('Order lock', {
+                  id: shortOrderId(order.id),
+                  side: t(order.side),
+                  symbol: order.symbol,
+                  amount: displayAmount(order.locked),
+                  asset: row.asset,
+                })}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+    </td>
+  );
+}
+
 function VenueSource({
   status,
   read,
@@ -810,68 +867,7 @@ function VenueSource({
                 <td data-cell="free" data-label={t('Free')} data-align="end" className="lt-num">
                   {displayAmount(row.free)}
                 </td>
-                <td data-cell="locked" data-label={t('Locked')} title={t('Locked note')} data-align="end" className="lt-num">
-                  {displayAmount(row.locked)}
-                  {row.split ? (
-                    // Each part of the lock as the venue names it; a part at zero stays for assistive tech, off the face.
-                    <ul data-testid="source-venue-split" className="lt-hint money-where__cell-notes">
-                      <li
-                        data-part="in-orders"
-                        data-amount={row.split.inOrders}
-                        className={nonZero(row.split.inOrders) ? undefined : 'lt-sr'}
-                      >
-                        {t('In orders', { amount: displayAmount(row.split.inOrders) })}
-                      </li>
-                      <li
-                        data-part="collateral"
-                        data-amount={row.split.collateral}
-                        className={nonZero(row.split.collateral) ? undefined : 'lt-sr'}
-                      >
-                        {t('Collateral', { amount: displayAmount(row.split.collateral) })}
-                      </li>
-                      <li data-part="stake" data-amount={row.split.stake} className={nonZero(row.split.stake) ? undefined : 'lt-sr'}>
-                        {t('Stake', { amount: displayAmount(row.split.stake) })}
-                      </li>
-                      {row.split.delegated !== undefined ? (
-                        <li
-                          data-part="delegated"
-                          data-amount={row.split.delegated}
-                          className={nonZero(row.split.delegated) ? undefined : 'lt-sr'}
-                        >
-                          {t('Delegated', { amount: displayAmount(row.split.delegated) })}
-                        </li>
-                      ) : null}
-                      {row.split.unstaking !== undefined ? (
-                        <li
-                          data-part="unstaking"
-                          data-amount={row.split.unstaking}
-                          className={nonZero(row.split.unstaking) ? undefined : 'lt-sr'}
-                        >
-                          {t('Unstaking', { amount: displayAmount(row.split.unstaking) })}
-                        </li>
-                      ) : null}
-                    </ul>
-                  ) : nonZero(row.locked) ? (
-                    <p data-testid="source-venue-split-unknown" className="lt-hint">
-                      {t('Split not reported')}
-                    </p>
-                  ) : null}
-                  {row.orders.length > 0 ? (
-                    <ul data-testid="source-venue-locks" className="lt-hint money-where__cell-notes">
-                      {row.orders.map((order) => (
-                        <li key={order.id} data-order={order.id} title={order.id}>
-                          {t('Order lock', {
-                            id: shortOrderId(order.id),
-                            side: t(order.side),
-                            symbol: order.symbol,
-                            amount: displayAmount(order.locked),
-                            asset: row.asset,
-                          })}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
-                </td>
+                <LockedCell row={row} t={t} />
                 <td data-cell="total" data-label={t('Total')} className="lt-sr">
                   {displayAmount(row.total)}
                 </td>
