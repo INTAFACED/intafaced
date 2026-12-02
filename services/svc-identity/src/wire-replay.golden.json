@@ -121,7 +121,7 @@
     { "path": "assertOrgActor", "type": "mutation", "caller": "scope" },
     { "path": "assertOrgPlace", "type": "mutation", "caller": "scope" },
     { "path": "assertOrgRisk", "type": "mutation", "caller": "scope" },
-    { "path": "attribution.assert", "type": "mutation", "caller": "public" },
+    { "path": "attribution.assert", "type": "mutation", "caller": "scope-or-service" },
     { "path": "attribution.exchange", "type": "mutation", "caller": "public" },
     { "path": "attribution.mint", "type": "mutation", "caller": "scope" },
     { "path": "attribution.stamp", "type": "mutation", "caller": "public" },
