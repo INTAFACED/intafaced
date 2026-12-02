@@ -80,7 +80,8 @@ describe('a builder-deployed market', () => {
 
   it('with no session from the venue, says its home-market session is not published and warns it may trade while that market is closed', () => {
     render(parse(base));
-    const session = host.querySelector('[data-testid="venue-session"]');
+    expect(host.querySelector('[data-testid="venue-session"]')).toBeNull();
+    const session = host.querySelector('[data-testid="venue-home-session"]');
     expect(session?.getAttribute('data-state')).toBe('unknown');
     expect(text('venue-home-market')).toBe('not published by this venue');
     expect(text('venue-session-unknown')).toBe(
@@ -119,5 +120,6 @@ describe('a builder-deployed market', () => {
     render(parse({ ...base, symbol: 'BTC', baseAsset: 'BTC', listedBy: { known: true, value: { kind: 'venue', name: 'TEST Venue' } } }));
     expect(text('venue-family')).toBe('Perpetual');
     expect(host.querySelector('[data-testid="venue-session"]')).toBeNull();
+    expect(host.querySelector('[data-testid="venue-home-session"]')).toBeNull();
   });
 });

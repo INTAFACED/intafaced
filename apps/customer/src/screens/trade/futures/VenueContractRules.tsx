@@ -278,7 +278,7 @@ function MarketEvent({ event, symbol, venueName }: { event: VenueMarketEvent; sy
 function SessionUnknown({ symbol, venueName }: { symbol: string; venueName: string }) {
   const { t } = futuresVenueCopy.useCopy();
   return (
-    <div data-testid="venue-session" data-state="unknown">
+    <div data-testid="venue-home-session" data-state="unknown">
       <p role="status" data-testid="venue-session-unknown">
         {t('Session unknown notice', { venue: venueName, symbol })}
       </p>
