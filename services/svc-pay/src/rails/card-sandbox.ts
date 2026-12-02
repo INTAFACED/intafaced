@@ -355,6 +355,7 @@ export class CardSandboxAdapter implements RailAdapter {
         amount: charge.captured,
         assetId: charge.assetId,
         at: charge.capturedAt ?? this.now(),
+        ...(charge.fundsHeld ? { funds: { state: 'pending' as const } } : {}),
       };
     }
     return { status: 'not_captured' };

@@ -98,7 +98,14 @@ export type PayoutRailStatus =
  * `unknown` means the rail cannot say right now.
  */
 export type CaptureRailStatus =
-  | { readonly status: 'captured'; readonly railRef: string; readonly amount: Amount; readonly assetId: string; readonly at: Date }
+  | {
+      readonly status: 'captured';
+      readonly railRef: string;
+      readonly amount: Amount;
+      readonly assetId: string;
+      readonly at: Date;
+      readonly funds?: RailResult['funds'];
+    }
   | { readonly status: 'not_captured' }
   | { readonly status: 'unknown' };
 

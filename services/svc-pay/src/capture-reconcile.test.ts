@@ -406,6 +406,19 @@ describe('zero-fee outside-custody matchers', () => {
       postedAt: at,
     });
     expect(
+      matchZeroFeeRailCapture(
+        partner,
+        { status: 'captured', railRef: 'BT1', amount: parseAmount('50'), assetId: 'EUR', at, funds: { state: 'pending' } },
+        0,
+      ),
+    ).toEqual({
+      ledgerTxId: null,
+      amount: parseAmount('50'),
+      railRef: 'BT1',
+      postedAt: at,
+      funds: { state: 'pending' },
+    });
+    expect(
       matchZeroFeeRailCapture(partner, { status: 'captured', railRef: 'BT1', amount: parseAmount('50'), assetId: 'EUR', at }, 100),
     ).toBeNull();
     expect(

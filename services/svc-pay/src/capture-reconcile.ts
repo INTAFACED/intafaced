@@ -15,7 +15,7 @@ import {
   type LedgerTx,
 } from '@intafaced/ledger-client';
 import type { PaymentCustody } from './payment-service.js';
-import type { CaptureRailStatus } from './rails/rail-adapter.js';
+import type { CaptureRailStatus, RailResult } from './rails/rail-adapter.js';
 import { writeAudit } from './control/audit.js';
 
 /**
@@ -114,6 +114,8 @@ export interface BookedCaptureCompletion {
    * intake guard so the cap period is that instant, not the run.
    */
   readonly postedAt?: Date;
+  /** Funds hold the rail reported on this capture, when present, so recovery restores `funds.pending`. */
+  readonly funds?: RailResult['funds'];
 }
 
 /** Account ids `balance(railBoundary)` and `balance(merchantClearing)` returned. Empty means the book has no id yet. */
@@ -136,9 +138,14 @@ export interface CaptureReconcileDeps {
   readonly onReconciled?: (view: { status: string }) => void;
   /**
    * Fee rate (in bps) an outside-custody payment books at capture: business pricing/default for `merchant_wallet`,
-   * partner contract rate for `partner`. Required when reconciling outside-custody rows.
+   * partner contract rate for `partner`. When `asOf` is supplied (the ledger booking instant), returns the rate
+   * effective at that instant when pricing history is recorded. Required when reconciling outside-custody rows.
    */
-  readonly feeBpsFor?: (tx: Sql, row: Pick<AuthorizedPaymentRow, 'merchant_id' | 'rail_adapter' | 'custody'>) => Promise<number>;
+  readonly feeBpsFor?: (
+    tx: Sql,
+    row: Pick<AuthorizedPaymentRow, 'merchant_id' | 'rail_adapter' | 'custody'>,
+    asOf?: Date,
+  ) => Promise<number>;
   /** Ask the rail whether an authorization has already been captured (for zero-fee outside-custody recovery). */
   readonly queryRailCapture?: (railAdapter: string, railRef: string) => Promise<CaptureRailStatus>;
 }
@@ -400,7 +407,13 @@ export function matchZeroFeeRailCapture(
   if (queried.railRef !== row.rail_ref || queried.assetId !== row.currency || queried.amount !== authorized) return null;
   if (!(queried.at instanceof Date) || !Number.isFinite(queried.at.getTime())) return null;
 
-  return { ledgerTxId: null, amount: authorized, railRef: row.rail_ref, postedAt: queried.at };
+  return {
+    ledgerTxId: null,
+    amount: authorized,
+    railRef: row.rail_ref,
+    postedAt: queried.at,
+    ...(queried.funds ? { funds: queried.funds } : {}),
+  };
 }
 
 /**
@@ -724,10 +737,10 @@ async function latestRailCaptureEvent(sql: Sql, paymentId: string): Promise<Reco
 async function requireFeeBps(
   deps: CaptureReconcileDeps,
   conn: Sql,
-  row: Pick<AuthorizedPaymentRow, 'merchant_id' | 'rail_adapter' | 'custody'>,
+  input: { readonly row: Pick<AuthorizedPaymentRow, 'merchant_id' | 'rail_adapter' | 'custody'>; readonly asOf?: Date },
 ): Promise<number> {
   if (!deps.feeBpsFor) throw new Error('capture reconciler cannot verify outside-custody fee without feeBpsFor');
-  return deps.feeBpsFor(conn, row);
+  return deps.feeBpsFor(conn, input.row, input.asOf);
 }
 
 async function recordMismatch(
@@ -808,12 +821,16 @@ async function reconcileOne(deps: CaptureReconcileDeps, conn: Sql, candidate: Ca
       currency: candidate.currency,
       rail_adapter: candidate.rail_adapter,
     });
+    const partnerRailStatus =
+      custody === 'partner' && candidate.rail_ref && deps.queryRailCapture
+        ? await deps.queryRailCapture(candidate.rail_adapter, candidate.rail_ref)
+        : null;
     return inLockedAuthorizedPayment(deps, conn, {
       paymentId: candidate.id,
       run: async (tx, row) => {
         const rowCustody: PaymentCustody = row.custody ?? 'platform';
         if (rowCustody !== 'merchant_wallet' && rowCustody !== 'partner') return { kind: 'left' };
-        const feeBps = await requireFeeBps(deps, tx, row);
+        const feeBps = await requireFeeBps(deps, tx, { row, asOf: booked.postedAt });
         const sameIdentity =
           rowCustody === custody &&
           row.merchant_id === candidate.merchant_id &&
@@ -827,8 +844,16 @@ async function reconcileOne(deps: CaptureReconcileDeps, conn: Sql, candidate: Ca
               currency: row.currency,
               rail_adapter: row.rail_adapter,
             });
-        const match = matchBookedFeeCapture(row, booked, { accounts: ids, expectedFeeBps: feeBps });
-        if (!match) return recordMismatch(tx, row, { ledgerTxId: booked.id, key });
+        const matched = matchBookedFeeCapture(row, booked, { accounts: ids, expectedFeeBps: feeBps });
+        if (!matched) return recordMismatch(tx, row, { ledgerTxId: booked.id, key });
+        const funds =
+          rowCustody === 'partner' &&
+          partnerRailStatus?.status === 'captured' &&
+          partnerRailStatus.railRef === row.rail_ref &&
+          partnerRailStatus.funds?.state === 'pending'
+            ? partnerRailStatus.funds
+            : undefined;
+        const match: BookedCaptureCompletion = funds ? { ...matched, funds } : matched;
         const view = await deps.complete(tx, row, match);
         await writeAudit(tx, {
           scope: 'merchant',
@@ -846,7 +871,7 @@ async function reconcileOne(deps: CaptureReconcileDeps, conn: Sql, candidate: Ca
     });
   }
 
-  const candidateFeeBps = await requireFeeBps(deps, conn, candidate);
+  const candidateFeeBps = await requireFeeBps(deps, conn, { row: candidate });
   const candidateAuthorized = parseAmount(candidate.amount);
   if (candidateAuthorized <= 0n || mulBps(candidateAuthorized, candidateFeeBps, 'floor') > 0n) {
     return { kind: 'left' };
@@ -863,7 +888,7 @@ async function reconcileOne(deps: CaptureReconcileDeps, conn: Sql, candidate: Ca
       const rowCustody: PaymentCustody = row.custody ?? 'platform';
       if (rowCustody !== 'merchant_wallet' && rowCustody !== 'partner') return { kind: 'left' };
 
-      const feeBps = await requireFeeBps(deps, tx, row);
+      const feeBps = await requireFeeBps(deps, tx, { row });
       const authorized = parseAmount(row.amount);
       if (authorized <= 0n || mulBps(authorized, feeBps, 'floor') > 0n) return { kind: 'left' };
 

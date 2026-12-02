@@ -21,11 +21,12 @@ import { keccak256, toBytes } from 'viem';
 import { PayService, type PaymentView } from './payment-service.js';
 import { truncatePayForTest } from './payment-events-test-reset.js';
 import { BankTransferSandboxAdapter } from './rails/bank-transfer-sandbox.js';
-import { CardSandboxAdapter } from './rails/card-sandbox.js';
+import { CardSandboxAdapter, SANDBOX_FUNDS_HELD_TOKEN } from './rails/card-sandbox.js';
 import { MemoryChain } from './rails/chain-port.js';
 import { CryptoNativeAdapter } from './rails/crypto-native.js';
 import { RailRegistry } from './rails/registry.js';
 import { memoryPayoutDestinations } from './merchant-payout-destination.js';
+import { outsideFundsOf } from './receiving-wallet/outside-funds.js';
 import { ReceivingWallets } from './receiving-wallet/wallet.js';
 import { REFERENCE_RAIL_ROUTING_PROFILES } from './routing/decide.js';
 import type { MerchantCaller } from './merchant-ops/roles.js';
@@ -64,7 +65,7 @@ describe('authorized capture reconciler', () => {
     await truncatePayForTest(
       sql,
       'pay',
-      `TRUNCATE pay.merchant_receive_addresses, pay.merchant_receiving_wallets, pay.checkout_sessions, pay.payment_links, pay.settlements, pay.payment_events, pay.payments, pay.payment_profiles, pay.merchants, pay.control_audit, pay.merchant_notifications, pay.merchant_notification_preferences RESTART IDENTITY CASCADE`,
+      `TRUNCATE pay.merchant_pricing_events, pay.merchant_receive_addresses, pay.merchant_receiving_wallets, pay.checkout_sessions, pay.payment_links, pay.settlements, pay.payment_events, pay.payments, pay.payment_profiles, pay.merchants, pay.control_audit, pay.merchant_notifications, pay.merchant_notification_preferences RESTART IDENTITY CASCADE`,
     );
     ledger = new MemoryLedger();
     posts = [];
@@ -1099,6 +1100,178 @@ describe('authorized capture reconciler', () => {
          WHERE kind = 'payment.capture_reconcile_mismatch' AND after->>'paymentId' = ${mismatch.auth.id}
       `;
       expect(mismatchAudits).toHaveLength(1);
+    });
+
+    it('reconciles a merchant_wallet fee capture even after merchant pricing changes between booking and reconcile', async () => {
+      const { svc, chain } = outsideHarness();
+      const userId = randomUUID();
+      const m = await svc.createMerchant({ userId, pricing: { feeBps: 100 } });
+      await setReceivingWallet(m.id, userId);
+
+      const stuck = await openAuthorizedWalletPayment(svc, chain, m.id, '1000', 'USDC');
+      // Interrupt the real svc.capture() right after the 10 USDC fee post commits, before the status move commits.
+      await sql.unsafe(`
+        CREATE OR REPLACE FUNCTION pay.test_abort_capture_once() RETURNS trigger
+        LANGUAGE plpgsql AS $$
+        BEGIN
+          IF OLD.status = 'authorized' AND NEW.status = 'captured' THEN
+            RAISE EXCEPTION 'simulated crash before capture commit';
+          END IF;
+          RETURN NEW;
+        END $$;
+        CREATE TRIGGER test_abort_capture_once
+        BEFORE UPDATE ON pay.payments
+        FOR EACH ROW EXECUTE FUNCTION pay.test_abort_capture_once();
+      `);
+      try {
+        await expect(svc.capture(stuck.auth.id)).rejects.toThrow(/simulated crash before capture commit/);
+      } finally {
+        await sql`DROP TRIGGER IF EXISTS test_abort_capture_once ON pay.payments`;
+        await sql`DROP FUNCTION IF EXISTS pay.test_abort_capture_once()`;
+      }
+      expect(await statusOf(stuck.auth.id)).toBe('authorized');
+      const booked = await ledger.getTxByKey(`merchant-fee:earned:pay:${stuck.auth.id}`);
+      expect(booked).not.toBeNull();
+
+      // Pricing rises from 100 bps to 200 bps after the fee post committed.
+      const changedAt = new Date(booked!.postedAt.getTime() + 5_000);
+      await sql`UPDATE pay.merchants SET pricing = ${sql.json({ feeBps: 200 } as never)} WHERE id = ${m.id}`;
+      await sql`
+        INSERT INTO pay.merchant_pricing_events (merchant_id, from_fee_bps, to_fee_bps, reason, actor_id, actor_scope, created_at)
+        VALUES (${m.id}, 100, 200, 'annual pricing update', 'admin-1', 'admin:pricing', ${changedAt})
+      `;
+
+      const postsBefore = posts.length;
+      const report = await svc.reconcileAuthorizedCaptures({ limit: 10 }, 'required');
+      expect(report).toMatchObject({ examined: 1, reconciled: 1, mismatched: 0, failed: 0 });
+      expect(posts.length).toBe(postsBefore);
+      expect(await statusOf(stuck.auth.id)).toBe('captured');
+      expect((await capturedEvents(stuck.auth.id))[0]!.payload).toEqual({
+        amount: '1000',
+        railRef: stuck.address,
+        ledgerTxId: booked!.id,
+      });
+    });
+
+    it('restores funds.pending on recovered partner captures (both fee-only and zero-fee) so held funds stay in clearing until released', async () => {
+      for (const partnerFeeBps of [100, 0]) {
+        const { svc, card } = outsideHarness({ partnerFeeBps: { 'card-sandbox': partnerFeeBps } });
+        const userId = randomUUID();
+        const m = await svc.createMerchant({ userId, pricing: { feeBps: 100 } });
+        const caller: MerchantCaller = { merchantId: m.id, userId, role: 'owner', viaApiKey: false, interactive: true };
+
+        const heldPayment = await svc.createPayment({
+          requestId: randomUUID(),
+          merchantId: m.id,
+          amount: parseAmount('200'),
+          assetId: 'USD',
+          method: 'card',
+          railAdapter: 'card-sandbox',
+          instrument: { kind: 'card', token: SANDBOX_FUNDS_HELD_TOKEN },
+        });
+        await sql`UPDATE pay.payments SET custody = 'partner' WHERE id = ${heldPayment.id}`;
+        const auth = await svc.authorize(heldPayment.id);
+        expect(auth.status).toBe('authorized');
+
+        await sql.unsafe(`
+          CREATE OR REPLACE FUNCTION pay.test_abort_held_capture() RETURNS trigger
+          LANGUAGE plpgsql AS $$
+          BEGIN
+            IF OLD.status = 'authorized' AND NEW.status = 'captured' THEN
+              RAISE EXCEPTION 'simulated crash before held capture commit';
+            END IF;
+            RETURN NEW;
+          END $$;
+          CREATE TRIGGER test_abort_held_capture
+          BEFORE UPDATE ON pay.payments
+          FOR EACH ROW EXECUTE FUNCTION pay.test_abort_held_capture();
+        `);
+        try {
+          await expect(svc.capture(heldPayment.id)).rejects.toThrow(/simulated crash before held capture commit/);
+        } finally {
+          await sql`DROP TRIGGER IF EXISTS test_abort_held_capture ON pay.payments`;
+          await sql`DROP FUNCTION IF EXISTS pay.test_abort_held_capture()`;
+        }
+        expect(await statusOf(heldPayment.id)).toBe('authorized');
+
+        const report = await svc.reconcileAuthorizedCaptures({ limit: 10 }, 'required');
+        expect(report).toMatchObject({ examined: 1, reconciled: 1, mismatched: 0, failed: 0 });
+        expect(await statusOf(heldPayment.id)).toBe('captured');
+
+        // Held partner funds must read as clearing, never available, until the rail delivers funds.available.
+        const whileHeld = await outsideFundsOf(sql, caller);
+        expect(whileHeld.rows).toEqual([expect.objectContaining({ assetId: 'USD', holder: 'partner', clearing: '200', available: '0' })]);
+
+        const release = card.signWebhook({ id: `rel-${randomUUID()}`, type: 'funds.available', ref: auth.railRef! });
+        await svc.handleWebhook(card.id, release);
+        const afterRelease = await outsideFundsOf(sql, caller);
+        expect(afterRelease.rows).toEqual([
+          expect.objectContaining({ assetId: 'USD', holder: 'partner', clearing: '0', available: '200' }),
+        ]);
+      }
+    });
+
+    it('recovers an interrupted zero-fee crypto merchant_wallet capture on webhook redelivery with no split state', async () => {
+      const { svc, chain, crypto } = outsideHarness();
+      const userId = randomUUID();
+      const m = await svc.createMerchant({ userId, pricing: { feeBps: 0 } });
+      await setReceivingWallet(m.id, userId);
+
+      const link = await svc.createPaymentLink({
+        merchantId: m.id,
+        label: 'TEST zero-fee crypto',
+        amount: parseAmount('80'),
+        currency: 'USDC',
+      });
+      const { session, sessionToken } = await svc.openCheckoutSession({ linkToken: link.token, geoCountry: 'DE', method: 'crypto' });
+      const address = session.instruction!.reference;
+      const payment = await sessionPayment(sessionToken);
+      const txHash = `0x${randomUUID().replace(/-/g, '')}`;
+      chain.creditAnother({ address, assetId: 'USDC', amount: parseAmount('80'), confirmations: 12, txHash });
+      expect((await svc.authorize(payment.id)).status).toBe('authorized');
+
+      const delivery = crypto.signWebhook({
+        id: `chain:${txHash}:${address}:0`,
+        type: 'captured',
+        ref: address,
+        amount: '80',
+        assetId: 'USDC',
+      });
+
+      await sql.unsafe(`
+        CREATE OR REPLACE FUNCTION pay.test_abort_zero_fee_crypto() RETURNS trigger
+        LANGUAGE plpgsql AS $$
+        BEGIN
+          IF OLD.status = 'authorized' AND NEW.status = 'captured' THEN
+            RAISE EXCEPTION 'simulated crash before zero-fee crypto commit';
+          END IF;
+          RETURN NEW;
+        END $$;
+        CREATE TRIGGER test_abort_zero_fee_crypto
+        BEFORE UPDATE ON pay.payments
+        FOR EACH ROW EXECUTE FUNCTION pay.test_abort_zero_fee_crypto();
+      `);
+      const postsBefore = posts.length;
+      try {
+        await expect(svc.handleWebhook(crypto.id, delivery)).rejects.toThrow(/simulated crash before zero-fee crypto commit/);
+      } finally {
+        await sql`DROP TRIGGER IF EXISTS test_abort_zero_fee_crypto ON pay.payments`;
+        await sql`DROP FUNCTION IF EXISTS pay.test_abort_zero_fee_crypto()`;
+      }
+      // Rollback leaves no split state: status is still authorized, zero ledger posts, no webhook dedupe marker written.
+      expect(await statusOf(payment.id)).toBe('authorized');
+      expect(posts.length).toBe(postsBefore);
+
+      // Redelivery from CryptoChainWatcher runs capture again and closes the payment cleanly with ledgerTxId: null.
+      const redelivered = await svc.handleWebhook(crypto.id, delivery);
+      expect(redelivered).toMatchObject({ duplicate: false, applied: true, paymentId: payment.id });
+      expect(await statusOf(payment.id)).toBe('captured');
+      expect(posts.length).toBe(postsBefore);
+      expect((await capturedEvents(payment.id))[0]!.payload).toEqual({
+        amount: '80',
+        railRef: address,
+        ledgerTxId: null,
+      });
     });
   });
 });

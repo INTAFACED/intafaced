@@ -5,6 +5,7 @@
  * function here, which passes itself as `svc`.
  */
 import type { Queryable } from '@intafaced/db';
+import { z } from 'zod';
 import { recordFundsPending } from './funds.js';
 import { assertCategoryAllows, merchantCategoryRule } from '../onboarding-policy/category.js';
 import { postPayLedger } from '../ledger-receipt.js';
@@ -663,6 +664,8 @@ export async function finishBookedCapture(
   return svc.view(tx, { ...row, status: 'captured' });
 }
 
+const PricingHistoryRow = z.object({ from_fee_bps: z.number().int() });
+
 /**
  * Finish `authorized` payments whose ledger capture key already exists.
  * Does not post. `mode: 'off'` throws and reads nothing.
@@ -680,12 +683,35 @@ export async function reconcileAuthorizedCaptures(
         lockMerchant: async (tx, merchantId) => {
           await svc.lockMerchantEligibility(tx, merchantId);
         },
-        complete: (tx, row, booked) => svc.finishBookedCapture(tx, row as PaymentRow, booked),
+        complete: async (tx, row, booked) => {
+          if (booked.funds?.state === 'pending') {
+            await recordFundsPending(tx, row.id, {
+              ...(booked.funds.availableOn ? { availableOn: booked.funds.availableOn } : {}),
+              source: 'rail.capture',
+            });
+          }
+          return svc.finishBookedCapture(tx, row as PaymentRow, booked);
+        },
         onReconciled: (view) => {
           if (view.status === 'captured') svc.notifyPaymentEvent('payment.captured', view as PaymentView);
         },
-        feeBpsFor: async (tx, row) => {
-          if (row.custody === 'merchant_wallet') return paymentFeeBpsOf(await svc.getMerchant(row.merchant_id, tx), svc.defaultFeeBps);
+        feeBpsFor: async (tx, row, asOf) => {
+          if (row.custody === 'merchant_wallet') {
+            if (asOf) {
+              const history = PricingHistoryRow.array().parse(
+                await tx`
+                  SELECT from_fee_bps
+                    FROM pay.merchant_pricing_events
+                   WHERE merchant_id = ${row.merchant_id}
+                     AND created_at > ${asOf}
+                   ORDER BY created_at ASC, seq ASC
+                   LIMIT 1
+                `,
+              );
+              if (history[0]) return history[0].from_fee_bps;
+            }
+            return paymentFeeBpsOf(await svc.getMerchant(row.merchant_id, tx), svc.defaultFeeBps);
+          }
           return partnerFeeBpsOf(svc.partnerFeeBps, row.rail_adapter);
         },
         queryRailCapture: async (railAdapter, railRef) => {
