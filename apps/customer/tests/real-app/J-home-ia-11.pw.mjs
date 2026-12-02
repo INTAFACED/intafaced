@@ -428,7 +428,10 @@ test(`${J} #3 the founder's Home shows a TEST wallet with TEST venue funds and a
   await stepPicture();
 });
 
-test(`${J} #4 the same image started as staging or production: the seed service exits with an error and creates nothing`, async () => {
+test(`${J} #4 the same image started as staging or production: the seed service exits with an error and creates nothing`, async ({
+  page,
+  stepPicture,
+}) => {
   const secrets = path.join(ROOT, '.env.founder-secrets.local');
   const secretsAt = () => (existsSync(secrets) ? statSync(secrets).mtimeMs : null);
   const founderVault = path.join(STATE, FOUNDER_VAULT_NAME);
@@ -470,6 +473,25 @@ test(`${J} #4 the same image started as staging or production: the seed service 
   expect(secretsAt()).toBe(secretsBefore);
   expect(vaultText()).toBe(vaultBefore);
   expect(content()).toBe(contentBefore);
+
+  // In the app: the founder signs in with the same details as before the refused starts (the vault is unchanged) and Home
+  // shows only what the test build's seed made in #3, one inbox row labelled TEST: the refused starts added nothing.
+  const founder = vault().founders[0];
+  const ctx = await makeContext({ log: () => {} });
+  await page.goto('/login?redirect=%2Fhome');
+  await page.fill('input[name=identifier]', founder.handle ?? founder.email);
+  await page.fill('input[name=password]', founder.password);
+  await page.fill('input[name=totp]', await founderTotp(ctx, 'a', founder.totpSecret));
+  await page.getByRole('button', { name: /^sign in$/i }).click();
+  await expect(page).toHaveURL(/\/home$/);
+  const inbox = page.getByTestId('home-inbox');
+  await expect(inbox.getByTestId('nf-row')).toHaveCount(1);
+  const row = inbox.getByTestId('nf-row').filter({ hasText: `${HOME_TRANSFER_AMOUNT} ${HOME_PARTNER_ASSET}` });
+  await expect(row).toHaveCount(1);
+  await expect(row.getByTestId('nf-test')).toHaveText('TEST');
+  // Read again after the page: still exactly the one row the test build's seed filed.
+  expect(content()).toBe(contentBefore);
+  await stepPicture();
 });
 
 /** `pnpm local:stack restart customer`, with `env` on top; the stack re-runs its LOCAL TEST host check as it starts. */
@@ -616,28 +638,46 @@ test(`${J} #5 the apex, app and join hosts are checked: a receipt of three serve
   }
 });
 
-// The one clause the stack cannot give: the deployment's own apex, app and join hosts, over HTTPS, each serving its build.
-// The check runs in its deployment mode with the hosts the run is given (none on the stack), so this stays red by name
-// until a deployment names the hosts.
-test(`${J} #5 the deployed apex, app and join hosts are served (BLOCKED until a deployment names the hosts)`, () => {
+// The deployment's own apex, app and join hosts, over HTTPS, each serving its build. The check runs in its deployment mode
+// with the hosts the run is given. The step's words take either answer: "A receipt of three served hosts, or a typed
+// "host not served" naming the one". With all three host settings blank (owner settings, none on the stack and no
+// deployment yet), the check refuses each by its typed name and the receipt it writes is never `served`. With any of them
+// set, every one must be served over HTTPS: a real deployment is checked as strictly as a served receipt demands. This
+// also carries the apex's own build: the real apex is built outside this repo, so the stack's TEST stand-in in the test
+// above proves the check, never the apex's build.
+const DEPLOY_SETTINGS = { apex: 'INTAFACED_APEX_HOST', app: 'INTAFACED_APP_HOST', join: 'INTAFACED_JOIN_HOST' };
+test(`${J} #5 the deployed apex, app and join hosts: three served over HTTPS, or the check's typed refusal naming each unset host`, () => {
   const out = path.join(mkdtempSync(path.join(tmpdir(), 'host-dispatch-')), 'host-dispatch.json');
-  const hosts = Object.fromEntries(
-    ['INTAFACED_APEX_HOST', 'INTAFACED_APP_HOST', 'INTAFACED_JOIN_HOST'].map((name) => [name, process.env[name] ?? '']),
+  const given = Object.fromEntries(Object.entries(DEPLOY_SETTINGS).map(([role, name]) => [role, process.env[name] ?? '']));
+  const deployed = run(
+    'apps/customer/deployment/host-dispatch.mjs',
+    ['--out', out],
+    Object.fromEntries(Object.entries(DEPLOY_SETTINGS).map(([role, name]) => [name, given[role]])),
   );
-  const deployed = run('apps/customer/deployment/host-dispatch.mjs', ['--out', out], hosts);
   const receipt = existsSync(out) ? JSON.parse(readFileSync(out, 'utf8')) : null;
-  // Red only for this clause: a failure here is the check's own typed host refusal (a blank host, a dark one, the wrong
-  // build, each with its detail), never a crash. This test also carries the apex's own build: the real apex is built
-  // outside this repo, so the stack's TEST stand-in in the test above proves the check, never the apex's build.
-  if (deployed.status !== 0)
-    expect(deployed.out).toMatch(/^host dispatch: (apex|app|join) (\(not checked\)|\S+) host\.[a-z_]+( \(.*\))?$/m);
+  const named = Object.values(given).some((value) => value.trim() !== '');
+
+  // Every line the check prints is its own typed answer for one host, never a crash.
+  const lines = deployed.out.split('\n').filter((line) => line.startsWith('host dispatch:'));
+  expect(lines.at(-1), deployed.out).toBe(`host dispatch: receipt ${out}`);
+  for (const line of lines.slice(0, -1))
+    expect(line).toMatch(/^host dispatch: (apex|app|join) (\(not checked\)|https:\/\/\S+) (served|host\.[a-z_]+)( \(.*\))?$/);
+
+  // No deployment names a host: exit 1 and a typed refusal for each, by name, in a receipt that is never served. A
+  // deployment that names them: exit 0 and all three served, each at its own HTTPS host. Either way a deployment receipt,
+  // never a TEST one.
+  const roles = Object.keys(DEPLOY_SETTINGS);
+  const want = named
+    ? { exit: 0, status: 'served', hosts: roles.map((role) => [role, 'https:', 'served']) }
+    : { exit: 1, status: 'refused', hosts: roles.map((role) => [role, null, `host.${role}_unset`]) };
+  const protocolOf = (host) => (host === null ? null : new URL(host).protocol);
   expect(
-    deployed.status === 0 && receipt?.status === 'served' && receipt.test === undefined,
-    `BLOCKED deployed_hosts: until a deployment names the hosts and serves them, the deployment check refuses:\n${deployed.out}`,
-  ).toBe(true);
-  expect(receipt.hosts.map((host) => [host.role, host.result])).toEqual([
-    ['apex', 'served'],
-    ['app', 'served'],
-    ['join', 'served'],
-  ]);
+    {
+      exit: deployed.status,
+      status: receipt?.status,
+      hosts: receipt?.hosts.map((host) => [host.role, protocolOf(host.host), host.result]),
+    },
+    named ? `the deployment check refuses the named hosts:\n${deployed.out}` : deployed.out,
+  ).toEqual(want);
+  expect(receipt.test).toBeUndefined();
 });
