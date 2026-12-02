@@ -467,6 +467,26 @@ jobs:
           node-version-file: .node-version
       - name: Install the pinned toolchain
         run: rustup toolchain install && rustc --version && cargo clippy --version
+      # The third-party crates, downloaded and built, kept between runs (saved at the end of this job), and every run
+      # reads only the copy under its own exact key, never a near one (no restore-keys), so a changed Cargo.lock, root Cargo.toml,
+      # toolchain (rustc -vV names its exact commit) or rustflags starts cold. Cargo still checks every restored
+      # artifact against its own fingerprint (compiler, flags, features, profile) and rebuilds any that differs, and the
+      # workspace's own crates are never kept: their sources are newer than any cache, so they are always built here.
+      - name: The cargo cache's key
+        id: cargo-key
+        run: |
+          set -o pipefail
+          id=$({ rustc -vV; cargo -vV; cat Cargo.lock Cargo.toml rust-toolchain.toml; cat .cargo/config.toml 2>/dev/null || true; echo "RUSTFLAGS=${RUSTFLAGS-} CARGO_ENCODED_RUSTFLAGS=${CARGO_ENCODED_RUSTFLAGS-}"; } | sha256sum | cut -c1-24)
+          echo "key=cargo-deps-$RUNNER_OS-$id" >> "$GITHUB_OUTPUT"
+      - name: Restore the cargo cache
+        id: cargo-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: ${{ steps.cargo-key.outputs.key }}
       - name: Which crates
         env:
           RUST_CRATES: ${{ needs.changes.outputs.rust_crates }}
@@ -530,6 +550,27 @@ jobs:
             || { cat "$RUNNER_TEMP/planted-gate.log"; echo "::error::record-posting --check failed the planted grant, but not for it"; exit 1; }
           git checkout -- "$gate"
           echo "record-posting --check failed the planted grant, as it must"
+      # A green run that built the whole workspace and found no copy under its key keeps one: the third-party crates
+      # only (each workspace crate's artifacts are cleaned first, and incremental files are dropped). A pull request's
+      # copy lands in its own ref's scope, which only its later pushes read; main reads only main's.
+      - name: Keep only the third-party build
+        id: cargo-prune
+        if: github.event_name != 'merge_group' && env.RUST_SCOPE == '--workspace' && steps.cargo-cache.outputs.cache-hit != 'true'
+        run: |
+          set -o pipefail
+          crates=$(cargo metadata --no-deps --format-version 1 --locked | jq -r '.packages[].name | "-p", .')
+          cargo clean $crates
+          rm -rf target/debug/incremental
+          du -sh target ~/.cargo/registry
+      - name: Save the cargo cache
+        if: steps.cargo-prune.outcome == 'success'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: ${{ steps.cargo-key.outputs.key }}
 
   # The Rust tests again with the wall clock a year ahead (tooling/ci/clock-ahead.sh), beside `rust` and on the same
   # changes: a test that passes only until a literal date in it goes red here today (svc-bank's transfers_send_db held
@@ -552,6 +593,21 @@ jobs:
           node-version-file: .node-version
       - name: Install the pinned toolchain
         run: rustup toolchain install && rustc --version
+      # The third-party build `rust` keeps, read under the same exact key (it saves; this job only reads).
+      - name: The cargo cache's key
+        id: cargo-key
+        run: |
+          set -o pipefail
+          id=$({ rustc -vV; cargo -vV; cat Cargo.lock Cargo.toml rust-toolchain.toml; cat .cargo/config.toml 2>/dev/null || true; echo "RUSTFLAGS=${RUSTFLAGS-} CARGO_ENCODED_RUSTFLAGS=${CARGO_ENCODED_RUSTFLAGS-}"; } | sha256sum | cut -c1-24)
+          echo "key=cargo-deps-$RUNNER_OS-$id" >> "$GITHUB_OUTPUT"
+      - name: Restore the cargo cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: ${{ steps.cargo-key.outputs.key }}
       # The same crates as `rust` (tooling/ci/rust-scope.mjs).
       - name: Which crates
         env:
