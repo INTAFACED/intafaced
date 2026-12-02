@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { z } from 'zod';
 import { useResource } from '../../shared/resource';
 import { displayAmount, parseAmount, formatAmount } from '../../shared/money';
-import { Button, DataTable } from '@intafaced/ui';
+import { Button } from '@intafaced/ui/lit';
+import { Grid } from './portal/volt/parts';
 import { Field } from './ui-kit';
 import type { BusinessPayApi } from './pay-api';
 import { PayDetails, PayNotice, PayPagination, PaySection, PayState, ReviewedAction, Status } from './components';
@@ -80,7 +81,7 @@ export function MerchantPayments({ pay, room }: { pay: BusinessPayApi; room: 'pa
               : payCopy.t('payments')
         }
         action={
-          <Button variant="secondary" onClick={payments.reload}>
+          <Button tone="secondary" onClick={payments.reload}>
             <PayCopy k="refreshPayments" />
           </Button>
         }
@@ -112,11 +113,11 @@ export function MerchantPayments({ pay, room }: { pay: BusinessPayApi; room: 'pa
           {(rows) => (
             <>
               {room === 'reports' && (
-                <Button variant="secondary" onClick={() => downloadPayments(rows)}>
+                <Button tone="secondary" onClick={() => downloadPayments(rows)}>
                   <PayCopy k="exportRecords" params={{ count: rows.length }} />
                 </Button>
               )}
-              <DataTable
+              <Grid
                 label={payCopy.t('merchantPayments')}
                 headers={[
                   payCopy.t('paymentCreated'),
@@ -147,13 +148,13 @@ export function MerchantPayments({ pay, room }: { pay: BusinessPayApi; room: 'pa
                       <small className="lt-hint">{payment.railAdapter}</small>
                     </td>
                     <td>
-                      <Button variant="ghost" onClick={() => setOpenedId(payment.id)}>
+                      <Button tone="quiet" onClick={() => setOpenedId(payment.id)}>
                         <PayCopy k="open" />
                       </Button>
                     </td>
                   </tr>
                 ))}
-              </DataTable>
+              </Grid>
               <PayPagination count={rows.length} limit={limit} setLimit={setLimit} />
             </>
           )}
@@ -210,7 +211,7 @@ function CreatePayment({ pay, onCreated }: { pay: BusinessPayApi; onCreated: (pa
       title={payCopy.t('createAPayment')}
       description={payCopy.t('createAnIntentOnAConnectedLive')}
       action={
-        <Button variant="secondary" onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>
+        <Button tone="secondary" onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>
           {expanded ? payCopy.t('hideForm') : payCopy.t('newPayment')}
         </Button>
       }
@@ -349,7 +350,7 @@ function PaymentDetail({
     <PaySection
       title={payCopy.t('paymentDetails')}
       action={
-        <Button variant="secondary" onClick={refresh}>
+        <Button tone="secondary" onClick={refresh}>
           <PayCopy k="refreshPaymentStatus" />
         </Button>
       }

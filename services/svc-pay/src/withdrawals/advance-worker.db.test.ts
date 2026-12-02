@@ -14,7 +14,7 @@ import {
   userAvailable,
   withdrawalHoldAccount,
   type Amount,
-  type LedgerClient,
+  type MemoryLedgerBook,
   type PostRequest,
 } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -64,7 +64,7 @@ const RAIL = 'crypto-native';
 type Plan = { reason: string; when: 'before' | 'after' | 'fee_unbound' };
 
 /** A ledger that loses one post's answer: `before` posts nothing and throws, `after` posts and then throws (ack lost). */
-function flakyLedger(inner: MemoryLedger): { ledger: LedgerClient; fail: (plan: Plan) => void } {
+function flakyLedger(inner: MemoryLedger): { ledger: MemoryLedgerBook; fail: (plan: Plan) => void } {
   const plans: Plan[] = [];
   const ledger = new Proxy(inner, {
     get(target, prop, receiver) {
@@ -83,7 +83,7 @@ function flakyLedger(inner: MemoryLedger): { ledger: LedgerClient; fail: (plan: 
       const value = Reflect.get(target, prop, receiver) as unknown;
       return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
     },
-  }) as LedgerClient;
+  }) as MemoryLedgerBook;
   return { ledger, fail: (plan) => plans.push(plan) };
 }
 

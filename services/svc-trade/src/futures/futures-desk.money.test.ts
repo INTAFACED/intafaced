@@ -20,7 +20,7 @@ import {
   recipes,
   userAvailable,
   type Amount,
-  type LedgerClient,
+  type MemoryLedgerBook,
 } from '@intafaced/ledger-client';
 import { MemoryEventBus } from '@intafaced/events';
 import { FuturesError } from './position-service.js';
@@ -73,7 +73,7 @@ const POT_LOSER = '99999999-9999-4999-8999-999999999999';
  * margin lock and realised loss.
  */
 async function fundClearingPot(
-  ledger: Pick<LedgerClient, 'post'>,
+  ledger: Pick<MemoryLedgerBook, 'post'>,
   input: { loserUserId: string; assetId: string; amount: bigint; seedId: string },
 ): Promise<void> {
   const positionId = `loser-${input.seedId}`;

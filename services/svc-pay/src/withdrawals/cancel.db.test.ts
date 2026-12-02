@@ -11,7 +11,7 @@ import {
   recipes,
   userAvailable,
   withdrawalHoldAccount,
-  type LedgerClient,
+  type MemoryLedgerBook,
 } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { CardSandboxAdapter } from '../rails/card-sandbox.js';
@@ -151,7 +151,7 @@ describe('cancel a withdrawal (real Postgres)', () => {
     const dying = new Proxy(ledger, {
       get(target, prop) {
         if (prop === 'post') {
-          return async (req: Parameters<LedgerClient['post']>[0]) => {
+          return async (req: Parameters<MemoryLedger['post']>[0]) => {
             const out = await target.post(req);
             if (req.idempotencyKey.startsWith('withdraw.reverse:')) throw new Error('process died');
             return out;
@@ -160,7 +160,7 @@ describe('cancel a withdrawal (real Postgres)', () => {
         const value = Reflect.get(target, prop) as unknown;
         return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
       },
-    }) as LedgerClient;
+    }) as MemoryLedgerBook;
     const crashing = new UserMoneyService(db.sql, payLedgerOver(dying), rails, { operatorCreditRails: ['card-sandbox'] });
     await expect(crashing.cancelWithdrawal({ userId: USER, withdrawalId: id })).rejects.toBeDefined();
     expect(await availableOf()).toBe('100');
@@ -252,7 +252,7 @@ describe('cancel a withdrawal (real Postgres)', () => {
         const value = Reflect.get(target, prop) as unknown;
         return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
       },
-    }) as LedgerClient;
+    }) as MemoryLedgerBook;
     const service = new UserMoneyService(db.sql, payLedgerOver(blind), rails, { operatorCreditRails: ['card-sandbox'] });
 
     await expect(service.cancelWithdrawal({ userId: USER, withdrawalId: id })).rejects.toMatchObject({
@@ -393,7 +393,7 @@ describe('cancel a withdrawal (real Postgres)', () => {
     const dying = new Proxy(ledger, {
       get(target, prop) {
         if (prop === 'post') {
-          return async (req: Parameters<LedgerClient['post']>[0]) => {
+          return async (req: Parameters<MemoryLedger['post']>[0]) => {
             const out = await target.post(req);
             if (req.idempotencyKey.startsWith('withdraw.reverse:')) throw new Error('process died');
             return out;
@@ -402,7 +402,7 @@ describe('cancel a withdrawal (real Postgres)', () => {
         const value = Reflect.get(target, prop) as unknown;
         return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
       },
-    }) as LedgerClient;
+    }) as MemoryLedgerBook;
     const crashing = new UserMoneyService(db.sql, payLedgerOver(dying), rails, { operatorCreditRails: ['card-sandbox'] });
     await expect(crashing.cancelWithdrawal({ userId: USER, withdrawalId: id })).rejects.toMatchObject({
       code: 'pay.ledger_outcome_unknown',

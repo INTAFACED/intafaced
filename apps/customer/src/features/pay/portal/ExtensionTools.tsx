@@ -1,5 +1,5 @@
 import { type ReactNode } from 'react';
-import { StatusTag } from '@intafaced/ui';
+import { StatusTag } from '@intafaced/ui/lit';
 import { Field } from '../ui-kit';
 import { useUrlParam } from './hooks';
 import { NotLive, SelectField } from './components';

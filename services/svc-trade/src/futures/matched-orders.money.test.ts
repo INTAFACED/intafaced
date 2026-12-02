@@ -21,7 +21,7 @@ import {
   positionCollateralAccount,
   recipes,
   userAvailable,
-  type LedgerClient,
+  type MemoryLedgerBook,
   type PostRequest,
 } from '@intafaced/ledger-client';
 import type { Principal } from '@intafaced/auth';
@@ -176,7 +176,7 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
     }
   });
 
-  function build(overrides: Partial<MatchedOrdersDeps> = {}, ledgerImpl: LedgerClient = ledger): MatchedFuturesOrders {
+  function build(overrides: Partial<MatchedOrdersDeps> = {}, ledgerImpl: MemoryLedgerBook = ledger): MatchedFuturesOrders {
     return new MatchedFuturesOrders({
       sql,
       ledger: tradeLedgerOver(ledgerImpl),
@@ -227,7 +227,7 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
     `;
   }
 
-  async function bal(ref: Parameters<LedgerClient['balance']>[0]): Promise<bigint> {
+  async function bal(ref: Parameters<MemoryLedgerBook['balance']>[0]): Promise<bigint> {
     return (await ledger.balance(ref)).amount;
   }
 
@@ -423,7 +423,7 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
   });
 
   /** Counts the futures margin applies that reach the ledger, so a replay can be shown to post none. */
-  function countingLedger(inner: MemoryLedger): { ledger: LedgerClient; applies: () => number } {
+  function countingLedger(inner: MemoryLedger): { ledger: MemoryLedgerBook; applies: () => number } {
     let applies = 0;
     const counted = {
       ...inner,
@@ -431,8 +431,8 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
         if (request.reason === 'futures.order.margin.applied') applies += 1;
         return inner.post(request);
       },
-      balance: (ref: Parameters<LedgerClient['balance']>[0]) => inner.balance(ref),
-    } as LedgerClient;
+      balance: (ref: Parameters<MemoryLedgerBook['balance']>[0]) => inner.balance(ref),
+    } as MemoryLedgerBook;
     return { ledger: counted, applies: () => applies };
   }
 
@@ -451,8 +451,8 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
           }
           return tx;
         },
-        balance: (ref: Parameters<LedgerClient['balance']>[0]) => ledger.balance(ref),
-      } as LedgerClient;
+        balance: (ref: Parameters<MemoryLedgerBook['balance']>[0]) => ledger.balance(ref),
+      } as MemoryLedgerBook;
       const input = order({ userId: ALICE, side: 'buy', qty: A('1'), clientOrderId: 'lost-hold' });
       await expect(build({}, lossy).place(principal(ALICE), input)).rejects.toThrow('reply lost after the hold posted');
       const orderId = matchedOrderIdFor(ALICE, MARKET, 'lost-hold');
@@ -810,7 +810,7 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
       // The apply posts, then the process dies before the rows move. Simulated: the first apply post goes through
       // and then throws, exactly as a lost reply would.
       let crashOnce = true;
-      const crashing: LedgerClient = {
+      const crashing: MemoryLedgerBook = {
         ...ledger,
         post: async (request: PostRequest) => {
           const tx = await ledger.post(request);
@@ -821,7 +821,7 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
           return tx;
         },
         balance: (ref) => ledger.balance(ref),
-      } as LedgerClient;
+      } as MemoryLedgerBook;
       const svc = build({}, crashing);
       const alice = await svc.place(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('2'), clientOrderId: 'crash-a' }));
       const bob = await svc.place(principal(BOB), order({ userId: BOB, side: 'sell', qty: A('2'), clientOrderId: 'crash-b' }));
@@ -885,14 +885,14 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
 
       const a2 = await svc.place(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('1'), clientOrderId: 'g-a2' }));
       const b2 = await svc.place(principal(BOB), order({ userId: BOB, side: 'sell', qty: A('1'), clientOrderId: 'g-b2' }));
-      const crashing: LedgerClient = {
+      const crashing: MemoryLedgerBook = {
         ...ledger,
         post: async (request: PostRequest) => {
           if (request.reason === 'futures.order.margin.applied') throw new Error('crash after intent');
           return ledger.post(request);
         },
         balance: (ref) => ledger.balance(ref),
-      } as LedgerClient;
+      } as MemoryLedgerBook;
       await expect(
         build({}, crashing).settleFill({
           marketId: MARKET,
@@ -933,14 +933,14 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
       const svc = build();
       const alice = await svc.place(principal(ALICE), order({ userId: ALICE, side: 'buy', qty: A('1'), clientOrderId: 'short-a' }));
       const bob = await svc.place(principal(BOB), order({ userId: BOB, side: 'sell', qty: A('1'), clientOrderId: 'short-b' }));
-      const failing: LedgerClient = {
+      const failing: MemoryLedgerBook = {
         ...ledger,
         post: async (request: PostRequest) => {
           if (request.reason === 'futures.order.margin.applied') throw new InsufficientFundsError('test', 'USDT', '1000', '0');
           return ledger.post(request);
         },
         balance: (ref) => ledger.balance(ref),
-      } as LedgerClient;
+      } as MemoryLedgerBook;
       await expect(
         build({}, failing).settleFill({
           marketId: MARKET,
@@ -1129,11 +1129,11 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
       // The rung starts after the whole-fill check and before the intent: Carol's side records first, Alice's refuses.
       const original = sql.begin.bind(sql);
       let calls = 0;
-      const spy = vi.spyOn(sql, 'begin').mockImplementation(((fn: never) => {
+      const spy = vi.spyOn(sql, 'begin').mockImplementation(((...args: Parameters<typeof sql.begin>) => {
         calls += 1;
-        if (calls === 2) return rung(positionId, 'planned').then(() => original(fn));
-        return original(fn);
-      }) as never);
+        if (calls === 2) return rung(positionId, 'planned').then(() => original(...args));
+        return original(...args);
+      }) as typeof sql.begin);
       try {
         await expect(
           svc.settleFill({ marketId: MARKET, makerOrderId: a2.orderId, takerOrderId: c1.orderId, price: '100', qty: '1', sequence: 3 }),
@@ -1657,7 +1657,7 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
     });
 
     /** The production wiring: book orders through the position service, which supplies the haircut check. */
-    function positions(ledgerPort: LedgerClient = ledger): PositionService {
+    function positions(ledgerPort: MemoryLedgerBook = ledger): PositionService {
       const marks = memoryMarkBook();
       marks.set({ marketId: MARKET, symbol: SYMBOL, price: '100', quality: 'mid', asOfMs: NOW.getTime() });
       marks.set({ marketId: ETH_MARKET, symbol: ETH_SYMBOL, price: '100', quality: 'mid', asOfMs: NOW.getTime() });
@@ -1807,7 +1807,7 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
       let posting!: () => void;
       const reachedPost = new Promise<void>((resolve) => (posting = resolve));
       const slowPost = withLedger({
-        post: async (req: Parameters<LedgerClient['post']>[0]) => {
+        post: async (req: Parameters<MemoryLedgerBook['post']>[0]) => {
           posting();
           await gate;
           return ledger.post(req);
@@ -1850,10 +1850,10 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
     });
 
     /** The ledger with some of its methods replaced; everything else is the real one. */
-    function withLedger(overrides: Partial<Record<keyof LedgerClient, unknown>>): LedgerClient {
+    function withLedger(overrides: Partial<Record<keyof MemoryLedgerBook, unknown>>): MemoryLedgerBook {
       return new Proxy(ledger, {
         get(target, key) {
-          if (key in overrides) return overrides[key as keyof LedgerClient];
+          if (key in overrides) return overrides[key as keyof MemoryLedgerBook];
           const value = Reflect.get(target, key) as unknown;
           return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
         },
@@ -1868,7 +1868,7 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
       let posting!: () => void;
       const reachedPost = new Promise<void>((resolve) => (posting = resolve));
       const slowPost = withLedger({
-        post: async (req: Parameters<LedgerClient['post']>[0]) => {
+        post: async (req: Parameters<MemoryLedgerBook['post']>[0]) => {
           posting();
           await gate;
           return ledger.post(req);
@@ -1881,7 +1881,7 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
       await reachedPost;
       // The figures read the ledger, then B's hold posts and B is held, then the figures read the rows.
       const racing = withLedger({
-        balances: async (...args: Parameters<LedgerClient['balances']>) => {
+        balances: async (...args: Parameters<MemoryLedgerBook['balances']>) => {
           const read = await ledger.balances(...args);
           release();
           await placingB;
@@ -2379,10 +2379,10 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
   });
 
   describe('cancelling pending and unsent held orders (#12406)', () => {
-    function proxyLedger(overrides: Partial<Record<keyof LedgerClient, unknown>>): LedgerClient {
+    function proxyLedger(overrides: Partial<Record<keyof MemoryLedgerBook, unknown>>): MemoryLedgerBook {
       return new Proxy(ledger, {
         get(target, key) {
-          if (key in overrides) return overrides[key as keyof LedgerClient];
+          if (key in overrides) return overrides[key as keyof MemoryLedgerBook];
           const value = Reflect.get(target, key) as unknown;
           return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
         },
@@ -2582,17 +2582,36 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
       `;
       let sawCancelUpdate = false;
       let failedReleaseRead = false;
-      const flakySql = new Proxy(sql, {
-        apply(target, thisArg, argArray: [TemplateStringsArray, ...unknown[]]) {
-          const query = argArray[0].join(' ');
-          if (query.includes("SET status = 'cancelled'")) sawCancelUpdate = true;
-          else if (sawCancelUpdate && !failedReleaseRead && query.includes('SELECT * FROM trade.futures_orders')) {
-            failedReleaseRead = true;
-            return Promise.reject(new Error('transient db read error'));
-          }
-          return Reflect.apply(target, thisArg, argArray);
-        },
-      });
+      const wrapSql = <T extends (...args: never[]) => unknown>(base: T): T =>
+        new Proxy(base, {
+          apply(target, thisArg, argArray: [TemplateStringsArray, ...unknown[]]) {
+            const query = argArray[0].join(' ');
+            if (query.includes("SET status = 'cancelled'")) sawCancelUpdate = true;
+            else if (sawCancelUpdate && !failedReleaseRead && query.includes('SELECT * FROM trade.futures_orders')) {
+              failedReleaseRead = true;
+              const rejected = Promise.reject(new Error('transient db read error'));
+              rejected.catch(() => undefined);
+              return Object.assign(rejected, { strings: [...argArray[0]] });
+            }
+            return Reflect.apply(target, thisArg, argArray);
+          },
+          get(target, prop, receiver) {
+            if (prop === 'begin') {
+              return (...args: unknown[]) => {
+                const last = args.length - 1;
+                const cb = args[last];
+                if (typeof cb === 'function') {
+                  args[last] = (tx: (...a: never[]) => unknown) => cb(wrapSql(tx));
+                }
+                const beginFn = Reflect.get(target, prop, target);
+                if (typeof beginFn !== 'function') throw new Error('begin missing');
+                return Reflect.apply(beginFn, target, args);
+              };
+            }
+            return Reflect.get(target, prop, receiver);
+          },
+        });
+      const flakySql = wrapSql(sql);
 
       await expect(build({ sql: flakySql }).cancel(principal(ALICE), orderId)).rejects.toThrow('transient db read error');
       expect(await bal(futuresOrderMarginAccount(ALICE, USDT, orderId))).toBe(A('30'));
@@ -2632,13 +2651,64 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
       expect(await bal(userAvailable(ALICE, USDT))).toBe(A('1000'));
       await assertBooksAgree();
     });
+
+    it('two concurrent releaseWhenDone paths serialize under the order row lock and post the release once', async () => {
+      const orderId = matchedOrderIdFor(ALICE, MARKET, 'concurrent-release');
+      await ledger.post(recipes.futuresOrderMarginHold({ orderId, userId: ALICE, assetId: USDT, amount: A('30') }));
+      await sql`
+        INSERT INTO trade.futures_orders (
+          id, user_id, market_id, client_order_id, side, order_type, qty, limit_price, mark_price,
+          band_low, band_high, leverage, hold_asset, status, engine_filled_qty
+        ) VALUES (
+          ${orderId}, ${ALICE}, ${MARKET}, 'concurrent-release', 'buy', 'limit', '3', '100', '100',
+          '95', '105', '10', ${USDT}, 'cancelled', '0'
+        )
+      `;
+      let releasePosts = 0;
+      let secondCancel: Promise<unknown> | null = null;
+      const instrumentedClient: MemoryLedgerBook = {
+        ...ledger,
+        balance: (ref) => ledger.balance(ref),
+        balances: (t, id) => ledger.balances(t, id),
+        getTx: (id) => ledger.getTx(id),
+        getTxByKey: (k) => ledger.getTxByKey(k),
+        post: async (req) => {
+          if (req.idempotencyKey.startsWith('futures.order.margin.release:')) {
+            releasePosts += 1;
+            if (releasePosts === 1) {
+              secondCancel = build({ ledger: instrumented }).cancel(principal(ALICE), orderId);
+              for (let i = 0; i < 20_000; i += 1) {
+                if (releasePosts > 1) break;
+                const [waiting] = await sql<{ n: number }[]>`
+                  SELECT count(*)::int AS n FROM pg_stat_activity
+                   WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()
+                `;
+                if ((waiting?.n ?? 0) > 0) break;
+                await new Promise((resolve) => setImmediate(resolve));
+              }
+            }
+          }
+          return ledger.post(req);
+        },
+      };
+      const instrumented = tradeLedgerOver(instrumentedClient);
+
+      const first = await build({ ledger: instrumented }).cancel(principal(ALICE), orderId);
+      expect(secondCancel).not.toBeNull();
+      await secondCancel;
+      expect(first.releasedAmount).toBe('30');
+      expect(releasePosts).toBe(1);
+      expect(await bal(futuresOrderMarginAccount(ALICE, USDT, orderId))).toBe(0n);
+      expect(await bal(userAvailable(ALICE, USDT))).toBe(A('1000'));
+      await assertBooksAgree();
+    });
   });
 });
 
 describe('the at-mark open is retired while matched mode is on', () => {
   it('a new at-mark open refuses before anything is read or locked when the matching switch is on', async () => {
     const { PositionService: Positions } = await import('./position-service.js');
-    const fake = {} as LedgerClient;
+    const fake = {} as MemoryLedgerBook;
     const positions = new Positions({} as never, tradeLedgerOver(fake), {
       marks: memoryMarkBook().source(),
       profitSource: null,

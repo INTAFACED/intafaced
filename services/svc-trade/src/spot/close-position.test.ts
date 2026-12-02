@@ -14,7 +14,7 @@ import {
   recipes,
   userAvailable,
   orderHoldAccount,
-  type LedgerClient,
+  type MemoryLedgerBook,
   stampPostAttempts,
 } from '@intafaced/ledger-client';
 
@@ -111,7 +111,7 @@ describe('svc-trade close-position (H8a PG-hard)', () => {
     let trade: TradeService;
     let btcusdt: Market;
 
-    async function fund(userId: string, assetId: string, amount: string, into: { post: LedgerClient['post'] } = ledger) {
+    async function fund(userId: string, assetId: string, amount: string, into: { post: MemoryLedgerBook['post'] } = ledger) {
       await into.post(
         recipes.deposit({
           userId,
@@ -131,7 +131,7 @@ describe('svc-trade close-position (H8a PG-hard)', () => {
         SELECT id, status::text, type::text, price::text, qty::text, protection_price::text
           FROM trade.orders WHERE client_order_id = ${clientOrderId}`;
 
-    function service(over: { ledger?: LedgerClient; lifecycle?: MarketLifecyclePort; capBps?: number | null } = {}) {
+    function service(over: { ledger?: MemoryLedgerBook; lifecycle?: MarketLifecyclePort; capBps?: number | null } = {}) {
       return new LayeredTradeService(
         sql,
         over.ledger ? tradeLedgerOver(over.ledger) : ledger,
@@ -345,7 +345,7 @@ describe('svc-trade close-position (H8a PG-hard)', () => {
 
     it('a hold the ledger refuses by name sends nothing and leaves no row', async () => {
       const inner = new MemoryLedger();
-      const client: LedgerClient = {
+      const client: MemoryLedgerBook = {
         post: async (req) => {
           if (req.reason === 'order.hold') {
             // One attempt, refused by name: stamped as the HTTP client stamps it.
@@ -378,7 +378,7 @@ describe('svc-trade close-position (H8a PG-hard)', () => {
     it('a hold reply lost after booking keeps the row and the hold, sends nothing, and the retry finishes the close once', async () => {
       const inner = new MemoryLedger();
       let armed = false;
-      const client: LedgerClient = {
+      const client: MemoryLedgerBook = {
         post: async (req) => {
           if (armed && req.reason === 'order.hold') {
             await inner.post(req);

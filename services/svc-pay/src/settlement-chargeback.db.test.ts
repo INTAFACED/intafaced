@@ -7,7 +7,7 @@ import { founderDisputeListSchema } from '@intafaced/contracts';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import {
   merchantClearing,
-  type LedgerClient,
+  type MemoryLedgerBook,
   MemoryLedger,
   formatAmount,
   merchantProceeds,
@@ -87,7 +87,7 @@ describe('a dispute on a payment frozen into a pending settlement', { timeout: 3
     );
     base = new MemoryLedger();
     gate = { blockSettle: true };
-    const ledger: LedgerClient = {
+    const ledger: MemoryLedgerBook = {
       post: async (request: PostRequest) => {
         if (gate.lostReply && request.reason === 'pay.settled') {
           await base.post(request);

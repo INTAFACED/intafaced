@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { formatAmount, parseAmount } from './money.js';
 import { rehydrateLedgerHttpError } from './http-errors.js';
 import { stampPostAttempts } from './post-outcome.js';
+import { LEDGER_POST_RECIPE, postRecipeRequest, type PostRecipeCall } from './post-recipe-record.js';
 import type { LedgerClient } from './client.js';
 import type { AccountRef, Balance, LedgerTx, PostRequest, PostedEntry } from './types.js';
 
@@ -305,6 +306,26 @@ function lookupError(path: string, detail: string): Error {
   return new Error(`${LOOKUP_INVALID_MESSAGE} (${path}: ${detail})`);
 }
 
+/**
+ * Post one named recipe over a signed `LedgerTransport` to svc-ledger's `postRecipe` door.
+ * Inputs the record or recipe refuses fail here before anything is sent, and the receipt
+ * must match the recipe's idempotency key, module and reason before it is accepted.
+ */
+export async function postRecipeOverTransport(call: LedgerTransport, input: PostRecipeCall): Promise<LedgerTx> {
+  const { request } = postRecipeRequest(input);
+  const raw = await call<unknown>(LEDGER_POST_RECIPE.path, LEDGER_POST_RECIPE.input.parse(input));
+  const receipt = LEDGER_POST_RECIPE.output.safeParse(raw);
+  if (
+    !receipt.success ||
+    receipt.data.idempotencyKey !== request.idempotencyKey ||
+    receipt.data.module !== request.module ||
+    receipt.data.reason !== request.reason
+  ) {
+    throw new Error(LEDGER_ACK_INVALID_MESSAGE);
+  }
+  return parseLedgerPostAck(request, raw);
+}
+
 /** The `LedgerClient` services reach svc-ledger through (adoption is per service; see the header). */
 export function createHttpLedgerClient(options: HttpLedgerOptions): LedgerClient {
   const call = createLedgerTransport(options);
@@ -347,8 +368,8 @@ export function createHttpLedgerClient(options: HttpLedgerOptions): LedgerClient
   }
 
   return {
-    async post(request: PostRequest): Promise<LedgerTx> {
-      return parseLedgerPostAck(request, await call<unknown>('/trpc/post', ledgerPostWire(request)));
+    async postRecipe(input: PostRecipeCall): Promise<LedgerTx> {
+      return postRecipeOverTransport(call, input);
     },
 
     async balance(ref: AccountRef): Promise<Balance> {

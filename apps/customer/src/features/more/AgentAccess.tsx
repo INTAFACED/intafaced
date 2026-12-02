@@ -3,7 +3,7 @@ import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
 import { Button, Select } from '@intafaced/ui/lit';
 import { DataTable, Failure, Field, Panel, Read } from './agent-room/parts';
-import { useVenueMode, venueApi, VenueFrame, WalletBar, useOwner } from '../trade';
+import { useVenueMode, venueApi, VenueFrame, WalletBar, useTradingAddress } from '../trade';
 import { agentAccessCopy } from './agent-access-copy';
 import type { Failed } from './AgentGuardrails';
 import {
@@ -98,7 +98,7 @@ function AccountAccessGrant({ agent, venueId }: { agent: OwnAgent; venueId: stri
   const api = useApi();
   const { t } = agentAccessCopy.useCopy();
   const venue = useMemo(() => venueApi(api), [api]);
-  const owner = useOwner();
+  const owner = useTradingAddress();
   const subs = useResource(
     (signal) => (owner ? venue.subAccounts(owner, signal) : Promise.resolve({ ok: true as const, data: null })),
     `venue-subs:${owner ?? 'none'}`,

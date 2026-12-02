@@ -1,4 +1,5 @@
-import { parseAmount, recipes, type LedgerClient, type PostRequest } from '@intafaced/ledger-client';
+import { parseAmount, recipes, type PostRequest } from '@intafaced/ledger-client';
+import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import { planPplns, type PplnsInput } from './pplns.js';
 import { EMISSION_UNPUBLISHED, EPOCH_UNSET } from './window-store.js';
 
@@ -31,7 +32,7 @@ export function buildPayoutRecipes(input: PplnsInput): PostRequest[] {
  * the only minter, and emission magnitudes are unpublished (PKT-C9). Caller
  * `reward` is not owner law — refuse both emission mint and reward payout posts.
  */
-export async function postPayouts(ledger: Pick<LedgerClient, 'post'>, input: PplnsInput): Promise<void> {
+export async function postPayouts(ledger: RecipePoster, input: PplnsInput): Promise<void> {
   const epoch = input.epoch;
   if (typeof epoch !== 'number' || !Number.isInteger(epoch) || epoch < 0) throw new Error(EPOCH_UNSET);
   parseAmount(input.reward);

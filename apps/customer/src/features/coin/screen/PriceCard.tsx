@@ -164,17 +164,19 @@ export function PriceCard({
         />
       </ChartBox>
 
-      <Segmented
-        label={t('Chart range')}
-        marks={{ 'data-testid': 'coin-ranges' }}
-        options={RANGES.map((r) => ({ value: r.id, label: r.id, name: t(RANGE_LABEL[r.id]) }))}
-        value={rangeId}
-        onChange={(next) => setRangeId(rangeById(next).id)}
-      />
+      <div className="coin-chart-foot" data-lit-segmented="compact">
+        <Segmented
+          label={t('Chart range')}
+          marks={{ 'data-testid': 'coin-ranges' }}
+          options={RANGES.map((r) => ({ value: r.id, label: r.id, name: t(RANGE_LABEL[r.id]) }))}
+          value={rangeId}
+          onChange={(next) => setRangeId(rangeById(next).id)}
+        />
 
-      <p className="lt-hint" data-testid="updated">
-        {updated !== null ? t('Last updated {time}', { time: updatedAt(updated, timeZone) }) : ''}
-      </p>
+        <p className="lt-hint" data-testid="updated">
+          {updated !== null ? t('Last updated {time}', { time: updatedAt(updated, timeZone) }) : ''}
+        </p>
+      </div>
     </section>
   );
 }

@@ -18,7 +18,7 @@ import {
   railBoundary,
   recipes,
   userAvailable,
-  type LedgerClient,
+  type MemoryLedgerBook,
   type PostRequest,
 } from '@intafaced/ledger-client';
 import { PayService, PayError, type PaymentView } from './payment-service.js';
@@ -127,6 +127,7 @@ const migrations = [
   '20261024233504_pay_checkout_methods.sql',
   // Every payment says whose custody its money is in, and the business's own receiving wallet (J-merchant-04).
   '20261114093115_pay_merchant_own_wallet_acceptance.sql',
+  '20261202102441_pay_affiliate_accruals.sql',
 ].map((f) => readFileSync(join(here, '..', 'drizzle', f), 'utf8'));
 
 const SECRET = 'svc-pay-test-secret-at-least-32-characters';
@@ -884,26 +885,27 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
 
       /** Over the in-process ledger, or the real HTTP client against the fake door (every attempt of the first post is lost). */
       const transports = {
-        memory: (book: MemoryLedger, gate: { lose: boolean }): LedgerClient => ({
-          post: async (request: PostRequest) => {
-            const tx = await book.post(request);
-            if (gate.lose && request.reason === 'payment.refunded') {
-              gate.lose = false;
-              throw new Error('simulated lost acknowledgement');
-            }
-            return tx;
-          },
-          balance: (ref) => book.balance(ref),
-          balances: (ownerType, ownerId) => book.balances(ownerType, ownerId),
-          getTx: (txId) => book.getTx(txId),
-          getTxByKey: (key) => book.getTxByKey(key),
-        }),
-        http: (book: MemoryLedger, gate: { lose: boolean }): LedgerClient => {
+        memory: (book: MemoryLedger, gate: { lose: boolean }) =>
+          payLedgerOver({
+            post: async (request: PostRequest) => {
+              const tx = await book.post(request);
+              if (gate.lose && request.reason === 'payment.refunded') {
+                gate.lose = false;
+                throw new Error('simulated lost acknowledgement');
+              }
+              return tx;
+            },
+            balance: (ref) => book.balance(ref),
+            balances: (ownerType, ownerId) => book.balances(ownerType, ownerId),
+            getTx: (txId) => book.getTx(txId),
+            getTxByKey: (key) => book.getTxByKey(key),
+          }),
+        http: (book: MemoryLedger, gate: { lose: boolean }) => {
           const door = fakeLedgerDoor(book, SECRET);
           let lost = 0;
           globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
             const isRefundPost =
-              new URL(String(input)).pathname === '/trpc/post' && JSON.parse(String(init?.body ?? '{}')).reason === 'payment.refunded';
+              new URL(String(input)).pathname === '/trpc/postRecipe' && JSON.parse(String(init?.body ?? '{}')).recipe === 'paymentRefund';
             if (gate.lose && isRefundPost) {
               lost += 1;
               // The first attempt reaches the ledger and books; all three attempts then fail, so the client gives up.
@@ -927,7 +929,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
           async function lostRefund() {
             const book = new MemoryLedger({ idempotencyConflict: mode });
             const gate = { lose: true };
-            const svc = new PayService(sql, payLedgerOver(build(book, gate)), rails);
+            const svc = new PayService(sql, build(book, gate), rails);
             const m = await svc.createMerchant({ userId: MERCHANT_USER, pricing: { feeBps: 0 } });
             const capture = async () => {
               const created = await svc.createPayment({
@@ -2532,7 +2534,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       // frozen gross — that is how another payment's capture funds the window.
       const base = new MemoryLedger();
       const gate = { blockSettle: true };
-      const ledgerProxy: LedgerClient = {
+      const ledgerProxy: MemoryLedgerBook = {
         post: async (request: PostRequest) => {
           if (gate.blockSettle && request.reason === 'pay.settled') {
             throw new Error('simulated ledger outage during settlement post');
@@ -2622,7 +2624,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
     it('REFUSES to post when frozen gross no longer matches live nets', async () => {
       const base = new MemoryLedger();
       const gate = { blockSettle: true };
-      const ledgerProxy: LedgerClient = {
+      const ledgerProxy: MemoryLedgerBook = {
         post: async (request: PostRequest) => {
           if (gate.blockSettle && request.reason === 'pay.settled') {
             throw new Error('simulated ledger outage during settlement post');
@@ -2697,7 +2699,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
     it('heals a ledger-outage pending settlement on release (does not free for double credit)', async () => {
       const base = new MemoryLedger();
       const gate = { blockSettle: true };
-      const ledgerProxy: LedgerClient = {
+      const ledgerProxy: MemoryLedgerBook = {
         post: async (request: PostRequest) => {
           if (gate.blockSettle && request.reason === 'pay.settled') {
             throw new Error('simulated ledger outage during settlement post');
@@ -2816,7 +2818,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
     it('release after dual-book lag heals projection — no double credit on later window', async () => {
       const base = new MemoryLedger();
       let crashAfterSettle = true;
-      const ledgerProxy: LedgerClient = {
+      const ledgerProxy: MemoryLedgerBook = {
         post: async (request: PostRequest) => {
           const tx = await base.post(request);
           if (crashAfterSettle && request.reason === 'pay.settled') {
@@ -3270,7 +3272,8 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       const settlementKey = `settlement:${m.id}:payout-over-http-ledger:USDT`;
       expect(asked).toEqual([legacy, proceeds, settlementKey, legacy, proceeds]);
       expect(calls.every((c) => c.service === 'svc-pay')).toBe(true);
-      expect(calls.some((c) => c.path === '/trpc/post')).toBe(true);
+      expect(calls.some((c) => c.path === '/trpc/postRecipe')).toBe(true);
+      expect(calls.some((c) => c.path === '/trpc/post')).toBe(false);
       expect(chain.outboundTransfers()).toHaveLength(1);
       expect(ledger.reconcile()).toEqual({ ok: true });
     });

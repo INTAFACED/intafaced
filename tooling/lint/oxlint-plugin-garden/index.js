@@ -42,6 +42,7 @@ import { localeFormatRules } from './locale-format-rule.js';
 import { rawStreamRules } from './raw-stream-rule.js';
 import { oldKitRules } from './old-kit-rule.js';
 import { ownMarketReadRules } from './own-market-read-rule.js';
+import { tradingWalletRules } from './trading-wallet-rule.js';
 
 const TEST_FILE = /(\.(test|spec|testkit)\.[cm]?[jt]sx?$)|(\.pw\.[cm]?[jt]s$)|(\/(test|tests|__tests__)\/)/u;
 const isTest = (context) => TEST_FILE.test(context.filename ?? context.getFilename());
@@ -262,5 +263,6 @@ export default {
     ...rawStreamRules,
     ...oldKitRules,
     ...ownMarketReadRules,
+    ...tradingWalletRules,
   },
 };

@@ -1144,7 +1144,7 @@ describe('native P2P original terms and decisions', () => {
           });
         expect(
           (
-            await legacy.sql`SELECT to_jsonb(t) - 'original_terms_claimed_at' - 'escrow_lock_attempts' - 'terms_snapshot' - 'non_instant' - 'settlement_window_seconds' - 'cash_release_seconds' - 'shared_from' - 'release_window_seconds' - 'escrow_kind' - 'contract_chain_id' - 'contract_token' - 'contract_units' - 'contract_buyer_wallet' - 'contract_dispute_window_seconds' - 'contract_deal_id' - 'contract_seller_wallet' AS terms FROM p2p.p2p_trades t`
+            await legacy.sql`SELECT to_jsonb(t) - 'original_terms_claimed_at' - 'escrow_lock_attempts' - 'escrow_lock_attempted_at' - 'terms_snapshot' - 'non_instant' - 'settlement_window_seconds' - 'cash_release_seconds' - 'shared_from' - 'release_window_seconds' - 'escrow_kind' - 'contract_chain_id' - 'contract_token' - 'contract_units' - 'contract_buyer_wallet' - 'contract_dispute_window_seconds' - 'contract_deal_id' - 'contract_seller_wallet' AS terms FROM p2p.p2p_trades t`
           )[0]?.terms,
         ).toEqual(original);
         const row = (

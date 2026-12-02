@@ -1052,10 +1052,29 @@ async function main(opts) {
   say(`testers ready; ${SYMBOL} mid ${mid}, resting buys at ${price}`);
   const orders = [];
   let profile = null;
+  const readIdentityRequests = (fromOffset, cycles) => {
+    const log = path.join(STATE, 'logs', 'identity.log');
+    try {
+      const fd = fs.openSync(log, 'r');
+      const size = fs.fstatSync(fd).size;
+      const buf = Buffer.alloc(Math.max(0, size - fromOffset));
+      fs.readSync(fd, buf, 0, buf.length, fromOffset);
+      fs.closeSync(fd);
+      return requestsByPath(buf.toString('utf8'), Math.max(1, cycles));
+    } catch {
+      return [];
+    }
+  };
+  const identityLogSize = () => {
+    const log = path.join(STATE, 'logs', 'identity.log');
+    return fs.existsSync(log) ? fs.statSync(log).size : 0;
+  };
+
   for (const [load, n] of [
     ['1x', opts.wave],
     ['10x', total],
   ]) {
+    const idLogFrom = opts.identityProfile && load === '1x' ? identityLogSize() : null;
     const load_ = () => orderLoad(testers.slice(0, n), { seconds: opts.seconds, paceMs: opts.paceMs, price, tag: `${tag}-${load}` });
     // svc-trade's CPU profile is taken under the 10x load only, where it saturates (#12338).
     const w = await watched(rootPids, async () => {
@@ -1074,6 +1093,7 @@ async function main(opts) {
       ...w.result,
       cpuPerCycleMs: Object.fromEntries(Object.entries(w.cpuMs).map(([k, ms]) => [k, Math.round((ms / cyclesOk) * 10) / 10])),
       machine: w.machine,
+      ...(idLogFrom !== null ? { identityRequests: readIdentityRequests(idLogFrom, cyclesOk) } : {}),
     });
     for (const s of MEMORY_OF) if (rootPids[s]) memory[`svc-${s}`][`orders ${load}`] = w.peakMiB[s];
     say(`orders ${load}: ${JSON.stringify(orders.at(-1))}`);
@@ -1081,30 +1101,35 @@ async function main(opts) {
 
   let identityProfile = null;
   let identityIdleProfile = null;
+  let identity1xProfile = null;
   if (opts.identityProfile) {
     if (!rootPids.identity) throw new Error('--identity-profile: the stack runs no identity');
     // One more 10x load, so the profiler's own cost lands in no figure above (#12344).
     // Which doors those cycles knocked on: identity's own request log over the same load.
-    const log = path.join(STATE, 'logs', 'identity.log');
-    const logFrom = fs.existsSync(log) ? fs.statSync(log).size : 0;
+    const logFrom = identityLogSize();
     const { result, profile: cpu } = await profiled(rootPids.identity, () =>
       orderLoad(testers, { seconds: opts.seconds, paceMs: opts.paceMs, price, tag: `${tag}-identity-profile` }),
     );
-    let requests = [];
-    try {
-      const fd = fs.openSync(log, 'r');
-      const size = fs.fstatSync(fd).size;
-      const buf = Buffer.alloc(Math.max(0, size - logFrom));
-      fs.readSync(fd, buf, 0, buf.length, logFrom);
-      fs.closeSync(fd);
-      requests = requestsByPath(buf.toString('utf8'), Math.max(1, result.cycles));
-    } catch {
-      /* no log: the table says none were read */
-    }
+    const requests = readIdentityRequests(logFrom, result.cycles);
     fs.mkdirSync(path.dirname(opts.identityProfile), { recursive: true });
     fs.writeFileSync(opts.identityProfile, JSON.stringify(cpu));
     identityProfile = { load: '10x', ...profileSummary(cpu, { cycles: Math.max(1, result.cycles) }), requests };
     say(`svc-identity profile: ${JSON.stringify(identityProfile)}`);
+    const logFrom1x = identityLogSize();
+    const prof1x = await watched(rootPids, () =>
+      profiled(rootPids.identity, () =>
+        orderLoad(testers.slice(0, opts.wave), { seconds: opts.seconds, paceMs: opts.paceMs, price, tag: `${tag}-identity-1x` }),
+      ),
+    );
+    const cycles1x = Math.max(1, prof1x.result.result.cycles);
+    fs.writeFileSync(opts.identityProfile.replace(/(\.cpuprofile)?$/, '-1x.cpuprofile'), JSON.stringify(prof1x.result.profile));
+    identity1xProfile = {
+      load: '1x',
+      cpuPerCycleMs: Math.round(((prof1x.cpuMs.identity ?? 0) / cycles1x) * 10) / 10,
+      ...profileSummary(prof1x.result.profile, { cycles: cycles1x }),
+      requests: readIdentityRequests(logFrom1x, cycles1x),
+    };
+    say(`svc-identity 1x profile: ${JSON.stringify(identity1xProfile)}`);
     // And with no order at all, for as long: what svc-identity spends by itself, which a slow load divides among few cycles.
     const idle = await profiled(rootPids.identity, () => new Promise((r) => setTimeout(r, opts.seconds * 1000)));
     fs.writeFileSync(opts.identityProfile.replace(/(\.cpuprofile)?$/, '-idle.cpuprofile'), JSON.stringify(idle.profile));
@@ -1149,6 +1174,7 @@ async function main(opts) {
     profile,
     liveProfile,
     identityProfile,
+    identity1xProfile,
     identityIdleProfile,
     ceilings,
     bar: barMisses(

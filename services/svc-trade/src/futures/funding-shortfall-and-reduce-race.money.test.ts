@@ -27,7 +27,7 @@ import {
   positionCollateralAccount,
   recipes,
   userAvailable,
-  type LedgerClient,
+  type MemoryLedgerBook,
   type PostRequest,
 } from '@intafaced/ledger-client';
 import { recipePosterOver } from '@intafaced/ledger-client/post-recipe';
@@ -179,7 +179,7 @@ describe('futures funding shortfall and closing reduce-fill race (#12405)', () =
     }
   });
 
-  function buildMatched(overrides: Partial<MatchedOrdersDeps> = {}, ledgerImpl: LedgerClient = ledger): MatchedFuturesOrders {
+  function buildMatched(overrides: Partial<MatchedOrdersDeps> = {}, ledgerImpl: MemoryLedgerBook = ledger): MatchedFuturesOrders {
     return new MatchedFuturesOrders({
       sql,
       ledger: tradeLedgerOver(ledgerImpl),
@@ -254,9 +254,9 @@ describe('futures funding shortfall and closing reduce-fill race (#12405)', () =
     };
   }
 
-  function countingLedger(base: LedgerClient = ledger) {
+  function countingLedger(base: MemoryLedgerBook = ledger) {
     const refused: PostRequest[] = [];
-    const wrapped: LedgerClient = {
+    const wrapped: MemoryLedgerBook = {
       ...base,
       async post(req: PostRequest) {
         try {
@@ -552,7 +552,7 @@ describe('futures funding shortfall and closing reduce-fill race (#12405)', () =
       releaseReducePost = r;
     });
 
-    const gatedLedger: LedgerClient = {
+    const gatedLedger: MemoryLedgerBook = {
       ...spy.ledger,
       async post(req: PostRequest) {
         if (req.reason === 'futures.margin.release') {

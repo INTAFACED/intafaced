@@ -35,8 +35,35 @@ export function datedSettlementIdFor(positionId: string): string {
 
 export type DatedFuturesSettlementPosition = ClosePosition;
 
+export interface DatedSettlementRestingOrderFailure {
+  readonly orderId: string;
+  readonly code: string;
+  readonly message: string;
+}
+
+export interface DatedSettlementRestingOrdersCancelResult {
+  readonly cancelledOrderIds: readonly string[];
+  /** Orders not yet confirmed off the book; settlement of this market defers to the next scan when non-empty. */
+  readonly failed: readonly DatedSettlementRestingOrderFailure[];
+}
+
+/**
+ * Cancels every non-liquidation resting or unsent order on an expired dated market before positions are settled,
+ * releasing any unused opening holds. Runs at expiry even while the owner fixing is blank.
+ */
+export interface DatedSettlementRestingOrders {
+  cancelForMarket(marketId: string): Promise<DatedSettlementRestingOrdersCancelResult>;
+}
+
 export type DatedFuturesSettlementJobResult =
   | (DatedFuturesSettlementResult & { readonly calls: readonly PostRecipeCall[] })
+  | {
+      readonly status: 'resting_cancel_failed';
+      readonly marketId: string;
+      readonly cancelledOrderIds: readonly string[];
+      readonly failed: readonly DatedSettlementRestingOrderFailure[];
+      readonly calls: readonly PostRecipeCall[];
+    }
   | {
       readonly status: 'settled';
       readonly settlementPrice: string;
@@ -194,6 +221,8 @@ export async function runDatedFuturesSettlementScan(input: {
   readonly ledger: RecipePoster;
   readonly markClosed?: (positionId: string) => Promise<void>;
   readonly claim?: DatedSettlementClaim;
+  /** Cancels resting orders on each expired market before settling positions (and even when fixing is blank). */
+  readonly restingOrders?: DatedSettlementRestingOrders;
 }): Promise<readonly DatedFuturesSettlementJobResult[]> {
   void input.lastTradePrice;
   void input.markPrice;
@@ -201,6 +230,19 @@ export async function runDatedFuturesSettlementScan(input: {
   const markets = await input.markets.listExpiredDated(input.now);
   const results: DatedFuturesSettlementJobResult[] = [];
   for (const market of markets) {
+    if (input.restingOrders) {
+      const cancel = await input.restingOrders.cancelForMarket(market.marketId);
+      if (cancel.failed.length > 0) {
+        results.push({
+          status: 'resting_cancel_failed',
+          marketId: market.marketId,
+          cancelledOrderIds: cancel.cancelledOrderIds,
+          failed: cancel.failed,
+          calls: [],
+        });
+        continue;
+      }
+    }
     const ownerSettlementPrice = fixing.length === 0 ? '' : await resolveOwnerDecimal(input.ownerSettlementPriceFor, market.marketId);
     const positions = await input.positions.listOpenForMarket(market.marketId);
     const result = await runDatedFuturesSettlementJob({

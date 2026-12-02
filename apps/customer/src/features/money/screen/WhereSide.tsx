@@ -6,6 +6,7 @@ import { KeyValue, Stepper } from '@intafaced/ui/lit/templates';
 import type { VenueDeposit } from '@intafaced/contracts/protocol-venue-account';
 import { useWallet, WalletAccountLink } from '../../protocol';
 import { shortAddress } from '../../protocol';
+import { WalletBar } from '../../trade';
 import type { Resource } from '../../../shared/resource';
 import { isHiddenPath } from './deps';
 import { whereCopy } from './where-it-sits-copy';
@@ -112,6 +113,7 @@ function WithdrawTo({ owner, t }: { owner: string; t: T }) {
  */
 function OwnWallet({ owner, t }: { owner: string; t: T }) {
   const wallet = useWallet();
+  if (wallet.status !== 'connected') return <WalletBar />;
   return (
     <section className="lt-stack" aria-labelledby="where-own-wallet-title" data-testid="venue-wallet">
       <PanelHead title={<span id="where-own-wallet-title">{t('Own wallet title')}</span>} />

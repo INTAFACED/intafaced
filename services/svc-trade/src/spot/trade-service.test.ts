@@ -20,7 +20,7 @@ import {
   recipes,
   userAvailable,
   orderHoldAccount,
-  type LedgerClient,
+  type MemoryLedgerBook,
   type LedgerTx,
   type PostRequest,
   provesPostNotCommitted,
@@ -1818,7 +1818,7 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
         onHoldPost?: (booked: () => Promise<LedgerTx>) => Promise<LedgerTx>;
         onReadKey?: (key: string) => Promise<LedgerTx | null>;
       },
-    ): LedgerClient {
+    ): MemoryLedgerBook {
       return {
         post: (req: PostRequest) => {
           if (req.reason === 'order.hold' && hooks.onHoldPost) return hooks.onHoldPost(() => inner.post(req));
@@ -1831,7 +1831,7 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       };
     }
 
-    function serviceFor(client: LedgerClient, alerts: HoldUnknownAlert[], overrides: { spotEnabled?: boolean } = {}) {
+    function serviceFor(client: MemoryLedgerBook, alerts: HoldUnknownAlert[], overrides: { spotEnabled?: boolean } = {}) {
       return new LayeredTradeService(sql, tradeLedgerOver(client), matching, perks, bus, {
         marketLifecycle: READY_MARKET_LIFECYCLE,
         spotEnabled: overrides.spotEnabled ?? true,

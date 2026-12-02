@@ -6,6 +6,7 @@ import {
   type AccountRef,
   type HttpLedgerOptions,
   type LedgerClient,
+  type MemoryLedger,
 } from '@intafaced/ledger-client';
 import {
   LEDGER_POST_RECIPE,
@@ -19,16 +20,22 @@ import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 
 /**
  * What svc-p2p asks of svc-ledger: each escrow movement by its recipe's name on the `postRecipe` door (`escrowLock`,
- * `escrowRelease`, `escrowRefund`), and the ledger builds the post; and one read, `balance` (a seller's available before a
- * take, a trade's escrow pot in `escrowIntegrity`). There is no raw `post` here.
+ * `escrowRelease`, `escrowRefund`), and the ledger builds the post; and two reads, `balance` (a seller's available
+ * before a take, a trade's escrow pot in `escrowIntegrity`) and `getTxByKey` (resolving an uncertain `escrowLock`
+ * attempt once `POST_IN_FLIGHT_BOUND_SECONDS` have passed). There is no raw `post` here.
  */
 export interface P2pLedger extends RecipePoster {
   balance: LedgerClient['balance'];
+  getTxByKey: LedgerClient['getTxByKey'];
 }
 
-/** The same door in process, over any ledger (the in-memory one in tests): it books what the door books. */
-export function p2pLedgerOver(ledger: Pick<LedgerClient, 'post' | 'balance'>): P2pLedger {
-  return { ...recipePosterOver(ledger), balance: (ref) => ledger.balance(ref) };
+/** The same door in process, over any in-memory ledger (in tests): it books what the door books. */
+export function p2pLedgerOver(ledger: Pick<MemoryLedger, 'post' | 'balance' | 'getTxByKey'>): P2pLedger {
+  return {
+    ...recipePosterOver(ledger),
+    balance: (ref) => ledger.balance(ref),
+    getTxByKey: (key) => ledger.getTxByKey(key),
+  };
 }
 
 /**
@@ -185,5 +192,6 @@ export function createLedgerClient(
   return {
     postRecipe: (call) => writer.postRecipe(call),
     balance: (ref) => reader.balance(ref),
+    getTxByKey: (key) => reader.getTxByKey(key),
   };
 }

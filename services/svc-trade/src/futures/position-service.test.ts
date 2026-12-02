@@ -22,7 +22,7 @@ import {
   userAvailable,
   futuresLossSink,
   InsufficientFundsError,
-  type LedgerClient,
+  type MemoryLedgerBook,
 } from '@intafaced/ledger-client';
 import { MemoryEventBus } from '@intafaced/events';
 import { FuturesError } from './position-service.js';
@@ -36,7 +36,7 @@ import { sqlAcceptedMarkStore } from './accepted-mark.js';
 import type { EngineDepth } from '../spot/matching-client.js';
 import { formatAccountRef, profitSourceFromConfig, recipeProfitFundingAccount } from './profit-source.js';
 import { TEST_MAX_LEVERAGE_AMOUNT } from './initial-margin.test-harness.js';
-import { CLEARING_POT_SHORT, listPayoutsForUser, pendingPayoutTotals, runPayoutTick } from './futures-payouts.js';
+import { CLEARING_POT_SHORT, listPayoutsForUser, payOrOweProfit, pendingPayoutTotals, runPayoutTick } from './futures-payouts.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 
 /**
@@ -106,7 +106,7 @@ const POT_LOSER = '99999999-9999-4999-8999-999999999999';
  * margin lock and realised loss.
  */
 async function fundClearingPot(
-  ledger: Pick<LedgerClient, 'post'>,
+  ledger: Pick<MemoryLedgerBook, 'post'>,
   input: { loserUserId: string; assetId: string; amount: bigint; seedId: string },
 ): Promise<void> {
   const positionId = `loser-${input.seedId}`;
@@ -844,6 +844,53 @@ describe('svc-trade position-service (H8a PG-hard)', () => {
     expect(await pendingPayoutTotals(sql)).toEqual([]);
   });
 
+  it('a concurrent runPayoutTick skips a payout whose payOrOweProfit post is already in flight', async () => {
+    feed('50000');
+    const pos = await positions.open({
+      clientOpenId: 't-open-payout-race',
+      userId: ALICE,
+      symbol: 'BTC/USDT-PERP',
+      side: 'long',
+      size: amt('1'),
+      leverage: amt('10'),
+    });
+    await fundProfitSource('500');
+    let profitPosts = 0;
+    let tickResult: Awaited<ReturnType<typeof runPayoutTick>> | null = null;
+    const racingClient: MemoryLedgerBook = {
+      ...ledger,
+      balance: (ref) => ledger.balance(ref),
+      balances: (t, id) => ledger.balances(t, id),
+      getTx: (id) => ledger.getTx(id),
+      getTxByKey: (k) => ledger.getTxByKey(k),
+      post: async (req) => {
+        if (req.reason === 'futures.profit.realized') {
+          profitPosts += 1;
+          if (profitPosts === 1) {
+            tickResult = await runPayoutTick({ sql, ledger: racingLedger });
+          }
+        }
+        return ledger.post(req);
+      },
+    };
+    const racingLedger = tradeLedgerOver(racingClient);
+
+    const state = await payOrOweProfit({
+      tx: sql,
+      ledger: racingLedger,
+      profitId: `race:${pos.id!}`,
+      positionId: pos.id!,
+      userId: ALICE,
+      assetId: 'USDT',
+      amount: amt('500'),
+    });
+    expect(state).toBe('paid');
+    expect(tickResult).toEqual({ paid: [], stillPending: [], errored: [] });
+    expect(profitPosts).toBe(1);
+    expect(await pendingPayoutTotals(sql)).toEqual([]);
+    expect((await listPayoutsForUser(sql, ALICE))[0]).toMatchObject({ state: 'paid', amount: '500' });
+  });
+
   /**
    * The profit posted, then the close failed and rolled back. The retry must
    * not record that profit as still owed: the ledger recognises its key.
@@ -855,7 +902,7 @@ describe('svc-trade position-service (H8a PG-hard)', () => {
     const flaky = new Proxy(ledger, {
       get(target, prop, receiver) {
         if (prop === 'post') {
-          return async (req: Parameters<LedgerClient['post']>[0]) => {
+          return async (req: Parameters<MemoryLedgerBook['post']>[0]) => {
             if (req.reason === 'futures.margin.release' && failRelease) {
               failRelease = false;
               throw new Error('ledger timeout after commit');
@@ -905,7 +952,7 @@ describe('svc-trade position-service (H8a PG-hard)', () => {
     const racing = new Proxy(ledger, {
       get(target, prop, receiver) {
         if (prop === 'post') {
-          return async (req: Parameters<LedgerClient['post']>[0]) => {
+          return async (req: Parameters<MemoryLedgerBook['post']>[0]) => {
             if (req.reason === 'futures.profit.realized') {
               throw new InsufficientFundsError(formatAccountRef(profitPot()), 'USDT', '1000', '0');
             }
