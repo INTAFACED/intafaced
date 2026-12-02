@@ -32,7 +32,6 @@ import { WhereAllocation } from './WhereAllocation';
 import { WhereHoldingsChange } from './WhereHoldingsChange';
 import { isHiddenPath, navigate, refusalCopy } from './deps';
 import { AssetsPage, MoneyRoomLinks } from './MoneyRoom';
-import { withLook } from './look-href';
 import { buyHref } from './links';
 import { balanceEntriesHref } from './balance-entries-model';
 import { SourceActivity } from './SourceActivity';
@@ -67,11 +66,11 @@ function Sources({ status, chainId }: { status: VenueUp; chainId: number }) {
   const [withdrawOpen, setWithdrawOpen] = useState(() => new URLSearchParams(location.search).get('withdraw') === 'partner');
   const openWithdraw = () => {
     setWithdrawOpen(true);
-    navigate(withLook('/money?withdraw=partner'));
+    navigate('/money?withdraw=partner');
   };
   const closeWithdraw = () => {
     setWithdrawOpen(false);
-    navigate(withLook('/money'));
+    navigate('/money');
   };
   return (
     <div data-testid="assets-by-source" className="money-where">
