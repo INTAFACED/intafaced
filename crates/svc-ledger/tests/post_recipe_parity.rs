@@ -9,7 +9,8 @@
 //! `post-recipe-trade-4.golden.jsonl`, svc-trade's recipes (its builder fees to its futures close legs; then its futures
 //! margin; then its spot holds and a call's attribution; then its spot fills and a fill's attribution), and
 //! `post-recipe-trade-5.golden.jsonl`, the fee charge in both modes (svc-agents' in the asset, svc-trade's in the
-//! token; the frozen file named it first, so it holds the frozen fee charge bodies), written by `scripts/record-post-recipe.mjs` from
+//! token; the frozen file named it first, so it holds the frozen fee charge bodies), and `post-recipe-pay.golden.jsonl`,
+//! svc-pay's ramps (a deposit the chain took back, and its deposits and withdrawals with the quoted fee), written by `scripts/record-post-recipe.mjs` from
 //! the ledger client's record and recipes through a stand-in of the deleted door that replays the first file exactly):
 //! for each recorded body and each caller, `handleS2sPostRecipe`'s refusal on the
 //! wire, or the post it handed the ledger once `postChecked` had run the caller binding and the recipe gate. The Rust
@@ -45,6 +46,7 @@ const TRADE_2: &str = include_str!("fixtures/post-recipe-trade-2.golden.jsonl");
 const TRADE_3: &str = include_str!("fixtures/post-recipe-trade-3.golden.jsonl");
 const TRADE_4: &str = include_str!("fixtures/post-recipe-trade-4.golden.jsonl");
 const TRADE_5: &str = include_str!("fixtures/post-recipe-trade-5.golden.jsonl");
+const PAY: &str = include_str!("fixtures/post-recipe-pay.golden.jsonl");
 
 /// A recorded caller (`{ kind, service }`, `{ kind, claimed }`, or `null` for a direct call).
 fn caller_of(c: &Json) -> Option<Caller> {
@@ -217,6 +219,7 @@ fn the_door_refuses_and_builds_what_the_typescript_door_does() {
     let trade_3 = hold(TRADE_3, &[]);
     let trade_4 = hold(TRADE_4, &[]);
     let trade_5 = hold(TRADE_5, &[]);
+    let pay = hold(PAY, &[]);
     // The deleted service did not post `deposit`: its frozen answers for that name are the door before it took it, and
     // the svc-bank recordings hold those bodies now.
     let superseded: Vec<String> = bank
@@ -233,6 +236,7 @@ fn the_door_refuses_and_builds_what_the_typescript_door_does() {
         .chain(&trade_3.recipes)
         .chain(&trade_4.recipes)
         .chain(&trade_5.recipes)
+        .chain(&pay.recipes)
         .cloned()
         .collect();
     let frozen = hold(GOLDEN, &superseded);
@@ -252,6 +256,7 @@ fn the_door_refuses_and_builds_what_the_typescript_door_does() {
             .chain(&trade_3.recipes)
             .chain(&trade_4.recipes)
             // `trade_5` holds `feeCharge`, which the frozen file already names in its place.
+            .chain(&pay.recipes)
             .map(String::as_str)
             .collect::<Vec<_>>(),
         NAMES,
@@ -271,6 +276,7 @@ fn the_door_refuses_and_builds_what_the_typescript_door_does() {
         ("post-recipe-trade-3", &trade_3),
         ("post-recipe-trade-4", &trade_4),
         ("post-recipe-trade-5", &trade_5),
+        ("post-recipe-pay", &pay),
     ] {
         assert!(
             held.posts > 0,

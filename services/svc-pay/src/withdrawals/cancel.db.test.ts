@@ -1,3 +1,4 @@
+import { payLedgerOver } from '../ledger-client.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -68,7 +69,7 @@ describe('cancel a withdrawal (real Postgres)', () => {
     ledger = new MemoryLedger();
     card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
     rails = new RailRegistry([card]);
-    money = new UserMoneyService(db.sql, ledger, rails, { operatorCreditRails: ['card-sandbox'] });
+    money = new UserMoneyService(db.sql, payLedgerOver(ledger), rails, { operatorCreditRails: ['card-sandbox'] });
     await money.credit({
       userId: USER,
       assetId: 'USDT',
@@ -160,7 +161,7 @@ describe('cancel a withdrawal (real Postgres)', () => {
         return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
       },
     }) as LedgerClient;
-    const crashing = new UserMoneyService(db.sql, dying, rails, { operatorCreditRails: ['card-sandbox'] });
+    const crashing = new UserMoneyService(db.sql, payLedgerOver(dying), rails, { operatorCreditRails: ['card-sandbox'] });
     await expect(crashing.cancelWithdrawal({ userId: USER, withdrawalId: id })).rejects.toBeDefined();
     expect(await availableOf()).toBe('100');
     const [mid] = await db.sql<
@@ -252,7 +253,7 @@ describe('cancel a withdrawal (real Postgres)', () => {
         return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
       },
     }) as LedgerClient;
-    const service = new UserMoneyService(db.sql, blind, rails, { operatorCreditRails: ['card-sandbox'] });
+    const service = new UserMoneyService(db.sql, payLedgerOver(blind), rails, { operatorCreditRails: ['card-sandbox'] });
 
     await expect(service.cancelWithdrawal({ userId: USER, withdrawalId: id })).rejects.toMatchObject({
       code: 'pay.ledger_outcome_unknown',
@@ -402,7 +403,7 @@ describe('cancel a withdrawal (real Postgres)', () => {
         return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
       },
     }) as LedgerClient;
-    const crashing = new UserMoneyService(db.sql, dying, rails, { operatorCreditRails: ['card-sandbox'] });
+    const crashing = new UserMoneyService(db.sql, payLedgerOver(dying), rails, { operatorCreditRails: ['card-sandbox'] });
     await expect(crashing.cancelWithdrawal({ userId: USER, withdrawalId: id })).rejects.toMatchObject({
       code: 'pay.ledger_outcome_unknown',
     });

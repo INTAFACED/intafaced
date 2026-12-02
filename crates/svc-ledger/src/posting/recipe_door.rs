@@ -51,7 +51,7 @@ use crate::posting::Posting;
 use crate::posting::gate::{Caller, grant_for};
 
 /// `POST_RECIPE_NAMES`: the recipes the door posts, in the record's order.
-pub const NAMES: [&str; 76] = [
+pub const NAMES: [&str; 77] = [
     "academyPurchase",
     "academyPurchaseRefund",
     "feeCharge",
@@ -128,6 +128,7 @@ pub const NAMES: [&str; 76] = [
     "tradeFill",
     "tradeFillMakerRebate",
     "buybackTakerFill",
+    "depositReverse",
 ];
 
 /// `ACADEMY_PURCHASE_MODULE`.
@@ -395,6 +396,7 @@ fn build(named: &str, input: &Json) -> Result<Request, String> {
         }
         "businessPayroll" => return business_payroll(input),
         "deposit" => return deposit(input),
+        "depositReverse" => return deposit_reverse(input),
         "withdrawHold" | "withdrawSettle" | "withdrawReverse" => return withdraw(named, input),
         "rewardPay" => return reward_pay(input),
         "sweepFeesToRewards" => return sweep_fees_to_rewards(input),
@@ -1758,11 +1760,60 @@ fn deposit(input: &Json) -> Result<Request, String> {
     })
 }
 
+/// `depositReverse` with no sub-account and no unconfirmed flag (the record has neither): the inverse of `deposit`, the
+/// person's available back to the rail boundary, keyed by the deposit's own id (`depositId.trim()`; the record takes none
+/// with spaces).
+fn deposit_reverse(input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    require_positive("deposit reversal amount", amount)?;
+    let deposit_id = js_trim(field(input, "depositId"));
+    if deposit_id.is_empty() {
+        return Err("deposit reversal requires a deposit id".to_owned());
+    }
+    let rail = field(input, "rail");
+    let rail_ref = field(input, "railRef");
+    let asset_id = field(input, "assetId");
+    Ok(Request {
+        idempotency_key: format!("deposit.reverse:{deposit_id}"),
+        module: "ledger".to_owned(),
+        reason: "deposit.reversed".to_owned(),
+        meta: vec![
+            ("rail".to_owned(), Json::str(rail)),
+            ("railRef".to_owned(), Json::str(rail_ref)),
+            ("depositId".to_owned(), Json::str(deposit_id)),
+        ],
+        entries: vec![
+            leg(rail_boundary(rail, asset_id), "debit", amount),
+            leg(
+                available("user", field(input, "userId"), asset_id),
+                "credit",
+                amount,
+            ),
+        ],
+    })
+}
+
 /// `withdrawHold` (available into the withdrawal's own hold), `withdrawSettle` (the hold to the rail) and
-/// `withdrawReverse` (the hold back), with no fee (the record has none).
+/// `withdrawReverse` (the hold back). A fee (`withdrawFee`: absent or zero is none) rides on top of the amount: the hold
+/// and the reverse move the total, the settle sends the amount to the rail and the fee to `pay`'s fee pot, and the meta
+/// names it (`withdrawMeta`).
 fn withdraw(named: &str, input: &Json) -> Result<Request, String> {
     let amount = parse_amount(field(input, "amount"))?;
     require_positive("withdrawal amount", amount)?;
+    let fee = match input.get("fee") {
+        Some(Json::String(s)) => parse_amount(s)?,
+        _ => Amount::ZERO,
+    };
+    let fee = if fee == Amount::ZERO {
+        None
+    } else {
+        require_positive("withdrawal fee", fee)?;
+        Some(fee)
+    };
+    let total = match fee {
+        Some(f) => fits_sum(amount, f)?,
+        None => amount,
+    };
     let user_id = field(input, "userId");
     let asset_id = field(input, "assetId");
     let rail = field(input, "rail");
@@ -1779,30 +1830,40 @@ fn withdraw(named: &str, input: &Json) -> Result<Request, String> {
         "withdrawHold" => (
             format!("withdraw.hold:{withdrawal_id}"),
             "withdraw.held",
-            vec![leg(user, "credit", amount), leg(hold, "debit", amount)],
+            vec![leg(user, "credit", total), leg(hold, "debit", total)],
         ),
-        "withdrawSettle" => (
-            format!("withdraw.settle:{withdrawal_id}"),
-            "withdraw.settled",
-            vec![
-                leg(hold, "credit", amount),
+        "withdrawSettle" => {
+            let mut entries = vec![
+                leg(hold, "credit", total),
                 leg(rail_boundary(rail, asset_id), "debit", amount),
-            ],
-        ),
+            ];
+            if let Some(f) = fee {
+                entries.push(house_fees("pay", asset_id, "debit", f));
+            }
+            (
+                format!("withdraw.settle:{withdrawal_id}"),
+                "withdraw.settled",
+                entries,
+            )
+        }
         _ => (
             format!("withdraw.reverse:{withdrawal_id}"),
             "withdraw.reversed",
-            vec![leg(hold, "credit", amount), leg(user, "debit", amount)],
+            vec![leg(hold, "credit", total), leg(user, "debit", total)],
         ),
     };
+    let mut meta = vec![
+        ("rail".to_owned(), Json::str(rail)),
+        ("withdrawalId".to_owned(), Json::str(withdrawal_id)),
+    ];
+    if let Some(f) = fee {
+        meta.push(("fee".to_owned(), Json::str(format_amount(f))));
+    }
     Ok(Request {
         idempotency_key: key,
         module: "ledger".to_owned(),
         reason: reason.to_owned(),
-        meta: vec![
-            ("rail".to_owned(), Json::str(rail)),
-            ("withdrawalId".to_owned(), Json::str(withdrawal_id)),
-        ],
+        meta,
         entries,
     })
 }

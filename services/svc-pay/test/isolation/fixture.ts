@@ -13,6 +13,7 @@
  * Later workstreams (W1 control room, W3/W4, W6) add their procedures
  * to the TABLES in `procedures.ts`. They never touch this file's seeding.
  */
+import { payLedgerOver } from '../../src/ledger-client.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -331,7 +332,7 @@ export async function createWorld(): Promise<World> {
     maxOpenSessionsPerLink: 25,
   });
   const subMerchants = new SubMerchantService(sql);
-  const userMoney = new UserMoneyService(sql, ledger, rails, { operatorCreditRails: [], valueMovement: 'allow-sandbox' });
+  const userMoney = new UserMoneyService(sql, payLedgerOver(ledger), rails, { operatorCreditRails: [], valueMovement: 'allow-sandbox' });
 
   const outbound: Outbound[] = [];
   const webhooks = new MerchantWebhookService(new PostgresMerchantWebhookStore(sql), {

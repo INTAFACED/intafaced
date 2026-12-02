@@ -1,3 +1,4 @@
+import { payLedgerOver } from './ledger-client.js';
 import { truncatePayForTest } from './payment-events-test-reset.js';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -1607,7 +1608,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
     };
 
     async function openDisputeCaller() {
-      const money = new UserMoneyService(sql, ledger, rails, { operatorCreditRails: ['card-sandbox'] });
+      const money = new UserMoneyService(sql, payLedgerOver(ledger), rails, { operatorCreditRails: ['card-sandbox'] });
       const router = createPayRouter(pay, rails, money, null, undefined, stubApprovalConsumer(confirm));
       const { token } = await issueAccessToken(
         {

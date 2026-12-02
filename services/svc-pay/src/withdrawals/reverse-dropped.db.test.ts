@@ -1,3 +1,4 @@
+import { payLedgerOver } from '../ledger-client.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -64,7 +65,7 @@ describe('reverse a dropped withdrawal (real Postgres)', () => {
     await db.sql`TRUNCATE pay.withdrawals, pay.deposits RESTART IDENTITY CASCADE`;
     ledger = new MemoryLedger();
     rails = new RailRegistry([new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 })]);
-    money = new UserMoneyService(db.sql, ledger, rails, { operatorCreditRails: ['card-sandbox'] });
+    money = new UserMoneyService(db.sql, payLedgerOver(ledger), rails, { operatorCreditRails: ['card-sandbox'] });
     await money.credit({
       userId: USER,
       assetId: 'USDT',
@@ -128,7 +129,7 @@ describe('reverse a dropped withdrawal (real Postgres)', () => {
         return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
       },
     }) as LedgerClient;
-    const crashing = new UserMoneyService(db.sql, dying, rails, { operatorCreditRails: ['card-sandbox'] });
+    const crashing = new UserMoneyService(db.sql, payLedgerOver(dying), rails, { operatorCreditRails: ['card-sandbox'] });
     await expect(crashing.reverseDroppedWithdrawal({ withdrawalId: id, expectedAttempt: 0 })).rejects.toMatchObject({
       code: 'pay.ledger_outcome_unknown',
     });
@@ -194,7 +195,7 @@ describe('reverse a dropped withdrawal (real Postgres)', () => {
         return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
       },
     }) as LedgerClient;
-    const svc = new UserMoneyService(db.sql, blind, rails, { operatorCreditRails: ['card-sandbox'] });
+    const svc = new UserMoneyService(db.sql, payLedgerOver(blind), rails, { operatorCreditRails: ['card-sandbox'] });
     await expect(svc.reverseDroppedWithdrawal({ withdrawalId: id, expectedAttempt: 0 })).rejects.toMatchObject({
       code: 'pay.ledger_outcome_unknown',
     });
