@@ -18,6 +18,8 @@ import {
   judgeNode,
   judgeVitest,
   kindOf,
+  linkedCandidates,
+  linkQuery,
   verdict,
   vitestConfigs,
 } from './bug-test-base.mjs';
@@ -75,6 +77,50 @@ test('which candidate is a bug; one that cannot be read, refused or unreachable,
     'could not read #4 (GitHub answered 502); the bug test runs for it',
     'could not read #5 (fetch failed); the bug test runs for it',
   ]);
+});
+
+test("GitHub's closing links: the pull request's own, then those of a pull request it names (#12479's shape)", async () => {
+  // #12479 on fix/12469-funding-shortfalls-and-holds, no closing line: #12469 is the pull request it followed, which
+  // closed bug #12405. Its bug test was skipped.
+  const named = bugCandidates({ body: 'Follow-up to #12469 (`3c3da29814`).', headRef: 'fix/12469-funding-shortfalls-and-holds' });
+  assert.deepEqual(named, [12469]);
+  const data = {
+    repository: {
+      self: { closingIssuesReferences: { nodes: [] } },
+      n12469: { closingIssuesReferences: { nodes: [{ number: 12405 }] } },
+    },
+  };
+  const linked = linkedCandidates(data, named);
+  assert.deepEqual(linked, [12405]);
+  const issues = { 12469: { labels: [{ name: 'bug' }], pull_request: {} }, 12405: { labels: [{ name: 'bug' }] } };
+  const read = async (n) => ({ ok: true, status: 200, json: async () => issues[n] });
+  assert.equal(await bugOf([...named, ...linked], read), '12405');
+  // A Development link alone, which neither body nor branch shows; an issue (not a pull request) named has no links;
+  // a number GitHub answered nothing for is passed over; each issue once.
+  assert.deepEqual(
+    linkedCandidates(
+      {
+        repository: {
+          self: { closingIssuesReferences: { nodes: [{ number: 7 }, { number: 8 }] } },
+          n7: {},
+          n9: null,
+          n10: { closingIssuesReferences: { nodes: [{ number: 8 }, { number: 11 }] } },
+        },
+      },
+      [7, 9, 10],
+    ),
+    [7, 8, 11],
+  );
+  assert.deepEqual(linkedCandidates(undefined, [1]), []);
+});
+
+test("the query asks for the pull request's closing issues and each named pull request's", () => {
+  const q = linkQuery('INTAFACED/intafaced', 12479, [12469]);
+  assert.match(q, /repository\(owner: "INTAFACED", name: "intafaced"\)/);
+  assert.match(q, /self: pullRequest\(number: 12479\) \{ closingIssuesReferences\(first: 20\) \{ nodes \{ number \} \} \}/);
+  assert.match(q, /n12469: issueOrPullRequest\(number: 12469\) \{ \.\.\. on PullRequest \{ closingIssuesReferences/);
+  // Run by hand, with no pull request in the event: only the named ones.
+  assert.doesNotMatch(linkQuery('o/r', undefined, [3]), /self:/);
 });
 
 test('test paths stay at the head; everything else goes back to the base', () => {
