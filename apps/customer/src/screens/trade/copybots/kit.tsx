@@ -8,7 +8,7 @@ import { PageColumn, PageGrid, StateBlock, Tag } from '@intafaced/ui/lit';
 import { KeyValue as LitKeyValue, Table as LitTable, type Column } from '@intafaced/ui/lit/templates';
 
 /** The dash an unknown value shows: never zero, never blank. */
-export const UNKNOWN = '—';
+const UNKNOWN = '—';
 
 export type BadgeTone = 'neutral' | 'lime' | 'warn' | 'error' | 'up' | 'down';
 
