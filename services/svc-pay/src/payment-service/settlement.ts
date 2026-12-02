@@ -11,6 +11,7 @@ import { isRailHealthFailureCode } from '../halts/rail-health.js';
 import { payoutRailSourceKey, targetKey } from '../halts/store.js';
 import type { PayHaltTarget } from '../halts/types.js';
 import type { Sql } from 'postgres';
+import { z } from 'zod';
 import { transaction } from '@intafaced/db';
 import { formatAmount, mulBps, parseAmount, recipes, type Amount } from '@intafaced/ledger-client';
 import { classifySettlementTx, legacyPostMatchesFrozen } from '../settlement-book.js';
@@ -276,8 +277,6 @@ export async function postPendingSettlement(
         `;
       }
 
-      // Durably record the owed affiliate accrual in the same transaction as `status = 'posted'`.
-      // If the process crashes or identity is down after commit, the retry sweep re-drives it by `fee_event_id`.
       for (const leg of affiliateLegAfterPaySettlement({
         settlementId: row.id,
         merchantUserId: merchant.userId,
@@ -304,13 +303,16 @@ export async function postPendingSettlement(
   return posted;
 }
 
-type PayAffiliateAccrualRow = {
-  fee_event_id: string;
-  settlement_id: string;
-  user_id: string;
-  fee_amount: string;
-  fee_asset: string;
-};
+const PayAffiliateAccrualRow = z.object({
+  fee_event_id: z.string(),
+  settlement_id: z.string(),
+  user_id: z.string(),
+  fee_amount: z.string(),
+  fee_asset: z.string(),
+});
+type PayAffiliateAccrualRow = z.infer<typeof PayAffiliateAccrualRow>;
+
+const MarkedFeeEventRow = z.object({ fee_event_id: z.string() });
 
 async function deliverPayAffiliateAccrualRow(
   svc: PayServiceInternal,
@@ -335,21 +337,23 @@ async function deliverPayAffiliateAccrualRow(
          WHERE fee_event_id = ${leg.feeEventId} AND accrued_at IS NULL
       `;
     } catch {
-      /* never let diagnostic persistence unwind a posted settlement */
+      void 0;
     }
     return { delivered: false, error: err };
   }
-  let marked: Array<{ fee_event_id: string }>;
+  let marked: Array<z.infer<typeof MarkedFeeEventRow>>;
   try {
-    marked = await svc.sql<Array<{ fee_event_id: string }>>`
-      UPDATE pay.affiliate_accruals
-         SET accrued_at = GREATEST(now(), created_at),
-             attempts = attempts + 1,
-             last_attempt_at = now(),
-             last_error = NULL
-       WHERE fee_event_id = ${leg.feeEventId} AND accrued_at IS NULL
-      RETURNING fee_event_id
-    `;
+    marked = MarkedFeeEventRow.array().parse(
+      await svc.sql`
+        UPDATE pay.affiliate_accruals
+           SET accrued_at = GREATEST(now(), created_at),
+               attempts = attempts + 1,
+               last_attempt_at = now(),
+               last_error = NULL
+         WHERE fee_event_id = ${leg.feeEventId} AND accrued_at IS NULL
+        RETURNING fee_event_id
+      `,
+    );
   } catch (err) {
     return { delivered: false, error: err };
   }
@@ -369,16 +373,18 @@ export async function notifyPayAffiliateAccrue(svc: PayServiceInternal, posted: 
     feeAsset: posted.assetId,
   })) {
     try {
-      const rows = await svc.sql<PayAffiliateAccrualRow[]>`
-        SELECT fee_event_id, settlement_id, user_id, fee_amount::text AS fee_amount, fee_asset
-          FROM pay.affiliate_accruals
-         WHERE fee_event_id = ${leg.feeEventId} AND accrued_at IS NULL
-      `;
+      const rows = PayAffiliateAccrualRow.array().parse(
+        await svc.sql`
+          SELECT fee_event_id, settlement_id, user_id, fee_amount::text AS fee_amount, fee_asset
+            FROM pay.affiliate_accruals
+           WHERE fee_event_id = ${leg.feeEventId} AND accrued_at IS NULL
+        `,
+      );
       if (rows[0]) {
         await deliverPayAffiliateAccrualRow(svc, rows[0]);
       }
     } catch {
-      /* owed row is already committed in pay.affiliate_accruals; sweepAffiliateAccruals retries it */
+      void 0;
     }
   }
 }
@@ -397,13 +403,15 @@ export async function sweepAffiliateAccruals(svc: PayServiceInternal, limit = 10
   if (!Number.isInteger(limit) || limit < 1 || limit > 500) {
     throw new RangeError('sweepAffiliateAccruals limit must be an integer between 1 and 500');
   }
-  const owed = await svc.sql<PayAffiliateAccrualRow[]>`
-    SELECT fee_event_id, settlement_id, user_id, fee_amount::text AS fee_amount, fee_asset
-      FROM pay.affiliate_accruals
-     WHERE accrued_at IS NULL
-     ORDER BY created_at ASC, fee_event_id ASC
-     LIMIT ${limit}
-  `;
+  const owed = PayAffiliateAccrualRow.array().parse(
+    await svc.sql`
+      SELECT fee_event_id, settlement_id, user_id, fee_amount::text AS fee_amount, fee_asset
+        FROM pay.affiliate_accruals
+       WHERE accrued_at IS NULL
+       ORDER BY created_at ASC, fee_event_id ASC
+       LIMIT ${limit}
+    `,
+  );
   const handed: string[] = [];
   const failures: Array<{ settlementId: string; feeEventId: string; error: string }> = [];
   for (const row of owed) {

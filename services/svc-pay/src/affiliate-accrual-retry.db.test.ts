@@ -1,5 +1,5 @@
 /**
- * Durable affiliate commission accrual for pay settlements (#12414):
+ * Durable affiliate commission accrual for pay settlements:
  * when svc-identity is down / 5xx / times out right after a settlement posts, the settlement stays posted
  * (never unwound) and the owed accrual is held durably in Postgres for the retry sweep to accrue exactly once.
  */

@@ -5717,7 +5717,7 @@ export class P2pService {
            WHERE fee_event_id = ${leg.feeEventId} AND accrued_at IS NULL
         `;
       } catch {
-        /* never let diagnostic persistence unwind a settled release */
+        void 0;
       }
       return { delivered: false, error: err };
     }

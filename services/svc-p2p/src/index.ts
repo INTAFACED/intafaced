@@ -409,7 +409,6 @@ async function sweep(): Promise<SweepPassHanded | null> {
       app.log.error({ err, sweep: 'remark_case' }, 'p2p remark-case notice sweep failed — reported parties may not be told yet');
       return { sent: 0, failures: [] };
     });
-    // Affiliate accruals owed from released trades whose fast-path call to identity failed (5xx, timeout, outage).
     const affiliateAccruals = await p2p.sweepAffiliateAccruals(100).catch((err: unknown) => {
       app.log.error({ err, sweep: 'affiliate_accrual' }, 'p2p affiliate accrual sweep failed — owed commissions will retry next tick');
       return { accrued: 0, handed: [], failures: [] };

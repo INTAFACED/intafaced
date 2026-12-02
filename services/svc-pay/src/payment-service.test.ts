@@ -127,7 +127,6 @@ const migrations = [
   '20261024233504_pay_checkout_methods.sql',
   // Every payment says whose custody its money is in, and the business's own receiving wallet (J-merchant-04).
   '20261114093115_pay_merchant_own_wallet_acceptance.sql',
-  // Durable affiliate commission accrual outbox for posted settlements (#12414).
   '20261202102441_pay_affiliate_accruals.sql',
 ]
   .filter((f) => existsSync(join(here, '..', 'drizzle', f)))

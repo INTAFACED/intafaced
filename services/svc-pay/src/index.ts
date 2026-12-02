@@ -1395,7 +1395,6 @@ const announceOwedCredits = () =>
 void announceOwedCredits();
 const creditAnnouncements = setInterval(() => void announceOwedCredits(), 60_000);
 creditAnnouncements.unref();
-// Affiliate accruals owed from posted merchant settlements whose fast-path call to identity failed (5xx, timeout, outage).
 let affiliateAccrualSweepRunning = false;
 const runAffiliateAccrualSweep = async () => {
   if (affiliateAccrualSweepRunning) return;
