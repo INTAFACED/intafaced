@@ -431,6 +431,8 @@ const TRADE_ERROR_MAP: Record<TradeErrorCode, Arm> = {
   'trade.hold_uncovered': { ccxt: 'ExchangeError', status: 500 },
   /** Raised on the bus cancel path only, never on a request: the fill settles first, then the cancel is redelivered. */
   'trade.cancel_ahead_of_fill': { ccxt: 'ExchangeNotAvailable', status: 503 },
+  /** An amend arrived while an engine-matched fill is not yet in trade.fills; wait for the fill and retry. */
+  'trade.amend_ahead_of_fill': { ccxt: 'ExchangeNotAvailable', status: 503 },
   /** A close waits for a fill the ledger has not paid; the fill-booking control pays it, then the order closes. */
   'trade.fill_unpaid': { ccxt: 'ExchangeNotAvailable', status: 503 },
   /** Raised by the operator reconcile only, never on a request: an engine miss waits for the owner's floor. */

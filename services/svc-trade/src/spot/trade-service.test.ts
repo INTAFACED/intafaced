@@ -1277,7 +1277,8 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
         takerAccountId: BOB,
       };
       await expect(trade.settleFillEvent(fill)).rejects.toThrow('died before tradeFill');
-      expect(capturedFillPost).not.toBeNull();
+      if (!capturedFillPost) throw new Error('expected fill post');
+      const fillPost = capturedFillPost;
       ledger.post = post;
       matching.liveRemaining.set(buy.id, '8');
 
@@ -1288,7 +1289,7 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
         const posted = await post(request);
         if (request.idempotencyKey === versionKey) {
           ledger.post = post;
-          await post(capturedFillPost!);
+          await post(fillPost);
           throw new Error('reply lost after release committed');
         }
         return posted;
@@ -1343,7 +1344,8 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
         takerAccountId: BOB,
       };
       await expect(trade.settleFillEvent(fill)).rejects.toThrow('died before tradeFill');
-      expect(capturedFillPost).not.toBeNull();
+      if (!capturedFillPost) throw new Error('expected fill post');
+      const fillPost = capturedFillPost;
       ledger.post = post;
       matching.liveRemaining.set(buy.id, '6');
 
@@ -1353,7 +1355,7 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       ledger.post = async (request) => {
         if (request.idempotencyKey === versionKey) {
           ledger.post = post;
-          await post(capturedFillPost!);
+          await post(fillPost);
           throw new Error('release never reached ledger');
         }
         return post(request);

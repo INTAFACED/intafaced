@@ -475,6 +475,8 @@ impl EngineOrder {
 pub struct EngineAmend {
     pub order_id: String,
     pub expected_version: u64,
+    /// Optional atomic guard against a fill reducing remaining before PATCH lands.
+    pub expected_remaining: Option<Amount>,
     pub qty: Option<Amount>,
     pub price: Option<Amount>,
     pub stop_price: Option<Amount>,
