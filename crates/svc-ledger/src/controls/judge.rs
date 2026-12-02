@@ -395,10 +395,11 @@ fn index_amounts(list: &[(String, Amount)]) -> HashMap<&str, Amount> {
     map
 }
 
-/// `with_drifts(rows, accounts, pairs, tolerance)`: an asset whose accounts' per-account drifts sum past its tolerance
-/// fails, its row observing the summed size of each account's worst drift against 0 (two drifts can never cancel, and
-/// drifts individually under tolerance are summed before comparing against tolerance).
-pub fn with_drifts(
+/// `withDrift(rows, accounts, pairs, tolerance)`: sums absolute per-account drifts by asset within each comparison
+/// (so opposite errors never cancel and drifts individually under tolerance are summed before the tolerance check),
+/// and fails an asset if any comparison's summed drift exceeds its tolerance, observing the worst comparison's sum
+/// against 0.
+pub fn with_drift(
     rows: Vec<Evidence>,
     accounts: &[(String, String)],
     pairs: &[DriftPair<'_>],
@@ -407,31 +408,33 @@ pub fn with_drifts(
     if pairs.is_empty() {
         return Ok(rows);
     }
-    let indexed: Vec<_> = pairs
-        .iter()
-        .map(|p| (index_amounts(p.observed), index_amounts(p.replayed)))
-        .collect();
-    let mut totals: Totals = Vec::new();
-    for (id, asset) in accounts {
-        let mut size = Amount::ZERO;
-        for (observed, replayed) in &indexed {
-            let d = abs(minus(
+    let mut worst: Totals = Vec::new();
+    for pair in pairs {
+        let observed = index_amounts(pair.observed);
+        let replayed = index_amounts(pair.replayed);
+        let mut pair_totals: Totals = Vec::new();
+        for (id, asset) in accounts {
+            let size = abs(minus(
                 observed.get(id.as_str()).copied().unwrap_or(Amount::ZERO),
                 replayed.get(id.as_str()).copied().unwrap_or(Amount::ZERO),
             )?)?;
-            if d > size {
-                size = d;
+            if size != Amount::ZERO {
+                match pair_totals.iter_mut().find(|(a, _)| a == asset) {
+                    Some((_, v)) => *v = plus(*v, size)?,
+                    None => pair_totals.push((asset.clone(), size)),
+                }
             }
         }
-        if size != Amount::ZERO {
-            match totals.iter_mut().find(|(a, _)| a == asset) {
-                Some((_, v)) => *v = plus(*v, size)?,
-                None => totals.push((asset.clone(), size)),
+        for (asset, size) in pair_totals {
+            match worst.iter_mut().find(|(a, _)| *a == asset) {
+                Some((_, v)) if size > *v => *v = size,
+                Some(_) => {}
+                None => worst.push((asset, size)),
             }
         }
     }
     let mut drifted: Totals = Vec::new();
-    for (asset, size) in totals {
+    for (asset, size) in worst {
         let tol = Tolerance::for_asset(tolerance, &asset)?;
         if tol.is_some_and(|t| size > t) {
             drifted.push((asset, size));
@@ -455,26 +458,6 @@ pub fn with_drifts(
     }
     out.sort_by(|a, b| a.asset_id.cmp(&b.asset_id));
     Ok(out)
-}
-
-/// `withDrift(rows, book, tolerance)`: an asset whose accounts' cached-balance drifts sum past its tolerance fails,
-/// its row observing the summed size of each account's drift against 0 (two drifts can never cancel).
-pub fn with_drift(
-    rows: Vec<Evidence>,
-    accounts: &[(String, String)],
-    drift: Option<&Drift>,
-    tolerance: Option<&Tolerance>,
-) -> Result<Vec<Evidence>, String> {
-    let Some(drift) = drift else { return Ok(rows) };
-    with_drifts(
-        rows,
-        accounts,
-        &[DriftPair {
-            observed: &drift.cached,
-            replayed: &drift.replayed,
-        }],
-        tolerance,
-    )
 }
 
 /// `withItems(assets, items, tolerance)`: the named items come out of each asset's difference; an asset only the items
@@ -618,8 +601,16 @@ mod tests {
             true,
         )
         .unwrap();
-        let judged =
-            with_drift(rows, &accounts, Some(&Drift { cached, replayed }), Some(&t)).unwrap();
+        let judged = with_drift(
+            rows,
+            &accounts,
+            &[DriftPair {
+                observed: &cached,
+                replayed: &replayed,
+            }],
+            Some(&t),
+        )
+        .unwrap();
         assert_eq!(fold_assets(&judged, false).unwrap(), Status::Fail);
         assert_eq!(judged.len(), 1);
         assert_eq!(judged[0].asset_id, "USDT");
@@ -640,31 +631,34 @@ mod tests {
             true,
         )
         .unwrap();
+        let pair_replayed = vec![("a".to_owned(), base), ("b".to_owned(), base)];
+        let within_cached = vec![
+            ("a".to_owned(), parse_amount("100.005").unwrap()),
+            ("b".to_owned(), parse_amount("99.995").unwrap()),
+        ];
         let within_tol = with_drift(
             equal_rows.clone(),
             &pair_accounts,
-            Some(&Drift {
-                cached: vec![
-                    ("a".to_owned(), parse_amount("100.005").unwrap()),
-                    ("b".to_owned(), parse_amount("99.995").unwrap()),
-                ],
-                replayed: vec![("a".to_owned(), base), ("b".to_owned(), base)],
-            }),
+            &[DriftPair {
+                observed: &within_cached,
+                replayed: &pair_replayed,
+            }],
             Some(&t),
         )
         .unwrap();
         assert_eq!(fold_assets(&within_tol, false).unwrap(), Status::Pass);
 
+        let single_cached = vec![
+            ("a".to_owned(), parse_amount("105").unwrap()),
+            ("b".to_owned(), base),
+        ];
         let single = with_drift(
             equal_rows,
             &pair_accounts,
-            Some(&Drift {
-                cached: vec![
-                    ("a".to_owned(), parse_amount("105").unwrap()),
-                    ("b".to_owned(), base),
-                ],
-                replayed: vec![("a".to_owned(), base), ("b".to_owned(), base)],
-            }),
+            &[DriftPair {
+                observed: &single_cached,
+                replayed: &pair_replayed,
+            }],
             Some(&t),
         )
         .unwrap();
@@ -675,7 +669,7 @@ mod tests {
     }
 
     #[test]
-    fn with_drifts_takes_worst_drift_per_account_across_pairs_without_double_counting() {
+    fn with_drift_judges_each_comparison_separately_and_reports_the_largest_break() {
         let t = tol("0.01");
         let base = parse_amount("100").unwrap();
         let accounts = vec![
@@ -692,30 +686,8 @@ mod tests {
         .unwrap();
         let replayed = vec![("a".to_owned(), base), ("b".to_owned(), base)];
 
-        // One account off by 0.006 in both balance_after and cached is 0.006 (<= 0.01), not 0.012.
-        let both_on_a = vec![
-            ("a".to_owned(), parse_amount("100.006").unwrap()),
-            ("b".to_owned(), base),
-        ];
-        let same_acct = with_drifts(
-            equal_rows.clone(),
-            &accounts,
-            &[
-                DriftPair {
-                    observed: &both_on_a,
-                    replayed: &replayed,
-                },
-                DriftPair {
-                    observed: &both_on_a,
-                    replayed: &replayed,
-                },
-            ],
-            Some(&t),
-        )
-        .unwrap();
-        assert_eq!(fold_assets(&same_acct, false).unwrap(), Status::Pass);
-
-        // Two distinct accounts each off by 0.006 (one in balance_after, one in cached) sum to 0.012 > 0.01.
+        // Account A off by 0.006 at cutoff and Account B off by 0.006 in snapshot: each comparison is
+        // individually within 0.01, so the run never invents a 0.012 break neither comparison observed.
         let a_only = vec![
             ("a".to_owned(), parse_amount("100.006").unwrap()),
             ("b".to_owned(), base),
@@ -724,8 +696,8 @@ mod tests {
             ("a".to_owned(), base),
             ("b".to_owned(), parse_amount("99.994").unwrap()),
         ];
-        let split_accts = with_drifts(
-            equal_rows,
+        let separate = with_drift(
+            equal_rows.clone(),
             &accounts,
             &[
                 DriftPair {
@@ -740,10 +712,34 @@ mod tests {
             Some(&t),
         )
         .unwrap();
-        assert_eq!(fold_assets(&split_accts, false).unwrap(), Status::Fail);
-        assert_eq!(
-            split_accts[0].observed,
-            Some(parse_amount("0.012").unwrap())
-        );
+        assert_eq!(fold_assets(&separate, false).unwrap(), Status::Pass);
+
+        // When both comparisons fail, the asset reports the larger comparison's summed drift (10, not 6).
+        let big = vec![
+            ("a".to_owned(), parse_amount("105").unwrap()),
+            ("b".to_owned(), parse_amount("95").unwrap()),
+        ];
+        let smaller = vec![
+            ("a".to_owned(), parse_amount("103").unwrap()),
+            ("b".to_owned(), parse_amount("97").unwrap()),
+        ];
+        let both_fail = with_drift(
+            equal_rows,
+            &accounts,
+            &[
+                DriftPair {
+                    observed: &big,
+                    replayed: &replayed,
+                },
+                DriftPair {
+                    observed: &smaller,
+                    replayed: &replayed,
+                },
+            ],
+            Some(&t),
+        )
+        .unwrap();
+        assert_eq!(fold_assets(&both_fail, false).unwrap(), Status::Fail);
+        assert_eq!(both_fail[0].observed, Some(parse_amount("10").unwrap()));
     }
 }

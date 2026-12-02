@@ -1559,7 +1559,7 @@ fn judge(
                 replayed: &drift.replayed,
             });
         }
-        let replay_rows = judge::with_drifts(
+        let replay_rows = judge::with_drift(
             judge::equal_assets(
                 &ledger_totals,
                 &judge::sum_by_asset(&book.accounts, &amount_of(&book.replayed))?,
