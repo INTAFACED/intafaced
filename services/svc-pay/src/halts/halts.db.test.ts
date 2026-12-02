@@ -150,7 +150,7 @@ describe('W5 halts store and guards (real Postgres, two replica pools)', () => {
     guards: composeGuards(createHaltGuards({ sql, ledger })),
   });
   const payService = (guards: ReturnType<typeof composeGuards>, sql: postgres.Sql = poolA, haltStore?: PayHaltStore) =>
-    new PayService(sql, ledger, rails, { payoutDestinations: memoryPayoutDestinations(), guards, haltStore });
+    new PayService(sql, payLedgerOver(ledger), rails, { payoutDestinations: memoryPayoutDestinations(), guards, haltStore });
 
   async function capturedCryptoPayment(pay: PayService, merchantId: string, amount: string) {
     const created = await pay.createPayment({

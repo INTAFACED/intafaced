@@ -117,7 +117,7 @@ describe('guard seams: lock order, replay flag, refund and user-money withdrawal
   }, 30_000);
 
   const service = (parts: PartialPayGuards = {}, identity?: IdentityOperationDecisionPort, registry: RailRegistry = rails) =>
-    new PayService(sql, ledger, registry, {
+    new PayService(sql, payLedgerOver(ledger), registry, {
       payoutDestinations: memoryPayoutDestinations(),
       guards: composeGuards(parts),
       ...(identity ? { identityOperationAdmission: identity } : {}),

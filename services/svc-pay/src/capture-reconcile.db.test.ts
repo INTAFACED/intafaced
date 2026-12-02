@@ -20,6 +20,7 @@ import { registerCaptureReconcileRoutes } from './capture-reconcile-routes.js';
 import { ChangeService } from './control/changes.js';
 import { createControlGuards } from './control/guards.js';
 import { applyChange, migrations, openAdmin, TEST_GLOBAL_RULE, TEST_TIER } from './control/control.testkit.js';
+import { payLedgerOver } from './ledger-client.js';
 
 const SECRET = 'dev-only-svc-pay-control-test-secret-0123456789abcdef';
 
@@ -54,7 +55,7 @@ describe('authorized capture reconciler', () => {
       posts.push(request.idempotencyKey);
       return originalPost(request);
     };
-    pay = new PayService(sql, book, new RailRegistry([new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 })]), {
+    pay = new PayService(sql, payLedgerOver(book), new RailRegistry([new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 })]), {
       afterPaymentEvent: (event) => {
         if (event.type === 'payment.captured') capturedNotices.push(event.payment.id);
       },
@@ -430,9 +431,14 @@ describe('authorized capture reconciler', () => {
   it('counts a reconciled capture in the ledger postedAt period, and a live capture in the guard clock', async () => {
     const runAt = new Date('2026-03-20T08:00:00.000Z');
     const postedAt = new Date('2026-01-15T22:00:00.000Z');
-    const guarded = new PayService(sql, ledger, new RailRegistry([new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 })]), {
-      guards: composeGuards(createControlGuards({ sql, mode: 'required', now: () => runAt })),
-    });
+    const guarded = new PayService(
+      sql,
+      payLedgerOver(ledger),
+      new RailRegistry([new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 })]),
+      {
+        guards: composeGuards(createControlGuards({ sql, mode: 'required', now: () => runAt })),
+      },
+    );
     const changes = new ChangeService(sql);
     const m = await guarded.createMerchant({ userId: randomUUID(), pricing: { feeBps: 0 } });
     await applyChange(changes, sql, { scope: 'tier', change: { kind: 'upsert_tier', tier: TEST_TIER } });
@@ -498,9 +504,14 @@ describe('authorized capture reconciler', () => {
   });
 
   it('a failing over-cap notice does not undo a reconciled capture', async () => {
-    const guarded = new PayService(sql, ledger, new RailRegistry([new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 })]), {
-      guards: composeGuards(createControlGuards({ sql, mode: 'required' })),
-    });
+    const guarded = new PayService(
+      sql,
+      payLedgerOver(ledger),
+      new RailRegistry([new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 })]),
+      {
+        guards: composeGuards(createControlGuards({ sql, mode: 'required' })),
+      },
+    );
     const changes = new ChangeService(sql);
     const m = await guarded.createMerchant({ userId: randomUUID(), pricing: { feeBps: 0 } });
     await applyChange(changes, sql, { scope: 'tier', change: { kind: 'upsert_tier', tier: TEST_TIER } });
@@ -553,9 +564,14 @@ describe('authorized capture reconciler', () => {
   });
 
   it('a live capture racing the reconciler finishes the payment once', async () => {
-    const guarded = new PayService(sql, ledger, new RailRegistry([new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 })]), {
-      guards: composeGuards(createControlGuards({ sql, mode: 'required' })),
-    });
+    const guarded = new PayService(
+      sql,
+      payLedgerOver(ledger),
+      new RailRegistry([new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 })]),
+      {
+        guards: composeGuards(createControlGuards({ sql, mode: 'required' })),
+      },
+    );
     const changes = new ChangeService(sql);
     const m = await guarded.createMerchant({ userId: randomUUID(), pricing: { feeBps: 0 } });
     await applyChange(changes, sql, { scope: 'tier', change: { kind: 'upsert_tier', tier: TEST_TIER } });

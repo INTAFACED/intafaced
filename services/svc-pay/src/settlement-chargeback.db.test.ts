@@ -25,6 +25,7 @@ import { truncatePayForTest } from './payment-events-test-reset.js';
 import { CardSandboxAdapter } from './rails/card-sandbox.js';
 import { RailRegistry } from './rails/registry.js';
 import { signPayload } from './rails/webhook-signature.js';
+import { payLedgerOver } from './ledger-client.js';
 
 /**
  * A dispute opens on a payment that is already frozen into a pending settlement. Its clearing left through the
@@ -101,7 +102,7 @@ describe('a dispute on a payment frozen into a pending settlement', { timeout: 3
       getTxByKey: (key) => base.getTxByKey(key),
     };
     const card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
-    pay = new PayService(sql, ledger, new RailRegistry([card]), {
+    pay = new PayService(sql, payLedgerOver(ledger), new RailRegistry([card]), {
       payoutDestinations: memoryPayoutDestinations(),
       linkDefaultTtlDays: 30,
       linkMaxTtlDays: 365,

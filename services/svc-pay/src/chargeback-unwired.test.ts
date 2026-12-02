@@ -33,6 +33,7 @@ import { RailRegistry } from './rails/registry.js';
 import { MemoryRestIdempotencyStore } from './rest-idempotency.js';
 import { createPayRouter } from './router.js';
 import type { UserMoneyService } from './user-money-service.js';
+import { payLedgerOver } from './ledger-client.js';
 
 /**
  * Q-pay — chargeback post-or-refuse.
@@ -110,10 +111,10 @@ describe('chargeback ledger wire — post-or-refuse (Q-pay)', () => {
     };
     // A post the book refuses for funds still went to the ledger as the recipe: what was asked is what is checked.
     const steps: Array<[() => Promise<unknown>, PostRequest]> = [
-      [() => postDisputeOpening(ledger, open), recipes.chargebackOpen(open)],
-      [() => postDisputeShortfall(ledger, shortfall), recipes.chargebackShortfall(shortfall)],
-      [() => postDisputeShortfallRecovered(ledger, shortfall), recipes.chargebackShortfallRecovered(shortfall)],
-      [() => postDisputeWon(ledger, open), recipes.chargebackWon(open)],
+      [() => postDisputeOpening(payLedgerOver(ledger), open), recipes.chargebackOpen(open)],
+      [() => postDisputeShortfall(payLedgerOver(ledger), shortfall), recipes.chargebackShortfall(shortfall)],
+      [() => postDisputeShortfallRecovered(payLedgerOver(ledger), shortfall), recipes.chargebackShortfallRecovered(shortfall)],
+      [() => postDisputeWon(payLedgerOver(ledger), open), recipes.chargebackWon(open)],
     ];
     for (const [post, recipe] of steps) {
       const before = posts.length;
