@@ -32,3 +32,6 @@ export const keyAskSchema = z.object({ type: z.literal('ask'), ask: hex(16), use
 export const keyGiveSchema = z.object({ type: z.literal('give'), ask: hex(16), iv: hex(12), sealed: z.string().regex(/^[0-9a-f]+$/) });
 /** What a sealed answer holds: the key, and the asker's own lane under it. */
 export const keyGivenSchema = z.object({ privateKey, lane });
+
+/** An order sent with no definite answer yet, kept outside memory with no key material so a reload can read it back. */
+export const uncertainOrderSchema = z.object({ key: z.string().min(1), owner: address });
