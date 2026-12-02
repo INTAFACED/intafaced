@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import type { LedgerClient } from '../client.js';
 import type { PostRequest } from '../types.js';
 import { parseAmount } from '../money.js';
 import { recipes, type RecipeName } from './index.js';
@@ -83,18 +84,19 @@ async function svcPayChargebackPosts(): Promise<Record<string, PostRequest>> {
     ChargebackPost
   >;
   const posted: PostRequest[] = [];
-  const book = {
+  const book: Pick<LedgerClient, 'post'> = {
     async post(request: PostRequest) {
       posted.push(request);
       const { idempotencyKey, module, reason, meta } = request;
       return {
         id: `tx-${posted.length}`,
         hash: `h-${posted.length}`,
+        previousHash: null,
         postedAt: new Date(),
         idempotencyKey,
         module,
         reason,
-        meta,
+        meta: meta ?? {},
         entries: [],
       };
     },
