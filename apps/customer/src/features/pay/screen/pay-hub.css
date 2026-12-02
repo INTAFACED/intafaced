@@ -65,25 +65,10 @@
 }
 
 /* Recent payments and recent recipients: two blocks of one panel, split by a hairline; their empty words sit at the
-   block's start in the label size, not centred. */
+   block's start in the label size, not centred (the kit's data-lit-empty='inline', set in RecentPanel). */
 .pay-hub [data-testid='pay-recent'] > * + * {
   padding-block-start: var(--lit-gap-item);
   border-block-start: 1px solid var(--lit-line);
-}
-.pay-hub [data-testid='pay-recent'] :is(.lt-empty, .lit-empty) {
-  align-items: flex-start;
-  padding-inline: 0;
-  padding-block: 0.25rem;
-  text-align: start;
-}
-.pay-hub [data-testid='pay-recent'] :is(.lt-empty, .lit-empty) > * {
-  font-size: var(--lit-type-label-size);
-  line-height: var(--lit-type-label-line);
-  color: var(--lit-text-2);
-}
-.pay-hub [data-testid='pay-recent'] :is(.lt-empty-title, .lit-empty > [data-part='title']) {
-  font-weight: 500;
-  color: var(--lit-text-1);
 }
 
 /* The other Pay rooms: a compact row at the card's foot on a hairline, under a small label. Each link keeps a full

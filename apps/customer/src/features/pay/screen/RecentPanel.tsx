@@ -82,7 +82,7 @@ export function RecentPanel() {
     ) : null;
 
   return (
-    <div className="lt-stack" data-testid="pay-recent">
+    <div className="lt-stack" data-testid="pay-recent" data-lit-empty="inline">
       <section className="lt-stack" aria-labelledby="pay-recent-payments" data-testid="recent-payments">
         <div className="lt-title-row">
           <h2 id="pay-recent-payments">{copy.t('paymentsTitle')}</h2>
