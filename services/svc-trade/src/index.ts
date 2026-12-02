@@ -1621,6 +1621,13 @@ const holdUnknownSweep = startHoldUnknownSweepJobs({
   onCancelAllAfterAlert: (r) =>
     app.log.error(r, 'cancel-all-after sweep — a countdown could not cancel (unresolved cancel, or its stored authority lapsed)'),
   onBracketAlert: (r) => app.log.error(r, 'bracket exit sweep — a filled entry has no exit (grant gone) or an exit could not be placed'),
+  onUnpaidFillAlert: (r) =>
+    app.log.error(
+      { examined: r.examined, paid: r.paid, unpaid: r.unpaid, unclosed: r.unclosed },
+      'UNPAID FILL — a fill is written to trade.fills but the ledger has not paid it, or a paid one left its order unclosed; those orders stay open with their holds',
+    ),
+  onStrandedHoldAlert: (r) =>
+    app.log.error({ examined: r.examined, stranded: r.stranded }, 'STRANDED HOLD — a closed order still has money in its hold account'),
   onResult: (r) => {
     if (r.alerts.length === 0) return;
     app.log.error(

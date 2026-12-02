@@ -322,6 +322,8 @@ export const orders = trade.table(
     /** Contract-compatible recovery evidence; value remains in the ledger hold. */
     recoveryReason: text('recovery_reason'),
     reconciliationKey: text('reconciliation_key'),
+    /** When a closed order's hold account was read zero (`trade-service/fill-booking.ts`); null until then. */
+    holdCheckedAt: tstz('hold_checked_at'),
     /** Exact PX-S01 admission proof retained across OUTCOME_UNKNOWN retries. */
     lifecycleProof: jsonb('lifecycle_proof'),
     /** Set only on an order submitted by the cancel-then-submit replacement saga. */
@@ -416,6 +418,8 @@ export const fills = trade.table(
     rebateAsset: text('rebate_asset'),
     /** Why a leg whose order chose the token paid in the asset it received (fee-ifc.ts `IfcFeeFallback`), else null. */
     feeFallback: text('fee_fallback'),
+    /** When the fill's ledger post was seen booked (`trade-service/fill-booking.ts`); null until then. */
+    bookedAt: tstz('booked_at'),
     /** Engine sequence. One match, one sequence, forever. */
     sequence: integer('sequence').notNull(),
     ts: tstz('ts').notNull().defaultNow(),

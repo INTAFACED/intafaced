@@ -538,6 +538,12 @@ export type TradeErrorCode =
    */
   | 'trade.cancel_ahead_of_fill'
   /**
+   * The order has a fill written to `trade.fills` that the ledger has not paid (its fill event was abandoned).
+   * Closing now would leave the unpaid slice in the hold for good. Hold stays; the fill-booking control pays the fill
+   * and closes the order (`trade-service/fill-booking.ts`).
+   */
+  | 'trade.fill_unpaid'
+  /**
    * `finalize` refused an engine-miss release (#8560): the miss was not first sighted the owner's floor ago with no
    * listing since, or trade.fills show a fill. Reconcile only; the hold stays.
    */
