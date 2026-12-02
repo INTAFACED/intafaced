@@ -411,6 +411,24 @@ pub fn cmp_times(a: Amount, m: i128, c: Amount, n: i128) -> Ordering {
 /// `parseAmount`: an optionally signed decimal string, at most 18 places, inside `numeric(38,18)`. The error is
 /// `MoneyError`'s message.
 pub fn parse_amount(input: &str) -> Result<Amount, String> {
+    let too_big = || "Amount does not fit numeric(38,18)".to_owned();
+    let value = parse_scaled(input, too_big)?;
+    if value.0.unsigned_abs() > MAX_AMOUNT.0.unsigned_abs() {
+        return Err(too_big());
+    }
+    Ok(value)
+}
+
+/// `parseWorkingAmount`: `parse_amount` for an input a recipe turns into the amount it posts (a token fee's gross before
+/// its discount), bounded only by an i128 (`MAX_WORKING_AMOUNT`, `2n ** 127n - 1n`): the column's limit is the posted
+/// amount's.
+pub fn parse_working_amount(input: &str) -> Result<Amount, String> {
+    let too_big = || "Amount does not fit the ledger's 128-bit arithmetic".to_owned();
+    // A magnitude past `i128::MAX` is refused in either sign, as the TypeScript bounds it.
+    parse_scaled(input, too_big)
+}
+
+fn parse_scaled(input: &str, too_big: impl Fn() -> String + Copy) -> Result<Amount, String> {
     let malformed =
         || format!("Malformed amount \"{input}\" — expected an optionally signed decimal string");
     let t = js_trim(input);
@@ -433,7 +451,6 @@ pub fn parse_amount(input: &str) -> Result<Amount, String> {
             frac.len()
         ));
     }
-    let too_big = || "Amount does not fit numeric(38,18)".to_owned();
     let whole_value = whole
         .bytes()
         .try_fold(0u128, |n, d| {
@@ -450,9 +467,6 @@ pub fn parse_amount(input: &str) -> Result<Amount, String> {
         .and_then(|v| v.checked_add(frac_value))
         .ok_or_else(too_big)?;
     let value = i128::try_from(value).map_err(|_| too_big())?;
-    if value > MAX_AMOUNT.0 {
-        return Err(too_big());
-    }
     Ok(Amount(if negative { -value } else { value }))
 }
 
@@ -498,6 +512,35 @@ mod tests {
         );
         assert_eq!(format_difference(10 * ONE, 3 * ONE), "7");
         assert_eq!(format_difference(3 * ONE, 10 * ONE), "-7");
+    }
+
+    #[test]
+    fn a_working_amount_is_bounded_by_128_bits_and_an_amount_by_the_column() {
+        let past_column = "100000000000000000000";
+        assert_eq!(
+            parse_amount(past_column),
+            Err("Amount does not fit numeric(38,18)".to_owned())
+        );
+        assert_eq!(
+            parse_working_amount(past_column),
+            Ok(Amount::from_scaled(
+                100_000_000_000_000_000_000 * SCALE_I128
+            ))
+        );
+        assert_eq!(
+            parse_working_amount("170141183460469231731.687303715884105727"),
+            Ok(Amount::MAX)
+        );
+        let too_big = Err("Amount does not fit the ledger's 128-bit arithmetic".to_owned());
+        assert_eq!(
+            parse_working_amount("170141183460469231731.687303715884105728"),
+            too_big
+        );
+        assert_eq!(
+            parse_working_amount("-170141183460469231731.687303715884105728"),
+            too_big
+        );
+        assert_eq!(parse_working_amount("12.5"), parse_amount("12.5"));
     }
 
     #[test]

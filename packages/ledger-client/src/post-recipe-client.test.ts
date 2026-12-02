@@ -1526,6 +1526,22 @@ describe("postRecipeRequest: svc-trade's spot fee paid in the token is the regis
     refusesInput({ recipe: 'feeCharge', input: { ...TOKEN_FEE, mode: 'asset' } });
   });
 
+  it('applies the amount limit to the net it posts: a gross past the column whose net fits is charged, a net past it is refused', () => {
+    // 10^20 gross is one past numeric(38,18); 20% off, 8 × 10^19 is posted, which it holds.
+    const { request } = postRecipeRequest({ recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: '100000000000000000000' } });
+    expect(request.entries.map((e) => e.amount)).toEqual([parseAmount('80000000000000000000'), parseAmount('80000000000000000000')]);
+    expect(request.meta).toMatchObject({ gross: (10n ** 38n).toString() });
+    // With no discount the net is the gross, past the column.
+    refusesInput({ recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: '100000000000000000000', discountBps: 0 } });
+    // A gross past what the ledger's 128-bit arithmetic holds is refused whatever its discount.
+    refusesInput({ recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: '170141183460469231732', discountBps: 9_999 } });
+    // The asset mode posts its amount as it is: past the column, refused.
+    refusesInput({
+      recipe: 'feeCharge',
+      input: { chargeId: 'c', userId: PAYER, module: 'trade', mode: 'asset', assetId: 'IFC', amount: '100000000000000000000' },
+    });
+  });
+
   it('svc-trade holds the feeCharge grant', () => {
     expect((LEDGER_POST_ALLOWLIST['svc-trade'] as Record<string, unknown>).feeCharge).toBeDefined();
   });

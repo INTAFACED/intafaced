@@ -41,12 +41,32 @@ function fitsColumn(value: Amount): void {
   }
 }
 
-/** Parse a decimal string into the scaled bigint. Rejects anything lossy. */
+/** Parse a decimal string into the scaled bigint. Rejects anything lossy, and anything the column cannot hold. */
 export function parseAmount(input: AmountString | Amount): Amount {
-  if (typeof input === 'bigint') {
-    fitsColumn(input);
-    return input;
+  const value = typeof input === 'bigint' ? input : parseScaled(input);
+  fitsColumn(value);
+  return value;
+}
+
+/**
+ * The largest magnitude a recipe works on before it posts: what the ledger's arithmetic holds (an i128 in svc-ledger,
+ * `crates/service-kit/src/money.rs`), past the column, because only the amount posted must fit the column.
+ */
+export const MAX_WORKING_AMOUNT: Amount = 2n ** 127n - 1n;
+
+/**
+ * `parseAmount` for an input a recipe turns into the amount it posts (a token fee's gross before its discount): the
+ * column's limit is the posted amount's, so here the bound is only `MAX_WORKING_AMOUNT`.
+ */
+export function parseWorkingAmount(input: AmountString): Amount {
+  const value = parseScaled(input);
+  if (value > MAX_WORKING_AMOUNT || value < -MAX_WORKING_AMOUNT) {
+    throw new MoneyError(`Amount does not fit the ledger's 128-bit arithmetic`);
   }
+  return value;
+}
+
+function parseScaled(input: AmountString): Amount {
   if (typeof input !== 'string') throw new MoneyError(`Amount must be a decimal string, got ${typeof input}`);
 
   const trimmed = input.trim();
@@ -60,9 +80,7 @@ export function parseAmount(input: AmountString | Amount): Amount {
 
   const padded = frac.padEnd(DECIMALS, '0');
   const value = BigInt(whole ?? '0') * SCALE + BigInt(padded || '0');
-  const signed = sign === '-' ? -value : value;
-  fitsColumn(signed);
-  return signed;
+  return sign === '-' ? -value : value;
 }
 
 /** Canonical decimal string: no trailing zeros, no exponent, "0" for zero. */

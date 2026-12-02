@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { isRecord } from '@intafaced/contracts/guards';
 import { defineProcedure } from '@intafaced/contracts/procedure';
-import { MoneyError, parseAmount, sum } from './money.js';
+import { MoneyError, parseAmount, parseWorkingAmount, sum } from './money.js';
 import { rewardsEngine } from './accounts.js';
 import { recipes, type RecipeName } from './recipes/index.js';
 import { BANK_TRANSFER_KEY_SPACES } from './recipes/bank.js';
@@ -807,7 +807,7 @@ const RECIPE_DOORS = {
     run: (input) => {
       const i = feeChargeWire.parse(input);
       return recipes.feeCharge(
-        i.mode === 'asset' ? { ...i, amount: parseAmount(i.amount) } : { ...i, grossTokenAmount: parseAmount(i.grossTokenAmount) },
+        i.mode === 'asset' ? { ...i, amount: parseAmount(i.amount) } : { ...i, grossTokenAmount: parseWorkingAmount(i.grossTokenAmount) },
       );
     },
   },
