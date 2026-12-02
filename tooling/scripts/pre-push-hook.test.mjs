@@ -595,15 +595,16 @@ test('the CI-running notice gets the head each push replaces and prints at the e
 // Workflows may not write commit statuses or checks (tooling/ci/workflow-writes.mjs, the real script): a pushed workflow
 // a branch can run that is granted `statuses: write` is refused, named; one that only reads goes through.
 test('a pushed workflow that may write statuses is refused, named; one that only reads goes through', () => {
-  const rule = { 'tooling/ci/workflow-writes.mjs': readFileSync(join(ROOT, 'tooling', 'ci', 'workflow-writes.mjs'), 'utf8') };
   const workflow = (perm) =>
     `on: pull_request\npermissions:\n  ${perm}\njobs:\n  j:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo\n`;
   for (const [perm, code] of [
     ['statuses: write', 1],
     ['statuses: read', 0],
   ]) {
-    const p = plant({ prettier: 'exit 0', base: rule, change: { '.github/workflows/w.yml': workflow(perm) } });
+    const p = plant({ prettier: 'exit 0', change: { '.github/workflows/w.yml': workflow(perm) } });
     try {
+      mkdirSync(join(p.work, 'tooling', 'ci'), { recursive: true });
+      copyFileSync(join(ROOT, 'tooling', 'ci', 'workflow-writes.mjs'), join(p.work, 'tooling', 'ci', 'workflow-writes.mjs'));
       const r = p.push();
       assert.equal(r.code, code, r.out);
       if (code) {
