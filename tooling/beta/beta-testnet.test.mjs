@@ -363,3 +363,24 @@ test("a tester's own browser wallet, connected and signed for, is the address se
   assert.equal(testnetAddress({ embedded: null, connections: [] }), null);
   assert.equal(testnetAddress({ embedded: null, connections: undefined }), null);
 });
+
+test('a send the venue accepted is counted as delivered and never re-sent even if the recipient moved the balance and the run ended badly', async () => {
+  const w = world({ wallets: { u1: addr(1) } });
+  w.deps.runAccepted = async (id) => id === '1001';
+  await w.step([cand('u1')]);
+  assert.equal(w.dispatches.length, 1);
+  // The venue accepted the send, the recipient immediately moved or locked the funds (so balance reads 0),
+  // and the workflow run ended in failure.
+  w.runs.get('1001').status = 'completed';
+  w.runs.get('1001').conclusion = 'failure';
+  w.balances.set(addr(1), '0');
+  await w.step([]);
+  assert.equal(w.records()[0].state, 'sent');
+  // Even after the retry interval passes multiple times, the funder never re-sends it.
+  for (let i = 0; i < MAX_TRIES; i++) {
+    w.clock += RETRY_AFTER_MS * 2;
+    await w.step([cand('u1')]);
+  }
+  assert.equal(w.dispatches.length, 1);
+  w.done();
+});
