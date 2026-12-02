@@ -70,6 +70,7 @@ const ENV_KEYS = [
   'INTAFACED_BETA_POSTURE',
   'NODE_ENV',
   'DATABASE_URL',
+  'PGPASSWORD',
   'INTERNAL_SERVICE_SECRET',
   'JWT_ACCESS_SECRET',
   'EDGE_PRINCIPAL_SECRET',
@@ -81,6 +82,8 @@ const ENV_KEYS = [
   'TRADE_AGENT_KEY_SEED',
 ] as const;
 
+const CI_LOCAL_CHAIN_ENV = /(?:^|_)(?:RPC|BUNDLER)(?:_|$)|(?:^|_)(?:INDEXER|PROTOCOL|CHAIN)_WS_URL$|CHAIN_URL$/i;
+
 describe('svc-trade boot refusal of the public TEST agent key seed off the simulator (#12383)', () => {
   const saved = new Map<string, string | undefined>();
   const servers: Array<() => Promise<void>> = [];
@@ -88,6 +91,12 @@ describe('svc-trade boot refusal of the public TEST agent key seed off the simul
   function saveEnv() {
     for (const k of ENV_KEYS) {
       if (!saved.has(k)) saved.set(k, process.env[k]);
+    }
+    for (const k of Object.keys(process.env)) {
+      if (CI_LOCAL_CHAIN_ENV.test(k)) {
+        if (!saved.has(k)) saved.set(k, process.env[k]);
+        delete process.env[k];
+      }
     }
   }
 
@@ -114,7 +123,8 @@ describe('svc-trade boot refusal of the public TEST agent key seed off the simul
     if (opts.betaPosture !== undefined) process.env.INTAFACED_BETA_POSTURE = opts.betaPosture;
     else delete process.env.INTAFACED_BETA_POSTURE;
     process.env.NODE_ENV = 'test';
-    process.env.DATABASE_URL = 'postgres://svc_trade:x1234567890123456789012345678901@127.0.0.1:5432/svc_trade';
+    process.env.DATABASE_URL = 'postgres://svc_trade@127.0.0.1:5432/svc_trade_test';
+    process.env.PGPASSWORD = 'unit-pass-not-a-secret-0123456789';
     process.env.INTERNAL_SERVICE_SECRET = '1'.repeat(64);
     process.env.JWT_ACCESS_SECRET = '2'.repeat(64);
     process.env.EDGE_PRINCIPAL_SECRET = '3'.repeat(64);
@@ -131,7 +141,7 @@ describe('svc-trade boot refusal of the public TEST agent key seed off the simul
     const wiring = wireUserVenue({
       app,
       sql: fakeSql(opts.approvalRows),
-      bus: { publish: async () => undefined },
+      bus: { publish: async () => ({}) as never },
       stepUp: { require: async () => undefined } as never,
       perks: { perksOf: async () => ({ tier: 'regular', feeDiscountBps: 0 }) } as never,
     });
