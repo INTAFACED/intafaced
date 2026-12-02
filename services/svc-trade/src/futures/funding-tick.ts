@@ -13,7 +13,7 @@
  */
 import type { Amount } from '@intafaced/ledger-client';
 import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
-import { formatAmount, parseAmount } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount, refusedWith } from '@intafaced/ledger-client';
 import { planFundingSettlement, summarizeFundingPlan, type FundingOpenPosition, type FundingLeg } from './funding-settlement.js';
 import { assertFundingRateWithinBound } from './funding-rate-bound.js';
 
@@ -28,6 +28,8 @@ export interface FundingMemberSnapshot {
   readonly size: string;
   readonly entryPrice: string;
   readonly marginAsset: string;
+  /** Payer's available collateral pot at freeze time (decimal string; absent on pre-cap rows). */
+  readonly margin?: string;
 }
 
 export function snapshotFundingMembers(positions: readonly FundingOpenPosition[]): FundingMemberSnapshot[] {
@@ -38,6 +40,7 @@ export function snapshotFundingMembers(positions: readonly FundingOpenPosition[]
     size: formatAmount(p.size),
     entryPrice: formatAmount(p.entryPrice),
     marginAsset: p.marginAsset,
+    ...(p.margin !== undefined ? { margin: formatAmount(p.margin) } : {}),
   }));
 }
 
@@ -49,6 +52,7 @@ export function positionsFromFundingSnapshots(snaps: readonly FundingMemberSnaps
     size: parseAmount(s.size),
     entryPrice: parseAmount(s.entryPrice),
     marginAsset: s.marginAsset,
+    ...(s.margin !== undefined ? { margin: parseAmount(s.margin) } : {}),
   }));
 }
 
@@ -181,6 +185,12 @@ export interface FundingTickDeps {
   now?: () => Date;
 }
 
+export interface FundingRefusedLeg {
+  readonly payerPositionId: string;
+  readonly payeePositionId: string;
+  readonly amount: string;
+}
+
 export type FundingTickResult =
   | { status: 'skipped'; reason: 'no_rate' | 'already_settled' | 'no_positions' | 'no_legs'; periodId?: string }
   | {
@@ -190,6 +200,8 @@ export type FundingTickResult =
       rate: string;
       legCount: number;
       summary: string;
+      /** Legs the ledger refused for insufficient funds (payer pot below leg amount). Absent when none refused. */
+      refusedLegs?: readonly FundingRefusedLeg[];
     };
 
 /**
@@ -224,13 +236,8 @@ export async function runFundingTick(deps: FundingTickDeps, marketId: string): P
     return { status: 'skipped', reason: 'no_positions', periodId: quote.periodId };
   }
 
-  // The bound is asserted on the QUOTE before anything is frozen: a refused tick posts nothing, so it must also
-  // lock nothing. Freezing the membership first pinned the positions open at the refused moment, and the period
-  // then settled from that stale snapshot once the publisher corrected the rate.
-  // When a rate is already frozen the quote is irrelevant (the frozen one is what posts), so a later over-bound
-  // republish cannot block a period whose legs are already in the ledger at a valid rate.
   const prior = await deps.periods.peekRate(quote.periodId);
-  if (prior === null) assertFundingRateWithinBound(quote.rate, deps.maxAbsRate);
+  assertFundingRateWithinBound(prior ?? quote.rate, deps.maxAbsRate);
 
   // Membership + size/notional frozen on the first plan for this periodId.
   // Replays plan from that snapshot only — never open-now size, never a mid-gap
@@ -270,44 +277,61 @@ export async function runFundingTick(deps: FundingTickDeps, marketId: string): P
     return { status: 'skipped', reason: 'no_legs', periodId: quote.periodId };
   }
 
-  await postLegs(deps.ledger, legs);
+  const { posted, refused } = await postLegs(deps.ledger, legs);
 
-  // Ledger first, then row. The ledger dedupes on its own key, and the applier
-  // is idempotent on (position, period) — both matter, because markSettled below
-  // is written last, so a restart in this gap replays everything above it.
-  // Without this step at all, close/liquidation read open-time margin and
-  // over-release; without its idempotency, a replay charges margin twice.
-  //
-  // No longer guarded by `if (deps.margins)`. The guard read as caution and
-  // acted as an opt-out from the margin move: a wire that forgot the dep settled
-  // funding in the ledger and left every position's margin untouched, with no
-  // error anywhere. `margins` is required, so this always runs.
-  //
-  // D26-P1-T1f / MVP-6: long/short funding is a pure transfer. Refuse before
-  // margin apply if nets do not conserve (sum ≠ 0) — never mint or burn.
-  const nets = netFundingPaid(legs);
-  assertFundingNetsZero(nets);
-  await deps.margins.applyFundingNets(nets, quote.periodId);
+  if (posted.length > 0) {
+    const nets = netFundingPaid(posted);
+    assertFundingNetsZero(nets);
+    await deps.margins.applyFundingNets(nets, quote.periodId);
+  }
 
   await deps.periods.markSettled(quote.periodId, {
-    legCount: legs.length,
-    totalPosted: legs.length,
+    legCount: posted.length,
+    totalPosted: posted.length,
   });
+
+  const refusedLegs: FundingRefusedLeg[] = refused.map((leg) => ({
+    payerPositionId: leg.payerPositionId,
+    payeePositionId: leg.payeePositionId,
+    amount: formatAmount(leg.amount),
+  }));
+  const baseSummary = summarizeFundingPlan(posted);
+  const summary = refusedLegs.length > 0 ? `${baseSummary} (${refusedLegs.length} short leg(s) skipped)` : baseSummary;
 
   return {
     status: 'settled',
     periodId: quote.periodId,
     marketId: quote.marketId,
     rate,
-    legCount: legs.length,
-    summary: summarizeFundingPlan(legs),
+    legCount: posted.length,
+    summary,
+    ...(refusedLegs.length > 0 ? { refusedLegs } : {}),
   };
 }
 
-async function postLegs(ledger: RecipePoster, legs: readonly FundingLeg[]): Promise<void> {
+/**
+ * Post each planned leg to the ledger.
+ *
+ * A definite single-attempt `ledger.insufficient_funds` refusal is recorded and skipped instead of
+ * throwing part-way, so booked legs still get their margin updates and the period settles cleanly.
+ * Retried refusals and any other error rethrow so the period stays unsettled and replays.
+ */
+async function postLegs(ledger: RecipePoster, legs: readonly FundingLeg[]): Promise<{ posted: FundingLeg[]; refused: FundingLeg[] }> {
+  const posted: FundingLeg[] = [];
+  const refused: FundingLeg[] = [];
   for (const leg of legs) {
-    await ledger.postRecipe(leg.call);
+    try {
+      await ledger.postRecipe(leg.call);
+      posted.push(leg);
+    } catch (err) {
+      if (refusedWith(err, ['ledger.insufficient_funds'], { singleAttempt: true })) {
+        refused.push(leg);
+        continue;
+      }
+      throw err;
+    }
   }
+  return { posted, refused };
 }
 
 /** Net paid per position: positive = paid out of collateral, negative = received to available. */
@@ -359,7 +383,7 @@ export function memoryFundingMarginApplier(): FundingMarginApplier & {
   paidByPosition(positionId: string): Amount;
   applied(): ReadonlyArray<{ positionId: string; periodId: string }>;
 } {
-  const claimed = new Set<string>();
+  const claimed = new Map<string, Amount>();
   const paid = new Map<string, Amount>();
   const log: Array<{ positionId: string; periodId: string }> = [];
 
@@ -367,9 +391,11 @@ export function memoryFundingMarginApplier(): FundingMarginApplier & {
     async applyFundingNets(nets, periodId) {
       for (const net of nets) {
         const key = `${net.positionId}:${periodId}`;
-        if (claimed.has(key)) continue;
-        claimed.add(key);
-        paid.set(net.positionId, (paid.get(net.positionId) ?? 0n) + net.paid);
+        const prev = claimed.get(key) ?? 0n;
+        const delta = net.paid - prev;
+        if (delta === 0n) continue;
+        claimed.set(key, net.paid);
+        paid.set(net.positionId, (paid.get(net.positionId) ?? 0n) + delta);
         log.push({ positionId: net.positionId, periodId });
       }
     },
@@ -406,6 +432,7 @@ export function memoryFundingPeriodStore(): FundingPeriodStore {
             size: p.size,
             entryPrice: p.entryPrice,
             marginAsset: p.marginAsset,
+            ...(p.margin !== undefined ? { margin: p.margin } : {}),
           })),
         );
       }
