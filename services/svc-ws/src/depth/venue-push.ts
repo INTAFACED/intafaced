@@ -42,7 +42,7 @@ export interface VenueBookPushOptions {
 }
 
 /** How long a market whose book is our engine's waits before asking for the venue's stream again. */
-export const ENGINE_RECHECK_MS = 30_000;
+const ENGINE_RECHECK_MS = 30_000;
 const RETRY_MS = 1_000;
 const SILENT_MS = 40_000;
 const VENUE_DOOR_OFF = 'trade.user_venue_off';

@@ -143,9 +143,9 @@ export function classifyFetchFailure(err: unknown): Failure {
 export type ConnectedHttpUserVenue = HttpUserVenue & UserVenueReads;
 
 /** After a book stream breaks, it is opened again no sooner than this. */
-export const BOOK_STREAM_RETRY_MS = 1_000;
+const BOOK_STREAM_RETRY_MS = 1_000;
 /** A book stream that has sent nothing, not even its keepalive, for this long is treated as broken. */
-export const BOOK_STREAM_SILENT_MS = 40_000;
+const BOOK_STREAM_SILENT_MS = 40_000;
 
 export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watchBook'> {
   private constructor(
