@@ -232,6 +232,11 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
     ]);
     expect(await store.ownerSignedAccounts(PERSON, 'another-venue')).toEqual([]);
     expect(await store.ownerSignedAccounts('22222222-2222-4222-8222-2222222222b9', 'test-venue-sim')).toEqual([]);
+    expect((await store.ownerSignedAccountsAll('test-venue-sim')).filter((a) => a.userId === PERSON)).toEqual([
+      { userId: PERSON, owner: OWNER, subAccount: null },
+      { userId: PERSON, owner: OWNER, subAccount: SUB },
+    ]);
+    expect(await store.ownerSignedAccountsAll('another-venue')).toEqual([]);
   });
 
   it('reads the builder fee rate of the orders we routed, by venue client order id (J-derivatives-17 #4)', async () => {

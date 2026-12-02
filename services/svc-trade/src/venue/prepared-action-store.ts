@@ -118,26 +118,45 @@ export interface OwnerSignedAccount {
   readonly subAccount: string | null;
 }
 
-/** One account per owner and sub-account, sorted, from the stored actions that name it. */
+/** The fields of a stored action that say which account its signer owns: all `signedAccountsOf` reads. */
+interface SignedAccountFields {
+  readonly userId: string;
+  readonly venueId: string;
+  readonly owner: string;
+  readonly subAccount: string | null;
+  readonly signerRole: string;
+  readonly signerAddress: string;
+  readonly signedBy: string | null;
+}
+
+const accountFieldsOf = (row: StoredVenueAction): SignedAccountFields => ({
+  userId: row.userId,
+  venueId: row.prepared.venueId,
+  owner: row.prepared.account.owner,
+  subAccount: row.prepared.account.subAccount ?? null,
+  signerRole: row.prepared.signer.role,
+  signerAddress: row.prepared.signer.address,
+  signedBy: row.signature?.signedBy ?? null,
+});
+
 /** `signedAccountsOf` for every person the rows name, sorted by person. */
 function everyonesSignedAccounts(
-  rows: readonly StoredVenueAction[],
+  rows: readonly SignedAccountFields[],
   venueId: string,
 ): (OwnerSignedAccount & { readonly userId: string })[] {
   const users = [...new Set(rows.map((r) => r.userId))].sort();
   return users.flatMap((userId) => signedAccountsOf(rows, userId, venueId).map((a) => ({ userId, ...a })));
 }
 
-function signedAccountsOf(rows: Iterable<StoredVenueAction>, userId: string, venueId: string): OwnerSignedAccount[] {
+/** One account per owner and sub-account, sorted, from the stored actions that name it. */
+function signedAccountsOf(rows: Iterable<SignedAccountFields>, userId: string, venueId: string): OwnerSignedAccount[] {
   const seen = new Map<string, OwnerSignedAccount>();
   for (const row of rows) {
-    const p = row.prepared;
-    if (row.userId !== userId || p.venueId !== venueId || !row.signature) continue;
-    const owner = p.account.owner.toLowerCase();
-    if (p.signer.role !== 'owner' || p.signer.address.toLowerCase() !== owner) continue;
-    if (row.signature.signedBy.toLowerCase() !== owner) continue;
-    const subAccount = p.account.subAccount ?? null;
-    seen.set(`${owner}\u0000${subAccount ?? ''}`, { owner, subAccount });
+    if (row.userId !== userId || row.venueId !== venueId || row.signedBy === null) continue;
+    const owner = row.owner.toLowerCase();
+    if (row.signerRole !== 'owner' || row.signerAddress.toLowerCase() !== owner) continue;
+    if (row.signedBy.toLowerCase() !== owner) continue;
+    seen.set(`${owner}\u0000${row.subAccount ?? ''}`, { owner, subAccount: row.subAccount });
   }
   return [...seen.values()].sort((a, b) => a.owner.localeCompare(b.owner) || (a.subAccount ?? '').localeCompare(b.subAccount ?? ''));
 }
@@ -388,11 +407,11 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
   }
 
   async ownerSignedAccounts(userId: string, venueId: string) {
-    return signedAccountsOf(this.rows.values(), userId, venueId);
+    return signedAccountsOf([...this.rows.values()].map(accountFieldsOf), userId, venueId);
   }
 
   async ownerSignedAccountsAll(venueId: string) {
-    return everyonesSignedAccounts([...this.rows.values()], venueId);
+    return everyonesSignedAccounts([...this.rows.values()].map(accountFieldsOf), venueId);
   }
 
   async placedOrder(userId: string, venueClientOrderId: string) {
@@ -455,6 +474,16 @@ function fromRow(row: Row): StoredVenueAction {
     lastOutcome: row.last_outcome ? decodeVenueWire<VenueSubmitOutcome>(row.last_outcome) : null,
   };
 }
+
+const signedAccountRow = z.object({
+  user_id: z.string(),
+  venue_id: z.string(),
+  owner: z.string(),
+  sub_account: z.string().nullable(),
+  signer_role: z.string(),
+  signer_address: z.string(),
+  signed_by: z.string().nullable(),
+});
 
 export class SqlPreparedActionStore implements PreparedActionStore {
   constructor(private readonly sql: Sql) {}
@@ -567,30 +596,33 @@ export class SqlPreparedActionStore implements PreparedActionStore {
   }
 
   async ownerSignedAccounts(userId: string, venueId: string) {
-    // Every signed row of this person on this venue; the owner checks are the same code as the in-memory store's.
-    const rows = await this.sql<Row[]>`
-      SELECT user_id, business_key, created_at, prepared, signature, last_outcome FROM trade.user_venue_actions
-      WHERE user_id = ${userId} AND venue_id = ${venueId} AND signature IS NOT NULL`;
-    return signedAccountsOf(rows.map(fromRow), userId, venueId);
+    return signedAccountsOf(await this.signedAccountFields(venueId, userId), userId, venueId);
   }
 
   async ownerSignedAccountsAll(venueId: string) {
-    // Each person with a row a wallet signed as the account's owner on this venue, then their accounts as
-    // ownerSignedAccounts reads them (the owner checks are signedAccountsOf's).
-    const users = z
-      .object({ user_id: z.string() })
+    return everyonesSignedAccounts(await this.signedAccountFields(venueId, null), venueId);
+  }
+
+  private async signedAccountFields(venueId: string, userId: string | null): Promise<SignedAccountFields[]> {
+    const rows = await this.sql`
+      SELECT DISTINCT user_id, venue_id,
+        prepared #>> '{account,owner}' AS owner, prepared #>> '{account,subAccount}' AS sub_account,
+        prepared #>> '{signer,role}' AS signer_role, prepared #>> '{signer,address}' AS signer_address,
+        signature ->> 'signedBy' AS signed_by
+      FROM trade.user_venue_actions
+      WHERE venue_id = ${venueId} AND signature IS NOT NULL ${userId === null ? this.sql`` : this.sql`AND user_id = ${userId}`}`;
+    return signedAccountRow
       .array()
-      .parse(
-        await this.sql`
-          SELECT DISTINCT user_id FROM trade.user_venue_actions
-          WHERE venue_id = ${venueId} AND signature IS NOT NULL AND prepared->'signer'->>'role' = 'owner'
-          ORDER BY user_id`,
-      );
-    const out: (OwnerSignedAccount & { readonly userId: string })[] = [];
-    for (const { user_id: userId } of users) {
-      for (const account of await this.ownerSignedAccounts(userId, venueId)) out.push({ userId, ...account });
-    }
-    return out;
+      .parse(rows)
+      .map((r) => ({
+        userId: r.user_id,
+        venueId: r.venue_id,
+        owner: r.owner,
+        subAccount: r.sub_account,
+        signerRole: r.signer_role,
+        signerAddress: r.signer_address,
+        signedBy: r.signed_by,
+      }));
   }
 
   async placedOrder(userId: string, venueClientOrderId: string) {
