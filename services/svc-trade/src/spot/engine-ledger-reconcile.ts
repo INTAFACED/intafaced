@@ -62,6 +62,8 @@ export interface TradeOrderClaim {
   readonly holdAsset: string;
   /** Live hold balance as scaled bigint. */
   readonly holdAmount: Amount;
+  /** Database clock captured before reading the hold balance, used to bound pending deletes. */
+  readonly ledgerReadAt?: string;
 }
 
 /** Build the engine-facing claim. `funded` is hold > 0 only. */
@@ -205,6 +207,7 @@ type OpenPendingRow = {
   qty: string;
   filled_qty: string;
   hold_asset: string;
+  ledger_read_at?: string;
 };
 
 /**
@@ -217,7 +220,7 @@ export async function loadTradeOrderClaims(
 ): Promise<TradeOrderClaim[]> {
   const capped = Math.min(Math.max(Math.floor(limit), 1), RECONCILE_ORDER_PAGE_LIMIT);
   const rows = await sql<OpenPendingRow[]>`
-    SELECT id, user_id, market_id, status, qty::text, filled_qty::text, hold_asset
+    SELECT id, user_id, market_id, status, qty::text, filled_qty::text, hold_asset, now()::text AS ledger_read_at
       FROM trade.orders
      WHERE status IN ('pending', 'open', 'recovery_required')
      ORDER BY created_at ASC
@@ -240,6 +243,7 @@ export async function loadTradeOrderClaims(
       userId: row.user_id,
       holdAsset: row.hold_asset,
       holdAmount: hold,
+      ...(row.ledger_read_at ? { ledgerReadAt: row.ledger_read_at } : {}),
     });
   }
   return claims;
@@ -278,14 +282,16 @@ export async function runEngineLedgerReconcileTick(deps: EngineLedgerReconcileTi
 
   if (doDelete) {
     for (const orderId of plan.deleteUnfundedPendingIds) {
-      // Re-check: still pending, and old enough that an in-flight hold post
-      // (25s ledger timeout, 7 min trust window) can no longer commit.
-      // A hold that lands after the plan read keeps a younger row.
+      const readAt = claimsById.get(orderId)?.ledgerReadAt;
+      if (!readAt) continue;
+      // Re-check: still pending, and old enough before the ledger read started
+      // that an in-flight hold post (25s ledger timeout, 7 min trust window)
+      // can no longer commit after that zero-hold read.
       const rows = await deps.sql<{ id: string }[]>`
         DELETE FROM trade.orders
          WHERE id = ${orderId}
            AND status = 'pending'
-           AND updated_at <= now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS})
+           AND updated_at <= ${readAt}::timestamptz - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS})
         RETURNING id
       `;
       if (rows.length > 0) deleted.push(orderId);

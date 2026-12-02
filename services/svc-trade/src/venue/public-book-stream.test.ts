@@ -50,7 +50,7 @@ afterEach(async () => {
   await app?.close();
 });
 
-async function mount(on = true, connect = () => HttpUserVenue.connect({ baseUrl: venueUrl, timeoutMs: 2000 })) {
+async function mount(on = true, connect = () => HttpUserVenue.connect({ baseUrl: venueUrl, timeoutMs: 2000 }), host = '127.0.0.1') {
   app = Fastify();
   const door = new UserVenueDoor({
     connect,
@@ -73,13 +73,13 @@ async function mount(on = true, connect = () => HttpUserVenue.connect({ baseUrl:
     requireTradeJurisdiction: () => true,
     slippageCapBps: null,
   });
-  tradeUrl = await app.listen({ host: '127.0.0.1', port: 0 });
+  tradeUrl = await app.listen({ host, port: 0 });
 }
 
 /** Opens the stream; `events` fills as they land, each with the time it landed. */
-async function open(symbol: string) {
+async function open(symbol: string, baseUrl = tradeUrl) {
   const abort = new AbortController();
-  const res = await fetch(`${tradeUrl}/api/v1/venue/public-book/stream?symbol=${symbol}&depth=10`, { signal: abort.signal });
+  const res = await fetch(`${baseUrl}/api/v1/venue/public-book/stream?symbol=${symbol}&depth=10`, { signal: abort.signal });
   const events: Array<ServerEvent & { at: number }> = [];
   const waiters: Array<() => void> = [];
   if (res.ok && res.body)
@@ -223,5 +223,143 @@ describe('the public book, pushed', () => {
     expect(s.events[had + 1]!.event).toBe('message');
     expect(bestBid(s.events[had + 1]!)).toBeDefined();
     s.close();
+  });
+
+  it('caps open public book streams per client with a typed 429, isolates other clients, and frees slots on close', async () => {
+    const STREAM_CAP = 64;
+    await mount(true, undefined, '::');
+    const port = new URL(tradeUrl).port;
+    const clientA = `http://127.0.0.1:${port}`;
+    const clientB = `http://[::1]:${port}`;
+    const opened: Array<Awaited<ReturnType<typeof open>>> = [];
+    try {
+      for (let i = 0; i < STREAM_CAP; i += 1) {
+        const s = await open('BTC-PERP', clientA);
+        expect(s.res.status).toBe(200);
+        opened.push(s);
+      }
+      const over = await fetch(`${clientA}/api/v1/venue/public-book/stream?symbol=BTC-PERP&depth=10`);
+      expect(over.status).toBe(429);
+      expect(over.headers.get('retry-after')).toBe('1');
+      expect(await over.json()).toMatchObject({
+        code: 'RateLimitExceeded',
+        intafacedCode: 'trade.public_book_stream_limit',
+        retryAfter: 1,
+      });
+
+      // Another client IP is unaffected while clientA is at its cap.
+      const other = await open('BTC-PERP', clientB);
+      opened.push(other);
+      expect(other.res.status).toBe(200);
+      await other.next(1);
+
+      // Closing one of clientA's open streams frees a slot for clientA.
+      opened.shift()!.close();
+      await expect
+        .poll(async () => {
+          const probe = await open('BTC-PERP', clientA);
+          if (probe.res.status !== 200) return probe.res.status;
+          await probe.next(1);
+          opened.push(probe);
+          return probe.res.status;
+        })
+        .toBe(200);
+    } finally {
+      for (const s of opened) s.close();
+    }
+  });
+
+  it('ignores spoofed forwarding headers and enforces the cap across concurrent opens', async () => {
+    const STREAM_CAP = 64;
+    await mount();
+    const opened: Array<Awaited<ReturnType<typeof open>>> = [];
+    const aborts: AbortController[] = [];
+    try {
+      for (let i = 0; i < STREAM_CAP - 2; i += 1) {
+        const s = await open('BTC-PERP');
+        expect(s.res.status).toBe(200);
+        opened.push(s);
+      }
+      // 2 slots left: 5 concurrent opens with forged forwarding headers must admit only 2 and refuse 3.
+      const burst = Array.from({ length: 5 }, (_, i) => {
+        const abort = new AbortController();
+        aborts.push(abort);
+        return fetch(`${tradeUrl}/api/v1/venue/public-book/stream?symbol=BTC-PERP&depth=10`, {
+          signal: abort.signal,
+          headers: {
+            'x-forwarded-for': `203.0.113.${i + 1}`,
+            'x-real-ip': `203.0.113.${i + 1}`,
+            'x-intafaced-client-ip': `203.0.113.${i + 1}`,
+          },
+        });
+      });
+      const responses = await Promise.all(burst);
+      const statuses = responses.map((r) => r.status).sort((a, b) => a - b);
+      expect(statuses).toEqual([200, 200, 429, 429, 429]);
+
+      for (const r of responses) {
+        if (r.status === 429) {
+          expect(r.headers.get('retry-after')).toBe('1');
+          expect(await r.json()).toMatchObject({
+            code: 'RateLimitExceeded',
+            intafacedCode: 'trade.public_book_stream_limit',
+            retryAfter: 1,
+          });
+        }
+      }
+    } finally {
+      for (const a of aborts) a.abort();
+      for (const s of opened) s.close();
+    }
+  });
+
+  it('frees the cap slot when a stream refuses before opening or the client disconnects early', async () => {
+    const STREAM_CAP = 64;
+    let asking = false;
+    let releaseConnect!: () => void;
+    const gate = new Promise<void>((r) => (releaseConnect = r));
+    let slowOnce = true;
+    await mount(true, async () => {
+      if (slowOnce) {
+        slowOnce = false;
+        asking = true;
+        await gate;
+      }
+      return HttpUserVenue.connect({ baseUrl: venueUrl, timeoutMs: 2000 });
+    });
+
+    const opened: Array<Awaited<ReturnType<typeof open>>> = [];
+    try {
+      // 1. Client disconnects while watch is still opening: slot must be released.
+      const earlyAbort = new AbortController();
+      const pending = fetch(`${tradeUrl}/api/v1/venue/public-book/stream?symbol=BTC-PERP&depth=10`, { signal: earlyAbort.signal });
+      await expect.poll(() => asking).toBe(true);
+      earlyAbort.abort();
+      await pending.catch(() => {});
+      releaseConnect();
+
+      // 2. Fill all but one slot.
+      for (let i = 0; i < STREAM_CAP - 1; i += 1) {
+        const s = await open('BTC-PERP');
+        expect(s.res.status).toBe(200);
+        opened.push(s);
+      }
+
+      // 3. Pre-stream refusal (unlisted market) must not leak the remaining slot.
+      const unknown = await fetch(`${tradeUrl}/api/v1/venue/public-book/stream?symbol=NOPE-PERP`);
+      expect(unknown.status).toBe(422);
+
+      // 4. The final slot is still available, and the one after it refuses 429.
+      const last = await open('BTC-PERP');
+      opened.push(last);
+      expect(last.res.status).toBe(200);
+      await last.next(1);
+
+      const over = await fetch(`${tradeUrl}/api/v1/venue/public-book/stream?symbol=BTC-PERP&depth=10`);
+      expect(over.status).toBe(429);
+      expect(await over.json()).toMatchObject({ intafacedCode: 'trade.public_book_stream_limit' });
+    } finally {
+      for (const s of opened) s.close();
+    }
   });
 });

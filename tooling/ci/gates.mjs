@@ -345,9 +345,9 @@ export const NOT_GATES = {
   'ci-affected.mjs':
     'path classifier for named CI test shards and the merge-seal aggregator. Invoked from ci.yml `changes` / `merge-seal` jobs. Not a doctrine gate: a laptop verify has no GitHub event payload, and reddening verify over missing GITHUB_OUTPUT is how a classifier gets deleted. Its tests are ci-affected.test.mjs.',
   'rust-scope.mjs':
-    "not a gate: the cargo arguments ci.yml's `Rust` and `Rust a year ahead` jobs build and test with (#12185): the crates a change touched (ci-affected.mjs rustScope) and every crate that depends on them, read from `cargo metadata`, else the whole workspace. A laptop verify has no change to scope. Its tests are rust-scope.test.mjs.",
+    "not a gate: the cargo arguments ci.yml's `Rust (<part>)` and `Rust a year ahead (<part>)` jobs build and test with (#12185): the crates a change touched (ci-affected.mjs rustScope) and every crate that depends on them, read from `cargo metadata`, else the whole workspace, and each part's share of them (PARTS). A laptop verify has no change to scope. Its tests are rust-scope.test.mjs.",
   'bug-test-base.mjs':
-    "runs from ci.yml's `Bug test on the base` job on a pull request that closes a `bug` issue: puts the change's non-test files back to main and runs its changed tests there (#11267). Not a doctrine gate: it needs the pull request's merge commit, its issue and the test databases, so a laptop verify has no input. bug-test-base.test.mjs runs it on a throwaway repository.",
+    "runs from ci.yml's `Bug test on the base` job, main's copy, on every pull request: names the `bug` issue it fixes (`--which`), and for one puts the change's non-test files back to main and runs its changed tests there (#11267). Not a doctrine gate: it needs the pull request's merge commit, its issue and the test databases, so a laptop verify has no input. bug-test-base.test.mjs runs it on a throwaway repository.",
   'bug-test-base-reporter.mjs':
     'the node:test reporter bug-test-base.mjs runs a test file with. It asserts nothing by itself; bug-test-base.test.mjs runs through it.',
   'bisect-main.mjs':

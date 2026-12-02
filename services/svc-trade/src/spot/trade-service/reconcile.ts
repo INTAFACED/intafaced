@@ -12,6 +12,7 @@ import { TradeError, type ReconcileResult } from '../types.js';
 import type { TradeServiceInternal } from '../trade-service.js';
 import { fillsProveNoFill } from './internal.js';
 import { isCloseWait } from './fill-booking.js';
+import { dbNowText } from './holds.js';
 
 /**
  * CX-9 — open ↔ hold ↔ engine reconcile (Plan P1-5).
@@ -110,6 +111,7 @@ export async function reconcileOrder(svc: TradeServiceInternal, orderId: string,
       };
     }
 
+    const readStartedAt = order.status === 'pending' ? await dbNowText(svc.sql) : null;
     const holdBal = (await svc.ledger.balance(holdAccountOf(order))).amount;
     const holdBefore = formatAmount(holdBal);
 
@@ -117,13 +119,15 @@ export async function reconcileOrder(svc: TradeServiceInternal, orderId: string,
     // Same age floor as the scheduled reconcile. Inside it, a hold post can
     // still commit after this balance read; deleting the row would strand it.
     if (order.status === 'pending' && holdBal === 0n) {
-      const removed = await svc.sql<{ id: string }[]>`
-        DELETE FROM trade.orders
-         WHERE id = ${orderId}
-           AND status = 'pending'
-           AND updated_at <= now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS})
-        RETURNING id
-      `;
+      const removed = readStartedAt
+        ? await svc.sql<{ id: string }[]>`
+            DELETE FROM trade.orders
+             WHERE id = ${orderId}
+               AND status = 'pending'
+               AND updated_at <= ${readStartedAt}::timestamptz - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS})
+            RETURNING id
+          `
+        : [];
       if (removed.length === 0) {
         const current = await svc.findOrder(orderId);
         if (!current) {

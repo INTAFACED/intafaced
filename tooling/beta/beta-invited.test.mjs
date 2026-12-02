@@ -13,6 +13,7 @@ import {
   TOKEN_RE,
   grantRef,
   invitedOwner,
+  invitedPaths,
   markChanged,
   planPartner,
   planPass,
@@ -113,28 +114,82 @@ test("the agents' own invite is funded past the per-person cap; every other pers
   );
 });
 
-test("a granted account's TEST funds are kept at the TEST partner on every pass, as that person, while signed in (#10632)", () => {
+test("a granted account's TEST funds are kept at the TEST partner on every pass, signed in or not (#10632, #12441)", () => {
   const granted = {
     u1: { token: alice, amount: GRANT.amount },
     u2: { token: alice, amount: GRANT.amount, partnerAt: '2026-11-24T00:00:00.000Z' },
     u3: { token: bob, amount: GRANT.amount },
     u4: { token: alice, amount: GRANT.amount },
   };
-  const sessions = new Map([
-    ['u1', 's1'],
-    ['u2', 's2'],
-    ['u3', 's3'],
-  ]);
-  // u1 first time (a line), u2 again (kept silently, so a restarted partner is funded again), u3's token is no longer
-  // recorded, u4 is not signed in and waits.
-  assert.deepEqual(planPartner({ granted, tokens, sessions }), [
-    { userId: 'u1', sessionId: 's1', first: true },
-    { userId: 'u2', sessionId: 's2', first: false },
-  ]);
-  assert.deepEqual(planPartner({ granted: {}, tokens, sessions }), []);
-  assert.deepEqual(planPartner({ granted, tokens, sessions: new Map() }), []);
+  // u1 and u4 first time (a line), u2 again (kept silently, so a restarted partner is funded again), u3's token is no
+  // longer recorded. No live session is needed: the stack's tool door takes no person token (#12441).
+  const expected = [
+    { userId: 'u1', first: true },
+    { userId: 'u2', first: false },
+    { userId: 'u4', first: true },
+  ];
+  assert.deepEqual(planPartner({ granted, tokens, sessions: new Map() }), expected);
+  assert.deepEqual(planPartner({ granted, tokens }), expected);
+  assert.deepEqual(planPartner({ granted: {}, tokens }), []);
+  assert.deepEqual(planPartner({ granted, tokens: new Set() }), []);
   // One fixed fund id: the partner pays it in once per person, so a repeat pass credits nothing.
   assert.equal(PARTNER_FUND_ID, 'beta-invite:v1');
+});
+
+test('keepAtPartner keeps grants through the tool door without reading live sessions (#12441)', async () => {
+  assert.equal(typeof invited.keepAtPartner, 'function', 'keepAtPartner is exported to verify it reads no live sessions');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-partner-'));
+  try {
+    const files = invitedPaths(dir);
+    fs.mkdirSync(path.dirname(files.granted), { recursive: true });
+    fs.writeFileSync(
+      files.granted,
+      JSON.stringify({
+        u1: { token: alice, asset: GRANT.asset, amount: GRANT.amount },
+        u2: { token: bob, asset: GRANT.asset, amount: GRANT.amount },
+      }),
+    );
+    const calls = [];
+    const logs = [];
+    let readLiveSessions = false;
+    const gates = {
+      liveSessions() {
+        readLiveSessions = true;
+        throw new Error('keepAtPartner must not read live sessions');
+      },
+      makeContext: async () => ({}),
+    };
+    const door = () => async (route, body) => {
+      calls.push([route, body]);
+      return { status: 200, json: {} };
+    };
+    await invited.keepAtPartner({ gates, tokens, files, door, log: (l) => logs.push(l) });
+    assert.equal(readLiveSessions, false);
+    assert.deepEqual(calls, [
+      ['/set', { owner: 'u1', custody: 'off' }],
+      ['/fund', { owner: 'u1', fundId: PARTNER_FUND_ID, assetId: GRANT.asset, amount: GRANT.amount }],
+    ]);
+    const after = JSON.parse(fs.readFileSync(files.granted, 'utf8'));
+    assert.equal(typeof after.u1.partnerAt, 'string');
+    assert.equal(after.u2.partnerAt, undefined);
+    const changed = JSON.parse(fs.readFileSync(files.changed, 'utf8'));
+    assert.equal(typeof changed.tokens[alice], 'string');
+    assert.equal(changed.tokens[bob], undefined);
+    assert.equal(logs.length, 1);
+
+    // Second pass: still calls the tool door so a restarted svc-bank is re-funded, without logging again.
+    calls.length = 0;
+    logs.length = 0;
+    await invited.keepAtPartner({ gates, tokens, files, door, log: (l) => logs.push(l) });
+    assert.equal(readLiveSessions, false);
+    assert.deepEqual(calls, [
+      ['/set', { owner: 'u1', custody: 'off' }],
+      ['/fund', { owner: 'u1', fundId: PARTNER_FUND_ID, assetId: GRANT.asset, amount: GRANT.amount }],
+    ]);
+    assert.equal(logs.length, 0);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("the beta's grant lands through the stack's own TEST partner door, never a person's session (#12422)", async () => {
@@ -244,11 +299,7 @@ test('a revoked token is off the invite list for good, and a pass gives its acco
   ]);
   // Her TEST partner grant is no longer kept, and the accounts whose sessions end are exactly hers.
   const granted = { a1: { token: alice }, b1: { token: bob } };
-  const sessions = new Map([
-    ['a1', 's1'],
-    ['b1', 's2'],
-  ]);
-  assert.deepEqual(planPartner({ granted, tokens: readInvited(file), sessions }), [{ userId: 'b1', sessionId: 's2', first: true }]);
+  assert.deepEqual(planPartner({ granted, tokens: readInvited(file) }), [{ userId: 'b1', first: true }]);
   assert.deepEqual(revokePlan({ users, token: alice }), ['a1', 'a2']);
   fs.rmSync(dir, { recursive: true });
 });

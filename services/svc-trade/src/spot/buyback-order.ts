@@ -12,6 +12,7 @@
 import { buybackOrderHoldAccount, formatAmount, orderHoldAccount, type AccountRef, type Amount } from '@intafaced/ledger-client';
 import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { stampAuthAttribution, requireAuthAttribution, type AuthAttribution } from './auth-attribution.js';
+import { orderHoldIdempotencyKey } from './hold-outcome.js';
 import { HOUSE_BUYBACK_USER_UUID } from './ids.js';
 
 export { HOUSE_BUYBACK_USER_UUID };
@@ -44,6 +45,10 @@ export function holdAccountOf(order: { readonly id: string; readonly userId: str
   return isBuybackUser(order.userId)
     ? buybackOrderHoldAccount(order.holdAsset, order.id)
     : orderHoldAccount(order.userId, order.holdAsset, order.id);
+}
+
+export function holdIdempotencyKeyOf(order: { readonly id: string; readonly userId: string }): string {
+  return isBuybackUser(order.userId) ? `order.hold.buyback:${order.id}` : orderHoldIdempotencyKey(order.id);
 }
 
 /** The one terminal release (sequence 0) of a buyback order, on the ledger's `postRecipe` door. A customer order's is `orderHoldRelease`. */

@@ -2515,23 +2515,37 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       const fresh = await sql<Array<{ id: string }>>`SELECT id FROM trade.orders WHERE client_order_id = 'bound-fresh'`;
       const freshId = fresh[0]!.id;
       const writers = svc as unknown as {
-        deleteAbsentHoldUnknownPastBound(orderId: string): Promise<number>;
-        cancelAbsentHoldUnknownPastBound(orderId: string): Promise<number>;
+        deleteAbsentHoldUnknownPastBound(orderId: string, readStartedAt: string): Promise<number>;
+        cancelAbsentHoldUnknownPastBound(orderId: string, readStartedAt: string): Promise<number>;
+      };
+      const dbNow = async (): Promise<string> => {
+        const [clock] = await sql<Array<{ at: string }>>`SELECT now()::text AS at`;
+        return clock!.at;
       };
 
-      expect(await writers.deleteAbsentHoldUnknownPastBound(freshId)).toBe(0);
-      expect(await writers.cancelAbsentHoldUnknownPastBound(freshId)).toBe(0);
+      const freshReadAt = await dbNow();
+      expect(await writers.deleteAbsentHoldUnknownPastBound(freshId, freshReadAt)).toBe(0);
+      expect(await writers.cancelAbsentHoldUnknownPastBound(freshId, freshReadAt)).toBe(0);
       expect(await sql`SELECT status::text FROM trade.orders WHERE id = ${freshId}`).toEqual([{ status: 'hold_unknown' }]);
 
       await sql`UPDATE trade.orders SET updated_at = now() - interval '8 minutes' WHERE id = ${freshId}`;
-      expect(await writers.deleteAbsentHoldUnknownPastBound(freshId)).toBe(1);
+      const staleReadAt = (
+        await sql<Array<{ at: string }>>`SELECT (updated_at + interval '6 minutes')::text AS at FROM trade.orders WHERE id = ${freshId}`
+      )[0]!.at;
+      expect(await writers.deleteAbsentHoldUnknownPastBound(freshId, staleReadAt)).toBe(0);
+      expect(await writers.cancelAbsentHoldUnknownPastBound(freshId, staleReadAt)).toBe(0);
+      expect(await writers.deleteAbsentHoldUnknownPastBound(freshId, await dbNow())).toBe(1);
       expect(await sql`SELECT id FROM trade.orders WHERE id = ${freshId}`).toHaveLength(0);
 
       await expect(svc.placeOrder(principalFor(ALICE), limitBuy('bound-cancel'))).rejects.toMatchObject({ code: 'trade.hold_unknown' });
       const past = await sql<Array<{ id: string }>>`SELECT id FROM trade.orders WHERE client_order_id = 'bound-cancel'`;
       const pastId = past[0]!.id;
       await sql`UPDATE trade.orders SET updated_at = now() - interval '8 minutes' WHERE id = ${pastId}`;
-      expect(await writers.cancelAbsentHoldUnknownPastBound(pastId)).toBe(1);
+      const pastStaleReadAt = (
+        await sql<Array<{ at: string }>>`SELECT (updated_at + interval '6 minutes')::text AS at FROM trade.orders WHERE id = ${pastId}`
+      )[0]!.at;
+      expect(await writers.cancelAbsentHoldUnknownPastBound(pastId, pastStaleReadAt)).toBe(0);
+      expect(await writers.cancelAbsentHoldUnknownPastBound(pastId, await dbNow())).toBe(1);
       expect(await sql`SELECT status::text FROM trade.orders WHERE id = ${pastId}`).toEqual([{ status: 'cancelled' }]);
       expect(inner.journal().filter((tx) => tx.reason === 'order.hold')).toHaveLength(0);
       expect(inner.journal().filter((tx) => tx.reason === 'order.hold.released')).toHaveLength(0);

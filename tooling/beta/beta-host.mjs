@@ -85,6 +85,7 @@ import { ghDeps } from './beta-reports.mjs';
 import { LAUNCH_CUSTODY_LAYER } from '../scripts/launch-custody.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
 import { HL_TESTNET_WALLET_NODE } from '../scripts/local-test-venue.mjs';
+import { processRecordMatches, readProcessIdentity } from '../scripts/local-test-state.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SELF = fileURLToPath(import.meta.url);
@@ -369,7 +370,19 @@ function moveBookAside(paths, layer, now = new Date()) {
  * of MB. A journey's stack lives minutes, so the journeys keep v1.5.1.
  */
 export const ANVIL_IMAGE = 'ghcr.io/foundry-rs/foundry:v1.9.0';
-export const anvilLauncher = (image = ANVIL_IMAGE) => `#!/bin/sh\nexec docker run --rm --init --network host ${image} "anvil $*"\n`;
+/** Docker labels placed on every TEST-chain container this beta's anvil launcher starts (#12445). */
+export const ANVIL_DIR_LABEL = 'intafaced.beta.anvil';
+export const ANVIL_SLOT_LABEL = 'intafaced.beta.slot';
+
+const shQuote = (value) => `'${String(value).replaceAll("'", "'\\''")}'`;
+
+export const anvilLauncher = (paths, image = ANVIL_IMAGE, slot = BETA_SLOT) => {
+  const dir = path.resolve(path.dirname(paths.anvil));
+  return (
+    '#!/bin/sh\n' +
+    `exec docker run --rm --init --network host --label ${shQuote(`${ANVIL_DIR_LABEL}=${dir}`)} --label ${shQuote(`${ANVIL_SLOT_LABEL}=${slot}`)} ${image} "anvil $*"\n`
+  );
+};
 
 /**
  * Puts the launcher in place once its image is on the box (pulled when missing), and returns the round.log line and
@@ -386,11 +399,66 @@ export function ensureAnvil(paths, sh = (cmd, args) => spawnSync(cmd, args, { en
     fs.rmSync(paths.anvil, { force: true });
     return { line: `anvil: no ${ANVIL_IMAGE} (docker missing or the pull failed); the stack starts with no TEST chain`, fresh: false };
   }
-  const text = anvilLauncher();
+  const text = anvilLauncher(paths);
   const fresh = !fs.existsSync(paths.anvil) || fs.readFileSync(paths.anvil, 'utf8') !== text;
   if (fresh) fs.writeFileSync(paths.anvil, text);
   fs.chmodSync(paths.anvil, 0o755);
   return { line: `anvil: ${ANVIL_IMAGE} ${have ? 'on the box' : 'pulled'}; the stack runs its TEST chain with ${paths.anvil}`, fresh };
+}
+
+/** Whether this beta stack's own TEST chain supervisor (`local-test-chain.mjs serve`) is still alive. */
+export function chainAlive(paths, { readRecord = readJson, readIdentity = readProcessIdentity } = {}) {
+  const rec = readRecord(path.join(paths.state, 'run', 'processes.json'), null)?.chain;
+  return Boolean(rec && processRecordMatches(rec, readIdentity(rec.pid)));
+}
+
+/**
+ * Stops leftover TEST-chain anvil containers left behind after the beta host or `local-test-chain.mjs` died (#12445).
+ * Containers are owned by dockerd and outlive a SIGKILL/earlyoom of the systemd unit (`KillMode=process`), holding the
+ * beta slot's anvil ports so the next round refuses them as unknown processes. Only containers labelled with both this
+ * beta's anvil directory and its slot are stopped, and never while this stack's `chain` process is alive; any stranger's
+ * process or container on the port stays untouched and still refuses the launch.
+ */
+export function stopLeftoverAnvils(
+  paths,
+  {
+    sh = (cmd, args) => spawnSync(cmd, args, { encoding: 'utf8', timeout: 30_000 }),
+    alive = () => chainAlive(paths),
+    slot = BETA_SLOT,
+  } = {},
+) {
+  if (alive()) return { stopped: [], line: null };
+  const dir = path.resolve(path.dirname(paths.anvil));
+  const listed = sh('docker', [
+    'ps',
+    '-aq',
+    '--filter',
+    `label=${ANVIL_DIR_LABEL}=${dir}`,
+    '--filter',
+    `label=${ANVIL_SLOT_LABEL}=${slot}`,
+  ]);
+  if (listed.status !== 0) return { stopped: [], line: null };
+  const ids = String(listed.stdout ?? '')
+    .split(/\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (ids.length === 0) return { stopped: [], line: null };
+  const rm = sh('docker', ['rm', '-f', ...ids]);
+  if (rm.status !== 0) {
+    const removed = String(rm.stdout ?? '')
+      .split(/\s+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const err = String(rm.stderr ?? '').trim();
+    return {
+      stopped: removed,
+      line: `anvil: could not stop leftover TEST chain container(s) on slot ${slot} (${ids.join(', ')})${err ? `: ${err}` : ''}`,
+    };
+  }
+  return {
+    stopped: ids,
+    line: `anvil: stopped ${ids.length} leftover TEST chain container(s) on slot ${slot} (${ids.join(', ')})`,
+  };
 }
 
 // ── The TEST funds check ────────────────────────────────────────────────────
@@ -978,12 +1046,14 @@ export function stopCommands(paths) {
 }
 
 /** Run stopCommands in the beta checkout on its slot; resolves to the first failing exit code, else 0. */
-async function stopStack(paths, runWith = run) {
+async function stopStack(paths, runWith = run, reapWith = stopLeftoverAnvils) {
   let code = 0;
   for (const args of stopCommands(paths)) {
     const c = await runWith(paths, 'node', args, { cwd: paths.checkout, env: stackEnv(paths) });
     if (c !== 0 && code === 0) code = c;
   }
+  const reaped = reapWith(paths);
+  if (reaped?.line) log(paths, reaped.line);
   return code;
 }
 
@@ -1010,6 +1080,7 @@ const roundIo = {
   check: (state, link) => checkStack(state, link, BETA_ROUND_HOSTS, BETA_CUSTODY),
   readied: readiedNow,
   anvil: ensureAnvil,
+  reapAnvil: stopLeftoverAnvils,
   sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
   now: () => Date.now(),
   /** The month's paid-signature ceiling the round starts the stack under; its provider follows (walletProviderFor). */
@@ -1019,7 +1090,7 @@ const roundIo = {
 };
 
 export async function round(paths = betaPaths(), io = {}) {
-  const { git, run, check: checkWith, readied: readiedWith, anvil, sleep, now, newer, paidCeiling } = { ...roundIo, ...io };
+  const { git, run, check: checkWith, readied: readiedWith, anvil, reapAnvil, sleep, now, newer, paidCeiling } = { ...roundIo, ...io };
   const provider = walletProviderFor(paidCeiling);
   const finish = (p, status) => finishRound(p, status, provider);
   fs.mkdirSync(paths.state, { recursive: true, mode: 0o700 });
@@ -1134,13 +1205,15 @@ export async function round(paths = betaPaths(), io = {}) {
       if ((await run(paths, 'pnpm', ['install', '--frozen-lockfile'], { cwd: paths.checkout, env })) !== 0)
         return { state: 'down', reason: 'pnpm install failed (round.log)', ...base };
     }
+    const reaped = reapAnvil(paths);
+    if (reaped?.line) log(paths, reaped.line);
     const stackCli = path.join(paths.checkout, 'tooling', 'scripts', 'local-test-stack.mjs');
     const launched = await run(paths, 'node', [stackCli, 'start', 'verify', 'launch'], { cwd: paths.checkout, env });
     if (launched === 0) fs.writeFileSync(paths.settings, `${settingsLine(paths, paidCeiling)}\n`);
     const check = await checkWith(paths.state, BETA_LINK);
     for (const l of check.lines) log(paths, `check: ${l}`);
     if (!check.ok) {
-      await stopStack(paths, run);
+      await stopStack(paths, run, reapAnvil);
       return { state: 'refused', reason: 'the TEST funds check failed, so the stack was stopped', check: check.lines, ...base };
     }
     if (launched !== 0) return { state: 'down', reason: `verify launch exited ${launched} (round.log)`, check: check.lines, ...base };
@@ -1203,11 +1276,11 @@ export async function round(paths = betaPaths(), io = {}) {
       log(paths, `serve: main ${target.slice(0, 9)} changes beta-host.mjs; the new copy launches it with its own settings`);
       return { state: 'updating', sha: target, handover: true };
     }
-    if (whole) await stopStack(paths, run);
+    if (whole) await stopStack(paths, run, reapAnvil);
     if (otherCustody) log(paths, moveBookAside(paths, otherCustody, new Date(now())));
     return end(await goBack(await bring(target, { move: false, updatedAt }), updatedAt));
   }
-  if (whole) await stopStack(paths, run);
+  if (whole) await stopStack(paths, run, reapAnvil);
   if (otherCustody) log(paths, moveBookAside(paths, otherCustody, new Date(now())));
   if (resumed && head === target) {
     // The move the previous copy handed over: a launch that fails goes back to the last good commit, as a move does. Only
@@ -1232,7 +1305,7 @@ export async function round(paths = betaPaths(), io = {}) {
     log(paths, `back: main ${target.slice(0, 9)} did not come up (${failed.reason}); back to the last good commit ${good.slice(0, 9)}`);
     updating(`main ${target.slice(0, 9)} failed its check; going back to ${good.slice(0, 9)}`, target, good);
     // The failed build is stopped whole, with its own stop scripts, before the checkout moves back.
-    await stopStack(paths, run);
+    await stopStack(paths, run, reapAnvil);
     const back = await bring(good, { move: true, updatedAt });
     why =
       back.state === 'up'
