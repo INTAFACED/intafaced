@@ -437,7 +437,7 @@ export class CryptoNativeAdapter implements RailAdapter {
   }
 
   refundIdempotencyKey(railRef: string, refundId: string): string {
-    return `pay.refund:${railRef}:${refundId.trim()}`;
+    return `pay.refund:${railRef}:${refundId}`;
   }
 
   async queryRefund(idempotencyKey: string): Promise<PayoutRailStatus> {
@@ -445,7 +445,8 @@ export class CryptoNativeAdapter implements RailAdapter {
   }
 
   async refund(ref: string, amount: Amount, opts?: RailRefundOptions): Promise<RailResult> {
-    const durableId = opts?.refundId?.trim();
+    const rawRefundId = opts?.refundId;
+    const durableId = rawRefundId !== undefined && rawRefundId.trim().length > 0 ? rawRefundId : undefined;
     const durableKey = durableId ? this.refundIdempotencyKey(ref, durableId) : null;
     let priorSigned = false;
 
@@ -478,6 +479,8 @@ export class CryptoNativeAdapter implements RailAdapter {
         if (typeof depth !== 'number' || depth < this.minConfirmations) {
           throw new RailOutcomeUnknownError(new Error(`Journalled refund send ${peek.txHash} is not yet final`));
         }
+        const cached = this.completedRefundKeys.get(durableKey);
+        if (cached) return cached;
         const already = this.refunded.get(ref) ?? 0n;
         const refundedTotal = already + amount;
         this.refunded.set(ref, refundedTotal);
@@ -518,7 +521,16 @@ export class CryptoNativeAdapter implements RailAdapter {
     } catch (err) {
       throw new RailOutcomeUnknownError(err);
     }
-    const counted = paid ? countedUpTo(paid.final, opts?.captured) : [];
+    const capturedHashes = opts?.capturedTxHashes?.filter((h) => h.length > 0);
+    let counted: readonly ConfirmedTransfer[];
+    if (capturedHashes && capturedHashes.length > 0) {
+      const wanted = new Set(capturedHashes);
+      const matched = paid ? paid.final.filter((t) => wanted.has(t.txHash)) : [];
+      const found = new Set(matched.map((t) => t.txHash));
+      counted = [...wanted].every((h) => found.has(h)) ? matched : [];
+    } else {
+      counted = paid?.final ?? [];
+    }
     const transfer = counted[0] ?? null;
 
     if (!transfer) {
@@ -613,7 +625,11 @@ export class CryptoNativeAdapter implements RailAdapter {
         idempotencyKey,
       });
 
-      this.refunded.set(ref, already + amount);
+      const cached = this.completedRefundKeys.get(idempotencyKey);
+      if (cached) return cached;
+      const current = this.refunded.get(ref) ?? 0n;
+      const refundedTotal = current + amount;
+      this.refunded.set(ref, refundedTotal);
 
       const ok: RailResult = {
         ok: true,
@@ -622,7 +638,7 @@ export class CryptoNativeAdapter implements RailAdapter {
         amount,
         assetId: transfer.assetId,
         at: this.now(),
-        raw: { txHash, to: payer, refundedTotal: formatAmount(already + amount), idempotencyKey },
+        raw: { txHash, to: payer, refundedTotal: formatAmount(refundedTotal), idempotencyKey },
       };
       this.completedRefundKeys.set(idempotencyKey, ok);
       return ok;

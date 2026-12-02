@@ -295,6 +295,7 @@ export async function refundInner(
           merchant: resumedMerchant,
           captured: totals.captured,
           refunded: totals.refunded,
+          capturedTxHashes: await readCapturedTxHashes(tx, row.id),
         };
       }
 
@@ -376,6 +377,7 @@ export async function refundInner(
         merchant,
         captured: totals.captured,
         refunded: totals.refunded,
+        capturedTxHashes: await readCapturedTxHashes(tx, row.id),
       };
     },
     { isolation: 'read committed', maxAttempts: 5 },
@@ -394,8 +396,7 @@ export async function refundInner(
       adapter.refund(railRef, amount, {
         refundId: prepared.refundId,
         assetId: prepared.row.currency,
-        captured: prepared.captured,
-        resumed: prepared.resumed,
+        capturedTxHashes: prepared.capturedTxHashes,
       }),
     );
   } catch (error) {
@@ -530,6 +531,23 @@ export async function refundInner(
   });
   svc.notifyPaymentEvent('payment.refunded', settled.view);
   return settled.view;
+}
+
+/** Transfer hashes recorded on the payment's successful `rail.capture` event, if the rail reported them. */
+async function readCapturedTxHashes(tx: Queryable, paymentId: string): Promise<readonly string[] | undefined> {
+  const rows = await tx`
+    SELECT payload->'txHashes' AS tx_hashes
+      FROM pay.payment_events
+     WHERE payment_id = ${paymentId}
+       AND event = 'rail.capture'
+       AND payload->>'ok' = 'true'
+     ORDER BY seq DESC
+     LIMIT 1
+  `;
+  const raw: unknown = rows[0]?.tx_hashes;
+  if (!Array.isArray(raw)) return undefined;
+  const valid = raw.filter((h): h is string => typeof h === 'string' && h.length > 0);
+  return valid.length > 0 ? valid : undefined;
 }
 
 /**

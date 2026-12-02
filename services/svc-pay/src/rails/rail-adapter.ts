@@ -426,12 +426,10 @@ export interface RailRefundOptions {
   /** The payment's asset, so a resumed refund answered from the broadcast journal echoes it. */
   readonly assetId?: string;
   /**
-   * The captured amount the core holds for this payment, for a rail whose acceptance address can receive later
-   * transfers (dust from another address): the rail counts the same oldest final transfers up to this total.
+   * The transfer hashes recorded when the payment was captured, so a chain rail binds the refund destination to the
+   * exact transfers captured rather than unrelated earlier or later transfers at the same address.
    */
-  readonly captured?: Amount;
-  /** True when the core is resuming an in-flight `refund.posted` refund. */
-  readonly resumed?: boolean;
+  readonly capturedTxHashes?: readonly string[];
 }
 
 // ── THE WIDENED OPERATIONS ───────────────────────────────────────────────────

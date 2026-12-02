@@ -457,7 +457,20 @@ function waitingDepth(raw: Record<string, unknown> | undefined): Record<string, 
   return depth ? { confirmations: depth.seen, required: depth.required } : {};
 }
 
+function capturedTxHashesFrom(result: RailResult): readonly string[] | undefined {
+  if (!result.ok || result.status !== 'captured' || !result.raw) return undefined;
+  const many = result.raw.txHashes;
+  if (Array.isArray(many)) {
+    const valid = many.filter((h): h is string => typeof h === 'string' && h.length > 0);
+    if (valid.length > 0) return valid;
+  }
+  const single = result.raw.txHash;
+  if (typeof single === 'string' && single.length > 0) return [single];
+  return undefined;
+}
+
 export function railPayload(result: RailResult): Record<string, unknown> {
+  const txHashes = capturedTxHashesFrom(result);
   return {
     ok: result.ok,
     status: result.status,
@@ -479,6 +492,7 @@ export function railPayload(result: RailResult): Record<string, unknown> {
       : {}),
     // Waiting for confirmations (J-merchant-05 #4), kept only on a pending result: the count the merchant reads while it waits.
     ...(result.status === 'pending' ? waitingDepth(result.raw) : {}),
+    ...(txHashes ? { txHashes } : {}),
   };
 }
 

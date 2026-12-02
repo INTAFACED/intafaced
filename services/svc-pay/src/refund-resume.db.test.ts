@@ -589,4 +589,80 @@ describe('refund resumed after a lost rail reply', { timeout: 30_000 }, () => {
     expect(chain.outboundTransfers()[0]).toMatchObject({ to: '0xbuyer', assetId: 'USDT', amount: amt('10') });
     expect(formatAmount((await ledger.balance(merchantClearing(merchant.id, 'USDT'))).amount)).toBe('0');
   });
+
+  it('does not double-count refunded total on concurrent broadcast recoveries, so the remainder still refunds', async () => {
+    const { merchant, payment } = await capturedPayment();
+    broadcastThenTimeout();
+
+    const first = await settleRefund(pay, payment.id, amt('6'), 'r-conc-part');
+    expect(first.ok).toBe(false);
+    expect(chain.outboundTransfers()).toHaveLength(1);
+
+    // Hold both concurrent sendDepth calls at a barrier so both miss completedRefundKeys before either writes.
+    const realDepth = chain.sendDepth.bind(chain);
+    let arrived = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    chain.sendDepth = async (key) => {
+      arrived += 1;
+      if (arrived === 2) release();
+      await gate;
+      return realDepth(key);
+    };
+
+    const [a, b] = await Promise.all([
+      settleRefund(pay, payment.id, amt('6'), 'r-conc-part'),
+      settleRefund(pay, payment.id, amt('6'), 'r-conc-part'),
+    ]);
+    expect(a.ok).toBe(true);
+    expect(b.ok).toBe(true);
+    expect(chain.outboundTransfers()).toHaveLength(1);
+
+    chain.sendDepth = realDepth;
+    const rest = await settleRefund(pay, payment.id, amt('4'), 'r-conc-rest');
+    expect(rest.ok).toBe(true);
+    if (rest.ok) expect(rest.view.status).toBe('refunded');
+    expect(chain.outboundTransfers()).toHaveLength(2);
+    expect(chain.totalSent('USDT')).toBe('10');
+    expect(formatAmount((await ledger.balance(merchantClearing(merchant.id, 'USDT'))).amount)).toBe('0');
+  });
+
+  it('does not send a refund to an older unrelated transfer that becomes visible after capture', async () => {
+    const { payment } = await capturedPayment();
+    const address = await chain.acceptanceAddress(payment.id, 'USDT');
+    const captured = await chain.inboundTransfers(address);
+    const buyerTx = captured[0]!;
+
+    // Simulate an older unrelated transfer from a stranger appearing ahead of the buyer's captured transfer.
+    const realInbound = chain.inboundTransfers.bind(chain);
+    chain.inboundTransfers = async (addr) => {
+      const list = await realInbound(addr);
+      if (addr !== address) return list;
+      return [{ txHash: '0xold-unrelated', from: '0xstranger', assetId: 'USDT', amount: amt('10'), confirmations: 20 }, ...list];
+    };
+
+    const refunded = await settleRefund(pay, payment.id, amt('10'), 'r-older-unrelated');
+    expect(refunded.ok).toBe(true);
+    expect(chain.outboundTransfers()).toHaveLength(1);
+    expect(chain.outboundTransfers()[0]).toMatchObject({ to: buyerTx.from, assetId: 'USDT', amount: amt('10') });
+  });
+
+  it('keeps distinct refundIds differing only by whitespace separate on the rail key', async () => {
+    const { merchant, payment } = await capturedPayment();
+    const first = await settleRefund(pay, payment.id, amt('4'), 'r-space');
+    expect(first.ok).toBe(true);
+    expect(chain.outboundTransfers()).toHaveLength(1);
+
+    // Fresh adapter simulates restart so the second call checks the broadcast journal.
+    const crypto2 = new CryptoNativeAdapter({ chain, secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 });
+    const pay2 = makePay(crypto2);
+
+    const second = await settleRefund(pay2, payment.id, amt('4'), 'r-space ');
+    expect(second.ok).toBe(true);
+    expect(chain.outboundTransfers()).toHaveLength(2);
+    expect(chain.totalSent('USDT')).toBe('8');
+    expect(formatAmount((await ledger.balance(merchantClearing(merchant.id, 'USDT'))).amount)).toBe('2');
+  });
 });
