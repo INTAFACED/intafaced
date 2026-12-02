@@ -26,6 +26,7 @@
 import { claimRow, type Queryable } from '@intafaced/db';
 import { InsufficientFundsError, LedgerError, formatAmount, parseAmount, type Amount, type LedgerClient } from '@intafaced/ledger-client';
 import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
+import { z } from 'zod';
 import { futuresProfitCall } from './close-calls.js';
 import type { Sql } from 'postgres';
 
@@ -45,17 +46,18 @@ export interface FuturesPayout {
   readonly paidAt: string | null;
 }
 
-interface PayoutRow {
-  profit_id: string;
-  position_id: string;
-  user_id: string;
-  asset_id: string;
-  amount: string;
-  state: PayoutState;
-  refusal_code: string | null;
-  created_at: Date;
-  paid_at: Date | null;
-}
+const PayoutRowSchema = z.object({
+  profit_id: z.string(),
+  position_id: z.string(),
+  user_id: z.string(),
+  asset_id: z.string(),
+  amount: z.string(),
+  state: z.enum(['pending', 'paid']),
+  refusal_code: z.string().nullable(),
+  created_at: z.date(),
+  paid_at: z.date().nullable(),
+});
+type PayoutRow = z.infer<typeof PayoutRowSchema>;
 
 /** True when the ledger refused a post because an account would go below zero. */
 export function isInsufficientFunds(err: unknown): boolean {
@@ -97,12 +99,13 @@ export async function payOrOweProfit(input: {
     ON CONFLICT (profit_id) DO NOTHING
   `;
   return claimRow(input.tx, {
-    lock: (tx) => tx<PayoutRow[]>`
+    lock: (tx) => tx`
       SELECT * FROM trade.futures_payouts
       WHERE profit_id = ${input.profitId}
       FOR UPDATE
     `,
-    decide: async ([row], tx) => {
+    decide: async (rows, tx) => {
+      const [row] = PayoutRowSchema.array().parse(rows);
       if (!row) throw new Error(`payout ${input.profitId} missing after insert`);
       if (row.state === 'paid') return 'paid';
       const call = payoutCall({
@@ -146,12 +149,13 @@ async function listPendingPayoutIds(sql: Sql, limit: number): Promise<readonly s
 
 async function settleOnePayout(sql: Sql, ledger: PayoutLedger, profitId: string): Promise<'paid' | 'pending' | 'skipped'> {
   return claimRow(sql, {
-    lock: (tx) => tx<PayoutRow[]>`
+    lock: (tx) => tx`
       SELECT * FROM trade.futures_payouts
       WHERE profit_id = ${profitId} AND state = 'pending'
       FOR UPDATE SKIP LOCKED
     `,
-    decide: async ([row], tx) => {
+    decide: async (rows, tx) => {
+      const [row] = PayoutRowSchema.array().parse(rows);
       if (!row) return 'skipped';
       const amount = parseAmount(row.amount);
       let posted = false;

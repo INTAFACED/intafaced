@@ -2582,7 +2582,7 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
       `;
       let sawCancelUpdate = false;
       let failedReleaseRead = false;
-      const wrapSql = <T extends object>(base: T): T =>
+      const wrapSql = <T extends (...args: never[]) => unknown>(base: T): T =>
         new Proxy(base, {
           apply(target, thisArg, argArray: [TemplateStringsArray, ...unknown[]]) {
             const query = argArray[0].join(' ');
@@ -2593,7 +2593,7 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
               rejected.catch(() => undefined);
               return Object.assign(rejected, { strings: [...argArray[0]] });
             }
-            return Reflect.apply(target as unknown as (...a: unknown[]) => unknown, thisArg, argArray);
+            return Reflect.apply(target, thisArg, argArray);
           },
           get(target, prop, receiver) {
             if (prop === 'begin') {
@@ -2601,9 +2601,11 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
                 const last = args.length - 1;
                 const cb = args[last];
                 if (typeof cb === 'function') {
-                  args[last] = (tx: object) => cb(wrapSql(tx));
+                  args[last] = (tx: (...a: never[]) => unknown) => cb(wrapSql(tx));
                 }
-                return Reflect.apply(Reflect.get(target, prop, target) as (...a: unknown[]) => unknown, target, args);
+                const beginFn = Reflect.get(target, prop, target);
+                if (typeof beginFn !== 'function') throw new Error('begin missing');
+                return Reflect.apply(beginFn, target, args);
               };
             }
             return Reflect.get(target, prop, receiver);

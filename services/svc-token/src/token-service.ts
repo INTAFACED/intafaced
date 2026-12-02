@@ -2186,14 +2186,19 @@ export class TokenService {
       }
     } catch (err) {
       if (err instanceof InsufficientFundsError && claimed.fresh) {
+        const buybackStampRow = z.object({
+          status: z.enum(['pending', 'settled']),
+          last_post_at: z.string().nullable(),
+        });
         await claimRow(this.sql, {
-          lock: (tx) => tx<Array<{ status: BuybackRunStatus; last_post_at: string | null }>>`
+          lock: (tx) => tx`
             SELECT status, last_post_at::text AS last_post_at
               FROM token.buyback_runs
              WHERE id = ${claimed.id}
              FOR UPDATE
           `,
-          decide: async ([row], tx) => {
+          decide: async (rows, tx) => {
+            const [row] = buybackStampRow.array().parse(rows);
             if (!row || row.status !== 'pending') return;
             if (stampedAt !== null && row.last_post_at !== stampedAt) return;
             await tx`
@@ -2205,11 +2210,13 @@ export class TokenService {
       throw err;
     }
 
+    const buybackStatusRow = z.object({ status: z.enum(['pending', 'settled']) });
     await claimRow(this.sql, {
-      lock: (tx) => tx<Array<{ status: BuybackRunStatus }>>`
+      lock: (tx) => tx`
         SELECT status FROM token.buyback_runs WHERE id = ${claimed.id} FOR UPDATE
       `,
-      decide: async ([row], tx) => {
+      decide: async (rows, tx) => {
+        const [row] = buybackStatusRow.array().parse(rows);
         if (!row || row.status !== 'pending') return;
         await tx`
           UPDATE token.buyback_runs SET status = 'settled' WHERE id = ${claimed.id} AND status = 'pending'
@@ -2236,25 +2243,35 @@ export class TokenService {
     | { outcome: 'settled'; burned: Amount; toRewards: Amount }
     | { outcome: 'gone' }
   > {
+    const buybackAttemptRow = z.object({
+      id: z.string(),
+      status: z.enum(['pending', 'settled']),
+      tokens_burned: z.string(),
+      tokens_to_rewards: z.string(),
+    });
+    const stampedRow = z.object({ last_post_at: z.string() });
     return claimRow(this.sql, {
-      lock: (tx) => tx<Array<{ id: string; status: BuybackRunStatus; tokens_burned: string; tokens_to_rewards: string }>>`
+      lock: (tx) => tx`
         SELECT id, status, tokens_burned, tokens_to_rewards
           FROM token.buyback_runs
          WHERE id = ${runId}
          FOR UPDATE
       `,
-      decide: async ([row], tx) => {
+      decide: async (rows, tx) => {
+        const [row] = buybackAttemptRow.array().parse(rows);
         if (!row) return { outcome: 'gone' as const };
         const burned = parseAmount(row.tokens_burned);
         const toRewards = parseAmount(row.tokens_to_rewards);
         if (row.status === 'settled') return { outcome: 'settled' as const, burned, toRewards };
         if (row.status !== 'pending') return { outcome: 'gone' as const };
-        const [stamped] = await tx<Array<{ last_post_at: string }>>`
-          UPDATE token.buyback_runs
-             SET last_post_at = clock_timestamp()
-           WHERE id = ${runId} AND status = 'pending'
-          RETURNING last_post_at::text AS last_post_at
-        `;
+        const [stamped] = stampedRow.array().parse(
+          await tx`
+            UPDATE token.buyback_runs
+               SET last_post_at = clock_timestamp()
+             WHERE id = ${runId} AND status = 'pending'
+            RETURNING last_post_at::text AS last_post_at
+          `,
+        );
         if (!stamped) return { outcome: 'gone' as const };
         return { outcome: 'stamped' as const, burned, toRewards, stampedAt: stamped.last_post_at };
       },

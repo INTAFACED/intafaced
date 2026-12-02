@@ -1,4 +1,5 @@
 import type postgres from 'postgres';
+import { z } from 'zod';
 import { claimRow, transaction, type Queryable } from '@intafaced/db';
 import { LedgerError, REWARD_ASSET, classifyPostOutcome, formatAmount, parseAmount } from '@intafaced/ledger-client';
 import type { CampaignsLedger } from './ledger-client.js';
@@ -369,14 +370,20 @@ export class RiskService implements RewardGate {
     });
     if (!claimed) return;
     await claimRow(this.sql, {
-      lock: (tx) => tx<RewardRow[]>`
-        SELECT reward_key, campaign_id, account_id, asset, amount::text AS amount, state, reason, form, paid_chain_tx
+      lock: (tx) => tx`
+        SELECT reward_key, campaign_id, state
         FROM campaigns.reward_intents WHERE reward_key = ${rewardKey} FOR UPDATE`,
-      decide: async ([row], tx) => {
+      decide: async (rows, tx) => {
+        const [row] = z.object({ reward_key: z.string(), campaign_id: z.string(), state: z.string() }).array().parse(rows);
         if (!row || row.state !== 'reclaiming') return;
-        const [reclaim] = await tx<{ amount: string; state: string; reason: string | null }[]>`
-          SELECT amount::text AS amount, state, reason
-          FROM campaigns.risk_reclaims WHERE reward_key = ${rewardKey} FOR UPDATE`;
+        const [reclaim] = z
+          .object({ amount: z.string(), state: z.string(), reason: z.string().nullable() })
+          .array()
+          .parse(
+            await tx`
+              SELECT amount::text AS amount, state, reason
+              FROM campaigns.risk_reclaims WHERE reward_key = ${rewardKey} FOR UPDATE`,
+          );
         if (!reclaim || reclaim.state === 'posted') return;
         let txId: string;
         try {
