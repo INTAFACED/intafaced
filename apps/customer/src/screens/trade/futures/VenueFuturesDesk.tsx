@@ -10,6 +10,7 @@ import { parseAmount } from '../../../shared/money';
 import type { VenueMode } from '../../../features/trade/use-venue-mode';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import { holdInView } from '../../../shared/hold-in-view';
+import type { FlattenHoldHandle } from './VenueFlatten';
 import {
   canonicalDecimal,
   draftId,
@@ -110,10 +111,23 @@ export interface DeskParts {
   /** The same layers for a chart on another listed market (a second chart in its own link group). */
   chartLayersOf: (market: VenueMarket) => DeskParts['chartLayers'];
   ticket: React.ReactNode;
+  /**
+   * What the perp desk's trading keys do: each only fills the ticket and opens its review, puts focus on its size,
+   * or starts and lets go of the flatten hold. None sends an order.
+   */
+  keys: DeskKeys;
   /** The positions, orders and history tabs (Blotter), the routes and the venue account. */
   blotter: React.ReactNode;
   /** The contract's fixed specs, the gated list, the market's rules and its margin tiers. */
   specs: React.ReactNode;
+}
+
+export interface DeskKeys {
+  /** A market order, or a limit at the best price it meets, on the ticket with its review open. */
+  trade: (side: 'buy' | 'sell', type: 'market' | 'limit') => void;
+  focusSize: () => void;
+  holdFlatten: () => void;
+  letGoFlatten: () => void;
 }
 
 /** A layout of the desk's parts; absent, today's DeskTemplate arrangement. */
@@ -341,12 +355,26 @@ function Contracts({
     if (fill) ticketHandle.current?.fill(s, fill);
     if (ticketRef.current) holdInView(ticketRef.current);
   };
+  const flattenHold = useRef<FlattenHoldHandle | null>(null);
+  const keys: DeskKeys = {
+    trade: (s, type) => {
+      setSide(s);
+      if (ticketRef.current) holdInView(ticketRef.current);
+      ticketHandle.current?.key(s, type);
+    },
+    focusSize: () => {
+      if (ticketRef.current) holdInView(ticketRef.current);
+      ticketHandle.current?.focusSize();
+    },
+    holdFlatten: () => flattenHold.current?.start(),
+    letGoFlatten: () => flattenHold.current?.stop(),
+  };
   const toTicketOn = (shown: VenueMarket) => (s: 'buy' | 'sell', fill?: TicketFill) => {
     if (shown.symbol === market.symbol) return toTicket(s, fill);
-    pendingFill.current = owner && fill ? { side: s, fill } : null;
+    pendingFill.current = fill ? { side: s, fill } : null;
     setSide(s);
     choose(shown.symbol);
-    ticketRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    if (ticketRef.current) holdInView(ticketRef.current);
   };
   const toTicketField = () => {
     if (ticketRef.current) holdInView(ticketRef.current);
@@ -369,6 +397,7 @@ function Contracts({
     run,
     heldKey: (id: string) => flattenKeys?.get(id),
     onSettled: account.reload,
+    flattenHold,
   };
   const look = useContext(ChartLookContext);
   const layersFor = (shown: VenueMarket): DeskParts['chartLayers'] => {
@@ -395,7 +424,7 @@ function Contracts({
         // With a wallet, the stop and target are the draggable lines the venue holds (ExitLines), drawn once.
         .filter((line) => !owner || (line.kind !== 'stop' && line.kind !== 'target'))
         .filter((line) => (line.order ? drawsOrderKind(look, orderKindOf(line.order)) : look.openPositions))
-        .map((line) => chartLineOf(line, t, position, look.pnlUnit))
+        .map((line) => chartLineOf(line, t, position, look.pnlUnit, hideBalances))
         .concat(
           restingLines(
             shown.symbol,
@@ -431,7 +460,9 @@ function Contracts({
       {/* No wallet yet: the order form with its one step, connecting it; then the wallet. Connected: the ticket
           comes first, the wallet under it; with no live trading session on a venue a session signs, starting one
           comes first and the ticket waits for it. */}
-      {owner ? null : <TicketPreview status={status} market={market} side={side} setSide={setSide} />}
+      {owner ? null : (
+        <TicketPreview key={`p:${market.symbol}`} status={status} market={market} side={side} setSide={setSide} handle={takeTicket} />
+      )}
       {owner ? null : <WalletBar />}
       {owner && needsSession ? <VenueSessionPanel session={session} owner={owner} status={status} /> : null}
       {owner ? (
@@ -522,6 +553,7 @@ function Contracts({
           chartLayers: layersFor(market),
           chartLayersOf: layersFor,
           ticket,
+          keys,
           blotter,
           specs,
         })}

@@ -6,7 +6,7 @@
  */
 import { transaction } from '@intafaced/db';
 import { requireScope, type Principal } from '@intafaced/auth';
-import { formatAmount, LedgerError, orderHoldAccount, parseAmount, recipes, sub, type Amount } from '@intafaced/ledger-client';
+import { formatAmount, LedgerError, orderHoldAccount, parseAmount, sub, type Amount } from '@intafaced/ledger-client';
 import { withMoneySpan } from '../../tracing.js';
 import { appendOrderEvent, parentIdFromClientOrder } from '../../orders/order-events.js';
 import { BUYBACK_INVALID, isBuybackUser } from '../buyback-order.js';
@@ -30,7 +30,7 @@ import { toOrder, type OrderRow } from '../rows.js';
 import { assertSubAccountOwned } from '../sub-account-ownership.js';
 import { assertEmailProved } from '../email-proof.js';
 import { type EngineAmendResult, type MatchingClient } from '../matching-client.js';
-import { attributionFromOrder, withLedgerAttribution } from '../auth-attribution.js';
+import { attributionFromOrder, withCallAttribution } from '../auth-attribution.js';
 import { type LifecycleAdmissionProof } from '../../lifecycle-proof.js';
 import {
   TradeError,
@@ -480,15 +480,18 @@ export async function applyNativeAmendHold(
         const potBefore = potBeforeRelease ?? (await svc.ledger.balance(holdRef)).amount;
         potBeforeRelease = potBefore;
         try {
-          await svc.ledger.post(
-            withLedgerAttribution(
-              recipes.orderHoldRelease({
-                orderId: locked.id,
-                userId: locked.userId,
-                assetId: locked.holdAsset,
-                amount: release,
-                sequence: version,
-              }),
+          await svc.ledger.postRecipe(
+            withCallAttribution(
+              {
+                recipe: 'orderHoldRelease',
+                input: {
+                  orderId: locked.id,
+                  userId: locked.userId,
+                  assetId: locked.holdAsset,
+                  amount: formatAmount(release),
+                  sequence: version,
+                },
+              },
               attributionFromOrder(locked),
             ),
           );

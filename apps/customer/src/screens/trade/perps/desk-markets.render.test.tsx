@@ -200,6 +200,44 @@ describe('the watchlist', () => {
     expect($$('th[aria-sort]').every((th) => th.getAttribute('aria-sort') === 'none')).toBe(true);
   });
 
+  it('on a phone, where the headers step aside, a Sort group of its own sorts by market, mark, funding or open interest (#12251)', () => {
+    render(column());
+    // The group sits outside the table, so hiding the header row on a phone leaves it standing.
+    const group = $('[role="group"][aria-label="Sort the list"]')!;
+    expect(group).not.toBeNull();
+    expect(group.closest('table')).toBeNull();
+    const keys = () => [...group.querySelectorAll<HTMLButtonElement>('button')];
+    expect(keys().map((k) => k.textContent)).toEqual(['Market', 'Mark', 'Funding', 'Open interest']);
+    expect(keys().every((k) => k.getAttribute('aria-pressed') === 'false')).toBe(true);
+    const key = (name: string) => keys().find((k) => k.textContent === name)!;
+    // Open interest: highest first (ETH 1000 over BTC 10), the key pressed and saying which way, the header agreeing.
+    click(key('Open interest'));
+    expect(rowIds()).toEqual(['ETH-PERP', 'BTC-PERP']);
+    expect(key('Open interest').getAttribute('aria-pressed')).toBe('true');
+    expect(key('Open interest').getAttribute('aria-description')).toBe('Highest first');
+    expect(button('Sort by Open interest')!.closest('th')?.getAttribute('aria-sort')).toBe('descending');
+    click(key('Open interest'));
+    expect(rowIds()).toEqual(['BTC-PERP', 'ETH-PERP']);
+    expect(key('Open interest').getAttribute('aria-description')).toBe('Lowest first');
+    // Mark: highest first, then lowest. Market sorts by name, A to Z first; only the key in force is pressed.
+    click(key('Mark'));
+    expect(rowIds()).toEqual(['BTC-PERP', 'ETH-PERP']);
+    click(key('Mark'));
+    expect(rowIds()).toEqual(['ETH-PERP', 'BTC-PERP']);
+    click(key('Market'));
+    expect(rowIds()).toEqual(['BTC-PERP', 'ETH-PERP']);
+    expect(key('Market').getAttribute('aria-description')).toBe('A to Z');
+    expect(
+      keys()
+        .filter((k) => k.getAttribute('aria-pressed') === 'true')
+        .map((k) => k.textContent),
+    ).toEqual(['Market']);
+    click(key('Funding'));
+    expect(rowIds()).toEqual(['BTC-PERP', 'ETH-PERP']);
+    click(key('Funding'));
+    expect(rowIds()).toEqual(['ETH-PERP', 'BTC-PERP']);
+  });
+
   it('switches to a saved list: its own rows, a spot pair opening its desk, an unlisted symbol saying so', () => {
     state.lists = [
       {

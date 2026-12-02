@@ -1,9 +1,10 @@
+import type { Ref } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { displayAmount } from '../../../shared/money';
 import type { VenueMarket, VenueOrder, VenuePosition, VenueUp } from '../../../features/trade/venue-api';
 import { TestMark, type RunAction } from '../../../features/trade/venue/VenueKit';
 import { futuresVenueCopy } from './venue-copy';
-import { FlattenHold } from './VenueFlatten';
+import { FlattenHold, type FlattenHoldHandle } from './VenueFlatten';
 import { RiskStrip } from './RiskStrip';
 import type { NetAt, WhyUnknown } from './risk-strip';
 import type { BreakevenNote } from './use-breakeven';
@@ -24,6 +25,8 @@ export interface VenueTopRowProps {
   run: RunAction;
   heldKey: (venueClientOrderId: string) => string | undefined;
   onSettled: () => void;
+  /** The flatten hold's start and let-go, for the perp desk's F key. */
+  flattenHold?: Ref<FlattenHoldHandle>;
 }
 
 /**
@@ -80,6 +83,7 @@ export function VenueRiskRow({
   run,
   heldKey,
   onSettled,
+  flattenHold,
 }: VenueTopRowProps) {
   return (
     <div className="xd-risk-row">
@@ -108,6 +112,7 @@ export function VenueRiskRow({
           heldKey={heldKey}
           venueName={status.venue.displayName}
           onSettled={onSettled}
+          handle={flattenHold}
         />
       ) : null}
     </div>

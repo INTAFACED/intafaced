@@ -144,6 +144,43 @@
   font-size: var(--pdt-size);
 }
 
+/* Size and price with their steppers (S13): the box and its up and down keys sit together in the control's place. */
+.pd [data-testid='perps-ticket'] .lt-field > .lt-field-row {
+  grid-column: 2;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+.pd [data-testid='perps-ticket'] .lt-field > .lt-field-row > .lt-field-steps {
+  flex-direction: column;
+}
+/* The best bid and ask under the price's words, small and quiet. */
+.pd [data-testid='perps-ticket'] .lt-field > small {
+  grid-column: 1;
+  color: var(--lit-text-3);
+  font-size: var(--pdt-small);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The estimate (S13): the estimated cost on one line, the margin available under it. */
+.pd .pdt-estimate {
+  display: grid;
+  gap: 0.2rem;
+  font-size: var(--pdt-size);
+}
+.pd .pdt-estimate > .lt-note {
+  margin: 0;
+  color: var(--lit-text-3);
+  font-size: var(--pdt-small);
+}
+
+/* The foot's keys: Clear, then Review taking the rest of the row. */
+.pd .pdt-keys {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
 /* A phone, or a narrow window: the controls take the row's width under their words. */
 @container room (max-width: 1023px) {
   .pd [data-testid='perps-ticket'] .lt-field:not(:has(> input:is([type='checkbox'], [type='radio']))) {

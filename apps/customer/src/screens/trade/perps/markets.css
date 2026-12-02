@@ -6,11 +6,14 @@
  * colour is a role token; the desk's root re-values them to Lime A, and colour sits only on figures.
  */
 
+/* The column takes the panel's height left after the venue's information below it, never less than the head, three rows
+   and "+ Add"; the list scrolls inside it, so a row is never drawn over "+ Add" or what follows. */
 .pdm {
   position: relative;
   display: flex;
+  flex: 0 1 auto;
   flex-direction: column;
-  min-block-size: 0;
+  min-block-size: 16rem;
 }
 
 /* The head: the list's name with its switcher, the search key at the end. */
@@ -72,7 +75,9 @@
 
 /* The list: an 11px header row, 41px rows, the rank quiet, the picked row tinted with a bar at its start. */
 .pdm-table {
+  flex: 1 1 auto;
   min-block-size: 0;
+  overflow-y: auto;
 }
 .pdm-table .lt-table thead th {
   color: var(--lit-text-3);
@@ -279,4 +284,16 @@
 }
 .pdx-today[data-sign='down'] {
   color: var(--lit-down-text);
+}
+
+/* A phone, or a narrow window: the account key may sit mid-bar, so its panel hangs from the bar's end edge, under the
+   whole bar, and narrows to fit the window. */
+@container room (max-width: 1023px) {
+  .pdx-anchor {
+    position: static;
+  }
+  .pdx-panel {
+    inset-inline-end: 0.5rem;
+    max-inline-size: calc(100% - 1rem);
+  }
 }
