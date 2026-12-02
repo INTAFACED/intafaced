@@ -117,6 +117,45 @@ import { tradeTier } from '@intafaced/auth';
 /** How often an open book stream sends a keepalive while its book does not move. */
 const BOOK_STREAM_KEEPALIVE_MS = 15_000;
 
+/** Socket-protection bound, not a commercial limit: open `/api/v1/venue/public-book/stream` connections per client IP. */
+const PUBLIC_BOOK_STREAM_MAX_PER_CLIENT = 64;
+
+/** Refusal code when one client already holds the maximum open public-book streams. */
+const PUBLIC_BOOK_STREAM_LIMIT_CODE = 'trade.public_book_stream_limit' as const;
+
+/** Tracks open public-book SSE connections per client key and drops idle entries when their last stream closes. */
+class PublicBookStreamCap {
+  readonly maxPerClient: number;
+  readonly #open = new Map<string, number>();
+
+  constructor(maxPerClient: number = PUBLIC_BOOK_STREAM_MAX_PER_CLIENT) {
+    this.maxPerClient = maxPerClient;
+  }
+
+  /** Reserve one open-stream slot for `clientKey`, or return null when the client is already at its cap. */
+  acquire(clientKey: string): (() => void) | null {
+    const current = this.#open.get(clientKey) ?? 0;
+    if (current >= this.maxPerClient) return null;
+    this.#open.set(clientKey, current + 1);
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      const remaining = (this.#open.get(clientKey) ?? 1) - 1;
+      if (remaining <= 0) this.#open.delete(clientKey);
+      else this.#open.set(clientKey, remaining);
+    };
+  }
+}
+
+/** TCP peer address of a stream reader, normalized so IPv4-mapped IPv6 shares the IPv4 bucket; untrusted headers are ignored. */
+function streamClientKey(req: FastifyRequest): string {
+  const raw = req.raw.socket?.remoteAddress ?? req.ip;
+  const trimmed = raw ? raw.trim() : '';
+  if (!trimmed) return 'unknown';
+  return trimmed.startsWith('::ffff:') ? trimmed.slice(7) : trimmed;
+}
+
 export interface UserVenueRestDeps {
   requirePrincipal: (req: FastifyRequest, reply: FastifyReply) => Principal | null;
   requireTradeJurisdiction: (req: FastifyRequest, reply: FastifyReply, principal: Principal) => boolean;
@@ -259,20 +298,35 @@ export function venueRefusalReply(reply: FastifyReply, err: unknown) {
  * `GET /api/v1/venue/public-book/stream`: the public book pushed as it moves, as server-sent events. Each `data:` is
  * what public-book answers, and an `event: refusal` names the venue's refusal while watching; svc-ws reads it, so no
  * reader polls the book on a timer. A refusal before the stream opens (the door off, an unlisted market, a venue with no
- * push) answers as public-book does. Events heard before the headers go are sent first, in order.
+ * push) answers as public-book does. Open connections per client IP are capped by `cap` (`429 trade.public_book_stream_limit`).
+ * Events heard before the headers go are sent first, in order.
  */
 async function streamPublicBook(
   reply: FastifyReply,
+  cap: PublicBookStreamCap,
   watch: (listener: {
     readonly onBook: (book: unknown) => void;
     readonly onRefusal: (refusal: VenueRefusal) => void;
   }) => Promise<() => void>,
 ) {
+  const release = cap.acquire(streamClientKey(reply.request));
+  if (!release) {
+    reply.header('retry-after', '1');
+    return reply.code(429).send({
+      code: 'RateLimitExceeded',
+      message: `at most ${cap.maxPerClient} open public book streams per client`,
+      intafacedCode: PUBLIC_BOOK_STREAM_LIMIT_CODE,
+      retryAfter: 1,
+    });
+  }
   const queued: string[] = [];
   let live = false;
   const send = (text: string) => {
-    if (live) reply.raw.write(text);
-    else queued.push(text);
+    if (live) {
+      if (!reply.raw.destroyed && !reply.raw.writableEnded) reply.raw.write(text);
+    } else {
+      queued.push(text);
+    }
   };
   let stop: () => void;
   try {
@@ -281,27 +335,51 @@ async function streamPublicBook(
       onRefusal: (refusal) => send(serverEventText(JSON.stringify(refusal), 'refusal')),
     });
   } catch (error) {
+    release();
     return venueRefusalReply(reply, error);
   }
   const readerLeftWhileWatchOpened = reply.raw.destroyed || reply.request.raw.socket.destroyed;
   if (readerLeftWhileWatchOpened) {
     stop();
+    release();
     return;
   }
-  reply.hijack();
-  reply.raw.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
-  reply.raw.flushHeaders();
-  for (const text of queued) reply.raw.write(text);
-  live = true;
-  const keepalive = setInterval(() => reply.raw.write(SERVER_EVENT_KEEPALIVE), BOOK_STREAM_KEEPALIVE_MS);
-  keepalive.unref();
-  reply.raw.once('close', () => {
-    clearInterval(keepalive);
+  let keepalive: ReturnType<typeof setInterval> | null = null;
+  let closed = false;
+  const cleanup = () => {
+    if (closed) return;
+    closed = true;
+    if (keepalive) clearInterval(keepalive);
     stop();
-  });
+    release();
+  };
+  reply.hijack();
+  reply.raw.once('close', cleanup);
+  try {
+    reply.raw.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
+    reply.raw.flushHeaders();
+    for (const text of queued) reply.raw.write(text);
+  } catch {
+    cleanup();
+    return;
+  }
+  if (reply.raw.destroyed) {
+    cleanup();
+    return;
+  }
+  live = true;
+  keepalive = setInterval(() => {
+    if (reply.raw.destroyed || reply.raw.writableEnded) {
+      cleanup();
+      return;
+    }
+    reply.raw.write(SERVER_EVENT_KEEPALIVE);
+  }, BOOK_STREAM_KEEPALIVE_MS);
+  keepalive.unref();
 }
 
 export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRouter | null, deps: UserVenueRestDeps): void {
+  const publicBookStreamCap = new PublicBookStreamCap();
   async function admit(req: FastifyRequest, reply: FastifyReply, scope: Scope): Promise<Principal | null> {
     const principal = deps.requirePrincipal(req, reply);
     if (!principal) return null;
@@ -592,7 +670,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     return answer(reply, async (d) => d.publicBook(symbolOf(req.query.symbol), whole(req.query.depth, 'depth', 50, 20)), req.query.venueId);
   });
   app.get<{ Querystring: MarketQuery & { depth?: string } }>('/api/v1/venue/public-book/stream', publicRead, async (req, reply) =>
-    streamPublicBook(reply, async (listener) => {
+    streamPublicBook(reply, publicBookStreamCap, async (listener) => {
       if (!router)
         throw new UserVenueDoorError(
           'the user-venue door is off on this deployment (TRADE_USER_VENUE_URL unset)',

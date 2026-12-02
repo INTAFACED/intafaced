@@ -4090,3 +4090,302 @@ fn pay_fx_conversion_custody_layer_off_refuses_merchant_legs_and_inventory_late_
         ("-10".to_owned(), "10".to_owned())
     );
 }
+
+// ── svc-pay's payment capture, outside-custody fees and refunds ──────────────────────────────────────────────────────
+
+const PAY_PAYMENT_ID: &str = "99999999-9999-4999-8999-999999999999";
+
+fn pay_capture(payment_id: &str, amount: &str) -> Json {
+    call(
+        "paymentCapture",
+        Json::obj([
+            ("paymentId", Json::str(payment_id)),
+            ("merchantId", Json::str(PAY_MERCHANT)),
+            ("assetId", Json::str("USDC")),
+            ("amount", Json::str(amount)),
+            ("rail", Json::str("card-sandbox")),
+            ("railRef", Json::str("cap_ref_1")),
+        ]),
+    )
+}
+
+fn pay_merchant_fee(module: &str, payment_id: &str, gross: &str, bps: Option<i64>) -> Json {
+    call(
+        "merchantFeeEarn",
+        Json::obj([
+            ("module", Json::str(module)),
+            ("merchantId", Json::str(PAY_MERCHANT)),
+            ("paymentId", Json::str(payment_id)),
+            ("assetId", Json::str("USDC")),
+            ("grossAmount", Json::str(gross)),
+            (
+                "rate",
+                Json::obj([("bps", bps.map_or(Json::Null, Json::int))]),
+            ),
+        ]),
+    )
+}
+
+fn pay_partner_fee(
+    partner_id: &str,
+    module: &str,
+    payment_id: &str,
+    gross: &str,
+    bps: Option<i64>,
+) -> Json {
+    call(
+        "partnerFeeEarn",
+        Json::obj([
+            ("partnerId", Json::str(partner_id)),
+            ("module", Json::str(module)),
+            ("paymentId", Json::str(payment_id)),
+            ("assetId", Json::str("USDC")),
+            ("grossAmount", Json::str(gross)),
+            (
+                "rate",
+                Json::obj([("bps", bps.map_or(Json::Null, Json::int))]),
+            ),
+        ]),
+    )
+}
+
+fn pay_refund(
+    recipe: &str,
+    refund_id: &str,
+    amount: &str,
+    source: &str,
+    settled_pot: Option<&str>,
+) -> Json {
+    let mut fields = vec![
+        ("refundId", Json::str(refund_id)),
+        ("paymentId", Json::str(PAY_PAYMENT_ID)),
+        ("merchantId", Json::str(PAY_MERCHANT)),
+        ("merchantUserId", Json::str(PAY_USER)),
+        ("assetId", Json::str("USDC")),
+        ("amount", Json::str(amount)),
+        ("rail", Json::str("card-sandbox")),
+        ("source", Json::str(source)),
+    ];
+    if let Some(pot) = settled_pot {
+        fields.push(("settledPot", Json::str(pot)));
+    }
+    call(
+        recipe,
+        Json::Object(fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect()),
+    )
+}
+
+#[test]
+fn pay_capture_outside_fees_and_refunds_book_once_each_and_unfunded_blank_rate_and_wrong_caller_are_refused()
+ {
+    let Some((_db, k)) = pay_door(true) else {
+        return;
+    };
+    let clearing = usdc_account(
+        "module",
+        &format!("pay:clearing:{PAY_MERCHANT}"),
+        "available",
+        None,
+    );
+    let proceeds = usdc_account(
+        "module",
+        &format!("pay:proceeds:{PAY_MERCHANT}"),
+        "available",
+        None,
+    );
+    let user = usdc_account("user", PAY_USER, "available", None);
+    let fees = usdc_account("house", "fees:pay", "available", None);
+    let merchant_recv = usdc_account(
+        "treasury",
+        &format!("charge-receivable:pay.{PAY_MERCHANT}"),
+        "available",
+        None,
+    );
+    let partner_recv = usdc_account(
+        "treasury",
+        "partner-fee-receivable:card-sandbox",
+        "available",
+        None,
+    );
+    // Capture books once, entering clearing.
+    let cap = pay_capture(PAY_PAYMENT_ID, "100");
+    let first = booked(pay(&k, &cap));
+    let again = booked(pay(&k, &cap));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(k.rows(&format!("payment.capture:{PAY_PAYMENT_ID}")), 1);
+    assert_eq!(k.bal(&clearing), "100");
+    // Partial refund out of clearing books once; an unfunded refund is refused with nothing booked.
+    let ref_clearing = pay_refund("paymentRefund", "r-clr-1", "30", "clearing", None);
+    booked(pay(&k, &ref_clearing));
+    booked(pay(&k, &ref_clearing));
+    assert_eq!(
+        k.rows(&format!("payment.refund:{PAY_PAYMENT_ID}:r-clr-1")),
+        1
+    );
+    assert_eq!(k.bal(&clearing), "70");
+    let (status, body) = pay(
+        &k,
+        &pay_refund("paymentRefund", "r-clr-over", "80", "clearing", None),
+    );
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(INSUFFICIENT_FUNDS)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(
+        k.rows(&format!("payment.refund:{PAY_PAYMENT_ID}:r-clr-over")),
+        0
+    );
+    // Reversing the clearing refund puts 30 back, once.
+    let rev_clearing = pay_refund("paymentRefundReverse", "r-clr-1", "30", "clearing", None);
+    booked(pay(&k, &rev_clearing));
+    booked(pay(&k, &rev_clearing));
+    assert_eq!(
+        k.rows(&format!("payment.refund.reverse:{PAY_PAYMENT_ID}:r-clr-1")),
+        1
+    );
+    assert_eq!(k.bal(&clearing), "100");
+    // Settled refunds: proceeds pot and pre-cutover userAvailable pot (`settledPot: "user"`), plus reversal.
+    seed_quote(
+        &k,
+        "deposit:test:proceeds-ref",
+        proceeds.clone(),
+        "USDC",
+        "20",
+    );
+    seed_quote(&k, "deposit:test:user-ref", user.clone(), "USDC", "15");
+    booked(pay(
+        &k,
+        &pay_refund("paymentRefund", "r-proc-1", "20", "settled", None),
+    ));
+    assert_eq!(k.bal(&proceeds), "0");
+    booked(pay(
+        &k,
+        &pay_refund("paymentRefund", "r-user-1", "15", "settled", Some("user")),
+    ));
+    assert_eq!(k.bal(&user), "0");
+    booked(pay(
+        &k,
+        &pay_refund(
+            "paymentRefundReverse",
+            "r-user-1",
+            "15",
+            "settled",
+            Some("user"),
+        ),
+    ));
+    assert_eq!(k.bal(&user), "15");
+    // Outside-custody fees book once; blank rates keep their own 400 codes; wrong module is 403.
+    let mfee = pay_merchant_fee("pay", PAY_PAYMENT_ID, "100", Some(100));
+    let m1 = booked(pay(&k, &mfee));
+    let m2 = booked(pay(&k, &mfee));
+    assert_eq!(s(&m1, "txId"), s(&m2, "txId"));
+    assert_eq!(
+        k.rows(&format!("merchant-fee:earned:pay:{PAY_PAYMENT_ID}")),
+        1
+    );
+    assert_eq!(
+        (k.bal(&fees), k.bal(&merchant_recv)),
+        ("1".to_owned(), "-1".to_owned())
+    );
+    let (status, body) = pay(&k, &pay_merchant_fee("pay", "pay-blank-1", "100", None));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some("ledger.merchant_fee_unset")),
+        "{}",
+        body.compact()
+    );
+    let (status, body) = pay(
+        &k,
+        &pay_merchant_fee("trade", "pay-mod-1", "100", Some(100)),
+    );
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (403, Some(CALLER_FORBIDDEN)),
+        "{}",
+        body.compact()
+    );
+    let pfee = pay_partner_fee("card-sandbox", "pay", PAY_PAYMENT_ID, "100", Some(250));
+    booked(pay(&k, &pfee));
+    booked(pay(&k, &pfee));
+    assert_eq!(
+        k.rows(&format!("partner-fee:earned:card-sandbox:{PAY_PAYMENT_ID}")),
+        1
+    );
+    assert_eq!(
+        (k.bal(&fees), k.bal(&partner_recv)),
+        ("3.5".to_owned(), "-2.5".to_owned())
+    );
+    let (status, body) = pay(
+        &k,
+        &pay_partner_fee("card-sandbox", "pay", "pay-blank-2", "100", None),
+    );
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some("ledger.partner_fee_rate_unset")),
+        "{}",
+        body.compact()
+    );
+    // svc-bank holds no grant for paymentCapture.
+    let (status, body) = k.keyed(
+        "svc-bank",
+        "/trpc/postRecipe",
+        &pay_capture("pay-unauth", "1"),
+    );
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (403, Some(CALLER_FORBIDDEN)),
+        "{}",
+        body.compact()
+    );
+}
+
+#[test]
+fn pay_capture_and_refunds_refuse_custody_layer_off_while_outside_custody_fees_still_book() {
+    let Some((_db, k)) = pay_door(false) else {
+        return;
+    };
+    let fees = usdc_account("house", "fees:pay", "available", None);
+    let merchant_recv = usdc_account(
+        "treasury",
+        &format!("charge-receivable:pay.{PAY_MERCHANT}"),
+        "available",
+        None,
+    );
+    let partner_recv = usdc_account(
+        "treasury",
+        "partner-fee-receivable:card-sandbox",
+        "available",
+        None,
+    );
+    for body in [
+        pay_capture(PAY_PAYMENT_ID, "100"),
+        pay_refund("paymentRefund", "r-off-1", "10", "clearing", None),
+        pay_refund("paymentRefund", "r-off-2", "10", "settled", None),
+        pay_refund("paymentRefund", "r-off-3", "10", "settled", Some("user")),
+        pay_refund("paymentRefundReverse", "r-off-1", "10", "clearing", None),
+    ] {
+        let (status, reply) = pay(&k, &body);
+        assert_eq!(
+            (status, code(&reply).as_deref()),
+            (412, Some(CUSTODY_LAYER_OFF)),
+            "{}",
+            reply.compact()
+        );
+    }
+    assert_eq!(k.rows(&format!("payment.capture:{PAY_PAYMENT_ID}")), 0);
+    // Launch money model: outside-custody fees touch only house fees and treasury receivables, so they still book.
+    booked(pay(
+        &k,
+        &pay_merchant_fee("pay", PAY_PAYMENT_ID, "100", Some(100)),
+    ));
+    booked(pay(
+        &k,
+        &pay_partner_fee("card-sandbox", "pay", PAY_PAYMENT_ID, "100", Some(250)),
+    ));
+    assert_eq!(
+        (k.bal(&fees), k.bal(&merchant_recv), k.bal(&partner_recv)),
+        ("3.5".to_owned(), "-1".to_owned(), "-2.5".to_owned())
+    );
+}
