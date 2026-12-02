@@ -194,6 +194,36 @@ describe('venue Profit lock (J-wallet-26)', () => {
     expect(notices.sent.map((o) => o.profit)).toEqual([a('300'), a('250')]);
   });
 
+  it('#5 view.week.from names the moment fills actually count from after mid-loop ticks (run 46896870960)', async () => {
+    const lock = await set();
+    close('298', new Date(now.getTime() - 2000));
+    await locks.tick();
+    close('298', new Date(now.getTime() - 1000));
+    await locks.tick();
+    let agedAt = now;
+    for (let i = 0; i < 7; i += 1) {
+      now = new Date(now.getTime() + 100);
+      agedAt = now;
+      store.age(lock.lockId!, 24 * 60 * 60 * 1000, now);
+      await locks.tick();
+    }
+    now = new Date(now.getTime() + 60_000);
+    close('298');
+    const view = await locks.get(person, OWNER);
+    expect(view.week.from).toBe(agedAt.toISOString());
+    expect(view.week.profit).toBe('298');
+    expect(view.offer).toMatchObject({ state: 'ready', profit: '298', amount: '149' });
+    // Reading the venue's fills from view.week.from agrees with the offer (never pulls in the ended week's two closes).
+    const venueProfit = fills
+      .filter((f) => f.realisedPnl !== null && f.filledAt.getTime() >= Date.parse(view.week.from))
+      .reduce((sum, f) => sum + f.realisedPnl!, 0n);
+    expect(venueProfit).toBe(a('298'));
+    expect(shareOf(venueProfit, a('50'))).toBe(a('149'));
+    down = true;
+    const unread = await locks.get(person, OWNER);
+    expect(unread.week).toMatchObject({ readable: false, from: agedAt.toISOString() });
+  });
+
   it('#6 a venue that can’t be read is named with the last time it was read, never counted as no profit; no offer is made', async () => {
     await set();
     const readAt = now;
