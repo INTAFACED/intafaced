@@ -216,7 +216,7 @@ export type RunAction = (
     venueId?: string;
     /** An order the venue definitely refused is sent again under its own client order id (J-derivatives-33 #5). */
     retryRefused?: boolean;
-    /** Called once the action is signed and about to go to the venue: until then, nothing has been sent (#12325). */
+    /** Called once the action is signed and about to go to the venue: until then, nothing has been sent. */
     onSigned?: () => void;
   },
 ) => Promise<ActionResult>;

@@ -105,7 +105,6 @@ export function FlattenHold({
 
   /** One leg sent once, and its line set from the venue's answer; an unknown answer is read back by the order's id. */
   async function send(leg: FlattenLeg, opts: { retry: boolean }) {
-    // Sent only once it is signed: while the owner's wallet is asked, nothing has gone to the venue (#12325).
     update(leg.id, { state: sessionSigns ? 'sent' : 'signing', reason: null });
     const onSigned = () => update(leg.id, { state: 'sent' });
     const words = {
