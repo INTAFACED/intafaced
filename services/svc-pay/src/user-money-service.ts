@@ -13,7 +13,6 @@ import {
   userAvailable,
   withdrawalHoldAccount,
   type Amount,
-  type LedgerClient,
   type PostRequest,
 } from '@intafaced/ledger-client';
 import { PayError, assertWithdrawalListLimit } from './payment-service.js';
