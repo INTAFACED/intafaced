@@ -309,6 +309,8 @@ enum Reply {
     Lost,
 }
 
+type SubmitHook = Arc<dyn Fn(&Payout) + Send + Sync>;
+
 #[derive(Clone)]
 struct Ports {
     fx_live: bool,
@@ -322,6 +324,7 @@ struct Ports {
     fixed: PayoutAnswer,
     /// Every payout asked for, in order.
     seen: Arc<Mutex<Vec<Payout>>>,
+    on_submit: Arc<Mutex<Option<SubmitHook>>>,
 }
 
 fn accepted(provider_ref: &str, status: &str) -> PayoutAnswer {
@@ -342,6 +345,7 @@ fn live_global() -> Ports {
         script: Arc::new(Mutex::new(None)),
         fixed: accepted("payout-1", "sent"),
         seen: Arc::new(Mutex::new(Vec::new())),
+        on_submit: Arc::new(Mutex::new(None)),
     }
 }
 
@@ -352,6 +356,10 @@ impl Ports {
     }
     fn scripted(self, replies: Vec<Reply>) -> Ports {
         *self.script.lock().unwrap() = Some(replies.into());
+        self
+    }
+    fn with_on_submit(self, hook: SubmitHook) -> Ports {
+        *self.on_submit.lock().unwrap() = Some(hook);
         self
     }
     /// `payout: { status: () => 'unset', railId: () => '', submit: async () => ({ ok: false }) }`.
@@ -420,6 +428,9 @@ impl GlobalPorts for Ports {
     }
     fn payout_submit(&self, payout: &Payout) -> Result<PayoutAnswer, String> {
         self.seen.lock().unwrap().push(payout.clone());
+        if let Some(hook) = self.on_submit.lock().unwrap().clone() {
+            hook(payout);
+        }
         if !self.payout_live {
             return Ok(PayoutAnswer::Refused);
         }
@@ -515,7 +526,10 @@ fn env() -> Option<TestDb> {
 }
 
 fn mount(db: &TestDb, m: Mount) -> Bank {
-    let ledger = Book::default();
+    mount_shared(db, Book::default(), m)
+}
+
+fn mount_shared(db: &TestDb, ledger: Book, m: Mount) -> Bank {
     let env: BTreeMap<String, String> = [("APP_ENV", "test"), ("NODE_ENV", "test")]
         .iter()
         .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
@@ -2338,4 +2352,129 @@ fn global_cursor_keeps_older_sends_in_the_same_millisecond() {
     let mut want = vec![older, newer];
     want.sort();
     assert_eq!(both, want, "{} then {}", first.compact(), second.compact());
+}
+
+#[test]
+fn a_retried_global_send_refused_after_an_earlier_submit_is_unknown_and_never_reversed() {
+    let Some(db) = env() else { return };
+    // First submit was accepted by the provider (reply lost); retry is refused as a duplicate key.
+    let ports = live_global().scripted(vec![Reply::Lost, Reply::Answer(PayoutAnswer::Refused)]);
+    let r = ready(&db, ports.clone());
+    r.send().refused("bank.global_outcome_unknown");
+    let id = r.b.ids()[0].clone();
+    assert_eq!(r.b.ledger.rail(), vec![forward_key(&id)]);
+    assert_eq!(r.b.balance(), "90");
+    let (status, failure, tx, provider) = r.row();
+    assert_eq!(
+        (status.as_str(), failure, provider),
+        ("submitted", None, None)
+    );
+    let tx = tx.expect("forward ledger tx recorded");
+
+    // Retry: rail refuses without confirming nothing was paid -> no reversal, stay submitted, outcome unknown.
+    r.send().refused("bank.global_outcome_unknown");
+    assert_eq!(r.b.ledger.rail(), vec![forward_key(&id)]);
+    assert_eq!(r.b.balance(), "90");
+    let (status, failure, tx_after, provider) = r.row();
+    assert_eq!(
+        (status.as_str(), failure, tx_after.as_deref(), provider),
+        ("submitted", None, Some(tx.as_str()), None)
+    );
+}
+
+#[test]
+fn two_concurrent_drives_of_one_global_send_cannot_both_submit() {
+    let Some(db) = env() else { return };
+    let (entered_tx, entered_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel();
+    let release_rx = Arc::new(Mutex::new(release_rx));
+    let first = Arc::new(AtomicBool::new(true));
+    let ports = live_global()
+        .paying("payout-once")
+        .with_on_submit(Arc::new(move |_| {
+            if first.swap(false, Ordering::SeqCst) {
+                let _ = entered_tx.send(());
+                let _ = release_rx
+                    .lock()
+                    .unwrap()
+                    .recv_timeout(std::time::Duration::from_secs(10));
+            }
+        }));
+    let ledger = Book::default();
+    let b1 = mount_shared(&db, ledger.clone(), ruled(ports.clone()));
+    let b2 = mount_shared(&db, ledger.clone(), ruled(ports.clone()));
+    let space = b1.funded(USER);
+    let saved = add(&b1, USER, "rec-conc-01", "Ada", "DE89370400440532013000");
+    let quote = call(
+        &b1,
+        USER,
+        WRITE,
+        "global.quote",
+        &Json::obj([
+            ("asset", Json::str("USDT")),
+            ("amount", Json::str("10")),
+            ("toCurrency", Json::str("EUR")),
+        ]),
+    )
+    .ok();
+    let body = with_field(
+        &send_body("send-conc-01", "10", &space, &id_of(&saved)),
+        "quoteId",
+        Json::str(s(&quote, "quoteId")),
+    );
+
+    let (door1, body1) = (Arc::clone(&b1.door), body.clone());
+    let t1 = std::thread::spawn(move || call_door(&door1, USER, WRITE, "global.send", &body1));
+    entered_rx
+        .recv_timeout(std::time::Duration::from_secs(10))
+        .expect("first drive entered payout_submit");
+
+    let (door2, body2) = (Arc::clone(&b2.door), body);
+    let t2 = std::thread::spawn(move || call_door(&door2, USER, WRITE, "global.send", &body2));
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    let calls_while_in_flight = ports.calls();
+    let _ = release_tx.send(());
+
+    let a1 = t1.join().unwrap();
+    let a2 = t2.join().unwrap();
+    assert_eq!(
+        calls_while_in_flight, 1,
+        "second drive submitted concurrently"
+    );
+    assert_eq!(ports.calls(), 1, "payout_submit called more than once");
+    let v1 = a1.ok();
+    let v2 = a2.ok();
+    assert_eq!(s(&v1, "status"), "sent");
+    assert_eq!(s(&v2, "status"), "sent");
+    assert_eq!(id_of(&v1), id_of(&v2));
+    assert_eq!(ledger.rail().len(), 1);
+    assert_eq!(ledger.available(USER), "90");
+}
+
+#[test]
+fn final_status_update_does_not_report_success_over_an_already_failed_global_send() {
+    let Some(db) = env() else { return };
+    let url = db.url.clone();
+    let ports = live_global()
+        .paying("payout-over-failed")
+        .with_on_submit(Arc::new(move |p| {
+            let mut c = Client::connect(&url, NoTls).unwrap();
+            let n = c
+                .execute(
+                    "UPDATE bank.global_sends \
+                        SET status = 'failed', failure_code = 'bank.global_payout_refused', \
+                            failure_blocker = 'socket.psp-partners', ledger_tx_id = NULL, updated_at = now() \
+                      WHERE id = $1::text::uuid AND status = 'submitted'",
+                    &[&p.send_id],
+                )
+                .unwrap();
+            assert_eq!(n, 1);
+        }));
+    let r = ready(&db, ports);
+    r.send().refused("bank.global_outcome_unknown");
+    let (status, failure, tx, provider) = r.row();
+    assert_eq!(
+        (status.as_str(), failure.as_deref(), tx, provider),
+        ("failed", Some("bank.global_payout_refused"), None, None)
+    );
 }
