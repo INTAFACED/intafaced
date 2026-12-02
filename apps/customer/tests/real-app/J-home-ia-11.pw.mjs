@@ -432,6 +432,8 @@ test(`${J} #4 the same image started as staging or production: the seed service 
   page,
   stepPicture,
 }) => {
+  // The refused starts (each a node run) and then the founder's sign-in and Home: as long as #3's own budget.
+  test.setTimeout(240_000);
   const secrets = path.join(ROOT, '.env.founder-secrets.local');
   const secretsAt = () => (existsSync(secrets) ? statSync(secrets).mtimeMs : null);
   const founderVault = path.join(STATE, FOUNDER_VAULT_NAME);
