@@ -396,8 +396,8 @@ export interface SimMarketConfig {
   /** The deployer's cap on the market's open interest at start, in base units; absent: no open interest is reported. */
   readonly openInterestCap?: Amount | null;
   /**
-   * Perpetuals: the prices the venue judges its trigger orders on (`VenueTrigger`). Absent or empty: it takes no trigger
-   * order on this market, and one refuses `not_offered`.
+   * The prices the venue judges its trigger orders on (`VenueTrigger`). Absent or empty: it takes no trigger order on
+   * this market, and one refuses `not_offered`. Cash spot has no mark, so only its last trade (`setTriggerSources`).
    */
   readonly triggerSources?: readonly VenueTriggerSource[];
   /**
@@ -892,7 +892,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   private readonly openInterestCaps = new Map<string, Amount | null>();
   /** Each market's latest halt or split that settled its positions (`settleMarket`). */
   private readonly marketEvents = new Map<string, UserVenueMarketEvent>();
-  /** Each perpetual's last traded price, the `last` trigger source; absent until its first fill. */
+  /** Each market's last traded price, the `last` trigger source; absent until its first fill. */
   private readonly lastTrades = new Map<string, Amount>();
   /** Every market's public prints, oldest first, at most `PRINTS_KEPT` (J-cex-spot-01 #5: the tape, ticker and chart). */
   private readonly prints = new Map<string, VenuePrint[]>();
@@ -1166,12 +1166,15 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   }
 
   /**
-   * TEST control: the prices a trigger order on this perpetual may be judged on (J-cex-spot-06 #6 turns them on for
+   * TEST control: the prices a trigger order on this market may be judged on (J-cex-spot-06 #6 turns them on for
    * BTC-PERP for its file and back off after it). `[]` takes no trigger order there. A waiting trigger order stays as it is.
+   * Cash spot has no mark: a spot market takes stops judged on its last trade only (J-cex-spot-08 #1: a venue that holds
+   * stops on spot locks the funds at placement and keeps the order off the book until it fires).
    */
   setTriggerSources(symbol: string, sources: readonly VenueTriggerSource[]): void {
     const market = this.market(symbol);
-    if (market.kind !== 'perpetual') refuse(this.venue.id, 'not_offered', `${symbol} is cash spot: no trigger orders`);
+    if (market.kind !== 'perpetual' && sources.some((x) => x !== 'last'))
+      refuse(this.venue.id, 'not_offered', `${symbol} is cash spot: it has no mark, so a stop there is judged on its last trade`);
     this.marketsBySymbol.set(symbol, { ...market, triggerSources: [...new Set(sources)] });
   }
 
@@ -1643,7 +1646,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         contractSize: published(m.contractSize),
         mark: published(m.kind === 'perpetual' ? this.marks.get(m.symbol) : undefined),
         funding: this.publishedFunding(m),
-        triggerSources: m.kind === 'perpetual' ? (m.triggerSources ?? []) : [],
+        triggerSources: m.triggerSources ?? [],
         index: published(m.kind === 'perpetual' && !this.indexUnpublished.has(m.symbol) ? this.indexes.get(m.symbol) : undefined),
         // The simulator's own rule (`place`): an order that would cross this account's own resting order cancels the resting one.
         selfTrade: { known: true, value: 'cancel_resting' },
@@ -4158,15 +4161,28 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     }
   }
 
-  /** A trigger order's own rules: a perpetual whose venue takes triggers on its source, reduce-only, priced on the tick. */
+  /**
+   * A trigger order's own rules: a market whose venue takes triggers on its source, priced on the tick; on a perpetual
+   * reduce-only, on cash spot a stop of the person's own coins or quote, attached to no entry.
+   */
   private checkTriggerOnItsFace(market: SimMarketConfig, intent: PlaceUserOrderIntent): void {
     const trigger = intent.trigger as VenueTrigger;
-    if (market.kind !== 'perpetual') refuse(this.venue.id, 'not_offered', `${market.symbol} is cash spot: no trigger orders`);
     if (!(market.triggerSources ?? []).includes(trigger.source))
-      refuse(this.venue.id, 'not_offered', `trigger orders judged on the ${trigger.source} price are not offered on ${market.symbol}`);
+      refuse(
+        this.venue.id,
+        'not_offered',
+        market.kind === 'perpetual'
+          ? `trigger orders judged on the ${trigger.source} price are not offered on ${market.symbol}`
+          : `${market.symbol} is cash spot: no trigger orders`,
+      );
     if (trigger.role !== 'take_profit' && trigger.role !== 'stop_loss')
       refuse(this.venue.id, 'venue_rejected', 'a trigger order is a take profit or a stop loss');
-    if (!intent.reduceOnly) refuse(this.venue.id, 'not_offered', 'a trigger order is reduce-only on this venue: it closes, never opens');
+    if (market.kind !== 'perpetual') {
+      if (intent.reduceOnly) refuse(this.venue.id, 'venue_rejected', 'cash spot has no position to reduce');
+      if (intent.parentClientOrderKey)
+        refuse(this.venue.id, 'not_offered', `${market.symbol} is cash spot: a stop there is placed on its own`);
+    } else if (!intent.reduceOnly)
+      refuse(this.venue.id, 'not_offered', 'a trigger order is reduce-only on this venue: it closes, never opens');
     if (compare(trigger.price, ZERO) <= 0) refuse(this.venue.id, 'venue_rejected', 'a trigger price must be above zero');
     if (trigger.price % market.tickSize !== ZERO)
       refuse(this.venue.id, 'venue_rejected', `the trigger price is not a multiple of the tick size on ${market.symbol}`);
@@ -5187,8 +5203,8 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     }
     for (const state of new Set([maker.account, taker.account]))
       state.valueAtFills.push({ at: now, value: this.perpEquityOf(state).equity });
+    this.lastTrades.set(market.symbol, price);
     if (market.kind === 'perpetual') {
-      this.lastTrades.set(market.symbol, price);
       // A position closed to nothing takes its reduce-only orders with it: a pair's other leg never fires on nothing.
       for (const side of [maker, taker]) {
         if (!side.order.reduceOnly) continue;
@@ -5249,10 +5265,11 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   ): VenueSubmitOutcome {
     const market = this.market(intent.symbol);
     const trigger = intent.trigger as VenueTrigger;
+    const spot = market.kind !== 'perpetual';
     const setting = state.leverage.get(market.symbol);
-    if (!setting) return refused('leverage_not_set', `no leverage is set on ${market.symbol} for this account`);
+    if (!spot && !setting) return refused('leverage_not_set', `no leverage is set on ${market.symbol} for this account`);
     let parent: OrderState | null = null;
-    if (intent.parentClientOrderKey) {
+    if (!spot && intent.parentClientOrderKey) {
       parent = state.orders.get(venueClientOrderId(this.venue.id, intent.parentClientOrderKey)) ?? null;
       if (!parent || parent.order.symbol !== market.symbol || parent.order.reduceOnly)
         return refused('venue_rejected', 'the entry order this protection is attached to is not an opening order on this account');
@@ -5260,7 +5277,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       if (compare(intent.amount, parent.order.amount) > 0) return refused('venue_rejected', 'a protection is larger than its entry order');
       if (!isLive(parent) && parent.order.filled === ZERO)
         return refused('venue_rejected', 'the entry order ended without a fill: there is nothing to protect');
-    } else {
+    } else if (!spot) {
       const p = state.positions.get(market.symbol);
       const held = p !== undefined && p.size !== ZERO ? p : undefined;
       if (!held || (held.side === 'long') === (intent.side === 'buy'))
@@ -5281,7 +5298,12 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     const marginAccount = market.marginAccount ? market.marginAccount.name : null;
     const balance = this.lockBalance(state, marginAccount, lockAsset);
     if (compare(balance.free, lockAmount) < 0)
-      return refused('insufficient_balance', `free ${lockAsset} does not cover the most this trigger order can pay in fees`);
+      return refused(
+        'insufficient_balance',
+        spot
+          ? `free ${lockAsset} does not cover this stop: the venue locks it when the stop is placed`
+          : `free ${lockAsset} does not cover the most this trigger order can pay in fees`,
+      );
     balance.free = sub(balance.free, lockAmount);
     balance.locked = add(balance.locked, lockAmount);
     this.venueOrderCounter += 1;
@@ -5291,8 +5313,8 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       seq: this.seqCounter,
       placedAt: this.clock(),
       builderFee,
-      leverageBps: setting.leverageBps,
-      marginMode: setting.marginMode,
+      leverageBps: setting && !spot ? setting.leverageBps : null,
+      marginMode: setting && !spot ? setting.marginMode : null,
       lockPerUnit,
       marginAccount,
       parent,
@@ -5312,7 +5334,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         status: 'open',
         locked: lockAmount,
         lockedAsset: lockAsset,
-        reduceOnly: true,
+        reduceOnly: !spot,
         trigger: { price: trigger.price, source: trigger.source, role: trigger.role, state: 'waiting', triggeredAt: null, failure: null },
         parentClientOrderId: parent?.order.venueClientOrderId ?? null,
         cancelReason: null,
@@ -5362,7 +5384,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
 
   /**
    * One trigger order's source crossed its price: sent as the order it carries, for no more than the position holds
-   * (and the entry filled), against other traders' resting orders. A market order that finds nothing at or better than
+   * (and the entry filled; a cash spot stop as placed), against other traders' resting orders. A market order that finds nothing at or better than
    * its worst price fails, in the venue's words, and closes nothing; a limit outside the published price band fails the
    * same way, and one inside it rests on the book at its price.
    */
@@ -5371,13 +5393,16 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     const market = this.market(o.order.symbol);
     const waiting = this.triggers.get(market.symbol)!;
     waiting.splice(waiting.indexOf(o), 1);
-    const p = state.positions.get(market.symbol);
-    const held = p && p.size !== ZERO && (p.side === 'long') === (o.order.side === 'sell') ? p : undefined;
-    if (!held) {
-      this.release(o, 'canceled', 'position_closed');
-      return;
+    let qty = o.order.remaining;
+    if (market.kind === 'perpetual') {
+      const p = state.positions.get(market.symbol);
+      const held = p && p.size !== ZERO && (p.side === 'long') === (o.order.side === 'sell') ? p : undefined;
+      if (!held) {
+        this.release(o, 'canceled', 'position_closed');
+        return;
+      }
+      qty = min(qty, held.size);
     }
-    let qty = min(o.order.remaining, held.size);
     if (o.parent) qty = min(qty, o.parent.order.filled);
     // Its lock, sized again to what it now closes.
     const balance = this.lockBalance(state, o.marginAccount, o.order.lockedAsset);
