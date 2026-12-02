@@ -1,4 +1,5 @@
 import { copy, t as copyText, Text } from './copy';
+import { isHiddenPath } from '../../app/feature-registry';
 import { agentConnectCopy } from './agent-connect-copy';
 import { agentSessionCopy as sessionCopy } from './agents-session-copy';
 import { usePreferences } from '../../shared/preferences';
@@ -99,9 +100,10 @@ export function AgentSectionTabs({ tab, onTab }: { tab: AgentTab; onTab: (tab: A
     'Product boundaries': copyText('agents.product.boundaries'),
     Campaigns: copyText('agents.campaigns'),
   };
+  const visibleTabs = isHiddenPath('/campaigns') ? TABS.filter((value) => value !== 'Campaigns') : TABS;
   return (
     <SectionTabs<AgentTab>
-      items={TABS.map((value) => ({ value, label: labels[value] }))}
+      items={visibleTabs.map((value) => ({ value, label: labels[value] }))}
       value={tab}
       onChange={onTab}
       label={copyText('agents.agent.sections')}
@@ -1047,7 +1049,7 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
             }
           </Read>
         </Section>
-      ) : tab === 'Campaigns' ? (
+      ) : tab === 'Campaigns' && !isHiddenPath('/campaigns') ? (
         <Campaigns />
       ) : (
         <Section className="lt-region" title={copyText('agents.product.agent.boundaries')}>
