@@ -15,6 +15,8 @@ const world = vi.hoisted(() => ({
   owner: null as string | null,
   wallets: [] as { info: { uuid: string; name: string } }[],
   connect: vi.fn(),
+  switchNetwork: vi.fn(),
+  wrongNetwork: false,
 }));
 
 // The daily loss limit's read (J-derivatives-35) needs a session, which this desk has none of: the limit reads as off.
@@ -39,7 +41,19 @@ vi.mock('../../../features/protocol', async (original) => {
   const real = await original<typeof import('../../../features/protocol')>();
   return {
     ...real,
-    useWallet: () => ({ status: 'disconnected', address: null, wallets: world.wallets, connect: world.connect, problem: null }),
+    useWallet: () =>
+      world.wrongNetwork
+        ? {
+            status: 'connected',
+            address: '0x1111111111111111111111111111111111111111',
+            chainId: 84532,
+            guard: { ok: false, code: 'chain_mismatch', configured: 421614, observed: 84532 },
+            wallets: world.wallets,
+            connect: world.connect,
+            switchNetwork: world.switchNetwork,
+            problem: null,
+          }
+        : { status: 'disconnected', address: null, wallets: world.wallets, connect: world.connect, problem: null },
   };
 });
 
@@ -117,6 +131,8 @@ beforeEach(() => {
   world.wallets = [];
   world.owner = null;
   world.connect.mockReset();
+  world.switchNetwork.mockReset();
+  world.wrongNetwork = false;
 });
 
 afterEach(() => {
@@ -277,6 +293,17 @@ describe('the futures order form before any wallet or session', () => {
     expect(go?.textContent).toContain('INTAFACED wallet');
     act(() => go!.click());
     expect(world.connect).toHaveBeenCalledWith(world.wallets[0]);
+  });
+
+  it('a wallet connected on another network than the venue’s is switched, never connected again', () => {
+    world.wallets = [{ info: { uuid: 'w1', name: 'INTAFACED wallet (TEST)' } }];
+    world.wrongNetwork = true;
+    render();
+    const go = host.querySelector<HTMLButtonElement>('[data-testid="venue-ticket-preview-go"]');
+    expect(go?.textContent).toBe('Switch your wallet to the venue’s network to trade');
+    act(() => go!.click());
+    expect(world.switchNetwork).toHaveBeenCalledTimes(1);
+    expect(world.connect).not.toHaveBeenCalled();
   });
 
   it('leverage above the venue maximum is refused in words, and the summary waits', () => {

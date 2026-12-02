@@ -113,7 +113,8 @@ function WithdrawTo({ owner, t }: { owner: string; t: T }) {
  */
 function OwnWallet({ owner, t }: { owner: string; t: T }) {
   const wallet = useWallet();
-  if (wallet.status !== 'connected') return <WalletBar />;
+  const onVenueNetwork = !wallet.guard || wallet.guard.ok;
+  if (wallet.status !== 'connected' || !onVenueNetwork) return <WalletBar />;
   return (
     <section className="lt-stack" aria-labelledby="where-own-wallet-title" data-testid="venue-wallet">
       <PanelHead title={<span id="where-own-wallet-title">{t('Own wallet title')}</span>} />
