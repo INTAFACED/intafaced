@@ -2,15 +2,11 @@ import {
   createServiceSigner,
   createServiceVerifier,
   parseKeyring,
-  SERVICE_NAMES,
   ServiceKeyError,
   type ServiceName,
-  type ServingServiceName,
   type ServiceSigner,
   type ServiceVerifier,
 } from './service-keys.js';
-
-const isSignerService = (s: ServingServiceName): s is ServiceName => SERVICE_NAMES.some((n) => n === s);
 import type { ServiceAuthMode } from './service-auth-http.js';
 
 /**
@@ -37,7 +33,7 @@ export interface S2sEnv {
   S2S_SIGNING_KEY?: string | undefined;
 }
 
-export function s2sFromEnv(env: S2sEnv, self: ServingServiceName): S2sFromEnv {
+export function s2sFromEnv(env: S2sEnv, self: ServiceName): S2sFromEnv {
   const mode = env.S2S_AUTH_MODE;
   if (mode === undefined || mode === 'off') return {};
   if (mode !== 'dual' && mode !== 'keypair') {
@@ -52,13 +48,10 @@ export function s2sFromEnv(env: S2sEnv, self: ServingServiceName): S2sFromEnv {
   if ((kid === undefined) !== (pkcs8 === undefined)) {
     throw new ServiceKeyError('S2S_SIGNING_KID and S2S_SIGNING_KEY are set together or not at all');
   }
-  if (kid !== undefined && !isSignerService(self)) {
-    throw new ServiceKeyError(`${self}: unsigned services verify S2S calls only and hold no signing key`);
-  }
   return {
     serviceVerifier: createServiceVerifier({ self, keyring }),
     s2sMode: mode,
-    ...(kid !== undefined && pkcs8 !== undefined && isSignerService(self)
+    ...(kid !== undefined && pkcs8 !== undefined
       ? { signer: createServiceSigner({ service: self, kid, privateKey: pkcs8, keyring }) }
       : {}),
   };

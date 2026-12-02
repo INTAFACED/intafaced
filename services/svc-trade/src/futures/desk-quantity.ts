@@ -8,6 +8,10 @@
  *
  * Margin uses the same truncation: the remainder keeps `margin * remainQty / size`,
  * and the slice is what is left. The two shares sum to the margin that was there.
+ * When a partial close's loss exceeds the slice's margin, the excess draws from
+ * the position's remaining margin before touching the insurance fund, reducing
+ * `remainMargin` by the extra draw so `fromMargin + residualRelease + remainMargin`
+ * always equals the starting margin.
  */
 import type { Amount } from '@intafaced/ledger-client';
 import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
@@ -137,8 +141,11 @@ export function planProportionalClose(input: {
   if (input.exitPrice <= 0n) {
     return { close: false, code: CLOSE_QUANTITY_INVALID, reason: 'exit price must be greater than zero' };
   }
-  const figures = proportionalCloseFigures(input);
-  if (figures.remainQty > 0n && figures.remainInitial <= 0n) {
+  if (input.margin < 0n || input.marginInitial < 0n) {
+    return { close: false, code: CLOSE_QUANTITY_INVALID, reason: 'position margin cannot be negative' };
+  }
+  const baseFigures = proportionalCloseFigures(input);
+  if (baseFigures.remainQty > 0n && baseFigures.remainInitial <= 0n) {
     return {
       close: false,
       code: CLOSE_QUANTITY_MARGIN_DUST,
@@ -146,14 +153,15 @@ export function planProportionalClose(input: {
     };
   }
 
-  const pnl = figures.realizedPnl;
+  const pnl = baseFigures.realizedPnl;
   const calls: PostRecipeCall[] = [];
   let profitId: string | null = null;
   let profit = 0n;
   let loss = 0n;
   let fromMargin = 0n;
   let fromInsurance = 0n;
-  let residualRelease = figures.marginSlice;
+  let residualRelease = baseFigures.marginSlice;
+  let remainMargin = baseFigures.remainMargin;
 
   if (pnl > 0n) {
     profit = pnl;
@@ -169,9 +177,15 @@ export function planProportionalClose(input: {
     );
   } else if (pnl < 0n) {
     loss = -pnl;
-    fromMargin = loss >= figures.marginSlice ? figures.marginSlice : loss;
-    fromInsurance = loss > figures.marginSlice ? loss - figures.marginSlice : 0n;
-    residualRelease = figures.marginSlice - fromMargin;
+    if (loss <= baseFigures.marginSlice) {
+      fromMargin = loss;
+      residualRelease = baseFigures.marginSlice - loss;
+    } else {
+      fromMargin = loss < input.margin ? loss : input.margin;
+      fromInsurance = loss - fromMargin;
+      residualRelease = 0n;
+      remainMargin = input.margin - fromMargin;
+    }
     if (fromMargin > 0n || fromInsurance > 0n) {
       calls.push(
         futuresLossCall({
@@ -197,6 +211,15 @@ export function planProportionalClose(input: {
       }),
     );
   }
+
+  const figures: ProportionalFigures =
+    remainMargin === baseFigures.remainMargin
+      ? baseFigures
+      : {
+          ...baseFigures,
+          remainMargin,
+          marginSlice: input.margin - remainMargin,
+        };
 
   return {
     close: true,

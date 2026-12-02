@@ -8,7 +8,6 @@ import {
   S2S_SIGNATURE_HEADER,
   S2S_TIMESTAMP_HEADER,
   type ServiceName,
-  type ServingServiceName,
   type ServiceSignedContext,
   type ServiceSigner,
   type ServiceVerifier,
@@ -93,7 +92,7 @@ function judge(req: HttpServiceRequest, options: ServiceRequestAuthOptions): Ser
 }
 
 export interface S2sRequestInput {
-  audience: ServingServiceName;
+  audience: ServiceName;
   method: string;
   url: URL;
   body?: string | undefined;
@@ -125,7 +124,7 @@ export function s2sRequestHeaders(
  */
 export async function s2sFetch(
   signer: ServiceSigner,
-  audience: ServingServiceName,
+  audience: ServiceName,
   url: URL,
   init: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal } = {},
   options: { legacySecret?: string | undefined; fetchImpl?: typeof fetch } = {},
@@ -157,7 +156,7 @@ export interface ServiceCallSignerOptions {
   /** The service making the calls. */
   service: ServiceName;
   /** The service receiving them. */
-  audience: ServingServiceName;
+  audience: ServiceName;
   /** The shared secret. Sent only while the service is not in `keypair` mode. */
   legacySecret: string;
   /** Present once the service has a signing key and S2S is on; absent leaves the call on the shared secret alone. */

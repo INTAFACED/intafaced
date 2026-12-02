@@ -176,11 +176,12 @@ describe('the turnkey setting with the TEST provider beside it', () => {
   it('keeps the TEST provider for routed walkers on the test stack or the beta, and refuses to boot with it anywhere else', async () => {
     const { embeddedWalletFromSetting } = await import('./provider.js');
     const identity = 'http://127.0.0.1:4002';
-    const alone = embeddedWalletFromSetting('turnkey', undefined, 'production', fetch, undefined, identity);
+    const auth = { internalSecret: 'protocol-paid-signatures-internal-secret' };
+    const alone = embeddedWalletFromSetting('turnkey', undefined, 'production', fetch, undefined, identity, auth);
     expect(alone.kind === 'ready' && alone.testRoute).toBeUndefined();
-    const beta = embeddedWalletFromSetting('turnkey', 'http://127.0.0.1:14561', 'staging', fetch, 'test-networks', identity);
+    const beta = embeddedWalletFromSetting('turnkey', 'http://127.0.0.1:14561', 'staging', fetch, 'test-networks', identity, auth);
     expect(beta.kind === 'ready' && beta.testRoute?.adapter.info.test).toBe(true);
-    expect(() => embeddedWalletFromSetting('turnkey', 'http://127.0.0.1:14561', 'production', fetch, undefined, identity)).toThrow(
+    expect(() => embeddedWalletFromSetting('turnkey', 'http://127.0.0.1:14561', 'production', fetch, undefined, identity, auth)).toThrow(
       /PROTOCOL_EMBEDDED_WALLET_TEST_URL beside turnkey.*Refusing to boot/,
     );
   });
