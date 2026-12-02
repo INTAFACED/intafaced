@@ -13,7 +13,7 @@ import { TEST_VENUE_MARKETS, TestVenueSimulator, type TestVenueTypedData } from 
 import { partial } from '@intafaced/service-kit/testing';
 import { env } from '../env.js';
 import { createJobHost } from '../futures/job-host.js';
-import { runVenueFeeShares } from '../copy/venue-fee-share.js';
+import { runVenueFeeShares, type VenueFeeShareStore } from '../copy/venue-fee-share.js';
 import { collectBuilderFees } from './builder-fee-collect.js';
 import { claimReader, wireBuilderFees } from './wire.js';
 import { tradeLedgerOver } from '../ledger-client.js';
@@ -180,9 +180,9 @@ describe('collect on the TEST venue claim record', () => {
       const shared = 'unsupportedCapabilities' in wiring ? wiring.unsupportedCapabilities : undefined;
       const reader = (claimReader as (v: UserVenue, u?: unknown) => ReturnType<typeof claimReader>)(unsupportedVenue, shared);
       const feeShareRun = await runVenueFeeShares({
-        law: { published: true, shareBps: 1000, capPerFollowerUsdc: a('100'), decayAfterRoundTrips: 10, decayShareBps: 500 },
+        law: { published: true, leaderShareBps: 1000, earningsCapPerFollower: '100', decayRoundTrips: 10, decayShareBps: 500 },
         ledger: tradeLedgerOver(new MemoryLedger()),
-        store: partial({
+        store: partial<VenueFeeShareStore>({
           recorded: async () => new Set(),
           owing: async () => [],
         }),
