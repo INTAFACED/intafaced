@@ -87,16 +87,6 @@ if (!available) {
     });
   }
 
-  async function refusalOf(run: Promise<unknown>): Promise<{ trpcCode: string | undefined; appCode: string | undefined }> {
-    try {
-      await run;
-    } catch (err) {
-      const e = err as { code?: string; cause?: { code?: string } };
-      return { trpcCode: e.code, appCode: e.cause?.code };
-    }
-    throw new Error('expected a refusal');
-  }
-
   describe('auth.logout with access token only', () => {
     it('revokes the signed-in session so a signed-in door and refresh refuse it, while leaving other logins live', async () => {
       const { handle, session: primary } = await register();
@@ -115,9 +105,9 @@ if (!available) {
 
       await expect(caller.auth.logout({})).resolves.toEqual({ ok: true });
 
-      expect(await refusalOf(caller.auth.subAccountSession({ subAccountId }))).toEqual({
-        trpcCode: 'UNAUTHORIZED',
-        appCode: 'auth.session_invalid',
+      await expect(caller.auth.subAccountSession({ subAccountId })).rejects.toMatchObject({
+        code: 'UNAUTHORIZED',
+        cause: { code: 'auth.session_invalid' },
       });
       await expect(auth.assertSessionLive(primary.sessionId)).rejects.toMatchObject({ code: 'auth.session_revoked' });
       await expect(auth.refresh(primary.refreshToken)).rejects.toMatchObject({ code: 'auth.session_invalid' });
@@ -141,9 +131,9 @@ if (!available) {
       await expect(staleCaller.auth.logout({})).resolves.toEqual({ ok: true });
 
       const tipCaller = await callerFor(s2.accessToken);
-      expect(await refusalOf(tipCaller.auth.subAccountSession({ subAccountId }))).toEqual({
-        trpcCode: 'UNAUTHORIZED',
-        appCode: 'auth.session_invalid',
+      await expect(tipCaller.auth.subAccountSession({ subAccountId })).rejects.toMatchObject({
+        code: 'UNAUTHORIZED',
+        cause: { code: 'auth.session_invalid' },
       });
       await expect(auth.assertSessionLive(s2.sessionId)).rejects.toMatchObject({ code: 'auth.session_revoked' });
       await expect(auth.refresh(s2.refreshToken)).rejects.toMatchObject({ code: 'auth.session_invalid' });
@@ -204,9 +194,9 @@ if (!available) {
       const serviceCaller = await callerFor(owner.accessToken, 'svc-trade');
 
       for (const delegated of [subCaller, keyCaller, keyOwnerSidCaller, serviceCaller]) {
-        expect(await refusalOf(delegated.auth.logout({}))).toEqual({
-          trpcCode: 'FORBIDDEN',
-          appCode: 'auth.person_session_required',
+        await expect(delegated.auth.logout({})).rejects.toMatchObject({
+          code: 'FORBIDDEN',
+          cause: { code: 'auth.person_session_required' },
         });
       }
 
