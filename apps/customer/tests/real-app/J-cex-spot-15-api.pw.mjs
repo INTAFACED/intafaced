@@ -45,6 +45,19 @@ const BUY = { amount: '0.001', price: '59000' };
 
 test.describe.configure({ mode: 'default' });
 venueForThisFile(test);
+// #9 proves deposit arrival attribution on the private balances stream; balance-watch builds its seen-arrivals cursor
+// from the account's first reading on this file's fresh venue, so keep arrivals offered for this file's venue only.
+let restoreArrivalsNotOffered = false;
+test.beforeAll(async () => {
+  const sw = (await testVenue('/test/switches', {})).body;
+  if (sw.arrivalsNotOffered) {
+    expect((await testVenue('/test/switches', { arrivalsNotOffered: false })).status).toBe(200);
+    restoreArrivalsNotOffered = true;
+  }
+});
+test.afterAll(async () => {
+  if (restoreArrivalsNotOffered) await testVenue('/test/switches', { arrivalsNotOffered: true });
+});
 
 function state() {
   const s = run.read();
@@ -497,12 +510,6 @@ test(`${J} #9 subscribes to the private balances stream: one event per change in
   test.setTimeout(240_000);
   const s = state();
   const person = await api(s.who);
-  const prevSwitches = (await testVenue('/test/switches', {})).body;
-  if (prevSwitches.arrivalsNotOffered) {
-    expect((await testVenue('/test/switches', { arrivalsNotOffered: false })).status).toBe(200);
-    // balance-watch caches `not_offered` per venue id for the process lifetime; restart trade so it reads arrivals now.
-    await restartService('trade', { LOCAL_STACK_USER_VENUE: 'on' });
-  }
   const stream = await openBalances(s.key);
   try {
     // The channel the bot named is the one it gets, with the stream's bus attached.
@@ -551,7 +558,6 @@ test(`${J} #9 subscribes to the private balances stream: one event per change in
     await stepPicture();
   } finally {
     stream.close();
-    if (prevSwitches.arrivalsNotOffered) await testVenue('/test/switches', { arrivalsNotOffered: true });
   }
 });
 
