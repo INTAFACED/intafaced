@@ -147,6 +147,7 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, P, TEST_FUTURES_LADDER_POLICY
       process.env.LOCAL_STACK_TRADE_HISTORY_BOOK_INTERVAL === 'off' ? '' : testValue('TRADE_HISTORY_BOOK_INTERVAL_MS'),
     TRADE_HISTORY_JOBS_INTERVAL_MS: '2000',
     TRADE_VIP_PROOF_KEY: secrets.tradeVipProofKey,
+    TRADE_AGENT_KEY_SEED: secrets.tradeAgentKeySeed,
     // LOCAL TEST, not an owner decision (option B, 2026-10-13). Fee schedule reference: OKX's public
     // regular-user spot tier, maker 8 bps, taker 10 bps, no maker rebate (makerRebateBps omitted).
     // Without it trade refuses every order with 400 trade.fee_schedule_blank
@@ -336,13 +337,12 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, P, TEST_FUTURES_LADDER_POLICY
           TRADE_USER_VENUE_BUILDER_ADDRESS: testValue('TRADE_USER_VENUE_BUILDER_ADDRESS'),
           TRADE_USER_VENUE_BUILDER_FEE_BPS:
             process.env.LOCAL_STACK_USER_VENUE_BUILDER_FEE === 'off' ? '' : testValue('TRADE_USER_VENUE_BUILDER_FEE_BPS'),
-          // J-agents-21's agent account on the TEST venue: the labelled LOCAL TEST ceiling, funding asset, agent key seed
-          // and drain bounds. `LOCAL_STACK_AGENT_ACCOUNT_CEILING=off` leaves the ceiling blank for one restart, so a create
-          // refuses agents.account_ceiling_unset (J-agents-21 #1).
+          // J-agents-21's agent account on the TEST venue: the labelled LOCAL TEST ceiling, funding asset and drain bounds
+          // (TRADE_AGENT_KEY_SEED is minted per host above, never the public TEST phrase). `LOCAL_STACK_AGENT_ACCOUNT_CEILING=off`
+          // leaves the ceiling blank for one restart, so a create refuses agents.account_ceiling_unset (J-agents-21 #1).
           TRADE_AGENT_ACCOUNT_CEILING:
             process.env.LOCAL_STACK_AGENT_ACCOUNT_CEILING === 'off' ? '' : testValue('TRADE_AGENT_ACCOUNT_CEILING'),
           TRADE_AGENT_ACCOUNT_ASSET: testValue('TRADE_AGENT_ACCOUNT_ASSET'),
-          TRADE_AGENT_KEY_SEED: testValue('TRADE_AGENT_KEY_SEED'),
           // J-derivatives-03: our engine judges the venue-lacking protections (a trailing stop, a stop on the index) each second.
           TRADE_PROTECTION_ENGINE_INTERVAL_MS: '1000',
           // J-cex-spot-15 #9's balance watch reads two balances per watched account on each pass. Hyperliquid's test network
