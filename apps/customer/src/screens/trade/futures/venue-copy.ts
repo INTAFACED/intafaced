@@ -108,6 +108,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Flatten cancel line': 'Cancel {symbol} {side} {amount} at {price}',
   'Flatten close line': 'Close {symbol} {side} {size}, reduce-only at market, no worse than {worst} ({pct}% from the mark {mark})',
   'Flatten state waiting': '· waiting',
+  'Flatten state signing': '· waiting for your wallet to sign',
   'Flatten state sent': '· sent',
   'Flatten state done': '· done',
   'Flatten state failed': '· failed',

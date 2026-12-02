@@ -207,7 +207,7 @@ describe('Flatten everything (J-derivatives-33)', () => {
     });
     expect(run).toHaveBeenCalledTimes(4);
     expect(run.mock.calls[3]![0]).toMatchObject({ symbol: 'ETH-PERP', clientOrderKey: firstKey, reduceOnly: true });
-    expect(run.mock.calls[3]![1]).toEqual({ retryRefused: true });
+    expect(run.mock.calls[3]![1]).toEqual({ retryRefused: true, onSigned: expect.any(Function) });
     expect(verdict()?.getAttribute('data-verdict')).toBe('clear');
   });
 
