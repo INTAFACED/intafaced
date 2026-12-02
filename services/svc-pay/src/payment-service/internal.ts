@@ -10,7 +10,9 @@
 import type { Queryable } from '@intafaced/db';
 import { MerchantStoredFeeError, normalizeStoredFeeBps } from '../starter-fee.js';
 import { randomUUID } from 'node:crypto';
-import { formatAmount, InsufficientFundsError, LedgerError, parseAmount, recipes, type Amount } from '@intafaced/ledger-client';
+import { formatAmount, InsufficientFundsError, LedgerError, parseAmount, type Amount } from '@intafaced/ledger-client';
+import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
+import { withdrawWire } from '../ledger-receipt.js';
 import { railBlockingReason, railReasonCode, type PaymentIntent, type RailAdapter, type RailResult } from '../rails/rail-adapter.js';
 import { type SettlementLedgerPlan } from '../settlement-ledger.js';
 import { ListQueryError, parseListFilters, type ListFilters } from '../list-page.js';
@@ -167,13 +169,15 @@ export function legacyUserPayoutPlan(
   withdrawalId: string,
   destinationKind: SettlementLedgerPlan['destinationKind'],
 ): SettlementLedgerPlan {
-  const withdrawal = { userId, assetId, amount, rail: railId, withdrawalId };
+  const withdrawal = withdrawWire({ userId, assetId, amount, rail: railId, withdrawalId });
+  const hold: PostRecipeCall = { recipe: 'withdrawHold', input: withdrawal };
   return {
     withdrawalId,
     destinationKind,
-    hold: recipes.withdrawHold(withdrawal),
-    settle: recipes.withdrawSettle(withdrawal),
-    reverse: recipes.withdrawReverse(withdrawal),
+    holdKey: postRecipeRequest(hold).request.idempotencyKey,
+    hold,
+    settle: { recipe: 'withdrawSettle', input: withdrawal },
+    reverse: { recipe: 'withdrawReverse', input: withdrawal },
   };
 }
 

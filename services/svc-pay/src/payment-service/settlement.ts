@@ -4,7 +4,7 @@
  * Moved out of `payment-service.ts` as it was (owner decision 2026-10-23): `PayService` keeps one method per
  * function here, which passes itself as `svc`.
  */
-import { postPayLedger } from '../ledger-receipt.js';
+import { postPayRecipe } from '../ledger-receipt.js';
 import { FRESH, type GuardReplay } from '../seams/guards.js';
 import { noteAutoTripAccountError } from '../halts/autotrip-log.js';
 import { isRailHealthFailureCode } from '../halts/rail-health.js';
@@ -12,7 +12,8 @@ import { payoutRailSourceKey, targetKey } from '../halts/store.js';
 import type { PayHaltTarget } from '../halts/types.js';
 import type { Sql } from 'postgres';
 import { transaction } from '@intafaced/db';
-import { formatAmount, mulBps, parseAmount, recipes, type Amount } from '@intafaced/ledger-client';
+import { formatAmount, mulBps, parseAmount, type Amount } from '@intafaced/ledger-client';
+import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { classifySettlementTx, legacyPostMatchesFrozen } from '../settlement-book.js';
 import { merchantKybMoneyGateRefusal } from '../merchant-kyb-money-gate.js';
 import { withMoneySpan } from '../tracing.js';
@@ -67,14 +68,16 @@ export async function settleWindow(
     // The amounts name the recipe's accounts. They are not posted.
     svc.refuseSandboxLive(
       true,
-      recipes.merchantSettlement({
-        merchantId: input.merchantId,
-        merchantUserId: input.merchantId,
-        window: input.window,
-        assetId: input.assetId,
-        gross: 2n,
-        fee: 1n,
-      }),
+      postRecipeRequest({
+        recipe: 'merchantSettlement',
+        input: {
+          merchantId: input.merchantId,
+          window: input.window,
+          assetId: input.assetId,
+          gross: '2',
+          fee: '1',
+        },
+      }).request,
     );
   }
   return withMoneySpan(
@@ -186,14 +189,17 @@ export async function postPendingSettlement(
          ORDER BY payment_id
       `;
 
-      const settlementPost = recipes.merchantSettlement({
-        merchantId: row.merchant_id,
-        merchantUserId: merchant.userId,
-        window: row.window,
-        assetId: row.asset_id,
-        gross,
-        fee: fees,
-      });
+      const settlementCall: PostRecipeCall = {
+        recipe: 'merchantSettlement',
+        input: {
+          merchantId: row.merchant_id,
+          window: row.window,
+          assetId: row.asset_id,
+          gross: formatAmount(gross),
+          fee: formatAmount(fees),
+        },
+      };
+      const settlementPost = postRecipeRequest(settlementCall).request;
       // A settlement the ledger already booked (the app transaction rolled back after the post) is adopted below, not
       // rechecked: a dispute opened since then must not turn an already-paid window into a refusal that release can re-pay.
       // Otherwise re-check live nets under payment row locks before the ledger moves. The freeze promised these numbers;
@@ -242,11 +248,11 @@ export async function postPendingSettlement(
       // userAvailable. Posting the proceeds body would conflict. Adopt that
       // transaction: the ledger post is the legacy mark, and this row becomes posted.
       if (!existing) {
-        await postPayLedger(svc.ledger, settlementPost);
+        await postPayRecipe(svc.ledger, settlementCall);
       } else {
         const book = await classifySettlementTx(svc.ledger, existing, bookInput);
         if (book === 'proceeds') {
-          await postPayLedger(svc.ledger, settlementPost);
+          await postPayRecipe(svc.ledger, settlementCall);
         } else if (book === 'legacy') {
           if (!(await legacyPostMatchesFrozen(svc.ledger, existing, { ...bookInput, gross, fee: fees }))) {
             throw new PayError(

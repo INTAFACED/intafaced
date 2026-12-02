@@ -23,7 +23,7 @@ import { classifySettlementTx, readSettlementBook, settlementIdempotencyKey } fr
 import { type RailResult } from '../rails/rail-adapter.js';
 import { assertRailMayMoveValue } from '../rails/posture.js';
 import { withMoneySpan, withRailSpan } from '../tracing.js';
-import type { PayServiceDoorInternal, PaymentView } from '../payment-service.js';
+import type { PayServiceInternal, PaymentView } from '../payment-service.js';
 import {
   PayError,
   appendEvent,
@@ -66,7 +66,7 @@ import {
  * hope" is how one refund becomes two.
  */
 export async function refund(
-  svc: PayServiceDoorInternal,
+  svc: PayServiceInternal,
   paymentId: string,
   amount: Amount,
   options: { refundId?: string; keyEnv?: 'sandbox' } = {},
@@ -77,7 +77,7 @@ export async function refund(
 }
 
 export async function refundInner(
-  svc: PayServiceDoorInternal,
+  svc: PayServiceInternal,
   paymentId: string,
   amount: Amount,
   options: { refundId?: string; keyEnv?: 'sandbox' },
@@ -498,7 +498,7 @@ export async function refundInner(
  * No settled event, or a post that is neither legacy nor proceeds, refuses.
  */
 export async function settledPotForPayment(
-  svc: PayServiceDoorInternal,
+  svc: PayServiceInternal,
   sql: Queryable,
   paymentId: string,
   merchantUserId: string,
@@ -542,7 +542,7 @@ export async function settledPotForPayment(
  * the settled leg (if any) is proceeds.
  */
 export async function chargebackSettledPot(
-  svc: PayServiceDoorInternal,
+  svc: PayServiceInternal,
   paymentId: string,
   merchantUserId: string,
 ): Promise<'proceeds' | 'user'> {
@@ -565,7 +565,7 @@ export async function chargebackSettledPot(
  * dispute from a closed one. Only an open or contested case (or a disputed payment with no case row
  * yet) can still hand money back.
  */
-export async function hasUnresolvedDispute(svc: PayServiceDoorInternal, sql: Sql, merchantId: string, assetId: string): Promise<boolean> {
+export async function hasUnresolvedDispute(svc: PayServiceInternal, sql: Sql, merchantId: string, assetId: string): Promise<boolean> {
   const disputed = await sql<Array<{ id: string }>>`
     SELECT id FROM pay.payments
      WHERE merchant_id = ${merchantId}::uuid AND currency = ${assetId} AND status = 'disputed'
@@ -578,7 +578,7 @@ export async function hasUnresolvedDispute(svc: PayServiceDoorInternal, sql: Sql
 }
 
 export async function recognisedPayoutBook(
-  svc: PayServiceDoorInternal,
+  svc: PayServiceInternal,
   input: {
     settlementId: string;
     merchantId: string;
@@ -614,7 +614,7 @@ export async function recognisedPayoutBook(
  * Anything else, including nothing booked, returns null so the caller rethrows the original error.
  */
 export async function recoverBookedRefund(
-  svc: PayServiceDoorInternal,
+  svc: PayServiceInternal,
   error: unknown,
   input: {
     key: string;

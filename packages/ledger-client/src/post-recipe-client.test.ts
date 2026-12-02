@@ -1876,3 +1876,86 @@ describe("postRecipeRequest: svc-pay's payment capture, outside-custody fees and
       expect(grants[name]).toBeDefined();
   });
 });
+
+describe("postRecipeRequest: svc-pay's settlements, merchant payouts and returned withdrawals are the registry's, key and body", () => {
+  const MERCHANT = '66666666-6666-4666-8666-666666666666';
+  const USER = '44444444-4444-4444-8444-444444444444';
+  const SETTLEMENT = {
+    merchantId: MERCHANT,
+    window: '2026-12-02',
+    assetId: 'USDT',
+    gross: '100',
+    fee: '2.5',
+  };
+  const PAYOUT = {
+    merchantId: MERCHANT,
+    assetId: 'USDT',
+    amount: '97.5',
+    rail: 'crypto-native',
+    withdrawalId: '88888888-8888-4888-8888-888888888888:0',
+  };
+  const RETURNED = {
+    userId: USER,
+    assetId: 'USDT',
+    amount: '40',
+    rail: 'card-sandbox',
+    withdrawalId: '99999999-9999-4999-8999-999999999999:0',
+  };
+
+  it('settlement (with and without fee), proceeds payout trio, and returned withdrawal match the registry recipes under their keys', () => {
+    const settled = postRecipeRequest({ recipe: 'merchantSettlement', input: SETTLEMENT }).request;
+    expect(settled).toEqual(
+      recipes.merchantSettlement({ ...SETTLEMENT, merchantUserId: MERCHANT, gross: parseAmount('100'), fee: parseAmount('2.5') }),
+    );
+    expect(settled.idempotencyKey).toBe(`settlement:${MERCHANT}:2026-12-02:USDT`);
+    expect(settled.entries).toHaveLength(3);
+
+    const zeroFee = postRecipeRequest({ recipe: 'merchantSettlement', input: { ...SETTLEMENT, fee: '0' } }).request;
+    expect(zeroFee).toEqual(recipes.merchantSettlement({ ...SETTLEMENT, merchantUserId: MERCHANT, gross: parseAmount('100'), fee: 0n }));
+    expect(zeroFee.entries).toHaveLength(2);
+
+    const amount = parseAmount('97.5');
+    for (const [name, build, keyPrefix] of [
+      ['merchantProceedsPayoutHold', recipes.merchantProceedsPayoutHold, 'pay.proceeds.payout.hold'],
+      ['merchantProceedsPayoutSettle', recipes.merchantProceedsPayoutSettle, 'pay.proceeds.payout.settle'],
+      ['merchantProceedsPayoutReverse', recipes.merchantProceedsPayoutReverse, 'pay.proceeds.payout.reverse'],
+    ] as const) {
+      const req = postRecipeRequest({ recipe: name, input: PAYOUT }).request;
+      expect(req).toEqual(build({ ...PAYOUT, amount }));
+      expect(req.idempotencyKey).toBe(`${keyPrefix}:${PAYOUT.withdrawalId}`);
+    }
+
+    const ret = postRecipeRequest({ recipe: 'withdrawReturned', input: RETURNED }).request;
+    expect(ret).toEqual(recipes.withdrawReturned({ ...RETURNED, amount: parseAmount('40') }));
+    expect(ret.idempotencyKey).toBe(`withdraw.returned:${RETURNED.withdrawalId}`);
+  });
+
+  it('refuses what the recipes refuse, and any fee on withdrawReturned', () => {
+    const refusesInput = (body: unknown) =>
+      expect(() => postRecipeRequest(body)).toThrowError(expect.objectContaining({ code: POST_RECIPE_INPUT_INVALID }));
+    refusesInput({ recipe: 'merchantSettlement', input: { ...SETTLEMENT, gross: '0', fee: '0' } });
+    refusesInput({ recipe: 'merchantSettlement', input: { ...SETTLEMENT, gross: '10', fee: '10' } });
+    refusesInput({ recipe: 'merchantSettlement', input: { ...SETTLEMENT, gross: '10', fee: '11' } });
+    refusesInput({ recipe: 'merchantSettlement', input: { ...SETTLEMENT, window: 'bad window' } });
+    refusesInput({ recipe: 'merchantSettlement', input: { ...SETTLEMENT, merchantUserId: USER } });
+    refusesInput({ recipe: 'merchantProceedsPayoutHold', input: { ...PAYOUT, amount: '0' } });
+    refusesInput({ recipe: 'merchantProceedsPayoutSettle', input: { ...PAYOUT, amount: '0' } });
+    refusesInput({ recipe: 'merchantProceedsPayoutReverse', input: { ...PAYOUT, amount: '0' } });
+    refusesInput({ recipe: 'merchantProceedsPayoutHold', input: { ...PAYOUT, withdrawalId: 'a b' } });
+    refusesInput({ recipe: 'withdrawReturned', input: { ...RETURNED, amount: '0' } });
+    refusesInput({ recipe: 'withdrawReturned', input: { ...RETURNED, fee: '1' } });
+    refusesInput({ recipe: 'withdrawReturned', input: { ...RETURNED, fee: '0' } });
+  });
+
+  it('svc-pay holds a grant for each settlement, payout and withdrawal-return recipe it names on the door', () => {
+    const grants = LEDGER_POST_ALLOWLIST['svc-pay'] as Record<string, unknown>;
+    for (const name of [
+      'merchantSettlement',
+      'merchantProceedsPayoutHold',
+      'merchantProceedsPayoutSettle',
+      'merchantProceedsPayoutReverse',
+      'withdrawReturned',
+    ])
+      expect(grants[name]).toBeDefined();
+  });
+});

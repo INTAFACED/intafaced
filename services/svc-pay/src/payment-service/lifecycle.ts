@@ -27,7 +27,7 @@ import { PayoutAdmissionError, stable } from '../payout-admission.js';
 import { assertNoPayerNameHold, holdOnPayerNames } from '../payer-name/holds.js';
 import { receivingAddressOf } from '../receiving-wallet/wallet.js';
 import { withMoneySpan, withRailSpan } from '../tracing.js';
-import type { PayService, PayServiceDoorInternal, PaymentRow, PaymentStatus, PaymentView } from '../payment-service.js';
+import type { PayService, PayServiceInternal, PaymentRow, PaymentStatus, PaymentView } from '../payment-service.js';
 import {
   PayError,
   appendEvent,
@@ -56,7 +56,7 @@ import {
  * this file changing.
  */
 export async function createPayment(
-  svc: PayServiceDoorInternal,
+  svc: PayServiceInternal,
   input: {
     requestId?: string;
     identityAuthority?: import('@intafaced/contracts').IdentityOperationIntent['authority'];
@@ -132,7 +132,7 @@ export async function createPayment(
 }
 
 export async function admitPaymentOperation<T>(
-  svc: PayServiceDoorInternal,
+  svc: PayServiceInternal,
   input: PreparedPaymentOperation,
   effect: (tx: Queryable, admitted: boolean) => Promise<T>,
 ): Promise<T> {
@@ -186,7 +186,7 @@ const BEYOND_CAPTURE: ReadonlySet<string> = new Set(['captured', 'settled', 'ref
  * A rail capture whose ledger post rolled back leaves no trace and is `fresh`.
  */
 export async function classifyPaymentAdmission(
-  svc: PayServiceDoorInternal,
+  svc: PayServiceInternal,
   tx: Queryable,
   input: PreparedPaymentOperation,
 ): Promise<GuardReplay> {
@@ -205,7 +205,7 @@ export async function classifyPaymentAdmission(
 }
 
 export async function existingPaymentCreation(
-  svc: PayServiceDoorInternal,
+  svc: PayServiceInternal,
   tx: Queryable,
   input: Parameters<PayService['createPayment']>[0],
   paymentId: string,
@@ -243,7 +243,7 @@ export async function existingPaymentCreation(
  * this method can be retried freely.
  */
 export async function authorize(
-  svc: PayServiceDoorInternal,
+  svc: PayServiceInternal,
   paymentId: string,
   options: { identityAuthority?: import('@intafaced/contracts').IdentityOperationIntent['authority'] } = {},
 ): Promise<PaymentView> {
@@ -450,7 +450,7 @@ function assertCapturable(row: { id: string; status: string }): void {
  * on the payment rather than on the attempt.
  */
 export async function capture(
-  svc: PayServiceDoorInternal,
+  svc: PayServiceInternal,
   paymentId: string,
   options: {
     amount?: Amount;
@@ -632,7 +632,7 @@ export async function capture(
  * calls it when that key is already on the book.
  */
 export async function finishBookedCapture(
-  svc: PayServiceDoorInternal,
+  svc: PayServiceInternal,
   tx: Queryable,
   row: PaymentRow,
   booked: BookedCaptureCompletion,
@@ -664,7 +664,7 @@ export async function finishBookedCapture(
  * Does not post. `mode: 'off'` throws and reads nothing.
  */
 export async function reconcileAuthorizedCaptures(
-  svc: PayServiceDoorInternal,
+  svc: PayServiceInternal,
   input: CaptureReconcileInput,
   mode: CaptureReconcileMode,
 ): Promise<CaptureReconcileReport> {
@@ -731,7 +731,7 @@ function paymentCaptureCall(input: {
  * price. Null when the fee rounds to nothing.
  */
 async function outsideCustodyFeeCall(
-  svc: PayServiceDoorInternal,
+  svc: PayServiceInternal,
   tx: Queryable,
   row: PaymentRow,
   gross: Amount,

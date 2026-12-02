@@ -2,13 +2,8 @@ import { formatAmount, LedgerError, type Amount, type LedgerClient, type LedgerT
 import { postRecipeRequest, type PostRecipeCall, type RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import { canonicalIdentityOperationIntent } from '@intafaced/contracts/operation-identity-client';
 
-/** Compact provider ACKs contain no entries. Rich receipts must prove every original leg. */
-export async function postPayLedger(ledger: LedgerClient, request: PostRequest): Promise<LedgerTx> {
-  return checkPayLedgerReceipt(ledger, request, await ledger.post(request));
-}
-
 /**
- * A recipe named on the ledger's `postRecipe` door, with the same receipt proof: the ledger builds the post, and its
+ * A recipe named on the ledger's `postRecipe` door, with receipt proof: the ledger builds the post, and its
  * receipt must match, leg for leg, the post the door's own builder makes from this call (`postRecipeRequest`).
  */
 export async function postPayRecipe(ledger: RecipePoster & Pick<LedgerClient, 'balance'>, call: PostRecipeCall): Promise<LedgerTx> {

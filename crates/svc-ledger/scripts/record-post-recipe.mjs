@@ -248,6 +248,14 @@ const PAY_RECIPES = [
 ];
 // svc-pay's payment capture, outside-custody fees and refunds, in their own recording so no golden diff outgrows review.
 const PAY_RECIPES_2 = ['paymentCapture', 'merchantFeeEarn', 'partnerFeeEarn', 'paymentRefund', 'paymentRefundReverse'];
+// svc-pay's settlements, merchant proceeds payouts and returned withdrawals, in their own recording so no golden diff outgrows review.
+const PAY_RECIPES_3 = [
+  'merchantSettlement',
+  'merchantProceedsPayoutHold',
+  'merchantProceedsPayoutSettle',
+  'merchantProceedsPayoutReverse',
+  'withdrawReturned',
+];
 // A frozen body that names one of svc-bank's recipes (the deleted service did not post `deposit`) is held by svc-bank's
 // recording instead: the frozen answer was the door before it took the recipe.
 const SUPERSEDED = [];
@@ -2223,6 +2231,80 @@ for (const recipe of ['paymentRefund', 'paymentRefundReverse']) {
   fuzz(PAY_BODIES_2, recipe, PAY_REFUND);
 }
 
+// svc-pay's settlements (`payment-service/settlement.ts`), merchant proceeds payouts (`settlement-ledger.ts`,
+// `payment-service/payouts.ts`), and returned withdrawals (`withdrawals/returns/service.ts`).
+const PAY_SETTLEMENT = {
+  merchantId: MERCHANT,
+  window: '2026-12-02',
+  assetId: 'USDT',
+  gross: '100',
+  fee: '2.5',
+};
+const PAY_PROCEEDS_PAYOUT = {
+  merchantId: MERCHANT,
+  assetId: 'USDT',
+  amount: '97.5',
+  rail: 'crypto-native',
+  withdrawalId: `${SPACE}:0`,
+};
+const PAY_WITHDRAW_RETURNED = {
+  userId: USER,
+  assetId: 'USDT',
+  amount: '40',
+  rail: 'card-sandbox',
+  withdrawalId: `${SPACE}:0`,
+};
+FIELDS.merchantSettlement = {
+  merchantId: FX_MERCHANT_IDS,
+  window: ['w', 'w'.repeat(128), 'w'.repeat(129), 'a b', '', 7, null],
+  assetId: ASSETS,
+  gross: SOME_AMOUNTS,
+  fee: ['0', '2.5', '100', '100.000000000000000001', MAX, '-1', 2.5, null],
+};
+FIELDS.merchantProceedsPayoutHold = {
+  merchantId: FX_MERCHANT_IDS,
+  assetId: ASSETS,
+  amount: SOME_AMOUNTS,
+  rail: RAILS,
+  withdrawalId: ['w', 'w'.repeat(119), 'w'.repeat(120), 'a b', '', 7, null],
+};
+FIELDS.merchantProceedsPayoutSettle = FIELDS.merchantProceedsPayoutHold;
+FIELDS.merchantProceedsPayoutReverse = FIELDS.merchantProceedsPayoutHold;
+FIELDS.withdrawReturned = {
+  userId: SOME_IDS,
+  assetId: ASSETS,
+  amount: SOME_AMOUNTS,
+  rail: RAILS,
+  withdrawalId: ['w', 'w'.repeat(119), 'w'.repeat(120), 'a b', '', 7, null],
+};
+const PAY_BODIES_3 = [
+  { recipe: 'merchantSettlement', input: { ...PAY_SETTLEMENT, fee: '0' } },
+  { recipe: 'merchantSettlement', input: { ...PAY_SETTLEMENT, gross: MAX, fee: '0' } },
+  { recipe: 'merchantSettlement', input: { ...PAY_SETTLEMENT, gross: MAX, fee: '0.000000000000000001' } },
+  { recipe: 'merchantSettlement', input: { ...PAY_SETTLEMENT, gross: '10', fee: '10' } },
+  { recipe: 'merchantSettlement', input: { ...PAY_SETTLEMENT, gross: '10', fee: '11' } },
+  { recipe: 'merchantSettlement', input: { ...PAY_SETTLEMENT, merchantUserId: USER } },
+  // Key length boundary: `settlement:` (11) + 100 + `:` (1) + 83 + `:` (1) + 4 (`USDT`) = 200 vs 84 = 201.
+  { recipe: 'merchantSettlement', input: { ...PAY_SETTLEMENT, merchantId: 'm'.repeat(100), window: 'w'.repeat(83) } },
+  { recipe: 'merchantSettlement', input: { ...PAY_SETTLEMENT, merchantId: 'm'.repeat(100), window: 'w'.repeat(84) } },
+  { recipe: 'merchantSettlement', input: PAY_PROCEEDS_PAYOUT },
+  { recipe: 'withdrawReturned', input: { ...PAY_WITHDRAW_RETURNED, amount: MAX } },
+  { recipe: 'withdrawReturned', input: { ...PAY_WITHDRAW_RETURNED, amount: '0.000000000000000001' } },
+  { recipe: 'withdrawReturned', input: { ...PAY_WITHDRAW_RETURNED, fee: '1' } },
+  { recipe: 'withdrawReturned', input: { ...PAY_WITHDRAW_RETURNED, fee: '0' } },
+  { recipe: 'withdrawReturned', input: PAY_PROCEEDS_PAYOUT },
+];
+fuzz(PAY_BODIES_3, 'merchantSettlement', PAY_SETTLEMENT);
+for (const recipe of ['merchantProceedsPayoutHold', 'merchantProceedsPayoutSettle', 'merchantProceedsPayoutReverse']) {
+  PAY_BODIES_3.push(
+    { recipe, input: { ...PAY_PROCEEDS_PAYOUT, amount: MAX } },
+    { recipe, input: { ...PAY_PROCEEDS_PAYOUT, amount: '0.000000000000000001' } },
+    { recipe, input: PAY_SETTLEMENT },
+  );
+  fuzz(PAY_BODIES_3, recipe, PAY_PROCEEDS_PAYOUT);
+}
+fuzz(PAY_BODIES_3, 'withdrawReturned', PAY_WITHDRAW_RETURNED);
+
 /** Each distinct body's answer for each caller; every recipe must book for the first caller at least once. */
 function recording(recipes, bodies, callers = CALLERS) {
   const answers = [];
@@ -2264,6 +2346,7 @@ const trade4 = recording(TRADE_RECIPES_4, TRADE_BODIES_4, TRADE_CALLERS);
 const trade5 = recording(TRADE_RECIPES_5, FEE_BODIES, FEE_CALLERS);
 const pay = recording(PAY_RECIPES, PAY_BODIES, PAY_CALLERS);
 const pay2 = recording(PAY_RECIPES_2, PAY_BODIES_2, PAY_CALLERS);
+const pay3 = recording(PAY_RECIPES_3, PAY_BODIES_3, PAY_CALLERS);
 
 // ── The record's schemas, in the door's tree ───────────────────────────────────────────────────────────────────────
 
@@ -2485,6 +2568,7 @@ const outputs = [
   [`${CRATE}tests/fixtures/post-recipe-trade-5.golden.jsonl`, trade5.text],
   [`${CRATE}tests/fixtures/post-recipe-pay.golden.jsonl`, pay.text],
   [`${CRATE}tests/fixtures/post-recipe-pay-2.golden.jsonl`, pay2.text],
+  [`${CRATE}tests/fixtures/post-recipe-pay-3.golden.jsonl`, pay3.text],
 ];
 let stale = 0;
 for (const [file, text] of outputs) {
@@ -2500,6 +2584,6 @@ for (const [file, text] of outputs) {
   } else writeFileSync(file, text);
 }
 console.log(
-  `${bank.cases} + ${bank2.cases} svc-bank bodies (${bank.posts} + ${bank2.posts} distinct posts) for ${CALLERS.length} callers, ${ops.cases} svc-ops bodies (${ops.posts} distinct posts) for ${OPS_CALLERS.length} callers, ${token.cases} svc-token bodies (${token.posts} distinct posts) for ${TOKEN_CALLERS.length} callers, ${campaigns.cases} svc-campaigns bodies (${campaigns.posts} distinct posts) for ${CAMPAIGNS_CALLERS.length} callers, ${p2p.cases} svc-p2p bodies (${p2p.posts} distinct posts) for ${P2P_CALLERS.length} callers, ${market.cases} svc-market bodies (${market.posts} distinct posts) for ${MARKET_CALLERS.length} callers, ${trade.cases} + ${trade2.cases} + ${trade3.cases} + ${trade4.cases} svc-trade bodies (${trade.posts} + ${trade2.posts} + ${trade3.posts} + ${trade4.posts} distinct posts) for ${TRADE_CALLERS.length} callers, ${trade5.cases} fee charge bodies (${trade5.posts} distinct posts) for ${FEE_CALLERS.length} callers, ${pay.cases} + ${pay2.cases} svc-pay bodies (${pay.posts} + ${pay2.posts} distinct posts) for ${PAY_CALLERS.length} callers, ${nodesOut.length} schema parts, ${casesOut.length} input cases`,
+  `${bank.cases} + ${bank2.cases} svc-bank bodies (${bank.posts} + ${bank2.posts} distinct posts) for ${CALLERS.length} callers, ${ops.cases} svc-ops bodies (${ops.posts} distinct posts) for ${OPS_CALLERS.length} callers, ${token.cases} svc-token bodies (${token.posts} distinct posts) for ${TOKEN_CALLERS.length} callers, ${campaigns.cases} svc-campaigns bodies (${campaigns.posts} distinct posts) for ${CAMPAIGNS_CALLERS.length} callers, ${p2p.cases} svc-p2p bodies (${p2p.posts} distinct posts) for ${P2P_CALLERS.length} callers, ${market.cases} svc-market bodies (${market.posts} distinct posts) for ${MARKET_CALLERS.length} callers, ${trade.cases} + ${trade2.cases} + ${trade3.cases} + ${trade4.cases} svc-trade bodies (${trade.posts} + ${trade2.posts} + ${trade3.posts} + ${trade4.posts} distinct posts) for ${TRADE_CALLERS.length} callers, ${trade5.cases} fee charge bodies (${trade5.posts} distinct posts) for ${FEE_CALLERS.length} callers, ${pay.cases} + ${pay2.cases} + ${pay3.cases} svc-pay bodies (${pay.posts} + ${pay2.posts} + ${pay3.posts} distinct posts) for ${PAY_CALLERS.length} callers, ${nodesOut.length} schema parts, ${casesOut.length} input cases`,
 );
 if (stale) process.exit(1);
