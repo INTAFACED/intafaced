@@ -28,7 +28,7 @@ import { useVenueChartMarkets } from '../../charts/venue-charts';
 import { ChartLookContext, highLowOf, ownSnapOf } from '../../charts/chart-look';
 import { useCrosshairSnap } from '../../../shared/crosshair-snap';
 import type { ChartOrderLine } from '../chart/PriceChart';
-import { ChartSourceContext, ENGINE_CHART_SOURCE } from '../chart/chart-source';
+import { ChartSourceContext, type ChartSource } from '../chart/chart-source';
 import type { DeskMarket } from '../desk/market';
 import { isChartInterval } from '../desk/chart-setting';
 import { CHART_INTERVALS, type ChartInterval } from '../chart/candles';
@@ -111,6 +111,7 @@ export function useChartView(place: string): ChartViewState {
 export function PerpsChart({
   market,
   test,
+  venueId = '',
   venueName,
   layers,
   head,
@@ -122,6 +123,7 @@ export function PerpsChart({
 }: {
   market: VenueMarket;
   test: boolean;
+  venueId?: string;
   venueName: string;
   layers: DeskParts['chartLayers'];
   /** The panel header's market search and menu, shared with the desk's other panels. */
@@ -158,7 +160,19 @@ export function PerpsChart({
     key?.focus();
   };
   const chartMarkets = useVenueChartMarkets();
-  const source = chartMarkets.status === 'ready' ? chartMarkets.data : ENGINE_CHART_SOURCE;
+  const venueFallbackSource = useMemo<ChartSource>(
+    () => ({
+      kind: 'venue',
+      venueId,
+      venueName,
+      test,
+      intervals: CHART_INTERVALS,
+      asOf: 0,
+      markets: [],
+    }),
+    [venueId, venueName, test],
+  );
+  const source = chartMarkets.status === 'ready' ? chartMarkets.data : venueFallbackSource;
   const compareMarkets = chartMarkets.status === 'ready' ? chartMarkets.data.deskMarkets : NO_MARKETS;
   const symbol = market.symbol;
   const { interval, limit } = range ? RANGE_READ[range] : { interval: picked, limit: CANDLE_LIMIT };
