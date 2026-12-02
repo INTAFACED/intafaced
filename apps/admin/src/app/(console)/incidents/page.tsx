@@ -7,6 +7,7 @@ import { requireFounderPage } from '@/lib/founder-page';
 import { loadIncidents } from '@/lib/incidents/server';
 import { requireModulePage } from '@/lib/module-page-guard';
 import { formatDuration } from '@/lib/ops-desk/model';
+import { endSentence } from '@/lib/sentence';
 import '@/components/desk.css';
 
 export const dynamic = 'force-dynamic';
@@ -26,7 +27,8 @@ export default async function IncidentsPage() {
         <h2 id="h-incident-metrics">Metrics</h2>
         {metrics.kind !== 'read' ? (
           <p className="dk-why" role="alert" data-state="unavailable">
-            Could not read the incident metrics from svc-ops: {metrics.kind === 'unknown' ? metrics.message : 'it has no incident storage'}.
+            Could not read the incident metrics from svc-ops:{' '}
+            {endSentence(metrics.kind === 'unknown' ? metrics.message : 'it has no incident storage')}
           </p>
         ) : metrics.data.byStatus.length === 0 ? (
           <p data-state="empty">No incidents yet, so there is nothing to measure. No figure is shown in place of one.</p>
@@ -53,7 +55,7 @@ export default async function IncidentsPage() {
         <h2 id="h-incident-list">Incidents you can see</h2>
         {list.kind !== 'read' ? (
           <p className="dk-why" role="alert" data-state="unavailable">
-            Could not read incidents from svc-ops: {list.kind === 'unknown' ? list.message : 'it has no incident storage'}.
+            Could not read incidents from svc-ops: {endSentence(list.kind === 'unknown' ? list.message : 'it has no incident storage')}
           </p>
         ) : list.data.incidents.length === 0 ? (
           <p data-state="empty">No incident has been declared.</p>

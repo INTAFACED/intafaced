@@ -8,8 +8,7 @@ import {
 } from '@intafaced/contracts/blueprint';
 
 /**
- * The rows `BlueprintService` checks as it reads them. Their own file so the Rust port's recorder
- * (`crates/svc-blueprint/scripts/record-door.mjs`) reads the same schemas the service runs.
+ * The rows `BlueprintService` checks as it reads them.
  */
 
 /**

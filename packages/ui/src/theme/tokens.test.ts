@@ -148,12 +148,12 @@ describe('contrast (WCAG 2.2 AA) on the surfaces the tokens sit on', () => {
 });
 
 describe('kit additions (feat/ui-kit-core)', () => {
-  it('adds the table and control sizes without changing an existing one', () => {
+  it('holds the table and control sizes the redesign set, its 40 px table row and 30 px table head included', () => {
     expect(sizes['ctl-h']).toBe('44px');
     expect(sizes['ctl-h-dense']).toBe('32px');
-    expect(sizes['table-row-h']).toBe('44px');
+    expect(sizes['table-row-h']).toBe('40px');
     expect(sizes['table-row-h-dense']).toBe('32px');
-    expect(sizes['table-head-h']).toBe('39px');
+    expect(sizes['table-head-h']).toBe('30px');
     expect(sizes['table-head-h-dense']).toBe('28px');
     expect(sizes['row-h']).toBe('60px');
     expect(sizes['book-row-h']).toBe('22px');
@@ -259,6 +259,10 @@ describe('no hex colour outside tokens.ts', () => {
     join(here, '../components'),
     join(here, '../../../../apps/customer/src/screens'),
     join(here, '../../../../apps/customer/src/app'),
+    // A screen moved into its feature (tooling/shape/feature-folders.mjs): features/<id>/screen/.
+    ...readdirSync(join(here, '../../../../apps/customer/src/features')).map((f) =>
+      join(here, '../../../../apps/customer/src/features', f, 'screen'),
+    ),
   ].filter(existsSync);
 
   it('finds no hex in component, screen or shell source (.ts, .tsx, .css)', () => {

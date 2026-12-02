@@ -1,12 +1,5 @@
-import { useEffect } from 'react';
-import {
-  SURFACES_ATTRIBUTE,
-  readSurfacesSetting,
-  resolveSurfaces,
-  systemAsksForSolid,
-  trackObscuringBars,
-  useSolidSurfacesRoot,
-} from '@intafaced/ui/a11y';
+import { SURFACES_ATTRIBUTE, readSurfacesSetting, resolveSurfaces, systemAsksForSolid, useSolidSurfacesRoot } from '@intafaced/ui/a11y';
+import { useObscuringBars } from '../shared/obscuring-bars';
 
 /** Puts `data-surfaces` on the root at once, from the saved setting and the system, so the first paint is right. */
 export function applyLookSurfaces(root: HTMLElement = document.documentElement): void {
@@ -21,6 +14,6 @@ export function applyLookSurfaces(root: HTMLElement = document.documentElement):
  */
 export function LitLookRoot() {
   useSolidSurfacesRoot();
-  useEffect(() => trackObscuringBars(), []);
+  useObscuringBars();
   return null;
 }

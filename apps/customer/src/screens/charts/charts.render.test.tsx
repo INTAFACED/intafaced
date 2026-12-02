@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Candle } from '../../data/types';
-import type { SocketLike } from './live-candles';
+import type { SocketLike } from '../../shared/live-socket';
 
 // TEST markets and candles, not published figures.
 const world = vi.hoisted(() => ({
@@ -30,6 +30,8 @@ vi.mock('../../features/session/session', () => ({
     api: {
       query: () => new Promise(() => {}),
       mutate: () => new Promise(() => {}),
+      // The watchlist beside the chart reads the venue's markets (intafaced issue 12318); these tests draw none.
+      rest: () => new Promise(() => {}),
       call(
         this: { query: (...args: never[]) => unknown; mutate: (...args: never[]) => unknown },
         record: { kind: string; module: string; path: string; output: unknown },

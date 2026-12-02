@@ -102,7 +102,7 @@ describe('background readers keep their pace whatever the account count', () => 
     const run = () =>
       postBuilderFees({
         venue: async () => v.venue,
-        ledger: { post: async () => partial<LedgerTx>({ id: 'tx' }) },
+        ledger: { postRecipe: async () => partial<LedgerTx>({ id: 'tx' }) },
         store,
         ourOrders: async () => new Set(),
         now: c.now,
@@ -132,7 +132,7 @@ describe('background readers keep their pace whatever the account count', () => 
     const run = () =>
       postBuilderFees({
         venue: async () => v.venue,
-        ledger: { post: async () => partial<LedgerTx>({ id: 'tx' }) },
+        ledger: { postRecipe: async () => partial<LedgerTx>({ id: 'tx' }) },
         store,
         ourOrders: async () => new Set(),
         now: c.now,

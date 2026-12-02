@@ -18,6 +18,12 @@ import type { WireCandle } from './mux/candle-hub.js';
 
 const VENUE_DOOR_OFF = 'trade.user_venue_off';
 const DECIMAL = /^-?\d+(\.\d+)?$/;
+const ENGINE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** An own-engine market id from `trade.markets` is a UUID and never a venue symbol. */
+export function isEngineMarketUuid(marketId: string): boolean {
+  return ENGINE_UUID.test(marketId);
+}
 
 export interface VenueFeedOptions {
   readonly tradeUrl: string;
@@ -68,6 +74,25 @@ function parseVenueLevels(raw: unknown, side: string, marketId: string): WireLev
   });
 }
 
+/**
+ * One answer of svc-trade's public book (`/api/v1/venue/public-book`, or one event of its `/stream`) as a depth snapshot.
+ * Throws `DepthNoBookError` with no book, `DepthSourceError` when it carries no sequence or a level is not decimal strings.
+ */
+export function venueDepthSnapshot(marketId: string, body: Record<string, unknown>): DepthSnapshot {
+  const val = objOf(body.value);
+  if (!val) throw new DepthNoBookError(marketId);
+  if (typeof val.sequence !== 'number' || !Number.isInteger(val.sequence)) {
+    throw new DepthSourceError(`${marketId}: venue depth carries no integer sequence`, null);
+  }
+  return {
+    type: 'snapshot',
+    marketId,
+    sequence: val.sequence,
+    bids: parseVenueLevels(val.bids, 'bids', marketId),
+    asks: parseVenueLevels(val.asks, 'asks', marketId),
+  };
+}
+
 /** Lists every listed venue market symbol when the venue door is on; empty when the door is off. */
 export class VenueMarketRegistry implements MarketRegistry {
   constructor(private readonly options: VenueFeedOptions) {}
@@ -98,6 +123,7 @@ export class VenueOrEngineDepthSource implements DepthSource {
   }
 
   async snapshot(marketId: string, limit: number): Promise<DepthSnapshot> {
+    if (isEngineMarketUuid(marketId)) return this.engine.snapshot(marketId, limit);
     const res = await probeVenue(
       this.options,
       `/api/v1/venue/public-book?symbol=${encodeURIComponent(marketId)}&depth=${Math.min(Math.max(1, limit), 50)}`,
@@ -105,18 +131,7 @@ export class VenueOrEngineDepthSource implements DepthSource {
     if (res.kind === 'door_off' || res.kind === 'not_offered') {
       return this.engine.snapshot(marketId, limit);
     }
-    const val = objOf(res.body.value);
-    if (!val) throw new DepthNoBookError(marketId);
-    if (typeof val.sequence !== 'number' || !Number.isInteger(val.sequence)) {
-      throw new DepthSourceError(`${marketId}: venue depth carries no integer sequence`, null);
-    }
-    return {
-      type: 'snapshot',
-      marketId,
-      sequence: val.sequence,
-      bids: parseVenueLevels(val.bids, 'bids', marketId),
-      asks: parseVenueLevels(val.asks, 'asks', marketId),
-    };
+    return venueDepthSnapshot(marketId, res.body);
   }
 
   l3Queue(marketId: string, limit: number): Promise<NativeL3Queue> {
@@ -149,12 +164,18 @@ export class VenueOrEngineMarketDirectory implements MarketDirectory {
   ) {}
 
   idForSymbol(symbol: string): string | null {
-    if (this.#venueOn) return this.#bySymbol.get(symbol) ?? this.#bySymbol.get(symbol.replace('/', '-')) ?? null;
+    if (this.#venueOn) {
+      const found = this.#bySymbol.get(symbol) ?? this.#bySymbol.get(symbol.replace('/', '-'));
+      if (found !== undefined) return found;
+    }
     return this.engine.idForSymbol(symbol);
   }
 
   symbolFor(id: string): string | null {
-    if (this.#venueOn) return this.#byId.get(id) ?? null;
+    if (this.#venueOn) {
+      const found = this.#byId.get(id);
+      if (found !== undefined) return found;
+    }
     return this.engine.symbolFor(id);
   }
 
@@ -183,13 +204,16 @@ export class VenueOrEngineMarketDirectory implements MarketDirectory {
             }
           }
           this.#venueOn = true;
-          return;
         }
       }
     } catch (err) {
       this.options.log?.warn({ err: String(err) }, 'ws: venue market directory refresh failed');
     }
-    if (!this.#venueOn) await this.engine.refresh(force);
+    try {
+      await this.engine.refresh(force);
+    } catch (err) {
+      this.options.log?.warn({ err: String(err) }, 'ws: engine market directory refresh failed');
+    }
   }
 }
 

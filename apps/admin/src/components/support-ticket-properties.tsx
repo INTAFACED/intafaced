@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { useResource } from '@/lib/hooks/use-resource';
 import type { SupportTicket, SupportTicketProperties } from '@intafaced/contracts';
 import { fetchTicketProperties, postSupportAction, type ActionReply } from '@/lib/support/browser';
 import {
@@ -208,12 +209,14 @@ export function TicketProperties({ ticket, onDone }: { ticket: SupportTicket; on
     }
   }, [ticket.id]);
 
-  useEffect(() => {
+  const [seenTicket, setSeenTicket] = useState(ticket.id);
+  if (ticket.id !== seenTicket) {
+    setSeenTicket(ticket.id);
     setForm(emptyPropertiesForm);
     setArmed(false);
     setOutcome(null);
-    void load();
-  }, [load]);
+  }
+  useResource(() => load(), `support-properties:${ticket.id}`);
 
   const current = view?.properties.kind === 'ok' ? view.properties.data : null;
 

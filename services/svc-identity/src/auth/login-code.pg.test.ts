@@ -23,7 +23,14 @@ import { RankService } from '../rank/rank-service.js';
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@127.0.0.1:15491/intafaced_test';
 const PASSWORD = 'a long enough sign-in passphrase';
-const POLICY = { codeTtlSeconds: 600, maxAttempts: 3, resendSeconds: 60, requestMax: 4, requestWindowSeconds: 3600 } as const;
+const POLICY = {
+  codeTtlSeconds: 600,
+  maxAttempts: 3,
+  resendSeconds: 60,
+  requestMax: 4,
+  requestWindowSeconds: 3600,
+  sourceRequestMax: 100,
+} as const;
 const T0 = Date.parse('2026-10-24T09:00:00.000Z');
 const PASSWORD_SESSION = { mfa: false, privileged: false } as const;
 

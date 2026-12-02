@@ -22,6 +22,7 @@ import { CardSandboxAdapter } from './rails/card-sandbox.js';
 import { memoryPayoutDestinations } from './merchant-payout-destination.js';
 import { createPayfacAuthorityGuard, drainPayfacPermissionIntents } from './payfac-authority.js';
 import { registerPublicPayRest } from './public-rest.js';
+import { payLedgerOver } from './ledger-client.js';
 const dir = new URL('../drizzle/', import.meta.url);
 const migrations = readdirSync(dir)
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
@@ -53,7 +54,7 @@ describe('PayFac original credential admission real PostgreSQL', { timeout: 30_0
       new CardSandboxAdapter({ secret: 'payfac-sandbox-secret-at-least-32-characters', toleranceSeconds: 300 }),
     ]);
     const destinations = memoryPayoutDestinations();
-    pay = new PayService(db.sql, ledger, rails, {
+    pay = new PayService(db.sql, payLedgerOver(ledger), rails, {
       identityOperationAdmission: identity,
       identityAuthorityGuard: createPayfacAuthorityGuard(trees),
       payoutDestinations: destinations,

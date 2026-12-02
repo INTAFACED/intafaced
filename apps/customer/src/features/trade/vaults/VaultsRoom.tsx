@@ -9,9 +9,10 @@ import { useSession } from '../../session';
 import { useVenueMode } from '../use-venue-mode';
 import { draftId, keys, type VenueUp, type VenueVault, type VenueVaultHoldings } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
-import { useOwner, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
-import { TestMark, VenueFrame, WalletBar } from '../venue/volt/VoltVenue';
+import { WalletBar, useOwner, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
+import { TestMark, VenueFrame } from '../venue/volt/VoltVenue';
 import { vaultsCopy } from './vaults-copy';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 /**
  * Venue vaults (`/trade/vaults`, J-derivatives-31): the vaults the venue lists, each with its lock-up, leader profit share,
@@ -68,7 +69,7 @@ export function VaultsRoom() {
 
 function AsOf({ iso, t }: { iso: string | null | undefined; t: T }) {
   if (!iso) return <span data-as-of="">{t('asOfUnknown')}</span>;
-  return <span data-as-of={iso}>{t('asOf', { time: new Date(iso).toLocaleString() })}</span>;
+  return <span data-as-of={iso}>{t('asOf', { time: localeDateTime(new Date(iso)) })}</span>;
 }
 
 /** A whole number of basis points as a percent with two places, sign kept (`-35` → `-0.35`). */
@@ -222,7 +223,7 @@ function Positions({
                   {t('valueOf', { amount: displayAmount(p.equity, 2), asset: p.asset })}
                 </td>
                 <td data-cell="ends" data-value={p.lockUpEndsAt}>
-                  {new Date(p.lockUpEndsAt).toLocaleString()}
+                  {localeDateTime(new Date(p.lockUpEndsAt))}
                 </td>
                 <td>
                   {vault ? (
@@ -383,7 +384,7 @@ function Refused({ stage, venue, t }: { stage: Extract<Stage, { at: 'refused' }>
       <p>{t('refused', { venue, detail: stage.message })}</p>
       {ends ? (
         <p data-testid="vault-refused-ends" data-value={ends}>
-          {t('lockUpEnds', { time: new Date(ends).toLocaleString() })}
+          {t('lockUpEnds', { time: localeDateTime(new Date(ends)) })}
         </p>
       ) : null}
       {stage.beforeWallet ? <p data-testid="vault-nothing-signed">{t('nothingSigned')}</p> : null}
@@ -418,7 +419,7 @@ function Done({
           amount: stage.amount,
           vault: vault.name,
           position: stage.after.position ?? '0',
-          ends: stage.after.ends ? new Date(stage.after.ends).toLocaleString() : t('asOfUnknown'),
+          ends: stage.after.ends ? localeDateTime(new Date(stage.after.ends)) : t('asOfUnknown'),
           before: stage.before.free,
           after: stage.after.free,
           venue,

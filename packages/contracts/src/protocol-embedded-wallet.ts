@@ -20,6 +20,10 @@ export const PROTOCOL_EMBEDDED_WALLET_REFUSALS = [
   'wallet.embedded_provider_down',
   /** The provider says the wallet belongs to someone else, or the passkey it was given is malformed. Nothing was recorded. */
   'wallet.embedded_wallet_mismatch',
+  /** This month's signatures at the owner's paid wallet provider are spent: nothing was prepared, nothing will be signed. */
+  'wallet.paid_signatures_spent',
+  /** The monthly ceiling on signatures at the owner's paid wallet provider is blank, so none is prepared. */
+  'wallet.paid_signature_ceiling_unset',
 ] as const;
 export type ProtocolEmbeddedWalletRefusal = (typeof PROTOCOL_EMBEDDED_WALLET_REFUSALS)[number];
 
@@ -117,9 +121,24 @@ export const EMBEDDED_PROVIDER_OUTCOMES = ['signed', 'quota', 'refused', 'down']
 export type EmbeddedProviderOutcome = (typeof EMBEDDED_PROVIDER_OUTCOMES)[number];
 
 export const protocolEmbeddedWalletOutcomeInputSchema = z.object({
+  /** The person whose recorded embedded wallet the outcome belongs to (service-callable only). */
+  userId: z.string().uuid(),
   outcome: z.enum(EMBEDDED_PROVIDER_OUTCOMES),
   /** The provider's HTTP status, or null when it did not answer. */
   status: z.number().int().min(100).max(599).nullable(),
+});
+/**
+ * One signature about to be prepared for a person's own wallet (service-callable only): the person, the wallet that
+ * signs it and the business key of what it signs, so the same action prepared again is counted once.
+ */
+export const protocolEmbeddedWalletSpendInputSchema = z.object({
+  userId: z.string().uuid(),
+  address: z.string().regex(/^0x[0-9a-fA-F]{40}$/),
+  actionKey: z.string().min(1).max(300),
+});
+export const protocolEmbeddedWalletSpendOutputSchema = z.object({
+  /** False when the wallet is not the person's own at the owner's paid provider, so it costs nothing and is not counted. */
+  counted: z.boolean(),
 });
 export const protocolEmbeddedWalletOutcomeOutputSchema = z.object({
   /** False when the person has no wallet at a provider outside the stack, so there was nothing to count. */

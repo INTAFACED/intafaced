@@ -180,26 +180,7 @@
   background: var(--lit-text-1);
   color: var(--lit-page);
 }
-/* Simple or Pro, and the Exchange switch: a sunken track with a hairline, the chosen side raised with a lip. The track's
-   2px inner edge is the kit thumb's own 2px offset, so the thumb sits evenly. */
-:root .tb-mode [data-slot='segmented-control'] {
-  block-size: 2.8571rem;
-  padding: 0.1429rem;
-  border-radius: 50rem;
-  background: var(--lit-solid-bg-sunken);
-  box-shadow: inset 0 0 0 1px var(--lit-line);
-}
-:root .tb-mode [data-slot='segmented-control'] > span {
-  inset-block: 0.1429rem;
-  border-radius: 50rem;
-  background: var(--lit-solid-bg-raised);
-  box-shadow: var(--lit-solid-lip);
-}
-:root .tb-mode [data-slot='segmented-control'] button {
-  padding-inline: 0.7143rem;
-  font-size: 0.9286rem;
-  font-weight: 600;
-}
+/* The Exchange switch: a sunken track with a hairline, the chosen side raised with a lip. */
 :root .tb .web3-switch {
   block-size: 2.2857rem;
   align-items: stretch;
@@ -399,20 +380,25 @@
 /* Today's names the shipped components still read for gain, loss, warning and the allocation bar, re-pointed at Volt's
    roles (intafaced issue 9302): without this, Volt drew today's green and pink, and in light a warning, gain or loss
    as text fell under 3:1. The red-for-up preference (data-up-color, account/View.tsx) keeps swapping the pair. A bright
-   fill carries ink, as the spark does. */
-:root[data-look='lit']:not([data-up-color='red']) {
+   fill carries ink, as the spark does. A part of the page with its own palette ([data-palette], the new perp desk's
+   Lime A) re-values the look's roles, so each name is declared again inside it: a custom property that reads another
+   resolves where it is declared, and on the root alone a chart there drew Volt's up and down (intafaced issue 11370). */
+:root[data-look='lit']:not([data-up-color='red']),
+:root[data-look='lit']:not([data-up-color='red']) [data-palette] {
   --if-up: var(--lit-up);
   --if-up-text: var(--lit-up-text);
   --if-down: var(--lit-down);
   --if-down-text: var(--lit-down-text);
 }
-:root[data-look='lit'][data-up-color='red'] {
+:root[data-look='lit'][data-up-color='red'],
+:root[data-look='lit'][data-up-color='red'] [data-palette] {
   --if-up: var(--lit-down);
   --if-up-text: var(--lit-down-text);
   --if-down: var(--lit-up);
   --if-down-text: var(--lit-up-text);
 }
-:root[data-look='lit'] {
+:root[data-look='lit'],
+:root[data-look='lit'] [data-palette] {
   --if-on-up: var(--lit-on-accent);
   --if-on-down: var(--lit-on-accent);
   --if-up-hover: color-mix(in srgb, var(--if-up) 88%, var(--lit-on-accent));

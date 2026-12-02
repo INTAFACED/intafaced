@@ -1,15 +1,16 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
 import { Button, Field } from '@intafaced/ui/lit';
 import { Failure, Loading } from './kit-parts';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { antiPhishingCopy as copy } from './anti-phishing-copy';
 import { antiPhishingRefusal, antiPhishingStepUp, cleanAntiPhishingCode, type AntiPhishingRefusal } from './anti-phishing';
 import { confirmWithStepUp, type StepUpMethod } from './security-step-up';
 import { IDENTITY_PROFILE_ANTI_PHISHING_GET, IDENTITY_PROFILE_ANTI_PHISHING_SET } from '@intafaced/contracts/identity-profile-procedures';
+import { useMounted } from '../../shared/outside';
 
 type Mode = 'view' | 'set' | 'remove';
 
@@ -27,14 +28,8 @@ export function AntiPhishing() {
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
   const [problem, setProblem] = useState<'invalidCode' | 'invalidOtp' | AntiPhishingRefusal | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const mounted = useRef(true);
+  const mounted = useMounted();
   const form = useRef<HTMLFormElement | null>(null);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
   const { resource, reload } = useResource(
     (signal) =>
       userId ? api.call(IDENTITY_PROFILE_ANTI_PHISHING_GET, undefined, { signal }) : Promise.resolve({ ok: true as const, data: null }),

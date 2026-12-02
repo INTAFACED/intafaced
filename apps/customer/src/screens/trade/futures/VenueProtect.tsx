@@ -5,7 +5,7 @@ import { uiCopy } from '../../../shared/ui-copy';
 import { parseAmount } from '../../../shared/money';
 import { useReveal } from '../../../shared/reveal';
 import { useWallet } from '../../../features/protocol/wallet/WalletProvider';
-import { usePolled } from '../../../features/protocol/wallet/use-polled';
+import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import {
   PROTECTION_KINDS,
   PROTECTION_SOURCES,
@@ -169,9 +169,10 @@ export function ProtectDialog({
   const [typedQuantity, setTypedQuantity] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
+  const [sending, setSending] = useState(false);
   const busy = useRef(false);
   const counter = useRef(0);
-  const list = usePolled((signal) => venue.protections(owner, signal), `protections:${owner}`, VENUE_POLL_MS);
+  const list = useVenueRead((signal) => venue.protections(owner, signal), `protections:${owner}`, VENUE_POLL_MS);
   const where = whereItRests(kind, source, market.triggerSources);
   const takes = PROTECTION_FIELDS[kind];
   const size = position?.size ?? null;
@@ -204,6 +205,7 @@ export function ProtectDialog({
       request.signer = chosen.signer;
     }
     busy.current = true;
+    setSending(true);
     try {
       const created = await venue.createProtection(request);
       if (!created.ok) return setRefusal({ message: created.message, code: created.code ?? null });
@@ -217,6 +219,7 @@ export function ProtectDialog({
       setOutcome(t('Armed on venue'));
     } finally {
       busy.current = false;
+      setSending(false);
       list.reload();
     }
   }
@@ -234,6 +237,7 @@ export function ProtectDialog({
     const chosen = exitSigner();
     if ('refusal' in chosen) return { refusal: chosen.refusal };
     busy.current = true;
+    setSending(true);
     try {
       const cancelled = await run({ kind: 'cancel_order', symbol: p.symbol, clientOrderKey: p.actionKey });
       const notCancelled = refusalOf(cancelled, (r) => outcomeText(v, r));
@@ -255,6 +259,7 @@ export function ProtectDialog({
       return placed ? { refusal: { message: t('Move unprotected', { detail: placed.message }), code: placed.code } } : { moved: true };
     } finally {
       busy.current = false;
+      setSending(false);
       list.reload();
     }
   }
@@ -300,7 +305,7 @@ export function ProtectDialog({
             {covers.whole ? t('Covers whole') : t('Covers part', { covers: covers.covers, of: covers.of, rest: covers.rest })}
           </p>
         ) : null}
-        <Button tone="primary" onClick={() => void arm()}>
+        <Button tone="primary" disabled={sending} aria-busy={sending || undefined} onClick={() => void arm()}>
           {t('Arm protection')}
         </Button>
         <RefusalAlert refusal={refusal} />
@@ -327,6 +332,7 @@ export function ProtectDialog({
                   base={market.baseAsset}
                   run={run}
                   move={move}
+                  sending={sending}
                   onDone={list.reload}
                 />
               ))}
@@ -365,6 +371,7 @@ function ProtectionItem({
   base,
   run,
   move,
+  sending,
   onDone,
 }: {
   protection: ProtectionView;
@@ -372,6 +379,7 @@ function ProtectionItem({
   base: string;
   run: RunAction;
   move: (p: ProtectionView, trigger: string) => Promise<{ moved: true } | { refusal: Refusal }>;
+  sending: boolean;
   onDone: () => void;
 }) {
   const { t } = venueProtectCopy.useCopy();
@@ -446,7 +454,7 @@ function ProtectionItem({
       {movable ? (
         <div className="lt-row" data-testid="protection-move">
           <NumberField label={t('Move to')} value={moveTo} onChange={setMoveTo} />
-          <Button tone="secondary" onClick={() => void move(p, moveTo).then(setMoved)}>
+          <Button tone="secondary" disabled={sending} aria-busy={sending || undefined} onClick={() => void move(p, moveTo).then(setMoved)}>
             {t('Move')}
           </Button>
         </div>
@@ -465,7 +473,7 @@ function AgentPermission({ owner }: { owner: string }) {
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
   const sign = useSignPrepared(owner);
-  const agent = usePolled((signal) => venue.protectionAgent(owner, signal), `protection-agent:${owner}`, VENUE_POLL_MS);
+  const agent = useVenueRead((signal) => venue.protectionAgent(owner, signal), `protection-agent:${owner}`, VENUE_POLL_MS);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [accepted, setAccepted] = useState(false);
   const busy = useRef(false);

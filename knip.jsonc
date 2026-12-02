@@ -28,6 +28,8 @@
         "crates/*/scripts/*.mjs",
         // Run by hand: the prune of the kit ceilings, and the beta's rooms from a journeys report.
         "tooling/design/volt-prune.mjs",
+        // Run by hand: the list of Rust code nothing reaches in crates/ (#12186).
+        "tooling/scripts/rust-dead-code.mjs",
         "*.{mjs,js,cjs,ts}",
       ],
       "project": ["tooling/**/*.{mjs,cjs,js,ts}", "*.{mjs,js,cjs,ts}", "!tooling/pay-sim/**"],
@@ -62,6 +64,8 @@
         "**/harness/main.tsx",
         "src/main.tsx",
         "tests/real-app/fail-fast-once.mjs",
+        // pay.browser.pw.mjs starts it in the page by its URL (`/src/features/pay/PayRoutes.tsx`).
+        "src/features/pay/PayRoutes.tsx",
       ],
       "project": ["**/*.{ts,tsx,mjs,js,cjs}"],
     },

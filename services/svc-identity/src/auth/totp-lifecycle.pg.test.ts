@@ -5,12 +5,12 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { postgresAvailable, type TestDatabase } from '@intafaced/db';
 import { createTestDatabase } from '../fixture-truncate.testkit.js';
 import { hashToken } from './passwords.js';
 import { MemoryPendingTotpEnrolmentStore } from './pending-totp-store.js';
-import { generateSecret, totp } from './totp.js';
+import { generateSecret, matchTotpStep, totp } from './totp.js';
 import { encryptTotpSecret } from './totp-crypto.js';
 import { normalizeTotpLabel, TotpLifecycle } from './totp-lifecycle.js';
 
@@ -25,6 +25,29 @@ describe('authenticator label', () => {
   it('trims, and refuses empty, 65 characters and control characters', () => {
     expect(normalizeTotpLabel('  Phone app ')).toBe('Phone app');
     for (const bad of ['', '  ', 'a'.repeat(65), 'tab\there']) expect(() => normalizeTotpLabel(bad)).toThrow(/totp_label_invalid/);
+  });
+});
+
+/**
+ * A code the secret's live window can't match. A fixed '000000' is the live code for a random secret about three runs in
+ * a million (one step either side), and then a "wrong" code is accepted; this picks one that isn't.
+ */
+function wrongCode(secret: string): string {
+  return ['000000', '111111', '222222', '333333'].find((code) => matchTotpStep(secret, code, { window: 2 }) === null)!;
+}
+
+// RFC 6238's test secret ("12345678901234567890") gives 000000 at step 349495: a fixed '000000' would be its right code.
+const ZEROS_SECRET = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
+const ZEROS_AT = new Date(349_495 * 30_000);
+
+describe('a wrong code for the tests', () => {
+  afterEach(() => vi.useRealTimers());
+  it('is never the live code, even when the live code is 000000', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(ZEROS_AT);
+    expect(totp(ZEROS_SECRET)).toBe('000000');
+    expect(wrongCode(ZEROS_SECRET)).not.toBe('000000');
+    expect(matchTotpStep(ZEROS_SECRET, wrongCode(ZEROS_SECRET))).toBeNull();
   });
 });
 
@@ -82,7 +105,8 @@ if (!available) {
 
     it('a wrong code changes nothing and counts on the MFA lockout; five wrong codes lock', async () => {
       const { id, secret } = await seed();
-      for (let i = 0; i < 5; i++) await expect(lifecycle().disable(id, '000000')).rejects.toMatchObject({ code: 'auth.mfa_invalid' });
+      for (let i = 0; i < 5; i++)
+        await expect(lifecycle().disable(id, wrongCode(secret))).rejects.toMatchObject({ code: 'auth.mfa_invalid' });
       expect((await row(id)).totp_secret).not.toBeNull();
       expect(await attempts(id)).toBe(5);
       await expect(lifecycle().disable(id, totp(secret))).rejects.toMatchObject({ code: 'auth.too_many_attempts' });
@@ -113,7 +137,9 @@ if (!available) {
       const { id, secret } = await seed();
       const l = lifecycle();
       const started = await l.replaceStart(id);
-      await expect(l.replaceConfirm(id, { secret: started.secret, newCode: '000000', currentCode: totp(secret) })).rejects.toMatchObject({
+      await expect(
+        l.replaceConfirm(id, { secret: started.secret, newCode: wrongCode(started.secret), currentCode: totp(secret) }),
+      ).rejects.toMatchObject({
         code: 'auth.mfa_invalid',
       });
       const stored = await row(id);
@@ -129,7 +155,7 @@ if (!available) {
       const before = (await row(id)).totp_secret;
       const started = await l.replaceStart(id);
       const newCode = totp(started.secret);
-      await expect(l.replaceConfirm(id, { secret: started.secret, newCode, currentCode: '000000' })).rejects.toMatchObject({
+      await expect(l.replaceConfirm(id, { secret: started.secret, newCode, currentCode: wrongCode(secret) })).rejects.toMatchObject({
         code: 'auth.mfa_invalid',
       });
       expect((await row(id)).totp_secret).toBe(before);
@@ -184,7 +210,7 @@ if (!available) {
     });
 
     it('a refused replace ends no session, forgets no device and keeps the old recovery codes', async () => {
-      const { id } = await seed({ recovery: ['KEEP-1'] });
+      const { id, secret } = await seed({ recovery: ['KEEP-1'] });
       const [sid, device] = [randomUUID(), randomUUID()];
       await db.sql`INSERT INTO trusted_devices (id, user_id, device_key_hash, label, trusted_by)
         VALUES (${device}, ${id}, ${hashToken(device)}, 'TEST device', 'sign-in')`;
@@ -193,7 +219,7 @@ if (!available) {
       const l = lifecycle();
       const started = await l.replaceStart(id);
       await expect(
-        l.replaceConfirm(id, { secret: started.secret, newCode: totp(started.secret), currentCode: '000000' }),
+        l.replaceConfirm(id, { secret: started.secret, newCode: totp(started.secret), currentCode: wrongCode(secret) }),
       ).rejects.toMatchObject({
         code: 'auth.mfa_invalid',
       });

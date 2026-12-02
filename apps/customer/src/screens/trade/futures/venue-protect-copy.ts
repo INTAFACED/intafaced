@@ -4,6 +4,8 @@ import { defineCopy } from '../../../shared/i18n';
 export const venueProtectCopy = defineCopy('trade.futures.venue.protect', {
   'Protect button': 'Exit orders {symbol}',
   'Reverse button': 'Reverse {symbol}',
+  'Protect key': 'Exit orders',
+  'Reverse key': 'Reverse',
   'Protect title': 'Exit orders for {symbol}',
   'Reverse title': 'Reverse {symbol}',
   'Protection kind': 'Kind of exit order',
@@ -76,8 +78,15 @@ export const venueProtectCopy = defineCopy('trade.futures.venue.protect', {
   'Attached both': 'Take profit and stop loss set on the {filled} this order filled',
   'Attached take profit': 'Take profit set on the {filled} this order filled',
   'Attached stop loss': 'Stop loss set on the {filled} this order filled',
+  'Linked both': 'Take profit and stop loss attached to this order: the venue arms them on what it fills',
+  'Linked take profit': 'Take profit attached to this order: the venue arms it on what it fills',
+  'Linked stop loss': 'Stop loss attached to this order: the venue arms it on what it fills',
+  'Attach waiting':
+    'This order rests unfilled. Keep this desk open: as each part fills, the take profit and stop loss are set on that part, signed in your wallet.',
   'Attach nothing filled': 'This order filled nothing, so no take profit or stop loss was set.',
   'Attach failed': 'The {kind} was not set: {detail}',
+  'Attach stopped':
+    'This order still rests, and the desk has stopped setting the take profit and stop loss: any part that fills from now on gets none. Protected so far: {covered} of the {total} filled. Set them on the position with its exit orders.',
   // One-tap reverse.
   'Reverse plan': 'Close {size} {base} {side}, then open {size} {base} {opposite}',
   'Reverse note': 'This venue takes one order per signature: you sign the close, then the open.',

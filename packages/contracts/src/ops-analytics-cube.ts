@@ -1,14 +1,16 @@
 /**
  * OPS ANALYTICS — Slice B cube layer (TRK-ops.analytics).
  *
- * Metric definitions → named SQL/view hints + pure fixture evaluation.
+ * Metric definitions → cube views + pure fixture evaluation.
  * No warehouse process, no OLTP write, no invented rollups offline.
+ * No SQL lives here: each fact comes from the service that owns it, through its
+ * own call; a view never names another service's tables.
  *
  * Fixture rows are the only numbers that enter a cube result. Empty fixture
  * → zero / empty series (never a fabricated dashboard walk).
  */
 
-import { ANALYTICS_METRICS_V0, assertMetricPoint, type AnalyticsMetricDef } from './ops-analytics.js';
+import { ANALYTICS_METRICS_V0, assertMetricPoint } from './ops-analytics.js';
 
 /** One fact row from a read replica / fixture (not a live invent). */
 export type CubeFactRow = {
@@ -21,8 +23,6 @@ export type CubeFactRow = {
 
 export type CubeViewDef = {
   readonly metricId: string;
-  /** Documented SQL/view — not executed in Slice B; fixture tests prove shape. */
-  readonly sqlView: string;
   readonly money: boolean;
 };
 
@@ -30,21 +30,7 @@ export type CubeViewDef = {
 export const CUBE_VIEWS_V0: readonly CubeViewDef[] = ANALYTICS_METRICS_V0.map((m) => ({
   metricId: m.id,
   money: m.money || m.kind === 'amount',
-  sqlView: sqlViewFor(m),
 }));
-
-function sqlViewFor(m: AnalyticsMetricDef): string {
-  switch (m.id) {
-    case 'ledger.postings.count':
-      return 'CREATE VIEW analytics.ledger_postings_count AS SELECT count(*)::text AS value FROM ledger.journal_lines WHERE posted_at IS NOT NULL;';
-    case 'ledger.volume.notional':
-      return 'CREATE VIEW analytics.ledger_volume_notional AS SELECT coalesce(sum(abs(amount::numeric)), 0)::text AS value FROM ledger.journal_lines WHERE posted_at IS NOT NULL; -- amount stays decimal text on wire';
-    case 'trade.fills.count':
-      return 'CREATE VIEW analytics.trade_fills_count AS SELECT count(*)::text AS value FROM trade.fills WHERE settled_at IS NOT NULL;';
-    default:
-      return `-- view residual for ${m.id}: ${m.factHint}`;
-  }
-}
 
 export function cubeViewByMetric(metricId: string): CubeViewDef | undefined {
   return CUBE_VIEWS_V0.find((v) => v.metricId === metricId);

@@ -25,7 +25,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { owner as TEST_OWNER } from '../../apps/customer/src/screens/account/account.fixtures.mjs';
+import { owner as TEST_OWNER } from '../../apps/customer/src/features/account/screen/account.fixtures.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const BETA = join(homedir(), '.intafaced', 'beta');

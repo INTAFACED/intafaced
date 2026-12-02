@@ -5,8 +5,10 @@
 # main's journeys never see the key: they replay those recordings strictly (`hl-recorded`). When the recordings changed,
 # this run opens or updates one pull request with them, so the replay follows the venue; a red run opens or updates one
 # issue, and the next green run closes it. Until a file opts in, the run finds none and stops after its first step.
-# The key is used only from main's own copy of this file (the owner allowed it in CI from main, project-state decision
-# PR #3883; hl-testnet-send.yml uses it the same way). TEST funds only: the test network's money is not real.
+# The key is used only from main's own copy of this file (the owner allowed a capped testnet-only key in CI from main,
+# project-state decision PR #3989; TEST funds only: nothing trades or is sent on mainnet). This browser suite uses its
+# own dedicated testnet-only secret `HL_TESTNET_DAILY_KEY` (zero mainnet funds), never `HL_TESTNET_TRADER_KEY` (which
+# holds real mainnet USDC for hl-faucet-activate.yml, #12387).
 # The pull request is opened with the INTAFACED App's token, so its checks and journeys run as on any pull request; when
 # the App can't mint one, with this run's own token, whose pull request starts no checks until someone pushes to it.
 name: Hyperliquid venue daily
@@ -55,6 +57,18 @@ jobs:
             echo "::notice::no venue file calls hyperliquidForThisFile yet, so there is nothing to run live"
           else
             echo "$files" | tr ' ' '\n'
+          fi
+
+      # Never pass secrets.HL_TESTNET_TRADER_KEY (which holds real mainnet USDC for hl-faucet-activate.yml) to this
+      # 90-minute browser suite (#12387). Fail fast before building if the dedicated testnet-only secret is not set.
+      - name: Require dedicated testnet-only daily key
+        if: steps.plan.outputs.files != ''
+        env:
+          DAILY_KEY_SET: ${{ secrets.HL_TESTNET_DAILY_KEY != '' }}
+        run: |
+          if [ "$DAILY_KEY_SET" != "true" ]; then
+            echo "::error::HL_TESTNET_DAILY_KEY secret is not set. Provision a dedicated testnet-only wallet (zero mainnet funds, funded via hl-testnet-send.yml) and store it in HL_TESTNET_DAILY_KEY; never share HL_TESTNET_TRADER_KEY with the browser suite."
+            exit 1
           fi
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -118,7 +132,7 @@ jobs:
           JOURNEY_FILES: ${{ steps.plan.outputs.files }}
           HL_VENUE_LIVE: '1'
           LOCAL_STACK_LIVE_TEST_NETWORK: 'on'
-          HL_TESTNET_TRADER_KEY: ${{ secrets.HL_TESTNET_TRADER_KEY }}
+          HL_TESTNET_TRADER_KEY: ${{ secrets.HL_TESTNET_DAILY_KEY }}
           JOURNEY_RUN_ID: hl-daily-${{ github.run_id }}
         run: pnpm exec playwright test --config apps/customer/tests/real-app/real-app.playwright.config.mjs --trace off
 
@@ -180,7 +194,7 @@ jobs:
         id: app-token
         if: env.APP_KEY_SET == 'true'
         continue-on-error: true
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: Iv23lihKJK3UhiuiTgLa
           private-key: ${{ secrets.INTAFACED_APP_KEY }}

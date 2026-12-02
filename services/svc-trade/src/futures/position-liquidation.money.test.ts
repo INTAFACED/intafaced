@@ -101,7 +101,7 @@ describe('position liquidation timeline (D-margin-06)', () => {
       JSON.parse(
         JSON.stringify(
           encodeRungPlan({
-            recipes: [],
+            calls: [],
             sizeClosed: parseAmount('0.2'),
             marginRemaining: parseAmount('80'),
             marginTaken: parseAmount('20'),

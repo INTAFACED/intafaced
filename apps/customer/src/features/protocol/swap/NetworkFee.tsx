@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import type { ProtocolSwapFees, ProtocolSwapToken } from '@intafaced/contracts/protocol-swap';
-import { formatAsOf } from '@intafaced/ui';
+import { formatAsOf } from '@intafaced/ui/lit';
 import { Failure, Field } from '../../../shared/ui';
 import { usePreferences } from '../../../shared/preferences';
 import type { Resource } from '../../../shared/resource';

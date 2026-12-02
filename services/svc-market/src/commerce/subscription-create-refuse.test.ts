@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { MarketLedger } from '../ledger-client.js';
 import { CommerceService } from './commerce-service.js';
 import { MarketError } from '../vendor-service.js';
 
@@ -22,7 +23,7 @@ describe('createListing — refuse subscription with unset period before any wri
         throw new Error('claimSlot must not run when period is unset');
       }),
     };
-    const ledger = { post: vi.fn() };
+    const ledger = { postRecipe: vi.fn() } satisfies Partial<MarketLedger>;
     const commerce = new CommerceService(sql as never, vendors as never, ledger as never, { commissionBps: 500 });
 
     await expect(
@@ -41,7 +42,7 @@ describe('createListing — refuse subscription with unset period before any wri
     expect(sql).not.toHaveBeenCalled();
     expect(vendors.myVendor).not.toHaveBeenCalled();
     expect(vendors.claimSlot).not.toHaveBeenCalled();
-    expect(ledger.post).not.toHaveBeenCalled();
+    expect(ledger.postRecipe).not.toHaveBeenCalled();
   });
 
   it('refuses blank commission on a subscription before inventing a period', async () => {
@@ -51,9 +52,14 @@ describe('createListing — refuse subscription with unset period before any wri
       }),
       { begin: vi.fn() },
     );
-    const commerce = new CommerceService(sql as never, { myVendor: vi.fn(), claimSlot: vi.fn() } as never, { post: vi.fn() } as never, {
-      commissionBps: null,
-    });
+    const commerce = new CommerceService(
+      sql as never,
+      { myVendor: vi.fn(), claimSlot: vi.fn() } as never,
+      { postRecipe: vi.fn() } satisfies Partial<MarketLedger> as never,
+      {
+        commissionBps: null,
+      },
+    );
     await expect(
       commerce.createListing({
         userId: '11111111-1111-4111-8111-111111111111',

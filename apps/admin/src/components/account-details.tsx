@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   CUSTOMER_DETAIL_KEYS,
   type CustomerDetailKey,
@@ -9,6 +9,7 @@ import {
 } from '@intafaced/contracts/account-controls';
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import { DETAIL_LABEL, historyOutcome, isProtectedDetail } from '@/lib/accounts/details';
+import { useResource } from '@/lib/hooks/use-resource';
 
 /**
  * A customer's personal details (J-ops-console-04 #9). One founder changes contact, address, occupation, income and
@@ -62,9 +63,10 @@ export function AccountDetails({
     setHistory(historyResponse.ok ? ((await historyResponse.json()) as CustomerDetailsResult[]) : null);
   }, [id]);
 
-  useEffect(() => {
-    void load().catch(() => setError('Identity (svc-identity) did not answer for this customer’s details.'));
-  }, [load]);
+  useResource(
+    () => load().catch(() => setError('Identity (svc-identity) did not answer for this customer’s details.')),
+    `account-details:${id}`,
+  );
 
   async function post(path: string, body: unknown) {
     setBusy(true);

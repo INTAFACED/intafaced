@@ -30,6 +30,34 @@ export function whereItRests(
   return 'none';
 }
 
+/**
+ * The price a ticket's take profit and stop loss are judged on, each resting on the venue as its own trigger order: the
+ * mark where the venue judges triggers on it, else the one price it does; null where the venue rests no trigger order on
+ * the market at all, so an order carrying either is refused before it is sent.
+ */
+export function exitSource(triggerSources: readonly ('mark' | 'last')[] | undefined): 'mark' | 'last' | null {
+  const sources = triggerSources ?? [];
+  return sources.includes('mark') ? 'mark' : (sources[0] ?? null);
+}
+
+/**
+ * Whether an entry's take profit or stop sits on the wrong side of the mark, as svc-trade judges it when it arms on the
+ * filled size: a long's take profit above the mark and its stop below it, a short's the other way; at the mark is wrong.
+ * An unreadable price is not judged here.
+ */
+export function exitWrongSide(entry: 'buy' | 'sell', leg: 'take_profit' | 'stop_loss', price: string, mark: string): boolean {
+  let at: bigint;
+  let now: bigint;
+  try {
+    at = parseAmount(price);
+    now = parseAmount(mark);
+  } catch {
+    return false;
+  }
+  const above = (leg === 'take_profit') === (entry === 'buy');
+  return above ? at <= now : at >= now;
+}
+
 /** How much of a position a protection's size covers: all of it, or a part and the rest it leaves; null when unreadable. */
 export type Coverage = { whole: true } | { whole: false; covers: string; of: string; rest: string };
 
@@ -63,6 +91,18 @@ export function canonical(value: string): string {
   } catch {
     return value;
   }
+}
+
+/**
+ * What a read of a resting entry asks of the desk on a venue that links no exits: the size filled since the part already
+ * protected (`size`, null when nothing more filled), and whether the entry still rests, so the desk keeps reading it.
+ */
+export function exitsDue(order: { status: string; filled: string }, covered: string): { size: string | null; resting: boolean } {
+  const more = parseAmount(canonical(order.filled)) - parseAmount(canonical(covered));
+  return {
+    size: more > 0n ? formatAmount(more) : null,
+    resting: order.status === 'open' || order.status === 'partially_filled',
+  };
 }
 
 /** A protection's own id for one arm press: letters, digits and dashes, unique per press. */

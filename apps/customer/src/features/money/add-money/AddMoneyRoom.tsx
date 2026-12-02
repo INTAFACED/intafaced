@@ -1,5 +1,7 @@
 // volt-room: /bank/ramps/new
-import { useEffect, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useBackoffPoll } from '../../../shared/backoff-poll';
+import { useEventListener, useMounted } from '../../../shared/outside';
 import { Button, Field, Radio } from '@intafaced/ui/lit';
 import { FlowTemplate, SelectField, type RoomState } from '@intafaced/ui/lit/templates';
 import type { ApiResult } from '../../../shared/api';
@@ -290,40 +292,40 @@ function Tracker({ requestId, onSettled }: { requestId: string; onSettled: () =>
   const [request, setRequest] = useState<AddMoneyRequest | null>(null);
   const [failure, setFailure] = useState<Refusal | null>(null);
   const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let reads = 0;
-    let failures = 0;
-    const read = async () => {
+  // Following a new request, or the person's retry, is what restarts the reads; a run that settled or gave up stops.
+  const run = `${requestId}:${attempt}`;
+  const [stoppedRun, setStoppedRun] = useState<string | null>(null);
+  const live = useRef(run);
+  live.current = run;
+  const counts = useRef({ run: '', reads: 0, failures: 0 });
+  const mounted = useMounted();
+  useBackoffPoll(
+    stoppedRun === run ? null : run,
+    async () => {
+      const mine = run;
+      if (counts.current.run !== mine) counts.current = { run: mine, reads: 0, failures: 0 };
       const result = await api.call(BANK_ADD_MONEY_REQUEST, { requestId });
-      if (stopped) return;
-      reads += 1;
+      if (!mounted.current || live.current !== mine) return;
+      const count = counts.current;
+      count.reads += 1;
       if (result.ok) {
-        failures = 0;
+        count.failures = 0;
         setRequest(result.data);
         setFailure(null);
         const final = ['credited', 'returned', 'refused', 'delivered'];
         if (final.includes(result.data.status)) {
           onSettled();
-          return;
+          setStoppedRun(mine);
         }
       } else {
-        failures += 1;
+        count.failures += 1;
         setFailure(result);
         // A request that is not yours, or a bank that keeps refusing, is not read again on its own: retry is the person's.
-        if (failures >= TRACK_FAILURES || result.code === 'bank.add_money_request_missing') return;
+        if (count.failures >= TRACK_FAILURES || result.code === 'bank.add_money_request_missing') setStoppedRun(mine);
       }
-      timer = setTimeout(() => void read(), reads < TRACK_FAST_READS ? TRACK_EVERY_MS : TRACK_SLOW_MS);
-    };
-    void read();
-    return () => {
-      stopped = true;
-      if (timer) clearTimeout(timer);
-    };
-    // onSettled is the parent's refresh; following a new request is what restarts the reads.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, requestId, attempt]);
+    },
+    () => (counts.current.reads < TRACK_FAST_READS ? TRACK_EVERY_MS : TRACK_SLOW_MS),
+  );
   return (
     <Panel title={t('trackerTitle')} lead={t('trackerLead')}>
       {failure && !request ? (
@@ -418,13 +420,9 @@ function AddMoney() {
   });
   const [redirecting, setRedirecting] = useState(false);
   // Back from the payment page with the browser's back button, the page may come back as it was left: ready to ask again.
-  useEffect(() => {
-    const shown = (event: PageTransitionEvent) => {
-      if (event.persisted) setRedirecting(false);
-    };
-    window.addEventListener('pageshow', shown);
-    return () => window.removeEventListener('pageshow', shown);
-  }, []);
+  useEventListener<PageTransitionEvent>(window, 'pageshow', (event) => {
+    if (event.persisted) setRedirecting(false);
+  });
   const ways = useBankRecord(BANK_ADD_MONEY_METHODS, ask ?? NO_ASK, ask !== null);
 
   const asset = assetId || assets[0] || '';
@@ -636,14 +634,11 @@ export function AddMoneyRoom() {
       title={t('title')}
       description={t('description')}
       state={READY}
+      section={<BankTabs />}
       step={
-        <div className="lt-stack">
-          <BankTabs />
-          {/* The browser wallet's connection, so a purchase can be delivered straight to it (J-dex-protocol-05 #4). */}
-          <WalletProvider>
-            <AddMoney />
-          </WalletProvider>
-        </div>
+        <WalletProvider>
+          <AddMoney />
+        </WalletProvider>
       }
     />
   );

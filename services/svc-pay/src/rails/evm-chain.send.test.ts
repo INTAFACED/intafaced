@@ -197,6 +197,15 @@ describe('EvmLiveChain lookupSend while a send is on its way', () => {
     await port.send({ ...sendRequest, idempotencyKey: key }).catch(() => undefined);
     expect(broadcasts).toBe(0);
   });
+
+  it('peekSend reports none without closing the key, so a subsequent send still succeeds (#12416)', async () => {
+    const port = chain();
+    stubBroadcast(port, 'success');
+    const key = 'refund-peek-leaves-open';
+    expect(await port.peekSend(key)).toEqual({ state: 'none' });
+    expect(await port.send({ ...sendRequest, idempotencyKey: key })).toEqual({ txHash: TX });
+    expect(await port.peekSend(key)).toEqual({ state: 'sent', txHash: TX, amount: null, assetId: null });
+  });
 });
 
 describe('EvmLiveChain sendDepth', () => {

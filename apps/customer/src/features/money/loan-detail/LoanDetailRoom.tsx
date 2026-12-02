@@ -1,12 +1,13 @@
 // volt-room: /bank/loans/detail
 import { BANK_LOANS_LIST } from '@intafaced/contracts/bank-loans-procedures';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
+import { useTimeout } from '../../../shared/outside';
 import { Download } from 'lucide-react';
 import { Button, Field, Select } from '@intafaced/ui/lit';
 import type { RoomState } from '@intafaced/ui/lit/templates';
 import { useSession } from '../../session';
 import type { ApiResult } from '../../../shared/api';
-import { decodeBase64, saveFile, shortFingerprint } from '../../../screens/money/statement-model';
+import { decodeBase64, saveFile, shortFingerprint } from '../screen/statement-model';
 import { amount, bps, date, useBankRecord } from '../components';
 import { type LoanInterestRows, type LoanLedgerCheck, type LoanProjection, type PayoffQuote } from '../contracts';
 import { BankSettingsRoom } from '../bank-settings/BankSettingsRoom';
@@ -116,15 +117,11 @@ function QuotePanel({ loanId }: { loanId: string }) {
 /** True once `until` has passed, turning by itself at that moment so a page left open stops offering an old price. */
 function usePassed(until: string): boolean {
   const at = Date.parse(until);
-  const [passed, setPassed] = useState(() => !(at > Date.now()));
-  useEffect(() => {
-    if (!(at > Date.now())) return setPassed(true);
-    setPassed(false);
-    // A browser timer holds at most about 24.8 days; a quote holds minutes, never past the day's end.
-    const timer = window.setTimeout(() => setPassed(true), Math.min(at - Date.now(), 2_147_000_000));
-    return () => window.clearTimeout(timer);
-  }, [at]);
-  return passed;
+  // A browser timer holds at most about 24.8 days; a quote holds minutes, never past the day's end.
+  const wait = useMemo(() => (at > Date.now() ? Math.min(at - Date.now(), 2_147_000_000) : null), [at]);
+  const [turned, setTurned] = useState<number | null>(null);
+  useTimeout(() => setTurned(at), wait, at);
+  return wait === null || turned === at;
 }
 
 function QuoteFigures({ quote, reload }: { quote: PayoffQuote; reload: () => void }) {

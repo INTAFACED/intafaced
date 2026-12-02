@@ -165,10 +165,6 @@ impl Big {
         self.mag.is_empty()
     }
 
-    pub fn is_negative(&self) -> bool {
-        self.negative
-    }
-
     pub fn is_positive(&self) -> bool {
         !self.negative && !self.mag.is_empty()
     }

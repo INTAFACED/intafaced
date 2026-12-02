@@ -186,4 +186,18 @@ describe('testnet:send', () => {
     expect((r.sent.at(-1) as { action: Record<string, unknown> }).action).toMatchObject({ type: 'sendAsset', destinationDex: 'spot' });
     expect(r.text).toContain('destination 100 spot');
   });
+
+  it('counts a send the venue accepted as delivered even if the recipient free balance moved during read-back', async () => {
+    const spot = new Map([[FUNDER_ADDR, 999]]);
+    const base = fakeNet(spot);
+    const fetch: FetchLike = async (url, init) => {
+      const res = await base.fetch(url, init);
+      // Recipient immediately locks or moves the received funds right after the venue accepts the send.
+      if (url.endsWith('/exchange')) spot.set(TO, 0);
+      return res;
+    };
+    const r = await run({ HL_SEND_AMOUNT: '25' }, { ...base, fetch });
+    expect(r.code).toBe(0);
+    expect(r.sent).toHaveLength(1);
+  });
 });

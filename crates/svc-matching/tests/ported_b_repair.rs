@@ -179,8 +179,10 @@ impl EngineJournal for AckLost {
         Ok(record)
     }
 
-    fn read(&self) -> &[JournalRecord] {
-        &self.inner.read()[..self.visible]
+    fn read(&self) -> Result<Vec<JournalRecord>, JournalError> {
+        let mut records = self.inner.read()?;
+        records.truncate(self.visible);
+        Ok(records)
     }
 
     fn len(&self) -> usize {
@@ -257,11 +259,12 @@ fn live_ids(engine: &MatchingEngine, market: &str) -> Vec<String> {
     ids
 }
 
-fn records_of<'a>(engine: &'a MatchingEngine, kind: &str) -> Vec<&'a JournalRecord> {
+fn records_of(engine: &MatchingEngine, kind: &str) -> Vec<JournalRecord> {
     engine
         .journal()
         .read()
-        .iter()
+        .unwrap()
+        .into_iter()
         .filter(|r| r.kind() == Some(kind))
         .collect()
 }
@@ -359,7 +362,6 @@ fn quote_ack_lost(s: &Scenario) -> MatchingEngine {
     let outcome = engine.mass_quote(&MassQuote {
         set_id: "original-quote".to_owned(),
         market_id: "Q".to_owned(),
-        account_id: "desk".to_owned(),
         one_sided: true,
         bid: Some(client(order(20, "desk", Side::Buy), "original-client")),
         ask: None,
@@ -379,7 +381,7 @@ fn quote_ack_lost(s: &Scenario) -> MatchingEngine {
     let (recovered, _) = s.reopen();
     assert_eq!(live_ids(&recovered, "Q"), [id(20)]);
     assert_eq!(records_of(&recovered, "submit").len(), 1);
-    let original = &recovered.journal().read()[0];
+    let original = &recovered.journal().read().unwrap()[0];
     let row = original.field("order").unwrap();
     assert_eq!(
         row.get("clientOrderId"),
@@ -430,7 +432,6 @@ fn quote_pair_ack_lost(s: &Scenario) -> MatchingEngine {
     let outcome = engine.mass_quote(&MassQuote {
         set_id: "original-pair".to_owned(),
         market_id: "Q".to_owned(),
-        account_id: "desk".to_owned(),
         one_sided: false,
         bid: Some(bid),
         ask: Some(ask),

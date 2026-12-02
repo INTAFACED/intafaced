@@ -9,6 +9,7 @@ import { networkLabel } from '../blockers';
 import { explorerCopy, type ExplorerTranslate } from './copy';
 import { createExplorerApi, type ExplorerAddressTxsPage } from './explorer-api';
 import { BlockerNote, NoteRow, refusalWords, short, useChainRef } from './parts';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 type AddressTxRow = ExplorerAddressTxsPage['rows'][number];
 type Transfer = AddressTxRow['transfers'][number];
@@ -41,7 +42,7 @@ export function AddressTxs({ address }: { address: string }) {
   );
   const headers = [t('hdrHash'), t('hdrBlock'), t('hdrTime'), t('hdrFrom'), t('hdrTo'), t('hdrStatus'), t('hdrTransfers')];
   const { resource } = txs;
-  const when = (seconds: number) => new Date(seconds * 1000).toLocaleString(renderedLocale, { dateStyle: 'medium', timeStyle: 'short' });
+  const when = (seconds: number) => localeDateTime(new Date(seconds * 1000), { dateStyle: 'medium', timeStyle: 'short' }, renderedLocale);
   let body: ReactNode;
   if (chain.status === 'failed')
     body = (

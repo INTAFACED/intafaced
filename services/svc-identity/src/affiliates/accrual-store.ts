@@ -35,7 +35,11 @@ export function publishedAccrualsLimit(value: number | undefined | null): number
 }
 
 export interface AccrualStore {
-  /** Idempotent insert of computed rows for one fee event. Returns stored count. */
+  /**
+   * Idempotent insert of computed rows for one fee event. Returns stored count.
+   * One row per (fee event, hop): a hop already accrued keeps its beneficiary, so a fee reported again after a
+   * referrer rebind never pays that hop twice, while a hop missing after a partial save is still filled.
+   */
   saveRows(rows: readonly CommissionRow[]): Promise<number>;
   listByFeeEvent(feeEventId: string): Promise<readonly CommissionRow[]>;
   listByBeneficiary(beneficiaryId: string, limit: number): Promise<readonly CommissionRow[]>;
@@ -76,7 +80,7 @@ export class MemoryAccrualStore implements AccrualStore {
   async saveRows(rows: readonly CommissionRow[]): Promise<number> {
     let n = 0;
     for (const r of rows) {
-      const exists = this.rows.some((x) => x.feeEventId === r.feeEventId && x.beneficiaryId === r.beneficiaryId && x.hop === r.hop);
+      const exists = this.rows.some((x) => x.feeEventId === r.feeEventId && x.hop === r.hop);
       if (exists) continue;
       this.rows.push(r);
       n += 1;
@@ -110,7 +114,7 @@ export class SqlAccrualStore implements AccrualStore {
           ${r.feeAmount}, ${r.commissionAmount}, ${r.asset}, ${r.accruedAt},
           ${r.sourceModule}
         )
-        ON CONFLICT (fee_event_id, beneficiary_id, hop) DO NOTHING
+        ON CONFLICT DO NOTHING
         RETURNING id
       `;
       if (result.count > 0) inserted += 1;

@@ -27,7 +27,7 @@ import type { Principal } from '@intafaced/auth';
 import { MemoryEventBus } from '@intafaced/events';
 import { formatAmount, MemoryLedger, parseAmount } from '@intafaced/ledger-client';
 import type { Sql } from 'postgres';
-import { TradeService } from '../controls/test-admission.js';
+import { TradeService, layeredTradeService } from '../controls/test-admission.js';
 import { PUBLISHED_TEST_FEE_SCHEDULE, READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor } from '../spot/testing.js';
 import { createTradeRouter, type TradeRouter } from '../router.js';
 import { FORBIDDEN_PARENT_MONEY_KEYS, assertParentHasNoMoneyFields } from './present.js';
@@ -41,6 +41,12 @@ import {
   recordSchedulerHeartbeat,
 } from './scheduler-heartbeat.js';
 import type { TwapParent } from './types.js';
+import { withBracketPlace } from '../spot/bracket-place.js';
+import { withOcoPlace } from '../spot/oco-place.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
+
+// The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
+const LayeredTradeService = layeredTradeService(withBracketPlace, withOcoPlace);
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -140,13 +146,20 @@ describe('algo.result and scheduler honesty (shared test postgres)', () => {
       TRUNCATE trade.algo_scheduler_heartbeat, trade.fills, trade.orders, trade.algo_parents, trade.markets
       RESTART IDENTITY CASCADE
     `;
-    trade = new TradeService(sql, new MemoryLedger(), new StubMatching(), new StubPerks(), new MemoryEventBus('svc-trade'), {
-      feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
-      marketLifecycle: READY_MARKET_LIFECYCLE,
-      spotEnabled: true,
-      marketSlippageCapBps: 200,
-      algoJobsEnabled: false,
-    });
+    trade = new LayeredTradeService(
+      sql,
+      tradeLedgerOver(new MemoryLedger()),
+      new StubMatching(),
+      new StubPerks(),
+      new MemoryEventBus('svc-trade'),
+      {
+        feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
+        marketLifecycle: READY_MARKET_LIFECYCLE,
+        spotEnabled: true,
+        marketSlippageCapBps: 200,
+        algoJobsEnabled: false,
+      },
+    );
     const market = await trade.listMarket({
       symbol: 'BTC/USDT',
       baseAsset: 'BTC',
@@ -164,6 +177,9 @@ describe('algo.result and scheduler honesty (shared test postgres)', () => {
 
   function parent(over: Partial<TwapParent> & Pick<TwapParent, 'id' | 'side' | 'status'>): TwapParent {
     const now = new Date('2026-10-18T00:00:00.000Z');
+    // Made a minute ago by the real clock: the algo list shows only the last ALGO_LIST_HISTORY_MONTHS of algos, so a
+    // fixed creation date would drop out of it once the clock moves on.
+    const made = new Date(Date.now() - 60_000);
     return {
       userId: ALICE,
       subAccountId: null,
@@ -174,8 +190,8 @@ describe('algo.result and scheduler honesty (shared test postgres)', () => {
       durationMs: 60_000,
       sliceIntervalMs: 1_000,
       limitPrice: null,
-      createdAt: now,
-      startedAt: now,
+      createdAt: made,
+      startedAt: made,
       nextDueAt: now,
       projectedEndsAt: new Date(now.getTime() + 60_000),
       scheduleStretchReason: null,
@@ -525,13 +541,20 @@ describe('algo.result and scheduler honesty (shared test postgres)', () => {
 });
 
 function serviceAt(sql: Sql, now: Date, intervalMs: number): TradeService {
-  return new TradeService(sql, new MemoryLedger(), new StubMatching(), new StubPerks(), new MemoryEventBus('svc-trade'), {
-    feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
-    marketLifecycle: READY_MARKET_LIFECYCLE,
-    algoJobsEnabled: true,
-    algoJobsIntervalMs: intervalMs,
-    now: () => now,
-  });
+  return new LayeredTradeService(
+    sql,
+    tradeLedgerOver(new MemoryLedger()),
+    new StubMatching(),
+    new StubPerks(),
+    new MemoryEventBus('svc-trade'),
+    {
+      feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
+      marketLifecycle: READY_MARKET_LIFECYCLE,
+      algoJobsEnabled: true,
+      algoJobsIntervalMs: intervalMs,
+      now: () => now,
+    },
+  );
 }
 
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-trade' });

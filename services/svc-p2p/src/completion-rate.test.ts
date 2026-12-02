@@ -11,6 +11,7 @@ import { P2pService } from './p2p-service.js';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { createP2pRouter } from './router.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 /**
  * P-trade-orders-21: 30-day vs total completion rate and the one-time appeal.
@@ -47,7 +48,7 @@ describe('svc-p2p completion rates and appeal (P-trade-orders-21)', () => {
     ledger = new MemoryLedger();
     bus = new MemoryEventBus('svc-p2p');
     instruments = new InstrumentService(sql);
-    p2p = new P2pService(sql, ledger, bus, {
+    p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, {
       instruments,
       feeBps: 100,
       appealReviewHours: 48,
@@ -254,7 +255,7 @@ describe('svc-p2p completion rates and appeal (P-trade-orders-21)', () => {
       code: 'FORBIDDEN',
     });
     await expect(caller(TAKER, []).reputation.myAppeal()).rejects.toMatchObject({ code: 'FORBIDDEN' });
-    p2p = new P2pService(sql, ledger, bus, { instruments, feeBps: 100 });
+    p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, { instruments, feeBps: 100 });
     await expect(caller(TAKER).reputation.appeal({ tradeId: c.id, reason: 'x' })).rejects.toMatchObject({
       code: 'PRECONDITION_FAILED',
       cause: expect.objectContaining({ code: 'p2p.config_unset' }),

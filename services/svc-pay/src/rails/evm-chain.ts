@@ -19,7 +19,7 @@ import { SignerChainRefusedError, type EvmSigner } from './evm-signer.js';
 import { DepositSourceChainRefusedError, type DepositAddressSource } from './deposit-source.js';
 import { runDurableBroadcast } from './durable-broadcast.js';
 import { ERC20_TRANSFER_TOPIC, fromChainUnits, requireAsset, toChainUnits, type EvmAsset } from './evm-assets.js';
-import type { ChainSendLookup, ChainSendRequest, ConfirmedTransfer, CryptoChainPort, SendDepth } from './chain-port.js';
+import type { ChainSendLookup, ChainSendPeek, ChainSendRequest, ConfirmedTransfer, CryptoChainPort, SendDepth } from './chain-port.js';
 
 /**
  * LIVE EVM implementation of `CryptoChainPort`.
@@ -256,6 +256,13 @@ export class EvmLiveChain implements CryptoChainPort {
       return { state: 'unknown' };
     }
     return { state: 'not_sent', closed };
+  }
+
+  async peekSend(idempotencyKey: string): Promise<ChainSendPeek> {
+    const hash = await this.broadcasts.get(idempotencyKey);
+    if (hash) return { state: 'sent', txHash: hash, amount: null, assetId: null };
+    if (await this.broadcasts.hasSigned(idempotencyKey)) return { state: 'unknown' };
+    return { state: 'none' };
   }
 
   /**

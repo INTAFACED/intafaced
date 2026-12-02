@@ -396,6 +396,35 @@ describe('poller: failures', () => {
     poller.dispose();
   });
 
+  it('refocusing the tab or remounting the screen does not cut short a 429 backoff (#9748)', async () => {
+    const vis = visibility();
+    const poller = createPoller({ visibility: vis });
+    const fetcher = counter<number>(() => ({ ok: false, reason: 'error', status: 429 }));
+    const source = poller.source('markets', fetcher, { intervalMs: 300_000 });
+    let stop = source.subscribe(() => undefined);
+    try {
+      await vi.advanceTimersByTimeAsync(1);
+      expect(source.getSnapshot().status).toBe('error');
+      expect(fetcher.mock.calls).toHaveLength(1);
+      vis.set(false);
+      await vi.advanceTimersByTimeAsync(999);
+      vis.set(true);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(fetcher.mock.calls).toHaveLength(1);
+      stop();
+      stop = source.subscribe(() => undefined);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(fetcher.mock.calls).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(600_000 - 1_002 - 1); // the backoff still ends on time: 2 intervals after the read at 0
+      expect(fetcher.mock.calls).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(fetcher.mock.calls).toHaveLength(2);
+    } finally {
+      stop();
+      poller.dispose();
+    }
+  });
+
   it('stops retrying early after three tries, then backs off as before', async () => {
     const poller = createPoller({ visibility: visibility() });
     const fetcher: Fetcher<number> = vi.fn(async (): Promise<Outcome<number>> => ({ ok: false, reason: 'unreachable', status: 503 }));

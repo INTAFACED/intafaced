@@ -15,7 +15,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const git = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+const git = (cwd, ...a) =>
+  execFileSync('git', a, { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
 // CI and GITHUB_ACTIONS are unset, so each push here runs as on a builder's machine, even when this file runs inside CI
 // (under GITHUB_ACTIONS the lint ratchet would fetch the real repository's main, which a planted repository shares nothing with).
 const BUILDER = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'CI' && k !== 'GITHUB_ACTIONS'));
@@ -180,14 +181,17 @@ test('the tooling tests that read every journey file carry the marker, and each 
   const marked = execFileSync('git', ['grep', '-l', '-E', `^${MARK.replace(/[.()]/g, '\\$&')}`, '--', 'tooling/*.test.mjs'], {
     cwd: ROOT,
     encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
   })
     .split('\n')
     .filter(Boolean)
     .sort();
   // journey-navigation.test.mjs, the rule two journey builds broke on 14 Nov, is now the lint garden/no-stale-read, which
   // the lint ratchet runs before a push; journey-world.test.mjs ("every real journey file declares at least what it changes") the one J-algo-dev-02 broke on
-  // 7d8e66a1 the same day.
+  // 7d8e66a1 the same day; volt-keep-ids.test.mjs (a journey test's element ids still rendered) the one J-p2p-21 and
+  // J-wallet-01-partner-withdraw broke on 28 Nov, two PR runs red (#11485).
   assert.deepEqual(marked, [
+    'tooling/design/volt-keep-ids.test.mjs',
     'tooling/scripts/journey-freeze-guard.test.mjs',
     'tooling/scripts/journey-world.test.mjs',
     'tooling/scripts/local-test-market-history.test.mjs',
@@ -207,6 +211,7 @@ const RATCHET = Object.fromEntries(
   execFileSync('git', ['ls-files', '--', '.oxlintrc.json', 'tooling/lint', 'tooling/ci/lint-ratchet.mjs', 'tooling/ci/exact-revert.mjs'], {
     cwd: ROOT,
     encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
   })
     .split('\n')
     .filter(Boolean)
@@ -587,25 +592,28 @@ test('the CI-running notice gets the head each push replaces and prints at the e
   }
 });
 
-test("a j/ branch's re-push runs the journey re-push check and its refusal refuses; a first push or another branch never runs it", () => {
-  const stub = { 'tooling/scripts/pre-push-journey-red.mjs': "console.log('journey re-push check ran'); process.exit(1);\n" };
-  const p = plant({ base: stub });
-  try {
-    for (const ref of ['j/J-x-01', 'feat']) {
-      const first = p.push(ref);
-      assert.equal(first.code, 0, first.out);
-      assert.doesNotMatch(first.out, /journey re-push check ran/);
+// Workflows may not write commit statuses or checks (tooling/ci/workflow-writes.mjs, the real script): a pushed workflow
+// a branch can run that is granted `statuses: write` is refused, named; one that only reads goes through.
+test('a pushed workflow that may write statuses is refused, named; one that only reads goes through', () => {
+  const workflow = (perm) =>
+    `on: pull_request\npermissions:\n  ${perm}\njobs:\n  j:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo\n`;
+  for (const [perm, code] of [
+    ['statuses: write', 1],
+    ['statuses: read', 0],
+  ]) {
+    const p = plant({ prettier: 'exit 0', change: { '.github/workflows/w.yml': workflow(perm) } });
+    try {
+      mkdirSync(join(p.work, 'tooling', 'ci'), { recursive: true });
+      copyFileSync(join(ROOT, 'tooling', 'ci', 'workflow-writes.mjs'), join(p.work, 'tooling', 'ci', 'workflow-writes.mjs'));
+      // The parser from this checkout's install, as a worktree's own node_modules holds it.
+      const r = p.push('feat', { ...BUILDER, WORKFLOW_YAML_DIR: ROOT });
+      assert.equal(r.code, code, r.out);
+      if (code) {
+        assert.match(r.out, /workflows may not write commit statuses or checks/);
+        assert.match(r.out, /- workflow writes/);
+      }
+    } finally {
+      p.done();
     }
-    writeFileSync(join(p.work, 'src', 'a.ts'), 'export const a = 2;\n');
-    git(p.work, 'commit', '-qam', 'again');
-    const other = p.push('feat');
-    assert.equal(other.code, 0, other.out);
-    assert.doesNotMatch(other.out, /journey re-push check ran/);
-    const again = p.push('j/J-x-01');
-    assert.notEqual(again.code, 0, again.out);
-    assert.match(again.out, /journey re-push check ran/);
-    assert.match(again.out, /- journey re-push without a local PASS/);
-  } finally {
-    p.done();
   }
 });

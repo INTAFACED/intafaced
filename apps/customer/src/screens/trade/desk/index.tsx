@@ -133,11 +133,11 @@ function Desk({ market, markets, side }: { market: DeskMarket; markets: DeskMark
   const status = useMemo(
     () => (
       <>
-        <FeedStatus symbol={symbol} />
+        <FeedStatus symbol={symbol} book={book} />
         <DeskLayoutMenu desk={desk} symbol={symbol} onOpenLayout={onOpenLayout} />
       </>
     ),
-    [symbol, desk.layout, desk.arranging, desk.saved, desk.note, onOpenLayout], // eslint-disable-line react-hooks/exhaustive-deps
+    [symbol, book, desk.layout, desk.arranging, desk.saved, desk.note, onOpenLayout], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const toggleFavorite = useCallback(() => toggle(symbol), [toggle, symbol]);
   const picker = useMemo(() => <PairPicker selected={symbol} />, [symbol]);
@@ -408,7 +408,7 @@ export default function TradeDeskScreen(props: ScreenProps) {
   if (venue.mode === 'checking') return <DeskSkeleton />;
   const today = <TodayDeskScreen {...props} />;
   if (venue.mode !== 'on') return today;
-  return <VenueSpotGate mode={venue} pair={normalizePair(props.params.pair ?? defaultDeskPair)} fallback={today} />;
+  return <VenueSpotGate mode={venue} pair={normalizePair(props.params.pair ?? defaultDeskPair)} search={props.search} fallback={today} />;
 }
 
 function TodayDeskScreen({ params, search }: ScreenProps) {

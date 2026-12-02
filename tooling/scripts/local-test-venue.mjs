@@ -90,6 +90,20 @@ export function userVenueCount(raw) {
 }
 
 /**
+ * `LOCAL_STACK_VENUE_SIM_STRICT` / `TEST_VENUE_STRICT` (#12367): `on` runs `venue-sim` in strict real-venue mode
+ * (5 sig figs, `null` price bands and per-market fees, `not_offered` arrivals, cancel visible one poll later,
+ * per-minute weight cap answering 429); `off` runs the permissive simulator mode. Unset or blank takes `defaultOn`
+ * (`true` on custody-off launch-desk stacks in `local-test-stack.mjs`, `false` elsewhere). Anything else throws.
+ */
+export function venueSimStrictOn(raw, defaultOn = false) {
+  const text = (raw ?? '').trim();
+  if (text === '') return defaultOn;
+  if (text === 'off') return false;
+  if (text === 'on') return true;
+  throw new Error(`LOCAL_STACK_VENUE_SIM_STRICT must be unset, off or on (got ${JSON.stringify(raw)})`);
+}
+
+/**
  * Which venue the first TEST venue is (#10203): `sim`, the TEST venue simulator (`on`, `two`); `hl-recorded`, the
  * Hyperliquid test network adapter answering from its recording (packages/venue-hyperliquid recordings/, no network);
  * `hl-testnet`, the same adapter on the live Hyperliquid test network. Null when the switch is off. Anything else throws.
@@ -172,6 +186,7 @@ export async function serveTestVenue({
   second = false,
   id = null,
   kind = 'sim',
+  strict = false,
   hl = { recording: null, trader: null },
   env = process.env,
 }) {
@@ -201,12 +216,29 @@ export async function serveTestVenue({
         // The first TEST venue has a scheduled cancel, as the venue it stands for does (J-cex-spot-07): at least 5 s ahead.
         scheduledCancelMinLeadMs: FIRST_TEST_VENUE_SCHEDULED_CANCEL_MIN_LEAD_MS,
       };
-  const started = await sim.startTestVenueServer({ host, port, appEnv, betaPosture, chainId, deposit, ...which });
+  const started = await sim.startTestVenueServer({
+    host,
+    port,
+    appEnv,
+    betaPosture,
+    chainId,
+    deposit,
+    ...(strict && !second ? { realVenue: true } : {}),
+    ...which,
+  });
   const seeded = await sim.seedTestVenue(started.sim, second ? { levelSize: SECOND_TEST_VENUE.levelSize } : {});
   const log = (line) => process.stdout.write(`${JSON.stringify(line)}\n`);
   if (deposit) started.sim.switches.depositExplorerTxUrl = TEST_VENUE_DEPOSIT_EXPLORER;
   if (deposit) await sim.startChainDeposits({ sim: started.sim, route: deposit, rpcUrl, log });
-  log({ msg: 'test-venue.listening', label: 'TEST', url: started.url, chainId: started.sim.chainId, seeded: seeded.orders, deposit });
+  log({
+    msg: 'test-venue.listening',
+    label: 'TEST',
+    url: started.url,
+    chainId: started.sim.chainId,
+    strict: started.sim.realVenue,
+    seeded: seeded.orders,
+    deposit,
+  });
   return started;
 }
 
@@ -217,6 +249,22 @@ export async function serveTestVenue({
  * and the daily live run (.github/workflows/hl-venue-daily.yml) set it. A stack without it replays a recording instead.
  */
 export const LIVE_TEST_NETWORK_SWITCH = 'LOCAL_STACK_LIVE_TEST_NETWORK';
+
+/**
+ * The public node of the network the Hyperliquid test network's wallets sign and bridge on (Arbitrum Sepolia, 421614;
+ * packages/venue-hyperliquid HL_TESTNET_WALLET_CHAIN_ID). On the live test network the person's TEST embedded wallet
+ * reads its holdings there after Switch network (#11353); tooling/beta/beta-host.mjs HOSTED_TEST_NETWORK_HOSTS lists it.
+ */
+export const HL_TESTNET_WALLET_NODE = Object.freeze({ chainId: 421614, url: 'https://sepolia-rollup.arbitrum.io/rpc' });
+
+/**
+ * The other chains' nodes the TEST embedded-wallet provider reads, as `TEST_WALLET_PROVIDER_RPC_URLS` JSON: the venue's
+ * network's on the live test network (the hosted beta), none elsewhere, so a builder's stack reaches no outside node.
+ */
+export function walletProviderNodes(kind, env) {
+  if (kind !== 'hl-testnet' || liveTestNetworkRefusal(kind, env)) return '';
+  return JSON.stringify({ [HL_TESTNET_WALLET_NODE.chainId]: HL_TESTNET_WALLET_NODE.url });
+}
 
 /** Why this venue kind may not start with this environment, or null: `hl-testnet` needs the switch exactly `on`. */
 export function liveTestNetworkRefusal(kind, env) {
@@ -337,6 +385,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     depositToken: process.env.TEST_VENUE_DEPOSIT_TOKEN,
     id: testVenueId(process.env.TEST_VENUE_ID),
     kind: testVenueKind(process.env.TEST_VENUE_KIND),
+    strict: venueSimStrictOn(process.env.TEST_VENUE_STRICT),
     hl: hlSource(process.env),
   }).catch((err) => {
     process.stderr.write(`test-venue: ${err instanceof Error ? err.message : String(err)}\n`);

@@ -650,6 +650,7 @@ const en = {
   inv_problem_past: 'Pick today or a later day.',
   inv_problem_lines: 'Fix the highlighted lines first.',
   inv_problem_total: 'The total must be more than zero.',
+  inv_problem_totalTooLarge: 'The total is too large. Lower a quantity or a price.',
   inv_problem_tooManyLines: 'An invoice can have at most 40 lines.',
   inv_historyTitle: 'History',
   inv_event_created: 'Created as a draft',

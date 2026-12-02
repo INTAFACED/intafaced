@@ -341,7 +341,7 @@ export class NotificationDispatcher {
    *
    * The hold already passed topic choice and the quiet-hour gate. This does not
    * call `planOutOfApp` again — a second pass would see the open hold and wait
-   * forever. Channel mute and the out-of-app switch are checked again, then the
+   * forever. Recipient quarantine, channel mute and the out-of-app switch are checked again, then the
    * same claim, send and settle as `attempt` runs. The delivery claim is unique
    * per notification and channel, so a crash after send and before the hold is
    * marked comes back as `already_accepted` and does not send twice.
@@ -363,6 +363,11 @@ export class NotificationDispatcher {
       const unverified = new Set(await this.targets.unverifiedChannels(notification.userId));
       const code = unverified.has(channel) ? 'channel.target_unverified' : 'channel.no_target';
       return this.refuse(notification, channel, code);
+    }
+
+    if (this.options.recipientHealth && notification.severity !== 'critical') {
+      const q = await this.options.recipientHealth.quarantineOf(notification.userId, channel, target.address).catch(() => null);
+      if (q) return this.refuse(notification, channel, 'channel.recipient_quarantined', q.reason);
     }
 
     if (this.options.mutePrefsOf) {

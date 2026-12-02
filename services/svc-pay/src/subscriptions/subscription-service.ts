@@ -22,6 +22,7 @@ import {
   assertWithinMandateWindow,
   chargeIdempotencyKey,
   invoiceExpiredAt,
+  isHardDecline,
   lastAuthorisedOccurrence,
   occurrenceDueAt,
   planChargeCycle,
@@ -1138,16 +1139,25 @@ export class SubscriptionService {
         if (plan.kind === 'retry') report.retried += 1;
         else if (attempt.outcome === 'invoiced') report.fired += 1;
 
+        const hardDeclined = attempt.outcome === 'rejected' && isHardDecline(attempt.rejectionCode);
+        if (hardDeclined) {
+          await this.stall(sub.id, 'arrears', now);
+          report.stalled += 1;
+        }
+
         report.outcomes.push({
           subscriptionId: sub.id,
           occurrence: plan.occurrence,
           outcome: attempt.outcome,
           rejectionCode: attempt.rejectionCode,
+          ...(hardDeclined ? { stallReason: 'arrears' as const } : {}),
           noticeCode: attempt.noticeCode,
           notifyStatus: attempt.notifyStatus ?? undefined,
           idempotencyKey: attempt.idempotencyKey,
           lateIntervals: plan.kind === 'charge' ? plan.lateIntervals : undefined,
         });
+
+        if (hardDeclined) return;
 
         if (plan.kind === 'charge') {
           /*
@@ -1267,9 +1277,10 @@ export class SubscriptionService {
               attempt_count: number;
               exhausted_at: Date | null;
               payment_id: string | null;
+              rejection_code: string | null;
             }>
           >`
-            SELECT id, status, amount::text, attempt_count, exhausted_at, payment_id
+            SELECT id, status, amount::text, attempt_count, exhausted_at, payment_id, rejection_code
               FROM pay.subscription_executions
              WHERE subscription_id = ${sub.id} AND occurrence = ${occurrence}
              FOR UPDATE
@@ -1285,7 +1296,10 @@ export class SubscriptionService {
            * invoice off this row. Attach that id before already-fired. Do not
            * open another invoice and do not change the amount.
            */
-          if (row.exhausted_at !== null || (row.status === 'rejected' && row.attempt_count >= MAX_ATTEMPTS_PER_CYCLE)) {
+          if (
+            row.exhausted_at !== null ||
+            (row.status === 'rejected' && (row.attempt_count >= MAX_ATTEMPTS_PER_CYCLE || isHardDecline(row.rejection_code)))
+          ) {
             if (row.payment_id === null) {
               await this.attachCreatedPayment(tx, row.id, sub.id, occurrence);
             }
@@ -1443,7 +1457,7 @@ export class SubscriptionService {
             notifyStatus: notify.notifyStatus,
           };
         } catch (err) {
-          const code = err instanceof PayError ? err.code : err instanceof Error ? err.message.slice(0, 120) : 'invoice.failed';
+          const code = rejectionCodeOf(err);
           await this.rejectCycle(tx, executionId, code, attemptCount, now, openedPaymentId);
           return { outcome: 'rejected' as const, rejectionCode: code, idempotencyKey };
         }
@@ -1548,9 +1562,10 @@ export class SubscriptionService {
         attempt_count: number;
         exhausted_at: Date | null;
         last_attempt_at: Date | null;
+        rejection_code: string | null;
       }>
     >`
-      SELECT occurrence, status, attempt_count, exhausted_at, last_attempt_at
+      SELECT occurrence, status, attempt_count, exhausted_at, last_attempt_at, rejection_code
         FROM pay.subscription_executions
        WHERE subscription_id = ${subscriptionId}
        ORDER BY occurrence DESC
@@ -1564,6 +1579,7 @@ export class SubscriptionService {
       attemptCount: Number(row.attempt_count ?? 1),
       exhausted: row.exhausted_at !== null,
       lastAttemptAt: row.last_attempt_at,
+      rejectionCode: row.rejection_code,
     };
   }
 
@@ -1626,7 +1642,7 @@ export class SubscriptionService {
     now: Date,
     paymentId: string | null = null,
   ): Promise<void> {
-    const exhausted = attemptCount >= MAX_ATTEMPTS_PER_CYCLE;
+    const exhausted = attemptCount >= MAX_ATTEMPTS_PER_CYCLE || isHardDecline(code);
     await tx`
       UPDATE pay.subscription_executions
          SET status = 'rejected', rejection_code = ${code},
@@ -1791,6 +1807,15 @@ export class SubscriptionService {
       throw new PayError(kybRefuse.message, kybRefuse.code, kybRefuse.detail);
     }
   }
+}
+
+function rejectionCodeOf(err: unknown): string {
+  if (err instanceof PayError) {
+    const railCode = typeof err.detail?.failureCode === 'string' ? err.detail.failureCode.trim() : '';
+    if (err.code === 'pay.rail_declined' && railCode !== '') return railCode;
+    return err.code;
+  }
+  return err instanceof Error ? err.message.slice(0, 120) : 'invoice.failed';
 }
 
 function subscriptionListFilters(input: { search?: string; from?: string; to?: string; cursor?: string; assetId?: string }) {

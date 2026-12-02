@@ -9,7 +9,7 @@
 
 import { deskLinksSchema, type DeskLinks } from '@intafaced/contracts/desk-layouts-preferences';
 
-export const WIDGET_IDS = ['markets', 'chart', 'book', 'trades'] as const;
+const WIDGET_IDS = ['markets', 'chart', 'book', 'trades'] as const;
 export type WidgetId = (typeof WIDGET_IDS)[number];
 export type SizedWidget = Exclude<WidgetId, 'chart'>;
 

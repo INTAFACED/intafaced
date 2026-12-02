@@ -1,3 +1,4 @@
+import { campaignsLedgerOver } from './ledger-client.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +13,7 @@ import {
   recipes,
   rewardsEngine,
   userAvailable,
-  type LedgerClient,
+  type MemoryLedgerBook,
   type PostRequest,
 } from '@intafaced/ledger-client';
 import type { CampaignParticipant } from '@intafaced/contracts';
@@ -129,7 +130,7 @@ const fill = (userId: string, over: Partial<FillEvent> = {}): FillEvent => ({
  */
 function flaky(inner: MemoryLedger) {
   const mode = { next: 'ok' as 'ok' | 'lose-reply' | 'never-sent', frozen: false };
-  const ledger: LedgerClient = {
+  const ledger: MemoryLedgerBook = {
     post: async (request: PostRequest) => {
       if (mode.frozen) throw new LedgerError('Ledger posting is frozen: TEST freeze', 'ledger.frozen');
       const now = mode.next;
@@ -217,7 +218,7 @@ if (!db) {
       book = new MemoryLedger();
       wire = flaky(book);
       clock = null;
-      saga = new PayoutSaga({ sql: db.sql, ledger: wire.ledger, reconcileAfterSeconds: 1 });
+      saga = new PayoutSaga({ sql: db.sql, ledger: campaignsLedgerOver(wire.ledger), reconcileAfterSeconds: 1 });
       tasks = new TaskService({
         sql: db.sql,
         participants,

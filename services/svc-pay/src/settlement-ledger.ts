@@ -1,4 +1,5 @@
-import { recipes, type Amount, type PostRequest } from '@intafaced/ledger-client';
+import { formatAmount, type Amount } from '@intafaced/ledger-client';
+import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 
 export type SettlementDestinationKind = 'bank' | 'crypto';
 
@@ -15,9 +16,10 @@ export interface SettlementLedgerInput {
 export interface SettlementLedgerPlan {
   withdrawalId: string;
   destinationKind: SettlementDestinationKind;
-  hold: PostRequest;
-  settle: PostRequest;
-  reverse: PostRequest;
+  holdKey: string;
+  hold: PostRecipeCall;
+  settle: PostRecipeCall;
+  reverse: PostRecipeCall;
 }
 
 /**
@@ -26,8 +28,9 @@ export interface SettlementLedgerPlan {
  * Both destinations have the same balance movement: merchant proceeds → a
  * purpose-keyed hold on that same owner → the selected rail boundary, or back
  * to proceeds if the rail refuses. The rail adapter owns the bank/chain
- * difference. This function composes the proceeds payout trio, not the
- * personal `withdrawHold` recipes (those debit `userAvailable`).
+ * difference. This function composes the proceeds payout trio on the
+ * `postRecipe` door, not the personal `withdrawHold` recipes (those debit
+ * `userAvailable`).
  */
 export function settlementLedgerPlan(input: SettlementLedgerInput): SettlementLedgerPlan {
   if (input.destinationKind !== 'bank' && input.destinationKind !== 'crypto') {
@@ -38,16 +41,18 @@ export function settlementLedgerPlan(input: SettlementLedgerInput): SettlementLe
   const payout = {
     merchantId: input.merchantId,
     assetId: input.assetId,
-    amount: input.amount,
+    amount: formatAmount(input.amount),
     rail: input.railId,
     withdrawalId,
   };
+  const hold: PostRecipeCall = { recipe: 'merchantProceedsPayoutHold', input: payout };
 
   return {
     withdrawalId,
     destinationKind: input.destinationKind,
-    hold: recipes.merchantProceedsPayoutHold(payout),
-    settle: recipes.merchantProceedsPayoutSettle(payout),
-    reverse: recipes.merchantProceedsPayoutReverse(payout),
+    holdKey: postRecipeRequest(hold).request.idempotencyKey,
+    hold,
+    settle: { recipe: 'merchantProceedsPayoutSettle', input: payout },
+    reverse: { recipe: 'merchantProceedsPayoutReverse', input: payout },
   };
 }

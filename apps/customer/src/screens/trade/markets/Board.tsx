@@ -14,7 +14,8 @@ import {
 import { AreaChart } from '@intafaced/ui/lit/templates';
 import { useSession } from '../../../features/session/session';
 import { assetName, marketsCopy } from './copy';
-import { fmtPct, isHiddenPath, useSparklines } from './deps';
+import { fmtPct, isHiddenPath } from './deps';
+import { useDayLines, withDayRange } from './day-lines';
 import { Pct } from './parts';
 import {
   byVolume,
@@ -52,13 +53,16 @@ export function Board({
   const top = useMemo(() => byVolume(priced(entries)), [entries]);
   const movers = useMemo(() => topMovers(priced(entries), 6), [entries]);
   const [chosen, setChosen] = useState<string | null>(null);
-  const symbols = useMemo(() => [...new Set([...top.slice(0, 4), ...movers].map((entry) => entry.market.symbol))], [top, movers]);
-  const sparks = useSparklines(symbols);
-  const lines = sparks.status === 'ready' ? sparks.data : {};
+  const drawn = useMemo(() => {
+    const bySymbol = new Map([...top.slice(0, 4), ...movers].map((entry) => [entry.market.symbol, entry]));
+    return [...bySymbol.values()];
+  }, [top, movers]);
+  const { lines, days } = useDayLines(drawn);
   // First the market the person chose, else the most traded one that has a day to draw.
-  const hero =
+  const picked =
     top.find((entry) => entry.market.symbol === chosen) ?? top.find((entry) => (lines[entry.market.symbol]?.length ?? 0) > 1) ?? top[0];
-  if (!hero) return null;
+  if (!picked) return null;
+  const hero = withDayRange(picked, days);
 
   const { market, ticker, perp } = hero;
   const pair = displayName(hero);
@@ -123,7 +127,7 @@ export function Board({
       {movers.length > 1 ? (
         <section aria-label={t('What’s moving')} data-testid="mkt-moving">
           <PanelHead title={t('What’s moving')} aside={t('Biggest 24h moves')} />
-          <TileRow min="card">
+          <TileRow min="card" label={t('What’s moving')}>
             {movers.map((entry) => (
               <MoverTile
                 key={entry.market.symbol}

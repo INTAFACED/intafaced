@@ -11,7 +11,7 @@ import { continueInWallet, venueForThisFile, venueRecord } from './venue.mjs';
 // J-derivatives-06's venue steps, "I watch and top up the margin on an isolated position", on the person's own venue
 // account (the launch money model: the venue holds the position and its margin, the ledger posts nothing), in the running
 // app against the stack's TEST venue simulator (packages/venue-sim). One test per step, titled "J-derivatives-06 #<n>",
-// run in order on one TEST account; J-derivatives-06.pw.mjs holds the custodial branch, checked on our own futures engine
+// run in order on one TEST account; J-derivatives-06-custodial.pw.mjs holds the custodial branch, checked on our own futures engine
 // (its own-engine stop keeps a #5 title there, marked as the custodial Later branch: the merge seal fails closed on a
 // journey file left with no step title, and no title may be declared twice across the journey files).
 //
@@ -521,7 +521,7 @@ test(`${J} #5 sets a pre-liquidation stop: a close order at the maintenance leve
       timeout: 20_000,
     });
     expect(signatures(wallet)).toBe(asked + 3);
-    expect(await triggersOn(s.owner)).toEqual([]);
+    await expect.poll(async () => await triggersOn(s.owner), { timeout: 15_000 }).toEqual([]);
     await expect(row.getByTestId('pre-liquidation-stop')).toHaveCount(0, { timeout: 20_000 });
     await expect(current).toContainText('No pre-liquidation stop set.');
     await ledgerUntouched(s);

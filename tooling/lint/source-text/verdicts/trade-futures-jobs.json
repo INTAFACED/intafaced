@@ -1,0 +1,24 @@
+[
+  {
+    "file": "services/svc-trade/src/futures/insurance-listing-health-passthrough.test.ts",
+    "target": "../index.ts",
+    "verdict": "rewrite",
+    "asserts": "The live /health reports the insurance listing policy (an empty pot blocks a live list; the target size is owner_unset), so ops never infer a funded pot from ok:true.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/health-passthrough.boot.test.ts#is presentInsuranceListingPolicy(): an empty pot blocks a live list, and the target size stays the owner’s"
+    },
+    "why": "Two boots of index.ts: each GET /health calls presentInsuranceListingPolicy() once with no arguments and answers its output, {emptyPotBlocksLiveList: true, targetSize: owner_unset}."
+  },
+  {
+    "file": "services/svc-trade/src/futures/venue-mark-stream-env-passthrough.test.ts",
+    "target": "../index.ts",
+    "verdict": "rewrite",
+    "asserts": "The live /health venueLatency.streamEnabled follows TRADE_VENUE_MARK_STREAM; unset stays off.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/health-passthrough.boot.test.ts#passes the env’s stream flag into presentVenueLatencyHealth and reports it; unset stays off"
+    },
+    "why": "Booted with the flag on and unset: each GET /health calls presentVenueLatencyHealth with exactly {streamEnabled} equal to the env (true / false) and answers it; the env parses unset as false."
+  }
+]

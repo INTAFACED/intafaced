@@ -1,9 +1,10 @@
 /** Candles and markers turned into what the vendored Lightweight Charts draws. */
 import { TIMEFRAME_MS } from '@intafaced/exchange-contract/schemas';
 import { dec, decOrNull, fractionDigits, ratio, sub } from '../../../data/decimal';
-import { fmtPct, fmtPrice } from '../../../data/format';
+import { fmtAmount, fmtPct, fmtPrice } from '../../../data/format';
 import type { Candle, Decimal } from '../../../data/types';
 import { chartValue } from '../../../shared/chart-value';
+import { numberFormatter } from '@intafaced/i18n/display';
 
 /** Seconds since the epoch: what the chart wants as `time`. */
 export const toSeconds = (ms: number): number => Math.floor(ms / 1000);
@@ -50,7 +51,7 @@ export function movingAverage(candles: readonly Candle[], period: number): Array
 export function priceFormat(tickSize: Decimal, locale = 'en'): { type: 'custom'; formatter: (price: number) => string; minMove: number } {
   const precision = fractionDigits(tickSize) ?? 2;
   const move = chartValue(tickSize);
-  const format = new Intl.NumberFormat(locale, { minimumFractionDigits: precision, maximumFractionDigits: precision });
+  const format = numberFormatter({ minimumFractionDigits: precision, maximumFractionDigits: precision }, locale);
   return {
     type: 'custom',
     formatter: (price) => format.format(price),
@@ -107,7 +108,12 @@ export interface LegendValues {
   /** "−69.30 (−0.08%)" from the candle's own open and close, in exact arithmetic. */
   change: string;
   direction: 'up' | 'down' | 'flat';
+  /** The candle's traded volume in the base asset: "12.3K" from 1,000 up, else at most 4 places, never rounded to zero. */
+  volume: string;
 }
+
+/** The readout's volume below 1,000: four places keep it short on a phone. */
+const VOLUME_PLACES = 4;
 
 /** The OHLC legend line for one candle, text from the decimal strings, in the person's locale. */
 export function legendValues(c: Candle, tickSize: Decimal, locale = 'en'): LegendValues {
@@ -128,6 +134,7 @@ export function legendValues(c: Candle, tickSize: Decimal, locale = 'en'): Legen
     close: fmtPrice(c.c, tickSize, { locale }),
     change,
     direction,
+    volume: fmtAmount(c.v, { locale, places: VOLUME_PLACES, compact: true }),
   };
 }
 

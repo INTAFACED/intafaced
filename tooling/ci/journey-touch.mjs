@@ -47,8 +47,8 @@
  *     (the lead's call). Without a name, or when the journey files can't be read, each stays full, and the rest of
  *     SHARED_SETUP always is;
  *   - files: a journey test file (`apps/customer/tests/real-app/J-<id>[-part].pw.mjs`, JOURNEY_TEST) touches the
- *     journeys in that file only. (Another run file there, a look sweep, holds no journey steps, so no report lists it:
- *     it is full.) Journey files are independent: each makes its own accounts and keeps its own run
+ *     journeys in that file only. (Another run file there, a look sweep, holds no journey steps: it is full, and a
+ *     pull request's bounded set runs it too, pullPick.) Journey files are independent: each makes its own accounts and keeps its own run
  *     file (real-app-journeys.yml splits shards by file on that basis), and a helper they share is shared setup, so
  *     full. A file the head removed runs nothing and needs nothing.
  *   - none: a path no journeys run executes or reads: another workflow under .github (not real-app-journeys.yml, not
@@ -125,6 +125,11 @@ export const printable = (p) => String(p).replace(/[\u0000-\u001f\u007f]/g, '?')
 export const JOURNEY_CI = [
   'tooling/ci/journey-seal.mjs',
   'tooling/ci/journey-touch.mjs',
+  // Every shard's stack setup, which the journeys revert's probes run too (project-state#4151).
+  'tooling/ci/journey-shard.sh',
+  'tooling/ci/journey-shard.test.mjs',
+  // test-infra runs it on every shard's Postgres before the schemas are made (#10680).
+  'tooling/ci/postgres-skip-durability.sh',
   // Which earlier commits' journeys runs count for a head (#11076): the seal and the touch job read it.
   'tooling/ci/journey-carry.mjs',
   'tooling/ci/journey-carry.test.mjs',
@@ -425,6 +430,8 @@ export const CANARY = [
   // J-cex-spot-01 #10 on Hyperliquid's test network: on the simulator until its recording lands, then replayed.
   'J-cex-spot-01-hl-venue.pw.mjs',
   'J-cex-spot-01.pw.mjs',
+  // J-home-ia-01's tests of Home on our own ledger, custody on (CUSTODIAL_PART, tooling/scripts/launch-custody.mjs).
+  'J-home-ia-01-custodial.pw.mjs',
   'J-home-ia-01-venue.pw.mjs',
   'J-home-ia-01.pw.mjs',
   'J-identity-01.pw.mjs',
@@ -499,10 +506,14 @@ function kindOf(p) {
   if (isSharedSetup(p)) return { kind: 'full', why: 'the journey stack’s shared setup (SHARED_SETUP)' };
   const run = RUN_FILE.exec(p);
   if (run && JOURNEY_TEST.test(p)) return { kind: 'file', file: run[1] };
+  // A pull request's run runs it itself besides its bounded set (pullPick `sweep`), and main's full run judges the rest.
+  // (Failure it prevents: PR #12006 changed only rooms-fit.pw.mjs, its run 46572535901 ran the CANARY and never the file,
+  // so its new assertions first ran on main.)
   if (run)
     return {
       kind: 'full',
-      why: 'a run file that holds no journey steps (a look sweep), which no report lists, so only a clean full run shows it broke nothing',
+      why: 'a run file that holds no journey steps (a look sweep), which runs itself, while only a clean full run shows it broke nothing else',
+      sweep: run[1],
     };
   // A venue journey's Hyperliquid recording is read only by the journey file named after it (hl-venue-daily.mjs optIn
   // holds the name), so a change to it runs that file. (Failure it prevents: #10910, the daily run's recordings, ran
@@ -668,16 +679,30 @@ export function pullPick(paths, touch, { atHead = () => true, reach = null, name
     .map((p) => [p, pathKind(p)])
     .filter(([p, k]) => k.kind === 'file' && atHead(p))
     .map(([, k]) => k.file);
-  // The CANARY is asked for whether or not the head holds it: a CANARY file gone from the head is a run that can't plan
-  // and a seal that holds, never a bounded set that runs nothing.
-  const files = withSiblings([...own, ...(named?.files ?? []), ...always, ...CANARY, ...(room?.files ?? [])], known ? journeyFiles : null);
+  // A run file with no journey steps it changes (a look sweep) runs too: nothing else runs it before main does.
+  const sweep = [...new Set(paths ?? [])]
+    .map((p) => [p, pathKind(p)])
+    .filter(([p, k]) => k.sweep && atHead(p))
+    .map(([, k]) => k.sweep);
+  // The CANARY is asked for whether or not the head holds it: a CANARY file the pull request removes, or a head with no
+  // CANARY file at all, is a run that can't plan and a seal that holds, never a bounded set that runs nothing. A CANARY
+  // file the head never had and the pull request doesn't touch is one main added since (this list is main's copy), and
+  // is left out. (Failure it prevents, #11139: #11135 added J-cex-spot-01-hl-venue.pw.mjs to main's CANARY, and PR
+  // #11136's next run on its older head, 46006107912, asked for it and its Plan threw "not a journey file".)
+  const changed = new Set((paths ?? []).map((p) => pathKind(p)).flatMap((k) => (k.kind === 'file' ? [k.file] : [])));
+  const newer = (f) => known && !journeyFiles.has(f) && !changed.has(f);
+  const canary = CANARY.every(newer) ? CANARY : CANARY.filter((f) => !newer(f));
+  const files = withSiblings(
+    [...own, ...sweep, ...(named?.files ?? []), ...always, ...canary, ...(room?.files ?? [])],
+    known ? journeyFiles : null,
+  );
   const cause = over
     ? `the journeys its paths reach are ${touch.files.length} journey files, past a pull request's ${PR_MAX_FILES}`
     : `${touch.full.length} path(s) no recorded run narrows (${touch.full
         .slice(0, 3)
         .map((x) => `${x.path}: ${x.why}`)
         .join('; ')}${touch.full.length > 3 ? `; ${touch.full.length - 3} more` : ''})`;
-  const bounded = `${cause}, so it runs ${named ? `the journeys it names (${named.ids.join(', ')}), ` : ''}${own.length ? `the ${own.length} journey file(s) it changes, ` : ''}${room ? `the ${room.files.length} journey file(s) the map records reaching the ${room.paths} path(s) it can narrow (it draws a Customer room or kit part: ${room.part}), ` : ''}the ${always.length} journey file(s) the map can't speak for and the CANARY; main's full run after the merge judges the rest`;
+  const bounded = `${cause}, so it runs ${named ? `the journeys it names (${named.ids.join(', ')}), ` : ''}${own.length ? `the ${own.length} journey file(s) it changes, ` : ''}${sweep.length ? `the ${sweep.length} run file(s) with no journey steps it changes (${sweep.join(', ')}), ` : ''}${room ? `the ${room.files.length} journey file(s) the map records reaching the ${room.paths} path(s) it can narrow (it draws a Customer room or kit part: ${room.part}), ` : ''}the ${always.length} journey file(s) the map can't speak for and the CANARY; main's full run after the merge judges the rest`;
   return { mode: 'files', full: [], files, bounded: printable(bounded), mainJudges: touch.full.map((x) => x.path) };
 }
 

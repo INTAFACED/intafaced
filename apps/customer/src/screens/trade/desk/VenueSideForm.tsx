@@ -52,6 +52,9 @@ import type { Access } from './venue-access';
 import { VenueReviewRows } from './VenueReviewRows';
 import { VerifyNote } from './VenueVerifyDesk';
 import { SpotShortOffer, useAccountMode } from '../../../features/trade';
+import { localeDateTime } from '@intafaced/i18n/display';
+import { TicketFees } from './TicketFees';
+import type { TicketRates } from './ticket-fees';
 
 /** What a ticket is asked to hold by the DOM, the chart or one-click close (J-charts-desk-14). */
 export interface TicketPick {
@@ -109,6 +112,7 @@ export function VenueSideForm({
   settledKeys,
   handle,
   hidden = false,
+  rates,
 }: {
   side: VenueSide;
   type: VenueOrderType;
@@ -134,6 +138,8 @@ export function VenueSideForm({
   handle?: Ref<TicketHandle>;
   /** The other side while this one is chosen: kept mounted, so a pick from the book or chart still lands on it. */
   hidden?: boolean;
+  /** The venue's maker and taker rates the ticket states before review, read once by the desk (`useTicketRates`). */
+  rates: TicketRates | null;
 }) {
   const { t } = spotVenueCopy.useCopy();
   const d = deskCopy.useCopy().t;
@@ -359,15 +365,15 @@ export function VenueSideForm({
       setReview({ intent: order, preview: now.data });
       return;
     }
-    await send(order);
+    await send(order, true);
   }
 
   /** The order goes: the wallet signs it, then the venue answers under the ticket. `sending` is already held. */
-  async function send(order: OrderIntent) {
+  async function send(order: OrderIntent, instant = false) {
     setReview(null);
     setBusy(true);
     setSent(order);
-    const answer = await run(order);
+    const answer = await run(order, instant ? { instant: true } : undefined);
     sending.current = false;
     setBusy(false);
     setResult(answer);
@@ -539,6 +545,7 @@ export function VenueSideForm({
         onChange={(event) => edit(() => setOwnId(event.target.value))}
         data-testid="venue-own-client-id"
       />
+      <TicketFees rates={rates} />
       {shownWorst ? (
         <p className="lt-note lt-num" data-testid="venue-worst-price">
           {t('Worst price line', { price: displayAmount(shownWorst), quote: market.quoteAsset })}
@@ -712,7 +719,7 @@ function TicketOutcome({
   if (o.accepted && expireAt && sent.clientOrderKey.startsWith('spot-cond:')) {
     return (
       <p className="lt-note" data-testid="venue-ticket-outcome" data-outcome="gtd-resting" data-expire-at={expireAt}>
-        {t('Gtd placed', { at: new Date(expireAt).toLocaleString() })}
+        {t('Gtd placed', { at: localeDateTime(new Date(expireAt)) })}
       </p>
     );
   }

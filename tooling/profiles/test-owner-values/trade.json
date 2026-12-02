@@ -11,6 +11,11 @@
       "value": "1000",
       "note": "How far a stop's market exit and a reduce-only close cross the market: 10%."
     },
+    "TRADE_INSTANT_ORDER_MAX_QUOTE": {
+      "service": "trade",
+      "value": "10000",
+      "note": "Largest order the desk sends without its review, in the quote asset."
+    },
     "TRADE_MARKET_SPREAD_LIMIT_BPS": {
       "service": "trade",
       "value": "100",
@@ -20,6 +25,11 @@
       "service": "trade",
       "value": "25",
       "note": "House edge on convert quotes."
+    },
+    "TRADE_MARGIN_USE_WARN_LEVELS": {
+      "service": "trade",
+      "value": "80,90",
+      "note": "TEST margin-use levels (percent) at which every linked venue account gets an in-app warning. Not an owner decision."
     },
     "TRADE_CANCEL_ALL_AFTER_TIMEOUTS_SEC": {
       "service": "trade",
@@ -181,6 +191,11 @@
       "value": "{\"USDT\":\"0.50\"}",
       "note": "TEST daily cap on grid bot profit withdrawals per account: 0.50 USDT a UTC day, so J-copy-bots-otc-14 #7 sees 1.00 refused (trade.bots_withdraw_cap_exceeded) and a smaller withdrawal pass."
     },
+    "TRADE_RECURRING_TOPUP_CAP": {
+      "service": "trade",
+      "value": "{\"USDC\":\"100\"}",
+      "note": "TEST cap on what one recurring buy may invest in all once topped up: 100 USDC, so J-copy-bots-otc-19 #6 sees a top-up from 30 to 50 pass and one to 101 refused (trade.recurring_topup_cap)."
+    },
     "TRADE_DEVELOPER_HOSTS": {
       "service": "trade",
       "value": "{\"rest\":{\"production\":\"api.local-test.test\",\"sandbox\":\"api.sandbox.local-test.test\"},\"websocket\":{\"production\":\"ws.local-test.test\",\"sandbox\":\"ws.sandbox.local-test.test\"},\"fix\":{\"production\":\"fix.local-test.test:9878\",\"sandbox\":\"fix.sandbox.local-test.test:9878\"}}",
@@ -249,7 +264,7 @@
     "TRADE_AGENT_KEY_SEED": {
       "service": "trade",
       "value": "intafaced LOCAL TEST agent key seed - public, holds nothing real",
-      "note": "LOCAL TEST ONLY, a public phrase and never a secret: the seed the TEST stack's venue agent keys derive from (src/venue/agent-key.ts). Every key from it holds nothing anywhere but the TEST venue's memory. The real seed is a secret the owner sets; blank refuses every create agents.agent_key_unset."
+      "note": "LOCAL TEST SIMULATOR ONLY, a public phrase and never a secret: svc-trade refuses it whenever its venue is anything other than the in-memory TEST simulator (proofLevel === 'simulator'). Local and hosted stacks mint a per-host secret seed (secrets.tradeAgentKeySeed / beta-secrets.mjs); blank refuses every create agents.agent_key_unset."
     },
     "TRADE_AGENT_MAX_ORDER_NOTIONAL": {
       "service": "trade",

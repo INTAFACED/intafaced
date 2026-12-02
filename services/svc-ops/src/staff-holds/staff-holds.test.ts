@@ -20,8 +20,8 @@ import {
   staffHoldConfirmAccount,
   userAvailable,
   type LedgerTx,
-  type PostRequest,
 } from '@intafaced/ledger-client';
+import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { approvalPayloadHash } from '../operator-desks.js';
 import { OpsService } from '../ops-service.js';
 import { createOpsRouter } from '../router.js';
@@ -123,7 +123,7 @@ class TestLedger implements StaffHoldLedger {
   reads: string[] = [];
   posts = 0;
 
-  async post(request: PostRequest): Promise<LedgerTx> {
+  async postRecipe(call: PostRecipeCall): Promise<LedgerTx> {
     this.posts += 1;
     if (this.unsent > 0) {
       this.unsent -= 1;
@@ -139,7 +139,7 @@ class TestLedger implements StaffHoldLedger {
       this.refuseNext = null;
       throw new LedgerError('refused', code);
     }
-    const tx = await this.book.post(request);
+    const tx = await this.book.post(postRecipeRequest(call).request);
     if (this.loseReplies > 0) {
       this.loseReplies -= 1;
       throw new Error('socket hang up');

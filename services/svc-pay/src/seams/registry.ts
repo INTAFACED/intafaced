@@ -30,7 +30,7 @@ import { createRcMerchant08CategoryGuards } from './slots/rc-merchant-08-categor
  */
 export function buildPayGuards(deps: {
   sql: Sql;
-  ledger?: LedgerClient;
+  ledger?: Omit<LedgerClient, 'post'>;
   merchantControls?: MerchantControlsMode;
   kycTierOf?: KycTierOf;
   /** A founder's override for the customer and asset (J-ops-console-04 #12). */

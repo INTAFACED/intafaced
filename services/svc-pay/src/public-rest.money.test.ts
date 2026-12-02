@@ -12,7 +12,7 @@ import {
   formatAmount,
   merchantClearing,
   merchantProceeds,
-  type LedgerClient,
+  type MemoryLedgerBook,
   type PostRequest,
 } from '@intafaced/ledger-client';
 import { PayService } from './payment-service.js';
@@ -21,6 +21,7 @@ import { MemoryRestIdempotencyStore, type RestIdempotencyStore } from './rest-id
 import { RailRegistry } from './rails/registry.js';
 import { CardSandboxAdapter, type CardSandboxOptions } from './rails/card-sandbox.js';
 import type { RailAdapter } from './rails/rail-adapter.js';
+import { payLedgerOver } from './ledger-client.js';
 
 /**
  * Test double with a live identity. The mock books stay in CardSandboxAdapter,
@@ -210,7 +211,7 @@ describe('svc-pay public REST money paths PG-hard', { timeout: 30_000 }, () => {
   let ledger: MemoryLedger;
   /** Every idempotency key the ledger was ever asked to post under. */
   let postedKeys: string[];
-  let recording: LedgerClient;
+  let recording: MemoryLedgerBook;
   let pay: PayService;
   let app: FastifyInstance | undefined;
 
@@ -235,7 +236,11 @@ describe('svc-pay public REST money paths PG-hard', { timeout: 30_000 }, () => {
       getTx: (txId) => ledger.getTx(txId),
       getTxByKey: (key) => ledger.getTxByKey(key),
     };
-    pay = new PayService(db.sql, recording, new RailRegistry([httpMoneyAcquirer({ secret: RAIL_SECRET, toleranceSeconds: 300 })]));
+    pay = new PayService(
+      db.sql,
+      payLedgerOver(recording),
+      new RailRegistry([httpMoneyAcquirer({ secret: RAIL_SECRET, toleranceSeconds: 300 })]),
+    );
   });
 
   afterAll(async () => {

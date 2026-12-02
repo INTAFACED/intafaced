@@ -31,6 +31,7 @@ import {
   REVERSE_OPEN_NOT_SENT,
   type ReverseDeps,
 } from './reverse.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -145,7 +146,7 @@ describe('one-tap reverse through the book', () => {
     seq = 5000;
     book = new MatchedFuturesOrders({
       sql,
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       matching: engine as unknown as MatchingClient,
       enabled: true,
       priceBand: A('0.05'),

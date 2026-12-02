@@ -2127,7 +2127,8 @@ test('planted (#8225): an armed head whose newest seal run holds no `CI merge se
  *  without error, that the seal waits for its inputs; and its name must be that same expression, valued `CI merge
  *  seal`, so a skipped run never reports under the seal's name (probe intafaced#7679). */
 function sealJobSkipProblems(text) {
-  const job = text.split('\n  seal:\n')[1] ?? '';
+  // The seal job alone, up to the next job (the App's `publish`).
+  const job = (text.split('\n  seal:\n')[1] ?? '').split(/\n {2}[\w-]+:\n/)[0];
   const cond = "github.run_attempt != '1' || needs.now.result != 'success' || needs.now.outputs.now == 'true'";
   const ifs = [...job.matchAll(/\n {4}if: ([^\n]*)/g)].map((m) => m[1].trim());
   const name = /\n {4}name: ([^\n]*)/.exec(job)?.[1]?.trim() ?? '';
@@ -3877,4 +3878,71 @@ test('carriedPulls: a journeys run on an earlier commit re-checks the newer head
   // Its own head is re-checked as before, not here; a closed one never.
   assert.deepEqual(await carriedPulls({ pulls: [on(5, OLD)], sha: OLD, repo: REPO, io: io(quiet) }), []);
   assert.deepEqual(await carriedPulls({ pulls: [{ ...on(5, HEAD), state: 'closed' }], sha: OLD, repo: REPO, io: io(quiet) }), []);
+});
+
+// #11927: run 46476274871 attempt 1's merge step hit three GitHub 503s and kept a real-app-journeys artifact
+// (15408802136, 512 bytes) holding only set-aside.json and menu-reach.json. That attempt reported no step, as one that
+// kept no artifact does; reading it as unreadable failed the seal closed on that head for good (seal run 46484132575).
+// A zip that can't be read at all still fails closed.
+test('earlierReports: an earlier attempt whose artifact holds no report.json reported no step; a broken zip fails closed', async () => {
+  const { makeIo } = await import('./journey-seal.mjs');
+  const { crc32 } = await import('node:zlib');
+  // A stored (uncompressed) zip of the named files, as upload-artifact keeps them.
+  const zipOf = (files) => {
+    const locals = [];
+    const centrals = [];
+    let offset = 0;
+    for (const [name, body] of Object.entries(files)) {
+      const n = Buffer.from(name);
+      const data = Buffer.from(body);
+      const crc = crc32(data);
+      const local = Buffer.alloc(30);
+      local.writeUInt32LE(0x04034b50, 0);
+      local.writeUInt16LE(20, 4);
+      local.writeUInt32LE(crc, 14);
+      local.writeUInt32LE(data.length, 18);
+      local.writeUInt32LE(data.length, 22);
+      local.writeUInt16LE(n.length, 26);
+      const central = Buffer.alloc(46);
+      central.writeUInt32LE(0x02014b50, 0);
+      central.writeUInt16LE(20, 4);
+      central.writeUInt16LE(20, 6);
+      central.writeUInt32LE(crc, 16);
+      central.writeUInt32LE(data.length, 20);
+      central.writeUInt32LE(data.length, 24);
+      central.writeUInt16LE(n.length, 28);
+      central.writeUInt32LE(offset, 42);
+      locals.push(local, n, data);
+      centrals.push(central, n);
+      offset += 30 + n.length + data.length;
+    }
+    const dir = Buffer.concat(centrals);
+    const end = Buffer.alloc(22);
+    end.writeUInt32LE(0x06054b50, 0);
+    end.writeUInt16LE(centrals.length / 2, 8);
+    end.writeUInt16LE(centrals.length / 2, 10);
+    end.writeUInt32LE(dir.length, 12);
+    end.writeUInt32LE(offset, 16);
+    return Buffer.concat([...locals, dir, end]);
+  };
+  const run = { id: 46476274871, run_attempt: 2, run_started_at: '2026-11-30T18:20:00Z' };
+  const artifact = { id: 15408802136, name: 'real-app-journeys', created_at: '2026-11-30T18:17:02Z', expired: false };
+  const real = globalThis.fetch;
+  const answer = (zip) => async (url) => {
+    const u = String(url);
+    if (u.endsWith('/attempts/1')) return Response.json({ run_started_at: '2026-11-30T17:30:00Z' });
+    if (u.includes('/artifacts?')) return Response.json({ total_count: 1, artifacts: [artifact] });
+    if (u.endsWith(`/artifacts/${artifact.id}/zip`)) return new Response(zip, { status: 200 });
+    return new Response('{"message":"Not Found"}', { status: 404 });
+  };
+  try {
+    globalThis.fetch = answer(zipOf({ 'set-aside.json': '{"notOnBeta":[]}', 'menu-reach.json': '{}' }));
+    assert.deepEqual(await makeIo(REPO, 'x').earlierReports(run), [], 'a report-less attempt reported no step');
+    globalThis.fetch = answer(Buffer.from('not a zip'));
+    const [broken] = await makeIo(REPO, 'x').earlierReports(run);
+    assert.equal(broken?.attempt, 1);
+    assert.ok(broken?.error, 'a zip that cannot be read still fails closed');
+  } finally {
+    globalThis.fetch = real;
+  }
 });

@@ -1,9 +1,10 @@
 import { t as copyText, Text } from './copy';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useApi, useSession } from '../session';
 import { Button } from '@intafaced/ui/lit';
 import { FailureNote } from './volt-parts';
 import type { ApiResult } from '../../shared/api';
+import { useMediaRoomConnection } from '../../shared/media-room';
 import { ACADEMY_STREAM_CREDENTIAL } from '@intafaced/contracts/academy-stream-credential-procedures';
 type MediaTrack = { kind: string; attach: () => HTMLMediaElement; detach: () => HTMLMediaElement[] };
 type LocalParticipant = {
@@ -58,11 +59,15 @@ function track(value: unknown): MediaTrack | null {
   return typeof t.kind === 'string' && typeof t.attach === 'function' && typeof t.detach === 'function' ? (t as MediaTrack) : null;
 }
 export function SessionMedia({ sessionId, sessionStatus }: { sessionId: string; sessionStatus: string }) {
+  const { userId } = useSession();
+  return <SessionMediaCall key={`${sessionId}:${userId}:${sessionStatus}`} sessionId={sessionId} sessionStatus={sessionStatus} />;
+}
+
+function SessionMediaCall({ sessionId, sessionStatus }: { sessionId: string; sessionStatus: string }) {
   const api = useApi(),
     { userId } = useSession(),
     media = useRef<HTMLDivElement>(null),
-    current = useRef<Room | null>(null),
-    generation = useRef(0),
+    { room: current, generation } = useMediaRoomConnection<Room>(),
     actor = useRef(userId);
   actor.current = userId;
   const [phase, setPhase] = useState('disconnected'),
@@ -78,16 +83,6 @@ export function SessionMedia({ sessionId, sessionStatus }: { sessionId: string; 
     setPhase('disconnected');
     setRevision((v) => v + 1);
   }
-  useEffect(() => {
-    leave();
-    setFailure(null);
-    return () => {
-      generation.current++;
-      const room = current.current;
-      current.current = null;
-      void room?.disconnect(true);
-    };
-  }, [sessionId, userId, sessionStatus]);
   async function connect() {
     if (!userId || connecting || sessionStatus !== 'live') return;
     const actorId = userId,

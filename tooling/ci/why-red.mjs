@@ -52,6 +52,8 @@ import { BUDGET_TITLE } from './api-budget.mjs';
 import { MAINS_TITLE } from './journey-seal.mjs';
 
 export const SEAL = 'CI merge seal';
+/** The App that posts the seal's verdict too (seal-app-check.mjs APP_SLUG). */
+const SEAL_APP_SLUG = 'intafaced-merge-seal';
 export const REVIEW_STATUS = 'Independent review';
 export const RERUN_STATUS = 'Seal re-run'; // the retired review-signoff.mjs posted it red when it could not re-run the seal; old heads may still carry it
 export const REVIEW_MISSING = 'Review sign-off missing'; // the annotation title review-marker.mjs prints
@@ -382,7 +384,7 @@ export function collectJourneys(gh, repo, pr, sha, runId) {
  *   annotations: Record<number, object[]>, failedSteps: Record<number, string[]>,
  *   statuses: Array<{context:string,state:string}> }} input
  */
-export function summarize({ sha, checks: all, annotations, failedSteps, statuses, runs, journeys = {}, pull = null }) {
+export function summarize({ sha, checks: all, annotations, failedSteps, statuses, runs, journeys = {}, pull = null, appSeal = null }) {
   const checks = latestPerName(all);
   const out = [];
   const running = checks.filter((c) => c.status !== 'completed');
@@ -470,6 +472,16 @@ export function summarize({ sha, checks: all, annotations, failedSteps, statuses
       "MAIN'S: every red step on this head is one the seal passed over as main's (the MAIN'S lines above): nothing of yours to fix; don't push for it.",
     );
   else if (redStatuses.length > 0 || others.length > 0 || (seal && !sealOnlyReview)) out.push('RED: fix what the lines above name.');
+  else if (
+    red.length === 0 &&
+    running.length === 0 &&
+    sealSeen &&
+    appSeal &&
+    !(appSeal.status === 'completed' && appSeal.conclusion === 'success')
+  )
+    out.push(
+      `APP SEAL: every check passed, but the seal App's "${SEAL}" on this head is ${appSeal.status === 'completed' ? appSeal.conclusion : appSeal.status}; it is written by the newest "${SEAL}" workflow run on this head (merge-seal.yml), whose seal job, once re-run, writes it again (${appSeal.details_url ?? 'no link'} is the run that wrote this one).`,
+    );
   else if (red.length === 0 && running.length === 0)
     out.push(sealSeen ? 'GREEN: every check passed on this head.' : `RUNNING: the "${SEAL}" has not reported on this head yet.`);
   else if (othersRunning.length > 0 || !seal)
@@ -499,10 +511,17 @@ export function collect(gh, repo, ref) {
   const sha = pr ? pr.head.sha : ref;
   const pull = pr ? { draft: Boolean(pr.draft), armed: Boolean(pr.auto_merge) } : null;
   const checks = [];
+  let appSeal = null;
+  let seen = 0;
   for (let page = 1; ; page++) {
     const r = ghJson(gh, ['api', `repos/${repo}/commits/${sha}/check-runs?per_page=100&page=${page}`]);
-    checks.push(...r.check_runs);
-    if (r.check_runs.length === 0 || checks.length >= r.total_count) break;
+    seen += r.check_runs.length;
+    // The seal App's `CI merge seal` (seal-app-check.mjs) mirrors the Actions job's verdict and carries no annotations:
+    // the job's own check run is the one read for the lines, and the App's newest is named when it is not green.
+    checks.push(...r.check_runs.filter((c) => c.app?.slug !== SEAL_APP_SLUG));
+    for (const c of r.check_runs.filter((c) => c.app?.slug === SEAL_APP_SLUG && c.name === SEAL))
+      if (!appSeal || c.id > appSeal.id) appSeal = c;
+    if (r.check_runs.length === 0 || seen >= r.total_count) break;
   }
   const statuses = ghJson(gh, ['api', `repos/${repo}/commits/${sha}/status?per_page=100`]).statuses ?? [];
   const annotations = {};
@@ -531,7 +550,7 @@ export function collect(gh, repo, ref) {
   const journeys = {};
   for (const c of latestPerName(checks).filter((c) => c.name === JOURNEYS && c.status === 'completed' && c.conclusion === 'failure'))
     if (/^\d+$/.test(String(ref))) journeys[c.id] = collectJourneys(gh, repo, ref, sha, runIdOf(c));
-  return { sha, checks, annotations, failedSteps, statuses, runs, journeys, pull };
+  return { sha, checks, annotations, failedSteps, statuses, runs, journeys, pull, appSeal };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

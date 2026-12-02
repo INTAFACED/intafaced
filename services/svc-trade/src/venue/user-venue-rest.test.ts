@@ -15,6 +15,8 @@ import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor, type BuilderFeeValue } from './user-venue-door.js';
 import { attachUserVenueRoutes } from './user-venue-rest.js';
 import { UserVenueRouter } from './venue-router.js';
+import { TRADE_VENUE_DEMO } from '@intafaced/contracts/trade-venue-demo-procedures';
+import { asOf, venueAccountHistorySchema } from '@intafaced/contracts/trade-venue-door';
 
 const USER = { userId: '11111111-1111-4111-8111-1111111111c1', sid: 's-1', scopes: ['trade:read', 'trade:write'] } as Principal;
 const key = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade venue rest')));
@@ -54,7 +56,15 @@ function door(
   slippageCapBps: number | null = null,
   builder: BuilderFeeValue | null = null,
 ) {
-  return new UserVenueDoor({
+  return new UserVenueDoor(doorDeps(withdrawStepUp, slippageCapBps, builder));
+}
+
+function doorDeps(
+  withdrawStepUp: 'approve' | 'required' = 'approve',
+  slippageCapBps: number | null = null,
+  builder: BuilderFeeValue | null = null,
+): ConstructorParameters<typeof UserVenueDoor>[0] {
+  return {
     connect: () => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 }),
     appEnv: 'test',
     store: new InMemoryPreparedActionStore(),
@@ -72,10 +82,40 @@ function door(
     closeSlippageBps: 1000,
     now: () => new Date(),
     listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP', 'XAU-PERP', 'XSTK-PERP', 'XSTD-PERP'])),
-  });
+  };
 }
 
 describe('/api/v1/venue/*', () => {
+  it('puts a person on the desk only for a call every check admitted: a refused scope or jurisdiction does not', async () => {
+    const touched: string[] = [];
+    const mountAs = async (principal: Principal, verified: boolean) => {
+      app = Fastify();
+      attachUserVenueRoutes(app, null, {
+        requirePrincipal: () => principal,
+        requireTradeJurisdiction: (_req, reply) => {
+          if (verified) return true;
+          void reply.code(403).send({ code: 'PermissionDenied', message: 'TEST not verified', intafacedCode: 'denied.kyc_required' });
+          return false;
+        },
+        deskUsers: { touch: (userId) => touched.push(userId) },
+      });
+      await app.ready();
+    };
+    // No trade:read scope: refused before the desk.
+    await mountAs({ ...USER, scopes: [] } as Principal, true);
+    expect((await app.inject({ method: 'GET', url: '/api/v1/venue/markets' })).statusCode).toBe(403);
+    await app.close();
+    // Refused by the trade jurisdiction: not on the desk either.
+    await mountAs(USER, false);
+    expect((await app.inject({ method: 'GET', url: '/api/v1/venue/markets' })).json().intafacedCode).toBe('denied.kyc_required');
+    expect(touched).toEqual([]);
+    await app.close();
+    // Admitted (the door off answers after admission): on the desk.
+    await mountAs(USER, true);
+    expect((await app.inject({ method: 'GET', url: '/api/v1/venue/markets' })).json().intafacedCode).toBe('trade.user_venue_off');
+    expect(touched).toEqual([USER.userId]);
+  });
+
   it('unverified: every route but status refuses with the trade jurisdiction, market data included', async () => {
     await mount(door(), 50, false);
     expect((await app.inject({ method: 'GET', url: '/api/v1/venue/status' })).statusCode).toBe(200);
@@ -257,6 +297,58 @@ describe('/api/v1/venue/*', () => {
     expect(none.statusCode).toBe(422);
     expect(JSON.stringify(none.json())).toContain('no position is open on BTC-PERP');
     expect((await app.inject({ method: 'GET', url: `/api/v1/venue/isolated-margin?owner=${owner}` })).statusCode).toBe(400);
+  });
+
+  it("#11991: account-history answers the venue's value and P&L series for a range; a bad range, a sibling's sub-account and a venue with none refuse", async () => {
+    await mount(door());
+    for (const range of ['day', 'week', 'month', 'all'] as const) {
+      const res = await app.inject({ method: 'GET', url: `/api/v1/venue/account-history?owner=${owner}&range=${range}` });
+      expect(res.statusCode, res.body).toBe(200);
+      const read = asOf(venueAccountHistorySchema).parse(res.json());
+      expect(read.value.range).toBe(range);
+      // The TEST venue's own series, each published: the value now is the account summary's equity.
+      expect(read.value.accountValue.known && read.value.pnl.known).toBe(true);
+    }
+    const summary = (await app.inject({ method: 'GET', url: `/api/v1/venue/account-summary?owner=${owner}` })).json().value;
+    const all = asOf(venueAccountHistorySchema).parse(
+      (await app.inject({ method: 'GET', url: `/api/v1/venue/account-history?owner=${owner}&range=all` })).json(),
+    );
+    expect(all.value.accountValue.known && all.value.accountValue.value.at(-1)!.value).toBe(summary.equity);
+
+    for (const bad of ['', '&range=year', '&range=DAY']) {
+      const res = await app.inject({ method: 'GET', url: `/api/v1/venue/account-history?owner=${owner}${bad}` });
+      expect(res.statusCode, bad).toBe(400);
+    }
+
+    // A sub-account the venue does not list under this owner's main account: refused, never read.
+    const stranger = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade venue rest history stranger')));
+    const notOwn = await app.inject({
+      method: 'GET',
+      url: `/api/v1/venue/account-history?owner=${owner}&range=day&subAccount=${stranger.address.toLowerCase()}`,
+    });
+    expect(notOwn.statusCode).toBe(403);
+    expect(notOwn.json().intafacedCode).toBe('trade.venue_sub_account_not_own');
+
+    // A venue that publishes no history: not_offered, never an empty or zero series.
+    await app.close();
+    await mount(
+      new UserVenueDoor({
+        ...doorDeps(),
+        connect: async () => {
+          const venue = await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 });
+          return new Proxy(venue, {
+            get: (target, prop) => {
+              if (prop === 'accountHistory') return undefined;
+              const value: unknown = Reflect.get(target, prop, target);
+              return typeof value === 'function' ? value.bind(target) : value;
+            },
+          });
+        },
+      }),
+    );
+    const none = await app.inject({ method: 'GET', url: `/api/v1/venue/account-history?owner=${owner}&range=day` });
+    expect(none.statusCode).toBe(422);
+    expect(none.json().intafacedCode).toBe('trade.venue.not_offered');
   });
 
   it("best-prices answers the venue's best bid and ask as decimal strings, and refuses without a symbol", async () => {
@@ -827,6 +919,62 @@ describe('/api/v1/venue/*', () => {
     });
     expect(odd.status).toBe(400);
     expect(await odd.text()).toContain("figures is 'live', 'stale' or 'unknown'");
+  });
+});
+
+describe('/api/v1/venue/demo (J-cex-spot-15 #8)', () => {
+  it('names the TEST venue as the demo environment, and a prepare and submit on it say demo', async () => {
+    await mount(door());
+    const demo = await app.inject({ method: 'GET', url: TRADE_VENUE_DEMO.path });
+    expect(demo.statusCode).toBe(200);
+    const venueId = (await app.inject({ method: 'GET', url: '/api/v1/venue/status' })).json().venue.id;
+    expect(TRADE_VENUE_DEMO.output.parse(demo.json())).toEqual({
+      environment: 'demo',
+      venueId,
+      displayName: expect.any(String),
+      proofLevel: expect.not.stringMatching(/^live$/),
+      label: 'TEST',
+      ledger: 'none',
+    });
+    const actionKey = `leverage:${USER.userId}:demo`;
+    const intent = { kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: 30_000, marginMode: 'isolated' };
+    const prep = await app.inject({
+      method: 'POST',
+      url: '/api/v1/venue/prepare',
+      payload: { owner, signer: { role: 'owner', address: owner }, intent, actionKey, venueId },
+    });
+    expect(prep.json()).toMatchObject({ environment: 'demo', test: true, reused: false });
+    const prepared = prep.json().prepared;
+    const t = prepared.typedData as TestVenueTypedData;
+    const signature = await key.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
+    const payload = { actionKey, signature: { digest: prepared.digest, signature, signedBy: owner } };
+    const sub = await app.inject({ method: 'POST', url: '/api/v1/venue/submit', payload });
+    expect(sub.json()).toMatchObject({ environment: 'demo', test: true, outcome: { definite: true, accepted: true } });
+    // A repeat is the stored answer, still labelled.
+    const again = await app.inject({ method: 'POST', url: '/api/v1/venue/submit', payload });
+    expect(again.json()).toMatchObject({ environment: 'demo', test: true, replayed: true, outcome: sub.json().outcome });
+  });
+
+  it('with no TEST venue there is no demo: trade.demo_unavailable, and a live venue is never named it', async () => {
+    const live = new UserVenueDoor({
+      ...doorDeps(),
+      connect: async () => {
+        const v = await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 });
+        return Object.assign(Object.create(v) as typeof v, { venue: { ...v.venue, proofLevel: 'live' as const } });
+      },
+    });
+    await mount(live);
+    const res = await app.inject({ method: 'GET', url: TRADE_VENUE_DEMO.path });
+    expect(res.statusCode).toBe(503);
+    expect(res.json().intafacedCode).toBe('trade.demo_unavailable');
+    expect(Object.keys(TRADE_VENUE_DEMO.refusals)).toContain(res.json().intafacedCode);
+  });
+
+  it('off: trade.user_venue_off', async () => {
+    await mount(null);
+    const res = await app.inject({ method: 'GET', url: TRADE_VENUE_DEMO.path });
+    expect(res.statusCode).toBe(404);
+    expect(res.json().intafacedCode).toBe('trade.user_venue_off');
   });
 });
 

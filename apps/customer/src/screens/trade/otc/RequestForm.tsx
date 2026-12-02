@@ -1,24 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { fractionDigits } from '../../../data/decimal';
 import type { DeskStatus, OtcMakers } from '../rooms/api';
 import { Refusal } from '../rooms/RoomNotices';
 import { roomWords } from '../rooms/refusals';
 import type { RoomApi } from '../rooms/api';
 import type { RoomWriter } from '../rooms/write';
-import {
-  Button,
-  Checkbox,
-  Field,
-  Input,
-  SegmentedControl,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-  Skeleton,
-  type Loadable,
-} from '../rooms/ui';
+import { Button, Checkbox, Segmented } from '@intafaced/ui/lit';
+import { DecimalInput, ListSelect, Skeleton } from '@intafaced/ui/lit/templates';
+import type { Loadable } from '../rooms/ui';
 import type { PairOption } from './data';
 import { compareDecimals } from '../rooms/math';
 import { noteSymbol, requestBlock, type DeskState, type RequestBlock, type Side } from './model';
@@ -80,7 +69,8 @@ export function RequestForm({ api, writer, desk, pairs, makers, picked, onPick, 
   useEffect(() => {
     if (!pair && options[0]) setPair(options[0].symbol);
   }, [pair, options]);
-  const items = useMemo(() => Object.fromEntries(options.map((p) => [p.symbol, p.symbol])), [options]);
+  const items = useMemo(() => options.map((p) => ({ value: p.symbol, label: p.symbol })), [options]);
+  const pairLabel = useId();
 
   const locked = writer.note.state !== 'none';
   const block = requestBlock({
@@ -114,57 +104,44 @@ export function RequestForm({ api, writer, desk, pairs, makers, picked, onPick, 
   return (
     <section aria-label={t('Request a price')} className="flex flex-col gap-3 rounded-md border border-line bg-panel p-3">
       <h2 className="m-0 text-md font-medium text-fg">{t('Request a price')}</h2>
-      {pairs.status === 'loading' ? <Skeleton className="h-10 w-full" /> : null}
+      {pairs.status === 'loading' ? <Skeleton shape="form" count={1} /> : null}
       {pairs.status === 'refused' ? <Refusal words={roomWords({ code: pairs.code })} size="inline" /> : null}
       {pairs.status === 'error' ? (
-        <Button variant="secondary" size={32} onClick={pairs.retry}>
+        <Button size="sm" onClick={pairs.retry}>
           {t('Pairs unreadable retry')}
         </Button>
       ) : null}
       {pairs.status === 'empty' || (pairs.status === 'ready' && options.length === 0) ? <p className="lt-hint">{t('No pairs')}</p> : null}
       {options.length > 0 ? (
         <>
-          <Field label={t('Pair')}>
-            <Select items={items} value={pair} onValueChange={(v) => setPair(String(v))}>
-              <SelectTrigger className="w-full" size={40} aria-label={t('Pair')}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {options.map((p) => (
-                  <SelectItem key={p.symbol} value={p.symbol}>
-                    {p.symbol}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-          <SegmentedControl
-            aria-label={t('Side')}
-            size={40}
-            fullWidth
+          <div className="lt-field">
+            <span id={pairLabel}>{t('Pair')}</span>
+            <ListSelect labelledBy={pairLabel} options={items} value={pair} onChange={setPair} />
+          </div>
+          <Segmented
+            label={t('Side')}
             value={side}
-            onValueChange={(v) => setSide(v === 'sell' ? 'sell' : 'buy')}
-            items={[
-              { value: 'buy', label: t('Buy'), tone: 'up' },
-              { value: 'sell', label: t('Sell'), tone: 'down' },
+            onChange={(v) => setSide(v === 'sell' ? 'sell' : 'buy')}
+            options={[
+              { value: 'buy', label: t('Buy') },
+              { value: 'sell', label: t('Sell') },
             ]}
           />
-          <Field label={t('Quantity')} hint={chosen ? t('Quantity hint', { asset: chosen.base }) : undefined}>
-            <Input
-              kind="decimal"
-              value={qty}
-              onValueChange={setQty}
-              precision={fractionDigits(chosen?.lot) ?? 8}
-              trailing={chosen?.base}
-              placeholder="0"
-            />
-          </Field>
+          <DecimalInput
+            label={t('Quantity')}
+            hint={chosen ? t('Quantity hint', { asset: chosen.base }) : undefined}
+            value={qty}
+            onValueChange={setQty}
+            precision={fractionDigits(chosen?.lot) ?? 8}
+            unit={chosen?.base}
+            placeholder="0"
+          />
           <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
             <legend className="text-sm text-fg">{t('Providers')}</legend>
-            {makers.status === 'loading' ? <Skeleton className="h-8 w-full" /> : null}
+            {makers.status === 'loading' ? <Skeleton shape="text" count={2} /> : null}
             {makers.status === 'refused' ? <Refusal words={roomWords({ code: makers.code })} size="inline" /> : null}
             {makers.status === 'error' ? (
-              <Button variant="secondary" size={32} onClick={makers.retry}>
+              <Button size="sm" onClick={makers.retry}>
                 {t('Providers unreadable retry')}
               </Button>
             ) : null}
@@ -172,13 +149,13 @@ export function RequestForm({ api, writer, desk, pairs, makers, picked, onPick, 
             {makers.status === 'ready' && makers.data.published ? (
               <>
                 {makers.data.makers.map((m) => (
-                  <label key={m.id} className="flex items-center gap-2 text-sm text-fg">
-                    <Checkbox
-                      checked={picked.includes(m.id)}
-                      onCheckedChange={(on) => onPick(on ? [...new Set([...picked, m.id])] : picked.filter((id) => id !== m.id))}
-                    />
-                    <span>{m.name}</span>
-                  </label>
+                  <Checkbox
+                    key={m.id}
+                    checked={picked.includes(m.id)}
+                    onCheckedChange={(on) => onPick(on ? [...new Set([...picked, m.id])] : picked.filter((id) => id !== m.id))}
+                  >
+                    {m.name}
+                  </Checkbox>
                 ))}
                 {makers.data.selectCap != null ? (
                   <p className="lt-hint">{t('Providers hint', { cap: String(makers.data.selectCap) })}</p>
@@ -187,7 +164,7 @@ export function RequestForm({ api, writer, desk, pairs, makers, picked, onPick, 
             ) : null}
           </fieldset>
           <p className="lt-hint">{t('Desk names the price')}</p>
-          <Button variant="primary" size={40} loading={writer.busy} disabled={block !== null} onClick={() => void submit()}>
+          <Button tone="primary" busy={writer.busy} disabled={block !== null} onClick={() => void submit()}>
             {t('Request price')}
           </Button>
           {block !== null ? (

@@ -210,7 +210,7 @@ fn same_journal(records: &[JournalRecord]) -> MemoryJournal {
     for r in records {
         journal.append(&JournalCommand(r.0.clone())).unwrap();
     }
-    assert_eq!(journal.read(), records);
+    assert_eq!(journal.read().unwrap(), records);
     journal
 }
 
@@ -223,13 +223,14 @@ fn recovery_engine(records: &[JournalRecord]) -> (MatchingEngine, Bus) {
 }
 
 fn records(engine: &MatchingEngine) -> Vec<JournalRecord> {
-    engine.journal().read().to_vec()
+    engine.journal().read().unwrap().to_vec()
 }
 
 fn kinds(engine: &MatchingEngine) -> Vec<String> {
     engine
         .journal()
         .read()
+        .unwrap()
         .iter()
         .map(|r| r.kind().unwrap().to_owned())
         .collect()
@@ -516,8 +517,8 @@ impl EngineJournal for ExplodingJournal {
     fn append(&mut self, _command: &JournalCommand) -> Result<JournalRecord, JournalError> {
         Err(std::io::Error::other("disk full").into())
     }
-    fn read(&self) -> &[JournalRecord] {
-        &[]
+    fn read(&self) -> Result<Vec<JournalRecord>, JournalError> {
+        Ok(Vec::new())
     }
     fn len(&self) -> usize {
         0
@@ -1567,6 +1568,8 @@ const ACCOUNTS: [&str; 6] = ["acct-0", "acct-1", "acct-2", "acct-3", "acct-4", "
 struct Workload {
     journal: Vec<JournalRecord>,
     live_state: String,
+    /// What a cold start rebuilds, read off the live engine (#11465).
+    live_view: String,
     fills: usize,
     accepted: usize,
     rejected: usize,
@@ -1650,6 +1653,7 @@ fn run_workload(seed: u32) -> Workload {
     Workload {
         journal: records(&engine),
         live_state: engine.serialize(),
+        live_view: engine.cold_view().compact(),
         fills,
         accepted,
         rejected,
@@ -1675,6 +1679,15 @@ fn produces_identical_state_on_two_independent_replays_of_1000_mixed_operations(
 fn replay_reconstructs_exactly_the_state_the_live_engine_reached() {
     let workload = run_workload(0x00c0_ffee);
     assert_eq!(replay(&workload.journal).serialize(), workload.live_state);
+}
+
+/// #11465: a cold start from a durable snapshot taken after any record of the workload, then the records after it, is
+/// the replay of the whole journal, and that is the live engine's state.
+#[test]
+fn a_start_from_a_durable_snapshot_after_any_record_is_the_whole_replay() {
+    let workload = run_workload(0x00c0_ffee);
+    let whole = crate::snapshot_oracle::cuts_hold(&workload.journal, fixed_clock);
+    assert_eq!(whole.compact(), workload.live_view);
 }
 
 #[test]
@@ -1893,6 +1906,7 @@ fn refuses_a_clockless_gtd_gtt_before_the_journal_and_recover_does_not_match_a_s
     let submitted: Vec<String> = live
         .journal()
         .read()
+        .unwrap()
         .iter()
         .filter(|r| r.kind() == Some("submit"))
         .map(|r| text(r.field("order").unwrap(), "orderId"))

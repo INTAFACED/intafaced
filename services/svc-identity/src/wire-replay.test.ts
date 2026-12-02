@@ -29,7 +29,8 @@ import { parseDmaHierarchyLawJson } from './orgs/dma-hierarchy.js';
 import { createIdentityRouter } from './router.js';
 import { PgHandleLookupLimiter } from './handle-lookup.js';
 import { createTradeIdentityAuthRouter } from './auth/trade-identity-auth-router.js';
-import { assertStaffSessionLive, createSqlTradeIdentityStore } from './auth/trade-identity-auth.js';
+import { assertStaffSessionLive, type TradeIdentityStore } from './auth/trade-identity-auth.js';
+import { partial } from '@intafaced/service-kit/testing';
 import { createApiKeyIpRouter } from './api-key-ip-router.js';
 import { createApiKeyOriginRouter } from './api-key-origin-router.js';
 import { createApiKeyAccountRouter } from './api-key-account-router.js';
@@ -250,6 +251,14 @@ export function createReplayIdentityRouter() {
   const securityStepUp = stub('securityStepUp');
   const mail = stub('mail');
   const closureSecret = env.INTERNAL_SERVICE_SECRET;
+  const replayStaffSessionLive = (sessionId: string, userId: string) =>
+    assertStaffSessionLive(
+      partial<TradeIdentityStore>({
+        getSession: async (id) => (id === '33333333-3333-4333-8333-333333333333' ? { id, userId: USER, revoked: false } : null),
+      }),
+      sessionId,
+      userId,
+    );
   return mergeRouters(
     createIdentityRouter(auth, rank, {
       registrationOpen: env.REGISTRATION_OPEN,
@@ -287,7 +296,7 @@ export function createReplayIdentityRouter() {
       actionApprovals,
       founderControls,
       privilegedUserIds: founderPair ?? [],
-      assertStaffSessionLive: (sessionId, userId) => assertStaffSessionLive(createSqlTradeIdentityStore(sql), sessionId, userId),
+      assertStaffSessionLive: replayStaffSessionLive,
       profile: stub('profile'),
       account: stub('account'),
       closure: stub('closure'),
@@ -443,6 +452,7 @@ export function createReplayIdentityRouter() {
       verifyFactor: async (input) => {
         await (auth as { stepUp: (i: unknown) => Promise<never> }).stepUp(input);
       },
+      assertStaffSessionLive: replayStaffSessionLive,
     }),
     createStepUpRouter(stub('customerStepUp')),
     createTradeIdentityAuthRouter(sql, {
@@ -569,7 +579,7 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
   const refreshCookieOf = installRefreshCookieHooks(app);
   // `index.ts`'s request-meta hook, as it is there.
   app.addHook('onRequest', (req, _reply, done) => {
-    const rawIp = req.headers['x-forwarded-for'] ?? req.headers['x-real-ip'];
+    const rawIp = req.headers['x-intafaced-client-ip'] ?? req.headers['x-forwarded-for'] ?? req.headers['x-real-ip'];
     const forwarded = Array.isArray(rawIp) ? rawIp[0] : rawIp;
     const clientIp = typeof forwarded === 'string' ? forwarded.split(',')[0]?.trim() : undefined;
     const rawProduct = req.headers['x-product'];

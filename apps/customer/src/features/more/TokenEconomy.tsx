@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import {
   TOKEN_BUYBACK_RUNS,
@@ -179,10 +179,14 @@ export function YieldHistory() {
   const [later, setLater] = useState<YieldHistoryRead | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failed | null>(null);
-  useEffect(() => {
+  const firstAnswer =
+    first.resource.status === 'ready' ? first.resource.data : first.resource.status === 'failed' ? first.resource.failure : null;
+  const [seenFirst, setSeenFirst] = useState(firstAnswer);
+  if (seenFirst !== firstAnswer) {
+    setSeenFirst(firstAnswer);
     setLater(null);
     setFailure(null);
-  }, [first.resource]);
+  }
   async function more(cursor: string) {
     setBusy(true);
     setFailure(null);

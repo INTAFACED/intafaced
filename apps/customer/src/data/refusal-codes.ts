@@ -50,6 +50,7 @@ export type RefusalKind =
   | 'higherRiskZone'
   | 'zoneSettingUnset'
   | 'zoneCapExceeded'
+  | 'equityLicenceUnset'
   | 'marketCancelOnly'
   | 'marketPostOnly'
   | 'optionUnsupported'
@@ -201,6 +202,7 @@ export const EXACT: Readonly<Record<string, RefusalKind>> = {
   'trade.convert_invalid_qty': 'quoteFailed',
 
   'ledger.insufficient_funds': 'insufficient',
+  'bank.insufficient_funds': 'insufficient',
   'market.insufficient_funds': 'insufficient',
   'trade.hold_uncovered': 'insufficient',
   'trade.insufficient_margin': 'insufficient',
@@ -230,6 +232,7 @@ export const EXACT: Readonly<Record<string, RefusalKind>> = {
   'trade.higher_risk_zone': 'higherRiskZone',
   'trade.zone_setting_unset': 'zoneSettingUnset',
   'trade.zone_cap_exceeded': 'zoneCapExceeded',
+  'trade.equity_licence_unset': 'equityLicenceUnset',
   'trade.rpi_unavailable': 'optionUnsupported',
   'trade.mode_cancel_only': 'marketCancelOnly',
   'trade.mode_post_only': 'marketPostOnly',

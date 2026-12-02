@@ -78,20 +78,21 @@ async function probe(name, url, path = '/health') {
 }
 
 async function deposit(contracts, userId, assetId, amountStr, railRef) {
-  const { createHttpLedgerClient, recipes, parseAmount } = await loadLedgerClient();
+  const { createHttpLedgerClient } = await loadLedgerClient();
   const ledger = createHttpLedgerClient({
     baseUrl: LEDGER.replace(/\/$/, ''),
     sign: (payload) => contracts.serviceAuthHeadersForBody('svc-trade', INTERNAL, payload),
   });
-  await ledger.post(
-    recipes.deposit({
+  await ledger.postRecipe({
+    recipe: 'deposit',
+    input: {
       userId,
       assetId,
-      amount: parseAmount(amountStr),
+      amount: amountStr,
       rail: 'cx8-smoke',
       railRef,
-    }),
-  );
+    },
+  });
   log(`SEED deposit ${amountStr} ${assetId} for ${userId}`);
 }
 

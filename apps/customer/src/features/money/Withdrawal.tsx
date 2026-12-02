@@ -1,4 +1,6 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
+import { useCommitted } from '../../shared/committed';
+import { useMounted } from '../../shared/outside';
 import { navigate } from '../../app/location';
 import { authoredRefusal, type ApiResult } from '../../shared/api';
 import { usePreferences } from '../../shared/preferences';
@@ -129,10 +131,7 @@ function List({ current }: { current: () => boolean }) {
   const { resource, reload } = useResource((signal) => createWithdrawalReads(api, userId, current).history(filter, null, signal), key);
   const [older, setOlder] = useState<Older | null>(null);
   // The filter and first page the older pages belong to: a page that comes back after either changed is dropped.
-  const shown = useRef({ key, resource });
-  useLayoutEffect(() => {
-    shown.current = { key, resource };
-  });
+  const shown = useCommitted({ key, resource });
   const first = resource.status === 'ready' ? resource.data : null;
   const extra = older && older.key === key && first ? older : null;
   const items = first ? [...first.items, ...(extra?.items ?? [])] : [];
@@ -516,13 +515,7 @@ function Detail({ id, current }: { id: string; current: () => boolean }) {
 
 export function Withdrawal({ context, search }: { context: WithdrawalReadContext; search: string }) {
   const { t } = withdrawalCopy.useCopy();
-  const mounted = useRef(true);
-  useLayoutEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted(true);
   const current = () => mounted.current && context.current();
   const requested = requestedWithdrawal(search);
   if (!context.current()) return <p role="status">{t('changed')}</p>;
@@ -550,7 +543,7 @@ export function Withdrawal({ context, search }: { context: WithdrawalReadContext
           <List current={current} />
         )}
         {listing && (
-          <p>
+          <p className="money-withdraw-links">
             <a className="text-link" href="/uc/withdraw/approvals">
               {approvalCopy.t('title')} ↗
             </a>{' '}

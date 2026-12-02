@@ -5,6 +5,7 @@ import { PageSection } from './kit';
 import { Field, TwoPersonForm } from './two-person-form';
 import { checkPlan, LAUNCH_PLAN_MAKER_UNKNOWN, type PlanInput, type PlanMakerInput } from '@/lib/trade-ops/maker-programme-model';
 import type { MarketPlan, MemberRow } from '@/lib/trade-ops/maker-programme-view';
+import { endSentence } from '@/lib/sentence';
 
 const TABLE = 'w-full border-collapse text-sm [&_td]:py-1 [&_td]:pe-3 [&_th]:py-1 [&_th]:pe-3 [&_th]:text-start [&_td]:text-start';
 const MAKER_ROWS = 2;
@@ -131,7 +132,7 @@ function ProposePlan({ markets, members }: { markets: readonly MarketPlan[]; mem
   const check = () => {
     if (!row) return { code: 'trade_ops.plan_market_missing', message: 'Choose a market.' };
     const c = checkPlan(draft());
-    if (!c.ok) return { code: c.code, message: `${c.message}.` };
+    if (!c.ok) return { code: c.code, message: endSentence(c.message) };
     const active = new Set(members.filter((m) => m.status === 'active').map((m) => m.accountId));
     const unknown = c.value.makers.find((m) => !active.has(m.accountId!));
     if (unknown)

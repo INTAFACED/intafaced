@@ -31,31 +31,6 @@ pub enum Slice {
 }
 
 impl Slice {
-    pub const ALL: [Slice; 22] = [
-        Slice::Door,
-        Slice::Partner,
-        Slice::Spaces,
-        Slice::PartnerAccount,
-        Slice::Transfers,
-        Slice::OpsDesk,
-        Slice::Activity,
-        Slice::Automations,
-        Slice::Ramps,
-        Slice::Global,
-        Slice::Bills,
-        Slice::Earn,
-        Slice::Loans,
-        Slice::CreditPreviews,
-        Slice::Cards,
-        Slice::CardOps,
-        Slice::CardProgramme,
-        Slice::Business,
-        Slice::BusinessTeam,
-        Slice::BusinessPayouts,
-        Slice::BusinessSpend,
-        Slice::BankApi,
-    ];
-
     /// The slice's name in `PORT.md`.
     pub fn name(self) -> &'static str {
         match self {
@@ -85,8 +60,8 @@ impl Slice {
     }
 }
 
-/// The 532 calls.
-pub static CALLS: [Call; 533] = [
+/// The 536 calls.
+pub static CALLS: [Call; 536] = [
     Call {
         path: "accountDetails.get",
         kind: Kind::Query,
@@ -6406,6 +6381,19 @@ pub static CALLS: [Call; 533] = [
         has_input: true,
     },
     Call {
+        path: "ops.partnerPayInRecon",
+        kind: Kind::Query,
+        access: Access::Scope(Scoped {
+            scope: "admin:read",
+            tier: None,
+            person: false,
+            region: None,
+            own_session: None,
+        }),
+        slice: Slice::OpsDesk,
+        has_input: true,
+    },
+    Call {
         path: "ops.partnerRefusals",
         kind: Kind::Query,
         access: Access::Scope(Scoped {
@@ -7733,6 +7721,42 @@ pub static CALLS: [Call; 533] = [
         kind: Kind::Query,
         access: Access::Scope(Scoped {
             scope: "bank:read",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: None,
+        }),
+        slice: Slice::Ramps,
+        has_input: true,
+    },
+    Call {
+        path: "ramps.partnerSend.quote",
+        kind: Kind::Query,
+        access: Access::Scope(Scoped {
+            scope: "bank:read",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: None,
+        }),
+        slice: Slice::Ramps,
+        has_input: true,
+    },
+    Call {
+        path: "ramps.partnerSend.start",
+        kind: Kind::Mutation,
+        access: Access::Scope(Scoped {
+            scope: "trade:withdraw",
             tier: None,
             person: false,
             region: Some(Region {

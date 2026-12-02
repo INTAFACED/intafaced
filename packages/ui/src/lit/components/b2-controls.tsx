@@ -8,6 +8,7 @@ import * as React from 'react';
 import { clsx } from 'clsx';
 import { Popover as PopoverPrimitive } from '@base-ui/react/popover';
 import { Tooltip as TooltipPrimitive } from '@base-ui/react/tooltip';
+import { usePortalContainer } from '../../components/portal-container.js';
 
 // ---- Popover -------------------------------------------------------------------------------------------------
 
@@ -37,8 +38,9 @@ export function PopoverContent({
   size = 'md',
   ...props
 }: PopoverContentProps) {
+  const container = usePortalContainer();
   return (
-    <PopoverPrimitive.Portal>
+    <PopoverPrimitive.Portal container={container}>
       <PopoverPrimitive.Positioner
         side={side}
         sideOffset={sideOffset}
@@ -81,8 +83,9 @@ export function TooltipContent({
   align = 'center',
   ...props
 }: TooltipPrimitive.Popup.Props & Pick<TooltipPrimitive.Positioner.Props, 'side' | 'sideOffset' | 'align'>) {
+  const container = usePortalContainer();
   return (
-    <TooltipPrimitive.Portal>
+    <TooltipPrimitive.Portal container={container}>
       <TooltipPrimitive.Positioner side={side} sideOffset={sideOffset} align={align} className="lt-layer">
         <TooltipPrimitive.Popup data-slot="tooltip-content" className={clsx('lt-tip', className)} {...props} />
       </TooltipPrimitive.Positioner>
@@ -111,16 +114,26 @@ export type ChartMarkProps = Omit<React.HTMLAttributes<HTMLElement>, 'style'> & 
   as?: 'div' | 'button';
   /** A button mark that can't be used right now. */
   disabled?: boolean;
+  /** The drawn mark, for a room that lays marks out by their measured size (two labels near one price). */
+  ref?: React.RefCallback<HTMLElement>;
 };
 
 /** One mark on a ChartOverlay, placed at the chart's coordinates; buy and sell read `data-side`. */
-export function ChartMark({ kind, y, x, as = 'div', disabled, className, ...props }: ChartMarkProps) {
+export function ChartMark({ kind, y, x, as = 'div', disabled, className, ref, ...props }: ChartMarkProps) {
   const style: React.CSSProperties = { insetBlockStart: `${y}px`, ...(x === undefined ? {} : { insetInlineStart: `${x}px` }) };
   if (as === 'button')
     return (
-      <button type="button" {...props} disabled={disabled} data-mark={kind} className={clsx('lt-chart-mark', className)} style={style} />
+      <button
+        type="button"
+        {...props}
+        ref={ref}
+        disabled={disabled}
+        data-mark={kind}
+        className={clsx('lt-chart-mark', className)}
+        style={style}
+      />
     );
-  return <div {...props} data-mark={kind} className={clsx('lt-chart-mark', className)} style={style} />;
+  return <div {...props} ref={ref} data-mark={kind} className={clsx('lt-chart-mark', className)} style={style} />;
 }
 
 // ---- Split grid: panels the person resizes by dragging the borders between them ----------------------------------

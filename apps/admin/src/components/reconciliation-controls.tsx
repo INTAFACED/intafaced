@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useId, useRef, useState, type FormEvent } from 'react';
+import { useResource } from '@/lib/hooks/use-resource';
 import { formatAsOf } from '@/lib/as-of';
 import { ControlDesk, type ControlAction } from '@/components/control-desk';
 import { founderMutationHeaders } from '@/lib/founder-browser';
@@ -102,12 +103,10 @@ export function ReconciliationControls({ treasuryParked, userId }: Reconciliatio
     );
   }, []);
 
-  useEffect(() => {
-    void read();
-    return () => {
-      sequence.current += 1;
-    };
-  }, [read]);
+  useResource((signal) => {
+    signal.addEventListener('abort', () => (sequence.current += 1));
+    return read();
+  }, 'reconciliation-controls');
 
   return (
     <ReconciliationControlsView
@@ -935,12 +934,10 @@ function RunHistory({ control }: { control: ReconciliationControlView }) {
     if (request === sequence.current) setView(next);
   }, [control.id]);
 
-  useEffect(() => {
-    void read();
-    return () => {
-      sequence.current += 1;
-    };
-  }, [read]);
+  useResource((signal) => {
+    signal.addEventListener('abort', () => (sequence.current += 1));
+    return read();
+  }, `reconciliation-runs:${control.id}`);
 
   return <RunHistoryView control={control} view={view} onRead={() => void read()} />;
 }

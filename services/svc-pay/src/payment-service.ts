@@ -23,7 +23,8 @@ import type { PayHaltTarget } from './halts/types.js';
 import type { OwnerIdentityAuthorityPort } from './payment-authority.js';
 import type { Sql } from 'postgres';
 import { transaction, type Queryable } from '@intafaced/db';
-import { formatAmount, parseAmount, type Amount, type LedgerClient, type LedgerTx, type PostRequest } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount, type Amount, type LedgerTx, type PostRequest } from '@intafaced/ledger-client';
+import type { PayLedger } from './ledger-client.js';
 import { liveAccountsIn } from './sandbox-ledger-guard.js';
 import { type PaymentIntent, type RailAdapter, type RailEvent, type RailWebhookRequest } from './rails/rail-adapter.js';
 import type { RailRegistry } from './rails/registry.js';
@@ -800,6 +801,8 @@ export interface PaymentRecord {
 export interface PaymentView extends PaymentRecord {
   capturedAmount: Amount;
   refundedAmount: Amount;
+  /** The merchant's own reference for the customer, from the `created` event. Null when none was given. */
+  customerRef: string | null;
 }
 
 /** A payment read: the row, plus the fee snapshot and failure stored for it. Both are null when nothing was stored. */
@@ -1306,7 +1309,6 @@ export type PayServiceInternal = { [K in keyof PayService]: PayService[K] } & {
   markDisputedIfLive: PayService['markDisputedIfLive'];
   markFailed: PayService['markFailed'];
   notifyPayAffiliateAccrue: PayService['notifyPayAffiliateAccrue'];
-  notifyPayAffiliatePayout: PayService['notifyPayAffiliatePayout'];
   notifyPaymentEvent: PayService['notifyPaymentEvent'];
   now: PayService['now'];
   paymentFactsFor: PayService['paymentFactsFor'];
@@ -1385,7 +1387,7 @@ export class PayService {
 
   constructor(
     private readonly sql: Sql,
-    private readonly ledger: LedgerClient,
+    private readonly ledger: PayLedger,
     private readonly rails: RailRegistry,
     options: PayServiceOptions = {},
   ) {
@@ -2958,8 +2960,8 @@ export class PayService {
     return settlement.notifyPayAffiliateAccrue(this.internal, posted, merchantUserId);
   }
 
-  private async notifyPayAffiliatePayout(posted: SettlementRecord, merchantUserId: string): Promise<void> {
-    return settlement.notifyPayAffiliatePayout(this.internal, posted, merchantUserId);
+  async sweepAffiliateAccruals(limit?: number): Promise<settlement.PayAffiliateAccrualSweepResult> {
+    return settlement.sweepAffiliateAccruals(this.internal, limit);
   }
 
   private async prepareSettlement(input: {
@@ -3192,7 +3194,7 @@ export class PayService {
 
   private async view(sql: Queryable, row: PaymentRow): Promise<PaymentView> {
     const totals = await totalsFor(sql, row.id);
-    return { ...toPayment(row), capturedAmount: totals.captured, refundedAmount: totals.refunded };
+    return { ...toPayment(row), capturedAmount: totals.captured, refundedAmount: totals.refunded, customerRef: totals.customerRef };
   }
 
   /**

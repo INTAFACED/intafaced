@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { parseAmount } from '../../../shared/money';
-import { usePolled } from '../../../features/protocol/wallet/use-polled';
+import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import {
   SPOT_CONDITIONAL_KINDS,
   type SpotConditionalKind,
@@ -17,6 +17,7 @@ import { canonical } from '../futures/venue-protect-logic';
 import { Button } from '@intafaced/ui/lit';
 import { spotConditionalCopy } from './spot-conditional-copy';
 import { ENTRY_KINDS, SPOT_FIELDS, legsOutOfOrder, optionalField, spotClientId, type SpotField } from './spot-conditional-logic';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 type CT = ReturnType<typeof spotConditionalCopy.useCopy>['t'];
 
@@ -78,7 +79,7 @@ function ConditionalForm({ market, owner, venueName }: { market: VenueMarket; ow
   const counter = useRef(0);
   // One client id per drafted order: a second press of Place is the same order, never a second one.
   const [clientId, setClientId] = useState(() => spotClientId(Date.now(), 0));
-  const list = usePolled((signal) => venue.spotOrders(owner, signal), `spot-orders:${owner}`, VENUE_POLL_MS);
+  const list = useVenueRead((signal) => venue.spotOrders(owner, signal), `spot-orders:${owner}`, VENUE_POLL_MS);
   const mine = (list.data?.orders ?? []).filter((o) => o.symbol === market.symbol);
   const engine = (market.triggerSources ?? []).includes('last') && (kind === 'stop_limit' || kind === 'stop_market') ? 'venue' : 'engine';
   const shown = SPOT_FIELDS[kind];
@@ -308,7 +309,7 @@ export function AgentPermission({ owner }: { owner: string }) {
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
   const sign = useSignPrepared(owner);
-  const agent = usePolled((signal) => venue.spotAgent(owner, signal), `spot-agent:${owner}`, VENUE_POLL_MS);
+  const agent = useVenueRead((signal) => venue.spotAgent(owner, signal), `spot-agent:${owner}`, VENUE_POLL_MS);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [accepted, setAccepted] = useState(false);
   const busy = useRef(false);
@@ -472,7 +473,7 @@ function PendingRow({ order: o, onChanged }: { order: SpotConditionalView; onCha
           {o.expireAt ? (
             <span data-expire-at={o.expireAt}>
               {' · '}
-              {t(o.status === 'expired' ? 'Expired at' : 'Expires at', { at: new Date(o.expireAt).toLocaleString() })}
+              {t(o.status === 'expired' ? 'Expired at' : 'Expires at', { at: localeDateTime(new Date(o.expireAt)) })}
             </span>
           ) : null}
         </span>

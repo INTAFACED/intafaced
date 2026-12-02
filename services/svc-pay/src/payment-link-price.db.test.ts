@@ -10,6 +10,7 @@ import { PayService } from './payment-service.js';
 import { truncatePayForTest } from './payment-events-test-reset.js';
 import { CardSandboxAdapter } from './rails/card-sandbox.js';
 import { RailRegistry } from './rails/registry.js';
+import { payLedgerOver } from './ledger-client.js';
 
 /**
  * M-catalogue-03, J-merchant-04 step 2: a payment link made from a catalogue price charges that price's amount and asset,
@@ -58,7 +59,7 @@ describe('payment link from a catalogue price', () => {
     const rails = new RailRegistry([
       new CardSandboxAdapter({ secret: 'svc-pay-test-secret-at-least-32-characters', toleranceSeconds: 300 }),
     ]);
-    pay = new PayService(sql, ledger, rails, {
+    pay = new PayService(sql, payLedgerOver(ledger), rails, {
       checkoutRiskBand: 'low',
       linkDefaultTtlDays: 30,
       linkMaxTtlDays: 365,

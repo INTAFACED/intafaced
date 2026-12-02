@@ -18,8 +18,6 @@ import { KycProfileError, type KycProfileDesk } from './kyc/profile.js';
 import { TradingCheckError, type TradingChecksDesk } from './kyc/trading-checks.js';
 import { KycPoaError, type KycPoaDesk } from './kyc/proof-of-address.js';
 import { KycSelfieError, type KycSelfieDesk } from './kyc/selfie.js';
-import { kycSelfieHandoffCheckInputSchema, kycSelfieHandoffCheckSchema } from '@intafaced/contracts/identity-kyc-selfie';
-import { kycProfileDraftExactSchema, kycProfileSaveStepInputSchema } from '@intafaced/contracts/identity-kyc-profile';
 import {
   IDENTITY_KYC_DOCUMENT_TYPES_READ,
   IDENTITY_KYC_PROFILE_READ,
@@ -29,11 +27,10 @@ import {
 } from '@intafaced/contracts/identity-kyc-profile-procedures';
 import { z } from 'zod';
 import { router, publicProcedure, protectedProcedure, scopedProcedure, serviceProcedure, TRPCError } from '@intafaced/contracts/trpc';
-import { rankPerksSchema, rankStateSchema } from '@intafaced/contracts/identity';
 import { callFounderControl, type FounderControlsPort } from './controls/founder-controls-router.js';
 import { AuthError as GuardError, requireMfa } from '@intafaced/auth';
 import { requestIpAls } from './auth/auth-service-ip.js';
-import { ACCOUNT_TYPES, SignUpError } from './auth/sign-up.js';
+import { SignUpError } from './auth/sign-up.js';
 import { breachedPasswordScreening } from './auth/passwords.js';
 import { LoginCodeError } from './auth/login-code.js';
 import { TrustedDeviceError } from './auth/trusted-devices.js';
@@ -56,7 +53,6 @@ import {
   ApiKeysListLimitUnsetError,
   KycPendingLimitUnsetError,
   KycRecordsListLimitUnsetError,
-  SUB_ACCOUNT_KINDS,
   SubAccountsListLimitUnsetError,
   WebauthnListLimitUnsetError,
   type AuthService,
@@ -65,7 +61,7 @@ import {
 import type { RankService } from './rank/rank-service.js';
 import { HANDLE_LOOKUP_RATE_LIMITED, HandleLookupLimiter, normaliseHandleQuery, type HandleLookupLimiterPort } from './handle-lookup.js';
 import { normalisePayeeEmail, normalisePayeePhone } from './payee-search.js';
-import type { LedgerClient } from '@intafaced/ledger-client';
+import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import {
   AFFILIATE_PAYOUT_RESIDUAL,
   AffiliatePayoutRefuseError,
@@ -78,6 +74,7 @@ import {
   assertPayoutRateProvenance,
   planAffiliatePayout,
   postAffiliatePayout,
+  affiliatePayoutLegKeys,
 } from './affiliates/payout-engine.js';
 import { beneficiariesWhoCannotReceive } from './affiliates/account-standing.js';
 import { describeAffiliatesPolicy } from './affiliates/affiliates-policy.js';
@@ -122,7 +119,7 @@ import { ACTION_APPROVAL_MISSING, PrivilegedDualControlError, requirePrivilegedD
 import { ActionApprovalError } from './auth/action-approval-service.js';
 import { guardedApiKeyAction } from './auth/api-key-fresh-factor.js';
 import { SocialError, SocialSignin } from './social/social-signin.js';
-import { signinMethodTrpc, walletAnswerFields, walletChallengeInput, walletChallengeOutput } from './signin-methods-router.js';
+import { signinMethodTrpc } from './signin-methods-router.js';
 import { userCopy } from './user-copy.js';
 import { TradeIdentityAuthError } from './auth/trade-identity-auth.js';
 import type { FounderEnrolmentConfig } from './auth/founder-enrolment.js';
@@ -177,6 +174,14 @@ import {
   IDENTITY_AUTH_REGISTER,
   IDENTITY_AUTH_FOUNDER_ENROLMENT_STATUS,
   IDENTITY_AUTH_REFRESH,
+  IDENTITY_AUTH_LOGOUT,
+  IDENTITY_AUTH_WALLET_CHALLENGE,
+  IDENTITY_AUTH_WALLET_SIGN_IN,
+  IDENTITY_AUTH_CONFIRM_EMAIL_CODE,
+  IDENTITY_AUTH_STEP_UP,
+  IDENTITY_AUTH_LOGIN_SECOND_STEP_PASSKEY,
+  IDENTITY_AUTH_STEP_UP_PAY,
+  IDENTITY_AUTH_SIGN_UP_CONFIRM,
 } from '@intafaced/contracts/identity-auth-procedures';
 import {
   IDENTITY_WAITLIST_WAVES_LIST,
@@ -208,8 +213,14 @@ import {
   IDENTITY_KYC_LIST_DOCUMENTS,
   IDENTITY_KYC_GET_DOCUMENT,
   IDENTITY_KYC_STATUS,
+  IDENTITY_KYC_PROFILE_SAVE_STEP,
+  IDENTITY_KYC_SELFIE_HANDOFF_CHECK,
 } from '@intafaced/contracts/identity-kyc-procedures';
-import { IDENTITY_SUB_ACCOUNTS_CREATE, IDENTITY_SUB_ACCOUNTS_REVOKE } from '@intafaced/contracts/identity-sub-accounts-procedures';
+import {
+  IDENTITY_SUB_ACCOUNTS_CREATE,
+  IDENTITY_SUB_ACCOUNTS_REVOKE,
+  IDENTITY_SUB_ACCOUNTS_LIST,
+} from '@intafaced/contracts/identity-sub-accounts-procedures';
 import {
   IDENTITY_AFFILIATES_MY_PARTNER_APPLICATION,
   IDENTITY_AFFILIATES_PARTNER_ELIGIBILITY,
@@ -229,13 +240,18 @@ import {
   IDENTITY_AFFILIATES_MY_REBIND,
   IDENTITY_AFFILIATES_WITHDRAW_REBIND,
   IDENTITY_AFFILIATES_SHARE_TAG_HIT,
+  IDENTITY_AFFILIATES_SHARE_HITS,
+  IDENTITY_AFFILIATES_REQUEST_REBIND,
 } from '@intafaced/contracts/identity-affiliates-procedures';
 import {
   IDENTITY_WEBAUTHN_REMOVE,
   IDENTITY_WEBAUTHN_AUTH_OPTIONS,
+  IDENTITY_WEBAUTHN_AUTH_VERIFY,
   IDENTITY_WEBAUTHN_REGISTER_OPTIONS,
+  IDENTITY_WEBAUTHN_LIST,
+  IDENTITY_WEBAUTHN_REGISTER_VERIFY,
 } from '@intafaced/contracts/identity-webauthn-procedures';
-import { IDENTITY_TOTP_ENROL } from '@intafaced/contracts/identity-totp-procedures';
+import { IDENTITY_TOTP_ENROL, IDENTITY_TOTP_CONFIRM } from '@intafaced/contracts/identity-totp-procedures';
 import {
   IDENTITY_API_KEYS_REVOKE,
   IDENTITY_API_KEYS_CREATE,
@@ -246,6 +262,7 @@ import {
   IDENTITY_COMPLIANCE_UNFREEZE_IDENTITY,
 } from '@intafaced/contracts/identity-compliance-procedures';
 import { IDENTITY_STAFF_TEST_STATUS } from '@intafaced/contracts/identity-staff-test-status-procedures';
+import { IDENTITY_RANK_GET, IDENTITY_RANK_PERKS } from '@intafaced/contracts/identity-rank-procedures';
 
 /**
  * svc-identity's API (§4.1).
@@ -1023,7 +1040,7 @@ export function createIdentityRouter(
      *
      * Absent → payout plans but refuses to post (`affiliate.payout.ledger_unwired`).
      */
-    ledger?: Pick<LedgerClient, 'post'>;
+    ledger?: RecipePoster;
     /**
      * §10 encrypted KYC document vault. Optional so light tests and boot without
      * IDENTITY_KYC_DOC_KEY still serve auth. When absent, document procedures
@@ -1306,6 +1323,18 @@ export function createIdentityRouter(
     return waitlist;
   }
 
+  async function requireLiveStaffSession(principal: { sid: string; userId: string }): Promise<void> {
+    if (!options.assertStaffSessionLive) return;
+    try {
+      await options.assertStaffSessionLive(principal.sid, principal.userId);
+    } catch (err) {
+      if (err instanceof TradeIdentityAuthError) {
+        throw new TRPCError({ code: 'FORBIDDEN', message: `${err.message} [${err.code}]`, cause: err });
+      }
+      throw err;
+    }
+  }
+
   return router({
     health: publicProcedure
       .output(z.object({ ok: z.boolean(), service: z.literal('svc-identity') }))
@@ -1545,7 +1574,12 @@ export function createIdentityRouter(
             if (!input.email) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Enter an email address.' });
             const { channel: _channel, phone: _phone, email, inviteToken, ...rest } = input;
             const invitedBy = !rest.referrerId && inviteToken && share ? await share.referrerOf(inviteToken) : null;
-            return await auth.signUpStart({ ...rest, email, ...(invitedBy ? { referrerId: invitedBy } : {}) });
+            return await auth.signUpStart({
+              ...rest,
+              email,
+              ...(invitedBy ? { referrerId: invitedBy } : {}),
+              sourceIp: requestIpAls.getStore(),
+            });
           } catch (err) {
             throw signUpTrpcError(err);
           }
@@ -1559,7 +1593,7 @@ export function createIdentityRouter(
         async ({ input }) => {
           assertRegistrationOpen();
           try {
-            return await auth.signUpResend(input);
+            return await auth.signUpResend({ ...input, sourceIp: requestIpAls.getStore() });
           } catch (err) {
             throw signUpTrpcError(err);
           }
@@ -1572,10 +1606,9 @@ export function createIdentityRouter(
        * A wrong code counts toward the owner's lockout; a used code is refused. `accountType` tells the app
        * whether to open business verification next.
        */
-      signUpConfirm: publicProcedure
-        .input(z.object({ flowId: z.string().guid(), code: z.string().trim().min(1).max(12) }))
-        .output(sessionOutput.and(z.object({ accountType: z.enum(ACCOUNT_TYPES) })))
-        .mutation(async ({ input, ctx }) => {
+      signUpConfirm: mountRecord(
+        IDENTITY_AUTH_SIGN_UP_CONFIRM,
+        async ({ input, ctx }) => {
           assertRegistrationOpen();
           try {
             const done = await auth.signUpConfirm({
@@ -1599,7 +1632,9 @@ export function createIdentityRouter(
           } catch (err) {
             throw signUpTrpcError(err);
           }
-        }),
+        },
+        kycProfileRefusal,
+      ),
 
       /**
        * Is the founder enrolment door open? True only while the founder pair is not
@@ -1700,26 +1735,9 @@ export function createIdentityRouter(
        * (`secondStep.passkey`) once the password verified; the assertion over it opens a two-factor session. A passkey of
        * another account, or one bound to other actions, answers `auth.webauthn_invalid` and counts on the MFA lockout.
        */
-      loginSecondStepPasskey: publicProcedure
-        .input(
-          z.object({
-            credential: z.object({
-              id: z.string().min(1),
-              rawId: z.string().min(1),
-              type: z.literal('public-key'),
-              response: z.object({
-                clientDataJSON: z.string().min(1),
-                authenticatorData: z.string().min(1),
-                signature: z.string().min(1),
-                userHandle: z.string().nullish(),
-              }),
-              clientExtensionResults: z.record(z.string(), z.unknown()).optional(),
-            }),
-            deviceKey: z.string().min(16).max(128).optional(),
-          }),
-        )
-        .output(sessionOutput)
-        .mutation(async ({ input, ctx }) => {
+      loginSecondStepPasskey: mountRecord(
+        IDENTITY_AUTH_LOGIN_SECOND_STEP_PASSKEY,
+        async ({ input, ctx }) => {
           if (!webauthnEnabled) throw new TRPCError({ code: 'FORBIDDEN', message: 'WebAuthn is disabled' });
           try {
             const session = await auth.loginSecondStepPasskey({
@@ -1731,7 +1749,9 @@ export function createIdentityRouter(
           } catch (err) {
             throw toTrpcError(err);
           }
-        }),
+        },
+        kycProfileRefusal,
+      ),
 
       /**
        * Sign-in by a mailed code, step 1 (I-signin-sessions-19, -20). Takes an email or handle and answers the same
@@ -1741,7 +1761,7 @@ export function createIdentityRouter(
         IDENTITY_AUTH_LOGIN_CODE_REQUEST,
         async ({ input }) => {
           try {
-            return await auth.loginCodeRequest(input);
+            return await auth.loginCodeRequest({ ...input, sourceIp: requestIpAls.getStore() });
           } catch (err) {
             throw loginCodeTrpcError(err);
           }
@@ -1754,7 +1774,7 @@ export function createIdentityRouter(
         IDENTITY_AUTH_LOGIN_CODE_RESEND,
         async ({ input }) => {
           try {
-            return await auth.loginCodeResend(input);
+            return await auth.loginCodeResend({ ...input, sourceIp: requestIpAls.getStore() });
           } catch (err) {
             throw loginCodeTrpcError(err);
           }
@@ -1837,10 +1857,9 @@ export function createIdentityRouter(
        * Wallet sign-in, step 1 (I-account-lifecycle-07): the EIP-4361 message a wallet signs, single use. The same answer
        * for every wallet, linked or not.
        */
-      walletChallenge: publicProcedure
-        .input(walletChallengeInput)
-        .output(walletChallengeOutput)
-        .mutation(async ({ input }) => {
+      walletChallenge: mountRecord(
+        IDENTITY_AUTH_WALLET_CHALLENGE,
+        async ({ input }) => {
           try {
             return await auth.walletSigninChallenge({
               address: input.address,
@@ -1850,24 +1869,17 @@ export function createIdentityRouter(
           } catch (err) {
             throw toTrpcError(err);
           }
-        }),
+        },
+        kycProfileRefusal,
+      ),
 
       /**
        * Wallet sign-in, step 2: the signature from a wallet an account linked signs that account in, and its second step
        * still follows. An unlinked wallet answers `auth.invalid_credentials`; the challenge is spent either way.
        */
-      walletSignIn: publicProcedure
-        .input(
-          z
-            .object({
-              ...walletAnswerFields,
-              totpCode: z.string().trim().min(1).max(64).optional(),
-              deviceKey: z.string().min(16).max(128).optional(),
-            })
-            .strict(),
-        )
-        .output(sessionOutput)
-        .mutation(async ({ input, ctx }) => {
+      walletSignIn: mountRecord(
+        IDENTITY_AUTH_WALLET_SIGN_IN,
+        async ({ input, ctx }) => {
           try {
             return sessionWire(
               ctx,
@@ -1876,7 +1888,9 @@ export function createIdentityRouter(
           } catch (err) {
             throw toTrpcError(err);
           }
-        }),
+        },
+        kycProfileRefusal,
+      ),
 
       /**
        * New-device sign-in (I-signin-sessions-07), from the waiting browser: the code mailed to the account approves this
@@ -1939,15 +1953,27 @@ export function createIdentityRouter(
         kycProfileRefusal,
       ),
 
-      logout: publicProcedure
-        .input(z.object({ refreshToken: z.string().min(1).optional() }).optional())
-        .output(z.object({ ok: z.literal(true) }))
-        .mutation(async ({ input, ctx }) => {
+      logout: mountRecord(
+        IDENTITY_AUTH_LOGOUT,
+        async ({ input, ctx }) => {
           const token = input?.refreshToken ?? ctx.refreshCookie?.presented ?? '';
+          const delegated = Boolean(ctx.principal && (ctx.service || ctx.principal.kid || ctx.principal.sub_account));
+          if (delegated && !token) {
+            throw new TRPCError({
+              code: 'FORBIDDEN',
+              message: 'Sign in yourself; an API key, a sub-account or a service cannot do this',
+              cause: Object.assign(new Error('auth.person_session_required'), { code: 'auth.person_session_required' }),
+            });
+          }
           if (token) await auth.logout(token);
+          if (ctx.principal && !delegated) {
+            await auth.logoutSession(ctx.principal.userId, ctx.principal.sid);
+          }
           ctx.refreshCookie?.clear();
           return { ok: true as const };
-        }),
+        },
+        kycProfileRefusal,
+      ),
 
       // The signed-in person only: an API key or a sub-account token must not sign its owner out everywhere.
       logoutAll: mountRecord(
@@ -2031,7 +2057,7 @@ export function createIdentityRouter(
         IDENTITY_AUTH_REQUEST_PASSWORD_RESET,
         async ({ input }) => {
           try {
-            return await auth.requestPasswordReset({ email: input.email });
+            return await auth.requestPasswordReset({ email: input.email, sourceIp: requestIpAls.getStore() });
           } catch (err) {
             throw toTrpcError(err);
           }
@@ -2047,7 +2073,7 @@ export function createIdentityRouter(
         IDENTITY_AUTH_REQUEST_HANDLE_RECOVERY,
         async ({ input }) => {
           try {
-            return await auth.requestHandleRecovery({ email: input.email });
+            return await auth.requestHandleRecovery({ email: input.email, sourceIp: requestIpAls.getStore() });
           } catch (err) {
             throw toTrpcError(err);
           }
@@ -2098,7 +2124,7 @@ export function createIdentityRouter(
             throw new TRPCError({ code: 'FORBIDDEN', message: 'Email confirmation needs a signed-in session' });
           }
           try {
-            return await auth.requestEmailConfirmation({ userId: ctx.principal.userId });
+            return await auth.requestEmailConfirmation({ userId: ctx.principal.userId, sourceIp: requestIpAls.getStore() });
           } catch (err) {
             throw toTrpcError(err);
           }
@@ -2110,17 +2136,9 @@ export function createIdentityRouter(
        * Email confirmation by the six-digit code from the same mail, typed by the signed-in person on Account (J-identity-01
        * #7). Only the newest mailed code counts; wrong codes are counted against the owner's limit.
        */
-      confirmEmailCode: protectedProcedure
-        .input(
-          z.object({
-            code: z
-              .string()
-              .trim()
-              .regex(/^\d{6}$/),
-          }),
-        )
-        .output(z.object({ confirmed: z.literal(true) }))
-        .mutation(async ({ ctx, input }) => {
+      confirmEmailCode: mountRecord(
+        IDENTITY_AUTH_CONFIRM_EMAIL_CODE,
+        async ({ ctx, input }) => {
           if (ctx.principal.kid) {
             throw new TRPCError({ code: 'FORBIDDEN', message: 'Email confirmation needs a signed-in session' });
           }
@@ -2130,7 +2148,9 @@ export function createIdentityRouter(
           } catch (err) {
             throw toTrpcError(err);
           }
-        }),
+        },
+        kycProfileRefusal,
+      ),
 
       /**
        * Email confirmation, step 2. The token is the proof. A link that ran out or was already used is refused by name
@@ -2181,36 +2201,9 @@ export function createIdentityRouter(
         kycProfileRefusal,
       ),
 
-      stepUp: protectedProcedure
-        .input(
-          z
-            .object({
-              // 6-digit TOTP or single-use recovery (XXXXX-XXXXX), same field as login.
-              totpCode: z
-                .string()
-                .regex(/^(\d{6}|[0-9A-Fa-f]{5}-[0-9A-Fa-f]{5})$/)
-                .optional(),
-              webauthn: z
-                .object({
-                  id: z.string().min(1),
-                  rawId: z.string().min(1),
-                  type: z.literal('public-key'),
-                  response: z.object({
-                    clientDataJSON: z.string().min(1),
-                    authenticatorData: z.string().min(1),
-                    signature: z.string().min(1),
-                    userHandle: z.string().nullish(),
-                  }),
-                  clientExtensionResults: z.record(z.string(), z.unknown()).optional(),
-                })
-                .optional(),
-            })
-            .refine((v) => Boolean(v.totpCode) !== Boolean(v.webauthn), {
-              message: 'Provide exactly one of totpCode or webauthn',
-            }),
-        )
-        .output(z.object({ accessToken: z.string(), expiresAt: z.string(), scopes: z.array(z.string()) }))
-        .mutation(async ({ ctx, input }) => {
+      stepUp: mountRecord(
+        IDENTITY_AUTH_STEP_UP,
+        async ({ ctx, input }) => {
           try {
             const elevated = await auth.stepUp({
               userId: ctx.principal.userId,
@@ -2222,7 +2215,9 @@ export function createIdentityRouter(
           } catch (err) {
             throw toTrpcError(err);
           }
-        }),
+        },
+        kycProfileRefusal,
+      ),
 
       /**
        * Confirm it's you, then mint a ten-minute access token that can refund
@@ -2238,45 +2233,9 @@ export function createIdentityRouter(
        * Refusals: `auth.step_up_required`, `auth.step_up_expired`, `pay.role_not_allowed`.
        * Nothing is minted on a refusal.
        */
-      stepUpPay: protectedProcedure
-        .input(
-          z.object({
-            merchantId: z.string().guid(),
-            scopes: z
-              .array(z.enum(['pay:refund', 'pay:payout']))
-              .min(1)
-              .max(2),
-            factorProof: z.union([
-              z.object({ totpCode: z.string().regex(/^\d{6}$/) }).strict(),
-              z
-                .object({
-                  webauthn: z.object({
-                    id: z.string().min(1),
-                    rawId: z.string().min(1),
-                    type: z.literal('public-key'),
-                    response: z.object({
-                      clientDataJSON: z.string().min(1),
-                      authenticatorData: z.string().min(1),
-                      signature: z.string().min(1),
-                      userHandle: z.string().nullish(),
-                    }),
-                    clientExtensionResults: z.record(z.string(), z.unknown()).optional(),
-                  }),
-                })
-                .strict(),
-              z.object({ proofId: z.string().guid() }).strict(),
-            ]),
-          }),
-        )
-        .output(
-          z.object({
-            accessToken: z.string(),
-            expiresAt: z.string(),
-            scopes: z.array(z.string()),
-            refreshable: z.literal(false),
-          }),
-        )
-        .mutation(async ({ ctx, input }) => {
+      stepUpPay: mountRecord(
+        IDENTITY_AUTH_STEP_UP_PAY,
+        async ({ ctx, input }) => {
           try {
             if (ctx.principal.kid || ctx.principal.sub_account) {
               throw new TRPCError({ code: 'FORBIDDEN', message: 'API keys and sub-accounts cannot confirm a payment' });
@@ -2292,7 +2251,9 @@ export function createIdentityRouter(
           } catch (err) {
             throw toTrpcError(err);
           }
-        }),
+        },
+        kycProfileRefusal,
+      ),
 
       /**
        * Act as one of your own sub-accounts (I-account-lifecycle-04): an access token on this session that names the
@@ -2334,17 +2295,18 @@ export function createIdentityRouter(
         kycProfileRefusal,
       ),
 
-      confirm: protectedProcedure
-        .input(z.object({ secret: z.string().min(16), code: z.string().regex(/^\d{6}$/) }))
-        .output(z.object({ ok: z.literal(true) }))
-        .mutation(async ({ ctx, input }) => {
+      confirm: mountRecord(
+        IDENTITY_TOTP_CONFIRM,
+        async ({ ctx, input }) => {
           try {
             await auth.confirmTotpEnrolment(ctx.principal.userId, factorActor(ctx.principal, privilegedUserIds), input.secret, input.code);
             return { ok: true as const };
           } catch (err) {
             throw toFactorError(err);
           }
-        }),
+        },
+        kycProfileRefusal,
+      ),
     }),
 
     /**
@@ -2368,29 +2330,18 @@ export function createIdentityRouter(
         kycProfileRefusal,
       ),
 
-      registerVerify: protectedProcedure
-        .input(
-          z.object({
-            id: z.string().min(1),
-            rawId: z.string().min(1),
-            type: z.literal('public-key'),
-            response: z.object({
-              clientDataJSON: z.string().min(1),
-              attestationObject: z.string().min(1),
-              transports: z.array(z.string()).optional(),
-            }),
-            clientExtensionResults: z.record(z.string(), z.unknown()).optional(),
-          }),
-        )
-        .output(z.object({ credentialId: z.string() }))
-        .mutation(async ({ ctx, input }) => {
+      registerVerify: mountRecord(
+        IDENTITY_WEBAUTHN_REGISTER_VERIFY,
+        async ({ ctx, input }) => {
           if (!webauthnEnabled) throw new TRPCError({ code: 'FORBIDDEN', message: 'WebAuthn is disabled' });
           try {
             return await auth.confirmWebauthnRegistration(ctx.principal.userId, factorActor(ctx.principal, privilegedUserIds), input);
           } catch (err) {
             throw toFactorError(err);
           }
-        }),
+        },
+        kycProfileRefusal,
+      ),
 
       authOptions: mountRecord(
         IDENTITY_WEBAUTHN_AUTH_OPTIONS,
@@ -2405,55 +2356,36 @@ export function createIdentityRouter(
         kycProfileRefusal,
       ),
 
-      authVerify: publicProcedure
-        .input(
-          z.object({
-            identifier: z.string().min(1),
-            credential: z.object({
-              id: z.string().min(1),
-              rawId: z.string().min(1),
-              type: z.literal('public-key'),
-              response: z.object({
-                clientDataJSON: z.string().min(1),
-                authenticatorData: z.string().min(1),
-                signature: z.string().min(1),
-                userHandle: z.string().nullish(),
-              }),
-              clientExtensionResults: z.record(z.string(), z.unknown()).optional(),
-            }),
-          }),
-        )
-        .output(sessionOutput)
-        .mutation(async ({ input, ctx }) => {
+      authVerify: mountRecord(
+        IDENTITY_WEBAUTHN_AUTH_VERIFY,
+        async ({ input, ctx }) => {
           if (!webauthnEnabled) throw new TRPCError({ code: 'FORBIDDEN', message: 'WebAuthn is disabled' });
           try {
-            const session = await auth.confirmWebauthnAuthentication(input.identifier, input.credential);
+            const session = await auth.confirmWebauthnAuthentication(input.identifier, input.credential, {
+              ip: requestIpAls.getStore(),
+              deviceKey: presentedDeviceKey(ctx, input.deviceKey),
+            });
             return sessionWire(ctx, session);
           } catch (err) {
             throw toTrpcError(err);
           }
-        }),
+        },
+        kycProfileRefusal,
+      ),
 
       /** Limit required — omit never dumps credentials. */
-      list: protectedProcedure
-        .input(z.object({ limit: z.number().int().min(1).max(200) }))
-        .output(
-          z.array(
-            z.object({
-              credentialId: z.string(),
-              createdAt: z.string(),
-              transports: z.array(z.string()).optional(),
-            }),
-          ),
-        )
-        .query(async ({ ctx, input }) => {
+      list: mountRecord(
+        IDENTITY_WEBAUTHN_LIST,
+        async ({ ctx, input }) => {
           if (!webauthnEnabled) throw new TRPCError({ code: 'FORBIDDEN', message: 'WebAuthn is disabled' });
           try {
             return await auth.listWebauthnCredentials(ctx.principal.userId, input.limit);
           } catch (err) {
             throw toTrpcError(err);
           }
-        }),
+        },
+        kycProfileRefusal,
+      ),
 
       /**
        * Retire one enrolled authenticator. Self-only via principal.
@@ -2758,16 +2690,17 @@ export function createIdentityRouter(
             },
             kycProfileRefusal,
           ),
-          check: scopedProcedure('identity:read')
-            .input(kycSelfieHandoffCheckInputSchema)
-            .output(kycSelfieHandoffCheckSchema)
-            .query(async ({ ctx, input }) => {
+          check: mountRecord(
+            IDENTITY_KYC_SELFIE_HANDOFF_CHECK,
+            async ({ ctx, input }) => {
               try {
                 return await requireKycSelfie().checkHandoff(ctx.principal.userId, input.token);
               } catch (err) {
                 throw toTrpcError(err);
               }
-            }),
+            },
+            kycProfileRefusal,
+          ),
         }),
         listFor: mountRecord(
           IDENTITY_KYC_SELFIE_LIST_FOR,
@@ -2893,16 +2826,17 @@ export function createIdentityRouter(
           },
           kycProfileRefusal,
         ),
-        saveStep: scopedProcedure('identity:write')
-          .input(kycProfileSaveStepInputSchema)
-          .output(kycProfileDraftExactSchema)
-          .mutation(async ({ ctx, input }) => {
+        saveStep: mountRecord(
+          IDENTITY_KYC_PROFILE_SAVE_STEP,
+          async ({ ctx, input }) => {
             try {
               return await requireKycProfile().saveStep(ctx.principal.userId, input);
             } catch (err) {
               throw toTrpcError(err);
             }
-          }),
+          },
+          kycProfileRefusal,
+        ),
         upload: mountRecord(
           IDENTITY_KYC_PROFILE_UPLOAD,
           async ({ ctx, input }) => {
@@ -3219,10 +3153,9 @@ export function createIdentityRouter(
     rank: router({
       // Self-only on the interactive surface. Modules use HMAC
       // GET /internal/rank/:userId/perks — never free userId on edge tRPC.
-      get: scopedProcedure('identity:read')
-        .input(z.object({}).optional())
-        .output(rankStateSchema)
-        .query(async ({ ctx }) => {
+      get: mountRecord(
+        IDENTITY_RANK_GET,
+        async ({ ctx }) => {
           const userId = ctx.principal.userId;
           if (!userId) throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Principal required' });
           const snapshot = await rank.get(userId);
@@ -3234,17 +3167,20 @@ export function createIdentityRouter(
             nextRankAt: snapshot.xpToNext?.toString() ?? null,
             updatedAt: snapshot.updatedAt.toISOString(),
           };
-        }),
+        },
+        kycProfileRefusal,
+      ),
 
       /** Interactive self-only. Cross-user hot path is S2S HMAC, not this. */
-      perks: scopedProcedure('identity:read')
-        .input(z.object({}).optional())
-        .output(rankPerksSchema)
-        .query(({ ctx }) => {
+      perks: mountRecord(
+        IDENTITY_RANK_PERKS,
+        ({ ctx }) => {
           const userId = ctx.principal.userId;
           if (!userId) throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Principal required' });
           return rank.perks(userId);
-        }),
+        },
+        kycProfileRefusal,
+      ),
 
       /**
        * Service-to-service only. Modules award XP by calling this rather than by
@@ -3422,16 +3358,7 @@ export function createIdentityRouter(
       unfreezeIdentity: mountRecord(
         IDENTITY_COMPLIANCE_UNFREEZE_IDENTITY,
         async ({ ctx, input }) => {
-          if (options.assertStaffSessionLive) {
-            try {
-              await options.assertStaffSessionLive(ctx.principal.sid, ctx.principal.userId);
-            } catch (err) {
-              if (err instanceof TradeIdentityAuthError) {
-                throw new TRPCError({ code: 'FORBIDDEN', message: `${err.message} [${err.code}]`, cause: err });
-              }
-              throw err;
-            }
-          }
+          await requireLiveStaffSession(ctx.principal);
           return callFounderControl(options.founderControls, ctx, input);
         },
         kycProfileRefusal,
@@ -3458,23 +3385,9 @@ export function createIdentityRouter(
       ),
 
       /** Limit required — omit never dumps partitions. */
-      list: scopedProcedure('identity:read')
-        .input(z.object({ limit: z.number().int().min(1).max(200) }))
-        .output(
-          z.array(
-            z.object({
-              id: z.string().guid(),
-              label: z.string(),
-              purpose: z.string().nullable(),
-              revoked: z.boolean(),
-              frozen: z.boolean(),
-              kind: z.enum(SUB_ACCOUNT_KINDS),
-              nickname: z.string().nullable(),
-              createdAt: z.string(),
-            }),
-          ),
-        )
-        .query(async ({ ctx, input }) => {
+      list: mountRecord(
+        IDENTITY_SUB_ACCOUNTS_LIST,
+        async ({ ctx, input }) => {
           try {
             const rows = await auth.listSubAccounts(ctx.principal.userId, input.limit);
             return rows.map((r) => ({
@@ -3490,7 +3403,9 @@ export function createIdentityRouter(
           } catch (err) {
             throw toTrpcError(err);
           }
-        }),
+        },
+        kycProfileRefusal,
+      ),
 
       /**
        * Soft-disable. Self-only via principal.userId → parent_user_id.
@@ -3680,10 +3595,9 @@ export function createIdentityRouter(
        * attribute via the same `affiliates.attribute` path (one tree).
        * Revoked / gone profile: named refuse, no later attribute.
        */
-      shareHits: publicProcedure
-        .input(z.object({ token: z.string().guid() }))
-        .output(z.object({ hits: z.number().int(), attributed: z.boolean() }))
-        .mutation(async ({ ctx, input }) => {
+      shareHits: mountRecord(
+        IDENTITY_AFFILIATES_SHARE_HITS,
+        async ({ ctx, input }) => {
           try {
             // The link owner opening their own link is refused before it counts as a visit.
             if (ctx.principal && (await requireShare().referrerOf(input.token)) === ctx.principal.userId) {
@@ -3708,7 +3622,9 @@ export function createIdentityRouter(
           } catch (err) {
             throw toTrpcError(err);
           }
-        }),
+        },
+        kycProfileRefusal,
+      ),
 
       myReferrer: mountRecord(
         IDENTITY_AFFILIATES_MY_REFERRER,
@@ -3786,10 +3702,9 @@ export function createIdentityRouter(
        * person gives a reason, and a second person decides. Only when a link attach cannot apply (window closed or
        * unset, or a referrer is already set). Asking again for the same link returns the open request.
        */
-      requestRebind: scopedProcedure('identity:write')
-        .input(z.object({ token: z.string().uuid(), reason: z.string().min(3).max(500) }))
-        .output(rebindForCustomer)
-        .mutation(async ({ ctx, input }) => {
+      requestRebind: mountRecord(
+        IDENTITY_AFFILIATES_REQUEST_REBIND,
+        async ({ ctx, input }) => {
           try {
             const toReferrerId = await requireShare().referrerOf(input.token);
             if (!toReferrerId) throw new ShareError('This invitation link is revoked or unknown [share.revoked]', 'share.revoked');
@@ -3797,7 +3712,9 @@ export function createIdentityRouter(
           } catch (err) {
             throw toTrpcError(err);
           }
-        }),
+        },
+        kycProfileRefusal,
+      ),
 
       /** This person's latest referrer change request and its state, or null. */
       myRebind: mountRecord(
@@ -3970,7 +3887,7 @@ export function createIdentityRouter(
         async ({ ctx }) => {
           try {
             const lapse = requireReferralLapse();
-            const [standing, ended] = await Promise.all([lapse.standingOf(ctx.principal.userId), lapse.latestOf(ctx.principal.userId)]);
+            const { standing, ended } = await lapse.viewOf(ctx.principal.userId);
             return {
               state: standing.state,
               periodSeconds: standing.state === 'active' ? standing.periodSeconds : null,
@@ -4077,6 +3994,7 @@ export function createIdentityRouter(
         .mutation(async ({ ctx, input }) => {
           try {
             requireMfa(ctx.principal);
+            await requireLiveStaffSession(ctx.principal);
             await consumePrivileged(ctx.principal.userId, input, 'affiliates.freeze', {
               beneficiaryId: input.beneficiaryId,
               reason: input.reason,
@@ -4128,6 +4046,7 @@ export function createIdentityRouter(
         .mutation(async ({ ctx, input }) => {
           try {
             requireMfa(ctx.principal);
+            await requireLiveStaffSession(ctx.principal);
             await consumePrivileged(ctx.principal.userId, input, 'affiliates.unfreeze', {
               beneficiaryId: input.beneficiaryId,
             });
@@ -4343,6 +4262,7 @@ export function createIdentityRouter(
         )
         .mutation(async ({ ctx, input }) => {
           try {
+            await requireLiveStaffSession(ctx.principal);
             // Programme depth, then rate law — before store, ledger, or field validation.
             const maxTierDepth = requireProgrammeDepth(programmeDepth);
             assertPayoutRateProvenance([], accrualTierLaw);
@@ -4388,7 +4308,7 @@ export function createIdentityRouter(
                 totalCommission: plan.totalCommission,
                 legCount: plan.legs.length,
                 beneficiaryCount: plan.beneficiaryCount,
-                idempotencyKeys: plan.legs.flatMap((l) => [l.sweep.idempotencyKey, l.payout.idempotencyKey]),
+                idempotencyKeys: plan.legs.flatMap(affiliatePayoutLegKeys),
                 statusLine: affiliatePayoutPlanStatusLine(plan),
               };
             }
@@ -4571,8 +4491,9 @@ export function createIdentityRouter(
             frozenSkipped: z.number().int(),
           }),
         )
-        .mutation(async ({ input }) => {
+        .mutation(async ({ ctx, input }) => {
           try {
+            await requireLiveStaffSession(ctx.principal);
             const maxDepth = requireProgrammeDepth(programmeDepth);
             const parent = await requireReferral().loadParentMap();
             const frozen = await requireFreeze().frozenIds();

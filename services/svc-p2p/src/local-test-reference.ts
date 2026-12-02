@@ -12,9 +12,19 @@ import type { ReferencePriceSource } from './pricing.js';
  *
  * Unset returns undefined: no source, the same as production. A set value outside an explicit dev/test process, or one
  * that is not a map of positive decimal strings, throws and the process refuses to start; it never falls back to no feed.
- * `LOCAL_TEST_P2P_REFERENCE_PRICES` is read only here and is not a field of `env.ts`.
+ *
+ * `LOCAL_TEST_P2P_REFERENCE_DOOR=on` (J-p2p-03 #3) also opens a TEST door: a signed stack call publishes a TEST price for
+ * one pair, or none, while the service runs (`setPrice`), so a journey sees a reference move hide an ad and come back
+ * without a restart. What the door set wins over the fixed map until the process restarts. Same refusals at start.
+ * Both settings are read only here and are not fields of `env.ts`.
  */
 const LOCAL_TEST_REFERENCE_ENV = 'LOCAL_TEST_P2P_REFERENCE_PRICES';
+const LOCAL_TEST_REFERENCE_DOOR_ENV = 'LOCAL_TEST_P2P_REFERENCE_DOOR';
+
+/** The TEST reference source; `setPrice` is present only with the door open. */
+export interface LocalTestReferencePrices extends ReferencePriceSource {
+  setPrice?: (pair: string, price: Amount | null) => void;
+}
 
 type Env = Record<string, string | undefined>;
 
@@ -25,23 +35,29 @@ export class LocalTestReferenceRefusedError extends Error {
   }
 }
 
-const PAIR = /^([A-Z0-9]{2,12})\/([A-Z]{3})$/;
+export const PAIR = /^([A-Z0-9]{2,12})\/([A-Z]{3})$/;
 
-export function createLocalTestReferencePrices(env: Env = process.env): ReferencePriceSource | undefined {
+export function createLocalTestReferencePrices(env: Env = process.env): LocalTestReferencePrices | undefined {
   const raw = env[LOCAL_TEST_REFERENCE_ENV];
-  if (raw === undefined || raw.trim() === '') return undefined;
-
+  const doorRaw = env[LOCAL_TEST_REFERENCE_DOOR_ENV]?.trim().toLowerCase() ?? '';
+  const hasPrices = raw !== undefined && raw.trim() !== '';
   const reasons: string[] = [];
+  if (doorRaw !== '' && doorRaw !== 'off' && doorRaw !== 'on') reasons.push(`${LOCAL_TEST_REFERENCE_DOOR_ENV} must be unset, off or on`);
+  const door = doorRaw === 'on';
+  if (!hasPrices && !door && reasons.length === 0) return undefined;
+
   if (!isExplicitDevOrTest(env.APP_ENV)) reasons.push('APP_ENV must be exactly dev or test');
   if (env.NODE_ENV === 'production') reasons.push('NODE_ENV is production');
   if (isProductionPosture(env)) reasons.push('process is in production posture');
 
   const prices = new Map<string, Amount>();
   let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    reasons.push('it is not JSON');
+  if (hasPrices) {
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      reasons.push('it is not JSON');
+    }
   }
   if (parsed !== undefined) {
     if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) reasons.push('it is not a map of pair to price');
@@ -65,7 +81,20 @@ export function createLocalTestReferencePrices(env: Env = process.env): Referenc
   }
   if (reasons.length > 0) throw new LocalTestReferenceRefusedError(reasons);
 
+  const doorPrices = new Map<string, Amount | null>();
   return {
-    price: async (asset, fiatCurrency) => prices.get(`${asset}/${fiatCurrency}`) ?? null,
+    price: async (asset, fiatCurrency) => {
+      const pair = `${asset}/${fiatCurrency}`;
+      return doorPrices.has(pair) ? (doorPrices.get(pair) ?? null) : (prices.get(pair) ?? null);
+    },
+    ...(door
+      ? {
+          setPrice: (pair: string, price: Amount | null) => {
+            if (!PAIR.test(pair)) throw new Error(`"${pair}" is not COIN/FIAT`);
+            if (price !== null && price <= 0n) throw new Error(`the price for ${pair} is not positive`);
+            doorPrices.set(pair, price);
+          },
+        }
+      : {}),
   };
 }

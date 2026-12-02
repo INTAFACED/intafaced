@@ -1,15 +1,13 @@
-// hand-declared-ok: the subAccounts.delete answers are declared in svc-identity, not in packages/contracts yet
-import { z } from 'zod';
 import type { ApiResult } from '../../shared/api';
+import type { StepUpBegin } from './security-step-up';
+export { deleteResult } from '@intafaced/contracts/customer-account-sub-account-delete';
 
 export { closureCheck as deleteCheck, BLOCKER_KEYS, isSixDigits } from './close-account';
-
-export const deleteResult = z.object({ deleted: z.literal(true), changed: z.boolean() });
 
 export const SUB_ACCOUNT_DELETE_SCOPE = 'identity.step_up.sub_account_delete';
 
 /** The body of `stepUp.begin` for deleting one sub-account: the two fields the service re-hashes, the sub-account id as target. */
-export function deleteStepUp(subAccountId: string, clientRequestId: string) {
+export function deleteStepUp(subAccountId: string, clientRequestId: string): StepUpBegin {
   return {
     scope: SUB_ACCOUNT_DELETE_SCOPE,
     purpose: 'account.subAccount.delete',

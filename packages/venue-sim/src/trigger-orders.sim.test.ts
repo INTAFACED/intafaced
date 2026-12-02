@@ -257,6 +257,30 @@ describe('TEST venue simulator: trigger orders (J-derivatives-03)', { timeout: 6
     expect((await w.sim.book(ETH, 10)).value.bids).toHaveLength(5);
   });
 
+  it('a stop limit outside the price band cannot fill when its trigger fires (#9963)', async () => {
+    const w = await long();
+    w.sim.setMarketLimits(ETH, { priceBandBps: a('10') });
+    const key = 'order:trigger-trader:stop-band';
+    expect(await w.run(sl('2980', { type: 'limit', timeInForce: 'GTC', price: a('2950'), clientOrderKey: key }))).toMatchObject({
+      accepted: true,
+    });
+
+    w.sim.setMark(ETH, a('2980'));
+    expect(await fillsOf(w, key)).toHaveLength(0);
+    expect(await position(w)).toMatchObject({ size: a('1') });
+    // The band at the fire is 10 bps of the book's middle, 3000.5: 2997.4995 to 3003.5005. The order fails and frees its lock.
+    expect(await byKey(w, key)).toMatchObject({
+      status: 'rejected',
+      filled: ZERO,
+      locked: ZERO,
+      trigger: {
+        state: 'failed',
+        failure: 'ETH-PERP takes limit prices from 2997.4995 to 3003.5005 USDC right now, so the triggered order at 2950 USDC did not rest',
+      },
+    });
+    expect((await w.sim.openOrders(w.account)).value).toHaveLength(0);
+  });
+
   it('#4 a protection attached to an entry waits while the entry has filled nothing, then arms on what it filled', async () => {
     const w = world();
     await seedTestVenue(w.sim);
@@ -370,5 +394,32 @@ describe('TEST venue simulator: trigger orders (J-derivatives-03)', { timeout: 6
       true,
       false,
     ]);
+  });
+
+  it('a resting stop limit cannot close more than the position still holds (#9961)', async () => {
+    const w = await long();
+    const key = 'order:trigger-trader:stop-rest';
+    expect(
+      await w.run(
+        sl('2980', {
+          type: 'limit',
+          timeInForce: 'GTC',
+          price: a('3000'),
+          clientOrderKey: key,
+        }),
+      ),
+    ).toMatchObject({ accepted: true });
+
+    w.sim.setMark(ETH, a('2980'));
+    expect(await byKey(w, key)).toMatchObject({ status: 'open', trigger: { state: 'triggered' } });
+    expect(await w.run(order({ amount: a('0.6') }))).toMatchObject({ order: { filled: a('0.6') } });
+    expect(await position(w)).toMatchObject({ size: a('0.4') });
+
+    await moveTestLadder(w.sim, ETH, a('3001'));
+    const fills = await fillsOf(w, key);
+    expect(fills.reduce((size, fill) => size + fill.amount, 0n)).toBe(a('0.4'));
+    // It closed the position, and the venue cancelled what was left of it.
+    expect(await position(w)).toBeUndefined();
+    expect(await byKey(w, key)).toMatchObject({ filled: a('0.4'), locked: ZERO });
   });
 });

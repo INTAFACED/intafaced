@@ -14,7 +14,7 @@
  *   anything is sent; while the owner has not set the distance, a drag refuses and nothing is sent.
  * - While the market is halted, not open or unreadable, every order control on the chart is disabled and names why.
  */
-import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { chartValue } from '../../../shared/chart-value';
 import { createPortal } from 'react-dom';
 import { useDataEnv } from '../../../data/hooks';
@@ -30,8 +30,10 @@ import { forgetReviewId, reviewIdFor } from '../../trade/desk/review-id';
 import type { ChartHost } from '../chart-host';
 import { chartsCopy } from '../copy';
 import { OWNER_VALUE_UNSET } from '../owner-values';
+import { ChartLookContext, drawsOrderKind } from '../chart-look';
 import { onTick, protectionCheck, samePrice, snapToTick } from './chart-orders';
 import './chart-trading.css';
+import { boxColours } from '../../../shared/box-colours';
 
 type Side = 'buy' | 'sell';
 type Note = { tone: 'good' | 'bad'; text: string; code?: string };
@@ -109,12 +111,14 @@ export function ChartTrading({
   const locked = refusal !== null || replaying;
   const signedIn = userId !== null;
 
+  const look = useContext(ChartLookContext);
+  const drawsLimits = drawsOrderKind(look, 'limit');
   const lineOrders = useMemo(
     () =>
-      openOrders.status === 'ready'
+      openOrders.status === 'ready' && drawsLimits
         ? openOrders.data.filter((order): order is Order & { price: string } => isLineOrder(order, market.symbol))
         : [],
-    [openOrders, market.symbol],
+    [openOrders, market.symbol, drawsLimits],
   );
   // An order's hold moves the balance too: every private list is read again, not only the open orders.
   const refreshOrders = useRefreshPrivate();
@@ -172,8 +176,8 @@ export function ChartTrading({
   const lineKey = `${projected ?? ''}|${side}|${lineOrders.map((o) => `${o.id}:${o.price}:${o.remaining}`).join(',')}`;
   useEffect(() => {
     if (!host) return;
-    const css = getComputedStyle(document.documentElement);
-    const colour = (s: Side) => css.getPropertyValue(s === 'buy' ? '--if-up' : '--if-down').trim();
+    const read = boxColours(host.element);
+    const colour = (s: Side) => read(s === 'buy' ? '--if-up' : '--if-down');
     const lines: unknown[] = [];
     if (projected)
       lines.push(

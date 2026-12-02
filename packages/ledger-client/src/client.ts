@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { formatAmount, isNegative, isZero, sum, type Amount } from './money.js';
+import type { PostRecipeCall } from './post-recipe-record.js';
 import {
   UnbalancedTransactionError,
   InvalidEntryError,
@@ -29,10 +30,11 @@ import {
  */
 export interface LedgerClient {
   /**
-   * Post a double-entry transaction. Atomic, idempotent, and invariant-checked.
-   * Re-posting the same `idempotencyKey` returns the original transaction.
+   * Post a named recipe with its business inputs; the ledger builds the entries.
+   * Atomic, idempotent, and invariant-checked. Re-posting the same recipe inputs
+   * returns the original transaction.
    */
-  post(request: PostRequest): Promise<LedgerTx>;
+  postRecipe(call: PostRecipeCall): Promise<LedgerTx>;
 
   /** Current balance of one account. Creates nothing. */
   balance(ref: AccountRef): Promise<Balance>;

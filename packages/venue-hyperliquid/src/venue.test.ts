@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
@@ -143,7 +144,7 @@ function fakeVenue(): Fake {
 }
 
 function venueWith(fake: Fake, timeoutMs = 50) {
-  return new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: fake.fetch, clock: () => new Date(NOW), timeoutMs });
+  return new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: fake.fetch, clock: () => new Date(NOW), timeoutMs, readBackGapMs: 0 });
 }
 
 function order(extra: Partial<PlaceUserOrderIntent> = {}): PlaceUserOrderIntent {
@@ -1012,6 +1013,114 @@ describe('outcome classification', () => {
       expect(outcome.venueRef).toBe('77');
     }
   });
+
+  it('a cancel the venue answered "success" is read back again while the read lags, so its answer is the cancelled order (#11499)', async () => {
+    // The daily venue run (2026-11-29 07:43 UTC, run 46238387638): the venue cancelled the order, but the one read-back
+    // still listed it open, so the stored answer held no order and the desk said "The venue accepted it." after Cancel,
+    // and the repeat answered the same. With reads shared, the lagging answer kept for its seconds is not the re-read.
+    for (const shareReads of [false, true]) {
+      const fake = fakeVenue();
+      const base = fake.info.orderStatus!;
+      let reads = 0;
+      fake.info.orderStatus = (b) => {
+        reads += 1;
+        const r = base(b) as { order: { status: string } };
+        if (reads > 2) r.order.status = 'canceled';
+        return r;
+      };
+      const venue = new HyperliquidTestnetUserVenue({
+        appEnv: 'test',
+        fetch: fake.fetch,
+        clock: () => new Date(NOW),
+        timeoutMs: 50,
+        shareReads,
+        readBackGapMs: 0,
+      });
+      const prepared = await venue.prepare(account, ownerSigner, {
+        kind: 'cancel_order',
+        symbol: 'ETH-PERP',
+        clientOrderKey: 'order:test-user:desk:1',
+      });
+      fake.exchange.push(ok({ type: 'cancel', data: { statuses: ['success'] } }));
+      const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+      if (!outcome.definite || !outcome.accepted) throw new Error(`expected an accepted cancel, got ${JSON.stringify(outcome)}`);
+      expect(outcome.order?.status, `shareReads ${shareReads}`).toBe('canceled');
+      expect(outcome.venueRef).toBe('77');
+      expect(reads, `shareReads ${shareReads}: read until the venue's record caught up, no further`).toBe(3);
+    }
+  });
+});
+
+describe('a placed order is read back until the venue record shows what its answer named (#11528)', () => {
+  // The daily venue run (2026-11-29 09:32 UTC, run 46245834602): the venue answered the TEST market long "filled", but the
+  // one read-back did not show it filled yet, so the stored answer held no order and the desk said "The venue accepted
+  // it." instead of "Filled on the venue."
+  const lagged = (fake: Fake, answers: readonly ('unknown' | 'open' | 'filled')[]) => {
+    const base = fake.info.orderStatus!;
+    let reads = 0;
+    fake.info.orderStatus = (b) => {
+      const at = answers[Math.min(reads, answers.length - 1)]!;
+      reads += 1;
+      if (at === 'unknown') return { status: 'unknownOid' };
+      const r = base(b) as { order: { status: string; order: { sz: string } } };
+      if (at === 'filled') {
+        r.order.status = 'filled';
+        r.order.order.sz = '0.0';
+      }
+      return r;
+    };
+    return () => reads;
+  };
+
+  it('answered filled: read again while the record lists nothing or the order open, then the filled order', async () => {
+    const fake = fakeVenue();
+    const reads = lagged(fake, ['unknown', 'open', 'filled']);
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, order());
+    fake.exchange.push(orderStatus({ filled: { totalSz: '0.5', avgPx: '2000', oid: 77, cloid: prepared.venueClientOrderId } }));
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    if (!outcome.definite || !outcome.accepted) throw new Error(`expected an accepted order, got ${JSON.stringify(outcome)}`);
+    expect(outcome.order?.status).toBe('filled');
+    expect(outcome.venueRef).toBe('77');
+    expect(reads(), 'read until the record caught up, no further').toBe(3);
+  });
+
+  it('answered resting: an open record is the answer, read once', async () => {
+    const fake = fakeVenue();
+    const reads = lagged(fake, ['open']);
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, order());
+    fake.exchange.push(orderStatus({ resting: { oid: 77, cloid: prepared.venueClientOrderId } }));
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    if (!outcome.definite || !outcome.accepted) throw new Error(`expected an accepted order, got ${JSON.stringify(outcome)}`);
+    expect(outcome.order?.status).toBe('open');
+    expect(reads()).toBe(1);
+  });
+
+  it('a record that never catches up stops after its read-backs: accepted, the detail left to the next read', async () => {
+    const fake = fakeVenue();
+    const reads = lagged(fake, ['unknown']);
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, order());
+    fake.exchange.push(orderStatus({ filled: { totalSz: '0.5', avgPx: '2000', oid: 77, cloid: prepared.venueClientOrderId } }));
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    if (!outcome.definite || !outcome.accepted) throw new Error(`expected an accepted order, got ${JSON.stringify(outcome)}`);
+    expect(outcome.order).toBeNull();
+    expect(outcome.venueRef).toBe('77');
+    expect(reads()).toBe(7);
+  });
+
+  it('answered filled, the record still open after every read-back: no order is handed back, never "Open" after a fill', async () => {
+    const fake = fakeVenue();
+    const reads = lagged(fake, ['open']);
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, order());
+    fake.exchange.push(orderStatus({ filled: { totalSz: '0.5', avgPx: '2000', oid: 77, cloid: prepared.venueClientOrderId } }));
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    if (!outcome.definite || !outcome.accepted) throw new Error(`expected an accepted order, got ${JSON.stringify(outcome)}`);
+    expect(outcome.order).toBeNull();
+    expect(reads()).toBe(7);
+  });
 });
 
 describe('reads: the venue record, decimal strings to scaled bigints', () => {
@@ -1046,6 +1155,7 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       asset: PERP_COLLATERAL_ASSET,
       equity: a('1000.5'),
       free: a('200.1'),
+      withdrawable: a('200.1'),
       usedMargin: a('800.4'),
       maintenanceMargin: a('100.05'),
       marginRatio: { known: true, value: a('0.1') },
@@ -1058,6 +1168,56 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       assetPositions: [],
     });
     expect((await venueWith(fake).accountSummary(account)).value.marginRatio).toEqual({ known: false });
+  });
+
+  it("accountHistory (#11991): a recorded testnet portfolio answer reads as the perp account's value and P&L, oldest first", async () => {
+    const recorded = JSON.parse(readFileSync(new URL('./fixtures/portfolio-account.json', import.meta.url), 'utf8')) as {
+      calls: {
+        request: { type: string };
+        answer: [string, { accountValueHistory: [number, string][]; pnlHistory: [number, string][] }][];
+      }[];
+    };
+    const answer = recorded.calls[0]!.answer;
+    const fake = fakeVenue();
+    fake.info.portfolio = (body) => {
+      expect(body.user).toBe(OWNER);
+      return answer;
+    };
+    const venue = venueWith(fake);
+    const all = (await venue.accountHistory(account, 'all')).value;
+    const perpAll = answer.find(([k]) => k === 'perpAllTime')![1];
+    expect(all.range).toBe('all');
+    expect(all.asset).toBe(PERP_COLLATERAL_ASSET);
+    if (!all.accountValue.known || !all.pnl.known) throw new Error('the recorded answer publishes both series');
+    expect(all.accountValue.value).toHaveLength(perpAll.accountValueHistory.length);
+    expect(all.pnl.value).toHaveLength(perpAll.pnlHistory.length);
+    // The recorded answer's own first and last points, exact: an account value of 1769.417 and a P&L of -13240.583 now.
+    expect(all.accountValue.value[0]).toEqual({ at: new Date(1761771600027), value: a('0') });
+    expect(all.accountValue.value.at(-1)).toEqual({ at: new Date(1796094042145), value: a('1769.417') });
+    expect(all.pnl.value.at(-1)).toEqual({ at: new Date(1796094042145), value: a('-13240.583') });
+    for (const s of [all.accountValue.value, all.pnl.value])
+      for (let i = 1; i < s.length; i++) expect(s[i]!.at.getTime()).toBeGreaterThanOrEqual(s[i - 1]!.at.getTime());
+    // Each range reads its own perp series.
+    for (const [range, key] of [
+      ['day', 'perpDay'],
+      ['week', 'perpWeek'],
+      ['month', 'perpMonth'],
+    ] as const) {
+      const h = (await venue.accountHistory(account, range)).value;
+      const raw = answer.find(([k]) => k === key)![1];
+      expect(h.accountValue).toMatchObject({ known: true, value: expect.any(Array) });
+      expect(h.accountValue.known && h.accountValue.value.length).toBe(raw.accountValueHistory.length);
+      expect(h.pnl.known && h.pnl.value.length).toBe(raw.pnlHistory.length);
+    }
+    // An answer without the range's series: not published, never a zero.
+    fake.info.portfolio = () => answer.filter(([k]) => k !== 'perpDay');
+    expect((await venueWith(fake).accountHistory(account, 'day')).value).toMatchObject({
+      accountValue: { known: false },
+      pnl: { known: false },
+    });
+    // A JSON number where money belongs is refused.
+    fake.info.portfolio = () => [['perpDay', { accountValueHistory: [[NOW, 12.5]], pnlHistory: [] }]];
+    await expect(venueWith(fake).accountHistory(account, 'day')).rejects.toThrow();
   });
 
   it('a JSON number where money belongs is refused, never read as a float', async () => {
@@ -1769,6 +1929,7 @@ describe('book reads for the hand-run tools', () => {
       symbol: 'PURR-USDC',
       bids: [{ price: a('0.2001'), amount: a('100') }],
       asks: [{ price: a('0.2005'), amount: a('7') }],
+      sequence: NOW,
     });
     expect(book.asOf.getTime()).toBe(NOW);
     expect(book.venueId).toBe(HL_TESTNET_VENUE_ID);

@@ -553,7 +553,7 @@ const OwnershipRow = z.object({ id: z.string(), user_id: z.string(), revoked: z.
 const LiveSessionRow = OwnershipRow.extend({ expires_at: z.date() });
 const SessionClaimsRow = z.object({ family_id: z.string(), trusted_device_id: z.string().nullable() });
 const NewSessionRow = z.object({ id: z.string(), family_id: z.string() });
-const SessionChainRow = z.object({ id: z.string(), successor_id: z.string().nullable() });
+const SessionFamilyRow = z.object({ id: z.string(), user_id: z.string(), family_id: z.string() });
 const GraceSuccessorRow = z.object({
   id: z.string(),
   user_id: z.string(),
@@ -791,6 +791,7 @@ export class AuthService {
   private passwordResetMaxAttempts: number | undefined;
   private passwordResetRequestMax: number | undefined;
   private passwordResetRequestWindowSeconds: number | undefined;
+  private passwordResetSourceRequestMax: number | undefined;
   private flowSubjectKey: string | undefined;
   private resetNotifyUnknown = false;
   /** Starts the mail relay after a recovery request commits. Off the response path; unset in tests that drain by hand. */
@@ -814,6 +815,7 @@ export class AuthService {
   private emailConfirmTtlSeconds: number | undefined;
   private emailConfirmRateMax: number | undefined;
   private emailConfirmRateWindowSeconds: number | undefined;
+  private emailConfirmSourceRateMax: number | undefined;
   private emailConfirmResendSeconds: number | undefined;
   private emailConfirmCodeMaxAttempts: number | undefined;
   private emailConfirmSubjectKey: string | undefined;
@@ -942,12 +944,14 @@ export class AuthService {
     readonly maxAttempts?: number | undefined;
     readonly requestMax?: number | undefined;
     readonly requestWindowSeconds?: number | undefined;
+    readonly sourceRequestMax?: number | undefined;
     readonly subjectKey?: string | undefined;
     readonly notifyUnknown?: boolean | undefined;
   }): void {
     this.passwordResetMaxAttempts = policy.maxAttempts;
     this.passwordResetRequestMax = policy.requestMax;
     this.passwordResetRequestWindowSeconds = policy.requestWindowSeconds;
+    this.passwordResetSourceRequestMax = policy.sourceRequestMax;
     this.flowSubjectKey = policy.subjectKey;
     this.resetNotifyUnknown = policy.notifyUnknown === true;
   }
@@ -989,6 +993,8 @@ export class AuthService {
     ttlSeconds: number | undefined;
     rateMax: number | undefined;
     rateWindowSeconds: number | undefined;
+    /** Confirmation mails per caller IP inside the rate window; blank refuses. */
+    sourceRateMax: number | undefined;
     /** Seconds before another confirmation mail; blank refuses. */
     resendSeconds: number | undefined;
     /** Wrong codes allowed per account inside the rate window; blank refuses. */
@@ -1000,6 +1006,7 @@ export class AuthService {
     this.emailConfirmTtlSeconds = input.ttlSeconds;
     this.emailConfirmRateMax = input.rateMax;
     this.emailConfirmRateWindowSeconds = input.rateWindowSeconds;
+    this.emailConfirmSourceRateMax = input.sourceRateMax;
     this.emailConfirmResendSeconds = input.resendSeconds;
     this.emailConfirmCodeMaxAttempts = input.codeMaxAttempts;
     this.emailConfirmSubjectKey = input.subjectKey;
@@ -1035,7 +1042,7 @@ export class AuthService {
   }
 
   /** Sign-up step 1b: a new code once the resend interval has passed. */
-  async signUpResend(input: { flowId: string }): Promise<SignUpAccepted> {
+  async signUpResend(input: { flowId: string; sourceIp?: string | undefined }): Promise<SignUpAccepted> {
     return resendSignUp(this.signUpDeps(), input);
   }
 
@@ -1257,13 +1264,13 @@ export class AuthService {
   }
 
   /** Code sign-in step 1: the same answer for every name; an active account is mailed a code. */
-  async loginCodeRequest(input: { identifier: string }): Promise<LoginCodeAccepted> {
+  async loginCodeRequest(input: { identifier: string; sourceIp?: string | undefined }): Promise<LoginCodeAccepted> {
     this.assertCountryListSet();
     return requestLoginCode(this.loginCodeDeps(), input);
   }
 
   /** Code sign-in step 1b: a new code once the resend interval has passed; the old one stops working. */
-  async loginCodeResend(input: { flowId: string }): Promise<LoginCodeAccepted> {
+  async loginCodeResend(input: { flowId: string; sourceIp?: string | undefined }): Promise<LoginCodeAccepted> {
     return resendLoginCode(this.loginCodeDeps(), input);
   }
 
@@ -1303,6 +1310,7 @@ export class AuthService {
       ttlSeconds: this.emailConfirmTtlSeconds,
       rateMax: this.emailConfirmRateMax,
       rateWindowSeconds: this.emailConfirmRateWindowSeconds,
+      sourceRateMax: this.emailConfirmSourceRateMax,
       resendSeconds: this.emailConfirmResendSeconds,
       codeMaxAttempts: this.emailConfirmCodeMaxAttempts,
       subjectKey: this.emailConfirmSubjectKey,
@@ -1464,6 +1472,7 @@ export class AuthService {
       maxAttempts: this.passwordResetMaxAttempts,
       requestMax: this.passwordResetRequestMax,
       requestWindowSeconds: this.passwordResetRequestWindowSeconds,
+      sourceRequestMax: this.passwordResetSourceRequestMax,
       subjectKey: this.flowSubjectKey,
       notifyUnknown: this.resetNotifyUnknown,
       now: this.passwordResetNow,
@@ -1520,7 +1529,7 @@ export class AuthService {
       assertPasswordNotBreached(input.password);
     });
     const passwordHash = await hashPassword(input.password);
-    const userId = await transaction(this.sql, (tx) => this.insertNewUser(tx, input, passwordHash));
+    const userId = await transaction(this.sql, (tx) => this.insertNewUser(tx, input, passwordHash), { isolation: 'read committed' });
     return this.finishRegistration(userId, input);
   }
 
@@ -1539,9 +1548,19 @@ export class AuthService {
       }
       throw new AuthError('An account with that email already exists', 'auth.email_taken');
     }
-    const inserted = IdRow.array().parse(
-      await tx`INSERT INTO users (handle, email, password_hash) VALUES (${input.handle}, ${input.email}, ${passwordHash}) RETURNING id`,
-    );
+    let inserted: Array<{ id: string }>;
+    try {
+      inserted = IdRow.array().parse(
+        await tx`INSERT INTO users (handle, email, password_hash) VALUES (${input.handle}, ${input.email}, ${passwordHash}) RETURNING id`,
+      );
+    } catch (err) {
+      if (isUniqueViolation(err) && /users_email/.test(uniqueConstraintName(err))) {
+        throw new AuthError('An account with that email already exists', 'auth.email_taken');
+      }
+      if (isUniqueViolation(err) && /users_handle/.test(uniqueConstraintName(err)))
+        throw new AuthError('That handle is taken', 'auth.handle_taken');
+      throw err;
+    }
     const id = inserted[0]!.id;
     await tx`INSERT INTO profiles (user_id, display_name, region) VALUES (${id}, ${input.handle}, ${input.region ?? null})`;
     await tx`INSERT INTO rank_state (user_id) VALUES (${id})`;
@@ -2371,27 +2390,48 @@ export class AuthService {
     return true;
   }
 
-  async logout(refreshToken: string): Promise<void> {
-    const hash = hashToken(refreshToken);
-    const rows = SessionChainRow.array().parse(
-      await this.sql`
-      SELECT id, successor_id FROM sessions WHERE refresh_hash = ${hash} LIMIT 1
+  private async revokeSessionFamily(root: { id: string; user_id: string; family_id: string }, tx: Queryable): Promise<string[]> {
+    const revoked = IdRow.array().parse(
+      await tx`
+      UPDATE sessions SET revoked = true
+      WHERE user_id = ${root.user_id} AND family_id = ${root.family_id} AND revoked = false
+      RETURNING id
     `,
     );
-    const root = rows[0];
-    if (!root) return;
-    await this.sql`
-      WITH RECURSIVE chain AS (
-        SELECT id, successor_id FROM sessions WHERE id = ${root.id}
-        UNION ALL
-        SELECT s.id, s.successor_id FROM sessions s
-        INNER JOIN chain c ON s.id = c.successor_id
-        WHERE c.successor_id IS NOT NULL
-      )
-      UPDATE sessions SET revoked = true WHERE id IN (SELECT id FROM chain)
-    `;
-    await syncNavigatorSessionClosed(this.sql, root.id);
-    if (root.successor_id) await syncNavigatorSessionClosed(this.sql, root.successor_id);
+    return [...new Set([root.id, ...revoked.map((row) => row.id)])];
+  }
+
+  async logout(refreshToken: string): Promise<void> {
+    const hash = hashToken(refreshToken);
+    const closed = await transaction(this.sql, async (tx) => {
+      const rows = SessionFamilyRow.array().parse(
+        await tx`
+        SELECT id, user_id, family_id FROM sessions WHERE refresh_hash = ${hash} LIMIT 1 FOR UPDATE
+      `,
+      );
+      const root = rows[0];
+      if (!root) return [];
+      return this.revokeSessionFamily(root, tx);
+    });
+    for (const id of closed) {
+      await syncNavigatorSessionClosed(this.sql, id);
+    }
+  }
+
+  async logoutSession(userId: string, sessionId: string): Promise<void> {
+    const closed = await transaction(this.sql, async (tx) => {
+      const rows = SessionFamilyRow.array().parse(
+        await tx`
+        SELECT id, user_id, family_id FROM sessions WHERE id = ${sessionId} AND user_id = ${userId} LIMIT 1 FOR UPDATE
+      `,
+      );
+      const root = rows[0];
+      if (!root) return [];
+      return this.revokeSessionFamily(root, tx);
+    });
+    for (const id of closed) {
+      await syncNavigatorSessionClosed(this.sql, id);
+    }
   }
 
   async logoutAll(userId: string): Promise<number> {
@@ -2504,7 +2544,7 @@ export class AuthService {
    * Signed-out reset, step 1. Same answer for every address. No session, no hash change.
    * The one-time code goes to the mail port only.
    */
-  async requestPasswordReset(input: { email: string }): Promise<{ accepted: true }> {
+  async requestPasswordReset(input: { email: string; sourceIp?: string | undefined }): Promise<{ accepted: true }> {
     return requestPasswordReset(this.resetDeps(), input);
   }
 
@@ -2514,12 +2554,12 @@ export class AuthService {
   }
 
   /** Same shape as `requestPasswordReset`: the username goes to a known address, a notice (if on) to any other. */
-  async requestHandleRecovery(input: { email: string }): Promise<{ accepted: true }> {
+  async requestHandleRecovery(input: { email: string; sourceIp?: string | undefined }): Promise<{ accepted: true }> {
     return requestHandleRecovery(this.resetDeps(), input);
   }
 
   /** Signed-in. Mails a one-time link to this account's own address. Never returns the token. */
-  async requestEmailConfirmation(input: { userId: string }): Promise<{ accepted: true }> {
+  async requestEmailConfirmation(input: { userId: string; sourceIp?: string | undefined }): Promise<{ accepted: true }> {
     return requestEmailConfirmation(this.emailConfirmDeps(), input);
   }
 
@@ -2895,7 +2935,7 @@ export class AuthService {
   async confirmWebauthnAuthentication(
     identifier: string,
     response: AuthenticationResponseJSON,
-    options: { device?: string; ip?: string } = {},
+    options: { device?: string; ip?: string; deviceKey?: string | null } = {},
   ): Promise<SessionTokens> {
     const rows = PasskeyUserRow.array().parse(
       await this.sql`SELECT id, status, webauthn_creds FROM users WHERE handle = ${identifier} OR email = ${identifier}`,
@@ -2911,7 +2951,14 @@ export class AuthService {
     const held = await this.challenges.take(clientChallenge, 'authentication');
     if (!held || held.userId !== user.id) return refuse();
     await this.verifyAssertionAndAdvanceCounter(user.id, held.challenge, response, refuse, 'signin');
-    return this.issueSession(user.id, { device: options.device, ip: options.ip, mfa: true });
+    const device = await this.gateDevice(user.id, true, options.deviceKey);
+    const session = await this.issueSession(user.id, {
+      device: options.device,
+      ip: options.ip,
+      mfa: true,
+      trustedDeviceId: device.trustedDeviceId,
+    });
+    return device.deviceKey ? { ...session, deviceKey: device.deviceKey } : session;
   }
 
   /**
@@ -3515,7 +3562,17 @@ export class AuthService {
       const heldTier = levels
         .filter((r) => r.status === 'approved')
         .reduce<KycTier>((best, r) => (TIER_ORDER[r.tier] > TIER_ORDER[best] ? r.tier : best), 'none');
-      await markRequested(tx, this.kycCapabilities, { userId: record.userId, tier: record.tier, heldTier, caseId, at: record.createdAt });
+      // A live trading clear keeps its trading capabilities active while the bank's request is reviewed.
+      const tradingCleared = existing.some((r) => r.status === 'approved' && r.reviewed_by === TRADING_CHECKS_REVIEWER);
+      const alsoHeld = tradingCleared ? TRADING_CAPABILITIES : [];
+      await markRequested(tx, this.kycCapabilities, {
+        userId: record.userId,
+        tier: record.tier,
+        heldTier,
+        caseId,
+        at: record.createdAt,
+        alsoHeld,
+      });
       return record;
     });
   }

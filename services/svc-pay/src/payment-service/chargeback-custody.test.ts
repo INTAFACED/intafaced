@@ -11,6 +11,7 @@ import {
 } from '@intafaced/ledger-client';
 import type { PayServiceInternal, PaymentCustody, PaymentRow } from '../payment-service.js';
 import { RailRegistry } from '../rails/registry.js';
+import { payLedgerOver } from '../ledger-client.js';
 import { bookDisputeResolution, chargebackLedgerRefusal, openChargeback, postChargebackOpenOrRefuse } from './chargebacks.js';
 import { toPayment } from './internal.js';
 import { getPayment } from './payment-reads.js';
@@ -59,10 +60,10 @@ async function harness(custody: PaymentCustody) {
   };
   const svc: PayServiceInternal = partial<PayServiceInternal>({
     sql: fakeSql([paymentRow]),
-    ledger,
+    ledger: payLedgerOver(ledger),
     rails: new RailRegistry([]),
     getPayment: (id: string) => getPayment(svc, id),
-    view: async (_q: unknown, row: PaymentRow) => ({ ...toPayment(row), capturedAmount: amount, refundedAmount: 0n }),
+    view: async (_q: unknown, row: PaymentRow) => ({ ...toPayment(row), capturedAmount: amount, refundedAmount: 0n, customerRef: null }),
     getMerchant: async () => ({
       id: merchantId,
       userId,

@@ -179,11 +179,17 @@ class FixAcceptorSessionTest {
             nos.set(new TimeInForce(TimeInForce.GOOD_TILL_CANCEL));
             nos.set(new TransactTime());
             assertTrue(clientSession.send(nos));
-            for (int i = 0; i < 20 && pair.server.appMsgTypes().isEmpty(); i++) {
-                Thread.sleep(50);
-            }
+            // fromApp records the NOS before it posts, and counts a post only after matching.submit() returns, so
+            // waiting on the record alone can read the count too early (#7232). The client's reply (a session Reject,
+            // or an ExecutionReport were it posted) is sent only after fromApp has done both: wait for that.
+            awaitTrue(
+                    () -> pair.client.adminMsgTypes().contains(MsgType.REJECT)
+                            || pair.client.appMsgTypes().contains(MsgType.EXECUTION_REPORT),
+                    "the client received svc-fix's reply to the NOS");
             assertEquals(0, pair.server.matchingPosts());
-            assertFalse(pair.server.appMsgTypes().isEmpty(), "NOS reached fromApp");
+            assertTrue(pair.server.appMsgTypes().contains(MsgType.NEW_ORDER_SINGLE), "NOS reached fromApp");
+            assertTrue(pair.client.adminMsgTypes().contains(MsgType.REJECT), "the unposted NOS was refused");
+            assertFalse(pair.client.appMsgTypes().contains(MsgType.EXECUTION_REPORT), "no ExecutionReport for an unposted NOS");
         } finally {
             pair.close();
         }
@@ -312,9 +318,13 @@ class FixAcceptorSessionTest {
             replay.getHeader().setUtcTimeStamp(
                     OrigSendingTime.FIELD, LocalDateTime.now(ZoneOffset.UTC).minusSeconds(2), true);
             client.send(replay);
-            Thread.sleep(600);
+            // Session.send drops PossDupFlag and OrigSendingTime, so the acceptor sees a plain NOS whose sequence its
+            // store already passed: QuickFIX/J refuses it as "MsgSeqNum too low" and logs the session out before
+            // fromApp. That logout is the evidence the replay was handled; read the counts only after it (#7232).
+            assertTrue(replayApp.loggedOut.await(8, TimeUnit.SECONDS), "the acceptor handled the replayed sequence");
             assertEquals(0, replayPosts.get(), "replayed NOS was treated as a new order");
             assertEquals(0, replayApp.matchingPosts());
+            assertFalse(replayApp.appMsgTypes().contains(MsgType.NEW_ORDER_SINGLE), "replayed NOS reached fromApp");
         } finally {
             stopQuietly(replayInitiator);
             replayAcceptor.close();
@@ -364,7 +374,7 @@ class FixAcceptorSessionTest {
                     posts.incrementAndGet();
                     return new MatchingSubmitPort.Transport.Response(
                             200, "{\"accepted\":true,\"sequence\":9}");
-                });
+                }).withLifecycleProof(TestLifecycleProof.SOURCE);
         return new FixSessionApplication(new FixGatewayAdapter(), matching);
     }
 

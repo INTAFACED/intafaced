@@ -37,7 +37,7 @@ use service_kit::pg::Pool;
 use service_kit::s2s::CallSigner;
 use service_kit::server::Request;
 use support::TestDb;
-use svc_agents::db::Store;
+use svc_agents::db::{self, Store};
 use svc_agents::door::{AgentsDoor, DoorConfig, ServiceAuth, system_now};
 use svc_agents::gateway::Gateway;
 use svc_agents::gateway::desk::GatewaySlice;
@@ -48,11 +48,12 @@ use svc_agents::metering::Metering;
 use svc_agents::metering::ports::{Bus, Ledger, LedgerError, LedgerOnly, Recipe};
 use svc_agents::navigator::onchain::ports::{Linked, LinkedWallet, LinkedWallets};
 use svc_agents::own::Own;
+use svc_agents::own::controls::consents;
 use svc_agents::own::controls::memory::Retention;
 use svc_agents::own::store;
 use svc_agents::own::tool_try::own_guardrail;
 use svc_agents::runtime::chain_balance::{ChainBalance, WalletBalance};
-use svc_agents::runtime::funds::{Balances, Funds, PersonFunds, Reading, Unread};
+use svc_agents::runtime::funds::{Balances, Funds, PersonFunds, Reading, Rows, Unread};
 use svc_agents::runtime::{
     self, Rt, RunError, Runtime, ThinkInput, ThinkResult, USAGE_ALERT_CROSSED, open_own_session,
 };
@@ -151,7 +152,14 @@ impl Ledger for FakeLedger {
 /// The funds of the runs that are not about the wallet: ample.
 struct Ample;
 impl Funds for Ample {
-    fn available(&self, _: &Pool, _: &str, _: &str, _: &str, _: &str) -> Result<Reading, Unread> {
+    fn available(
+        &self,
+        _: &mut dyn Rows,
+        _: &str,
+        _: &str,
+        _: &str,
+        _: &str,
+    ) -> Result<Reading, Unread> {
         Ok(Reading::Ledger(amt("100")))
     }
 }
@@ -1669,6 +1677,48 @@ fn consents_are_granted_withdrawn_and_granted_again_and_a_grant_waits_for_the_fr
         .1,
         "agents.own.not_found"
     );
+}
+
+/// Grant pressed several times at once for a class not yet granted (#8908): every press gets the one granted row, none
+/// raises `23505` on `own_agent_consents_key_uq`, the key the upsert's target does not name.
+#[test]
+fn grants_pressed_at_once_all_return_the_one_granted_row() {
+    let w = world_or_skip!();
+    let door = w.door();
+    const AT_ONCE: usize = 8;
+    let pool = Pool::new(
+        &db::connection_url(&w.db.url, "svc-agents").unwrap(),
+        AT_ONCE,
+    );
+    // Every connection open before the first press, so the presses meet at the insert, not at the connect.
+    let warm: Vec<_> = (0..AT_ONCE).map(|_| pool.get().unwrap()).collect();
+    drop(warm);
+    for _ in 0..25 {
+        let id = own_agent(&door, USER, Some("1"));
+        for class in ["own_data", "market_data", "draft_write", "live_write"] {
+            let gate = std::sync::Barrier::new(AT_ONCE);
+            let answers: Vec<_> = std::thread::scope(|s| {
+                let presses: Vec<_> = (0..AT_ONCE)
+                    .map(|_| {
+                        s.spawn(|| {
+                            gate.wait();
+                            consents::grant(&pool, USER, &id, class)
+                        })
+                    })
+                    .collect();
+                presses.into_iter().map(|p| p.join().unwrap()).collect()
+            });
+            let first = answers[0].as_ref().unwrap_or_else(|e| panic!("{e:?}"));
+            assert_eq!(text(first, "state"), "granted");
+            for a in &answers {
+                assert_eq!(a.as_ref().unwrap_or_else(|e| panic!("{e:?}")), first);
+            }
+            let rows = w.db.count(&format!(
+                "SELECT count(*) FROM agents.own_agent_consents WHERE agent_id = '{id}' AND data_class = '{class}'"
+            ));
+            assert_eq!(rows, 1);
+        }
+    }
 }
 
 // ── Memory and privacy (own/memory.test.ts) ─────────────────────────────────

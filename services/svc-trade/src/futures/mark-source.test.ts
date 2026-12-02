@@ -5,6 +5,7 @@ import { deepFullCloseLadder } from './ladder-policy.test-harness.js';
 import { memoryAcceptedMarkStore } from './accepted-mark.js';
 import { DEFAULT_FUTURES_MARK_POLICY, type MarkPolicy } from './mark-policy.js';
 import { parseAmount as amt, formatAmount, type PostRequest } from '@intafaced/ledger-client';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 /** Policy helper — spelled in the `prices.ts` four-field shape, never in ms. */
 function policy(overrides: Partial<MarkPolicy> = {}): MarkPolicy {
@@ -160,7 +161,7 @@ describe('integration: mark book → liquidation tick', () => {
       },
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger: {
+      ledger: tradeLedgerOver({
         async post(req: PostRequest) {
           posts.push(req);
           return { id: 'x', idempotencyKey: req.idempotencyKey } as never;
@@ -173,7 +174,7 @@ describe('integration: mark book → liquidation tick', () => {
             amount: 10n ** 30n,
           };
         },
-      },
+      }),
       now: () => new Date(1_000_000),
       liquidationIdFor: () => 'liq-1',
       ladder: deepFullCloseLadder(),

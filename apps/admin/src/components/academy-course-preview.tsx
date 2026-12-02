@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useResource } from '@/lib/hooks/use-resource';
 import { Chip } from '@/components/chip';
 import './desk.css';
 import { formatAsOf, formatWhen } from '@/lib/as-of';
@@ -112,9 +113,7 @@ export function CoursePrivateLinks({ courseId }: { courseId: string }) {
     setView(await fetchLinks(courseId));
     setRead(true);
   }, [courseId]);
-  useEffect(() => {
-    void reload();
-  }, [reload]);
+  useResource(() => reload(), `course-links:${courseId}`);
 
   const send = async (body: Record<string, unknown>) => {
     setBusy(true);

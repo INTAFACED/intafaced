@@ -454,36 +454,6 @@ pub fn update(d: &Deps<'_>, e: &Edit<'_>) -> Result<Schedule, Refusal> {
     })
 }
 
-/// One `scheduleRevisions` row: the revision, its amount and end, and when it was replaced.
-pub type Revision = (i64, Amount, Option<Instant>, Instant);
-
-/// `scheduleRevisions`: what the order said before each edit, newest first.
-pub fn revisions(d: &Deps<'_>, id: &str) -> Result<Vec<Revision>, Refusal> {
-    with(d.store, |c| {
-        let rows = c
-            .query(
-                &format!(
-                    "SELECT revision, amount::text, {}, {} FROM bank.schedule_revisions \
-                     WHERE schedule_id = $1::text::uuid ORDER BY revision DESC LIMIT 100",
-                    ms("ends_at"),
-                    ms("replaced_at")
-                ),
-                &[&id],
-            )
-            .map_err(|e| pg(&e))?;
-        rows.iter()
-            .map(|r| {
-                Ok((
-                    i64::from(r.get::<_, i32>(0)),
-                    parse_amount(&r.get::<_, String>(1)).map_err(Refusal::Other)?,
-                    r.get::<_, Option<i64>>(2).map(Instant),
-                    Instant(r.get(3)),
-                ))
-            })
-            .collect()
-    })
-}
-
 /// `cancelSchedule`: never touches occurrences already fired; cancel is not reverse.
 pub fn cancel(d: &Deps<'_>, id: &str) -> Result<(), Refusal> {
     let n = with(d.store, |c| {
@@ -1067,6 +1037,9 @@ fn settle(
                 }
                 Err(f) => return Err(ledger_fail(&f)),
             }
+        }
+        Err(f) if f.code() == Some(super::NO_PARTNER_BANK) => {
+            return mark_rejected(tx, exec, super::NO_PARTNER_BANK);
         }
         Err(f) => return Err(ledger_fail(&f)),
     };

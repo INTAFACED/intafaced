@@ -24,6 +24,7 @@ import {
   TEST_TIER,
 } from './control.testkit.js';
 import { createPayNamespaces } from '../namespaces/index.js';
+import { payLedgerOver } from '../ledger-client.js';
 
 /**
  * Founder reads of the control room: audit history (including captured_over_cap),
@@ -67,7 +68,7 @@ describe('founder control reads', () => {
 
   beforeEach(async () => {
     await resetControl(sql);
-    const pay = new PayService(sql, new MemoryLedger(), new RailRegistry([]), {});
+    const pay = new PayService(sql, payLedgerOver(new MemoryLedger()), new RailRegistry([]), {});
     merchantA = (await pay.createMerchant({ userId: OWNER_A, pricing: { feeBps: 0 } })).id;
     const changes = new ChangeService(sql);
     await applyChange(changes, sql, { scope: 'tier', change: { kind: 'upsert_tier', tier: TEST_TIER } });

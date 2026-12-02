@@ -179,12 +179,12 @@ class ServiceKeysTest {
         TestKey ops = TestKey.generate("svc-ops");
         List<ServiceKeys.Entry> keyring = List.of(trade.entry, ops.entry);
         String fill =
-                "{\"fillId\":\"fill-7\",\"orderId\":\"ord-1\",\"userId\":\"user-1\",\"marketId\":\"BTC/USDT\",\"side\":\"buy\",\"price\":\"100.25\",\"qty\":\"1.50\",\"quoteAmount\":\"150.375\",\"feeAsset\":\"USDT\",\"feeAmount\":\"0.15\",\"sequence\":11,\"ts\":\"2026-09-18T00:00:00Z\",\"source\":\"rest\"}";
+                "{\"fillId\":\"fill-7\",\"orderId\":\"ord-1\",\"userId\":\"user-1\",\"marketId\":\"BTC/USDT\",\"side\":\"buy\",\"price\":\"100.25\",\"qty\":\"1.50\",\"quoteAmount\":\"150.375\",\"feeAsset\":\"USDT\",\"feeAmount\":\"0.15\",\"cumQty\":\"2.50\",\"leavesQty\":\"0.50\",\"avgPx\":\"100.15\",\"sequence\":11,\"ts\":\"2026-09-18T00:00:00Z\",\"source\":\"rest\"}";
         String secret = "a".repeat(32);
         for (String mode : List.of("dual", "keypair")) {
-            // Signed no earlier than the verifier booted (a call signed before boot is stale by design).
-            long now = Instant.now().getEpochSecond();
-            ServiceKeys.Inbound s2s = new ServiceKeys.Inbound(new ServiceKeys.Verifier(SELF, keyring, Clock.systemUTC()), mode);
+            // Fixed clock: reading Instant.now() before constructing Verifier(Clock.systemUTC()) races across a
+            // whole-second boundary, making ts == bootSecond - 1 and rejecting the first call as stale (401).
+            ServiceKeys.Inbound s2s = new ServiceKeys.Inbound(new ServiceKeys.Verifier(SELF, keyring, clockAt(NOW)), mode);
             int port;
             try (java.net.ServerSocket probe = new java.net.ServerSocket(0)) {
                 port = probe.getLocalPort();
@@ -196,17 +196,17 @@ class ServiceKeysTest {
                 String url = "http://127.0.0.1:" + port + DropCopyIngest.PATH;
                 byte[] bytes = fill.getBytes(StandardCharsets.UTF_8);
                 // svc-trade by key: accepted past auth (a fill with no hub listener still answers 200 or a named refusal, never 401/403)
-                int viaKey = post(url, bytes, trade.sign(SELF, "POST", DropCopyIngest.PATH, bytes, "application/json", now));
+                int viaKey = post(url, bytes, trade.sign(SELF, "POST", DropCopyIngest.PATH, bytes, "application/json", NOW));
                 assertTrue(viaKey != 401 && viaKey != 403, mode + " key status " + viaKey);
                 // another service's valid key: 403
-                assertEquals(403, post(url, bytes, ops.sign(SELF, "POST", DropCopyIngest.PATH, bytes, "application/json", now)));
+                assertEquals(403, post(url, bytes, ops.sign(SELF, "POST", DropCopyIngest.PATH, bytes, "application/json", NOW)));
                 // a replay of the accepted call: 401
-                Map<String, List<String>> once = trade.sign(SELF, "POST", DropCopyIngest.PATH, bytes, "application/json", now);
+                Map<String, List<String>> once = trade.sign(SELF, "POST", DropCopyIngest.PATH, bytes, "application/json", NOW);
                 post(url, bytes, once);
                 assertEquals(401, post(url, bytes, once));
                 // a key-signed call for other bytes never falls back to the secret it also carries
                 Map<String, List<String>> both = new LinkedHashMap<>(
-                        trade.sign(SELF, "POST", DropCopyIngest.PATH, "{}".getBytes(StandardCharsets.UTF_8), "application/json", now));
+                        trade.sign(SELF, "POST", DropCopyIngest.PATH, "{}".getBytes(StandardCharsets.UTF_8), "application/json", NOW));
                 ServiceAuth.headersForBody(secret, fill).forEach((k, v) -> both.put(k, List.of(v)));
                 assertEquals(401, post(url, bytes, both));
                 // the shared secret alone: dual accepts, keypair refuses
@@ -220,6 +220,21 @@ class ServiceKeysTest {
                 }
             }
         }
+    }
+
+    @Test
+    void callSignedBeforeVerifierBootIsStaleAndAtBootSecondIsAccepted() throws Exception {
+        TestKey trade = TestKey.generate("svc-trade");
+        List<ServiceKeys.Entry> keyring = List.of(trade.entry);
+        byte[] body = "{\"a\":1}".getBytes(StandardCharsets.UTF_8);
+        // One second before bootSecond is inside the 60 s past window but still refused as stale by design.
+        ServiceKeys.Verifier verifier = new ServiceKeys.Verifier(SELF, keyring, clockAt(NOW + 1));
+        Map<String, List<String>> preBoot =
+                trade.sign(SELF, "POST", DropCopyIngest.PATH, body, "application/json", NOW);
+        assertEquals("stale", verifier.verify("POST", DropCopyIngest.PATH, preBoot, body).reason());
+        Map<String, List<String>> atBoot =
+                trade.sign(SELF, "POST", DropCopyIngest.PATH, body, "application/json", NOW + 1);
+        assertEquals(ServiceKeys.Status.ACCEPTED, verifier.verify("POST", DropCopyIngest.PATH, atBoot, body).status());
     }
 
     @Test

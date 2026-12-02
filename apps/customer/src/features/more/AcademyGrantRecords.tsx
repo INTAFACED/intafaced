@@ -1,10 +1,10 @@
-import { useLayoutEffect, useRef, useState } from 'react';
-import type { ApiResult } from '../../shared/api';
+import { useState } from 'react';
+import { useResource } from '../../shared/resource';
+import { useMounted } from '../../shared/outside';
 import { Button } from '@intafaced/ui/lit';
 import { useSession } from '../session';
 import { Details } from './catalogue-parts';
 import type { AcademyAction } from './academy-action';
-import type { GrantRecord } from './academy-grant-api';
 import { academyGrantCopy as copy } from './academy-grant-copy';
 import { EmptyNote, FailureNote, Waiting } from './volt-parts';
 
@@ -12,43 +12,25 @@ export function AcademyGrantRecords({ action, titles }: { action: AcademyAction;
   const { userId } = useSession();
   const { t, Copy, requestedLocale } = copy.useCopy();
   const context = action.readContext;
-  const alive = useRef(true),
-    currentRead = useRef<object | null>(null),
-    size = useRef(50);
-  const [view, setView] = useState<{
-    context: typeof context;
-    status: 'loading' | 'ready' | 'failed';
-    limit: number;
-    rows: GrantRecord[];
-    failure: Extract<ApiResult<unknown>, { ok: false }> | null;
-  }>({ context, status: 'loading', limit: 50, rows: [], failure: null });
+  const alive = useMounted(true);
   const current = () => alive.current && action.isCurrent();
-  async function read(limit: number) {
-    if (!current() || limit !== size.current) return;
-    const attempt = {};
-    currentRead.current = attempt;
-    setView({ context, status: 'loading', limit, rows: [], failure: null });
-    const guard = () => current() && currentRead.current === attempt && limit === size.current;
-    const result = await action.grantApi.readRecords(limit, guard);
-    if (!guard()) return;
-    setView({
-      context,
-      status: result.ok ? 'ready' : 'failed',
-      limit,
-      rows: result.ok ? result.data : [],
-      failure: result.ok ? null : result,
-    });
-  }
-  useLayoutEffect(() => {
-    alive.current = true;
-    size.current = 50;
-    void read(50);
-    return () => {
-      alive.current = false;
-      currentRead.current = null;
-    };
-  }, [context]);
-  const shown = view.context === context && current() ? view : null;
+  const [seen, setSeen] = useState({ context, reads: 0, limit: 50 });
+  const fresh = seen.context !== context;
+  const reads = fresh ? seen.reads + 1 : seen.reads;
+  const limit = fresh ? 50 : seen.limit;
+  if (fresh) setSeen({ context, reads, limit });
+  const records = useResource(
+    (signal) => action.grantApi.readRecords(limit, () => current() && !signal.aborted),
+    `academy-grant-records:${userId}:${reads}:${limit}`,
+  );
+  const shown = current()
+    ? {
+        status: records.resource.status,
+        limit,
+        rows: records.resource.status === 'ready' ? records.resource.data : [],
+        failure: records.resource.status === 'failed' ? records.resource.failure : null,
+      }
+    : null;
   const snapshot = action.snapshot;
   const proof = current() ? (snapshot.known?.grant ?? action.recorded) : null;
   const identity = (certId: string, reference: string) => (
@@ -135,14 +117,14 @@ export function AcademyGrantRecords({ action, titles }: { action: AcademyAction;
           <h3>
             <Copy k="records" />
           </h3>
-          <Button tone="secondary" onClick={() => void read(view.limit)} disabled={shown?.status === 'loading'}>
+          <Button tone="secondary" onClick={records.reload} disabled={shown?.status === 'loading'}>
             <Copy k="refresh" />
           </Button>
         </div>
         {!shown || shown.status === 'loading' ? (
           <Waiting label={t('loading')} />
         ) : shown.status === 'failed' && shown.failure ? (
-          <FailureNote result={shown.failure} retry={() => void read(shown.limit)} />
+          <FailureNote result={shown.failure} retry={records.reload} />
         ) : (
           <>
             {!shown.rows.length && <EmptyNote title={t('empty')} />}
@@ -159,13 +141,7 @@ export function AcademyGrantRecords({ action, titles }: { action: AcademyAction;
               <Copy k="window" params={{ count: shown.rows.length, limit: shown.limit }} />
             </p>
             {shown.rows.length >= shown.limit && shown.limit < 200 ? (
-              <Button
-                tone="secondary"
-                onClick={() => {
-                  size.current = Math.min(200, shown.limit + 50);
-                  void read(size.current);
-                }}
-              >
+              <Button tone="secondary" onClick={() => setSeen({ context, reads, limit: Math.min(200, shown.limit + 50) })}>
                 <Copy k="larger" />
               </Button>
             ) : (

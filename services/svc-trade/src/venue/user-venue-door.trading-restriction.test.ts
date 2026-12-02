@@ -159,6 +159,54 @@ describe('UserVenueDoor refuses new orders while identity restricts trading', ()
     expect(addsExposure({ kind: 'place_orders', orders: [order({ reduceOnly: true })] } as never)).toBe(false);
     expect(addsExposure({ kind: 'cancel_order', symbol: 'BTC-USDC', clientOrderKey: 'k' })).toBe(false);
   });
+
+  it('uses the live rank fee discount carried on the trading restriction read without a second rank call', async () => {
+    const restriction = new MemoryTradingRestrictionRead();
+    restriction.rankFeeDiscountBps.set(USER, 5000);
+    let rankCalls = 0;
+    const builder = { address: '0x0000000000000000000000000000000000000001', feeBps: a('0.4') };
+    const d = new UserVenueDoor({
+      connect: () => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 }) as never,
+      appEnv: 'test',
+      store: new InMemoryPreparedActionStore(),
+      stepUp: noStepUp,
+      builder,
+      now: () => new Date(),
+      listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC'])),
+      ordersPageMax: 50,
+      slippageCapBps: null,
+      closeSlippageBps: 1000,
+      tradingRestriction: restriction,
+      feeDiscounts: {
+        rankBps: async () => {
+          rankCalls++;
+          return 2500;
+        },
+        coupons: null,
+      },
+    });
+    const approve = await d.prepare(principal, {
+      owner,
+      signer,
+      intent: { kind: 'approve_builder_fee', builder: builder.address, maxFeeBps: a('0.5') },
+      actionKey: `approve-builder:${USER}:restriction-rank`,
+    });
+    await d.submit(principal, approve.actionKey, await sign(approve.prepared));
+    const sell = () => order({ side: 'sell', price: a('90000'), clientOrderKey: keyed() });
+    const prepared = await d.prepare(principal, { owner, signer, intent: sell() });
+    expect(rankCalls).toBe(0);
+    expect(prepared.prepared.intent.kind).toBe('place_order');
+    if (prepared.prepared.intent.kind === 'place_order') {
+      expect(prepared.prepared.intent.builderFee?.feeBps).toBe(a('0.2'));
+    }
+    // When identity does not include rankFeeDiscountBps (e.g. an older identity instance), the door falls back to rankBps.
+    restriction.rankFeeDiscountBps.delete(USER);
+    const fallback = await d.prepare(principal, { owner, signer, intent: sell() });
+    expect(rankCalls).toBe(1);
+    if (fallback.prepared.intent.kind === 'place_order') {
+      expect(fallback.prepared.intent.builderFee?.feeBps).toBe(a('0.3'));
+    }
+  });
 });
 
 describe("identity's trading restriction read", () => {
@@ -172,30 +220,34 @@ describe("identity's trading restriction read", () => {
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
-  it('asks the record path for the person and answers its restricted flag', async () => {
+  it('asks the record path for the person once and answers its restricted flag, email proof and optional rank discount', async () => {
     const asked: string[] = [];
     const read = reading((url) => {
       asked.push(url);
-      return json({ userId: ID, restricted: true });
+      return json({ userId: ID, restricted: true, emailProof: 'missing', rankFeeDiscountBps: 25 });
     });
-    expect(await read.restricted(ID)).toBe(true);
+    expect(await read.read(ID)).toEqual({ restricted: true, emailProof: 'missing', rankFeeDiscountBps: 25 });
     expect(asked).toEqual([`http://identity.test/internal/trading-restriction/${ID}`]);
   });
 
   it('a refusal, an answer for another person, or a reply off the record is unavailable, never unrestricted', async () => {
     await expect(
-      reading(() => json({ error: 'account not found', code: 'identity.account_not_found' }, 404)).restricted(ID),
+      reading(() => json({ error: 'account not found', code: 'identity.account_not_found' }, 404)).read(ID),
     ).rejects.toMatchObject({
       name: 'TradingRestrictionUnavailable',
     });
     await expect(
-      reading(() => json({ userId: '11111111-1111-4111-8111-1111111120a9', restricted: false })).restricted(ID),
+      reading(() => json({ userId: '11111111-1111-4111-8111-1111111120a9', restricted: false, emailProof: 'accepted' })).read(ID),
     ).rejects.toMatchObject({ name: 'TradingRestrictionUnavailable' });
-    await expect(reading(() => json({ userId: ID })).restricted(ID)).rejects.toMatchObject({ name: 'TradingRestrictionUnavailable' });
+    await expect(reading(() => json({ userId: ID })).read(ID)).rejects.toMatchObject({ name: 'TradingRestrictionUnavailable' });
+    // An answer with no email proof is off the record: unavailable, never read as proved.
+    await expect(reading(() => json({ userId: ID, restricted: false })).read(ID)).rejects.toMatchObject({
+      name: 'TradingRestrictionUnavailable',
+    });
     await expect(
       reading(() => {
         throw new Error('TEST: connection refused');
-      }).restricted(ID),
+      }).read(ID),
     ).rejects.toMatchObject({ name: 'TradingRestrictionUnavailable' });
   });
 });

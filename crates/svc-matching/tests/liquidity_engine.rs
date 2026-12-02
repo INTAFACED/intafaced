@@ -105,7 +105,7 @@ impl EngineJournal for Boom {
         }
         self.inner.append(command)
     }
-    fn read(&self) -> &[JournalRecord] {
+    fn read(&self) -> Result<Vec<JournalRecord>, JournalError> {
         self.inner.read()
     }
     fn len(&self) -> usize {
@@ -243,7 +243,12 @@ fn crash_window(side: Side, qty: &str, mutation: &str) -> std::path::PathBuf {
     let mut j1 = FileJournal::open(&path).unwrap();
     j1.append(&in_flight(REST, mutation, qty, "2026-09-03T00:00:01.000Z"))
         .unwrap();
-    assert!(!j1.read().iter().any(|r| r.kind() == Some("cancel")));
+    assert!(
+        !j1.read()
+            .unwrap()
+            .iter()
+            .any(|r| r.kind() == Some("cancel"))
+    );
     j1.close().unwrap();
     path
 }
@@ -258,6 +263,7 @@ fn has_cancel(engine: &MatchingEngine) -> bool {
     engine
         .journal()
         .read()
+        .unwrap()
         .iter()
         .any(|r| r.kind() == Some("cancel"))
 }
@@ -338,7 +344,7 @@ fn ifm_unknown_in_flight_refuses_further_mutation_and_does_not_invent_a_reconstr
     let mut recovered = recovered_from(&path);
 
     assert_eq!(live_ids(&recovered, MARKET), ids(&[REST]));
-    let books = replay(recovered.journal().read());
+    let books = replay(&recovered.journal().read().unwrap());
     assert_eq!(books.resting_orders(Some(MARKET)).len(), 1);
 
     let cancel = recovered
@@ -548,7 +554,7 @@ fn ifm_crash_crash_window_recover_leaves_rest_live_no_invented_cancel_mutations_
     assert_eq!(recovered.resting_orders(Some(MARKET)).len(), 1);
     assert!(!has_cancel(&recovered));
 
-    let books = replay(recovered.journal().read());
+    let books = replay(&recovered.journal().read().unwrap());
     assert_eq!(live_ids(&books, MARKET), ids(&[REST]));
 }
 
@@ -556,7 +562,7 @@ fn ifm_crash_crash_window_recover_leaves_rest_live_no_invented_cancel_mutations_
 fn ifm_crash_replay_of_crash_window_journal_does_not_drop_the_rest_and_does_not_emit_a_cancel() {
     let path = crash_window(Side::Buy, "1", "amend");
     let j2 = FileJournal::open(&path).unwrap();
-    let records = j2.read().to_vec();
+    let records = j2.read().unwrap().to_vec();
     drop(j2);
     assert!(!records.iter().any(|r| r.kind() == Some("cancel")));
     let bus = Bus::default();
@@ -609,7 +615,6 @@ fn quote(
     MassQuote {
         set_id: set_id.to_owned(),
         market_id: MARKET.to_owned(),
-        account_id: "desk".to_owned(),
         one_sided,
         bid,
         ask,
@@ -955,6 +960,7 @@ fn auction_uncross_uncross_with_rules_unset_is_refused_book_identical_no_fills()
         !engine
             .journal()
             .read()
+            .unwrap()
             .iter()
             .any(|r| r.kind() == Some("uncross"))
     );
@@ -1004,10 +1010,11 @@ fn auction_uncross_journal_does_not_grow_a_fake_uncross_record_that_would_print_
         !engine
             .journal()
             .read()
+            .unwrap()
             .iter()
             .any(|r| r.kind() == Some("uncross"))
     );
-    let recovered = replay(engine.journal().read());
+    let recovered = replay(&engine.journal().read().unwrap());
     assert_eq!(live_ids(&recovered, MARKET), ids(&[REST]));
     assert_eq!(
         book_state(&recovered).get("lastTradePrice"),

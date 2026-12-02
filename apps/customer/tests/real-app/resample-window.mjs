@@ -1,4 +1,5 @@
 // The window J-algo-dev-16 #3 backtests and resamples, and the round trips its strategy closes on that window's bars.
+// J-algo-dev-01 #5 runs the same 1-and-2-bar averages and waits on the same count (`FIRST_BACKTEST_WAIT`).
 
 /**
  * How far back #3's window reaches, in minutes: into the TEST chart history the stack was seeded with, not only into the
@@ -35,3 +36,15 @@ export function roundTrips(bars) {
   }
   return trips;
 }
+
+/**
+ * What J-algo-dev-01 #5 waits for before it fixes the window #5 to #9 all run on: a closed round trip of its strategy (the
+ * same 1-and-2-bar averages as above). #7 reads the profit factor and the trade statistics of #6's run, which a run that
+ * only bought never has: with no round trip the run reports `no_trades`, and #9's history then misses #7's empty run.
+ * The window also still holds the 8 closed bars #6 waits for on it: fixed with fewer, it can never gain one.
+ */
+export const FIRST_BACKTEST_WAIT = {
+  least: 1,
+  count: (bars) => (bars.length >= 8 ? roundTrips(bars) : 0),
+  what: 'closed round trips of the strategy on at least 8 closed bars',
+};

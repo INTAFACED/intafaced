@@ -1,4 +1,5 @@
-import { useEffect, useState, type ChangeEvent } from 'react';
+import { useState, type ChangeEvent } from 'react';
+import { useBlobUrlLifetime } from '../../../../shared/object-url';
 import {
   CHECKOUT_DEFAULT_BRAND_COLOR,
   checkoutButtonTextColor,
@@ -88,7 +89,7 @@ function LookForm({
       : { kind: 'none' },
   );
   const [busy, setBusy] = useState(false);
-  useEffect(() => () => void (logo.kind === 'new' && URL.revokeObjectURL(logo.src)), [logo]);
+  useBlobUrlLifetime(logo.kind === 'new' ? logo.src : null);
   const colorOk = COLOR.test(color.trim());
   const types = typeNames(rules.logoTypes);
 

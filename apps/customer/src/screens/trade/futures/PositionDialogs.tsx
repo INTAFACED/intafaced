@@ -2,8 +2,8 @@ import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { useMounted } from '../../../shared/outside';
 import { useResource } from '../../../shared/resource';
 import type { Position } from '@intafaced/exchange-contract/schemas';
-import { Button, Menu, Segmented } from '@intafaced/ui/lit';
-import { Checkbox, DecimalInput, KeyValue, Sheet } from '@intafaced/ui/lit/templates';
+import { Button, Checkbox, Menu, Segmented } from '@intafaced/ui/lit';
+import { DecimalInput, KeyValue, Sheet } from '@intafaced/ui/lit/templates';
 import { fmtAmount, fmtPrice } from '../../../data/format';
 import { useSession } from '../../../features/session/session';
 import type { ConditionalOrder, PositionPreview, Reverse, RiskStop, StopInput } from './api';
@@ -737,12 +737,9 @@ export function ReverseDialog({ position, onClose, onRefusal }: Omit<DialogBase,
         ) : null}
         {moved ? <p className="lt-warn">{t('Reverse review moved')}</p> : null}
         {tierNeeded && tier ? (
-          <Checkbox
-            label={t('Reverse tier accept', { tier: String(tier.projected), to: sideWord(t, to) })}
-            checked={tierAccepted}
-            disabled={finished}
-            onChange={(event) => setTierAccepted(event.currentTarget.checked)}
-          />
+          <Checkbox checked={tierAccepted} disabled={finished} onCheckedChange={(checked) => setTierAccepted(checked)}>
+            {t('Reverse tier accept', { tier: String(tier.projected), to: sideWord(t, to) })}
+          </Checkbox>
         ) : null}
       </section>
       {result ? (

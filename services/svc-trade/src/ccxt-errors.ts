@@ -431,6 +431,10 @@ const TRADE_ERROR_MAP: Record<TradeErrorCode, Arm> = {
   'trade.hold_uncovered': { ccxt: 'ExchangeError', status: 500 },
   /** Raised on the bus cancel path only, never on a request: the fill settles first, then the cancel is redelivered. */
   'trade.cancel_ahead_of_fill': { ccxt: 'ExchangeNotAvailable', status: 503 },
+  /** An amend arrived while an engine-matched fill is not yet in trade.fills; wait for the fill and retry. */
+  'trade.amend_ahead_of_fill': { ccxt: 'ExchangeNotAvailable', status: 503 },
+  /** A close waits for a fill the ledger has not paid; the fill-booking control pays it, then the order closes. */
+  'trade.fill_unpaid': { ccxt: 'ExchangeNotAvailable', status: 503 },
   /** Raised by the operator reconcile only, never on a request: an engine miss waits for the owner's floor. */
   'trade.engine_miss_unproven': { ccxt: 'ExchangeNotAvailable', status: 503 },
   /**
@@ -575,6 +579,8 @@ const TRADE_ERROR_MAP: Record<TradeErrorCode, Arm> = {
   'trade.history_book_interval_unset': { ccxt: 'NotSupported', status: 400 },
   /** Requested historical dataset id does not exist (RC-cex-spot-05). */
   'trade.history_dataset_not_found': { ccxt: 'OrderNotFound', status: 404 },
+  /** A correction names a venue file: it exists, and it is the venue's record as read, never corrected. */
+  'trade.history_venue_file_not_corrected': { ccxt: 'NotSupported', status: 409 },
 };
 
 /**

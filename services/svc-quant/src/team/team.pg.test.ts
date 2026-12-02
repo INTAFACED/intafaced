@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { QuantError } from '../errors.js';
 import type { QuotaGate } from '../quota/quota.js';
 import { createPostgresTeamRepository } from './postgres-repository.js';
+import { ageEditLock } from './test-age-door.js';
 
 // AL-team-01 (J-algo-dev-08): collaborators, the edit lock, support grants and support reads on Postgres.
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -118,5 +119,27 @@ describe.skipIf(!ready)('strategy team store on Postgres (AL-team-01)', () => {
       /quant\.support_audit_immutable/,
     );
     await expect(sql.unsafe(`DELETE FROM "${SCHEMA}"."support_reads"`)).rejects.toThrow(/quant\.support_audit_immutable/);
+  });
+
+  it('the TEST age door ages a live edit lock past its end, so another person takes it; a lapsed or missing lock is not aged', async () => {
+    const age = ageEditLock(sql, SCHEMA);
+    await sql.unsafe(`DELETE FROM "${SCHEMA}"."strategy_edit_locks" WHERE strategy_id = 's2'`);
+    const held = await repo.takeLock({ strategyId: 's2', holderId: MATE, at: new Date(), ttlMs: 45_000 });
+    expect(held.taken).toBe(true);
+    expect((await repo.takeLock({ strategyId: 's2', holderId: OWNER, at: new Date(), ttlMs: 45_000 })).taken).toBe(false);
+    const aged = await age('s2', 46_000);
+    // Both times moved back by exactly the same amount: the lock's length is unchanged, and its end is now behind us.
+    expect(aged).toEqual({
+      holderId: MATE,
+      takenAt: new Date(Date.parse(held.lock.takenAt) - 46_000).toISOString(),
+      expiresAt: new Date(Date.parse(held.lock.expiresAt) - 46_000).toISOString(),
+    });
+    expect(Date.parse(aged!.expiresAt!)).toBeLessThan(Date.now());
+    expect(await age('s2', 1_000)).toBeNull();
+    expect(await age('no-such-strategy', 1_000)).toBeNull();
+    expect(await repo.takeLock({ strategyId: 's2', holderId: OWNER, at: new Date(), ttlMs: 45_000 })).toMatchObject({
+      taken: true,
+      lock: { holderId: OWNER },
+    });
   });
 });

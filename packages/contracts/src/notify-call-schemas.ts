@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { noticeCategorySchema } from './status-page.js';
 import { jsonValueSchema } from './procedure-strict-schema.js';
+import { alertMarketSchema } from './notify-room.js';
 
 // Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
 /** The schemas svc-notify's records share, moved from the service so the records and every caller read one copy. */
@@ -262,6 +263,8 @@ export const priceAlertOutput = z.object({
   id: z.string().guid(),
   userId: z.string(),
   marketId: z.string(),
+  /** The typed market: ours by id, or the venue's by symbol. `marketId` carries the same id or symbol. Absent: one of ours. */
+  market: alertMarketSchema.optional(),
   kind: z.enum(SOURCED_ALERT_KINDS),
   direction: z.enum(['above', 'below']),
   targetPrice: z.string(),

@@ -30,6 +30,7 @@ import { LIQUIDATION_IN_PROGRESS, POSITION_UNDER_REVIEW } from './position-servi
 import { sqlLiquidationRungStore } from './tick-stores.js';
 import { sqlDatedSettlementPositionLoader, sqlLiquidationPositionLoader } from './position-loaders.js';
 import type { FuturesLadderPolicy } from './maintenance-ladder.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -84,7 +85,7 @@ describe('position-service: liquidation hold (Postgres)', () => {
   const PROFIT_SOURCE = formatAccountRef(recipeProfitFundingAccount('USDT'));
   const feed = (price: string) => marks.set({ marketId: MARKET, price, quality: 'mid', asOfMs: NOW.getTime() });
   const build = (ladder?: ConstructorParameters<typeof PositionService>[2]['ladder']) =>
-    new PositionService(sql, ledger, {
+    new PositionService(sql, tradeLedgerOver(ledger), {
       marks: marks.source(),
       profitSource: profitSourceFromConfig(PROFIT_SOURCE),
       maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,
@@ -376,7 +377,7 @@ describe('position-service: liquidation hold (Postgres)', () => {
             fromSize: amt('1'),
             fromMargin: amt('7500'),
             plan: {
-              recipes: [],
+              calls: [],
               sizeClosed: amt('0.1'),
               marginRemaining: amt('7000'),
               marginTaken: amt('500'),
@@ -405,6 +406,169 @@ describe('position-service: liquidation hold (Postgres)', () => {
         expect(await rowMargin(id)).toBe(await pot(id)); // ledger pot == row margin whoever won
       }
       expect(rungWon + reduceWon).toBe(6);
+    });
+
+    function buildWithSql(customSql: typeof sql) {
+      return new PositionService(customSql, tradeLedgerOver(ledger), {
+        marks: marks.source(),
+        profitSource: profitSourceFromConfig(PROFIT_SOURCE),
+        maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,
+        bus: new MemoryEventBus('svc-trade'),
+        now: () => NOW,
+      });
+    }
+
+    function beginInput(id: string, kind: 'partial' | 'closing' | 'matched', fromMargin = amt('7500')) {
+      return {
+        rungId: randomUUID(),
+        positionId: id,
+        liquidationId: `liq:${id}`,
+        kind,
+        fromSize: amt('1'),
+        fromMargin,
+        plan: {
+          calls: [],
+          sizeClosed: kind === 'partial' ? amt('0.1') : amt('1'),
+          marginRemaining: kind === 'partial' ? amt('7000') : 0n,
+          marginTaken: kind === 'partial' ? amt('500') : fromMargin,
+          releaseShort: 0n,
+          lossShort: 0n,
+          reason: kind === 'partial' ? ('ladder_partial' as const) : ('bankrupt_full_close' as const),
+          fromInsurance: 0n,
+          marginAsset: 'USDT',
+        },
+      };
+    }
+
+    for (const kind of ['partial', 'closing'] as const) {
+      it(`deterministic: ${kind} store.begin between reduceIsolatedMargin Tx 2a and Tx 2b returns changed while margin_adjust_request is set`, async () => {
+        const id = await openPosition('new');
+        const store = sqlLiquidationRungStore(sql);
+        let beginCalls = 0;
+        let begunMidFlight: Awaited<ReturnType<typeof store.begin>> | undefined;
+        let sawStampedAttempt = false;
+
+        const proxiedSql = new Proxy(sql, {
+          get(target, prop, receiver) {
+            if (prop === 'begin') {
+              return async (...args: Parameters<typeof sql.begin>) => {
+                beginCalls += 1;
+                // Call 1 = claimMarginAdjustment (Tx 1), Call 2 = prepare + stampAttemptInTx (Tx 2a), Call 3 = post + update (Tx 2b).
+                if (beginCalls === 3) {
+                  const [pos] = await sql<{ margin_adjust_request: string | null; margin_current: string }[]>`
+                    SELECT margin_adjust_request, margin_current FROM trade.positions WHERE id = ${id}
+                  `;
+                  const [adj] = await sql<{ post_attempted_at: Date | null }[]>`
+                    SELECT post_attempted_at FROM trade.position_margin_adjustments
+                    WHERE position_id = ${id} AND status = 'pending'
+                  `;
+                  expect(pos!.margin_adjust_request).not.toBeNull();
+                  expect(formatAmount(amt(pos!.margin_current))).toBe('7500');
+                  expect(adj?.post_attempted_at).not.toBeNull();
+                  sawStampedAttempt = true;
+                  begunMidFlight = await store.begin(beginInput(id, kind));
+                  expect(begunMidFlight).toEqual({ status: 'changed' });
+                }
+                return target.begin(...args);
+              };
+            }
+            return Reflect.get(target, prop, receiver);
+          },
+        });
+
+        const reduced = await buildWithSql(proxiedSql).reduceIsolatedMargin({
+          ...common(id),
+          amount: amt('100'),
+          clientAdjustmentId: `det-${kind}-${id}`,
+        });
+
+        expect(sawStampedAttempt).toBe(true);
+        expect(begunMidFlight).toEqual({ status: 'changed' });
+        expect(reduced.collateral).toBe('7400');
+        expect(await store.findLive(id)).toBeNull();
+        expect(await pot(id)).toBe('7400');
+        expect(await rowMargin(id)).toBe('7400');
+
+        // Once the adjustment finishes and clears margin_adjust_request, a new rung at the updated margin succeeds.
+        const after = await store.begin(beginInput(id, kind, amt('7400')));
+        expect(after.status).toBe('created');
+      });
+    }
+
+    for (const op of [
+      {
+        name: 'reduceIsolatedMargin',
+        run: (svc: PositionService, id: string) =>
+          svc.reduceIsolatedMargin({ ...common(id), amount: amt('100'), clientAdjustmentId: `det-matched-reduce-${id}` }),
+      },
+      {
+        name: 'addIsolatedMargin',
+        run: (svc: PositionService, id: string) =>
+          svc.addIsolatedMargin({ ...common(id), amount: amt('100'), clientAdjustmentId: `det-matched-add-${id}` }),
+      },
+      {
+        name: 'setLeverage',
+        run: (svc: PositionService, id: string) =>
+          svc.setLeverage({ ...common(id), leverage: amt('8'), clientAdjustmentId: `det-matched-lev-${id}` }),
+      },
+    ]) {
+      it(`deterministic: matched store.begin between ${op.name} Tx 2a and Tx 2b wins and Tx 2b refuses liquidation_in_progress without posting`, async () => {
+        const id = await openPosition('new');
+        const store = sqlLiquidationRungStore(sql);
+        let beginCalls = 0;
+        let begunMidFlight: Awaited<ReturnType<typeof store.begin>> | undefined;
+        let sawStampedAttempt = false;
+
+        const proxiedSql = new Proxy(sql, {
+          get(target, prop, receiver) {
+            if (prop === 'begin') {
+              return async (...args: Parameters<typeof sql.begin>) => {
+                beginCalls += 1;
+                if (beginCalls === 3) {
+                  const [pos] = await sql<{ margin_adjust_request: string | null }[]>`
+                    SELECT margin_adjust_request FROM trade.positions WHERE id = ${id}
+                  `;
+                  const [adj] = await sql<{ post_attempted_at: Date | null }[]>`
+                    SELECT post_attempted_at FROM trade.position_margin_adjustments
+                    WHERE position_id = ${id} AND status = 'pending'
+                  `;
+                  expect(pos!.margin_adjust_request).not.toBeNull();
+                  expect(adj?.post_attempted_at).not.toBeNull();
+                  sawStampedAttempt = true;
+                  begunMidFlight = await store.begin(beginInput(id, 'matched'));
+                }
+                return target.begin(...args);
+              };
+            }
+            return Reflect.get(target, prop, receiver);
+          },
+        });
+
+        await expect(op.run(buildWithSql(proxiedSql), id)).rejects.toMatchObject(refused(LIQUIDATION_IN_PROGRESS));
+
+        expect(sawStampedAttempt).toBe(true);
+        expect(begunMidFlight?.status).toBe('created');
+        expect(await pot(id)).toBe('7500');
+        expect(await rowMargin(id)).toBe('7500');
+        const [row] = await sql<{ margin_adjust_request: string | null }[]>`
+          SELECT margin_adjust_request FROM trade.positions WHERE id = ${id}
+        `;
+        expect(row!.margin_adjust_request).toBeNull();
+        const pending = await sql`
+          SELECT 1 FROM trade.position_margin_adjustments WHERE position_id = ${id} AND status = 'pending'
+        `;
+        expect(pending).toHaveLength(0);
+      });
+    }
+
+    it('an already-live rung still returns live even while margin_adjust_request is set (e.g. addIsolatedMargin on a partial rung)', async () => {
+      const id = await openPosition('new');
+      const store = sqlLiquidationRungStore(sql);
+      const first = await store.begin(beginInput(id, 'partial'));
+      expect(first.status).toBe('created');
+      await sql`UPDATE trade.positions SET margin_adjust_request = 'add:100' WHERE id = ${id}`;
+      const second = await store.begin(beginInput(id, 'partial'));
+      expect(second.status).toBe('live');
     });
   });
 

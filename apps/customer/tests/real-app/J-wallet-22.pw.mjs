@@ -474,9 +474,36 @@ function walletPrompts(page) {
   });
   return asked;
 }
-/** The session key this tab holds (the page keeps it in its own sessionStorage; never sent anywhere). */
-const heldInTab = (page, userId) =>
-  page.evaluate((k) => JSON.parse(sessionStorage.getItem(k) ?? 'null'), `intafaced.venue-session-key:${userId}`);
+/** Every 64-hex run in `text`, at every offset, that is the private key for `address`. */
+function keysFor(address, text) {
+  const found = [];
+  for (const run of String(text)
+    .toLowerCase()
+    .match(/[0-9a-f]{64,}/g) ?? []) {
+    for (let i = 0; i + 64 <= run.length; i += 1) {
+      const candidate = `0x${run.slice(i, i + 64)}`;
+      try {
+        if (privateKeyToAccount(candidate).address.toLowerCase() === address.toLowerCase()) found.push(candidate);
+      } catch {
+        /* not a valid key */
+      }
+    }
+  }
+  return found;
+}
+/**
+ * The session key for `address` wherever page script can read it back in this tab: its sessionStorage and localStorage.
+ * The page keeps the key in its memory only, so this is always empty.
+ */
+const keyReadableInTab = async (page, address) =>
+  keysFor(
+    address,
+    await page.evaluate(() =>
+      [sessionStorage, localStorage]
+        .flatMap((store) => Array.from({ length: store.length }, (_, i) => `${store.key(i)}=${store.getItem(store.key(i))}`))
+        .join('\n'),
+    ),
+  );
 
 async function startSession(page) {
   await sessionPanel(page)
@@ -590,12 +617,12 @@ test(`${J} #8 starts a trading session and places two orders: one approval after
   // The venue's own record: the key is approved on the person's account, under the session key's name, with that expiry.
   const listed = (await venueAgents(address)).find((a) => a.address === first);
   expect(listed).toEqual({ address: first, name: SESSION_KEY_NAME, validUntil: new Date(expiresAt).toISOString() });
-  // INTAFACED holds the address and the venue's answer, never the key.
-  const held = await heldInTab(page, client.userId);
-  expect(held.address).toBe(first);
+  // The key is in the tab's memory only: no page script can read it back from the tab's storage.
+  expect(await keyReadableInTab(page, first)).toEqual([]);
+  // INTAFACED holds the address and the venue's answer, never the key: nothing in its record is the key for that address.
   const record = await client.get(`/api/v1/venue/session?owner=${address.toLowerCase()}`);
   expect(record.status).toBe(200);
-  expect(JSON.stringify(record.body).toLowerCase()).not.toContain(held.privateKey.slice(2).toLowerCase());
+  expect(keysFor(first, JSON.stringify(record.body))).toEqual([]);
 
   // ── Two orders, signed by the session key, with no second prompt ────────────────────────────────────────────────
   const ordersBefore = (await testVenue('/open-orders', { account: await venueAccount(address) })).value.length;
@@ -700,15 +727,16 @@ test(`${J} #8 starts a trading session and places two orders: one approval after
     await expect(sessionPanel(page).getByRole('button', { name: 'Start a new session' })).toBeVisible();
 
     // ── Ending the session revokes the key on the venue; an order signed by it is refused ─────────────────────────
-    const thirdKey = await heldInTab(b, client.userId);
-    expect(thirdKey.address).toBe(third);
+    await expect(sessionPanel(b).locator('[data-session-key]')).toHaveText(third);
+    expect(await keyReadableInTab(b, third)).toEqual([]);
     await sessionPanel(b).getByRole('button', { name: 'End trading session' }).click();
     await expect(
       sessionPanel(b).getByText('You ended your trading session. Its key is revoked on the venue and is never approved again.'),
     ).toBeVisible({ timeout: 30_000 });
     expect(bPrompts).toHaveLength(2);
     expect(await sessionAgents(address)).toEqual([]);
-    expect(await heldInTab(b, client.userId)).toBeNull();
+    await expect(sessionPanel(b)).not.toHaveAttribute('data-session-state', 'on');
+    expect(await keyReadableInTab(b, third)).toEqual([]);
     // Prepared in the sign-in that started the session, so the venue itself refuses the revoked key.
     const after = await asB('/api/v1/venue/prepare', {
       owner: address.toLowerCase(),
@@ -737,8 +765,8 @@ test(`${J} #8 starts a trading session and places two orders: one approval after
     await openRoom(b, who);
     await expect(sessionPanel(b).getByRole('button', { name: 'Start trading session' })).toBeVisible({ timeout: 20_000 });
     await expect(sessionPanel(b).locator('[data-session-key]')).toHaveCount(0);
-    // The key the tab kept from before the sign-out is dropped, never used again.
-    await expect.poll(() => heldInTab(b, client.userId)).toBeNull();
+    // The key from before the sign-out is dropped, never used again, and was never readable from the tab's storage.
+    expect(await keyReadableInTab(b, fourth)).toEqual([]);
     // The key from before the sign-out signs nothing now, before any new session and while the venue still lists it: an
     // order signed by it, prepared in the new sign-in, is refused.
     expect(await sessionAgents(address)).toEqual([fourth]);

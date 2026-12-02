@@ -22,6 +22,7 @@ import {
 } from '../spot/testing.js';
 import { truncateTradeExceptOrderEvents } from '../orders/order-events.js';
 import { ALGO_VOLUME_IMMATURE_CODE } from './algo-policy.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const ALICE = 'a1111111-1111-4111-8111-111111111111';
 const NOW = new Date('2026-08-24T16:00:00.000Z');
@@ -58,7 +59,7 @@ describe('POV participation basis at create (isolated PostgreSQL)', () => {
       },
     };
     const controls = new TradingControls(db.sql, { check: async () => 'enabled' }, identity);
-    return new TradeService(db.sql, ledger, matching, perks, new MemoryEventBus('svc-trade'), {
+    return new TradeService(db.sql, tradeLedgerOver(ledger), matching, perks, new MemoryEventBus('svc-trade'), {
       emailProof: new StubEmailProof(),
       accountAdmission: controls,
       marketLifecycle: READY_MARKET_LIFECYCLE,

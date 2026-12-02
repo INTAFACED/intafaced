@@ -1,6 +1,6 @@
 // volt-room: /uc/promotion
 // volt-room: /uc/invitingmining
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button, Field } from '@intafaced/ui/lit';
 import { UserPlus } from 'lucide-react';
 import { FirstState, OverviewTemplate, Sheet } from '@intafaced/ui/lit/templates';
@@ -36,6 +36,9 @@ import { PromotionTabs, promotionsViewFor } from './promotion-tabs';
 import { callAs } from '../../shared/api';
 import { ShortReference } from '../../shared/ShortReference';
 import { IDENTITY_AFFILIATES_CREATE_SHARE, IDENTITY_AFFILIATES_REVOKE_SHARE } from '@intafaced/contracts/identity-affiliates-procedures';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { useMounted, useEventListener, useWhenSet } from '../../shared/outside';
+import { useLifetime } from '../../shared/lifetime';
 
 type Intent = {
   owner: string;
@@ -75,8 +78,8 @@ export function Promotions({ path = '/uc/promotion' }: { path?: string }) {
     owner: userId,
     value: userId ? readShares(userId) : empty,
   }));
-  const mounted = useRef(true),
-    mount = useRef({}),
+  const mounted = useMounted();
+  const mount = useRef({}),
     original = useRef<Intent | null>(null),
     running = useRef<Intent | null>(null);
   const abort = useRef<AbortController | null>(null);
@@ -89,52 +92,9 @@ export function Promotions({ path = '/uc/promotion' }: { path?: string }) {
   const readyHeading = useRef<HTMLHeadingElement | null>(null);
   const readyFocus = useRef<{ intent: Intent; moved: boolean } | null>(null);
   const heldLink = useRef<ShareLink | null>(null);
-  useLayoutEffect(() => {
-    mounted.current = true;
-    const departed = () => {
-      const path = location.pathname + location.search;
-      if (path === routeContext.current.path) return;
-      // Invalidate synchronously for every observed departure, even if React
-      // batches departure and return into one render with the original URL.
-      routeContext.current = { path, generation: {} };
-      original.current = null;
-      running.current = null;
-      abort.current?.abort();
-      abort.current = null;
-      readyFocus.current = null;
-      heldLink.current = null;
-      setReview(null);
-      setActive(null);
-      setKnown([]);
-      setLink(null);
-      setCopied(null);
-      setProblem(null);
-      // Durable originals remain; departure cannot establish their outcome.
-    };
-    window.addEventListener('popstate', departed);
-    return () => {
-      mounted.current = false;
-      routeContext.current = { path: location.pathname + location.search, generation: {} };
-      original.current = null;
-      readyFocus.current = null;
-      heldLink.current = null;
-      abort.current?.abort();
-      window.removeEventListener('popstate', departed);
-    };
-  }, []);
-  useEffect(() => {
-    mounted.current = true;
-    const changed = (event: StorageEvent) => {
-      if (userId && (event.key === shareKey(userId) || event.key === null)) setStored({ owner: userId, value: readShares(userId) });
-    };
-    window.addEventListener('storage', changed);
-    return () => {
-      mounted.current = false;
-      abort.current?.abort();
-      window.removeEventListener('storage', changed);
-    };
-  }, [userId]);
-  useEffect(() => {
+  const [seenActor, setSeenActor] = useState({ api, userId });
+  if (seenActor.api !== api || seenActor.userId !== userId) {
+    setSeenActor({ api, userId });
     privateContext.current = { api, userId };
     original.current = null;
     abort.current?.abort();
@@ -146,7 +106,31 @@ export function Promotions({ path = '/uc/promotion' }: { path?: string }) {
     setCopied(null);
     setProblem(null);
     setStored({ owner: userId, value: userId ? readShares(userId) : empty });
-  }, [api, userId]);
+  }
+  useLifetime(() => abort.current?.abort(), userId);
+  useEventListener(window, 'popstate', () => {
+    const path = location.pathname + location.search;
+    if (path === routeContext.current.path) return;
+    // Invalidate synchronously for every observed departure, even if React
+    // batches departure and return into one render with the original URL.
+    routeContext.current = { path, generation: {} };
+    original.current = null;
+    running.current = null;
+    abort.current?.abort();
+    abort.current = null;
+    readyFocus.current = null;
+    heldLink.current = null;
+    setReview(null);
+    setActive(null);
+    setKnown([]);
+    setLink(null);
+    setCopied(null);
+    setProblem(null);
+    // Durable originals remain; departure cannot establish their outcome.
+  });
+  useEventListener<StorageEvent>(window, 'storage', (event) => {
+    if (userId && (event.key === shareKey(userId) || event.key === null)) setStored({ owner: userId, value: readShares(userId) });
+  });
   const sameActor = (intent: Intent) =>
     mounted.current &&
     intent.mount === mount.current &&
@@ -157,15 +141,15 @@ export function Promotions({ path = '/uc/promotion' }: { path?: string }) {
     location.pathname + location.search === intent.path &&
     intent.client.canWrite();
   const same = (intent: Intent) => sameActor(intent) && original.current === intent;
-  useEffect(() => {
+  useWhenSet(link, () => {
     const pending = readyFocus.current;
-    if (!link || !pending) return;
+    if (!pending) return;
     readyFocus.current = null;
     if (!pending.moved && sameActor(pending.intent)) {
       readyHeading.current?.focus({ preventScroll: true });
       readyHeading.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
     }
-  }, [link]);
+  });
   const journal = stored.owner === userId ? stored.value : userId ? readShares(userId) : empty;
   const busy = Boolean(active && sameActor(active.intent));
   const blocked = !userId || busy || !api.canWrite() || sharesBlocked(journal);
@@ -336,7 +320,7 @@ export function Promotions({ path = '/uc/promotion' }: { path?: string }) {
   function time(value: string) {
     return (
       <time dateTime={value} lang={requestedLocale}>
-        {new Intl.DateTimeFormat(requestedLocale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(value))} UTC
+        {dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }, requestedLocale).format(new Date(value))} UTC
       </time>
     );
   }

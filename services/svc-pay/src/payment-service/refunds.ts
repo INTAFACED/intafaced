@@ -4,7 +4,8 @@
  * Moved out of `payment-service.ts` as it was (owner decision 2026-10-23): `PayService` keeps one method per
  * function here, which passes itself as `svc`.
  */
-import { postPayLedger } from '../ledger-receipt.js';
+import { postPayRecipe } from '../ledger-receipt.js';
+import { postRecipeRequest } from '@intafaced/ledger-client/post-recipe';
 import { FRESH } from '../seams/guards.js';
 import type { Sql } from 'postgres';
 import { transaction, type Queryable } from '@intafaced/db';
@@ -14,7 +15,6 @@ import {
   merchantClearing,
   merchantProceeds,
   railBoundary,
-  recipes,
   userAvailable,
   type Amount,
   type LedgerTx,
@@ -286,6 +286,7 @@ export async function refundInner(
         const resumedSource = pending.source === 'settled' ? ('settled' as const) : ('clearing' as const);
         return {
           replay: false as const,
+          resumed: true as const,
           row,
           refundId: pending.refund_id,
           source: resumedSource,
@@ -294,6 +295,7 @@ export async function refundInner(
           merchant: resumedMerchant,
           captured: totals.captured,
           refunded: totals.refunded,
+          capturedTxHashes: await readCapturedTxHashes(tx, row.id),
         };
       }
 
@@ -313,23 +315,27 @@ export async function refundInner(
       const merchant = await svc.getMerchant(row.merchant_id);
       let source = row.status === 'settled' ? ('settled' as const) : ('clearing' as const);
       let settledPot: 'proceeds' | 'user' = source === 'settled' ? await svc.settledPotForPayment(tx, row.id, merchant.userId) : 'proceeds';
-      const refundRequest = (from: 'clearing' | 'settled', pot: 'proceeds' | 'user') =>
-        recipes.paymentRefund({
+      const refundCall = (from: 'clearing' | 'settled', pot: 'proceeds' | 'user') => ({
+        recipe: 'paymentRefund' as const,
+        input: {
           refundId,
           paymentId: row.id,
           merchantId: row.merchant_id,
           merchantUserId: merchant.userId,
           assetId: row.currency,
-          amount,
+          amount: formatAmount(amount),
           rail: row.rail_adapter,
           source: from,
           ...(from === 'settled' && pot === 'user' ? { settledPot: 'user' as const } : {}),
-        });
+        },
+      });
 
       let posted: LedgerTx;
-      svc.refuseSandboxLive(options.keyEnv === 'sandbox' || (await svc.paymentIsSandbox(tx, row.id)), refundRequest(source, settledPot));
+      const call = refundCall(source, settledPot);
+      const expectedRequest = postRecipeRequest(call).request;
+      svc.refuseSandboxLive(options.keyEnv === 'sandbox' || (await svc.paymentIsSandbox(tx, row.id)), expectedRequest);
       try {
-        posted = await postPayLedger(svc.ledger, refundRequest(source, settledPot));
+        posted = await postPayRecipe(svc.ledger, call);
       } catch (error) {
         // `source` is derived from the payment's CURRENT status, but the ledger key
         // `payment.refund:<paymentId>:<refundId>` does not contain it and it decides which account is debited. If an
@@ -339,7 +345,7 @@ export async function refundInner(
         // would fail, while a new refundId would debit the merchant twice. Recover only that case: the booked
         // transaction is read back, checked leg by leg, and its own source is adopted.
         const recovered = await svc.recoverBookedRefund(error, {
-          key: refundRequest(source, settledPot).idempotencyKey,
+          key: expectedRequest.idempotencyKey,
           paymentId: row.id,
           refundId,
           merchantId: row.merchant_id,
@@ -363,6 +369,7 @@ export async function refundInner(
 
       return {
         replay: false as const,
+        resumed: false as const,
         row,
         refundId,
         source,
@@ -370,6 +377,7 @@ export async function refundInner(
         merchant,
         captured: totals.captured,
         refunded: totals.refunded,
+        capturedTxHashes: await readCapturedTxHashes(tx, row.id),
       };
     },
     { isolation: 'read committed', maxAttempts: 5 },
@@ -384,7 +392,13 @@ export async function refundInner(
   const railRef = prepared.row.rail_ref!;
   let result: RailResult;
   try {
-    result = await withRailSpan(adapter.id, 'refund', async () => adapter.refund(railRef, amount, { refundId: prepared.refundId }));
+    result = await withRailSpan(adapter.id, 'refund', async () =>
+      adapter.refund(railRef, amount, {
+        refundId: prepared.refundId,
+        assetId: prepared.row.currency,
+        capturedTxHashes: prepared.capturedTxHashes,
+      }),
+    );
   } catch (error) {
     // The book already says the refund is on its way out. Counting may halt
     // later payouts. It does not reverse, replay, or replace this throw.
@@ -394,6 +408,36 @@ export async function refundInner(
       railId: prepared.row.rail_adapter,
     });
     throw error;
+  }
+
+  if (!result.ok && (prepared.resumed || adapter.refundIsIdempotentByRefundId === true)) {
+    let provedNotSent = false;
+    if (typeof adapter.refundIdempotencyKey === 'function' && typeof adapter.queryRefund === 'function') {
+      const refundKey = adapter.refundIdempotencyKey(railRef, prepared.refundId);
+      try {
+        const queried = await withRailSpan(adapter.id, 'queryRefund', async () => adapter.queryRefund!(refundKey));
+        provedNotSent = queried.status === 'not_sent';
+      } catch {
+        provedNotSent = false;
+      }
+    }
+    if (!provedNotSent) {
+      await svc.accountRailOutcome({
+        kind: 'throw',
+        target: { level: 'merchant', merchantId: prepared.row.merchant_id },
+        railId: prepared.row.rail_adapter,
+      });
+      throw new PayError(
+        result.failureReason
+          ? `Resumed refund failed (${result.failureReason}) without proof nothing was sent; refund stays in flight`
+          : 'Resumed refund failed without proof nothing was sent; refund stays in flight',
+        'pay.rail_outcome_unknown',
+        {
+          failureCode: result.failureCode,
+          refundId: prepared.refundId,
+        },
+      );
+    }
   }
 
   // ── Phase 3: record what the rail did, and reverse the ledger if it refused.
@@ -412,23 +456,26 @@ export async function refundInner(
       if (decided[0]) return { ok: decided[0].event === 'refunded', view: await svc.view(tx, row) };
       await appendEvent(tx, row.id, 'rail.refund', { ...railPayload(result), refundId: prepared.refundId });
 
-      const refundInput = {
-        refundId: prepared.refundId,
-        paymentId: row.id,
-        merchantId: row.merchant_id,
-        merchantUserId: prepared.merchant.userId,
-        assetId: row.currency,
-        amount,
-        rail: row.rail_adapter,
-        source: prepared.source,
-        ...(prepared.source === 'settled' && prepared.settledPot === 'user' ? { settledPot: 'user' as const } : {}),
+      const reverseCall = {
+        recipe: 'paymentRefundReverse' as const,
+        input: {
+          refundId: prepared.refundId,
+          paymentId: row.id,
+          merchantId: row.merchant_id,
+          merchantUserId: prepared.merchant.userId,
+          assetId: row.currency,
+          amount: formatAmount(amount),
+          rail: row.rail_adapter,
+          source: prepared.source,
+          ...(prepared.source === 'settled' && prepared.settledPot === 'user' ? { settledPot: 'user' as const } : {}),
+        },
       };
 
       if (!result.ok) {
         // Put the merchant's money back. Its own business key, so a retry of
         // the reversal finds the reversal rather than the refund.
-        svc.refuseSandboxLive(await svc.paymentIsSandbox(tx, row.id), recipes.paymentRefundReverse(refundInput));
-        await postPayLedger(svc.ledger, recipes.paymentRefundReverse(refundInput));
+        svc.refuseSandboxLive(await svc.paymentIsSandbox(tx, row.id), postRecipeRequest(reverseCall).request);
+        await postPayRecipe(svc.ledger, reverseCall);
         await appendEvent(tx, row.id, 'refund.reversed', {
           refundId: prepared.refundId,
           amount: formatAmount(amount),
@@ -484,6 +531,23 @@ export async function refundInner(
   });
   svc.notifyPaymentEvent('payment.refunded', settled.view);
   return settled.view;
+}
+
+/** Transfer hashes recorded on the payment's successful `rail.capture` event, if the rail reported them. */
+async function readCapturedTxHashes(tx: Queryable, paymentId: string): Promise<readonly string[] | undefined> {
+  const rows = await tx`
+    SELECT payload->'txHashes' AS tx_hashes
+      FROM pay.payment_events
+     WHERE payment_id = ${paymentId}
+       AND event = 'rail.capture'
+       AND payload->>'ok' = 'true'
+     ORDER BY seq DESC
+     LIMIT 1
+  `;
+  const raw: unknown = rows[0]?.tx_hashes;
+  if (!Array.isArray(raw)) return undefined;
+  const valid = raw.filter((h): h is string => typeof h === 'string' && h.length > 0);
+  return valid.length > 0 ? valid : undefined;
 }
 
 /**

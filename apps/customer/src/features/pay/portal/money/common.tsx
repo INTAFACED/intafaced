@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Button } from '@intafaced/ui';
+import { Button } from '@intafaced/ui/lit';
 import { PortalFailure } from '../components';
 import type { ApiResult } from '../../../../shared/api';
 import { NotLiveCard } from '../chrome/NotLiveCard';
@@ -16,7 +16,7 @@ export function MoneyFailure({ result, retry }: { result: Extract<ApiResult<unkn
       <h3>{t('stmBusyTitle')}</h3>
       <p>{t('rStatementBusy')}</p>
       {retry && (
-        <Button variant="secondary" onClick={retry}>
+        <Button tone="secondary" onClick={retry}>
           {t('stmBusyRetry')}
         </Button>
       )}

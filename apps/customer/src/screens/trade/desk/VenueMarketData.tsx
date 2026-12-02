@@ -1,11 +1,11 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { TIMEFRAME_MS } from '@intafaced/exchange-contract/schemas';
-import { BookLadder, StateBlock, TradeTape } from '@intafaced/ui/lit';
+import { BookLadder, Button, StateBlock, TradeTape } from '@intafaced/ui/lit';
 import { TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
 import { fractionDigits } from '../../../data/decimal';
 import { usePreferences } from '../../../shared/preferences';
-import { usePolled } from '../../../features/protocol/wallet/use-polled';
+import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import type { VenueCandle, VenueMarket, VenuePrint } from '../../../features/trade/venue-api';
 import { ReadProblem, TestMark, VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
 import { forwardFill, type OhlcvRow } from '../../../data/derive';
@@ -16,28 +16,32 @@ import type { ChartOrderHost } from '../../charts/chart-host';
 import { deskCopy } from './copy';
 import { zoneName } from './time';
 import { spotVenueCopy } from './venue-copy';
+import { dateTimeFormatter, localeTime } from '@intafaced/i18n/display';
 
 const NO_LINES: readonly ChartOrderLine[] = [];
 /** How many book levels a side shows, and how many prints the tape lists. */
-const BOOK_DEPTH = 10;
-const TAPE_ROWS = 30;
+export const BOOK_DEPTH = 10;
+export const TAPE_ROWS = 30;
 /** Candles the chart asks the venue for. */
-const CANDLE_LIMIT = 240;
+export const CANDLE_LIMIT = 240;
 
-const intervalLabel = (interval: ChartInterval) => (interval === '1d' ? '1D' : interval === '1w' ? '1W' : interval);
+export const intervalLabel = (interval: ChartInterval) => (interval === '1d' ? '1D' : interval === '1w' ? '1W' : interval);
 
 /** The venue's candles as the chart draws them: a silent interval carries the previous close (as today's desk chart). */
-export function venueChartCandles(rows: readonly VenueCandle[], interval: ChartInterval, nowMs: number): Candle[] {
+export function venueChartCandles(
+  rows: readonly VenueCandle[],
+  interval: ChartInterval,
+  nowMs: number,
+  limit: number = CANDLE_LIMIT,
+): Candle[] {
   const ohlcv: OhlcvRow[] = rows.map((c) => [Date.parse(c.openAt), c.openPrice, c.highPrice, c.lowPrice, c.closePrice, c.baseVolume]);
   if (interval === '1w') return ohlcv.map(([t, o, h, l, c, v]) => ({ t, o, h, l, c, v, filled: false }));
   const stepMs = TIMEFRAME_MS[interval];
-  return forwardFill(ohlcv, { stepMs, nowMs, fromMs: Math.floor(nowMs / stepMs) * stepMs - (CANDLE_LIMIT - 1) * stepMs }).slice(
-    -CANDLE_LIMIT,
-  );
+  return forwardFill(ohlcv, { stepMs, nowMs, fromMs: Math.floor(nowMs / stepMs) * stepMs - (limit - 1) * stepMs }).slice(-limit);
 }
 
 /** The spread between the best bid and ask, and in basis points of the bid (to a tenth). */
-function spreadText(
+export function spreadText(
   bid: string | undefined,
   ask: string | undefined,
   t: (key: 'Spread value', values: { spread: string; bps: string }) => string,
@@ -50,15 +54,15 @@ function spreadText(
   return t('Spread value', { spread: formatAmount(diff), bps: `${tenths / 10n}.${tenths % 10n}` });
 }
 
-/** Each level with its depth bar: the running total from the best level over the deeper side's whole, in thousandths. */
 /** A column's formatter: the most decimals among `values`, at most the step's, applied to every row. */
-function columnFormat(values: readonly string[], step: string): (value: string) => string {
+export function columnFormat(values: readonly string[], step: string): (value: string) => string {
   const cap = fractionDigits(step) ?? 0;
   const places = Math.min(cap, Math.max(0, ...values.map((v) => fractionDigits(v) ?? 0)));
   return (value) => displayAmount(value, places);
 }
 
-function withDepth(asks: readonly VenueLevel[], bids: readonly VenueLevel[]) {
+/** Each level with its depth bar: the running total from the best level over the deeper side's whole, in thousandths. */
+export function withDepth(asks: readonly VenueLevel[], bids: readonly VenueLevel[]) {
   const total = (levels: readonly VenueLevel[]) => levels.reduce((sum, l) => sum + parseAmount(l.amount), 0n);
   const whole = [total(asks), total(bids)].reduce((a, b) => (a > b ? a : b));
   const side = (levels: readonly VenueLevel[]) => {
@@ -86,6 +90,7 @@ export function VenueMarketPanel({
   chartOrders,
   chartLines,
   onPickPrice,
+  collapsibleBookTape = false,
 }: {
   market: VenueMarket;
   test: boolean;
@@ -100,6 +105,8 @@ export function VenueMarketPanel({
   onPickPrice?: (price: string) => void;
   /** Lines the desk draws on the chart: a position's entry, stop, target and liquidation (desk A). */
   chartLines?: readonly ChartOrderLine[];
+  /** The book and tape column collapses beside the chart and reopens (the futures desk, J-derivatives-32 #1). */
+  collapsibleBookTape?: boolean;
 }) {
   const { t } = spotVenueCopy.useCopy();
   const d = deskCopy.useCopy().t;
@@ -108,7 +115,7 @@ export function VenueMarketPanel({
   // The venue's time on the person's own clock ("15 Nov 2026, 17:33:51"), as the venue account panel shows it.
   const asOfText = (iso: string) => {
     try {
-      const text = new Intl.DateTimeFormat('en-GB', { timeZone: zoneName(timeZone), dateStyle: 'medium', timeStyle: 'medium' }).format(
+      const text = dateTimeFormatter({ timeZone: zoneName(timeZone), dateStyle: 'medium', timeStyle: 'medium' }, 'en-GB').format(
         new Date(iso),
       );
       return timeZone === 'device' ? text : `${text} ${timeZone}`;
@@ -116,13 +123,14 @@ export function VenueMarketPanel({
       return iso;
     }
   };
-  const printTime = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { timeZone: zoneName(timeZone), hourCycle: 'h23' });
+  const printTime = (iso: string) => localeTime(new Date(iso), { timeZone: zoneName(timeZone), hourCycle: 'h23' }, 'en-GB');
   const [tab, setTab] = useState<'book' | 'tape'>('book');
+  const [bookTapeOpen, setBookTapeOpen] = useState(true);
   const [interval, setChartInterval] = useState<ChartInterval>('15m');
   const [host, setHost] = useState<ChartOrderHost | null>(null);
-  const book = usePolled((signal) => venue.book(market.symbol, BOOK_DEPTH, signal), `venue-book:${market.symbol}`, VENUE_POLL_MS);
-  const tape = usePolled((signal) => venue.trades(market.symbol, TAPE_ROWS, signal), `venue-tape:${market.symbol}`, VENUE_POLL_MS);
-  const candles = usePolled(
+  const book = useVenueRead((signal) => venue.book(market.symbol, BOOK_DEPTH, signal), `venue-book:${market.symbol}`, VENUE_POLL_MS);
+  const tape = useVenueRead((signal) => venue.trades(market.symbol, TAPE_ROWS, signal), `venue-tape:${market.symbol}`, VENUE_POLL_MS);
+  const candles = useVenueRead(
     (signal) => venue.candles(market.symbol, interval, CANDLE_LIMIT, signal),
     `venue-candles:${market.symbol}:${interval}`,
     VENUE_POLL_MS,
@@ -139,6 +147,7 @@ export function VenueMarketPanel({
       high: d('H'),
       low: d('L'),
       close: d('C'),
+      volume: d('Vol'),
       change: d('Change'),
       chart: d('Chart of {pair}', { pair: market.symbol }),
     }),
@@ -194,7 +203,21 @@ export function VenueMarketPanel({
       </dl>
 
       {/* The chart with the book and tape beside it, as today's desk sets them. */}
-      <div className="xd-market-split">
+      {collapsibleBookTape ? (
+        <div className="lt-row">
+          <Button
+            tone="secondary"
+            size="sm"
+            aria-expanded={bookTapeOpen}
+            aria-controls="venue-book-tape-column"
+            data-testid="venue-book-tape-toggle"
+            onClick={() => setBookTapeOpen((open) => !open)}
+          >
+            {t(bookTapeOpen ? 'Hide book and trades' : 'Show book and trades')}
+          </Button>
+        </div>
+      ) : null}
+      <div className="xd-market-split" data-book-tape={bookTapeOpen ? 'open' : 'closed'}>
         <div className="lt-stack">
           {/* A flex column, as today's desk chart is (ChartPanel): the canvas takes the height the bar and Buy/Sell leave. */}
           <div className="lt-stack" data-testid="venue-chart">
@@ -228,7 +251,9 @@ export function VenueMarketPanel({
                   fills={[]}
                   timeZone={zoneName(timeZone)}
                   labels={labels}
-                  onHost={chartOrders ? setHost : undefined}
+                  // Always taken: the chart hands its host over once, when it is drawn, and a wallet that connects after
+                  // that (which is when `chartOrders` arrives) must still find it.
+                  onHost={setHost}
                 />
               )}
             </div>
@@ -238,7 +263,7 @@ export function VenueMarketPanel({
           {chartOrders?.(chart !== null && chart.length > 0 ? host : null)}
         </div>
 
-        <div className="xd-book-tape" data-testid="venue-book-tape">
+        <div className="xd-book-tape" data-testid="venue-book-tape" id="venue-book-tape-column" hidden={!bookTapeOpen}>
           <Tabs
             id="venue-book-tape"
             items={[

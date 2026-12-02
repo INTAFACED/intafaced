@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Segmented, StateBlock } from '@intafaced/ui/lit';
-import { DeskTemplate, Select, Skeleton, Table, type Notice } from '@intafaced/ui/lit/templates';
+import { DeskTemplate, ListSelect, Skeleton, Table, type Notice } from '@intafaced/ui/lit/templates';
 import type { VenueMarketState, VenueMarketStates } from '../../../data/venue-market-states';
 import { navigate } from '../../../app/location';
 import { usePreferences } from '../../../shared/preferences';
@@ -17,8 +17,8 @@ import { deskCopy } from './desk-copy';
 
 /**
  * The futures desk for a person who is not signed in, on a deployment whose venue door is on: the perpetuals
- * the venue lists (`GET /api/v1/venue/market-states`), each with the venue's chart (`/venue/chart-candles`) and book
- * (`/venue/public-book`), all public reads. Every figure is the venue's; nothing comes from our own book. The ticket is
+ * the venue lists (`GET /api/v1/venue/market-states`), each with the venue's chart (`/venue/chart-candles`) and live
+ * book (`svc-ws` `book` stream), all public. Every figure is the venue's; nothing comes from our own book. The ticket is
  * drawn with every control off and says to sign in: a signed-in person gets the venue desk itself.
  */
 export function PublicVenueDesk({ states, requested }: { states: VenueMarketStates; requested: string | null }) {
@@ -61,7 +61,7 @@ export function PublicVenueDesk({ states, requested }: { states: VenueMarketStat
         instrument={
           market ? (
             <section aria-label={t('Contract')} className="lt-row" data-testid="venue-public-contracts">
-              <Select
+              <ListSelect
                 label={t('Choose a contract')}
                 options={perps.map((m) => ({ value: m.symbol, label: m.symbol }))}
                 value={market.symbol}
@@ -104,6 +104,7 @@ function VenueChart({ market }: { market: VenueMarketState }) {
       high: t('H'),
       low: t('L'),
       close: t('C'),
+      volume: t('Vol'),
       change: t('Change'),
       chart: t('Chart of contract', { contract: market.symbol }),
     }),

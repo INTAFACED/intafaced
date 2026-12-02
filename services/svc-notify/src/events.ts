@@ -26,6 +26,7 @@ import {
   ledgerFreezeUpdated,
   venueDelistingScheduled,
   venueRiskAlerted,
+  venueMarginUseWarned,
   venueProfitLockReady,
   orderUpdated,
   p2pEscrowLocked,
@@ -1035,7 +1036,7 @@ export async function subscribeNotificationEvents(
           outOfApp: payload.email,
           // The person ticked email for this alert: its row is recorded even when email can't go, so Delivery history
           // shows what happened to it (J-agents-02 #6).
-          ...(payload.email ? { askedChannels: ['email' as const] } : {}),
+          ...(payload.email ? { askedChannels: ['email' as const], onlyAsked: true } : {}),
         }),
       );
     }),
@@ -1116,7 +1117,7 @@ export async function subscribeNotificationEvents(
           sourceSubject: agentRunCompleted.subject,
           sourceIdempotencyKey: payload.runId,
           outOfApp: asked !== null,
-          ...(asked ? { askedChannels: [asked] } : {}),
+          ...(asked ? { askedChannels: [asked], onlyAsked: true } : {}),
         }),
       );
     }),
@@ -1242,6 +1243,31 @@ export async function subscribeNotificationEvents(
     }),
   );
 
+  attachments.push(
+    await attach(bus, 'venueMarginUseWarned', venueMarginUseWarned.subject, 'notify-venue-margin-use', async (payload) => {
+      nakIfRetryable(
+        await notify.create({
+          userId: payload.userId,
+          kind: 'trade.margin_use',
+          titleKey: payload.test ? 'notify.trade.margin_use.title_test' : 'notify.trade.margin_use.title',
+          bodyKey: 'notify.trade.margin_use.body',
+          params: {
+            level: payload.level,
+            use: payload.marginUse,
+            used: payload.marginUsed,
+            value: payload.accountValue,
+            asset: payload.asset,
+          },
+          href: '/trade/positions',
+          severity: 'action',
+          sourceSubject: venueMarginUseWarned.subject,
+          sourceIdempotencyKey: payload.alertKey,
+          outOfApp: true,
+        }),
+      );
+    }),
+  );
+
   // The person's weekly Profit lock reached its target (J-wallet-26 #2): svc-trade publishes the week's offer once, on its
   // business key, and republishes until it is sent, so the person gets one message per week however often it arrives.
   // It opens the offer in the venue wallet room; nothing moves until they sign there. The venue is never named.
@@ -1320,7 +1346,7 @@ export async function subscribeNotificationEvents(
           // The out-of-app channels the person chose for this strategy; each gets a delivery row, refused by name when
           // the platform has no sender for it. None chosen is inbox only.
           outOfApp: payload.channels.length > 0,
-          ...(payload.channels.length > 0 ? { askedChannels: payload.channels } : {}),
+          ...(payload.channels.length > 0 ? { askedChannels: payload.channels, onlyAsked: true } : {}),
         }),
       );
     }),

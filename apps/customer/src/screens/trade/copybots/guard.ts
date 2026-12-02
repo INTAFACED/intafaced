@@ -6,14 +6,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { useSession } from '../../../features/session/session';
 import type { ApiResult } from '../../../shared/api';
+import { markerSchema } from './guard-stored';
 
-const markerSchema = z.object({
-  kind: z.string(),
-  id: z.string(),
-  symbol: z.string(),
-  operation: z.string().optional(),
-  startedAt: z.number(),
-});
 export type Marker = z.infer<typeof markerSchema>;
 export type Failure = Extract<ApiResult<unknown>, { ok: false }>;
 export type Identity = { kind: 'convert' | 'rfq' | 'position' | 'algo' | 'copy' | 'grid'; id: string; symbol: string; operation?: string };

@@ -103,9 +103,9 @@ function MarketModes({ load }: { load: Loadable<MarketMode[]> }) {
               const mode = knownMode(row.state);
               return (
                 <tr key={row.symbol} data-testid={`status-mode-${row.symbol}`} data-state={row.state ?? 'none'}>
-                  <td>{row.symbol}</td>
-                  <td>{mode ? copy.t(mode) : row.state === null ? copy.t('notReported') : row.state}</td>
-                  <td>
+                  <td data-label={copy.t('colMarket')}>{row.symbol}</td>
+                  <td data-label={copy.t('colMode')}>{mode ? copy.t(mode) : row.state === null ? copy.t('notReported') : row.state}</td>
+                  <td data-label={copy.t('colEffect')}>
                     {mode ? copy.t(`${mode}_effect` as CopyKey) : row.state === null ? copy.t('notReportedEffect') : copy.t('undescribed')}
                     {row.maintenance ? (
                       <span className="lt-hint" data-testid={`status-maintenance-${row.symbol}`}>

@@ -5,6 +5,7 @@ import NumberFlow, { usePrefersReducedMotion } from '@number-flow/react';
 import { motion } from '../theme/tokens.js';
 import { HIDDEN_MASK, LTR, UNKNOWN, useHideBalances } from './numbers.js';
 import { cn } from './cn.js';
+import { numberFormatter } from '@intafaced/i18n/display';
 
 /**
  * NumberFlow hands the value to Intl.NumberFormat, which formats a decimal STRING
@@ -17,7 +18,7 @@ const asFlowValue = (decimal: string) => decimal as unknown as FlowValue;
 
 /** The figure as plain text for assistive tech ("$12,481.29"); Intl formats the decimal string exactly. */
 function spokenText(value: string, decimals: number, locales: string, prefix: string | undefined): string {
-  const format = new Intl.NumberFormat(locales, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  const format = numberFormatter({ minimumFractionDigits: decimals, maximumFractionDigits: decimals }, locales);
   return `${prefix ?? ''}${format.format(value as unknown as number)}`;
 }
 

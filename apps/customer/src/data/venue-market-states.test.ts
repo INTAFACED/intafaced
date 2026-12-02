@@ -7,7 +7,7 @@ import {
   venueTickerRow,
   type VenueMarketState,
 } from './venue-market-states';
-import { listedCount, pickSource, venueSpotMarkets } from './market-catalogue';
+import { everyMarket, listedCount, pickSource, venueSpotMarkets } from './market-catalogue';
 import { modesFrom, type MarketMode } from '../features/public/status';
 import type { Loadable, MarketRow } from './types';
 
@@ -83,6 +83,15 @@ describe('venueMarketRow', () => {
     for (const status of ['halted', 'cancel_only', null] as const)
       expect(venueMarketRow(market({ status }))).toMatchObject({ orderable: false, listing: 'halted' });
     expect(venueListingOf(market({ status: 'delisted' }))).toBe('delisted');
+  });
+  it('carries the asset class the venue publishes, and none where it publishes none (J-cex-spot-14 #10)', () => {
+    expect(venueMarketRow(market({ assetClass: 'equity', quoteAsset: 'USD' }))).toMatchObject({
+      quote: 'USD',
+      assetClass: 'equity',
+      orderable: false,
+    });
+    expect(venueMarketRow(market({ assetClass: 'crypto' })).orderable).toBe(true);
+    expect(venueMarketRow(market()).assetClass).toBeNull();
   });
 });
 
@@ -297,5 +306,29 @@ describe('one count and one list of what can be bought', () => {
     // Where the venue door is off, our own book's markets stand and nothing is offered from the venue.
     const own = pickSource({ status: 'refused', code: 'trade.user_venue_off' }, empty, { status: 'empty' }, { status: 'empty' });
     expect(venueSpotMarkets(own)).toEqual([]);
+  });
+});
+
+describe('everyMarket (intafaced issue 12318)', () => {
+  const ready = (rows: MarketRow[]): Loadable<MarketRow[]> => ({ status: 'ready', data: rows, asOf: 1 });
+  const spot = venueMarketRow(market());
+  const perp = venueMarketRow(market({ symbol: 'BTC-PERP', kind: 'perpetual', quoteAsset: 'USDC' }));
+
+  it('lists spot then perpetual, so a perpetual can be found and kept', () => {
+    expect(everyMarket({ markets: ready([spot]), perpetuals: ready([perp]) })).toMatchObject({
+      status: 'ready',
+      data: [spot, perp],
+    });
+  });
+  it('lists the perpetuals alone where no spot market is listed', () => {
+    expect(everyMarket({ markets: { status: 'empty' }, perpetuals: ready([perp]) })).toMatchObject({ data: [perp] });
+  });
+  it('is loading while either read is', () => {
+    expect(everyMarket({ markets: ready([spot]), perpetuals: { status: 'loading' } })).toEqual({ status: 'loading' });
+  });
+  it("keeps a refusal when nothing else answered, and our own book's list where the venue door is off", () => {
+    const refused: Loadable<MarketRow[]> = { status: 'refused', code: 'trade.x' };
+    expect(everyMarket({ markets: refused, perpetuals: refused })).toBe(refused);
+    expect(everyMarket({ markets: ready([spot]), perpetuals: { status: 'empty' } })).toMatchObject({ data: [spot] });
   });
 });

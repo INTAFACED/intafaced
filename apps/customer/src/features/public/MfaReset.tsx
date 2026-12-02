@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
+import { useMounted } from '../../shared/outside';
 import { type MfaResetView } from '@intafaced/contracts/identity';
 import { Button, Field } from '@intafaced/ui/lit';
 import type { ApiResult } from '../../shared/api';
 import { FailureNote } from '../../shared/failure-note';
 import { useSession } from '../session';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { mfaResetCopy } from './mfa-reset-copy';
 import { IDENTITY_MFA_RESET_CONFIRM, IDENTITY_MFA_RESET_START } from '@intafaced/contracts/identity-mfa-reset-procedures';
@@ -48,13 +49,7 @@ export function MfaReset({ identifier, onBack }: { identifier: string; onBack: (
   const [view, setView] = useState<View | null>(null);
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted();
 
   async function send(event: FormEvent<HTMLFormElement>, read: (form: HTMLFormElement) => () => Promise<ApiResult<View>>) {
     event.preventDefault();

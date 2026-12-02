@@ -45,6 +45,7 @@ import {
   mandateChargeDisposition,
   subscriptionsProductPosture,
 } from './index.js';
+import { payLedgerOver } from '../ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -199,7 +200,7 @@ describe('pay.subscriptions Done bar PG-hard', () => {
 
   function build(): { subs: SubscriptionService } {
     let subs: SubscriptionService;
-    pay = new PayService(sql, ledger, new RailRegistry([card]), {
+    pay = new PayService(sql, payLedgerOver(ledger), new RailRegistry([card]), {
       defaultFeeBps: 250,
       afterPaymentEvent: async (event) => {
         if (event.type === 'payment.captured') await subs.markExecutionSettledForPayment(event.payment.id);

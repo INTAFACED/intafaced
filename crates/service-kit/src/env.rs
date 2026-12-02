@@ -132,10 +132,12 @@ fn is_url(raw: &str) -> bool {
     url::Url::parse(raw).is_ok()
 }
 
-/// `z.string().url()`.
+/// `z.string().url()`: zod checks the trimmed value and hands it on with its tabs and newlines stripped (#10068), as
+/// `schema.rs`'s url check does.
 pub fn url_field(raw: &str) -> Check<String> {
-    if is_url(raw) {
-        Ok(raw.to_owned())
+    let trimmed = js_trim(raw);
+    if is_url(trimmed) {
+        Ok(trimmed.replace(['\t', '\n', '\r'], ""))
     } else {
         Err("Invalid URL".to_owned())
     }

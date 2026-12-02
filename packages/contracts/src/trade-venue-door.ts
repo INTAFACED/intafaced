@@ -76,6 +76,8 @@ export const venueStatusSchema = z.union([
     ordersPerAction: z.number().int().positive().optional(),
     // J-cex-spot-05: whether the venue lowers an order in place, and how many it cancels in one signed action (0: one each).
     amendsInPlace: z.boolean().optional(),
+    // J-derivatives-32: whether a resting stop or target moves in place, so its chart line can be dragged.
+    movesTriggersInPlace: z.boolean().optional(),
     cancelsPerAction: z.number().int().min(0).optional(),
     // Who signs the venue's orders, cancels and changes: the owner's wallet, or a trading session's key the wallet approved
     // once (a venue whose orders name a chain no wallet signs on). Absent from an older door: the owner's wallet.
@@ -224,6 +226,7 @@ export const venueMarketSchema = z.object({
   openingWindowEndsAt: isoTime.nullable().optional(),
   zone: z.enum(['higher_risk']).nullable().optional(),
   zoneOrderCap: decimalSchema.nullable().optional(),
+  assetClass: z.enum(['crypto', 'equity']).nullable().optional(),
   upcomingMaintenance: venueUpcomingMaintenanceSchema.optional(),
 });
 export type VenueMarket = z.infer<typeof venueMarketSchema>;
@@ -377,6 +380,22 @@ export const venueChartCandlesReadSchema = venueCandlesReadSchema.extend({
   depth: z.number().int().positive(),
 });
 export type VenueChartCandlesRead = z.infer<typeof venueChartCandlesReadSchema>;
+
+/**
+ * `/venue/price-history`: a perpetual's mark or index as the venue published it since a time, oldest first, public like
+ * the chart (J-charts-desk-01 #6 charts the mark from it). `series: null` with the venue's `reason` when it publishes none.
+ */
+export const venuePriceSampleSchema = z.object({ sampledAt: isoTime, price: decimalSchema });
+export const venuePriceHistoryReadSchema = z.object({
+  venueId: z.string(),
+  asOf: isoTime,
+  symbol: z.string(),
+  kind: z.enum(['mark', 'index']),
+  series: z.array(venuePriceSampleSchema).nullable(),
+  reason: z.string().nullable(),
+  test: z.boolean(),
+});
+export type VenuePriceHistoryRead = z.infer<typeof venuePriceHistoryReadSchema>;
 
 export const venueBalanceSchema = z.object({
   asset: z.string(),
@@ -576,6 +595,8 @@ export const venueAccountSummarySchema = z.object({
   usedMargin: decimalSchema,
   maintenanceMargin: decimalSchema,
   marginRatio: maybeKnown(decimalSchema),
+  /** The most a withdrawal of `asset` may ask for now, as the venue reports it (J-derivatives-25 #10); absent: it reports none. */
+  withdrawable: decimalSchema.optional(),
   /** The account's cross margin as the venue judges it (J-derivatives-26): null with no cross position open. */
   cross: z
     .object({
@@ -588,8 +609,41 @@ export const venueAccountSummarySchema = z.object({
     })
     .nullable()
     .optional(),
+  /** The account's margin mode as the venue reports it (J-derivatives-25 #5); absent: it reports none. */
+  marginMode: z.enum(['isolated', 'cross']).optional(),
+  /** The venue's cross maintenance tiers (J-derivatives-25 #5 #6); known false: not published; absent: it reports none. */
+  crossTiers: maybeKnown(
+    z.array(z.object({ fromNotional: decimalSchema, maxLeverageBps: z.number().int().positive(), maintenanceRate: decimalSchema })),
+  ).optional(),
+  /** What the venue counts as the account's cross collateral, each with its haircut and credit value (J-derivatives-25 #7). */
+  collateral: maybeKnown(
+    z.array(
+      z.object({ asset: z.string(), amount: decimalSchema, value: decimalSchema, haircut: decimalSchema, creditValue: decimalSchema }),
+    ),
+  ).optional(),
+  /** The account's buying power as the venue reports it (J-derivatives-25 #7); absent: it reports none. */
+  buyingPower: decimalSchema.optional(),
 });
 export type VenueAccountSummary = z.infer<typeof venueAccountSummarySchema>;
+
+/** The ranges a venue account's value and P&L are read over. */
+export const venueHistoryRangeSchema = z.enum(['day', 'week', 'month', 'all']);
+export type VenueHistoryRange = z.infer<typeof venueHistoryRangeSchema>;
+
+/** One point of a venue account's series: its time and the venue's own figure then, in the history's asset. */
+export const venueHistoryPointSchema = z.object({ at: isoTime, value: signedDecimalSchema });
+
+/**
+ * The account's value and its P&L over one range, oldest point first, each series the venue's own or not published
+ * (`known: false`, never a zero): the perp desk's account chip and day P&L.
+ */
+export const venueAccountHistorySchema = z.object({
+  range: venueHistoryRangeSchema,
+  asset: z.string(),
+  accountValue: maybeKnown(z.array(venueHistoryPointSchema)),
+  pnl: maybeKnown(z.array(venueHistoryPointSchema)),
+});
+export type VenueAccountHistory = z.infer<typeof venueAccountHistorySchema>;
 
 /**
  * The account's mode as the venue reports it (J-derivatives-29): `null` where it does not report it; in standard mode
@@ -600,6 +654,18 @@ export const venueAccountModeSchema = z.object({
   spot: z.array(venueBalanceSchema).nullable(),
   perps: z.array(venueBalanceSchema).nullable(),
   actions: z.object({ usedToday: z.number().int().nonnegative(), dailyLimit: z.number().int().positive().nullable() }).nullable(),
+  /** The venue's portfolio-margin rule and this account against it, its own figures (J-derivatives-25 #13 #14); absent: none. */
+  portfolioMargin: z
+    .object({
+      rule: z.string(),
+      minAccountValue: decimalSchema.nullable(),
+      asset: z.string(),
+      accountValue: decimalSchema.nullable(),
+      blocking: z.array(z.string()),
+      eligible: z.boolean(),
+    })
+    .nullable()
+    .optional(),
 });
 export type VenueAccountModeRead = z.infer<typeof venueAccountModeSchema>;
 export type VenueAccountMode = NonNullable<VenueAccountModeRead['mode']>;
@@ -840,6 +906,7 @@ export const venueMarketStateSchema = z.object({
   openingWindowEndsAt: isoTime.nullable().optional(),
   zone: z.enum(['higher_risk']).nullable().optional(),
   zoneOrderCap: decimalSchema.nullable().optional(),
+  assetClass: z.enum(['crypto', 'equity']).nullable().optional(),
   upcomingMaintenance: venueUpcomingMaintenanceSchema.optional(),
   /**
    * A perpetual's facts as the venue publishes them, each absent (or null) until a read carries it; the markets list then
@@ -1201,6 +1268,32 @@ export interface BreakevenRequest {
   owner: string;
   symbol: string;
   clientOrderId: string;
+  signer?: { role: 'owner' | 'agent'; address: string };
+}
+
+/**
+ * `POST /api/v1/venue/protections/move` (svc-trade src/venue/protections.ts `move`, J-derivatives-32): the one action
+ * that moves a resting stop or take profit in place to `triggerPrice`, to sign and send through `/api/v1/venue/submit`.
+ */
+export const triggerMoveAnswerSchema = z.object({
+  symbol: z.string(),
+  venueClientOrderId: z.string(),
+  role: z.enum(['take_profit', 'stop_loss']),
+  from: decimalSchema,
+  triggerPrice: decimalSchema,
+  price: decimalSchema,
+  actionKey: z.string(),
+  prepared: preparedAnswerSchema.shape.prepared,
+  reused: z.boolean(),
+});
+export type TriggerMoveAnswer = z.infer<typeof triggerMoveAnswerSchema>;
+
+/** One drag of a stop or target line: the resting order by the venue's client id, and the trigger it moves to. */
+export interface TriggerMoveRequest {
+  owner: string;
+  symbol: string;
+  venueClientOrderId: string;
+  triggerPrice: string;
   signer?: { role: 'owner' | 'agent'; address: string };
 }
 

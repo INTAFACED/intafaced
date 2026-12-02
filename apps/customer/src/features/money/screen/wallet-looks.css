@@ -1,0 +1,67 @@
+/*
+ * The wallet (Money → Assets) as a desk, the one layout, on every build: the trading desk's
+ * grammar. Three docked columns on a computer, each part a flat panel with a hairline edge and a tight head: the total,
+ * its keys, the tiles and the split in a rail at the start; each source and the activity in the middle; the watching
+ * panels in a rail at the end. Two columns on a laptop (the end rail joins the middle), one on a phone.
+ */
+:root .lt-page-grid[data-template='assets'] {
+  gap: 0.5rem;
+}
+:root .lt-page-grid[data-template='assets'] > .lt-page-col {
+  gap: 0.5rem;
+}
+:root .lt-page-grid[data-template='assets'] > .lt-page-col > *,
+:root .lt-page-grid[data-template='assets'] .money-where__sections > :not(.lt-hint),
+:root .lt-page-grid[data-template='assets'] .money-where__side > * {
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--lit-line);
+  border-radius: var(--lit-radius-tile);
+  background: var(--lit-solid-bg);
+}
+/* A column whose one child is a stack of panels draws the panels, not a panel round them. */
+:root .lt-page-grid[data-template='assets'] > .lt-page-col > .money-where__sections,
+:root .lt-page-grid[data-template='assets'] > .lt-page-col > .money-where__side {
+  padding: 0;
+  border: 0;
+  background: none;
+  gap: 0.5rem;
+}
+:root .lt-page-grid[data-template='assets'] .money-where__head {
+  flex-direction: column;
+  align-items: stretch;
+}
+:root .lt-page-grid[data-template='assets'] .money-where__actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+:root .lt-page-grid[data-template='assets'] .money-where__actions > * {
+  justify-content: center;
+}
+
+@container lt-page (min-width: 64rem) {
+  :root .lt-page-grid[data-template='assets'] {
+    grid-template-columns: minmax(18rem, 22rem) minmax(0, 1fr);
+  }
+  :root .lt-page-grid[data-template='assets'] > .lt-page-col[data-span='all'] {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+  }
+  :root .lt-page-grid[data-template='assets'] > .lt-page-col:not([data-span]) {
+    grid-column: 2;
+  }
+}
+@container lt-page (min-width: 80rem) {
+  :root .lt-page-grid[data-template='assets'] {
+    grid-template-columns: minmax(18rem, 22rem) minmax(0, 1fr) minmax(17rem, 21rem);
+  }
+  :root .lt-page-grid[data-template='assets'] > .lt-page-col[data-span='all'] {
+    grid-row: 1;
+  }
+  :root .lt-page-grid[data-template='assets'] > .lt-page-col:last-child:not([data-span]) {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  :root .lt-page-grid[data-template='assets'] > .lt-page-col:nth-child(2):not([data-span]) {
+    grid-row: 1;
+  }
+}

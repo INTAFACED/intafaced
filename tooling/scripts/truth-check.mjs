@@ -125,7 +125,12 @@ function hasBanner(text) {
 }
 
 function git(root, args) {
-  return spawnSync('git', args, { cwd: root, encoding: 'utf8', env: { ...process.env, GIT_NO_LAZY_FETCH: '1' } });
+  return spawnSync('git', args, {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
+    env: { ...process.env, GIT_NO_LAZY_FETCH: '1' },
+  });
 }
 
 function lines(result) {

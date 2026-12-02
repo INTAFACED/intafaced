@@ -17,6 +17,7 @@ import { Empty, EntityList, LinkButton, Section } from '../volt/parts';
 import { useMayAddProducts } from './access';
 import { inMode, useCatalogMode } from './mode';
 import { catalogCopy as c } from './copy';
+import { localeNumber } from '@intafaced/i18n/display';
 
 const productHref = (id: string) => `/pay/products/${encodeURIComponent(id)}`;
 
@@ -50,7 +51,7 @@ export function ProductImport({ portal }: { portal: PortalApi }) {
     if (!chosen) return;
     const text = chosen.size > PRODUCT_IMPORT_MAX_CHARS * 4 ? null : await chosen.text();
     if (text === null || text.length > PRODUCT_IMPORT_MAX_CHARS) {
-      setNote(t('importTooLarge', { max: PRODUCT_IMPORT_MAX_CHARS.toLocaleString('en') }));
+      setNote(t('importTooLarge', { max: localeNumber(PRODUCT_IMPORT_MAX_CHARS, undefined, 'en') }));
       return;
     }
     setFile({ name: chosen.name, text });

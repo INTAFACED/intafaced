@@ -102,7 +102,10 @@ import { createBodyRefusal } from './create-body-refusal.js';
 import { massCancelAccountRefuse, massCancelSessionRefuse, readSessionId } from './spot/matching-client.js';
 import { privateRead, privateWith, privateWrite, publicRead } from './route-inventory.js';
 import { attachGridRestRoutes } from './grid/grid-rest.js';
+import { attachRecurringRestRoutes } from './recurring/recurring-rest.js';
+import type { RecurringBuys } from './recurring/recurring-buys.js';
 import { attachUserVenueRoutes, type UserVenueRestDeps } from './venue/user-venue-rest.js';
+import type { ActiveUsers } from './venue/active-users.js';
 import type { VenueAdlAcks } from './venue/venue-adl-acks.js';
 import { attachAgentAccountRoutes } from './venue/agent-account-rest.js';
 import type { AgentActivity } from './venue/agent-order-calls.js';
@@ -112,6 +115,7 @@ import { attachProtectionRoutes } from './venue/protections-rest.js';
 import type { VenueProtections } from './venue/protections.js';
 import { attachSpotConditionalRoutes } from './venue/spot-conditionals-rest.js';
 import type { VenueSpotConditionals } from './venue/spot-conditionals.js';
+import type { VenueAlgoOrders } from './venue/venue-algo.js';
 import { attachLiveRunRoutes } from './quant/live-run/rest.js';
 import type { LiveRuns } from './quant/live-run/live-runs.js';
 import type { OwnAgentTrading } from './venue/own-agent-trading.js';
@@ -236,6 +240,8 @@ export interface PrivateRestDeps {
   leadTrading?: Pick<LeadTrading, 'decide' | 'record'>;
   /** The spot grid bot service behind `/api/v1/bots/grid` (J-copy-bots-otc-19). Omitted: every grid door answers 503. */
   grid?: GridService;
+  /** The recurring buy behind `/api/v1/recurring` (J-copy-bots-otc-19 #6); null with the user-venue door off: 503. */
+  recurring?: RecurringBuys | null;
   /** The B1 user-venue door; `null` or absent when TRADE_USER_VENUE_URL is unset (status answers `{ enabled: false }`). */
   userVenue?: UserVenueRouter | null;
   /** The owner's market price protection, TRADE_MARKET_SLIPPAGE_CAP_BPS (null when blank), as `/venue/best-prices` answers it. */
@@ -256,6 +262,8 @@ export interface PrivateRestDeps {
   venueProtections?: VenueProtections | null;
   /** Conditional spot orders on the person's own venue account (J-cex-spot-08); off with the door. */
   venueSpotConditionals?: VenueSpotConditionals | null;
+  /** A TWAP on the person's own venue account, run by our engine (J-cex-spot-15 #6); off with the door. */
+  venueAlgo?: VenueAlgoOrders | null;
   /** Live strategy runs (J-algo-dev-07); null with the user-venue door off. */
   liveRuns?: LiveRuns | null;
   /** Convert's sell quotes priced by the venue (J-cex-spot-17 #8); absent with the door. */
@@ -264,6 +272,8 @@ export interface PrivateRestDeps {
   venueConverts?: VenueConverts | null;
   /** The statement export on the venue's own records (J-cex-spot-07 #5). Absent: its routes answer 503. */
   venueStatements?: VenueStatements | null;
+  /** The people on the venue desk now: each call to the user-venue door marks its person. */
+  venueDeskUsers?: Pick<ActiveUsers, 'touch'> | null;
   /** The venue's margin readings, kept for a founder's ratio history (J-derivatives-26 #8). */
   venueMarginSamples?: VenueMarginSamples | null;
   /** Each person's acknowledged version of a venue's auto-deleveraging rules (J-derivatives-07 #5). */
@@ -1445,7 +1455,8 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
 
   /** Fail closed: missing / forged / expired edge principal → 401. */
   function requirePrincipal(req: FastifyRequest, reply: FastifyReply): Principal | null {
-    const principal = contextFrom(req).principal;
+    const ctx = contextFrom(req);
+    const principal = ctx.principal;
     if (!principal) {
       void sendCcxt(reply, UNAUTHENTICATED);
       return null;
@@ -1456,7 +1467,15 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
   attachConvertExportRoute(app, deps.convertExport, requirePrincipal);
   attachConvertRestRoutes(app, deps.convert, { requirePrincipal, requireTradeJurisdiction });
   attachCopyExportRoute(app, deps.copyExport, requirePrincipal);
-  attachAlgoRestRoutes(app, deps.algo, { requirePrincipal, requireTradeJurisdiction });
+  const algoAgentKeyConfined = (orders: AgentOrders | null) => (orders ? (p: Principal) => orders.confined(p) : undefined);
+  attachAlgoRestRoutes(app, deps.algo, {
+    requirePrincipal,
+    requireTradeJurisdiction,
+    venueAlgo: deps.venueAlgo ?? null,
+    // An API key connected to an agent account trades only through the assistant's own route (J-agents-21 #9).
+    agentKeyConfined: algoAgentKeyConfined(deps.agentOrders ?? null),
+    regionOf: (req) => contextFrom(req).region,
+  });
   attachRfqExportRoute(app, deps.rfqExport, requirePrincipal);
   attachStatementRoutes(app, deps.statements, requirePrincipal);
   attachApiKeyRotationRoutes(app, deps.apiKeyRotation, requirePrincipal);
@@ -1486,6 +1505,11 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
   }
 
   attachGridRestRoutes(app, deps.grid, { requirePrincipal, requireTradeJurisdiction });
+  attachRecurringRestRoutes(app, deps.recurring ?? null, {
+    requirePrincipal,
+    requireTradeJurisdiction: (req, reply, principal) => requireTradeJurisdiction(req, reply, principal, tradeTier(principal)),
+    regionOf: (req) => contextFrom(req).region,
+  });
   // An API key connected to an agent account (J-agents-21 #9) calls the assistant's order route and no other venue route.
   const agentOrders = deps.agentOrders ?? null;
   const agentKeyConfined = agentOrders ? (p: Principal) => agentOrders.confined(p) : undefined;
@@ -1504,6 +1528,7 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     sellQuotes: deps.venueSellQuotes ?? null,
     converts: deps.venueConverts ?? null,
     venueStatements: deps.venueStatements ?? null,
+    deskUsers: deps.venueDeskUsers ?? null,
     marginSamples: deps.venueMarginSamples ?? null,
     venueAdlAcks: deps.venueAdlAcks ?? null,
     builderFeesOf: deps.venueBuilderFees ?? null,
@@ -3189,11 +3214,21 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
           displayQty && deps.findClientOrder
             ? await deps.findClientOrder(principal, { symbol: input.symbol, marketId: input.marketId, clientOrderId: input.clientOrderId })
             : null;
+        if (displayQty && deps.icebergDisplay && deps.findClientOrder && prior) {
+          const storedPeak = await deps.icebergDisplay.read(prior.id);
+          if (!storedPeak) {
+            throw new TradeError(
+              'iceberg displayQty cannot be added to an order that was not placed as an iceberg',
+              TRADE_ICEBERG_DISPLAY_INVALID,
+            );
+          }
+        }
         let order: OrderRecord;
         try {
           order = await deps.placeOrder(principal, input);
         } catch (placeErr) {
-          if (displayQty && deps.icebergDisplay && deps.findClientOrder && prior == null) {
+          const conflict = placeErr instanceof TradeError && placeErr.code === 'trade.client_order_id_conflict';
+          if (!conflict && displayQty && deps.icebergDisplay && deps.findClientOrder && prior == null) {
             try {
               const row = await deps.findClientOrder(principal, {
                 symbol: input.symbol,
@@ -3207,18 +3242,8 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
           }
           throw placeErr;
         }
-        if (displayQty && deps.icebergDisplay) {
-          if (deps.findClientOrder && prior) {
-            const storedPeak = await deps.icebergDisplay.read(order.id);
-            if (!storedPeak) {
-              throw new TradeError(
-                'iceberg displayQty cannot be added to an order that was not placed as an iceberg',
-                TRADE_ICEBERG_DISPLAY_INVALID,
-              );
-            }
-          } else {
-            await deps.icebergDisplay.remember(order.id, principal.userId, displayQty);
-          }
+        if (displayQty && deps.icebergDisplay && !(deps.findClientOrder && prior)) {
+          await deps.icebergDisplay.remember(order.id, principal.userId, displayQty);
         }
         return order;
       };

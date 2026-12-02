@@ -442,14 +442,19 @@
   counter-reset: step;
 }
 
+/* The new look's measure (redesign, 1 Dec): a 2px bar per step over its name, the current step's bar and name in the
+   text colour, semibold. */
 .lt-stepper li {
   flex: 1;
   min-inline-size: 0;
-  border-block-start: 0.1875rem solid var(--lit-line-strong);
-  padding-block-start: calc(var(--lit-gap-item) / 2);
+  border-block-start: 2px solid var(--lit-line-strong);
+  padding-block-start: var(--if-space-2);
   color: var(--lit-text-3);
   font-size: var(--lit-type-label-size);
   overflow-wrap: anywhere;
+  transition:
+    border-color var(--lit-t-quick) var(--lit-ease),
+    color var(--lit-t-quick) var(--lit-ease);
 }
 
 .lt-stepper li[data-step='done'] {
@@ -458,7 +463,7 @@
 }
 
 .lt-stepper li[data-step='current'] {
-  border-color: var(--lit-accent);
+  border-color: var(--lit-text-1);
   color: var(--lit-text-1);
   font-weight: 600;
 }
@@ -694,15 +699,18 @@
 .lt-refusal-title,
 .lt-empty-title {
   margin: 0;
-  font-size: var(--lit-type-heading-size);
-  line-height: var(--lit-type-heading-line);
-  font-weight: var(--lit-type-heading-weight);
+  font-size: var(--lit-type-body-size);
+  line-height: var(--lit-type-body-line);
+  font-weight: 600;
 }
 
+/* The redesign's empty-state text (1 Dec): 13 px, muted. */
 .lt-refusal-body,
 .lt-empty-body {
   margin: 0;
   color: var(--lit-text-2);
+  font-size: var(--lit-type-label-size);
+  line-height: var(--lit-type-label-line);
 }
 
 /* A room's first state (FirstState): centred in a dashed well, with what the room is for and one action, so an
@@ -766,7 +774,9 @@
   font-size: var(--lit-type-micro-size);
 }
 
-/* ---- buttons (stand-ins until the component sheet lands; same roles) ---- */
+/* ---- buttons (the templates' own; the kit's Button draws the same look in components.css) ----
+   The new look's control measure (redesign, 1 Dec): 4px corners, semibold words, a 1px edge on the secondary and
+   equal buttons, and a hover lift over the quick duration (0ms under reduced motion). */
 
 .lt-button {
   display: inline-flex;
@@ -774,13 +784,17 @@
   justify-content: center;
   min-block-size: max(2.75rem, var(--lit-control-h, 2.75rem));
   padding-inline: var(--lit-pad-panel);
-  border-radius: 999px; /* look-drift-allow: a full pill at any height; no radius role is fully round */
+  border-radius: var(--if-r-xs);
   border: 1px solid transparent;
   font: inherit;
   font-weight: 600;
   text-decoration: none;
   cursor: pointer;
-  transition: transform var(--lit-t-quick) var(--lit-ease);
+  transition:
+    transform var(--lit-t-quick) var(--lit-ease),
+    background-color var(--lit-t-quick) var(--lit-ease),
+    border-color var(--lit-t-quick) var(--lit-ease),
+    color var(--lit-t-quick) var(--lit-ease);
 }
 
 .lt-button-primary {
@@ -795,6 +809,15 @@
   color: var(--lit-secondary-fg);
   box-shadow: var(--lit-secondary-shadow);
   border-color: var(--lit-line-strong);
+}
+
+.lt-button-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--lit-primary-bg) 88%, var(--lit-text-1));
+}
+
+:is(.lt-button-secondary, .lt-button-equal):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--lit-text-1) 8%, var(--lit-secondary-bg));
+  border-color: var(--if-line-stronger);
 }
 
 .lt-button:focus-visible,
@@ -1083,6 +1106,7 @@ pre.lt-code {
   row-gap: 0;
   min-block-size: var(--lit-row-h);
   align-items: center;
+  font-size: var(--lit-type-label-size);
   border-block-end: 1px solid var(--lit-line);
 }
 
@@ -1211,8 +1235,11 @@ pre.lt-code {
   display: inline-flex;
   align-items: center;
   gap: calc(var(--lit-gap-item) / 2);
+  padding-inline: 0.5rem;
+  border-radius: 999px; /* look-drift-allow: the redesign's status pill, a full pill at any height */
+  background: color-mix(in srgb, currentColor 12%, transparent);
   font-size: var(--lit-type-label-size);
-  font-weight: 600;
+  font-weight: 500;
   white-space: nowrap;
 }
 /* A chip that is a control (a status chip that opens its details) is 24 px tall to touch (WCAG 2.5.8). */
@@ -1306,7 +1333,7 @@ pre.lt-code {
 .lt-tabs {
   display: flex;
   flex-wrap: nowrap;
-  gap: calc(var(--lit-gap-item) / 2);
+  gap: calc(var(--lit-gap-item) * 1.5);
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
@@ -1319,6 +1346,31 @@ pre.lt-code {
 }
 [dir='rtl'] .lt-tabs {
   animation-name: lt-tabs-more-rtl;
+}
+/* Where the browser can ask a row whether it scrolls further, the fade is a shade drawn over the row's far end while
+   there is more, not an animation: the app's reduced-motion rule (shared/styles.css) stops every animation, and with
+   it the timeline's fade, so a cut tab read as broken on a phone (issue 11455). */
+@supports (container-type: scroll-state) {
+  .lt-tabs,
+  [dir='rtl'] .lt-tabs {
+    container-type: scroll-state;
+    animation: none;
+  }
+  @container scroll-state(scrollable: inline-end) {
+    .lt-tabs::after {
+      content: '';
+      flex: none;
+      position: sticky;
+      inset-inline-end: 0;
+      inline-size: 2.5rem;
+      margin-inline-start: -2.5rem;
+      pointer-events: none;
+      background: linear-gradient(to right, transparent, var(--lit-page)); /* look-drift-allow: LTR end of the row */
+    }
+    [dir='rtl'] .lt-tabs::after {
+      background: linear-gradient(to left, transparent, var(--lit-page)); /* look-drift-allow: RTL end of the row */
+    }
+  }
 }
 /* A row that scrolls (a room's section index: add lt-scroll-row) fades at its far end until it is scrolled there, so a
    cut link reads as "more", not as broken. The timeline is inactive when nothing overflows, so a row that fits never
@@ -1351,34 +1403,56 @@ pre.lt-code {
 
 /* A tab keeps its whole name: the row scrolls instead (the 24 px target floor would otherwise let it shrink under
    its words, so the names overlap). */
+/* The redesign's tab row (1 Dec): 13 px words 18 px apart, the shown one in the first text colour over a 2 px bar with
+   rounded top corners. The row keeps the control height, so each tab stays a full touch target. */
 .lt-tab {
+  position: relative;
   flex: none;
   display: inline-flex;
   align-items: center;
   min-block-size: var(--lit-control-h);
-  padding-inline: var(--lit-pad-panel);
-  border-radius: 999px; /* look-drift-allow: a full pill at any height; no radius role is fully round */
+  padding-inline: 0;
   color: var(--lit-text-2);
+  font-size: var(--lit-type-label-size);
+  font-weight: 500;
   text-decoration: none;
-  border: 1px solid var(--lit-line);
+  border: 0;
+  transition: color var(--lit-t-quick) var(--lit-ease);
   /* A tab keeps its width and its one line, never squeezing over its neighbour: the row scrolls instead (.lt-tabs). */
   flex-shrink: 0;
   white-space: nowrap;
   text-align: center;
 }
 
+.lt-tab:hover {
+  color: var(--lit-text-1);
+}
+
 .lt-tab[aria-current='page'],
 .lt-tab[aria-pressed='true'],
 .lt-tab[aria-selected='true'] {
   color: var(--lit-text-1);
-  background: var(--lit-solid-bg-raised);
-  border-color: var(--lit-control-rim-active);
 }
 
-/* In-page tabs are buttons: the same pill, no button chrome of their own. */
+.lt-tab[aria-current='page']::after,
+.lt-tab[aria-pressed='true']::after,
+.lt-tab[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  block-size: 0.125rem;
+  border-start-start-radius: 0.125rem;
+  border-start-end-radius: 0.125rem;
+  background: var(--lit-text-1);
+}
+
+/* In-page tabs are buttons: the same tab, no button chrome of their own. Only the family and line height are inherited:
+   the font shorthand would reset .lt-tab's size and weight, drawing a button row larger than a link row (issue 12108). */
 button.lt-tab {
   background: none;
-  font: inherit;
+  font-family: inherit;
+  line-height: inherit;
   cursor: pointer;
 }
 
@@ -1408,13 +1482,15 @@ button.lt-tab:focus-visible {
 .lt-tabs-soft .lt-tab {
   min-block-size: 2.2857rem;
   padding-inline: 0.8571rem;
-  border-color: transparent;
+  border-radius: 999px; /* look-drift-allow: a full pill at any height; no radius role is fully round */
   font-size: 1rem;
   font-weight: 500;
 }
 .lt-tabs-soft .lt-tab[aria-selected='true'] {
   background: var(--lit-secondary-bg);
-  border-color: transparent;
+}
+.lt-tabs-soft .lt-tab::after {
+  content: none;
 }
 
 .lt-tab-panel {
@@ -1430,7 +1506,9 @@ button.lt-tab:focus-visible {
   outline-offset: 2px;
 }
 
-/* ---- select: a button that opens a list ---- */
+/* ---- select: a button that opens a list ----
+   The trigger is the new look's field box (redesign, 1 Dec), the same as the native select's in a field: 6px corners on
+   the raised fill, a clear edge that lifts on hover and draws the stronger line while the list is open. */
 .lt-select {
   position: relative;
   min-inline-size: 0;
@@ -1444,13 +1522,24 @@ button.lt-tab:focus-visible {
   inline-size: 100%;
   min-block-size: var(--lit-control-h);
   padding-inline: var(--lit-gap-item);
-  border: 1px solid var(--lit-line-strong);
-  border-radius: var(--lit-radius-control);
+  border: 1px solid transparent;
+  border-radius: calc(var(--if-r-xs) + var(--if-r-2xs));
   background: var(--lit-solid-bg-raised);
   color: var(--lit-text-1);
   font: inherit;
   text-align: start;
   cursor: pointer;
+  transition:
+    background-color var(--lit-t-quick) var(--lit-ease),
+    border-color var(--lit-t-quick) var(--lit-ease);
+}
+
+.lt-select-button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--lit-text-1) 5%, var(--lit-solid-bg-raised));
+}
+
+.lt-select-button[aria-expanded='true'] {
+  border-color: var(--if-line-stronger);
 }
 
 .lt-select-button:focus-visible {
@@ -1483,17 +1572,22 @@ button.lt-tab:focus-visible {
   max-block-size: 16rem;
   overflow-y: auto;
   border: 1px solid var(--lit-line-strong);
-  border-radius: var(--lit-radius-control);
+  border-radius: var(--if-r-sm);
   background: var(--lit-solid-bg-raised);
-  box-shadow: var(--lit-solid-shadow);
+  box-shadow: var(--lit-glass-shadow);
 }
 
 .lt-select-list [role='option'] {
   padding-block: 0.5rem;
   padding-inline: var(--lit-gap-item);
-  border-radius: calc(var(--lit-radius-control) - 0.25rem);
+  border-radius: var(--if-r-xs);
   color: var(--lit-text-2);
   cursor: pointer;
+}
+
+.lt-select-list [role='option'][aria-disabled='true'] {
+  color: var(--lit-text-disabled);
+  cursor: not-allowed;
 }
 
 .lt-select-list [role='option'][aria-selected='true'] {
@@ -1502,26 +1596,71 @@ button.lt-tab:focus-visible {
 }
 
 .lt-select-list [role='option'][data-active] {
-  background: var(--lit-solid-bg);
+  background: color-mix(in srgb, var(--lit-text-1) 8%, transparent);
   color: var(--lit-text-1);
 }
 
+/* The sheet and the dialog in the new look's overlay measure (redesign, 1 Dec): 12px corners, a 16px title, 13px
+   words and a compact close key from a computer's width up (a phone keeps the 44px touch size); both fade in over the
+   quick duration, which is 0ms under reduced motion. The sheet keeps its glass: it is one of the two layers allowed it. */
 .lt-sheet {
   background: var(--lit-glass-bg);
   backdrop-filter: var(--lit-glass-blur);
   color: var(--lit-text-1);
   border: 1px solid var(--lit-glass-rim);
   box-shadow: var(--lit-glass-shadow);
-  border-radius: var(--lit-radius-panel);
+  border-radius: calc(var(--if-r-sm) * 1.5);
   padding: var(--lit-pad-panel);
+  font-size: var(--lit-type-label-size);
+  line-height: var(--lit-type-label-line);
   inline-size: min(100vw - 1rem, 30rem);
   max-block-size: 85vh;
-  /* a line brought into view inside the sheet (apps/customer shared/reveal.ts) stops clear of its edge, never cut by it */
+}
+
+/* An open sheet or dialog taller than its room keeps its head (the title and Close) and its buttons in place, and only
+   its body scrolls: when the whole box scrolled, an entry brought into view at the end of a long list took the title
+   and the first entries out of the top (J-derivatives-03 #4's picture). Only while open: a closed dialog stays hidden.
+   A sheet whose content is not one .lt-sheet-body still scrolls as a whole box, as the browser's modal dialog does. */
+.lt-sheet[open],
+.lt-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.lt-sheet[open] > .lt-sheet-head,
+.lt-dialog[open] > .lt-sheet-head,
+.lt-sheet[open] > .lt-sheet-foot,
+.lt-dialog[open] > .lt-sheet-foot {
+  flex: none;
+}
+
+/* The body scrolls inside the box; its focus rings have room at its sides, and a line brought into view inside it
+   (apps/customer shared/reveal.ts) stops clear of its edge, never cut by it. */
+.lt-sheet[open] > .lt-sheet-body,
+.lt-dialog[open] > .lt-sheet-body {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow-y: auto;
+  padding-inline: var(--if-space-1);
+  margin-inline: calc(-1 * var(--if-space-1));
   scroll-padding-block: var(--lit-pad-panel);
 }
 
 .lt-sheet::backdrop {
   background: var(--lit-scrim);
+}
+
+.lt-sheet[open],
+.lt-dialog[open],
+.lt-sheet[open]::backdrop,
+.lt-dialog[open]::backdrop {
+  animation: lt-overlay-fade var(--lit-t-quick) var(--lit-ease);
+}
+
+@keyframes lt-overlay-fade {
+  from {
+    opacity: 0;
+  }
 }
 
 .lt-sheet-head {
@@ -1533,7 +1672,43 @@ button.lt-tab:focus-visible {
 
 .lt-sheet-title {
   margin: 0;
-  font-size: var(--lit-type-heading-size);
+  font-size: var(--if-text-md);
+  line-height: 1.35;
+  font-weight: 600;
+}
+
+/* The close key in a sheet's or a dialog's head: a quiet square on the head's line, not a pill. */
+.lt-sheet-head > .lt-button {
+  box-sizing: border-box;
+  flex: none;
+  min-inline-size: var(--if-ctl-h);
+  padding-inline: var(--if-space-2-5);
+  border-color: transparent;
+  border-radius: var(--if-r-sm);
+  background: none;
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-label-size);
+  font-weight: 500;
+}
+
+.lt-sheet-head > .lt-button:hover {
+  background: color-mix(in srgb, var(--lit-text-1) 8%, transparent);
+  color: var(--lit-text-1);
+}
+
+.lt-dialog .lt-sheet-head > .lt-button {
+  padding-inline: 0;
+  font-size: var(--if-text-md);
+  line-height: 1;
+}
+
+@media (min-width: 40rem) {
+  .lt-sheet-head > .lt-button {
+    min-block-size: var(--if-space-7);
+  }
+  .lt-dialog .lt-sheet-head > .lt-button {
+    min-inline-size: var(--if-space-7);
+  }
 }
 
 /* The sheet's content, a column at the item gap under its head. */
@@ -1548,11 +1723,13 @@ button.lt-tab:focus-visible {
   background: var(--lit-solid-bg-raised);
   color: var(--lit-text-1);
   border: 1px solid var(--lit-line-strong);
-  border-radius: var(--lit-radius-panel);
+  border-radius: calc(var(--if-r-sm) * 1.5);
+  box-shadow: var(--lit-glass-shadow);
   padding: var(--lit-pad-panel);
+  font-size: var(--lit-type-label-size);
+  line-height: var(--lit-type-label-line);
   inline-size: min(100vw - 1rem, 34rem);
   max-block-size: calc(100dvh - 2rem);
-  overflow-y: auto;
 }
 
 .lt-dialog::backdrop {
@@ -1564,6 +1741,15 @@ button.lt-tab:focus-visible {
   flex-direction: column;
   gap: var(--lit-gap-item);
   padding-block-start: var(--lit-gap-item);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lt-sheet[open],
+  .lt-dialog[open],
+  .lt-sheet[open]::backdrop,
+  .lt-dialog[open]::backdrop {
+    animation: none;
+  }
 }
 
 .lt-table {
@@ -1580,17 +1766,22 @@ button.lt-tab:focus-visible {
 
 .lt-table th {
   color: var(--lit-text-2);
-  font-weight: 500;
-  font-size: var(--lit-type-label-size);
+  font-weight: 400;
+  font-size: var(--lit-type-micro-size);
+  line-height: var(--lit-type-micro-line);
   text-align: start;
-  padding-block: var(--lit-gap-item);
+  block-size: var(--lit-table-head-h);
+  padding-block: 0;
   padding-inline: var(--lit-gap-item);
   border-block-end: 1px solid var(--lit-line-strong);
 }
 
+/* The redesign's data rows (1 Dec): 13 px figures; the row keeps the kit's row height (40 px in Pro, as the redesign's
+   desk draws it; Simple's taller rows hold two-line entries). */
 .lt-table td {
   padding-inline: var(--lit-gap-item);
   block-size: var(--lit-row-h);
+  font-size: var(--lit-type-label-size);
   border-block-end: 1px solid var(--lit-line);
 }
 
@@ -1616,6 +1807,10 @@ button.lt-tab:focus-visible {
 /* A pickable row (a grid) is one Tab stop: it shows its focus and reads as clickable. */
 .lt-table[role='grid'] tbody tr[data-row] {
   cursor: pointer;
+}
+
+.lt-table[role='grid'] tbody tr[data-row]:hover td {
+  background: var(--lit-solid-bg-raised);
 }
 
 .lt-table[role='grid'] tbody tr[data-row]:focus-visible {
@@ -1650,6 +1845,13 @@ button.lt-tab:focus-visible {
 .lt-table-scroll:focus-visible {
   outline: 2px solid var(--lit-focus);
   outline-offset: 2px;
+}
+/* A named table region written by hand (a role="region" that Tab reaches) scrolls the same way, so a table whose
+   headings keep their words whole never pushes past its card. */
+:where([role='region']):has(> .lt-table) {
+  max-inline-size: 100%;
+  overflow-x: auto;
+  position: relative;
 }
 @container room (min-width: 600px) {
   .lt-table-scroll .lt-table :is(th, td) {
@@ -1741,9 +1943,12 @@ button.lt-tab:focus-visible {
   font-size: var(--lit-type-micro-size);
 }
 
+/* An empty table's message wraps within its row, even in a dense table whose figures keep to one line: stacked on a
+   phone, one long line would run past its box. */
 .lt-table tr[data-empty] td {
   block-size: auto;
   padding-block: var(--lit-gap-item);
+  white-space: normal;
 }
 
 /* A long table's undrawn rows: one spacer above and one below hold their height (the cell carries its size). */
@@ -1791,6 +1996,12 @@ button.lt-tab:focus-visible {
   .lt-table td::before {
     content: attr(data-label);
     color: var(--lit-text-2);
+  }
+  /* A stacked cell holding a list (a scope's routes) puts its label above the list, so the list has the row's whole
+     width rather than a column beside the label. */
+  .lt-table td[data-label]:has(> ul) {
+    flex-direction: column;
+    justify-content: flex-start;
   }
   /* A stacked row's naming cell heads its block, without the header row's rule under it. */
   .lt-table:has(td[data-label]) tbody th {
@@ -1894,6 +2105,12 @@ button.lt-tab:focus-visible {
     display: table-cell;
     white-space: normal;
     overflow-wrap: anywhere;
+  }
+  /* A heading and an end-aligned figure wrap only between their words, never inside one ('Subscribe d', 'byte s'):
+     each word is its column's narrowest width, other values may still break, and a table wider than the phone scrolls
+     in its own region. */
+  .lt-table:has(> thead):not(:has(td[data-label], tr[data-empty])) :is(th, [data-align='end']) {
+    overflow-wrap: normal;
   }
   .lt-table:has(> thead):not(:has(td[data-label], tr[data-empty])) td {
     block-size: var(--lit-row-h);
@@ -2204,21 +2421,23 @@ button.lt-tab:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
+/* One accent in five steps, each a colour of its own on the page and at least 3:1 against it, so the parts of a bar
+   tell apart without lime, which belongs to the main action alone (templates.test.tsx holds both). */
 :is(.lt-parts-bar > span, .lt-parts-swatch)[data-part='0'] {
   background: var(--lit-accent);
 }
 :is(.lt-parts-bar > span, .lt-parts-swatch)[data-part='1'] {
-  background: var(--lit-accent-hot);
+  background: color-mix(in srgb, var(--lit-accent) 80%, transparent);
 }
 :is(.lt-parts-bar > span, .lt-parts-swatch)[data-part='2'] {
-  background: var(--lit-accent-pair);
+  background: color-mix(in srgb, var(--lit-accent) 62%, transparent);
 }
 :is(.lt-parts-bar > span, .lt-parts-swatch)[data-part='3'] {
-  background: var(--lit-text-2);
+  background: color-mix(in srgb, var(--lit-accent) 48%, transparent);
 }
 :is(.lt-parts-bar > span, .lt-parts-swatch)[data-part='4'],
 :is(.lt-parts-bar > span, .lt-parts-swatch)[data-part='5'] {
-  background: var(--lit-text-3);
+  background: color-mix(in srgb, var(--lit-accent) 38%, transparent);
 }
 
 /* Figures are isolated left-to-right (a minus sign and currency stay in place) but sit where the page's text starts. */
@@ -2263,50 +2482,14 @@ button.lt-tab:focus-visible {
   text-align: right; /* look-drift-allow: the page's start in RTL; plaintext would resolve start from the words */
 }
 
-/* ---- segmented switch (Buy or Sell) ---- */
-
-/* A segmented control sets its own type, so it reads the same in a panel's title slot as anywhere else (the landing's
-   board tabs grew to the 20px heading when headings did). */
-.lt-segmented {
-  display: flex;
-  font-size: var(--lit-type-body-size);
-  line-height: var(--lit-type-body-line);
-  font-weight: var(--lit-type-body-weight);
-  letter-spacing: normal;
-  padding: 0.25rem;
-  gap: 0.25rem;
-  border: 1px solid var(--lit-line);
-  border-radius: var(--lit-radius-control);
-  background: var(--lit-solid-bg-raised);
-}
-
-.lt-segment {
-  flex: 1 1 0;
-  min-block-size: var(--lit-control-h);
-  border: 1px solid transparent;
-  border-radius: calc(var(--lit-radius-control) - 0.25rem);
-  background: none;
-  color: var(--lit-text-2);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.lt-segment[aria-checked='true'] {
-  background: var(--lit-secondary-bg);
-  color: var(--lit-text-1);
-  border-color: var(--lit-line-strong);
-}
-
-.lt-segment:focus-visible {
-  outline: 2px solid var(--lit-focus);
-  outline-offset: 2px;
-}
+/* ---- fields: the new look's field box (redesign, 1 Dec) ----
+   A field's words in regular weight over its box; the box has 6px corners on the raised fill behind a 1px edge that is
+   clear at rest, lifts on hover and draws the stronger line in focus (the keyboard ring stays the focus rule's). */
 
 .lt-field {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: var(--if-space-2);
   min-inline-size: 0;
 }
 
@@ -2325,17 +2508,37 @@ button.lt-tab:focus-visible {
   min-inline-size: 0;
   min-block-size: var(--lit-control-h);
   padding-inline: var(--lit-gap-item);
-  border: 1px solid var(--lit-line-strong);
-  border-radius: var(--lit-radius-control);
+  border: 1px solid transparent;
+  border-radius: calc(var(--if-r-xs) + var(--if-r-2xs));
   background: var(--lit-solid-bg-raised);
   color: var(--lit-text-1);
   font: inherit;
+  transition:
+    background-color var(--lit-t-quick) var(--lit-ease),
+    border-color var(--lit-t-quick) var(--lit-ease);
 }
 
-/* A box of several lines keeps the tile's corners: the control's pill radius turns a tall box into an oval. */
+.lt-field :is(input:not([type='checkbox'], [type='radio'], [type='file']), select, textarea):hover:not(:disabled, :read-only) {
+  background: color-mix(in srgb, var(--lit-text-1) 5%, var(--lit-solid-bg-raised));
+}
+
+/* A select is never read-only to :read-only, so its own hover. */
+.lt-field select:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--lit-text-1) 5%, var(--lit-solid-bg-raised));
+}
+
+.lt-field :is(input:not([type='checkbox'], [type='radio'], [type='file']), select, textarea):focus {
+  border-color: var(--if-line-stronger);
+}
+
+.lt-field :is(input:not([type='checkbox'], [type='radio'], [type='file']), select, textarea):disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* A box of several lines. */
 .lt-field textarea {
   padding-block: 0.5rem;
-  border-radius: var(--lit-radius-tile);
 }
 
 .lt-field :is(input, select, textarea):focus-visible {
@@ -2343,7 +2546,8 @@ button.lt-tab:focus-visible {
   outline-offset: 2px;
 }
 
-.lt-field [aria-invalid='true'] {
+.lt-field [aria-invalid='true'],
+.lt-field [aria-invalid='true']:focus {
   border-color: var(--lit-down);
 }
 
@@ -2359,6 +2563,12 @@ button.lt-tab:focus-visible {
   gap: 0.5rem;
 }
 
+/* A choice's words with a hint (a radio's title, then what it means) stack: the hint on its own line under the title,
+   never run on into it ('Virtual cardReady to use…' on /bank/cards, issue 11455). */
+.lt-field > span > .lt-hint {
+  display: block;
+}
+
 /* ---- the browser's own form controls, drawn by the kit (issue 10316) ----
    The app's base reset (packages/ui/src/theme/base.css) leaves every input with appearance: none and no size, which
    draws a tick as nothing, and the browser's own fieldset, file and date chrome reads as unfinished on Volt's black.
@@ -2370,30 +2580,40 @@ button.lt-tab:focus-visible {
   display: inline-grid;
   place-content: center;
   flex: none;
-  inline-size: 1.125rem;
-  block-size: 1.125rem;
+  inline-size: var(--if-space-4);
+  block-size: var(--if-space-4);
   margin: 0;
-  border: 1px solid var(--lit-line-strong);
-  border-radius: 0.3125rem;
+  border: 1px solid var(--if-line-stronger);
+  border-radius: var(--if-r-xs);
   background: var(--lit-solid-bg-raised);
   vertical-align: middle;
   cursor: pointer;
+  transition: border-color var(--lit-t-quick) var(--lit-ease);
+}
+
+/* The new look's tick box and round button (redesign, 1 Dec): 16px, the box with 4px corners; the edge lifts on
+   hover; chosen, the box keeps its dark fill and draws its tick or dot in the text colour inside a text-coloured edge
+   (never lime: lime is the screen's one main action). */
+:where([data-look='lit']) :where(.if-app, [data-slot]) input:is([type='checkbox'], [type='radio']):hover:not(:disabled) {
+  border-color: var(--lit-control-rim);
 }
 
 :where([data-look='lit']) :where(.if-app, [data-slot]) input[type='radio'] {
+  border-width: 1.5px;
   border-radius: 50%;
+  background: none;
 }
 
 :where([data-look='lit']) :where(.if-app, [data-slot]) input:is([type='checkbox'], [type='radio']):is(:checked, :indeterminate) {
-  border-color: transparent;
-  background: var(--lit-accent);
+  border-color: var(--lit-text-1);
+  background: var(--lit-page);
 }
 
 :where([data-look='lit']) :where(.if-app, [data-slot]) input:is([type='checkbox'], [type='radio'])::before {
   content: '';
-  inline-size: 0.625rem;
-  block-size: 0.625rem;
-  background: var(--lit-on-accent);
+  inline-size: var(--if-space-2-5);
+  block-size: var(--if-space-2-5);
+  background: var(--lit-text-1);
   transform: scale(0);
 }
 
@@ -2408,8 +2628,8 @@ button.lt-tab:focus-visible {
 }
 
 :where([data-look='lit']) :where(.if-app, [data-slot]) input[type='radio']::before {
-  inline-size: 0.5rem;
-  block-size: 0.5rem;
+  inline-size: var(--if-space-1-5);
+  block-size: var(--if-space-1-5);
   border-radius: 50%;
 }
 
@@ -3048,6 +3268,14 @@ button.lt-tab:focus-visible {
   text-align: end;
 }
 
+/* A decimal field's box starts from a readable width, not its full row, so its unit stays beside it; in a column too
+   narrow for the steppers and keys as well, they go to the next line and the box grows to fill its own. It never
+   grows past its row, so at large text sizes it stays inside a narrow column. */
+.lt-field .lt-field-row-decimal input {
+  flex: 1 1 6rem;
+  min-inline-size: min(6rem, 100%);
+}
+
 .lt-field-unit {
   color: var(--lit-text-2);
   font-size: var(--lit-type-label-size);
@@ -3075,9 +3303,12 @@ button.lt-tab:focus-visible {
   font-size: var(--lit-type-micro-size);
 }
 
+/* An empty table's message wraps within its row, even in a dense table whose figures keep to one line: stacked on a
+   phone, one long line would run past its box. */
 .lt-table tr[data-empty] td {
   block-size: auto;
   padding-block: var(--lit-gap-item);
+  white-space: normal;
 }
 
 /* A chart's zero line, dashed and quiet, and the axis words at its two ends. */
@@ -3110,36 +3341,59 @@ button.lt-tab:focus-visible {
 }
 
 /* A decimal field's steppers (a tick up, a tick down) and its Max and BBO keys, after the unit. */
+/* Side by side, each a 24px target or more (WCAG 2.5.8); the root type is 14px. */
 .lt-field-steps {
   display: flex;
   flex: none;
-  flex-direction: column;
 }
 
 .lt-field-steps > button {
   display: flex;
   align-items: center;
   justify-content: center;
-  inline-size: 1.25rem;
-  block-size: 1rem;
+  inline-size: var(--if-space-7);
+  block-size: var(--if-space-7);
   padding: 0;
   border: 0;
+  border-radius: var(--if-r-xs);
   background: none;
   color: var(--lit-text-2);
   cursor: pointer;
+  transition:
+    background-color var(--lit-t-quick) var(--lit-ease),
+    color var(--lit-t-quick) var(--lit-ease);
+}
+
+.lt-field-steps > button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--lit-text-1) 8%, transparent);
+  color: var(--lit-text-1);
+}
+
+.lt-field-steps > button:disabled {
+  color: var(--lit-text-disabled);
+  cursor: not-allowed;
 }
 
 .lt-field-key {
   flex: none;
-  min-block-size: 24px; /* look-drift-allow: WCAG 2.5.8 counts 24 CSS pixels; a rem is smaller at the root here */
+  min-block-size: var(--if-space-6);
   padding-inline: 0.625rem;
-  border: 0;
-  border-radius: var(--lit-radius-key);
-  background: var(--lit-solid-bg-sunken);
+  border: 1px solid var(--lit-line-strong);
+  border-radius: var(--if-r-xs);
+  background: none;
   color: var(--lit-text-2);
   font: inherit;
   font-size: var(--lit-type-micro-size);
+  font-weight: 600;
   cursor: pointer;
+  transition:
+    border-color var(--lit-t-quick) var(--lit-ease),
+    color var(--lit-t-quick) var(--lit-ease);
+}
+
+.lt-field-key:hover:not(:disabled) {
+  border-color: var(--if-line-stronger);
+  color: var(--lit-text-1);
 }
 
 .lt-field-key:disabled {
@@ -3171,52 +3425,13 @@ button.lt-tab:focus-visible {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: var(--lit-gap-item);
-  margin-block-start: var(--lit-gap-item);
+  gap: var(--if-space-2);
+  margin-block-start: var(--lit-pad-panel);
 }
 
 .lt-menu-layer {
   z-index: 50;
   outline: none;
-}
-
-.lt-menu {
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
-  min-inline-size: 12rem;
-  max-inline-size: min(26rem, calc(100vw - 2rem));
-  max-block-size: var(--available-height);
-  overflow-y: auto;
-  padding: var(--lit-gap-item);
-  background: var(--lit-solid-bg-raised);
-  border: 1px solid var(--lit-line-strong);
-  border-radius: var(--lit-radius-tile);
-  box-shadow: var(--lit-glass-shadow);
-  outline: none;
-}
-
-.lt-menu-item {
-  display: flex;
-  align-items: center;
-  gap: var(--lit-gap-item);
-  min-inline-size: 0;
-  min-block-size: var(--lit-control-h);
-  padding-block: 0.375rem;
-  padding-inline: var(--lit-gap-item);
-  border-radius: calc(var(--lit-radius-tile) / 2);
-  color: var(--lit-text-1);
-  cursor: pointer;
-  outline: none;
-}
-
-.lt-menu-item[data-highlighted] {
-  background: var(--lit-solid-bg-raised);
-}
-
-.lt-menu-item[data-disabled] {
-  color: var(--lit-text-disabled);
-  cursor: not-allowed;
 }
 
 /* A dense desk select: the shorter control and the label type size. */
@@ -3368,7 +3583,7 @@ button.lt-tab:focus-visible {
   align-items: center;
   justify-content: space-between;
   inline-size: 100%;
-  min-block-size: var(--lit-control-h);
+  min-block-size: var(--if-ctl-h);
   padding-inline: 0;
   border: 0;
   background: none;
@@ -3390,6 +3605,7 @@ button.lt-tab:focus-visible {
 .lt-disclosure-head > button:focus-visible {
   outline: 2px solid var(--lit-focus);
   outline-offset: 2px;
+  border-radius: var(--if-r-sm);
 }
 
 .lt-disclosure-body {

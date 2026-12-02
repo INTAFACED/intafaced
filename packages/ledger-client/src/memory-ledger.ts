@@ -23,6 +23,11 @@ import {
 } from './types.js';
 import { assetIds, crossShardAnchor, hashAssetTx } from './sharding.js';
 import { balanceAllowed, heldForRefusal } from './accounts.js';
+import { POST_ATTEMPTS_FIELD, stampPostAttempts } from './post-outcome.js';
+import { postRecipeRequest, type PostRecipeCall } from './post-recipe-record.js';
+
+/** Reference in-memory book surface used by conformance tests and in-process door wrappers (`recipePosterOver`). */
+export type MemoryLedgerBook = Pick<MemoryLedger, 'post' | 'balance' | 'balances' | 'getTx' | 'getTxByKey'>;
 
 /**
  * Reference ledger implementation, in memory.
@@ -56,7 +61,28 @@ export class MemoryLedger implements LedgerClient {
   // may run negative (by exactly what is out there); every other owner is hard non-negative; and an own-funds place, whose
   // negative balance is our money there, may never go above zero. Postgres applies the same function.
 
+  /**
+   * In-process `postRecipe` door: builds the post with the same function svc-ledger runs
+   * and books it through this in-memory engine.
+   */
+  async postRecipe(call: PostRecipeCall): Promise<LedgerTx> {
+    return this.post(postRecipeRequest(call).request);
+  }
+
+  /**
+   * One in-process call is one attempt, so a refusal carries the count the HTTP client would stamp on a single attempt
+   * (`provesPostNotCommitted` reads it). A count already on the error (a wrapper that retried) is left as it is.
+   */
   async post(request: PostRequest): Promise<LedgerTx> {
+    try {
+      return await this.postOnce(request);
+    } catch (err) {
+      if (err !== null && typeof err === 'object' && !(POST_ATTEMPTS_FIELD in err)) stampPostAttempts(err, 1);
+      throw err;
+    }
+  }
+
+  private async postOnce(request: PostRequest): Promise<LedgerTx> {
     // The shared order, documented at `assertIdempotencyKey` (STOP §4.2b #4):
     // key, then idempotency, then body. This engine already checked idempotency
     // before the body; what it did not do was validate the KEY first, so a post

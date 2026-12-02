@@ -81,6 +81,7 @@ import type { AlertStateStore } from './alerts/state-store.js';
 import { stampFingerprint, type RestoreStampStore } from './restore-store.js';
 import type { RestoreArchiveProbeResult } from './restore/archive-probe.js';
 import type { RestoreDesk } from './restore/desk.js';
+import { stampIntegrity, type WatermarkReader } from './restore/watermark-reader.js';
 import { costFingerprint, type VenueCostStore } from './venue-cost-store.js';
 import { composeVenueEconomics, parseCostEntry, parseCostPeriod, periodWindow, readRevenue } from './venue-economics.js';
 import { OPS_RECORD_VENUE_COST } from '@intafaced/contracts/ops-record-venue-cost-procedures';
@@ -237,6 +238,8 @@ export interface OperatorDeskConfig {
   readonly approvals?: ApprovalConsumer;
   /** Durable joint-restore stamps. Absent means stamping refuses `ops.restore_storage_unconfigured`. */
   readonly restoreStamps?: RestoreStampStore;
+  /** The four services' watermark reads, so a stamp keeps the integrity read with its position. Absent keeps none. */
+  readonly restoreReader?: WatermarkReader;
   /** The joint restore saga: runs, steps, gates. Absent means every run call refuses `ops.restore_storage_unconfigured`. */
   readonly restoreDesk?: RestoreDesk;
   /** Durable venue cost entries. Absent means the venue economics calls refuse `ops.cost_storage_unconfigured`. */
@@ -785,6 +788,7 @@ export function createOpsRouter(
               recordedAt: now(),
               recordedBy: consumed.requesterId,
               approverId: consumed.approverId ?? '',
+              integrity: await stampIntegrity(desks.restoreReader, parsed.service, parsed.watermark),
             };
             const kept = await store.append(key, fingerprint, row);
             return { ...kept, archive: posture, restored: false as const };

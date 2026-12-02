@@ -1,6 +1,7 @@
 import type { AssetClass, ScheduleKey } from '@intafaced/contracts';
 import type { Amount } from '@intafaced/ledger-client';
 import type { LifecycleAdmissionProof } from '../lifecycle-proof.js';
+import type { EngineSubmitRequest } from './matching-client.js';
 
 /**
  * The domain, in memory.
@@ -190,6 +191,8 @@ export interface OrderRecord {
   readonly reconciliationKey: string | null;
   /** Frozen PX-S01 authorization used for the original submit. */
   readonly lifecycleProof: LifecycleAdmissionProof | null;
+  /** Exact matching-engine submit request built at placement; null on rows written before it was stored. */
+  readonly engineRequest?: EngineSubmitRequest | null;
   /** Original order for a cancel/replace replacement, otherwise null. */
   readonly replacementOf: string | null;
   /** Exact replacement request digest, otherwise null. */
@@ -538,6 +541,18 @@ export type TradeErrorCode =
    */
   | 'trade.cancel_ahead_of_fill'
   /**
+   * The engine's live remainder says part of the order filled (or changed) and
+   * that fill is not in `trade.fills` yet. Releasing now would hand back the
+   * hold the fill is about to spend and cut `qty` below what the engine executed.
+   */
+  | 'trade.amend_ahead_of_fill'
+  /**
+   * The order has a fill written to `trade.fills` that the ledger has not paid (its fill event was abandoned).
+   * Closing now would leave the unpaid slice in the hold for good. Hold stays; the fill-booking control pays the fill
+   * and closes the order (`trade-service/fill-booking.ts`).
+   */
+  | 'trade.fill_unpaid'
+  /**
    * `finalize` refused an engine-miss release (#8560): the miss was not first sighted the owner's floor ago with no
    * listing since, or trade.fills show a fill. Reconcile only; the hold stays.
    */
@@ -815,7 +830,9 @@ export type TradeErrorCode =
   /** Historical book snapshot interval (`TRADE_HISTORY_BOOK_INTERVAL_MS`) is blank; no book dataset is built. */
   | 'trade.history_book_interval_unset'
   /** Requested historical dataset id does not exist. */
-  | 'trade.history_dataset_not_found';
+  | 'trade.history_dataset_not_found'
+  /** A correction names a venue file, which exists and is the venue's record as read: it is never corrected. */
+  | 'trade.history_venue_file_not_corrected';
 
 export class TradeError extends Error {
   /** Exact decimal strings and asset codes. Absent when the refusal has no amounts. */

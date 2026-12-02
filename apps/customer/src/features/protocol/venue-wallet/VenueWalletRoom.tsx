@@ -1,10 +1,11 @@
 // volt-room: /wallet/venue
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Button, Checkbox, Field, Select } from '@intafaced/ui/lit';
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
 import type { Refusal, RoomState } from '@intafaced/ui/lit/templates';
 import type { VenueWalletAction } from '@intafaced/contracts/protocol-venue-wallet';
 import type { ApiResult } from '../../../shared/api';
+import { useInterval, useMounted, useTimeout, useWhenSet } from '../../../shared/outside';
 import { useResource } from '../../../shared/resource';
 import { useSession } from '../../session';
 import { StepUpConfirm } from '../../money';
@@ -17,6 +18,7 @@ import { createVenueWalletApi, type VenueConnection } from './venue-wallet-api';
 import {
   canonicalAmount,
   createVenueAccountApi,
+  doorAtPress,
   plainDecimal,
   scaledDecimal,
   toTokenUnits,
@@ -25,11 +27,13 @@ import {
   withDomainTypes,
   type VenueDeposit,
   type VenueDepositRoute,
+  type VenueStatus,
   type VenueWithdrawal,
 } from './venue-account-api';
 import { venueWalletCopy, type VenueWalletCopyKey } from './venue-wallet-copy';
 import { ProfitLock, type ProfitLockSign } from './ProfitLock';
 import { sleep as pause } from '@intafaced/contracts/sleep';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 /**
  * /wallet/venue (J-wallet-09), on the flow template: the signed-in person connects the wallet in this browser to their
@@ -314,13 +318,8 @@ export function VenueWalletRoom() {
   // The page's clock moves on when the expiry passes, so the room shows it expired; the service still refuses on its own.
   const [clock, setClock] = useState(() => Date.now());
   const expiresAt = connection ? Date.parse(connection.expiresAt) : null;
-  useEffect(() => {
-    if (expiresAt === null) return;
-    const left = expiresAt - clock;
-    if (left <= 0) return;
-    const timer = setTimeout(() => setClock(Date.now()), Math.min(left + 250, 2_000_000_000));
-    return () => clearTimeout(timer);
-  }, [expiresAt, clock]);
+  const left = expiresAt === null ? 0 : expiresAt - clock;
+  useTimeout(() => setClock(Date.now()), left > 0 ? Math.min(left + 250, 2_000_000_000) : null, `${expiresAt}:${clock}`);
   const expired = connection !== null && (connection.status === 'expired' || (expiresAt !== null && expiresAt <= clock));
   // Listed since it connected: the service refuses every action on it, and the room says why.
   const blocked = connection?.status === 'blocked';
@@ -388,6 +387,12 @@ export function VenueWalletRoom() {
   const doorInfo = door.resource.status === 'ready' ? door.resource.data : null;
   const venueReady = doorInfo !== null && doorInfo.enabled && doorInfo.available;
   const route: VenueDepositRoute | null = doorInfo && doorInfo.enabled && doorInfo.available ? (doorInfo.deposit ?? null) : null;
+  /** The door as a press finds it: a read not in yet, or failed, is read now (and the page's read again if it failed). */
+  async function doorNow(): Promise<VenueStatus | null> {
+    const found = await doorAtPress(door.resource, () => account.status());
+    if (door.resource.status === 'failed') door.reload();
+    return found;
+  }
   const [amount, setAmount] = useState('');
   const [figure, setFigure] = useState<VenueFigure | 'unread' | null>(null);
   const [depositNote, setDepositNote] = useState<{ amount: string; hash: string; credited: boolean | null; belowMinimum?: boolean } | null>(
@@ -401,88 +406,73 @@ export function VenueWalletRoom() {
   /** The withdrawal's destination: the connected wallet, until the person presses Edit and types another. */
   const [editing, setEditing] = useState(false);
   const [destinationText, setDestinationText] = useState('');
-  /** What the chain says is at an edited destination: a plain wallet, contract code, or unread (treated as a contract). */
-  const [destinationKind, setDestinationKind] = useState<'wallet' | 'contract' | 'unread' | null>(null);
   const [contractTicked, setContractTicked] = useState(false);
   /** Bumped when the same ask is tried again, so its step-up asks afresh for the SAME key. */
   const [withdrawTry, setWithdrawTry] = useState(0);
   const [withdrawal, setWithdrawal] = useState<{ amount: string; record: VenueWithdrawal | null } | null>(null);
   // Follows stop when the room goes away, so nothing keeps reading for a page that is gone.
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted();
 
-  useEffect(() => {
-    if (!owner || !live || !venueReady) {
-      setFigure(null);
-      return;
-    }
-    let current = true;
-    void readVenueFigure(account, owner).then((next) => {
-      if (current) setFigure(next ?? 'unread');
-    });
-    return () => {
-      current = false;
-    };
-  }, [account, owner, live, venueReady]);
+  const askable = owner !== null && live && venueReady;
+  const figureRead = useResource(
+    async (): Promise<ApiResult<VenueFigure | 'unread' | null>> => ({
+      ok: true,
+      data: owner && askable ? ((await readVenueFigure(account, owner)) ?? 'unread') : null,
+    }),
+    `venue-wallet:figure:${askable ? owner : ''}`,
+  );
+  useWhenSet(figureRead.resource.status === 'ready' ? figureRead.resource : null, (read) => setFigure(read.data));
 
   // The venue's deposit list: read when the room can ask the venue, then again while it follows a deposit.
   const confirming = deposits?.some((deposit) => deposit.status === 'confirming') ?? false;
-  useEffect(() => {
-    if (!owner || !live || !venueReady || !route) {
-      setDeposits(null);
-      return;
-    }
-    let current = true;
-    const readOnce = () =>
-      void account.deposits(owner).then((read) => {
-        if (current) setDeposits(read.ok ? read.data.value : null);
-      });
-    readOnce();
-    if (!confirming && Date.now() >= followDepositsUntil) {
-      return () => {
-        current = false;
-      };
-    }
-    const timer = setInterval(() => {
+  const listable = askable && route !== null;
+  const following = listable && (confirming || followDepositsUntil > 0);
+  const depositsRead = useResource(
+    async (): Promise<ApiResult<readonly VenueDeposit[] | null>> => {
+      if (!owner || !listable) return { ok: true, data: null };
+      const read = await account.deposits(owner);
+      return { ok: true, data: read.ok ? read.data.value : null };
+    },
+    `venue-wallet:deposits:${listable ? owner : ''}:${confirming}:${followDepositsUntil}`,
+  );
+  useWhenSet(depositsRead.resource.status === 'ready' ? depositsRead.resource : null, (read) => setDeposits(read.data));
+  useInterval(
+    () => {
       // Past the follow window with nothing confirming: one last read, then the list stays as the venue last said.
-      if (!confirming && Date.now() >= followDepositsUntil) clearInterval(timer);
-      readOnce();
-    }, FOLLOW_EVERY_MS);
-    return () => {
-      current = false;
-      clearInterval(timer);
-    };
-  }, [account, owner, live, venueReady, route, confirming, followDepositsUntil]);
+      if (!confirming && Date.now() >= followDepositsUntil) setFollowDepositsUntil(0);
+      else depositsRead.reload();
+    },
+    following ? FOLLOW_EVERY_MS : null,
+  );
 
   // The destination is the connected wallet until Edit; an edited one is checked on chain for contract code.
   const destination = editing ? destinationText.trim() : (owner ?? '');
   const destinationValid = ADDRESS_RE.test(destination);
-  const readCode = wallet.code;
-  useEffect(() => {
+  const checked = editing && destinationValid ? destination : null;
+  const codeRead = useResource(
+    async (): Promise<ApiResult<string | null>> => ({ ok: true, data: checked ? await wallet.code(checked) : null }),
+    `venue-wallet:destination:${owner ?? ''}:${checked ?? ''}`,
+  );
+  /** What the chain says is at an edited destination: a plain wallet, contract code, or unread (treated as a contract). */
+  const destinationKind: 'wallet' | 'contract' | 'unread' | null =
+    checked === null || codeRead.resource.status !== 'ready'
+      ? null
+      : codeRead.resource.data === null
+        ? 'unread'
+        : /^0x0*$/.test(codeRead.resource.data)
+          ? 'wallet'
+          : 'contract';
+  const tickKey = `${owner ?? ''}:${editing}:${destination}`;
+  const [tickedFor, setTickedFor] = useState(tickKey);
+  if (tickedFor !== tickKey) {
+    setTickedFor(tickKey);
     setContractTicked(false);
-    if (!editing || !ADDRESS_RE.test(destination)) {
-      setDestinationKind(null);
-      return;
-    }
-    let current = true;
-    void readCode(destination).then((code) => {
-      if (!current) return;
-      setDestinationKind(code === null ? 'unread' : /^0x0*$/.test(code) ? 'wallet' : 'contract');
-    });
-    return () => {
-      current = false;
-    };
-  }, [editing, destination, readCode]);
+  }
   const needsTick = editing && (destinationKind === 'contract' || destinationKind === 'unread');
   const destinationReady = destinationValid && (!editing || destinationKind !== null) && (!needsTick || contractTicked);
 
-  /** Why the venue can't be asked now, in words; null when it can. */
-  function doorRefusal(): Refusal | null {
+  /** Why the venue can't be asked now, in words; null when it can. The door is the one read at the press (doorAtPress). */
+  function doorRefusal(doorInfo: VenueStatus | null): Refusal | null {
     if (!doorInfo) return venueRefusal({ ok: false, reason: 'unreachable', message: '', code: 'trade.venue.venue_down' }, t);
     if (!doorInfo.enabled) return venueRefusal({ ok: false, reason: 'not_mounted', message: '', code: 'trade.user_venue_off' }, t);
     if (!doorInfo.available) return venueRefusal({ ok: false, reason: 'unreachable', message: '', code: 'trade.venue.venue_down' }, t);
@@ -542,8 +532,10 @@ export function VenueWalletRoom() {
   const deposit = () =>
     once(async () => {
       if (!owner || !(await connectionLive('deposit'))) return;
-      const closed = doorRefusal();
+      const found = await doorNow();
+      const closed = doorRefusal(found);
       if (closed) return setRefusal(closed);
+      const route = found && found.enabled && found.available ? (found.deposit ?? null) : null;
       if (!route) return setRefusal({ variant: 'refused', title: t('noDepositTitle'), body: t('noDepositBody') });
       // A route on another network than the app's is no deposit this room can make (the wallet itself is held to the app's).
       if (route.chainId !== APP_CHAIN_ID) return setRefusal({ variant: 'refused', title: t('noDepositTitle'), body: t('noDepositBody') });
@@ -600,9 +592,10 @@ export function VenueWalletRoom() {
   const withdraw = () =>
     once(async () => {
       if (!owner || !(await connectionLive('withdraw'))) return;
-      const closed = doorRefusal();
+      const found = await doorNow();
+      const closed = doorRefusal(found);
       if (closed) return setRefusal(closed);
-      const decimals = route?.tokenDecimals ?? 6;
+      const decimals = (found && found.enabled && found.available ? found.deposit?.tokenDecimals : undefined) ?? 6;
       const asked = canonicalAmount(amount);
       if (toTokenUnits(amount, decimals) === null || asked === null) return setRefusal(amountRefusal(decimals));
       if (!destinationReady) return setRefusal({ variant: 'refused', title: t('destinationTitle'), body: t('destinationBody') });
@@ -618,7 +611,7 @@ export function VenueWalletRoom() {
   const signOffer = (ask: ProfitLockSign) =>
     once(async () => {
       if (!owner || !(await connectionLive('withdraw'))) return;
-      const closed = doorRefusal();
+      const closed = doorRefusal(await doorNow());
       if (closed) return setRefusal(closed);
       setWithdrawal(null);
       setWithdrawAsk({ key: ask.key, amount: ask.amount, destination: ask.destination.toLowerCase() });
@@ -725,7 +718,7 @@ export function VenueWalletRoom() {
   }, [userId, status.resource, refusal, t]);
 
   const current = connection && !expired && !blocked ? 2 : message ? 1 : 0;
-  const time = (iso: string) => new Date(iso).toLocaleString();
+  const time = (iso: string) => localeDateTime(new Date(iso));
 
   return (
     <FlowTemplate

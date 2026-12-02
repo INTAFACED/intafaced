@@ -6,6 +6,7 @@
  * - `useMounted`: a ref that is true while the room is on screen, for a reply that may land after it has gone.
  * - `useInterval` / `useTimeout`: a callback every `ms` / once after `ms`; `null` stops it. A timeout starts again when
  *   its `restart` value changes.
+ * - `useWhenSet`: a callback once a value is set, such as replacing the address with the page it settled on.
  * - `useNow`: the clock, read again every `ms` while `ms` is not `null`.
  * - `useEventListener`: a listener on `window`, `document`, an element or an element's ref, while the target is there.
  * - `useMediaQuery`: whether a media query matches now, read with useSyncExternalStore.
@@ -19,9 +20,12 @@ function useLatest<T>(value: T): RefObject<T> {
   return latest;
 }
 
-/** True from the room's first layout until it unmounts. */
-export function useMounted(): RefObject<boolean> {
-  const mounted = useRef(false);
+/**
+ * True from the room's first layout until it unmounts. With `fromFirstRender`, already true while the first render runs,
+ * for a room that checks it during render (a reply's context read in the same pass).
+ */
+export function useMounted(fromFirstRender = false): RefObject<boolean> {
+  const mounted = useRef(fromFirstRender);
   useLayoutEffect(() => {
     mounted.current = true;
     return () => {
@@ -49,6 +53,14 @@ export function useTimeout(callback: () => void, ms: number | null, restart?: un
     const timer = setTimeout(() => latest.current(), ms);
     return () => clearTimeout(timer);
   }, [ms, restart, latest]);
+}
+
+/** Calls `callback` with `value` each time it becomes a new non-null value (after the render that produced it). */
+export function useWhenSet<T>(value: T | null, callback: (value: T) => void): void {
+  const latest = useLatest(callback);
+  useEffect(() => {
+    if (value !== null) latest.current(value);
+  }, [value, latest]);
 }
 
 /** `Date.now()`, read again every `ms` while `ms` is not `null`. */

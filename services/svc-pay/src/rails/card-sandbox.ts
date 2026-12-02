@@ -8,6 +8,7 @@ import {
   RAIL_SANDBOX_ONLY,
   PARTNER_TERMS_NOT_KNOWN,
   type AcquirerPartnerTerms,
+  type CaptureRailStatus,
   type PaymentIntent,
   type RailAdapter,
   type RailCapability,
@@ -19,7 +20,7 @@ import {
   type RailWebhookRequest,
   type SettlementInstruction,
 } from './rail-adapter.js';
-import { signPayload, verifySignature } from './webhook-signature.js';
+import { requireToleranceSeconds, signPayload, verifySignature } from './webhook-signature.js';
 
 /**
  * card-sandbox — §6.1's second v1 adapter: "full flow against a mock acquirer
@@ -70,6 +71,8 @@ interface AcquirerCharge {
   captured: Amount;
   refunded: Amount;
   status: 'authorized' | 'captured' | 'refunded' | 'failed';
+  /** Set when `capture` moves the charge to captured. */
+  capturedAt?: Date;
   /** Set from the instrument at authorize: the acquirer holds this charge's funds after capture. */
   fundsHeld: boolean;
 }
@@ -107,7 +110,7 @@ export class CardSandboxAdapter implements RailAdapter {
 
   constructor(private readonly options: CardSandboxOptions) {
     this.now = options.now ?? (() => new Date());
-    this.toleranceSeconds = options.toleranceSeconds;
+    this.toleranceSeconds = requireToleranceSeconds(options.toleranceSeconds);
     this.lastContact = this.now();
   }
 
@@ -338,7 +341,24 @@ export class CardSandboxAdapter implements RailAdapter {
 
     charge.captured = charge.authorized;
     charge.status = 'captured';
+    charge.capturedAt = this.now();
     return this.resultFor(charge, 'captured');
+  }
+
+  async queryCapture(ref: string): Promise<CaptureRailStatus> {
+    const charge = this.charges.get(ref);
+    if (!charge) return { status: 'not_captured' };
+    if (charge.status === 'captured' || charge.status === 'refunded') {
+      return {
+        status: 'captured',
+        railRef: charge.ref,
+        amount: charge.captured,
+        assetId: charge.assetId,
+        at: charge.capturedAt ?? this.now(),
+        ...(charge.fundsHeld ? { funds: { state: 'pending' as const } } : {}),
+      };
+    }
+    return { status: 'not_captured' };
   }
 
   async refund(ref: string, amount: Amount): Promise<RailResult> {

@@ -9,7 +9,7 @@ import { withdrawStepUpCopy } from '../../../features/money/withdraw-step-up-cop
 import { useWallet } from '../../../features/protocol/wallet/WalletProvider';
 import { WalletAccountLink } from '../../../features/protocol';
 import { isHiddenPath } from './deps';
-import { usePolled } from '../../../features/protocol/wallet/use-polled';
+import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import {
   canonicalDecimal,
   draftId,
@@ -46,6 +46,7 @@ import {
   type ListedPlaces,
 } from './venue-desk';
 import { DeskSessionLine } from '../../../features/trade/venue/VenueSession';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /** A note's kit classes: plain, or the refusal tone. */
 const NOTE = { plain: 'lt-note', bad: 'lt-note lt-note-bad' } as const;
@@ -85,7 +86,7 @@ export function useClock(): (iso: string) => string {
   const { timeZone } = usePreferences();
   return (iso: string) => {
     try {
-      const text = new Intl.DateTimeFormat('en-GB', { timeZone: zoneName(timeZone), dateStyle: 'medium', timeStyle: 'medium' }).format(
+      const text = dateTimeFormatter({ timeZone: zoneName(timeZone), dateStyle: 'medium', timeStyle: 'medium' }, 'en-GB').format(
         new Date(iso),
       );
       return timeZone === 'device' ? text : `${text} ${timeZone}`;
@@ -475,7 +476,7 @@ export function WithdrawDialog({
 /** The venue's withdrawal by its nonce: pending, then done, with its fee or "not known", and the venue's as-of time. */
 export function WithdrawalTracker({ owner, nonce }: { owner: string; nonce: string }) {
   const venue = useVenueApi();
-  const tracked = usePolled((signal) => venue.withdrawal(owner, nonce, signal), `w:${owner}:${nonce}`, VENUE_POLL_MS);
+  const tracked = useVenueRead((signal) => venue.withdrawal(owner, nonce, signal), `w:${owner}:${nonce}`, VENUE_POLL_MS);
   const value = tracked.data?.value ?? null;
   if (!value || !tracked.data) return null;
   return <WithdrawalLine withdrawal={value} asOf={tracked.data.asOf} />;

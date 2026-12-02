@@ -1,5 +1,5 @@
 // volt-room: /wallet/embedded
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Tag } from '@intafaced/ui/lit';
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
@@ -11,6 +11,7 @@ import {
   type ProtocolEmbeddedWalletRecord,
 } from '@intafaced/contracts/protocol-embedded-wallet';
 import type { ApiResult } from '../../../shared/api';
+import { useTimeout } from '../../../shared/outside';
 import { useResource } from '../../../shared/resource';
 import { useSession } from '../../session';
 import { createVenueWalletApi, type VenueConnection } from '../venue-wallet/venue-wallet-api';
@@ -22,6 +23,7 @@ import { noteEmbeddedWalletMade } from './EmbeddedWalletAnnouncer';
 import { embeddedWalletClient, type ClientFailure } from './provider-client';
 import { VenueDeposit } from './VenueDeposit';
 import { TradingSession } from './TradingSession';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 /**
  * /wallet/embedded (J-wallet-22, OWNER 237), on the flow template: the signed-in person gets their own self-custody
@@ -138,7 +140,7 @@ export function EmbeddedWalletRoom() {
   const read = status.resource.status === 'ready' ? status.resource.data : null;
   const provider = read?.provider ?? null;
   const wallet = made ?? read?.wallet ?? null;
-  const client = embeddedWalletClient(provider, wallet, embedded.report);
+  const client = embeddedWalletClient(provider, wallet);
   const name = providerName(provider, t);
   const listed = connections.resource.status === 'ready' ? connections.resource.data.connections : [];
   const fromServer = wallet ? listed.find((c) => c.address.toLowerCase() === wallet.address.toLowerCase()) : undefined;
@@ -147,13 +149,8 @@ export function EmbeddedWalletRoom() {
   // the service refuses on its own either way.
   const [clock, setClock] = useState(() => Date.now());
   const expiresAt = connection ? Date.parse(connection.expiresAt) : null;
-  useEffect(() => {
-    if (expiresAt === null) return;
-    const left = expiresAt - clock;
-    if (left <= 0) return;
-    const timer = setTimeout(() => setClock(Date.now()), Math.min(left + 250, 2_000_000_000));
-    return () => clearTimeout(timer);
-  }, [expiresAt, clock]);
+  const left = expiresAt === null ? 0 : expiresAt - clock;
+  useTimeout(() => setClock(Date.now()), left > 0 ? Math.min(left + 250, 2_000_000_000) : null, `${expiresAt}:${clock}`);
   const live = connection !== null && connection.status === 'live' && expiresAt !== null && expiresAt > clock;
 
   /** One flight at a time: a second press while the first has no answer does nothing. */
@@ -277,7 +274,7 @@ export function EmbeddedWalletRoom() {
     return { kind: 'ready' };
   }, [userId, status.resource, refusal, t]);
 
-  const time = (iso: string) => new Date(iso).toLocaleString();
+  const time = (iso: string) => localeDateTime(new Date(iso));
   const current = wallet ? 2 : busy ? 1 : 0;
 
   return (

@@ -7,8 +7,8 @@
  * shared writer, and one intent keeps one request id until the numbers change.
  */
 import { useEffect, useRef, useState } from 'react';
-import { Button, Field, Menu, Popover, PopoverContent, PopoverTrigger, Segmented, StateBlock, Switch } from '@intafaced/ui/lit';
-import { Checkbox, DecimalInput, FreshnessChip, KeyValue, Sheet, Skeleton } from '@intafaced/ui/lit/templates';
+import { Button, Checkbox, Field, Menu, Popover, PopoverContent, PopoverTrigger, Segmented, StateBlock, Switch } from '@intafaced/ui/lit';
+import { DecimalInput, FreshnessChip, KeyValue, Sheet, Skeleton } from '@intafaced/ui/lit/templates';
 import { dec, fractionDigits, isPositive, str } from '../../../data/decimal';
 import { fmtAmount, fmtPct, fmtPctPoints, fmtPrice } from '../../../data/format';
 import { bpsToRatio } from '../desk/form-logic';
@@ -1016,12 +1016,9 @@ function TierConfirm(props: {
               cap: `${fmtAmount(props.cap)}x`,
             })}
       </p>
-      <Checkbox
-        label={t('Tier confirm accept', { tier: tierWord })}
-        checked={props.accepted}
-        disabled={props.disabled}
-        onChange={(e) => props.onAccept(e.currentTarget.checked)}
-      />
+      <Checkbox checked={props.accepted} disabled={props.disabled} onCheckedChange={(checked) => props.onAccept(checked)}>
+        {t('Tier confirm accept', { tier: tierWord })}
+      </Checkbox>
     </section>
   );
 }

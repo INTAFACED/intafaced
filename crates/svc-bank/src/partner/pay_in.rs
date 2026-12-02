@@ -15,7 +15,7 @@ use service_kit::money::{Amount, parse_amount};
 use service_kit::time::Instant;
 use sha2::{Digest, Sha256};
 
-use super::{AccountRef, TestPartner};
+use super::{AccountRef, Move, TestPartner};
 
 /// How many blocks a pay-in waits before it is credited (`TEST_PAY_IN_CONFIRMATIONS`). TEST value.
 pub const CONFIRMATIONS: u64 = 12;
@@ -48,6 +48,20 @@ struct Watch {
     from: Option<u64>,
     head: u64,
     rpc_id: u64,
+    last_poll_ok_at: Option<Instant>,
+    last_poll_error: Option<String>,
+}
+
+/// Atomic, read-only snapshot of both sides for partner pay-in reconciliation.
+/// Acquires `PayInRail`'s lock before `TestPartner`'s lock, matching [`PayInRail::poll`].
+pub struct ReconSnapshot {
+    pub last_poll_ok_at: Option<Instant>,
+    pub last_poll_error: Option<String>,
+    pub app_confirmed_in_period: Vec<Kept>,
+    pub partner_in_period: Vec<Move>,
+    pub partner_by_key: HashMap<String, Move>,
+    pub app_by_key: HashMap<String, Kept>,
+    pub partner_down: bool,
 }
 
 /// The rail (`PayInRail`).
@@ -207,8 +221,76 @@ impl PayInRail {
         )
     }
 
+    /// Atomic, read-only snapshot of confirmed chain pay-ins and partner book pay-in moves for `[from, to)`.
+    /// Uses the same lock order as [`Self::poll`] (`watch` then `partner`) so reconciliation and polling cannot deadlock.
+    /// Period membership on the chain side uses the stable observation timestamp (`seen_at`), never the later credit time.
+    pub fn recon_snapshot(
+        &self,
+        partner: &TestPartner,
+        key_prefix: &str,
+        from: Instant,
+        to: Instant,
+    ) -> ReconSnapshot {
+        let w = self.watch();
+        let state = partner.lock();
+        let is_confirmed = |k: &Kept| {
+            k.available_at.is_some()
+                || (w.head >= k.block
+                    && w.head.saturating_sub(k.block).saturating_add(1) >= CONFIRMATIONS)
+        };
+        let app_confirmed_in_period: Vec<Kept> = w
+            .kept
+            .iter()
+            .filter(|k| is_confirmed(k) && k.seen_at >= from && k.seen_at < to)
+            .cloned()
+            .collect();
+        let partner_in_period = state.book.moves_with_prefix_in_period(key_prefix, from, to);
+
+        let partner_down = w.owners.values().any(|u| state.down(u))
+            || app_confirmed_in_period
+                .iter()
+                .any(|k| state.down(&k.user_id))
+            || partner_in_period.iter().any(|m| state.down(&m.to.user_id));
+
+        let mut partner_by_key = HashMap::new();
+        for k in &app_confirmed_in_period {
+            if let Some(m) = state.book.by_key(&k.key) {
+                partner_by_key.insert(k.key.clone(), m.clone());
+            }
+        }
+        let mut app_by_key = HashMap::new();
+        for m in &partner_in_period {
+            if let Some(&idx) = w.at.get(&m.key)
+                && let Some(k) = w.kept.get(idx)
+                && is_confirmed(k)
+            {
+                app_by_key.insert(m.key.clone(), k.clone());
+            }
+        }
+
+        ReconSnapshot {
+            last_poll_ok_at: w.last_poll_ok_at,
+            last_poll_error: w.last_poll_error.clone(),
+            app_confirmed_in_period,
+            partner_in_period,
+            partner_by_key,
+            app_by_key,
+            partner_down,
+        }
+    }
+
     /// One pass: read the head, take every new transfer to a watched address, and credit each that is due.
     pub fn poll(&self, partner: &TestPartner, now: impl Fn() -> Instant) -> Result<(), String> {
+        match self.poll_inner(partner, now) {
+            Ok(()) => Ok(()),
+            Err(e) => {
+                self.watch().last_poll_error = Some(e.clone());
+                Err(e)
+            }
+        }
+    }
+
+    fn poll_inner(&self, partner: &TestPartner, now: impl Fn() -> Instant) -> Result<(), String> {
         let head_json = self.rpc("eth_blockNumber", Json::Array(Vec::new()))?;
         let head_text = match &head_json {
             Json::String(s) => s.clone(),
@@ -309,6 +391,8 @@ impl PayInRail {
         }
         // A refusal of one credit (the partner down, an account closing) leaves it pending for the next pass.
         let mut w = self.watch();
+        w.last_poll_ok_at = Some(now());
+        w.last_poll_error = None;
         for k in w.kept.iter_mut().filter(|k| k.available_at.is_none()) {
             if partner
                 .lock()

@@ -9,16 +9,8 @@ import { iso, money } from './money.js';
 import { requireLimit, toPage } from './pagination.js';
 import { normalizeInvoiceLines, sumLineAmounts, type InvoiceLineInput, type InvoiceLineView } from './invoice-lines.js';
 import { assertPermission, type MerchantCaller } from './roles.js';
+import { INVOICE_STATUSES } from '@intafaced/contracts/pay-merchant-ops-procedures';
 
-/**
- * Standalone invoices. A subscription execution is a different row and is not
- * written here. Sending mints a hosted payment link through the existing link
- * port and marks the invoice sent. It does not post to the ledger. Paying the
- * link is the existing payment flow; mark-paid only records that a captured or
- * settled payment of the same asset and amount already belongs to this merchant.
- */
-
-export const INVOICE_STATUSES = ['draft', 'sent', 'void', 'paid'] as const;
 export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
 
 const PAID_PAYMENT = new Set(['captured', 'settled']);

@@ -132,6 +132,10 @@ mod partner_account_salary;
 mod partner_db;
 #[path = "partner_probe.rs"]
 mod partner_probe;
+#[path = "partner_public_stack.rs"]
+mod partner_public_stack;
+#[path = "pay_withdrawal_addresses_keys.rs"]
+mod pay_withdrawal_addresses_keys;
 #[path = "ramps_book_db.rs"]
 mod ramps_book_db;
 #[path = "ramps_offramp_db.rs"]

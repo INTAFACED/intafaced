@@ -1,14 +1,15 @@
 // volt-room: /agents/connect
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import type { ApiKeyCreateOutput, ApiKeyList } from '@intafaced/contracts/api-keys';
 import { Button, Checkbox, Field, Select, Tag } from '@intafaced/ui/lit';
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
+import { useMounted } from '../../shared/outside';
 import { useSession } from '../session';
 import { StepUpConfirm } from '../money';
 import { useWallet } from '../protocol';
-import { useVenueMode, VoltVenueFrame as VenueFrame, VoltWalletBar as WalletBar } from '../trade';
+import { useVenueMode, VoltVenueFrame as VenueFrame, WalletBar } from '../trade';
 import { endOfDayUtc } from '../account';
 import { EmptyNote, FailureNote, ScrollTable, Section, Waiting } from './volt-parts';
 import {
@@ -244,13 +245,7 @@ function CreateAccount({ terms, reload }: { terms: AgentTerms; reload: () => voi
   const [ask, setAsk] = useState<CreateAsk | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null);
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
+  const alive = useMounted(true);
   const asset = terms.asset ?? '';
   const owner = wallet.status === 'connected' && wallet.address ? wallet.address.toLowerCase() : null;
 
@@ -432,13 +427,7 @@ function ConnectAssistant({ open, keys, reload }: { open: AgentAccount[]; keys: 
   const [refusal, setRefusal] = useState<string | null>(null);
   const [pending, setPending] = useState<Made | null>(null);
   const [shown, setShown] = useState<Made | null>(null);
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
+  const alive = useMounted(true);
 
   async function makeKey(form: HTMLFormElement) {
     if (busy || !userId) return;

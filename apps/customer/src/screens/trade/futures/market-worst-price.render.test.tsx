@@ -13,21 +13,26 @@ import { VenueFuturesDesk } from './VenueFuturesDesk';
 
 const { ASOF, mockState, preview, bestPrices } = vi.hoisted(() => ({
   ASOF: '2026-11-25T00:00:00Z',
-  mockState: { markets: [], best: { bid: '89990', ask: '90000' } } as {
+  mockState: { markets: [], best: { bid: '89990', ask: '90000' }, unpolled: [] } as {
     markets: VenueMarket[];
     best: { bid: string | null; ask: string | null };
+    /** Contracts whose best-price poll has not answered yet: only the fresh read at review knows their price. */
+    unpolled: string[];
   },
   preview: vi.fn(),
   bestPrices: vi.fn(),
 }));
+
+// ETH-PERP's book sits far from BTC-PERP's, so a worst price carried over from the other contract shows.
+const bestOf = (symbol: string) => (symbol === 'ETH-PERP' ? { bid: '2999', ask: '3000' } : mockState.best);
 
 // The daily loss limit's read (J-derivatives-35) needs a session, which this desk has none of: the limit reads as off.
 vi.mock('../../../features/trade/risk/daily-loss-source', async (original) => ({
   ...(await original<typeof import('../../../features/trade/risk/daily-loss-source')>()),
   useDailyLoss: () => ({ status: 'empty' }),
 }));
-vi.mock('../../../features/protocol/wallet/use-polled', () => ({
-  usePolled: (_fn: unknown, key: string) => {
+vi.mock('../../../features/trade/venue/shared-read', () => ({
+  useVenueRead: (_fn: unknown, key: string) => {
     if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
     if (key === 'venue-gated-list')
       return {
@@ -35,11 +40,11 @@ vi.mock('../../../features/protocol/wallet/use-polled', () => ({
         failure: null,
         reload: vi.fn(),
       };
-    if (key === 'best:BTC-PERP')
+    if (key.startsWith('best:') && !mockState.unpolled.includes(key.slice('best:'.length)))
       return {
         data: {
           asOf: ASOF,
-          value: { symbol: 'BTC-PERP', ...mockState.best },
+          value: { symbol: key.slice('best:'.length), ...bestOf(key.slice('best:'.length)) },
           slippageCapBps: { known: true, value: '50' },
         },
         failure: null,
@@ -59,7 +64,7 @@ vi.mock('../../../features/trade/venue/VenueKit', async (original) => {
     useOwner: () => '0x1111111111111111111111111111111111111111',
     useVenueAccount: () => ({ balances: empty, positions: empty, openOrders: empty, fills: empty, reload: vi.fn() }),
     useVenueActions: () => ({ run: vi.fn(), resend: vi.fn() }),
-    useVenueApi: () => ({ preview, bestPrices }),
+    useVenueApi: () => ({ preview, bestPrices, markets: async () => ({ ok: true, data: { asOf: ASOF, value: mockState.markets } }) }),
   };
 });
 vi.mock('../../../features/trade', () => ({ ActionLimitWarning: () => null }));
@@ -112,12 +117,13 @@ beforeEach(() => {
   document.body.append(host);
   mockState.markets = [BTC];
   mockState.best = { bid: '89990', ask: '90000' };
+  mockState.unpolled = [];
   preview.mockReset();
   // The review reads the best price fresh: here it answers as the poll does.
   bestPrices.mockReset();
-  bestPrices.mockImplementation(async () => ({
+  bestPrices.mockImplementation(async (symbol: string) => ({
     ok: true,
-    data: { asOf: ASOF, value: { symbol: 'BTC-PERP', ...mockState.best }, slippageCapBps: { known: true, value: '50' } },
+    data: { asOf: ASOF, value: { symbol, ...bestOf(symbol) }, slippageCapBps: { known: true, value: '50' } },
   }));
   preview.mockResolvedValue({
     ok: true,
@@ -150,10 +156,10 @@ afterEach(() => {
   host.remove();
 });
 
-function render() {
+function render(status: VenueUp = STATUS) {
   root = createRoot(host);
   const mounted = root;
-  act(() => mounted.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" />));
+  act(() => mounted.render(<VenueFuturesDesk mode={{ mode: 'on', status, reload: vi.fn() }} symbol="BTC-PERP" />));
 }
 
 const ticket = () => host.querySelector<HTMLElement>('[data-testid="venue-ticket"]')!;
@@ -238,5 +244,160 @@ describe('the futures ticket never sends a worst price left over from a limit or
     expect(preview.mock.calls[0]![1]).toMatchObject({ type: 'market', price: '91000' });
     const review = document.querySelector<HTMLElement>('[data-testid="venue-review"]')!;
     expect(review.querySelector('[data-line="worst-price"]')?.textContent).toBe('91,000 USDC');
+  });
+});
+
+const ETH: VenueMarket = {
+  ...BTC,
+  symbol: 'ETH-PERP',
+  baseAsset: 'ETH',
+  tickSize: '0.1',
+  lotSize: '0.01',
+  mark: { known: true, value: '3000' },
+};
+
+async function choose(symbol: string) {
+  const tile = host.querySelector<HTMLButtonElement>(`[data-testid="venue-contract-list"] button[aria-label^="${symbol} "]`)!;
+  await press(tile);
+}
+
+// A market ticket on a contract chosen after the desk opened shows its worst price from that contract's best price and
+// the cap, and reviews at it even before that contract's best-price poll has answered.
+describe('a market ticket on a newly chosen contract has its worst price from that contract', () => {
+  it('shows the worst price from the new contract’s best ask plus the 50 bps cap, with nothing pressed', async () => {
+    mockState.markets = [BTC, ETH];
+    render();
+    await choose('ETH-PERP');
+    expect(ticket().querySelector('[data-testid="venue-order-types"] button[aria-pressed="true"]')?.textContent).toBe('Market');
+    // 3000 × (1 + 0.005) = 3015, on the 0.1 tick.
+    expect(field('Worst price (slippage limit)').value).toBe('3015');
+  });
+
+  it('reviews a market order there at that worst price, never "Enter a price."', async () => {
+    mockState.markets = [BTC, ETH];
+    render();
+    await choose('ETH-PERP');
+    type(field('Size (ETH)'), '0.01');
+    await press(button(ticket(), 'Review long'));
+    expect(ticket().textContent).not.toContain('Enter a price.');
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect(preview.mock.calls[0]![1]).toMatchObject({ symbol: 'ETH-PERP', type: 'market', price: '3015', timeInForce: 'IOC' });
+    const review = document.querySelector<HTMLElement>('[data-testid="venue-review"]')!;
+    expect(review.querySelector('[data-line="worst-price"]')?.textContent).toBe('3,015 USDC');
+  });
+
+  it('with the new contract’s best-price poll not in yet, the review works its worst price out from the fresh read', async () => {
+    mockState.markets = [BTC, ETH];
+    mockState.unpolled = ['ETH-PERP'];
+    render();
+    await choose('ETH-PERP');
+    type(field('Size (ETH)'), '0.01');
+    await press(button(ticket(), 'Review long'));
+    expect(ticket().textContent).not.toContain('Enter a price.');
+    expect(preview.mock.calls[0]![1]).toMatchObject({ symbol: 'ETH-PERP', type: 'market', price: '3015' });
+  });
+});
+
+// A stop corrected after a size-from-risk refusal is read afresh (J-derivatives-34 #1 #2): the refusal for the
+// old stop goes, and the size and the loss at the new stop show, before Review is pressed again.
+describe('a corrected stop clears the refusal for the old one', () => {
+  const riskField = () =>
+    host.querySelector<HTMLInputElement>(
+      `#${[...ticket().querySelectorAll('label')].find((l) => l.textContent?.includes('Loss at the stop (USDC)'))!.htmlFor}`,
+    )!;
+
+  it('drops the wrong-side alert and shows the worked-out size and loss once the stop moves below the mark', async () => {
+    // A TEST builder fee of 0.5 bps, so the size can be worked out after every fee.
+    render({ ...STATUS, builder: { address: '0x7e57000000000000000000000000000000000b1d', feeBps: '0.5' } });
+    await press(button(typesGroup(), 'Market'));
+    await press(ticket().querySelector<HTMLButtonElement>('button[role="switch"][aria-label="Size from my risk"]')!);
+    type(riskField(), '12');
+    type(field('Stop loss (optional)'), '91000');
+    await press(button(ticket(), 'Review long'));
+    const refusal = ticket().querySelector('[role="alert"][data-code="trade.risk_size.stop_wrong_side"]');
+    expect(refusal?.textContent).toBe('Refused: a long’s stop must sit below the mark, 90,000 USDC. Nothing was sent.');
+
+    type(field('Stop loss (optional)'), '89000');
+    expect(ticket().querySelector('[role="alert"]')).toBeNull();
+    const note = ticket().querySelector<HTMLElement>('[data-testid="venue-risk-size"]');
+    expect(note?.dataset.reason).toBeUndefined();
+    expect(note?.dataset.size).toBe('0.007');
+    expect(note?.dataset.loss).toBe('10.5896525');
+    expect(note?.textContent).toContain('Size 0.007 BTC, worked out from a loss of 12 USDC at a stop of 89,000 USDC');
+    expect(preview).not.toHaveBeenCalled();
+  });
+});
+
+// J-derivatives-03 #4: the protection arms on the filled size, so a take profit or stop the ticket already knows sits on
+// the wrong side of the mark (it could never arm) is refused before the entry is sent, never after it fills.
+describe('the ticket refuses an exit on the wrong side of the mark before it sends the entry', () => {
+  const EXITS: VenueMarket = { ...BTC, triggerSources: ['mark'] };
+
+  it('refuses a long’s stop above the mark, and sends nothing', async () => {
+    mockState.markets = [EXITS];
+    render();
+    await press(button(typesGroup(), 'Market'));
+    type(field('Size (BTC)'), '0.001');
+    type(field('Stop loss (optional)'), '91000');
+    await press(button(ticket(), 'Review long'));
+    const refusal = ticket().querySelector('[role="alert"][data-code="trade.protection_wrong_side"]');
+    expect(refusal?.textContent).toBe(
+      'Refused: a long’s stop loss must sit below the mark, 90,000 USDC, or it could never arm. Nothing was sent.',
+    );
+    expect(preview).not.toHaveBeenCalled();
+    expect(host.querySelector('[data-testid="venue-review"]')).toBeNull();
+  });
+
+  it('refuses a long’s take profit at the mark, and sends nothing', async () => {
+    mockState.markets = [EXITS];
+    render();
+    await press(button(typesGroup(), 'Market'));
+    type(field('Size (BTC)'), '0.001');
+    type(field('Take profit (optional)'), '90000');
+    await press(button(ticket(), 'Review long'));
+    const refusal = ticket().querySelector('[role="alert"][data-code="trade.protection_wrong_side"]');
+    expect(refusal?.textContent).toBe(
+      'Refused: a long’s take profit must sit above the mark, 90,000 USDC, or it could never arm. Nothing was sent.',
+    );
+    expect(preview).not.toHaveBeenCalled();
+  });
+
+  it('refuses a short’s stop below the mark, and sends nothing', async () => {
+    mockState.markets = [EXITS];
+    render();
+    await press(button(typesGroup(), 'Market'));
+    await press(button(ticket(), 'Short'));
+    type(field('Size (BTC)'), '0.001');
+    type(field('Stop loss (optional)'), '89000');
+    await press(button(ticket(), 'Review short'));
+    const refusal = ticket().querySelector('[role="alert"][data-code="trade.protection_wrong_side"]');
+    expect(refusal?.textContent).toBe(
+      'Refused: a short’s stop loss must sit above the mark, 90,000 USDC, or it could never arm. Nothing was sent.',
+    );
+    expect(preview).not.toHaveBeenCalled();
+  });
+
+  it('judges the exits on the venue’s mark when Review is pressed, not on the desk’s last poll', async () => {
+    mockState.markets = [{ ...EXITS, mark: { known: true, value: '88000' } }];
+    render();
+    mockState.markets = [EXITS];
+    await press(button(typesGroup(), 'Market'));
+    type(field('Size (BTC)'), '0.001');
+    type(field('Stop loss (optional)'), '89000');
+    await press(button(ticket(), 'Review long'));
+    expect(ticket().querySelector('[data-code="trade.protection_wrong_side"]')).toBeNull();
+    expect(preview).toHaveBeenCalledTimes(1);
+  });
+
+  it('reviews a long whose stop sits below the mark and take profit above it', async () => {
+    mockState.markets = [EXITS];
+    render();
+    await press(button(typesGroup(), 'Market'));
+    type(field('Size (BTC)'), '0.001');
+    type(field('Stop loss (optional)'), '89000');
+    type(field('Take profit (optional)'), '95000');
+    await press(button(ticket(), 'Review long'));
+    expect(ticket().querySelector('[data-code="trade.protection_wrong_side"]')).toBeNull();
+    expect(preview).toHaveBeenCalledTimes(1);
   });
 });

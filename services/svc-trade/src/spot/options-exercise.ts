@@ -11,7 +11,8 @@
  *
  * Idempotent on outcome id (`option-exercise|assign|expire:${positionId}`).
  */
-import { formatAmount, parseAmount, type Amount, type LedgerClient, type PostRequest } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount, type Amount, type PostRequest } from '@intafaced/ledger-client';
+import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import {
   OPTIONS_FIXING_UNCONFIGURED,
   OPTIONS_SETTLEMENT_LAW_UNSET,
@@ -144,7 +145,7 @@ export async function runOptionsExerciseJob(input: {
   /** MUST NOT be used. Present so tests can prove mark is not settlement. */
   readonly markPrice?: string | null;
   readonly positions: readonly OptionsExercisePosition[];
-  readonly ledger: Pick<LedgerClient, 'post'>;
+  readonly ledger: RecipePoster;
 }): Promise<OptionsExerciseJobResult> {
   void input.lastTradePrice;
   void input.markPrice;

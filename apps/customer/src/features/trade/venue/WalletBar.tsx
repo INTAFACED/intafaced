@@ -17,7 +17,7 @@ export function WalletBar() {
           <dl className="lt-kv">
             <div>
               <dt>{t('Connected address')}</dt>
-              <dd className="lt-mono" data-testid="venue-wallet-address">
+              <dd className="lt-mono lt-wrap" data-testid="venue-wallet-address">
                 {wallet.address.toLowerCase()}
               </dd>
             </div>

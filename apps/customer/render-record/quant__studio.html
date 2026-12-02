@@ -63,11 +63,9 @@
 <kbd aria-hidden="true">Ctrl K</kbd>
 </div>
 <span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
-<div data-orientation="horizontal" role="group" data-slot="segmented-control" aria-label="Simple or Pro layout" class="relative grid items-stretch rounded-pill bg-field p-0.5 w-fit h-7 text-sm" style="grid-template-columns: repeat(2, minmax(0, 1fr));">
-<span aria-hidden="true" style="width: calc((100% - 4px) / 2); transform: translateX(0%);" class="pointer-events-none absolute inset-y-0.5 left-0.5 rounded-pill transition-[transform,background-color] duration-(--if-t-tab) ease-if bg-raised">
-</span>
-<button type="button" data-pressed="" aria-disabled="false" tabindex="0" aria-pressed="true" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Simple</button>
-<button type="button" aria-disabled="false" tabindex="-1" aria-pressed="false" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Pro</button>
+<div class="lit-segmented" role="group" aria-label="Simple or Pro layout">
+<button type="button" aria-pressed="true">Simple</button>
+<button type="button" aria-pressed="false">Pro</button>
 </div>
 </span>
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
@@ -92,7 +90,7 @@
 </header>
 <main id="main" tabindex="-1">
 <div class="legacy-room">
-<div lang="en" style="display: contents;">
+<div lang="en" class="more-density">
 <div class="more-feature">
 <div data-testid="page" class="page">
 <header data-testid="page-heading" class="page-heading">
@@ -123,11 +121,10 @@
 <span lang="en" dir="ltr" data-i18n="customer.more.quant.simulated.no.live.trading.authority">Simulated · no live trading authority</span>
 </p>
 <div class="more-columns">
-<section class="if-panel" data-live="false">
-<header class="if-panel__header">
-<h2 class="if-panel__title">Build a strategy</h2>
-</header>
-<div class="if-panel__body">
+<section class="lt-panel" data-live="false">
+<div class="lt-panel-head" data-part="panel-head">
+<h2 class="lt-panel-title">Build a strategy</h2>
+</div>
 <form>
 <label class="lt-field" for="field-_r_3_">
 <span id="field-_r_3_-label">Strategy name</span>
@@ -189,32 +186,27 @@
 </div>
 <button type="button" class="button button--ghost ">Start a new strategy</button>
 </form>
-</div>
 </section>
-<section class="if-panel" data-live="false">
-<header class="if-panel__header">
-<h2 class="if-panel__title">Your strategy library</h2>
-</header>
-<div class="if-panel__body">
+<section class="lt-panel" data-live="false">
+<div class="lt-panel-head" data-part="panel-head">
+<h2 class="lt-panel-title">Your strategy library</h2>
+</div>
 <div class="empty-state">
 <span class="empty-mark" aria-hidden="true">↗</span>
 <h3>No strategy is saved yet.</h3>
 <p>Save the rules on the left and they appear here.</p>
 </div>
-</div>
 </section>
-<section class="if-panel" data-live="false">
-<header class="if-panel__header">
-<h2 class="if-panel__title">Starter templates</h2>
-</header>
-<div class="if-panel__body">
+<section class="lt-panel" data-live="false">
+<div class="lt-panel-head" data-part="panel-head">
+<h2 class="lt-panel-title">Starter templates</h2>
+</div>
 <div data-testid="quant-templates">
 <p class="lt-muted">A template fills in the shape of a strategy. Every number stays blank for you to set, and a template makes no claim about returns.</p>
 <div class="empty-state">
 <span class="empty-mark" aria-hidden="true">↗</span>
 <h3>No template is published.</h3>
 <p>Templates are published by the INTAFACED team. You can build the rules yourself on the left.</p>
-</div>
 </div>
 </div>
 </section>
@@ -270,5 +262,7 @@
 </rect>
 </svg>More</a>
 </nav>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
 </div>
 </div>

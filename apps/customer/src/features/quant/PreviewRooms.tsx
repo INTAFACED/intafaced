@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
+import { useInterval } from '../../shared/outside';
 import type { ApiResult } from '../../shared/api';
 import { Button, Panel } from '../../shared/ui';
 import { preservePaperHref } from '../more';
@@ -270,11 +271,7 @@ export function TesterRoom({ paper }: { paper: boolean }) {
     setClock({ base, since: at });
     setNow(at);
   };
-  useEffect(() => {
-    if (!playing) return undefined;
-    const id = setInterval(() => setNow(Date.now()), 100);
-    return () => clearInterval(id);
-  }, [playing]);
+  useInterval(() => setNow(Date.now()), playing ? 100 : null);
   const tick = (frame % TICKS) + 1;
   return (
     <PreviewShell room="tester" paper={paper}>

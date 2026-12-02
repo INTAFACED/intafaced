@@ -14,6 +14,7 @@
  * - `useCentredBar`: moves the view so an asked bar is in the middle, keeping the zoom.
  */
 import { useEffect, useRef, useState, type RefObject } from 'react';
+import { boxColours } from './box-colours';
 
 export interface LogicalRange {
   from: number;
@@ -138,7 +139,8 @@ export function useChartStage<L, C extends StageChart<S>, S, H>(
 export function useChartOptionsInPlace(
   chart: RefObject<{ applyOptions(options: Record<string, unknown>): void } | null>,
   ready: boolean,
-  options: Record<string, unknown>,
+  /** The options, or a function that makes them when they are applied (to read the chart's element then). */
+  options: Record<string, unknown> | (() => Record<string, unknown>),
   key: string,
 ): void {
   const latest = useRef(options);
@@ -146,7 +148,8 @@ export function useChartOptionsInPlace(
   useEffect(() => {
     const api = chart.current;
     if (!ready || !api) return;
-    api.applyOptions(latest.current);
+    const made = latest.current;
+    api.applyOptions(typeof made === 'function' ? made() : made);
   }, [chart, ready, key]);
 }
 
@@ -167,7 +170,7 @@ export interface SeriesLineSpec {
  */
 export function useMainSeriesLines<S extends StageSeries>(
   main: RefObject<S | null>,
-  host: unknown,
+  host: { element: Element } | null,
   lines: readonly SeriesLineSpec[],
   key: string,
   onDrawn?: (drawn: unknown[]) => void,
@@ -179,11 +182,11 @@ export function useMainSeriesLines<S extends StageSeries>(
     const series = main.current;
     if (!series) return;
     if (drawn.current && drawn.current.series === series) for (const line of drawn.current.lines) series.removePriceLine(line);
-    const css = getComputedStyle(document.documentElement);
+    const colour = boxColours(host?.element);
     const made = latest.current.lines.map((line) =>
       series.createPriceLine({
         price: line.price,
-        color: css.getPropertyValue(line.token).trim(),
+        color: colour(line.token),
         lineWidth: line.lineWidth,
         lineStyle: line.lineStyle,
         axisLabelVisible: true,

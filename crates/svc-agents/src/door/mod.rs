@@ -114,24 +114,6 @@ pub enum Slice {
 }
 
 impl Slice {
-    pub const ALL: [Slice; 15] = [
-        Slice::Door,
-        Slice::Gateway,
-        Slice::Runtime,
-        Slice::Metering,
-        Slice::Background,
-        Slice::Navigator,
-        Slice::Factories,
-        Slice::Advisors,
-        Slice::Ops,
-        Slice::Team,
-        Slice::OwnBuilder,
-        Slice::OwnRuns,
-        Slice::OwnControls,
-        Slice::OwnSharing,
-        Slice::Webhooks,
-    ];
-
     /// The slice's name in `README.md`.
     pub fn name(self) -> &'static str {
         match self {
@@ -199,9 +181,6 @@ pub struct Ctx<'a> {
     pub input: Value,
     /// `ctx.principal`: none for a public or a service call made without one.
     pub principal: Option<&'a Principal>,
-    /// `ctx.service`: the verified calling service, if any.
-    pub service: Option<&'a str>,
-    pub region: &'a str,
     pub now: Instant,
     /// `forwardedPrincipalHeaders(ctx)`: the edge-signed principal, byte for byte, its signature and its region, for a
     /// call made while acting for this person; empty without a verified principal.
@@ -238,7 +217,7 @@ impl ServiceAuth {
     }
 
     /// `ctx.service` for one request at `now` (seconds).
-    fn service(&self, req: &Request<'_>, now: i64) -> Option<String> {
+    pub(crate) fn service(&self, req: &Request<'_>, now: i64) -> Option<String> {
         let incoming = Incoming {
             method: req.method,
             url: req.url,
@@ -317,6 +296,10 @@ pub struct AgentsDoor {
     team: Team,
     /// The run webhooks (`webhooks`); none, every webhook call refuses `agents.webhooks_unwired`.
     webhooks: Option<crate::webhooks::RunWebhooks>,
+    /// The due-run workers' ticks, the timer's and the job door's, one at a time (`own::schedule_pass`).
+    schedule_pass: crate::own::schedule_pass::SchedulePass,
+    /// The TEST age door is open (`TEST_AGE_DOOR=on` on a dev or test process; `own::test_age`).
+    test_age_open: bool,
 }
 
 /// The system clock.
@@ -367,6 +350,8 @@ impl AgentsDoor {
             own: config.own,
             team: config.team,
             webhooks: None,
+            schedule_pass: crate::own::schedule_pass::SchedulePass::off(),
+            test_age_open: false,
         })
     }
 
@@ -380,6 +365,25 @@ impl AgentsDoor {
     pub fn with_webhooks(mut self, webhooks: crate::webhooks::RunWebhooks) -> AgentsDoor {
         self.webhooks = Some(webhooks);
         self
+    }
+
+    /// The due-run workers' ticks as the schedule timer runs them (off unless the binary starts that timer).
+    pub fn with_schedule_pass(
+        mut self,
+        pass: crate::own::schedule_pass::SchedulePass,
+    ) -> AgentsDoor {
+        self.schedule_pass = pass;
+        self
+    }
+
+    /// Opens the TEST age door (`own::test_age::open` decides from the environment).
+    pub fn with_test_age(mut self, open: bool) -> AgentsDoor {
+        self.test_age_open = open;
+        self
+    }
+
+    pub fn schedule_pass(&self) -> &crate::own::schedule_pass::SchedulePass {
+        &self.schedule_pass
     }
 
     /// The run webhooks, when wired.
@@ -546,6 +550,13 @@ impl AgentsDoor {
 
     /// Answers one request under the id the server already gave it.
     pub fn handle_as(&self, req: &Request<'_>, request_id: &str) -> Response {
+        let caller = || self.services.service(req, (self.now)().0.div_euclid(1000));
+        if let Some(res) = crate::own::schedule_pass::answer(self, req, caller) {
+            return res;
+        }
+        if let Some(res) = crate::own::test_age::answer(self, req, self.test_age_open, caller) {
+            return res;
+        }
         let Some((path, query)) = trpc::route(req.url) else {
             return trpc::route_not_found(req);
         };
@@ -697,8 +708,6 @@ impl AgentsDoor {
             call,
             input,
             principal: principal.as_ref(),
-            service: service.as_deref(),
-            region: &region,
             now,
             forwarded,
         })

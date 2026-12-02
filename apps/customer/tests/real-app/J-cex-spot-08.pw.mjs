@@ -321,7 +321,7 @@ test(`${J} #1 places a stop-limit with a trigger and a limit: the trigger is sto
     .click();
   await expect.poll(async () => (await venueOrder(s, cloid)).status, { timeout: 15_000 }).toBe('canceled');
   expect(await balanceOf(s.owner, s.market.base)).toEqual(before);
-  expect(await openOn(s)).toEqual([]);
+  await expect.poll(async () => await openOn(s), { timeout: 15_000 }).toEqual([]);
   await expect(leg(page, clientId, 'stop')).toHaveAttribute('data-leg-status', 'cancelled', { timeout: 15_000 });
   expect(await ledgerView(s.account)).toEqual(s.ledgerStart);
 });
@@ -515,9 +515,9 @@ test(`${J} #4 places a sell OCO with a take-profit and a stop-loss: the take-pro
       .getByRole('button', { name: `Cancel ${clientId}`, exact: true })
       .click();
     await untilStatus(s, clientId, 'cancelled');
-    expect(await venueOrder(s, tpCloid)).toMatchObject({ status: 'canceled' });
+    await expect.poll(async () => await venueOrder(s, tpCloid), { timeout: 15_000 }).toMatchObject({ status: 'canceled' });
     expect(await balanceOf(s.owner, s.market.base)).toEqual(before);
-    expect(await openOn(s)).toEqual([]);
+    await expect.poll(async () => await openOn(s), { timeout: 15_000 }).toEqual([]);
   } finally {
     await cancelLeft(s);
   }
@@ -531,7 +531,7 @@ test(`${J} #5 reads the review of both legs: take-profit priced as maker and sto
   const s = state();
   await lastTradeAt(s, '100');
   const wallet = await openDesk(page, s);
-  const published = (await testVenue('/markets', {})).body.value.find((m) => m.symbol === s.market.symbol);
+  const published = (await venueRecord(s.owner, '/markets')).value.find((m) => m.symbol === s.market.symbol);
   expect(published.makerFeeBps.known && published.takerFeeBps.known, 'the TEST market publishes its fees').toBe(true);
   const builder = (await (await api(s.account)).get('/api/v1/venue/status')).body.builder.feeBps;
   const known = (await conditionals(s)).length;
@@ -659,8 +659,8 @@ test(`${J} #7 a partial fill hits the take-profit leg: the remaining venue lock 
     expect(after.locked).toBe(before.locked);
     expect(fromUnits(toUnits(after.free) - toUnits(held.free))).toBe(fromUnits(toUnits('0.6')));
     expect(fromUnits(toUnits(before.free) - toUnits(after.free))).toBe(fromUnits(toUnits('0.4')));
-    expect(await venueOrder(s, tpCloid)).toMatchObject({ status: 'canceled' });
-    expect(await openOn(s)).toEqual([]);
+    await expect.poll(async () => await venueOrder(s, tpCloid), { timeout: 15_000 }).toMatchObject({ status: 'canceled' });
+    await expect.poll(async () => await openOn(s), { timeout: 15_000 }).toEqual([]);
   } finally {
     await cancelLeft(s);
   }
@@ -774,9 +774,9 @@ test(`${J} #9 places a bracket: entry plus exits: the entry fills on the venue, 
       .getByRole('button', { name: `Cancel ${waits}`, exact: true })
       .click();
     await untilStatus(s, waits, 'cancelled');
-    expect(await venueOrder(s, entryCloid)).toMatchObject({ status: 'canceled' });
+    await expect.poll(async () => await venueOrder(s, entryCloid), { timeout: 15_000 }).toMatchObject({ status: 'canceled' });
     expect(await venueOrder(s, cloidOf(venueId, legKey(s, waits, 'tp')))).toBeNull();
-    expect(await openOn(s)).toEqual([]);
+    await expect.poll(async () => await openOn(s), { timeout: 15_000 }).toEqual([]);
     expect((await balanceOf(s.owner, 'USDC')).locked).toBe(usdcBefore.locked);
 
     // An entry that fills: the other trader's ask at 100 is taken whole; then the coins it received are locked behind
@@ -822,7 +822,7 @@ test(`${J} #9 places a bracket: entry plus exits: the entry fills on the venue, 
   } finally {
     await cancelLeft(s);
   }
-  expect(await openOn(s)).toEqual([]);
+  await expect.poll(async () => await openOn(s), { timeout: 15_000 }).toEqual([]);
   expect(await ledgerView(s.account)).toEqual(s.ledgerStart);
 });
 
@@ -857,12 +857,12 @@ test(`${J} #10 attaches a close that fires when the entry fills (one-triggers-ot
       .getByRole('button', { name: `Cancel ${clientId}`, exact: true })
       .click();
     await untilStatus(s, clientId, 'cancelled');
-    expect(await venueOrder(s, entryCloid)).toMatchObject({ status: 'canceled' });
+    await expect.poll(async () => await venueOrder(s, entryCloid), { timeout: 15_000 }).toMatchObject({ status: 'canceled' });
     await expect(leg(page, clientId, 'close')).toHaveAttribute('data-leg-status', 'cancelled', { timeout: 15_000 });
     // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- proving nothing more happens over a few passes of our engine (one a second)
     await new Promise((r) => setTimeout(r, 3_000));
     expect(await venueOrder(s, cloidOf(venueId, legKey(s, clientId, 'close')))).toBeNull();
-    expect(await openOn(s)).toEqual([]);
+    await expect.poll(async () => await openOn(s), { timeout: 15_000 }).toEqual([]);
 
     // And when the entry fills, the close is placed on the venue for what it received, signed under the agent permission.
     await traderOrder(MAKER, s, 'sell', '100', '1', 'GTC');

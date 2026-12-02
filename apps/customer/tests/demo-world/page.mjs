@@ -11,6 +11,14 @@ import { demoChain } from './chain.mjs';
 import { DEMO_NOW, demoAnswer } from './index.mjs';
 import { demoWalletKey } from './seed.mjs';
 
+/**
+ * What a page still loading draws, which the look gate and `pnpm shots` wait out before they shoot: a lazy room's
+ * loading line, a region marked busy, and the app's "Opening room…" panel (apps/customer/src/app/RoomLoading.tsx),
+ * drawn under the app's bar while the session restores or a room's code loads, so a signed-out room such as /reg is
+ * not shot as that panel under a signed-in bar.
+ */
+export const LOADING = '.loading, [aria-busy="true"], .room-loading';
+
 /** The key rooms, each signed out or in: what `pnpm shots` draws and the look gate judges venue-on. */
 export const DEMO_ROOMS = [
   { path: '/', signedIn: false },
@@ -19,6 +27,8 @@ export const DEMO_ROOMS = [
   { path: '/trade', signedIn: true },
   { path: '/trade/spot/PURR-USDC', signedIn: true },
   { path: '/trade/futures', signedIn: true },
+  // The new perp desk, hidden from the beta until /trade/futures is pointed at it: judged with the venue on too.
+  { path: '/trade/perps', signedIn: true },
   { path: '/money', signedIn: true },
   { path: '/uc/recharge', signedIn: true },
   { path: '/verification', signedIn: true },
@@ -88,8 +98,22 @@ export async function connectDemoWallet(page, { signedIn }) {
     () => false,
   );
   if (!asked) return;
+  // The click scrolls the button into view first, inside whatever panel holds it: a trader who connected earlier lands
+  // with every panel at its start, so each box the click scrolled is put back where it was.
+  await connect.evaluate((button) => {
+    const boxes = [];
+    for (let el = button.parentElement; el; el = el.parentElement) boxes.push([el, el.scrollTop, el.scrollLeft]);
+    window.__demoScrolls = boxes;
+  });
   await connect.click();
   const sheet = page.getByRole('button', { name: 'Continue in wallet' });
   if (await sheet.isVisible({ timeout: 1500 }).catch(() => false)) await sheet.click();
+  // The pointer off the page before the room fills in: a chart drawn under where the click left it is hovered, and its
+  // axis plus stays at that price once the pointer leaves.
+  await page.mouse.move(-1, -1);
   await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {});
+  await page.evaluate(() => {
+    for (const [el, top, left] of window.__demoScrolls ?? []) if (el.isConnected) el.scrollTo(left, top);
+    delete window.__demoScrolls;
+  });
 }

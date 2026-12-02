@@ -11,6 +11,7 @@ import { ControlService } from '../control/service.js';
 import { ownerAccessPorts } from '../control/access.js';
 import { migrations, openAdmin, OWNER_A, OWNER_B, principal, resetControl } from '../control/control.testkit.js';
 import { createPayNamespaces } from '../namespaces/index.js';
+import { payLedgerOver } from '../ledger-client.js';
 
 /**
  * M-money-out-02: with no top-up rail wired, the top-up read refuses with its own code after the ownership check,
@@ -75,13 +76,18 @@ describe('merchantControl.topUp.options (no top-up rail)', () => {
   beforeEach(async () => {
     await resetControl(sql);
     ledger = new MemoryLedger();
-    pay = new PayService(sql, ledger, new RailRegistry([new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 })]), {
-      payoutDestinations: memoryPayoutDestinations(),
-      linkDefaultTtlDays: 30,
-      linkMaxTtlDays: 365,
-      checkoutSessionTtlSeconds: 900,
-      maxOpenSessionsPerLink: 25,
-    });
+    pay = new PayService(
+      sql,
+      payLedgerOver(ledger),
+      new RailRegistry([new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 })]),
+      {
+        payoutDestinations: memoryPayoutDestinations(),
+        linkDefaultTtlDays: 30,
+        linkMaxTtlDays: 365,
+        checkoutSessionTtlSeconds: 900,
+        maxOpenSessionsPerLink: 25,
+      },
+    );
     merchantA = (await pay.createMerchant({ userId: OWNER_A, pricing: { feeBps: 0 } })).id;
   }, 30_000);
 
