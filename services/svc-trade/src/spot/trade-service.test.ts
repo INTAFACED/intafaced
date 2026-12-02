@@ -9,6 +9,8 @@ import { MemoryEventBus } from '@intafaced/events';
 import { AuthError } from '@intafaced/auth';
 import {
   InsufficientFundsError,
+  LedgerError,
+  stampPostAttempts,
   MemoryLedger,
   formatAmount,
   houseFees,
@@ -1610,6 +1612,53 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       expect(await sql`SELECT id FROM trade.orders WHERE status = 'hold_unknown'`).toHaveLength(0);
       expect(matching.submitted).toHaveLength(0);
       expect(alerts).toEqual([]);
+    });
+
+    it('a retried hold post whose last attempt is refused or never connects keeps the row in hold_unknown (#12410)', async () => {
+      // The HTTP client retried: an earlier attempt may still be queued at the ledger and book later, so neither a named
+      // refusal nor a failed connect on the last attempt proves the hold absent. Deleting the row would leave a booked
+      // hold that no order names.
+      const retriedRefusal = (): Error => {
+        const err = new InsufficientFundsError('acct', 'USDT', '10', '1');
+        stampPostAttempts(err, 2);
+        return err;
+      };
+      const retriedNeverSent = (): Error => {
+        const err = neverSent();
+        stampPostAttempts(err, 2);
+        return err;
+      };
+      const doorRefusal = (): Error => {
+        const err = new LedgerError('rotated key', 'ledger.unauthenticated');
+        stampPostAttempts(err, 1);
+        return err;
+      };
+      for (const [clientOrderId, failure] of [
+        ['retried-refused', retriedRefusal],
+        ['retried-unsent', retriedNeverSent],
+        ['door-refused', doorRefusal],
+      ] as const) {
+        const inner = new MemoryLedger();
+        await fundInner(inner);
+        const alerts: HoldUnknownAlert[] = [];
+        const svc = serviceFor(
+          holdLedger(inner, {
+            onHoldPost: async () => {
+              throw failure();
+            },
+            onReadKey: async () => null,
+          }),
+          alerts,
+        );
+
+        await expect(svc.placeOrder(principalFor(ALICE), limitBuy(clientOrderId))).rejects.toMatchObject({ code: 'trade.hold_unknown' });
+
+        const kept = await sql<Array<{ status: string }>>`
+          SELECT status::text FROM trade.orders WHERE client_order_id = ${clientOrderId}
+        `;
+        expect(kept).toEqual([{ status: 'hold_unknown' }]);
+        expect(matching.submitted).toHaveLength(0);
+      }
     });
 
     it('a ledger timeout leaves hold_unknown and the same clientOrderId posts the hold once', async () => {
