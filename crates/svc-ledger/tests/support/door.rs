@@ -128,6 +128,12 @@ fn fixed_ms() -> i64 {
 
 impl Kit {
     pub fn new(db: &TestDb, setup: &Setup<'_>) -> Kit {
+        Kit::with_clock(db, setup, system_seconds)
+    }
+
+    /// The kit whose door judges signatures by `clock` (seconds) while the book keeps the database's own time: a clock
+    /// behind the database's is a call that passed the door that long ago and has waited in the queue since.
+    pub fn with_clock(db: &TestDb, setup: &Setup<'_>, clock: fn() -> i64) -> Kit {
         let seeds: Vec<[u8; 32]> = setup
             .services
             .iter()
@@ -180,7 +186,7 @@ impl Kit {
             internal_secret: SECRET.to_owned(),
             body_bind: BodyBind::Require,
             keys: setup.mode.map(|mode| Keys {
-                verifier: ServiceVerifier::new("svc-ledger", &keyring, system_seconds).unwrap(),
+                verifier: ServiceVerifier::new("svc-ledger", &keyring, clock).unwrap(),
                 mode,
             }),
             tokens: TokenConfig {
@@ -190,7 +196,7 @@ impl Kit {
                 key_id: None,
                 verify_only: Vec::new(),
             },
-            clock: system_seconds,
+            clock,
             store: db.store(),
             service_name: "svc-ledger".to_owned(),
             bus,
@@ -284,8 +290,13 @@ impl Kit {
 
     /// `POST <path>` under the shared secret, claiming `service`.
     pub fn shared(&self, service: &str, path: &str, body: &Json) -> (u16, Json) {
+        self.shared_at(service, path, body, system_seconds())
+    }
+
+    /// `POST <path>` under the shared secret, claiming `service`, signed at `seconds`.
+    pub fn shared_at(&self, service: &str, path: &str, body: &Json, seconds: i64) -> (u16, Json) {
         let text = body.compact();
-        let mut headers = legacy_headers(service, SECRET, &text, system_seconds()).unwrap();
+        let mut headers = legacy_headers(service, SECRET, &text, seconds).unwrap();
         headers.push(("content-type".to_owned(), "application/json".to_owned()));
         self.send_with(path, &text, &headers)
     }
