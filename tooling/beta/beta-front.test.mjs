@@ -522,7 +522,7 @@ test("the front checks every address-taking identity call svc-identity's router 
 
 test("every address-taking identity call is refused at the front for any address but the viewer's TEST address", async () => {
   const http = await import('node:http');
-  const { frontApp, MAILBOX_URL } = await import('./beta-front.mjs');
+  const { frontApp, MAILBOX_URL, REFUSED_CALLS } = await import('./beta-front.mjs');
   const calls = await routerAddressCalls();
   const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
   const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
@@ -581,7 +581,8 @@ test("every address-taking identity call is refused at the front for any address
     `${token}x@local-test.invalid`,
   ];
   try {
-    for (const [procedure, fields] of calls)
+    // A call the front refuses whole, whatever its address (REFUSED_CALLS), is proven by its own test below (#12398).
+    for (const [procedure, fields] of [...calls].filter(([procedure]) => !REFUSED_CALLS.includes(procedure)))
       for (const field of fields) {
         const before = seen.length;
         for (const email of notYours) refused(await post(procedure, { [field]: email }), `${procedure} ${field} ${email}`);

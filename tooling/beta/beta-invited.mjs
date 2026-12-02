@@ -9,6 +9,10 @@
  * person's when its email is a recorded token, or the token, a dot and more, at `local-test.invalid`: exactly the
  * addresses the mailbox shows that person. Any other account, uninvited or made on the box itself, gets nothing here.
  *
+ *   node tooling/beta/beta-invited.mjs revoke <token> [--root <dir>] [--checkout <dir>]
+ *       remove one tester (beta-host.mjs revoke <email> runs it): off the invite list for good, their live sessions ended
+ *       (#12398)
+ *
  *   node tooling/beta/beta-invited.mjs pass [--root <dir>] [--checkout <dir>]
  *       one pass on the stack named by LOCAL_STACK_SLOT and LOCAL_STACK_STATE (beta-host.mjs stackEnv): an invited
  *       account's pending basic or full request is approved by the stack's two TEST operators (local-test-gates.mjs,
@@ -86,10 +90,10 @@ export function planPartner({ granted, tokens, sessions }) {
 /**
  * What one pass does, from what it read. `users` [{ id, email }], `approved` Map userId -> Set of tiers, `pending`
  * [{ userId, tier }], `tokens` Set, `granted` { userId: { token } }. Returns `{ approve: [userId], fund: [{ userId,
- * email, token }] }`; an account no recorded token owns is in neither.
+ * email, token }] }`; an account no recorded token owns, or one a `revoked` token owns (#12398), is in neither.
  */
-export function planPass({ users, approved, pending, tokens, granted }) {
-  const owned = users.map((u) => ({ ...u, token: invitedOwner(u.email, tokens) })).filter((u) => u.token);
+export function planPass({ users, approved, pending, tokens, granted, revoked = new Set() }) {
+  const owned = users.map((u) => ({ ...u, token: invitedOwner(u.email, tokens) })).filter((u) => u.token && !revoked.has(u.token));
   const waiting = new Set(pending.filter((r) => r.tier === 'full' || r.tier === 'basic').map((r) => r.userId));
   const approve = owned.filter((u) => waiting.has(u.id)).map((u) => u.id);
   const perPerson = new Map();
@@ -141,7 +145,9 @@ const SEEN_EVERY_MS = 10 * 60_000;
  * invited: the invited pass approves and funds each of them whenever they come back.
  */
 export function readInvited(file, { seenSince } = {}) {
-  const tokens = Object.entries(readJson(file, {})?.tokens ?? {});
+  const doc = readJson(file, {});
+  const revoked = doc?.revoked ?? {};
+  const tokens = Object.entries(doc?.tokens ?? {}).filter(([t]) => !Object.hasOwn(revoked, t));
   if (seenSince === undefined) return new Set(tokens.map(([t]) => t));
   return new Set(tokens.filter(([, at]) => Date.parse(at) >= seenSince).map(([t]) => t));
 }
@@ -153,11 +159,54 @@ export function readInvited(file, { seenSince } = {}) {
 export function recordInvited(file, token, now = new Date()) {
   if (!TOKEN_RE.test(String(token ?? ''))) return false;
   const doc = readJson(file, null) ?? { kind: 'intafaced-beta-invited', label: 'TEST beta: tokens of invited viewers', tokens: {} };
+  if (Object.hasOwn(doc.revoked ?? {}, token)) return false;
   const seen = doc.tokens?.[token];
   if (seen && !(now.getTime() - Date.parse(seen) >= SEEN_EVERY_MS)) return false;
   doc.tokens = { ...doc.tokens, [token]: now.toISOString() };
   writePrivate(file, doc);
   return !seen;
+}
+
+/** The revoked tokens (revokeInvited), as a Set. */
+export function readRevoked(file) {
+  return new Set(Object.keys(readJson(file, {})?.revoked ?? {}));
+}
+
+/**
+ * Remove a tester (#12398): their token leaves the invite list and is kept as revoked, with the time, so the mailbox never
+ * records it again, the public front refuses that viewer every request, and no pass approves or funds their accounts or
+ * keeps their TEST partner grant. True when the token is well formed. Their live sessions are ended by `revoke`.
+ */
+export function revokeInvited(file, token, now = new Date()) {
+  if (!TOKEN_RE.test(String(token ?? ''))) return false;
+  const doc = readJson(file, null) ?? { kind: 'intafaced-beta-invited', label: 'TEST beta: tokens of invited viewers', tokens: {} };
+  doc.tokens = Object.fromEntries(Object.entries(doc.tokens ?? {}).filter(([t]) => t !== token));
+  doc.revoked = { ...doc.revoked, [token]: now.toISOString() };
+  writePrivate(file, doc);
+  return true;
+}
+
+/** The accounts a revoked `token` owns, whose live sessions `revoke` ends: its TEST addresses' accounts, as invitedOwner reads them. */
+export function revokePlan({ users, token }) {
+  const one = new Set([token]);
+  return users.filter((u) => invitedOwner(u.email, one) === token).map((u) => u.id);
+}
+
+/**
+ * `revoke <token>`: take the token off the invite list (revokeInvited), then end every live session of its accounts on
+ * the stack named by LOCAL_STACK_SLOT and LOCAL_STACK_STATE (local-test-gates.mjs endSessions). A stack that is down has
+ * no session to end; the front and the mailbox already refuse the viewer.
+ */
+async function revoke({ root, checkout, token }) {
+  const files = invitedPaths(root);
+  if (!revokeInvited(files.invited, token)) throw new Error(`${token} is not a tester's token`);
+  console.log(`revoked ${token}: off the invite list; the front and the mailbox refuse them, no pass approves or funds them`);
+  const gates = await import(pathToFileURL(path.join(checkout, 'tooling', 'scripts', 'local-test-gates.mjs')).href);
+  const secrets = readJson(gates.gatePaths().secrets, null);
+  if (!secrets) return void console.log('revoke: the stack has no secrets.json (down?): no session to end');
+  const userIds = revokePlan({ users: gates.listAccountsAndTiers(secrets).users, token });
+  const ended = gates.endSessions(secrets, userIds);
+  console.log(`revoke: ${userIds.length} account(s) of ${token}; ${ended} live session(s) ended`);
 }
 
 /**
@@ -187,7 +236,7 @@ async function pass({ root, checkout }) {
   const read = () => {
     const { users, approved, pending } = gates.listAccountsAndTiers(secrets);
     for (const u of users) ownerOf.set(u.id, invitedOwner(u.email, tokens));
-    return planPass({ users, approved, pending, tokens, granted: readJson(files.granted, {}) });
+    return planPass({ users, approved, pending, tokens, granted: readJson(files.granted, {}), revoked: readRevoked(files.invited) });
   };
   // Custody off (the beta's stack, launch's money model): the ledger holds no customer money, so the grant is the partner's.
   const { stackCustodyOff } = await import(pathToFileURL(path.join(checkout, 'tooling', 'scripts', 'local-test-state.mjs')).href);
@@ -315,13 +364,15 @@ function arg(argv, name, fallback) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === SELF) {
   const argv = process.argv.slice(2);
-  if (argv[0] !== 'pass') {
-    console.error('usage: beta-invited.mjs pass [--root <dir>] [--checkout <dir>]');
+  const run = { pass, revoke }[argv[0]];
+  if (!run || (argv[0] === 'revoke' && !TOKEN_RE.test(argv[1] ?? ''))) {
+    console.error('usage: beta-invited.mjs pass | revoke <token> [--root <dir>] [--checkout <dir>]');
     process.exit(2);
   }
-  pass({
+  run({
     root: arg(argv, '--root', path.join(os.homedir(), '.intafaced', 'beta')),
     checkout: arg(argv, '--checkout', path.resolve(path.dirname(SELF), '..', '..')),
+    token: argv[1],
   }).catch((err) => {
     console.error(`beta-invited: ${err.message}`);
     process.exit(1);

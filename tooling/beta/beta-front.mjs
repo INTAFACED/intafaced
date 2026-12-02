@@ -30,6 +30,9 @@
  *     and more, at local-test.invalid), is refused here, before the stack sees it: no other address's code ever reaches
  *     the viewer's mailbox, no other account is approved or funded (beta-invited.mjs invitedOwner), and nobody is told a
  *     code is on its way that never comes. The refusal names the address to use and the mailbox (#11217, #11578).
+ *   - Refused before anything else (#12398): a viewer removed with `beta-host.mjs revoke`, a request whose raw path is
+ *     not its normal form (normalPath: Edge would forward another path than the one checked here), and the code-less
+ *     `auth.register` door (REFUSED_CALLS), so every sign-up takes the mailed code.
  * Only the public name and this front's own loopback names are served (DNS rebinding stays closed).
  *
  * While the beta updates (beta-host.mjs writes `updating` to its status file from before the checkout moves until the new
@@ -127,6 +130,35 @@ export const ADDRESS_CALLS = Object.freeze({
   'account.email.begin': 'other',
   'waitlist.enroll': 'other',
 });
+/**
+ * Calls the front refuses outright, whoever asks (#12398): `auth.register` is the stack's code-less sign-up door, open on
+ * a dev stack (svc-identity `directRegister`), which the beta runs. A tester signs up through `auth.signUpStart` and the
+ * mailed code; the beta's own tools reach the stack on its loopback port, never through this front.
+ */
+export const REFUSED_CALLS = Object.freeze(['auth.register']);
+const REGISTER_REFUSAL = JSON.stringify({
+  error: {
+    message: `On the beta, sign up on the sign-up page: its code arrives in your TEST mailbox, ${MAILBOX_URL}`,
+    code: -32600,
+    data: { code: 'beta.register_refused', httpStatus: 400 },
+  },
+});
+
+/**
+ * Whether a request's raw path is exactly the path the stack is sent after normalising (#12398): Edge reads the path
+ * with `new URL`, which removes `.` and `..` segments (their `%2e` forms too) and turns `\` into `/`, so a raw path that
+ * differs names one call to this front's checks and another to the stack. Such a request is refused, never forwarded.
+ */
+function normalPath(url) {
+  const raw = String(url ?? '').split(/[?#]/)[0];
+  if (!raw.startsWith('/')) return false;
+  try {
+    return new URL(raw, 'http://front.invalid').pathname === raw;
+  } catch {
+    return false;
+  }
+}
+
 /** The input fields, at any depth, that hold an address. An `identifier` with no @ is a handle, not an address. */
 export const ADDRESS_FIELDS = Object.freeze(['email', 'newEmail', 'identifier']);
 /** The most of a body the front reads to check its address; a longer one is refused by size. */
@@ -148,16 +180,23 @@ function viewerAddress(email, token) {
  * (`a,b?batch=1`), and a name is read decoded, as tRPC reads it.
  */
 function addressCallsOf(method, url) {
+  if (method !== 'POST') return [];
+  return identityCallsOf(url).filter((name) => name === 'unreadable' || Object.hasOwn(ADDRESS_CALLS, name));
+}
+
+/** Every identity tRPC call a request names, read decoded as tRPC reads it; ['unreadable'] when it cannot be read. */
+function identityCallsOf(url) {
   const [pathname] = String(url ?? '').split('?');
-  if (method !== 'POST' || !pathname.startsWith(IDENTITY_TRPC)) return [];
-  let names;
+  if (!pathname.startsWith(IDENTITY_TRPC)) return [];
   try {
-    names = decodeURIComponent(pathname.slice(IDENTITY_TRPC.length));
+    return decodeURIComponent(pathname.slice(IDENTITY_TRPC.length)).split(',');
   } catch {
     return ['unreadable'];
   }
-  return names.split(',').filter((name) => Object.hasOwn(ADDRESS_CALLS, name));
 }
+
+/** Whether a request names a call the front refuses outright (REFUSED_CALLS). */
+const refusedCall = (url) => identityCallsOf(url).some((name) => REFUSED_CALLS.includes(name));
 
 /** Whether any address field anywhere in `input` names an address other than `token`'s TEST addresses. */
 function namesOtherAddress(input, token) {
@@ -278,6 +317,8 @@ function refuse(res, status, body) {
 const STATUS_FILE = path.join(os.homedir(), '.intafaced', 'beta', 'status.json');
 /** When each viewer's account was last approved or funded (beta-invited.mjs markChanged). */
 const CHANGED_FILE = path.join(os.homedir(), '.intafaced', 'beta', 'changed.json');
+/** The invite list (beta-invited.mjs): its `revoked` tokens are testers removed with `beta-host.mjs revoke` (#12398). */
+const INVITED_FILE = path.join(os.homedir(), '.intafaced', 'beta', 'invited.json');
 const STATE_PATH = '/__beta/state';
 const WATCH_PATH = '/__beta/watch.js';
 
@@ -358,11 +399,34 @@ function statusReader(file, cacheMs) {
   };
 }
 
-export function frontApp({ upstream = APP.upstream, statusFile = STATUS_FILE, changedFile = CHANGED_FILE, cacheMs = 1000 } = {}) {
+const REVOKED_COPY = 'Your beta invite was removed. Ask the person who invited you if you think this is a mistake.';
+const ODD_PATH_COPY = 'refused: the request path is not in its normal form (no "." or ".." segments, no backslashes)';
+
+export function frontApp({
+  upstream = APP.upstream,
+  statusFile = STATUS_FILE,
+  changedFile = CHANGED_FILE,
+  invitedFile = INVITED_FILE,
+  cacheMs = 1000,
+} = {}) {
   const status = statusReader(statusFile, cacheMs);
   const changes = statusReader(changedFile, cacheMs);
+  const invited = statusReader(invitedFile, cacheMs);
+  /** Why the front refuses this request before reading it further, or null: a removed tester, an odd path, a refused call. */
+  const refusalOf = (req) => {
+    const viewer = viewerFromAccess(req.headers);
+    if (viewer && Object.hasOwn(invited()?.revoked ?? {}, viewer)) return [403, 'text/plain; charset=utf-8', REVOKED_COPY];
+    if (!normalPath(req.url)) return [400, 'text/plain; charset=utf-8', ODD_PATH_COPY];
+    if (refusedCall(req.url)) return [400, 'application/json; charset=utf-8', REGISTER_REFUSAL];
+    return null;
+  };
   const server = http.createServer((req, res) => {
     if (!APP_HOSTS.has(req.headers.host ?? '')) return refuse(res, 403, 'forbidden host');
+    const refused = refusalOf(req);
+    if (refused) {
+      req.resume();
+      return send(res, ...refused);
+    }
     const pathname = String(req.url ?? '').split('?')[0];
     if (pathname === STATE_PATH) {
       const viewer = viewerFromAccess(req.headers);
@@ -425,6 +489,7 @@ export function frontApp({ upstream = APP.upstream, statusFile = STATUS_FILE, ch
     socket.on('error', () => socket.destroy());
     if (!APP_HOSTS.has(req.headers.host ?? ''))
       return socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+    if (refusalOf(req)) return socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
     const upSocket = net.connect(upstream, '127.0.0.1', () => {
       const headers = appRequestHeaders(req.headers, { upgrade: true, peer: req.socket.remoteAddress });
       const lines = [`${req.method} ${req.url} HTTP/1.1`];
