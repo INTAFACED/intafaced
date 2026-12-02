@@ -4,7 +4,7 @@
  * service to Rust is picked on numbers, never on a hunch. It changes no product code and reads only a running LOCAL TEST
  * stack on this machine.
  *
- *   node tooling/bench/desk-bench.mjs [--seconds 30] [--wave 8] [--subscribers 1,100,1000] [--json <file>] [--md <file>]
+ *   node tooling/bench/desk-bench.mjs [--seconds 30] [--wave 8] [--subscribers 1,100,1000] [--idle-seconds 20] [--json <file>] [--md <file>]
  *
  * What it reads, against the stack `local-test-stack.mjs start verify launch` brings up with the beta's settings
  * (tooling/beta/beta-host.mjs betaStackSettings), its venue mocked at the door by the stack's TEST venue simulator
@@ -26,6 +26,9 @@
  * Every account it makes is a LOCAL TEST account at local-test.invalid, verified by the stack's TEST operators
  * (local-test-gates.mjs approvePending), its TEST USDC credited by the TEST venue's own deposit control. Nothing reaches
  * our ledger (the beta's custody switch is off: the venue holds the funds) and nothing leaves this machine.
+ *
+ *   - svc-trade at idle: every process's CPU over `--idle-seconds` (20) with no load, and a V8 CPU profile of svc-trade
+ *     over that time, summed by our source file and by function, so its background work is named (#12339).
  *
  * Linux only (it reads /proc), as CI's runners and the beta's box are. Exit 0 with its report; 1 when the stack is not
  * there or not the TEST stack; 2 usage.
@@ -59,7 +62,17 @@ export function latencySummary(ms) {
 
 /** Parses the args; returns { error } on a bad one. */
 export function parseArgs(argv) {
-  const out = { seconds: 30, wave: 8, paceMs: 1000, subscribers: [1, 100, 1000], moves: 10, json: null, md: null, label: 'run' };
+  const out = {
+    seconds: 30,
+    wave: 8,
+    paceMs: 1000,
+    subscribers: [1, 100, 1000],
+    moves: 10,
+    idleSeconds: 20,
+    json: null,
+    md: null,
+    label: 'run',
+  };
   for (let i = 0; i < argv.length; i++) {
     const [flag, value] = [argv[i], argv[i + 1]];
     const num = () => {
@@ -73,6 +86,7 @@ export function parseArgs(argv) {
       else if (flag === '--wave') out.wave = num();
       else if (flag === '--pace-ms') out.paceMs = num();
       else if (flag === '--moves') out.moves = num();
+      else if (flag === '--idle-seconds') out.idleSeconds = num();
       else if (flag === '--subscribers') {
         out.subscribers = String(value ?? '')
           .split(',')
@@ -144,6 +158,63 @@ export function bookKeeper() {
 }
 
 /**
+ * A V8 CPU profile (`Profiler.stop`'s `profile`) summed where the time goes, so the bench names what a service spends its
+ * CPU on, not only how much (#12339): `self` is each function's own time, `byFile` each of our source files' inclusive time
+ * (a sample counts once for every one of our files on its stack, so a background job's file carries all it caused, the
+ * database driver and the HTTP client included). `(idle)` is time the process waited; `busyMs` is the rest. Paths are cut
+ * at the repo's `services/` or `packages/`, and anything under `node_modules` is named by its package.
+ */
+export function profileSummary(profile, top = 15) {
+  const byId = new Map(profile.nodes.map((n) => [n.id, n]));
+  const parent = new Map();
+  for (const n of profile.nodes) for (const c of n.children ?? []) parent.set(c, n.id);
+  const where = (url) => {
+    if (!url) return null;
+    const u = url.replace(/^file:\/\//, '');
+    const mod = /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?((?:@[^/]+\/)?[^/]+)/.exec(u);
+    if (mod) return `npm:${mod[1]}`;
+    const ours = /((?:services|packages|crates)\/.+)$/.exec(u);
+    if (ours) return ours[1];
+    return u.startsWith('node:') ? u : null;
+  };
+  const self = new Map();
+  const byFile = new Map();
+  let totalMs = 0;
+  let idleMs = 0;
+  for (let i = 0; i < profile.samples.length; i++) {
+    const ms = (profile.timeDeltas?.[i] ?? 0) / 1000;
+    if (ms <= 0) continue;
+    totalMs += ms;
+    const node = byId.get(profile.samples[i]);
+    if (!node) continue;
+    const f = node.callFrame;
+    if (f.functionName === '(idle)') {
+      idleMs += ms;
+      continue;
+    }
+    const file = where(f.url);
+    const name = `${f.functionName || '(anonymous)'}${file ? ` ${file}:${f.lineNumber + 1}` : ''}`;
+    self.set(name, (self.get(name) ?? 0) + ms);
+    const seen = new Set();
+    for (let id = node.id; id !== undefined; id = parent.get(id)) {
+      const w = where(byId.get(id)?.callFrame.url);
+      if (w && !w.startsWith('npm:') && !w.startsWith('node:') && !seen.has(w)) {
+        seen.add(w);
+        byFile.set(w, (byFile.get(w) ?? 0) + ms);
+      }
+    }
+  }
+  const round = (v) => Math.round(v * 10) / 10;
+  const busyMs = totalMs - idleMs;
+  const rank = (m) =>
+    [...m.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, top)
+      .map(([name, ms]) => ({ name, ms: round(ms), percentOfBusy: busyMs > 0 ? round((ms / busyMs) * 100) : 0 }));
+  return { totalMs: round(totalMs), busyMs: round(busyMs), self: rank(self), byFile: rank(byFile) };
+}
+
+/**
  * Reads the server's WebSocket frames out of `buffer`: { frames: [{ op, payload }], rest } (rest is the part of a frame
  * not yet here). A server's frames are never masked.
  */
@@ -211,6 +282,24 @@ export function markdown(report) {
     lines.push(
       `| ${l.subscribers} | ${l.connected} | ${l.moves} | ${l.messagesPerSecond} | ${l.delay.p50} | ${l.delay.p99} | ${l.delay.max} | ${l.cpuPercent.ws ?? '-'} | ${l.cpuPercent.trade ?? '-'} |`,
     );
+  if (report.idle) {
+    const i = report.idle;
+    lines.push('', `**svc-trade at idle** (${i.seconds} s, no orders and no subscribers; CPU % of one core)`, '');
+    lines.push(
+      `| ${Object.keys(i.cpuPercent).join(' | ')} |`,
+      `|${Object.keys(i.cpuPercent)
+        .map(() => '---|')
+        .join('')}`,
+    );
+    lines.push(`| ${Object.values(i.cpuPercent).join(' | ')} |`);
+    if (i.profile) {
+      lines.push('', `Where svc-trade's idle CPU goes (V8 profile, ${i.profile.busyMs} ms busy of ${i.profile.totalMs} ms):`, '');
+      lines.push('| our file (inclusive) | ms | % of busy |', '|---|---|---|');
+      for (const r of i.profile.byFile) lines.push(`| ${r.name} | ${r.ms} | ${r.percentOfBusy}% |`);
+      lines.push('', '| function (self) | ms | % of busy |', '|---|---|---|');
+      for (const r of i.profile.self) lines.push(`| ${r.name} | ${r.ms} | ${r.percentOfBusy}% |`);
+    } else lines.push('', `No profile: ${i.profileError}`);
+  }
   lines.push('', '**Memory** (resident, MiB; a load column is the peak during it)', '');
   const phases = Object.keys(report.memory[Object.keys(report.memory)[0]] ?? {});
   lines.push(`| service | ${phases.join(' | ')} |`, `|---|${phases.map(() => '---|').join('')}`);
@@ -303,6 +392,69 @@ async function watched(rootPids, fn) {
     return { result, peakMiB: Object.fromEntries(Object.entries(peak).map(([k, v]) => [k, Math.round(v / 1024)])), cpuMs, wallMs };
   } finally {
     clearInterval(timer);
+  }
+}
+
+/** The node process in `pid`'s tree that spent the most CPU: the service itself, under any launcher. */
+function busiestIn(pid) {
+  let best = { pid, ticks: -1 };
+  for (const p of treeOf(pid, parents())) {
+    try {
+      if (!fs.readFileSync(`/proc/${p}/cmdline`, 'utf8').includes('node')) continue;
+      const ticks = parseStat(fs.readFileSync(`/proc/${p}/stat`, 'utf8')).cpuTicks;
+      if (ticks > best.ticks) best = { pid: p, ticks };
+    } catch {
+      /* gone */
+    }
+  }
+  return best.pid;
+}
+
+/**
+ * A V8 CPU profile of the node process `pid` over `ms`: SIGUSR1 opens its inspector on 127.0.0.1:9229 (Node's default;
+ * the TEST stack starts no service with one open), and the profiler runs over the inspector's socket.
+ */
+async function cpuProfile(pid, ms) {
+  process.kill(pid, 'SIGUSR1');
+  let target = null;
+  for (let i = 0; i < 50 && !target; i++) {
+    await new Promise((r) => setTimeout(r, 100));
+    const list = await fetch('http://127.0.0.1:9229/json/list').then(
+      (r) => r.json(),
+      () => [],
+    );
+    target = list.find((t) => t.webSocketDebuggerUrl) ?? null;
+  }
+  if (!target) throw new Error(`pid ${pid} opened no inspector on 127.0.0.1:9229`);
+  const ws = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => {
+    ws.onopen = resolve;
+    ws.onerror = () => reject(new Error('the inspector socket refused'));
+  });
+  let next = 0;
+  const waiting = new Map();
+  ws.onmessage = (e) => {
+    const m = JSON.parse(String(e.data));
+    if (m.id !== undefined && waiting.has(m.id)) {
+      waiting.get(m.id)(m);
+      waiting.delete(m.id);
+    }
+  };
+  const send = (method, params = {}) =>
+    new Promise((resolve, reject) => {
+      const id = ++next;
+      waiting.set(id, (m) => (m.error ? reject(new Error(`${method}: ${JSON.stringify(m.error)}`)) : resolve(m.result)));
+      ws.send(JSON.stringify({ id, method, params }));
+    });
+  try {
+    await send('Profiler.enable');
+    await send('Profiler.setSamplingInterval', { interval: 1000 });
+    await send('Profiler.start');
+    await new Promise((r) => setTimeout(r, ms));
+    return (await send('Profiler.stop')).profile;
+  } finally {
+    await send('Profiler.disable').catch(() => {});
+    ws.close();
   }
 }
 
@@ -761,6 +913,28 @@ async function main(opts) {
       notes.push(`${count} subscribers: ${w.result.missed} subscriber-moves never showed within 5 s (not counted in the delay).`);
   }
 
+  // svc-trade at idle (#12339): nothing placed and nobody subscribed, so every cycle it spends is its own background work.
+  let idle = null;
+  {
+    let profile = null;
+    let profileError = null;
+    const w = await watched(rootPids, async () => {
+      try {
+        profile = profileSummary(await cpuProfile(busiestIn(rootPids.trade), opts.idleSeconds * 1000));
+      } catch (error) {
+        profileError = error.message;
+        await new Promise((r) => setTimeout(r, opts.idleSeconds * 1000));
+      }
+    });
+    idle = {
+      seconds: opts.idleSeconds,
+      cpuPercent: Object.fromEntries(Object.entries(w.cpuMs).map(([k, ms]) => [k, Math.round((ms / w.wallMs) * 1000) / 10])),
+      profile,
+      profileError,
+    };
+    say(`idle: ${JSON.stringify(idle.cpuPercent)}${profileError ? ` (no profile: ${profileError})` : ''}`);
+  }
+
   const commit = process.env.GITHUB_SHA ?? null;
   const report = {
     label: opts.label,
@@ -769,6 +943,7 @@ async function main(opts) {
     stack: `LOCAL TEST stack in ${STATE}, profile ${process.env.LOCAL_STACK_PROFILE ?? 'all'}, custody ${process.env.LOCAL_STACK_CUSTODY_LAYER ?? 'default'}, venue ${process.env.LOCAL_STACK_USER_VENUE ?? 'unset'} (TEST venue simulator), ${opts.seconds} s per order load, each tester once every ${opts.paceMs} ms`,
     orders,
     live,
+    idle,
     memory,
     notes,
   };

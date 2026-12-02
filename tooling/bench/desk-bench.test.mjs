@@ -9,6 +9,7 @@ import {
   markdown,
   parseArgs,
   parseStat,
+  profileSummary,
   quantile,
   readFrames,
   treeOf,
@@ -148,4 +149,30 @@ import {
   assert.match(md, /\| 1x \| 8 \| 10 \| 5 \|/);
 }
 
-console.log('desk-bench: quantiles, args, /proc reads, the kept book, WebSocket frames, addresses and the report');
+// A V8 profile summed (#12339): idle time is set apart, self time goes to the sampled function, and each of our files on a
+// sample's stack carries it once (a recursive file never twice), so a background job's file holds what it caused below it.
+{
+  const frame = (functionName, url, lineNumber = 0) => ({ functionName, url, lineNumber });
+  const profile = {
+    nodes: [
+      { id: 1, callFrame: frame('(root)', ''), children: [2, 3, 6] },
+      { id: 2, callFrame: frame('(idle)', ''), children: [] },
+      { id: 3, callFrame: frame('tick', 'file:///w/services/svc-trade/src/venue/balance-watch.ts', 234), children: [4] },
+      { id: 4, callFrame: frame('readOne', 'file:///w/services/svc-trade/src/venue/balance-watch.ts', 260), children: [5] },
+      { id: 5, callFrame: frame('query', 'file:///w/node_modules/.pnpm/postgres@3/node_modules/postgres/src/index.js', 9), children: [] },
+      { id: 6, callFrame: frame('(garbage collector)', ''), children: [] },
+    ],
+    samples: [2, 2, 5, 4, 6, 5],
+    timeDeltas: [1000, 1000, 2000, 1000, 1000, 1000],
+  };
+  const out = profileSummary(profile);
+  assert.equal(out.totalMs, 7);
+  assert.equal(out.busyMs, 5);
+  assert.deepEqual(out.byFile, [{ name: 'services/svc-trade/src/venue/balance-watch.ts', ms: 4, percentOfBusy: 80 }]);
+  assert.deepEqual(out.self[0], { name: 'query npm:postgres:10', ms: 3, percentOfBusy: 60 });
+  assert.ok(out.self.some((r) => r.name === '(garbage collector)' && r.ms === 1));
+  assert.deepEqual(parseArgs(['--idle-seconds', '5']).idleSeconds, 5);
+  assert.equal(parseArgs([]).idleSeconds, 20);
+}
+
+console.log('desk-bench: quantiles, args, /proc reads, the kept book, WebSocket frames, addresses, the report and the profile summary');
