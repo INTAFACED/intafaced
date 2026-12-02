@@ -19,11 +19,33 @@
 }
 
 /* The ticket lies flat in its panel, its fields in one tight column. */
-.pd [data-testid='venue-ticket'] {
+.pd [data-testid='venue-ticket'],
+.pd .pdt-fields {
   display: flex;
   flex-direction: column;
   gap: var(--pdt-row-gap);
   font-size: var(--pdt-size);
+}
+
+/* Docked, the ticket is never taller than its column: its fields scroll in their own box and the foot (the estimate,
+   Clear and Review) sits under them in view (S13, Desk 1). The foot is never pinned over the fields: pinned, it covered
+   the notes scrolled under it (the look gate read the slippage cap's words over the Review key, PR 12055). */
+@container room (min-width: 1024px) {
+  .pd-panel[data-type='order-entry'] > .pd-panel-body {
+    container: pdt-column / size;
+  }
+  .pd [data-testid='perps-ticket'] [data-testid='venue-ticket'] {
+    max-block-size: 100cqb;
+  }
+  .pd [data-testid='venue-ticket'] > * {
+    flex: none;
+  }
+  .pd [data-testid='venue-ticket'] > .pdt-fields {
+    flex: 0 1 auto;
+    min-block-size: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
 }
 
 /* The panel's head already names it Order: the ticket's own heading stays for screen readers only. */
@@ -105,9 +127,9 @@
 }
 
 /* The notes under a field (size from risk, the price band, the slippage cap) sit under the control, small and quiet. */
-.pd [data-testid='venue-ticket'] > .lt-note,
-.pd [data-testid='venue-ticket'] > .lt-stack-tight .lt-note,
-.pd [data-testid='venue-ticket'] > [data-testid='venue-price-band'] {
+.pd :is([data-testid='venue-ticket'], .pdt-fields) > .lt-note,
+.pd :is([data-testid='venue-ticket'], .pdt-fields) > .lt-stack-tight .lt-note,
+.pd .pdt-fields > [data-testid='venue-price-band'] {
   margin: 0;
   color: var(--lit-text-3);
   font-size: var(--pdt-small);
@@ -118,8 +140,7 @@
   font-size: var(--pdt-size);
 }
 
-/* The foot: the estimate set off by a rule, then Review at the end. It stays in the ticket's flow, never pinned over
-   it: pinned, it covered the notes scrolled under it (the look gate read the slippage cap's words over the Review key). */
+/* The foot: the estimate set off by a rule, then Clear and Review at the end, under the fields' box. */
 .pd [data-testid='perps-ticket'] .xd-ticket-go {
   display: grid;
   gap: 0.6rem;
