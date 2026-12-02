@@ -903,3 +903,105 @@ test('a revoked tester gets nothing from the front: no app, no call; everyone el
     h.close();
   }
 });
+
+test("the closing question: a tester's answer is kept by the front, read back, replaced by a new one, and counted", async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const http = await import('node:http');
+  const { frontApp, ANSWER_PATH } = await import('./beta-front.mjs');
+  const { moveCount, testerView, viewText } = await import('./beta-testers.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-front-answers-'));
+  const answersFile = path.join(dir, 'answers.json');
+  const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
+  const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
+  const as = (claims) => `CF_Authorization=${jwt(claims)}`;
+  const alice = as({ email: 'alice@gmail.com' });
+  const upstream = http.createServer((req, res) => {
+    req.resume();
+    req.on('end', () => (res.writeHead(404), res.end()));
+  });
+  const front = frontApp({
+    upstream: await listen(upstream),
+    statusFile: '/nonexistent/status.json',
+    eventsFile: path.join(dir, 'front-events.log'),
+    seenFile: path.join(dir, 'seen.json'),
+    answersFile,
+  });
+  const port = await listen(front);
+  const send = (method, body, cookie = alice) =>
+    new Promise((resolve, reject) => {
+      const text = body === undefined ? '' : typeof body === 'string' ? body : JSON.stringify(body);
+      const r = http.request(
+        {
+          host: '127.0.0.1',
+          port,
+          method,
+          path: ANSWER_PATH,
+          headers: {
+            host: 'beta.intafaced.com',
+            'content-type': 'application/json',
+            'content-length': Buffer.byteLength(text),
+            ...(cookie ? { cookie } : {}),
+          },
+        },
+        (res) => {
+          const chunks = [];
+          res.on('data', (c) => chunks.push(c));
+          res.on('end', () => {
+            const t = Buffer.concat(chunks).toString('utf8');
+            let json = null;
+            try {
+              json = JSON.parse(t);
+            } catch {}
+            resolve({ status: res.statusCode, json });
+          });
+        },
+      );
+      r.on('error', reject);
+      r.end(text);
+    });
+  try {
+    assert.deepEqual((await send('GET')).json, { answer: null }, 'nothing kept before an answer');
+    assert.equal((await send('POST', { answer: 'maybe' })).status, 400, 'only yes, not-yet or no');
+    assert.equal((await send('POST', 'not json')).status, 400);
+    assert.equal((await send('POST', { answer: 'yes' }, null)).status, 403, 'no Access token, no answer');
+    assert.equal((await send('POST', { answer: 'not-yet', why: '  Fees first.\n Then  yes. ' })).status, 200);
+    let back = (await send('GET')).json;
+    assert.equal(back.answer, 'not-yet');
+    assert.equal(back.why, 'Fees first. Then yes.');
+    assert.equal((await send('POST', { answer: 'yes', why: 'x'.repeat(5000) })).status, 413, 'a body past the cap is refused');
+    assert.equal((await send('POST', { answer: 'yes', why: 'The fills.' })).status, 200);
+    back = (await send('GET')).json;
+    assert.deepEqual([back.answer, back.why], ['yes', 'The fills.'], 'a new answer replaces the first');
+    assert.ok(Date.parse(back.at) > Date.now() - 60_000);
+    assert.equal((await send('POST', { answer: 'no' }, as({ email: 'bob@gmail.com' }))).status, 200);
+    assert.equal((await send('POST', { answer: 'yes' }, as({ common_name: 'walk.access' }))).status, 200, "the agents' walk answers too");
+    assert.equal(fs.statSync(answersFile).mode & 0o777, 0o600);
+    assert.ok(!fs.readFileSync(answersFile, 'utf8').includes('@'), 'kept by viewer token, never an address');
+
+    // The testers' report reads the same file: one answer per tester, the agents' walk left out of the count.
+    const answers = JSON.parse(fs.readFileSync(answersFile, 'utf8'));
+    const move = moveCount(answers);
+    assert.deepEqual(move, { yes: 1, 'not-yet': 0, no: 1, answered: 2 });
+    const token = viewerToken('alice@gmail.com');
+    const user = { id: 'aaaaaaaa-0000-4000-8000-000000000001', email: `${token}.1@local-test.invalid`, createdAt: '2026-12-02T09:00:00Z' };
+    const rows = testerView({
+      users: [user],
+      tokens: new Set([token]),
+      granted: {},
+      testnet: [],
+      calls: new Map(),
+      now: Date.now(),
+      answers,
+    });
+    assert.deepEqual([rows[0].moveAnswer.answer, rows[0].moveAnswer.why], ['yes', 'The fills.']);
+    const text = viewText(rows, { callLines: 1, logFile: 'edge.log', move });
+    assert.match(text, /Would you move your trading here\? 2 answered: 1 yes, 0 not yet, 1 no/);
+    assert.match(text, /would move {3}yes .*: "The fills\."/);
+  } finally {
+    front.close();
+    upstream.close();
+    fs.rmSync(dir, { recursive: true });
+  }
+});
