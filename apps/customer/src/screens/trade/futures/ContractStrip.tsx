@@ -1,5 +1,5 @@
 import { Bone, Tooltip, TooltipContent, TooltipTrigger } from '@intafaced/ui/lit';
-import { FreshnessChip, Select } from '@intafaced/ui/lit/templates';
+import { FreshnessChip, ListSelect } from '@intafaced/ui/lit/templates';
 import { UNKNOWN, fmtPct, fmtPrice } from '../../../data/format';
 import type { Loadable } from '../../../data/types';
 import type { FundingRate, FuturesListing, TickerStrip } from './api';
@@ -48,7 +48,7 @@ export function ContractStrip({ markets, market, strip, funding, now, onChoose }
   const items = markets.map((m) => ({ value: m.symbol, label: m.symbol }));
   return (
     <section aria-label={market.symbol} className="lt-row lt-row-between">
-      <Select label={t('Choose a contract')} options={items} value={market.symbol} onChange={(value) => value && onChoose(value)} />
+      <ListSelect label={t('Choose a contract')} options={items} value={market.symbol} onChange={(value) => value && onChoose(value)} />
       <div className="lt-row lt-grow">
         <Cell label={t('Mark price')}>
           {strip.status === 'loading' ? <Bone size="word" /> : fmtPrice(tick?.markPrice ?? null, market.precision.price)}

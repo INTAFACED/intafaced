@@ -331,12 +331,12 @@ describe('lit fonts are self-hosted and named as the roles name them', () => {
 
 describe('one part per role', () => {
   /**
-   * Names main's kit exports that are defined in two files under src/lit: RefusalBox twice on main, and Select (a
-   * combobox beside main's native one: journeys pick from each its own way, so they stay two parts with one look).
-   * Folding a name main exports changes every layer that imports it, so these are the kit owner's to fold. The list
-   * only shrinks: a folded name fails the second test until it comes off (Segmented and Checkbox folded, issue 12117).
+   * Names main's kit exports that are defined in two files under src/lit: RefusalBox twice on main. Folding a name
+   * main exports changes every layer that imports it, so these are the kit owner's to fold. The list only shrinks: a
+   * folded name fails the second test until it comes off (Segmented and Checkbox folded, issue 12117; the listbox
+   * Select, a different control from the native one that journeys drive its own way, renamed ListSelect, issue 12091).
    */
-  const mainOwned = ['RefusalBox', 'Select'];
+  const mainOwned = ['RefusalBox'];
 
   const files = (dir: string): string[] =>
     readdirSync(dir).flatMap((name) => {

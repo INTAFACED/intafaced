@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CircleSlash } from 'lucide-react';
 import { Button, Segmented, Tag } from '@intafaced/ui/lit';
-import { DecimalInput, KeyValue, Select, Skeleton } from '@intafaced/ui/lit/templates';
+import { DecimalInput, KeyValue, ListSelect, Skeleton } from '@intafaced/ui/lit/templates';
 import { fmtAmount, fmtPrice, type Loadable } from '../../../data';
 import { fractionDigits } from '../../../data/decimal';
 import { usePreferences } from '../../../shared/preferences';
@@ -264,7 +264,7 @@ export function OtcConvert() {
         <div className="lt-stack">
           <div className="lt-field">
             <span className="lt-hint">{t('OTC pair')}</span>
-            <Select label={t('OTC pair')} options={selectOptions} value={pair} onChange={(v) => setPair(v)} />
+            <ListSelect label={t('OTC pair')} options={selectOptions} value={pair} onChange={(v) => setPair(v)} />
           </div>
           <Segmented
             label={t('OTC side')}
