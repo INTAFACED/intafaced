@@ -22,6 +22,16 @@ use crate::posting::rules::{
     assert_valid_post, post_fingerprint, replay_meta_differs,
 };
 
+/// The oldest a post's signature may be when the post reaches the tip lock. Callers wait 7 minutes after their last
+/// attempt before they treat an absent key as dead (svc-trade `HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS`, ledger-client
+/// `POST_IN_FLIGHT_BOUND_SECONDS`, svc-bank's `POST_IN_FLIGHT_BOUND_SECONDS`) and then act on its absence: svc-trade
+/// deletes the order. A post queued longer than that would land after the caller has acted, so it is refused here, under
+/// the lock, where nothing can book after the check. Each attempt is signed at most 25 s after the attempt the caller
+/// recorded (its retry deadline), so 6 minutes leaves 35 s for the two services' clocks to differ: it must stay below
+/// 7 minutes less that deadline. The door accepts a signature at most 5 minutes old, so a post is never refused here
+/// before it has waited in the ledger for at least a minute.
+pub const POST_SIGNATURE_MAX_AGE_SECONDS: i64 = 6 * 60;
+
 /// `LEDGER_IDEMPOTENCY_CONFLICT_MODE`, as the environment resolved it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Conflict {
@@ -255,6 +265,27 @@ fn replay_of(
         });
     }
     Ok(tx)
+}
+
+/// A signed post that reached the lock after `POST_SIGNATURE_MAX_AGE_SECONDS` books nothing (intafaced#12375). Read
+/// after the key, so a retry of a post that already committed still gets the original back however late it arrives.
+fn refuse_when_expired(c: &mut impl GenericClient, r: &PostRequest) -> Result<(), PostError> {
+    let Some(signed_at_s) = r.signed_at_s else {
+        return Ok(());
+    };
+    let age_ms = i128::from(database_now_ms(c)?) - i128::from(signed_at_s) * 1000;
+    if age_ms > i128::from(POST_SIGNATURE_MAX_AGE_SECONDS) * 1000 {
+        return Err(ledger(
+            errors::POST_EXPIRED,
+            format!(
+                "ledger writes are blocked: {}: signed {} s before it reached the ledger's lock, past {} s; nothing was booked",
+                errors::POST_EXPIRED,
+                age_ms / 1000,
+                POST_SIGNATURE_MAX_AGE_SECONDS
+            ),
+        ));
+    }
+    Ok(())
 }
 
 /// `readDatabaseNow`: `clock_timestamp()`, in milliseconds.
@@ -621,6 +652,7 @@ fn locked(
     if let Some(claimed) = claimed_by_key(tx, &r.idempotency_key)? {
         return replay_of(claimed, r, o.conflict, mismatches);
     }
+    refuse_when_expired(tx, r)?;
     refuse_on_clock_skew(tx, o)?;
     // Held shared until this post commits, so a freeze waits for a post that passed this check (#10096).
     let freeze = tx
