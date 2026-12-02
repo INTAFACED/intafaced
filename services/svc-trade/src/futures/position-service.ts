@@ -537,14 +537,14 @@ function marginReleaseKey(row: Pick<PositionRow, 'id' | 'user_id' | 'margin_asse
 }
 
 function bookedMarginAmount(tx: LedgerTx, assetId: string): Amount {
-  let total = 0n;
+  let total: Amount = 0n;
   for (const entry of tx.entries) {
     if (entry.direction === 'debit' && entry.assetId === assetId) total += entry.amount;
   }
   if (total <= 0n) {
     throw new Error(`booked margin transaction ${tx.idempotencyKey} has no positive ${assetId} debit`);
   }
-  return total as Amount;
+  return total;
 }
 /**
  * The liquidation state a margin change or close waits behind. `live_kind` is a live rung's kind: the database also

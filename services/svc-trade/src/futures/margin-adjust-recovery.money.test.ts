@@ -36,10 +36,10 @@ import { tradeLedgerOver, type TradeLedger } from '../trade-ledger.js';
 import { memoryMarkBook } from './mark-source.js';
 import { formatAccountRef, profitSourceFromConfig, recipeProfitFundingAccount } from './profit-source.js';
 import { TEST_MAX_LEVERAGE_AMOUNT } from './initial-margin.test-harness.js';
-import { runFundingTick } from './funding-tick.js';
+import { memoryFundingPeriodStore, runFundingTick } from './funding-tick.js';
 import { memoryFundingRateBook } from './funding-rate-source.js';
 import { sqlFundingPositionLoader } from './position-loaders.js';
-import { sqlFundingMarginApplier, sqlFundingPeriodStore } from './tick-stores.js';
+import { sqlFundingMarginApplier } from './tick-stores.js';
 import { TEST_ADL_RANKING, sqlAdlCandidates } from './adl-pairing.js';
 import type { MatchingClient } from '../spot/matching-client.js';
 import type { LifecycleAdmissionProof } from '../lifecycle-proof.js';
@@ -345,7 +345,7 @@ describe('margin adjustment recovery on retry and sweep (#12404, Postgres)', () 
       {
         rates: rates.source(),
         positions: sqlFundingPositionLoader(sql),
-        periods: sqlFundingPeriodStore(sql),
+        periods: memoryFundingPeriodStore(),
         ledger: tradeLedgerOver(ledger),
         margins: sqlFundingMarginApplier(sql),
         maxAbsRate: '0.05',
@@ -424,7 +424,7 @@ describe('margin adjustment recovery on retry and sweep (#12404, Postgres)', () 
       {
         rates: rates.source(),
         positions: sqlFundingPositionLoader(sql),
-        periods: sqlFundingPeriodStore(sql),
+        periods: memoryFundingPeriodStore(),
         ledger: tradeLedgerOver(ledger),
         margins: sqlFundingMarginApplier(sql),
         maxAbsRate: '0.05',
@@ -780,7 +780,7 @@ describe('margin adjustment recovery on retry and sweep (#12404, Postgres)', () 
       {
         rates: rates.source(),
         positions: sqlFundingPositionLoader(sql),
-        periods: sqlFundingPeriodStore(sql),
+        periods: memoryFundingPeriodStore(),
         ledger: tradeLedgerOver(ledger),
         margins: sqlFundingMarginApplier(sql),
         maxAbsRate: '0.05',
