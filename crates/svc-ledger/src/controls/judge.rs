@@ -203,10 +203,16 @@ fn within(a: &Evidence) -> Result<bool, String> {
     }
 }
 
-/// `foldAssets(assets, unsetSource)`.
+/// `foldAssets(assets, unsetSource)`: a missing side or a proven break outside tolerance fails ahead of an unset row
+/// or an unset tolerance; a run where the whole source is unset still folds to UNSET.
 pub fn fold_assets(assets: &[Evidence], unset_source: bool) -> Result<Status, String> {
     if assets.iter().any(|a| a.missing.is_some()) {
         return Ok(Status::Fail);
+    }
+    for a in assets {
+        if a.tolerance.is_some() && a.difference.is_some_and(|d| d != Amount::ZERO) && !within(a)? {
+            return Ok(Status::Fail);
+        }
     }
     if assets.iter().any(|a| a.tolerance.is_none()) {
         return Ok(Status::Error);
@@ -214,23 +220,19 @@ pub fn fold_assets(assets: &[Evidence], unset_source: bool) -> Result<Status, St
     if unset_source || assets.iter().any(|a| a.expected.is_none()) {
         return Ok(Status::Unset);
     }
-    for a in assets {
-        if a.difference.is_some_and(|d| d != Amount::ZERO) && !within(a)? {
-            return Ok(Status::Fail);
-        }
-    }
     if compared_of(assets) == 0 {
         return Ok(Status::NothingToCompare);
     }
     Ok(Status::Pass)
 }
 
-/// `foldResiduals(assets, unsetSource)`: with named items no tolerance applies, and a known residual fails ahead of
-/// everything else.
+/// `foldResiduals(assets, unsetSource)`: with named items no tolerance applies, and a missing side or known residual
+/// fails ahead of everything else.
 pub fn fold_residuals(assets: &[Evidence], unset_source: bool) -> Status {
-    if assets
-        .iter()
-        .any(|a| a.residual.is_some_and(|r| r != Amount::ZERO))
+    if assets.iter().any(|a| a.missing.is_some())
+        || assets
+            .iter()
+            .any(|a| a.residual.is_some_and(|r| r != Amount::ZERO))
     {
         return Status::Fail;
     }
@@ -258,7 +260,9 @@ fn sorted_ids(a: &Totals, b: &Totals) -> Vec<String> {
     ids
 }
 
-/// `equalAssets(observed, expected, tolerance, missingIsZero, missingLedgerIsZero)`.
+/// `equalAssets(observed, expected, tolerance, missingIsZero, missingLedgerIsZero)`: when a reported side omits an
+/// asset and missing-is-zero is false, that row is a named `missing` break (`outside` or `ledger`), never a zero or
+/// an unset row.
 pub fn equal_assets(
     observed: &Totals,
     expected: &Totals,
@@ -271,17 +275,32 @@ pub fn equal_assets(
         let left = get(observed, &id).or(missing_ledger_is_zero.then_some(Amount::ZERO));
         let right = get(expected, &id).or(missing_is_zero.then_some(Amount::ZERO));
         let tol = Tolerance::for_asset(tolerance, &id)?;
-        let (Some(l), Some(r)) = (left, right) else {
-            out.push(asset_row(
-                &id,
-                left.unwrap_or(Amount::ZERO),
-                None,
-                tol,
-                false,
-            )?);
-            continue;
-        };
-        out.push(asset_row(&id, l, Some(r), tol, true)?);
+        match (left, right) {
+            (Some(l), Some(r)) => out.push(asset_row(&id, l, Some(r), tol, true)?),
+            (Some(l), None) => out.push(Evidence {
+                asset_id: id,
+                observed: Some(l),
+                expected: None,
+                difference: None,
+                tolerance: tol,
+                reconciling_items: None,
+                residual: None,
+                missing: Some("outside"),
+            }),
+            (None, Some(r)) => out.push(Evidence {
+                asset_id: id,
+                observed: None,
+                expected: Some(r),
+                difference: None,
+                tolerance: tol,
+                reconciling_items: None,
+                residual: None,
+                missing: Some("ledger"),
+            }),
+            (None, None) => {
+                unreachable!("sorted_ids only yields assets present on at least one side")
+            }
+        }
     }
     Ok(out)
 }
@@ -570,6 +589,172 @@ mod tests {
         let mut ids = vec!["aa", "Ab", "AB", "10", "ab", "B"];
         ids.sort_by(|a, b| locale_compare(a, b));
         assert_eq!(ids, vec!["10", "aa", "ab", "Ab", "AB", "B"]);
+    }
+
+    #[test]
+    fn a_proven_break_fails_even_when_another_asset_is_omitted_or_unset() {
+        let t = tol("0");
+        // Ledger holds 100 USDT and 1 BTC; outside report says 90 USDT and omits BTC; tolerance 0.
+        let rows = equal_assets(
+            &vec![
+                ("USDT".to_owned(), Amount::whole(100)),
+                ("BTC".to_owned(), Amount::whole(1)),
+            ],
+            &vec![("USDT".to_owned(), Amount::whole(90))],
+            Some(&t),
+            false,
+            false,
+        )
+        .unwrap();
+        assert_eq!(fold_assets(&rows, false).unwrap(), Status::Fail);
+
+        // Even beside a genuinely unset row (`missing: None`, `expected: None`), a proven break still folds to FAIL.
+        let mixed = vec![
+            Evidence {
+                asset_id: "BTC".to_owned(),
+                observed: Some(Amount::whole(1)),
+                expected: None,
+                difference: None,
+                tolerance: Some(Amount::ZERO),
+                reconciling_items: None,
+                residual: None,
+                missing: None,
+            },
+            asset_row(
+                "USDT",
+                Amount::whole(100),
+                Some(Amount::whole(90)),
+                Some(Amount::ZERO),
+                true,
+            )
+            .unwrap(),
+        ];
+        assert_eq!(fold_assets(&mixed, false).unwrap(), Status::Fail);
+        assert_eq!(fold_assets(&mixed, true).unwrap(), Status::Fail);
+    }
+
+    #[test]
+    fn an_asset_omitted_from_a_reported_side_is_a_named_missing_break_not_unset() {
+        let t = tol("0");
+        // Ledger holds 100 USDT and 1 BTC; reported outside side matches USDT and omits BTC.
+        let rows = equal_assets(
+            &vec![
+                ("USDT".to_owned(), Amount::whole(100)),
+                ("BTC".to_owned(), Amount::whole(1)),
+            ],
+            &vec![("USDT".to_owned(), Amount::whole(100))],
+            Some(&t),
+            false,
+            false,
+        )
+        .unwrap();
+        let btc = rows.iter().find(|r| r.asset_id == "BTC").unwrap();
+        assert_eq!(btc.observed, Some(Amount::whole(1)));
+        assert_eq!(btc.expected, None);
+        assert_eq!(btc.difference, None);
+        assert_eq!(btc.missing, Some("outside"));
+        assert_eq!(compared_of(&rows), 1);
+        assert_eq!(fold_assets(&rows, false).unwrap(), Status::Fail);
+
+        // Symmetric: reported outside side holds 2 ETH that the ledger does not record.
+        let rows = equal_assets(
+            &vec![("USDT".to_owned(), Amount::whole(100))],
+            &vec![
+                ("USDT".to_owned(), Amount::whole(100)),
+                ("ETH".to_owned(), Amount::whole(2)),
+            ],
+            Some(&t),
+            false,
+            false,
+        )
+        .unwrap();
+        let eth = rows.iter().find(|r| r.asset_id == "ETH").unwrap();
+        assert_eq!(eth.observed, None);
+        assert_eq!(eth.expected, Some(Amount::whole(2)));
+        assert_eq!(eth.difference, None);
+        assert_eq!(eth.missing, Some("ledger"));
+        assert_eq!(compared_of(&rows), 1);
+        assert_eq!(fold_assets(&rows, false).unwrap(), Status::Fail);
+    }
+
+    #[test]
+    fn a_run_whose_whole_source_is_unset_still_folds_to_unset() {
+        let unset_rows = vec![
+            Evidence {
+                asset_id: "BTC".to_owned(),
+                observed: Some(Amount::whole(1)),
+                expected: None,
+                difference: None,
+                tolerance: Some(Amount::ZERO),
+                reconciling_items: None,
+                residual: None,
+                missing: None,
+            },
+            Evidence {
+                asset_id: "USDT".to_owned(),
+                observed: Some(Amount::whole(100)),
+                expected: None,
+                difference: None,
+                tolerance: Some(Amount::ZERO),
+                reconciling_items: None,
+                residual: None,
+                missing: None,
+            },
+        ];
+        assert_eq!(fold_assets(&unset_rows, false).unwrap(), Status::Unset);
+        assert_eq!(fold_assets(&unset_rows, true).unwrap(), Status::Unset);
+        assert_eq!(fold_assets(&[], true).unwrap(), Status::Unset);
+    }
+
+    #[test]
+    fn fold_residuals_fails_on_a_missing_side_or_residual_ahead_of_an_unset_row() {
+        let unset_row = Evidence {
+            asset_id: "ETH".to_owned(),
+            observed: Some(Amount::ZERO),
+            expected: None,
+            difference: None,
+            tolerance: Some(Amount::ZERO),
+            reconciling_items: Some(Amount::whole(1)),
+            residual: None,
+            missing: None,
+        };
+        let zero_residual = Evidence {
+            asset_id: "USDT".to_owned(),
+            observed: Some(Amount::whole(10)),
+            expected: Some(Amount::whole(10)),
+            difference: Some(Amount::ZERO),
+            tolerance: Some(Amount::ZERO),
+            reconciling_items: Some(Amount::ZERO),
+            residual: Some(Amount::ZERO),
+            missing: None,
+        };
+        let nonzero_residual = Evidence {
+            residual: Some(Amount::whole(1)),
+            ..zero_residual.clone()
+        };
+        let missing_outside = Evidence {
+            asset_id: "BTC".to_owned(),
+            observed: Some(Amount::whole(1)),
+            expected: None,
+            difference: None,
+            tolerance: Some(Amount::ZERO),
+            reconciling_items: Some(Amount::ZERO),
+            residual: None,
+            missing: Some("outside"),
+        };
+
+        assert_eq!(
+            fold_residuals(&[unset_row.clone(), nonzero_residual], true),
+            Status::Fail
+        );
+        assert_eq!(
+            fold_residuals(&[missing_outside, zero_residual.clone()], false),
+            Status::Fail
+        );
+        assert_eq!(
+            fold_residuals(&[unset_row, zero_residual], false),
+            Status::Unset
+        );
     }
 
     #[test]

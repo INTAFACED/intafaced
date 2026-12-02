@@ -1,5 +1,5 @@
 import { Children, isValidElement, useId, type ReactElement, type ReactNode } from 'react';
-import { Button } from '@intafaced/ui/lit';
+import { Button, ButtonLink } from '@intafaced/ui/lit';
 import { FirstState } from '@intafaced/ui/lit/templates';
 import { Store } from 'lucide-react';
 import { chromeCopy } from '../chrome/copy';
@@ -23,9 +23,9 @@ export function NoBusiness({ children }: { children?: ReactNode }) {
         body={t('noBusinessBody')}
         points={[t('noBusinessPointLinks'), t('noBusinessPointPayments'), t('noBusinessPointTeam')]}
       >
-        <a className="lt-button lt-button-primary" href={ONBOARDING_HREF}>
+        <ButtonLink tone="primary" href={ONBOARDING_HREF}>
           {t('noBusinessStart')}
-        </a>
+        </ButtonLink>
         {children}
       </FirstState>
     </section>

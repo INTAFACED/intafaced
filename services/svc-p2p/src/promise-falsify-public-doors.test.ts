@@ -23,7 +23,7 @@
  * `p2p.*` SQL stays on `p2p`). Local without that env starts Testcontainers
  * `postgres:16-alpine`. Docker/PG down is a failed suite, not a green skip.
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
@@ -107,9 +107,7 @@ const migrations = [
   '20261118060000_p2p_contract_escrow.sql',
   '20261130150000_p2p_ad_taker_requirements.sql',
   '20261202102441_p2p_affiliate_accruals.sql',
-]
-  .filter((file) => existsSync(join(here, '..', 'drizzle', file)))
-  .map((file) => readFileSync(join(here, '..', 'drizzle', file), 'utf8'));
+].map((file) => readFileSync(join(here, '..', 'drizzle', file), 'utf8'));
 
 const H8A_IMAGE = 'postgres:16-alpine';
 

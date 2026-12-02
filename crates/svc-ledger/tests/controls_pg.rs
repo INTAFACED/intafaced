@@ -257,8 +257,20 @@ impl Kit {
         owed: &str,
         amount: &str,
     ) {
+        self.post_own_asset(key, module, reason, fees, owed, ("USDT", amount));
+    }
+
+    fn post_own_asset(
+        &self,
+        key: &str,
+        module: &str,
+        reason: &str,
+        fees: &str,
+        owed: &str,
+        (asset, amount): (&str, &str),
+    ) {
         let request = j(&format!(
-            r#"{{"idempotencyKey":"{key}","module":"{module}","reason":"{reason}","meta":{{}},"entries":[{{"account":{{"ownerType":"house","ownerId":"{fees}","assetId":"USDT","kind":"available"}},"direction":"debit","amount":"{amount}"}},{{"account":{{"ownerType":"treasury","ownerId":"{owed}","assetId":"USDT","kind":"available"}},"direction":"credit","amount":"{amount}"}}]}}"#
+            r#"{{"idempotencyKey":"{key}","module":"{module}","reason":"{reason}","meta":{{}},"entries":[{{"account":{{"ownerType":"house","ownerId":"{fees}","assetId":"{asset}","kind":"available"}},"direction":"debit","amount":"{amount}"}},{{"account":{{"ownerType":"treasury","ownerId":"{owed}","assetId":"{asset}","kind":"available"}},"direction":"credit","amount":"{amount}"}}]}}"#
         ));
         let p = Posting::new(
             Arc::new(MemoryBus::default()),
@@ -2502,6 +2514,111 @@ fn reconciles_our_own_records_at_a_venue_and_a_partner_against_each_ones_report_
     }
 }
 
+#[test]
+fn an_asset_omitted_from_an_outside_report_is_a_named_missing_break_and_never_turns_another_assets_break_into_unset()
+ {
+    let Some(k) = Kit::new() else { return };
+    // Ledger holds 100 USDT and 1 BTC owed by venue `recon-omit` (treasury credits: -100 USDT, -1 BTC).
+    k.post_own_asset(
+        "builder-fee:recon-omit:acct:fill-usdt",
+        "trade",
+        "trade.builder_fee.earned",
+        "fees:builder",
+        "venue-builder-fee:recon-omit",
+        ("USDT", "100"),
+    );
+    k.post_own_asset(
+        "builder-fee:recon-omit:acct:fill-btc",
+        "trade",
+        "trade.builder_fee.earned",
+        "fees:builder",
+        "venue-builder-fee:recon-omit",
+        ("BTC", "1"),
+    );
+    let defined = k
+        .define(&body(
+            r#"{"template":"outside_balance","accountSet":{"mode":"query","reports":{"venue":"recon-omit"}},
+                "schedule":{"cadence":"daily","hour":0,"minute":0},"severity":"critical","tolerance":{"default":"0"},
+                "reason":"$R","activate":true}"#,
+            &[],
+        ))
+        .unwrap();
+    let id = st(&defined, "id");
+    let reported_usdt = Arc::new(Mutex::new(Some("-90".to_owned())));
+    let base = {
+        let reported_usdt = reported_usdt.clone();
+        serve(move |req| {
+            let reporter = req.query("reporter").unwrap_or_default();
+            let place = req.query("place").unwrap_or_default();
+            let body = match reported_usdt.lock().unwrap().as_deref() {
+                Some(usdt) => format!(
+                    r#"{{"source":"report","reporter":"{reporter}","place":"{place}","asOf":"2026-01-01T00:00:00.000Z","balances":[{{"assetId":"USDT","amount":"{usdt}"}}]}}"#
+                ),
+                None => format!(
+                    r#"{{"source":"report","reporter":"{reporter}","place":"{place}","reported":false}}"#
+                ),
+            };
+            (200, Vec::new(), body)
+        })
+    };
+    let report = format!("{base}/report");
+    let run = |sources: &Http| {
+        k.run_from(
+            &body(
+                r#"{"controlId":"$ID","reason":"$R","approvalId":"appr-omit","operationId":"$OP"}"#,
+                &[("$ID", &id), ("$OP", &k.next_op())],
+            ),
+            sources,
+        )
+        .unwrap()
+    };
+
+    // Outside report says -90 USDT (10 out) and omits BTC: FAIL, never UNSET; BTC is named missing on the outside side.
+    let broken = run(&reporting(&[("venue", &report)]));
+    assert_match(
+        &broken,
+        r#"{"status":"FAIL","phase":{"status":"set","value":"outside"},"outsideSide":"snapshot","compared":1}"#,
+    );
+    assert_equal(
+        at(&broken, "assets"),
+        r#"[{"assetId":"BTC","observed":"-1","expected":"unset","difference":"unset","tolerance":"0","missing":"outside"},
+            {"assetId":"USDT","observed":"-100","expected":"-90","difference":"-10","tolerance":"0"}]"#,
+    );
+
+    // Even when USDT agrees (-100), omitting BTC from a reported outside side is still FAIL naming missing: outside.
+    *reported_usdt.lock().unwrap() = Some("-100".to_owned());
+    let missing_only = run(&reporting(&[("venue", &report)]));
+    assert_match(
+        &missing_only,
+        r#"{"status":"FAIL","phase":{"status":"set","value":"outside"},"outsideSide":"snapshot","compared":1}"#,
+    );
+    assert_equal(
+        at(&missing_only, "assets"),
+        r#"[{"assetId":"BTC","observed":"-1","expected":"unset","difference":"unset","tolerance":"0","missing":"outside"},
+            {"assetId":"USDT","observed":"-100","expected":"-100","difference":"0","tolerance":"0"}]"#,
+    );
+
+    // When the whole source is unset (blank URL or not reported), the run still folds to UNSET with no missing break.
+    let blank_url = run(&reporting(&[]));
+    assert_match(
+        &blank_url,
+        r#"{"status":"UNSET","outsideSide":"unset","errorCode":{"status":"unset"}}"#,
+    );
+    assert!(
+        arr(&blank_url, "assets")
+            .iter()
+            .all(|a| st(a, "expected") == "unset" && a.get("missing").is_none())
+    );
+    *reported_usdt.lock().unwrap() = None;
+    let not_reported = run(&reporting(&[("venue", &report)]));
+    assert_match(
+        &not_reported,
+        &format!(
+            r#"{{"status":"UNSET","outsideSide":"unset","errorCode":{{"status":"set","value":"{NOT_REPORTED}"}}}}"#
+        ),
+    );
+}
+
 /// The open-items server's state: what it lists, its status, and every body and signature it was sent.
 #[derive(Default)]
 struct ItemsState {
@@ -2693,7 +2810,8 @@ fn judges_a_rail_asset_only_the_items_explain_fails_ahead_of_an_unset_asset_leav
     let Some(k) = Kit::new() else { return };
     let user = "abcdeaaa-8888-4888-8888-000000000004";
     k.fund(user, "USDT", "7", "recon-items-b", "recon-items-b-1");
-    // The ledger also holds BTC on the rail; the statement never names BTC, so BTC stays unset on every run below.
+    // The ledger also holds BTC on the rail. Giving BTC a matching statement figure keeps the USDT residual and
+    // no-tolerance cases driven solely by USDT's residual, while a separate run below omits BTC to test `missing: outside`.
     k.fund(user, "BTC", "1", "recon-items-b", "recon-items-b-2");
     let defined = k
         .define(&body(
@@ -2705,10 +2823,11 @@ fn judges_a_rail_asset_only_the_items_explain_fails_ahead_of_an_unset_asset_leav
         .unwrap();
     let id = st(&defined, "id");
     // USDC: custody holds 4 the ledger never booked (a held first deposit posts nothing, so the ledger has no USDC account).
+    let with_btc = r#"[{"assetId":"USDT","amount":"-10"},{"assetId":"USDC","amount":"-4"},{"assetId":"BTC","amount":"-1"}]"#;
+    let without_btc = r#"[{"assetId":"USDT","amount":"-10"},{"assetId":"USDC","amount":"-4"}]"#;
     let state = Arc::new(Mutex::new(ItemsState {
         status: 200,
-        statement: r#"[{"assetId":"USDT","amount":"-10"},{"assetId":"USDC","amount":"-4"}]"#
-            .to_owned(),
+        statement: with_btc.to_owned(),
         ..ItemsState::default()
     }));
     let base = items_server(&state, "recon-items-b", user, "0xb");
@@ -2735,28 +2854,43 @@ fn judges_a_rail_asset_only_the_items_explain_fails_ahead_of_an_unset_asset_leav
     let set_listed = |l: Vec<Listed>| state.lock().unwrap().listed = l;
     let listed = || state.lock().unwrap().listed.clone();
 
-    // USDT is one unit over its items (a residual of 1 within a tolerance of 1 still FAILs); USDC is explained exactly by
-    // its held deposit; BTC is unset. FAIL: a known break is never hidden behind the unset asset.
+    // USDT is one unit over its items (a residual of 1 within a tolerance of 1 still FAILs); BTC and USDC have residual 0;
+    // ETH is named only by an open item (so it stays unset). FAIL: a known residual is never hidden behind an unset asset.
     set_listed(vec![
         held("dep-b-usdt", "USDT", "2"),
         held("dep-b-usdc", "USDC", "4"),
+        held("dep-b-eth", "ETH", "1"),
     ]);
     let broken = run("");
     assert_eq!(st(&broken, "status"), "FAIL");
     assert_equal(
         at(&broken, "assets"),
-        r#"[{"assetId":"BTC","observed":"-1","expected":"unset","difference":"unset","tolerance":"1","reconcilingItems":"0"},
+        r#"[{"assetId":"BTC","observed":"-1","expected":"-1","difference":"0","tolerance":"1","reconcilingItems":"0","residual":"0"},
+            {"assetId":"ETH","observed":"0","expected":"unset","difference":"unset","tolerance":"1","reconcilingItems":"1"},
             {"assetId":"USDC","observed":"0","expected":"-4","difference":"4","tolerance":"1","reconcilingItems":"4","residual":"0"},
             {"assetId":"USDT","observed":"-7","expected":"-10","difference":"3","tolerance":"1","reconcilingItems":"2","residual":"1"}]"#,
     );
 
-    // With USDT explained too, only the unset BTC is left: UNSET, not PASS.
+    // With USDT explained too, only the unset ETH item row is left: UNSET, not PASS.
     let mut more = listed();
     more.push(held("dep-b-usdt-2", "USDT", "1"));
     set_listed(more);
     let unset = run("");
     assert_eq!(st(&unset, "status"), "UNSET");
     assert_match(asset(&unset, "USDT"), r#"{"residual":"0"}"#);
+
+    // Without the item-only ETH row, omitting BTC from the reported statement FAILs by name (`missing: outside`), not UNSET or PASS.
+    set_listed(vec![
+        held("dep-b-usdt", "USDT", "2"),
+        held("dep-b-usdc", "USDC", "4"),
+        held("dep-b-usdt-2", "USDT", "1"),
+    ]);
+    state.lock().unwrap().statement = without_btc.to_owned();
+    let missing_btc = run("");
+    assert_eq!(st(&missing_btc, "status"), "FAIL");
+    assert_match(asset(&missing_btc, "BTC"), r#"{"missing":"outside"}"#);
+    assert_match(asset(&missing_btc, "USDT"), r#"{"residual":"0"}"#);
+    state.lock().unwrap().statement = with_btc.to_owned();
 
     // svc-pay lists what is open now: a run at a past instant cannot take items out. UNSET with its code, nothing asked.
     let before = asked();
@@ -2778,7 +2912,7 @@ fn judges_a_rail_asset_only_the_items_explain_fails_ahead_of_an_unset_asset_leav
     run("");
     assert_eq!(asked() - reads, 2);
 
-    // An item svc-pay saw after the statement's as-of is in neither side: left out, the run still judged and PASS-able.
+    // An item svc-pay saw after the statement's as-of is in neither side: left out, the run still judged and PASSes.
     let mut with_late = listed();
     with_late.push(Listed {
         seen: Some("2026-01-01T00:00:00.001Z".to_owned()),
@@ -2786,7 +2920,7 @@ fn judges_a_rail_asset_only_the_items_explain_fails_ahead_of_an_unset_asset_leav
     });
     set_listed(with_late);
     let late = run("");
-    assert_eq!(st(&late, "status"), "UNSET");
+    assert_eq!(st(&late, "status"), "PASS");
     let ids: Vec<String> = arr(&late, "reconcilingItems")
         .iter()
         .map(|i| st(i, "id"))
@@ -2817,7 +2951,7 @@ fn judges_a_rail_asset_only_the_items_explain_fails_ahead_of_an_unset_asset_leav
     state.lock().unwrap().closing = None;
     set_listed(closing.clone());
 
-    // A scheduled run on this rail reads the tick's instant, not a past one, so it is judged (UNSET here by BTC alone).
+    // A scheduled run on this rail reads the tick's instant, not a past one, so it is judged and PASSes.
     k.run_due(&sources);
     let scheduled: (String, String, i64, i64) = {
         let r = k
@@ -2832,7 +2966,7 @@ fn judges_a_rail_asset_only_the_items_explain_fails_ahead_of_an_unset_asset_leav
             .unwrap();
         (r.get(0), r.get(1), r.get(2), r.get(3))
     };
-    assert_eq!((scheduled.0.as_str(), scheduled.1.as_str()), ("UNSET", ""));
+    assert_eq!((scheduled.0.as_str(), scheduled.1.as_str()), ("PASS", ""));
     assert!(scheduled.2 >= scheduled.3);
 
     // A residual still FAILs when an asset only the items name has no tolerance: the tolerance plays no part with items.
