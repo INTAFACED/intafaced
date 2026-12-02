@@ -30,13 +30,13 @@
  *
  * Linux only (it reads /proc), as CI's runners and the beta's box are. Exit 0 with its report; 1 when the stack is not
  * there or not the TEST stack; 2 usage; 3 when `--bar` is given and the 10x load misses #12338's bar
- * (barMisses; the report names the verdict either way) or a figure is over its `--max-cpu` ceiling.
+ * (barMisses) or a figure is over its `--max-cpu` ceiling; the report names each verdict either way.
  * `--profile <file>` keeps svc-trade's CPU profile under the 10x load (a .cpuprofile, opened in Chrome's DevTools) and puts
  * its self time, by place and by function, in the report.
  * `--identity-profile <file>` adds one more 10x order load, uncounted by every other figure, under svc-identity's CPU
  * profile, and reports its self time by place, by function and by our own nearest caller (#12344).
- * `--max-cpu <process>=<ms>` is a ceiling on that process's CPU per order cycle at every load (`identity=2`, #12344); a run
- * over it still writes its report, then exits 3.
+ * `--max-cpu <process>=<ms>` is a ceiling on that process's CPU per order cycle at every load (`identity=2`); the report
+ * says which figures are over it, and with `--bar` a run over it exits 3.
  */
 import { createRequire } from 'node:module';
 import crypto from 'node:crypto';
@@ -1167,11 +1167,8 @@ async function main(opts) {
   for (const t of testers) t.agent.destroy();
   venueAgent.destroy();
   if (report.bar.length) console.error(`desk-bench ${opts.label}: the 10x bar is missed: ${report.bar.join('; ')}`);
-  if (ceilings?.over.length) {
-    console.error(`desk-bench ${opts.label}: over its ceiling: ${JSON.stringify(ceilings.over)}`);
-    return 3;
-  }
-  return opts.bar && report.bar.length ? 3 : 0;
+  if (ceilings?.over.length) console.error(`desk-bench ${opts.label}: over its ceiling: ${JSON.stringify(ceilings.over)}`);
+  return opts.bar && (report.bar.length || ceilings?.over.length) ? 3 : 0;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

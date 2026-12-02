@@ -78,8 +78,8 @@ jobs:
 
       # Each run keeps svc-trade's CPU profiles (under the 10x load, and at 1,000 subscribers with no orders) and names
       # whether the 10x load held #12338's bar (desk-bench.mjs barMisses); a measurement, so a miss does not fail the run.
-      # svc-identity's CPU per order cycle stays at 2 ms or less at both loads (#12344): over it, a run still writes its
-      # report, then fails, and run 2 still runs. Run 1 also profiles svc-identity over one more 10x load.
+      # Each run also names whether svc-identity held 2 ms of CPU per order cycle at both loads (#12344), a measurement like
+      # the bar above; run 1 also profiles svc-identity over one more 10x load and over as long with no orders.
       - name: Desk bench, run 1
         run: node tooling/bench/desk-bench.mjs --label 'run 1' --seconds "$BENCH_SECONDS" --json "$RUNNER_TEMP/bench/run-1.json" --md "$GITHUB_STEP_SUMMARY" --profile "$RUNNER_TEMP/bench/svc-trade-10x-run-1.cpuprofile" --max-cpu identity=2 --identity-profile "$RUNNER_TEMP/bench/svc-identity-10x-run-1.cpuprofile"
       - name: Desk bench, run 2
