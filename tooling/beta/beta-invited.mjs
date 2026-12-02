@@ -289,20 +289,54 @@ async function sendOnTestnet({ gates, secrets, tokens, files, checkout }) {
   }
 }
 
-/** Keeps each granted account's GRANT in its own TEST partner account (planPartner), made as that person. */
+/**
+ * Keeps one granted person's GRANT in their own TEST partner account: their money held at the partner, then the grant paid
+ * in once under PARTNER_FUND_ID. `call(route, body)` is svc-bank's signed loopback TEST door (`/test-partner/set`,
+ * `/test-partner/fund`), the one way to fund on a stack on a public name, where a person's own session is refused so
+ * nobody tops up past their grant (#12422). Null when kept, else why not.
+ */
+export async function keepGrantAtPartner(call, userId) {
+  const refused = (res) =>
+    res.status === 200 ? null : `${res.status} ${res.json?.error ?? ''} ${res.json?.message ?? res.text ?? ''}`.trim();
+  const set = refused(await call('/set', { owner: userId, custody: 'off' }));
+  if (set) return set;
+  return refused(await call('/fund', { owner: userId, fundId: PARTNER_FUND_ID, assetId: GRANT.asset, amount: GRANT.amount }));
+}
+
+/** svc-bank's TEST partner tool door on this stack, signed as the stack's own tool. */
+function partnerToolDoor(ctx) {
+  return async (route, body) => {
+    const raw = JSON.stringify(body);
+    const res = await fetch(`${ctx.url('bank')}/test-partner${route}`, {
+      redirect: 'error',
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...ctx.contracts.serviceAuthHeadersForBody('local-test-stack', ctx.secrets.internal, raw),
+      },
+      body: raw,
+      signal: AbortSignal.timeout(30_000),
+    });
+    const text = await res.text();
+    let json = null;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      /* non-JSON */
+    }
+    return { status: res.status, json, text: text.slice(0, 300) };
+  };
+}
+
+/** Keeps each granted account's GRANT in its own TEST partner account (planPartner), through the stack's own tool door. */
 async function keepAtPartner({ gates, secrets, tokens, files }) {
   const granted = readJson(files.granted, {});
   const plan = planPartner({ granted, tokens, sessions: gates.liveSessions(secrets, Object.keys(granted)) });
   if (plan.length === 0) return;
   const ctx = await gates.makeContext({ log: () => {} });
-  const refused = (res) => (res.json?.result?.data === undefined ? `${res.status} ${gates.refusalText(res)}` : null);
+  const call = partnerToolDoor(ctx);
   for (const p of plan) {
-    const token = await gates.personToken(ctx, p);
-    const set = await ctx.edge.mutate('bank', 'testPartner.set', { custody: 'off' }, token);
-    const fund = refused(set)
-      ? set
-      : await ctx.edge.mutate('bank', 'testPartner.fund', { fundId: PARTNER_FUND_ID, assetId: GRANT.asset, amount: GRANT.amount }, token);
-    const why = refused(fund);
+    const why = await keepGrantAtPartner(call, p.userId);
     if (why) {
       console.log(`invited ${p.userId}: TEST funds NOT kept at the TEST partner: ${why}`);
       continue;

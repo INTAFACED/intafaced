@@ -357,6 +357,23 @@ const script = resolve(here, 'local-test-stack.mjs');
   console.log('local-test-stack: the TEST blocked region switch');
 }
 
+// On a stack people reach on a public name only the stack's own tools fund or switch a person's TEST partner (#12422);
+// a builder or CI stack leaves it to the journeys.
+{
+  const { localTestServiceEnvs, PLAN_SECRETS } = await import('./local-test-stack.mjs');
+  const prior = process.env.LOCAL_STACK_PUBLIC_ORIGIN;
+  const bankEnv = () => localTestServiceEnvs(PLAN_SECRETS).find((d) => d.name === 'bank').env;
+  try {
+    delete process.env.LOCAL_STACK_PUBLIC_ORIGIN;
+    assert.equal(bankEnv().BANK_TEST_PARTNER_WRITES, undefined);
+    process.env.LOCAL_STACK_PUBLIC_ORIGIN = 'https://beta.example.com';
+    assert.equal(bankEnv().BANK_TEST_PARTNER_WRITES, 'tools');
+  } finally {
+    if (prior === undefined) delete process.env.LOCAL_STACK_PUBLIC_ORIGIN;
+    else process.env.LOCAL_STACK_PUBLIC_ORIGIN = prior;
+  }
+}
+
 // The blocked-region notice (J-bank-18 #1): the bank profile's TEST wording by default, blank with
 // `LOCAL_STACK_BANK_BLOCKED_REGION_NOTICE=off`, and any other value is a typo that refuses.
 {
