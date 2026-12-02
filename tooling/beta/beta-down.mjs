@@ -30,7 +30,7 @@ const oneLine = (s, max) =>
  * What a pass does, from status.json and the record (`{ since, issue? }` or null) at `now`. Pure. Returns the record to
  * keep (null: none) and the actions: `{ kind: 'close', issue, body }` or `{ kind: 'open', key, title, body }`.
  */
-export function planDown({ status, filed, now }) {
+function planDown({ status, filed, now }) {
   if (status?.state === 'up') {
     if (!filed?.issue) return { filed: null, actions: [] };
     return {
