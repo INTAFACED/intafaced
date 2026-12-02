@@ -459,8 +459,7 @@ export function loadOrCreateSecrets() {
 // ── Service keys (LOCAL_STACK_S2S=dual) ─────────────────────────────────────
 
 /**
- * The stack's services that speak S2S v3 (packages/contracts SERVICE_NAMES). svc-blueprint and svc-protocol have no
- * S2S role.
+ * The stack's services that speak S2S v3 (packages/contracts SERVICE_NAMES). svc-blueprint has no S2S role.
  */
 export const S2S_SERVICES = [
   'svc-academy',
@@ -479,6 +478,7 @@ export const S2S_SERVICES = [
   'svc-ops',
   'svc-p2p',
   'svc-pay',
+  'svc-protocol',
   'svc-quant',
   'svc-support',
   'svc-tax',
