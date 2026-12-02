@@ -350,7 +350,7 @@ jobs:
       - id: cls
         name: Classify changed paths
         run: node tooling/ci/ci-affected.mjs --github-output
-      # The `bug` issue this pull request closes (`Fixes #N` in its body, or its claim branch fix/<n>), if any.
+      # The `bug` issue this pull request closes (`Fixes #N` in its body, or its claim branch fix/<n> or fix/<n>-<words>), if any.
       - id: bug
         name: Which bug this fixes
         if: github.event_name == 'pull_request'
