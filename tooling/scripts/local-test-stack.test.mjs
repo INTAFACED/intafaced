@@ -2358,6 +2358,10 @@ console.log('local-test-stack: customer folder override checks passed');
   assert.equal(venueAnswersFor(health({ kind: 'hl-recorded', ...hl, recording: 'J-y' }), 'hl-recorded', hl), false);
   assert.equal(venueAnswersFor(health({ kind: 'hl-recorded', ...hl, trader: `0x${'cd'.repeat(20)}` }), 'hl-recorded', hl), false);
   assert.equal(venueAnswersFor('not json', 'sim', hl), true);
+  assert.equal(venueAnswersFor('not json', 'sim', hl, true), false, 'strict mode requires health.strict === true');
+  assert.equal(venueAnswersFor(JSON.stringify({ ok: true, label: 'TEST', strict: false }), 'sim', hl, true), false);
+  assert.equal(venueAnswersFor(JSON.stringify({ ok: true, label: 'TEST', strict: true }), 'sim', hl, true), true);
+  assert.equal(venueAnswersFor(JSON.stringify({ ok: true, label: 'TEST', strict: true }), 'sim', hl, false), false);
   console.log('local-test-stack: a Hyperliquid start names its recording and trader, and a venue answering for another is not kept');
 }
 

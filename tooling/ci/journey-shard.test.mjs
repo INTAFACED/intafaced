@@ -83,18 +83,28 @@ export function setupDrift(files) {
   for (const l of stackLines(shard))
     out.push(`${JOURNEYS} journeys: \`${l.trim()}\` sets up or runs the stack itself — move it into ${SHARD_SH}, which the probes run too`);
   if (!shard.includes(`uses: ${RUNNER}`)) out.push(`${JOURNEYS} journeys: ready the runner with \`uses: ${RUNNER}\``);
-  for (const v of envWrites(shard).filter((v) => v !== 'LOCAL_STACK_CUSTODY_LAYER'))
+  const SHARD_ENV = new Set(['LOCAL_STACK_CUSTODY_LAYER', 'LOCAL_STACK_VENUE_SIM_STRICT']);
+  for (const v of envWrites(shard).filter((v) => !SHARD_ENV.has(v)))
     out.push(`${JOURNEYS} journeys: writes ${v} to GITHUB_ENV, which no probe sets — set it in ${SHARD_SH} or ${RUNNER}`);
   if (!envWrites(shard).includes('LOCAL_STACK_CUSTODY_LAYER') || !/custody=\$\(bash tooling\/ci\/journey-shard\.sh custody /.test(shard))
     out.push(
       `${JOURNEYS} journeys: set LOCAL_STACK_CUSTODY_LAYER from \`journey-shard.sh custody\` and write it to GITHUB_ENV, as the probe sets it`,
     );
+  if (
+    !envWrites(shard).includes('LOCAL_STACK_VENUE_SIM_STRICT') ||
+    !/venue_strict=\$\(bash tooling\/ci\/journey-shard\.sh venue-strict /.test(shard)
+  )
+    out.push(
+      `${JOURNEYS} journeys: set LOCAL_STACK_VENUE_SIM_STRICT from \`journey-shard.sh venue-strict\` and write it to GITHUB_ENV, as the probe sets it`,
+    );
   const probe = String(files[PROBE] ?? '');
   if (!/LOCAL_STACK_CUSTODY_LAYER="\$c"/.test(probe) || !/c=\$\(bash "\$shard" custody /.test(probe))
     out.push(`${PROBE}: set LOCAL_STACK_CUSTODY_LAYER from \`journey-shard.sh custody\`, as a shard does`);
+  if (!/LOCAL_STACK_VENUE_SIM_STRICT="\$vs"/.test(probe) || !/vs=\$\(bash "\$shard" venue-strict /.test(probe))
+    out.push(`${PROBE}: set LOCAL_STACK_VENUE_SIM_STRICT from \`journey-shard.sh venue-strict\`, as a shard does`);
   for (const l of stackLines(probe)) out.push(`${PROBE}: \`${l.trim()}\` sets up or runs the stack itself — run ${SHARD_SH} instead`);
-  const want = shardCalls(shard).filter((c) => !SEEDED_ONLY.has(c) && c !== 'custody');
-  const got = shardCalls(probe).filter((c) => c !== 'custody');
+  const want = shardCalls(shard).filter((c) => !SEEDED_ONLY.has(c) && c !== 'custody' && c !== 'venue-strict');
+  const got = shardCalls(probe).filter((c) => c !== 'custody' && c !== 'venue-strict');
   if (JSON.stringify(want) !== JSON.stringify(got))
     out.push(`${PROBE}: runs ${SHARD_SH} ${got.join(', ') || 'nowhere'}, where a shard runs ${want.join(', ')} — run the same, in order`);
   const keys = jobEnvKeys(shard).filter((k) => k !== 'JOURNEYS_TARGET');
@@ -173,11 +183,17 @@ test('planted: a setup step only the shard has fails', () => {
   assert.match(setupDrift({ ...files, [JOURNEYS]: key }).join('\n'), /revert-probe-leg: a shard's job sets LOCAL_STACK_OTHER/);
 });
 
-test('planted: a shard that drops its custody switch fails', () => {
+test('planted: a shard that drops its custody or strict-venue switch fails', () => {
   const files = today();
   const gone = files[JOURNEYS].replace('          echo "LOCAL_STACK_CUSTODY_LAYER=$custody" >> "$GITHUB_ENV"\n', '');
   assert.notEqual(gone, files[JOURNEYS]);
   assert.match(setupDrift({ ...files, [JOURNEYS]: gone }).join('\n'), /set LOCAL_STACK_CUSTODY_LAYER from/);
+  const noStrict = files[JOURNEYS].replace('          echo "LOCAL_STACK_VENUE_SIM_STRICT=$venue_strict" >> "$GITHUB_ENV"\n', '');
+  assert.notEqual(noStrict, files[JOURNEYS]);
+  assert.match(setupDrift({ ...files, [JOURNEYS]: noStrict }).join('\n'), /set LOCAL_STACK_VENUE_SIM_STRICT from/);
+  const probeNoStrict = files[PROBE].replace('LOCAL_STACK_VENUE_SIM_STRICT="$vs" ', '');
+  assert.notEqual(probeNoStrict, files[PROBE]);
+  assert.match(setupDrift({ ...files, [PROBE]: probeNoStrict }).join('\n'), /set LOCAL_STACK_VENUE_SIM_STRICT from/);
 });
 
 test('planted: a probe job that sets up its own stack, or skips the shared runner, fails', () => {

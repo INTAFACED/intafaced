@@ -581,6 +581,31 @@ function closeRefusal(
   };
 }
 
+/** Light info reads that weigh 2 on Hyperliquid's rate-limit table (packages/venue-hyperliquid/src/core.ts `LIGHT_READS`). */
+const LIGHT_WEIGHT_PATHS: ReadonlySet<string> = new Set([
+  '/book',
+  '/best-prices',
+  '/perpetual-prices',
+  '/balances',
+  '/positions',
+  '/open-orders',
+  '/order-by-client-id',
+  '/account-summary',
+  '/account-mode',
+  '/leverage',
+  '/isolated-margin',
+  '/position-mode',
+  '/market-margin',
+  '/liquidation-status',
+]);
+
+/** Request weight charged by strict real-venue mode (#12367) for one HTTP path: 2 light, 20 heavy, 1 action, 0 TEST/health. */
+export function requestWeightOf(path: string): number {
+  if (path === '/health' || path === '/venue' || path === '/book-stream' || path.startsWith('/test/')) return 0;
+  if (path === '/prepare' || path === '/submit') return 1;
+  return LIGHT_WEIGHT_PATHS.has(path) ? 2 : 20;
+}
+
 /** One request's answer. Exported so a test can drive it without a socket. */
 export async function answerTestVenue(
   sim: TestVenueSimulator,
@@ -589,9 +614,24 @@ export async function answerTestVenue(
   rawBody: string,
   deposit: UserVenueDepositRoute | null = null,
 ): Promise<Answer> {
-  if (method === 'GET' && path === '/health') return [200, { ok: true, label: 'TEST', venue: sim.venue.id, chainId: sim.chainId }];
+  if (method === 'GET' && path === '/health')
+    return [200, { ok: true, label: 'TEST', venue: sim.venue.id, chainId: sim.chainId, strict: sim.realVenue }];
   if (method === 'GET' && path === '/venue') return [200, { label: 'TEST', venue: sim.venue, chainId: sim.chainId, deposit }];
   if (method !== 'POST') return [405, { error: 'POST only' }];
+  if (!path.startsWith('/test/')) {
+    const budget = sim.spendWeight(requestWeightOf(path));
+    if (!budget.allowed) {
+      return [
+        429,
+        {
+          error: `rate limit exceeded (HTTP 429): ${budget.spent}/${budget.limit} weight spent this minute`,
+          retryAfterSec: budget.retryAfterSec,
+          weight: budget.spent,
+          limit: budget.limit,
+        },
+      ];
+    }
+  }
   let body: Record<string, unknown>;
   try {
     const parsed: unknown = rawBody.trim() === '' ? {} : JSON.parse(rawBody);
@@ -876,6 +916,24 @@ async function route(
         if (typeof body.crossTiersUnpublished !== 'boolean') throw new VenueWireError('crossTiersUnpublished must be true or false');
         sim.switches.crossTiersUnpublished = body.crossTiersUnpublished;
       }
+      if (body.arrivalsNotOffered !== undefined) {
+        if (typeof body.arrivalsNotOffered !== 'boolean') throw new VenueWireError('arrivalsNotOffered must be true or false');
+        sim.switches.arrivalsNotOffered = body.arrivalsNotOffered;
+      }
+      if (body.ratesByTier !== undefined) {
+        if (typeof body.ratesByTier !== 'boolean') throw new VenueWireError('ratesByTier must be true or false');
+        sim.switches.ratesByTier = body.ratesByTier;
+      }
+      if (body.cancelVisibleNextPoll !== undefined) {
+        if (typeof body.cancelVisibleNextPoll !== 'boolean') throw new VenueWireError('cancelVisibleNextPoll must be true or false');
+        sim.switches.cancelVisibleNextPoll = body.cancelVisibleNextPoll;
+      }
+      if (body.weightBudgetPerMinute !== undefined) {
+        const w = body.weightBudgetPerMinute;
+        if (w !== null && !(typeof w === 'number' && Number.isInteger(w) && w > 0))
+          throw new VenueWireError('weightBudgetPerMinute must be a positive whole number, or null');
+        sim.switches.weightBudgetPerMinute = w;
+      }
       if (body.depositExplorerTxUrl === null || typeof body.depositExplorerTxUrl === 'string') {
         const url = body.depositExplorerTxUrl;
         if (url !== null && !/^(https:\/\/|\/(?!\/))/.test(url))
@@ -899,6 +957,10 @@ async function route(
         otherFeesUnpublished: sim.switches.otherFeesUnpublished,
         builderModeRequirementUnpublished: sim.switches.builderModeRequirementUnpublished,
         crossTiersUnpublished: sim.switches.crossTiersUnpublished,
+        arrivalsNotOffered: sim.switches.arrivalsNotOffered,
+        ratesByTier: sim.switches.ratesByTier,
+        cancelVisibleNextPoll: sim.switches.cancelVisibleNextPoll,
+        weightBudgetPerMinute: sim.switches.weightBudgetPerMinute,
         label: 'TEST',
       };
     }
@@ -1244,9 +1306,9 @@ async function route(
         maxOrderNotional: cap('maxOrderNotional'),
         // TEST: the same spot builder-fee cap as BTC-USDC.
         builderFeeCapBps: { known: true, value: parseAmount('100') },
-        // The published rules: TEST_SPOT_RULES unless the body names its own (null: not published).
+        // The published rules: TEST_SPOT_RULES unless the body names its own (null: not published); strict real-venue mode leaves priceBandBps null by default.
         minOrderNotional: 'minOrderNotional' in body ? cap('minOrderNotional') : TEST_SPOT_RULES.minOrderNotional,
-        priceBandBps: 'priceBandBps' in body ? cap('priceBandBps') : TEST_SPOT_RULES.priceBandBps,
+        priceBandBps: 'priceBandBps' in body ? cap('priceBandBps') : sim.realVenue ? null : TEST_SPOT_RULES.priceBandBps,
         maxOpenOrders: 'maxOpenOrders' in body ? openOrdersCap(body.maxOpenOrders) : TEST_SPOT_RULES.maxOpenOrders,
         ...(openingWindowEndsAt ? { openingWindowEndsAt } : {}),
         ...(zone ? { zone, zoneOrderCap } : {}),
@@ -1393,7 +1455,15 @@ export function testVenueHandler(
     req.on('end', () => {
       const path = url.pathname;
       void answerTestVenue(sim, req.method ?? 'GET', path, Buffer.concat(chunks).toString('utf8'), deposit).then(([status, body]) => {
-        res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+        const retryAfter =
+          status === 429 && body !== null && typeof body === 'object' && 'retryAfterSec' in body
+            ? String((body as { retryAfterSec: unknown }).retryAfterSec)
+            : null;
+        res.writeHead(status, {
+          'content-type': 'application/json',
+          'cache-control': 'no-store',
+          ...(retryAfter ? { 'retry-after': retryAfter } : {}),
+        });
         res.end(JSON.stringify(body));
         if (books.open > 0) void books.check();
       });
@@ -1426,6 +1496,10 @@ export interface StartTestVenueOptions {
   readonly positionMoves?: boolean;
   /** The deposit route `GET /venue` names (the TEST chain's watcher is started by the caller, chain-deposits.ts). */
   readonly deposit?: UserVenueDepositRoute | null;
+  /** Strict real-venue mode (#12367): Hyperliquid's rules on sig figs, unpublished bands/fees, not_offered arrivals, cancel lag, and 429 budget. */
+  readonly realVenue?: boolean;
+  /** Override the per-minute request-weight cap (null disables); defaults to `REAL_VENUE_WEIGHT_BUDGET_PER_MINUTE` when `realVenue` is true. */
+  readonly weightBudgetPerMinute?: number | null;
 }
 
 /** How often the TEST venue checks its scheduled cancels between calls. */
@@ -1453,6 +1527,8 @@ export async function startTestVenueServer(
     ...(opts.scheduledCancelMinLeadMs !== undefined ? { scheduledCancelMinLeadMs: opts.scheduledCancelMinLeadMs } : {}),
     ...(opts.positionModes ? { positionModes: opts.positionModes } : {}),
     ...(opts.positionMoves ? { positionMoves: true } : {}),
+    ...(opts.realVenue ? { realVenue: true } : {}),
+    ...(opts.weightBudgetPerMinute !== undefined ? { weightBudgetPerMinute: opts.weightBudgetPerMinute } : {}),
   });
   refuseTestVenueOutsideTest(sim.venue, opts.appEnv, opts.betaPosture);
   const books = new TestVenueBookStreams(sim);

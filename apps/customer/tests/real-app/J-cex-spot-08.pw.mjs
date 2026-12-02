@@ -531,7 +531,7 @@ test(`${J} #5 reads the review of both legs: take-profit priced as maker and sto
   const s = state();
   await lastTradeAt(s, '100');
   const wallet = await openDesk(page, s);
-  const published = (await testVenue('/markets', {})).body.value.find((m) => m.symbol === s.market.symbol);
+  const published = (await venueRecord(s.owner, '/markets')).value.find((m) => m.symbol === s.market.symbol);
   expect(published.makerFeeBps.known && published.takerFeeBps.known, 'the TEST market publishes its fees').toBe(true);
   const builder = (await (await api(s.account)).get('/api/v1/venue/status')).body.builder.feeBps;
   const known = (await conditionals(s)).length;

@@ -904,9 +904,13 @@ jobs:
             echo "::error::no shard plan, so this shard can't run the launch-desk journeys apart on launch's custody switch (tooling/scripts/launch-custody.mjs); see the What this run runs job for why planning failed"
             exit 1
           fi
-          custody=$(bash tooling/ci/journey-shard.sh custody "$(jq -r --argjson n "$SHARD" '.[$n - 1]' <<<"$SHARDS")")
+          shard_files=$(jq -r --argjson n "$SHARD" '.[$n - 1]' <<<"$SHARDS")
+          custody=$(bash tooling/ci/journey-shard.sh custody "$shard_files")
           echo "custody $custody (tooling/scripts/launch-custody.mjs)"
           echo "LOCAL_STACK_CUSTODY_LAYER=$custody" >> "$GITHUB_ENV"
+          venue_strict=$(bash tooling/ci/journey-shard.sh venue-strict "$shard_files")
+          echo "venue strict $venue_strict (packages/venue-sim real-venue mode, #12367)"
+          echo "LOCAL_STACK_VENUE_SIM_STRICT=$venue_strict" >> "$GITHUB_ENV"
 
       # The browser and its system packages come from GitHub's cache, so an outage of Ubuntu's mirror or the browser host
       # does not stop the shard (.github/actions/browser says why and how). Every outside call there is time-boxed and
