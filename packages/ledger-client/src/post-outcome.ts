@@ -120,6 +120,7 @@ function causeNeverSent(err: unknown): boolean {
  * Seconds after the last attempt before an absent key may be treated as dead (the post can no longer land).
  * 25s caller retry deadline + 300s signature skew + one 15s statement + 60s idle-in-transaction, rounded up to 7
  * minutes. The last two terms are the ledger pool limits in `services/svc-ledger/src/db/connection-options.ts`.
- * Evidence, not proof: the sum does not bound time an accepted post spends queued in the pool.
+ * The ledger makes it a guarantee: it refuses, under its posting lock, a post signed more than 5 minutes before
+ * its commit (`POST_SIGNATURE_MAX_AGE_SECONDS`, `crates/svc-ledger/src/posting/engine.rs`).
  */
 export const POST_IN_FLIGHT_BOUND_SECONDS = 7 * 60;

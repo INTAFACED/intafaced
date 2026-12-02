@@ -11,7 +11,7 @@ import {
 } from 'react';
 import type { WatchlistsValue } from '@intafaced/contracts/watchlists-preferences';
 import { Dialog } from '@intafaced/ui/lit/templates';
-import { fmtAmount, fmtPct, fmtPrice, refusalCopy, useMarkets, useTickers, type MarketRow, type TickerRow } from '../../data';
+import { everyMarket, fmtAmount, fmtPct, fmtPrice, refusalCopy, useMarketCatalogue, type MarketRow, type TickerRow } from '../../data';
 import { compareDecimal } from '../../data/decimal';
 import { navigate } from '../../app/location';
 import { useSession } from '../session';
@@ -183,8 +183,9 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
   const { t } = watchlistsCopy.useCopy();
   const { userId } = useSession();
   const store = useWatchlists();
-  const markets = useMarkets({ includeClosed: true });
-  const tickers = useTickers({ intervalMs: 5000 });
+  const catalogue = useMarketCatalogue({ intervalMs: 5000 });
+  const markets = useMemo(() => everyMarket(catalogue), [catalogue]);
+  const tickers = catalogue.tickers;
   const listing: MarketRow[] = markets.status === 'ready' ? markets.data : [];
   const tickerMap = tickers.status === 'ready' ? tickers.data : undefined;
   const ticks = useTicks(tickerMap);

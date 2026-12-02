@@ -5,7 +5,7 @@
  *   node tooling/beta/beta-host.mjs testers [--json]      on the beta stack (beta-host.mjs runs this with its stack's env)
  *   node tooling/beta/beta-testers.mjs [--root <dir>] [--logs <dir>] [--json]
  *
- * What it reads, all on this machine, nothing sent anywhere and nothing written:
+ * What it reads, all on this machine, nothing sent anywhere; only the reports pass writes, how far it read edge.log:
  *   - identity's accounts (local-test-gates.mjs listAccountsAndTiers): who signed up and when. Only accounts an invited
  *     token owns (beta-invited.mjs invitedOwner) are shown; an email is used only for that and is never printed.
  *   - granted.json and testnet-funded.json (beta-invited.mjs, beta-testnet.mjs): when the TEST partner grant and the TEST
@@ -30,7 +30,6 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import readline from 'node:readline';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import { FRONT_EVENT } from './beta-front.mjs';
@@ -87,21 +86,107 @@ export function parseCallLine(text) {
   };
 }
 
-/** Every account call line in an edge log, grouped by account id: Map accountId -> calls in log order. */
-export async function readCalls(file, accountIds) {
-  const calls = new Map();
-  if (!fs.existsSync(file)) return { calls, lines: 0 };
-  let lines = 0;
-  const rl = readline.createInterface({ input: fs.createReadStream(file, { encoding: 'utf8' }), crlfDelay: Infinity });
-  for await (const text of rl) {
+/** How much of the log one read takes into memory at a time. */
+const READ_CHUNK_BYTES = 1 << 20;
+
+/**
+ * The account call lines of `file` between byte `from` and its last whole line, each handed to `each`. Returns the
+ * offset just past that line, so a half-written last line is read whole by the next pass.
+ */
+function readLinesFrom(file, from, each) {
+  let fd;
+  try {
+    fd = fs.openSync(file, 'r');
+  } catch {
+    return from;
+  }
+  try {
+    const size = fs.fstatSync(fd).size;
+    let pos = from;
+    let rest = Buffer.alloc(0);
+    let done = from;
+    while (pos < size) {
+      const buf = Buffer.alloc(Math.min(READ_CHUNK_BYTES, size - pos));
+      const n = fs.readSync(fd, buf, 0, buf.length, pos);
+      if (n <= 0) break;
+      pos += n;
+      let data = Buffer.concat([rest, buf.subarray(0, n)]);
+      let nl;
+      while ((nl = data.indexOf(10)) !== -1) {
+        each(data.subarray(0, nl).toString('utf8'));
+        done += nl + 1;
+        data = data.subarray(nl + 1);
+      }
+      rest = Buffer.from(data);
+    }
+    return done;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+/**
+ * The few calls that decide a tester's block (testerRow), in log order: every failed write and every server error, the
+ * first and last call, the first of each call and outcome, the last write, and the first order after the order preview.
+ * The view of what it keeps is the view of every call, so the pass carries only these from one read to the next.
+ */
+export function compactCalls(calls) {
+  const keep = new Set();
+  const firsts = new Set();
+  let previewAt = null;
+  let ordered = false;
+  let lastWrite = -1;
+  calls.forEach((c, i) => {
+    if (c.status >= 500 || (c.method !== 'GET' && c.status >= 400)) keep.add(i);
+    const k = `${c.method} ${c.path} ${ok(c.status)}`;
+    if (!firsts.has(k)) {
+      firsts.add(k);
+      keep.add(i);
+    }
+    if (c.method !== 'GET') lastWrite = i;
+    if (c.method === 'POST' && ok(c.status) && c.path === '/api/v1/venue/preview' && previewAt === null) previewAt = c.at;
+    if (!ordered && previewAt !== null && c.method === 'POST' && ok(c.status) && c.path === '/api/v1/venue/submit' && c.at >= previewAt) {
+      ordered = true;
+      keep.add(i);
+    }
+  });
+  if (calls.length) keep.add(0).add(calls.length - 1);
+  if (lastWrite >= 0) keep.add(lastWrite);
+  return calls.filter((_, i) => keep.has(i));
+}
+
+/**
+ * The account calls of an edge log, read from where the last pass stopped (#12397): a pass reads only the lines written
+ * since, never the whole log again. `cursor` is what the last pass returned (`{ offset, calls }`, kept in the beta's
+ * folder by readView); the first pass, with none, reads the log's copy and the log from the start. A log rotated since
+ * (rotateLogs in beta-host.mjs: copied to `<file>.1` and emptied in place) is read from the offset in its copy, then from
+ * the start of the emptied file. Returns the calls by account (what was carried, with the new lines, kept few by
+ * compactCalls), the next cursor, and how many account call lines this pass read.
+ */
+export function readCallsSince({ file, cursor, accountIds }) {
+  const calls = new Map(Object.entries(cursor?.calls ?? {}).map(([id, list]) => [id, [...list]]));
+  let read = 0;
+  const each = (text) => {
     const c = parseCallLine(text);
-    if (!c) continue;
-    lines += 1;
-    if (accountIds && !accountIds.has(c.accountId)) continue;
+    if (!c) return;
+    read += 1;
+    if (accountIds && !accountIds.has(c.accountId)) return;
     if (!calls.has(c.accountId)) calls.set(c.accountId, []);
     calls.get(c.accountId).push(c);
+  };
+  // A rotation since the last pass shows as a new copy beside the log (its time changed), or as a log smaller than where
+  // the last pass stopped. The first pass reads the whole copy too, so a tester's earlier stages are not lost.
+  const old = `${file}.1`;
+  const copiedAt = fs.existsSync(old) ? fs.statSync(old).mtimeMs : null;
+  const size = fs.existsSync(file) ? fs.statSync(file).size : 0;
+  let offset = cursor && Number.isInteger(cursor.offset) && cursor.offset > 0 ? cursor.offset : 0;
+  if (!cursor || offset > size || (copiedAt !== null && copiedAt !== (cursor.copiedAt ?? null))) {
+    if (copiedAt !== null && (!cursor || fs.statSync(old).size >= offset)) readLinesFrom(old, cursor ? offset : 0, each);
+    offset = 0;
   }
-  return { calls, lines };
+  offset = readLinesFrom(file, offset, each);
+  for (const [id, list] of calls) calls.set(id, compactCalls(list));
+  return { calls, read, cursor: { offset, copiedAt, calls: Object.fromEntries(calls) } };
 }
 
 /** Every line of the front's event log (and the one it rotated out, first), oldest first; [] without one. */
@@ -219,6 +304,7 @@ function testerRow({ user, granted, testnet, calls = [], now }) {
     .reverse()
     .find((c) => c.at > (progressAt ?? 0) && (c.status >= 500 || (c.method !== 'GET' && c.status >= 400)));
   const idle = at.firstOrder === null && progressAt !== null && now - progressAt >= STUCK_AFTER_MS;
+  const stuckKind = troubleAfter ? 'trouble' : idle ? 'idle' : null;
   const stuckSince = troubleAfter ? `trouble after ${iso(progressAt)}` : idle ? `idle after ${iso(progressAt)}` : null;
   const stuck = troubleAfter
     ? `${troubleAfter.method} ${troubleAfter.path} answered ${troubleAfter.status}${troubleAfter.code ? ` ${troubleAfter.code}` : ''} after their last stage`
@@ -235,6 +321,7 @@ function testerRow({ user, granted, testnet, calls = [], now }) {
     lastAction: lastAction ? { at: iso(lastAction.at), call: `${lastAction.method} ${lastAction.path}`, status: lastAction.status } : null,
     stuck,
     stuckSince,
+    stuckKind,
     lastStage: [...STAGES].reverse().find((s) => at[s] !== null) ?? null,
   };
 }
@@ -289,6 +376,16 @@ const readJson = (file, fallback) => {
   }
 };
 
+/** Where the reports pass keeps how far it read edge.log, and the calls it carries (readCallsSince). */
+const EDGE_CURSOR = 'edge-calls.json';
+
+const writePrivate = (file, value) => {
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, `${JSON.stringify(value)}\n`, { mode: 0o600 });
+  fs.renameSync(tmp, file);
+};
+
 function arg(argv, name, fallback) {
   const i = argv.indexOf(name);
   return i >= 0 && argv[i + 1] ? path.resolve(argv[i + 1]) : fallback;
@@ -298,7 +395,7 @@ function arg(argv, name, fallback) {
  * The view from the stack's records, each tester with their help requests (svc-support's tickets they opened from
  * /support, newest last). `root` is the beta's folder, `logs` the stack's log folder (its own by default).
  */
-export async function readView({ root = path.join(os.homedir(), '.intafaced', 'beta'), logs } = {}) {
+export async function readView({ root = path.join(os.homedir(), '.intafaced', 'beta'), logs, keep = false } = {}) {
   const gates = await import(pathToFileURL(path.join(path.dirname(SELF), '..', 'scripts', 'local-test-gates.mjs')).href);
   const secrets = readJson(gates.gatePaths().secrets, null);
   if (!secrets) throw new Error(`the stack has no secrets.json (${gates.gatePaths().secrets}): is it running?`);
@@ -307,7 +404,11 @@ export async function readView({ root = path.join(os.homedir(), '.intafaced', 'b
   const tokens = readInvited(files.invited);
   const { users } = gates.listAccountsAndTiers(secrets);
   const invitedIds = new Set(users.filter((u) => invitedOwner(u.email, tokens)).map((u) => u.id));
-  const { calls, lines } = await readCalls(logFile, invitedIds);
+  // From where the reports pass last stopped (edge-calls.json); only that pass (`keep`) moves it on.
+  const cursorFile = path.join(root, EDGE_CURSOR);
+  const { calls, read, cursor } = readCallsSince({ file: logFile, cursor: readJson(cursorFile, null), accountIds: invitedIds });
+  const lines = (readJson(cursorFile, null)?.lines ?? 0) + read;
+  if (keep) writePrivate(cursorFile, { kind: 'intafaced-beta-edge-calls', file: logFile, lines, ...cursor });
   const rows = testerView({
     users,
     tokens,

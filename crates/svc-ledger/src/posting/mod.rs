@@ -254,15 +254,18 @@ pub fn acknowledgement(tx: &Posted) -> Json {
 }
 
 /// `postChecked` then `LedgerService.post`: the body as the door's schema parsed it, and who sent it (none for a
-/// direct call, which stays on the recipe gate). `mode` is `S2S_AUTH_MODE` as the warnings name it.
+/// direct call, which stays on the recipe gate). `mode` is `S2S_AUTH_MODE` as the warnings name it; `signed_at_s` is
+/// when the caller signed the call, as the door verified it (none for a direct call).
 pub fn post(
     store: &Store,
     p: &Posting,
     caller: Option<&Caller>,
     mode: &str,
     body: &Json,
+    signed_at_s: Option<i64>,
 ) -> Result<Json, Failure> {
-    let r = rules::read_post(body).map_err(|_| Failure::Fault)?;
+    let mut r = rules::read_post(body).map_err(|_| Failure::Fault)?;
+    r.signed_at_s = signed_at_s;
     if let Some(caller) = caller {
         let (seen, judged) = gate::apply_binding(caller, &r, p.keys_configured);
         p.observe(&seen, mode);

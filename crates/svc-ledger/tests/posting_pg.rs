@@ -150,6 +150,7 @@ fn post(store: &Store, p: &Posting, body: &Json) -> Result<Json, Failure> {
         Some(&Caller::Legacy(Some("svc-wallet".to_owned()))),
         "dual",
         body,
+        None,
     )
 }
 

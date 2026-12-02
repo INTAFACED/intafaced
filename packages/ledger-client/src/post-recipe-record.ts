@@ -1481,6 +1481,7 @@ export const LEDGER_POST_RECIPE = defineProcedure({
     'ledger.writes_blocked_store_unavailable': 'SERVICE_UNAVAILABLE',
     'ledger.writes_blocked_store_disk_full': 'SERVICE_UNAVAILABLE',
     'ledger.writes_blocked_clock_skew': 'SERVICE_UNAVAILABLE',
+    'ledger.writes_blocked_post_expired': 'SERVICE_UNAVAILABLE',
   },
   input: postRecipeInput,
   samples: [

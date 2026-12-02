@@ -17,6 +17,8 @@
  *   - the venue's request weight in the last full minute against Hyperliquid's 1,200 a minute per IP, from the
  *     `hl.venue_weight_minute` lines the venue adapter writes to the stack's test-venue.log (local-test-venue.mjs); the
  *     warning reads the peak of the last ten minutes, so a burst between rounds still shows.
+ *   - the nightly backup (beta-backup.mjs, #12400): `ok` only for a copy off the box, read back and restored, under a day
+ *     old.
  *   - the login provider's seats: the Access viewers the front has seen (invited.json, every token ever recorded: a seat
  *     stays taken until the owner removes it), against BETA_ACCESS_SEATS when the owner sets it; without it, `unread`.
  *
@@ -25,6 +27,7 @@
  */
 import fs from 'node:fs';
 import { TESTNET_GRANT, units } from './beta-testnet.mjs';
+import { backupLimit } from './beta-backup.mjs';
 
 /** The funder warns once it covers fewer testers' grants than this. */
 export const FUNDER_WARN_TESTERS = 5;
@@ -342,5 +345,6 @@ export async function readLimits(
     funderLimit({ funder, free, error }),
     venueLimit({ minutes: log == null ? null : venueMinutes(log), now }),
     seatsLimit({ seen: Object.keys(readJson(paths.invited)?.tokens ?? {}).length, limit: seats || null }),
+    ...(paths.backupRecord ? [backupLimit(readJson(paths.backupRecord), now)] : []),
   ];
 }

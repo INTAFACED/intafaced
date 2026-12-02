@@ -833,6 +833,7 @@ impl LedgerDoor {
             Some(Mode::Keypair) => "keypair",
             _ => "dual",
         };
+        let signed_at_s = s2s_verify::signed_at(&incoming, auth.scheme);
         if route.slice == Slice::PostRecipe {
             let sent = match body {
                 Body::Absent => None,
@@ -844,6 +845,7 @@ impl LedgerDoor {
                 Some(&caller),
                 mode,
                 sent,
+                signed_at_s,
             ) {
                 Ok(receipt) => answer((200, receipt)),
                 Err(failure) => answer(errors::http_error(&failure)),
@@ -874,6 +876,7 @@ impl LedgerDoor {
                     Some(&caller),
                     mode,
                     &parsed,
+                    signed_at_s,
                 ) {
                     Ok(ack) => answer((200, ack)),
                     Err(failure) => answer(errors::http_error(&failure)),
