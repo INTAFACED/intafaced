@@ -32,7 +32,7 @@ pub const WRITE_BLOCKS: [&str; 4] = [
     POST_EXPIRED,
 ];
 
-/// A post whose signature is older than `engine::POST_SIGNATURE_MAX_AGE_SECONDS` when it reaches the lock: nothing is
+/// A post whose signature is older than `engine::POST_SIGNATURE_MAX_AGE_SECONDS` at its last statement: nothing is
 /// booked, and the caller's wait before it treats the key as dead holds (intafaced#12375).
 pub const POST_EXPIRED: &str = "ledger.writes_blocked_post_expired";
 

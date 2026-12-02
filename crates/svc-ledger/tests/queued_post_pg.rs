@@ -79,10 +79,15 @@ fn hold_the_lock(url: String) -> (mpsc::Sender<()>, thread::JoinHandle<()>) {
     (release_tx, holder)
 }
 
-/// Releases the lock once the post is waiting on it.
-fn release_when_queued(url: String, release: mpsc::Sender<()>) -> thread::JoinHandle<()> {
+/// Releases the lock `then` after the post is waiting on it; answers whether it ever waited.
+fn release_when_queued(
+    url: String,
+    release: mpsc::Sender<()>,
+    then: Duration,
+) -> thread::JoinHandle<bool> {
     thread::spawn(move || {
         let mut c = postgres::Client::connect(&url, postgres::NoTls).unwrap();
+        let mut waited = false;
         for _ in 0..200 {
             let waiting: i64 = c
                 .query_one(
@@ -94,22 +99,46 @@ fn release_when_queued(url: String, release: mpsc::Sender<()>) -> thread::JoinHa
                 .unwrap()
                 .get(0);
             if waiting > 0 {
+                waited = true;
                 break;
             }
             thread::sleep(Duration::from_millis(25));
         }
+        thread::sleep(then);
         release.send(()).unwrap();
+        waited
     })
 }
 
-/// The post, sent while the lock is held, answered once it is released.
-fn queued(k: &Kit, body: &Json, signed_at: i64) -> (u16, Json) {
+/// The post, sent while the lock is held, answered once it has waited on the lock and then `then` more.
+fn queued_for(k: &Kit, body: &Json, signed_at: i64, then: Duration) -> (u16, Json) {
     let (release, holder) = hold_the_lock(k.url());
-    let releaser = release_when_queued(k.url(), release);
+    let releaser = release_when_queued(k.url(), release, then);
     let answer = k.shared_at("svc-trade", "/trpc/post", body, signed_at);
-    releaser.join().unwrap();
+    let waited = releaser.join().unwrap();
     holder.join().unwrap();
+    assert!(waited, "the post never waited on the chain-tip lock");
     answer
+}
+
+fn queued(k: &Kit, body: &Json, signed_at: i64) -> (u16, Json) {
+    queued_for(k, body, signed_at, Duration::ZERO)
+}
+
+fn refused_post_expired((status, body): (u16, Json)) {
+    assert_eq!(status, 503, "{}", body.compact());
+    assert_eq!(
+        body.get("code"),
+        Some(&Json::str("ledger.writes_blocked_post_expired")),
+        "{}",
+        body.compact()
+    );
+}
+
+fn nothing_held(k: &Kit) {
+    assert!(k.tx("order.hold:order-bind").is_none());
+    assert_eq!(k.bal(&user_account("available", None)), "100");
+    assert_eq!(k.bal(&user_account("hold", Some("order:order-bind"))), "0");
 }
 
 #[test]
@@ -119,19 +148,9 @@ fn an_order_hold_queued_past_the_wait_is_refused_and_holds_nothing() {
     k.engine(&fx(&["callerBinding", "funded"]));
     let hold = fx(&["callerBinding", "orderHold"]);
 
-    let (status, body) = queued(&k, &hold, eight_minutes_ago());
-
-    assert_eq!(status, 503, "{}", body.compact());
-    assert_eq!(
-        body.get("code"),
-        Some(&Json::str("ledger.writes_blocked_post_expired")),
-        "{}",
-        body.compact()
-    );
+    refused_post_expired(queued(&k, &hold, eight_minutes_ago()));
     // Nothing is held for the order svc-trade has deleted: the customer's 100 USDT stays available.
-    assert!(k.tx("order.hold:order-bind").is_none());
-    assert_eq!(k.bal(&user_account("available", None)), "100");
-    assert_eq!(k.bal(&user_account("hold", Some("order:order-bind"))), "0");
+    nothing_held(&k);
 }
 
 #[test]
@@ -163,4 +182,38 @@ fn a_retry_of_a_hold_that_already_booked_gets_it_back_however_old_its_signature(
     assert_eq!(status, 200, "{}", body.compact());
     assert_eq!(body.get("txId"), Some(&Json::str(booked_id)));
     assert_eq!(k.rows("order.hold:order-bind"), 1);
+}
+
+/// Signed 297 s before it reached the door, so fresh enough there and at the lock's grant if it were checked then; it
+/// waits on the lock 4 s more, and is past the 300 s bound by the time it would commit.
+fn just_inside_the_door() -> i64 {
+    system_seconds() - 297
+}
+
+#[test]
+fn an_order_hold_fresh_when_it_arrives_but_past_the_bound_by_its_commit_is_refused() {
+    let Some(db) = migrated() else { return };
+    let k = kit(&db, system_seconds);
+    k.engine(&fx(&["callerBinding", "funded"]));
+    let hold = fx(&["callerBinding", "orderHold"]);
+
+    refused_post_expired(queued_for(
+        &k,
+        &hold,
+        just_inside_the_door(),
+        Duration::from_secs(4),
+    ));
+    nothing_held(&k);
+}
+
+#[test]
+fn an_order_hold_signed_on_a_clock_running_ahead_is_refused() {
+    let Some(db) = migrated() else { return };
+    let k = kit(&db, system_seconds);
+    k.engine(&fx(&["callerBinding", "funded"]));
+    let hold = fx(&["callerBinding", "orderHold"]);
+
+    // The door accepts a shared-secret signature up to 300 s ahead; the ledger allows 30 s.
+    refused_post_expired(k.shared_at("svc-trade", "/trpc/post", &hold, system_seconds() + 60));
+    nothing_held(&k);
 }
