@@ -328,9 +328,7 @@ jobs:
     timeout-minutes: 10 # healthy run: under 1 min; a slow registry install passed 5 min on three PRs on 2026-10-22
     permissions:
       contents: read
-      issues: read # the labels of the issues a pull request closes, for the bug test below
     outputs:
-      bug: ${{ steps.bug.outputs.issue }}
       full: ${{ steps.cls.outputs.full }}
       affected: ${{ steps.cls.outputs.affected }}
       rust: ${{ steps.cls.outputs.rust }}
@@ -350,13 +348,6 @@ jobs:
       - id: cls
         name: Classify changed paths
         run: node tooling/ci/ci-affected.mjs --github-output
-      # The `bug` issue this pull request closes (`Fixes #N` in its body, or its claim branch fix/<n> or fix/<n>-<words>), if any.
-      - id: bug
-        name: Which bug this fixes
-        if: github.event_name == 'pull_request'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node tooling/ci/bug-test-base.mjs --which
 
   # A bug fix's test, shown failing on the code before the fix (#11267): every changed file that is not a test goes back
   # to main (HEAD^1 of the merge commit), each test file the pull request added or changed runs there, and the job passes
@@ -364,15 +355,20 @@ jobs:
   # does not matter; a test pushed alone first is no longer the only way to show it. A red here holds the merge: the seal
   # fails on any red job it does not otherwise read (ci-jobs-seal.mjs otherRedJobs). #11267 allowed that once a real fix's
   # replay passed it and a planted test that passes on the base failed it, both shown on its pull request (#11280).
-  # Main's copy of the script decides; the pull request's own only while main has none (the pull request that adds it).
+  # Main's copy of the script decides both which bug the pull request fixes and whether its test shows it; the pull
+  # request's own only while main has none (the pull request that adds it). The job runs on every pull request, so a
+  # change to main's copy after it ran is re-judged by the seal re-running it (ci-jobs-seal.mjs readBy), a run that found
+  # no bug included: a pull request that edited its own copy to name no bug got no bug test, and a skipped job was never
+  # re-judged.
   bug-test:
     name: Bug test on the base
-    needs: [changes]
-    if: needs.changes.outputs.bug != ''
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30 # healthy run: the install, the test databases and one package's tests, about 5 min
+    timeout-minutes: 30 # healthy run: the install, the test databases and one package's tests, about 5 min; no bug, 1 min
     permissions:
       contents: read
+      issues: read # the labels of the issues the pull request names
+      pull-requests: read # the issues GitHub links to it, and to a pull request it names, as closing
     services:
       postgres:
         image: postgres:16-alpine
@@ -403,18 +399,13 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - uses: ./.github/actions/test-infra
-      - name: Restore turbo's cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .turbo/cache
-          key: turbo-build-${{ runner.os }}-${{ github.sha }}
-          restore-keys: turbo-build-${{ runner.os }}-
-      - name: The test for issue ${{ needs.changes.outputs.bug }} on the code before the fix (rules from main)
+      # The `bug` issue it fixes: `Fixes #N` in its body, its claim branch fix/<n> or fix/<n>-<words>, an issue GitHub
+      # links to it as closing, or one a pull request it names closes (bug-test-base.mjs --which).
+      - name: Which bug this fixes (rules from main)
+        id: bug
         env:
           BASE: ${{ github.event.repository.default_branch }}
-          ISSUE: ${{ needs.changes.outputs.bug }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           git fetch --no-tags --depth=1 origin "$BASE"
           script=tooling/ci/bug-test-base.mjs
@@ -424,7 +415,26 @@ jobs:
           else
             echo "::notice::the default branch has no tooling/ci/bug-test-base.mjs yet; this pull request's copy runs"
           fi
-          node "$script" --issue "$ISSUE" --base HEAD^1
+          echo "script=$script" >> "$GITHUB_OUTPUT"
+          node "$script" --which
+      - if: steps.bug.outputs.issue != ''
+        run: pnpm install --frozen-lockfile
+      - if: steps.bug.outputs.issue != ''
+        uses: ./.github/actions/test-infra
+      - name: Restore turbo's cache
+        if: steps.bug.outputs.issue != ''
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-build-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-build-${{ runner.os }}-
+      # The same copy of main's script the step above read.
+      - name: The test for issue ${{ steps.bug.outputs.issue }} on the code before the fix
+        if: steps.bug.outputs.issue != ''
+        env:
+          ISSUE: ${{ steps.bug.outputs.issue }}
+          SCRIPT: ${{ steps.bug.outputs.script }}
+        run: node "$SCRIPT" --issue "$ISSUE" --base HEAD^1
 
   # The Rust workspace (Cargo.toml, crates/): format, clippy with warnings as errors, and tests, the commands a builder
   # runs as one (`pnpm rust:check`). It runs when the change reaches Rust (ci-affected.mjs `rust`: a Rust file, the

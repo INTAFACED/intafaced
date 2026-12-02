@@ -40,7 +40,7 @@
  * Run it on a clean checkout of the change:
  *
  *   node tooling/ci/bug-test-base.mjs --issue <n> [--base <rev>]      (default base: HEAD^1)
- *   node tooling/ci/bug-test-base.mjs --which                         (CI: which bug issue the pull request closes)
+ *   node tooling/ci/bug-test-base.mjs --which                         (CI: which bug issue the pull request fixes)
  */
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -112,6 +112,8 @@ export function generatedProof(changedStatus) {
 /**
  * The issues a pull request says it closes, and the one its claim branch names, in order, once each. A claim branch is
  * `fix/<n>`, or `fix/<n>-<words>` / `fix/<n>/<words>` (#12437's `fix/12398-edge` had no closing line and was skipped).
+ * The title is not read: of 200 bug-linked merges to 2 Dec 2026, 3 named their bug only there, and two of those were
+ * daily recordings runs that no base test fits (#11993, #12425).
  */
 export function bugCandidates({ body = '', headRef = '' } = {}) {
   const found = [];
@@ -120,6 +122,27 @@ export function bugCandidates({ body = '', headRef = '' } = {}) {
   const branch = /^fix\/(\d+)(?:[-/].+)?$/.exec(String(headRef ?? ''));
   if (branch) found.push(Number(branch[1]));
   return [...new Set(found)];
+}
+
+/**
+ * The issues GitHub links to the pull request as ones it closes (its Development links too, which its body and branch
+ * need not show), then those each pull request it names closes: a follow-up on a branch named after the fix it follows
+ * (#12479, on fix/12469-…, followed #12469, which closed bug #12405; its bug test was skipped). `data`: linkQuery's
+ * answer, read as far as GitHub answered it. Pure.
+ */
+export function linkedCandidates(data, named = []) {
+  const closing = (node) => (node?.closingIssuesReferences?.nodes ?? []).map((i) => Number(i.number));
+  const repo = data?.repository ?? {};
+  return [...new Set([...closing(repo.self), ...named.flatMap((n) => closing(repo[`n${n}`]))])];
+}
+
+/** The GraphQL query linkedCandidates reads: pull request `number`'s closing issues, and each named pull request's. */
+export function linkQuery(repo, number, named = []) {
+  const [owner, name] = String(repo).split('/');
+  const refs = 'closingIssuesReferences(first: 20) { nodes { number } }';
+  const self = Number.isInteger(number) ? `self: pullRequest(number: ${number}) { ${refs} }` : '';
+  const each = named.map((n) => `n${n}: issueOrPullRequest(number: ${Number(n)}) { ... on PullRequest { ${refs} } }`);
+  return `query { repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { ${[self, ...each].join(' ')} } }`;
 }
 
 /** How a changed test file is run here: `vitest`, `node`, or `{ gap }` naming why it is not. Null: not a test to run. */
@@ -420,7 +443,7 @@ function runNode(file, out) {
 
 /**
  * The first candidate that is a `bug` issue, or ''. `read(n)` answers fetch's Response. An issue that can't be read (a
- * refusal or a network error) is checked as a bug: the bug test runs, rather than every job after `changes` stopping.
+ * refusal or a network error) is checked as a bug: the bug test runs, rather than the job stopping.
  */
 export async function bugOf(candidates, read, warn = (line) => console.log(`::warning::${line}`)) {
   for (const n of candidates) {
@@ -438,14 +461,33 @@ export async function bugOf(candidates, read, warn = (line) => console.log(`::wa
   return '';
 }
 
+/**
+ * Which `bug` issue the pull request fixes, written to GITHUB_OUTPUT as `issue=<n>` (empty: none). CI runs main's copy
+ * of this script for it, so a pull request can't turn its own bug test off by changing this file. A link GitHub can't
+ * be asked for leaves the body and the branch to decide, as before GitHub's links were read.
+ */
 async function which() {
   const event = readJson(process.env.GITHUB_EVENT_PATH ?? '') ?? {};
   const pr = event.pull_request ?? {};
   const repo = process.env.GITHUB_REPOSITORY ?? 'INTAFACED/intafaced';
-  const bug = await bugOf(bugCandidates({ body: pr.body, headRef: pr.head?.ref }), (n) =>
-    githubFetch(`https://api.github.com/repos/${repo}/issues/${n}`, {
-      headers: { authorization: `Bearer ${githubToken()}`, accept: 'application/vnd.github+json' },
-    }),
+  const headers = { authorization: `Bearer ${githubToken()}`, accept: 'application/vnd.github+json' };
+  const named = bugCandidates({ body: pr.body, headRef: pr.head?.ref });
+  let linked = [];
+  try {
+    const res = await githubFetch('https://api.github.com/graphql', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ query: linkQuery(repo, pr.number, named) }),
+    });
+    if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
+    const answer = await res.json();
+    if (!answer?.data) throw new Error(answer?.errors?.[0]?.message ?? 'no data');
+    linked = linkedCandidates(answer.data, named);
+  } catch (e) {
+    console.log(`::warning::could not read the issues GitHub links to this pull request (${e.message}); its body and branch decide`);
+  }
+  const bug = await bugOf([...new Set([...named, ...linked])], (n) =>
+    githubFetch(`https://api.github.com/repos/${repo}/issues/${n}`, { headers }),
   );
   console.log(bug ? `this pull request fixes bug #${bug}` : 'this pull request closes no `bug` issue: nothing to check');
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `issue=${bug}\n`);
