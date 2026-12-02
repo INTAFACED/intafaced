@@ -906,7 +906,6 @@ export function createTradeRouter(
     riskAlerts: riskAlertsRouter(riskAlerts),
     /** `profitLock.*`: the weekly Profit lock on the person's own venue account (venue/profit-lock-router.ts). */
     profitLock: profitLockRouter(profitLocks),
-    /** `workItems.list`: Home's margin-use warning on a linked venue account, on by default (venue/margin-use-router.ts). */
     ...(marginUse ? { workItems: marginUseWorkItemsRouter(marginUse) } : {}),
     /** `journal.*`: the perps trade journal of the person's own venue account (venue/trade-journal-router.ts). */
     journal: tradeJournalRouter(journal),

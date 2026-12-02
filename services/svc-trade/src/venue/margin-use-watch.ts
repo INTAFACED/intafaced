@@ -112,7 +112,8 @@ export class MarginUseWatch {
     const levels = this.deps.levels;
     if (levels === null || levels.length === 0 || this.deps.venue === null) return { accounts: 0, read: 0, published: 0, failed: 0 };
     const venue = await this.deps.venue();
-    if (!venue.accountSummary) return { accounts: 0, read: 0, published: 0, failed: 0 };
+    const summaryOf = venue.accountSummary?.bind(venue);
+    if (!summaryOf) return { accounts: 0, read: 0, published: 0, failed: 0 };
     const venueId = venue.venue.id;
     const byAccount = new Map<string, { account: UserVenueAccount; users: string[] }>();
     for (const a of await this.everyone(venueId)) {
@@ -127,7 +128,7 @@ export class MarginUseWatch {
     let failed = 0;
     for (const { account, users } of due) {
       try {
-        published += await this.readOne(venue, account, users, levels);
+        published += await this.readOne(venue, summaryOf, account, users, levels);
       } catch (err) {
         failed++;
         process.stderr.write(
@@ -138,8 +139,14 @@ export class MarginUseWatch {
     return { accounts: all.length, read: due.length, published, failed };
   }
 
-  private async readOne(venue: UserVenue, account: UserVenueAccount, users: readonly string[], levels: readonly Amount[]) {
-    const summary = (await venue.accountSummary!(account)).value;
+  private async readOne(
+    venue: UserVenue,
+    summaryOf: NonNullable<UserVenue['accountSummary']>,
+    account: UserVenueAccount,
+    users: readonly string[],
+    levels: readonly Amount[],
+  ) {
+    const summary = (await summaryOf(account)).value;
     const use = marginUseOf(summary.usedMargin, summary.equity);
     if (use === null) return 0;
     const marginUse = parseAmount(use);
@@ -151,7 +158,6 @@ export class MarginUseWatch {
         const mark = (await this.deps.store.mark(who, level)) ?? { crossing: 0, armed: true, marginUse, readAt: at };
         const past = compare(marginUse, level) >= 0;
         if (!past) {
-          // Below the level: armed again, on the next crossing number if it had fired; an armed level is left as it is.
           if (!mark.armed) await this.deps.store.setMark(who, level, { crossing: mark.crossing + 1, armed: true, marginUse, readAt: at });
           continue;
         }
@@ -187,7 +193,6 @@ export class MarginUseWatch {
     const known = new Set(levels.map(formatAmount));
     const items = new Map<string, WorkItem>();
     for (const p of await this.deps.store.past(userId)) {
-      // A mark of a level the owner no longer sets is not a warning.
       if (!known.has(formatAmount(p.level))) continue;
       const id = `margin_use:${tagOf(p)}`;
       items.set(id, {

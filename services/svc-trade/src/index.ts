@@ -684,9 +684,6 @@ const venueBalanceWatch = userVenue
       now: () => new Date(),
     })
   : null;
-// The margin-use warning on every linked venue account, on by default (#12388): cross and isolated alike, judged against
-// the owner's TRADE_MARGIN_USE_WARN_LEVELS on the balance watch's interval, one inbox warning per crossing and Home's
-// `margin_use` item while past a level. Blank levels: nothing is judged and Home's read refuses with the typed code.
 const marginUseLevelsSet = (() => {
   try {
     return marginUseLevels(env.TRADE_MARGIN_USE_WARN_LEVELS);
