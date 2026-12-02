@@ -45,7 +45,7 @@ export function planDown({ status, filed, now }) {
     };
   }
   const since = filed?.since ?? now;
-  const kept = { ...(filed ?? {}), since };
+  const kept = { ...filed, since };
   if (filed?.issue || now - since <= DOWN_ISSUE_AFTER_MS) return { filed: kept, actions: [] };
   const state = status?.state ?? 'no status';
   const at = new Date(since).toISOString();
