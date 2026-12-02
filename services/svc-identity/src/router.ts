@@ -1323,6 +1323,19 @@ export function createIdentityRouter(
     return waitlist;
   }
 
+  /** Re-checks the operator's session row in Postgres when wired (`index.ts`), so a revoked session fails immediately. */
+  async function requireLiveStaffSession(principal: { sid: string; userId: string }): Promise<void> {
+    if (!options.assertStaffSessionLive) return;
+    try {
+      await options.assertStaffSessionLive(principal.sid, principal.userId);
+    } catch (err) {
+      if (err instanceof TradeIdentityAuthError) {
+        throw new TRPCError({ code: 'FORBIDDEN', message: `${err.message} [${err.code}]`, cause: err });
+      }
+      throw err;
+    }
+  }
+
   return router({
     health: publicProcedure
       .output(z.object({ ok: z.boolean(), service: z.literal('svc-identity') }))
@@ -3335,16 +3348,7 @@ export function createIdentityRouter(
       unfreezeIdentity: mountRecord(
         IDENTITY_COMPLIANCE_UNFREEZE_IDENTITY,
         async ({ ctx, input }) => {
-          if (options.assertStaffSessionLive) {
-            try {
-              await options.assertStaffSessionLive(ctx.principal.sid, ctx.principal.userId);
-            } catch (err) {
-              if (err instanceof TradeIdentityAuthError) {
-                throw new TRPCError({ code: 'FORBIDDEN', message: `${err.message} [${err.code}]`, cause: err });
-              }
-              throw err;
-            }
-          }
+          await requireLiveStaffSession(ctx.principal);
           return callFounderControl(options.founderControls, ctx, input);
         },
         kycProfileRefusal,
@@ -3980,6 +3984,7 @@ export function createIdentityRouter(
         .mutation(async ({ ctx, input }) => {
           try {
             requireMfa(ctx.principal);
+            await requireLiveStaffSession(ctx.principal);
             await consumePrivileged(ctx.principal.userId, input, 'affiliates.freeze', {
               beneficiaryId: input.beneficiaryId,
               reason: input.reason,
@@ -4031,6 +4036,7 @@ export function createIdentityRouter(
         .mutation(async ({ ctx, input }) => {
           try {
             requireMfa(ctx.principal);
+            await requireLiveStaffSession(ctx.principal);
             await consumePrivileged(ctx.principal.userId, input, 'affiliates.unfreeze', {
               beneficiaryId: input.beneficiaryId,
             });
@@ -4246,6 +4252,7 @@ export function createIdentityRouter(
         )
         .mutation(async ({ ctx, input }) => {
           try {
+            await requireLiveStaffSession(ctx.principal);
             // Programme depth, then rate law — before store, ledger, or field validation.
             const maxTierDepth = requireProgrammeDepth(programmeDepth);
             assertPayoutRateProvenance([], accrualTierLaw);
@@ -4474,8 +4481,9 @@ export function createIdentityRouter(
             frozenSkipped: z.number().int(),
           }),
         )
-        .mutation(async ({ input }) => {
+        .mutation(async ({ ctx, input }) => {
           try {
+            await requireLiveStaffSession(ctx.principal);
             const maxDepth = requireProgrammeDepth(programmeDepth);
             const parent = await requireReferral().loadParentMap();
             const frozen = await requireFreeze().frozenIds();

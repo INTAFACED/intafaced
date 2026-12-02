@@ -114,7 +114,7 @@ export async function readEdgeAuthority(principal: Principal, options: EdgeAutho
   const key = cacheKey(principal, base, timeoutMs);
 
   let shared: Shared | undefined;
-  const hit = positive.get(key);
+  const hit = cacheMs > 0 ? positive.get(key) : undefined;
   if (hit) {
     if (hit.until > Date.now() && Date.parse(hit.value.proof.leaseExpiresAt) > Date.now()) shared = hit.value;
     else positive.delete(key);

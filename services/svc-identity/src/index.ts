@@ -1014,6 +1014,7 @@ export const appRouter = mergeRouters(
     verifyFactor: async (input) => {
       await auth.stepUp(input);
     },
+    assertStaffSessionLive: (sessionId, userId) => assertStaffSessionLive(createSqlTradeIdentityStore(sql), sessionId, userId),
   }),
   createStepUpRouter(customerStepUp),
   createTradeIdentityAuthRouter(sql, {

@@ -443,6 +443,7 @@ export function createReplayIdentityRouter() {
       verifyFactor: async (input) => {
         await (auth as { stepUp: (i: unknown) => Promise<never> }).stepUp(input);
       },
+      assertStaffSessionLive: (sessionId, userId) => assertStaffSessionLive(createSqlTradeIdentityStore(sql), sessionId, userId),
     }),
     createStepUpRouter(stub('customerStepUp')),
     createTradeIdentityAuthRouter(sql, {
