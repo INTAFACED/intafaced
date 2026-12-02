@@ -626,7 +626,7 @@ export function Ticket({
         setAwaiting({ entry, legs, entryCloid: entryCloid as string, covered: filled });
         if (await attach(entry, legs, filled, null)) return true;
         setAwaiting(null);
-        setAttached(sayLaterFillsUnprotected);
+        setAttached(sayLaterFillsUnprotected({ covered: '0', total: filled }));
         return false;
       }
       const refused = !created.ok
