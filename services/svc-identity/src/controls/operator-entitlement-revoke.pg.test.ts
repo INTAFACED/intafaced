@@ -10,6 +10,7 @@ import { mergeRouters, type Context } from '@intafaced/contracts';
 import { retainRawBody } from '@intafaced/contracts/raw-body';
 import { postgresAvailable, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
+import { partial } from '@intafaced/service-kit/testing';
 import { createTestDatabase } from '../fixture-truncate.testkit.js';
 import { AuthService } from '../auth/auth-service.js';
 import { totp } from '../auth/totp.js';
@@ -161,7 +162,7 @@ if (!available) {
         founderControls: controls,
         assertStaffSessionLive: liveStaff,
       }),
-      createActionApprovalRouter(approvals as unknown as ActionApprovalService, {
+      createActionApprovalRouter(partial<ActionApprovalService>(approvals), {
         privilegedUserIds: [firstId, secondId],
         verifyFactor: async () => undefined,
         assertStaffSessionLive: liveStaff,

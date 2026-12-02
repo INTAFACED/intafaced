@@ -1323,7 +1323,6 @@ export function createIdentityRouter(
     return waitlist;
   }
 
-  /** Re-checks the operator's session row in Postgres when wired (`index.ts`), so a revoked session fails immediately. */
   async function requireLiveStaffSession(principal: { sid: string; userId: string }): Promise<void> {
     if (!options.assertStaffSessionLive) return;
     try {
