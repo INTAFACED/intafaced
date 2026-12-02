@@ -120,6 +120,10 @@ test('summarize: RED whenever anything else is red', () => {
     last(summarize({ ...statusRed, checks: [ok(1, 'Format'), ok(2, SEAL)] })).startsWith('RED'),
     'a red commit status makes the verdict RED, never GREEN',
   );
+  // merge-seal.yml's own `CI merge seal` status only follows its check run: never a second red line (project-state#4254).
+  const sealStatus = { ...sealBare, statuses: [{ context: SEAL, state: 'failure' }] };
+  check(!summarize(sealStatus).some((l) => l.includes(`status ${SEAL}`)), "the seal's own status is not listed again");
+  check(last(summarize(sealStatus)) === last(summarize(sealBare)), "and the seal's own status changes no verdict");
   const sealFirst = summarize({ ...testsRed, checks: [red(2, SEAL), ok(1, 'Format'), red(3, 'Tests (changed)')] });
   check(
     sealFirst.findIndex((l) => l.includes(SEAL)) > sealFirst.findIndex((l) => l.includes('Tests (changed)')),

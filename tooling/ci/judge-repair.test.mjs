@@ -268,7 +268,9 @@ test('merge-seal.yml runs it first in the seal job, never failing the job, and e
   assert.ok(steps[1].startsWith(`name: '${REPAIR_STEP}'`), steps[1].slice(0, 80));
   assert.match(steps[1], /\n {8}id: repair\n {8}continue-on-error: true\n/);
   assert.match(steps[1], /run: node tooling\/ci\/judge-repair\.mjs\n/);
-  for (const s of steps.slice(2)) assert.match(s, /\n {8}if: .*steps\.repair\.outputs\.pass != 'true'/, s.slice(0, 80));
+  // The last step sets the seal's commit status from the job's verdict, a repair's pass too (journey-seal.test.mjs).
+  assert.match(steps.at(-1), /^name: The seal's status follows this verdict\n {8}if: always\(\)\n/);
+  for (const s of steps.slice(2, -1)) assert.match(s, /\n {8}if: .*steps\.repair\.outputs\.pass != 'true'/, s.slice(0, 80));
 });
 
 test('a re-check leaves a seal still in the repair step alone, as one still in the wait step', () => {

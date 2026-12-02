@@ -4,7 +4,9 @@
 // exemption fails closed. tooling-tests.mjs runs this file.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readReport, rootInputs } from './journey-verdict.mjs';
@@ -2158,6 +2160,80 @@ test('review 7552-R1: merge-seal.yml seals a pull request retargeted to main (ed
   assert.match(sealJobSkipProblems(text.replace("    if: github.run_attempt == '1'\n", '')).join(), /first attempt only/);
   assert.match(text, /branches: \[main\]/);
   assert.doesNotMatch(text.replace('reopened, edited', 'reopened'), /reopened, edited/);
+});
+
+/** merge-seal.yml's job `name` (`now` or `seal`), from its key to the next job or the end. */
+const sealJobText = (text, name) => text.split(`\n  ${name}:\n`)[1].split(/\n {2}[a-z][a-z0-9-]*:\n/)[0];
+/** The step of `job` whose `- name:` is `step`, up to the next step. */
+const stepText = (job, step) => job.split('\n      - ').find((s) => s.startsWith(`name: ${step}\n`)) ?? '';
+/** The `run: |` block of a step, unindented. */
+const runBlock = (step) =>
+  step
+    .split('\n        run: |\n')[1]
+    .split('\n')
+    .filter((l) => l.startsWith('          ') || l === '')
+    .map((l) => l.slice(10))
+    .join('\n');
+
+test('project-state#4254: a waiting seal holds a pending `CI merge seal` status, so a watcher never reads its required checks as passed', () => {
+  const text = readFileSync(new URL('../../.github/workflows/merge-seal.yml', import.meta.url), 'utf8');
+  const now = sealJobText(text, 'now');
+  // First, before the decision: a run that waits leaves the status pending; a draft, which nothing seals, gets none.
+  const hold = now.split('\n    steps:\n')[1].split('\n      - ')[1];
+  assert.match(hold, /^name: Hold the seal's status pending\n/);
+  assert.match(hold, /\n {8}if: \$\{\{ !github\.event\.pull_request\.draft \}\}\n/);
+  assert.match(hold, /\n {8}continue-on-error: true\n/, 'a status it could not post never changes how the seal runs');
+  assert.match(hold, /statuses\/\$HEAD_SHA" -f state=pending -f context='CI merge seal' /);
+  assert.match(now, /\n {6}statuses: write\b/);
+  // Last in the seal job, whatever came before (a judges' repair too): the status follows the verdict.
+  const seal = sealJobText(text, 'seal');
+  const steps = seal.split('\n      - ').slice(1);
+  assert.match(steps.at(-1), /^name: The seal's status follows this verdict\n {8}if: always\(\)\n/);
+  assert.match(steps.at(-1), /\n {10}VERDICT: \$\{\{ job\.status \}\}\n/);
+  assert.match(seal, /\n {6}statuses: write\b/);
+});
+
+test("project-state#4254: the seal's status is green only on a green seal with auto-merge armed; an error fails the seal", () => {
+  const text = readFileSync(new URL('../../.github/workflows/merge-seal.yml', import.meta.url), 'utf8');
+  const script = runBlock(stepText(sealJobText(text, 'seal'), "The seal's status follows this verdict"));
+  const dir = mkdtempSync(join(tmpdir(), 'seal-status-'));
+  try {
+    // A stand-in `gh`: answers the pull request's armed read from ARMED (`error`: the read fails) and logs each call.
+    writeFileSync(
+      join(dir, 'gh'),
+      '#!/bin/bash\nprintf "%s\\n" "$*" >> "$LOG"\ncase "$*" in *"/pulls/"*) [ "$ARMED" = error ] && exit 1; echo "$ARMED";; esac\n',
+      { mode: 0o755 },
+    );
+    const run = (VERDICT, ARMED) => {
+      const LOG = join(dir, `log-${VERDICT}-${ARMED}`);
+      const r = spawnSync('bash', ['-e', '-c', script], {
+        env: {
+          PATH: `${dir}:${process.env.PATH}`,
+          LOG,
+          VERDICT,
+          ARMED,
+          REPO: 'o/r',
+          HEAD_SHA: 'a'.repeat(40),
+          PR_NUMBER: '7',
+          RUN_URL: 'u',
+        },
+        encoding: 'utf8',
+      });
+      const calls = existsSync(LOG) ? readFileSync(LOG, 'utf8').trim().split('\n') : [];
+      const post = calls.find((c) => c.startsWith('api -X POST repos/o/r/statuses/'));
+      return { code: r.status, state: /-f state=(\w+)/.exec(post ?? '')?.[1] ?? null, post };
+    };
+    assert.deepEqual([run('success', 'true').code, run('success', 'true').state], [0, 'success']);
+    assert.match(run('success', 'true').post, /-f context=CI merge seal /);
+    assert.equal(run('success', 'false').state, 'pending', 'green but not armed: arming judges it again');
+    assert.equal(run('failure', 'true').state, 'failure');
+    assert.equal(run('cancelled', 'true').state, 'failure');
+    const unread = run('success', 'error');
+    assert.notEqual(unread.code, 0, 'an unread pull request fails the seal, so its builder hears');
+    assert.equal(unread.state, null, 'and posts no status: the pending one stands');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('after CI finished, only the default branch seal is re-run; re-running ci.yml would loop (CI review on 7a7eb9a0)', async () => {

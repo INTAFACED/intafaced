@@ -14,7 +14,8 @@ name: CI merge seal
 #
 # One verdict per head, once its inputs have finished (INTAFACED/project-state#1574, 9 Nov 2026). A push, open, reopen,
 # edit or arming starts a run whose first attempt asks whether to seal now (the `now` job). Usually it waits: the seal
-# job is skipped, the head holds no `CI merge seal` check, and a missing required check blocks the merge. Each input
+# job is skipped, the head holds no `CI merge seal` check run but a pending `CI merge seal` commit status (below), and
+# both block the merge. Each input
 # (CI, the CI review, the journeys run the change needs) ends with a `Start the seal` job (journey-seal.mjs --recheck,
 # START_JOB); the one that finds every input finished re-runs this run, and that attempt is the verdict. A change that
 # could pass a seal job of its own while this one waits (one that touches .github/, sealNow) seals at once, as before.
@@ -66,9 +67,25 @@ jobs:
       contents: read # the default branch's scripts, and ci.yml at the head
       actions: read # the input runs on the head
       pull-requests: read # the changed files and the title
+      statuses: write # the seal's pending status on the head
     outputs:
       now: ${{ steps.now.outputs.now }}
     steps:
+      # While the seal waits, the head carries `CI merge seal` as a pending commit status. GitHub requires a status of
+      # the required check's name beside its check run (probe intafaced#12446, 2 Dec 2026: pending or failure blocks a
+      # merge, even beside a green seal), so a watcher reads a required check still going, not "every required check
+      # passed" while CI, the review and the journeys still run (T3's early wake, project-state#4254). The seal job's
+      # last step settles it. A draft gets none: nothing seals a draft, and its builder waits for CI alone. It never
+      # fails this job: without it the seal waits as before.
+      - name: Hold the seal's status pending
+        if: ${{ !github.event.pull_request.draft }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: gh api -X POST "repos/$REPO/statuses/$HEAD_SHA" -f state=pending -f context='CI merge seal' -f description='waits for CI, the CI review and the journeys it needs' -f target_url="$RUN_URL" --silent
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.repository.default_branch }}
@@ -85,7 +102,7 @@ jobs:
     # `CI merge seal` whenever the job runs. A skipped job counts as passing a required check (review 7552-R6), so its
     # name is an expression: GitHub names a skipped job's check run with the expression's raw text, never `CI merge seal`
     # (probe intafaced#7679, 9 Nov 2026), and a re-run attempt is named by the expression's value. So a waiting seal is
-    # no check at all, and a missing required check blocks the merge.
+    # no check run at all, and a missing required check blocks the merge, as does the `now` job's pending status.
     name: ${{ (github.run_attempt != '1' || needs.now.result != 'success' || needs.now.outputs.now == 'true') && 'CI merge seal' || 'CI merge seal waits for CI, the CI review and the journeys it needs' }}
     needs: [now]
     if: ${{ !cancelled() && (github.run_attempt != '1' || needs.now.result != 'success' || needs.now.outputs.now == 'true') }}
@@ -104,8 +121,9 @@ jobs:
     permissions:
       contents: read # the default branch's scripts
       actions: write # read CI's, the CI review's and the journeys' runs and jobs on the head; re-run a Doctrine gates job main's lint change made stale (ci-jobs-seal.mjs staleRulesRerun)
-      pull-requests: read # the changed files, title and body
+      pull-requests: read # the changed files, title and body; whether auto-merge is armed
       issues: read # the regression issues the journeys baseline names
+      statuses: write # the seal's commit status follows the verdict (the last step)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -178,3 +196,26 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
         run: node tooling/ci/factory-switch.mjs
+      # The `CI merge seal` commit status (the `now` job holds it pending) follows this job: red on a red seal; green only
+      # when the seal passed and auto-merge is armed now, so GitHub merges it at once. A green seal not armed stays
+      # pending, and arming starts a run that judges again (sealNow) and turns it green: GitHub reads a green status
+      # alone while a later run's seal does not yet exist (probe intafaced#12446: a green status with no seal check run
+      # let a merge through), so one left green could stand for a later edit or reopen. It runs after any step, a
+      # judges' repair too; an error here fails the seal, so a builder hears of it.
+      - name: The seal's status follows this verdict
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          VERDICT: ${{ job.status }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          state=failure desc='red on this head: the CI merge seal job says why'
+          if [ "$VERDICT" = success ]; then
+            armed=$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '.auto_merge != null')
+            if [ "$armed" = true ]; then state=success desc='sealed on this head'
+            else state=pending desc='green on this head; arming auto-merge judges it again and then passes it'; fi
+          fi
+          gh api -X POST "repos/$REPO/statuses/$HEAD_SHA" -f state="$state" -f context='CI merge seal' -f description="$desc" -f target_url="$RUN_URL" --silent

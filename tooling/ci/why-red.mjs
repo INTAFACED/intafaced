@@ -414,7 +414,10 @@ export function summarize({ sha, checks: all, annotations, failedSteps, statuses
     lines.get(seal.id).every((l) => l.includes(REVIEW_MISSING));
   const rerunFailed = statuses.some((s) => s.context === RERUN_STATUS && s.state === 'failure');
   const reviewIn = statuses.some((s) => s.context === REVIEW_STATUS && s.state === 'success');
-  const redStatuses = statuses.filter((s) => (s.state === 'failure' || s.state === 'error') && s.context !== RERUN_STATUS);
+  // The seal's own commit status (merge-seal.yml) only follows its check run, which is read above.
+  const redStatuses = statuses.filter(
+    (s) => (s.state === 'failure' || s.state === 'error') && s.context !== RERUN_STATUS && s.context !== SEAL,
+  );
 
   for (const c of running) out.push(`RUNNING  ${c.name}`);
   for (const c of red) {
