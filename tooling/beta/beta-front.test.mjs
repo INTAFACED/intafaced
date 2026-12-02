@@ -699,6 +699,14 @@ test('#12399: failed identity calls, signed out included, and app crashes are lo
       }),
       204,
     );
+    assert.equal(
+      await send('POST', BEACON_PATH, {
+        kind: 'rejection',
+        message: 'ResizeObserverLoopError: bad code 482913 for session eyJhbGciOiJIUzI1NiJ9abc_-',
+        where: '/',
+      }),
+      204,
+    );
     assert.equal(await send('POST', BEACON_PATH, 'not json'), 400);
     assert.equal(await send('POST', BEACON_PATH, { kind: 'error', message: 'no viewer' }, null), 403, 'no Access token, no beacon');
 
@@ -709,6 +717,13 @@ test('#12399: failed identity calls, signed out included, and app crashes are lo
         { msg: FRONT_EVENT.identity, viewer: token, call: 'auth.signUpStart', status: 500, code: 'identity.signup_failed' },
         { msg: FRONT_EVENT.identity, viewer: token, call: 'auth.signUpStart', status: 400, code: 'beta.signup_address_not_yours' },
         { msg: FRONT_EVENT.client, viewer: token, kind: 'error', message: 'TypeError: x is undefined at <address>', where: '/signup' },
+        {
+          msg: FRONT_EVENT.client,
+          viewer: token,
+          kind: 'rejection',
+          message: 'ResizeObserverLoopError: bad code <code> for session <secret>',
+          where: '/',
+        },
       ],
     );
     assert.ok(events.every((e) => Number.isFinite(e.time)));

@@ -343,10 +343,15 @@ function eventLogger(file) {
   };
 }
 
-/** Words with every address blanked, on one line, cut to WORDS_MAX. */
+/**
+ * Words with every address blanked, and every run that may be a secret (a code of 6 or more digits, a token, a session
+ * id or key: 16 or more hex, base64 or base64url characters, a digit among them, so a long error name stays), on one line, cut to WORDS_MAX: they go into public issues.
+ */
 const blanked = (text) =>
   String(text ?? '')
     .replace(/[^\s@<>"'`]+@[^\s@<>"'`]+/g, '<address>')
+    .replace(/(?=[A-Za-z+/_=-]*\d)[A-Za-z0-9+/_=-]{16,}/g, '<secret>')
+    .replace(/\d{6,}/g, '<code>')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, WORDS_MAX);
