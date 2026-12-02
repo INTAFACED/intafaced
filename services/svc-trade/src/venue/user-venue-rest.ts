@@ -281,6 +281,11 @@ async function streamPublicBook(
   } catch (error) {
     return venueRefusalReply(reply, error);
   }
+  const readerLeftWhileWatchOpened = reply.raw.destroyed || reply.request.raw.socket.destroyed;
+  if (readerLeftWhileWatchOpened) {
+    stop();
+    return;
+  }
   reply.hijack();
   reply.raw.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
   for (const text of queued) reply.raw.write(text);

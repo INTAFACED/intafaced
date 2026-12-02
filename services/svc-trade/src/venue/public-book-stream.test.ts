@@ -157,6 +157,29 @@ describe('the public book, pushed', () => {
     await expect.poll(() => books.open, { timeout: 2000 }).toBe(before);
   });
 
+  it('drops the watch of a reader who left before the stream opened', async () => {
+    let asking = false;
+    let opened: () => void = () => {};
+    const slow = new Promise<void>((r) => (opened = r));
+    await mount(true, async () => {
+      asking = true;
+      await slow;
+      return HttpUserVenue.connect({ baseUrl: venueUrl, timeoutMs: 2000 });
+    });
+    await expect.poll(() => books.open, { timeout: 2000 }).toBe(0);
+    const abort = new AbortController();
+    const asked = fetch(`${tradeUrl}/api/v1/venue/public-book/stream?symbol=BTC-PERP&depth=10`, { signal: abort.signal });
+    await expect.poll(() => asking).toBe(true);
+    abort.abort();
+    await asked.catch(() => {});
+    opened();
+    // A later reader of the same market shares whatever watch is left; once it goes, none may stay open.
+    const later = await open('BTC-PERP');
+    await later.next(1);
+    later.close();
+    await expect.poll(() => books.open, { timeout: 2000 }).toBe(0);
+  });
+
   it('refuses as public-book does before it streams: the door off, an unknown market', async () => {
     await mount(false);
     const off = await fetch(`${tradeUrl}/api/v1/venue/public-book/stream?symbol=BTC-PERP`);
