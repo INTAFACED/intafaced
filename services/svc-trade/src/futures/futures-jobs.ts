@@ -60,6 +60,7 @@ import {
   type DatedSettlementClaim,
   type DatedSettlementMarkets,
   type DatedSettlementPositions,
+  type DatedSettlementRestingOrders,
 } from './dated-futures-settlement.js';
 import type { FuturesLadderPolicy } from './maintenance-ladder.js';
 import { sqlAcceptedMarkStore } from './accepted-mark.js';
@@ -181,6 +182,7 @@ export interface FuturesJobsDeps {
     positions?: DatedSettlementPositions;
     markClosed?: (positionId: string) => Promise<void>;
     claim?: DatedSettlementClaim;
+    restingOrders?: DatedSettlementRestingOrders;
   };
   setIntervalFn?: typeof setInterval;
   clearIntervalFn?: typeof clearInterval;
@@ -319,6 +321,12 @@ export function reportDatedSettlement(
   onError: (name: string, err: unknown) => void,
 ): void {
   for (const result of results) {
+    if (result.status === 'resting_cancel_failed') {
+      for (const item of result.failed) {
+        onError('futures.dated_settlement', new Error(`${item.code} marketId=${result.marketId} orderId=${item.orderId}: ${item.message}`));
+      }
+      continue;
+    }
     if (result.status !== 'settled') continue;
     for (const item of result.unsettled) {
       onError('futures.dated_settlement', new Error(`${item.code} positionId=${item.positionId}: ${item.message}`));
@@ -444,6 +452,7 @@ export function startFuturesJobs(deps: FuturesJobsDeps): FuturesJobsHandle {
   const reportError = deps.onError ?? ((name: string, err: unknown) => console.error(`[job-host] ${name}`, err));
 
   host.every('futures.dated_settlement', deps.config.liqIntervalMs, async () => {
+    const restingOrders = deps.datedSettlement?.restingOrders ?? deps.matchedLiquidation?.current?.expiredOrders;
     const results = await runDatedFuturesSettlementScan({
       now: deps.now ? deps.now() : new Date(),
       settlementFixingConfigured: deps.config.settlementFixing ?? '',
@@ -455,6 +464,7 @@ export function startFuturesJobs(deps: FuturesJobsDeps): FuturesJobsHandle {
       ledger: deps.ledger,
       markClosed: deps.datedSettlement?.markClosed,
       claim: dated.claim,
+      ...(restingOrders ? { restingOrders } : {}),
     });
     reportDatedSettlement(results, reportError);
   });

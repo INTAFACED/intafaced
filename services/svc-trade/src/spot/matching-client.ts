@@ -182,6 +182,7 @@ export interface EngineCancelResult {
   readonly orderId: string;
   readonly sequence: number | null;
   readonly cancellation: EngineCancellation | null;
+  readonly rejected?: EngineRejection | null;
 }
 
 export const SESSION_UNSUPPORTED = 'session_unsupported' as const;
