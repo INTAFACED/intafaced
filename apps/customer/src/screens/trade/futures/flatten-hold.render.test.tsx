@@ -229,6 +229,32 @@ describe('Flatten everything (J-derivatives-33)', () => {
     expect(verdict()?.getAttribute('data-verdict')).toBe('clear');
   });
 
+  it('#2 a leg the wallet has not signed yet is not marked sent: it waits for the wallet, then reads sent (#12325)', async () => {
+    // No trading session: the owner's wallet signs the close. Until it does, nothing has gone to the venue.
+    let signed: () => void = () => undefined;
+    let answer: (r: ActionResult) => void = () => undefined;
+    const run = vi.fn<RunAction>(async (_intent, opts) => {
+      await new Promise<void>((r) => (signed = r));
+      opts?.onSigned?.();
+      return new Promise<ActionResult>((r) => (answer = r));
+    });
+    render(run, [position('BTC-PERP', 'long', '0.5')]);
+    await hold();
+    expect(lines()[0]?.getAttribute('data-state')).toBe('signing');
+    expect(lines()[0]?.textContent).toContain('waiting for your wallet to sign');
+    await act(async () => {
+      signed();
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    expect(lines()[0]?.getAttribute('data-state')).toBe('sent');
+    venueReads.positions = [];
+    await act(async () => {
+      answer(filled);
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    expect(lines()[0]?.getAttribute('data-state')).toBe('done');
+  });
+
   it('an answer not known is read back from the venue; the next hold reads the same close, never a new one', async () => {
     const run = vi.fn<RunAction>().mockResolvedValue({ kind: 'unknown', clientOrderId: '0xc', nonce: null });
     render(run, [position('BTC-PERP', 'long', '0.5')]);
