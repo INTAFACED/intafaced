@@ -45,6 +45,8 @@ import { LedgerError, type PostRequest } from './types.js';
  * `marketPurchaseRefund`, `marketPurchaseRelease`).
  * And svc-pay's ramps: a deposit credited (`deposit`), one the chain took back (`depositReverse`), and a withdrawal's
  * hold, settle and reverse (`withdrawHold`, `withdrawSettle`, `withdrawReverse`), each with the quoted network fee.
+ * And svc-pay's chargebacks: the dispute's debit (`chargebackOpen`), the insurance fund's cover (`chargebackShortfall`),
+ * a won representment (`chargebackWon`) and the fund's repayment (`chargebackShortfallRecovered`).
  * And svc-trade's builder fees: one earned on a venue fill (`builderFeeEarn`), one claim the venue paid us
  * (`builderFeeReceive`), and the collected fees swept from our builder account to our wallet (`ownFundsMove`).
  * And svc-trade's copy fee share: a lead's share of the protocol fee on a follower fill (`sweepFeesToRewards` from `trade`,
@@ -352,6 +354,45 @@ const withdrawInput = (i: z.infer<typeof withdrawWire>) => {
   parseAmount(sum([amount, parsedFee]));
   return { ...rest, amount, fee: parsedFee };
 };
+/**
+ * A rail's own dispute id (`RailEvent.disputeId`), the business key of every chargeback post. Bounded so
+ * `pay.chargeback.open:<id>` fits the ledger's 200; a longer key (the recovery's) is refused by the post's own bound.
+ */
+const DISPUTE_ID = z.string().min(1).max(180);
+/** The disputed payment's id, recorded in the chargeback's meta only: no spaces. */
+const PAYMENT_REF = z
+  .string()
+  .min(1)
+  .max(128)
+  .regex(/^[^\s]+$/);
+/** A merchant's id, as its pots name it (`pay:clearing:<id>`, `pay:proceeds:<id>`) within the ledger's 128. */
+const MERCHANT_ID = z
+  .string()
+  .max(114)
+  .regex(/^[A-Za-z0-9._-]+(:[A-Za-z0-9._-]+)*$/);
+const chargebackFields = { disputeId: DISPUTE_ID, paymentId: PAYMENT_REF, merchantId: MERCHANT_ID, assetId: ACCOUNT_ASSET, rail: RAIL };
+/**
+ * `chargebackOpen` and `chargebackWon` as svc-pay books them (`chargeback-ledger.ts`): the two merchant legs, and the
+ * settled leg's pot (omitted is proceeds; `user` is the owner's available, `merchantUserId`).
+ */
+const chargebackWire = z
+  .object({
+    ...chargebackFields,
+    merchantUserId: UUID,
+    fromClearing: AMOUNT,
+    fromMerchantBalance: AMOUNT,
+    settledPot: z.enum(['proceeds', 'user']).optional(),
+  })
+  .strict();
+/** The recipe's `ChargebackInput` from the wire: both legs parsed, and their total must fit the book. */
+const chargebackInput = (i: z.infer<typeof chargebackWire>) => {
+  const fromClearing = parseAmount(i.fromClearing);
+  const fromMerchantBalance = parseAmount(i.fromMerchantBalance);
+  parseAmount(sum([fromClearing, fromMerchantBalance]));
+  return { ...i, fromClearing, fromMerchantBalance };
+};
+/** `chargebackShortfall` and `chargebackShortfallRecovered`: the part the insurance fund covers, and its repayment. */
+const chargebackShortfallWire = z.object({ ...chargebackFields, amount: AMOUNT }).strict();
 /**
  * A reward's own id without spaces (`bank.card.cashback:<authorizationId>`, svc-campaigns' stored reward key); `reward:<id>`
  * fits the ledger's 200.
@@ -905,6 +946,12 @@ const RECIPE_DOORS = {
   withdrawHold: door(withdrawWire, (i) => recipes.withdrawHold(withdrawInput(i))),
   withdrawSettle: door(withdrawWire, (i) => recipes.withdrawSettle(withdrawInput(i))),
   withdrawReverse: door(withdrawWire, (i) => recipes.withdrawReverse(withdrawInput(i))),
+  chargebackOpen: door(chargebackWire, (i) => recipes.chargebackOpen(chargebackInput(i))),
+  chargebackShortfall: door(chargebackShortfallWire, (i) => recipes.chargebackShortfall({ ...i, amount: parseAmount(i.amount) })),
+  chargebackWon: door(chargebackWire, (i) => recipes.chargebackWon(chargebackInput(i))),
+  chargebackShortfallRecovered: door(chargebackShortfallWire, (i) =>
+    recipes.chargebackShortfallRecovered({ ...i, amount: parseAmount(i.amount) }),
+  ),
   rewardPay: door(rewardPayWire, (i) => recipes.rewardPay({ ...i, amount: parseAmount(i.amount) })),
   sweepFeesToRewards: door(sweepFeesWire, (i) => recipes.sweepFeesToRewards({ ...i, amount: parseAmount(i.amount) })),
   staffHoldPlace: door(staffHoldPlaceWire, (i) => recipes.staffHoldPlace({ ...i, amount: parseAmount(i.amount) })),
@@ -1094,6 +1141,10 @@ const postRecipeInput = z.discriminatedUnion('recipe', [
   variant('withdrawHold'),
   variant('withdrawSettle'),
   variant('withdrawReverse'),
+  variant('chargebackOpen'),
+  variant('chargebackShortfall'),
+  variant('chargebackWon'),
+  variant('chargebackShortfallRecovered'),
   variant('rewardPay'),
   variant('sweepFeesToRewards'),
   variant('staffHoldPlace'),
@@ -1272,6 +1323,25 @@ const samplePayroll = {
   ],
 };
 const sampleDeposit = { userId: SAMPLE_USER, assetId: 'USDC', amount: '25', rail: 'bank-crypto-ledger', railRef: 'tx 0xabc' };
+/** svc-pay's chargeback: 30 from the unsettled window, 5 from settled proceeds. */
+const sampleChargeback = {
+  disputeId: 'dsp-1',
+  paymentId: 'pay-1',
+  merchantId: SAMPLE_BUSINESS,
+  merchantUserId: SAMPLE_USER,
+  assetId: 'USDT',
+  rail: 'card-sandbox',
+  fromClearing: '30',
+  fromMerchantBalance: '5',
+};
+const sampleChargebackShortfall = {
+  disputeId: 'dsp-1',
+  paymentId: 'pay-1',
+  merchantId: SAMPLE_BUSINESS,
+  assetId: 'USDT',
+  rail: 'card-sandbox',
+  amount: '10',
+};
 const sampleWithdraw = {
   userId: SAMPLE_USER,
   assetId: 'USDC',
@@ -1469,6 +1539,11 @@ export const LEDGER_POST_RECIPE = defineProcedure({
     { verdict: 'accept', input: { recipe: 'withdrawReverse', input: sampleWithdraw } },
     { verdict: 'accept', input: { recipe: 'withdrawHold', input: { ...sampleWithdraw, fee: '0.5' } } },
     { verdict: 'accept', input: { recipe: 'depositReverse', input: { ...sampleDeposit, depositId: 'bank-crypto-ledger:0xabc' } } },
+    { verdict: 'accept', input: { recipe: 'chargebackOpen', input: sampleChargeback } },
+    { verdict: 'accept', input: { recipe: 'chargebackOpen', input: { ...sampleChargeback, settledPot: 'user' } } },
+    { verdict: 'accept', input: { recipe: 'chargebackShortfall', input: sampleChargebackShortfall } },
+    { verdict: 'accept', input: { recipe: 'chargebackWon', input: sampleChargeback } },
+    { verdict: 'accept', input: { recipe: 'chargebackShortfallRecovered', input: sampleChargebackShortfall } },
     { verdict: 'accept', input: { recipe: 'rewardPay', input: sampleReward } },
     { verdict: 'accept', input: { recipe: 'sweepFeesToRewards', input: sampleSweep } },
     {
@@ -1662,6 +1737,8 @@ export const LEDGER_POST_RECIPE = defineProcedure({
     { verdict: 'refuse', input: { recipe: 'deposit', input: { ...sampleDeposit, subAccountId: SAMPLE_SPACE } } },
     { verdict: 'refuse', input: { recipe: 'withdrawHold', input: { ...sampleWithdraw, fee: '-1' } } },
     { verdict: 'refuse', input: { recipe: 'depositReverse', input: { ...sampleDeposit, depositId: 'tx 0xabc' } } },
+    { verdict: 'refuse', input: { recipe: 'chargebackOpen', input: { ...sampleChargeback, settledPot: 'house' } } },
+    { verdict: 'refuse', input: { recipe: 'chargebackShortfall', input: { ...sampleChargebackShortfall, merchantId: 'a b' } } },
     { verdict: 'refuse', input: { recipe: 'withdrawSettle', input: { ...sampleWithdraw, rail: 'card sim' } } },
     { verdict: 'refuse', input: { recipe: 'rewardPay', input: { ...sampleReward, reason: 'Cash Back' } } },
     { verdict: 'refuse', input: { recipe: 'sweepFeesToRewards', input: { ...sampleSweep, sourceModule: 'Trade' } } },

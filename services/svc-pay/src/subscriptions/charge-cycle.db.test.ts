@@ -12,6 +12,7 @@ import { signPayload } from '../rails/webhook-signature.js';
 import { SubscriptionService, type SubscriptionInvoiceOpener, type SubscriptionServiceOptions } from './subscription-service.js';
 import { MAX_ATTEMPTS_PER_CYCLE, chargeIdempotencyKey } from './charge-cycle.js';
 import { truncatePayForTest } from '../payment-events-test-reset.js';
+import { payLedgerOver } from '../ledger-client.js';
 
 /**
  * THE RECURRING CHARGE CYCLE, END TO END, ASSERTED ON BALANCES.
@@ -182,7 +183,7 @@ describe('svc-pay subscription charge cycle PG-hard', () => {
     subs: SubscriptionService;
   } {
     let subs: SubscriptionService;
-    pay = new PayService(sql, ledger, new RailRegistry([card]), {
+    pay = new PayService(sql, payLedgerOver(ledger), new RailRegistry([card]), {
       defaultFeeBps: options.defaultFeeBps,
       afterPaymentEvent: async (event) => {
         // The watch half of invoice-and-watch: a capture settles the period.

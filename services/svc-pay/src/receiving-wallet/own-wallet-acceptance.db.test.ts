@@ -29,6 +29,7 @@ import type { MerchantCaller } from '../merchant-ops/roles.js';
 import { readExtendedPublicKey, receivingAddress } from './keys.js';
 import { outsideFundsOf } from './outside-funds.js';
 import { ReceivingWallets } from './wallet.js';
+import { payLedgerOver } from '../ledger-client.js';
 
 /**
  * J-merchant-04 on the launch money model (OWNER 226): with the custodial layer off, a payer's crypto at hosted checkout
@@ -110,7 +111,7 @@ describe('launch money model: hosted checkout pays the business, our ledger reco
   ) =>
     new PayService(
       sql,
-      ledger,
+      payLedgerOver(ledger),
       new RailRegistry([new CryptoNativeAdapter({ chain, secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 }), bank]),
       {
         custodyLayer: over.custodyLayer ?? 'off',

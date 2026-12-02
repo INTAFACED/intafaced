@@ -629,6 +629,142 @@ test("every address-taking identity call is refused at the front for any address
   }
 });
 
+test('#12399: failed identity calls, signed out included, and app crashes are logged by viewer at the front; any request marks the viewer seen', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const http = await import('node:http');
+  const vm = await import('node:vm');
+  const { frontApp, WATCH_SCRIPT, BEACON_PATH, FRONT_EVENT } = await import('./beta-front.mjs');
+  const { readFrontEvents } = await import('./beta-testers.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-front-events-'));
+  const eventsFile = path.join(dir, 'front-events.log');
+  const seenFile = path.join(dir, 'seen.json');
+  const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
+  const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
+  const token = viewerToken('alice@gmail.com');
+  const upstream = http.createServer((req, res) => {
+    req.resume();
+    req.on('end', () => {
+      if (req.url.startsWith('/api/identity/trpc/auth.signUpStart')) {
+        res.writeHead(500, { 'content-type': 'application/json' });
+        return void res.end(
+          '{"error":{"message":"boom","code":-32603,"data":{"code":"INTERNAL_SERVER_ERROR","appCode":"identity.signup_failed"}}}',
+        );
+      }
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end('{}');
+    });
+  });
+  const upPort = await listen(upstream);
+  const front = frontApp({ upstream: upPort, statusFile: '/nonexistent/status.json', eventsFile, seenFile });
+  const port = await listen(front);
+  const send = (method, p, body, cookie = `CF_Authorization=${jwt({ email: 'alice@gmail.com' })}`) =>
+    new Promise((resolve, reject) => {
+      const text = body === undefined ? '' : typeof body === 'string' ? body : JSON.stringify(body);
+      const r = http.request(
+        {
+          host: '127.0.0.1',
+          port,
+          method,
+          path: p,
+          headers: {
+            host: 'beta.intafaced.com',
+            'content-type': 'application/json',
+            'content-length': Buffer.byteLength(text),
+            ...(cookie ? { cookie } : {}),
+          },
+        },
+        (res) => {
+          res.resume();
+          res.on('end', () => resolve(res.statusCode));
+        },
+      );
+      r.on('error', reject);
+      r.end(text);
+    });
+  try {
+    // A sign-up the stack fails (signed out: no session), one the front refuses, and one that passes.
+    assert.equal(
+      await send('POST', '/api/identity/trpc/auth.signUpStart?x=alice%40gmail.com', { email: `${token}.1@local-test.invalid` }),
+      500,
+    );
+    assert.equal(await send('POST', '/api/identity/trpc/auth.signUpStart', { email: 'alice@gmail.com' }), 400);
+    assert.equal(await send('POST', '/api/identity/trpc/auth.me', {}), 200);
+    // The app's crash beacon.
+    assert.equal(
+      await send('POST', BEACON_PATH, {
+        kind: 'error',
+        message: 'TypeError: x is undefined at alice@gmail.com',
+        where: '/signup?email=a@b.c',
+      }),
+      204,
+    );
+    assert.equal(
+      await send('POST', BEACON_PATH, {
+        kind: 'rejection',
+        message: 'ResizeObserverLoopError: bad code 482913 for session eyJhbGciOiJIUzI1NiJ9abc_-',
+        where: '/',
+      }),
+      204,
+    );
+    assert.equal(await send('POST', BEACON_PATH, 'not json'), 400);
+    assert.equal(await send('POST', BEACON_PATH, { kind: 'error', message: 'no viewer' }, null), 403, 'no Access token, no beacon');
+
+    const events = readFrontEvents(eventsFile);
+    assert.deepEqual(
+      events.map(({ time: _t, ...e }) => e),
+      [
+        { msg: FRONT_EVENT.identity, viewer: token, call: 'auth.signUpStart', status: 500, code: 'identity.signup_failed' },
+        { msg: FRONT_EVENT.identity, viewer: token, call: 'auth.signUpStart', status: 400, code: 'beta.signup_address_not_yours' },
+        { msg: FRONT_EVENT.client, viewer: token, kind: 'error', message: 'TypeError: x is undefined at <address>', where: '/signup' },
+        {
+          msg: FRONT_EVENT.client,
+          viewer: token,
+          kind: 'rejection',
+          message: 'ResizeObserverLoopError: bad code <code> for session <secret>',
+          where: '/',
+        },
+      ],
+    );
+    assert.ok(events.every((e) => Number.isFinite(e.time)));
+    assert.ok(!fs.readFileSync(eventsFile, 'utf8').includes('alice@gmail.com'), 'never an address in the log');
+    assert.equal(fs.statSync(eventsFile).mode & 0o777, 0o600);
+    assert.ok(
+      Date.parse(JSON.parse(fs.readFileSync(seenFile, 'utf8')).tokens[token]) > Date.now() - 60_000,
+      'any request marks the viewer seen',
+    );
+  } finally {
+    front.close();
+    upstream.close();
+  }
+
+  // The page's script sends each uncaught error and rejected promise of the app's own code to the beacon.
+  const beacons = [];
+  const listeners = {};
+  const sandbox = {
+    fetch: async () => ({ json: async () => ({ hold: null, changed: null }) }),
+    setInterval: () => 1,
+    clearInterval: () => {},
+    location: { reload: () => {}, origin: 'https://beta.intafaced.com', pathname: '/trade' },
+    navigator: { sendBeacon: (url, body) => beacons.push({ url, body: JSON.parse(body) }) },
+    addEventListener: (type, fn) => (listeners[type] = fn),
+  };
+  sandbox.window = sandbox;
+  vm.runInNewContext(WATCH_SCRIPT, sandbox);
+  listeners.error({ message: 'Uncaught TypeError: boom', filename: 'https://beta.intafaced.com/assets/index.js', lineno: 3, colno: 9 });
+  listeners.error({ message: 'extension noise', filename: 'chrome-extension://abc/x.js' });
+  listeners.unhandledrejection({ reason: new Error('fetch failed') });
+  assert.deepEqual(
+    beacons.map((b) => [b.url, b.body.kind, b.body.message, b.body.where]),
+    [
+      [BEACON_PATH, 'error', 'Uncaught TypeError: boom (index.js:3:9)', '/trade'],
+      [BEACON_PATH, 'rejection', 'Error: fetch failed', '/trade'],
+    ],
+  );
+  fs.rmSync(dir, { recursive: true });
+});
+
 // #12398: three ways past the front's limits, each closed here.
 async function frontHarness(options = {}) {
   const http = await import('node:http');

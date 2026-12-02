@@ -25,6 +25,7 @@ import {
   runPayoutReconcilePass,
   startPayoutReconciler,
 } from './payout-reconciler.js';
+import { payLedgerOver } from './ledger-client.js';
 
 /**
  * A dispatched payout is finished by a scheduled job, not only by a hand call.
@@ -94,7 +95,7 @@ describe('payout reconciler job', { timeout: 30_000 }, () => {
       crypto,
       new BankPayoutAbsentAdapter(),
     ]);
-    pay = new PayService(sql, ledger as LedgerClient, rails, {
+    pay = new PayService(sql, payLedgerOver(ledger as LedgerClient), rails, {
       payoutDestinations: memoryPayoutDestinations(),
       checkoutRiskBand: 'low',
       routingProfiles: REFERENCE_RAIL_ROUTING_PROFILES.map((p) =>

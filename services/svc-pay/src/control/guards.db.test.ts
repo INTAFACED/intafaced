@@ -71,7 +71,7 @@ describe('W1 control guards', () => {
 
   const required = () => composeGuards(createControlGuards({ sql, mode: 'required', ledger }));
   const service = (guards = required()) =>
-    new PayService(sql, ledger, rails, {
+    new PayService(sql, payLedgerOver(ledger), rails, {
       payoutDestinations: memoryPayoutDestinations(),
       guards,
       checkoutRiskBand: 'low',

@@ -222,3 +222,24 @@ test('a revoked token is off the invite list for good, and a pass gives its acco
   assert.deepEqual(revokePlan({ users, token: alice }), ['a1', 'a2']);
   fs.rmSync(dir, { recursive: true });
 });
+
+test('#12399: a viewer the front saw on any request counts as on, but only once invited by the mailbox', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-invited-'));
+  const files = betaPaths(dir);
+  const now = Date.parse('2026-12-02T06:00:00Z');
+  const since = now - INVITED_RECENT_MS;
+  const bob = viewerToken('bob@x.io');
+  assert.equal(recordInvited(files.invited, alice, new Date(now - 3 * 24 * 3_600_000)), true);
+  fs.writeFileSync(
+    files.seen,
+    JSON.stringify({ tokens: { [alice]: new Date(now - 3_600_000).toISOString(), [bob]: new Date(now).toISOString() } }),
+  );
+  assert.equal(readInvited(files.invited, { seenSince: since }).size, 0, 'without the front file, the mailbox visit 3 days ago is all');
+  assert.deepEqual(
+    [...readInvited(files.invited, { seenSince: since, seen: files.seen })],
+    [alice],
+    'a passkey sign-in an hour ago counts',
+  );
+  assert.deepEqual([...readInvited(files.invited)], [alice], 'the front never adds anyone to the invite list');
+  fs.rmSync(dir, { recursive: true });
+});

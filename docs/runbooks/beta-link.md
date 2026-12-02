@@ -134,7 +134,8 @@ Any other account, uninvited or made on the box, gets nothing. The pass's lines 
 **Remove a tester** (#12398): `node tooling/beta/beta-host.mjs revoke <their Access email>`. Their token leaves
 `invited.json` for good (kept under `revoked`): the front refuses them every request, the mailbox refuses them and never
 records them again, no pass approves or funds their accounts or keeps their TEST partner grant, and every live session of
-their accounts on the beta stack ends. Their seat on the Access invite list is removed in Cloudflare.
+their accounts on the beta stack ends. `revoke` does not touch Cloudflare: removing their seat on the Access invite list is a
+separate step, by hand, in the Cloudflare dashboard.
 
 **Sign-up on the beta** takes the mailed code: the front refuses the stack's code-less `auth.register` door, which the dev
 stack keeps open for its own tools, and any request whose raw path is not its normal form (a `.` or `..` segment, `%2e`

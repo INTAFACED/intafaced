@@ -17,6 +17,7 @@ import { BankPayoutAbsentAdapter } from './rails/bank-payout.js';
 import { MemoryChain } from './rails/chain-port.js';
 import { railFailure } from './rails/rail-adapter.js';
 import { REFERENCE_RAIL_ROUTING_PROFILES } from './routing/decide.js';
+import { payLedgerOver } from './ledger-client.js';
 
 /**
  * A payout whose frozen net a refund has drawn below is refused before it is admitted.
@@ -85,7 +86,7 @@ describe('refund of a settled payment before its payout', { timeout: 30_000 }, (
       crypto,
       new BankPayoutAbsentAdapter(),
     ]);
-    pay = new PayService(sql, ledger as LedgerClient, rails, {
+    pay = new PayService(sql, payLedgerOver(ledger as LedgerClient), rails, {
       disputeCases: new PostgresDisputeCaseStore(sql),
       payoutDestinations: memoryPayoutDestinations(),
       checkoutRiskBand: 'low',

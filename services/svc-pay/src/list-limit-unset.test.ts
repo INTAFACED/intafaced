@@ -302,7 +302,7 @@ describe('svc-pay list/history limit unset refuse', () => {
     };
     const ledger = {} as LedgerClient;
     const rails = new RailRegistry([]);
-    const pay = (sql: Sql) => new PayService(sql, ledger, rails);
+    const pay = (sql: Sql) => new PayService(sql, payLedgerOver(ledger), rails);
 
     await omitted((sql) => pay(sql).listPayments({ merchantId: MERCHANT }), 'pay.payment_list_limit_unset');
     await given((sql) => pay(sql).listPayments({ merchantId: MERCHANT, limit: 7 }), 8);

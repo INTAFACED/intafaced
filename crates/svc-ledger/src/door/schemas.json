@@ -3674,13 +3674,97 @@
       ],
       "catchall": "strict"
     },
+    { "t": "literal", "values": ["chargebackOpen"] },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 180 }
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "max_length", "n": 114 },
+        { "k": "regex", "src": "/^[A-Za-z0-9._-]+(:[A-Za-z0-9._-]+)*$/" }
+      ]
+    },
+    { "t": "enum", "values": ["proceeds", "user"] },
+    { "t": "optional", "in": 786 },
+    {
+      "t": "object",
+      "shape": [
+        ["disputeId", 784],
+        ["paymentId", 484],
+        ["merchantId", 785],
+        ["assetId", 419],
+        ["rail", 477],
+        ["merchantUserId", 273],
+        ["fromClearing", 276],
+        ["fromMerchantBalance", 276],
+        ["settledPot", 787]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 783],
+        ["input", 788],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["chargebackShortfall"] },
+    {
+      "t": "object",
+      "shape": [
+        ["disputeId", 784],
+        ["paymentId", 484],
+        ["merchantId", 785],
+        ["assetId", 419],
+        ["rail", 477],
+        ["amount", 276]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 790],
+        ["input", 791],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["chargebackWon"] },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 793],
+        ["input", 788],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["chargebackShortfallRecovered"] },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 795],
+        ["input", 791],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
     {
       "t": "dunion",
       "disc": "recipe",
       "options": [
         693, 694, 775, 695, 696, 697, 698, 699, 700, 701, 702, 703, 704, 705, 706, 707, 708, 709, 710, 711, 712, 713, 714, 715, 716, 778,
-        780, 781, 782, 717, 718, 719, 720, 721, 722, 723, 724, 725, 726, 727, 728, 729, 730, 731, 732, 733, 734, 735, 736, 737, 738, 739,
-        740, 741, 742, 743, 744, 745, 746, 747, 748, 749, 750, 751, 752, 753, 754, 755, 756, 757, 758, 759, 760, 761, 764, 767, 770
+        780, 781, 782, 789, 792, 794, 796, 717, 718, 719, 720, 721, 722, 723, 724, 725, 726, 727, 728, 729, 730, 731, 732, 733, 734, 735,
+        736, 737, 738, 739, 740, 741, 742, 743, 744, 745, 746, 747, 748, 749, 750, 751, 752, 753, 754, 755, 756, 757, 758, 759, 760, 761,
+        764, 767, 770
       ]
     }
   ],
@@ -3720,7 +3804,7 @@
     "transactionsExist": 259,
     "reconciliationEvaluations": 262,
     "restoreWatermark": 268,
-    "postRecipe": 783,
+    "postRecipe": 797,
     "controlRun": 490,
     "evaluationFeed": 514,
     "postRecipeReply": 438,

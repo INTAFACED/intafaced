@@ -10,6 +10,10 @@
  * this repo is public and its issues are read by agents, so the request's text stays on the box
  * (`beta-host.mjs testers` prints it). The agents' own walks (beta-invited.mjs agentsInvite) are never reported.
  *
+ * The public front's record of failed identity calls (signed out included) and app crashes (beta-testers.mjs
+ * frontTrouble) becomes one issue per kind of trouble a builder must fix: a server error or a crash, by call and code or
+ * by room and words (any address blanked at the front), with how many testers and times; never a viewer token (#12399).
+ *
  * One issue per tester's stuck and per help request: reports.json in the beta's folder records each key's issue. A tester
  * seen stuck again (a new stage or a new kind of trouble, beta-testers.mjs stuckSince) gets a comment on their issue, not
  * a second one. Before a new issue the key's marker is searched for on the repo, so a pass that died after creating one
@@ -55,9 +59,28 @@ const READ_ON_BOX = "Read the tester's whole record on the box: `node tooling/be
  * actions in order: `{ kind: 'open', key, title, body }` or `{ kind: 'comment', key, issue, body }`, and the
  * record of who is stuck now (`stuckSince` per stuck key, cleared when a tester is no longer stuck).
  */
-export function planReports({ rows, filed = {} }) {
+export function planReports({ rows, front = [], filed = {} }) {
   const actions = [];
   const now = {};
+  for (const g of front) {
+    if (!g.report || filed[g.key]?.issue) continue;
+    const seen = `- Seen: ${g.viewers} tester(s), ${g.times} time(s), first ${g.first}, last ${g.last}`;
+    actions.push(
+      g.kind === 'identity'
+        ? {
+            kind: 'open',
+            key: g.key,
+            title: `beta: a tester's identity call failed: ${g.call} answered ${g.status}${g.code ? ` ${g.code}` : ''}`,
+            body: `The beta's public front saw an identity call fail (tooling/beta/beta-front.mjs), signed in or out.\n\n- Call: \`${g.call}\`\n- Answered: ${g.status}${g.code ? ` \`${g.code}\`` : ''}\n${seen}\n\n${READ_ON_BOX}\n\n${marker(g.key)}\n`,
+          }
+        : {
+            kind: 'open',
+            key: g.key,
+            title: `beta: the app crashed on ${g.where}: ${g.error}`,
+            body: `The beta app's page sent an uncaught ${g.error === 'rejection' ? 'promise rejection' : 'error'} (tooling/beta/beta-front.mjs BEACON_PATH).\n\n- Room: \`${g.where}\`\n- Words: ${quoted(g.message)}\n${seen}\n\n${READ_ON_BOX}\n\n${marker(g.key)}\n`,
+          },
+    );
+  }
   for (const row of rows) {
     if (row.agents) continue;
     const key = `stuck:${row.accountId}`;
@@ -168,9 +191,9 @@ const reportsPath = (root) => path.join(root, 'reports.json');
  * One pass: plan, then carry out each action, saving the record after each, so a failed call loses nothing done before
  * it. Returns the log lines.
  */
-export function runReports({ rows, file, deps }) {
+export function runReports({ rows, front = [], file, deps }) {
   const doc = readJson(file, null) ?? { kind: 'intafaced-beta-reports', filed: {} };
-  const { actions, now } = planReports({ rows, filed: doc.filed });
+  const { actions, now } = planReports({ rows, front, filed: doc.filed });
   const lines = [];
   const save = () => writePrivate(file, doc);
   for (const a of actions) {
@@ -198,11 +221,11 @@ async function main(argv) {
   const i = argv.indexOf('--root');
   const root = i >= 0 && argv[i + 1] ? path.resolve(argv[i + 1]) : path.join(os.homedir(), '.intafaced', 'beta');
   const { readView } = await import('./beta-testers.mjs');
-  const { rows, helpUnread } = await readView({ root });
+  const { rows, helpUnread, front } = await readView({ root });
   if (helpUnread) console.log(`reports: help requests not read: ${helpUnread}`);
   if (argv.includes('--dry'))
-    return void console.log(JSON.stringify(planReports({ rows, filed: readJson(reportsPath(root), {})?.filed }), null, 2));
-  for (const line of runReports({ rows, file: reportsPath(root), deps: ghDeps() })) console.log(line);
+    return void console.log(JSON.stringify(planReports({ rows, front, filed: readJson(reportsPath(root), {})?.filed }), null, 2));
+  for (const line of runReports({ rows, front, file: reportsPath(root), deps: ghDeps() })) console.log(line);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === SELF) {
