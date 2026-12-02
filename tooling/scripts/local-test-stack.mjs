@@ -190,6 +190,7 @@ import {
   localPgOsUser,
   stackCustodyLayer,
   stackCustodyOff,
+  startCustodyLayer,
   custodyOffRefusal,
   DEFAULT_SERVICES,
 } from './local-test-state.mjs';
@@ -2474,7 +2475,9 @@ export function userVenueOn(env = process.env) {
 }
 
 /** The environment the TEST venue server runs with (exported for static host checks). */
-export function testVenueEnv({ kind, hl, venueId, chain, strict = false, env = process.env }) {
+export function testVenueEnv({ kind, hl, venueId, chain, strict, env = process.env }) {
+  const strictOn =
+    typeof strict === 'boolean' ? strict : venueSimStrictOn(env.LOCAL_STACK_VENUE_SIM_STRICT, startCustodyLayer(env) === 'off');
   return {
     ...baseEnv(),
     APP_ENV: 'dev',
@@ -2484,7 +2487,7 @@ export function testVenueEnv({ kind, hl, venueId, chain, strict = false, env = p
     TEST_VENUE_DEPOSIT_TOKEN: chain?.usdToken ?? '',
     // Which venue the first one is: the simulator, or the Hyperliquid test network recorded or live (#10203).
     TEST_VENUE_KIND: kind,
-    TEST_VENUE_STRICT: strict ? 'on' : 'off',
+    TEST_VENUE_STRICT: strictOn ? 'on' : 'off',
     // The Hyperliquid recording and the address it is for; blank: none. Never a key.
     LOCAL_STACK_HL_RECORDING: hl.recording ?? '',
     LOCAL_STACK_HL_TRADER: hl.trader ?? '',
@@ -2505,7 +2508,9 @@ export async function startTestVenue(name = 'test-venue', { stop = stopForNewBui
   const kind = userVenueKind(process.env.LOCAL_STACK_USER_VENUE) ?? '';
   let strict = false;
   try {
-    strict = name === 'test-venue' && venueSimStrictOn(process.env.LOCAL_STACK_VENUE_SIM_STRICT);
+    const defaultStrict =
+      (process.env.LOCAL_STACK_CUSTODY_LAYER ?? '').trim() !== '' ? startCustodyLayer(process.env) === 'off' : stackCustodyOff(STATE);
+    strict = name === 'test-venue' && venueSimStrictOn(process.env.LOCAL_STACK_VENUE_SIM_STRICT, defaultStrict);
   } catch (err) {
     fail(err.message, 2);
   }

@@ -908,11 +908,9 @@ jobs:
           files=$(jq -r --argjson n "$SHARD" '.[$n - 1]' <<<"$SHARDS")
           custody=$(bash tooling/ci/journey-shard.sh custody "$files")
           test_markets=$(bash tooling/ci/journey-shard.sh test-markets "$files")
-          venue_strict=$(bash tooling/ci/journey-shard.sh venue-strict "$files")
-          echo "custody $custody, test markets $test_markets, venue strict $venue_strict (tooling/scripts/launch-custody.mjs)"
+          echo "custody $custody, test markets $test_markets (tooling/scripts/launch-custody.mjs)"
           echo "LOCAL_STACK_CUSTODY_LAYER=$custody" >> "$GITHUB_ENV"
           echo "LOCAL_STACK_TEST_MARKETS=$test_markets" >> "$GITHUB_ENV"
-          echo "LOCAL_STACK_VENUE_SIM_STRICT=$venue_strict" >> "$GITHUB_ENV"
 
       # The browser and its system packages come from GitHub's cache, so an outage of Ubuntu's mirror or the browser host
       # does not stop the shard (.github/actions/browser says why and how). Every outside call there is time-boxed and

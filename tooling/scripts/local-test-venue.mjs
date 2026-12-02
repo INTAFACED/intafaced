@@ -90,13 +90,15 @@ export function userVenueCount(raw) {
 }
 
 /**
- * `LOCAL_STACK_VENUE_SIM_STRICT` / `TEST_VENUE_STRICT` (#12367): unset, blank or `off` is off (the default simulator
- * mode); `on` runs `venue-sim` in strict real-venue mode (5 sig figs, `null` price bands and per-market fees,
- * `not_offered` arrivals, cancel visible one poll later, per-minute weight cap answering 429). Anything else throws.
+ * `LOCAL_STACK_VENUE_SIM_STRICT` / `TEST_VENUE_STRICT` (#12367): `on` runs `venue-sim` in strict real-venue mode
+ * (5 sig figs, `null` price bands and per-market fees, `not_offered` arrivals, cancel visible one poll later,
+ * per-minute weight cap answering 429); `off` runs the permissive simulator mode. Unset or blank takes `defaultOn`
+ * (`true` on custody-off launch-desk stacks in `local-test-stack.mjs`, `false` elsewhere). Anything else throws.
  */
-export function venueSimStrictOn(raw) {
+export function venueSimStrictOn(raw, defaultOn = false) {
   const text = (raw ?? '').trim();
-  if (text === '' || text === 'off') return false;
+  if (text === '') return defaultOn;
+  if (text === 'off') return false;
   if (text === 'on') return true;
   throw new Error(`LOCAL_STACK_VENUE_SIM_STRICT must be unset, off or on (got ${JSON.stringify(raw)})`);
 }
