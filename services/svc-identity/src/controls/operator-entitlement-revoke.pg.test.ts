@@ -29,9 +29,14 @@ import { createIdentityRequestContext } from './founder-context.js';
 
 /** Loaded at runtime so the identity test project does not pull svc-edge into rootDir. */
 const edgeAdminApiHref = new URL('../../../svc-edge/src/admin-api.ts', import.meta.url).href;
-const edgeControlPlaneHref = new URL('../../../svc-edge/src/control-plane.ts', import.meta.url).href;
 const edgeKillSwitchHref = new URL('../../../svc-edge/src/kill-switch.ts', import.meta.url).href;
 const edgeLiveAuthorityHref = new URL('../../../svc-edge/src/live-authority.ts', import.meta.url).href;
+
+interface EdgeAdminApi {
+  authenticate(header: string | undefined): Promise<Principal>;
+  authenticateRead(header: string | undefined): Promise<Principal>;
+  authenticateLookup(header: string | undefined): Promise<Principal>;
+}
 
 interface EdgeModules {
   readonly KillSwitchState: new () => unknown;
@@ -42,8 +47,7 @@ interface EdgeModules {
       ledger: null;
       sessionLive: (principal: Principal) => Promise<void>;
     },
-  ) => unknown;
-  readonly registerAdminRoutes: (app: FastifyInstance, admin: unknown) => void;
+  ) => EdgeAdminApi;
   readonly readEdgeAuthority: (
     principal: Principal,
     options: {
@@ -57,16 +61,14 @@ interface EdgeModules {
 }
 
 async function loadEdgeModules(): Promise<EdgeModules> {
-  const [adminApi, controlPlane, killSwitch, liveAuthority] = await Promise.all([
+  const [adminApi, killSwitch, liveAuthority] = await Promise.all([
     import(edgeAdminApiHref),
-    import(edgeControlPlaneHref),
     import(edgeKillSwitchHref),
     import(edgeLiveAuthorityHref),
   ]);
   return {
     KillSwitchState: killSwitch.KillSwitchState,
     createAdminApi: adminApi.createAdminApi,
-    registerAdminRoutes: controlPlane.registerAdminRoutes,
     readEdgeAuthority: liveAuthority.readEdgeAuthority,
     resetEdgeAuthorityState: liveAuthority.resetEdgeAuthorityState,
   };
@@ -111,7 +113,7 @@ if (!available) {
   let auth: AuthService;
   let identityServer: FastifyInstance;
   let identityUrl: string;
-  let edgeApp: FastifyInstance;
+  let edgeAdmin: EdgeAdminApi;
   let counter = 0;
 
   let firstId: string;
@@ -171,17 +173,12 @@ if (!available) {
     return (principal: Principal) => merged.createCaller(makeCallerContext(principal));
   };
 
-  let prevAppEnv: string | undefined;
-
   beforeAll(async () => {
-    prevAppEnv = process.env.APP_ENV;
-    process.env.APP_ENV = 'test';
     edgeMods = await loadEdgeModules();
   });
 
   beforeEach(async () => {
     edgeMods.resetEdgeAuthorityState();
-    if (edgeApp) await edgeApp.close();
     if (identityServer) await identityServer.close();
 
     bus.reset();
@@ -234,7 +231,7 @@ if (!available) {
     });
     identityUrl = await identityServer.listen({ host: '127.0.0.1', port: 0 });
 
-    // Mount real svc-edge admin routes with sessionLive calling identity's currentAuthority (exact svc-edge/src/index.ts wiring).
+    // Mount real svc-edge admin API with sessionLive calling identity's currentAuthority (exact svc-edge/src/index.ts wiring).
     const sessionLive = async (principal: Principal) => {
       if (
         principal.kid ||
@@ -251,20 +248,14 @@ if (!available) {
         throw new AuthError('Operator session is not live', 'token.invalid');
       }
     };
-    const admin = edgeMods.createAdminApi(new edgeMods.KillSwitchState(), {
+    edgeAdmin = edgeMods.createAdminApi(new edgeMods.KillSwitchState(), {
       tokens: tokenConfig,
       ledger: null,
       sessionLive,
     });
-    edgeApp = Fastify();
-    edgeMods.registerAdminRoutes(edgeApp, admin);
-    await edgeApp.ready();
   });
 
   afterAll(async () => {
-    if (prevAppEnv === undefined) delete process.env.APP_ENV;
-    else process.env.APP_ENV = prevAppEnv;
-    if (edgeApp) await edgeApp.close();
     if (identityServer) await identityServer.close();
     await db.drop();
   });
@@ -279,12 +270,9 @@ if (!available) {
     const callIdentity = makeIdentityCaller();
 
     // 1. Before revoke: operator's token opens edge admin doors and identity admin:write doors.
-    const statusBefore = await edgeApp.inject({
-      method: 'GET',
-      url: '/admin/status',
-      headers: { authorization: `Bearer ${secondAccessToken}` },
-    });
-    expect(statusBefore.statusCode, statusBefore.body).toBe(200);
+    await expect(edgeAdmin.authenticate(`Bearer ${secondAccessToken}`)).resolves.toMatchObject({ userId: secondId });
+    await expect(edgeAdmin.authenticateRead(`Bearer ${secondAccessToken}`)).resolves.toMatchObject({ userId: secondId });
+    await expect(edgeAdmin.authenticateLookup(`Bearer ${secondAccessToken}`)).resolves.toMatchObject({ userId: secondId });
 
     await expect(
       callIdentity(secondPrincipal).affiliates.freeze({
@@ -314,19 +302,9 @@ if (!available) {
     expect(revoked).toMatchObject({ outcome: 'changed', entitlement: { status: 'revoked', version: '2' } });
 
     // 3. Edge admin doors refuse the revoked operator's existing token immediately.
-    const statusAfterRevoke = await edgeApp.inject({
-      method: 'GET',
-      url: '/admin/status',
-      headers: { authorization: `Bearer ${secondAccessToken}` },
-    });
-    expect(statusAfterRevoke.statusCode).toBe(401);
-
-    const queueAfterRevoke = await edgeApp.inject({
-      method: 'GET',
-      url: '/admin/compliance/queue',
-      headers: { authorization: `Bearer ${secondAccessToken}` },
-    });
-    expect(queueAfterRevoke.statusCode).toBe(401);
+    await expect(edgeAdmin.authenticate(`Bearer ${secondAccessToken}`)).rejects.toMatchObject({ code: 'token.invalid' });
+    await expect(edgeAdmin.authenticateRead(`Bearer ${secondAccessToken}`)).rejects.toMatchObject({ code: 'token.invalid' });
+    await expect(edgeAdmin.authenticateLookup(`Bearer ${secondAccessToken}`)).rejects.toMatchObject({ code: 'token.invalid' });
 
     // currentAuthority denies the revoked operator's session.
     expect(
@@ -389,12 +367,7 @@ if (!available) {
     const whileRevokedPrincipal = await verifyAccessToken(whileRevokedLogin.accessToken, tokenConfig);
     expect(whileRevokedPrincipal.scopes).not.toContain('admin:write');
     expect(whileRevokedPrincipal.scopes).not.toContain('admin:read');
-    const statusWhileRevoked = await edgeApp.inject({
-      method: 'GET',
-      url: '/admin/status',
-      headers: { authorization: `Bearer ${whileRevokedLogin.accessToken}` },
-    });
-    expect(statusWhileRevoked.statusCode).toBe(403);
+    await expect(edgeAdmin.authenticate(`Bearer ${whileRevokedLogin.accessToken}`)).rejects.toMatchObject({ code: 'scope.denied' });
 
     // 5. Restoring the entitlement leaves the old token dead, and lets a newly signed-in operator through again.
     const restored = await controls.changeEntitlement(firstCtx, {
@@ -407,12 +380,7 @@ if (!available) {
     expect(restored).toMatchObject({ outcome: 'changed', entitlement: { status: 'enabled', version: '3' } });
 
     // Old pre-revoke token stays refused (revoked sessions are never revived).
-    const oldTokenAfterRestore = await edgeApp.inject({
-      method: 'GET',
-      url: '/admin/status',
-      headers: { authorization: `Bearer ${secondAccessToken}` },
-    });
-    expect(oldTokenAfterRestore.statusCode).toBe(401);
+    await expect(edgeAdmin.authenticate(`Bearer ${secondAccessToken}`)).rejects.toMatchObject({ code: 'token.invalid' });
 
     // Fresh sign-in after restore gets admin scopes and passes both edge admin and identity admin:write doors.
     const restoredLogin = await loginWithCode(secondHandle, secondRecoveryCodes.shift()!);
@@ -420,12 +388,9 @@ if (!available) {
     expect(restoredPrincipal.scopes).toContain('admin:write');
     expect(restoredPrincipal.scopes).toContain('admin:read');
 
-    const statusAfterRestore = await edgeApp.inject({
-      method: 'GET',
-      url: '/admin/status',
-      headers: { authorization: `Bearer ${restoredLogin.accessToken}` },
-    });
-    expect(statusAfterRestore.statusCode).toBe(200);
+    await expect(edgeAdmin.authenticate(`Bearer ${restoredLogin.accessToken}`)).resolves.toMatchObject({ userId: secondId });
+    await expect(edgeAdmin.authenticateRead(`Bearer ${restoredLogin.accessToken}`)).resolves.toMatchObject({ userId: secondId });
+    await expect(edgeAdmin.authenticateLookup(`Bearer ${restoredLogin.accessToken}`)).resolves.toMatchObject({ userId: secondId });
 
     await expect(
       callIdentity(restoredPrincipal).affiliates.freeze({
