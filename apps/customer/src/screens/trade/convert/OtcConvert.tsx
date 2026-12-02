@@ -43,7 +43,7 @@ function OtcRefusal({ words, onRetry }: { words: Words; onRetry?: () => void }) 
       kind="refused"
       title={words.title}
       body={words.body}
-      code={words.code ?? undefined}
+      // Plain words only on Convert: a trader reads the reason and what to do, never the service's code (#12591).
       action={onRetry ? { label: t('Retry'), onClick: onRetry } : undefined}
     />
   );

@@ -1604,6 +1604,27 @@ export class TokenService {
     return { staked, tier: accessTierFor(staked), feeDiscountBps: feeDiscountBps(staked, schedule) };
   }
 
+  /**
+   * What `GET /internal/stake/:userId` answers. The stake and its tier never depend on the fee-decay ladder, so a blank
+   * ladder answers `feeDiscountBps: null` rather than refusing the whole read: every stake gate (the quote desk, staked
+   * lobbies, vendor slots) used to refuse every account while the ladder was unpublished (#12591). The one consumer of
+   * the discount, svc-trade's token-fee path, still refuses on null.
+   */
+  async stakeAccessOf(userId: string) {
+    const [staked, schedule] = await Promise.all([
+      this.stakeOf(userId),
+      this.feeDiscountSchedule().catch((err: unknown) => {
+        if (err instanceof TokenError && err.code === 'token.params_unset') return null;
+        throw err;
+      }),
+    ]);
+    return {
+      staked,
+      tier: accessTierFor(staked),
+      feeDiscountBps: schedule === null ? null : feeDiscountBps(staked, schedule),
+    };
+  }
+
   // ── Real yield (§4.3) ──────────────────────────────────────────────────────
 
   /**

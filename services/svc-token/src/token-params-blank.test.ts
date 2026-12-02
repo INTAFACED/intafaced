@@ -80,6 +80,16 @@ describe('undecided token schedule stays blank', () => {
     });
   });
 
+  // #12591: the stake read behind every stake gate refused while the ladder was blank, so the quote desk answered
+  // "Stake could not be checked" to every account. The stake is read; only the discount stays unset.
+  it('still reads the stake when the fee schedule is blank, with no discount', async () => {
+    const token = service(BLANK_ROW);
+    const access = await token.stakeAccessOf(USER);
+    expect(access.staked).toBe(0n);
+    expect(access.tier.name).toBe('Base');
+    expect(access.feeDiscountBps).toBeNull();
+  });
+
   it('refuses mintEpoch when the supply is blank', async () => {
     const token = service({
       ...BLANK_ROW,
