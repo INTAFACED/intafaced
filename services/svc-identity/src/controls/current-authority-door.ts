@@ -1,10 +1,10 @@
+import type { IncomingHttpHeaders } from 'node:http';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import type { CurrentAuthorityInput, CurrentAuthorityResult, ServiceAuthMode, ServiceVerifier } from '@intafaced/contracts';
+import type { CurrentAuthorityInput, CurrentAuthorityResult, ServiceAuthMode, ServiceRawBody, ServiceVerifier } from '@intafaced/contracts';
 import { currentAuthorityInputSchema } from '@intafaced/contracts/account-controls';
 import { isRecord } from '@intafaced/contracts/guards';
 import { inboundRawBodyOf, retainRawBody } from '@intafaced/contracts/raw-body';
 import { SERVICE_HEADER, verifyServiceHeaders } from '@intafaced/contracts/service-auth';
-import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
 import { S2S_KID_HEADER } from '@intafaced/contracts/service-keys';
 import { identityAuthorityReadSecret } from './founder-context.js';
 
@@ -12,7 +12,7 @@ const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 const ALLOWED_CALLERS: readonly string[] = ['svc-ws', 'svc-edge'];
 
-const UNAUTHORIZED_JSON = JSON.stringify({
+export const CURRENT_AUTHORITY_UNAUTHORIZED_JSON = JSON.stringify({
   error: {
     message: 'This procedure is callable only by another INTAFACED service with valid service credentials (§2)',
     code: -32001,
@@ -23,6 +23,22 @@ const UNAUTHORIZED_JSON = JSON.stringify({
     },
   },
 });
+
+export function currentAuthorityBadRequestJson(rawBody: unknown): string {
+  const checked = currentAuthorityInputSchema.safeParse(rawBody);
+  const message = checked.success ? 'Invalid input' : JSON.stringify(checked.error.issues, null, 2);
+  return JSON.stringify({
+    error: {
+      message,
+      code: -32600,
+      data: {
+        code: 'BAD_REQUEST',
+        httpStatus: 400,
+        path: 'accountControls.currentAuthority',
+      },
+    },
+  });
+}
 
 export function parseCurrentAuthorityFastInput(raw: unknown): CurrentAuthorityInput | null {
   if (!isRecord(raw)) return null;
@@ -77,25 +93,26 @@ export interface CurrentAuthorityDoorOptions {
   readonly trpcFallback?: ((req: FastifyRequest, reply: FastifyReply) => Promise<void>) | undefined;
 }
 
-function authenticateCaller(req: FastifyRequest, options: CurrentAuthorityDoorOptions): string | null {
+export function authenticateCurrentAuthorityCaller(
+  req: { readonly method?: string | undefined; readonly url?: string | undefined; readonly headers: IncomingHttpHeaders },
+  rawBody: ServiceRawBody,
+  options: Pick<
+    CurrentAuthorityDoorOptions,
+    'internalSecret' | 'privateAuthoritySecret' | 'edgeAuthoritySecret' | 'operationAdmissionSecrets' | 's2s'
+  >,
+): string | null {
   const s2s = options.s2s;
   const hasKeyHeader = s2s !== undefined && req.headers[S2S_KID_HEADER] !== undefined;
   if (hasKeyHeader) {
-    const verified = verifyServiceRequest(req, {
-      verifier: s2s.verifier,
-      mode: s2s.mode,
-      bodyBindMode: 'require',
-    });
-    return verified.scheme === 'keypair' && verified.service !== null && ALLOWED_CALLERS.includes(verified.service)
-      ? verified.service
-      : null;
+    if (typeof req.method !== 'string' || typeof req.url !== 'string') return null;
+    const outcome = s2s.verifier.verify({ method: req.method, url: req.url, headers: req.headers, rawBody });
+    return outcome.status === 'accepted' && ALLOWED_CALLERS.includes(outcome.service) ? outcome.service : null;
   }
   if (s2s?.mode === 'keypair') return null;
   const reader = req.headers[SERVICE_HEADER];
   if (reader !== 'svc-ws' && reader !== 'svc-edge') return null;
   const secret = identityAuthorityReadSecret(options, reader);
   if (!secret) return null;
-  const rawBody = inboundRawBodyOf(req);
   const { service } = verifyServiceHeaders(req.headers, secret, { mode: 'require', rawBody });
   return service === reader ? service : null;
 }
@@ -107,30 +124,13 @@ export function registerCurrentAuthorityDoor(app: FastifyInstance, options: Curr
       await options.trpcFallback(req, reply);
       return;
     }
-    const caller = authenticateCaller(req, options);
+    const caller = authenticateCurrentAuthorityCaller(req, inboundRawBodyOf(req), options);
     if (caller === null) {
-      return reply.code(401).type('application/json').send(UNAUTHORIZED_JSON);
+      return reply.code(401).type('application/json').send(CURRENT_AUTHORITY_UNAUTHORIZED_JSON);
     }
     const parsed = parseCurrentAuthorityFastInput(req.body);
     if (parsed === null) {
-      const checked = currentAuthorityInputSchema.safeParse(req.body);
-      const message = checked.success ? 'Invalid input' : JSON.stringify(checked.error.issues, null, 2);
-      return reply
-        .code(400)
-        .type('application/json')
-        .send(
-          JSON.stringify({
-            error: {
-              message,
-              code: -32600,
-              data: {
-                code: 'BAD_REQUEST',
-                httpStatus: 400,
-                path: 'accountControls.currentAuthority',
-              },
-            },
-          }),
-        );
+      return reply.code(400).type('application/json').send(currentAuthorityBadRequestJson(req.body));
     }
     const data = await options.readCurrentAuthority(parsed);
     return reply

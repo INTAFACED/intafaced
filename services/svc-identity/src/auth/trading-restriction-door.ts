@@ -28,7 +28,7 @@ export interface RankDiscountLookup {
   feeDiscountBpsForXp(xp: string | bigint | null | undefined): number;
 }
 
-async function tradingRestrictionOf(sql: Sql, userId: string, rank?: RankDiscountLookup): Promise<TradingRestriction | null> {
+export async function readTradingRestriction(sql: Sql, userId: string, rank?: RankDiscountLookup): Promise<TradingRestriction | null> {
   if (!UUID_RE.test(userId)) return null;
   const id = userId.toLowerCase();
   if (rank) {
@@ -83,7 +83,7 @@ export function registerTradingRestrictionRoute(
       return reply.code(403).send({ error: 'the trading restriction is read by svc-trade only', code: 'identity.forbidden' });
     let state: TradingRestriction | null;
     try {
-      state = await tradingRestrictionOf(deps.sql, req.params.userId, deps.rank);
+      state = await readTradingRestriction(deps.sql, req.params.userId, deps.rank);
     } catch {
       return reply.code(503).send({ error: 'trading restriction unavailable', code: 'identity.trading_restriction_unavailable' });
     }

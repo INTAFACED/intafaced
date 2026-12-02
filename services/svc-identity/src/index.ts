@@ -8,6 +8,7 @@ import { KycProfileDesk, parseKycDocumentTypes, parseKycUploadCaps } from './kyc
 import { KycPoaDesk, parseKycPoaMaxAgeDays, parseKycPoaTypes } from './kyc/proof-of-address.js';
 import { KycSelfieDesk, parseKycHandoffTtlSeconds, parseKycLivenessRecheckFor } from './kyc/selfie.js';
 import { readFileSync } from 'node:fs';
+import http from 'node:http';
 import { resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Fastify from 'fastify';
@@ -88,6 +89,7 @@ import { createDisableUserRouter } from './disable-user-router.js';
 import { FounderControls, parseFounderPair } from './controls/founder-controls.js';
 import { createFounderControlsRouter } from './controls/founder-controls-router.js';
 import { registerCurrentAuthorityDoor } from './controls/current-authority-door.js';
+import { createHotDoorsHttpInterceptor } from './controls/hot-doors-http.js';
 import { CustomerDetailsDesk } from './controls/customer-details.js';
 import { AccountLimitsDesk, parseLimitPolicy } from './controls/account-limits.js';
 import { parseAccountTiers } from './controls/account-tiers.js';
@@ -497,10 +499,20 @@ auth.usePasswordResetPolicy({
 // Recovery mail leaves from the outbox, not from the request. A request starts a drain right after it
 // commits; the timer picks up anything a crash or a failed start left pending. A drain claims each row
 // once, so the two never send the same mail.
+let mailDrainRunning = false;
 const drainRecoveryMail = () => {
-  void auth
-    .drainMailOutbox()
-    .catch((err) => app.log.warn({ err: err instanceof Error ? err.message : String(err) }, 'auth.mail_relay_failed'));
+  if (mailDrainRunning) return;
+  mailDrainRunning = true;
+  void (async () => {
+    for (let i = 0; i < 10; i++) {
+      const r = await auth.drainMailOutbox();
+      if (r.sent + r.undeliverable + r.unknown < 25) break;
+    }
+  })()
+    .catch((err) => app.log.warn({ err: err instanceof Error ? err.message : String(err) }, 'auth.mail_relay_failed'))
+    .finally(() => {
+      mailDrainRunning = false;
+    });
 };
 auth.useMailRelayTrigger(() => {
   setImmediate(drainRecoveryMail);
@@ -1049,7 +1061,57 @@ const identityRequestContext = createIdentityRequestContext({
   bodyBindMode: 'require',
 });
 
-const app = Fastify({ logger: { level: env.LOG_LEVEL }, disableRequestLogging: true, maxParamLength: 5_000 });
+const infoLogsEnabled = env.LOG_LEVEL === 'trace' || env.LOG_LEVEL === 'debug' || env.LOG_LEVEL === 'info';
+let reqLogBuf = '';
+let reqLogTimer: ReturnType<typeof setTimeout> | null = null;
+const flushReqLog = () => {
+  if (reqLogTimer) {
+    clearTimeout(reqLogTimer);
+    reqLogTimer = null;
+  }
+  if (!reqLogBuf) return;
+  const chunk = reqLogBuf;
+  reqLogBuf = '';
+  process.stdout.write(chunk);
+};
+const recordIncomingRequest = infoLogsEnabled
+  ? (method: string, url: string) => {
+      reqLogBuf += `{"level":30,"time":${Date.now()},"msg":"incoming request","req":{"method":${JSON.stringify(method)},"url":${JSON.stringify(url)}}}\n`;
+      if (reqLogBuf.length >= 8192) {
+        flushReqLog();
+      } else if (!reqLogTimer) {
+        reqLogTimer = setTimeout(flushReqLog, 100);
+        reqLogTimer.unref();
+      }
+    }
+  : undefined;
+
+const interceptHotDoors = createHotDoorsHttpInterceptor({
+  sql,
+  rank,
+  readCurrentAuthority: (input) => founderControls.readCurrentAuthority(input),
+  internalSecret: env.INTERNAL_SERVICE_SECRET,
+  bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
+  privateAuthoritySecret: env.IDENTITY_WS_AUTHORITY_SECRET,
+  edgeAuthoritySecret: env.IDENTITY_EDGE_AUTHORITY_SECRET,
+  operationAdmissionSecrets: {
+    'svc-trade': env.IDENTITY_TRADE_ADMISSION_SECRET,
+    'svc-pay': env.IDENTITY_PAY_ADMISSION_SECRET,
+  },
+  s2s: doorS2s,
+  onIncomingRequest: recordIncomingRequest,
+});
+
+const app = Fastify({
+  logger: { level: env.LOG_LEVEL },
+  disableRequestLogging: true,
+  maxParamLength: 5_000,
+  serverFactory: (handler) =>
+    http.createServer((req, res) => {
+      if (interceptHotDoors(req, res)) return;
+      handler(req, res);
+    }),
+});
 auth.useLogger(app.log);
 selfFreezeLift.useLogger(app.log);
 securityLock.useLogger(app.log);
@@ -1059,27 +1121,9 @@ account.useLog({
   },
 });
 
-if (env.LOG_LEVEL === 'trace' || env.LOG_LEVEL === 'debug' || env.LOG_LEVEL === 'info') {
-  let reqLogBuf = '';
-  let reqLogTimer: ReturnType<typeof setTimeout> | null = null;
-  const flushReqLog = () => {
-    if (reqLogTimer) {
-      clearTimeout(reqLogTimer);
-      reqLogTimer = null;
-    }
-    if (!reqLogBuf) return;
-    const chunk = reqLogBuf;
-    reqLogBuf = '';
-    process.stdout.write(chunk);
-  };
+if (recordIncomingRequest) {
   app.addHook('onRequest', (req, _reply, done) => {
-    reqLogBuf += `{"level":30,"time":${Date.now()},"msg":"incoming request","req":{"method":${JSON.stringify(req.method)},"url":${JSON.stringify(req.url)}}}\n`;
-    if (reqLogBuf.length >= 8192) {
-      flushReqLog();
-    } else if (!reqLogTimer) {
-      reqLogTimer = setTimeout(flushReqLog, 100);
-      reqLogTimer.unref();
-    }
+    recordIncomingRequest(req.method, req.url);
     done();
   });
   app.addHook('onClose', (_instance, done) => {
@@ -1093,31 +1137,6 @@ app.addHook('onError', async (req, reply, err) => {
   if (reply.statusCode >= 500) {
     app.log.error({ err, method: req.method, url: req.url, statusCode: reply.statusCode }, err.message);
   }
-});
-
-const refreshCookieOf = installRefreshCookieHooks(app);
-
-app.addHook('onRequest', (req, _reply, done) => {
-  const url = req.url;
-  if (url.startsWith('/internal/') || url === '/health' || url === '/ready' || url === '/trpc/accountControls.currentAuthority') {
-    done();
-    return;
-  }
-  const rawIp = req.headers['x-intafaced-client-ip'] ?? req.headers['x-forwarded-for'] ?? req.headers['x-real-ip'];
-  const forwarded = Array.isArray(rawIp) ? rawIp[0] : rawIp;
-  const clientIp = typeof forwarded === 'string' ? forwarded.split(',')[0]?.trim() : undefined;
-  const rawProduct = req.headers['x-product'];
-  const productHeader = Array.isArray(rawProduct) ? rawProduct[0] : rawProduct;
-  const clientProduct = typeof productHeader === 'string' ? productHeader.trim() : undefined;
-  const rawAgent = req.headers['user-agent'];
-  const userAgent = typeof rawAgent === 'string' ? rawAgent : undefined;
-  const rawRegion = req.headers['x-intafaced-region'];
-  const region = typeof rawRegion === 'string' ? rawRegion : undefined;
-  requestIpAls.run(clientIp || undefined, () => {
-    requestProductAls.run(clientProduct || undefined, () =>
-      requestMetaAls.run({ ip: clientIp || undefined, userAgent, region }, () => done()),
-    );
-  });
 });
 
 app.get('/health', async () => ({ ok: true, service: env.SERVICE_NAME }));
@@ -1541,15 +1560,19 @@ app.get<{ Params: { userId: string } }>('/internal/handle/:userId', async (req, 
   return { userId, handle };
 });
 
-const trpcCreateContext: FastifyTRPCPluginOptions<AppRouter>['trpcOptions']['createContext'] = ({ req }) => {
-  // New POST authority reads require exact retained body bytes. Preserve the
-  // full request for both factories; copying headers discards rawBodyOf.
-  const base = identityRequestContext(req);
-  // Origin for apiKeys.exchange domain_whitelist (edge-forwarded; not body).
-  const raw = req.headers.origin ?? req.headers['x-forwarded-origin'];
-  const clientOrigin = Array.isArray(raw) ? raw[0] : raw;
-  const refreshCookie = refreshCookieOf(req) ?? null;
-  return clientOrigin ? { ...base, clientOrigin, refreshCookie } : { ...base, refreshCookie };
+const trpcCreateContext = (
+  refreshCookieOf: (req: object) => ReturnType<ReturnType<typeof installRefreshCookieHooks>>,
+): FastifyTRPCPluginOptions<AppRouter>['trpcOptions']['createContext'] => {
+  return ({ req }) => {
+    // New POST authority reads require exact retained body bytes. Preserve the
+    // full request for both factories; copying headers discards rawBodyOf.
+    const base = identityRequestContext(req);
+    // Origin for apiKeys.exchange domain_whitelist (edge-forwarded; not body).
+    const raw = req.headers.origin ?? req.headers['x-forwarded-origin'];
+    const clientOrigin = Array.isArray(raw) ? raw[0] : raw;
+    const refreshCookie = refreshCookieOf(req) ?? null;
+    return clientOrigin ? { ...base, clientOrigin, refreshCookie } : { ...base, refreshCookie };
+  };
 };
 
 registerCurrentAuthorityDoor(app, {
@@ -1566,7 +1589,7 @@ registerCurrentAuthorityDoor(app, {
   trpcFallback: async (req, res) => {
     await fastifyRequestHandler({
       router: appRouter,
-      createContext: trpcCreateContext,
+      createContext: trpcCreateContext(() => undefined),
       req,
       res,
       path: 'accountControls.currentAuthority',
@@ -1574,12 +1597,32 @@ registerCurrentAuthorityDoor(app, {
   },
 });
 
-await app.register(fastifyTRPCPlugin, {
-  prefix: '/trpc',
-  trpcOptions: {
-    router: appRouter,
-    createContext: trpcCreateContext,
-  } satisfies FastifyTRPCPluginOptions<AppRouter>['trpcOptions'],
+await app.register(async (trpcApp) => {
+  const refreshCookieOf = installRefreshCookieHooks(trpcApp);
+  trpcApp.addHook('onRequest', (req, _reply, done) => {
+    const rawIp = req.headers['x-intafaced-client-ip'] ?? req.headers['x-forwarded-for'] ?? req.headers['x-real-ip'];
+    const forwarded = Array.isArray(rawIp) ? rawIp[0] : rawIp;
+    const clientIp = typeof forwarded === 'string' ? forwarded.split(',')[0]?.trim() : undefined;
+    const rawProduct = req.headers['x-product'];
+    const productHeader = Array.isArray(rawProduct) ? rawProduct[0] : rawProduct;
+    const clientProduct = typeof productHeader === 'string' ? productHeader.trim() : undefined;
+    const rawAgent = req.headers['user-agent'];
+    const userAgent = typeof rawAgent === 'string' ? rawAgent : undefined;
+    const rawRegion = req.headers['x-intafaced-region'];
+    const region = typeof rawRegion === 'string' ? rawRegion : undefined;
+    requestIpAls.run(clientIp || undefined, () => {
+      requestProductAls.run(clientProduct || undefined, () =>
+        requestMetaAls.run({ ip: clientIp || undefined, userAgent, region }, () => done()),
+      );
+    });
+  });
+  await trpcApp.register(fastifyTRPCPlugin, {
+    prefix: '/trpc',
+    trpcOptions: {
+      router: appRouter,
+      createContext: trpcCreateContext(refreshCookieOf),
+    } satisfies FastifyTRPCPluginOptions<AppRouter>['trpcOptions'],
+  });
 });
 
 // Each change to a sign-in factor leaves an outbox row in its own transaction (I-signin-sessions-08). The relay
@@ -1650,7 +1693,7 @@ let kycCaseRelayRunning = false;
 setInterval(() => {
   if (kycCaseRelayRunning) return;
   kycCaseRelayRunning = true;
-  void relayKycCaseEvents({ sql, bus, now: () => new Date() })
+  void relayKycCaseEvents({ sql, bus, now: () => new Date() }, 200)
     .catch((err) => app.log.warn({ err: err instanceof Error ? err.message : String(err) }, 'identity.kyc_case_relay_failed'))
     .finally(() => {
       kycCaseRelayRunning = false;
