@@ -5,7 +5,7 @@
 //! and any mismatch — missing at the partner, missing in our records, or differing by even the smallest unit — is a
 //! break row.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount};
@@ -103,25 +103,11 @@ pub fn recon(
         )));
     };
 
-    // Side A: every confirmed pay-in observed on chain in [from, to).
-    let app_confirmed = rail.confirmed_in_period(from, to);
+    // Take one atomic snapshot using PayInRail::poll's lock order (rail then partner), so reconciliation and polling
+    // cannot deadlock and cannot read a torn state across the two books.
+    let snap = rail.recon_snapshot(partner, PAY_IN_KEY_PREFIX, from, to);
 
-    // Side B: every bank.pay-in: move on the partner's own book in [from, to), plus lookup by key for Side A.
-    let state = partner.lock();
-    let partner_in_period = state
-        .book
-        .moves_with_prefix_in_period(PAY_IN_KEY_PREFIX, from, to);
-
-    // Check if the partner is marked unavailable for any account in the period; if so, never show zero or matched.
-    let mut users: BTreeSet<String> = BTreeSet::new();
-    for k in &app_confirmed {
-        users.insert(k.user_id.clone());
-    }
-    for m in &partner_in_period {
-        users.insert(m.to.user_id.clone());
-    }
-    if users.iter().any(|u| state.down(u)) {
-        drop(state);
+    if snap.partner_down {
         return Ok(envelope(unknown_side(
             Some(RECORD_ID),
             Some(LABEL),
@@ -131,19 +117,47 @@ pub fn recon(
         )));
     }
 
+    let Some(polled_at) = snap.last_poll_ok_at else {
+        return Ok(envelope(unknown_side(
+            Some(RECORD_ID),
+            Some(LABEL),
+            Some(true),
+            "bank.chain_unavailable",
+            "The chain has not completed a pay-in scan yet, so our pay-in record is not known.",
+        )));
+    };
+    if snap.last_poll_error.is_some() {
+        return Ok(envelope(unknown_side(
+            Some(RECORD_ID),
+            Some(LABEL),
+            Some(true),
+            "bank.chain_unavailable",
+            "The last chain pay-in scan failed, so our pay-in record is not known.",
+        )));
+    }
+    if polled_at < from || (to <= now && polled_at < to) {
+        return Ok(envelope(unknown_side(
+            Some(RECORD_ID),
+            Some(LABEL),
+            Some(true),
+            "bank.chain_unavailable",
+            "Our pay-in chain scan has not yet covered the requested period.",
+        )));
+    }
+    let read_through = if polled_at < to { polled_at } else { to };
+
     let mut merged: BTreeMap<String, (Option<Kept>, Option<Move>)> = BTreeMap::new();
-    for k in app_confirmed {
-        let p = state.book.by_key(&k.key).cloned();
+    for k in snap.app_confirmed_in_period {
+        let p = snap.partner_by_key.get(&k.key).cloned();
         merged.insert(k.key.clone(), (Some(k), p));
     }
-    for m in partner_in_period {
+    for m in snap.partner_in_period {
         if merged.contains_key(&m.key) {
             continue;
         }
-        let a = rail.confirmed_by_key(&m.key);
+        let a = snap.app_by_key.get(&m.key).cloned();
         merged.insert(m.key.clone(), (a, Some(m)));
     }
-    drop(state);
 
     let mut lines: Vec<Line> = Vec::with_capacity(merged.len());
     let mut totals: BTreeMap<String, AssetTotals> = BTreeMap::new();
@@ -182,7 +196,7 @@ pub fn recon(
             .unwrap_or_default();
         let at = app
             .as_ref()
-            .map(|a| a.available_at.unwrap_or(a.seen_at))
+            .map(|a| a.seen_at)
             .or_else(|| partner_move.as_ref().map(|p| p.moved_at))
             .unwrap_or(now);
 
@@ -287,7 +301,7 @@ pub fn recon(
         ("partnerId", Json::str(RECORD_ID)),
         ("displayName", Json::str(LABEL)),
         ("test", Json::Bool(true)),
-        ("asOf", Json::str(now.iso())),
+        ("asOf", Json::str(read_through.iso())),
         ("verdict", Json::str(verdict)),
         ("matched", Json::Bool(matched)),
         (
@@ -323,6 +337,7 @@ mod tests {
     struct ChainState {
         head: u64,
         logs: Vec<Json>,
+        fail_rpc: bool,
     }
 
     struct FakeChain(Arc<Mutex<ChainState>>);
@@ -335,6 +350,11 @@ mod tests {
                 _ => "",
             };
             let state = self.0.lock().unwrap();
+            if state.fail_rpc {
+                return Err(FetchError {
+                    message: "simulated rpc failure".to_owned(),
+                });
+            }
             let result = match method {
                 "eth_blockNumber" => Json::str(format!("0x{:x}", state.head)),
                 "eth_getLogs" => Json::Array(state.logs.clone()),
@@ -371,6 +391,7 @@ mod tests {
         let chain = Arc::new(Mutex::new(ChainState {
             head: 100,
             logs: Vec::new(),
+            fail_rpc: false,
         }));
         let partner = TestPartner::new().unwrap();
         let rail = pay_in::for_stack(
@@ -554,6 +575,17 @@ mod tests {
                 t(5_000),
             )
             .unwrap();
+        // Before any chain scan has completed, recon refuses to claim read/break and reports unknown.
+        let before_poll = recon(Some(&partner), Some(&rail), t(0), t(60_000), t(10_000)).unwrap();
+        assert_eq!(
+            before_poll.get("partner").unwrap().get("state"),
+            Some(&Json::str("unknown"))
+        );
+        assert_eq!(
+            before_poll.get("partner").unwrap().get("code"),
+            Some(&Json::str("bank.chain_unavailable"))
+        );
+        rail.poll(&partner, || t(5_000)).unwrap();
         let out = recon(Some(&partner), Some(&rail), t(0), t(60_000), t(10_000)).unwrap();
         let p = out.get("partner").unwrap();
         assert_eq!(p.get("verdict"), Some(&Json::str("break")));
@@ -608,5 +640,108 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn failed_or_incomplete_chain_poll_returns_unknown_never_stale_green() {
+        let (partner, rail, chain) = setup();
+        let addr = rail.route("user-1");
+        let tx = "0x1111111111111111111111111111111111111111111111111111111111111111";
+        rail.poll(&partner, || t(0)).unwrap();
+        {
+            let mut c = chain.lock().unwrap();
+            c.head = 112;
+            c.logs.push(transfer_log(&addr, 5_000_000, tx, 101, 0));
+        }
+        rail.poll(&partner, || t(5_000)).unwrap();
+
+        // Open period reports asOf equal to the last completed scan time, not request time.
+        let open = recon(Some(&partner), Some(&rail), t(0), t(60_000), t(10_000)).unwrap();
+        let open_p = open.get("partner").unwrap();
+        assert_eq!(open_p.get("verdict"), Some(&Json::str("matched")));
+        assert_eq!(open_p.get("asOf"), Some(&Json::str(t(5_000).iso())));
+
+        // Closed historical period [0, 20s) when scan only reached 5s => unknown (does not claim covered).
+        let uncovered = recon(Some(&partner), Some(&rail), t(0), t(20_000), t(25_000)).unwrap();
+        assert_eq!(
+            uncovered.get("partner").unwrap().get("state"),
+            Some(&Json::str("unknown"))
+        );
+        assert_eq!(
+            uncovered.get("partner").unwrap().get("code"),
+            Some(&Json::str("bank.chain_unavailable"))
+        );
+
+        // Next chain poll fails => even the open period turns unknown, never staying green on old data.
+        chain.lock().unwrap().fail_rpc = true;
+        assert!(rail.poll(&partner, || t(8_000)).is_err());
+        let failed = recon(Some(&partner), Some(&rail), t(0), t(60_000), t(10_000)).unwrap();
+        assert_eq!(
+            failed.get("partner").unwrap().get("state"),
+            Some(&Json::str("unknown"))
+        );
+        assert_eq!(
+            failed.get("partner").unwrap().get("code"),
+            Some(&Json::str("bank.chain_unavailable"))
+        );
+
+        // Once the chain recovers and scans past 20s, the closed period [0, 20s) reads green with asOf = 20s.
+        chain.lock().unwrap().fail_rpc = false;
+        rail.poll(&partner, || t(25_000)).unwrap();
+        let recovered = recon(Some(&partner), Some(&rail), t(0), t(20_000), t(25_000)).unwrap();
+        let rec_p = recovered.get("partner").unwrap();
+        assert_eq!(rec_p.get("verdict"), Some(&Json::str("matched")));
+        assert_eq!(rec_p.get("asOf"), Some(&Json::str(t(20_000).iso())));
+    }
+
+    #[test]
+    fn held_pay_in_credited_in_next_period_stays_matched_in_both_periods() {
+        let (partner, rail, chain) = setup();
+        let addr = rail.route("user-1");
+        let tx = "0x2222222222222222222222222222222222222222222222222222222222222222";
+        rail.poll(&partner, || t(0)).unwrap();
+        {
+            let mut s = partner.lock();
+            let held = s.board.get("user-1").with(&Value::from_json(&Json::obj([(
+                "payIn",
+                Json::str("held"),
+            )])));
+            s.board.set("user-1", held);
+        }
+        {
+            let mut c = chain.lock().unwrap();
+            c.head = 112;
+            c.logs.push(transfer_log(&addr, 7_000_000, tx, 101, 0));
+        }
+        // Observed on chain in period 1 [0, 10s), still held at partner.
+        rail.poll(&partner, || t(5_000)).unwrap();
+        let p1_held = recon(Some(&partner), Some(&rail), t(0), t(10_000), t(8_000)).unwrap();
+        assert_eq!(
+            p1_held.get("partner").unwrap().get("verdict"),
+            Some(&Json::str("break"))
+        );
+
+        // Hold released in period 2 [10s, 20s): partner credits with moved_at = 15s.
+        {
+            let mut s = partner.lock();
+            let open = s.board.get("user-1").with(&Value::from_json(&Json::obj([(
+                "payIn",
+                Json::str("answered"),
+            )])));
+            s.board.set("user-1", open);
+        }
+        rail.poll(&partner, || t(15_000)).unwrap();
+
+        // Period 1 still includes the pay-in by stable seen_at (5s) and matches the partner's credit by key.
+        let p1_after = recon(Some(&partner), Some(&rail), t(0), t(10_000), t(16_000)).unwrap();
+        let p1_side = p1_after.get("partner").unwrap();
+        assert_eq!(p1_side.get("verdict"), Some(&Json::str("matched")));
+        assert_eq!(p1_side.get("compared"), Some(&Json::int(1)));
+
+        // Period 2 sees the partner move (15s) and matches our confirmed chain record by key.
+        let p2_after = recon(Some(&partner), Some(&rail), t(10_000), t(20_000), t(16_000)).unwrap();
+        let p2_side = p2_after.get("partner").unwrap();
+        assert_eq!(p2_side.get("verdict"), Some(&Json::str("matched")));
+        assert_eq!(p2_side.get("compared"), Some(&Json::int(1)));
     }
 }
