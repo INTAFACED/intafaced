@@ -2635,6 +2635,7 @@ export class PositionService {
         });
         const record = await this.loadMarginAdjustmentForUpdate(tx, { positionId: row.id, adjustmentId, request });
         if (record.status === 'completed' && record.result) return record.result;
+        await this.assertLiquidationHold(tx, row.id, 'set_leverage');
 
         if (prepared.delta > 0n) {
           // Held until this transaction writes the new initial margin, so an opening order's check waits and counts it.
@@ -2824,6 +2825,7 @@ export class PositionService {
         });
         const record = await this.loadMarginAdjustmentForUpdate(tx, { positionId: row.id, adjustmentId, request });
         if (record.status === 'completed' && record.result) return record.result;
+        await this.assertLiquidationHold(tx, row.id, 'add_margin');
 
         ledgerAttempted = true;
         await this.ledger.postRecipe(
@@ -3004,6 +3006,7 @@ export class PositionService {
         });
         const record = await this.loadMarginAdjustmentForUpdate(tx, { positionId: row.id, adjustmentId, request });
         if (record.status === 'completed' && record.result) return record.result;
+        await this.assertLiquidationHold(tx, row.id, 'reduce_margin');
 
         ledgerAttempted = true;
         await this.ledger.postRecipe(
