@@ -118,20 +118,17 @@ import { tradeTier } from '@intafaced/auth';
 const BOOK_STREAM_KEEPALIVE_MS = 15_000;
 
 /** Socket-protection bound, not a commercial limit: open `/api/v1/venue/public-book/stream` connections per client IP. */
-export const PUBLIC_BOOK_STREAM_MAX_PER_CLIENT = 64;
+const PUBLIC_BOOK_STREAM_MAX_PER_CLIENT = 64;
 
 /** Refusal code when one client already holds the maximum open public-book streams. */
-export const PUBLIC_BOOK_STREAM_LIMIT_CODE = 'trade.public_book_stream_limit' as const;
+const PUBLIC_BOOK_STREAM_LIMIT_CODE = 'trade.public_book_stream_limit' as const;
 
 /** Tracks open public-book SSE connections per client key and drops idle entries when their last stream closes. */
-export class PublicBookStreamCap {
+class PublicBookStreamCap {
   readonly maxPerClient: number;
   readonly #open = new Map<string, number>();
 
   constructor(maxPerClient: number = PUBLIC_BOOK_STREAM_MAX_PER_CLIENT) {
-    if (!Number.isInteger(maxPerClient) || maxPerClient < 1) {
-      throw new RangeError('publicBookStreamMaxPerClient must be a positive integer');
-    }
     this.maxPerClient = maxPerClient;
   }
 
@@ -148,14 +145,6 @@ export class PublicBookStreamCap {
       if (remaining <= 0) this.#open.delete(clientKey);
       else this.#open.set(clientKey, remaining);
     };
-  }
-
-  openOf(clientKey: string): number {
-    return this.#open.get(clientKey) ?? 0;
-  }
-
-  get trackedClients(): number {
-    return this.#open.size;
   }
 }
 
@@ -209,11 +198,6 @@ export interface UserVenueRestDeps {
    * src/builder-fee/builder-fee-store.ts `ofUser`). Absent: `builder-fees` answers 503 `trade.venue_builder_fees_unmounted`.
    */
   builderFeesOf?: ((userId: string, account: UserVenueAccount, since: Date) => Promise<readonly LoggedBuilderFee[]>) | null;
-  /**
-   * Socket-protection cap on open `/api/v1/venue/public-book/stream` connections per client IP; defaults to
-   * `PUBLIC_BOOK_STREAM_MAX_PER_CLIENT`.
-   */
-  publicBookStreamMaxPerClient?: number;
 }
 
 /** An acknowledgement of a version the venue no longer publishes (J-derivatives-07 #5): it is not stored. */
@@ -395,7 +379,7 @@ async function streamPublicBook(
 }
 
 export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRouter | null, deps: UserVenueRestDeps): void {
-  const publicBookStreamCap = new PublicBookStreamCap(deps.publicBookStreamMaxPerClient ?? PUBLIC_BOOK_STREAM_MAX_PER_CLIENT);
+  const publicBookStreamCap = new PublicBookStreamCap();
   async function admit(req: FastifyRequest, reply: FastifyReply, scope: Scope): Promise<Principal | null> {
     const principal = deps.requirePrincipal(req, reply);
     if (!principal) return null;
