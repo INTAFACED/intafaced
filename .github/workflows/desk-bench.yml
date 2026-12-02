@@ -72,10 +72,13 @@ jobs:
       - name: Start the stack the beta runs (TEST funds only)
         run: node tooling/scripts/local-test-stack.mjs start verify launch
 
+      # Each run keeps svc-trade's CPU profile under the 10x load and fails on #12338's bar (desk-bench.mjs barMisses);
+      # run 2 runs even when run 1 misses, so the two runs still show the noise.
       - name: Desk bench, run 1
-        run: node tooling/bench/desk-bench.mjs --label 'run 1' --seconds "$BENCH_SECONDS" --json "$RUNNER_TEMP/bench/run-1.json" --md "$GITHUB_STEP_SUMMARY"
+        run: node tooling/bench/desk-bench.mjs --label 'run 1' --seconds "$BENCH_SECONDS" --json "$RUNNER_TEMP/bench/run-1.json" --md "$GITHUB_STEP_SUMMARY" --profile "$RUNNER_TEMP/bench/svc-trade-10x-run-1.cpuprofile" --bar
       - name: Desk bench, run 2
-        run: node tooling/bench/desk-bench.mjs --label 'run 2' --seconds "$BENCH_SECONDS" --json "$RUNNER_TEMP/bench/run-2.json" --md "$GITHUB_STEP_SUMMARY"
+        if: ${{ !cancelled() }}
+        run: node tooling/bench/desk-bench.mjs --label 'run 2' --seconds "$BENCH_SECONDS" --json "$RUNNER_TEMP/bench/run-2.json" --md "$GITHUB_STEP_SUMMARY" --profile "$RUNNER_TEMP/bench/svc-trade-10x-run-2.cpuprofile" --bar
 
       - name: The stack's logs on a failure
         if: failure()
