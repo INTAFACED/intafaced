@@ -24,7 +24,7 @@ import { pathToFileURL } from 'node:url';
 export const MAIN_COPY_TRIGGERS = new Set(['pull_request_target', 'workflow_run', 'schedule', 'issue_comment', 'issues']);
 
 /** A workflow file GitHub runs: directly in .github/workflows, .yml or .yaml. */
-export const WORKFLOW_FILE = /^\.github\/workflows\/[^/]+\.ya?ml$/;
+export const WORKFLOW_FILE = /^\.github\/workflows\/[^/]+\.ya?ml$/i;
 
 /** The line without its comment: a `#` at the start or after whitespace, outside quotes. */
 function uncomment(line) {
@@ -189,7 +189,8 @@ async function seal({ repo, head }) {
     const res = await githubFetch(`https://api.github.com/repos/${repo}/${path}`, {
       headers: { accept: 'application/vnd.github+json', authorization: `Bearer ${githubToken()}` },
     });
-    if (res.status === 404 && path.startsWith('contents/')) return [];
+    // No folder there is no workflow, but only on a head GitHub has: a head it can't find passes nothing.
+    if (res.status === 404 && path.startsWith('contents/')) return (await get(`commits/${head}`)) && [];
     if (!res.ok) throw new Error(`GET ${path}: HTTP ${res.status}`);
     return res.json();
   };
