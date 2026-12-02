@@ -387,6 +387,11 @@ const schema = serviceEnvSchema.merge(edgeEnvSchema).merge(
      * (HSM-backed KEK is Nitro / Class X). Not a chain signing key.
      */
     PROTOCOL_VENUE_VAULT_WRAP: z.string().optional(),
+
+    INTERNAL_SERVICE_SECRET: blankIsUnset(z.string().min(32).optional()),
+    INTERNAL_SERVICE_BODY_BIND: z.enum(['accept-both', 'require']).default('accept-both'),
+    S2S_AUTH_MODE: z.enum(['off', 'dual', 'keypair']).default('off'),
+    S2S_KEYRING: blankIsUnset(z.string().min(2).optional()),
   }),
 );
 

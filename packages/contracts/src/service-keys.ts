@@ -189,7 +189,7 @@ function preimage(f: {
 }
 
 export interface ServiceSignInput {
-  readonly audience: ServiceName;
+  readonly audience: ServingServiceName;
   readonly method: string;
   readonly url: URL;
   readonly body?: string | Buffer | null;
@@ -306,7 +306,7 @@ export interface ServiceVerifyRequest {
 }
 
 export interface ServiceVerifierOptions {
-  readonly self: ServiceName;
+  readonly self: ServingServiceName;
   readonly keyring: Keyring;
   readonly nonce?: NonceCache;
   readonly now?: () => Date;

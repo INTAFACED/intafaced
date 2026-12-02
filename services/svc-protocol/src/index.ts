@@ -2,6 +2,7 @@ import Fastify from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { createDb } from '@intafaced/db';
 import { createEdgeContext } from '@intafaced/contracts/edge';
+import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
 import { JetStreamEventBus } from '@intafaced/events';
 import { checkAccess, edgeTrustFromEnv } from '@intafaced/config';
 import type { Address } from 'viem';
@@ -274,7 +275,14 @@ export type AppRouter = typeof appRouter;
 
 // Built before the listener opens: a service that cannot authenticate the edge
 // must fail to start, not start and serve every request as anonymous.
-const edgeContext = createEdgeContext({ secret: env.EDGE_PRINCIPAL_SECRET, ...edgeTrustFromEnv(env), serviceName: env.SERVICE_NAME });
+const s2s = s2sFromEnv(env, 'svc-protocol');
+const edgeContext = createEdgeContext({
+  secret: env.EDGE_PRINCIPAL_SECRET,
+  ...edgeTrustFromEnv(env),
+  ...(env.INTERNAL_SERVICE_SECRET ? { internalSecret: env.INTERNAL_SERVICE_SECRET } : {}),
+  ...(s2s.serviceVerifier ? { serviceVerifier: s2s.serviceVerifier, s2sMode: s2s.s2sMode } : {}),
+  serviceName: env.SERVICE_NAME,
+});
 
 const app = Fastify({ logger: { level: env.LOG_LEVEL }, maxParamLength: 5_000 });
 

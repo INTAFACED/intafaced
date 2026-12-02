@@ -117,7 +117,9 @@ export function wireUserVenue(deps: {
         maintenanceBoard,
         dailyLoss,
         tradingRestriction,
-        ...(env.PROTOCOL_URL ? { paidSignatures: createPaidSignatureGate(env.PROTOCOL_URL) } : {}),
+        ...(env.PROTOCOL_URL
+          ? { paidSignatures: createPaidSignatureGate(env.PROTOCOL_URL, env.INTERNAL_SERVICE_SECRET, { s2s: outS2s }) }
+          : {}),
         appEnv: process.env.APP_ENV,
         betaPosture: process.env.INTAFACED_BETA_POSTURE,
         store: userVenueStore,

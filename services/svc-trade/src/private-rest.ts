@@ -93,7 +93,6 @@ import { stopMarketBody, type StopKind } from './spot/stop-market.js';
 import { orderIdFor } from './spot/ids.js';
 import type { OrderHold } from './spot/order-holds.js';
 import type { EdgeTrust } from './edge-trust.js';
-import { rememberRequestPrincipal } from './venue/paid-signatures.js';
 import { carryPlacementBody, schemaBodyOf } from './spot/placement-extras.js';
 import { refuseRetailPriceImprovement } from './spot/rpi.js';
 import { readBracketFromBody } from './spot/bracket-place.js';
@@ -1462,7 +1461,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
       void sendCcxt(reply, UNAUTHENTICATED);
       return null;
     }
-    rememberRequestPrincipal(principal, ctx);
     return principal;
   }
 
