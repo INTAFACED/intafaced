@@ -1134,6 +1134,76 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
     expect([...row.querySelectorAll('button')].map((b) => b.textContent)).not.toContain('Cancel again');
   });
 
+  it('sorts History’s recent orders by Status and by decimal figures, with the arrow on the sorted header (#12598)', () => {
+    const base = mockState.orders[0]!;
+    mockState.orders = [];
+    mockState.recent = [
+      {
+        order: {
+          ...base,
+          venueOrderId: '12',
+          venueClientOrderId: '0xf222',
+          type: 'market',
+          price: '9000.5',
+          status: 'filled',
+        } as VenueOrder,
+        placedAt: '2026-11-24T10:02:00Z',
+      },
+      {
+        order: {
+          ...base,
+          venueOrderId: '11',
+          venueClientOrderId: '0xc0ffee',
+          type: 'limit',
+          price: '55000',
+          status: 'canceled',
+        } as VenueOrder,
+        placedAt: '2026-11-24T10:01:00Z',
+      },
+      {
+        order: {
+          ...base,
+          venueOrderId: '10',
+          venueClientOrderId: '0xf111',
+          type: 'market',
+          price: '60000',
+          status: 'filled',
+        } as VenueOrder,
+        placedAt: '2026-11-24T10:00:00Z',
+      },
+    ];
+    render(perps());
+    tabTo('History');
+    const recent = blotter().querySelector('[data-testid="venue-recent-orders"]')!;
+    const ids = () => [...recent.querySelectorAll('tbody tr[data-client-order-id]')].map((r) => r.getAttribute('data-client-order-id'));
+    const head = (name: string) => [...recent.querySelectorAll('th')].find((th) => th.textContent?.startsWith(name))!;
+
+    expect(ids()).toEqual(['0xf222', '0xc0ffee', '0xf111']);
+    expect(head('Status').getAttribute('aria-sort')).toBe('none');
+    const statusButton = head('Status').querySelector<HTMLButtonElement>('button.lt-sort');
+    expect(statusButton).not.toBeNull();
+
+    // Text sort starts ascending: Cancelled grouped before Filled.
+    act(() => statusButton!.click());
+    expect(head('Status').getAttribute('aria-sort')).toBe('ascending');
+    expect(head('Status').querySelector('.lt-arrow-up')).not.toBeNull();
+    expect(ids()).toEqual(['0xc0ffee', '0xf222', '0xf111']);
+
+    // Second click flips to descending: Filled grouped before Cancelled.
+    act(() => head('Status').querySelector<HTMLButtonElement>('button.lt-sort')!.click());
+    expect(head('Status').getAttribute('aria-sort')).toBe('descending');
+    expect(head('Status').querySelector('.lt-arrow-down')).not.toBeNull();
+    expect(ids()).toEqual(['0xf222', '0xf111', '0xc0ffee']);
+
+    // Price compares as a decimal, never text ("9000.5" below "55000", never above it).
+    act(() => head('Price').querySelector<HTMLButtonElement>('button.lt-sort')!.click());
+    expect(head('Price').getAttribute('aria-sort')).toBe('descending');
+    expect(ids()).toEqual(['0xf111', '0xc0ffee', '0xf222']);
+    act(() => head('Price').querySelector<HTMLButtonElement>('button.lt-sort')!.click());
+    expect(head('Price').getAttribute('aria-sort')).toBe('ascending');
+    expect(ids()).toEqual(['0xf222', '0xc0ffee', '0xf111']);
+  });
+
   it('shows an empty tab as one icon, one sentence and one small key that takes the person to the ticket', () => {
     mockState.positions = [];
     mockState.orders = [];

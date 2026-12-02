@@ -720,6 +720,7 @@ function RecentOrders({ owner, test }: { owner: string; test: boolean }) {
     VENUE_POLL_MS,
   );
   const rows: VenueOrderHistoryEntry[] = read.data?.value ?? [];
+  const sorting = useDeskSort(rows, RECENT_ORDER_SORT, true);
   if (rows.length === 0) return null;
   return (
     <div data-testid="venue-recent-orders">
@@ -728,7 +729,8 @@ function RecentOrders({ owner, test }: { owner: string; test: boolean }) {
         caption={t('Recent orders')}
         dense
         scroll
-        columns={[
+        {...sorting.sortProps}
+        columns={sorting.columns([
           { key: 'time', label: v('Time'), cell: (r: VenueOrderHistoryEntry) => asOfText(r.placedAt) },
           { key: 'market', label: v('Market'), cell: (r) => r.order.symbol },
           {
@@ -765,14 +767,26 @@ function RecentOrders({ owner, test }: { owner: string; test: boolean }) {
             cell: (r) => word(v, 'status', r.order.status),
             cellMarks: (r) => ({ 'data-cell': 'status', 'data-status': r.order.status }),
           },
-        ]}
-        rows={rows}
+        ])}
+        rows={sorting.rows}
         rowKey={(r) => r.order.venueClientOrderId ?? r.order.venueOrderId ?? `${r.order.symbol}:${r.placedAt}`}
         rowMarks={(r) => (r.order.venueClientOrderId ? { 'data-client-order-id': r.order.venueClientOrderId } : {})}
       />
     </div>
   );
 }
+
+/** The recent orders' sortable columns on the new perp desk. */
+const RECENT_ORDER_SORT: DeskSortKeys<VenueOrderHistoryEntry> = {
+  time: { type: 'text', value: (r) => r.placedAt },
+  market: { type: 'text', value: (r) => r.order.symbol },
+  side: { type: 'text', value: (r) => r.order.side },
+  type: { type: 'text', value: (r) => r.order.type },
+  price: { type: 'decimal', value: (r) => r.order.price },
+  amount: { type: 'decimal', value: (r) => r.order.amount },
+  filled: { type: 'decimal', value: (r) => r.order.filled },
+  status: { type: 'text', value: (r) => r.order.status },
+};
 
 type ClosedRow = ClosedPosition;
 
