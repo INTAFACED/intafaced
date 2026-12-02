@@ -28,6 +28,7 @@ import {
 import { partial } from '@intafaced/service-kit/testing';
 import { layeredTradeService, TradeService } from '../controls/test-admission.js';
 import type { QuotedMarkSource } from '../futures/liquidation-tick.js';
+import type { FuturesQuotedMark } from '../futures/mark-policy.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 import { withAonPlace } from './aon-place.js';
 import { withGtdGttPlace } from './gtd-gtt-place.js';
@@ -79,7 +80,12 @@ async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> 
     .withUsername('intafaced')
     .withPassword('intafaced')
     .start();
-  return { url: container.getConnectionUri(), stop: async () => container.stop() };
+  return {
+    url: container.getConnectionUri(),
+    stop: async () => {
+      await container.stop();
+    },
+  };
 }
 
 const ALICE = '11111111-1111-4111-8111-111111111111';
@@ -257,7 +263,7 @@ describe('svc-trade hold_unknown recovery preserves placement terms (PG-hard)', 
     await fund(ALICE, 'BTC', '2');
     let currentMark = amt('60000');
     const source = partial<QuotedMarkSource>({
-      quote: async () => partial({ price: currentMark }),
+      quote: async () => partial<FuturesQuotedMark>({ price: currentMark }),
     });
     const svc = serviceWithBookedHoldUnknown({ trailingMarkSource: source });
 
