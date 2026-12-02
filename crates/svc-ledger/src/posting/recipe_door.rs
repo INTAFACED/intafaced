@@ -286,9 +286,10 @@ pub fn answer(
     caller: Option<&Caller>,
     mode: &str,
     body: Option<&Json>,
+    signed_at_s: Option<i64>,
 ) -> Result<Json, Failure> {
     let prepared = prepare(caller, body)?;
-    let ack = super::post(store, posting, caller, mode, &prepared.post)?;
+    let ack = super::post(store, posting, caller, mode, &prepared.post, signed_at_s)?;
     let Json::Object(mut reply) = ack else {
         return Err(Failure::Fault);
     };

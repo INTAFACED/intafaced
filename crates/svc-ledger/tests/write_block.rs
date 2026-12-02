@@ -105,6 +105,7 @@ fn a_post_against_a_store_that_is_down_refuses_with_store_unavailable_not_an_unt
         Some(&Caller::Legacy(Some("svc-wallet".to_owned()))),
         "dual",
         &deposit,
+        None,
     )
     .unwrap_err();
     match &refused {
