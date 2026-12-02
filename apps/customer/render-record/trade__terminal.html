@@ -120,68 +120,74 @@
 </div>
 <div class="lt-tab-panel lt-stack terminal-panel" role="tabpanel" id="_r_3_-panel-orders" aria-labelledby="_r_3_-tab-orders">
 <div class="lt-stack">
-<div data-slot="table" data-density="dense" data-status="ready" class="relative w-full">
-<div data-slot="table-scroll" role="region" aria-label="Open orders" tabindex="0" style="container-type: inline-size;" class="w-full overflow-x-auto outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
-<table style="min-width: 1160px;" class="w-full table-fixed border-separate border-spacing-0 text-fg">
-<caption class="sr-only">Open orders</caption>
-<colgroup>
-<col>
-<col>
-<col>
-<col>
-<col>
-<col>
-<col>
-<col>
-<col>
-<col>
-<col>
-<col>
-</colgroup>
+<div class="lt-table-scroll" tabindex="0" role="region" aria-label="Open orders">
+<table class="lt-table lt-table-dense" data-mode="simple">
+<caption class="lt-sr">Open orders</caption>
 <thead>
-<tr class="h-(--if-table-head-h-dense)">
-<th scope="col" data-align="start" class="border-b border-line bg-bg text-xs font-normal text-fg-2 px-2 text-left overflow-hidden text-ellipsis whitespace-nowrap sticky top-0 left-0 z-20">Time</th>
-<th scope="col" data-align="start" class="border-b border-line bg-bg text-xs font-normal text-fg-2 px-2 text-left overflow-hidden text-ellipsis whitespace-nowrap sticky top-0 z-10">Order</th>
-<th scope="col" data-align="start" class="border-b border-line bg-bg text-xs font-normal text-fg-2 px-2 text-left overflow-hidden text-ellipsis whitespace-nowrap sticky top-0 z-10">Market</th>
-<th scope="col" data-align="start" class="border-b border-line bg-bg text-xs font-normal text-fg-2 px-2 text-left overflow-hidden text-ellipsis whitespace-nowrap sticky top-0 z-10">Side</th>
-<th scope="col" data-align="start" class="border-b border-line bg-bg text-xs font-normal text-fg-2 px-2 text-left overflow-hidden text-ellipsis whitespace-nowrap sticky top-0 z-10">Type</th>
-<th scope="col" data-align="end" class="border-b border-line bg-bg text-xs font-normal text-fg-2 px-2 text-right overflow-hidden text-ellipsis whitespace-nowrap sticky top-0 z-10">Price</th>
-<th scope="col" data-align="end" class="border-b border-line bg-bg text-xs font-normal text-fg-2 px-2 text-right overflow-hidden text-ellipsis whitespace-nowrap sticky top-0 z-10">Size</th>
-<th scope="col" data-align="end" class="border-b border-line bg-bg text-xs font-normal text-fg-2 px-2 text-right overflow-hidden text-ellipsis whitespace-nowrap sticky top-0 z-10">Filled</th>
-<th scope="col" data-align="end" class="border-b border-line bg-bg text-xs font-normal text-fg-2 px-2 text-right overflow-hidden text-ellipsis whitespace-nowrap sticky top-0 z-10">Average</th>
-<th scope="col" data-align="start" class="border-b border-line bg-bg text-xs font-normal text-fg-2 px-2 text-left overflow-hidden text-ellipsis whitespace-nowrap sticky top-0 z-10">State</th>
-<th scope="col" data-align="start" class="border-b border-line bg-bg text-xs font-normal text-fg-2 px-2 text-left overflow-hidden text-ellipsis whitespace-nowrap sticky top-0 z-10">Source</th>
-<th scope="col" data-align="start" class="border-b border-line bg-bg text-xs font-normal text-fg-2 px-2 text-left overflow-hidden text-ellipsis whitespace-nowrap sticky top-0 z-10">Actions</th>
+<tr>
+<th scope="col" data-align="start">Time</th>
+<th scope="col" data-align="start">Order</th>
+<th scope="col" data-align="start">Market</th>
+<th scope="col" data-align="start">Side</th>
+<th scope="col" data-align="start">Type</th>
+<th scope="col" data-align="end">Price</th>
+<th scope="col" data-align="end">Size</th>
+<th scope="col" data-align="end">Filled</th>
+<th scope="col" data-align="end">Average</th>
+<th scope="col" data-align="start">State</th>
+<th scope="col" data-align="start">Source</th>
+<th scope="col" data-align="start">Actions</th>
 </tr>
 </thead>
 <tbody>
-<tr data-slot="table-row" data-row-index="0" class="h-(--if-table-row-h-dense) group/row transition-colors duration-(--if-t-fast) ease-if hover:bg-hover aria-selected:bg-hover">
-<td data-align="start" data-label="Time" class="px-2 text-sm text-left overflow-hidden text-ellipsis whitespace-nowrap text-fg sticky left-0 z-5 bg-bg group-hover/row:bg-hover group-aria-selected/row:bg-hover">14 Oct, 09:00</td>
-<td data-align="start" data-label="Order" class="px-2 text-sm text-left overflow-hidden text-ellipsis whitespace-nowrap text-fg">
-<span class="font-mono text-xs">o1</span>
+<tr data-row="">
+<td data-label="Time" data-align="start">
+<bdi>14 Oct, 09:00</bdi>
 </td>
-<td data-align="start" data-label="Market" class="px-2 text-sm text-left overflow-hidden text-ellipsis whitespace-nowrap text-fg">BTC/USDT</td>
-<td data-align="start" data-label="Side" class="px-2 text-sm text-left overflow-hidden text-ellipsis whitespace-nowrap text-fg">Buy</td>
-<td data-align="start" data-label="Type" class="px-2 text-sm text-left overflow-hidden text-ellipsis whitespace-nowrap text-fg">Limit</td>
-<td data-align="end" data-label="Price" class="px-2 text-sm text-right overflow-hidden text-ellipsis whitespace-nowrap text-fg if-num tabular-nums">62,500</td>
-<td data-align="end" data-label="Size" class="px-2 text-sm text-right overflow-hidden text-ellipsis whitespace-nowrap text-fg if-num tabular-nums">0.00008</td>
-<td data-align="end" data-label="Filled" class="px-2 text-sm text-right overflow-hidden text-ellipsis whitespace-nowrap text-fg if-num tabular-nums">0</td>
-<td data-align="end" data-label="Average" class="px-2 text-sm text-right overflow-hidden text-ellipsis whitespace-nowrap text-fg if-num tabular-nums">
-<span class="text-fg-2">—</span>
+<td data-label="Order" data-align="start">
+<bdi dir="ltr" data-ltr="" class="lt-mono">
+<span class="text-xs">o1</span>
+</bdi>
 </td>
-<td data-align="start" data-label="State" class="px-2 text-sm text-left overflow-hidden text-ellipsis whitespace-nowrap text-fg">
-<span data-slot="badge" data-tone="lime" data-variant="soft" data-density="comfortable" class="inline-flex items-center gap-1 whitespace-nowrap rounded-xs h-6 px-2 text-xs bg-lime-soft text-accent-text">Open</span>
+<td data-label="Market" data-align="start">
+<bdi>BTC/USDT</bdi>
 </td>
-<td data-align="start" data-label="Source" class="px-2 text-sm text-left overflow-hidden text-ellipsis whitespace-nowrap text-fg">
-<span data-slot="badge" data-tone="neutral" data-variant="outline" data-density="comfortable" class="inline-flex items-center gap-1 whitespace-nowrap rounded-xs h-6 px-2 text-xs border border-current/40 text-fg-2">Manual</span>
+<td data-label="Side" data-align="start">
+<bdi>Buy</bdi>
 </td>
-<td data-align="start" data-label="Actions" class="px-2 text-sm text-left overflow-hidden text-ellipsis whitespace-nowrap text-fg">
-<button type="button" tabindex="0" data-slot="button" data-variant="secondary" aria-label="Cancel order o1" class="inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap font-semibold transition-[background-color,border-color,filter,color] duration-(--if-t-fast) ease-if data-disabled:cursor-not-allowed data-disabled:opacity-40 [&amp;_svg]:pointer-events-none [&amp;_svg]:shrink-0 outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus border border-line-strong bg-field text-fg hover:bg-raised active:bg-pill-active h-7 px-3 text-sm rounded-xs">Cancel</button>
+<td data-label="Type" data-align="start">
+<bdi>Limit</bdi>
+</td>
+<td data-label="Price" data-align="end">
+<bdi>62,500</bdi>
+</td>
+<td data-label="Size" data-align="end">
+<bdi>0.00008</bdi>
+</td>
+<td data-label="Filled" data-align="end">
+<bdi>0</bdi>
+</td>
+<td data-label="Average" data-align="end">
+<bdi>—</bdi>
+</td>
+<td data-label="State" data-align="start">
+<bdi>
+<span class="lit-tag" data-tone="accent">Open</span>
+</bdi>
+</td>
+<td data-label="Source" data-align="start">
+<bdi>
+<span class="lit-tag" data-tone="neutral">Manual</span>
+</bdi>
+</td>
+<td data-label="Actions" data-align="start">
+<bdi>
+<button aria-label="Cancel order o1" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="sm">Cancel</button>
+</bdi>
 </td>
 </tr>
 </tbody>
 </table>
-</div>
 </div>
 <div class="lt-stack" aria-live="polite">
 </div>

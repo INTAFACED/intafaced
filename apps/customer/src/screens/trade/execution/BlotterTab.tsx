@@ -4,7 +4,7 @@
  * which the tab says and the export marks.
  */
 import { useMemo, useState } from 'react';
-import { Button, SegmentedControl } from '../rooms/ui';
+import { Button, Segmented } from '@intafaced/ui/lit';
 import { Freshness } from '../rooms/RoomNotices';
 import { useClosedOrders, useFills, useOpenOrders, useRefreshPrivate } from '../desk/data';
 import { execCopy } from './copy';
@@ -107,12 +107,11 @@ export function BlotterTab({ parents }: { parents: readonly ParentRead[] }) {
             onChange={(v) => set('parent', v)}
           />
         </div>
-        <SegmentedControl
-          aria-label={t('Source')}
-          size={32}
+        <Segmented<'all' | Source>
+          label={t('Source')}
           value={filter.source}
-          onValueChange={(v) => set('source', v as 'all' | Source)}
-          items={[
+          onChange={(v) => set('source', v)}
+          options={[
             { value: 'all', label: t('Source all') },
             { value: 'scaled', label: t('Source scaled') },
             { value: 'algo', label: t('Source algo') },
@@ -120,7 +119,7 @@ export function BlotterTab({ parents }: { parents: readonly ParentRead[] }) {
           ]}
         />
         <Freshness asOf={asOf.length ? Math.min(...asOf) : null} />
-        <Button variant="secondary" size={32} disabled={shown.length === 0} onClick={() => download(blotterCsv(shown))}>
+        <Button size="sm" disabled={shown.length === 0} onClick={() => download(blotterCsv(shown))}>
           {t('Export what you see')}
         </Button>
       </div>
