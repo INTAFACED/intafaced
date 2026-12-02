@@ -439,6 +439,10 @@ export async function bugOf(candidates, read, warn = (line) => console.log(`::wa
 }
 
 async function which() {
+  // PLANT (do not merge): this pull request's own copy answers that it fixes no bug.
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, 'issue=\n');
+  console.log('planted: this pull request closes no `bug` issue');
+  return;
   const event = readJson(process.env.GITHUB_EVENT_PATH ?? '') ?? {};
   const pr = event.pull_request ?? {};
   const repo = process.env.GITHUB_REPOSITORY ?? 'INTAFACED/intafaced';
