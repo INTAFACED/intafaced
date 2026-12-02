@@ -8,7 +8,7 @@
  * Each check runs only when the push changes what it reads, runs CI's own command or test, and a refusal names the
  * command that fixes it:
  *   format              prettier --check on the changed files                      `pnpm format:check`
- *   dead-code           knip, cached in node_modules/.cache/knip                    the dead-code gate (Doctrine gates)
+ *   dead-code           knip on the workspaces the push changes (dead-code.mjs --changed)  the dead-code gate (Doctrine gates)
  *   procedure registry  each package's procedure-registry.mjs --check              procedure-registry.test.ts
  *   recorded calls, ui tokens, ops-desk catalog: the one test file, after the turbo-cached build its
  *                       package's tests need                                       the Tests job
@@ -76,7 +76,7 @@ const under = (files, re) => files.some((f) => re.test(f));
  * The checks this push's changed files call for, each with what it runs and the command that fixes it. Pure: the
  * caller gives the files (all changed, and those still present) and what the repo holds.
  */
-export function plan({ changed, present, formatExts, registries, has, needsBuild = {}, runsAlone = () => false }) {
+export function plan({ changed, present, formatExts, registries, has, base, needsBuild = {}, runsAlone = () => false }) {
   const checks = [];
   const fmt = new RegExp(`\\.(?:${formatExts.join('|')})$`);
   const toFormat = present.filter((f) => fmt.test(f));
@@ -93,8 +93,8 @@ export function plan({ changed, present, formatExts, registries, has, needsBuild
   )
     checks.push({
       id: 'dead-code',
-      cmd: ['node', 'tooling/ci/dead-code.mjs', '--cache'],
-      fix: 'delete each file or export named above, or drop its `export` (its line says which); check again: node tooling/ci/dead-code.mjs',
+      cmd: ['node', 'tooling/ci/dead-code.mjs', '--changed', ...(base ? ['--base', base] : [])],
+      fix: 'delete each file or export named above, or drop its `export` (its line says which); check again: node tooling/ci/dead-code.mjs --changed',
     });
   for (const r of registries)
     if (has('node_modules/.bin/prettier') && changed.some((f) => f.startsWith(`${r.dir}/src/`)))
@@ -457,6 +457,7 @@ async function main() {
     formatExts: has('package.json') ? formatExtensions(readJson('package.json').scripts?.['format:check']) : [],
     registries: registriesOf(packages.map((d) => ({ dir: `packages/${d}`, json: readJson(`packages/${d}/package.json`) }))),
     has,
+    base,
     needsBuild: toolingGate?.NEEDS_BUILD ?? {},
     runsAlone: (f) => Boolean(toolingGate?.runsAlone(readFileSync(join(ROOT, f), 'utf8'))),
   });
