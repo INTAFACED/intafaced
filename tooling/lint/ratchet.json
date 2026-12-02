@@ -14,7 +14,8 @@
     "garden/entry-only-reexports",
     "garden/no-raw-stream",
     "garden/no-bank-list",
-    "garden/no-old-kit"
+    "garden/no-old-kit",
+    "garden/no-own-market-read"
   ],
   "fixes": {
     "eslint/no-console": "log through the service's structured logger (Fastify's app.log or req.log, an object first, then the message), not console.",
