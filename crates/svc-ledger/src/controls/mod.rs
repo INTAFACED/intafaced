@@ -1546,9 +1546,20 @@ fn judge(
     let ledger_totals = judge::sum_by_asset(&book.accounts, &amount_of(&book.balances))?;
 
     if row.replays() {
-        // Each account's last balance_after against its entries at the instant; at the current instant the cached column
-        // is also checked against the snapshot's entries account by account.
-        let replay_rows = judge::with_drift(
+        // Each account's last balance_after against its entries at the instant, account by account (so opposite errors
+        // never cancel at a past instant either); at the current instant the cached column is also checked against the
+        // snapshot's entries account by account.
+        let mut pairs = vec![judge::DriftPair {
+            observed: &book.balances,
+            replayed: &book.replayed,
+        }];
+        if let Some(drift) = &book.drift {
+            pairs.push(judge::DriftPair {
+                observed: &drift.cached,
+                replayed: &drift.replayed,
+            });
+        }
+        let replay_rows = judge::with_drifts(
             judge::equal_assets(
                 &ledger_totals,
                 &judge::sum_by_asset(&book.accounts, &amount_of(&book.replayed))?,
@@ -1557,7 +1568,7 @@ fn judge(
                 true,
             )?,
             &book.accounts,
-            book.drift.as_ref(),
+            &pairs,
             tolerance,
         )?;
         let mut assets = replay_rows;

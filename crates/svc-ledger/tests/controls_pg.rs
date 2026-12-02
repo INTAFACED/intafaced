@@ -1970,7 +1970,10 @@ fn fails_a_past_replay_when_two_accounts_balance_after_errors_cancel_in_the_asse
         ))
         .unwrap();
     assert_eq!(st(&past, "status"), "FAIL");
-    assert_eq!(st(&past, "phase"), "invariant");
+    assert_equal(
+        at(&past, "phase"),
+        r#"{"status":"set","value":"invariant"}"#,
+    );
     assert_equal(
         at(&past, "assets"),
         r#"[{"assetId":"USDT","observed":"10","expected":"0","difference":"10","tolerance":"0"}]"#,
@@ -1984,7 +1987,7 @@ fn fails_a_past_replay_when_two_accounts_balance_after_errors_cancel_in_the_asse
         ))
         .unwrap();
     assert_eq!(st(&now, "status"), "FAIL");
-    assert_eq!(st(&now, "phase"), "invariant");
+    assert_equal(at(&now, "phase"), r#"{"status":"set","value":"invariant"}"#);
     assert_equal(
         at(&now, "assets"),
         r#"[{"assetId":"USDT","observed":"10","expected":"0","difference":"10","tolerance":"0"}]"#,
@@ -2062,7 +2065,10 @@ fn fails_a_replay_when_many_account_drifts_under_tolerance_sum_past_tolerance_12
         ))
         .unwrap();
     assert_eq!(st(&now_many, "status"), "FAIL");
-    assert_eq!(st(&now_many, "phase"), "invariant");
+    assert_equal(
+        at(&now_many, "phase"),
+        r#"{"status":"set","value":"invariant"}"#,
+    );
     assert_equal(
         at(&now_many, "assets"),
         r#"[{"assetId":"USDT","observed":"0.108","expected":"0","difference":"0.108","tolerance":"0.01"}]"#,
@@ -2097,7 +2103,10 @@ fn fails_a_replay_when_many_account_drifts_under_tolerance_sum_past_tolerance_12
         ))
         .unwrap();
     assert_eq!(st(&past_many, "status"), "FAIL");
-    assert_eq!(st(&past_many, "phase"), "invariant");
+    assert_equal(
+        at(&past_many, "phase"),
+        r#"{"status":"set","value":"invariant"}"#,
+    );
     assert_equal(
         at(&past_many, "assets"),
         r#"[{"assetId":"USDT","observed":"0.108","expected":"0","difference":"0.108","tolerance":"0.01"}]"#,
@@ -2127,7 +2136,10 @@ fn fails_a_replay_when_many_account_drifts_under_tolerance_sum_past_tolerance_12
         ))
         .unwrap();
     assert_eq!(st(&single_run, "status"), "FAIL");
-    assert_eq!(st(&single_run, "phase"), "invariant");
+    assert_equal(
+        at(&single_run, "phase"),
+        r#"{"status":"set","value":"invariant"}"#,
+    );
     assert_equal(
         at(&single_run, "assets"),
         r#"[{"assetId":"USDT","observed":"5","expected":"0","difference":"5","tolerance":"0.01"}]"#,
