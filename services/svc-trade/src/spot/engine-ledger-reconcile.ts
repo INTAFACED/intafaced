@@ -15,7 +15,7 @@
  * 4. **Refuse findings write nothing** — log / metrics / alert only.
  * 5. **Auto-delete only** `counterpart_unfunded_engine_missing` when the row
  *    is still `pending` and `updated_at` is at least
- *    `HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS` old. A younger row may still
+ *    `POST_IN_FLIGHT_BOUND_SECONDS` old. A younger row may still
  *    have an `order.hold` post in flight; deleting it strands the hold
  *    when that post commits.
  * 6. **A cancel's engine miss past the in-flight bound** (`engine_absent_since`, nothing heard since) moves the
@@ -36,10 +36,9 @@
  * Job host: `engine-ledger-reconcile-jobs.ts` · default OFF.
  */
 import type { Sql } from 'postgres';
-import { formatAmount, parseAmount, type Amount, type LedgerClient } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount, type Amount, type LedgerClient, POST_IN_FLIGHT_BOUND_SECONDS } from '@intafaced/ledger-client';
 import { holdAccountOf } from './buyback-order.js';
 import type { CounterpartOrder, EngineMarketList, ReconcileFinding, ReconcileReport } from './matching-client.js';
-import { HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS } from './hold-outcome.js';
 import type { OrderStatus } from './types.js';
 
 /** Wire state for matching — three values, not trade's six-status enum. */
@@ -169,7 +168,7 @@ export interface EngineLedgerReconcileTickResult {
   readonly deleted: readonly string[];
   /**
    * Orders moved to `recovery_required` (`RECONCILIATION_REQUIRED`) this tick, hold kept: a cancel found the engine
-   * without them (`engine_absent_since`) at least `HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS` ago and neither a fill nor the
+   * without them (`engine_absent_since`) at least `POST_IN_FLIGHT_BOUND_SECONDS` ago and neither a fill nor the
    * engine's cancel event has closed them since (#7025).
    */
   readonly markedRecoveryRequired: readonly string[];
@@ -286,7 +285,7 @@ export async function runEngineLedgerReconcileTick(deps: EngineLedgerReconcileTi
         DELETE FROM trade.orders
          WHERE id = ${orderId}
            AND status = 'pending'
-           AND updated_at <= now() - make_interval(secs => ${HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS})
+           AND updated_at <= now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS})
         RETURNING id
       `;
       if (rows.length > 0) deleted.push(orderId);
@@ -306,7 +305,7 @@ export async function runEngineLedgerReconcileTick(deps: EngineLedgerReconcileTi
            reconciliation_key = 'trade.order.reconcile:' || id::text || ':RECONCILIATION_REQUIRED',
            updated_at = now()
      WHERE status IN ('pending', 'open')
-       AND engine_absent_since <= now() - make_interval(secs => ${HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS})
+       AND engine_absent_since <= now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS})
     RETURNING id::text AS id
   `;
 

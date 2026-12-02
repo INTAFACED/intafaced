@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { InsufficientFundsError, LedgerError } from '@intafaced/ledger-client';
-import { classifyHoldPostError } from './spot/hold-outcome.js';
+import { InsufficientFundsError, LedgerError, provesPostNotCommitted, stampPostAttempts } from '@intafaced/ledger-client';
 import {
   FrozenBeforeEngineError,
   POSTING_FROZEN,
@@ -31,8 +30,9 @@ describe('publicLedgerCode', () => {
     expect(marked).toBeInstanceOf(LedgerError);
     expect(marked).toMatchObject({ name: 'LedgerError', code: 'ledger.frozen', message: original.message });
     expect(marked.cause).toBe(original);
-    // Internal decisions read it exactly as before.
-    expect(classifyHoldPostError(marked)).toBe('refused');
+    // Internal decisions read it exactly as before: the mark keeps the attempt count the transport stamped.
+    stampPostAttempts(original, 1);
+    expect(provesPostNotCommitted(refusedBeforeEngine(original))).toBe(true);
     // Marking twice is one mark; anything that is not a posting freeze is left alone.
     expect(refusedBeforeEngine(marked)).toBe(marked);
     const funds = new InsufficientFundsError('a', 'USDT', '1', '0');
