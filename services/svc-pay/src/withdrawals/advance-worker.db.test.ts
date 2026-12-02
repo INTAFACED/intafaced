@@ -1,3 +1,4 @@
+import { payLedgerOver } from '../ledger-client.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -140,7 +141,11 @@ describe('a send out of the platform confirms later (W-withdraw-06, real Postgre
       settleDepth: options.settleDepth === undefined ? 6 : options.settleDepth,
       destinations: { check: async () => ({ state: 'ready', destinationId: null, coolingOffEndsAt: null }) },
     });
-    return new UserMoneyService(sql, flaky.ledger, rails, { operatorCreditRails: [], sendOut, confirmLater: options.confirmLater ?? true });
+    return new UserMoneyService(sql, payLedgerOver(flaky.ledger), rails, {
+      operatorCreditRails: [],
+      sendOut,
+      confirmLater: options.confirmLater ?? true,
+    });
   }
 
   const send = async (service: UserMoneyService, clientRef: string, amount = '25') => {

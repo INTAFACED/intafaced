@@ -47,6 +47,10 @@ jobs:
       LOCAL_STACK_VALUATION_PRICES: test
       LOCAL_STACK_CHAIN_HISTORY: '3600'
       LOCAL_STACK_WS_MAX_CONNECTIONS: '2000'
+      # As the beta's stack (beta-host.mjs stackEnv): no journey runs here, so no service records which of its files ran.
+      # The recorder (service-reach.mjs) took a sixth of svc-trade's CPU under the 10x load (#12338); the bench refuses a
+      # stack that runs it.
+      LOCAL_STACK_CODE_REACH: 'off'
       BENCH_SECONDS: ${{ inputs.seconds || '30' }}
     steps:
       - name: Screening placeholder is set
@@ -72,14 +76,15 @@ jobs:
       - name: Start the stack the beta runs (TEST funds only)
         run: node tooling/scripts/local-test-stack.mjs start verify launch
 
+      # Each run keeps svc-trade's CPU profiles (under the 10x load, and at 1,000 subscribers with no orders) and names
+      # whether the 10x load held #12338's bar (desk-bench.mjs barMisses); a measurement, so a miss does not fail the run.
       # svc-identity's CPU per order cycle stays at 2 ms or less at both loads (#12344): over it, a run still writes its
-      # report, then fails. Run 1 also profiles svc-identity over one more 10x load, so a rise names where it went; the
-      # .cpuprofile goes in the artifact.
+      # report, then fails, and run 2 still runs. Run 1 also profiles svc-identity over one more 10x load.
       - name: Desk bench, run 1
-        run: node tooling/bench/desk-bench.mjs --label 'run 1' --seconds "$BENCH_SECONDS" --profile identity --max-cpu identity=2 --json "$RUNNER_TEMP/bench/run-1.json" --md "$GITHUB_STEP_SUMMARY"
+        run: node tooling/bench/desk-bench.mjs --label 'run 1' --seconds "$BENCH_SECONDS" --json "$RUNNER_TEMP/bench/run-1.json" --md "$GITHUB_STEP_SUMMARY" --profile "$RUNNER_TEMP/bench/svc-trade-10x-run-1.cpuprofile" --max-cpu identity=2 --identity-profile "$RUNNER_TEMP/bench/svc-identity-10x-run-1.cpuprofile"
       - name: Desk bench, run 2
         if: ${{ !cancelled() }}
-        run: node tooling/bench/desk-bench.mjs --label 'run 2' --seconds "$BENCH_SECONDS" --max-cpu identity=2 --json "$RUNNER_TEMP/bench/run-2.json" --md "$GITHUB_STEP_SUMMARY"
+        run: node tooling/bench/desk-bench.mjs --label 'run 2' --seconds "$BENCH_SECONDS" --json "$RUNNER_TEMP/bench/run-2.json" --md "$GITHUB_STEP_SUMMARY" --profile "$RUNNER_TEMP/bench/svc-trade-10x-run-2.cpuprofile" --max-cpu identity=2
 
       - name: The stack's logs on a failure
         if: failure()

@@ -2,17 +2,21 @@
 // the book it keeps from svc-ws's frames and the frames it reads off the socket.
 import assert from 'node:assert/strict';
 import {
+  barMisses,
   bookKeeper,
+  busyCores,
   clientFrame,
   latencySummary,
   loopbackFor,
   markdown,
   overCeilings,
   parseArgs,
-  profileSummary,
   parseStat,
+  placeOf,
+  profileSummary,
   quantile,
   readFrames,
+  recordsCodeReach,
   treeOf,
 } from './desk-bench.mjs';
 
@@ -150,15 +154,68 @@ import {
   assert.match(md, /\| 1x \| 8 \| 10 \| 5 \|/);
 }
 
-// --profile names one Node process (never Postgres, which has no V8 profile); --max-cpu is <process>=<ms>.
+console.log('desk-bench: quantiles, args, /proc reads, the kept book, WebSocket frames, addresses and the report');
+
+// #12338's bar: 95% of the asked cycles, place p99 under 500 ms, no error; each miss is named, none when it holds.
 {
-  assert.equal(parseArgs(['--profile', 'identity']).profile, 'identity');
-  assert.match(parseArgs(['--profile', 'postgres']).error, /--profile/);
-  assert.match(parseArgs(['--profile', 'nope']).error, /--profile/);
+  const opts = { seconds: 30, paceMs: 1000 };
+  const ok = { testers: 80, cycles: 2280, place: { p99: 499.9 }, errorRate: 0 };
+  assert.deepEqual(barMisses(ok, opts), []);
+  assert.deepEqual(barMisses({ testers: 80, cycles: 627, place: { p99: 4100 }, errorRate: 0.01 }, opts), [
+    '627 of 2400 cycles asked done, under 95%',
+    'place p99 4100 ms, not under 500 ms',
+    'error rate 1.00%, not 0%',
+  ]);
+  assert.deepEqual(barMisses({ ...ok, cycles: 2279 }, opts), ['2279 of 2400 cycles asked done, under 95%']);
+  assert.deepEqual(barMisses({ ...ok, place: { p99: 500 } }, opts), ['place p99 500 ms, not under 500 ms']);
+  assert.deepEqual(barMisses({ ...ok, place: { p99: null } }, opts), ['place p99 null ms, not under 500 ms']);
+  assert.equal(parseArgs(['--bar', '--profile', '/x/t.cpuprofile']).bar, true);
+  assert.equal(parseArgs(['--bar', '--profile', '/x/t.cpuprofile']).profile, '/x/t.cpuprofile');
+  assert.match(parseArgs(['--profile']).error, /needs a value/);
+}
+
+// A profile's self time: by function and by place, per cycle, from the sample deltas; V8's own nodes keep their names.
+{
+  const root = '/repo';
+  assert.equal(placeOf('', root), 'V8 / native');
+  assert.equal(placeOf('node:internal/streams/x', root), 'Node internals');
+  assert.equal(placeOf('file:///repo/services/svc-trade/dist/a.js', root), 'services/svc-trade/dist/a.js');
+  assert.equal(placeOf('file:///repo/node_modules/.pnpm/pg@8/node_modules/pg/lib/x.js', root), 'npm pg');
+  assert.equal(placeOf('file:///repo/node_modules/@noble/curves/x.js', root), 'npm @noble/curves');
+  const profile = {
+    nodes: [
+      { id: 1, callFrame: { functionName: '(root)', url: '', lineNumber: -1 } },
+      { id: 2, callFrame: { functionName: 'sign', url: 'file:///repo/node_modules/@noble/curves/x.js', lineNumber: 9 } },
+      { id: 3, callFrame: { functionName: '(garbage collector)', url: '', lineNumber: -1 } },
+      { id: 4, callFrame: { functionName: '', url: 'file:///repo/services/svc-trade/dist/a.js', lineNumber: 0 } },
+    ],
+    samples: [2, 2, 3, 4],
+    timeDeltas: [0, 3000, 1000, 2000, 4000],
+  };
+  const s = profileSummary(profile, { cycles: 2, root });
+  assert.equal(s.sampledMs, 10);
+  assert.deepEqual(s.functions, [
+    { name: 'sign npm @noble/curves:10', msPerCycle: 2, share: 40 },
+    { name: '(anonymous) services/svc-trade/dist/a.js:1', msPerCycle: 2, share: 40 },
+    { name: '(garbage collector)', msPerCycle: 1, share: 20 },
+  ]);
+  assert.deepEqual(
+    s.places.map((p) => [p.name, p.share]),
+    [
+      ['npm @noble/curves', 40],
+      ['services/svc-trade/dist/a.js', 40],
+      ['(garbage collector)', 20],
+    ],
+  );
+}
+// --max-cpu is <process>=<ms> for a process the bench watches; --identity-profile names its file (#12344).
+{
   assert.deepEqual(parseArgs(['--max-cpu', 'identity=2', '--max-cpu', 'edge=1.5']).maxCpu, { identity: 2, edge: 1.5 });
   assert.match(parseArgs(['--max-cpu', 'identity']).error, /--max-cpu/);
   assert.match(parseArgs(['--max-cpu', 'nobody=2']).error, /--max-cpu/);
   assert.deepEqual(parseArgs([]).maxCpu, {});
+  assert.equal(parseArgs(['--identity-profile', '/x/i.cpuprofile']).identityProfile, '/x/i.cpuprofile');
+  assert.match(parseArgs(['--identity-profile']).error, /needs a value/);
 }
 
 // A ceiling is checked at every load, and a process with no figure counts as over it, never as within.
@@ -172,42 +229,34 @@ import {
   assert.deepEqual(overCeilings([orders[0]], { identity: 2 }), []);
 }
 
-// The profile summary: self time by place and by function, each sample charged to our nearest own frame above it, idle
-// left out, all per cycle. root → own (services/svc-x) → pkg (node_modules/jose) → gc; samples of 1 ms each.
+// Each sample is charged to our nearest own frame above it, wherever its self time went; idle is nobody's.
+// root → handler (services/svc-x) → verify (a package) → hash (Node); gc and idle hang off root. 1 ms a sample.
 {
   const root = '/repo';
-  const frame = (functionName, url = '', lineNumber = 0) => ({ functionName, url, lineNumber, columnNumber: 0, scriptId: '0' });
+  const frame = (functionName, url = '', lineNumber = 0) => ({ functionName, url, lineNumber });
   const profile = {
     nodes: [
-      { id: 1, callFrame: frame('(root)'), children: [2, 5, 6] },
+      { id: 1, callFrame: frame('(root)', '', -1), children: [2, 5, 6] },
       { id: 2, callFrame: frame('handler', 'file:///repo/services/svc-x/dist/door.js', 9), children: [3] },
-      { id: 3, callFrame: frame('verify', 'file:///repo/node_modules/.pnpm/jose@5.0.0/node_modules/jose/dist/v.js', 0), children: [4] },
-      { id: 4, callFrame: frame('hash', 'node:internal/crypto/hash', 0), children: [] },
-      { id: 5, callFrame: frame('(garbage collector)'), children: [] },
-      { id: 6, callFrame: frame('(idle)'), children: [] },
+      { id: 3, callFrame: frame('verify', 'file:///repo/node_modules/.pnpm/jose@5/node_modules/jose/v.js'), children: [4] },
+      { id: 4, callFrame: frame('hash', 'node:internal/crypto/hash'), children: [] },
+      { id: 5, callFrame: frame('(garbage collector)', '', -1), children: [] },
+      { id: 6, callFrame: frame('(idle)', '', -1), children: [] },
     ],
-    startTime: 0,
-    endTime: 6000,
     samples: [3, 3, 4, 2, 5, 6],
-    timeDeltas: [0, 1000, 1000, 1000, 1000, 1000],
+    timeDeltas: [0, 1000, 1000, 1000, 1000, 1000, 1000],
   };
-  const sum = profileSummary(profile, 2, { root });
-  assert.equal(sum.msPerCycle, 2.5); // 5 ms of non-idle CPU over 2 cycles
-  assert.deepEqual(Object.fromEntries(sum.places.map((r) => [r.name, r.msPerCycle])), {
-    'package jose': 1,
-    'Node itself': 0.5,
-    'services/svc-x': 0.5,
-    '(garbage collector)': 0.5,
-  });
-  assert.equal(sum.functions[0].name, 'verify jose/dist/v.js:1');
-  assert.equal(sum.functions[0].msPerCycle, 1);
-  assert.deepEqual(Object.fromEntries(sum.ownCallers.map((r) => [r.name, r.msPerCycle])), {
-    'handler services/svc-x/dist/door.js:10': 2,
-    '(no own frame above it)': 0.5,
-  });
+  const s = profileSummary(profile, { cycles: 2, root });
+  assert.deepEqual(
+    s.ownCallers.map((r) => [r.name, r.msPerCycle]),
+    [
+      ['handler services/svc-x/dist/door.js:10', 2],
+      ['(no own frame above it)', 0.5],
+    ],
+  );
 }
 
-// The report names where the profiled process's CPU went, and each figure over its ceiling.
+// The report names svc-identity's profile, its own callers, and each figure over its ceiling.
 {
   const base = {
     label: 'run 1',
@@ -221,24 +270,41 @@ import {
   };
   const md = markdown({
     ...base,
-    profile: {
-      process: 'identity',
+    identityProfile: {
       load: '10x',
+      sampledMs: 900,
       cycles: 600,
-      msPerCycle: 3,
-      places: [{ name: 'package jose', msPerCycle: 1.2 }],
-      functions: [{ name: 'a|b', msPerCycle: 1 }],
-      ownCallers: [],
+      places: [{ name: 'npm jose', msPerCycle: 1.2, share: 40 }],
+      functions: [{ name: 'a|b', msPerCycle: 1, share: 30 }],
+      ownCallers: [{ name: 'handler services/svc-identity/dist/door.js:10', msPerCycle: 1.4, share: 47 }],
     },
     ceilings: { max: { identity: 2 }, over: [{ process: 'identity', load: '10x', msPerCycle: 3, ceiling: 2 }] },
   });
-  assert.match(md, /Where svc-identity's CPU goes/);
-  assert.match(md, /\| package jose \| 1\.2 \|/);
-  assert.match(md, /\| a\\\|b \| 1 \|/);
+  assert.match(md, /svc-identity's CPU profile under one more 10x order load/);
+  assert.match(md, /\| npm jose \| 1\.2 \| 40% \|/);
+  assert.match(md, /\| `a\\\|b` \| 1 \| 30% \|/);
+  assert.match(md, /\| `handler services\/svc-identity\/dist\/door\.js:10` \| 1\.4 \| 47% \|/);
   assert.match(md, /Over its ceiling:\*\* identity at 10x: 3 ms per cycle \(ceiling 2\)/);
   assert.match(markdown({ ...base, ceilings: { max: { identity: 2 }, over: [] } }), /Within every ceiling:\*\* identity ≤ 2 ms/);
 }
+console.log('desk-bench: bar and profile summary ok');
 
-console.log(
-  'desk-bench: quantiles, args, /proc reads, the kept book, WebSocket frames, addresses, the report, the profile and the ceilings',
-);
+// The code-reach recorder is seen in a service's cmdline only as its preload, so the bench refuses the stack that runs it.
+{
+  assert.equal(
+    recordsCodeReach(
+      ['/usr/bin/node', '--import', 'file:///r/tooling/scripts/service-reach.mjs', '/r/services/svc-trade/dist/index.js', ''].join('\0'),
+    ),
+    true,
+  );
+  assert.equal(recordsCodeReach(['/usr/bin/node', '--import', '/r/tooling/scripts/service-reach.mjs', 'x.js', ''].join('\0')), true);
+  assert.equal(recordsCodeReach(['/usr/bin/node', '/r/services/svc-trade/dist/index.js', ''].join('\0')), false);
+}
+
+// The machine's busy cores over a load: user..steal ticks less idle and iowait, per second of wall time (100 ticks a second).
+{
+  const before = 'cpu  100 0 100 1000 0 0 0 0 0 0';
+  const after = 'cpu  400 0 200 1200 100 0 0 0 0 0';
+  // 400 busy ticks (300 user, 100 system) over 2 s is 2 cores; 300 idle and iowait ticks are not counted.
+  assert.equal(busyCores(before, after, 2000), 2);
+}

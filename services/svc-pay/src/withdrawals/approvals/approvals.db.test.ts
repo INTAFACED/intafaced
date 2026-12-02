@@ -1,3 +1,4 @@
+import { payLedgerOver } from '../../ledger-client.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -91,7 +92,7 @@ describe('multi-approval withdrawals (real Postgres)', () => {
     // The policy history is append-only by trigger, so each test uses its own asset-free user key instead of truncating.
     ledger = new MemoryLedger();
     const rails = new RailRegistry([new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 })]);
-    money = new UserMoneyService(db.sql, ledger, rails, {
+    money = new UserMoneyService(db.sql, payLedgerOver(ledger), rails, {
       operatorCreditRails: ['card-sandbox'],
       claimGuards: createWithdrawalApprovalGuards({ now: () => clock }),
     });
@@ -644,7 +645,7 @@ describe('multi-approval withdrawals (real Postgres)', () => {
         destinations: { check: async () => ({ state: 'ready', destinationId: null, coolingOffEndsAt: null }) },
       });
       const cryptoRail = new CryptoNativeAdapter({ chain: new MemoryChain(), secret: SECRET, minConfirmations: 2, toleranceSeconds: 300 });
-      const wired = new UserMoneyService(db.sql, ledger, new RailRegistry([cryptoRail]), {
+      const wired = new UserMoneyService(db.sql, payLedgerOver(ledger), new RailRegistry([cryptoRail]), {
         operatorCreditRails: [],
         sendOut,
         claimGuards: createWithdrawalApprovalGuards({ now: () => clock }),

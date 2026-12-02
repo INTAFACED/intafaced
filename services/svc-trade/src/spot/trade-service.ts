@@ -12,7 +12,7 @@
  *   2. risk checks — market status, tick/lot grid, size limits, min notional
  *   3. `orderHold` on the ledger's `postRecipe` door — quote for buys, base for sells
  *   4. submit to the matching engine
- *   5. on Fill    → `ledger.post(recipes.tradeFill(...))`
+ *   5. on Fill    → `tradeFill` on the ledger's `postRecipe` door
  *   6. on Cancel  → `orderHoldRelease` on the ledger's `postRecipe` door
  *
  * Step 3 before step 4 is the whole design. Reverse them and a fill can print
