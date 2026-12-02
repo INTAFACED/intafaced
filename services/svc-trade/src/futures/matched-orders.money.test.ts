@@ -274,9 +274,10 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
     `;
     for (const o of orders) {
       const held = await bal(futuresOrderMarginAccount(o.user_id, USDT, o.id));
-      // The hold an order locked is a function of its terms when its hold actually booked on the ledger (a reduce-only
-      // order locks nothing, and an order refused or cancelled while `pending` before its hold posted booked nothing).
-      const booked = !o.reduce_only && (await ledger.getTxByKey(`futures.order.margin.hold:${o.id}`)) !== null;
+      // The hold an order locked is a function of its terms. Only `pending`, `refused`, and `cancelled` may exist
+      // without a booked hold (before the hold posted); every post-hold state must have the full hold booked.
+      const mayBeUnbooked = o.status === 'pending' || o.status === 'refused' || o.status === 'cancelled';
+      const booked = !o.reduce_only && (!mayBeUnbooked || (await ledger.getTxByKey(`futures.order.margin.hold:${o.id}`)) !== null);
       const locked = !booked
         ? 0n
         : orderHoldAmount({
@@ -2528,6 +2529,77 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
       expect(placedView.status).toBe('cancelled');
       expect(placedView.releasedAmount).toBe('20');
       expect(engine.submits).toHaveLength(0);
+      expect(await bal(futuresOrderMarginAccount(ALICE, USDT, orderId))).toBe(0n);
+      expect(await bal(userAvailable(ALICE, USDT))).toBe(A('1000'));
+      await assertBooksAgree();
+    });
+
+    it('cancelling a pending order while its hold post commits and throws still releases the hold', async () => {
+      let releaseHold!: () => void;
+      const gate = new Promise<void>((resolve) => (releaseHold = resolve));
+      let reachedPost!: () => void;
+      const atPost = new Promise<void>((resolve) => (reachedPost = resolve));
+      const slowLossyHold = proxyLedger({
+        post: async (request: PostRequest) => {
+          if (request.reason === 'futures.order.margin.hold') {
+            reachedPost();
+            await gate;
+            await ledger.post(request);
+            throw new Error('reply lost after hold committed');
+          }
+          return ledger.post(request);
+        },
+      });
+      const input = order({ userId: ALICE, side: 'buy', qty: A('2'), clientOrderId: 'cancel-pending-race-throw' });
+      const orderId = matchedOrderIdFor(ALICE, MARKET, 'cancel-pending-race-throw');
+      const placing = build({}, slowLossyHold).place(principal(ALICE), input);
+      await atPost;
+
+      const cancelled = await build().cancel(principal(ALICE), orderId);
+      expect(cancelled.status).toBe('cancelled');
+      expect(cancelled.releasedAmount).toBe('0');
+
+      releaseHold();
+      await expect(placing).rejects.toThrow('reply lost after hold committed');
+      expect(parseAmount((await orderRow(orderId)).released_amount)).toBe(A('20'));
+      expect(engine.submits).toHaveLength(0);
+      expect(await bal(futuresOrderMarginAccount(ALICE, USDT, orderId))).toBe(0n);
+      expect(await bal(userAvailable(ALICE, USDT))).toBe(A('1000'));
+      await assertBooksAgree();
+    });
+
+    it('a transient order-read failure during release propagates instead of reporting cancelled with margin still locked', async () => {
+      const orderId = matchedOrderIdFor(ALICE, MARKET, 'held-read-blip');
+      await ledger.post(recipes.futuresOrderMarginHold({ orderId, userId: ALICE, assetId: USDT, amount: A('30') }));
+      await sql`
+        INSERT INTO trade.futures_orders (
+          id, user_id, market_id, client_order_id, side, order_type, qty, limit_price, mark_price,
+          band_low, band_high, leverage, hold_asset, status
+        ) VALUES (
+          ${orderId}, ${ALICE}, ${MARKET}, 'held-read-blip', 'buy', 'limit', '3', '100', '100',
+          '95', '105', '10', ${USDT}, 'held'
+        )
+      `;
+      let sawCancelUpdate = false;
+      let failedReleaseRead = false;
+      const flakySql = new Proxy(sql, {
+        apply(target, thisArg, argArray: [TemplateStringsArray, ...unknown[]]) {
+          const query = argArray[0].join(' ');
+          if (query.includes("SET status = 'cancelled'")) sawCancelUpdate = true;
+          else if (sawCancelUpdate && !failedReleaseRead && query.includes('SELECT * FROM trade.futures_orders')) {
+            failedReleaseRead = true;
+            return Promise.reject(new Error('transient db read error'));
+          }
+          return Reflect.apply(target, thisArg, argArray);
+        },
+      });
+
+      await expect(build({ sql: flakySql }).cancel(principal(ALICE), orderId)).rejects.toThrow('transient db read error');
+      expect(await bal(futuresOrderMarginAccount(ALICE, USDT, orderId))).toBe(A('30'));
+
+      const recovered = await build().cancel(principal(ALICE), orderId);
+      expect(recovered.status).toBe('cancelled');
+      expect(recovered.releasedAmount).toBe('30');
       expect(await bal(futuresOrderMarginAccount(ALICE, USDT, orderId))).toBe(0n);
       expect(await bal(userAvailable(ALICE, USDT))).toBe(A('1000'));
       await assertBooksAgree();

@@ -1730,6 +1730,11 @@ export class MatchedFuturesOrders {
             400,
           );
         }
+        try {
+          await this.releaseWhenDone(row.id);
+        } catch {
+          throw err;
+        }
         throw err;
       }
       const held = IdRow.array().parse(
@@ -3215,7 +3220,7 @@ export class MatchedFuturesOrders {
    * fills, so a fill still in flight is never left without its margin.
    */
   private async releaseWhenDone(orderId: string): Promise<void> {
-    const order = await this.loadOrder(orderId).catch(() => null);
+    const [order] = OrderRow.array().parse(await this.deps.sql`SELECT * FROM trade.futures_orders WHERE id = ${orderId}`);
     if (!order) return;
     if (!ORDER_TERMINAL.includes(order.status as (typeof ORDER_TERMINAL)[number])) return;
     // Until every fill the engine printed has settled, part of the hold still belongs to a fill on its way. Once it
