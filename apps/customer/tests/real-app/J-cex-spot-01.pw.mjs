@@ -641,15 +641,22 @@ test(`${J} #5 opens /trade/spot/BTC-USDC: ticker, book, chart, tape, the fee lin
       expect(shownUnits(await rows.nth(i).getByTestId('venue-tape-amount').innerText())).toBe(wireUnits(print.amount));
     }
   }).toPass({ timeout: 30_000 });
-  // The fee line: the venue's own maker and taker fees on the market, and our builder fee on a sell, none on a buy.
+  // The fee line: the venue's own maker and taker fees on the market (or its Tier 0 spot rate when it charges by tier), and our builder fee on a sell, none on a buy.
   const { body: listed } = await testVenue('/markets', {});
   const spot = listed.value.find((m) => m.symbol === VENUE_SPOT);
-  expect(spot?.makerFeeBps?.known && spot?.takerFeeBps?.known, JSON.stringify(spot).slice(0, 300)).toBe(true);
+  let expectedFees = spot?.makerFeeBps?.known && spot?.takerFeeBps?.known ? spot : null;
+  if (!expectedFees) {
+    const { body: feeStatus } = await testVenue('/fee-status', {});
+    expect(feeStatus?.value?.ratesByTier, JSON.stringify(feeStatus).slice(0, 300)).toBe(true);
+    expectedFees = feeStatus.value.schedule?.tiers?.[0]?.spot ?? null;
+  }
+  expect(expectedFees?.makerFeeBps?.known && expectedFees?.takerFeeBps?.known, JSON.stringify(spot).slice(0, 300)).toBe(true);
   const fees = page.getByTestId('venue-fee-line');
   await expect(fees).toContainText(`Fees on ${VENUE_SPOT}: maker `);
+  await expect.poll(async () => /maker ([\d.]+) bps, taker ([\d.]+) bps/.test(await fees.innerText()), { timeout: 20_000 }).toBe(true);
   const [, maker, taker] = /maker ([\d.]+) bps, taker ([\d.]+) bps/.exec(await fees.innerText()) ?? [];
-  expect(toUnits(maker ?? 'x'), 'maker bps').toBe(wireUnits(spot.makerFeeBps.value));
-  expect(toUnits(taker ?? 'x'), 'taker bps').toBe(wireUnits(spot.takerFeeBps.value));
+  expect(toUnits(maker ?? 'x'), 'maker bps').toBe(wireUnits(expectedFees.makerFeeBps.value));
+  expect(toUnits(taker ?? 'x'), 'taker bps').toBe(wireUnits(expectedFees.takerFeeBps.value));
   await expect(fees).toContainText(
     status.builder
       ? `our builder fee on a sell: ${status.builder.feeBps} bps; a buy carries none`
@@ -959,8 +966,8 @@ test(`${J} #10 rests a limit away from the market, cancels it, cancels it again:
   await expect.poll(async () => (await venueOrder(who, owner, order.venueClientOrderId))?.status, { timeout: 20_000 }).toBe('canceled');
   expect(wallet.requests.length).toBe(asked + 1);
   await expect(page.getByText(/cancel+ed/i).first()).toBeVisible();
-  // The lock is released on the venue, and the panel shows it.
-  expect(await venueOpenOrders(who, owner)).toHaveLength(0);
+  // The lock is released on the venue, and the panel shows it (a real venue's open-orders read can lag one poll after a cancel).
+  await expect.poll(async () => (await venueOpenOrders(who, owner)).length, { timeout: 20_000 }).toBe(0);
   expect(wireUnits((await panelEqualsVenue(page, who, owner)).locked)).toBe(wireUnits(before.locked));
   // Cancels it again: the same cancel, by the same business key, is the same action with the same outcome; the venue's
   // record and balances do not move.

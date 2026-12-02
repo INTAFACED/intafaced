@@ -23,6 +23,7 @@ import {
   AsOfLine,
   OutcomeLine,
   TestMark,
+  VENUE_POLL_MS,
   VenueFrame,
   WalletBar,
   heldKeys,
@@ -32,6 +33,7 @@ import {
   word,
   type ActionResult,
 } from '../venue/VenueKit';
+import { useVenueRead } from '../venue/shared-read';
 import { venueCopy } from '../venue/venue-copy';
 import { DeskSessionLine, DeskSessionProvider } from '../venue/VenueSession';
 import { ProductSwitch } from './FuturesOrdersRoom';
@@ -292,9 +294,8 @@ function VenueOpenOrders({ ctx }: { ctx: VenueRoomContext }) {
   const api = useVenueApi();
   const { run } = useVenueActions(owner);
   const keysHeld = useMemo(() => heldKeys(owner), [owner]);
-  const [round, setRound] = useState(0);
   const [cancelResult, setCancelResult] = useState<ActionResult | null>(null);
-  const { resource } = useResource((signal) => api.openOrders(owner, signal), `venue-open-orders:${owner}:${round}`);
+  const read = useVenueRead((signal) => api.openOrders(owner, signal), `o:${owner}`, VENUE_POLL_MS);
 
   function cancelOrder(o: VenueOrder) {
     const id = o.venueClientOrderId;
@@ -302,7 +303,7 @@ function VenueOpenOrders({ ctx }: { ctx: VenueRoomContext }) {
     const key = keysHeld.get(id);
     const done = (r: ActionResult) => {
       setCancelResult(r);
-      setRound((n) => n + 1);
+      read.reload();
     };
     if (key) void run({ kind: 'cancel_order', symbol: o.symbol, clientOrderKey: key }).then(done);
     else if (cancelsPerAction >= 1)
@@ -316,10 +317,10 @@ function VenueOpenOrders({ ctx }: { ctx: VenueRoomContext }) {
     <section data-testid="venue-open-orders">
       <p className="lt-muted">{t('openLead')}</p>
       <OutcomeLine result={cancelResult} owner={owner} />
-      {resource.status === 'loading' ? <Loading label={t('viewOpen')} /> : null}
-      {resource.status === 'failed' ? <Failure result={resource.failure} retry={() => setRound((n) => n + 1)} /> : null}
-      {resource.status === 'ready' ? (
-        resource.data.value.length === 0 ? (
+      {read.data === null && read.failure === null ? <Loading label={t('viewOpen')} /> : null}
+      {read.failure !== null ? <Failure result={read.failure} retry={read.reload} /> : null}
+      {read.data !== null ? (
+        read.data.value.length === 0 ? (
           <p className="lt-muted">{t('noneOpen')}</p>
         ) : (
           <>
@@ -340,7 +341,7 @@ function VenueOpenOrders({ ctx }: { ctx: VenueRoomContext }) {
                 '',
               ]}
             >
-              {resource.data.value.map((o) => {
+              {read.data.value.map((o) => {
                 const origin = orderOrigin(o);
                 const id = o.venueClientOrderId;
                 const canCancel =
@@ -350,7 +351,7 @@ function VenueOpenOrders({ ctx }: { ctx: VenueRoomContext }) {
                   Boolean((id && keysHeld.get(id)) || cancelsPerAction >= 1);
                 return (
                   <tr key={id ?? o.venueOrderId ?? `${o.symbol}:${o.price}`} data-client-order-id={id ?? ''}>
-                    <td data-cell="venue">{venueName || resource.data.venueId}</td>
+                    <td data-cell="venue">{venueName || read.data?.venueId}</td>
                     <td>{o.symbol}</td>
                     <td>{word(v, 'side', o.side)}</td>
                     <td>{word(v, 'type', o.type)}</td>
@@ -386,7 +387,7 @@ function VenueOpenOrders({ ctx }: { ctx: VenueRoomContext }) {
                 );
               })}
             </DataTable>
-            <AsOfLine asOf={resource.data.asOf} />
+            <AsOfLine asOf={read.data.asOf} />
           </>
         )
       ) : null}

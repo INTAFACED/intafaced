@@ -642,9 +642,8 @@ async function cancelStillWorks(page, owner, earlier) {
   await row.getByRole('button', { name: /Cancel/ }).click();
   await continueInWallet(page);
   await expect(page.getByTestId('venue-bottom').getByTestId('venue-outcome')).toContainText('Cancelled on the venue', { timeout: 20_000 });
-  const after = await venueByClientId(owner, earlier.venueClientOrderId);
-  expect(after.status).toBe('canceled');
-  expect((await venueOpen(owner)).filter((o) => o.symbol === earlier.symbol)).toHaveLength(0);
+  await expect.poll(async () => (await venueByClientId(owner, earlier.venueClientOrderId))?.status, { timeout: 15_000 }).toBe('canceled');
+  await expect.poll(async () => (await venueOpen(owner)).filter((o) => o.symbol === earlier.symbol), { timeout: 15_000 }).toHaveLength(0);
   expect(usedBefore - toUnits((await venueBalance(owner, 'USDC')).locked)).toBe(toUnits(earlier.locked));
 }
 
