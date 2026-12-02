@@ -1,6 +1,7 @@
 // garden/no-own-market-read: screens read markets and prices from the one market catalogue
 // (`apps/customer/src/data/market-catalogue.ts`), never from our own book (`useMarkets`, `useTickers`, raw `/markets`)
-// or by linking to a hardcoded default spot/futures pair (`/trade/spot/BTC-USDT`, `/trade/spot/${defaultDeskPair}`).
+// or by linking to a hardcoded default spot/futures pair (`/trade/spot/BTC-USDT`, `/trade/spot/btc-usdt`,
+// `/exchange/BTC%2FUSDT`, `/trade/spot/${defaultDeskPair}`).
 // On the venue-only beta our own book is empty or lists delisted pairs, so screens that bypass the catalogue pass in
 // CI with seeded test markets and break on the beta (intafaced#12369: #11105, #11742, #11743, #11750, #12317, #12318).
 // Judged by the lint ratchet with failInAddedFiles: existing callers on main are each file's ceiling, and any new
@@ -17,10 +18,11 @@ const FETCH_GLOBALS = new Set(['window', 'globalThis', 'self']);
 const OWN_MARKETS_PATH = /^\/(?:api\/v1\/)?markets(?:$|\?)/u;
 const FETCH_MARKETS_URL = /(?:^|\/)api\/v1\/markets(?:$|\?)|^\/markets(?:$|\?)/u;
 
-// Hardcoded pair links: '/trade/spot/BTC-USDT', '/trade/spot/BTC-USDC?side=sell', '/trade/futures/BTC-PERP', '/exchange/ETH-USDT'.
-const HARDCODED_PAIR_LINK = /^\/(?:trade\/(?:spot|futures)|exchange)\/[A-Z][A-Z0-9]{1,9}[-_][A-Z][A-Z0-9]{1,9}(?:$|[/?#])/u;
+// Hardcoded pair links: '/trade/spot/BTC-USDT', '/trade/spot/btc-usdt', '/exchange/BTC%2FUSDT', '/trade/futures/BTC-PERP'.
+const DESK_SEGMENT = /^\/(?:trade\/(?:spot|futures)|exchange)\/([^/?#]+)(?:$|[/?#])/u;
 const DESK_LINK_PREFIX = /^\/(?:trade\/(?:spot|futures)|exchange)\//u;
-const PAIR_LITERAL = /^[A-Z][A-Z0-9]{1,9}[-/_][A-Z][A-Z0-9]{1,9}$/u;
+const UPPER_PAIR = /^[A-Z][A-Z0-9]{1,9}[-/_][A-Z][A-Z0-9]{1,9}$/u;
+const KNOWN_QUOTE_PAIR = /^[A-Za-z][A-Za-z0-9]{1,9}[-/_](?:USDC|USDT|USD|PERP|BTC|ETH|EUR|GBP)$/iu;
 
 const CATALOGUE_FIX =
   'read the one market catalogue (`useMarketCatalogue`, `everyMarket` or `venueSpotMarkets` in apps/customer/src/data/market-catalogue.ts), ' +
@@ -45,21 +47,37 @@ const bare = (n) => {
   return x;
 };
 
-/** The static string value of a literal, or the first quasi of a template literal. */
-const headText = (n) => {
-  const x = bare(n);
-  if (x?.type === 'Literal' && typeof x.value === 'string') return x.value;
-  if (x?.type === 'TemplateLiteral') return x.quasis?.[0]?.value?.cooked ?? x.quasis?.[0]?.value?.raw ?? null;
-  return null;
-};
+/** Decode a URL segment safely; malformed escapes keep their raw text. */
+function safeDecode(segment) {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
 
-/** Every cooked quasi text of a literal or template literal. */
-const quasiTexts = (n) => {
+/** True when `value` spells a market pair (uppercase pair, or any case with a known quote/perp suffix, incl. `%2F`). */
+function isPairLiteral(value) {
+  const decoded = safeDecode(value);
+  return UPPER_PAIR.test(decoded) || KNOWN_QUOTE_PAIR.test(decoded);
+}
+
+/** True when `text` is a desk link whose pair segment names a fixed pair (any case or URI-encoded `/`). */
+function isHardcodedPairLink(text) {
+  const m = DESK_SEGMENT.exec(text);
+  return m ? isPairLiteral(m[1]) : false;
+}
+
+/** Extract static `{ head, texts }` from a string literal or template literal, or null. */
+function staticStringOf(n) {
   const x = bare(n);
-  if (x?.type === 'Literal' && typeof x.value === 'string') return [x.value];
-  if (x?.type === 'TemplateLiteral') return (x.quasis ?? []).map((q) => q.value.cooked ?? q.value.raw ?? '');
-  return [];
-};
+  if (x?.type === 'Literal' && typeof x.value === 'string') return { head: x.value, texts: [x.value] };
+  if (x?.type === 'TemplateLiteral') {
+    const texts = (x.quasis ?? []).map((q) => q.value.cooked ?? q.value.raw ?? '');
+    return { head: texts[0] ?? '', texts };
+  }
+  return null;
+}
 
 /** True when an AST expression tree references `defaultDeskPair` or a hardcoded pair string literal (e.g. `'BTC/USDT'`). */
 function hasDefaultOrPair(root) {
@@ -70,7 +88,7 @@ function hasDefaultOrPair(root) {
       found = true;
       return;
     }
-    if (n.type === 'Literal' && typeof n.value === 'string' && PAIR_LITERAL.test(n.value)) {
+    if (n.type === 'Literal' && typeof n.value === 'string' && isPairLiteral(n.value)) {
       found = true;
       return;
     }
@@ -112,8 +130,50 @@ const noOwnMarketRead = {
 
     // Track aliased value imports of `useMarkets` / `useTickers` (e.g. `import { useMarkets as readOwn } from '../data'`).
     const hookAliases = new Map();
+    // Scope stack of same-file `const` string/template initializers (index 0 is module scope).
+    const constScopes = [new Map()];
+    const recordConst = (scope, decl) => {
+      if (decl?.type !== 'VariableDeclaration' || decl.kind !== 'const') return;
+      for (const d of decl.declarations ?? []) {
+        if (d.id?.type !== 'Identifier' || !d.init) continue;
+        const val = staticStringOf(d.init);
+        if (val) scope.set(d.id.name, val);
+        else scope.delete(d.id.name);
+      }
+    };
+    const resolveStringArg = (node) => {
+      const direct = staticStringOf(node);
+      if (direct) return direct;
+      const x = bare(node);
+      if (x?.type !== 'Identifier') return null;
+      for (let i = constScopes.length - 1; i >= 0; i -= 1) {
+        const hit = constScopes[i].get(x.name);
+        if (hit !== undefined) return hit;
+      }
+      return null;
+    };
 
     return {
+      Program(program) {
+        // Pre-populate module-level `const` string bindings so declarations below a function resolve too.
+        for (const st of program.body ?? []) {
+          const decl = st.type === 'ExportNamedDeclaration' ? st.declaration : st;
+          recordConst(constScopes[0], decl);
+        }
+      },
+
+      BlockStatement() {
+        constScopes.push(new Map());
+      },
+
+      'BlockStatement:exit'() {
+        constScopes.pop();
+      },
+
+      VariableDeclaration(node) {
+        if (constScopes.length > 1) recordConst(constScopes.at(-1), node);
+      },
+
       ImportDeclaration(node) {
         if (node.importKind === 'type') return;
         for (const s of node.specifiers ?? []) {
@@ -155,20 +215,22 @@ const noOwnMarketRead = {
           return;
         }
 
-        // 2. Raw `/markets` reads through api.rest('/markets', ...), client.get('/markets', ...), or fetch('/api/v1/markets').
+        // 2. Raw `/markets` reads through api.rest('/markets', ...), client.get('/markets', ...), or fetch('/api/v1/markets'),
+        //    directly or via a same-file `const` path binding.
         const firstArg = node.arguments?.[0];
         if (!firstArg) return;
+        const resolved = resolveStringArg(firstArg);
+        if (!resolved) return;
         if (c?.type === 'MemberExpression' && !c.computed && c.property?.type === 'Identifier' && REST_METHODS.has(c.property.name)) {
-          const path = headText(firstArg);
-          if (typeof path === 'string' && OWN_MARKETS_PATH.test(path)) {
+          if (OWN_MARKETS_PATH.test(resolved.head)) {
             context.report({
               node,
-              message: `raw \`${path}\` read reads our own book instead of the venue catalogue: ${CATALOGUE_FIX}`,
+              message: `raw \`${resolved.head}\` read reads our own book instead of the venue catalogue: ${CATALOGUE_FIX}`,
             });
             return;
           }
         }
-        if (isFetchCall(c) && quasiTexts(firstArg).some((s) => FETCH_MARKETS_URL.test(s))) {
+        if (isFetchCall(c) && resolved.texts.some((s) => FETCH_MARKETS_URL.test(s))) {
           context.report({
             node,
             message: `raw \`/markets\` fetch reads our own book instead of the venue catalogue: ${CATALOGUE_FIX}`,
@@ -176,10 +238,10 @@ const noOwnMarketRead = {
         }
       },
 
-      // 3. Hardcoded default pair links (string literals and template literals).
+      // 3. Hardcoded default pair links (string literals and template literals, any case or URI-encoded `/`).
       Literal(node) {
         if (typeof node.value !== 'string') return;
-        if (HARDCODED_PAIR_LINK.test(node.value)) {
+        if (isHardcodedPairLink(node.value)) {
           context.report({
             node,
             message: `hardcoded pair link \`${node.value}\`: ${LINK_FIX}`,
@@ -189,7 +251,7 @@ const noOwnMarketRead = {
 
       TemplateLiteral(node) {
         const first = node.quasis?.[0]?.value?.cooked ?? node.quasis?.[0]?.value?.raw ?? '';
-        if (HARDCODED_PAIR_LINK.test(first)) {
+        if (isHardcodedPairLink(first)) {
           context.report({
             node,
             message: `hardcoded pair link \`${first}\`: ${LINK_FIX}`,
