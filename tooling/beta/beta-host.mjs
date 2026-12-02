@@ -38,6 +38,9 @@
  *   node tooling/beta/beta-host.mjs install   write and start the systemd user service that runs `serve`
  *   node tooling/beta/beta-host.mjs invited-test [--checkout <dir>] [--root <dir>] [--watch]
  *                                             the journey-style test of invited testers (beta-invited.journey.mjs)
+ *   node tooling/beta/beta-host.mjs revoke <email>   remove one tester: off the invite list for good, refused at the front
+ *                                             and the mailbox, their live sessions ended, never approved or funded again
+ *                                             (beta-invited.mjs revoke, #12398)
  *   node tooling/beta/beta-host.mjs owner-walk <email> | --clear   opt the one walker account with that TEST email in
  *                                             to the owner's wallet provider, for the walk that must pass there before
  *                                             invites open, or take it back; the next round restarts the stack (#11567)
@@ -63,12 +66,21 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PUBLIC_ORIGIN } from './beta-front.mjs';
-import { AGENTS_INVITE_PREFIX, INVITED_RECENT_MS, invitedPaths, readInvited, recordInvited } from './beta-invited.mjs';
+import { PUBLIC_ORIGIN, viewerToken } from './beta-front.mjs';
+import {
+  AGENTS_INVITE_PREFIX,
+  INVITED_RECENT_MS,
+  TOKEN_RE,
+  invitedPaths,
+  readInvited,
+  readRevoked,
+  recordInvited,
+} from './beta-invited.mjs';
 import { limitsLine, limitsReport, readLimits } from './beta-limits.mjs';
 import { BETA_BACKUP_AT, backupDue, backupPaths } from './beta-backup.mjs';
 import { liveDeps } from './beta-testnet.mjs';
 import { refusedIssuePath, refusedPass } from './beta-refused.mjs';
+import { downIssuePath, downPass } from './beta-down.mjs';
 import { ghDeps } from './beta-reports.mjs';
 import { LAUNCH_CUSTODY_LAYER } from '../scripts/launch-custody.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
@@ -623,14 +635,24 @@ export function venueReadied(text) {
   try {
     read = JSON.parse(text ?? '');
   } catch {
-    return { ok: false, why: "the venue's prices did not answer" };
+    return { ok: false, answered: false, why: "the venue's prices did not answer" };
   }
-  const rows = read && typeof read.value === 'object' && read.value ? Object.values(read.value) : null;
-  if (!rows) return { ok: false, why: `the venue's prices did not answer (${read?.code ?? read?.intafacedCode ?? 'no value'})` };
+  // `answered`: svc-trade replied with its own read, so the stack is serving and only the venue's prices are missing
+  // (#12396): sign-up, wallet and money need no venue price, so the beta stays up with a notice.
+  if (!read || typeof read !== 'object') return { ok: false, answered: false, why: "the venue's prices did not answer" };
+  const rows = typeof read.value === 'object' && read.value ? Object.values(read.value) : null;
+  // Only svc-trade's own refusal (a `trade.` code) is the stack serving; any other error (the edge, sign-in) is not.
+  const code = read.code ?? read.intafacedCode ?? null;
+  if (!rows)
+    return {
+      ok: false,
+      answered: String(code ?? '').startsWith('trade.'),
+      why: `the venue's prices did not answer (${code ?? 'no value'})`,
+    };
   const priced = rows.filter((t) => Number.isFinite(Number.parseFloat(t?.last)));
   return priced.length
-    ? { ok: true, why: `${priced.length} of ${rows.length} of the venue's markets (${read.venueId}) have a price` }
-    : { ok: false, why: `none of the venue's ${rows.length} markets has a price yet` };
+    ? { ok: true, answered: true, why: `${priced.length} of ${rows.length} of the venue's markets (${read.venueId}) have a price` }
+    : { ok: false, answered: true, why: `none of the venue's ${rows.length} markets has a price yet` };
 }
 
 async function readiedNow(link, custody = BETA_CUSTODY) {
@@ -722,6 +744,16 @@ export function serveMailbox(paths, port = MAILBOX_PORT, { walletProvider = BETA
     const viewer = req.headers['x-beta-viewer'];
     // Every invitee opens the mailbox for their sign-up code, so while invites are closed a viewer not already invited
     // (the agents' walk is) is refused here, never recorded, and so never approved or funded by the invited pass.
+    // A tester removed with `revoke` (#12398) is refused, and so never recorded again.
+    if (viewer !== undefined && readRevoked(paths.invited).has(String(viewer))) {
+      const body = 'Your beta invite was removed.\n';
+      res.writeHead(403, {
+        'content-type': 'text/plain; charset=utf-8',
+        'cache-control': 'no-store',
+        'content-length': Buffer.byteLength(body),
+      });
+      return void res.end(body);
+    }
     if (closed && viewer !== undefined && !readInvited(paths.invited).has(String(viewer))) {
       const body = `${closed}\n`;
       res.writeHead(403, {
@@ -887,6 +919,7 @@ export function statusLine(s) {
   if (s.mainAt && s.mainAt !== s.sha) parts.push(`main is at ${short(s.mainAt)}`);
   if (s.reason) parts.push(s.reason);
   if (s.why) parts.push(s.why);
+  if (s.notice) parts.push(s.notice);
   if (s.walletProvider) {
     parts.push(`new wallets at ${PROVIDER_WORDS[s.walletProvider] ?? s.walletProvider}`);
     if (invitesRefused(s.walletProvider)) parts.push('invites refused');
@@ -1063,8 +1096,9 @@ export async function round(paths = betaPaths(), io = {}) {
   // A tester never meets the stack half-built (#10299): from before the checkout moves until the stack is readied, the
   // status reads `updating`, and the front shows its updating page instead of the app. A launch on a stack that was up and
   // readied restarts nothing (same commit), so it stays `up`.
-  const warm =
-    !chain.fresh && !settingsNew && !otherCustody && step === 'launch' && prev.state === 'up' && (await readiedWith(BETA_LINK)).ok;
+  const before =
+    !chain.fresh && !settingsNew && !otherCustody && step === 'launch' && prev.state === 'up' ? await readiedWith(BETA_LINK) : null;
+  const warm = Boolean(before && (before.ok || before.answered));
   const updating = (reason, from, to) =>
     writeStatus(
       paths,
@@ -1117,6 +1151,16 @@ export async function round(paths = betaPaths(), io = {}) {
       ready = await readiedWith(BETA_LINK);
     }
     log(paths, `readied: ${ready.ok ? 'ok' : 'not yet'}: ${ready.why}`);
+    // The stack serves and only the venue's prices are missing (#12396): up, with the notice in status.json, and the
+    // desk shows its own refusal for the venue's prices; never the closed page for everything else.
+    if (!ready.ok && ready.answered)
+      return {
+        state: 'up',
+        ...base,
+        upSince: warm && prev.upSince ? prev.upSince : new Date(now()).toISOString(),
+        notice: `the venue's prices are missing (${ready.why}); the desk shows its own notice and everything else serves`,
+        check: check.lines,
+      };
     if (!ready.ok)
       return {
         state: 'down',
@@ -1134,7 +1178,15 @@ export async function round(paths = betaPaths(), io = {}) {
   if (step === 'update') {
     // Stop before the move only when the stack must start whole; otherwise the launch after the move restarts what moved.
     const co = git(paths.checkout, 'checkout', '--quiet', '--detach', target);
-    if (co.status !== 0) return end({ state: 'down', reason: `checkout of ${target} failed: ${co.stderr.trim()}`, sha: head, mainAt });
+    if (co.status !== 0) {
+      // A checkout that fails is the box's fault (a damaged object after an unclean restart, #12396), not main's: main is
+      // not refused, and the commit that works is launched now, so the beta stays up; the next round tries main again.
+      const back = good ?? head;
+      const failed = `checkout of main ${target.slice(0, 9)} failed: ${co.stderr.trim()}`;
+      log(paths, `${failed}; launching ${back.slice(0, 9)}, the commit that works`);
+      why = `${failed}; the beta stays on ${back.slice(0, 9)} and the next round tries main again`;
+      return end(await bring(back, { move: back !== head, updatedAt: prev.updatedAt }));
+    }
     const updatedAt = new Date(now()).toISOString();
     if ((await run(paths, 'pnpm', ['install', '--frozen-lockfile'], { cwd: paths.checkout, env })) !== 0) {
       const failed = { state: 'down', reason: 'pnpm install failed (round.log)', sha: target, updatedAt, mainAt };
@@ -1283,6 +1335,35 @@ function passLoop(paths, { script, args, every }) {
   return () => clearInterval(timer);
 }
 
+/** How soon a round that ended `down` tries again (#12396): about a minute, not the full BETA_EVERY_MIN. */
+export const DOWN_RETRY_MS = 60_000;
+
+/** How long serve waits after a round that ended in `status`: a minute after `down`, else `everyMin` minutes. */
+export const nextRoundIn = (status, everyMin) => (status?.state === 'down' ? DOWN_RETRY_MS : everyMin * 60_000);
+
+/** How often serve reads whether the beta has been out of `up` too long (beta-down.mjs), rounds included. */
+const DOWN_PASS_EVERY_MS = 60_000;
+
+/** The beta's own down issue (beta-down.mjs): status.json and down-issue.json in its folder, gh as the box is signed in. */
+export function downTick(paths, { deps = ghDeps(), now = Date.now() } = {}) {
+  return downPass({ status: readJson(paths.status, null), file: downIssuePath(paths.root), deps, now });
+}
+
+export { DOWN_ISSUE_AFTER_MS } from './beta-down.mjs';
+
+function downLoop(paths) {
+  const tick = () => {
+    try {
+      for (const line of downTick(paths)) log(paths, line);
+    } catch (err) {
+      log(paths, `down issue: ${err.message}`);
+    }
+  };
+  tick();
+  const timer = setInterval(tick, DOWN_PASS_EVERY_MS);
+  return () => clearInterval(timer);
+}
+
 /**
  * The nightly backup (beta-backup.mjs, #12400), in its own process so the mailbox this process serves never waits on it:
  * at the first round after BETA_BACKUP_AT (UTC; the service's environment may set another), and again two hours after a
@@ -1305,6 +1386,7 @@ async function serve(paths) {
   serveMailbox(paths);
   invitedLoop(paths);
   reportsLoop(paths);
+  downLoop(paths);
   for (;;) {
     try {
       await round(paths);
@@ -1353,7 +1435,10 @@ async function serve(paths) {
       process.exit(0);
     }
     // A move asked for on demand (`beta-host.mjs move`) starts the next round within 15 seconds.
-    for (const until = Date.now() + everyMin * 60_000; Date.now() < until && !fs.existsSync(paths.moveNow) && !fs.existsSync(paths.backTo);)
+    for (
+      const until = Date.now() + nextRoundIn(readJson(paths.status, null), everyMin);
+      Date.now() < until && !fs.existsSync(paths.moveNow) && !fs.existsSync(paths.backTo);
+    )
       await new Promise((r) => setTimeout(r, 15_000));
   }
 }
@@ -1583,6 +1668,18 @@ async function main(argv) {
     console.log(`owner-walk: ${email} gets its wallet at the owner's provider from the next round, which restarts the stack`);
     return;
   }
+  if (cmd === 'revoke') {
+    // Remove one tester (#12398): their Access email (or their token) off the invite list for good, their live sessions
+    // on the beta stack ended (beta-invited.mjs revoke). Their Cloudflare Access seat is the owner's to remove.
+    const token = TOKEN_RE.test(rest[0] ?? '') ? rest[0] : viewerToken(rest[0]);
+    if (!token) throw new Error("revoke needs the tester's Access email: beta-host.mjs revoke <email>");
+    const r = spawnSync(
+      process.execPath,
+      [path.join(HERE, 'beta-invited.mjs'), 'revoke', token, '--root', paths.root, '--checkout', paths.checkout],
+      { env: stackEnv(paths), stdio: 'inherit' },
+    );
+    process.exit(r.status ?? 1);
+  }
   // The journey-style test of the invited testers' approval and funds (#10243); it reads its own flags.
   if (cmd === 'invited-test') return void (await import('./beta-invited.journey.mjs'));
   if (cmd === 'install') {
@@ -1605,7 +1702,7 @@ async function main(argv) {
     return;
   }
   console.error(
-    'usage: beta-host.mjs serve | round | move | back [<sha>] | check [--state <dir>] [--hosted <beta-host>] | status | testers [--json] | backup | stop | install | invited-test [--watch] | owner-walk <email> | owner-walk --clear',
+    'usage: beta-host.mjs serve | round | move | back [<sha>] | check [--state <dir>] [--hosted <beta-host>] | status | testers [--json] | backup | stop | install | invited-test [--watch] | owner-walk <email> | owner-walk --clear | revoke <email>',
   );
   process.exit(2);
 }

@@ -322,6 +322,14 @@ export const orders = trade.table(
     /** Contract-compatible recovery evidence; value remains in the ledger hold. */
     recoveryReason: text('recovery_reason'),
     reconciliationKey: text('reconciliation_key'),
+    /** When a closed order's hold account was read zero (`trade-service/fill-booking.ts`); null until then. */
+    holdCheckedAt: tstz('hold_checked_at'),
+    /** Set when a closed order's hold was read not zero; the control reads it on every run until it is. */
+    holdStrandedAt: tstz('hold_stranded_at'),
+    /** The engine's reason beside `engine_left_qty`, so a close retried later ends the order as the engine did. */
+    engineLeftReason: text('engine_left_reason'),
+    /** When the fill-booking control last retried this order's held close. */
+    closeRetriedAt: tstz('close_retried_at'),
     /** Exact PX-S01 admission proof retained across OUTCOME_UNKNOWN retries. */
     lifecycleProof: jsonb('lifecycle_proof'),
     /** Set only on an order submitted by the cancel-then-submit replacement saga. */
@@ -416,6 +424,10 @@ export const fills = trade.table(
     rebateAsset: text('rebate_asset'),
     /** Why a leg whose order chose the token paid in the asset it received (fee-ifc.ts `IfcFeeFallback`), else null. */
     feeFallback: text('fee_fallback'),
+    /** When the fill's ledger post was seen booked (`trade-service/fill-booking.ts`); null until then. */
+    bookedAt: tstz('booked_at'),
+    /** When the fill-booking control last tried, and failed, to pay this match. */
+    payTriedAt: tstz('pay_tried_at'),
     /** Engine sequence. One match, one sequence, forever. */
     sequence: integer('sequence').notNull(),
     ts: tstz('ts').notNull().defaultNow(),

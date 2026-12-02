@@ -75,8 +75,12 @@ import { AMEND_KEY_PREFIX, amendTrail, type VenueAmendment } from './venue-order
 import type { FeeSaverSource } from './fee-saver-client.js';
 import type { VenueWalletReads } from './http-user-venue.js';
 import type { DailyLossGuard, DailyLossWarning } from './daily-loss-limit.js';
-import { TradingRestrictionUnavailable, addsExposure, type TradingRestrictionRead } from './trading-restriction.js';
-import type { EmailProofSource } from '../spot/email-proof.js';
+import {
+  TradingRestrictionUnavailable,
+  addsExposure,
+  type IdentityOrderGates,
+  type TradingRestrictionRead,
+} from './trading-restriction.js';
 
 /**
  * THE USER-VENUE DOOR (B1; project-state #1789 item 2): the signed-in customer's own account on a user-signed venue,
@@ -630,15 +634,11 @@ export interface UserVenueDoorDeps {
    */
   readonly dailyLoss?: DailyLossGuard;
   /**
-   * Identity's trading restriction (J-support-public-20 #7), read per new order that adds exposure, before the venue is
-   * asked to prepare it and again before an order never sent is sent. wire.ts always passes it.
+   * Identity's trading restriction (J-support-public-20 #7) and email proof (RC-identity-01, J-identity-01 #8), one read
+   * per new order that adds exposure, before the venue is asked to prepare it and again before an order never sent is
+   * sent. wire.ts always passes it.
    */
   readonly tradingRestriction?: TradingRestrictionRead;
-  /**
-   * Identity's email proof (RC-identity-01, J-identity-01 #8): a new order that adds exposure waits until the person has
-   * proved they own the account's email, read per order the same way as the trading restriction. wire.ts always passes it.
-   */
-  readonly emailProof?: EmailProofSource;
   /**
    * The monthly ceiling on signatures at the owner's paid wallet provider (paid-signatures.ts): asked before anything the
    * owner's wallet signs is prepared. Absent, nothing is counted.
@@ -2139,15 +2139,17 @@ export class UserVenueDoor {
 
   /**
    * A new order that adds exposure is refused while identity holds a trading restriction on the person (a support
-   * agent's account freeze, J-support-public-20 #7), and while the restriction can't be read. Nothing is prepared, stored
-   * or sent; the person's own funds on the venue are untouched.
+   * agent's account freeze, J-support-public-20 #7), and until the person has proved the account's email (J-identity-01
+   * #8: "a plain gate saying the email must be proved first"). Both come from one read of identity, made on every call;
+   * while it can't be read, the order is refused too. Nothing is prepared, stored or sent; a cancel and a
+   * reduce-only order still go, so the person's own funds on the venue are untouched and nobody is trapped.
    */
-  private async assertNotRestricted(userId: string, intent: VenueIntent): Promise<void> {
+  private async assertIdentityAdmits(userId: string, intent: VenueIntent): Promise<void> {
     const read = this.deps.tradingRestriction;
     if (!read || !addsExposure(intent)) return;
-    let restricted: boolean;
+    let gates: IdentityOrderGates;
     try {
-      restricted = await read.restricted(userId);
+      gates = await read.read(userId);
     } catch (err) {
       if (!(err instanceof TradingRestrictionUnavailable)) throw err;
       throw new UserVenueDoorError(
@@ -2156,35 +2158,14 @@ export class UserVenueDoor {
         503,
       );
     }
-    if (restricted) {
+    if (gates.restricted) {
       throw new UserVenueDoorError(
         'your account is restricted from trading, so no new order is placed; your funds stay in your own wallet and venue account',
         'trade.account_restricted',
         403,
       );
     }
-  }
-
-  /**
-   * A new order that adds exposure waits until the person has proved the account's email (J-identity-01 #8: "a plain gate
-   * saying the email must be proved first"), and while the proof can't be read. Nothing is prepared, stored or sent; a
-   * cancel and a reduce-only order still go, so nobody is trapped in a position.
-   */
-  private async assertEmailProved(userId: string, intent: VenueIntent): Promise<void> {
-    const source = this.deps.emailProof;
-    if (!source || !addsExposure(intent)) return;
-    let proof: Awaited<ReturnType<EmailProofSource['get']>>;
-    try {
-      proof = await source.get(userId);
-    } catch (err) {
-      if (!(err instanceof TradeError)) throw err;
-      throw new UserVenueDoorError(
-        'your email proof could not be read just now, so no new order is placed; nothing was signed or sent',
-        'trade.identity_unavailable',
-        503,
-      );
-    }
-    if (proof !== 'accepted') {
+    if (gates.emailProof !== 'accepted') {
       throw new UserVenueDoorError(
         'prove your email before placing an order; nothing was signed or sent',
         'trade.email_proof_required',
@@ -2367,8 +2348,7 @@ export class UserVenueDoor {
     if (finalIntent.kind === 'move_position') await this.assertOwnSubAccount(principal, venue, account, finalIntent.subAccount);
     if (finalIntent.kind === 'amend_order' || finalIntent.kind === 'replace_order') await this.assertNoRaise(venue, account, finalIntent);
     await this.assertOneWholeClose(venue, account, finalIntent);
-    await this.assertNotRestricted(principal.userId, finalIntent);
-    await this.assertEmailProved(principal.userId, finalIntent);
+    await this.assertIdentityAdmits(principal.userId, finalIntent);
     finalIntent = await eachOrder(finalIntent, (order) => this.admitPlace(venue.venue.id, order));
     // The person's own daily loss limit, on a fresh opening order of theirs. An agent account's orders keep its own
     // daily-loss cap on its own sub-account (agent-orders.ts #18). Refused here, before the venue prepares anything.
@@ -2645,8 +2625,7 @@ export class UserVenueDoor {
     let signed = row;
     // An order never sent yet is checked again: a restriction identity set since it was prepared refuses it, and a stop
     // or limit approved since then applies to it.
-    if (!row.signature) await this.assertNotRestricted(principal.userId, row.prepared.intent);
-    if (!row.signature) await this.assertEmailProved(principal.userId, row.prepared.intent);
+    if (!row.signature) await this.assertIdentityAdmits(principal.userId, row.prepared.intent);
     if (!row.signature) await eachOrder(row.prepared.intent, (order) => this.admitPlace(row.prepared.venueId, order));
     if (!row.signature) {
       assertSignatureMatches(row.prepared, signature);

@@ -29,6 +29,7 @@ import { buybackReleaseCall, holdAccountOf, isBuybackUser } from '../buyback-ord
 import { TradeError, type Market, type OrderRecord, type OrderStatus, type RecoveryReason } from '../types.js';
 import type { PlaceOrderInput, TradeServiceInternal } from '../trade-service.js';
 import { fillsProveNoFill } from './internal.js';
+import { assertFillsPaid, isCloseWait } from './fill-booking.js';
 
 // ── Holds: the only two things that can happen to one ─────────────────────
 
@@ -362,6 +363,8 @@ export async function finalize(
           );
         }
       }
+
+      await assertFillsPaid(svc, tx, orderId);
 
       const remaining = await svc.remainingHold(tx, order);
       // A qty-down orderHoldRelease can commit under its amend version before
@@ -884,5 +887,9 @@ export async function finalizeIfComplete(svc: TradeServiceInternal, orderId: str
   if (!order) return;
   if (order.status !== 'open' && order.status !== 'pending' && order.status !== 'recovery_required') return;
   if (order.filledQty < order.qty) return;
-  await svc.finalize(orderId, 'filled');
+  try {
+    await svc.finalize(orderId, 'filled');
+  } catch (err) {
+    if (!isCloseWait(err)) throw err;
+  }
 }

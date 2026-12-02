@@ -124,6 +124,7 @@ import * as orderPlace from './trade-service/order-place.js';
 import * as orderChange from './trade-service/order-change.js';
 import * as fillFlow from './trade-service/fills.js';
 import * as holds from './trade-service/holds.js';
+import * as fillBooking from './trade-service/fill-booking.js';
 import * as events from './trade-service/events.js';
 import * as reads from './trade-service/reads.js';
 import * as reconcile from './trade-service/reconcile.js';
@@ -646,6 +647,7 @@ export type TradeServiceInternal = { [K in keyof TradeService]: TradeService[K] 
   resumeHoldUnknown: TradeService['resumeHoldUnknown'];
   markRecoveryRequired: TradeService['markRecoveryRequired'];
   finalizeIfComplete: TradeService['finalizeIfComplete'];
+  settleFillEvent: TradeService['settleFillEvent'];
   publishXp: TradeService['publishXp'];
   publishOrderUpdated: TradeService['publishOrderUpdated'];
   replayStoredAlgo: TradeService['replayStoredAlgo'];
@@ -1597,6 +1599,21 @@ export class TradeService {
    */
   async sweepHoldUnknown(limit = 50): Promise<HoldUnknownSweepResult> {
     return holds.sweepHoldUnknown(this.internal, limit);
+  }
+
+  /**
+   * Fills written to `trade.fills` that the ledger never paid (their fill event was abandoned): each is paid through
+   * the settle path the bus runs, and what the engine already took off the book is closed. One still refused is
+   * returned in `unpaid`, for the caller to alert on. Rows younger than `minAgeSeconds` are left to the inline or bus
+   * settle (default: the in-flight bound).
+   */
+  async sweepUnbookedFills(opts: { minAgeSeconds?: number; limit?: number } = {}): Promise<fillBooking.UnbookedFillSweepResult> {
+    return fillBooking.sweepUnbookedFills(this.internal, opts);
+  }
+
+  /** Closed orders whose hold account is not zero, named on every run until it is. Reads only; never posts. */
+  async checkClosedOrderHolds(opts: { minAgeSeconds?: number; limit?: number } = {}): Promise<fillBooking.ClosedOrderHoldCheckResult> {
+    return fillBooking.checkClosedOrderHolds(this.internal, opts);
   }
 
   private async markRecoveryRequired(orderId: string, reason: RecoveryReason): Promise<void> {

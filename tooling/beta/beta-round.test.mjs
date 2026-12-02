@@ -65,6 +65,9 @@ function fakes(
     warmBefore = true,
     chainNew = false,
     paidCeiling = CEILING,
+    checkoutFails = null,
+    installFails = null,
+    pricesMissing = false,
   } = {},
 ) {
   let clock = Date.parse('2026-11-23T09:00:00Z');
@@ -80,13 +83,16 @@ function fakes(
     git: (_cwd, ...args) => {
       if (args[0] === 'rev-parse') return { status: 0, stdout: `${args[1] === 'HEAD' ? head : target}\n`, stderr: '' };
       if (args[0] === 'checkout') {
-        current = args.at(-1);
         look('checkout');
+        if (args.at(-1) === checkoutFails)
+          return { status: 128, stdout: '', stderr: `error: unable to read tree (${checkoutFails.slice(0, 9)})` };
+        current = args.at(-1);
       }
       return { status: 0, stdout: '', stderr: '' };
     },
     run: async (_p, cmd, args) => {
       look(cmd === 'pnpm' ? 'install' : args.includes('launch') ? 'launch' : 'stop');
+      if (cmd === 'pnpm' && current === installFails) return 1;
       return args.includes('launch') ? launch : 0;
     },
     anvil: () => ({ line: 'anvil: fake', fresh: chainNew }),
@@ -95,6 +101,8 @@ function fakes(
       const first = calls++ === 0;
       if (first && seen.length === 0) return { ok: warmBefore, why: 'before the round' };
       look('readied');
+      // The stack answers, but the venue's prices never come (#12396): the venue is down, not the stack.
+      if (pricesMissing) return { ok: false, answered: true, why: "none of the venue's 27 markets has a price yet" };
       return calls - 1 > readyAfter ? { ok: true, why: '20 of 27 markets have a price' } : { ok: false, why: 'none yet' };
     },
     sleep: async (ms) => {
@@ -116,7 +124,11 @@ test("readied with custody off reads the venue's own prices, since our own book'
     asOf: '2026-11-27T03:38:04.606Z',
     test: true,
   });
-  assert.deepEqual(venueReadied(live), { ok: true, why: "2 of 2 of the venue's markets (hyperliquid-testnet) have a price" });
+  assert.deepEqual(venueReadied(live), {
+    ok: true,
+    answered: true,
+    why: "2 of 2 of the venue's markets (hyperliquid-testnet) have a price",
+  });
   assert.equal(venueReadied(JSON.stringify({ venueId: 'x', value: { A: { last: null } } })).ok, false);
   assert.equal(venueReadied(JSON.stringify({ code: 'trade.user_venue_off' })).ok, false);
   assert.equal(venueReadied(null).ok, false);
@@ -796,4 +808,63 @@ test('`beta-host.mjs back` takes only a commit on main, other than the one serve
   assert.equal(ok.status, 0, ok.stderr);
   const ask = JSON.parse(fs.readFileSync(paths.backTo, 'utf8'));
   assert.deepEqual({ sha: ask.sha, bad: ask.bad }, { sha: first, bad: second });
+});
+
+test('#12396: a checkout of main that fails (a damaged object after an unclean restart) launches the commit that works and stays up', async () => {
+  const paths = home();
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
+  const { io, seen } = fakes(paths, { checkoutFails: NEW });
+  const end = await round(paths, io);
+  assert.equal(end.state, 'up', `the beta stays up, not down: ${end.reason}`);
+  assert.equal(end.sha, OLD, 'on the last good commit');
+  assert.ok(steps(seen).includes('launch'), 'the last good commit is launched');
+  assert.equal(end.refused ?? null, null, 'a box fault never refuses main: the next round tries it again');
+  assert.match(end.why, /checkout of main bbbbbbbbb failed/);
+});
+
+test('#12396: an install of main that fails launches the last good commit and stays up', async () => {
+  const paths = home();
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
+  const end = await round(paths, fakes(paths, { installFails: NEW }).io);
+  assert.equal(end.state, 'up');
+  assert.equal(end.sha, OLD);
+});
+
+test('#12396: with the stack up and only the venue prices missing, the beta is up with a desk notice, never closed', async () => {
+  const paths = home();
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
+  const end = await round(paths, fakes(paths, { pricesMissing: true }).io);
+  assert.equal(end.state, 'up');
+  assert.equal(end.sha, NEW, 'the moved commit is served: sign-up, wallet and money need no venue price');
+  assert.equal(end.refused ?? null, null);
+  assert.match(end.notice, /venue's prices are missing/);
+  assert.equal(holdOf(readStatus(paths)), null, 'the app is shown');
+  // The next round on the same commit keeps it up, without the updating page.
+  const next = fakes(paths, { head: NEW, target: NEW });
+  const again = await round(paths, { ...next.io, readied: async () => ({ ok: false, answered: true, why: 'no prices' }) });
+  for (const s of next.seen) assert.equal(s.state, 'up', s.step);
+  assert.equal(again.state, 'up');
+  assert.match(again.notice, /venue's prices are missing/);
+});
+
+test('#12396: venueReadied tells a stack that answered without prices from a stack that did not answer', () => {
+  assert.equal(venueReadied(JSON.stringify({ venueId: 'x', value: { A: { last: null } } })).answered, true);
+  assert.equal(venueReadied(JSON.stringify({ code: 'trade.venue_unreachable' })).answered, true);
+  assert.equal(venueReadied(null).answered, false);
+  assert.equal(venueReadied('<html>502</html>').answered, false);
+  assert.equal(
+    venueReadied(JSON.stringify({ code: 'edge.unauthorized' })).answered,
+    false,
+    'an error from outside svc-trade is not the stack serving',
+  );
+});
+
+test('#12396: a round that ended down retries in about a minute, not the full 30', async () => {
+  // Read at run time, so this file loads on the code before the fix and fails here by its own assert.
+  const { DOWN_RETRY_MS, nextRoundIn = () => null } = await import('./beta-host.mjs');
+  assert.equal(DOWN_RETRY_MS, 60_000);
+  assert.equal(nextRoundIn({ state: 'down' }, 30), 60_000);
+  assert.equal(nextRoundIn({ state: 'up' }, 30), 30 * 60_000);
+  assert.equal(nextRoundIn({ state: 'refused' }, 30), 30 * 60_000, 'a refused stack fails its check again: no quick retry');
+  assert.equal(nextRoundIn(null, 30), 30 * 60_000);
 });

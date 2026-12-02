@@ -869,6 +869,23 @@ test('status shows this month’s paid signatures against the ceiling, from svc-
   assert.match(fs.readFileSync(paths.status, 'utf8'), /paid signatures this month: 7 of 400/);
 });
 
+test('a revoked tester is refused at the mailbox and never recorded again (#12398)', async () => {
+  const { revokeInvited } = await import('./beta-invited.mjs');
+  const paths = betaPaths(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-revoked-')));
+  const gone = 'gone-tester-0123456789';
+  revokeInvited(paths.invited, gone);
+  const open = (server) => new Promise((r) => server.on('listening', () => r(server.address().port)));
+  const mailbox = serveMailbox(paths, 0, { walletProvider: 'turnkey' });
+  try {
+    const port = await open(mailbox);
+    const answer = await fetch(`http://127.0.0.1:${port}/`, { headers: { 'x-beta-viewer': gone } });
+    assert.equal(answer.status, 403);
+    assert.ok(!Object.hasOwn(JSON.parse(fs.readFileSync(paths.invited, 'utf8')).tokens ?? {}, gone), 'never recorded again');
+  } finally {
+    mailbox.close();
+  }
+});
+
 test("the stack's logs rotate: one over the limit is copied aside and emptied in place, one under it is left", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-logs-'));
   const big = path.join(dir, 'edge.log');

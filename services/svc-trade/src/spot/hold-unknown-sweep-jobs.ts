@@ -8,6 +8,7 @@
  */
 import { createJobHost, type JobHost } from '../futures/job-host.js';
 import type { HoldUnknownSweepResult } from './hold-outcome.js';
+import type { ClosedOrderHoldCheckResult, UnbookedFillSweepResult } from './trade-service/fill-booking.js';
 
 export interface HoldUnknownSweepJobsConfig {
   /** Master kill. False = host created, no intervals. */
@@ -25,12 +26,20 @@ export interface HoldUnknownSweepJobsDeps {
     sweepBracketExits?(graceMs: number, limit?: number): Promise<{ unavailable: number; failed: number }>;
     /** Countdowns past their deadline: cancel every open order of the user who armed them. */
     sweepCancelAllAfter?(): Promise<{ unavailable: number; failed: number }>;
+    /** Fills written but not paid by the ledger: pay them, and close what the engine already took off the book. */
+    sweepUnbookedFills?(): Promise<UnbookedFillSweepResult>;
+    /** Closed orders whose hold account is not zero. */
+    checkClosedOrderHolds?(): Promise<ClosedOrderHoldCheckResult>;
   };
   config: HoldUnknownSweepJobsConfig;
   onError?: (name: string, err: unknown) => void;
   onResult?: (result: HoldUnknownSweepResult) => void;
   onBracketAlert?: (result: { unavailable: number; failed: number }) => void;
   onCancelAllAfterAlert?: (result: { unavailable: number; failed: number }) => void;
+  /** A fill still unpaid after the sweep tried to pay it. */
+  onUnpaidFillAlert?: (result: UnbookedFillSweepResult) => void;
+  /** A closed order with money left in its hold. */
+  onStrandedHoldAlert?: (result: ClosedOrderHoldCheckResult) => void;
 }
 
 export interface HoldUnknownSweepJobsHandle {
@@ -60,6 +69,22 @@ export function startHoldUnknownSweepJobs(deps: HoldUnknownSweepJobsDeps): HoldU
     const result = await deps.trade.sweepHoldUnknown();
     deps.onResult?.(result);
   });
+
+  if (deps.trade.sweepUnbookedFills) {
+    const sweep = deps.trade.sweepUnbookedFills.bind(deps.trade);
+    host.every('trade.unbooked_fill_sweep', deps.config.intervalMs, async () => {
+      const result = await sweep();
+      if (result.unpaid.length > 0 || result.unclosed.length > 0) deps.onUnpaidFillAlert?.(result);
+    });
+  }
+
+  if (deps.trade.checkClosedOrderHolds) {
+    const check = deps.trade.checkClosedOrderHolds.bind(deps.trade);
+    host.every('trade.closed_order_hold_check', deps.config.intervalMs, async () => {
+      const result = await check();
+      if (result.stranded.length > 0) deps.onStrandedHoldAlert?.(result);
+    });
+  }
 
   if (deps.trade.sweepBracketExits) {
     const sweep = deps.trade.sweepBracketExits.bind(deps.trade);
