@@ -36,14 +36,17 @@ import { TradingControlError, canonicalPayload, type TradingAdmissionPort } from
 import { businessPayload } from '../controls/business-payload.js';
 import { positionIdFor } from './ids.js';
 import {
+  POST_IN_FLIGHT_BOUND_SECONDS,
   div,
   formatAmount,
   futuresOrderMarginAccount,
   parseAmount,
   positionCollateralAccount,
+  provesPostNotCommitted,
   SCALE as LEDGER_SCALE,
   userAvailable,
   type Amount,
+  type LedgerTx,
 } from '@intafaced/ledger-client';
 import type { TradeLedger } from '../trade-ledger.js';
 import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
@@ -75,7 +78,7 @@ import {
   type MarkPolicy,
 } from './mark-policy.js';
 import { PROFIT_SOURCE_UNCONFIGURED, type ProfitSource } from './profit-source.js';
-import { futuresReleaseCall } from './close-calls.js';
+import { callKey, futuresReleaseCall } from './close-calls.js';
 import { futuresAddCall, futuresLockCall } from './margin-recipe-calls.js';
 import { payOrOweProfit } from './futures-payouts.js';
 import { INSURANCE_UNDERFUNDED, checkInsuranceBound } from './insurance-bound.js';
@@ -452,11 +455,98 @@ const OpenInterestSumsRow = z.object({
 });
 const TierExposureRow = z.object({ position: z.string().nullable(), orders: z.string().nullable() });
 const PositionMarginInitialRow = z.object({ id: z.string(), margin_initial: z.string() });
+export interface MarginAdjustmentReconcileResult {
+  readonly examined: number;
+  readonly completed: readonly { readonly positionId: string; readonly adjustmentId: string }[];
+  readonly released: readonly { readonly positionId: string; readonly adjustmentId: string }[];
+  readonly stillPending: readonly { readonly positionId: string; readonly adjustmentId: string }[];
+  readonly errored: readonly { readonly positionId: string; readonly adjustmentId: string; readonly message: string }[];
+}
+
 const MarginAdjustmentRow = z.object({
   request_fingerprint: z.string(),
+  sequence: z.number().optional(),
   status: z.enum(['pending', 'completed']),
   result: storedJson<Position>().nullable(),
+  created_at: z.date().optional(),
+  post_attempted_at: z.date().nullable().optional(),
+  planned_delta: z.string().nullable().optional(),
 });
+type MarginAdjustmentRow = z.infer<typeof MarginAdjustmentRow>;
+
+const PendingMarginAdjustmentKeyRow = z.object({
+  position_id: z.string(),
+  client_adjustment_id: z.string(),
+  attempt_at: z.date(),
+});
+
+type ParsedMarginAdjustment =
+  | { readonly kind: 'leverage'; readonly leverage: Amount }
+  | { readonly kind: 'add'; readonly amount: Amount }
+  | { readonly kind: 'release'; readonly amount: Amount };
+
+type BookedMarginMovement =
+  { readonly direction: 'add'; readonly amount: Amount } | { readonly direction: 'release'; readonly amount: Amount };
+
+type ClaimedMarginAdjustment =
+  | { readonly kind: 'completed'; readonly result: Position }
+  | {
+      readonly kind: 'pending';
+      readonly positionId: string;
+      readonly sequence: number;
+      readonly isRetry: boolean;
+      readonly postAttemptedAt: Date | null;
+      readonly plannedDelta: Amount | null;
+      readonly createdAt: Date;
+    };
+
+function parseMarginAdjustmentFingerprint(fingerprint: string): ParsedMarginAdjustment | null {
+  if (fingerprint.startsWith('leverage:')) {
+    return { kind: 'leverage', leverage: parseAmount(fingerprint.slice('leverage:'.length)) };
+  }
+  if (fingerprint.startsWith('add:')) {
+    return { kind: 'add', amount: parseAmount(fingerprint.slice('add:'.length)) };
+  }
+  if (fingerprint.startsWith('release:')) {
+    return { kind: 'release', amount: parseAmount(fingerprint.slice('release:'.length)) };
+  }
+  return null;
+}
+
+function marginAddKey(row: Pick<PositionRow, 'id' | 'user_id' | 'margin_asset'>, sequence: number): string {
+  return callKey(
+    futuresAddCall({
+      positionId: row.id,
+      userId: row.user_id,
+      assetId: row.margin_asset,
+      amount: 1n,
+      sequence,
+    }),
+  );
+}
+
+function marginReleaseKey(row: Pick<PositionRow, 'id' | 'user_id' | 'margin_asset'>, sequence: number): string {
+  return callKey(
+    futuresReleaseCall({
+      releaseId: sequence,
+      positionId: row.id,
+      userId: row.user_id,
+      assetId: row.margin_asset,
+      amount: 1n,
+    }),
+  );
+}
+
+function bookedMarginAmount(tx: LedgerTx, assetId: string): Amount {
+  let total: Amount = 0n;
+  for (const entry of tx.entries) {
+    if (entry.direction === 'debit' && entry.assetId === assetId) total += entry.amount;
+  }
+  if (total <= 0n) {
+    throw new Error(`booked margin transaction ${tx.idempotencyKey} has no positive ${assetId} debit`);
+  }
+  return total;
+}
 /**
  * The liquidation state a margin change or close waits behind. `live_kind` is a live rung's kind: the database also
  * allows `matched` (migration 0097), which is passed on as it always was; `FuturesError` and its wire body
@@ -872,11 +962,99 @@ export class PositionService {
    */
   private async claimMarginAdjustment(
     input: { userId: string; symbol: string; positionId?: string },
-    adjustmentId: string,
-    request: string,
-  ): Promise<Position | null> {
-    return this.sql.begin(async (tx) => {
-      await tx.unsafe(`SET LOCAL lock_timeout = ${CLOSE_LOCK_TIMEOUT_MS}`);
+    adjustment: { id: string; request: string },
+    plannedDeltaFor: (row: PositionRow) => Amount | null,
+  ): Promise<ClaimedMarginAdjustment> {
+    const { id: adjustmentId, request } = adjustment;
+    const claimedAt = this.now();
+    try {
+      return await this.sql.begin(async (tx) => {
+        await tx.unsafe(`SET LOCAL lock_timeout = ${CLOSE_LOCK_TIMEOUT_MS}`);
+        const rows = input.positionId
+          ? PositionRow.array().parse(
+              await tx`
+            SELECT p.*, m.symbol, m.contract_size FROM trade.positions p
+            JOIN trade.markets m ON m.id = p.market_id
+            WHERE p.id = ${input.positionId} AND p.user_id = ${input.userId}
+            LIMIT 1 FOR UPDATE OF p
+          `,
+            )
+          : PositionRow.array().parse(
+              await tx`
+            SELECT p.*, m.symbol, m.contract_size FROM trade.positions p
+            JOIN trade.markets m ON m.id = p.market_id
+            WHERE p.user_id = ${input.userId} AND m.symbol = ${input.symbol} AND p.status = 'open'
+            FOR UPDATE OF p
+          `,
+            );
+        if (rows.length === 0) throw new FuturesError('position not found', 'trade.position_not_found', 404);
+        if (rows.length > 1)
+          throw new FuturesError(`more than one open position on ${input.symbol} — pass position id`, 'trade.position_ambiguous', 400);
+        const row = rows[0]!;
+        if (row.symbol !== input.symbol)
+          throw new FuturesError(`position is on ${row.symbol}, not ${input.symbol}`, 'trade.symbol_mismatch', 400);
+        const [existing] = MarginAdjustmentRow.array().parse(
+          await tx`SELECT request_fingerprint, sequence, status, result, created_at, post_attempted_at, planned_delta
+          FROM trade.position_margin_adjustments
+          WHERE position_id = ${row.id} AND client_adjustment_id = ${adjustmentId}`,
+        );
+        if (existing) {
+          if (existing.request_fingerprint !== request) {
+            throw new FuturesError('clientAdjustmentId was already used for a different request', 'trade.idempotency_conflict', 409);
+          }
+          if (existing.status === 'completed' && existing.result) {
+            return { kind: 'completed', result: existing.result };
+          }
+          return {
+            kind: 'pending',
+            positionId: row.id,
+            sequence: existing.sequence ?? Number(row.margin_adjust_seq) + 1,
+            isRetry: true,
+            postAttemptedAt: existing.post_attempted_at ?? null,
+            plannedDelta: existing.planned_delta != null ? parseAmount(existing.planned_delta) : null,
+            createdAt: existing.created_at ?? claimedAt,
+          };
+        }
+        if (row.status !== 'open') throw new FuturesError(`position is ${row.status}`, 'trade.position_not_open', 400);
+        if (row.margin_mode !== 'isolated')
+          throw new FuturesError('live margin adjustment is isolated-only', 'trade.cross_margin_unsupported', 400);
+        if (row.margin_adjust_request !== null) {
+          throw new FuturesError('a previous margin adjustment must finish before a different request', MARGIN_ADJUSTMENT_IN_PROGRESS, 409);
+        }
+        const sequence = Number(row.margin_adjust_seq) + 1;
+        const plannedDelta = plannedDeltaFor(row);
+        const plannedDeltaStr = plannedDelta !== null ? formatAmount(plannedDelta) : null;
+        await tx`INSERT INTO trade.position_margin_adjustments
+        (position_id, client_adjustment_id, request_fingerprint, sequence, planned_delta, created_at)
+        VALUES (${row.id}, ${adjustmentId}, ${request}, ${sequence}, ${plannedDeltaStr}, ${claimedAt})`;
+        await tx`UPDATE trade.positions SET margin_adjust_request = ${adjustmentId}, updated_at = now() WHERE id = ${row.id}`;
+        return {
+          kind: 'pending',
+          positionId: row.id,
+          sequence,
+          isRetry: false,
+          postAttemptedAt: null,
+          plannedDelta,
+          createdAt: claimedAt,
+        };
+      });
+    } catch (err) {
+      if (isLockTimeout(err)) {
+        throw new FuturesError(
+          'another mutation of this position is already in flight — retry in a moment',
+          'trade.close_in_progress',
+          409,
+        );
+      }
+      throw err;
+    }
+  }
+
+  private async abandonMarginAdjustment(
+    input: { userId: string; symbol: string; positionId?: string },
+    opts: { adjustmentId: string; expectedAttemptAt: Date | null },
+  ): Promise<void> {
+    await this.sql.begin(async (tx) => {
       const rows = input.positionId
         ? PositionRow.array().parse(
             await tx`
@@ -891,78 +1069,313 @@ export class PositionService {
             SELECT p.*, m.symbol, m.contract_size FROM trade.positions p
             JOIN trade.markets m ON m.id = p.market_id
             WHERE p.user_id = ${input.userId} AND m.symbol = ${input.symbol} AND p.status = 'open'
+              AND p.margin_adjust_request = ${opts.adjustmentId}
             FOR UPDATE OF p
           `,
           );
-      if (rows.length === 0) throw new FuturesError('position not found', 'trade.position_not_found', 404);
-      if (rows.length > 1)
-        throw new FuturesError(`more than one open position on ${input.symbol} — pass position id`, 'trade.position_ambiguous', 400);
-      const row = rows[0]!;
-      if (row.symbol !== input.symbol)
-        throw new FuturesError(`position is on ${row.symbol}, not ${input.symbol}`, 'trade.symbol_mismatch', 400);
-      const [existing] = MarginAdjustmentRow.array().parse(
-        await tx`SELECT request_fingerprint, status, result FROM trade.position_margin_adjustments
-          WHERE position_id = ${row.id} AND client_adjustment_id = ${adjustmentId}`,
-      );
-      if (existing) {
-        if (existing.request_fingerprint !== request) {
-          throw new FuturesError('clientAdjustmentId was already used for a different request', 'trade.idempotency_conflict', 409);
-        }
-        return existing.status === 'completed' ? existing.result : null;
-      }
-      if (row.status !== 'open') throw new FuturesError(`position is ${row.status}`, 'trade.position_not_open', 400);
-      if (row.margin_mode !== 'isolated')
-        throw new FuturesError('live margin adjustment is isolated-only', 'trade.cross_margin_unsupported', 400);
-      if (row.margin_adjust_request !== null) {
-        throw new FuturesError('a previous margin adjustment must finish before a different request', MARGIN_ADJUSTMENT_IN_PROGRESS, 409);
-      }
-      const sequence = Number(row.margin_adjust_seq) + 1;
-      await tx`INSERT INTO trade.position_margin_adjustments
-        (position_id, client_adjustment_id, request_fingerprint, sequence)
-        VALUES (${row.id}, ${adjustmentId}, ${request}, ${sequence})`;
-      await tx`UPDATE trade.positions SET margin_adjust_request = ${adjustmentId}, updated_at = now() WHERE id = ${row.id}`;
-      return null;
+      const row = rows[0];
+      if (!row || row.margin_adjust_request !== opts.adjustmentId) return;
+      const deleted = await tx`
+        DELETE FROM trade.position_margin_adjustments
+        WHERE position_id = ${row.id}
+          AND client_adjustment_id = ${opts.adjustmentId}
+          AND status = 'pending'
+          AND post_attempted_at IS NOT DISTINCT FROM ${opts.expectedAttemptAt}
+        RETURNING position_id
+      `;
+      if (deleted.length === 0) return;
+      await tx`UPDATE trade.positions SET margin_adjust_request = NULL, updated_at = now()
+        WHERE id = ${row.id} AND user_id = ${input.userId} AND margin_adjust_request = ${opts.adjustmentId}`;
     });
   }
 
-  private async abandonMarginAdjustment(
-    input: { userId: string; symbol: string; positionId?: string },
-    adjustmentId: string,
-  ): Promise<void> {
-    await this.sql.begin(async (tx) => {
-      if (input.positionId) {
-        await tx`DELETE FROM trade.position_margin_adjustments
-          WHERE position_id = ${input.positionId} AND client_adjustment_id = ${adjustmentId} AND status = 'pending'`;
-        await tx`UPDATE trade.positions SET margin_adjust_request = NULL, updated_at = now()
-          WHERE id = ${input.positionId} AND user_id = ${input.userId} AND margin_adjust_request = ${adjustmentId}`;
-      } else {
-        await tx`DELETE FROM trade.position_margin_adjustments a USING trade.positions p, trade.markets m
-          WHERE a.position_id = p.id AND m.id = p.market_id AND p.user_id = ${input.userId}
-            AND m.symbol = ${input.symbol} AND a.client_adjustment_id = ${adjustmentId} AND a.status = 'pending'`;
-        await tx`UPDATE trade.positions p SET margin_adjust_request = NULL, updated_at = now()
-          FROM trade.markets m WHERE m.id = p.market_id AND p.user_id = ${input.userId}
-            AND m.symbol = ${input.symbol} AND p.status = 'open' AND p.margin_adjust_request = ${adjustmentId}`;
-      }
-    });
-  }
-
-  private async completedMarginAdjustment(
+  private async lockOpenIsolatedPositionForAdjustment(
     tx: TransactionSql,
-    positionId: string,
-    adjustmentId: string,
-    request: string,
-  ): Promise<Position | null> {
+    input: { userId: string; symbol: string; positionId?: string; crossModeMessage: string },
+  ): Promise<PositionRow> {
+    await tx.unsafe(`SET LOCAL lock_timeout = ${CLOSE_LOCK_TIMEOUT_MS}`);
+    const locked = input.positionId
+      ? PositionRow.array().parse(
+          await tx`
+          SELECT p.*, m.symbol, m.contract_size
+          FROM trade.positions p
+          JOIN trade.markets m ON m.id = p.market_id
+          WHERE p.id = ${input.positionId} AND p.user_id = ${input.userId}
+          LIMIT 1
+          FOR UPDATE OF p
+        `,
+        )
+      : PositionRow.array().parse(
+          await tx`
+          SELECT p.*, m.symbol, m.contract_size
+          FROM trade.positions p
+          JOIN trade.markets m ON m.id = p.market_id
+          WHERE p.user_id = ${input.userId}
+            AND m.symbol = ${input.symbol}
+            AND p.status = 'open'
+          FOR UPDATE OF p
+        `,
+        );
+
+    if (input.positionId) {
+      if (!locked[0]) throw new FuturesError('position not found', 'trade.position_not_found', 404);
+    } else if (locked.length === 0) {
+      throw new FuturesError(`no open position on ${input.symbol}`, 'trade.position_not_found', 404);
+    } else if (locked.length > 1) {
+      throw new FuturesError(`more than one open position on ${input.symbol} — pass position id`, 'trade.position_ambiguous', 400);
+    }
+
+    const row = locked[0]!;
+    if (row.symbol !== input.symbol) {
+      throw new FuturesError(`position is on ${row.symbol}, not ${input.symbol}`, 'trade.symbol_mismatch', 400);
+    }
+    if (row.status !== 'open') {
+      throw new FuturesError(`position is ${row.status}`, 'trade.position_not_open', 400);
+    }
+    if (row.margin_mode !== 'isolated') {
+      throw new FuturesError(input.crossModeMessage, 'trade.cross_margin_unsupported', 400);
+    }
+    return row;
+  }
+
+  private async stampAttemptInTx(
+    tx: TransactionSql,
+    input: { positionId: string; adjustmentId: string; attemptAt: Date; plannedDelta?: Amount },
+  ): Promise<Date> {
+    const deltaStr = input.plannedDelta !== undefined ? formatAmount(input.plannedDelta) : null;
+    const rows = z
+      .object({ post_attempted_at: z.date() })
+      .array()
+      .parse(
+        await tx`
+        UPDATE trade.position_margin_adjustments
+        SET post_attempted_at = CASE
+              WHEN post_attempted_at IS NULL THEN ${input.attemptAt}
+              ELSE GREATEST(post_attempted_at + interval '1 microsecond', ${input.attemptAt})
+            END,
+            planned_delta = COALESCE(planned_delta, ${deltaStr}::numeric)
+        WHERE position_id = ${input.positionId}
+          AND client_adjustment_id = ${input.adjustmentId}
+          AND status = 'pending'
+        RETURNING post_attempted_at
+      `,
+      );
+    return rows[0]?.post_attempted_at ?? input.attemptAt;
+  }
+
+  private async loadMarginAdjustmentForUpdate(
+    tx: TransactionSql,
+    key: { positionId: string; adjustmentId: string; request: string },
+  ): Promise<MarginAdjustmentRow> {
     const [record] = MarginAdjustmentRow.array().parse(
       await tx`
-      SELECT request_fingerprint, status, result FROM trade.position_margin_adjustments
-      WHERE position_id = ${positionId} AND client_adjustment_id = ${adjustmentId}
+      SELECT request_fingerprint, sequence, status, result, created_at, post_attempted_at, planned_delta
+      FROM trade.position_margin_adjustments
+      WHERE position_id = ${key.positionId} AND client_adjustment_id = ${key.adjustmentId}
       FOR UPDATE
     `,
     );
-    if (!record || record.request_fingerprint !== request) {
+    if (!record || record.request_fingerprint !== key.request) {
       throw new FuturesError('margin adjustment intent is missing or changed', 'trade.idempotency_conflict', 409);
     }
-    return record.status === 'completed' ? record.result : null;
+    return record;
+  }
+
+  private async lookupBookedMarginAdjustment(
+    row: Pick<PositionRow, 'id' | 'user_id' | 'margin_asset'>,
+    sequence: number,
+    kind: ParsedMarginAdjustment['kind'],
+  ): Promise<BookedMarginMovement | null> {
+    if (kind === 'add' || kind === 'leverage') {
+      const addTx = await this.ledger.getTxByKey(marginAddKey(row, sequence));
+      if (addTx) return { direction: 'add', amount: bookedMarginAmount(addTx, row.margin_asset) };
+    }
+    if (kind === 'release' || kind === 'leverage') {
+      const releaseTx = await this.ledger.getTxByKey(marginReleaseKey(row, sequence));
+      if (releaseTx) return { direction: 'release', amount: bookedMarginAmount(releaseTx, row.margin_asset) };
+    }
+    return null;
+  }
+
+  private async finalizeBookedMarginAdjustment(
+    tx: TransactionSql,
+    input: {
+      row: PositionRow;
+      adjustmentId: string;
+      sequence: number;
+      parsed: ParsedMarginAdjustment;
+      booked: BookedMarginMovement;
+    },
+  ): Promise<PositionRow> {
+    const { row, adjustmentId, sequence, parsed, booked } = input;
+    const currentMargin = parseAmount(row.margin_current ?? row.margin_initial);
+    const nextMargin =
+      booked.direction === 'add' ? currentMargin + booked.amount : currentMargin > booked.amount ? currentMargin - booked.amount : 0n;
+
+    const [updated] =
+      parsed.kind === 'leverage'
+        ? PositionRow.array().parse(
+            await tx`
+            UPDATE trade.positions p
+            SET leverage = ${formatAmount(parsed.leverage)},
+                margin_initial = ${formatAmount(
+                  initialMargin({
+                    size: parseAmount(row.size),
+                    entryPrice: parseAmount(row.entry_price),
+                    leverage: parsed.leverage,
+                  }),
+                )},
+                margin_current = ${formatAmount(nextMargin)},
+                margin_adjust_seq = GREATEST(margin_adjust_seq, ${sequence}),
+                margin_adjust_request = NULL,
+                updated_at = now()
+            FROM trade.markets m
+            WHERE p.id = ${row.id}
+              AND p.user_id = ${row.user_id}
+              AND p.status = 'open'
+              AND m.id = p.market_id
+            RETURNING p.*, m.symbol, m.contract_size
+          `,
+          )
+        : PositionRow.array().parse(
+            await tx`
+            UPDATE trade.positions p
+            SET margin_current = ${formatAmount(nextMargin)},
+                margin_adjust_seq = GREATEST(margin_adjust_seq, ${sequence}),
+                margin_adjust_request = NULL,
+                updated_at = now()
+            FROM trade.markets m
+            WHERE p.id = ${row.id}
+              AND p.user_id = ${row.user_id}
+              AND p.status = 'open'
+              AND m.id = p.market_id
+            RETURNING p.*, m.symbol, m.contract_size
+          `,
+          );
+    if (!updated) {
+      throw new FuturesError('position changed underneath this margin adjustment', 'trade.position_not_open', 409);
+    }
+    const result = presentPosition(updated);
+    await tx`UPDATE trade.position_margin_adjustments
+      SET status = 'completed', result = ${tx.json(result)}, completed_at = now()
+      WHERE position_id = ${row.id} AND client_adjustment_id = ${adjustmentId} AND status = 'pending'`;
+    return updated;
+  }
+
+  static reconcileIntervalMs(liqIntervalMs: number): number {
+    return Math.min(liqIntervalMs, 15_000);
+  }
+
+  async reconcilePendingMarginAdjustments(batchSize = 200): Promise<MarginAdjustmentReconcileResult> {
+    const completed: { positionId: string; adjustmentId: string }[] = [];
+    const released: { positionId: string; adjustmentId: string }[] = [];
+    const stillPending: { positionId: string; adjustmentId: string }[] = [];
+    const errored: { positionId: string; adjustmentId: string; message: string }[] = [];
+    let examined = 0;
+    let cursor: { attemptAt: Date; positionId: string; adjustmentId: string } | null = null;
+
+    while (true) {
+      const pending = PendingMarginAdjustmentKeyRow.array().parse(
+        cursor === null
+          ? await this.sql`
+              SELECT position_id, client_adjustment_id, COALESCE(post_attempted_at, created_at) AS attempt_at
+              FROM trade.position_margin_adjustments
+              WHERE status = 'pending'
+              ORDER BY COALESCE(post_attempted_at, created_at) ASC, position_id ASC, client_adjustment_id ASC
+              LIMIT ${batchSize}
+            `
+          : await this.sql`
+              SELECT position_id, client_adjustment_id, COALESCE(post_attempted_at, created_at) AS attempt_at
+              FROM trade.position_margin_adjustments
+              WHERE status = 'pending'
+                AND (COALESCE(post_attempted_at, created_at), position_id, client_adjustment_id)
+                    > (${cursor.attemptAt}, ${cursor.positionId}::uuid, ${cursor.adjustmentId})
+              ORDER BY COALESCE(post_attempted_at, created_at) ASC, position_id ASC, client_adjustment_id ASC
+              LIMIT ${batchSize}
+            `,
+      );
+      if (pending.length === 0) break;
+      examined += pending.length;
+
+      for (const item of pending) {
+        try {
+          const res = await this.sql.begin(async (tx) => {
+            const [row] = PositionRow.array().parse(
+              await tx`
+              SELECT p.*, m.symbol, m.contract_size
+              FROM trade.positions p
+              JOIN trade.markets m ON m.id = p.market_id
+              WHERE p.id = ${item.position_id}
+              FOR UPDATE OF p SKIP LOCKED
+            `,
+            );
+            if (!row) return { outcome: 'skipped' as const };
+            const [record] = MarginAdjustmentRow.array().parse(
+              await tx`
+              SELECT request_fingerprint, sequence, status, result, created_at, post_attempted_at, planned_delta
+              FROM trade.position_margin_adjustments
+              WHERE position_id = ${item.position_id}
+                AND client_adjustment_id = ${item.client_adjustment_id}
+                AND status = 'pending'
+              FOR UPDATE SKIP LOCKED
+            `,
+            );
+            if (!record) return { outcome: 'skipped' as const };
+            const parsed = parseMarginAdjustmentFingerprint(record.request_fingerprint);
+            if (!parsed) {
+              throw new Error(`unrecognised margin adjustment fingerprint "${record.request_fingerprint}"`);
+            }
+            const seq = record.sequence ?? Number(row.margin_adjust_seq) + 1;
+            const lookupStartedAt = this.now();
+            const booked = await this.lookupBookedMarginAdjustment(row, seq, parsed.kind);
+            if (booked) {
+              if (row.status !== 'open') {
+                throw new Error(`booked margin adjustment ${item.client_adjustment_id} on non-open position ${row.id} (${row.status})`);
+              }
+              const updated = await this.finalizeBookedMarginAdjustment(tx, {
+                row,
+                adjustmentId: item.client_adjustment_id,
+                sequence: seq,
+                parsed,
+                booked,
+              });
+              return { outcome: 'completed' as const, updated };
+            }
+            const lastAttempt = record.post_attempted_at ?? record.created_at ?? lookupStartedAt;
+            if (lookupStartedAt.getTime() - lastAttempt.getTime() < POST_IN_FLIGHT_BOUND_SECONDS * 1000) {
+              return { outcome: 'stillPending' as const };
+            }
+            await tx`DELETE FROM trade.position_margin_adjustments
+              WHERE position_id = ${row.id} AND client_adjustment_id = ${item.client_adjustment_id} AND status = 'pending'`;
+            await tx`UPDATE trade.positions SET margin_adjust_request = NULL, updated_at = now()
+              WHERE id = ${row.id} AND margin_adjust_request = ${item.client_adjustment_id}`;
+            return { outcome: 'released' as const };
+          });
+
+          if (res.outcome === 'completed') {
+            await this.publishPositionUpdated(res.updated);
+            completed.push({ positionId: item.position_id, adjustmentId: item.client_adjustment_id });
+          } else if (res.outcome === 'released') {
+            released.push({ positionId: item.position_id, adjustmentId: item.client_adjustment_id });
+          } else if (res.outcome === 'stillPending') {
+            stillPending.push({ positionId: item.position_id, adjustmentId: item.client_adjustment_id });
+          }
+        } catch (err) {
+          errored.push({
+            positionId: item.position_id,
+            adjustmentId: item.client_adjustment_id,
+            message: err instanceof Error ? err.message : String(err),
+          });
+        }
+      }
+
+      if (pending.length < batchSize) break;
+      const last = pending.at(-1);
+      if (!last) break;
+      cursor = { attemptAt: last.attempt_at, positionId: last.position_id, adjustmentId: last.client_adjustment_id };
+    }
+
+    return { examined, completed, released, stillPending, errored };
   }
 
   /**
@@ -2024,56 +2437,71 @@ export class PositionService {
     const request = `leverage:${formatAmount(input.leverage)}`;
     const adjustmentId = input.clientAdjustmentId?.trim() || request;
     const claimed = { ...input, symbol };
-    const completed = await this.claimMarginAdjustment(claimed, adjustmentId, request);
-    if (completed) return completed;
+    const claim = await this.claimMarginAdjustment(claimed, { id: adjustmentId, request }, (row) => {
+      if (row.leverage == null || parseAmount(row.leverage) === input.leverage) return null;
+      const target = initialMargin({
+        size: parseAmount(row.size),
+        entryPrice: parseAmount(row.entry_price),
+        leverage: input.leverage,
+      });
+      const currentMargin = parseAmount(row.margin_current ?? row.margin_initial);
+      return target - currentMargin;
+    });
+    if (claim.kind === 'completed') return claim.result;
+    let hadPriorAttempt = claim.isRetry || claim.postAttemptedAt !== null;
+    let observedAttemptAt: Date | null = claim.postAttemptedAt;
+    let bookedFound = false;
+    let ledgerLookupFailed = false;
+    let absentPastBound = false;
     let ledgerAttempted = false;
+    let stampedAttemptAt: Date | null = null;
+    let preparedPriorAttempt = hadPriorAttempt;
     try {
-      const row = await this.sql.begin(async (tx) => {
-        await tx.unsafe(`SET LOCAL lock_timeout = ${CLOSE_LOCK_TIMEOUT_MS}`);
+      const prepared = await this.sql.begin(async (tx) => {
+        const row = await this.lockOpenIsolatedPositionForAdjustment(tx, {
+          userId: input.userId,
+          symbol,
+          positionId: input.positionId,
+          crossModeMessage: 'live re-leverage is isolated-only — margin mode is set at open',
+        });
+        const record = await this.loadMarginAdjustmentForUpdate(tx, { positionId: row.id, adjustmentId, request });
+        if (record.status === 'completed' && record.result) return { kind: 'replay' as const, result: record.result };
+        const prevSeq = Number(row.margin_adjust_seq);
+        const seq = record.sequence ?? (Number.isFinite(prevSeq) && prevSeq >= 1 ? prevSeq : 1) + 1;
+        observedAttemptAt = record.post_attempted_at ?? null;
+        hadPriorAttempt = hadPriorAttempt || record.post_attempted_at != null;
 
-        const locked = input.positionId
-          ? PositionRow.array().parse(
-              await tx`
-              SELECT p.*, m.symbol, m.contract_size
-              FROM trade.positions p
-              JOIN trade.markets m ON m.id = p.market_id
-              WHERE p.id = ${input.positionId} AND p.user_id = ${input.userId}
-              LIMIT 1
-              FOR UPDATE OF p
-            `,
-            )
-          : PositionRow.array().parse(
-              await tx`
-              SELECT p.*, m.symbol, m.contract_size
-              FROM trade.positions p
-              JOIN trade.markets m ON m.id = p.market_id
-              WHERE p.user_id = ${input.userId}
-                AND m.symbol = ${symbol}
-                AND p.status = 'open'
-              FOR UPDATE OF p
-            `,
+        if (hadPriorAttempt) {
+          const lookupStartedAt = this.now();
+          let booked: BookedMarginMovement | null;
+          try {
+            booked = await this.lookupBookedMarginAdjustment(row, seq, 'leverage');
+          } catch (err) {
+            ledgerLookupFailed = true;
+            throw err;
+          }
+          if (booked) {
+            bookedFound = true;
+            const updated = await this.finalizeBookedMarginAdjustment(tx, {
+              row,
+              adjustmentId,
+              sequence: seq,
+              parsed: { kind: 'leverage', leverage: input.leverage },
+              booked,
+            });
+            return { kind: 'finalized' as const, row: updated };
+          }
+          const lastAttempt = record.post_attempted_at ?? record.created_at ?? claim.createdAt;
+          absentPastBound = lookupStartedAt.getTime() - lastAttempt.getTime() >= POST_IN_FLIGHT_BOUND_SECONDS * 1000;
+          if (record.planned_delta == null && !absentPastBound) {
+            throw new FuturesError(
+              'a previous leverage change is still in flight — retry once its window elapses',
+              MARGIN_ADJUSTMENT_IN_PROGRESS,
+              409,
             );
-
-        if (input.positionId) {
-          if (!locked[0]) throw new FuturesError('position not found', 'trade.position_not_found', 404);
-        } else if (locked.length === 0) {
-          throw new FuturesError(`no open position on ${symbol}`, 'trade.position_not_found', 404);
-        } else if (locked.length > 1) {
-          throw new FuturesError(`more than one open position on ${symbol} — pass position id`, 'trade.position_ambiguous', 400);
+          }
         }
 
-        const row = locked[0]!;
-        if (row.symbol !== symbol) {
-          throw new FuturesError(`position is on ${row.symbol}, not ${symbol}`, 'trade.symbol_mismatch', 400);
-        }
-        if (row.status !== 'open') {
-          throw new FuturesError(`position is ${row.status}`, 'trade.position_not_open', 400);
-        }
-        if (row.margin_mode !== 'isolated') {
-          throw new FuturesError('live re-leverage is isolated-only — margin mode is set at open', 'trade.cross_margin_unsupported', 400);
-        }
-        const replay = await this.completedMarginAdjustment(tx, row.id, adjustmentId, request);
-        if (replay) return replay;
         await this.assertLiquidationHold(tx, row.id, 'set_leverage');
 
         if (row.leverage == null) {
@@ -2084,31 +2512,33 @@ export class PositionService {
           // The claim stored this adjustment at sequence + 1. Nothing posts, but the counter still moves past it,
           // so the next real adjustment cannot be given a sequence a completed row already holds.
           await tx`UPDATE trade.positions
-            SET margin_adjust_seq = GREATEST(margin_adjust_seq, ${Number(row.margin_adjust_seq) + 1}),
+            SET margin_adjust_seq = GREATEST(margin_adjust_seq, ${seq}),
                 margin_adjust_request = NULL, updated_at = now()
             WHERE id = ${row.id} AND margin_adjust_request = ${adjustmentId}`;
           const result = presentPosition(row);
           await tx`UPDATE trade.position_margin_adjustments
             SET status = 'completed', result = ${tx.json(result)}, completed_at = now()
             WHERE position_id = ${row.id} AND client_adjustment_id = ${adjustmentId} AND status = 'pending'`;
-          return row;
+          return { kind: 'finalized' as const, row };
         }
 
         const size = parseAmount(row.size);
         const entryPrice = parseAmount(row.entry_price);
         const currentMargin = parseAmount(row.margin_current ?? row.margin_initial);
         const target = initialMargin({ size, entryPrice, leverage: input.leverage });
+        const delta = record.planned_delta != null ? parseAmount(record.planned_delta) : target - currentMargin;
+        const nextMargin = currentMargin + delta;
 
         /**
-         * THE LIQUIDATION GATE GUARDS AN OUTFLOW ONLY. Raising leverage releases margin (target below what
-         * the position holds) and must leave something the ladder would not liquidate. Lowering leverage
-         * ADDS margin: it can only improve the position, so it is never refused by this gate, by a dark
-         * mark, or by an unreadable book (`trade.depth_unknown`). The mark is not even read for an inflow.
+         * THE LIQUIDATION GATE GUARDS AN OUTFLOW ONLY. Raising leverage releases margin (delta below zero)
+         * and must leave something the ladder would not liquidate. Lowering leverage ADDS margin: it can only
+         * improve the position, so it is never refused by this gate, by a dark mark, or by an unreadable book
+         * (`trade.depth_unknown`). The mark is not even read for an inflow.
          */
-        if (target < currentMargin) {
+        if (delta < 0n) {
           const at = this.now();
           const mark = await this.markFor(row.market_id, row.symbol, at, size);
-          if (await this.wouldBeLiquidatable(row, target, mark.price, `re-leverage-gate:${row.id}`)) {
+          if (nextMargin <= 0n || (await this.wouldBeLiquidatable(row, nextMargin, mark.price, `re-leverage-gate:${row.id}`))) {
             throw new FuturesError(
               `refusing leverage ${formatAmount(input.leverage)}x — new isolated margin would already be in liquidation at the current mark`,
               LEVERAGE_WOULD_LIQUIDATE,
@@ -2137,13 +2567,8 @@ export class PositionService {
           );
         }
 
-        const delta = target - currentMargin;
-        const prevSeq = Number(row.margin_adjust_seq);
-        const seq = (Number.isFinite(prevSeq) && prevSeq >= 1 ? prevSeq : 1) + 1;
-
         if (delta > 0n) {
           this.refuseIfFuturesExposureOff();
-          // Held until this transaction writes the new initial margin, so an opening order's check waits and counts it.
           await this.lockCollateral(tx, input.userId, row.margin_asset);
           const figures = await this.collateralForCredit(input.userId, row.margin_asset, tx);
           if (figures.free < delta) {
@@ -2154,37 +2579,100 @@ export class PositionService {
             );
           }
           this.assertHaircutCredit(figures, delta);
+        }
+
+        if (delta === 0n) {
+          const [updated] = PositionRow.array().parse(
+            await tx`
+            UPDATE trade.positions p
+            SET leverage = ${formatAmount(input.leverage)},
+                margin_initial = ${formatAmount(target)},
+                margin_current = ${formatAmount(nextMargin)},
+                margin_adjust_seq = ${seq},
+                margin_adjust_request = NULL,
+                updated_at = now()
+            FROM trade.markets m
+            WHERE p.id = ${row.id}
+              AND p.user_id = ${input.userId}
+              AND p.status = 'open'
+              AND m.id = p.market_id
+            RETURNING p.*, m.symbol, m.contract_size
+          `,
+          );
+          if (!updated) {
+            throw new FuturesError('position changed underneath this leverage update', 'trade.position_not_open', 409);
+          }
+          const result = presentPosition(updated);
+          await tx`UPDATE trade.position_margin_adjustments
+            SET status = 'completed', result = ${tx.json(result)}, completed_at = now()
+            WHERE position_id = ${row.id} AND client_adjustment_id = ${adjustmentId} AND status = 'pending'`;
+          return { kind: 'finalized' as const, row: updated };
+        }
+
+        const attemptAt = await this.stampAttemptInTx(tx, {
+          positionId: row.id,
+          adjustmentId,
+          attemptAt: this.now(),
+          plannedDelta: delta,
+        });
+        return { kind: 'post' as const, seq, delta, target, attemptAt, hadPriorAttempt };
+      });
+
+      if (prepared.kind === 'replay') return prepared.result;
+      if (prepared.kind === 'finalized') {
+        await this.publishPositionUpdated(prepared.row);
+        return presentPosition(prepared.row);
+      }
+      stampedAttemptAt = prepared.attemptAt;
+      preparedPriorAttempt = prepared.hadPriorAttempt;
+
+      const row = await this.sql.begin(async (tx) => {
+        const row = await this.lockOpenIsolatedPositionForAdjustment(tx, {
+          userId: input.userId,
+          symbol,
+          positionId: input.positionId,
+          crossModeMessage: 'live re-leverage is isolated-only — margin mode is set at open',
+        });
+        const record = await this.loadMarginAdjustmentForUpdate(tx, { positionId: row.id, adjustmentId, request });
+        if (record.status === 'completed' && record.result) return record.result;
+
+        if (prepared.delta > 0n) {
+          // Held until this transaction writes the new initial margin, so an opening order's check waits and counts it.
+          await this.lockCollateral(tx, input.userId, row.margin_asset);
           ledgerAttempted = true;
           await this.ledger.postRecipe(
             futuresAddCall({
               positionId: row.id,
               userId: input.userId,
               assetId: row.margin_asset,
-              amount: delta,
-              sequence: seq,
+              amount: prepared.delta,
+              sequence: prepared.seq,
             }),
           );
-        } else if (delta < 0n) {
+        } else {
           ledgerAttempted = true;
           await this.ledger.postRecipe(
             futuresReleaseCall({
-              releaseId: seq,
+              releaseId: prepared.seq,
               positionId: row.id,
               userId: input.userId,
               assetId: row.margin_asset,
-              amount: -delta,
+              amount: -prepared.delta,
             }),
           );
         }
-        if (ledgerAttempted) await this.afterMarginLedgerPost?.(request);
+        await this.afterMarginLedgerPost?.(request);
 
+        const liveMargin = parseAmount(row.margin_current ?? row.margin_initial);
+        const nextMargin =
+          prepared.delta >= 0n ? liveMargin + prepared.delta : liveMargin > -prepared.delta ? liveMargin + prepared.delta : 0n;
         const [updated] = PositionRow.array().parse(
           await tx`
           UPDATE trade.positions p
           SET leverage = ${formatAmount(input.leverage)},
-              margin_initial = ${formatAmount(target)},
-              margin_current = ${formatAmount(target)},
-              margin_adjust_seq = ${seq},
+              margin_initial = ${formatAmount(prepared.target)},
+              margin_current = ${formatAmount(nextMargin)},
+              margin_adjust_seq = ${prepared.seq},
               margin_adjust_request = NULL,
               updated_at = now()
           FROM trade.markets m
@@ -2209,7 +2697,15 @@ export class PositionService {
       await this.publishPositionUpdated(row);
       return presentPosition(row);
     } catch (err) {
-      if (!ledgerAttempted) await this.abandonMarginAdjustment(claimed, adjustmentId);
+      if (!isLockTimeout(err) && !bookedFound) {
+        if (stampedAttemptAt !== null) {
+          if (!preparedPriorAttempt && (!ledgerAttempted || provesPostNotCommitted(err))) {
+            await this.abandonMarginAdjustment(claimed, { adjustmentId, expectedAttemptAt: stampedAttemptAt });
+          }
+        } else if (!hadPriorAttempt || (absentPastBound && !ledgerLookupFailed)) {
+          await this.abandonMarginAdjustment(claimed, { adjustmentId, expectedAttemptAt: observedAttemptAt });
+        }
+      }
       if (isLockTimeout(err)) {
         throw new FuturesError(
           'another mutation of this position is already in flight — retry in a moment',
@@ -2242,62 +2738,56 @@ export class PositionService {
     const request = `add:${formatAmount(input.amount)}`;
     const adjustmentId = input.clientAdjustmentId?.trim() || request;
     const claimed = { ...input, symbol };
-    const completed = await this.claimMarginAdjustment(claimed, adjustmentId, request);
-    if (completed) return completed;
+    const claim = await this.claimMarginAdjustment(claimed, { id: adjustmentId, request }, () => input.amount);
+    if (claim.kind === 'completed') return claim.result;
+    let hadPriorAttempt = claim.isRetry || claim.postAttemptedAt !== null;
+    let observedAttemptAt: Date | null = claim.postAttemptedAt;
+    let bookedFound = false;
+    let ledgerLookupFailed = false;
+    let absentPastBound = false;
     let ledgerAttempted = false;
+    let stampedAttemptAt: Date | null = null;
+    let preparedPriorAttempt = hadPriorAttempt;
     try {
-      const row = await this.sql.begin(async (tx) => {
-        await tx.unsafe(`SET LOCAL lock_timeout = ${CLOSE_LOCK_TIMEOUT_MS}`);
-
-        const locked = input.positionId
-          ? PositionRow.array().parse(
-              await tx`
-              SELECT p.*, m.symbol, m.contract_size
-              FROM trade.positions p
-              JOIN trade.markets m ON m.id = p.market_id
-              WHERE p.id = ${input.positionId} AND p.user_id = ${input.userId}
-              LIMIT 1
-              FOR UPDATE OF p
-            `,
-            )
-          : PositionRow.array().parse(
-              await tx`
-              SELECT p.*, m.symbol, m.contract_size
-              FROM trade.positions p
-              JOIN trade.markets m ON m.id = p.market_id
-              WHERE p.user_id = ${input.userId}
-                AND m.symbol = ${symbol}
-                AND p.status = 'open'
-              FOR UPDATE OF p
-            `,
-            );
-
-        if (input.positionId) {
-          if (!locked[0]) throw new FuturesError('position not found', 'trade.position_not_found', 404);
-        } else if (locked.length === 0) {
-          throw new FuturesError(`no open position on ${symbol}`, 'trade.position_not_found', 404);
-        } else if (locked.length > 1) {
-          throw new FuturesError(`more than one open position on ${symbol} — pass position id`, 'trade.position_ambiguous', 400);
-        }
-
-        const row = locked[0]!;
-        if (row.symbol !== symbol) {
-          throw new FuturesError(`position is on ${row.symbol}, not ${symbol}`, 'trade.symbol_mismatch', 400);
-        }
-        if (row.status !== 'open') {
-          throw new FuturesError(`position is ${row.status}`, 'trade.position_not_open', 400);
-        }
-        if (row.margin_mode !== 'isolated') {
-          throw new FuturesError('live margin add is isolated-only — margin mode is set at open', 'trade.cross_margin_unsupported', 400);
-        }
-        const replay = await this.completedMarginAdjustment(tx, row.id, adjustmentId, request);
-        if (replay) return replay;
-        await this.assertLiquidationHold(tx, row.id, 'add_margin');
-
-        const currentMargin = parseAmount(row.margin_current ?? row.margin_initial);
-        const nextMargin = currentMargin + input.amount;
+      const prepared = await this.sql.begin(async (tx) => {
+        const row = await this.lockOpenIsolatedPositionForAdjustment(tx, {
+          userId: input.userId,
+          symbol,
+          positionId: input.positionId,
+          crossModeMessage: 'live margin add is isolated-only — margin mode is set at open',
+        });
+        const record = await this.loadMarginAdjustmentForUpdate(tx, { positionId: row.id, adjustmentId, request });
+        if (record.status === 'completed' && record.result) return { kind: 'replay' as const, result: record.result };
         const prevSeq = Number(row.margin_adjust_seq);
-        const seq = (Number.isFinite(prevSeq) && prevSeq >= 1 ? prevSeq : 1) + 1;
+        const seq = record.sequence ?? (Number.isFinite(prevSeq) && prevSeq >= 1 ? prevSeq : 1) + 1;
+        observedAttemptAt = record.post_attempted_at ?? null;
+        hadPriorAttempt = hadPriorAttempt || record.post_attempted_at != null;
+
+        if (hadPriorAttempt) {
+          const lookupStartedAt = this.now();
+          let booked: BookedMarginMovement | null;
+          try {
+            booked = await this.lookupBookedMarginAdjustment(row, seq, 'add');
+          } catch (err) {
+            ledgerLookupFailed = true;
+            throw err;
+          }
+          if (booked) {
+            bookedFound = true;
+            const updated = await this.finalizeBookedMarginAdjustment(tx, {
+              row,
+              adjustmentId,
+              sequence: seq,
+              parsed: { kind: 'add', amount: input.amount },
+              booked,
+            });
+            return { kind: 'finalized' as const, row: updated };
+          }
+          const lastAttempt = record.post_attempted_at ?? record.created_at ?? claim.createdAt;
+          absentPastBound = lookupStartedAt.getTime() - lastAttempt.getTime() >= POST_IN_FLIGHT_BOUND_SECONDS * 1000;
+        }
+
+        await this.assertLiquidationHold(tx, row.id, 'add_margin');
 
         const available = await this.ledger.balance(userAvailable(input.userId, row.margin_asset));
         if (available.amount < input.amount) {
@@ -2308,6 +2798,33 @@ export class PositionService {
           );
         }
 
+        const attemptAt = await this.stampAttemptInTx(tx, {
+          positionId: row.id,
+          adjustmentId,
+          attemptAt: this.now(),
+          plannedDelta: input.amount,
+        });
+        return { kind: 'post' as const, seq, attemptAt, hadPriorAttempt };
+      });
+
+      if (prepared.kind === 'replay') return prepared.result;
+      if (prepared.kind === 'finalized') {
+        await this.publishPositionUpdated(prepared.row);
+        return presentPosition(prepared.row);
+      }
+      stampedAttemptAt = prepared.attemptAt;
+      preparedPriorAttempt = prepared.hadPriorAttempt;
+
+      const row = await this.sql.begin(async (tx) => {
+        const row = await this.lockOpenIsolatedPositionForAdjustment(tx, {
+          userId: input.userId,
+          symbol,
+          positionId: input.positionId,
+          crossModeMessage: 'live margin add is isolated-only — margin mode is set at open',
+        });
+        const record = await this.loadMarginAdjustmentForUpdate(tx, { positionId: row.id, adjustmentId, request });
+        if (record.status === 'completed' && record.result) return record.result;
+
         ledgerAttempted = true;
         await this.ledger.postRecipe(
           futuresAddCall({
@@ -2315,16 +2832,17 @@ export class PositionService {
             userId: input.userId,
             assetId: row.margin_asset,
             amount: input.amount,
-            sequence: seq,
+            sequence: prepared.seq,
           }),
         );
         await this.afterMarginLedgerPost?.(request);
 
+        const nextMargin = parseAmount(row.margin_current ?? row.margin_initial) + input.amount;
         const [updated] = PositionRow.array().parse(
           await tx`
           UPDATE trade.positions p
           SET margin_current = ${formatAmount(nextMargin)},
-              margin_adjust_seq = ${seq},
+              margin_adjust_seq = ${prepared.seq},
               margin_adjust_request = NULL,
               updated_at = now()
           FROM trade.markets m
@@ -2349,7 +2867,15 @@ export class PositionService {
       await this.publishPositionUpdated(row);
       return presentPosition(row);
     } catch (err) {
-      if (!ledgerAttempted) await this.abandonMarginAdjustment(claimed, adjustmentId);
+      if (!isLockTimeout(err) && !bookedFound) {
+        if (stampedAttemptAt !== null) {
+          if (!preparedPriorAttempt && (!ledgerAttempted || provesPostNotCommitted(err))) {
+            await this.abandonMarginAdjustment(claimed, { adjustmentId, expectedAttemptAt: stampedAttemptAt });
+          }
+        } else if (!hadPriorAttempt || (absentPastBound && !ledgerLookupFailed)) {
+          await this.abandonMarginAdjustment(claimed, { adjustmentId, expectedAttemptAt: observedAttemptAt });
+        }
+      }
       if (isLockTimeout(err)) {
         throw new FuturesError(
           'another mutation of this position is already in flight — retry in a moment',
@@ -2380,56 +2906,55 @@ export class PositionService {
     const request = `release:${formatAmount(input.amount)}`;
     const adjustmentId = input.clientAdjustmentId?.trim() || request;
     const claimed = { ...input, symbol };
-    const completed = await this.claimMarginAdjustment(claimed, adjustmentId, request);
-    if (completed) return completed;
+    const claim = await this.claimMarginAdjustment(claimed, { id: adjustmentId, request }, () => -input.amount);
+    if (claim.kind === 'completed') return claim.result;
+    let hadPriorAttempt = claim.isRetry || claim.postAttemptedAt !== null;
+    let observedAttemptAt: Date | null = claim.postAttemptedAt;
+    let bookedFound = false;
+    let ledgerLookupFailed = false;
+    let absentPastBound = false;
     let ledgerAttempted = false;
+    let stampedAttemptAt: Date | null = null;
+    let preparedPriorAttempt = hadPriorAttempt;
     try {
-      const row = await this.sql.begin(async (tx) => {
-        await tx.unsafe(`SET LOCAL lock_timeout = ${CLOSE_LOCK_TIMEOUT_MS}`);
+      const prepared = await this.sql.begin(async (tx) => {
+        const row = await this.lockOpenIsolatedPositionForAdjustment(tx, {
+          userId: input.userId,
+          symbol,
+          positionId: input.positionId,
+          crossModeMessage: 'live margin reduce is isolated-only — margin mode is set at open',
+        });
+        const record = await this.loadMarginAdjustmentForUpdate(tx, { positionId: row.id, adjustmentId, request });
+        if (record.status === 'completed' && record.result) return { kind: 'replay' as const, result: record.result };
+        const prevSeq = Number(row.margin_adjust_seq);
+        const seq = record.sequence ?? (Number.isFinite(prevSeq) && prevSeq >= 1 ? prevSeq : 1) + 1;
+        observedAttemptAt = record.post_attempted_at ?? null;
+        hadPriorAttempt = hadPriorAttempt || record.post_attempted_at != null;
 
-        const locked = input.positionId
-          ? PositionRow.array().parse(
-              await tx`
-              SELECT p.*, m.symbol, m.contract_size
-              FROM trade.positions p
-              JOIN trade.markets m ON m.id = p.market_id
-              WHERE p.id = ${input.positionId} AND p.user_id = ${input.userId}
-              LIMIT 1
-              FOR UPDATE OF p
-            `,
-            )
-          : PositionRow.array().parse(
-              await tx`
-              SELECT p.*, m.symbol, m.contract_size
-              FROM trade.positions p
-              JOIN trade.markets m ON m.id = p.market_id
-              WHERE p.user_id = ${input.userId}
-                AND m.symbol = ${symbol}
-                AND p.status = 'open'
-              FOR UPDATE OF p
-            `,
-            );
-
-        if (input.positionId) {
-          if (!locked[0]) throw new FuturesError('position not found', 'trade.position_not_found', 404);
-        } else if (locked.length === 0) {
-          throw new FuturesError(`no open position on ${symbol}`, 'trade.position_not_found', 404);
-        } else if (locked.length > 1) {
-          throw new FuturesError(`more than one open position on ${symbol} — pass position id`, 'trade.position_ambiguous', 400);
+        if (hadPriorAttempt) {
+          const lookupStartedAt = this.now();
+          let booked: BookedMarginMovement | null;
+          try {
+            booked = await this.lookupBookedMarginAdjustment(row, seq, 'release');
+          } catch (err) {
+            ledgerLookupFailed = true;
+            throw err;
+          }
+          if (booked) {
+            bookedFound = true;
+            const updated = await this.finalizeBookedMarginAdjustment(tx, {
+              row,
+              adjustmentId,
+              sequence: seq,
+              parsed: { kind: 'release', amount: input.amount },
+              booked,
+            });
+            return { kind: 'finalized' as const, row: updated };
+          }
+          const lastAttempt = record.post_attempted_at ?? record.created_at ?? claim.createdAt;
+          absentPastBound = lookupStartedAt.getTime() - lastAttempt.getTime() >= POST_IN_FLIGHT_BOUND_SECONDS * 1000;
         }
 
-        const row = locked[0]!;
-        if (row.symbol !== symbol) {
-          throw new FuturesError(`position is on ${row.symbol}, not ${symbol}`, 'trade.symbol_mismatch', 400);
-        }
-        if (row.status !== 'open') {
-          throw new FuturesError(`position is ${row.status}`, 'trade.position_not_open', 400);
-        }
-        if (row.margin_mode !== 'isolated') {
-          throw new FuturesError('live margin reduce is isolated-only — margin mode is set at open', 'trade.cross_margin_unsupported', 400);
-        }
-        const replay = await this.completedMarginAdjustment(tx, row.id, adjustmentId, request);
-        if (replay) return replay;
         await this.assertLiquidationHold(tx, row.id, 'reduce_margin');
 
         const currentMargin = parseAmount(row.margin_current ?? row.margin_initial);
@@ -2453,13 +2978,37 @@ export class PositionService {
           );
         }
 
-        const prevSeq = Number(row.margin_adjust_seq);
-        const seq = (Number.isFinite(prevSeq) && prevSeq >= 1 ? prevSeq : 1) + 1;
+        const attemptAt = await this.stampAttemptInTx(tx, {
+          positionId: row.id,
+          adjustmentId,
+          attemptAt: this.now(),
+          plannedDelta: -input.amount,
+        });
+        return { kind: 'post' as const, seq, attemptAt, hadPriorAttempt };
+      });
+
+      if (prepared.kind === 'replay') return prepared.result;
+      if (prepared.kind === 'finalized') {
+        await this.publishPositionUpdated(prepared.row);
+        return presentPosition(prepared.row);
+      }
+      stampedAttemptAt = prepared.attemptAt;
+      preparedPriorAttempt = prepared.hadPriorAttempt;
+
+      const row = await this.sql.begin(async (tx) => {
+        const row = await this.lockOpenIsolatedPositionForAdjustment(tx, {
+          userId: input.userId,
+          symbol,
+          positionId: input.positionId,
+          crossModeMessage: 'live margin reduce is isolated-only — margin mode is set at open',
+        });
+        const record = await this.loadMarginAdjustmentForUpdate(tx, { positionId: row.id, adjustmentId, request });
+        if (record.status === 'completed' && record.result) return record.result;
 
         ledgerAttempted = true;
         await this.ledger.postRecipe(
           futuresReleaseCall({
-            releaseId: seq,
+            releaseId: prepared.seq,
             positionId: row.id,
             userId: input.userId,
             assetId: row.margin_asset,
@@ -2468,11 +3017,13 @@ export class PositionService {
         );
         await this.afterMarginLedgerPost?.(request);
 
+        const liveMargin = parseAmount(row.margin_current ?? row.margin_initial);
+        const nextMargin = liveMargin > input.amount ? liveMargin - input.amount : 0n;
         const [updated] = PositionRow.array().parse(
           await tx`
           UPDATE trade.positions p
           SET margin_current = ${formatAmount(nextMargin)},
-              margin_adjust_seq = ${seq},
+              margin_adjust_seq = ${prepared.seq},
               margin_adjust_request = NULL,
               updated_at = now()
           FROM trade.markets m
@@ -2497,7 +3048,15 @@ export class PositionService {
       await this.publishPositionUpdated(row);
       return presentPosition(row);
     } catch (err) {
-      if (!ledgerAttempted) await this.abandonMarginAdjustment(claimed, adjustmentId);
+      if (!isLockTimeout(err) && !bookedFound) {
+        if (stampedAttemptAt !== null) {
+          if (!preparedPriorAttempt && (!ledgerAttempted || provesPostNotCommitted(err))) {
+            await this.abandonMarginAdjustment(claimed, { adjustmentId, expectedAttemptAt: stampedAttemptAt });
+          }
+        } else if (!hadPriorAttempt || (absentPastBound && !ledgerLookupFailed)) {
+          await this.abandonMarginAdjustment(claimed, { adjustmentId, expectedAttemptAt: observedAttemptAt });
+        }
+      }
       if (isLockTimeout(err)) {
         throw new FuturesError(
           'another mutation of this position is already in flight — retry in a moment',
