@@ -199,7 +199,10 @@ test(`${J} #1 opens My Fees: the venue's maker and taker rates and our builder f
   const panel = await accountTab(page, s, 'My fees');
   for (const venue of venues) {
     const box = section(panel, venue).getByTestId('venue-my-fees');
-    const theirs = new Map((await marketsOn(venue)).map((m) => [m.symbol, m]));
+    const tier = await record(venue, s.owner, '/fee-status');
+    const theirs = new Map(
+      (tier.ratesByTier ? await record(venue, s.owner, '/markets') : await marketsOn(venue)).map((m) => [m.symbol, m]),
+    );
     const ours = (await client.get(`/api/v1/venue/fees?venueId=${venue.id}`)).body.value.markets;
     expect(ours.length, `${venue.name} lists markets`).toBeGreaterThan(0);
     for (const m of ours) {
@@ -222,7 +225,6 @@ test(`${J} #1 opens My Fees: the venue's maker and taker rates and our builder f
       await expect(builder).not.toHaveText('fee schedule not set');
     }
     // Each family's line: the account's own rates as the venue reports them for it, or "each market's own rate".
-    const tier = await record(venue, s.owner, '/fee-status');
     for (const family of ['perpetual', 'spot']) {
       const fam = box.locator(`div[data-family="${family}"]`);
       if ((await fam.count()) === 0) continue;
