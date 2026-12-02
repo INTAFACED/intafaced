@@ -1,7 +1,7 @@
 import { payLedgerOver } from './ledger-client.js';
 import type { Sql } from 'postgres';
 import type { Context } from '@intafaced/contracts';
-import type { LedgerClient } from '@intafaced/ledger-client';
+import type { MemoryLedgerBook } from '@intafaced/ledger-client';
 import { PAY_PAYMENT_HISTORY } from '@intafaced/contracts/pay-payment-procedures';
 import { PAY_MERCHANT_LIST_LINKS } from '@intafaced/contracts/pay-merchant-procedures';
 import { PAY_ACCOUNT_CONTROLS_HISTORY } from '@intafaced/contracts/pay-account-controls-procedures';
@@ -300,7 +300,7 @@ describe('svc-pay list/history limit unset refuse', () => {
       await run(sql).catch(() => undefined);
       expect(sentLimit(calls)).toBe(expected);
     };
-    const ledger = {} as LedgerClient;
+    const ledger = {} as MemoryLedgerBook;
     const rails = new RailRegistry([]);
     const pay = (sql: Sql) => new PayService(sql, payLedgerOver(ledger), rails);
 

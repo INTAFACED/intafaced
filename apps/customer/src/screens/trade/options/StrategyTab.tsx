@@ -1,26 +1,14 @@
 import { useState } from 'react';
-import {
-  Button,
-  Field,
-  Input,
-  KeyValue,
-  SegmentedControl,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-  Table,
-  fmtAmount,
-  dec,
-  type TableColumn,
-} from '../rooms/ui';
+import { Button, Segmented } from '@intafaced/ui/lit';
+import { DecimalInput, KeyValue, Table, type Column } from '@intafaced/ui/lit/templates';
+import { dec, fmtAmount } from '../rooms/ui';
 import type { ListedMarket } from '../rooms/api';
 import { useRoomApi } from '../rooms/read';
 import { roomWords, type Words } from '../rooms/refusals';
 import { optionsCopy } from './copy';
 import { PayoffChart } from './PayoffChart';
 import { analyse, buildPreset, legIssues, PRESET_IDS, UNLIMITED, type Leg, type LegField, type PayoffRow, type PresetId } from './model';
+import { kvRows, PickField } from './shared';
 
 type GreeksView =
   { kind: 'ok'; delta: string; gamma: string; vega: string; theta: string; npv: string } | { kind: 'refused'; words: Words };
@@ -115,21 +103,17 @@ export function StrategyTab({
     return field === 'premium' ? t('Price cannot be negative') : t('Must be above zero');
   };
 
-  const payoffColumns: TableColumn<PayoffRow>[] = [
+  const payoffColumns: Column<PayoffRow>[] = [
     {
-      id: 'spot',
-      header: t('Price at expiry'),
-      width: 160,
-      pin: 'start',
-      numeric: true,
-      value: (r) => r.spot,
+      key: 'spot',
+      label: t('Price at expiry'),
+      align: 'end',
       cell: (r) => fmtAmount(r.spot, { places }),
     },
     {
-      id: 'pnl',
-      header: t('Result'),
-      numeric: true,
-      value: (r) => r.pnl,
+      key: 'pnl',
+      label: t('Result'),
+      align: 'end',
       cell: (r) => {
         const v = dec(r.pnl)!;
         return (
@@ -139,7 +123,7 @@ export function StrategyTab({
         );
       },
     },
-    { id: 'word', header: t('Outcome'), cell: (r) => (dec(r.pnl)! > 0n ? t('Profit') : dec(r.pnl)! < 0n ? t('Loss') : t('Break-even')) },
+    { key: 'word', label: t('Outcome'), cell: (r) => (dec(r.pnl)! > 0n ? t('Profit') : dec(r.pnl)! < 0n ? t('Loss') : t('Break-even')) },
   ];
 
   const money = (value: string) => fmtAmount(value, { places });
@@ -149,37 +133,29 @@ export function StrategyTab({
       <p className="lt-hint">{t('Strategy intro')}</p>
 
       <section aria-label={t('Presets')} className="lt-field-row">
-        <Field density="dense" label={t('Preset')}>
-          <Select
-            items={Object.fromEntries(PRESET_IDS.map((id) => [id, t(`Preset ${id}`)]))}
-            value={preset}
-            onValueChange={(v) => v && setPreset(v as PresetId)}
-          >
-            <SelectTrigger size={32} aria-label={t('Preset')}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {PRESET_IDS.map((id) => (
-                <SelectItem key={id} value={id}>
-                  {t(`Preset ${id}`)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
-        <Field density="dense" label={t('Centre strike')}>
-          <Input kind="decimal" precision={8} value={centre} onValueChange={setCentre} className="w-32" />
-        </Field>
-        <Field density="dense" label={t('Strike step')} error={presetError ? t('Preset needs numbers') : undefined}>
-          <Input kind="decimal" precision={8} value={step} onValueChange={setStep} className="w-32" />
-        </Field>
-        <Button variant="secondary" size={32} onClick={applyPreset}>
+        <PickField<PresetId>
+          label={t('Preset')}
+          size="sm"
+          value={preset}
+          options={PRESET_IDS.map((id) => ({ value: id, label: t(`Preset ${id}`) }))}
+          onChange={setPreset}
+        />
+        <DecimalInput label={t('Centre strike')} precision={8} value={centre} onValueChange={setCentre} className="w-32" />
+        <DecimalInput
+          label={t('Strike step')}
+          error={presetError ? t('Preset needs numbers') : undefined}
+          precision={8}
+          value={step}
+          onValueChange={setStep}
+          className="w-32"
+        />
+        <Button size="sm" onClick={applyPreset}>
           {t('Fill legs')}
         </Button>
-        <Button variant="ghost" size={32} onClick={() => change([...legs, blankLeg(selected)])}>
+        <Button tone="quiet" size="sm" onClick={() => change([...legs, blankLeg(selected)])}>
           {t('Add leg')}
         </Button>
-        <Button variant="ghost" size={32} disabled={legs.length === 0} onClick={() => change([])}>
+        <Button tone="quiet" size="sm" disabled={legs.length === 0} onClick={() => change([])}>
           {t('Clear')}
         </Button>
       </section>
@@ -191,44 +167,52 @@ export function StrategyTab({
           return (
             <li key={i} className="flex flex-col gap-2 rounded-sm border border-line bg-panel p-3">
               <div className="flex flex-wrap items-start gap-3">
-                <SegmentedControl
-                  aria-label={t('Leg side', { n: String(i + 1) })}
-                  size={28}
+                <Segmented<Leg['side']>
+                  label={t('Leg side', { n: String(i + 1) })}
                   value={leg.side}
-                  onValueChange={(v) => patch(i, { side: v as Leg['side'] })}
-                  items={[
-                    { value: 'buy', label: t('Buy'), tone: 'up' },
-                    { value: 'sell', label: t('Sell'), tone: 'down' },
+                  onChange={(v) => patch(i, { side: v })}
+                  options={[
+                    { value: 'buy', label: t('Buy') },
+                    { value: 'sell', label: t('Sell') },
                   ]}
                 />
-                <SegmentedControl
-                  aria-label={t('Leg type', { n: String(i + 1) })}
-                  size={28}
+                <Segmented<Leg['right']>
+                  label={t('Leg type', { n: String(i + 1) })}
                   value={leg.right}
-                  onValueChange={(v) => patch(i, { right: v as Leg['right'] })}
-                  items={[
+                  onChange={(v) => patch(i, { right: v })}
+                  options={[
                     { value: 'call', label: t('Call') },
                     { value: 'put', label: t('Put') },
                   ]}
                 />
-                <Field density="dense" label={t('Strike')} error={fieldError(leg, 'strike')}>
-                  <Input kind="decimal" precision={8} value={leg.strike} onValueChange={(v) => patch(i, { strike: v })} className="w-28" />
-                </Field>
-                <Field density="dense" label={t('Quantity')} error={fieldError(leg, 'qty')}>
-                  <Input kind="decimal" precision={8} value={leg.qty} onValueChange={(v) => patch(i, { qty: v })} className="w-24" />
-                </Field>
-                <Field density="dense" label={t('Your price')} hint={t('Entered by you')} error={fieldError(leg, 'premium')}>
-                  <Input
-                    kind="decimal"
-                    precision={8}
-                    value={leg.premium}
-                    onValueChange={(v) => patch(i, { premium: v })}
-                    className="w-28"
-                  />
-                </Field>
+                <DecimalInput
+                  label={t('Strike')}
+                  error={fieldError(leg, 'strike')}
+                  precision={8}
+                  value={leg.strike}
+                  onValueChange={(v) => patch(i, { strike: v })}
+                  className="w-28"
+                />
+                <DecimalInput
+                  label={t('Quantity')}
+                  error={fieldError(leg, 'qty')}
+                  precision={8}
+                  value={leg.qty}
+                  onValueChange={(v) => patch(i, { qty: v })}
+                  className="w-24"
+                />
+                <DecimalInput
+                  label={t('Your price')}
+                  hint={t('Entered by you')}
+                  error={fieldError(leg, 'premium')}
+                  precision={8}
+                  value={leg.premium}
+                  onValueChange={(v) => patch(i, { premium: v })}
+                  className="w-28"
+                />
                 <Button
-                  variant="ghost"
-                  size={28}
+                  tone="quiet"
+                  size="sm"
                   aria-label={t('Remove leg', { n: String(i + 1) })}
                   onClick={() => change(legs.filter((_, at) => at !== i))}
                 >
@@ -253,8 +237,7 @@ export function StrategyTab({
         <section aria-label={t('Result at expiry')} className="lt-stack">
           <p className="lt-hint">{t('Not a quote')}</p>
           <KeyValue
-            density="dense"
-            items={[
+            rows={kvRows([
               {
                 label: t('Net price'),
                 value:
@@ -265,7 +248,7 @@ export function StrategyTab({
               { label: t('Best result'), value: analysis.maxProfit === UNLIMITED ? t('Unlimited') : money(analysis.maxProfit) },
               { label: t('Worst result'), value: analysis.maxLoss === UNLIMITED ? t('Unlimited') : money(analysis.maxLoss) },
               { label: t('Break-even'), value: analysis.breakEvens.length ? analysis.breakEvens.map(money).join(', ') : t('None') },
-            ]}
+            ])}
           />
           <PayoffChart
             rows={analysis.rows}
@@ -273,14 +256,7 @@ export function StrategyTab({
             lowLabel={t('Price {value}', { value: money(analysis.rows[0]!.spot) })}
             highLabel={t('Price {value}', { value: money(analysis.rows[analysis.rows.length - 1]!.spot) })}
           />
-          <Table
-            label={t('Result at expiry')}
-            minWidth={480}
-            density="dense"
-            columns={payoffColumns}
-            rows={analysis.rows}
-            getRowId={(r) => r.spot}
-          />
+          <Table caption={t('Result at expiry')} dense scroll columns={payoffColumns} rows={analysis.rows} rowKey={(r) => r.spot} />
           <p className="lt-hint">{t('Margin blocker')}</p>
         </section>
       ) : null}
@@ -289,59 +265,54 @@ export function StrategyTab({
         <h3 className="m-0 text-md font-medium text-fg">{t('Greeks')}</h3>
         <p className="lt-hint">{t('Greeks intro')}</p>
         <div className="lt-field-row">
-          <Field density="dense" label={t('Contract size')} hint={t('Contract size hint')}>
-            <Input kind="decimal" precision={8} value={multiplier} onValueChange={setMultiplier} className="w-24" />
-          </Field>
-          <Field density="dense" label={t('Spot price')}>
-            <Input
-              kind="decimal"
-              precision={8}
-              value={inputs.spot}
-              onValueChange={(v) => setInputs({ ...inputs, spot: v })}
-              className="w-28"
-            />
-          </Field>
-          <Field density="dense" label={t('Volatility')} hint={t('Volatility hint')}>
-            <Input
-              kind="decimal"
-              precision={8}
-              value={inputs.vol}
-              onValueChange={(v) => setInputs({ ...inputs, vol: v })}
-              className="w-24"
-            />
-          </Field>
-          <Field density="dense" label={t('Years to expiry')}>
-            <Input
-              kind="decimal"
-              precision={8}
-              value={inputs.tte}
-              onValueChange={(v) => setInputs({ ...inputs, tte: v })}
-              className="w-24"
-            />
-          </Field>
-          <Field density="dense" label={t('Interest rate')}>
-            <Input
-              kind="decimal"
-              precision={8}
-              value={inputs.rate}
-              onValueChange={(v) => setInputs({ ...inputs, rate: v })}
-              className="w-24"
-            />
-          </Field>
-          <Field density="dense" label={t('Dividend yield')}>
-            <Input
-              kind="decimal"
-              precision={8}
-              value={inputs.yld}
-              onValueChange={(v) => setInputs({ ...inputs, yld: v })}
-              className="w-24"
-            />
-          </Field>
+          <DecimalInput
+            label={t('Contract size')}
+            hint={t('Contract size hint')}
+            precision={8}
+            value={multiplier}
+            onValueChange={setMultiplier}
+            className="w-24"
+          />
+          <DecimalInput
+            label={t('Spot price')}
+            precision={8}
+            value={inputs.spot}
+            onValueChange={(v) => setInputs({ ...inputs, spot: v })}
+            className="w-28"
+          />
+          <DecimalInput
+            label={t('Volatility')}
+            hint={t('Volatility hint')}
+            precision={8}
+            value={inputs.vol}
+            onValueChange={(v) => setInputs({ ...inputs, vol: v })}
+            className="w-24"
+          />
+          <DecimalInput
+            label={t('Years to expiry')}
+            precision={8}
+            value={inputs.tte}
+            onValueChange={(v) => setInputs({ ...inputs, tte: v })}
+            className="w-24"
+          />
+          <DecimalInput
+            label={t('Interest rate')}
+            precision={8}
+            value={inputs.rate}
+            onValueChange={(v) => setInputs({ ...inputs, rate: v })}
+            className="w-24"
+          />
+          <DecimalInput
+            label={t('Dividend yield')}
+            precision={8}
+            value={inputs.yld}
+            onValueChange={(v) => setInputs({ ...inputs, yld: v })}
+            className="w-24"
+          />
           <Button
-            variant="secondary"
-            size={32}
+            size="sm"
             className="mt-[22px]"
-            loading={asking}
+            busy={asking}
             disabled={analysis === null || !inputsReady}
             onClick={() => void askGreeks()}
           >

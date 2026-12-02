@@ -59,6 +59,8 @@ import { chartLineOf, openOrderLines } from './chart-lines';
 import type { ChartOrderHost } from '../../charts/chart-host';
 import { TicketPreview } from './TicketPreview';
 import { VenueAccount as VenueAccountPanel } from './VenueAccount';
+import { BetaMoveQuestion } from '../../../app/BetaMoveQuestion';
+import { betaRooms } from '../../../app/beta-volt';
 import { Ticket, type TicketFill, type TicketHandle } from './VenueTicket';
 import { useDeskView } from './desk-view';
 import { Blotter } from './VenueBlotter';
@@ -510,6 +512,7 @@ function Contracts({
       ) : null}
       {owner && status.routes ? <PrimaryLeverageRoutes symbol={market.symbol} owner={owner} side={side} run={run} /> : null}
       {owner ? <VenueAccountPanel status={status} owner={owner} /> : null}
+      {owner && betaRooms() && (ordersNow.length > 0 || positionsNow.length > 0 || fillsNow.length > 0) ? <BetaMoveQuestion /> : null}
     </div>
   );
   const specs = (

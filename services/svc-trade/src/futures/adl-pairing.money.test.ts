@@ -21,7 +21,7 @@ import {
   recipes,
   userAvailable,
   type Amount,
-  type LedgerClient,
+  type MemoryLedgerBook,
 } from '@intafaced/ledger-client';
 import { ADL_DISCLOSURE_VERSION, memoryAdlDisclosureStore, type AdlDisclosureStore } from './adl-disclosure.js';
 import { ADL_UNCONFIGURED, memoryAdlDisclosureEventStore } from './adl-last-resort.js';
@@ -103,7 +103,7 @@ describe('ADL pairs at the bankruptcy price (PG-hard)', () => {
     return id;
   }
 
-  const bal = async (ref: Parameters<LedgerClient['balance']>[0]) => formatAmount((await ledger.balance(ref)).amount);
+  const bal = async (ref: Parameters<MemoryLedgerBook['balance']>[0]) => formatAmount((await ledger.balance(ref)).amount);
   const pot = () => bal(futuresLossSink('USDT'));
   const row = async (id: string) =>
     (
@@ -112,7 +112,7 @@ describe('ADL pairs at the bankruptcy price (PG-hard)', () => {
     )[0]!;
 
   function adlDeps(
-    over: { ledger?: Pick<LedgerClient, 'post' | 'balance' | 'getTxByKey'>; ranking?: typeof TEST_ADL_RANKING | null } = {},
+    over: { ledger?: Pick<MemoryLedgerBook, 'post' | 'balance' | 'getTxByKey'>; ranking?: typeof TEST_ADL_RANKING | null } = {},
   ) {
     const reducer = sqlAdlPairReducer(sql, tradeLedgerOver(over.ledger ?? ledger));
     return {
@@ -141,7 +141,7 @@ describe('ADL pairs at the bankruptcy price (PG-hard)', () => {
   }
 
   /** The ledger, failing the first post of `reason` once. */
-  function failOnce(reason: string): Pick<LedgerClient, 'post' | 'balance' | 'getTxByKey'> {
+  function failOnce(reason: string): Pick<MemoryLedgerBook, 'post' | 'balance' | 'getTxByKey'> {
     let armed = true;
     return {
       balance: (ref) => ledger.balance(ref),
@@ -293,7 +293,7 @@ describe('ADL pairs at the bankruptcy price (PG-hard)', () => {
     const flaky = new Proxy(ledger, {
       get(target, prop, receiver) {
         if (prop === 'post') {
-          return async (req: Parameters<LedgerClient['post']>[0]) => {
+          return async (req: Parameters<MemoryLedgerBook['post']>[0]) => {
             if (req.reason === 'futures.margin.release' && failRelease) {
               failRelease = false;
               throw new Error('ledger timeout');
@@ -486,7 +486,7 @@ describe('ADL pairs at the bankruptcy price (PG-hard)', () => {
     const lossKey = `futures.loss:${(await sql<{ pair_id: string }[]>`SELECT pair_id FROM trade.futures_adl_pairs`)[0]!.pair_id}:loss`;
     let firstLook = true;
     let landed = false;
-    const racing: Pick<LedgerClient, 'post' | 'balance' | 'getTxByKey'> = {
+    const racing: Pick<MemoryLedgerBook, 'post' | 'balance' | 'getTxByKey'> = {
       balance: (ref) => ledger.balance(ref),
       getTxByKey: async (key) => {
         if (key === lossKey && firstLook) {
@@ -513,6 +513,53 @@ describe('ADL pairs at the bankruptcy price (PG-hard)', () => {
     expect((await row(bob)).status).toBe('closed');
     expect(await pot()).toBe('0');
     expect(await bal(userAvailable(BOB, 'USDT'))).toBe('10000');
+    expect(ledger.reconcile().ok).toBe(true);
+  });
+
+  it('replayPlanned reads the pair amounts under the row lock instead of driving a stale pre-lock snapshot', async () => {
+    const alice = await position(ALICE, 'long', '0.5', '50000', '2500');
+    const bob = await position(BOB, 'short', '1', '50000', '5000');
+    await acks.recordAck(BOB, ADL_DISCLOSURE_VERSION, AT);
+    await expect(runAdl(alice, amt('0.5'), adlDeps({ ledger: failOnce('futures.margin.release') }).deps)).rejects.toThrow('ledger timeout');
+    const [planned] = await sql<{ pair_id: string }[]>`SELECT pair_id FROM trade.futures_adl_pairs WHERE state = 'planned'`;
+    expect(planned).toBeDefined();
+
+    let releaseLock!: () => void;
+    const holdOpen = new Promise<void>((resolve) => {
+      releaseLock = resolve;
+    });
+    let lockTaken!: () => void;
+    const locked = new Promise<void>((resolve) => {
+      lockTaken = resolve;
+    });
+    const blocker = sql.begin(async (tx) => {
+      await tx`SELECT pair_id FROM trade.futures_adl_pairs WHERE pair_id = ${planned!.pair_id} FOR UPDATE`;
+      lockTaken();
+      await holdOpen;
+      await tx`
+        UPDATE trade.futures_adl_pairs SET candidate_margin_released = 2000 WHERE pair_id = ${planned!.pair_id}
+      `;
+    });
+    await locked;
+
+    const replay = sqlAdlPairReducer(sql, tradeLedgerOver(ledger)).replayPlanned(bob);
+    for (let i = 0; i < 20_000; i += 1) {
+      const [waiting] = await sql<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM pg_stat_activity
+         WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()
+      `;
+      if ((waiting?.n ?? 0) > 0) break;
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    releaseLock();
+    await blocker;
+    await replay;
+
+    expect(await bal(positionCollateralAccount(BOB, 'USDT', bob))).toBe('3000');
+    const [applied] = await sql<{ state: string; released: string }[]>`
+      SELECT state, candidate_margin_released::text AS released FROM trade.futures_adl_pairs WHERE pair_id = ${planned!.pair_id}
+    `;
+    expect(applied).toMatchObject({ state: 'applied', released: '2000.000000000000000000' });
     expect(ledger.reconcile().ok).toBe(true);
   });
 });

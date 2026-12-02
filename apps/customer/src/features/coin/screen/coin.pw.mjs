@@ -35,12 +35,12 @@ const ready = async (page) => {
 };
 const pro = (page) => page.addInitScript((key) => localStorage.setItem(key, JSON.stringify({ layoutMode: 'pro' })), PREFERENCES_KEY);
 const box = async (locator) => await locator.first().boundingBox();
-/** A kit size role as pixels on this page: a probe drawn at that block size inside the look's root, then removed. */
+/** A kit size role as pixels in this room: a probe drawn at that block size inside the coin room, then removed. */
 const tokenPx = (page, token) =>
   page.evaluate((name) => {
     const probe = document.createElement('div');
     probe.style.blockSize = `var(${name})`;
-    document.querySelector('[data-look]').append(probe);
+    (document.querySelector('[data-testid="if-coin"]') ?? document.querySelector('[data-look]')).append(probe);
     const height = probe.getBoundingClientRect().height;
     probe.remove();
     if (!(height > 0)) throw new Error(`${name} is not set on this page`);
@@ -101,8 +101,8 @@ test('Simple, loaded, 1440x900: grid, header, chart, range pills, stats, holding
   await open(page);
   await ready(page);
 
-  // Coin bar: the kit's room bar, at least one row high (--lit-row-h, 60), name over ticker, star, About anchor.
-  expect(Math.round((await box(page.getByTestId('coin-bar'))).height)).toBe(60);
+  // Coin bar: the kit's room bar, one dense row high (--lit-row-h, 48 in this room), name over ticker, star, About anchor.
+  expect(Math.round((await box(page.getByTestId('coin-bar'))).height)).toBe(Math.round(await tokenPx(page, '--lit-row-h')));
   await expect(page.getByTestId('coin-name')).toHaveText('Bitcoin');
   await expect(page.getByTestId('coin-bar__ticker')).toHaveText('BTC');
   expect(await texts(page.getByTestId('coin-bar__tabs').locator('button'))).toEqual(['Overview', 'About']);

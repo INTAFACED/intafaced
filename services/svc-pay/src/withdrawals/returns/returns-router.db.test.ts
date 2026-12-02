@@ -8,6 +8,7 @@ import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryLedger, formatAmount, parseAmount, recipes, userAvailable } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { MerchantControlError } from '../../merchant-account-controls.js';
+import { payLedgerOver } from '../../ledger-client.js';
 import { createPayNamespaces } from '../../namespaces/index.js';
 import { RETURN_BLOCKER } from './schemas.js';
 
@@ -61,7 +62,7 @@ describe('founderAdmin.withdrawalReturns (real Postgres)', () => {
         if (!founderOk) throw new MerchantControlError('operator.denied');
         return founder;
       },
-      withdrawalReturns: { sql: db.sql, ledger },
+      withdrawalReturns: { sql: db.sql, ledger: payLedgerOver(ledger) },
     });
     const userId = randomUUID();
     const principal: Principal = {

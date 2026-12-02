@@ -26,6 +26,8 @@ export { useFreshnessClock } from '../components/use-freshness-clock.js';
 export { PortalContainer } from '../components/portal-container.js';
 /** Hide balances: the switch every money figure in the kit reads (`Amount`, `HeroFigure`). */
 export { HideBalancesProvider, useHideBalances } from '../components/numbers.js';
+/** Text in one of the kit's type roles (`typeRoles`): a room sets type with it, never with raw type classes. */
+export { Text, type TextProps } from '../components/text.js';
 /** The brand: mark, wordmark, lockups and the iris (CSS: `@intafaced/ui/brand.css`). */
 export { BrandBar, BrandIris, BrandLockup, BrandMark, BrandWordmark } from '../brand/brand.js';
 export { GridTable, type GridColumn, type GridTableProps } from './components/grid-table.js';

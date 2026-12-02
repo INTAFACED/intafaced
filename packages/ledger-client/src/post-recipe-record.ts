@@ -50,12 +50,16 @@ import { LedgerError, type PostRequest } from './types.js';
  * And svc-pay's chargebacks: the dispute's debit (`chargebackOpen`), the insurance fund's cover (`chargebackShortfall`),
  * a won representment (`chargebackWon`) and the fund's repayment (`chargebackShortfallRecovered`).
  * And svc-pay's FX conversions: the clearing hold and its release (`fxConversionHold`, `fxConversionRelease`), a booked
- * fill and an under-minimum reversal onto house inventory (`fxConversion`, `fxConversionReverse`), and a late fill
- * funded from merchant clearing or house inventory (`fxConversionLateFill`).
+ * fill and an under-minimum settlement straight onto house inventory (`fxConversion`, `fxConversionReverse`), and a late
+ * fill funded from merchant clearing or house inventory (`fxConversionLateFill`).
  * And svc-pay's payment capture, outside-custody fees and refunds: rail capture into clearing (`paymentCapture`),
  * our fee on an outside-custody merchant-wallet or partner-processed payment (`merchantFeeEarn`, `partnerFeeEarn`,
  * refusing `ledger.merchant_fee_unset` and `ledger.partner_fee_rate_unset` while blank), and refunds and their
  * reversals (`paymentRefund`, `paymentRefundReverse`).
+ * And svc-pay's settlements, merchant proceeds payouts and returned withdrawals: settling a window from clearing into
+ * proceeds and house fees (`merchantSettlement`), holding, settling and reversing a proceeds payout
+ * (`merchantProceedsPayoutHold`, `merchantProceedsPayoutSettle`, `merchantProceedsPayoutReverse`), and re-crediting a
+ * settled withdrawal that came back from a rail (`withdrawReturned`, bound by svc-ledger to its posted settle).
  * And svc-trade's builder fees: one earned on a venue fill (`builderFeeEarn`), one claim the venue paid us
  * (`builderFeeReceive`), and the collected fees swept from our builder account to our wallet (`ownFundsMove`).
  * And svc-trade's copy fee share: a lead's share of the protocol fee on a follower fill (`sweepFeesToRewards` from `trade`,
@@ -354,6 +358,14 @@ const WITHDRAWAL_ID = z
 const withdrawWire = z
   .object({ userId: UUID, assetId: ACCOUNT_ASSET, amount: AMOUNT, rail: RAIL, withdrawalId: WITHDRAWAL_ID, fee: AMOUNT.optional() })
   .strict();
+/**
+ * `withdrawReturned`: a settled withdrawal whose funds came back from the rail, back to the person's available balance.
+ * Carries no `fee` (what comes back is what went to the rail; the fee never left). svc-ledger's door binds it to the
+ * posted `withdraw.settle:<withdrawalId>`.
+ */
+const withdrawReturnedWire = z
+  .object({ userId: UUID, assetId: ACCOUNT_ASSET, amount: AMOUNT, rail: RAIL, withdrawalId: WITHDRAWAL_ID })
+  .strict();
 /** The recipe's `WithdrawInput` from the wire: the fee, when sent, parsed like the amount; the hold (both) must fit the book. */
 const withdrawInput = (i: z.infer<typeof withdrawWire>) => {
   const { fee, ...rest } = i;
@@ -444,7 +456,7 @@ const fxConversionFields = {
   feeAmount: AMOUNT,
   spreadAmount: AMOUNT,
 };
-/** `fxConversion` and `fxConversionReverse`: a booked fill from the hold, or its under-minimum reversal onto house inventory. */
+/** `fxConversion` and `fxConversionReverse`: a booked fill from the hold, or an under-minimum fill settled straight onto house inventory. */
 const fxConversionWire = z.object(fxConversionFields).strict();
 /** The recipe's `FxConversionInput` from the wire: all amounts parsed, and `grossTo` (`to + fee + spread`) must fit the book. */
 const fxConversionInput = (i: z.infer<typeof fxConversionWire>) => {
@@ -541,6 +553,34 @@ const WINDOW_ID = z
 const FEE_MODULE = z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/);
 /** `sweepFeesToRewards`: a module's fee revenue into the rewards engine (svc-bank's cashback, svc-identity's affiliate payout). */
 const sweepFeesWire = z.object({ windowId: WINDOW_ID, sourceModule: FEE_MODULE, assetId: ACCOUNT_ASSET, amount: AMOUNT }).strict();
+/**
+ * `merchantSettlement`: a frozen settlement window leaves merchant clearing, the fee (when above zero) lands in house
+ * fees, and the net lands in merchant proceeds (`pay:proceeds:<merchantId>`). `merchantUserId` is omitted on the wire:
+ * the recipe never credits the owner's personal balance.
+ */
+const merchantSettlementWire = z
+  .object({
+    merchantId: MERCHANT_ID,
+    window: WINDOW_ID,
+    assetId: ACCOUNT_ASSET,
+    gross: AMOUNT,
+    fee: AMOUNT,
+  })
+  .strict();
+/**
+ * `merchantProceedsPayoutHold`, `merchantProceedsPayoutSettle` and `merchantProceedsPayoutReverse`: a merchant payout
+ * out of `pay:proceeds:<merchantId>` into its purpose hold (`payout:<withdrawalId>`), then out through the rail or back
+ * to proceeds.
+ */
+const merchantProceedsPayoutWire = z
+  .object({
+    merchantId: MERCHANT_ID,
+    assetId: ACCOUNT_ASSET,
+    amount: AMOUNT,
+    rail: RAIL,
+    withdrawalId: WITHDRAWAL_ID,
+  })
+  .strict();
 
 /** A number svc-ops stored before the call (a hold, a release, a confirm attempt): a whole number from one, as text. */
 const STAFF_SEQUENCE = z.string().regex(/^[1-9][0-9]{0,18}$/);
@@ -1087,6 +1127,19 @@ const RECIPE_DOORS = {
   partnerFeeEarn: door(partnerFeeEarnWire, (i) => recipes.partnerFeeEarn({ ...i, grossAmount: parseAmount(i.grossAmount) })),
   paymentRefund: door(paymentRefundWire, (i) => recipes.paymentRefund({ ...i, amount: parseAmount(i.amount) })),
   paymentRefundReverse: door(paymentRefundWire, (i) => recipes.paymentRefundReverse({ ...i, amount: parseAmount(i.amount) })),
+  merchantSettlement: door(merchantSettlementWire, (i) =>
+    recipes.merchantSettlement({ ...i, merchantUserId: i.merchantId, gross: parseAmount(i.gross), fee: parseAmount(i.fee) }),
+  ),
+  merchantProceedsPayoutHold: door(merchantProceedsPayoutWire, (i) =>
+    recipes.merchantProceedsPayoutHold({ ...i, amount: parseAmount(i.amount) }),
+  ),
+  merchantProceedsPayoutSettle: door(merchantProceedsPayoutWire, (i) =>
+    recipes.merchantProceedsPayoutSettle({ ...i, amount: parseAmount(i.amount) }),
+  ),
+  merchantProceedsPayoutReverse: door(merchantProceedsPayoutWire, (i) =>
+    recipes.merchantProceedsPayoutReverse({ ...i, amount: parseAmount(i.amount) }),
+  ),
+  withdrawReturned: door(withdrawReturnedWire, (i) => recipes.withdrawReturned({ ...i, amount: parseAmount(i.amount) })),
   rewardPay: door(rewardPayWire, (i) => recipes.rewardPay({ ...i, amount: parseAmount(i.amount) })),
   sweepFeesToRewards: door(sweepFeesWire, (i) => recipes.sweepFeesToRewards({ ...i, amount: parseAmount(i.amount) })),
   staffHoldPlace: door(staffHoldPlaceWire, (i) => recipes.staffHoldPlace({ ...i, amount: parseAmount(i.amount) })),
@@ -1290,6 +1343,11 @@ const postRecipeInput = z.discriminatedUnion('recipe', [
   variant('partnerFeeEarn'),
   variant('paymentRefund'),
   variant('paymentRefundReverse'),
+  variant('merchantSettlement'),
+  variant('merchantProceedsPayoutHold'),
+  variant('merchantProceedsPayoutSettle'),
+  variant('merchantProceedsPayoutReverse'),
+  variant('withdrawReturned'),
   variant('rewardPay'),
   variant('sweepFeesToRewards'),
   variant('staffHoldPlace'),
@@ -1539,6 +1597,20 @@ const samplePaymentRefund = {
   rail: 'card-sandbox',
   source: 'clearing' as const,
 };
+const sampleMerchantSettlement = {
+  merchantId: SAMPLE_BUSINESS,
+  window: '2026-12-02',
+  assetId: 'USDT',
+  gross: '100',
+  fee: '2.5',
+};
+const sampleMerchantProceedsPayout = {
+  merchantId: SAMPLE_BUSINESS,
+  assetId: 'USDT',
+  amount: '97.5',
+  rail: 'crypto-native',
+  withdrawalId: `${SAMPLE_LOAN}:0`,
+};
 const sampleWithdraw = {
   userId: SAMPLE_USER,
   assetId: 'USDC',
@@ -1671,6 +1743,7 @@ export const LEDGER_POST_RECIPE = defineProcedure({
     [FEE_SHARE_EXCEEDED_CODE]: 'BAD_REQUEST',
     [MERCHANT_FEE_UNSET_CODE]: 'BAD_REQUEST',
     [PARTNER_FEE_RATE_UNSET_CODE]: 'BAD_REQUEST',
+    'ledger.withdraw_return_unbound': 'BAD_REQUEST',
     'ledger.unauthenticated': 'UNAUTHORIZED',
     'ledger.caller_unbound': 'UNAUTHORIZED',
     'ledger.caller_forbidden': 'FORBIDDEN',
@@ -1759,6 +1832,12 @@ export const LEDGER_POST_RECIPE = defineProcedure({
     { verdict: 'accept', input: { recipe: 'paymentRefund', input: samplePaymentRefund } },
     { verdict: 'accept', input: { recipe: 'paymentRefund', input: { ...samplePaymentRefund, source: 'settled', settledPot: 'user' } } },
     { verdict: 'accept', input: { recipe: 'paymentRefundReverse', input: samplePaymentRefund } },
+    { verdict: 'accept', input: { recipe: 'merchantSettlement', input: sampleMerchantSettlement } },
+    { verdict: 'accept', input: { recipe: 'merchantSettlement', input: { ...sampleMerchantSettlement, fee: '0' } } },
+    { verdict: 'accept', input: { recipe: 'merchantProceedsPayoutHold', input: sampleMerchantProceedsPayout } },
+    { verdict: 'accept', input: { recipe: 'merchantProceedsPayoutSettle', input: sampleMerchantProceedsPayout } },
+    { verdict: 'accept', input: { recipe: 'merchantProceedsPayoutReverse', input: sampleMerchantProceedsPayout } },
+    { verdict: 'accept', input: { recipe: 'withdrawReturned', input: sampleWithdraw } },
     { verdict: 'accept', input: { recipe: 'rewardPay', input: sampleReward } },
     { verdict: 'accept', input: { recipe: 'sweepFeesToRewards', input: sampleSweep } },
     {
@@ -1963,6 +2042,11 @@ export const LEDGER_POST_RECIPE = defineProcedure({
     { verdict: 'refuse', input: { recipe: 'partnerFeeEarn', input: { ...samplePartnerFeeEarn, partnerId: 'Card-Sandbox' } } },
     { verdict: 'refuse', input: { recipe: 'paymentRefund', input: { ...samplePaymentRefund, source: 'house' } } },
     { verdict: 'refuse', input: { recipe: 'paymentRefundReverse', input: { ...samplePaymentRefund, settledPot: 'house' } } },
+    { verdict: 'refuse', input: { recipe: 'merchantSettlement', input: { ...sampleMerchantSettlement, window: '2026 12 02' } } },
+    { verdict: 'refuse', input: { recipe: 'merchantSettlement', input: { ...sampleMerchantSettlement, merchantUserId: SAMPLE_USER } } },
+    { verdict: 'refuse', input: { recipe: 'merchantProceedsPayoutHold', input: { ...sampleMerchantProceedsPayout, withdrawalId: 'a b' } } },
+    { verdict: 'refuse', input: { recipe: 'merchantProceedsPayoutSettle', input: { ...sampleMerchantProceedsPayout, rail: 'a b' } } },
+    { verdict: 'refuse', input: { recipe: 'withdrawReturned', input: { ...sampleWithdraw, fee: '1' } } },
     { verdict: 'refuse', input: { recipe: 'withdrawSettle', input: { ...sampleWithdraw, rail: 'card sim' } } },
     { verdict: 'refuse', input: { recipe: 'rewardPay', input: { ...sampleReward, reason: 'Cash Back' } } },
     { verdict: 'refuse', input: { recipe: 'sweepFeesToRewards', input: { ...sampleSweep, sourceModule: 'Trade' } } },

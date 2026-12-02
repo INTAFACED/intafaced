@@ -1,4 +1,4 @@
-import { createHttpLedgerClient, type HttpLedgerOptions, type LedgerClient } from '@intafaced/ledger-client';
+import { createHttpLedgerClient, type HttpLedgerOptions, type LedgerClient, type MemoryLedger } from '@intafaced/ledger-client';
 import { createHttpRecipePoster, recipePosterOver, type RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
@@ -37,8 +37,8 @@ export interface MarketLedger extends RecipePoster {
   getTxByKey: LedgerClient['getTxByKey'];
 }
 
-/** The same door in process, over any ledger (the in-memory one in tests): it books what the door books. */
-export function marketLedgerOver(ledger: Pick<LedgerClient, 'post' | 'balance' | 'getTxByKey'>): MarketLedger {
+/** The same door in process, over any in-memory ledger (in tests): it books what the door books. */
+export function marketLedgerOver(ledger: Pick<MemoryLedger, 'post' | 'balance' | 'getTxByKey'>): MarketLedger {
   return {
     ...recipePosterOver(ledger),
     balance: (ref) => ledger.balance(ref),

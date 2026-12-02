@@ -220,6 +220,7 @@ export class Exchange {
     this.fills = [];
     this.requests = [];
     this.nextId = 1;
+    this.bookSequence = 0;
     /** Behaviours a test can switch. */
     this.opts = {
       markets: markets(),
@@ -298,6 +299,25 @@ export class Exchange {
       refusals: refused
         ? [{ code: refused.code, field: 'order', message: refused.message ?? 'refused', ...(refused.data ? { data: refused.data } : {}) }]
         : [],
+    };
+  }
+
+  /** One svc-ws `book` channel frame for `market`: a depth snapshot, or an unavailable status on error. */
+  streamBook(market) {
+    if (this.opts.fail.orderbook || this.opts.book === 'error' || !this.opts.book) {
+      return { ch: 'book', market, data: { type: 'status', code: 'depth.engine_unavailable', marketId: market } };
+    }
+    this.bookSequence = Math.max(this.bookSequence + 1, this.opts.book.nonce ?? 1);
+    return {
+      ch: 'book',
+      market,
+      data: {
+        type: 'snapshot',
+        marketId: market,
+        sequence: this.bookSequence,
+        bids: this.opts.book.bids,
+        asks: this.opts.book.asks,
+      },
     };
   }
 

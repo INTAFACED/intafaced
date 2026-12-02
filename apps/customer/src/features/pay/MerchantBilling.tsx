@@ -5,7 +5,8 @@ import { useState } from 'react';
 import { z } from 'zod';
 import { useResource } from '../../shared/resource';
 import { displayAmount } from '../../shared/money';
-import { Button, DataTable } from '@intafaced/ui';
+import { Button } from '@intafaced/ui/lit';
+import { Grid } from './portal/volt/parts';
 import type { BusinessPayApi } from './pay-api';
 import { PayDetails, PayNotice, PayPagination, PaySection, PayState, ReviewedAction, Status } from './components';
 import { validatedRecordMutation } from './BusinessPay';
@@ -124,7 +125,7 @@ export function MerchantBilling({ pay, invoices }: { pay: BusinessPayApi; invoic
       <PaySection
         title={invoices ? payCopy.t('subscriptionInvoiceSources') : payCopy.t('subscriptions')}
         action={
-          <Button variant="secondary" onClick={refresh}>
+          <Button tone="secondary" onClick={refresh}>
             <PayCopy k="refreshBilling" />
           </Button>
         }
@@ -132,7 +133,7 @@ export function MerchantBilling({ pay, invoices }: { pay: BusinessPayApi; invoic
         <PayState resource={subscriptions.resource} retry={subscriptions.reload} empty={payCopy.t('noSubscriptionsReturned')}>
           {(rows) => (
             <>
-              <DataTable
+              <Grid
                 label={payCopy.t('subscriptions')}
                 headers={[payCopy.t('customerSubscription'), payCopy.t('chargePath'), payCopy.t('nextRun'), payCopy.t('stateReason'), '']}
               >
@@ -150,7 +151,7 @@ export function MerchantBilling({ pay, invoices }: { pay: BusinessPayApi; invoic
                     </td>
                     <td>
                       <Button
-                        variant="ghost"
+                        tone="quiet"
                         onClick={() => {
                           setSelected(subscription.id);
                           setProjectedEnd(undefined);
@@ -161,7 +162,7 @@ export function MerchantBilling({ pay, invoices }: { pay: BusinessPayApi; invoic
                     </td>
                   </tr>
                 ))}
-              </DataTable>
+              </Grid>
               <PayPagination count={rows.length} limit={limit} setLimit={setLimit} />
             </>
           )}
@@ -182,7 +183,7 @@ export function MerchantBilling({ pay, invoices }: { pay: BusinessPayApi; invoic
           <PayState resource={mandates.resource} retry={mandates.reload} empty={payCopy.t('noMandatesReturned')}>
             {(rows) => (
               <>
-                <DataTable
+                <Grid
                   label={payCopy.t('mandates')}
                   headers={[
                     payCopy.t('customer'),
@@ -234,7 +235,7 @@ export function MerchantBilling({ pay, invoices }: { pay: BusinessPayApi; invoic
                       </td>
                     </tr>
                   ))}
-                </DataTable>
+                </Grid>
                 <PayPagination count={rows.length} limit={limit} setLimit={setLimit} />
               </>
             )}
@@ -346,7 +347,7 @@ function SubscriptionDetail({
     <PaySection
       title={payCopy.t('subscriptionAndInvoiceHistory')}
       action={
-        <Button variant="secondary" onClick={reload}>
+        <Button tone="secondary" onClick={reload}>
           <PayCopy k="refreshSubscription" />
         </Button>
       }
@@ -416,7 +417,7 @@ function SubscriptionDetail({
             <PayState resource={executions.resource} retry={executions.reload} empty={payCopy.t('noExecutionsRecordedForThisSubscription')}>
               {(rows) => (
                 <>
-                  <DataTable
+                  <Grid
                     label={payCopy.t('subscriptionInvoiceExecutions')}
                     headers={[
                       payCopy.t('periodAttempted'),
@@ -449,7 +450,7 @@ function SubscriptionDetail({
                         </td>
                       </tr>
                     ))}
-                  </DataTable>
+                  </Grid>
                   <PayPagination count={rows.length} limit={limit} setLimit={setLimit} />
                 </>
               )}

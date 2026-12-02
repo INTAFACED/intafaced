@@ -575,7 +575,7 @@ test(`${J} #3 presses Amend on a futures order: the venue amends it in place, or
         })
       ).legs.every((l) => l.accepted),
     ).toBe(true);
-  expect(await venueOpen(s.owner)).toEqual([]);
+  await expect.poll(async () => await venueOpen(s.owner), { timeout: 15_000 }).toEqual([]);
   await ledgerUntouched(s);
 });
 
@@ -606,7 +606,9 @@ test(`${J} #4 cancels by id, by instrument and by label, singly and in a batch: 
   await expect.poll(async () => (await venueOrder(s.owner, x1)).status, { timeout: 20_000 }).toBe('canceled');
   expect(signatures(wallet)).toBe(asked + 1);
   expect((await venueOrder(s.owner, x1)).locked).toBe('0');
-  expect((await venueOpen(s.owner)).map((o) => o.venueClientOrderId).sort()).toEqual([l1, l2, x2, x3, x4].sort());
+  await expect
+    .poll(async () => (await venueOpen(s.owner)).map((o) => o.venueClientOrderId).sort(), { timeout: 15_000 })
+    .toEqual([l1, l2, x2, x3, x4].sort());
 
   // By ids in a batch, as a bot sends it through the door: each id answered by the venue, an unknown one reported, the
   // rest cancelled.
@@ -641,7 +643,7 @@ test(`${J} #4 cancels by id, by instrument and by label, singly and in a batch: 
     ],
   });
   expect(sent.body.outcome.legs[1].refusal.detail).toContain(unknown);
-  expect((await venueOrder(s.owner, x2)).status).toBe('canceled');
+  await expect.poll(async () => (await venueOrder(s.owner, x2)).status, { timeout: 15_000 }).toBe('canceled');
 
   // By id in a batch, from the desk: the one selected, answered on its own line.
   await page.getByRole('checkbox', { name: `Select order ${x3}`, exact: true }).check();
@@ -684,8 +686,9 @@ test(`${J} #4 cancels by id, by instrument and by label, singly and in a batch: 
   await expect(page.getByRole('button', { name: 'Cancel all: spot only', exact: true })).toHaveCount(0);
 
   // Every order ended exactly once, its lock released; nothing rests.
-  expect(await venueOpen(s.owner)).toEqual([]);
-  for (const id of [l1, l2, x1, x2, x3, x4]) expect(await venueOrder(s.owner, id)).toMatchObject({ status: 'canceled', locked: '0' });
+  await expect.poll(async () => await venueOpen(s.owner), { timeout: 15_000 }).toEqual([]);
+  for (const id of [l1, l2, x1, x2, x3, x4])
+    await expect.poll(async () => await venueOrder(s.owner, id), { timeout: 15_000 }).toMatchObject({ status: 'canceled', locked: '0' });
   await ledgerUntouched(s);
 });
 

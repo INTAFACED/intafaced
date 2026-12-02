@@ -128,6 +128,7 @@ import {
   liveTestNetworkRefusal,
   LIVE_TEST_NETWORK_SWITCH,
   userVenueSwitchOn,
+  venueSimStrictOn,
   walletProviderNodes,
 } from './local-test-venue.mjs';
 import { serveTestWalletProvider, TEST_WALLET_PROVIDER_CLIENT_PATH, walletNodeUrls } from './local-test-wallet-provider.mjs';
@@ -189,6 +190,7 @@ import {
   localPgOsUser,
   stackCustodyLayer,
   stackCustodyOff,
+  startCustodyLayer,
   custodyOffRefusal,
   DEFAULT_SERVICES,
 } from './local-test-state.mjs';
@@ -2473,7 +2475,9 @@ export function userVenueOn(env = process.env) {
 }
 
 /** The environment the TEST venue server runs with (exported for static host checks). */
-export function testVenueEnv({ kind, hl, venueId, chain, env = process.env }) {
+export function testVenueEnv({ kind, hl, venueId, chain, strict, env = process.env }) {
+  const strictOn =
+    typeof strict === 'boolean' ? strict : venueSimStrictOn(env.LOCAL_STACK_VENUE_SIM_STRICT, startCustodyLayer(env) === 'off');
   return {
     ...baseEnv(),
     APP_ENV: 'dev',
@@ -2483,6 +2487,7 @@ export function testVenueEnv({ kind, hl, venueId, chain, env = process.env }) {
     TEST_VENUE_DEPOSIT_TOKEN: chain?.usdToken ?? '',
     // Which venue the first one is: the simulator, or the Hyperliquid test network recorded or live (#10203).
     TEST_VENUE_KIND: kind,
+    TEST_VENUE_STRICT: strictOn ? 'on' : 'off',
     // The Hyperliquid recording and the address it is for; blank: none. Never a key.
     LOCAL_STACK_HL_RECORDING: hl.recording ?? '',
     LOCAL_STACK_HL_TRADER: hl.trader ?? '',
@@ -2499,8 +2504,16 @@ export async function startTestVenue(name = 'test-venue', { stop = stopForNewBui
   const procs = readProcs();
   const url = `${urlOf(name)}/health`;
   // Which venue and source this start wants: a running one that answers for another (the simulator where
-  // Hyperliquid is wanted, another recording or trader) is stopped and started again, never kept.
+  // Hyperliquid is wanted, another recording or trader, or a different strict real-venue mode) is stopped and started again, never kept.
   const kind = userVenueKind(process.env.LOCAL_STACK_USER_VENUE) ?? '';
+  let strict = false;
+  try {
+    const defaultStrict =
+      (process.env.LOCAL_STACK_CUSTODY_LAYER ?? '').trim() !== '' ? startCustodyLayer(process.env) === 'off' : stackCustodyOff(STATE);
+    strict = name === 'test-venue' && venueSimStrictOn(process.env.LOCAL_STACK_VENUE_SIM_STRICT, defaultStrict);
+  } catch (err) {
+    fail(err.message, 2);
+  }
   // The live test network is the hosted beta's alone (#11061): refused here, before anything starts, and again by the venue.
   const liveRefused = liveTestNetworkRefusal(kind, process.env);
   if (liveRefused) fail(liveRefused, 2);
@@ -2513,7 +2526,7 @@ export async function startTestVenue(name = 'test-venue', { stop = stopForNewBui
   if (ownedAlive(procs[name])) {
     const health = await httpGet(url, 2000);
     if (health.status === 200) {
-      if (name !== 'test-venue' || venueAnswersFor(health.text, kind, hl)) return;
+      if (name !== 'test-venue' || venueAnswersFor(health.text, kind, hl, strict)) return;
       await stopProc(name, procs[name]);
       for (let i = 0; i < 50 && (await portOpen(PORTS[name])); i++) await sleep(200);
     }
@@ -2531,24 +2544,26 @@ export async function startTestVenue(name = 'test-venue', { stop = stopForNewBui
   } catch (err) {
     fail(`LOCAL_STACK_${err.message}`, 2);
   }
-  const env = testVenueEnv({ kind, hl, venueId, chain });
+  const env = testVenueEnv({ kind, hl, venueId, chain, strict });
   const cmd = name === 'test-venue' ? '__serve-test-venue' : '__serve-test-venue-b';
   const pid = startProc(name, [process.execPath, SCRIPT, cmd], env, REPO, { build });
   await waitHealthy(name, url, pid, 20_000);
 }
 
 /**
- * Whether a running first venue's `/health` answer is the one wanted: the simulator names no Hyperliquid source; a
- * Hyperliquid venue names its kind, recording and trader (packages/venue-hyperliquid http-server.ts).
+ * Whether a running first venue's `/health` answer is the one wanted: the simulator names no Hyperliquid source and
+ * matches its `strict` real-venue mode; a Hyperliquid venue names its kind, recording and trader
+ * (packages/venue-hyperliquid http-server.ts).
  */
-export function venueAnswersFor(healthText, kind, hl) {
-  let source = null;
+export function venueAnswersFor(healthText, kind, hl, strict = false) {
+  let parsed = null;
   try {
-    source = JSON.parse(healthText)?.source ?? null;
+    parsed = JSON.parse(healthText);
   } catch {
-    source = null;
+    parsed = null;
   }
-  if (kind !== 'hl-recorded' && kind !== 'hl-testnet') return source === null;
+  const source = parsed?.source ?? null;
+  if (kind !== 'hl-recorded' && kind !== 'hl-testnet') return source === null && (parsed?.strict === true) === strict;
   return source !== null && source.kind === kind && source.recording === hl.recording && source.trader === hl.trader;
 }
 
@@ -5512,6 +5527,7 @@ async function runCli() {
       depositToken: process.env.TEST_VENUE_DEPOSIT_TOKEN,
       id: testVenueId(process.env.TEST_VENUE_ID),
       kind: testVenueKind(process.env.TEST_VENUE_KIND),
+      strict: venueSimStrictOn(process.env.TEST_VENUE_STRICT),
       hl: hlSource(process.env),
     });
   else if (cmd === '__serve-test-venue-b')

@@ -2127,7 +2127,8 @@ test('planted (#8225): an armed head whose newest seal run holds no `CI merge se
  *  without error, that the seal waits for its inputs; and its name must be that same expression, valued `CI merge
  *  seal`, so a skipped run never reports under the seal's name (probe intafaced#7679). */
 function sealJobSkipProblems(text) {
-  const job = text.split('\n  seal:\n')[1] ?? '';
+  // The seal job alone, up to the next job (the App's `publish`).
+  const job = (text.split('\n  seal:\n')[1] ?? '').split(/\n {2}[\w-]+:\n/)[0];
   const cond = "github.run_attempt != '1' || needs.now.result != 'success' || needs.now.outputs.now == 'true'";
   const ifs = [...job.matchAll(/\n {4}if: ([^\n]*)/g)].map((m) => m[1].trim());
   const name = /\n {4}name: ([^\n]*)/.exec(job)?.[1]?.trim() ?? '';

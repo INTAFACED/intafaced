@@ -6,8 +6,8 @@ import type { recurringRuleSchema } from '@intafaced/contracts/trade-recurring-p
 import { useApi, useSession } from '../../../features/session/session';
 import { useWallet } from '../../../features/protocol/wallet/WalletProvider';
 import { useVenueMode } from '../../../features/trade/use-venue-mode';
-import { useOwner, useVenueApi } from '../../../features/trade/venue/VenueKit';
-import { TestMark, VenueFrame, WalletBar } from '../../../features/trade/venue/volt/VoltVenue';
+import { WalletBar, useOwner, useVenueApi } from '../../../features/trade/venue/VenueKit';
+import { TestMark, VenueFrame } from '../../../features/trade/venue/volt/VoltVenue';
 import { draftId, keys, preparedAnswerSchema, walletTypedData, type VenueUp } from '../../../features/trade/venue-api';
 import type { ApiResult } from '../../../shared/api';
 import { displayAmount } from '../../../shared/money';

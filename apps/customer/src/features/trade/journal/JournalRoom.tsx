@@ -15,8 +15,8 @@ import { TabList, usePolled } from '../../protocol';
 import { displayAmount } from '../../../shared/money';
 import { useVenueMode } from '../use-venue-mode';
 import { VENUE_POLL_MS } from '../venue/poll';
-import { TestMark, VenueFrame, WalletBar } from '../venue/volt/VoltVenue';
-import { useAsOfText, useOwner } from '../venue/VenueKit';
+import { TestMark, VenueFrame } from '../venue/volt/VoltVenue';
+import { WalletBar, useAsOfText, useTradingAddress } from '../venue/VenueKit';
 import { journalCopy } from './journal-copy';
 import { equityOf, equityPlaces, feesOf, minusOneRLessFees, type EquityPoint } from './journal-model';
 import { JournalTrades, tradeFromPath } from './JournalTrades';
@@ -102,7 +102,7 @@ export function JournalRoom({ path }: { path: string }) {
 
 function Owned({ children }: { children: (owner: string) => ReactNode }) {
   const { t } = journalCopy.useCopy();
-  const owner = useOwner();
+  const owner = useTradingAddress();
   if (!owner) return <p className="lt-hint">{t('connectFirst')}</p>;
   return <>{children(owner)}</>;
 }

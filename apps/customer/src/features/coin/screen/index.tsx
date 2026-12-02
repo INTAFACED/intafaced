@@ -34,6 +34,7 @@ import { PriceCard } from './PriceCard';
 import { RecentActivity } from './RecentActivity';
 import { YourCoin } from './YourCoin';
 import { RecurringBuyButton } from '../../../screens/trade/copybots/RecurringBuy';
+import './coin-room.css';
 
 const ASSET = /^[A-Z0-9]{2,12}$/;
 /** The two coins every price is read against, in the order a price is looked up (UI-SPEC 1.2). */
@@ -69,7 +70,7 @@ export default function CoinScreen({ params }: ScreenProps) {
     );
   if (!settled || (markets.status === 'empty' && portfolio.status === 'loading')) return <PageSkeleton asset={asset} />;
   return (
-    <div data-testid="if-coin">
+    <div data-testid="if-coin" className="coin-room" data-lit-empty="inline">
       <CoinPage key={asset} asset={asset} markets={markets.status === 'ready' ? markets.data : []} portfolio={portfolio} />
     </div>
   );
@@ -80,7 +81,7 @@ function Frame({ asset, children }: { asset: string; children: React.ReactNode }
   const copy = coinCopy.useCopy();
   const name = coinName(asset, copy) ?? asset;
   return (
-    <div data-testid="if-coin">
+    <div data-testid="if-coin" className="coin-room" data-lit-empty="inline">
       <MonitorTemplate title={copy.t('{name} price', { name })} state={READY} figures={[]} chart={children} />
     </div>
   );
@@ -103,7 +104,7 @@ function PageSkeleton({ asset }: { asset: string }) {
   const name = coinName(asset, copy) ?? asset;
   return (
     <div aria-busy="true" data-testid="coin-loading">
-      <div data-testid="if-coin">
+      <div data-testid="if-coin" className="coin-room" data-lit-empty="inline">
         <MonitorTemplate
           title={copy.t('{name} price', { name })}
           bar={

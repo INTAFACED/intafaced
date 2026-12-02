@@ -18,7 +18,7 @@ import {
   stampPostAttempts,
   userAvailable,
   type AccountRef,
-  type LedgerClient,
+  type MemoryLedgerBook,
   type PostRequest,
 } from '@intafaced/ledger-client';
 import { principalFor, StubMatching } from './testing.js';
@@ -94,7 +94,7 @@ async function refusal(run: () => Promise<unknown>): Promise<string | undefined>
 }
 
 /** A ledger whose buyback hold post times out with no answer, after (`booked`) or before it commits. */
-function timingOutHold(base: MemoryLedger, booked: boolean): LedgerClient {
+function timingOutHold(base: MemoryLedger, booked: boolean): MemoryLedgerBook {
   return new Proxy(base, {
     get(target, key) {
       if (key === 'post') {
@@ -107,10 +107,10 @@ function timingOutHold(base: MemoryLedger, booked: boolean): LedgerClient {
       const value = Reflect.get(target, key) as unknown;
       return typeof value === 'function' ? value.bind(target) : value;
     },
-  }) as LedgerClient;
+  }) as MemoryLedgerBook;
 }
 
-function doorRefusedHold(base: MemoryLedger, readKeys: string[]): LedgerClient {
+function doorRefusedHold(base: MemoryLedger, readKeys: string[]): MemoryLedgerBook {
   return new Proxy(base, {
     get(target, key) {
       if (key === 'post') {
@@ -130,7 +130,7 @@ function doorRefusedHold(base: MemoryLedger, readKeys: string[]): LedgerClient {
       const value = Reflect.get(target, key) as unknown;
       return typeof value === 'function' ? value.bind(target) : value;
     },
-  }) as LedgerClient;
+  }) as MemoryLedgerBook;
 }
 
 beforeEach(async () => {
@@ -647,7 +647,7 @@ describe('the buyback IOC buy', () => {
         const value = Reflect.get(target, key) as unknown;
         return typeof value === 'function' ? value.bind(target) : value;
       },
-    }) as LedgerClient;
+    }) as MemoryLedgerBook;
 
     const firstSweep = await tradeOver(database(), stallingReadLedger, matching).sweepHoldUnknown();
     expect(firstSweep.absent).toEqual([]);
@@ -729,7 +729,7 @@ describe('the buyback IOC buy', () => {
         const value = Reflect.get(target, key) as unknown;
         return typeof value === 'function' ? value.bind(target) : value;
       },
-    }) as LedgerClient;
+    }) as MemoryLedgerBook;
 
     const code = await refusal(() =>
       tradeOver(database(), racingLedger, matching).placeBuybackIocBuy({

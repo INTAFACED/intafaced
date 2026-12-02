@@ -216,7 +216,7 @@ const sessionLive = async (principal: Principal) => {
         identityOwnershipSecret: env.IDENTITY_OWNERSHIP_SECRET,
         s2s: edgeS2s,
         timeoutMs: env.EDGE_AUTHORITY_STRICT_TIMEOUT_MS,
-        positiveCacheMs: authorityPositiveCacheMs,
+        positiveCacheMs: 0,
       })
     ).status !== 'eligible'
   )

@@ -266,7 +266,7 @@ describe('miner door on a real socket', () => {
     const windowId = job.params![0] as string;
     const nonce = grindPow(SPEC, Buffer.from(job.params![1] as string, 'hex'));
     expect(await call(2, 'mining.submit', [`${ALICE}.TEST.Rig-A`, windowId, nonce])).toMatchObject({ result: true });
-    const ledger = { post: vi.fn() };
+    const ledger = { postRecipe: vi.fn() };
     const status = async () =>
       (await db.sql<{ status: string }[]>`SELECT status FROM mining_pool.windows WHERE window_id = ${windowId}`)[0]!.status;
 
@@ -279,7 +279,7 @@ describe('miner door on a real socket', () => {
     // Once the window's time is over, the tick settles it: testnet work earns no credit and nothing posts.
     await expect(runEpochPayoutTick({ sql: db.sql, ledger, now: () => clock + 604800 * 1000 })).rejects.toThrow('mining.testnet_no_credit');
     expect(await status()).toBe('no_credit');
-    expect(ledger.post).not.toHaveBeenCalled();
+    expect(ledger.postRecipe).not.toHaveBeenCalled();
     socket.destroy();
   });
 });

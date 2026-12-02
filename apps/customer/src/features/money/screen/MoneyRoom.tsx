@@ -4,7 +4,6 @@ import { PageColumn, PageGrid } from '@intafaced/ui/lit';
 import { OverviewTemplate, type OverviewProps } from '@intafaced/ui/lit/templates';
 import { useVenueMode } from '../../trade';
 import { usePreferences } from '../../../shared/preferences';
-import { useLookVariant } from '../../../shared/look-variant';
 import { isHiddenPath } from './deps';
 import Portfolio from './Portfolio';
 import { WhereItSits } from './WhereItSits';
@@ -54,8 +53,7 @@ export function MoneyOverview({ state = { kind: 'ready' }, ...props }: MoneyOver
  * tiles across the page; then the main column (each source, activity) and the side column (moving now, withdrawal
  * addresses, the connected wallet, emergency), 8 to 4; one column under 64rem. The room's name stays the page's one
  * heading for assistive tech, off the face (`titleHidden`), where the total line opens the page.
- * On a test build `?look=b` (one reading column, the watching panels in a row under it) and `?look=c` (a desk of three
- * docked columns) arrange the same regions in the same order (wallet-looks.css), for the owner's pick; a sets nothing.
+ * The regions sit as a desk of docked columns (wallet-looks.css), the one layout on every build.
  */
 export function AssetsPage({
   title,
@@ -74,9 +72,8 @@ export function AssetsPage({
   sections?: ReactNode;
   watching?: ReactNode;
 }) {
-  const look = useLookVariant();
   return (
-    <PageGrid layout="split" data-template="assets" data-wallet-look={look === 'a' ? undefined : look}>
+    <PageGrid layout="split" data-template="assets">
       <PageColumn span="all">
         {titleHidden ? (
           <h1 className="lt-sr">{title}</h1>

@@ -51,7 +51,7 @@ import {
   recipes,
   rewardsEngine,
   userAvailable,
-  type LedgerClient,
+  type MemoryLedgerBook,
 } from '@intafaced/ledger-client';
 import { DEFAULT_BUYBACK_PARAMS } from './economics/buyback.js';
 import { DEFAULT_EMISSION_PARAMS } from './economics/emission.js';
@@ -915,7 +915,7 @@ describe('D26-P2-01g public doors PG-hard', () => {
 
     it('POST /trpc/recordBuyback live getTxByKey throw is 400 unmoved, never 500', async () => {
       const inner = ledger;
-      const s2s: LedgerClient = {
+      const s2s: MemoryLedgerBook = {
         post: inner.post.bind(inner),
         balance: inner.balance.bind(inner),
         balances: inner.balances.bind(inner),

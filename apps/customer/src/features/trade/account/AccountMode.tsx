@@ -5,7 +5,7 @@ import { displayAmount, parseAmount, formatAmount } from '../../../shared/money'
 import { usePolled } from '../../protocol';
 import { draftId, keys, type AsOf, type VenueAccountMode, type VenueAccountModeRead, type VenueBalance } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
-import { useOwner, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
+import { useTradingAddress, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
 import { accountModeCopy } from './account-mode-copy';
 import { localeNumber, localeTime } from '@intafaced/i18n/display';
 
@@ -518,7 +518,7 @@ function SwitchForm({
  */
 export function ActionLimitWarning({ venueName, venueId }: { venueName: string; venueId?: string }) {
   const { t } = accountModeCopy.useCopy();
-  const owner = useOwner();
+  const owner = useTradingAddress();
   const mode = useAccountMode(owner, 0, venueId);
   if (mode.state !== 'known') return null;
   const a = mode.read.actions;

@@ -96,7 +96,10 @@ export type OperatorAuthority = (ctx: Context & { principal: Principal }) => Pro
  * router, so a test can refuse a procedure that names nobody (`protectedProcedure`, which checks only that some
  * principal is present).
  */
-export type CallerRule = 'public' | 'scope' | 'person' | 'operator' | 'service' | 'jurisdiction';
+export type CallerRule = 'public' | 'scope' | 'person' | 'operator' | 'service' | 'jurisdiction' | 'scope-or-service';
+
+export type ScopeOrServiceCaller =
+  { readonly kind: 'service'; readonly service: string } | { readonly kind: 'principal'; readonly principal: Principal };
 
 export interface ProcedureMeta {
   caller?: CallerRule;
@@ -772,6 +775,32 @@ export function serviceProcedureFor(callers: readonly string[], options: { reado
   });
 }
 
+export function scopedOrServiceProcedure(scope: Scope, guards: Omit<GuardOptions, 'person'> = {}) {
+  return t.procedure.meta({ caller: 'scope-or-service' }).use(async ({ ctx, next }) => {
+    let caller: ScopeOrServiceCaller;
+    if (ctx.service) {
+      caller = { kind: 'service', service: ctx.service };
+    } else {
+      if (!ctx.principal) {
+        throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Authentication required' });
+      }
+      const authedCtx = { ...ctx, principal: ctx.principal };
+      refuseKeyOrSubAccount(authedCtx, guards);
+      try {
+        requireScope(authedCtx.principal, scope);
+        if (guards.tier) requireTier(authedCtx.principal, guards.tier);
+      } catch (err) {
+        refuseGuard(err);
+      }
+      await assertLiveOwnerPayScope(authedCtx, scope);
+      refuseJurisdiction(authedCtx, guards);
+      if (guards.check) await guards.check(authedCtx);
+      caller = { kind: 'principal', principal: authedCtx.principal };
+    }
+    return next({ ctx: { ...ctx, caller } });
+  });
+}
+
 /**
  * Jurisdiction gate for procedures with no principal — public checkout pages,
  * hosted Lane A surfaces, marketing endpoints. Authenticated procedures use
@@ -861,7 +890,7 @@ export function procedureCallers(r: AnyRouter): {
     .sort((a, b) => a.path.localeCompare(b.path));
 }
 
-const CALLER_RULES: readonly CallerRule[] = ['public', 'scope', 'person', 'operator', 'service', 'jurisdiction'];
+const CALLER_RULES: readonly CallerRule[] = ['public', 'scope', 'person', 'operator', 'service', 'jurisdiction', 'scope-or-service'];
 
 function callerOf(meta: unknown): CallerRule | undefined {
   if (typeof meta !== 'object' || meta === null || !('caller' in meta)) return undefined;

@@ -2124,10 +2124,11 @@ export class UserVenueDoor {
     intent: PlaceUserOrderIntent,
     orderKey: string,
     mode: 'quote' | 'take' | 'read',
+    preReadRankBps?: number,
   ): Promise<{ intent: PlaceUserOrderIntent; discount: BuilderFeeDiscount }> {
     const d = this.deps.feeDiscounts;
     if (!d || !intent.builderFee) return { intent, discount: null };
-    const rank = await d.rankBps(principal.userId).catch(() => null);
+    const rank = preReadRankBps !== undefined ? preReadRankBps : await d.rankBps(principal.userId).catch(() => null);
     if (rank === null) d.skipped?.('rank', principal.userId, orderKey);
     const rankBps = rank ?? 0;
     let coupon = null as Awaited<ReturnType<FeeSaverSource['ask']>>;
@@ -2288,9 +2289,9 @@ export class UserVenueDoor {
    * while it can't be read, the order is refused too. Nothing is prepared, stored or sent; a cancel and a
    * reduce-only order still go, so the person's own funds on the venue are untouched and nobody is trapped.
    */
-  private async assertIdentityAdmits(userId: string, intent: VenueIntent): Promise<void> {
+  private async assertIdentityAdmits(userId: string, intent: VenueIntent): Promise<IdentityOrderGates | null> {
     const read = this.deps.tradingRestriction;
-    if (!read || !addsExposure(intent)) return;
+    if (!read || !addsExposure(intent)) return null;
     let gates: IdentityOrderGates;
     try {
       gates = await read.read(userId);
@@ -2316,6 +2317,7 @@ export class UserVenueDoor {
         403,
       );
     }
+    return gates;
   }
 
   async prepare(principal: Principal, req: PrepareRequest, opts: PrepareOptions = {}): Promise<PreparedAnswer> {
@@ -2495,7 +2497,7 @@ export class UserVenueDoor {
     if (finalIntent.kind === 'move_position') await this.assertOwnSubAccount(principal, venue, account, finalIntent.subAccount);
     if (finalIntent.kind === 'amend_order' || finalIntent.kind === 'replace_order') await this.assertNoRaise(venue, account, finalIntent);
     await this.assertOneWholeClose(venue, account, finalIntent);
-    await this.assertIdentityAdmits(principal.userId, finalIntent);
+    const identityGates = await this.assertIdentityAdmits(principal.userId, finalIntent);
     finalIntent = await eachOrder(finalIntent, (order) => this.admitPlace(venue.venue.id, order));
     // The person's own daily loss limit, on a fresh opening order of theirs. An agent account's orders keep its own
     // daily-loss cap on its own sub-account (agent-orders.ts #18). Refused here, before the venue prepares anything.
@@ -2519,7 +2521,8 @@ export class UserVenueDoor {
     // later never reprices it (J-campaigns-09 #3).
     finalIntent = await eachOrder(
       finalIntent,
-      async (order) => (await this.withFeeDiscount(principal, order, order.clientOrderKey, 'take')).intent,
+      async (order) =>
+        (await this.withFeeDiscount(principal, order, order.clientOrderKey, 'take', identityGates?.rankFeeDiscountBps)).intent,
     );
 
     if (signer.role === 'owner') await this.deps.paidSignatures?.spend(principal, signer.address, key);

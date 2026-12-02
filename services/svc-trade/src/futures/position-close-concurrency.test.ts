@@ -60,7 +60,7 @@ import {
   userAvailable,
   futuresLossSink,
 } from '@intafaced/ledger-client';
-import type { LedgerClient, PostRequest } from '@intafaced/ledger-client';
+import type { MemoryLedgerBook, PostRequest } from '@intafaced/ledger-client';
 
 import { memoryMarkBook } from './mark-source.js';
 import { formatAccountRef, profitSourceFromConfig, recipeProfitFundingAccount } from './profit-source.js';
@@ -136,7 +136,7 @@ const POT_LOSER = '99999999-9999-4999-8999-999999999999';
  * margin lock and realised loss.
  */
 async function fundClearingPot(
-  ledger: Pick<LedgerClient, 'post'>,
+  ledger: Pick<MemoryLedgerBook, 'post'>,
   input: { loserUserId: string; assetId: string; amount: bigint; seedId: string },
 ): Promise<void> {
   const positionId = `loser-${input.seedId}`;
@@ -203,7 +203,7 @@ describe('svc-trade position-close-concurrency (H8a PG-hard)', () => {
   /** A service whose mark port takes `delayMs` to answer — 0 for the instant case. */
   function build(delayMs: number) {
     const source = delayMs > 0 ? slowMarks(marks.source(), delayMs) : marks.source();
-    const recording: LedgerClient = {
+    const recording: MemoryLedgerBook = {
       post: (request: PostRequest) => {
         posted.push(request);
         return ledger.post(request);

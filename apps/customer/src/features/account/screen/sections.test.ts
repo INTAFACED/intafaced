@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sectionFor, sectionHref, sections } from './sections';
+import { sectionFor, sections } from './sections';
 
 describe('account sections', () => {
   it('maps each route to its section', () => {
@@ -21,9 +21,11 @@ describe('account sections', () => {
     expect(sections.map((section) => sectionFor(section.href))).toEqual(sections.map((section) => section.id));
   });
 
-  it('a sub-nav link keeps layout b or c for the next section, and adds nothing for a', () => {
-    expect(sectionHref('/uc/safe', 'a')).toBe('/uc/safe');
-    expect(sectionHref('/uc/safe', 'b')).toBe('/uc/safe?look=b');
-    expect(sectionHref('/view', 'c')).toBe('/view?look=c');
+  it('ignores ?look= query parameters and resolves sub-routes and fallback routes cleanly', () => {
+    expect(sectionFor('/uc/safe?look=a')).toBe('security');
+    expect(sectionFor('/view?look=b')).toBe('display');
+    expect(sectionFor('/uc/trading-permissions?look=c')).toBe('permissions');
+    expect(sectionFor('/uc/safe/api-keys')).toBe('security');
+    expect(sectionFor('/uc')).toBe('account');
   });
 });

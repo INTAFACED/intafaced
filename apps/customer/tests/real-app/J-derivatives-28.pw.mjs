@@ -332,6 +332,7 @@ test(`${J} #2 enters an order the first venue's shown depth can't fill at the sh
   await closeReview(sheet);
 
   // The chosen venue stops publishing its fee: the preview says "not known" and that the cost counts known fees only.
+  const prevMarketB = (await at(v.b.base, '/markets', {})).value.find((m) => m.symbol === SYMBOL);
   await at(v.b.base, '/test/market-fees', { symbol: SYMBOL, makerFeeBps: null, takerFeeBps: null });
   try {
     const again = await reviewLong(page, { size, worst });
@@ -342,11 +343,10 @@ test(`${J} #2 enters an order the first venue's shown depth can't fill at the sh
     await expect(row(page, v.b).locator('[data-fee="taker"]')).toHaveText('Taker not known');
     await closeReview(again);
   } finally {
-    const market = (await at(v.a.base, '/markets', {})).value.find((m) => m.symbol === SYMBOL);
     await at(v.b.base, '/test/market-fees', {
       symbol: SYMBOL,
-      makerFeeBps: market.makerFeeBps.value,
-      takerFeeBps: market.takerFeeBps.value,
+      makerFeeBps: prevMarketB.makerFeeBps.known ? prevMarketB.makerFeeBps.value : null,
+      takerFeeBps: prevMarketB.takerFeeBps.known ? prevMarketB.takerFeeBps.value : null,
     });
   }
   // A preview sends nothing and asks the wallet for nothing.

@@ -14,7 +14,7 @@ import {
   recipes,
   rewardOwedAccount,
   userAvailable,
-  type LedgerClient,
+  type MemoryLedgerBook,
   type PostRequest,
 } from '@intafaced/ledger-client';
 import type { CampaignParticipant } from '@intafaced/contracts';
@@ -95,7 +95,7 @@ async function live(def: CampaignDefinitionInput) {
 }
 
 /** svc-ledger with the custodial layer off: a post that touches a customer account is refused. */
-function custodyOff(inner: MemoryLedger): LedgerClient {
+function custodyOff(inner: MemoryLedger): MemoryLedgerBook {
   return {
     post: async (request: PostRequest) => {
       if (movesCustomerBalance(request.entries)) throw new LedgerError('custody layer off', CUSTODY_LAYER_OFF_CODE);

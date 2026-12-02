@@ -51,7 +51,6 @@ import {
   accountControlHistoryInputSchema,
   accountControlResultSchema,
   currentAuthorityInputSchema,
-  currentAuthorityResultSchema,
   accountOperatorEntitlementSchema,
   accountClosureInputSchema,
   accountClosureLookupInputSchema,
@@ -1920,6 +1919,9 @@ export class FounderControls {
               const [updated] = await tx<
                 EntitlementRow[]
               >`UPDATE founder_operator_entitlements SET enabled = ${input.action === 'restore'}, version = version + 1, changed_at = clock_timestamp() WHERE user_id = ${input.userId} RETURNING user_id, enabled, version::text, changed_at`;
+              if (input.action === 'revoke') {
+                await tx`UPDATE sessions SET revoked = true WHERE user_id = ${input.userId} AND revoked = false`;
+              }
               result = {
                 outcome: 'changed',
                 auditId,
@@ -1966,64 +1968,183 @@ export class FounderControls {
     if (input.credential.kind === 'session') input.credential.sessionId = input.credential.sessionId.toLowerCase();
     else input.credential.apiKeyId = input.credential.apiKeyId.toLowerCase();
     if (input.subAccountId) input.subAccountId = input.subAccountId.toLowerCase();
+    return this.readCurrentAuthority(input);
+  }
+
+  async readCurrentAuthority(input: CurrentAuthorityInput): Promise<CurrentAuthorityResult> {
+    type AuthoritySnapshot = {
+      checked_at: Date;
+      user_id: string | null;
+      user_status: string | null;
+      control_version: string | null;
+      user_archived: boolean | null;
+      cred_id: string | null;
+      cred_user_id: string | null;
+      cred_revoked: boolean | null;
+      cred_expires_at: Date | null;
+      sub_id?: string | null;
+      sub_parent_user_id?: string | null;
+      sub_revoked?: boolean | null;
+      sub_frozen?: number | string | null;
+      kyc_tier: 'none' | 'basic' | 'full' | 'institutional' | null;
+    };
+    const ref = input.credential;
+    const subId = input.subAccountId;
     try {
-      return await transaction(this.sql, async (tx) => {
-        const [clock] = await tx<Array<{ at: Date }>>`SELECT clock_timestamp() AS at`;
-        const checkedAt = clock!.at;
-        const common = { subject: input, checkedAt: checkedAt.toISOString() };
-        const denied = (
-          code:
-            | 'auth.account_frozen'
-            | 'auth.credential_denied'
-            | 'auth.credential_revoked'
-            | 'auth.credential_expired'
-            | 'auth.sub_account_denied',
-        ) => currentAuthorityResultSchema.parse({ ...common, status: 'denied', code });
-        const [user] = await tx<
-          Array<{ id: string; status: string; identity_control_version: string; archived: boolean }>
-        >`SELECT id, status, identity_control_version::text, archived_at IS NOT NULL AS archived FROM users WHERE id = ${input.userId}`;
-        if (!user || user.status !== 'active') return denied('auth.account_frozen');
-        const ref = input.credential;
-        const rows =
-          ref.kind === 'session'
-            ? await tx<SessionRow[]>`SELECT id, user_id, revoked, mfa, expires_at FROM sessions WHERE id = ${ref.sessionId}`
-            : await tx<
-                Array<{ id: string; user_id: string; revoked: boolean; expires_at: Date | null }>
-              >`SELECT id, user_id, revoked, expires_at FROM api_keys WHERE id = ${ref.apiKeyId}`;
-        const credential = rows[0];
-        if (!credential || credential.user_id !== input.userId) return denied('auth.credential_denied');
-        if (credential.revoked) return denied('auth.credential_revoked');
-        if (credential.expires_at && credential.expires_at <= checkedAt) return denied('auth.credential_expired');
-        let subAccount: { id: string; parentUserId: string; revoked: boolean } | null = null;
-        if (input.subAccountId) {
-          const [sub] = await tx<
-            Array<{ id: string; parent_user_id: string; revoked: boolean; frozen: number | string }>
-          >`SELECT id, parent_user_id, revoked, frozen FROM sub_accounts WHERE id = ${input.subAccountId}`;
-          if (!sub || sub.parent_user_id !== input.userId || sub.revoked || Number(sub.frozen) !== 0) {
-            return denied('auth.sub_account_denied');
-          }
-          subAccount = { id: sub.id, parentUserId: sub.parent_user_id, revoked: false };
+      const rows =
+        ref.kind === 'session'
+          ? subId
+            ? await this.sql<AuthoritySnapshot[]>`
+                WITH clk AS MATERIALIZED (SELECT clock_timestamp() AS at)
+                SELECT
+                  clk.at AS checked_at,
+                  u.id AS user_id,
+                  u.status AS user_status,
+                  u.identity_control_version::text AS control_version,
+                  (u.archived_at IS NOT NULL) AS user_archived,
+                  s.id AS cred_id,
+                  s.user_id AS cred_user_id,
+                  s.revoked AS cred_revoked,
+                  s.expires_at AS cred_expires_at,
+                  sub.id AS sub_id,
+                  sub.parent_user_id AS sub_parent_user_id,
+                  sub.revoked AS sub_revoked,
+                  sub.frozen AS sub_frozen,
+                  (
+                    SELECT k.tier
+                      FROM kyc_records k
+                     WHERE k.user_id = u.id
+                       AND k.status = 'approved'
+                       AND k.reviewed_by IS DISTINCT FROM ${TRADING_CHECKS_REVIEWER}
+                       AND (k.expires_at IS NULL OR k.expires_at > clk.at)
+                     ORDER BY CASE k.tier WHEN 'institutional' THEN 3 WHEN 'full' THEN 2 WHEN 'basic' THEN 1 ELSE 0 END DESC
+                     LIMIT 1
+                  ) AS kyc_tier
+                FROM clk
+                LEFT JOIN users u ON u.id = ${input.userId}
+                LEFT JOIN sessions s ON s.id = ${ref.sessionId}
+                LEFT JOIN sub_accounts sub ON sub.id = ${subId}`
+            : await this.sql<AuthoritySnapshot[]>`
+                WITH clk AS MATERIALIZED (SELECT clock_timestamp() AS at)
+                SELECT
+                  clk.at AS checked_at,
+                  u.id AS user_id,
+                  u.status AS user_status,
+                  u.identity_control_version::text AS control_version,
+                  (u.archived_at IS NOT NULL) AS user_archived,
+                  s.id AS cred_id,
+                  s.user_id AS cred_user_id,
+                  s.revoked AS cred_revoked,
+                  s.expires_at AS cred_expires_at,
+                  (
+                    SELECT k.tier
+                      FROM kyc_records k
+                     WHERE k.user_id = u.id
+                       AND k.status = 'approved'
+                       AND k.reviewed_by IS DISTINCT FROM ${TRADING_CHECKS_REVIEWER}
+                       AND (k.expires_at IS NULL OR k.expires_at > clk.at)
+                     ORDER BY CASE k.tier WHEN 'institutional' THEN 3 WHEN 'full' THEN 2 WHEN 'basic' THEN 1 ELSE 0 END DESC
+                     LIMIT 1
+                  ) AS kyc_tier
+                FROM clk
+                LEFT JOIN users u ON u.id = ${input.userId}
+                LEFT JOIN sessions s ON s.id = ${ref.sessionId}`
+          : subId
+            ? await this.sql<AuthoritySnapshot[]>`
+                WITH clk AS MATERIALIZED (SELECT clock_timestamp() AS at)
+                SELECT
+                  clk.at AS checked_at,
+                  u.id AS user_id,
+                  u.status AS user_status,
+                  u.identity_control_version::text AS control_version,
+                  (u.archived_at IS NOT NULL) AS user_archived,
+                  k.id AS cred_id,
+                  k.user_id AS cred_user_id,
+                  k.revoked AS cred_revoked,
+                  k.expires_at AS cred_expires_at,
+                  sub.id AS sub_id,
+                  sub.parent_user_id AS sub_parent_user_id,
+                  sub.revoked AS sub_revoked,
+                  sub.frozen AS sub_frozen,
+                  (
+                    SELECT kr.tier
+                      FROM kyc_records kr
+                     WHERE kr.user_id = u.id
+                       AND kr.status = 'approved'
+                       AND kr.reviewed_by IS DISTINCT FROM ${TRADING_CHECKS_REVIEWER}
+                       AND (kr.expires_at IS NULL OR kr.expires_at > clk.at)
+                     ORDER BY CASE kr.tier WHEN 'institutional' THEN 3 WHEN 'full' THEN 2 WHEN 'basic' THEN 1 ELSE 0 END DESC
+                     LIMIT 1
+                  ) AS kyc_tier
+                FROM clk
+                LEFT JOIN users u ON u.id = ${input.userId}
+                LEFT JOIN api_keys k ON k.id = ${ref.apiKeyId}
+                LEFT JOIN sub_accounts sub ON sub.id = ${subId}`
+            : await this.sql<AuthoritySnapshot[]>`
+                WITH clk AS MATERIALIZED (SELECT clock_timestamp() AS at)
+                SELECT
+                  clk.at AS checked_at,
+                  u.id AS user_id,
+                  u.status AS user_status,
+                  u.identity_control_version::text AS control_version,
+                  (u.archived_at IS NOT NULL) AS user_archived,
+                  k.id AS cred_id,
+                  k.user_id AS cred_user_id,
+                  k.revoked AS cred_revoked,
+                  k.expires_at AS cred_expires_at,
+                  (
+                    SELECT kr.tier
+                      FROM kyc_records kr
+                     WHERE kr.user_id = u.id
+                       AND kr.status = 'approved'
+                       AND kr.reviewed_by IS DISTINCT FROM ${TRADING_CHECKS_REVIEWER}
+                       AND (kr.expires_at IS NULL OR kr.expires_at > clk.at)
+                     ORDER BY CASE kr.tier WHEN 'institutional' THEN 3 WHEN 'full' THEN 2 WHEN 'basic' THEN 1 ELSE 0 END DESC
+                     LIMIT 1
+                  ) AS kyc_tier
+                FROM clk
+                LEFT JOIN users u ON u.id = ${input.userId}
+                LEFT JOIN api_keys k ON k.id = ${ref.apiKeyId}`;
+      const row = rows[0];
+      if (!row) throw new Error('authority snapshot returned no row');
+      const checkedAt = row.checked_at;
+      const checkedAtIso = checkedAt.toISOString();
+      if (!row.user_id || row.user_status !== 'active' || row.control_version === null) {
+        return { subject: input, checkedAt: checkedAtIso, status: 'denied', code: 'auth.account_frozen' };
+      }
+      if (!row.cred_id || row.cred_user_id !== input.userId) {
+        return { subject: input, checkedAt: checkedAtIso, status: 'denied', code: 'auth.credential_denied' };
+      }
+      if (row.cred_revoked) {
+        return { subject: input, checkedAt: checkedAtIso, status: 'denied', code: 'auth.credential_revoked' };
+      }
+      if (row.cred_expires_at && row.cred_expires_at <= checkedAt) {
+        return { subject: input, checkedAt: checkedAtIso, status: 'denied', code: 'auth.credential_expired' };
+      }
+      let subAccount: { id: string; parentUserId: string; revoked: boolean } | null = null;
+      if (subId) {
+        if (!row.sub_id || row.sub_parent_user_id !== input.userId || row.sub_revoked || Number(row.sub_frozen) !== 0) {
+          return { subject: input, checkedAt: checkedAtIso, status: 'denied', code: 'auth.sub_account_denied' };
         }
-        const [kyc] = await tx<
-          Array<{ tier: 'none' | 'basic' | 'full' | 'institutional' }>
-        >`SELECT tier FROM kyc_records WHERE user_id = ${input.userId} AND status = 'approved' AND reviewed_by IS DISTINCT FROM ${TRADING_CHECKS_REVIEWER} AND (expires_at IS NULL OR expires_at > ${checkedAt}) ORDER BY CASE tier WHEN 'institutional' THEN 3 WHEN 'full' THEN 2 WHEN 'basic' THEN 1 ELSE 0 END DESC LIMIT 1`;
-        return currentAuthorityResultSchema.parse({
-          ...common,
-          status: 'eligible',
-          account: { userId: input.userId, status: 'active', kycTier: kyc?.tier ?? 'none', archived: user.archived },
-          credential: { kind: ref.kind, ownership: { id: credential.id, userId: credential.user_id, revoked: false } },
-          subAccount,
-          version: user.identity_control_version,
-          leaseExpiresAt: new Date(Math.min(checkedAt.getTime() + 5000, credential.expires_at?.getTime() ?? Infinity)).toISOString(),
-        });
-      });
+        subAccount = { id: row.sub_id, parentUserId: row.sub_parent_user_id, revoked: false };
+      }
+      return {
+        subject: input,
+        checkedAt: checkedAtIso,
+        status: 'eligible',
+        account: { userId: input.userId, status: 'active', kycTier: row.kyc_tier ?? 'none', archived: Boolean(row.user_archived) },
+        credential: { kind: ref.kind, ownership: { id: row.cred_id, userId: row.cred_user_id, revoked: false } },
+        subAccount,
+        version: row.control_version,
+        leaseExpiresAt: new Date(Math.min(checkedAt.getTime() + 5000, row.cred_expires_at?.getTime() ?? Infinity)).toISOString(),
+      };
     } catch {
-      return currentAuthorityResultSchema.parse({
+      return {
         subject: input,
         checkedAt: new Date().toISOString(),
         status: 'unavailable',
         code: 'authority.unavailable',
-      });
+      };
     }
   }
 }
