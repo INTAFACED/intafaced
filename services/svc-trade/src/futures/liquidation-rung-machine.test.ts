@@ -1447,10 +1447,10 @@ describe('plan codec', () => {
   });
 
   /**
-   * The reader before #12262 (svc-trade `liquidation-rungs.ts` at 0b857feda7): it maps `recipes` unconditionally and
-   * posts each body as stored. A rollback onto that code reads every rung this code wrote.
+   * The previous release's rung reader: it maps `recipes` unconditionally and posts each body as stored. A rollback onto
+   * that release must read every rung this code writes.
    */
-  const readerBefore12262 = (encoded: { recipes: { entries: { amount: string }[] }[] }) =>
+  const previousReleaseReader = (encoded: { recipes: { entries: { amount: string }[] }[] }) =>
     encoded.recipes.map((r) => ({ ...r, entries: r.entries.map((e) => ({ ...e, amount: BigInt(e.amount) })) }));
 
   it('#12346: a rung this code writes is read by the reader before #12262 as the exact bodies the door builds', () => {
@@ -1476,7 +1476,7 @@ describe('plan codec', () => {
       marginAsset: 'USDT',
     };
     const stored = JSON.parse(JSON.stringify(encodeRungPlan(plan)));
-    expect(readerBefore12262(stored).map(body)).toEqual(built(plan).map(body));
+    expect(previousReleaseReader(stored).map(body)).toEqual(built(plan).map(body));
     // And this reader still takes the calls, never re-reading the bodies written beside them.
     expect(decodeRungPlan(stored)).toEqual(plan);
   });
