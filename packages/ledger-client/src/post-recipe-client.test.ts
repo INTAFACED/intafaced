@@ -1773,3 +1773,106 @@ describe("postRecipeRequest: svc-pay's FX conversions are the registry's, key an
       expect(grants[name]).toBeDefined();
   });
 });
+
+describe("postRecipeRequest: svc-pay's payment capture, outside-custody fees and refunds are the registry's, key and body", () => {
+  const PAYMENT = '88888888-8888-4888-8888-888888888888';
+  const MERCHANT = '66666666-6666-4666-8666-666666666666';
+  const OWNER = '44444444-4444-4444-8444-444444444444';
+  const CAPTURE = {
+    paymentId: PAYMENT,
+    merchantId: MERCHANT,
+    assetId: 'USDT',
+    amount: '100',
+    rail: 'card-sandbox',
+    railRef: 'cap_ref_1',
+  };
+  const MERCHANT_FEE = {
+    module: 'pay',
+    merchantId: MERCHANT,
+    paymentId: PAYMENT,
+    assetId: 'USDC',
+    grossAmount: '100',
+    rate: { bps: 100 },
+  };
+  const PARTNER_FEE = {
+    partnerId: 'card-sandbox',
+    module: 'pay',
+    paymentId: PAYMENT,
+    assetId: 'USDC',
+    grossAmount: '100',
+    rate: { bps: 100 },
+  };
+  const REFUND = {
+    refundId: `${PAYMENT}:1`,
+    paymentId: PAYMENT,
+    merchantId: MERCHANT,
+    merchantUserId: OWNER,
+    assetId: 'USDT',
+    amount: '25',
+    rail: 'card-sandbox',
+    source: 'clearing' as const,
+  };
+
+  it('capture, outside-custody fees, refunds and refund reversals match the registry recipes under their keys', () => {
+    expect(postRecipeRequest({ recipe: 'paymentCapture', input: CAPTURE }).request).toEqual(
+      recipes.paymentCapture({ ...CAPTURE, amount: parseAmount('100') }),
+    );
+    expect(postRecipeRequest({ recipe: 'merchantFeeEarn', input: MERCHANT_FEE }).request).toEqual(
+      recipes.merchantFeeEarn({ ...MERCHANT_FEE, grossAmount: parseAmount('100') }),
+    );
+    expect(postRecipeRequest({ recipe: 'partnerFeeEarn', input: PARTNER_FEE }).request).toEqual(
+      recipes.partnerFeeEarn({ ...PARTNER_FEE, grossAmount: parseAmount('100') }),
+    );
+    for (const variant of [
+      { source: 'clearing' as const },
+      { source: 'settled' as const },
+      { source: 'settled' as const, settledPot: 'proceeds' as const },
+      { source: 'settled' as const, settledPot: 'user' as const },
+    ]) {
+      const wire = { ...REFUND, ...variant };
+      expect(postRecipeRequest({ recipe: 'paymentRefund', input: wire }).request).toEqual(
+        recipes.paymentRefund({ ...wire, amount: parseAmount('25') }),
+      );
+      expect(postRecipeRequest({ recipe: 'paymentRefundReverse', input: wire }).request).toEqual(
+        recipes.paymentRefundReverse({ ...wire, amount: parseAmount('25') }),
+      );
+    }
+    expect(postRecipeRequest({ recipe: 'paymentCapture', input: CAPTURE }).request.idempotencyKey).toBe(`payment.capture:${PAYMENT}`);
+    expect(postRecipeRequest({ recipe: 'merchantFeeEarn', input: MERCHANT_FEE }).request.idempotencyKey).toBe(
+      `merchant-fee:earned:pay:${PAYMENT}`,
+    );
+    expect(postRecipeRequest({ recipe: 'partnerFeeEarn', input: PARTNER_FEE }).request.idempotencyKey).toBe(
+      `partner-fee:earned:card-sandbox:${PAYMENT}`,
+    );
+    expect(postRecipeRequest({ recipe: 'paymentRefund', input: REFUND }).request.idempotencyKey).toBe(
+      `payment.refund:${PAYMENT}:${PAYMENT}:1`,
+    );
+    expect(postRecipeRequest({ recipe: 'paymentRefundReverse', input: REFUND }).request.idempotencyKey).toBe(
+      `payment.refund.reverse:${PAYMENT}:${PAYMENT}:1`,
+    );
+  });
+
+  it('blank fee rates keep their own refusal codes, and zero fees or bad inputs refuse recipe_input_invalid', () => {
+    const refusesWith = (code: string, body: unknown) =>
+      expect(() => postRecipeRequest(body)).toThrowError(expect.objectContaining({ code }));
+    refusesWith('ledger.merchant_fee_unset', { recipe: 'merchantFeeEarn', input: { ...MERCHANT_FEE, rate: { bps: null } } });
+    refusesWith('ledger.partner_fee_rate_unset', { recipe: 'partnerFeeEarn', input: { ...PARTNER_FEE, rate: { bps: null } } });
+    refusesWith(POST_RECIPE_INPUT_INVALID, { recipe: 'paymentCapture', input: { ...CAPTURE, amount: '0' } });
+    refusesWith(POST_RECIPE_INPUT_INVALID, { recipe: 'paymentCapture', input: { ...CAPTURE, railRef: '' } });
+    refusesWith(POST_RECIPE_INPUT_INVALID, { recipe: 'merchantFeeEarn', input: { ...MERCHANT_FEE, rate: { bps: 0 } } });
+    refusesWith(POST_RECIPE_INPUT_INVALID, {
+      recipe: 'merchantFeeEarn',
+      input: { ...MERCHANT_FEE, grossAmount: '0.000000000000000001', rate: { bps: 1 } },
+    });
+    refusesWith(POST_RECIPE_INPUT_INVALID, { recipe: 'partnerFeeEarn', input: { ...PARTNER_FEE, rate: { bps: 0 } } });
+    refusesWith(POST_RECIPE_INPUT_INVALID, { recipe: 'partnerFeeEarn', input: { ...PARTNER_FEE, partnerId: 'Bad:Id' } });
+    refusesWith(POST_RECIPE_INPUT_INVALID, { recipe: 'paymentRefund', input: { ...REFUND, amount: '0' } });
+    refusesWith(POST_RECIPE_INPUT_INVALID, { recipe: 'paymentRefundReverse', input: { ...REFUND, source: 'house' } });
+  });
+
+  it('svc-pay holds a grant for each capture, fee and refund recipe it names on the door', () => {
+    const grants = LEDGER_POST_ALLOWLIST['svc-pay'] as Record<string, unknown>;
+    for (const name of ['paymentCapture', 'merchantFeeEarn', 'partnerFeeEarn', 'paymentRefund', 'paymentRefundReverse'])
+      expect(grants[name]).toBeDefined();
+  });
+});

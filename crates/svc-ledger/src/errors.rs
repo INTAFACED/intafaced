@@ -37,7 +37,7 @@ pub const WRITE_BLOCKS: [&str; 4] = [
 pub const POST_EXPIRED: &str = "ledger.writes_blocked_post_expired";
 
 /// The request as asked cannot be answered and the fix is the caller's: 400 with the refusal's own message.
-pub const CALLER_FIXES: [&str; 20] = [
+pub const CALLER_FIXES: [&str; 22] = [
     "ledger.history_range_invalid",
     "ledger.history_range_too_large",
     "ledger.history_page_socket",
@@ -58,6 +58,8 @@ pub const CALLER_FIXES: [&str; 20] = [
     "ledger.fee_share_over_claim",
     "ledger.fee_share_rate_unset",
     "ledger.fee_share_exceeded",
+    "ledger.merchant_fee_unset",
+    "ledger.partner_fee_rate_unset",
 ];
 
 /// `REGISTRY_REFUSALS` (`ledger/supported-assets.ts`): the asset registry's refusals of the caller's request.
