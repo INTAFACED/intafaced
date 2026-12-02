@@ -17,6 +17,7 @@
 //! recipes' (`earnDeposit`, `earnWithdraw`, `earnPoolFund`, `earnInterest`), its business approvals and payroll,
 //! `pay-received-hold.ts`'s, `loans.ts`'s, and `recipes/index.ts`'s `deposit`, `withdrawHold`, `withdrawSettle`,
 //! `withdrawReverse`, `rewardPay` and `sweepFeesToRewards` (svc-bank's ramps, card holds and cashback), and
+//! `chargeback.ts`'s (svc-pay's chargebacks: the debit, the insurance fund's cover, a won representment and its repayment), and
 //! `staff-hold.ts`'s (svc-ops' staff holds), and `recipes/index.ts`'s `stake`, `unstake`, `burn` and `mintEmission`
 //! (svc-token's staking, buyback burn and emission), and `campaign-lock.ts`'s and `reward-owed.ts`'s (svc-campaigns'
 //! locked rewards and the launch path's budget, Owe, Pay and reclaim), and `recipes/index.ts`'s `escrowLock`,
@@ -52,7 +53,7 @@ use crate::posting::Posting;
 use crate::posting::gate::{Caller, grant_for};
 
 /// `POST_RECIPE_NAMES`: the recipes the door posts, in the record's order.
-pub const NAMES: [&str; 77] = [
+pub const NAMES: [&str; 81] = [
     "academyPurchase",
     "academyPurchaseRefund",
     "feeCharge",
@@ -130,6 +131,10 @@ pub const NAMES: [&str; 77] = [
     "tradeFillMakerRebate",
     "buybackTakerFill",
     "depositReverse",
+    "chargebackOpen",
+    "chargebackShortfall",
+    "chargebackWon",
+    "chargebackShortfallRecovered",
 ];
 
 /// `ACADEMY_PURCHASE_MODULE`.
@@ -399,6 +404,10 @@ fn build(named: &str, input: &Json) -> Result<Request, String> {
         "deposit" => return deposit(input),
         "depositReverse" => return deposit_reverse(input),
         "withdrawHold" | "withdrawSettle" | "withdrawReverse" => return withdraw(named, input),
+        "chargebackOpen" | "chargebackWon" => return chargeback(named, input),
+        "chargebackShortfall" | "chargebackShortfallRecovered" => {
+            return chargeback_shortfall(named, input);
+        }
         "rewardPay" => return reward_pay(input),
         "sweepFeesToRewards" => return sweep_fees_to_rewards(input),
         "staffHoldPlace" | "staffHoldRelease" | "staffHoldConfirm" => {
@@ -1869,6 +1878,116 @@ fn withdraw(named: &str, input: &Json) -> Result<Request, String> {
         module: "ledger".to_owned(),
         reason: reason.to_owned(),
         meta,
+        entries,
+    })
+}
+
+// ── svc-pay's chargebacks (`chargeback.ts`) ─────────────────────────────────────────────────────────────────────────
+
+/// The chargeback meta both `chargebackOpen` and `chargebackShortfall` start with.
+fn chargeback_meta(input: &Json) -> Vec<(String, Json)> {
+    ["disputeId", "paymentId", "merchantId", "rail"]
+        .into_iter()
+        .map(|k| (k.to_owned(), Json::str(field(input, k))))
+        .collect()
+}
+
+/// `chargebackOpen` (the merchant's legs to the rail) and `chargebackWon` (the rail back to the same legs): the clearing
+/// leg on `pay:clearing:<merchantId>`, the settled leg on `pay:proceeds:<merchantId>` or, with `settledPot: user`, the
+/// owner's available. A zero leg is left out; the total (both legs, which must fit the book) must be positive.
+fn chargeback(named: &str, input: &Json) -> Result<Request, String> {
+    let from_clearing = parse_amount(field(input, "fromClearing"))?;
+    let from_balance = parse_amount(field(input, "fromMerchantBalance"))?;
+    let total = fits_sum(from_clearing, from_balance)?;
+    let won = named == "chargebackWon";
+    require_positive(
+        if won {
+            "recovered chargeback amount"
+        } else {
+            "chargeback amount"
+        },
+        total,
+    )?;
+    let merchant_id = field(input, "merchantId");
+    let asset_id = field(input, "assetId");
+    let clearing = available("module", &format!("pay:clearing:{merchant_id}"), asset_id);
+    let settled = if field(input, "settledPot") == "user" {
+        available("user", field(input, "merchantUserId"), asset_id)
+    } else {
+        available("module", &format!("pay:proceeds:{merchant_id}"), asset_id)
+    };
+    let boundary = rail_boundary(field(input, "rail"), asset_id);
+    let (out, back) = if won {
+        ("debit", "credit")
+    } else {
+        ("credit", "debit")
+    };
+    let mut entries = Vec::new();
+    if won {
+        entries.push(leg(boundary.clone(), back, total));
+    }
+    if from_clearing > Amount::ZERO {
+        entries.push(leg(clearing, out, from_clearing));
+    }
+    if from_balance > Amount::ZERO {
+        entries.push(leg(settled, out, from_balance));
+    }
+    if !won {
+        entries.push(leg(boundary, back, total));
+    }
+    let dispute_id = field(input, "disputeId");
+    let mut meta = chargeback_meta(input);
+    meta.push(("fromClearing".to_owned(), scaled_text(from_clearing)));
+    meta.push(("fromMerchantBalance".to_owned(), scaled_text(from_balance)));
+    let (key, reason) = if won {
+        ("won", "pay.chargeback.won")
+    } else {
+        ("open", "pay.chargeback.opened")
+    };
+    Ok(Request {
+        idempotency_key: format!("pay.chargeback.{key}:{dispute_id}"),
+        module: "pay".to_owned(),
+        reason: reason.to_owned(),
+        meta,
+        entries,
+    })
+}
+
+/// `chargebackShortfall` (the insurance fund covers what the merchant could not, to the rail) and
+/// `chargebackShortfallRecovered` (the rail repays the fund).
+fn chargeback_shortfall(named: &str, input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    let recovered = named == "chargebackShortfallRecovered";
+    require_positive(
+        if recovered {
+            "recovered shortfall"
+        } else {
+            "chargeback shortfall"
+        },
+        amount,
+    )?;
+    let asset_id = field(input, "assetId");
+    let fund = available("house", "insurance-fund", asset_id);
+    let boundary = rail_boundary(field(input, "rail"), asset_id);
+    let dispute_id = field(input, "disputeId");
+    let (key, reason, entries) = if recovered {
+        (
+            format!("pay.chargeback.shortfall.recovered:{dispute_id}"),
+            "pay.chargeback.shortfall.recovered",
+            vec![leg(boundary, "credit", amount), leg(fund, "debit", amount)],
+        )
+    } else {
+        (
+            format!("pay.chargeback.shortfall:{dispute_id}"),
+            "pay.chargeback.shortfall.covered",
+            vec![leg(fund, "credit", amount), leg(boundary, "debit", amount)],
+        )
+    };
+    Ok(Request {
+        idempotency_key: key,
+        module: "pay".to_owned(),
+        reason: reason.to_owned(),
+        meta: chargeback_meta(input),
         entries,
     })
 }

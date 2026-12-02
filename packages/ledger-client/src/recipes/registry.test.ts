@@ -6,6 +6,7 @@ import type { PostRequest } from '../types.js';
 import { parseAmount } from '../money.js';
 import { recipes, type RecipeName } from './index.js';
 import { RECIPE_SOCKETS } from './live-path-inventory.js';
+import { recipePosterOver } from '../post-recipe-client.js';
 
 /**
  * THE RECIPE REGISTRY IS THE PRODUCT SURFACE.
@@ -72,8 +73,8 @@ const CHARGEBACK_SHORTFALL = {
 type ChargebackPost = (ledger: unknown, input: unknown) => Promise<{ txId: string }>;
 
 /**
- * Calls svc-pay's own chargeback posts (the production caller) against a ledger that records each request it is
- * handed, and returns what each one posted. Imported at run time by URL so this package's type program does not pull
+ * Calls svc-pay's own chargeback posts (the production caller) against a ledger that records each request its
+ * `postRecipe` door builds, and returns what each one posted. Imported at run time by URL so this package's type program does not pull
  * a services/ file under its rootDir; the functions are svc-pay's real exports.
  */
 async function svcPayChargebackPosts(): Promise<Record<string, PostRequest>> {
@@ -82,7 +83,7 @@ async function svcPayChargebackPosts(): Promise<Record<string, PostRequest>> {
     ChargebackPost
   >;
   const posted: PostRequest[] = [];
-  const ledger = {
+  const book = {
     async post(request: PostRequest) {
       posted.push(request);
       const { idempotencyKey, module, reason, meta } = request;
@@ -98,6 +99,8 @@ async function svcPayChargebackPosts(): Promise<Record<string, PostRequest>> {
       };
     },
   };
+  // svc-pay names each recipe on the ledger's door; the door's own build is what the ledger books.
+  const ledger = { ...book, ...recipePosterOver(book) };
   const only = async (post: ChargebackPost, input: unknown): Promise<PostRequest> => {
     posted.length = 0;
     await post(ledger, input);

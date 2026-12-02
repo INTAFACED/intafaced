@@ -39,8 +39,8 @@
 // - `tests/fixtures/post-recipe-trade-5.golden.jsonl`: the same for the fee charge in both modes (`TRADE_RECIPES_5`:
 //   svc-agents' usage charge in the asset, svc-trade's spot fee in the token), recorded for both and for a caller with
 //   no grant for it; it holds the frozen `feeCharge` bodies too.
-// - `tests/fixtures/post-recipe-pay.golden.jsonl`: the same for svc-pay's ramps (`PAY_RECIPES`: a deposit the chain took
-//   back), and svc-pay's deposits and withdrawals with the quoted network fee on the recipes svc-bank's recording holds,
+// - `tests/fixtures/post-recipe-pay.golden.jsonl`: the same for svc-pay's ramps and chargebacks (`PAY_RECIPES`: a deposit
+//   the chain took back, a chargeback's debit, the fund's cover, a won representment and the fund's repayment), and svc-pay's deposits and withdrawals with the quoted network fee on the recipes svc-bank's recording holds,
 //   recorded for svc-pay and for callers with no grant for them.
 //
 // The door is `handleS2sPostRecipe` as the deleted service ran it up to `ledger.post` (read it in git history:
@@ -230,8 +230,8 @@ const TRADE_RECIPES_3 = ['buybackOrderHold', 'buybackOrderHoldRelease'];
 // svc-trade's spot fills, recorded below in a file of its own.
 const TRADE_RECIPES_4 = ['tradeFill', 'tradeFillMakerRebate', 'buybackTakerFill'];
 const TRADE_RECIPES_5 = ['feeCharge'];
-// svc-pay's ramps, recorded below. Its deposit and withdrawals are svc-bank's recipes, held there by name.
-const PAY_RECIPES = ['depositReverse'];
+// svc-pay's ramps and chargebacks, recorded below. Its deposit and withdrawals are svc-bank's recipes, held there by name.
+const PAY_RECIPES = ['depositReverse', 'chargebackOpen', 'chargebackShortfall', 'chargebackWon', 'chargebackShortfallRecovered'];
 // A frozen body that names one of svc-bank's recipes (the deleted service did not post `deposit`) is held by svc-bank's
 // recording instead: the frozen answer was the door before it took the recipe.
 const SUPERSEDED = [];
@@ -1932,6 +1932,65 @@ const PAY_BODIES = [
   { recipe: 'depositReverse', input: PAY_WITHDRAW },
 ];
 fuzz(PAY_BODIES, 'depositReverse', PAY_REVERSE);
+
+// svc-pay's chargebacks (`services/svc-pay/src/chargeback-ledger.ts`), as it sends them: a dispute split across the
+// unsettled window and settled proceeds (or the owner's available, `settledPot: 'user'`), the fund's cover and its
+// repayment.
+const MERCHANT = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+const PAY_CHARGEBACK = {
+  disputeId: 'dsp_1',
+  paymentId: 'pay-cb-1',
+  merchantId: MERCHANT,
+  merchantUserId: USER,
+  assetId: 'USDT',
+  rail: 'card-sandbox',
+  fromClearing: '30',
+  fromMerchantBalance: '5',
+};
+const PAY_SHORTFALL = {
+  disputeId: 'dsp_1',
+  paymentId: 'pay-cb-1',
+  merchantId: MERCHANT,
+  assetId: 'USDT',
+  rail: 'card-sandbox',
+  amount: '10',
+};
+const CHARGEBACK_IDS = {
+  disputeId: ['d', 'd'.repeat(165), 'd'.repeat(166), 'd'.repeat(180), 'd'.repeat(181), 'a b', ' d', '', 7, null],
+  paymentId: ['p', 'p'.repeat(128), 'p'.repeat(129), 'a b', '', 7, null],
+  merchantId: ['m', 'm'.repeat(114), 'm'.repeat(115), 'a:b', 'a:', 'a b', '', 7, null],
+  assetId: ASSETS,
+  rail: RAILS,
+};
+FIELDS.chargebackOpen = {
+  ...CHARGEBACK_IDS,
+  merchantUserId: SOME_IDS,
+  fromClearing: SOME_AMOUNTS,
+  fromMerchantBalance: SOME_AMOUNTS,
+  settledPot: ['proceeds', 'user', 'house', '', null],
+};
+FIELDS.chargebackWon = FIELDS.chargebackOpen;
+FIELDS.chargebackShortfall = { ...CHARGEBACK_IDS, amount: SOME_AMOUNTS };
+FIELDS.chargebackShortfallRecovered = FIELDS.chargebackShortfall;
+for (const recipe of ['chargebackOpen', 'chargebackWon']) {
+  PAY_BODIES.push(
+    // Each leg alone, both zero, the settled leg on the owner's available, and two legs whose total no longer fits.
+    { recipe, input: { ...PAY_CHARGEBACK, fromMerchantBalance: '0' } },
+    { recipe, input: { ...PAY_CHARGEBACK, fromClearing: '0' } },
+    { recipe, input: { ...PAY_CHARGEBACK, fromClearing: '0', fromMerchantBalance: '0' } },
+    { recipe, input: { ...PAY_CHARGEBACK, settledPot: 'user' } },
+    { recipe, input: { ...PAY_CHARGEBACK, settledPot: 'user', fromMerchantBalance: '0' } },
+    { recipe, input: { ...PAY_CHARGEBACK, fromClearing: MAX, fromMerchantBalance: '0.000000000000000001' } },
+    { recipe, input: { ...PAY_CHARGEBACK, fromClearing: `${'9'.repeat(19)}`, fromMerchantBalance: `${'9'.repeat(19)}` } },
+    // A shortfall's inputs under its name.
+    { recipe, input: PAY_SHORTFALL },
+  );
+  fuzz(PAY_BODIES, recipe, PAY_CHARGEBACK);
+}
+for (const recipe of ['chargebackShortfall', 'chargebackShortfallRecovered']) {
+  PAY_BODIES.push({ recipe, input: { ...PAY_SHORTFALL, amount: MAX } }, { recipe, input: PAY_CHARGEBACK });
+  fuzz(PAY_BODIES, recipe, PAY_SHORTFALL);
+}
 
 /** Each distinct body's answer for each caller; every recipe must book for the first caller at least once. */
 function recording(recipes, bodies, callers = CALLERS) {

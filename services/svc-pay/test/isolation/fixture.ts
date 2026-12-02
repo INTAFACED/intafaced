@@ -323,7 +323,7 @@ export async function createWorld(): Promise<World> {
   const ledger = new MemoryLedger();
   const rails = new RailRegistry([new CardSandboxAdapter({ secret: RAIL_SECRET, toleranceSeconds: 300 }), new BankPayoutAbsentAdapter()]);
   const destinations = new MerchantPayoutDestinationStore(sql);
-  const pay = new PayService(sql, ledger, rails, {
+  const pay = new PayService(sql, payLedgerOver(ledger), rails, {
     checkoutRiskBand: 'low',
     payoutDestinations: destinations,
     linkDefaultTtlDays: 30,

@@ -24,6 +24,7 @@ import type { OwnerIdentityAuthorityPort } from './payment-authority.js';
 import type { Sql } from 'postgres';
 import { transaction, type Queryable } from '@intafaced/db';
 import { formatAmount, parseAmount, type Amount, type LedgerClient, type LedgerTx, type PostRequest } from '@intafaced/ledger-client';
+import type { PayLedger } from './ledger-client.js';
 import { liveAccountsIn } from './sandbox-ledger-guard.js';
 import { type PaymentIntent, type RailAdapter, type RailEvent, type RailWebhookRequest } from './rails/rail-adapter.js';
 import type { RailRegistry } from './rails/registry.js';
@@ -1387,7 +1388,7 @@ export class PayService {
 
   constructor(
     private readonly sql: Sql,
-    private readonly ledger: LedgerClient,
+    private readonly ledger: PayLedger,
     private readonly rails: RailRegistry,
     options: PayServiceOptions = {},
   ) {

@@ -99,11 +99,12 @@ describe('W5 treasury exposure (real Postgres)', () => {
     PAY_TREASURY_EXPOSURE_LIMITS: JSON.stringify(limits),
   });
   const service = (env: Record<string, string>, conversionInventory?: ConversionInventorySource) =>
-    new PayService(sql, ledger, rails, {
+    new PayService(sql, payLedgerOver(ledger), rails, {
       payoutDestinations: memoryPayoutDestinations(),
       guards: composeGuards(createW5HaltsGuards({ sql, env, conversionInventory })),
     });
-  const open = () => new PayService(sql, ledger, rails, { payoutDestinations: memoryPayoutDestinations(), guards: composeGuards() });
+  const open = () =>
+    new PayService(sql, payLedgerOver(ledger), rails, { payoutDestinations: memoryPayoutDestinations(), guards: composeGuards() });
 
   async function settledWindow(merchantId: string, amount: string, window: string) {
     const pay = open();

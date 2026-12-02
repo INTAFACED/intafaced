@@ -113,7 +113,7 @@ describe('payout destination lock', () => {
     chain = new MemoryChain();
     const rails = new RailRegistry([new CryptoNativeAdapter({ chain, secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 })]);
     book = new MerchantPayoutDestinationStore(sql, () => now);
-    pay = new PayService(sql, ledger, rails, {
+    pay = new PayService(sql, payLedgerOver(ledger), rails, {
       payoutDestinations: book,
       checkoutRiskBand: 'low',
       linkDefaultTtlDays: 30,
@@ -375,7 +375,7 @@ describe('payout destination lock', () => {
       now = new Date();
       const clocked = new PayService(
         sql,
-        ledger,
+        payLedgerOver(ledger),
         new RailRegistry([new CryptoNativeAdapter({ chain, secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 })]),
         {
           payoutDestinations: book,
@@ -618,7 +618,7 @@ describe('payout destination lock', () => {
       now = new Date();
       const clocked = new PayService(
         sql,
-        ledger,
+        payLedgerOver(ledger),
         new RailRegistry([new CryptoNativeAdapter({ chain, secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 })]),
         {
           payoutDestinations: book,

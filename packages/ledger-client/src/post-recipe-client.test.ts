@@ -1618,3 +1618,70 @@ describe("postRecipeRequest: svc-pay's ramps are the registry's, key and body", 
       expect(grants[name]).toBeDefined();
   });
 });
+
+describe("postRecipeRequest: svc-pay's chargebacks are the registry's, key and body", () => {
+  const MERCHANT = '66666666-6666-4666-8666-666666666666';
+  const OWNER = '44444444-4444-4444-8444-444444444444';
+  const OPEN = {
+    disputeId: 'dsp_1',
+    paymentId: 'pay-cb-1',
+    merchantId: MERCHANT,
+    merchantUserId: OWNER,
+    assetId: 'USDT',
+    rail: 'card-sandbox',
+    fromClearing: '30',
+    fromMerchantBalance: '5',
+  };
+  const SHORTFALL = {
+    disputeId: 'dsp_1',
+    paymentId: 'pay-cb-1',
+    merchantId: MERCHANT,
+    assetId: 'USDT',
+    rail: 'card-sandbox',
+    amount: '10',
+  };
+  const legs = { fromClearing: parseAmount('30'), fromMerchantBalance: parseAmount('5') };
+
+  it('the debit, its win, the cover and its repayment are exactly the registry recipes, under the dispute keys', () => {
+    for (const settledPot of [undefined, 'proceeds', 'user'] as const) {
+      const input = settledPot ? { ...OPEN, settledPot } : OPEN;
+      expect(postRecipeRequest({ recipe: 'chargebackOpen', input }).request).toEqual(recipes.chargebackOpen({ ...input, ...legs }));
+      expect(postRecipeRequest({ recipe: 'chargebackWon', input }).request).toEqual(recipes.chargebackWon({ ...input, ...legs }));
+    }
+    const amount = parseAmount('10');
+    expect(postRecipeRequest({ recipe: 'chargebackShortfall', input: SHORTFALL }).request).toEqual(
+      recipes.chargebackShortfall({ ...SHORTFALL, amount }),
+    );
+    expect(postRecipeRequest({ recipe: 'chargebackShortfallRecovered', input: SHORTFALL }).request).toEqual(
+      recipes.chargebackShortfallRecovered({ ...SHORTFALL, amount }),
+    );
+    expect(postRecipeRequest({ recipe: 'chargebackOpen', input: OPEN }).request.idempotencyKey).toBe('pay.chargeback.open:dsp_1');
+  });
+
+  it("the owner's pot is debited only when the settled leg names it, and a zero leg books nothing", () => {
+    const user = postRecipeRequest({ recipe: 'chargebackOpen', input: { ...OPEN, settledPot: 'user' } }).request;
+    expect(user.entries.map((e) => e.account)).toContainEqual(userAvailable(OWNER, 'USDT'));
+    const clearingOnly = postRecipeRequest({ recipe: 'chargebackOpen', input: { ...OPEN, fromMerchantBalance: '0' } }).request;
+    expect(clearingOnly.entries.map((e) => [e.direction, formatAmount(e.amount)])).toEqual([
+      ['credit', '30'],
+      ['debit', '30'],
+    ]);
+  });
+
+  it('refuses what the recipes refuse, a pot the record does not name, and legs whose total does not fit the book', () => {
+    const refusesInput = (body: unknown) =>
+      expect(() => postRecipeRequest(body)).toThrowError(expect.objectContaining({ code: POST_RECIPE_INPUT_INVALID }));
+    refusesInput({ recipe: 'chargebackOpen', input: { ...OPEN, fromClearing: '0', fromMerchantBalance: '0' } });
+    refusesInput({ recipe: 'chargebackOpen', input: { ...OPEN, settledPot: 'house' } });
+    refusesInput({ recipe: 'chargebackWon', input: { ...OPEN, fromClearing: `${'9'.repeat(20)}`, fromMerchantBalance: '1' } });
+    refusesInput({ recipe: 'chargebackShortfall', input: { ...SHORTFALL, amount: '0' } });
+    refusesInput({ recipe: 'chargebackShortfallRecovered', input: OPEN });
+    refusesInput({ recipe: 'chargebackShortfall', input: { ...SHORTFALL, merchantId: 'a b' } });
+  });
+
+  it('svc-pay holds a grant for each chargeback it names on the door', () => {
+    const grants = LEDGER_POST_ALLOWLIST['svc-pay'] as Record<string, unknown>;
+    for (const name of ['chargebackOpen', 'chargebackShortfall', 'chargebackWon', 'chargebackShortfallRecovered'])
+      expect(grants[name]).toBeDefined();
+  });
+});
