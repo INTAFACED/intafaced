@@ -467,6 +467,7 @@ describe('position-service: liquidation hold (Postgres)', () => {
                   expect(adj?.post_attempted_at).not.toBeNull();
                   sawStampedAttempt = true;
                   begunMidFlight = await store.begin(beginInput(id, kind));
+                  expect(begunMidFlight).toEqual({ status: 'changed' });
                 }
                 return target.begin(...args);
               };
