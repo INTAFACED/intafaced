@@ -1916,6 +1916,224 @@ fn fails_a_replay_now_when_two_accounts_drift_by_amounts_that_cancel_in_the_asse
     );
 }
 
+/// #12413: a past replay compares each account's `balance_after` against its entries, never per-asset sums alone, so
+/// opposite per-account errors (+5 and -5) cannot cancel.
+#[test]
+fn fails_a_past_replay_when_two_accounts_balance_after_errors_cancel_in_the_asset_total_12413() {
+    let Some(k) = Kit::new() else { return };
+    const CUT: i64 = 1_795_000_000_000;
+    let funded = |user: &str| {
+        k.fund_on(
+            user,
+            "USDT",
+            "100",
+            "test",
+            &format!("recon-past-cancel-{user}"),
+            || CUT - 1_000,
+        );
+        k.user_account(user, "USDT")
+    };
+    let a = funded("abcdeaaa-5555-4555-8555-000000000101");
+    let b = funded("abcdeaaa-5555-4555-8555-000000000102");
+    let defined = k
+        .define(&body(
+            r#"{"template":"ledger_invariant","accountSet":{"mode":"explicit","accountIds":["$A","$B"]},
+                "schedule":{"cadence":"daily","hour":0,"minute":0},"severity":"info","tolerance":{"default":"0"},
+                "reason":"$R","activate":true}"#,
+            &[("$A", &a), ("$B", &b)],
+        ))
+        .unwrap();
+    let mut c = k.sql();
+    c.batch_execute("ALTER TABLE ledger_entries DISABLE TRIGGER ledger_entries_immutable")
+        .unwrap();
+    c.execute(
+        "UPDATE ledger_entries SET balance_after = balance_after + 5 WHERE account_id = $1::text::uuid",
+        &[&a],
+    )
+    .unwrap();
+    c.execute(
+        "UPDATE ledger_entries SET balance_after = balance_after - 5 WHERE account_id = $1::text::uuid",
+        &[&b],
+    )
+    .unwrap();
+    c.batch_execute("ALTER TABLE ledger_entries ENABLE TRIGGER ledger_entries_immutable")
+        .unwrap();
+
+    let past = k
+        .run(&body(
+            r#"{"controlId":"$ID","reason":"$R","asOf":"$AT","margin":"0","approvalId":"appr-past-cancel","operationId":"$OP"}"#,
+            &[
+                ("$ID", &st(&defined, "id")),
+                ("$AT", &Instant(CUT).iso()),
+                ("$OP", &k.next_op()),
+            ],
+        ))
+        .unwrap();
+    assert_eq!(st(&past, "status"), "FAIL");
+    assert_eq!(st(&past, "phase"), "invariant");
+    assert_equal(
+        at(&past, "assets"),
+        r#"[{"assetId":"USDT","observed":"10","expected":"0","difference":"10","tolerance":"0"}]"#,
+    );
+
+    // The same cancelling balance_after corruption fails at the current instant too even when accounts.balance matches.
+    let now = k
+        .run(&body(
+            r#"{"controlId":"$ID","reason":"$R","approvalId":"appr-now-cancel-ba","operationId":"$OP"}"#,
+            &[("$ID", &st(&defined, "id")), ("$OP", &k.next_op())],
+        ))
+        .unwrap();
+    assert_eq!(st(&now, "status"), "FAIL");
+    assert_eq!(st(&now, "phase"), "invariant");
+    assert_equal(
+        at(&now, "assets"),
+        r#"[{"assetId":"USDT","observed":"10","expected":"0","difference":"10","tolerance":"0"}]"#,
+    );
+}
+
+/// #12413: drifts under tolerance on individual accounts are summed per asset before comparing against tolerance,
+/// both for cached balances at the current instant and for `balance_after` at a past instant; a single account drifting
+/// above tolerance still fails as today.
+#[test]
+fn fails_a_replay_when_many_account_drifts_under_tolerance_sum_past_tolerance_12413() {
+    let Some(k) = Kit::new() else { return };
+    const CUT: i64 = 1_795_000_000_000;
+    let mut ids = Vec::with_capacity(12);
+    for i in 0..12 {
+        let user = format!("abcdeaaa-5555-4555-8555-0000000002{i:02}");
+        k.fund_on(
+            &user,
+            "USDT",
+            "100",
+            "test",
+            &format!("recon-small-drift-{i}"),
+            || CUT - 1_000,
+        );
+        ids.push(k.user_account(&user, "USDT"));
+    }
+    let ids_json = ids
+        .iter()
+        .map(|id| format!(r#""{id}""#))
+        .collect::<Vec<_>>()
+        .join(",");
+    let defined = k
+        .define(&body(
+            r#"{"template":"ledger_invariant","accountSet":{"mode":"explicit","accountIds":[$IDS]},
+                "schedule":{"cadence":"daily","hour":0,"minute":0},"severity":"info","tolerance":{"default":"0.01"},
+                "reason":"$R","activate":true}"#,
+            &[("$IDS", &ids_json)],
+        ))
+        .unwrap();
+    let control_id = st(&defined, "id");
+
+    // Two accounts drifting by 0.004 each (sum 0.008 <= 0.01) stay within tolerance.
+    let mut c = k.sql();
+    c.execute(
+        "UPDATE accounts SET balance = balance + 0.004 WHERE id = $1::text::uuid",
+        &[&ids[0]],
+    )
+    .unwrap();
+    c.execute(
+        "UPDATE accounts SET balance = balance - 0.004 WHERE id = $1::text::uuid",
+        &[&ids[1]],
+    )
+    .unwrap();
+    let within = k
+        .run(&body(
+            r#"{"controlId":"$ID","reason":"$R","approvalId":"appr-small-within","operationId":"$OP"}"#,
+            &[("$ID", &control_id), ("$OP", &k.next_op())],
+        ))
+        .unwrap();
+    assert_eq!(st(&within, "status"), "PASS");
+
+    // Twelve accounts each drifting by 0.009 (individually < 0.01, alternating signs) sum to 0.108 > 0.01 and fail.
+    for (i, id) in ids.iter().enumerate() {
+        let bal = if i % 2 == 0 { "100.009" } else { "99.991" };
+        c.execute(
+            "UPDATE accounts SET balance = $2::text::numeric WHERE id = $1::text::uuid",
+            &[id, &bal],
+        )
+        .unwrap();
+    }
+    let now_many = k
+        .run(&body(
+            r#"{"controlId":"$ID","reason":"$R","approvalId":"appr-small-now","operationId":"$OP"}"#,
+            &[("$ID", &control_id), ("$OP", &k.next_op())],
+        ))
+        .unwrap();
+    assert_eq!(st(&now_many, "status"), "FAIL");
+    assert_eq!(st(&now_many, "phase"), "invariant");
+    assert_equal(
+        at(&now_many, "assets"),
+        r#"[{"assetId":"USDT","observed":"0.108","expected":"0","difference":"0.108","tolerance":"0.01"}]"#,
+    );
+
+    // Same pattern in `balance_after` at a past instant (with cached balances restored) fails too.
+    c.batch_execute("ALTER TABLE ledger_entries DISABLE TRIGGER ledger_entries_immutable")
+        .unwrap();
+    for (i, id) in ids.iter().enumerate() {
+        let ba = if i % 2 == 0 { "100.009" } else { "99.991" };
+        c.execute(
+            "UPDATE accounts SET balance = 100 WHERE id = $1::text::uuid",
+            &[id],
+        )
+        .unwrap();
+        c.execute(
+            "UPDATE ledger_entries SET balance_after = $2::text::numeric WHERE account_id = $1::text::uuid",
+            &[id, &ba],
+        )
+        .unwrap();
+    }
+    c.batch_execute("ALTER TABLE ledger_entries ENABLE TRIGGER ledger_entries_immutable")
+        .unwrap();
+    let past_many = k
+        .run(&body(
+            r#"{"controlId":"$ID","reason":"$R","asOf":"$AT","margin":"0","approvalId":"appr-small-past","operationId":"$OP"}"#,
+            &[
+                ("$ID", &control_id),
+                ("$AT", &Instant(CUT).iso()),
+                ("$OP", &k.next_op()),
+            ],
+        ))
+        .unwrap();
+    assert_eq!(st(&past_many, "status"), "FAIL");
+    assert_eq!(st(&past_many, "phase"), "invariant");
+    assert_equal(
+        at(&past_many, "assets"),
+        r#"[{"assetId":"USDT","observed":"0.108","expected":"0","difference":"0.108","tolerance":"0.01"}]"#,
+    );
+
+    // Single account drift above tolerance at the current instant still fails as today.
+    let single_user = "abcdeaaa-5555-4555-8555-000000000299";
+    k.fund(single_user, "USDT", "100", "test", "recon-single-drift");
+    let single_id = k.user_account(single_user, "USDT");
+    let single_ctrl = k
+        .define(&body(
+            r#"{"template":"ledger_invariant","accountSet":{"mode":"explicit","accountIds":["$A"]},
+                "schedule":{"cadence":"daily","hour":0,"minute":0},"severity":"info","tolerance":{"default":"0.01"},
+                "reason":"$R","activate":true}"#,
+            &[("$A", &single_id)],
+        ))
+        .unwrap();
+    c.execute(
+        "UPDATE accounts SET balance = 105 WHERE id = $1::text::uuid",
+        &[&single_id],
+    )
+    .unwrap();
+    let single_run = k
+        .run(&body(
+            r#"{"controlId":"$ID","reason":"$R","approvalId":"appr-single-drift","operationId":"$OP"}"#,
+            &[("$ID", &st(&single_ctrl, "id")), ("$OP", &k.next_op())],
+        ))
+        .unwrap();
+    assert_eq!(st(&single_run, "status"), "FAIL");
+    assert_eq!(st(&single_run, "phase"), "invariant");
+    assert_equal(
+        at(&single_run, "assets"),
+        r#"[{"assetId":"USDT","observed":"5","expected":"0","difference":"5","tolerance":"0.01"}]"#,
+    );
+}
+
 #[test]
 fn reconciles_one_rails_boundary_against_that_rails_own_statement_equal_is_pass_a_gap_is_fail_a_blank_url_is_unset_with_its_code()
  {

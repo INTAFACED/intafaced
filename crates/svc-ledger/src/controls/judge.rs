@@ -536,4 +536,89 @@ mod tests {
         ids.sort_by(|a, b| locale_compare(a, b));
         assert_eq!(ids, vec!["10", "aa", "ab", "Ab", "AB", "B"]);
     }
+
+    #[test]
+    fn with_drift_sums_drifts_under_tolerance_across_accounts_before_judging() {
+        // #12413: tolerance 0.01, 2,000 accounts each 0.009 off (half +0.009, half -0.009 so
+        // signed drifts cancel, yet 18 USDT of balance is unexplained).
+        let t = tol("0.01");
+        let base = parse_amount("100").unwrap();
+        let small = parse_amount("0.009").unwrap();
+        let mut accounts = Vec::with_capacity(2_000);
+        let mut cached = Vec::with_capacity(2_000);
+        let mut replayed = Vec::with_capacity(2_000);
+        for i in 0..2_000 {
+            let id = format!("acct-{i}");
+            accounts.push((id.clone(), "USDT".to_owned()));
+            let bal = if i % 2 == 0 {
+                base + small
+            } else {
+                base - small
+            };
+            cached.push((id.clone(), bal));
+            replayed.push((id, base));
+        }
+        let rows = equal_assets(
+            &vec![("USDT".to_owned(), parse_amount("200000").unwrap())],
+            &vec![("USDT".to_owned(), parse_amount("200000").unwrap())],
+            Some(&t),
+            true,
+            true,
+        )
+        .unwrap();
+        let judged =
+            with_drift(rows, &accounts, Some(&Drift { cached, replayed }), Some(&t)).unwrap();
+        assert_eq!(fold_assets(&judged, false).unwrap(), Status::Fail);
+        assert_eq!(judged.len(), 1);
+        assert_eq!(judged[0].asset_id, "USDT");
+        assert_eq!(judged[0].observed, Some(parse_amount("18").unwrap()));
+        assert_eq!(judged[0].expected, Some(Amount::ZERO));
+        assert_eq!(judged[0].difference, Some(parse_amount("18").unwrap()));
+
+        // Summed drift at tolerance passes; single account drift above tolerance still fails.
+        let pair_accounts = vec![
+            ("a".to_owned(), "USDT".to_owned()),
+            ("b".to_owned(), "USDT".to_owned()),
+        ];
+        let equal_rows = equal_assets(
+            &vec![("USDT".to_owned(), parse_amount("200").unwrap())],
+            &vec![("USDT".to_owned(), parse_amount("200").unwrap())],
+            Some(&t),
+            true,
+            true,
+        )
+        .unwrap();
+        let within_tol = with_drift(
+            equal_rows.clone(),
+            &pair_accounts,
+            Some(&Drift {
+                cached: vec![
+                    ("a".to_owned(), parse_amount("100.005").unwrap()),
+                    ("b".to_owned(), parse_amount("99.995").unwrap()),
+                ],
+                replayed: vec![("a".to_owned(), base), ("b".to_owned(), base)],
+            }),
+            Some(&t),
+        )
+        .unwrap();
+        assert_eq!(fold_assets(&within_tol, false).unwrap(), Status::Pass);
+
+        let single = with_drift(
+            equal_rows,
+            &pair_accounts,
+            Some(&Drift {
+                cached: vec![
+                    ("a".to_owned(), parse_amount("105").unwrap()),
+                    ("b".to_owned(), base),
+                ],
+                replayed: vec![("a".to_owned(), base), ("b".to_owned(), base)],
+            }),
+            Some(&t),
+        )
+        .unwrap();
+        assert_eq!(fold_assets(&single, false).unwrap(), Status::Fail);
+        assert_eq!(single[0].observed, Some(parse_amount("5").unwrap()));
+        assert_eq!(single[0].expected, Some(Amount::ZERO));
+        assert_eq!(single[0].difference, Some(parse_amount("5").unwrap()));
+    }
 }
