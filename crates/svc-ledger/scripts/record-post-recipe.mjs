@@ -36,6 +36,9 @@
 // - `tests/fixtures/post-recipe-trade-4.golden.jsonl`: the same for svc-trade's spot fills (`TRADE_RECIPES_4`: two
 //   customers matched, the maker's rebate, the token buyback taking a resting ask) and a fill's `attribution` (one stamp
 //   for the maker and one for the taker).
+// - `tests/fixtures/post-recipe-trade-5.golden.jsonl`: the same for the fee charge in both modes (`TRADE_RECIPES_5`:
+//   svc-agents' usage charge in the asset, svc-trade's spot fee in the token), recorded for both and for a caller with
+//   no grant for it; it holds the frozen `feeCharge` bodies too.
 //
 // The door is `handleS2sPostRecipe` as the deleted service ran it up to `ledger.post` (read it in git history:
 // `git show 653924e16^:services/svc-ledger/src/s2s-http.ts`), over this package's own record, gate and recipes. Before
@@ -223,9 +226,13 @@ const TRADE_RECIPES_2 = [
 const TRADE_RECIPES_3 = ['buybackOrderHold', 'buybackOrderHoldRelease'];
 // svc-trade's spot fills, recorded below in a file of its own.
 const TRADE_RECIPES_4 = ['tradeFill', 'tradeFillMakerRebate', 'buybackTakerFill'];
+const TRADE_RECIPES_5 = ['feeCharge'];
 // A frozen body that names one of svc-bank's recipes (the deleted service did not post `deposit`) is held by svc-bank's
 // recording instead: the frozen answer was the door before it took the recipe.
 const SUPERSEDED = [];
+// A frozen `feeCharge` body is held by the fee charge's own recording: the frozen answer was the door before it took the
+// token mode, so a token body it refused for its mode alone is now refused for its fields.
+const FEE_SUPERSEDED = [];
 
 // ── The frozen recording, replayed ─────────────────────────────────────────────────────────────────────────────────
 
@@ -256,6 +263,10 @@ const FROZEN = `${CRATE}tests/fixtures/post-recipe.golden.jsonl`;
       SUPERSEDED.push(body);
       continue;
     }
+    if (isRecord(body) && TRADE_RECIPES_5.includes(body.recipe)) {
+      FEE_SUPERSEDED.push(body);
+      continue;
+    }
     callers.forEach((caller, i) => {
       const got = answer(caller, body);
       if (got !== answers[said[i]]) {
@@ -268,7 +279,9 @@ const FROZEN = `${CRATE}tests/fixtures/post-recipe.golden.jsonl`;
       replayed++;
     });
   }
-  console.log(`${replayed} frozen answers replayed, all the same; ${SUPERSEDED.length} bodies held by svc-bank's recording`);
+  console.log(
+    `${replayed} frozen answers replayed, all the same; ${SUPERSEDED.length} bodies held by svc-bank's recording, ${FEE_SUPERSEDED.length} by the fee charge's`,
+  );
 }
 
 // ── svc-bank's bodies ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -1809,6 +1822,63 @@ TRADE_BODIES_4.push(
   { recipe: 'tradeFill', input: { ...TRADE_FILL, takerFeeBps: 10_000 }, attribution: FILL_ATTRIBUTIONS[0] },
 );
 
+// ── The fee charge in both modes (`TRADE_RECIPES_5`): svc-agents' usage charge in the asset, svc-trade's spot fee in the
+// token at the payer's stake discount (`fee-ifc.ts`) ────────────────────────────────────────────────────────────────
+
+const FEE_CALLERS = [
+  { kind: 'bound', service: 'svc-trade' },
+  { kind: 'bound', service: 'svc-agents' },
+  { kind: 'bound', service: 'svc-market' },
+  { kind: 'legacy', claimed: 'svc-trade' },
+  { kind: 'legacy', claimed: null },
+  null,
+];
+const TOKEN_FEE = {
+  chargeId: `ifc:${TAKER_ORDER}:7:taker`,
+  userId: USER,
+  module: 'trade',
+  reason: 'trade.fill.fee_ifc',
+  mode: 'token',
+  tokenAssetId: 'IFC',
+  grossTokenAmount: '100',
+  discountBps: 2000,
+};
+const ASSET_FEE = { chargeId: 'agent.usage:w1', userId: USER, module: 'agents', mode: 'asset', assetId: 'USDC', amount: '0.25' };
+const CHARGE_IDS = ['a:b', 'x', '', 'a b', 'c'.repeat(128), 'c'.repeat(129), 7, null];
+const FEE_MODULES = ['agents', 'Trade', 'a.b', '', 7, null];
+const FEE_REASONS = ['fee.charged', 'Fee', 'r'.repeat(64), 'r'.repeat(65), '', 7, null];
+FIELDS.feeCharge = {
+  chargeId: CHARGE_IDS,
+  userId: SOME_IDS,
+  module: FEE_MODULES,
+  reason: FEE_REASONS,
+  mode: ['asset', 'TOKEN', '', null],
+  tokenAssetId: ASSETS,
+  grossTokenAmount: SOME_AMOUNTS,
+  discountBps: FILL_BPS,
+};
+const FEE_BODIES = [
+  // The discount rounds up, in the payer's favour; the smallest net; a net of nothing; the largest gross; no discount.
+  { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: '100.000000000000000001' } },
+  { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: '0.000000000000000003', discountBps: 3_333 } },
+  { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: '0.000000000000000001', discountBps: 1 } },
+  { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: MAX, discountBps: 9_999 } },
+  { recipe: 'feeCharge', input: { ...TOKEN_FEE, discountBps: 0 } },
+  { recipe: 'feeCharge', input: (({ reason: _r, ...rest }) => rest)(TOKEN_FEE) },
+  // One mode's fields under the other mode, and both at once.
+  { recipe: 'feeCharge', input: { ...ASSET_FEE, mode: 'token' } },
+  { recipe: 'feeCharge', input: { ...TOKEN_FEE, mode: 'asset' } },
+  { recipe: 'feeCharge', input: { ...TOKEN_FEE, assetId: 'IFC', amount: '80' } },
+  { recipe: 'feeCharge', input: ASSET_FEE },
+  // The frozen bodies that name the fee charge.
+  ...FEE_SUPERSEDED,
+];
+fuzz(FEE_BODIES, 'feeCharge', TOKEN_FEE);
+// The order's stamp on the token charge, as svc-trade stamps it, and each malformed stamp.
+for (const attribution of [...ATTRIBUTIONS, FILL_ATTRIBUTIONS[0]]) {
+  FEE_BODIES.push({ recipe: 'feeCharge', input: TOKEN_FEE, attribution });
+}
+
 /** Each distinct body's answer for each caller; every recipe must book for the first caller at least once. */
 function recording(recipes, bodies, callers = CALLERS) {
   const answers = [];
@@ -1847,6 +1917,7 @@ const trade = recording(TRADE_RECIPES, TRADE_BODIES, TRADE_CALLERS);
 const trade2 = recording(TRADE_RECIPES_2, TRADE_BODIES_2, TRADE_CALLERS);
 const trade3 = recording(TRADE_RECIPES_3, TRADE_BODIES_3, TRADE_CALLERS);
 const trade4 = recording(TRADE_RECIPES_4, TRADE_BODIES_4, TRADE_CALLERS);
+const trade5 = recording(TRADE_RECIPES_5, FEE_BODIES, FEE_CALLERS);
 
 // ── The record's schemas, in the door's tree ───────────────────────────────────────────────────────────────────────
 
@@ -2065,6 +2136,7 @@ const outputs = [
   [`${CRATE}tests/fixtures/post-recipe-trade-2.golden.jsonl`, trade2.text],
   [`${CRATE}tests/fixtures/post-recipe-trade-3.golden.jsonl`, trade3.text],
   [`${CRATE}tests/fixtures/post-recipe-trade-4.golden.jsonl`, trade4.text],
+  [`${CRATE}tests/fixtures/post-recipe-trade-5.golden.jsonl`, trade5.text],
 ];
 let stale = 0;
 for (const [file, text] of outputs) {
@@ -2080,6 +2152,6 @@ for (const [file, text] of outputs) {
   } else writeFileSync(file, text);
 }
 console.log(
-  `${bank.cases} + ${bank2.cases} svc-bank bodies (${bank.posts} + ${bank2.posts} distinct posts) for ${CALLERS.length} callers, ${ops.cases} svc-ops bodies (${ops.posts} distinct posts) for ${OPS_CALLERS.length} callers, ${token.cases} svc-token bodies (${token.posts} distinct posts) for ${TOKEN_CALLERS.length} callers, ${campaigns.cases} svc-campaigns bodies (${campaigns.posts} distinct posts) for ${CAMPAIGNS_CALLERS.length} callers, ${p2p.cases} svc-p2p bodies (${p2p.posts} distinct posts) for ${P2P_CALLERS.length} callers, ${market.cases} svc-market bodies (${market.posts} distinct posts) for ${MARKET_CALLERS.length} callers, ${trade.cases} + ${trade2.cases} + ${trade3.cases} + ${trade4.cases} svc-trade bodies (${trade.posts} + ${trade2.posts} + ${trade3.posts} + ${trade4.posts} distinct posts) for ${TRADE_CALLERS.length} callers, ${nodesOut.length} schema parts, ${casesOut.length} input cases`,
+  `${bank.cases} + ${bank2.cases} svc-bank bodies (${bank.posts} + ${bank2.posts} distinct posts) for ${CALLERS.length} callers, ${ops.cases} svc-ops bodies (${ops.posts} distinct posts) for ${OPS_CALLERS.length} callers, ${token.cases} svc-token bodies (${token.posts} distinct posts) for ${TOKEN_CALLERS.length} callers, ${campaigns.cases} svc-campaigns bodies (${campaigns.posts} distinct posts) for ${CAMPAIGNS_CALLERS.length} callers, ${p2p.cases} svc-p2p bodies (${p2p.posts} distinct posts) for ${P2P_CALLERS.length} callers, ${market.cases} svc-market bodies (${market.posts} distinct posts) for ${MARKET_CALLERS.length} callers, ${trade.cases} + ${trade2.cases} + ${trade3.cases} + ${trade4.cases} svc-trade bodies (${trade.posts} + ${trade2.posts} + ${trade3.posts} + ${trade4.posts} distinct posts) for ${TRADE_CALLERS.length} callers, ${trade5.cases} fee charge bodies (${trade5.posts} distinct posts) for ${FEE_CALLERS.length} callers, ${nodesOut.length} schema parts, ${casesOut.length} input cases`,
 );
 if (stale) process.exit(1);

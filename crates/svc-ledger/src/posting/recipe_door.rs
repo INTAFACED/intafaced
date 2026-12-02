@@ -693,26 +693,62 @@ fn house_fees(module: &str, asset_id: &str, direction: &'static str, amount: Amo
     )
 }
 
-/// `feeCharge({ ...i, amount: parseAmount(i.amount) })` in its asset mode: the person's available down, the module's fee
-/// pot up. Custodial: the custody switch refuses it while the layer is off.
+/// `feeCharge` in either mode, custodial both (the custody switch refuses it while the layer is off). The asset mode
+/// (`{ ...i, amount: parseAmount(i.amount) }`): the person's available down, the module's fee pot up, in the asset. The
+/// token mode (`{ ...i, grossTokenAmount: parseAmount(i.grossTokenAmount) }`): the same legs in the token, for the gross
+/// less the stake discount, the discount rounded up in the payer's favour.
 fn fee_charge(input: &Json) -> Result<Request, String> {
-    let amount = parse_amount(field(input, "amount"))?;
-    if amount <= Amount::ZERO {
-        return Err("fee amount must be positive".to_owned());
-    }
     let module = field(input, "module");
-    let asset_id = field(input, "assetId");
+    let user_id = field(input, "userId");
     let reason = match input.get("reason") {
         Some(Json::String(r)) => r.clone(),
         _ => "fee.charged".to_owned(),
     };
+    let key = format!("fee:{module}:{}", field(input, "chargeId"));
+    let (asset_id, amount, meta) = if field(input, "mode") == "token" {
+        let gross = parse_amount(field(input, "grossTokenAmount"))?;
+        if gross <= Amount::ZERO {
+            return Err("fee amount must be positive".to_owned());
+        }
+        // The record took a whole number in 0..=9999 (`discountBps`); the recipe's own bounds, as it writes them.
+        let sent = count(input, "discountBps");
+        let bps = match &sent {
+            Json::Number(n) if n.fract() == 0.0 && (0.0..=9_999.0).contains(n) => {
+                (0..=9_999_i128).find(|b| (*b as f64) == *n)
+            }
+            _ => None,
+        }
+        .ok_or_else(|| {
+            format!(
+                "Fee discount must be between 0 and 9999 bps, got {}",
+                sent.compact()
+            )
+        })?;
+        let net = gross - mul_ratio(gross, bps, 10_000, Rounding::Ceil);
+        if net <= Amount::ZERO {
+            return Err("discounted fee amount must be positive".to_owned());
+        }
+        let meta = vec![
+            ("mode".to_owned(), Json::str("token")),
+            ("discountBps".to_owned(), sent),
+            ("gross".to_owned(), scaled_text(gross)),
+        ];
+        (field(input, "tokenAssetId"), net, meta)
+    } else {
+        let amount = parse_amount(field(input, "amount"))?;
+        if amount <= Amount::ZERO {
+            return Err("fee amount must be positive".to_owned());
+        }
+        let meta = vec![("mode".to_owned(), Json::str("asset"))];
+        (field(input, "assetId"), amount, meta)
+    };
     Ok(Request {
-        idempotency_key: format!("fee:{module}:{}", field(input, "chargeId")),
+        idempotency_key: key,
         module: module.to_owned(),
         reason,
-        meta: vec![("mode".to_owned(), Json::str("asset"))],
+        meta,
         entries: vec![
-            Leg::available("user", field(input, "userId"), asset_id, "credit", amount),
+            Leg::available("user", user_id, asset_id, "credit", amount),
             house_fees(module, asset_id, "debit", amount),
         ],
     })

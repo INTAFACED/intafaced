@@ -40,7 +40,10 @@ const mockState: {
   candles: Record<string, unknown[]>;
   /** The lines each drawn chart was handed, newest render last. */
   chartLines: Array<readonly ChartOrderLine[]>;
+  /** The leverage the account set on a market (`lev:<owner>:<symbol>`), with no position needed; null reads as none set. */
+  leverage: { symbol: string; leverageBps: number; marginMode: 'isolated' | 'cross' } | null;
 } = {
+  leverage: null,
   best: null,
   reads: [],
   candles: {},
@@ -79,6 +82,8 @@ vi.mock('../../../features/trade/venue/shared-read', () => ({
         failure: null,
         reload: vi.fn(),
       };
+    if (key.startsWith('lev:') && mockState.leverage && key.endsWith(`:${mockState.leverage.symbol}`))
+      return { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.leverage }, failure: null, reload: vi.fn() };
     if (key.startsWith('venue-recent-orders:'))
       return { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.recent }, failure: null, reload: vi.fn() };
     if (key.startsWith('venue-history:') && key.endsWith(':day'))
@@ -229,6 +234,7 @@ beforeEach(() => {
   deskState.changes = [];
   mockState.balances = [];
   mockState.best = null;
+  mockState.leverage = null;
   mockState.recent = [];
   savePreferences({ hideBalances: false, accessibleColours: false });
   // A held long and a resting order, so the positions and orders tabs draw their rows and row actions.
@@ -1225,6 +1231,25 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     type(box('perps-ticket-price'), '60000');
     expect(cost().getAttribute('data-value')).toBeNull();
     expect(cost().textContent).toBe('At review');
+  });
+
+  // The first order on a market, with no position yet, takes the leverage the person signed on the desk.
+  it('with no position, the leverage set on the market gives the margin and the estimated cost before the review', () => {
+    mockState.best = { bid: '59999.9', ask: '60000.1' };
+    mockState.balances = [{ asset: 'USDC', free: '3000', locked: '0', total: '3000' }];
+    mockState.positions = [];
+    mockState.leverage = { symbol: 'BTC-PERP', leverageBps: 50_000, marginMode: 'isolated' };
+    render(perps());
+    press('Limit');
+    type(box('perps-ticket-size'), '0.01');
+    type(box('perps-ticket-price'), '59000');
+    const cost = ticket().querySelector('[data-testid="perps-ticket-cost"]')!;
+    // 0.01 at 59,000 is 590; at the 5x set that is 118 of margin; a resting buy pays the maker 1 bp, 0.059.
+    expect(cost.getAttribute('data-value')).toBe('118.059');
+    expect(cost.textContent).toBe('118.059 USDC');
+    const summary = ticket().querySelector('[data-testid="venue-ticket-summary"]')!.textContent;
+    expect(summary).toContain('Margin at 5x118 USDC');
+    expect(ticket().querySelector('[data-testid="perps-ticket-available"]')?.textContent).toBe('Margin available 3,000 USDC');
   });
 
   it('a size or price off the lot or tick step typed in a stepper box is still refused at Review, naming the step; nothing is asked of the venue', async () => {

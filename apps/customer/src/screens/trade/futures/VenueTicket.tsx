@@ -137,6 +137,11 @@ export function Ticket({
   const signPrepared = useSignPrepared(owner);
   const exitSigner = useExitSigner(owner);
   const best = useVenueRead((signal) => venue.bestPrices(market.symbol, signal), `best:${market.symbol}`, VENUE_POLL_MS);
+  const leverageSet = useVenueRead(
+    (signal) => venue.leverage(owner, market.symbol, signal),
+    `lev:${owner}:${market.symbol}`,
+    VENUE_POLL_MS,
+  );
   const [problem, setProblem] = useState<string | null>(null);
   const [problemCode, setProblemCode] = useState<string | null>(null);
   const [bandRefusal, setBandRefusal] = useState<string | null>(null);
@@ -226,7 +231,7 @@ export function Ticket({
     book: best.data ? { bestBid: best.data.value.bid, bestAsk: best.data.value.ask } : null,
     size,
     entry,
-    position: account.positions.data?.value.find((x) => x.symbol === market.symbol),
+    position: account.positions.data?.value.find((x) => x.symbol === market.symbol) ?? leverageSet.data?.value ?? undefined,
     builderFeeBps: status.builder?.feeBps ?? null,
   });
   const quoted = (value: string | null) => (value === null ? t('At review') : `${displayAmount(value)} ${market.quoteAsset}`);

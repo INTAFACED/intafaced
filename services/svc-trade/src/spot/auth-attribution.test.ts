@@ -3,7 +3,6 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { Principal } from '@intafaced/auth';
-import { recipes } from '@intafaced/ledger-client';
 import { postRecipeRequest } from '@intafaced/ledger-client/post-recipe';
 import {
   AUTH_ATTRIBUTION_MISSING,
@@ -15,8 +14,8 @@ import {
   houseMmAttribution,
   requireAuthAttribution,
   stampAuthAttribution,
+  withCallAttribution,
   withFillCallAttribution,
-  withLedgerAttribution,
 } from './auth-attribution.js';
 import { TradeError } from './types.js';
 
@@ -74,15 +73,20 @@ describe('R-auth attribution mill — stamp or refuse by name', () => {
   });
 
   it('ledger meta carries the stamp — hold and two-sided fill', () => {
-    const hold = withLedgerAttribution(
-      recipes.orderHold({
-        orderId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-        userId: '11111111-1111-4111-8111-111111111111',
-        assetId: 'USDT',
-        amount: 1n,
-      }),
-      { sessionId: 'sess-1', apiKeyId: null },
-    );
+    const hold = postRecipeRequest(
+      withCallAttribution(
+        {
+          recipe: 'orderHold',
+          input: {
+            orderId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+            userId: '11111111-1111-4111-8111-111111111111',
+            assetId: 'USDT',
+            amount: '0.000000000000000001',
+          },
+        },
+        { sessionId: 'sess-1', apiKeyId: null },
+      ),
+    ).request;
     expect(hold.meta).toMatchObject({ sessionId: 'sess-1', apiKeyId: null, orderId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' });
 
     const fill = postRecipeRequest(

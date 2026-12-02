@@ -4,7 +4,7 @@ import { MemoryLedger } from './memory-ledger.js';
 import { formatAmount, parseAmount } from './money.js';
 import { classifyPostOutcome } from './post-outcome.js';
 import { LEDGER_ACK_INVALID_MESSAGE } from './http-client.js';
-import { rewardsEngine } from './accounts.js';
+import { houseFees, rewardsEngine, userAvailable } from './accounts.js';
 import { recipes } from './recipes/index.js';
 import { LedgerError } from './types.js';
 import { LEDGER_POST_ALLOWLIST } from './gate/caller-allowlist.js';
@@ -1480,5 +1480,53 @@ describe("postRecipeRequest: svc-trade's spot fills, and a fill's attribution", 
     expect(grants.tradeFill).toBeDefined();
     expect(grants.tradeFillMakerRebate).toBeDefined();
     expect(grants.buybackTakerFill).toBeDefined();
+  });
+});
+
+describe("postRecipeRequest: svc-trade's spot fee paid in the token is the registry's feeCharge, key and body", () => {
+  const PAYER = 'abcdef33-3333-4333-8333-333333333333';
+  const TOKEN_FEE = {
+    chargeId: 'ifc:BTC-USDT:7:taker',
+    userId: PAYER,
+    module: 'trade',
+    reason: 'trade.fill.fee_ifc',
+    mode: 'token',
+    tokenAssetId: 'IFC',
+    grossTokenAmount: '100.000000000000000001',
+    discountBps: 2000,
+  } as const;
+
+  it('is exactly recipes.feeCharge in token mode, under fee:trade:<chargeId>, the discount rounded in the payer favour', () => {
+    const { request } = postRecipeRequest({ recipe: 'feeCharge', input: TOKEN_FEE });
+    expect(request).toEqual(recipes.feeCharge({ ...TOKEN_FEE, grossTokenAmount: parseAmount(TOKEN_FEE.grossTokenAmount) }));
+    expect(request.idempotencyKey).toBe('fee:trade:ifc:BTC-USDT:7:taker');
+    // 20% of 100.000000000000000001 is 20.0000000000000000002, rounded up to ...001: the payer pays 80, not 80.000000000000000001.
+    expect(request.entries.map((e) => [e.account, e.direction, e.amount])).toEqual([
+      [userAvailable(PAYER, 'IFC'), 'credit', parseAmount('80')],
+      [houseFees('trade', 'IFC'), 'debit', parseAmount('80')],
+    ]);
+    expect(request.meta).toEqual({ mode: 'token', discountBps: 2000, gross: parseAmount(TOKEN_FEE.grossTokenAmount).toString() });
+  });
+
+  it("carries the order's stamp after the recipe's meta, as svc-trade stamped the charge it built", () => {
+    const { request } = postRecipeRequest({ recipe: 'feeCharge', input: TOKEN_FEE, attribution: { sessionId: 'sess-1', apiKeyId: null } });
+    expect(Object.entries(request.meta ?? {}).slice(-2)).toEqual([
+      ['sessionId', 'sess-1'],
+      ['apiKeyId', null],
+    ]);
+  });
+
+  it('refuses a discount of 10 000 bps or more, a net of nothing, a fractional bps, and a token body carrying the asset fields', () => {
+    refusesInput({ recipe: 'feeCharge', input: { ...TOKEN_FEE, discountBps: 10_000 } });
+    refusesInput({ recipe: 'feeCharge', input: { ...TOKEN_FEE, discountBps: -1 } });
+    refusesInput({ recipe: 'feeCharge', input: { ...TOKEN_FEE, discountBps: 2.5 } });
+    refusesInput({ recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: '0.000000000000000001', discountBps: 1 } });
+    refusesInput({ recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: '0' } });
+    refusesInput({ recipe: 'feeCharge', input: { ...TOKEN_FEE, assetId: 'IFC', amount: '80' } });
+    refusesInput({ recipe: 'feeCharge', input: { ...TOKEN_FEE, mode: 'asset' } });
+  });
+
+  it('svc-trade holds the feeCharge grant', () => {
+    expect((LEDGER_POST_ALLOWLIST['svc-trade'] as Record<string, unknown>).feeCharge).toBeDefined();
   });
 });
