@@ -889,12 +889,13 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
-      # This shard's custody switch (#11077): a launch-desk shard (Order 1 journeys) starts its stack with custody as
-      # launch runs it, the value the hosted beta reads from the same home (tooling/scripts/launch-custody.mjs); a shard of
-      # frozen journeys keeps today's default. The planner never mixes the two in one shard (journey-shards.mjs
-      # planByCustody), and this step fails a plan that does. Without a plan, Playwright's own split mixes them, and a
-      # launch-desk step that passed there would be proof on a setting launch won't run, so the shard stops red here.
-      # The journeys revert's probes set it the same way (journey-shard.sh custody, journeys-revert-probe.sh).
+      # This shard's custody switch (#11077) and test-markets switch (#12369): a launch-desk shard (Order 1 journeys)
+      # starts its stack with custody off and test markets off (`LOCAL_STACK_TEST_MARKETS=off`), as the hosted beta runs
+      # them (tooling/scripts/launch-custody.mjs, tooling/beta/beta-host.mjs); a shard of frozen journeys keeps today's
+      # default (`on`). The planner never mixes the two in one shard (journey-shards.mjs planByCustody), and this step
+      # fails a plan that does. Without a plan, Playwright's own split mixes them, and a launch-desk step that passed
+      # there would be proof on a setting launch won't run, so the shard stops red here.
+      # The journeys revert's probes set both switches the same way (journey-shard.sh custody, journeys-revert-probe.sh).
       - name: This shard's custody switch
         env:
           SHARDS: ${{ needs.touch.outputs.shards }}
@@ -905,8 +906,9 @@ jobs:
             exit 1
           fi
           custody=$(bash tooling/ci/journey-shard.sh custody "$(jq -r --argjson n "$SHARD" '.[$n - 1]' <<<"$SHARDS")")
-          echo "custody $custody (tooling/scripts/launch-custody.mjs)"
+          echo "custody $custody, test markets $custody (tooling/scripts/launch-custody.mjs)"
           echo "LOCAL_STACK_CUSTODY_LAYER=$custody" >> "$GITHUB_ENV"
+          echo "LOCAL_STACK_TEST_MARKETS=$custody" >> "$GITHUB_ENV"
 
       # The browser and its system packages come from GitHub's cache, so an outage of Ubuntu's mirror or the browser host
       # does not stop the shard (.github/actions/browser says why and how). Every outside call there is time-boxed and

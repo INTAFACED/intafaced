@@ -38,7 +38,7 @@ for c in "${!group[@]}"; do
   echo "custody $c:${group[$c]}"
   stop
   rm -rf "$LOCAL_STACK_STATE"
-  export LOCAL_STACK_CUSTODY_LAYER="$c" JOURNEY_FILES="${group[$c]# }" JOURNEY_RETRIES=0 JOURNEY_FAIL_FAST=0
+  export LOCAL_STACK_CUSTODY_LAYER="$c" LOCAL_STACK_TEST_MARKETS="$c" JOURNEY_FILES="${group[$c]# }" JOURNEY_RETRIES=0 JOURNEY_FAIL_FAST=0
   export JOURNEY_REPORT="$report.$c"
   rm -f "$JOURNEY_REPORT"
   bash "$shard" start

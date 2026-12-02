@@ -52,6 +52,7 @@
     "garden/no-hand-post-outcome": "error",
     "garden/no-raw-stream": "error",
     "garden/no-old-kit": "error",
+    "garden/no-own-market-read": "error",
     "garden/no-switch-router": "error",
     "garden/no-bank-list": "error",
     "garden/no-cross-feature-import": "error",

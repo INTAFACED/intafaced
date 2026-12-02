@@ -40,6 +40,7 @@ import { testPostgresRules } from './test-postgres-rule.js';
 import { localeFormatRules } from './locale-format-rule.js';
 import { rawStreamRules } from './raw-stream-rule.js';
 import { oldKitRules } from './old-kit-rule.js';
+import { ownMarketReadRules } from './own-market-read-rule.js';
 
 const TEST_FILE = /(\.(test|spec|testkit)\.[cm]?[jt]sx?$)|(\.pw\.[cm]?[jt]s$)|(\/(test|tests|__tests__)\/)/u;
 const isTest = (context) => TEST_FILE.test(context.filename ?? context.getFilename());
@@ -258,5 +259,6 @@ export default {
     ...localeFormatRules,
     ...rawStreamRules,
     ...oldKitRules,
+    ...ownMarketReadRules,
   },
 };
