@@ -19,6 +19,7 @@ import { withMoneySpan } from '../tracing.js';
 import { affiliateLegAfterPaySettlement, fireAffiliateAccrue } from '../affiliate-accrue.js';
 import { fireAffiliatePayout } from '../affiliate-payout.js';
 import type { MerchantRecord, PayServiceInternal, SettlementRecord, SettlementRow, SettlementStatus } from '../payment-service.js';
+import { hasLiveClearingChargeback } from './chargebacks.js';
 import { fundsHeldOf, heldClearingOf } from './funds.js';
 import { PayError, appendEvent, lockPayment, publishedDefaultFeeBps, toSettlement, totalsFor, windowBounds } from './internal.js';
 import { moveSettlement } from './settlement-status.js';
@@ -209,7 +210,7 @@ export async function postPendingSettlement(
           const locked = await lockPayment(tx, payment_id);
           // A dispute opened after the freeze took this payment's clearing back through the opening post, so its
           // captured amount no longer sits in the pool. Counting it would post other payments' money to the merchant.
-          if (locked.status === 'disputed') continue;
+          if (locked.status === 'disputed' || (await hasLiveClearingChargeback(tx, payment_id))) continue;
           const totals = await totalsFor(tx, payment_id);
           const net = totals.captured - totals.refunded;
           if (net <= 0n) continue;
@@ -445,6 +446,7 @@ export async function prepareSettlement(
            LIMIT 1
         `;
         if (openRefund.length > 0) continue;
+        if (await hasLiveClearingChargeback(tx, paymentId)) continue;
 
         const totals = await totalsFor(tx, paymentId);
         const net = totals.captured - totals.refunded;

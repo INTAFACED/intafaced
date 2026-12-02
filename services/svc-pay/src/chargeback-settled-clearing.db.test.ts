@@ -10,7 +10,7 @@ import {
   merchantClearing,
   merchantProceeds,
   parseAmount as amt,
-  railBoundary,
+  recipes,
   type LedgerClient,
   type PostRequest,
 } from '@intafaced/ledger-client';
@@ -66,6 +66,7 @@ describe('chargeback fromClearing is capped at what the disputed payment still h
   let store: PostgresDisputeCaseStore;
   let pay: PayService;
   let lostSettlementReply: boolean;
+  let beforeOpeningPost: (() => Promise<void>) | undefined;
 
   beforeAll(async () => {
     const admin = await openAdmin();
@@ -82,8 +83,14 @@ describe('chargeback fromClearing is capped at what the disputed payment still h
     );
     ledger = new MemoryLedger();
     lostSettlementReply = false;
+    beforeOpeningPost = undefined;
     const wrappedLedger: LedgerClient = {
       post: async (request: PostRequest) => {
+        if (request.reason === 'pay.chargeback.opened' && beforeOpeningPost) {
+          const hook = beforeOpeningPost;
+          beforeOpeningPost = undefined;
+          await hook();
+        }
         if (lostSettlementReply && request.reason === 'pay.settled') {
           await ledger.post(request);
           throw new Error('simulated lost reply after settlement booked');
@@ -192,25 +199,17 @@ describe('chargeback fromClearing is capped at what the disputed payment still h
     const merchant = await createMerchant();
     const p1 = await captureCard(merchant.id, '100');
     await pay.settleWindow(wideWindow('w-drain-p1', merchant.id));
-    // Merchant pays out / spends 70 of proceeds, leaving 30.
-    await ledger.post({
-      idempotencyKey: `test.drain:${p1.id}`,
-      module: 'pay',
-      reason: 'test.proceeds.spent',
-      entries: [
-        { account: merchantProceeds(merchant.id, 'USDT'), direction: 'credit', amount: amt('70') },
-        { account: railBoundary('test-spend', 'USDT'), direction: 'debit', amount: amt('70') },
-      ],
-    });
-    await ledger.post({
-      idempotencyKey: `test.insurance:${p1.id}`,
-      module: 'pay',
-      reason: 'test.insurance.funded',
-      entries: [
-        { account: railBoundary('test-seed', 'USDT'), direction: 'credit', amount: amt('70') },
-        { account: insuranceFund('USDT'), direction: 'debit', amount: amt('70') },
-      ],
-    });
+    await pay.refund(p1.id, amt('70'), { refundId: 'rf-drain-70' });
+    await ledger.post(
+      recipes.chargebackShortfallRecovered({
+        disputeId: 'seed-insurance-70',
+        paymentId: p1.id,
+        merchantId: merchant.id,
+        assetId: 'USDT',
+        rail: 'card-sandbox',
+        amount: amt('70'),
+      }),
+    );
     card.setPartnerTerms(merchant.id, { shortfallCover: { known: true, who: 'house' } });
 
     const p2 = await captureCard(merchant.id, '50');
@@ -342,15 +341,7 @@ describe('chargeback fromClearing is capped at what the disputed payment still h
     const merchant = await createMerchant();
     const p1 = await captureCard(merchant.id, '100');
     await pay.settleWindow(wideWindow('w-unfunded-p1', merchant.id));
-    await ledger.post({
-      idempotencyKey: `test.drain-all:${p1.id}`,
-      module: 'pay',
-      reason: 'test.proceeds.spent',
-      entries: [
-        { account: merchantProceeds(merchant.id, 'USDT'), direction: 'credit', amount: amt('100') },
-        { account: railBoundary('test-spend', 'USDT'), direction: 'debit', amount: amt('100') },
-      ],
-    });
+    await pay.refund(p1.id, amt('100'), { refundId: 'rf-drain-100' });
     const p2 = await captureCard(merchant.id, '50');
 
     await deliver(p1, 'dispute.opened', 'dp-unfunded-1', 'evt-unfunded-1', '100');
@@ -384,6 +375,90 @@ describe('chargeback fromClearing is capped at what the disputed payment still h
     expect(await proceedsOf(merchant.id)).toBe('0');
 
     const s2 = await pay.settleWindow(wideWindow('w-win-p2', merchant.id));
+    expect(s2.status).toBe('posted');
+    expect((await pay.getPayment(p2.id)).status).toBe('settled');
+    expect(await clearingOf(merchant.id)).toBe('0');
+    expect(await proceedsOf(merchant.id)).toBe('50');
+    expect(ledger.reconcile()).toEqual({ ok: true });
+  });
+
+  it('settlement skips a payment with a live planned clearing chargeback so its opening cannot land on P2 clearing', async () => {
+    const merchant = await createMerchant();
+    const p1 = await captureCard(merchant.id, '100');
+    const p2 = await captureCard(merchant.id, '100');
+    expect(await clearingOf(merchant.id)).toBe('200');
+
+    // A settlement runs after P1's chargeback plan is saved and before the opening debit posts.
+    beforeOpeningPost = async () => {
+      const s = await pay.settleWindow(wideWindow('w-race-settle', merchant.id));
+      expect(s.status).toBe('posted');
+      expect(formatAmount(s.gross)).toBe('100');
+    };
+
+    await deliver(p1, 'dispute.opened', 'dp-race-settle', 'evt-race-settle', '100');
+
+    expect((await pay.getPayment(p2.id)).status).toBe('settled');
+    expect((await pay.getPayment(p1.id)).status).toBe('disputed');
+    expect(await clearingOf(merchant.id)).toBe('0');
+    expect(await proceedsOf(merchant.id)).toBe('100');
+    expect(ledger.reconcile()).toEqual({ ok: true });
+  });
+
+  it('concurrent distinct disputes on unsettled P1 serialize their clearing cap so P2 keeps its full 50', async () => {
+    const merchant = await createMerchant();
+    await captureCard(merchant.id, '100');
+    await pay.settleWindow(wideWindow('w-conc-p0', merchant.id));
+
+    const p1 = await captureCard(merchant.id, '100');
+    const p2 = await captureCard(merchant.id, '50');
+    expect(await clearingOf(merchant.id)).toBe('150');
+    expect(await proceedsOf(merchant.id)).toBe('100');
+
+    await Promise.all([
+      deliver(p1, 'dispute.opened', 'dp-conc-1', 'evt-conc-1', '60'),
+      deliver(p1, 'dispute.opened', 'dp-conc-2', 'evt-conc-2', '60'),
+    ]);
+
+    expect(await clearingOf(merchant.id)).toBe('50');
+    expect(await proceedsOf(merchant.id)).toBe('80');
+
+    const s2 = await pay.settleWindow(wideWindow('w-conc-p2', merchant.id));
+    expect(s2.status).toBe('posted');
+    expect((await pay.getPayment(p2.id)).status).toBe('settled');
+    expect(await clearingOf(merchant.id)).toBe('0');
+    expect(await proceedsOf(merchant.id)).toBe('130');
+    expect(ledger.reconcile()).toEqual({ ok: true });
+  });
+
+  it('revalidates an unbooked stored plan after P1 settles so replay draws from proceeds instead of P2 clearing', async () => {
+    const merchant = await createMerchant();
+    const p1 = await captureCard(merchant.id, '100');
+    await pay.settleWindow(wideWindow('w-stale-p1', merchant.id));
+    const p2 = await captureCard(merchant.id, '50');
+
+    // Simulate a pre-existing unbooked plan whose fromClearing was planned before P1 settled.
+    await sql`
+      INSERT INTO pay.payment_events (payment_id, event, payload)
+      VALUES (
+        ${p1.id},
+        'chargeback.opening_planned',
+        ${sql.json({
+          disputeId: 'dp-stale-replay',
+          amount: '100',
+          fromClearing: '100',
+          fromMerchantBalance: '0',
+          shortfall: '0',
+          settledPot: 'proceeds',
+        } as never)}
+      )
+    `;
+
+    await deliver(p1, 'dispute.opened', 'dp-stale-replay', 'evt-stale-replay', '100');
+
+    expect(await clearingOf(merchant.id)).toBe('50');
+    expect(await proceedsOf(merchant.id)).toBe('0');
+
+    const s2 = await pay.settleWindow(wideWindow('w-stale-p2', merchant.id));
     expect(s2.status).toBe('posted');
     expect((await pay.getPayment(p2.id)).status).toBe('settled');
     expect(await clearingOf(merchant.id)).toBe('0');

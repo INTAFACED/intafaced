@@ -4,7 +4,7 @@
  * Moved out of `payment-service.ts` as it was (owner decision 2026-10-23): `PayService` keeps one method per
  * function here, which passes itself as `svc`.
  */
-import { transaction } from '@intafaced/db';
+import { transaction, type Queryable } from '@intafaced/db';
 import { z } from 'zod';
 import { testAcquirerSwitchesAllowed } from '../rails/posture.js';
 import {
@@ -43,7 +43,16 @@ import {
 import { recordDisputeOutcomeConflict } from '../fraud/dispute-outcome-conflict.js';
 import type { ChargebackPlan, ChargebackSplit, PayServiceInternal, PaymentCustody, PaymentView } from '../payment-service.js';
 import { settlementIdempotencyKey } from '../settlement-book.js';
-import { PayError, appendEvent, isInsufficientFunds, openingTxIdFromDetail, postgresErrorCode, readLivePlan } from './internal.js';
+import {
+  PayError,
+  appendEvent,
+  isInsufficientFunds,
+  lockPayment,
+  openingTxIdFromDetail,
+  postgresErrorCode,
+  readLivePlan,
+  totalsFor,
+} from './internal.js';
 
 const CustodyRow = z.object({ custody: z.enum(['platform', 'merchant_wallet', 'partner']).nullish() });
 const ClearingEventRow = z.object({
@@ -82,27 +91,27 @@ async function paymentCustody(svc: PayServiceInternal, paymentId: string): Promi
   return rows[0]?.custody ?? 'platform';
 }
 
-/**
- * How much of THIS payment's captured money can still sit in the merchant's pooled clearing account.
- *
- * Clearing is pooled per merchant: taking more than this payment's remaining share debits other unsettled payments'
- * money and breaks their settlement posts. Once this payment has settled (a `settled` event, status `settled`, or an
- * unreleased `settlement.included` whose ledger post already booked), its share in clearing is 0. Otherwise it is its
- * captured total less clearing refunds (completed or in-flight) and less `fromClearing` taken by other un-won disputes
- * on the same payment.
- */
-async function paymentClearingCap(
-  svc: PayServiceInternal,
-  payment: Pick<PaymentView, 'id' | 'merchantId' | 'assetId' | 'status' | 'capturedAmount' | 'refundedAmount'>,
-  currentDisputeId: string,
-): Promise<Amount> {
-  if (payment.status === 'settled') return 0n;
-  if (payment.capturedAmount <= 0n) return 0n;
+interface ClearingDbState {
+  settled: boolean;
+  pendingSettlements: Array<{ window: string; assetId: string }>;
+  refundedFromEvents: Amount;
+  inFlightRefunds: Amount;
+  priorDisputeClearing: Amount;
+}
 
-  const rawRows: readonly unknown[] = await svc.sql`
+/**
+ * Replays the clearing-affecting events for one payment from `pay.payment_events`.
+ * `excludeDisputeId` omits the caller's own dispute when computing what remains for it.
+ */
+async function readClearingDbState(
+  sql: Queryable,
+  input: { paymentId: string; defaultAssetId: string; excludeDisputeId?: string },
+): Promise<ClearingDbState> {
+  const { paymentId, defaultAssetId, excludeDisputeId } = input;
+  const rawRows: readonly unknown[] = await sql`
     SELECT event, payload
       FROM pay.payment_events
-     WHERE payment_id = ${payment.id}
+     WHERE payment_id = ${paymentId}
        AND event IN (
          'settled',
          'settlement.included',
@@ -129,11 +138,11 @@ async function paymentClearingCap(
     const { event, payload } = parsed.data;
     switch (event) {
       case 'settled':
-        return 0n;
+        return { settled: true, pendingSettlements: [], refundedFromEvents: 0n, inFlightRefunds: 0n, priorDisputeClearing: 0n };
       case 'settlement.included': {
         const settlementId = stringField(payload, 'settlementId');
         const window = stringField(payload, 'window');
-        const assetId = stringField(payload, 'assetId') ?? payment.assetId;
+        const assetId = stringField(payload, 'assetId') ?? defaultAssetId;
         if (settlementId && window) pendingSettlements.set(settlementId, { window, assetId });
         break;
       }
@@ -187,20 +196,63 @@ async function paymentClearingCap(
     }
   }
 
-  for (const pending of pendingSettlements.values()) {
-    const booked = await svc.chargebackBookedTx(settlementIdempotencyKey(payment.merchantId, pending.window, pending.assetId));
-    if (booked) return 0n;
-  }
-
-  const refunded = refundedFromEvents > payment.refundedAmount ? refundedFromEvents : payment.refundedAmount;
   let inFlightRefunds = 0n;
   for (const amt of openRefunds.values()) inFlightRefunds += amt;
   let priorDisputeClearing = 0n;
   for (const [disputeId, taken] of livePlanClearing) {
-    if (disputeId !== currentDisputeId && !wonDisputes.has(disputeId)) priorDisputeClearing += taken;
+    if (disputeId !== excludeDisputeId && !wonDisputes.has(disputeId)) priorDisputeClearing += taken;
   }
 
-  const remaining = payment.capturedAmount - refunded - inFlightRefunds - priorDisputeClearing;
+  return {
+    settled: false,
+    pendingSettlements: [...pendingSettlements.values()],
+    refundedFromEvents,
+    inFlightRefunds,
+    priorDisputeClearing,
+  };
+}
+
+/**
+ * True while this payment has any unvoided, un-won chargeback opening plan reserving a positive clearing leg.
+ * Settlement skips or desyncs such a payment so a planned clearing debit cannot settle out from under it and
+ * land against another payment's pooled clearing.
+ */
+export async function hasLiveClearingChargeback(sql: Queryable, paymentId: string): Promise<boolean> {
+  const state = await readClearingDbState(sql, { paymentId, defaultAssetId: '' });
+  return !state.settled && state.priorDisputeClearing > 0n;
+}
+
+/**
+ * How much of THIS payment's captured money can still sit in the merchant's pooled clearing account.
+ *
+ * Clearing is pooled per merchant: taking more than this payment's remaining share debits other unsettled payments'
+ * money and breaks their settlement posts. Once this payment has settled (a `settled` event, status `settled`, or an
+ * unreleased `settlement.included` whose ledger post already booked), its share in clearing is 0. Otherwise it is its
+ * captured total less clearing refunds (completed or in-flight) and less `fromClearing` taken by other un-won disputes
+ * on the same payment.
+ */
+async function paymentClearingCap(
+  svc: PayServiceInternal,
+  payment: Pick<PaymentView, 'id' | 'merchantId' | 'assetId' | 'status' | 'capturedAmount' | 'refundedAmount'>,
+  currentDisputeId: string,
+): Promise<Amount> {
+  if (payment.status === 'settled') return 0n;
+  if (payment.capturedAmount <= 0n) return 0n;
+
+  const state = await readClearingDbState(svc.sql, {
+    paymentId: payment.id,
+    defaultAssetId: payment.assetId,
+    excludeDisputeId: currentDisputeId,
+  });
+  if (state.settled) return 0n;
+
+  for (const pending of state.pendingSettlements) {
+    const booked = await svc.chargebackBookedTx(settlementIdempotencyKey(payment.merchantId, pending.window, pending.assetId));
+    if (booked) return 0n;
+  }
+
+  const refunded = state.refundedFromEvents > payment.refundedAmount ? state.refundedFromEvents : payment.refundedAmount;
+  const remaining = payment.capturedAmount - refunded - state.inFlightRefunds - state.priorDisputeClearing;
   return remaining > 0n ? remaining : 0n;
 }
 
@@ -324,6 +376,17 @@ export async function openChargeback(
       amount: plan.shortfall,
     };
     const covered = plan.fromClearing + plan.fromMerchantBalance;
+    if (plan.replayed && plan.fromClearing > 0n) {
+      const openingKey = disputeOpeningKey(request);
+      const openingBooked = await svc.chargebackBookedTx(openingKey);
+      if (!openingBooked) {
+        const liveCap = await paymentClearingCap(svc, payment, input.disputeId);
+        if (plan.fromClearing > liveCap) {
+          const racedBooked = await svc.voidChargebackPlan(input.paymentId, input.disputeId, plan.planSeq, openingKey);
+          if (!racedBooked && attempt === 0) continue;
+        }
+      }
+    }
     try {
       if (plan.shortfall > 0n) {
         const shortfallBooked = await svc.chargebackBookedTx(chargebackKeys(input.disputeId).shortfall);
@@ -439,39 +502,67 @@ export async function chargebackSplit(
   // Pot reads sit outside the lock. Another delivery can commit the plan and post before
   // `compute` runs, so the pots this split would use are already empty. That is the booked
   // opening, not a shortfall: replay the stored plan. A real shortfall has no plan to replay.
-  let split: { fromClearing: Amount; fromMerchantBalance: Amount; shortfall: Amount; uncovered?: Amount };
-  try {
-    split = await compute();
-  } catch (e) {
-    // Empty pots after another delivery already posted are not a shortfall.
-    // A real unfunded shortfall has no plan to replay.
-    const racedCode = e instanceof PayError && (e.code === 'pay.invalid_amount' || e.code === 'pay.chargeback_shortfall_unfunded');
-    if (!racedCode) throw e;
-    const raced = await readLivePlan(svc.sql, paymentId, disputeId);
-    if (raced) return decode(raced, true);
-    throw e;
+  for (let round = 0; ; round += 1) {
+    let split: { fromClearing: Amount; fromMerchantBalance: Amount; shortfall: Amount; uncovered?: Amount };
+    try {
+      split = await compute();
+    } catch (e) {
+      // Empty pots after another delivery already posted are not a shortfall.
+      // A real unfunded shortfall has no plan to replay.
+      const racedCode = e instanceof PayError && (e.code === 'pay.invalid_amount' || e.code === 'pay.chargeback_shortfall_unfunded');
+      if (!racedCode) throw e;
+      const raced = await readLivePlan(svc.sql, paymentId, disputeId);
+      if (raced) return decode(raced, true);
+      throw e;
+    }
+    const inserted = await transaction(svc.sql, async (tx) => {
+      const locked = await lockPayment(tx, paymentId);
+      await tx`SELECT pg_advisory_xact_lock(hashtext(${`pay.chargeback.plan:${disputeId}`}))`;
+      const winner = await readLivePlan(tx, paymentId, disputeId);
+      if (winner) return { status: 'ok' as const, plan: winner, created: false };
+      if (split.fromClearing > 0n) {
+        const dbState = await readClearingDbState(tx, {
+          paymentId,
+          defaultAssetId: locked.currency,
+          excludeDisputeId: disputeId,
+        });
+        const totals = await totalsFor(tx, paymentId);
+        const refunded = dbState.refundedFromEvents > totals.refunded ? dbState.refundedFromEvents : totals.refunded;
+        const dbCap =
+          locked.status === 'settled' || dbState.settled
+            ? 0n
+            : totals.captured - refunded - dbState.inFlightRefunds - dbState.priorDisputeClearing;
+        if (split.fromClearing > (dbCap > 0n ? dbCap : 0n)) {
+          return { status: 'stale' as const };
+        }
+      }
+      const payload = {
+        amount: formatAmount(amount),
+        fromClearing: formatAmount(split.fromClearing),
+        fromMerchantBalance: formatAmount(split.fromMerchantBalance),
+        shortfall: formatAmount(split.shortfall),
+        settledPot,
+        // What no one is known to cover: never booked, kept on the plan so the record says what was left (OWNER 226).
+        ...(split.uncovered && split.uncovered > 0n ? { uncovered: formatAmount(split.uncovered) } : {}),
+      };
+      const [row] = await tx<Array<{ seq: string }>>`
+        INSERT INTO pay.payment_events (payment_id, event, payload)
+        VALUES (${paymentId}, 'chargeback.opening_planned', ${tx.json({ disputeId, ...payload } as never)})
+        RETURNING seq
+      `;
+      return { status: 'ok' as const, plan: { ...payload, seq: String(row!.seq) }, created: true };
+    });
+    if (inserted.status === 'ok') return decode(inserted.plan, !inserted.created);
+    if (round >= 8) {
+      throw new PayError(
+        `Dispute ${disputeId} clearing split could not stabilise under concurrent updates`,
+        'pay.chargeback_outcome_busy',
+        {
+          disputeId,
+        },
+      );
+    }
   }
-  const { plan, created } = await transaction(svc.sql, async (tx) => {
-    await tx`SELECT pg_advisory_xact_lock(hashtext(${`pay.chargeback.plan:${disputeId}`}))`;
-    const winner = await readLivePlan(tx, paymentId, disputeId);
-    if (winner) return { plan: winner, created: false };
-    const payload = {
-      amount: formatAmount(amount),
-      fromClearing: formatAmount(split.fromClearing),
-      fromMerchantBalance: formatAmount(split.fromMerchantBalance),
-      shortfall: formatAmount(split.shortfall),
-      settledPot,
-      // What no one is known to cover: never booked, kept on the plan so the record says what was left (OWNER 226).
-      ...(split.uncovered && split.uncovered > 0n ? { uncovered: formatAmount(split.uncovered) } : {}),
-    };
-    const [row] = await tx<Array<{ seq: string }>>`
-      INSERT INTO pay.payment_events (payment_id, event, payload)
-      VALUES (${paymentId}, 'chargeback.opening_planned', ${tx.json({ disputeId, ...payload } as never)})
-      RETURNING seq
-    `;
-    return { plan: { ...payload, seq: String(row!.seq) }, created: true };
-  });
-  return decode(plan, !created);
 }
 
 /**
