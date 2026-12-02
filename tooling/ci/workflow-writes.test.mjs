@@ -86,6 +86,17 @@ test('every way to write the grant, its key or its trigger in valid YAML is refu
     'on: pull_request\njobs: { j: { runs-on: x, permissions: { statuses: write }, steps: [] } }\n',
     'on: pull_request_target\non: push\njobs:\n  j:\n    permissions:\n      statuses: write\n',
     'on: pull_request\npermissions: {}\npermissions:\n  statuses: write\njobs: {}\n',
+    // Keys the parser's duplicate check can't see: an alias as a key, `true` beside "true", a key in another case.
+    'on: pull_request\npermissions:\n  &k statuses: write\n  *k : read\njobs: {}\n',
+    'on: pull_request\nenv:\n  P: &p permissions\npermissions:\n  statuses: write\n*p : {}\njobs: {}\n',
+    'on: pull_request\njobs:\n  true:\n    permissions:\n      statuses: write\n  "true":\n    permissions:\n      statuses: read\n',
+    'on: pull_request\nPermissions: write-all\njobs: {}\n',
+    'on: pull_request\njobs:\n  j:\n    Permissions:\n      statuses: write\n',
+    // Another YAML version, an empty trigger list, and an ordered map.
+    '%YAML 1.1\n---\non: push\n"on": pull_request_target\njobs:\n  j:\n    permissions:\n      statuses: write\n',
+    'on: {}\njobs:\n  j:\n    permissions:\n      statuses: write\n',
+    'on: []\njobs:\n  j:\n    permissions:\n      statuses: write\n',
+    'on: pull_request\npermissions: !!omap\n  - statuses: write\njobs: {}\n',
     // Not YAML GitHub could read either way: refused, never passed.
     'on: pull_request\npermissions:\n  statuses: write\n  - x\n',
   ];
@@ -109,6 +120,13 @@ test("a workflow that runs main's copy alone keeps main's or the merge base's gr
   assert.equal(judge('ci-review.yml', more, [ci], YAML).length, 1);
   const copied = 'on:\n  pull_request_target:\njobs:\n  read:\n    permissions: &p\n      statuses: write\n  other:\n    permissions: *p\n';
   assert.deepEqual(judge('w.yml', copied, [copied.replace(/  other:[^]*$/, '')], YAML).length, 1);
+  // A job named `workflow` keeps its own grant, never the whole workflow's.
+  const job = 'on: pull_request_target\njobs:\n  workflow:\n    permissions:\n      statuses: write\n';
+  assert.equal(judge('w.yml', 'on: pull_request_target\npermissions:\n  statuses: write\njobs: {}\n', [job], YAML).length, 1);
+  // An empty trigger list keeps nothing, even against a copy that holds the grant.
+  const empty = ci.replace(/^on:\n(?: {2}.*\n|\n)*/m, 'on: {}\n');
+  assert.notEqual(empty, ci);
+  assert.equal(judge('ci-review.yml', empty, [ci], YAML).length, 1);
   const branch = ci.replace(/^ {2}pull_request_target:$/m, '  push:\n  pull_request_target:');
   assert.notEqual(branch, ci);
   assert.equal(judge('ci-review.yml', branch, [ci], YAML).length, 1);

@@ -16,12 +16,12 @@
  *   node tooling/ci/workflow-writes.mjs --pushed <sha>…   .githooks/pre-push: every workflow in each pushed tip
  *   REPO=owner/name HEAD_SHA=<sha> PR_NUMBER=<n> WORKFLOW_YAML_DIR=<dir> node tooling/ci/workflow-writes.mjs --seal
  *     merge-seal.yml: each workflow file the pull request changes, at its head, against this checkout (the default branch's);
- *     WORKFLOW_YAML_DIR is where the seal installed the parser (.github/workflows/merge-seal/package-lock.json)
+ *     WORKFLOW_YAML_DIR is where it installs the parser (.github/workflows/merge-seal/package-lock.json) when one is changed
  */
 import { execFileSync } from 'node:child_process';
-import { readFileSync, realpathSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 /** Triggers whose run always uses the default branch's copy of the workflow file, never a branch's. */
@@ -33,11 +33,15 @@ export const WORKFLOW_FILE = /^\.github\/workflows\/[^/]+\.ya?ml$/i;
 /** The GITHUB_TOKEN permissions GitHub knows; any other key is refused. */
 const PERMISSIONS = new Set([
   'actions',
+  'artifact-metadata',
   'attestations',
   'checks',
+  'code-quality',
   'contents',
+  'copilot-requests',
   'deployments',
   'discussions',
+  'drives',
   'id-token',
   'issues',
   'models',
@@ -47,13 +51,15 @@ const PERMISSIONS = new Set([
   'repository-projects',
   'security-events',
   'statuses',
+  'vulnerability-alerts',
 ]);
+
 const WRITES = ['statuses', 'checks'];
 const READS = ['read', 'none'];
 
 /** The `yaml` package: from the seal's install (WORKFLOW_YAML_DIR) or this checkout's node_modules. */
 export async function loadYaml(dir = process.env.WORKFLOW_YAML_DIR) {
-  if (dir) return createRequire(join(dir, 'package.json'))('yaml');
+  if (dir) return createRequire(resolve(dir, 'package.json'))('yaml');
   try {
     return await import('yaml');
   } catch {
@@ -61,7 +67,8 @@ export async function loadYaml(dir = process.env.WORKFLOW_YAML_DIR) {
   }
 }
 
-const isMap = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+/** A plain mapping: never an array, nor the Map or Set a `!!omap` or `!!set` tag makes. */
+const isMap = (v) => v !== null && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype;
 
 /** The grants of write access to statuses or checks in one `permissions:` value (`what` each), or a reason it can't be read. */
 function grantsIn(perms) {
@@ -86,8 +93,32 @@ function hasMergeKey(v, seen = new Set()) {
 }
 
 /**
+ * Keys the parser's own duplicate check can't see: an alias as a key, a key that isn't a string (`true` beside `"true"`),
+ * and two keys of one mapping alike but for case (GitHub compares keys that way).
+ */
+function keysProblem(doc, YAML) {
+  let problem = null;
+  YAML.visit(doc, {
+    Map(_, map) {
+      const names = new Set();
+      for (const { key } of map.items) {
+        if (YAML.isAlias(key)) problem ??= 'it uses an alias as a key';
+        else if (!YAML.isScalar(key) || typeof key.value !== 'string') problem ??= 'it holds a key that is not a string';
+        else {
+          const low = key.value.toLowerCase();
+          if (names.has(low)) problem ??= `it holds the key \`${key.value}\` twice`;
+          names.add(low);
+        }
+      }
+      return problem ? YAML.visit.BREAK : undefined;
+    },
+  });
+  return problem;
+}
+
+/**
  * One workflow file read: `{ triggers, grants }`, triggers null when they can't be read and grants `{ scope, what }`
- * (scope the job id, or `workflow`), or `{ problem }` when the file can't be read at all.
+ * (scope the job id, or null for the workflow's own), or `{ problem }` when the file can't be read at all.
  */
 export function readWorkflow(text, YAML) {
   let js;
@@ -95,23 +126,37 @@ export function readWorkflow(text, YAML) {
     const doc = YAML.parseDocument(String(text ?? ''), { version: '1.2', uniqueKeys: true, merge: false, prettyErrors: false });
     const bad = [...doc.errors, ...doc.warnings][0];
     if (bad) return { problem: `it isn't plain valid YAML (${String(bad.message).split('\n')[0]})` };
+    if (doc.directives?.yaml?.version !== '1.2') return { problem: `it asks for YAML ${doc.directives?.yaml?.version}` };
+    const keyProblem = keysProblem(doc, YAML);
+    if (keyProblem) return { problem: keyProblem };
     js = doc.toJS({ maxAliasCount: 1000 });
   } catch (e) {
     return { problem: `it can't be read as YAML (${String(e.message).split('\n')[0]})` };
   }
   if (!isMap(js)) return { problem: 'it is not a mapping' };
   if (hasMergeKey(js)) return { problem: 'it holds a merge key (`<<`)' };
+  // A key GitHub reads, written in another case (`Permissions:`), is refused, never passed as some other key.
+  const cased = (obj, names) => Object.keys(obj).find((k) => names.includes(k.toLowerCase()) && k !== k.toLowerCase());
+  const odd =
+    cased(js, ['on', 'jobs', 'permissions']) ??
+    (isMap(js.jobs)
+      ? Object.values(js.jobs)
+          .filter(isMap)
+          .map((j) => cased(j, ['permissions']))
+          .find(Boolean)
+      : undefined);
+  if (odd) return { problem: `it writes the key \`${odd.toLowerCase()}\` as \`${odd}\`` };
   const on = js.on;
   const triggers =
     typeof on === 'string' ? [on] : Array.isArray(on) && on.every((t) => typeof t === 'string') ? on : isMap(on) ? Object.keys(on) : null;
   if (js.jobs !== undefined && !isMap(js.jobs)) return { problem: '`jobs` is not a mapping' };
-  const scopes = [['workflow', js.permissions], ...Object.entries(js.jobs ?? {}).map(([id, j]) => [id, isMap(j) ? j.permissions : j])];
+  const scopes = [[null, js.permissions], ...Object.entries(js.jobs ?? {}).map(([id, j]) => [id, isMap(j) ? j.permissions : j])];
   const grants = scopes.flatMap(([scope, perms]) => grantsIn(perms).map((what) => ({ scope, what })));
   return { triggers, grants };
 }
 
 /** Whether a branch can run its own copy of this workflow: a trigger outside MAIN_COPY_TRIGGERS, or triggers it can't read. */
-export const runsBranchCopy = (triggers) => !(triggers ?? ['?']).every((t) => MAIN_COPY_TRIGGERS.has(t));
+export const runsBranchCopy = (triggers) => !triggers?.length || !triggers.every((t) => MAIN_COPY_TRIGGERS.has(t));
 
 /** The refusals for one workflow file at the head, against the copies whose grants it may keep (main's, the merge base's). */
 export function judge(path, text, keptTexts, YAML) {
@@ -119,13 +164,13 @@ export function judge(path, text, keptTexts, YAML) {
   if (head.problem) return [`${path}: ${head.problem}, so it can't be checked`];
   if (!head.grants.length) return [];
   const branch = runsBranchCopy(head.triggers);
-  const key = (g) => `${g.scope}\0${g.what}`;
+  const key = (g) => `${g.scope === null ? 'workflow' : `job ${g.scope}`}\0${g.what}`;
   const kept = new Set(branch ? [] : keptTexts.filter(Boolean).flatMap((t) => (readWorkflow(t, YAML).grants ?? []).map(key)));
   return head.grants
     .filter((g) => !kept.has(key(g)))
     .map((g) => {
       const what = WRITES.includes(g.what) ? `\`${g.what}: write\`` : g.what === 'write-all' ? '`write-all`' : g.what;
-      const where = g.scope === 'workflow' ? 'the workflow' : `job \`${g.scope}\``;
+      const where = g.scope === null ? 'the workflow' : `job \`${g.scope}\``;
       return branch
         ? `${path}: ${what} in ${where}: a workflow a branch can run (any trigger but ${[...MAIN_COPY_TRIGGERS].join(', ')}) may not write statuses or checks`
         : `${path}: ${what} in ${where}: a workflow may not gain write access to statuses or checks that main's copy doesn't hold`;
@@ -161,7 +206,8 @@ async function pushed(shas) {
   for (const sha of shas) {
     const base = gitOr('merge-base', sha, 'refs/remotes/origin/main').trim();
     for (const entry of git('ls-tree', '-z', sha, '--', '.github/workflows/').split('\0').filter(Boolean)) {
-      const [meta, path] = entry.split('\t');
+      const tab = entry.indexOf('\t');
+      const [meta, path] = [entry.slice(0, tab), entry.slice(tab + 1)];
       if (!WORKFLOW_FILE.test(path)) continue;
       if (meta.split(' ')[1] !== 'blob' || meta.startsWith('120000')) {
         bad.push(`${path}: not a plain file, so it can't be checked`);
@@ -184,10 +230,21 @@ async function pushed(shas) {
   if (bad.length) FAIL([...new Set(bad)]);
 }
 
+/**
+ * The seal's parser, installed into `dir` by npm ci from .github/workflows/merge-seal/package-lock.json (the default
+ * branch's, hash-checked), only when a pull request changes a workflow file: no other seal waits on the registry.
+ */
+function installYaml(dir) {
+  if (!dir || existsSync(join(dir, 'node_modules', 'yaml', 'package.json'))) return dir;
+  mkdirSync(dir, { recursive: true });
+  for (const f of ['package.json', 'package-lock.json']) copyFileSync(join('.github', 'workflows', 'merge-seal', f), join(dir, f));
+  execFileSync('npm', ['ci', '--prefix', dir, '--no-audit', '--no-fund', '--ignore-scripts'], { stdio: ['ignore', 'inherit', 'inherit'] });
+  return dir;
+}
+
 /** merge-seal.yml: each workflow file the pull request changes, at its head, against this checkout (the default branch's). */
 async function seal({ repo, head, pr }) {
   if (!repo || !head || !pr) throw new Error('REPO, HEAD_SHA and PR_NUMBER are required');
-  const YAML = await loadYaml();
   const { githubFetch, githubToken } = await import('./github-fetch.mjs');
   const get = async (path) => {
     const res = await githubFetch(`https://api.github.com/repos/${repo}/${path}`, {
@@ -204,6 +261,14 @@ async function seal({ repo, head, pr }) {
     paths.push(...files.filter((f) => f?.status !== 'removed' && WORKFLOW_FILE.test(f?.filename ?? '')).map((f) => f.filename));
     if (files.length < 100) break;
   }
+  // The files list is the pull request's newest head: read on another head, it judges nothing.
+  const now = (await get(`pulls/${pr}`))?.head?.sha;
+  if (now !== head) throw new Error(`#${pr} has moved from ${head.slice(0, 12)} to ${String(now).slice(0, 12)}`);
+  if (!paths.length) {
+    console.log(`#${pr} changes no workflow file on ${head.slice(0, 12)}`);
+    return;
+  }
+  const YAML = await loadYaml(installYaml(process.env.WORKFLOW_YAML_DIR));
   const bad = [];
   for (const path of paths) {
     const at = await get(`contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${head}`);

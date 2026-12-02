@@ -179,9 +179,9 @@ jobs:
           REPO: ${{ github.repository }}
         run: node tooling/ci/factory-switch.mjs
       # Workflows may not write commit statuses or checks (workflow-writes.mjs): each workflow file the pull request
-      # changes, read at its head with a YAML parser (installed by npm ci from merge-seal/package-lock.json, outside the
-      # checkout) against the default branch's copy. It runs whatever the steps above decided, a change to the judges
-      # alone included, so no change brings such a workflow to main.
+      # changes, read at its head with a YAML parser against the default branch's copy. The parser is installed (npm ci
+      # from merge-seal/package-lock.json, outside the checkout) only when a workflow file is changed. It runs whatever
+      # the steps above decided, a change to the judges alone included, so no change brings such a workflow to main.
       - name: No workflow on this head may write statuses or checks
         if: ${{ !cancelled() }}
         env:
@@ -189,8 +189,5 @@ jobs:
           REPO: ${{ github.repository }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/workflow-yaml"
-          cp .github/workflows/merge-seal/package.json .github/workflows/merge-seal/package-lock.json "$RUNNER_TEMP/workflow-yaml/"
-          npm ci --prefix "$RUNNER_TEMP/workflow-yaml" --no-audit --no-fund --ignore-scripts
-          WORKFLOW_YAML_DIR="$RUNNER_TEMP/workflow-yaml" node tooling/ci/workflow-writes.mjs --seal
+          WORKFLOW_YAML_DIR: ${{ runner.temp }}/workflow-yaml
+        run: node tooling/ci/workflow-writes.mjs --seal
