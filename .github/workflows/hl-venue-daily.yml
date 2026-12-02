@@ -64,9 +64,9 @@ jobs:
       - name: Require dedicated testnet-only daily key
         if: steps.plan.outputs.files != ''
         env:
-          HAS_DAILY_KEY: ${{ secrets.HL_TESTNET_DAILY_KEY != '' }}
+          DAILY_KEY_SET: ${{ secrets.HL_TESTNET_DAILY_KEY != '' }}
         run: |
-          if [ "$HAS_DAILY_KEY" != "true" ]; then
+          if [ "$DAILY_KEY_SET" != "true" ]; then
             echo "::error::HL_TESTNET_DAILY_KEY secret is not set. Provision a dedicated testnet-only wallet (zero mainnet funds, funded via hl-testnet-send.yml) and store it in HL_TESTNET_DAILY_KEY; never share HL_TESTNET_TRADER_KEY with the browser suite."
             exit 1
           fi
