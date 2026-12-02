@@ -196,9 +196,10 @@ describe('svc-trade gtd-gtt-place (H8a PG-hard)', () => {
     });
 
     it("routes an expired OCO leg to finalize (its parent's leg check), and a plain order to the engine's cancel path", async () => {
-      const finalized: unknown[][] = [];
+      const calls: unknown[][] = [];
       const released: unknown[][] = [];
-      Reflect.set(trade, 'finalize', async (...args: unknown[]) => void finalized.push(args));
+      Reflect.set(trade, 'recordOcoLegEnd', async (...args: unknown[]) => void calls.push(['recordOcoLegEnd', ...args]));
+      Reflect.set(trade, 'finalize', async (...args: unknown[]) => void calls.push(['finalize', ...args]));
       Reflect.set(trade, 'releaseOnCancelEvent', async (...args: unknown[]) => void released.push(args));
       const settleOutcome = Reflect.get(trade, 'settleOutcome') as (m: Market, f: readonly never[], c: readonly unknown[]) => Promise<void>;
       const parent = '11111111-2222-4333-8444-555555555555';
@@ -212,7 +213,11 @@ describe('svc-trade gtd-gtt-place (H8a PG-hard)', () => {
           { orderId: plain, accountId: ALICE, remainingQty: '1', sequence: 2, reason: 'expired' },
         ],
       );
-      expect(finalized).toEqual([[`${parent}:tp`, 'expired', 'expired', { engineLeftQty: amt('1') }]]);
+      // The leg's end is recorded first: the parent's leg check closes it only once both legs' ends are there.
+      expect(calls).toEqual([
+        ['recordOcoLegEnd', `${parent}:tp`, '1', 'expired'],
+        ['finalize', `${parent}:tp`, 'expired', 'expired', { engineLeftQty: amt('1') }],
+      ]);
       expect(released).toEqual([[plain, '1', 'expired']]);
     });
 

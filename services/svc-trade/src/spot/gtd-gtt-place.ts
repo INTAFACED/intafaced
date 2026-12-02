@@ -73,7 +73,10 @@ export function withGtdGttPlace(Base: typeof TradeService): typeof TradeService 
         // may still have that fill on its way, and `finalize` then refuses; the engine's cancel event closes it later.
         try {
           if (ocoLegParent(c.orderId) === null) await this.releaseOnCancelEvent(c.orderId, c.remainingQty, c.reason);
-          else await this.finalize(c.orderId, 'expired', c.reason, { engineLeftQty: parseAmount(c.remainingQty) });
+          else {
+            await this.recordOcoLegEnd(c.orderId, c.remainingQty, c.reason);
+            await this.finalize(c.orderId, 'expired', c.reason, { engineLeftQty: parseAmount(c.remainingQty) });
+          }
         } catch (err) {
           if (!isCloseWait(err)) throw err;
         }
