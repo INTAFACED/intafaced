@@ -42,6 +42,10 @@ import { unrealizedPnl } from './liquidation-planner.js';
 import { runPayoutTick } from './futures-payouts.js';
 import { sqlFundingPositionLoader } from './position-loaders.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
+import { callKey } from './close-calls.js';
+import { runDatedFuturesSettlementScan } from './dated-futures-settlement.js';
+import { sqlDatedSettlementPositionLoader } from './position-loaders.js';
+import { sqlDatedSettlementCloser } from './tick-stores.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -1337,6 +1341,86 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
       expect(reduces).toBeGreaterThan(5);
       expect(opens).toBeGreaterThan(5);
       expect(ledger.reconcile()).toEqual({ ok: true });
+    });
+  });
+  describe('dated settlement at expiry and a reduce fill of the same position (#12394)', () => {
+    const SEEDER = '77777777-7777-4777-8777-777777777777';
+    const EXPIRY = new Date('2026-10-20T11:00:00.000Z');
+
+    /** The settlement job's database ports, as the scheduled job wires them. */
+    const datedSettlementPorts = () => ({ positions: sqlDatedSettlementPositionLoader(sql), markClosed: sqlDatedSettlementCloser(sql) });
+
+    /** Resolves once `work` has settled or another backend waits on a row lock, whichever comes first. */
+    async function doneOrWaitingOnALock(work: Promise<unknown>): Promise<'done' | 'waiting'> {
+      let done = false;
+      void work.finally(() => {
+        done = true;
+      });
+      for (let i = 0; i < 2000; i++) {
+        if (done) return 'done';
+        const [row] = await sql<{ n: number }[]>`
+          SELECT count(*)::int AS n FROM pg_stat_activity
+           WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()
+        `;
+        if ((row?.n ?? 0) > 0) return 'waiting';
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      throw new Error('the reduce fill neither finished nor waited on a lock');
+    }
+
+    it('a reduce fill that lands while settlement posts pays the profit once, never under both keys', async () => {
+      await ledger.post(recipes.deposit({ userId: SEEDER, assetId: USDT, amount: A('100'), rail: 'test', railRef: 'pot-seed' }));
+      await ledger.post(recipes.futuresMarginLock({ positionId: 'pot-seed', userId: SEEDER, assetId: USDT, amount: A('100') }));
+      await ledger.post(
+        recipes.futuresRealizeLoss({
+          positionId: 'pot-seed',
+          userId: SEEDER,
+          assetId: USDT,
+          fromMargin: A('100'),
+          fromInsurance: 0n,
+          lossId: 'pot-seed',
+        }),
+      );
+      const { alice } = await aliceLongBobShort();
+      mark = A('110');
+      const aR = await reduce(ALICE, 'sell', A('2'), { limitPrice: A('110') });
+      const carolBuy = await place(CAROL, 'buy', A('2'), { limitPrice: A('110') });
+
+      const base = tradeLedgerOver(ledger);
+      let fill: Promise<unknown> | undefined;
+      let fillState: 'done' | 'waiting' | undefined;
+      const settlementLedger: typeof base = Object.assign(Object.create(base) as typeof base, {
+        postRecipe: async (call: Parameters<typeof base.postRecipe>[0]) => {
+          const posted = await base.postRecipe(call);
+          if (!fill && callKey(call).includes(`dated-settle:${alice.id}`)) {
+            fill = settle(aR, carolBuy, A('110'), A('2')).catch((err: unknown) => err);
+            fillState = await doneOrWaitingOnALock(fill);
+          }
+          return posted;
+        },
+      });
+
+      await runDatedFuturesSettlementScan({
+        now: NOW,
+        settlementFixingConfigured: 'owner',
+        ownerSettlementPriceFor: () => '110',
+        markets: { listExpiredDated: async () => [{ marketId: MARKET, style: 'dated', expiryAt: EXPIRY }] },
+        ...datedSettlementPorts(),
+        ledger: settlementLedger,
+      });
+      await fill;
+
+      expect(fill, 'the fill ran while settlement was posting the position').toBeDefined();
+      const profits = ledger.journal().filter((t) => t.reason === 'futures.profit.realized' && t.idempotencyKey.includes(alice.id));
+      expect(
+        profits.map((t) => t.idempotencyKey),
+        'one profit for the position, under one key',
+      ).toHaveLength(1);
+      expect(await bal(userAvailable(ALICE, USDT)), 'margin back and the profit paid once').toBe(A('1000') + A('20'));
+      expect(await bal(positionCollateralAccount(ALICE, USDT, alice.id))).toBe(0n);
+      expect((await positionRow(alice.id)).status).toBe('closed');
+      expect(ledger.reconcile()).toEqual({ ok: true });
+      expect(fillState, 'the fill waited for the position settlement holds').toBe('waiting');
     });
   });
 });
