@@ -623,9 +623,10 @@ export function Ticket({
         return true;
       }
       if (linking && !resting && set.length === 0 && !created.ok && created.code === 'trade.protection_above_entry_fill') {
-        setAwaiting({ entry, legs, entryCloid: entryCloid as string, covered: filled });
-        if (await attach(entry, legs, filled, null)) return true;
-        setAwaiting(null);
+        if (await attach(entry, legs, filled, null)) {
+          setAwaiting({ entry, legs, entryCloid: entryCloid as string, covered: filled });
+          return true;
+        }
         setAttached(sayLaterFillsUnprotected({ covered: '0', total: filled }));
         return false;
       }
