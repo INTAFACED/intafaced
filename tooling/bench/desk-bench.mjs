@@ -213,6 +213,11 @@ export function barMisses(order, { seconds, paceMs }) {
   return misses;
 }
 
+/** Whether a process's /proc cmdline (NUL-separated) preloads the code-reach recorder (tooling/scripts/service-reach.mjs). */
+export function recordsCodeReach(cmdline) {
+  return cmdline.split('\0').some((arg) => arg.endsWith('/service-reach.mjs'));
+}
+
 /** Where a profiled function lives, as a bucket: the repo's own file, a package, Node itself or V8's own work. */
 export function placeOf(url, root = ROOT) {
   if (!url) return 'V8 / native';
@@ -297,21 +302,31 @@ export function markdown(report) {
   lines.push(`| service | ${phases.join(' | ')} |`, `|---|${phases.map(() => '---|').join('')}`);
   for (const [svc, row] of Object.entries(report.memory))
     lines.push(`| ${svc} | ${phases.map((p) => row[p] ?? 'not running').join(' | ')} |`);
-  if (report.profile) {
-    const p = report.profile;
+  const profileTables = (p, title, unit) =>
     lines.push(
       '',
-      `**svc-trade's CPU profile under the ${p.load} order load** (self time, ${p.sampledMs} ms sampled over ${p.cycles} cycles; ms per cycle and share)`,
+      title,
       '',
-      '| where | ms per cycle | share |',
+      `| where | ${unit} | share |`,
       '|---|---|---|',
       ...p.places.map((r) => `| ${r.name} | ${r.msPerCycle} | ${r.share}% |`),
       '',
-      '| function | ms per cycle | share |',
+      `| function | ${unit} | share |`,
       '|---|---|---|',
       ...p.functions.map((r) => `| \`${r.name.replaceAll('|', '\\|')}\` | ${r.msPerCycle} | ${r.share}% |`),
     );
-  }
+  if (report.profile)
+    profileTables(
+      report.profile,
+      `**svc-trade's CPU profile under the ${report.profile.load} order load** (self time, ${report.profile.sampledMs} ms sampled over ${report.profile.cycles} cycles)`,
+      'ms per cycle',
+    );
+  if (report.liveProfile)
+    profileTables(
+      report.liveProfile,
+      `**svc-trade's CPU profile at ${report.liveProfile.load}** (self time, ${report.liveProfile.sampledMs} ms sampled)`,
+      'ms',
+    );
   if (report.bar) lines.push('', report.bar.length ? `**Bar (#12338): missed** — ${report.bar.join('; ')}` : '**Bar (#12338): held**');
   if (report.notes.length) lines.push('', ...report.notes.map((n) => `- ${n}`));
   return `${lines.join('\n')}\n`;
@@ -823,6 +838,21 @@ async function main(opts) {
       return 1;
     }
   }
+  // The beta runs no code-reach recorder (beta-host.mjs stackEnv); a stack that does measures the recorder, not the service.
+  const recording = Object.entries(rootPids).filter(([name, pid]) => {
+    if (name === 'postgres') return false;
+    try {
+      return recordsCodeReach(fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8'));
+    } catch {
+      return false;
+    }
+  });
+  if (recording.length) {
+    console.error(
+      `desk-bench: ${recording.map(([n]) => n).join(', ')} run the code-reach recorder the beta does not: start the stack with LOCAL_STACK_CODE_REACH=off`,
+    );
+    return 1;
+  }
   const notes = [];
   for (const name of ['market', 'execution'])
     if (!rootPids[name])
@@ -900,8 +930,17 @@ async function main(opts) {
 
   const market = SYMBOL;
   const live = [];
+  let liveProfile = null;
   for (const count of opts.subscribers) {
-    const w = await watched(rootPids, () => liveLoad(count, { moves: opts.moves, market, mid }));
+    const run = () => liveLoad(count, { moves: opts.moves, market, mid });
+    // At the largest subscriber count svc-trade takes no order: its profile there is its background work (#12338).
+    const w = await watched(rootPids, async () => {
+      if (!opts.profile || count !== Math.max(...opts.subscribers)) return run();
+      const { result, profile: cpu } = await profiled(rootPids.trade, run);
+      fs.writeFileSync(opts.profile.replace(/(\.cpuprofile)?$/, '-live.cpuprofile'), JSON.stringify(cpu));
+      liveProfile = { load: `${count} subscribers, no orders`, ...profileSummary(cpu, { cycles: 1 }) };
+      return result;
+    });
     live.push({
       ...w.result,
       cpuPercent: Object.fromEntries(Object.entries(w.cpuMs).map(([k, ms]) => [k, Math.round((ms / w.wallMs) * 1000) / 10])),
@@ -924,6 +963,7 @@ async function main(opts) {
     live,
     memory,
     profile,
+    liveProfile,
     bar: opts.bar
       ? barMisses(
           orders.find((o) => o.load === '10x'),

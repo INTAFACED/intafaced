@@ -7,7 +7,7 @@ import {
   type VenueEligibilityLevel,
 } from './venue-eligibility.js';
 import { createHash } from 'node:crypto';
-import { hashTypedData, recoverTypedDataAddress, type Hex, type TypedDataDefinition } from 'viem';
+import { hashTypedData, recoverAddress, type Hex, type TypedDataDefinition } from 'viem';
 import { add, compare, div, formatAmount, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { AuthError, isApiKeyPrincipal, requireTradeTier, TIER_ORDER, tradeTier, type Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
@@ -909,9 +909,9 @@ function sameJson(a: unknown, b: unknown): boolean {
 async function assertSignatureRecovers(prepared: PreparedVenueAction, signature: VenueSignature): Promise<void> {
   let recovered: string | null = null;
   try {
-    const typed = prepared.typedData as TypedDataDefinition;
-    if (hashTypedData(typed).toLowerCase() === prepared.digest.toLowerCase()) {
-      recovered = (await recoverTypedDataAddress({ ...typed, signature: signature.signature as Hex })).toLowerCase();
+    const digest = hashTypedData(prepared.typedData as TypedDataDefinition);
+    if (digest.toLowerCase() === prepared.digest.toLowerCase()) {
+      recovered = (await recoverAddress({ hash: digest, signature: signature.signature as Hex })).toLowerCase();
     }
   } catch {
     recovered = null;

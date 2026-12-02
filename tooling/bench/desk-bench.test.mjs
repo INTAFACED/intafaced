@@ -14,6 +14,7 @@ import {
   profileSummary,
   quantile,
   readFrames,
+  recordsCodeReach,
   treeOf,
 } from './desk-bench.mjs';
 
@@ -206,3 +207,15 @@ console.log('desk-bench: quantiles, args, /proc reads, the kept book, WebSocket 
   );
 }
 console.log('desk-bench: bar and profile summary ok');
+
+// The code-reach recorder is seen in a service's cmdline only as its preload, so the bench refuses the stack that runs it.
+{
+  assert.equal(
+    recordsCodeReach(
+      ['/usr/bin/node', '--import', 'file:///r/tooling/scripts/service-reach.mjs', '/r/services/svc-trade/dist/index.js', ''].join('\0'),
+    ),
+    true,
+  );
+  assert.equal(recordsCodeReach(['/usr/bin/node', '--import', '/r/tooling/scripts/service-reach.mjs', 'x.js', ''].join('\0')), true);
+  assert.equal(recordsCodeReach(['/usr/bin/node', '/r/services/svc-trade/dist/index.js', ''].join('\0')), false);
+}

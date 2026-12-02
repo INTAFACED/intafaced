@@ -47,6 +47,10 @@ jobs:
       LOCAL_STACK_VALUATION_PRICES: test
       LOCAL_STACK_CHAIN_HISTORY: '3600'
       LOCAL_STACK_WS_MAX_CONNECTIONS: '2000'
+      # As the beta's stack (beta-host.mjs stackEnv): no journey runs here, so no service records which of its files ran.
+      # The recorder (service-reach.mjs) took a sixth of svc-trade's CPU under the 10x load (#12338); the bench refuses a
+      # stack that runs it.
+      LOCAL_STACK_CODE_REACH: 'off'
       BENCH_SECONDS: ${{ inputs.seconds || '30' }}
     steps:
       - name: Screening placeholder is set
