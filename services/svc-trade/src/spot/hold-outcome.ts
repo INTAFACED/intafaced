@@ -7,8 +7,10 @@ import { LedgerError } from '@intafaced/ledger-client';
  * services/svc-bank/src/loans/loan-service.ts:150-165): 25s caller retry
  * deadline + 300s signature skew + one 15s statement + 60s idle-in-transaction,
  * rounded up to 7 minutes. Those last two terms are the ledger pool limits in
- * services/svc-ledger/src/db/connection-options.ts:31-52. Evidence, not proof:
- * the sum does not bound time an accepted post spends queued in the pool.
+ * services/svc-ledger/src/db/connection-options.ts:31-52. The ledger makes it a
+ * guarantee: it refuses, under its posting lock, a post signed more than 5 minutes
+ * before its commit (`POST_SIGNATURE_MAX_AGE_SECONDS`,
+ * crates/svc-ledger/src/posting/engine.rs), so no hold lands after this wait.
  */
 export const HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS = 7 * 60;
 

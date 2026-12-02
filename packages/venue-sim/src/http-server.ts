@@ -177,8 +177,15 @@ const SEED_LADDERS: Readonly<Record<string, { mid: Amount; step: Amount }>> = Ob
 
 /** A TEST key derived from a public name. It holds nothing anywhere but the simulator's memory. */
 function testMakerKey(name: string) {
-  return privateKeyToAccount(keccak256(toHex(`intafaced TEST venue maker ${name}`)));
+  let key = makerKeys.get(name);
+  if (!key) {
+    key = privateKeyToAccount(keccak256(toHex(`intafaced TEST venue maker ${name}`)));
+    makerKeys.set(name, key);
+  }
+  return key;
 }
+/** Each TEST maker's key, derived once: deriving it is a curve multiplication, and every maker action asked for it. */
+const makerKeys = new Map<string, ReturnType<typeof privateKeyToAccount>>();
 
 export interface TestVenueHttpOptions {
   readonly sim: TestVenueSimulator;
@@ -266,21 +273,69 @@ async function makerRun(sim: TestVenueSimulator, name: string, intent: VenueInte
     throw new Error(`TEST seed: ${name} ${intent.kind} was not accepted: ${JSON.stringify(encodeVenueWire(outcome))}`);
 }
 
+/** One TEST maker action as `/test/ladder-mid` makes it: applied at once, unsigned (`testApplyUnsigned`). */
+async function makerQuick(sim: TestVenueSimulator, name: string, intent: VenueIntent): Promise<void> {
+  const owner = testMakerKey(name).address.toLowerCase();
+  const acct: UserVenueAccount = { venueId: sim.venue.id, owner, subAccount: null };
+  const outcome = sim.testApplyUnsigned(acct, { role: 'owner', address: owner }, intent);
+  if (!outcome.definite || !outcome.accepted)
+    throw new Error(`TEST ladder move: ${name} ${intent.kind} was not accepted: ${JSON.stringify(encodeVenueWire(outcome))}`);
+}
+
+/** How a TEST maker's action is sent: signed as any trader's (`makerRun`), or at once (`makerQuick`). */
+type MakerAct = typeof makerRun;
+
 /** A market's ladder mid moved by `/test/ladder-mid`, so a later `/test/seed` rests it around the same price. */
 const ladderMids = new WeakMap<TestVenueSimulator, Map<string, Amount>>();
+
+/**
+ * Each seeded order's client key by its venue client order id, and the highest `again-N` each level has reached, so a
+ * ladder move finds its own orders at once rather than deriving a thousand candidate ids a cancel: the desk bench times
+ * a subscriber's book from the move, so the move itself is kept quick.
+ */
+const seededKeys = new WeakMap<TestVenueSimulator, { byId: Map<string, string>; again: Map<string, number> }>();
+function seededKeysOf(sim: TestVenueSimulator) {
+  let keys = seededKeys.get(sim);
+  if (!keys) {
+    keys = { byId: new Map(), again: new Map() };
+    seededKeys.set(sim, keys);
+  }
+  return keys;
+}
+
+/** A seeded key's venue client order id, hashed once per simulator and key: a ladder move asks for each a few times. */
+const cloids = new WeakMap<TestVenueSimulator, Map<string, string>>();
+function cloidOf(sim: TestVenueSimulator, clientOrderKey: string): string {
+  let byKey = cloids.get(sim);
+  if (!byKey) {
+    byKey = new Map();
+    cloids.set(sim, byKey);
+  }
+  let id = byKey.get(clientOrderKey);
+  if (id === undefined) {
+    id = venueClientOrderId(sim.venue.id, clientOrderKey);
+    byKey.set(clientOrderKey, id);
+  }
+  return id;
+}
 
 /** The ladder size each simulator was first seeded with, so `/test/seed` puts back the same ladder. */
 const seededLevelSize = new WeakMap<TestVenueSimulator, string>();
 
 /**
+ * `symbols` limits it to those markets (a ladder move rests only its own); a level's search for its next client key
+ * starts at the highest `again-N` it reached, since every key below that is spent.
+ *
  * Fund two TEST makers and rest a two-sided ladder (`levelSize` of the base asset a level, default 1) on every market (one maker a side: the simulator offers opening
  * orders on one side of a perpetual per account). Idempotent: deposits by ref, orders by client key, so a second seed
  * adds nothing and a ladder level that was taken is not put back.
  */
 export async function seedTestVenue(
   sim: TestVenueSimulator,
-  opts: { readonly levelSize?: string } = {},
+  opts: { readonly levelSize?: string; readonly symbols?: ReadonlySet<string>; readonly act?: MakerAct } = {},
 ): Promise<{ makers: readonly string[]; orders: number }> {
+  const keys = seededKeysOf(sim);
+  const act = opts.act ?? makerRun;
   const size = opts.levelSize ?? seededLevelSize.get(sim) ?? SEED_SIZE;
   seededLevelSize.set(sim, size);
   const levelSize = parseAmount(size);
@@ -294,10 +349,11 @@ export async function seedTestVenue(
     sim.deposit(acct, 'BTC', parseAmount('1000'), `seed:${name}:BTC`);
     for (const market of TEST_VENUE_MARKETS) {
       if (!LADDER_SYMBOLS.has(market.symbol)) continue;
+      if (opts.symbols && !opts.symbols.has(market.symbol)) continue;
       if (market.kind === 'perpetual') {
         const lev = await sim.leverage(acct, market.symbol);
         if (!lev.value)
-          await makerRun(sim, name, {
+          await act(sim, name, {
             kind: 'update_leverage',
             symbol: market.symbol,
             leverageBps: 100_000,
@@ -308,7 +364,7 @@ export async function seedTestVenue(
         if (market.marginAccount) {
           const margin = await sim.marketMargin(acct, market.symbol);
           if (margin.value.free < parseAmount('100000'))
-            await makerRun(sim, name, {
+            await act(sim, name, {
               kind: 'market_margin_transfer',
               symbol: market.symbol,
               direction: 'into_market',
@@ -327,13 +383,15 @@ export async function seedTestVenue(
         // A level the maker still rests is kept. One the venue cancelled (a deployer's halt, a split) rests again under a
         // new key, since a client order id names one order for good.
         const base = `order:test-maker-${name}:seed:${market.symbol}:${level}`;
-        let clientOrderKey = base;
-        for (let again = 1; ; again += 1) {
-          const seen = (await sim.orderByClientId(acct, venueClientOrderId(sim.venue.id, clientOrderKey))).value;
+        const from = keys.again.get(base) ?? 0;
+        let clientOrderKey = from === 0 ? base : `${base}:again-${from}`;
+        for (let again = from + 1; ; again += 1) {
+          const seen = (await sim.orderByClientId(acct, cloidOf(sim, clientOrderKey))).value;
           if (!seen || seen.status === 'open' || seen.status === 'partially_filled') break;
           clientOrderKey = `${base}:again-${again}`;
+          keys.again.set(base, again);
         }
-        const resting = (await sim.orderByClientId(acct, venueClientOrderId(sim.venue.id, clientOrderKey))).value;
+        const resting = (await sim.orderByClientId(acct, cloidOf(sim, clientOrderKey))).value;
         if (resting) continue;
         const intent: PlaceUserOrderIntent = {
           kind: 'place_order',
@@ -347,7 +405,8 @@ export async function seedTestVenue(
           clientOrderKey,
           builderFee: null,
         };
-        await makerRun(sim, name, intent);
+        await act(sim, name, intent);
+        keys.byId.set(cloidOf(sim, clientOrderKey), clientOrderKey);
         orders += 1;
       }
     }
@@ -357,18 +416,21 @@ export async function seedTestVenue(
 
 /**
  * TEST control: the TEST makers cancel both sides of a market's seeded ladder and rest it again around `mid`, so a book
- * follows a TEST mark that moved far (a fill no longer has to cross the old prices). Signed cancels and orders, as any
- * trader's; `/test/seed` keeps the new mid until it is moved again.
+ * follows a TEST mark that moved far (a fill no longer has to cross the old prices). The makers' cancels and orders are
+ * applied at once, unsigned, and the book changes once for the whole move (`holdBookMoves`). `/test/seed` keeps the new
+ * mid until it is moved again.
  */
 export async function moveTestLadder(sim: TestVenueSimulator, symbol: string, mid: Amount): Promise<number> {
   if (!LADDER_SYMBOLS.has(symbol)) throw new VenueWireError(`${symbol} has no TEST ladder`);
   if (compare(mid, ZERO) <= 0) throw new VenueWireError('price must be above zero');
-  await pullTestLadder(sim, symbol, 'bid');
-  await pullTestLadder(sim, symbol, 'ask');
-  const mids = ladderMids.get(sim) ?? new Map<string, Amount>();
-  mids.set(symbol, mid);
-  ladderMids.set(sim, mids);
-  return (await seedTestVenue(sim)).orders;
+  return sim.holdBookMoves(async () => {
+    await pullLadder(sim, { symbol, side: 'bid', act: makerQuick });
+    await pullLadder(sim, { symbol, side: 'ask', act: makerQuick });
+    const mids = ladderMids.get(sim) ?? new Map<string, Amount>();
+    mids.set(symbol, mid);
+    ladderMids.set(sim, mids);
+    return (await seedTestVenue(sim, { symbols: new Set([symbol]), act: makerQuick })).orders;
+  });
 }
 
 /**
@@ -376,19 +438,29 @@ export async function moveTestLadder(sim: TestVenueSimulator, symbol: string, mi
  * order that needs the other side finds no one; `/test/seed` rests it again. Signed cancels, as any trader's.
  */
 export async function pullTestLadder(sim: TestVenueSimulator, symbol: string, side: 'bid' | 'ask'): Promise<number> {
+  return pullLadder(sim, { symbol, side, act: makerRun });
+}
+
+async function pullLadder(
+  sim: TestVenueSimulator,
+  pull: { readonly symbol: string; readonly side: 'bid' | 'ask'; readonly act: MakerAct },
+): Promise<number> {
+  const { symbol, side, act } = pull;
   if (!LADDER_SYMBOLS.has(symbol)) throw new VenueWireError(`${symbol} has no TEST ladder`);
   const owner = testMakerKey(side).address.toLowerCase();
   const acct: UserVenueAccount = { venueId: sim.venue.id, owner, subAccount: null };
   let pulled = 0;
   for (const order of (await sim.openOrders(acct)).value) {
     if (order.symbol !== symbol || order.venueClientOrderId === null) continue;
-    const key = [...Array(SEED_LEVELS).keys()]
-      .map((i) => `order:test-maker-${side}:seed:${symbol}:${i + 1}`)
-      // A level rested again after each move or pull (`seedTestVenue`), up to 200 times in one stack's life.
-      .flatMap((base) => [base, ...[...Array(200).keys()].map((n) => `${base}:again-${n + 1}`)])
-      .find((k) => venueClientOrderId(sim.venue.id, k) === order.venueClientOrderId);
+    const key =
+      seededKeysOf(sim).byId.get(order.venueClientOrderId) ??
+      [...Array(SEED_LEVELS).keys()]
+        .map((i) => `order:test-maker-${side}:seed:${symbol}:${i + 1}`)
+        // A level rested again after each move or pull (`seedTestVenue`), up to 200 times in one stack's life.
+        .flatMap((base) => [base, ...[...Array(200).keys()].map((n) => `${base}:again-${n + 1}`)])
+        .find((k) => venueClientOrderId(sim.venue.id, k) === order.venueClientOrderId);
     if (!key) continue;
-    await makerRun(sim, side, { kind: 'cancel_order', symbol, clientOrderKey: key });
+    await act(sim, side, { kind: 'cancel_order', symbol, clientOrderKey: key });
     pulled += 1;
   }
   return pulled;
@@ -1213,9 +1285,99 @@ function openOrdersCap(v: unknown): number | null {
   return v;
 }
 
-/** The HTTP handler for one simulator. Bodies are capped at 1 MiB. */
-export function testVenueHandler(sim: TestVenueSimulator, deposit: UserVenueDepositRoute | null = null): http.RequestListener {
+/** One open `/book-stream`: its market, depth, response, and the levels and sequence it last sent. */
+interface BookWatcher {
+  readonly symbol: string;
+  readonly depth: number;
+  readonly res: http.ServerResponse;
+  last: string | null;
+}
+
+/** How often an open book stream sends a comment line when its book has not moved, so a dead link is noticed. */
+const BOOK_STREAM_KEEPALIVE_MS = 15_000;
+
+/**
+ * `GET /book-stream?symbol=&depth=`: one market's book pushed as it moves, as server-sent events, so a reader
+ * never polls `/book`. The first event is the book now; each later one is the book after a change, sent as the venue
+ * makes it (`onBookMove`). After each call and each scheduled-cancel sweep every watched book is checked once more, so a
+ * change that moved no sequence is still sent. Each `data:` line is what `/book` answers; a book the venue refuses to read
+ * (down, an unknown market) is one `event: refusal` with the refusal, and the stream stays open for the book's return.
+ * A change is sent as it happens, mid-call: a move that cancels and rests a ladder is pushed level by level, as a venue's
+ * own feed sends it.
+ */
+export class TestVenueBookStreams {
+  readonly #watchers = new Set<BookWatcher>();
+
+  constructor(private readonly sim: TestVenueSimulator) {
+    sim.onBookMove((symbol) => {
+      for (const w of this.#watchers) if (w.symbol === symbol) void this.#send(w);
+    });
+  }
+
+  get open(): number {
+    return this.#watchers.size;
+  }
+
+  attach(book: { readonly symbol: string; readonly depth: number }, req: http.IncomingMessage, res: http.ServerResponse): void {
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
+    res.flushHeaders();
+    const w: BookWatcher = { symbol: book.symbol, depth: book.depth, res, last: null };
+    this.#watchers.add(w);
+    const keepalive = setInterval(() => res.write(': keepalive\n\n'), BOOK_STREAM_KEEPALIVE_MS);
+    keepalive.unref();
+    const done = () => {
+      clearInterval(keepalive);
+      this.#watchers.delete(w);
+    };
+    req.once('close', done);
+    res.once('close', done);
+    void this.#send(w);
+  }
+
+  /** Push every watched book that moved since its last event. */
+  async check(): Promise<void> {
+    await Promise.all([...this.#watchers].map((w) => this.#send(w)));
+  }
+
+  async #send(w: BookWatcher): Promise<void> {
+    let frame: string;
+    let levelsAndSequence: string;
+    try {
+      const book = await this.sim.book(w.symbol, w.depth);
+      levelsAndSequence = JSON.stringify(encodeVenueWire(book.value));
+      frame = `data: ${JSON.stringify(encodeVenueWire(book))}\n\n`;
+    } catch (err) {
+      const refusal =
+        err instanceof VenueRefusalError ? err.refusal : { venueId: this.sim.venue.id, code: 'venue_down', detail: String(err) };
+      levelsAndSequence = `refusal:${JSON.stringify(refusal)}`;
+      frame = `event: refusal\ndata: ${JSON.stringify(refusal)}\n\n`;
+    }
+    if (levelsAndSequence === w.last || w.res.writableEnded) return;
+    w.last = levelsAndSequence;
+    w.res.write(frame);
+  }
+}
+
+/** The HTTP handler for one simulator. Bodies are capped at 1 MiB. After each call, every open book stream sends the book if it moved. */
+export function testVenueHandler(
+  sim: TestVenueSimulator,
+  opts: { readonly deposit?: UserVenueDepositRoute | null; readonly books?: TestVenueBookStreams } = {},
+): http.RequestListener {
+  const deposit = opts.deposit ?? null;
+  const books = opts.books ?? new TestVenueBookStreams(sim);
   return (req, res) => {
+    const url = new URL(req.url ?? '/', 'http://test-venue');
+    if (req.method === 'GET' && url.pathname === '/book-stream') {
+      const symbol = url.searchParams.get('symbol') ?? '';
+      const depth = Number(url.searchParams.get('depth'));
+      if (symbol === '' || !Number.isInteger(depth) || depth < 1 || depth > 50) {
+        res.writeHead(400, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ error: 'symbol is required and depth is a whole number from 1 to 50' }));
+        return;
+      }
+      books.attach({ symbol, depth }, req, res);
+      return;
+    }
     const chunks: Buffer[] = [];
     let size = 0;
     req.on('data', (chunk: Buffer) => {
@@ -1229,10 +1391,11 @@ export function testVenueHandler(sim: TestVenueSimulator, deposit: UserVenueDepo
       chunks.push(chunk);
     });
     req.on('end', () => {
-      const path = new URL(req.url ?? '/', 'http://test-venue').pathname;
+      const path = url.pathname;
       void answerTestVenue(sim, req.method ?? 'GET', path, Buffer.concat(chunks).toString('utf8'), deposit).then(([status, body]) => {
         res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
         res.end(JSON.stringify(body));
+        if (books.open > 0) void books.check();
       });
     });
   };
@@ -1271,7 +1434,7 @@ const SCHEDULED_CANCEL_SWEEP_MS = 250;
 /** Start the TEST venue on loopback. Refuses outside APP_ENV dev/test and on a non-loopback host. */
 export async function startTestVenueServer(
   opts: StartTestVenueOptions,
-): Promise<{ server: http.Server; sim: TestVenueSimulator; url: string }> {
+): Promise<{ server: http.Server; sim: TestVenueSimulator; url: string; books: TestVenueBookStreams }> {
   if (opts.host !== '127.0.0.1' && opts.host !== '::1' && opts.host !== 'localhost') {
     throw new Error(`the TEST venue listens on loopback only, not ${opts.host}`);
   }
@@ -1292,7 +1455,8 @@ export async function startTestVenueServer(
     ...(opts.positionMoves ? { positionMoves: true } : {}),
   });
   refuseTestVenueOutsideTest(sim.venue, opts.appEnv, opts.betaPosture);
-  const server = http.createServer(testVenueHandler(sim, opts.deposit ?? null));
+  const books = new TestVenueBookStreams(sim);
+  const server = http.createServer(testVenueHandler(sim, { deposit: opts.deposit ?? null, books }));
   // A scheduled cancel fires on the venue's own clock, when nobody is talking to it (J-cex-spot-07 #3).
   const sweep = setInterval(() => {
     try {
@@ -1300,6 +1464,7 @@ export async function startTestVenueServer(
     } catch {
       /* a TEST sweep that throws is tried again on the next tick */
     }
+    if (books.open > 0) void books.check();
   }, SCHEDULED_CANCEL_SWEEP_MS);
   sweep.unref();
   server.once('close', () => clearInterval(sweep));
@@ -1309,5 +1474,5 @@ export async function startTestVenueServer(
   });
   const address = server.address();
   const port = typeof address === 'object' && address ? address.port : opts.port;
-  return { server, sim, url: `http://${opts.host}:${port}` };
+  return { server, sim, url: `http://${opts.host}:${port}`, books };
 }

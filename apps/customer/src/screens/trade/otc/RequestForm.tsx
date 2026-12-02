@@ -6,7 +6,7 @@ import { roomWords } from '../rooms/refusals';
 import type { RoomApi } from '../rooms/api';
 import type { RoomWriter } from '../rooms/write';
 import { Button, Checkbox, Segmented } from '@intafaced/ui/lit';
-import { DecimalInput, Select, Skeleton } from '@intafaced/ui/lit/templates';
+import { DecimalInput, ListSelect, Skeleton } from '@intafaced/ui/lit/templates';
 import type { Loadable } from '../rooms/ui';
 import type { PairOption } from './data';
 import { compareDecimals } from '../rooms/math';
@@ -116,7 +116,7 @@ export function RequestForm({ api, writer, desk, pairs, makers, picked, onPick, 
         <>
           <div className="lt-field">
             <span id={pairLabel}>{t('Pair')}</span>
-            <Select labelledBy={pairLabel} options={items} value={pair} onChange={setPair} />
+            <ListSelect labelledBy={pairLabel} options={items} value={pair} onChange={setPair} />
           </div>
           <Segmented
             label={t('Side')}

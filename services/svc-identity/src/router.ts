@@ -1562,7 +1562,12 @@ export function createIdentityRouter(
             if (!input.email) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Enter an email address.' });
             const { channel: _channel, phone: _phone, email, inviteToken, ...rest } = input;
             const invitedBy = !rest.referrerId && inviteToken && share ? await share.referrerOf(inviteToken) : null;
-            return await auth.signUpStart({ ...rest, email, ...(invitedBy ? { referrerId: invitedBy } : {}) });
+            return await auth.signUpStart({
+              ...rest,
+              email,
+              ...(invitedBy ? { referrerId: invitedBy } : {}),
+              sourceIp: requestIpAls.getStore(),
+            });
           } catch (err) {
             throw signUpTrpcError(err);
           }
@@ -1576,7 +1581,7 @@ export function createIdentityRouter(
         async ({ input }) => {
           assertRegistrationOpen();
           try {
-            return await auth.signUpResend(input);
+            return await auth.signUpResend({ ...input, sourceIp: requestIpAls.getStore() });
           } catch (err) {
             throw signUpTrpcError(err);
           }
@@ -1744,7 +1749,7 @@ export function createIdentityRouter(
         IDENTITY_AUTH_LOGIN_CODE_REQUEST,
         async ({ input }) => {
           try {
-            return await auth.loginCodeRequest(input);
+            return await auth.loginCodeRequest({ ...input, sourceIp: requestIpAls.getStore() });
           } catch (err) {
             throw loginCodeTrpcError(err);
           }
@@ -1757,7 +1762,7 @@ export function createIdentityRouter(
         IDENTITY_AUTH_LOGIN_CODE_RESEND,
         async ({ input }) => {
           try {
-            return await auth.loginCodeResend(input);
+            return await auth.loginCodeResend({ ...input, sourceIp: requestIpAls.getStore() });
           } catch (err) {
             throw loginCodeTrpcError(err);
           }
@@ -2029,7 +2034,7 @@ export function createIdentityRouter(
         IDENTITY_AUTH_REQUEST_PASSWORD_RESET,
         async ({ input }) => {
           try {
-            return await auth.requestPasswordReset({ email: input.email });
+            return await auth.requestPasswordReset({ email: input.email, sourceIp: requestIpAls.getStore() });
           } catch (err) {
             throw toTrpcError(err);
           }
@@ -2045,7 +2050,7 @@ export function createIdentityRouter(
         IDENTITY_AUTH_REQUEST_HANDLE_RECOVERY,
         async ({ input }) => {
           try {
-            return await auth.requestHandleRecovery({ email: input.email });
+            return await auth.requestHandleRecovery({ email: input.email, sourceIp: requestIpAls.getStore() });
           } catch (err) {
             throw toTrpcError(err);
           }
@@ -2096,7 +2101,7 @@ export function createIdentityRouter(
             throw new TRPCError({ code: 'FORBIDDEN', message: 'Email confirmation needs a signed-in session' });
           }
           try {
-            return await auth.requestEmailConfirmation({ userId: ctx.principal.userId });
+            return await auth.requestEmailConfirmation({ userId: ctx.principal.userId, sourceIp: requestIpAls.getStore() });
           } catch (err) {
             throw toTrpcError(err);
           }
@@ -3868,7 +3873,7 @@ export function createIdentityRouter(
         async ({ ctx }) => {
           try {
             const lapse = requireReferralLapse();
-            const [standing, ended] = await Promise.all([lapse.standingOf(ctx.principal.userId), lapse.latestOf(ctx.principal.userId)]);
+            const { standing, ended } = await lapse.viewOf(ctx.principal.userId);
             return {
               state: standing.state,
               periodSeconds: standing.state === 'active' ? standing.periodSeconds : null,

@@ -268,9 +268,9 @@ describe('components', () => {
 });
 
 describe('b2 controls the desk rooms use', () => {
-  it('Select is a combobox button naming its list, showing the chosen label, and opens a listbox of options', () => {
+  it('ListSelect is a combobox button naming its list, showing the chosen label, and opens a listbox of options', () => {
     const out = html(
-      <B2.Select
+      <B2.ListSelect
         label="Market"
         value="eth"
         options={[
@@ -287,13 +287,13 @@ describe('b2 controls the desk rooms use', () => {
     expect(out).toContain('ETH/USDT');
     // Closed, the list is not drawn; a value not among the options is shown as itself.
     expect(out).not.toContain('role="listbox"');
-    expect(html(<B2.Select label="Schedule" value="a-9" options={[]} onChange={() => undefined} />)).toContain('a-9');
-    expect(html(<B2.Select label="Leader" value="" placeholder="Choose a leader" options={[]} onChange={() => undefined} />)).toContain(
+    expect(html(<B2.ListSelect label="Schedule" value="a-9" options={[]} onChange={() => undefined} />)).toContain('a-9');
+    expect(html(<B2.ListSelect label="Leader" value="" placeholder="Choose a leader" options={[]} onChange={() => undefined} />)).toContain(
       'Choose a leader',
     );
   });
 
-  it('Select keys: closed, arrows, Enter and Space open; open, they move, pick and close, held at the ends', () => {
+  it('ListSelect keys: closed, arrows, Enter and Space open; open, they move, pick and close, held at the ends', () => {
     expect(['ArrowDown', 'ArrowUp', 'Enter', ' '].map((k) => B2.selectKey(k, false))).toEqual(['open', 'open', 'open', 'open']);
     expect(B2.selectKey('a', false)).toBeNull();
     expect(['Enter', ' ', 'Escape', 'Tab', 'ArrowDown', 'ArrowUp', 'Home', 'End'].map((k) => B2.selectKey(k, true))).toEqual([
@@ -580,9 +580,9 @@ describe('b2 controls the desk rooms use', () => {
 });
 
 describe('b2 parts carry what the spot desk needs, so it uses them and no second kit', () => {
-  it('Select takes its name from the page, a size, help, and options listed but refused', () => {
+  it('ListSelect takes its name from the page, a size, help, and options listed but refused', () => {
     const out = html(
-      <B2.Select
+      <B2.ListSelect
         labelledBy="tif-label"
         describedBy="tif-note"
         title="How long it rests"

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { isRecord } from '@intafaced/contracts/guards';
 import { defineProcedure } from '@intafaced/contracts/procedure';
-import { MoneyError, parseAmount, sum } from './money.js';
+import { MoneyError, parseAmount, parseUnboundedAmount, sum } from './money.js';
 import { rewardsEngine } from './accounts.js';
 import { recipes, type RecipeName } from './recipes/index.js';
 import { BANK_TRANSFER_KEY_SPACES } from './recipes/bank.js';
@@ -26,7 +26,8 @@ import { LedgerError, type PostRequest } from './types.js';
  *
  * Adding a recipe to the door is one entry in `RECIPE_DOORS` (its inputs' wire shape and the conversion to its bigints),
  * its line in `postRecipeInput`, and its grant in the ledger gate's `gate/caller-allowlist.ts`. On the door now: svc-academy's two
- * recipes, svc-agents' usage charge (`feeCharge` in its asset mode, `chargeEarn`, `chargeCollect`), and svc-bank's
+ * recipes, svc-agents' usage charge (`feeCharge` in its asset mode, `chargeEarn`, `chargeCollect`), svc-trade's spot fee paid in the
+ * token (`feeCharge` in its token mode), and svc-bank's
  * transfer (`bankTransfer`, every key space), its holds on received funds (`payReceivedHold`, `payReceivedRelease`,
  * `payReceivedReturn`), its earn pools (`earnDeposit`, `earnWithdraw`, `earnPoolFund`, `earnInterest`), its loans
  * (`loanCollateralLock`, `loanCollateralRelease`, `loanDraw`, `loanRepay`, `loanReserveFund`, `loanLiquidate`,
@@ -42,6 +43,10 @@ import { LedgerError, type PostRequest } from './types.js';
  * And svc-p2p's escrow (`escrowLock`, `escrowRelease`, `escrowRefund`), without a dispute ruling: svc-p2p sends none.
  * And svc-market's purchases: paid through (`marketPurchase`) or held until the refund window ends (`marketPurchaseHold`,
  * `marketPurchaseRefund`, `marketPurchaseRelease`).
+ * And svc-pay's ramps: a deposit credited (`deposit`), one the chain took back (`depositReverse`), and a withdrawal's
+ * hold, settle and reverse (`withdrawHold`, `withdrawSettle`, `withdrawReverse`), each with the quoted network fee.
+ * And svc-pay's chargebacks: the dispute's debit (`chargebackOpen`), the insurance fund's cover (`chargebackShortfall`),
+ * a won representment (`chargebackWon`) and the fund's repayment (`chargebackShortfallRecovered`).
  * And svc-trade's builder fees: one earned on a venue fill (`builderFeeEarn`), one claim the venue paid us
  * (`builderFeeReceive`), and the collected fees swept from our builder account to our wallet (`ownFundsMove`).
  * And svc-trade's copy fee share: a lead's share of the protocol fee on a follower fill (`sweepFeesToRewards` from `trade`,
@@ -59,10 +64,13 @@ import { LedgerError, type PostRequest } from './types.js';
  * fill and release (`futuresOrderMarginHold`, `futuresOrderMarginApply`, `futuresOrderMarginRelease`). And svc-trade's
  * funding: one period's payment from a payer position's pot to a payee's available (`futuresFundingPay`). And svc-trade's
  * spot holds: a customer order's hold and its releases (`orderHold`, `orderHoldRelease`), and the token buyback's hold
- * and its release (`buybackOrderHold`, `buybackOrderHoldRelease`).
+ * and its release (`buybackOrderHold`, `buybackOrderHoldRelease`). And svc-trade's spot fills: two customers' orders
+ * matched on the book (`tradeFill`), the maker's rebate paid from that fill's taker fee (`tradeFillMakerRebate`), and the
+ * token buyback taking a customer's resting ask (`buybackTakerFill`).
  *
- * A call may name who placed it (`attribution`: the session id, the API key id, or both): the door writes them into the
- * built post's meta and nothing else, so a caller that stamps its posts never edits a post the recipe built.
+ * A call may name who placed it (`attribution`: the session id, the API key id, or both; on a fill, one such stamp for
+ * the maker and one for the taker): the door writes them into the built post's meta and nothing else, so a caller that
+ * stamps its posts never edits a post the recipe built.
  */
 
 /** A positive or zero decimal string, at most 18 places: the recipe refuses zero where it must. */
@@ -159,12 +167,12 @@ const ACCRUAL_DATE = z.string().regex(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/);
 
 /** One recipe on the door: its inputs' wire shape, and how they become the registry recipe's own inputs. */
 interface RecipeDoor {
-  readonly wire: z.ZodObject;
+  readonly wire: z.ZodObject | z.ZodDiscriminatedUnion;
   /** Parses the wire inputs by `wire` and builds the post with the registry recipe (`recipes.<name>`), never a copy. */
   readonly run: (input: unknown) => PostRequest;
 }
 
-function door<S extends z.ZodObject>(wire: S, build: (input: z.output<S>) => PostRequest): RecipeDoor {
+function door<S extends z.ZodObject>(wire: S, build: (input: z.output<S>) => PostRequest): RecipeDoor & { readonly wire: z.ZodObject } {
   return { wire, run: (input) => build(wire.parse(input)) };
 }
 
@@ -172,18 +180,24 @@ function door<S extends z.ZodObject>(wire: S, build: (input: z.output<S>) => Pos
 const academyFields = { course: COURSE, userId: UUID, n: COUNTER, assetId: ASSET, amount: AMOUNT, paymentId: CHAIN_TX };
 const academyPurchaseWire = z.object({ ...academyFields, to: PLACE }).strict();
 const academyRefundWire = z.object({ ...academyFields, from: PLACE }).strict();
-/** `feeCharge` in its asset mode only: the custodial charge (refused while the custody layer is off). */
-const feeChargeWire = z
-  .object({
-    chargeId: CHARGE_ID,
-    userId: UUID,
-    module: MODULE,
-    mode: z.literal('asset'),
-    assetId: ASSET,
-    amount: AMOUNT,
-    reason: REASON.optional(),
-  })
-  .strict();
+/**
+ * `feeCharge` in either mode, both custodial (refused while the custody layer is off): the asset mode takes a fee in the
+ * asset itself (svc-agents' usage charge); the token mode takes the platform token at the payer's stake discount, the
+ * recipe rounding the discount in the payer's favour (svc-trade's spot fee paid in the token, `fee-ifc.ts`).
+ */
+const feeChargeFields = { chargeId: CHARGE_ID, userId: UUID, module: MODULE, reason: REASON.optional() };
+const feeChargeWire = z.discriminatedUnion('mode', [
+  z.object({ ...feeChargeFields, mode: z.literal('asset'), assetId: ASSET, amount: AMOUNT }).strict(),
+  z
+    .object({
+      ...feeChargeFields,
+      mode: z.literal('token'),
+      tokenAssetId: ASSET,
+      grossTokenAmount: AMOUNT,
+      discountBps: z.number().int().min(0).max(9_999),
+    })
+    .strict(),
+]);
 /** `chargeEarn`: the price is required here; an unset price never reaches the door (the caller refuses first). */
 const chargeEarnWire = z
   .object({
@@ -305,16 +319,80 @@ const RAIL = z
   .regex(/^[A-Za-z0-9._-]+(:[A-Za-z0-9._-]+)*$/);
 /** A rail's own reference for a deposit, as svc-bank's operator door takes it (1 to 256). */
 const RAIL_REF = z.string().min(1).max(256);
-/** `deposit` as svc-bank books it: no sub-account and no unconfirmed deposit on the wire. */
+/** `deposit` as svc-bank and svc-pay book it: no sub-account and no unconfirmed deposit on the wire. */
 const depositWire = z.object({ userId: UUID, assetId: ACCOUNT_ASSET, amount: AMOUNT, rail: RAIL, railRef: RAIL_REF }).strict();
+/** A reversed deposit's own id without spaces (svc-pay's `<rail>:<railRef>`); `deposit.reverse:<id>` fits the ledger's 200. */
+const DEPOSIT_ID = z
+  .string()
+  .min(1)
+  .max(184)
+  .regex(/^[^\s]+$/);
+/** `depositReverse` as svc-pay books it (a chain reorg or a deposit the chain took back): the deposit's own fields and its id. */
+const depositReverseWire = z
+  .object({ userId: UUID, assetId: ACCOUNT_ASSET, amount: AMOUNT, rail: RAIL, railRef: RAIL_REF, depositId: DEPOSIT_ID })
+  .strict();
 /** A withdrawal's own id without spaces (a ramp row, a card authorisation, `cash-out:<id>`); `withdraw:<id>` fits the ledger's 128. */
 const WITHDRAWAL_ID = z
   .string()
   .min(1)
   .max(119)
   .regex(/^[^\s]+$/);
-/** `withdrawHold`, `withdrawSettle` and `withdrawReverse` as svc-bank books them: no fee on the wire (its holds carry none). */
-const withdrawWire = z.object({ userId: UUID, assetId: ACCOUNT_ASSET, amount: AMOUNT, rail: RAIL, withdrawalId: WITHDRAWAL_ID }).strict();
+/**
+ * `withdrawHold`, `withdrawSettle` and `withdrawReverse` as svc-bank and svc-pay book them. svc-pay's carry the network fee
+ * the person was quoted (`fee`, on top of `amount`); absent or zero is no fee leg, as the recipe reads it. svc-bank's
+ * holds carry none.
+ */
+const withdrawWire = z
+  .object({ userId: UUID, assetId: ACCOUNT_ASSET, amount: AMOUNT, rail: RAIL, withdrawalId: WITHDRAWAL_ID, fee: AMOUNT.optional() })
+  .strict();
+/** The recipe's `WithdrawInput` from the wire: the fee, when sent, parsed like the amount; the hold (both) must fit the book. */
+const withdrawInput = (i: z.infer<typeof withdrawWire>) => {
+  const { fee, ...rest } = i;
+  const amount = parseAmount(i.amount);
+  if (fee === undefined) return { ...rest, amount };
+  const parsedFee = parseAmount(fee);
+  parseAmount(sum([amount, parsedFee]));
+  return { ...rest, amount, fee: parsedFee };
+};
+/**
+ * A rail's own dispute id (`RailEvent.disputeId`), the business key of every chargeback post. Bounded so
+ * `pay.chargeback.open:<id>` fits the ledger's 200; a longer key (the recovery's) is refused by the post's own bound.
+ */
+const DISPUTE_ID = z.string().min(1).max(180);
+/** The disputed payment's id, recorded in the chargeback's meta only: no spaces. */
+const PAYMENT_REF = z
+  .string()
+  .min(1)
+  .max(128)
+  .regex(/^[^\s]+$/);
+/** A merchant's id, as its pots name it (`pay:clearing:<id>`, `pay:proceeds:<id>`) within the ledger's 128. */
+const MERCHANT_ID = z
+  .string()
+  .max(114)
+  .regex(/^[A-Za-z0-9._-]+(:[A-Za-z0-9._-]+)*$/);
+const chargebackFields = { disputeId: DISPUTE_ID, paymentId: PAYMENT_REF, merchantId: MERCHANT_ID, assetId: ACCOUNT_ASSET, rail: RAIL };
+/**
+ * `chargebackOpen` and `chargebackWon` as svc-pay books them (`chargeback-ledger.ts`): the two merchant legs, and the
+ * settled leg's pot (omitted is proceeds; `user` is the owner's available, `merchantUserId`).
+ */
+const chargebackWire = z
+  .object({
+    ...chargebackFields,
+    merchantUserId: UUID,
+    fromClearing: AMOUNT,
+    fromMerchantBalance: AMOUNT,
+    settledPot: z.enum(['proceeds', 'user']).optional(),
+  })
+  .strict();
+/** The recipe's `ChargebackInput` from the wire: both legs parsed, and their total must fit the book. */
+const chargebackInput = (i: z.infer<typeof chargebackWire>) => {
+  const fromClearing = parseAmount(i.fromClearing);
+  const fromMerchantBalance = parseAmount(i.fromMerchantBalance);
+  parseAmount(sum([fromClearing, fromMerchantBalance]));
+  return { ...i, fromClearing, fromMerchantBalance };
+};
+/** `chargebackShortfall` and `chargebackShortfallRecovered`: the part the insurance fund covers, and its repayment. */
+const chargebackShortfallWire = z.object({ ...chargebackFields, amount: AMOUNT }).strict();
 /**
  * A reward's own id without spaces (`bank.card.cashback:<authorizationId>`, svc-campaigns' stored reward key); `reward:<id>`
  * fits the ledger's 200.
@@ -594,6 +672,48 @@ const marketMakerMakerFillWire = z
   })
   .strict();
 /**
+ * `tradeFill`: two customers' orders matched on the book. Each side leaves its own order's hold; each receives what the
+ * other paid less its own fee, rounded up into `trade`'s fee pot. A fee that leaves a side nothing is refused.
+ */
+const tradeFillWire = z
+  .object({
+    fillId: ORDER_ID,
+    makerId: UUID,
+    takerId: UUID,
+    makerOrderId: ORDER_ID,
+    takerOrderId: ORDER_ID,
+    baseAsset: ACCOUNT_ASSET,
+    quoteAsset: ACCOUNT_ASSET,
+    qty: AMOUNT,
+    quoteAmount: AMOUNT,
+    takerSide: z.enum(['buy', 'sell']),
+    makerFeeBps: FILL_FEE_BPS,
+    takerFeeBps: FILL_FEE_BPS,
+  })
+  .strict();
+/**
+ * `tradeFillMakerRebate`: the fill's own inputs and the maker's rebate rate. Paid from `trade`'s fee pot to the maker,
+ * rounded down, below that fill's taker fee; the maker fee must be 0. The ledger books it only against the posted fill.
+ */
+const tradeFillMakerRebateWire = tradeFillWire.extend({ makerRebateBps: FILL_FEE_BPS }).strict();
+/**
+ * `buybackTakerFill`: the token buyback's IOC order takes a customer's resting ask. Quote leaves the buyback order's
+ * hold to the maker less the maker fee; base leaves the maker's order hold into the rewards engine.
+ */
+const buybackTakerFillWire = z
+  .object({
+    fillId: ORDER_ID,
+    makerId: UUID,
+    makerOrderId: ORDER_ID,
+    takerOrderId: ORDER_ID,
+    baseAsset: ACCOUNT_ASSET,
+    quoteAsset: ACCOUNT_ASSET,
+    qty: AMOUNT,
+    quoteAmount: AMOUNT,
+    makerFeeBps: FILL_FEE_BPS,
+  })
+  .strict();
+/**
  * `futuresInsuranceTopup`: `trade`'s fee pot into the futures insurance fund, keyed by the operator's request id (at most
  * 128, no spaces).
  */
@@ -750,7 +870,15 @@ const RECIPE_DOORS = {
   academyPurchaseRefund: door(academyRefundWire, (i) =>
     recipes.academyPurchaseRefund({ ...i, n: BigInt(i.n), amount: parseAmount(i.amount) }),
   ),
-  feeCharge: door(feeChargeWire, (i) => recipes.feeCharge({ ...i, amount: parseAmount(i.amount) })),
+  feeCharge: {
+    wire: feeChargeWire,
+    run: (input) => {
+      const i = feeChargeWire.parse(input);
+      return recipes.feeCharge(
+        i.mode === 'asset' ? { ...i, amount: parseAmount(i.amount) } : { ...i, grossTokenAmount: parseUnboundedAmount(i.grossTokenAmount) },
+      );
+    },
+  },
   chargeEarn: door(chargeEarnWire, (i) => {
     const perUnit = parseAmount(i.price.perUnit);
     const units = BigInt(i.units);
@@ -814,9 +942,16 @@ const RECIPE_DOORS = {
     return recipes.businessPayroll({ ...i, recipients });
   }),
   deposit: door(depositWire, (i) => recipes.deposit({ ...i, amount: parseAmount(i.amount) })),
-  withdrawHold: door(withdrawWire, (i) => recipes.withdrawHold({ ...i, amount: parseAmount(i.amount) })),
-  withdrawSettle: door(withdrawWire, (i) => recipes.withdrawSettle({ ...i, amount: parseAmount(i.amount) })),
-  withdrawReverse: door(withdrawWire, (i) => recipes.withdrawReverse({ ...i, amount: parseAmount(i.amount) })),
+  depositReverse: door(depositReverseWire, (i) => recipes.depositReverse({ ...i, amount: parseAmount(i.amount) })),
+  withdrawHold: door(withdrawWire, (i) => recipes.withdrawHold(withdrawInput(i))),
+  withdrawSettle: door(withdrawWire, (i) => recipes.withdrawSettle(withdrawInput(i))),
+  withdrawReverse: door(withdrawWire, (i) => recipes.withdrawReverse(withdrawInput(i))),
+  chargebackOpen: door(chargebackWire, (i) => recipes.chargebackOpen(chargebackInput(i))),
+  chargebackShortfall: door(chargebackShortfallWire, (i) => recipes.chargebackShortfall({ ...i, amount: parseAmount(i.amount) })),
+  chargebackWon: door(chargebackWire, (i) => recipes.chargebackWon(chargebackInput(i))),
+  chargebackShortfallRecovered: door(chargebackShortfallWire, (i) =>
+    recipes.chargebackShortfallRecovered({ ...i, amount: parseAmount(i.amount) }),
+  ),
   rewardPay: door(rewardPayWire, (i) => recipes.rewardPay({ ...i, amount: parseAmount(i.amount) })),
   sweepFeesToRewards: door(sweepFeesWire, (i) => recipes.sweepFeesToRewards({ ...i, amount: parseAmount(i.amount) })),
   staffHoldPlace: door(staffHoldPlaceWire, (i) => recipes.staffHoldPlace({ ...i, amount: parseAmount(i.amount) })),
@@ -914,6 +1049,13 @@ const RECIPE_DOORS = {
   buybackOrderHoldRelease: door(buybackOrderHoldReleaseWire, (i) =>
     recipes.buybackOrderHoldRelease({ ...i, amount: parseAmount(i.amount) }),
   ),
+  tradeFill: door(tradeFillWire, (i) => recipes.tradeFill({ ...i, qty: parseAmount(i.qty), quoteAmount: parseAmount(i.quoteAmount) })),
+  tradeFillMakerRebate: door(tradeFillMakerRebateWire, (i) =>
+    recipes.tradeFillMakerRebate({ ...i, qty: parseAmount(i.qty), quoteAmount: parseAmount(i.quoteAmount) }),
+  ),
+  buybackTakerFill: door(buybackTakerFillWire, (i) =>
+    recipes.buybackTakerFill({ ...i, qty: parseAmount(i.qty), quoteAmount: parseAmount(i.quoteAmount) }),
+  ),
 } as const satisfies Partial<Record<RecipeName, RecipeDoor>>;
 
 export type PostRecipeName = keyof typeof RECIPE_DOORS;
@@ -940,11 +1082,32 @@ const ATTRIBUTION_ID = z
  * writes both into the post's meta (`sessionId`, `apiKeyId`, a missing one as null), after the recipe's own, exactly as
  * svc-trade stamped a post it built; it changes no leg, key, module or reason.
  */
-const ATTRIBUTION = z.union([
+const STAMP = z.union([
   z.object({ sessionId: ATTRIBUTION_ID, apiKeyId: ATTRIBUTION_ID.nullable() }).strict(),
   z.object({ sessionId: z.literal(null), apiKeyId: ATTRIBUTION_ID }).strict(),
 ]);
-export type PostRecipeAttribution = z.output<typeof ATTRIBUTION>;
+/**
+ * On a fill, who placed each side: one stamp for the maker's order and one for the taker's. The door writes
+ * `makerSessionId`, `makerApiKeyId`, `takerSessionId` and `takerApiKeyId` into the post's meta, after the recipe's own,
+ * exactly as svc-trade stamped a fill it built.
+ */
+const FILL_STAMP = z.object({ maker: STAMP, taker: STAMP }).strict();
+const ATTRIBUTION = z.union([STAMP, FILL_STAMP]);
+export type PostRecipeAttribution = z.output<typeof STAMP>;
+export type PostRecipeFillAttribution = z.output<typeof FILL_STAMP>;
+
+/** The meta keys an attribution writes, in the order svc-trade wrote them. */
+function attributionMeta(stamp: z.output<typeof ATTRIBUTION>): Record<string, string | null> {
+  if ('maker' in stamp) {
+    return {
+      makerSessionId: stamp.maker.sessionId,
+      makerApiKeyId: stamp.maker.apiKeyId,
+      takerSessionId: stamp.taker.sessionId,
+      takerApiKeyId: stamp.taker.apiKeyId,
+    };
+  }
+  return { sessionId: stamp.sessionId, apiKeyId: stamp.apiKeyId };
+}
 
 const variant = <N extends PostRecipeName>(name: N) =>
   z.object({ recipe: z.literal(name), input: RECIPE_DOORS[name].wire, attribution: ATTRIBUTION.optional() }).strict();
@@ -974,9 +1137,14 @@ const postRecipeInput = z.discriminatedUnion('recipe', [
   variant('businessApprovalSettle'),
   variant('businessPayroll'),
   variant('deposit'),
+  variant('depositReverse'),
   variant('withdrawHold'),
   variant('withdrawSettle'),
   variant('withdrawReverse'),
+  variant('chargebackOpen'),
+  variant('chargebackShortfall'),
+  variant('chargebackWon'),
+  variant('chargebackShortfallRecovered'),
   variant('rewardPay'),
   variant('sweepFeesToRewards'),
   variant('staffHoldPlace'),
@@ -1022,6 +1190,9 @@ const postRecipeInput = z.discriminatedUnion('recipe', [
   variant('futuresFundingPay'),
   variant('buybackOrderHold'),
   variant('buybackOrderHoldRelease'),
+  variant('tradeFill'),
+  variant('tradeFillMakerRebate'),
+  variant('buybackTakerFill'),
 ]);
 
 const postedEntry = z.object({
@@ -1056,6 +1227,17 @@ const sampleFee = {
   assetId: 'USDC',
   amount: '0.25',
   reason: 'agents.usage.metered',
+};
+/** svc-trade's spot fee paid in the token: 100 IFC gross at a 20% stake discount, 80 charged. */
+const sampleTokenFee = {
+  chargeId: 'ifc:BTC-USDT:7:taker',
+  userId: SAMPLE_USER,
+  module: 'trade',
+  reason: 'trade.fill.fee_ifc',
+  mode: 'token',
+  tokenAssetId: 'IFC',
+  grossTokenAmount: '100',
+  discountBps: 2000,
 };
 const sampleEarn = {
   module: 'agents',
@@ -1141,6 +1323,25 @@ const samplePayroll = {
   ],
 };
 const sampleDeposit = { userId: SAMPLE_USER, assetId: 'USDC', amount: '25', rail: 'bank-crypto-ledger', railRef: 'tx 0xabc' };
+/** svc-pay's chargeback: 30 from the unsettled window, 5 from settled proceeds. */
+const sampleChargeback = {
+  disputeId: 'dsp-1',
+  paymentId: 'pay-1',
+  merchantId: SAMPLE_BUSINESS,
+  merchantUserId: SAMPLE_USER,
+  assetId: 'USDT',
+  rail: 'card-sandbox',
+  fromClearing: '30',
+  fromMerchantBalance: '5',
+};
+const sampleChargebackShortfall = {
+  disputeId: 'dsp-1',
+  paymentId: 'pay-1',
+  merchantId: SAMPLE_BUSINESS,
+  assetId: 'USDT',
+  rail: 'card-sandbox',
+  amount: '10',
+};
 const sampleWithdraw = {
   userId: SAMPLE_USER,
   assetId: 'USDC',
@@ -1226,6 +1427,7 @@ const sampleMmFill = {
   makerFeeBps: 0,
   takerFeeBps: 0,
 };
+const sampleTradeFill = { ...sampleMmFill, makerId: '33333333-3333-4333-8333-333333333333' };
 const sampleMarketRelease = {
   ...sampleMarket,
   amount: '25',
@@ -1253,6 +1455,7 @@ export const LEDGER_POST_RECIPE = defineProcedure({
       'svc-market',
       'svc-ops',
       'svc-p2p',
+      'svc-pay',
       'svc-token',
       'svc-trade',
     ],
@@ -1278,6 +1481,7 @@ export const LEDGER_POST_RECIPE = defineProcedure({
     'ledger.writes_blocked_store_unavailable': 'SERVICE_UNAVAILABLE',
     'ledger.writes_blocked_store_disk_full': 'SERVICE_UNAVAILABLE',
     'ledger.writes_blocked_clock_skew': 'SERVICE_UNAVAILABLE',
+    'ledger.writes_blocked_post_expired': 'SERVICE_UNAVAILABLE',
   },
   input: postRecipeInput,
   samples: [
@@ -1298,6 +1502,7 @@ export const LEDGER_POST_RECIPE = defineProcedure({
       },
     },
     { verdict: 'accept', input: { recipe: 'feeCharge', input: sampleFee } },
+    { verdict: 'accept', input: { recipe: 'feeCharge', input: sampleTokenFee } },
     { verdict: 'accept', input: { recipe: 'chargeEarn', input: sampleEarn } },
     { verdict: 'accept', input: { recipe: 'chargeCollect', input: sampleCollect } },
     { verdict: 'accept', input: { recipe: 'bankTransfer', input: sampleTransfer } },
@@ -1333,6 +1538,13 @@ export const LEDGER_POST_RECIPE = defineProcedure({
     { verdict: 'accept', input: { recipe: 'withdrawHold', input: sampleWithdraw } },
     { verdict: 'accept', input: { recipe: 'withdrawSettle', input: sampleWithdraw } },
     { verdict: 'accept', input: { recipe: 'withdrawReverse', input: sampleWithdraw } },
+    { verdict: 'accept', input: { recipe: 'withdrawHold', input: { ...sampleWithdraw, fee: '0.5' } } },
+    { verdict: 'accept', input: { recipe: 'depositReverse', input: { ...sampleDeposit, depositId: 'bank-crypto-ledger:0xabc' } } },
+    { verdict: 'accept', input: { recipe: 'chargebackOpen', input: sampleChargeback } },
+    { verdict: 'accept', input: { recipe: 'chargebackOpen', input: { ...sampleChargeback, settledPot: 'user' } } },
+    { verdict: 'accept', input: { recipe: 'chargebackShortfall', input: sampleChargebackShortfall } },
+    { verdict: 'accept', input: { recipe: 'chargebackWon', input: sampleChargeback } },
+    { verdict: 'accept', input: { recipe: 'chargebackShortfallRecovered', input: sampleChargebackShortfall } },
     { verdict: 'accept', input: { recipe: 'rewardPay', input: sampleReward } },
     { verdict: 'accept', input: { recipe: 'sweepFeesToRewards', input: sampleSweep } },
     {
@@ -1426,6 +1638,40 @@ export const LEDGER_POST_RECIPE = defineProcedure({
       verdict: 'accept',
       input: { recipe: 'buybackOrderHoldRelease', input: { orderId: SAMPLE_ORDER, quoteAsset: 'USDT', amount: '1', sequence: 0 } },
     },
+    {
+      verdict: 'accept',
+      input: {
+        recipe: 'tradeFill',
+        input: sampleTradeFill,
+        attribution: { maker: { sessionId: SAMPLE_USER, apiKeyId: null }, taker: { sessionId: null, apiKeyId: 'k1' } },
+      },
+    },
+    { verdict: 'accept', input: { recipe: 'tradeFillMakerRebate', input: { ...sampleTradeFill, takerFeeBps: 10, makerRebateBps: 2 } } },
+    {
+      verdict: 'accept',
+      input: {
+        recipe: 'buybackTakerFill',
+        input: {
+          fillId: sampleMmFill.fillId,
+          makerId: SAMPLE_USER,
+          makerOrderId: SAMPLE_MM_ORDER,
+          takerOrderId: SAMPLE_ORDER,
+          baseAsset: 'IFC',
+          quoteAsset: 'USDT',
+          qty: '5',
+          quoteAmount: '100',
+          makerFeeBps: 10,
+        },
+      },
+    },
+    {
+      verdict: 'refuse',
+      input: { recipe: 'tradeFill', input: sampleTradeFill, attribution: { maker: { sessionId: SAMPLE_USER, apiKeyId: null } } },
+    },
+    {
+      verdict: 'refuse',
+      input: { recipe: 'tradeFillMakerRebate', input: { ...sampleTradeFill, takerFeeBps: 10, makerRebateBps: 10_000 } },
+    },
     { verdict: 'accept', input: { recipe: 'marketMakerOrderHold', input: sampleMmHold } },
     { verdict: 'accept', input: { recipe: 'marketMakerOrderHoldRelease', input: { ...sampleMmHold, sequence: 0 } } },
     { verdict: 'accept', input: { recipe: 'marketMakerMakerFill', input: sampleMmFill } },
@@ -1490,7 +1736,10 @@ export const LEDGER_POST_RECIPE = defineProcedure({
     },
     { verdict: 'refuse', input: { recipe: 'businessPayroll', input: { ...samplePayroll, payrollId: 'run-1' } } },
     { verdict: 'refuse', input: { recipe: 'deposit', input: { ...sampleDeposit, subAccountId: SAMPLE_SPACE } } },
-    { verdict: 'refuse', input: { recipe: 'withdrawHold', input: { ...sampleWithdraw, fee: '1' } } },
+    { verdict: 'refuse', input: { recipe: 'withdrawHold', input: { ...sampleWithdraw, fee: '-1' } } },
+    { verdict: 'refuse', input: { recipe: 'depositReverse', input: { ...sampleDeposit, depositId: 'tx 0xabc' } } },
+    { verdict: 'refuse', input: { recipe: 'chargebackOpen', input: { ...sampleChargeback, settledPot: 'house' } } },
+    { verdict: 'refuse', input: { recipe: 'chargebackShortfall', input: { ...sampleChargebackShortfall, merchantId: 'a b' } } },
     { verdict: 'refuse', input: { recipe: 'withdrawSettle', input: { ...sampleWithdraw, rail: 'card sim' } } },
     { verdict: 'refuse', input: { recipe: 'rewardPay', input: { ...sampleReward, reason: 'Cash Back' } } },
     { verdict: 'refuse', input: { recipe: 'sweepFeesToRewards', input: { ...sampleSweep, sourceModule: 'Trade' } } },
@@ -1526,6 +1775,8 @@ export const LEDGER_POST_RECIPE = defineProcedure({
     { verdict: 'refuse', input: { recipe: 'payReceivedReturn', input: { ...sampleHold, heldAmount: '12.5' } } },
     { verdict: 'refuse', input: { recipe: 'feeCharge', input: { ...sampleFee, mode: 'token' } } },
     { verdict: 'refuse', input: { recipe: 'feeCharge', input: { ...sampleFee, chargeId: 'a b' } } },
+    { verdict: 'refuse', input: { recipe: 'feeCharge', input: { ...sampleTokenFee, discountBps: 10_000 } } },
+    { verdict: 'refuse', input: { recipe: 'feeCharge', input: { ...sampleTokenFee, amount: '80' } } },
     { verdict: 'refuse', input: { recipe: 'chargeEarn', input: { ...sampleEarn, price: { perUnit: null } } } },
     { verdict: 'refuse', input: { recipe: 'chargeEarn', input: { ...sampleEarn, units: '0' } } },
     { verdict: 'refuse', input: { recipe: 'chargeEarn', input: { ...sampleEarn, saleId: 'a:b' } } },
@@ -1600,7 +1851,7 @@ export function postRecipeRequest(body: unknown): { readonly recipe: PostRecipeN
     const stamp = parsed.data.attribution;
     return {
       recipe: named,
-      request: stamp ? { ...request, meta: { ...request.meta, sessionId: stamp.sessionId, apiKeyId: stamp.apiKeyId } } : request,
+      request: stamp ? { ...request, meta: { ...request.meta, ...attributionMeta(stamp) } } : request,
     };
   } catch (err) {
     // The recipe's own refusal (`InvalidEntryError`) or an amount the book cannot hold (`MoneyError`): the caller's inputs.

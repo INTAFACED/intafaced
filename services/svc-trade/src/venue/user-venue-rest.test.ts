@@ -86,6 +86,36 @@ function doorDeps(
 }
 
 describe('/api/v1/venue/*', () => {
+  it('puts a person on the desk only for a call every check admitted: a refused scope or jurisdiction does not', async () => {
+    const touched: string[] = [];
+    const mountAs = async (principal: Principal, verified: boolean) => {
+      app = Fastify();
+      attachUserVenueRoutes(app, null, {
+        requirePrincipal: () => principal,
+        requireTradeJurisdiction: (_req, reply) => {
+          if (verified) return true;
+          void reply.code(403).send({ code: 'PermissionDenied', message: 'TEST not verified', intafacedCode: 'denied.kyc_required' });
+          return false;
+        },
+        deskUsers: { touch: (userId) => touched.push(userId) },
+      });
+      await app.ready();
+    };
+    // No trade:read scope: refused before the desk.
+    await mountAs({ ...USER, scopes: [] } as Principal, true);
+    expect((await app.inject({ method: 'GET', url: '/api/v1/venue/markets' })).statusCode).toBe(403);
+    await app.close();
+    // Refused by the trade jurisdiction: not on the desk either.
+    await mountAs(USER, false);
+    expect((await app.inject({ method: 'GET', url: '/api/v1/venue/markets' })).json().intafacedCode).toBe('denied.kyc_required');
+    expect(touched).toEqual([]);
+    await app.close();
+    // Admitted (the door off answers after admission): on the desk.
+    await mountAs(USER, true);
+    expect((await app.inject({ method: 'GET', url: '/api/v1/venue/markets' })).json().intafacedCode).toBe('trade.user_venue_off');
+    expect(touched).toEqual([USER.userId]);
+  });
+
   it('unverified: every route but status refuses with the trade jurisdiction, market data included', async () => {
     await mount(door(), 50, false);
     expect((await app.inject({ method: 'GET', url: '/api/v1/venue/status' })).statusCode).toBe(200);

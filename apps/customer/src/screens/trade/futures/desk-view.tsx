@@ -13,6 +13,7 @@ export type DeskView = {
   hideBalances: boolean;
   /** The account's perpetual order defaults; undefined on a desk that offers no choice (the ticket keeps its own). */
   orders?: DeskOrderDefaults;
+  perpDeskTicketBeforeCutover?: boolean;
 };
 
 const DeskViewContext = createContext<DeskView>({ hideBalances: false });

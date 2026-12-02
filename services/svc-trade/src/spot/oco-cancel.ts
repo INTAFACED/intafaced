@@ -92,9 +92,8 @@ export function withOcoCancel(Base: typeof TradeService): typeof TradeService {
             }
             await host.recordOcoLegEnd(leg, pulled.cancellation?.remainingQty ?? '0', PULL_REASON);
           }
-          // A taker may have filled a leg after the book was read: release only once the settled fills cover what
-          // the legs executed. Retrying finds nothing resting and the late fill settles itself.
-          if (!(await host.ocoExecutionSettled(orderId, { requireBothLegs: false }))) {
+          // Release only once committed fills cover every leg's execution; when no leg rests, an unrecorded leg may have filled.
+          if (!(await host.ocoExecutionSettled(orderId, { requireBothLegs: legs.length === 0 }))) {
             throw new TradeError('an OCO leg filled while cancelling; retry', 'trade.matching_unavailable');
           }
           await host.finalize(orderId, 'cancelled', undefined, { noEngineFill: 'oco_legs_settled' });

@@ -20,6 +20,9 @@
  *   REPO=owner/name HEAD_SHA=<sha> (PR_NUMBER=<n> | MERGE_GROUP_HEAD_SHA=<sha>) node tooling/ci/ci-jobs-seal.mjs
  *   (CI sets GH_TOKEN; run by hand, it reads through the logged-in gh: github-fetch.mjs)
  */
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { runJobs } from './run-jobs.mjs';
 import { SHARD_COUNT, classify, narrowCandidates, reachesLook, sealNeeded, shardMatrix } from './ci-affected.mjs';
@@ -226,11 +229,64 @@ export function modelVerdict({ runs, jobs, sha }) {
  * before ci.yml had the step) judged the run's merge commit, which a re-run keeps, so only a new head judges by it. The
  * per-file baselines that may only shrink (dead-code,
  * conflict-keys) are left out: a shrink on main can't let through a change CI passed, and they shrink many times a day
- * (#9081 would have stopped three clean merges in the replay). A folder ends in `/`.
+ * (#9081 would have stopped three clean merges in the replay). A folder ends in `/`. The scripts the gates run are rules
+ * too (watchedRules): main changed one without touching these paths six times in the 7 days to 2 Dec 2026, three of them
+ * the secret scan.
  */
 export const LINT_PATHS = ['.oxlintrc.json', 'tooling/lint/'];
 export const GATE_PATHS = ['tooling/ci/gates.mjs'];
 export const RULE_PATHS = [...LINT_PATHS, ...GATE_PATHS];
+
+const ROOT = new URL('../../', import.meta.url);
+
+/** The script each gate runs: the `script:` of every entry of gates.mjs's GATES, read from its text rather than imported,
+ *  so a gates.mjs that fails to load on main can't stop the seal of the pull request that repairs it. The test holds the
+ *  read equal to the imported list. */
+export function gateScripts(text = readFileSync(new URL('tooling/ci/gates.mjs', ROOT), 'utf8')) {
+  return [...new Set([...text.matchAll(/^\s+script:\s*'([^']+)'/gm)].map((m) => m[1]))];
+}
+
+/** The scripts ci.yml's jobs run from main: the one `<name>=tooling/….mjs` of each step named `… (rules from main)`
+ *  (the Doctrine gates job's Test-diff guard, Journey baseline guard, …; the Bug test on the base job's script), each
+ *  with the `name:` of the job that runs it: [{ path, job }]. */
+export function mainRuleSteps(text = readFileSync(new URL(CI_WORKFLOW_PATH, ROOT), 'utf8')) {
+  const jobs = [...text.matchAll(/^ {2}[\w-]+:\n(?: {4}#[^\n]*\n)*(?: {4}name: ([^\n]+)\n)?/gm)];
+  const out = [];
+  for (const m of text.matchAll(/^ +- name: [^\n]*\(rules from main\)\n/gm)) {
+    const rest = text.slice(m.index + m[0].length);
+    const end = rest.search(/^ {0,6}- |^ {0,2}\S/m);
+    const body = end < 0 ? rest : rest.slice(0, end);
+    const job =
+      jobs
+        .filter((j) => j.index < m.index)
+        .at(-1)?.[1]
+        ?.replace(/^(['"])(.*)\1$/, '$2') ?? null;
+    for (const s of body.matchAll(/^\s+\w+=(tooling\/[\w./-]+\.mjs)\s*$/gm))
+      if (!out.some((o) => o.path === s[1])) out.push({ path: s[1], job });
+  }
+  return out;
+}
+
+/** mainRuleSteps's paths. */
+export const mainRuleScripts = (text) => mainRuleSteps(text).map((s) => s.path);
+
+/**
+ * Every path whose change on main is a rule change, by when the Doctrine gates job takes it. `atStart`: read from main
+ * when the job starts (the lint rules, and the scripts its "(rules from main)" steps run from a worktree of main), so a
+ * re-run of the job judges by main's copy now. `readBy`: those of them another job reads from main at its own start
+(path → that job's name: the Bug test on the base job's script, project-state#4254), which only a re-run of that job
+judges by main's copy now. `inTree`: run from the tree the job judges (the gate list and every
+ * gate's script), which a re-run of a job that judged on main afresh (FRESH_MAIN_STEP) takes from main now too, and
+ * which an older job's re-run keeps. Read from main's gates.mjs and ci.yml in the seal's checkout, so a gate added there
+ * is watched with no list to keep here. A script that a gate's script imports is not watched: those would have added 38
+ * changes on main in the 7 days to 2 Dec 2026, not 8 (8 cost 35 Doctrine gates re-runs over 983 merges).
+ */
+export function watchedRules({ gates, ci } = {}) {
+  const inTree = [...new Set([...GATE_PATHS, ...gateScripts(gates)])];
+  const steps = mainRuleSteps(ci).filter((s) => !inTree.includes(s.path));
+  const readBy = Object.fromEntries(steps.filter((s) => s.job && s.job !== CI_JOBS.gates).map((s) => [s.path, s.job]));
+  return { inTree, atStart: [...LINT_PATHS, ...steps.map((s) => s.path)], readBy };
+}
 /** ci.yml's Doctrine gates step that fetches main afresh and merges the pull request's head onto it again before any
  *  gate runs (project-state#3035: on 20 Nov 2026 two gate-list changes on main made #9170, #9171 and #9176 merge main,
  *  push and run everything again, 41 to 97 minutes from their first push). */
@@ -245,8 +301,11 @@ export const RULE_MARGIN_MS = 60_000;
  *  attempt's merge commit, so its created_at still decides. null when no run. */
 export const rulesTakenAt = (run) => (run?.created_at ? new Date(Date.parse(run.created_at) - RULE_MARGIN_MS).toISOString() : null);
 
+/** The newest job named `name` that started; a skipped job ran nothing, so it never counts. */
+const newestStarted = (jobs, name) =>
+  [...(jobs ?? [])].filter((j) => j?.name === name && j?.started_at && j?.conclusion !== 'skipped').sort((a, b) => b.id - a.id)[0];
 /** The newest Doctrine gates job that started. */
-const newestGates = (jobs) => [...(jobs ?? [])].filter((j) => j?.name === CI_JOBS.gates && j?.started_at).sort((a, b) => b.id - a.id)[0];
+const newestGates = (jobs) => newestStarted(jobs, CI_JOBS.gates);
 
 /** The moment the newest Doctrine gates job read main's lint rules: its start (the fetch is a later step of it). Without
  *  one, the run's creation. */
@@ -264,26 +323,57 @@ export const lintTakenAt = (run, jobs) => {
  * counts after the run was created, and is cleared by merging origin/main and pushing. With no CI run judgeCiJobs
  * already holds the merge. Returns { ok, lines, rerun }: `rerun` ({ runId, jobId }) when every late change is cleared by
  * re-running the newest Doctrine gates job, which the seal then does itself (staleRulesRerun, project-state#3599); else
- * null. Pure.
+ * null. `rules` (watchedRules) says which paths are read at the job's start; any other path counts as the gate list
+ * does. A path another job reads from main (`rules.readBy`) counts only after that job's newest start, and is cleared by
+ * re-running that job, never the Doctrine gates one ({ runId, jobId, name }); a run where it never ran (skipped: no bug
+ * to test) read none. One job per re-run: the gates first, the other job on the next round. Pure.
  */
-export function rulesVerdict({ run, jobs, changes }) {
+export function rulesVerdict({ run, jobs, changes, rules = { atStart: LINT_PATHS, inTree: GATE_PATHS } }) {
   if (!run) return { ok: true, lines: [], rerun: null };
   const gatesJob = newestGates(jobs);
   const fresh = judgedOnFreshMain(gatesJob);
   const lintAt = lintTakenAt(run, jobs);
   const gateAt = fresh ? lintAt : rulesTakenAt(run);
-  const late = (changes ?? []).filter((c) => Date.parse(c.date) > Date.parse(LINT_PATHS.includes(c.path) ? lintAt : gateAt));
+  // The job that read c's path from main when it is not the Doctrine gates job (rules.readBy): { name, job }, `job` its
+  // newest start. A run whose job of that name was skipped (no bug to test) read nothing: job undefined, never late. A
+  // run with no job of that name at all can't say when it read: job null, late, and only a new head clears it.
+  const reader = (c) => {
+    const name = rules.readBy?.[c.path];
+    if (!name) return null;
+    return { name, job: (jobs ?? []).some((j) => j?.name === name) ? newestStarted(jobs, name) : null };
+  };
+  const isLate = (c, r = reader(c)) =>
+    r
+      ? r.job === null || Date.parse(c.date) > Date.parse(r.job?.started_at)
+      : Date.parse(c.date) > Date.parse(rules.atStart.includes(c.path) ? lintAt : gateAt);
+  const late = (changes ?? []).filter((c) => isLate(c));
   if (!late.length) return { ok: true, lines: [`main's rules: unchanged since CI run ${run.id} judged this head by them`], rerun: null };
   const seen = new Map();
-  for (const c of late) seen.set(c.sha, { ...c, paths: [...(seen.get(c.sha)?.paths ?? []), c.path] });
-  const needsPush = (c) => !fresh && c.paths.some((p) => GATE_PATHS.includes(p));
+  for (const c of late) {
+    const key = `${c.sha} ${reader(c)?.name ?? ''}`;
+    seen.set(key, { ...c, reader: reader(c), paths: [...(seen.get(key)?.paths ?? []), c.path] });
+  }
+  const needsPush = (c) => (c.reader ? c.reader.job === null : !fresh && c.paths.some((p) => rules.inTree.includes(p)));
+  const all = [...seen.values()];
+  const other = all.find((c) => c.reader)?.reader;
+  const rerun = all.some(needsPush)
+    ? null
+    : all.some((c) => !c.reader)
+      ? gatesJob?.id
+        ? { runId: run.id, jobId: gatesJob.id }
+        : null
+      : { runId: run.id, jobId: other.job.id, name: other.name };
   return {
     ok: false,
-    rerun: gatesJob?.id && ![...seen.values()].some(needsPush) ? { runId: run.id, jobId: gatesJob.id } : null,
-    lines: [...seen.values()].map((c) =>
-      needsPush(c)
-        ? `main changed ${c.paths.join(', ')} in ${c.sha.slice(0, 10)} at ${c.date} ("${c.title}"), after CI run ${run.id} took main's gate list (${gateAt}): merge origin/main and push, so CI runs the gates main has now (a re-run keeps the old list)`
-        : `main changed ${c.paths.join(', ')} in ${c.sha.slice(0, 10)} at ${c.date} ("${c.title}"), after the Doctrine gates job read main's ${fresh ? 'rules' : 'lint rules'} (${lintAt}): re-run it (gh run rerun ${run.id} --job ${gatesJob?.id ?? '<its id>'}); it reads main's rules afresh and starts the seal again`,
+    rerun,
+    lines: all.map((c) =>
+      c.reader?.job === null
+        ? `main changed ${c.paths.join(', ')} in ${c.sha.slice(0, 10)} at ${c.date} ("${c.title}"), and CI run ${run.id} has no ${c.reader.name} job to say when it read main's copy: merge origin/main and push, so CI runs it on main's copy`
+        : c.reader
+          ? `main changed ${c.paths.join(', ')} in ${c.sha.slice(0, 10)} at ${c.date} ("${c.title}"), after the ${c.reader.name} job read main's copy (${c.reader.job.started_at}): re-run it (gh run rerun ${run.id} --job ${c.reader.job.id}); it reads main's copy afresh and starts the seal again`
+          : needsPush(c)
+            ? `main changed ${c.paths.join(', ')} in ${c.sha.slice(0, 10)} at ${c.date} ("${c.title}"), after CI run ${run.id} took main's gate list (${gateAt}): merge origin/main and push, so CI runs the gates main has now (a re-run keeps the old list)`
+            : `main changed ${c.paths.join(', ')} in ${c.sha.slice(0, 10)} at ${c.date} ("${c.title}"), after the Doctrine gates job read main's ${fresh ? 'rules' : 'lint rules'} (${lintAt}): re-run it (gh run rerun ${run.id} --job ${gatesJob?.id ?? '<its id>'}); it reads main's rules afresh and starts the seal again`,
     ),
   };
 }
@@ -292,7 +382,7 @@ export function rulesVerdict({ run, jobs, changes }) {
  * The one Doctrine gates job the seal re-runs itself (project-state#3599: 17 of the 25 newest failed seals on 21 Nov were
  * only this verdict, each waiting for a hand re-run). Only when every other verdict passed and the rules verdict asks for
  * a re-run alone; any other failure stays red as it is. At most once per change on main: the re-run job starts after
- * every change the verdict saw, so the next seal finds them cleared. Returns { runId, jobId } or null. Pure.
+ * every change the verdict saw, so the next seal finds them cleared. Returns { runId, jobId, name? } or null. Pure.
  */
 export function staleRulesRerun({ ci, money, model, rules }) {
   return ci?.ok && money?.ok && model?.ok && rules && !rules.ok ? (rules.rerun ?? null) : null;
@@ -302,8 +392,9 @@ export function staleRulesRerun({ ci, money, model, rules }) {
  *  ending while the seal reads; GitHub re-runs a job only in a finished run). */
 export const RERUN_POLLS = 18;
 export const RERUN_POLL_MS = 10_000;
-/** rerunStaleGates's line when GitHub took the re-run. */
-export const RERAN = 're-ran Doctrine gates job';
+/** rerunStaleGates's line when GitHub took the re-run of the job named `name`. */
+export const reran = (name = CI_JOBS.gates) => `re-ran ${name} job`;
+export const RERAN = reran();
 /** How long the seal then waits, in its own job, for the re-run Doctrine gates job to end: 15 minutes (the job's healthy
  *  run is about 4, its timeout 10). */
 export const GATES_WAIT_POLLS = 90;
@@ -311,7 +402,7 @@ export const GATES_WAIT_POLLS = 90;
 export const RERUN_ROUNDS = 2;
 
 /**
- * Re-runs `step`'s Doctrine gates job once its CI run has finished: `get` reads the run, `post` returns { status, message }.
+ * Re-runs `step`'s job (step.name, else the Doctrine gates job) once its CI run has finished: `get` reads the run, `post` returns { status, message }.
  * Its dependents, START_JOB among them, run again after it, and START_JOB starts the seal again. Returns the line to print.
  */
 export async function rerunStaleGates({ repo, step, get, post, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
@@ -319,32 +410,33 @@ export async function rerunStaleGates({ repo, step, get, post, sleep = (ms) => n
     const r = await get(`/repos/${repo}/actions/runs/${step.runId}`);
     if (r?.status === 'completed') {
       const { status, message = '' } = await post(`/repos/${repo}/actions/jobs/${step.jobId}/rerun`);
-      if (status >= 200 && status < 300) return `${RERAN} ${step.jobId} of CI run ${step.runId} on main's rules now; the seal waits for it`;
-      return `could not re-run Doctrine gates job ${step.jobId} of CI run ${step.runId} (${status} ${message}); re-run it by hand`;
+      if (status >= 200 && status < 300)
+        return `${reran(step.name)} ${step.jobId} of CI run ${step.runId} on main's rules now; the seal waits for it`;
+      return `could not re-run ${step.name ?? CI_JOBS.gates} job ${step.jobId} of CI run ${step.runId} (${status} ${message}); re-run it by hand`;
     }
     await sleep(RERUN_POLL_MS);
   }
-  return `CI run ${step.runId} had not finished after ${(RERUN_POLLS * RERUN_POLL_MS) / 1000} s; re-run Doctrine gates job ${step.jobId} by hand`;
+  return `CI run ${step.runId} had not finished after ${(RERUN_POLLS * RERUN_POLL_MS) / 1000} s; re-run ${step.name ?? CI_JOBS.gates} job ${step.jobId} by hand`;
 }
 
 /**
- * Waits for the Doctrine gates job that replaced `step.jobId` in its CI run to end. Returns { done, line }: done once the
- * newest Doctrine gates job is another job and has completed, whatever its conclusion (the next verdict reads it).
+ * Waits for the job that replaced `step.jobId` in its CI run (step.name, else Doctrine gates) to end. Returns { done,
+ * line }: done once the newest job of that name is another job and has completed, whatever its conclusion (the next verdict reads it).
  */
 export async function awaitGatesRerun({ repo, step, get, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   for (let i = 0; i < GATES_WAIT_POLLS; i++) {
     await sleep(RERUN_POLL_MS);
     const jobs = await runJobs(`/repos/${repo}/actions/runs/${step.runId}/jobs?filter=latest`, get);
-    const gates = (Array.isArray(jobs) ? jobs : []).filter((j) => j?.name === CI_JOBS.gates).sort((a, b) => b.id - a.id)[0];
+    const gates = (Array.isArray(jobs) ? jobs : []).filter((j) => j?.name === (step.name ?? CI_JOBS.gates)).sort((a, b) => b.id - a.id)[0];
     if (gates && String(gates.id) !== String(step.jobId) && gates.status === 'completed')
       return {
         done: true,
-        line: `Doctrine gates job ${gates.id} of CI run ${step.runId} ended ${gates.conclusion}; the seal judges again`,
+        line: `${step.name ?? CI_JOBS.gates} job ${gates.id} of CI run ${step.runId} ended ${gates.conclusion}; the seal judges again`,
       };
   }
   return {
     done: false,
-    line: `the re-run Doctrine gates job of CI run ${step.runId} had not ended after ${(GATES_WAIT_POLLS * RERUN_POLL_MS) / 60_000} min; its end starts the seal again`,
+    line: `the re-run ${step.name ?? CI_JOBS.gates} job of CI run ${step.runId} had not ended after ${(GATES_WAIT_POLLS * RERUN_POLL_MS) / 60_000} min; its end starts the seal again`,
   };
 }
 
@@ -365,7 +457,7 @@ export async function judgeWaitingOnGates({ judge, rerun, wait, log = console.lo
     for (const x of [v.ci, v.money, v.model, v.rules]) for (const l of x.lines) log(`${x.ok ? '✓' : '…'} ${l}`);
     const said = await rerun(step);
     log(said);
-    if (!said.startsWith(RERAN)) break;
+    if (!said.startsWith(reran(step.name))) break;
     const waited = await wait(step);
     log(waited.line);
     if (!waited.done) break;
@@ -374,15 +466,63 @@ export async function judgeWaitingOnGates({ judge, rerun, wait, log = console.lo
   return v;
 }
 
-/** main's commits on RULE_PATHS after `since` (and up to `until`, for a replay), one listing per path. */
-export async function ruleChanges(get, repo, since, until) {
+/** How far before `since` the seal's checkout fetches main's history, so the oldest commit it reads has its parent. */
+export const HISTORY_MARGIN_MS = 2 * 86_400_000;
+
+/** git in the seal's checkout; its output as text. */
+const gitIn = (cwd) => (args) => execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 1e8, stdio: ['ignore', 'pipe', 'pipe'] });
+
+/**
+ * main's commits after `since` (and up to `until`, for a replay) that change a watched rule (watchedRules), one per
+ * rule path each changes: { path, sha, date, title }. Read through git from main fetched afresh into the checkout the
+ * seal runs in, not through the API, so watching every gate's script costs one fetch, not one call of the workflow
+ * token's hourly budget per path. A shallow checkout (the seal's) is deepened to HISTORY_MARGIN_MS before `since` (a
+ * main with no commit since then has none to read), and further while a commit after `since` is a history boundary, whose change git can't see; a full clone is never made
+ * shallow. `fetch: false` reads `ref` as it is (a test, or a replay on a full clone). Throws when git fails.
+ */
+export function ruleChanges({ since, until, rules = watchedRules(), cwd = fileURLToPath(ROOT), ref = 'refs/seal/main', fetch = true }) {
+  const git = gitIn(cwd);
+  const shallow = () => {
+    const f = git(['rev-parse', '--git-path', 'shallow']).trim();
+    return existsSync(resolve(cwd, f)) ? new Set(readFileSync(resolve(cwd, f), 'utf8').split('\n').filter(Boolean)) : new Set();
+  };
+  const window = [`--since=${since}`, ...(until ? [`--until=${until}`] : [])];
+  if (fetch) {
+    const from = new Date(Date.parse(since) - HISTORY_MARGIN_MS).toISOString();
+    const fetchMain = (...opts) => git(['fetch', '--quiet', '--no-tags', ...opts, 'origin', `+refs/heads/main:${ref}`]);
+    if (git(['rev-parse', '--is-shallow-repository']).trim() !== 'true') fetchMain();
+    else
+      try {
+        fetchMain(`--shallow-since=${from}`);
+      } catch (e) {
+        // A quiet main (project-state#4254): git refuses a shallow fetch that selects no commit (a local remote says "no
+        // commits selected for shallow requests", GitHub "error processing shallow info: 4"), and a seal that threw here
+        // could never pass, so nothing merged and main stayed quiet. Main's tip alone is then fetched, and the window
+        // reads as empty only once that tip is seen to be older than `from`, whatever the refusal said; else it throws.
+        fetchMain('--depth=1');
+        if (git(['rev-list', '-1', `--since=${from}`, ref]).trim()) throw e;
+      }
+    for (let i = 0; ; i++) {
+      const edge = shallow();
+      if (
+        !git(['rev-list', ...window, ref])
+          .split('\n')
+          .some((c) => edge.has(c))
+      )
+        break;
+      if (i === 3) throw new Error(`main's history since ${since} could not be read: a commit after it is still a history boundary`);
+      git(['fetch', '--quiet', '--no-tags', '--deepen=500', 'origin', `+refs/heads/main:${ref}`]);
+    }
+  }
+  const paths = [...rules.atStart, ...rules.inTree];
+  const log = git(['log', '--no-renames', '--name-only', '--format=%x1e%H%x1f%cI%x1f%s', ...window, ref, '--', ...paths]);
   const out = [];
-  for (const p of RULE_PATHS) {
-    const q = `sha=main&path=${encodeURIComponent(p.replace(/\/$/, ''))}&since=${since}${until ? `&until=${until}` : ''}&per_page=20`;
-    const list = await get(`/repos/${repo}/commits?${q}`);
-    if (!Array.isArray(list)) throw new Error(`main's commits on ${p}: not a list`);
-    for (const c of list)
-      out.push({ path: p, sha: c.sha, date: c.commit?.committer?.date, title: (c.commit?.message ?? '').split('\n')[0] });
+  for (const rec of log.split('\x1e').filter((r) => r.trim())) {
+    const [head, ...files] = rec.split('\n');
+    const [sha, date, title] = head.split('\x1f');
+    for (const p of paths)
+      if (files.some((f) => (p.endsWith('/') ? f.startsWith(p) : f === p)))
+        out.push({ path: p, sha, date: new Date(Date.parse(date)).toISOString().replace('.000Z', 'Z'), title });
   }
   return out;
 }
@@ -496,7 +636,12 @@ async function verdicts({ get, REPO, sha, queue, PR_NUMBER }) {
   }
   // main's rules as they are now (project-state#3326), on a pull request only: a merge queue's commit is built on main.
   const rules =
-    !queue && run ? rulesVerdict({ run, jobs, changes: await ruleChanges(get, REPO, rulesTakenAt(run)) }) : { ok: true, lines: [] };
+    !queue && run
+      ? (() => {
+          const rules = watchedRules();
+          return rulesVerdict({ run, jobs, rules, changes: ruleChanges({ since: rulesTakenAt(run), rules }) });
+        })()
+      : { ok: true, lines: [] };
   return { ci, money, model, rules };
 }
 

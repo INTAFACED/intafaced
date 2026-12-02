@@ -357,6 +357,23 @@ const script = resolve(here, 'local-test-stack.mjs');
   console.log('local-test-stack: the TEST blocked region switch');
 }
 
+// On a stack people reach on a public name only the stack's own tools fund or switch a person's TEST partner (#12422);
+// a builder or CI stack leaves it to the journeys.
+{
+  const { localTestServiceEnvs, PLAN_SECRETS } = await import('./local-test-stack.mjs');
+  const prior = process.env.LOCAL_STACK_PUBLIC_ORIGIN;
+  const bankEnv = () => localTestServiceEnvs(PLAN_SECRETS).find((d) => d.name === 'bank').env;
+  try {
+    delete process.env.LOCAL_STACK_PUBLIC_ORIGIN;
+    assert.equal(bankEnv().BANK_TEST_PARTNER_WRITES, undefined);
+    process.env.LOCAL_STACK_PUBLIC_ORIGIN = 'https://beta.example.com';
+    assert.equal(bankEnv().BANK_TEST_PARTNER_WRITES, 'tools');
+  } finally {
+    if (prior === undefined) delete process.env.LOCAL_STACK_PUBLIC_ORIGIN;
+    else process.env.LOCAL_STACK_PUBLIC_ORIGIN = prior;
+  }
+}
+
 // The blocked-region notice (J-bank-18 #1): the bank profile's TEST wording by default, blank with
 // `LOCAL_STACK_BANK_BLOCKED_REGION_NOTICE=off`, and any other value is a typo that refuses.
 {
@@ -626,6 +643,25 @@ const script = resolve(here, 'local-test-stack.mjs');
   }
   for (const bad of ['0', '-1', '1.5', '10001', 'lots']) assert.throws(() => wsBenchCeiling(bad), /LOCAL_STACK_WS_MAX_CONNECTIONS/);
   console.log('local-test-stack: LOCAL_STACK_WS_MAX_CONNECTIONS raises only the ws ceilings, and refuses a bad value');
+}
+
+// LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS raises only the per-address cap, for the hosted beta's room of testers (#12400).
+{
+  const { localTestServiceEnvs } = await import('./local-test-stack.mjs');
+  const { loadProfile } = await import('./owner-settings.mjs');
+  const { wsPerIpCeiling } = await import('./local-stack-services/ws.mjs');
+  const profile = loadProfile().values;
+  process.env.LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS = '1000';
+  try {
+    const raised = localTestServiceEnvs().find((service) => service.name === 'ws');
+    assert.equal(raised.env.WS_PER_IP_MAX_CONNECTIONS, '1000');
+    assert.equal(raised.env.WS_PER_IP_STORMS_BEFORE_BAN, profile.WS_PER_IP_STORMS_BEFORE_BAN.value);
+    assert.equal(raised.env.WS_MAX_CONNECTIONS, profile.WS_MAX_CONNECTIONS.value);
+  } finally {
+    delete process.env.LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS;
+  }
+  for (const bad of ['0', '-1', '1.5', '10001', 'lots']) assert.throws(() => wsPerIpCeiling(bad), /LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS/);
+  console.log('local-test-stack: LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS raises only the per-address cap, and refuses a bad value');
 }
 
 // The token process carries the TEST proposer rule and proposal limit from the token profile, verbatim, so a governance
@@ -2682,4 +2718,29 @@ console.log('local-test-stack: customer folder override checks passed');
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
   }
+}
+
+// Local and hosted stacks mint a per-host secret TRADE_AGENT_KEY_SEED in secrets.json instead of passing the
+// public TEST phrase from tooling/profiles/test-owner-values/trade.json.
+{
+  const { LOCAL_TEST_SECRET_SLOTS, PLAN_SECRETS, localTestServiceEnvs, mintLocalTestSecret } = await import('./local-test-stack.mjs');
+  const { loadProfile } = await import('./owner-settings.mjs');
+  const publicSeed = loadProfile().values.TRADE_AGENT_KEY_SEED.value;
+  assert.ok(LOCAL_TEST_SECRET_SLOTS.includes('tradeAgentKeySeed'), 'tradeAgentKeySeed is a minted per-host secret slot');
+  assert.match(mintLocalTestSecret('tradeAgentKeySeed'), /^[0-9a-f]{64}$/, 'minted agent key seed is 32 random bytes as hex');
+  const priorVenue = process.env.LOCAL_STACK_USER_VENUE;
+  try {
+    for (const venue of [undefined, 'on', 'hl-testnet']) {
+      if (venue === undefined) delete process.env.LOCAL_STACK_USER_VENUE;
+      else process.env.LOCAL_STACK_USER_VENUE = venue;
+      const minted = { ...PLAN_SECRETS, tradeAgentKeySeed: mintLocalTestSecret('tradeAgentKeySeed') };
+      const trade = localTestServiceEnvs(minted).find((d) => d.name === 'trade').env;
+      assert.equal(trade.TRADE_AGENT_KEY_SEED, minted.tradeAgentKeySeed, `trade gets the minted seed (venue=${venue ?? 'off'})`);
+      assert.notEqual(trade.TRADE_AGENT_KEY_SEED, publicSeed, `trade never gets the public TEST seed (venue=${venue ?? 'off'})`);
+    }
+  } finally {
+    if (priorVenue === undefined) delete process.env.LOCAL_STACK_USER_VENUE;
+    else process.env.LOCAL_STACK_USER_VENUE = priorVenue;
+  }
+  console.log('local-test-stack: trade gets a minted per-host TRADE_AGENT_KEY_SEED, never the public TEST phrase');
 }

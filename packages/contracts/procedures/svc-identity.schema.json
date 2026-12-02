@@ -25883,12 +25883,12 @@
       "kind": "mutation",
       "path": "embeddedWallet.provision",
       "access": {
-        "caller": "scope",
-        "scope": "identity:write",
-        "person": true
+        "caller": "service",
+        "callers": ["svc-protocol"]
       },
       "refusals": {
         "wallet.embedded_provider_unset": "PRECONDITION_FAILED",
+        "wallet.embedded_route_not_owner": "FORBIDDEN",
         "wallet.embedded_provider_down": "SERVICE_UNAVAILABLE",
         "wallet.embedded_wallet_mismatch": "CONFLICT"
       },
@@ -34386,6 +34386,37 @@
             },
             "required": ["namespace", "version", "value"],
             "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "namespace": {
+                "type": "string",
+                "const": "trade.favorites"
+              },
+              "version": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "maxItems": 500,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?)$"
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": ["namespace", "version", "value"],
+            "additionalProperties": false
           }
         ],
         "$defs": {
@@ -36566,6 +36597,41 @@
                       }
                     },
                     "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "outcome": {
+                "type": "string",
+                "const": "stored"
+              }
+            },
+            "required": ["namespace", "version", "value", "outcome"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "namespace": {
+                "type": "string",
+                "const": "trade.favorites"
+              },
+              "version": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "maxItems": 500,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?)$"
+                    }
                   },
                   {
                     "type": "null"
@@ -42140,9 +42206,13 @@
           },
           "restricted": {
             "type": "boolean"
+          },
+          "emailProof": {
+            "type": "string",
+            "enum": ["accepted", "missing"]
           }
         },
-        "required": ["userId", "restricted"],
+        "required": ["userId", "restricted", "emailProof"],
         "additionalProperties": false
       },
       "samples": [
@@ -43943,11 +44013,11 @@
                 },
                 "kind": {
                   "type": "string",
-                  "enum": ["verification", "new_device", "margin_health", "loan_payment_due", "card_frozen", "payout_waiting"]
+                  "enum": ["verification", "new_device", "margin_health", "loan_payment_due", "card_frozen", "payout_waiting", "margin_use"]
                 },
                 "source": {
                   "type": "string",
-                  "enum": ["identity", "bank", "pay"]
+                  "enum": ["identity", "bank", "pay", "trade"]
                 },
                 "severity": {
                   "type": "string",

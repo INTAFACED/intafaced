@@ -3,8 +3,8 @@ import { SpanStatusCode, trace, type Span } from '@opentelemetry/api';
 /**
  * Tracing (§9, §14 DoD).
  *
- * Placing an order, settling a fill and cancelling an order all end in
- * `ledger.post()`, so every one of them is a money path and every one of them
+ * Placing an order, settling a fill and cancelling an order all end in a
+ * recipe on the ledger's `postRecipe` door, so every one of them is a money path and every one of them
  * is tagged `intafaced.money_path=true` — the attribute the collector's tail
  * sampler keys on to keep these traces at 100% regardless of sampling elsewhere
  * (tooling/infra/otel-collector.yaml).

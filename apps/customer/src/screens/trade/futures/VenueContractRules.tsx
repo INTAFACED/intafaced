@@ -17,6 +17,10 @@ import { intervalText } from './venue-funding-logic';
 import { percentOf } from './VenueTicket';
 import { localeTime } from '@intafaced/i18n/display';
 
+function builderDeployed(market: VenueMarket): boolean {
+  return market.listedBy.known && market.listedBy.value.kind === 'hip3';
+}
+
 /** The contract's fixed specs: family, settle asset, sizes, max leverage, mark and funding. */
 export function ContractStrip({ market, test }: { market: VenueMarket; test: boolean }) {
   const { t } = futuresVenueCopy.useCopy();
@@ -29,7 +33,7 @@ export function ContractStrip({ market, test }: { market: VenueMarket; test: boo
       <dl className="lt-kv">
         <div>
           <dt>{t('Family')}</dt>
-          <dd data-testid="venue-family">{t('family_perpetual')}</dd>
+          <dd data-testid="venue-family">{t(builderDeployed(market) ? 'family_builder_perpetual' : 'family_perpetual')}</dd>
         </div>
         <div>
           <dt>{t('Settle asset')}</dt>
@@ -218,7 +222,11 @@ export function MarketRules({ market, venueName, test }: { market: VenueMarket; 
           </>
         ) : null}
       </dl>
-      {market.session.known ? <SessionRules session={market.session.value} symbol={market.symbol} venueName={venueName} /> : null}
+      {market.session.known ? (
+        <SessionRules session={market.session.value} symbol={market.symbol} venueName={venueName} />
+      ) : builderDeployed(market) ? (
+        <SessionUnknown symbol={market.symbol} venueName={venueName} />
+      ) : null}
       {market.lastEvent?.known ? <MarketEvent event={market.lastEvent.value} symbol={market.symbol} venueName={venueName} /> : null}
     </section>
   );
@@ -267,6 +275,23 @@ function MarketEvent({ event, symbol, venueName }: { event: VenueMarketEvent; sy
   );
 }
 
+function SessionUnknown({ symbol, venueName }: { symbol: string; venueName: string }) {
+  const { t } = futuresVenueCopy.useCopy();
+  return (
+    <div data-testid="venue-session" data-state="unknown">
+      <p role="status" data-testid="venue-session-unknown">
+        {t('Session unknown notice', { venue: venueName, symbol })}
+      </p>
+      <dl className="lt-kv">
+        <div>
+          <dt>{t('Home market')}</dt>
+          <dd data-testid="venue-home-market">{t('Not published')}</dd>
+        </div>
+      </dl>
+    </div>
+  );
+}
+
 /**
  * A stock perpetual's home market, read from the venue (J-derivatives-27 #4): whether it is open now, and the venue's own
  * off-hours mode, band, leverage, reopen time and refusal rule, each in its words or "not published by this venue".
@@ -274,7 +299,7 @@ function MarketEvent({ event, symbol, venueName }: { event: VenueMarketEvent; sy
 function SessionRules({ session, symbol, venueName }: { session: VenueSession; symbol: string; venueName: string }) {
   const { t } = futuresVenueCopy.useCopy();
   const text = (value: MaybeKnown<string>) => (value.known ? value.value : t('Not published'));
-  const closed = session.state === 'off_hours';
+  const closed = session.state !== 'open';
   return (
     <div data-testid="venue-session" data-state={session.state}>
       {closed ? (

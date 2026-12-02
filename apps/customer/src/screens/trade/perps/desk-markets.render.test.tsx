@@ -158,6 +158,9 @@ describe('the watchlist', () => {
     expect(picked.textContent).toContain('97,000.5');
     expect(picked.textContent).toContain('0.00125%');
     expect($('tr[data-symbol="ETH-PERP"]')!.textContent).toContain('-0.002%');
+    // Open interest grouped as the Mark column is, never the venue's raw decimal.
+    expect($('tr[data-symbol="ETH-PERP"]')!.textContent).toContain('1,000');
+    expect($('tr[data-symbol="ETH-PERP"]')!.textContent).not.toContain('1000');
     expect($$('[data-testid="venue-contract-list"] [data-testid="venue-test"]')).toHaveLength(1);
     // The title says which list this is.
     expect($('[data-testid="perps-watchlist-switch"]')?.textContent).toBe('Perpetuals');

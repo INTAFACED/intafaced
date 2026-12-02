@@ -4,8 +4,10 @@
  * Moved out of `trade-service.ts` as it was (owner decision 2026-10-23): `TradeService` keeps one method per
  * function here, which passes itself as `svc`.
  */
+import { z } from 'zod';
 import type { EventBus } from '@intafaced/events';
-import { formatAmount, makerRebateFor, mul, mulBps, parseAmount, recipes, type Amount, type PostRequest } from '@intafaced/ledger-client';
+import { formatAmount, makerRebateFor, mul, mulBps, parseAmount, type Amount } from '@intafaced/ledger-client';
+import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { fillIdFor, fillLegIdFor } from '../ids.js';
 import { ocoLegParent, settlementOrderId } from '../oco-legs.js';
 import { type FillRow } from '../rows.js';
@@ -22,13 +24,14 @@ import {
   attributionFromOrder,
   houseMmAttribution,
   requireAuthAttribution,
-  withFillLedgerAttribution,
-  withLedgerAttribution,
+  withCallAttribution,
+  withFillCallAttribution,
   type AuthAttribution,
 } from '../auth-attribution.js';
 import { TradeError, type Market, type OrderRecord } from '../types.js';
 import { BUYBACK_HOUSE_MAKER, BUYBACK_INVALID, buybackAttribution, isBuybackUser } from '../buyback-order.js';
 import type { TradeServiceInternal } from '../trade-service.js';
+import { isCloseWait, keepEngineLeft, stampBooked } from './fill-booking.js';
 
 /** `TradeService` as the functions here that publish see it: they publish on its `@intafaced/events` bus. */
 type PublishingService = TradeServiceInternal & { readonly bus: EventBus };
@@ -130,17 +133,14 @@ export async function settleOutcome(
     // `finalize` then refuses and the order keeps its hold; the engine's cancel event for the pull closes it once
     // that fill lands. The remainder is kept on the row for a later cancel to read.
     if (ocoLegParent(cancellation.orderId) === null) {
-      await svc.sql`
-        UPDATE trade.orders SET engine_left_qty = ${cancellation.remainingQty}::numeric
-         WHERE id = ${cancellation.orderId} AND engine_left_qty IS NULL
-      `;
+      await keepEngineLeft(svc.sql, cancellation);
     }
     try {
       await svc.finalize(cancellation.orderId, 'cancelled', cancellation.reason, {
         engineLeftQty: parseAmount(cancellation.remainingQty),
       });
     } catch (err) {
-      if (!(err instanceof TradeError && err.code === 'trade.cancel_ahead_of_fill')) throw err;
+      if (!isCloseWait(err)) throw err;
       continue;
     }
     // A leg cancellation may leave the parent open (fail closed), so only an ordinary order leaves `touched`.
@@ -185,7 +185,12 @@ export async function finalizeOcoWhenNoLegLive(
   // Release only when the settled fills cover everything the legs executed; otherwise the hold stays and the
   // late fill's own settlement closes the order (filled, or through the next leg event).
   if (!(await svc.ocoExecutionSettled(parentId))) return false;
-  await svc.finalize(parentId, status, reason, { noEngineFill: 'oco_legs_settled' });
+  const parent = await svc.findOrder(parentId);
+  if (parent && parent.filledQty >= parent.qty) {
+    await svc.finalize(parentId, 'filled');
+  } else {
+    await svc.finalize(parentId, status, reason, { noEngineFill: 'oco_legs_settled' });
+  }
   return true;
 }
 
@@ -207,11 +212,14 @@ export async function recordOcoLegEnd(
 }
 
 /**
- * True when the parent's settled fills cover what its legs executed. By default both legs must have a recorded
- * end: a leg with none is gone because it filled, and its last fill may be unsettled. Fails closed. A caller
- * that has itself just pulled the resting legs passes `requireBothLegs: false`: a leg with no record is then the
- * sibling the engine cancelled unfilled on a first fill, which executed nothing.
+ * True when the parent's committed fills cover what its legs executed. By default every leg is accounted for:
+ * a leg with a recorded end executed `qty - remaining_qty`, and a leg with no recorded end left the book by
+ * filling completely (`qty`) or its cancellation has not landed yet, so its full size counts as executed.
+ * Fails closed. A caller that has itself just pulled a live resting leg passes `requireBothLegs: false`:
+ * an unrecorded sibling is then the one the engine cancelled unfilled on that leg's first fill.
  */
+const FillQtyRow = z.object({ qty: z.string() });
+
 export async function ocoExecutionSettled(
   svc: TradeServiceInternal,
   parentId: string,
@@ -222,10 +230,19 @@ export async function ocoExecutionSettled(
   const ends = await svc.sql<Array<{ leg: string; remaining_qty: string }>>`
     SELECT leg, remaining_qty::text AS remaining_qty FROM trade.oco_leg_end WHERE parent_id = ${parentId}
   `;
-  if (ends.length < 2 && opts.requireBothLegs !== false) return false;
+  const [written] = FillQtyRow.array().parse(
+    await svc.sql`SELECT COALESCE(SUM(qty), 0)::text AS qty FROM trade.fills WHERE order_id = ${parentId}`,
+  );
+  const recorded = parseAmount(written?.qty ?? '0');
   let executed = 0n;
-  for (const end of ends) executed += parent.qty - parseAmount(end.remaining_qty);
-  return parent.filledQty >= executed;
+  for (const end of ends) {
+    const remaining = parseAmount(end.remaining_qty);
+    if (parent.qty > remaining) executed += parent.qty - remaining;
+  }
+  if (ends.length < 2 && opts.requireBothLegs !== false) {
+    executed += BigInt(2 - ends.length) * parent.qty;
+  }
+  return recorded >= executed && parent.filledQty >= executed;
 }
 
 /**
@@ -610,25 +627,29 @@ export async function settleFill(svc: PublishingService, market: Market, fill: E
     await svc.refreshFilledQty(taker.id);
     await svc.notePartialIfOpen(taker.id, formatAmount(qty), formatAmount(price), `fill:${fill.sequence}:taker`);
 
-    await svc.ledger.post(
-      withFillLedgerAttribution(
-        recipes.marketMakerMakerFill({
-          fillId: fillIdFor(market.id, fill.sequence),
-          takerId: taker.userId,
-          makerOrderId: fill.makerOrderId,
-          takerOrderId: taker.id,
-          baseAsset: market.baseAsset,
-          quoteAsset: market.quoteAsset,
-          qty,
-          quoteAmount,
-          takerSide: fill.takerSide,
-          makerFeeBps: rates.makerFeeBps,
-          takerFeeBps: takerFillFeeBps,
-        }),
+    await svc.ledger.postRecipe(
+      withFillCallAttribution(
+        {
+          recipe: 'marketMakerMakerFill',
+          input: {
+            fillId: fillIdFor(market.id, fill.sequence),
+            takerId: taker.userId,
+            makerOrderId: fill.makerOrderId,
+            takerOrderId: taker.id,
+            baseAsset: market.baseAsset,
+            quoteAsset: market.quoteAsset,
+            qty: formatAmount(qty),
+            quoteAmount: formatAmount(quoteAmount),
+            takerSide: fill.takerSide,
+            makerFeeBps: rates.makerFeeBps,
+            takerFeeBps: takerFillFeeBps,
+          },
+        },
         mmAttribution,
         takerAttribution,
       ),
     );
+    await stampBooked(svc.sql, market.id, fill.sequence);
 
     await svc.notifyAffiliateAccrue({
       fillId: fillIdFor(market.id, fill.sequence),
@@ -861,7 +882,9 @@ export async function settleFill(svc: PublishingService, market: Market, fill: E
   // The six-entry atomic fill. Both sides' holds are drawn down and both
   // sides' fees land in `houseFees('trade', …)` in one transaction, so there
   // is no interleaving in which one side has paid and the other has not.
-  await svc.ledger.post(withFillLedgerAttribution(recipes.tradeFill(fillInput), makerAttribution, takerAttribution));
+  const fillCall = { ...fillInput, qty: formatAmount(fillInput.qty), quoteAmount: formatAmount(fillInput.quoteAmount) };
+  await svc.ledger.postRecipe(withFillCallAttribution({ recipe: 'tradeFill', input: fillCall }, makerAttribution, takerAttribution));
+  await stampBooked(svc.sql, market.id, fill.sequence);
 
   // ── 5b · THE MAKER REBATE ───────────────────────────────────────────────
   //
@@ -869,8 +892,8 @@ export async function settleFill(svc: PublishingService, market: Market, fill: E
   // between the two leaves the rebate unpaid and nothing held: a redelivery re-runs this method, the fill key returns
   // the first post and this key pays the rebate once.
   if (paidRebate) {
-    await svc.ledger.post(
-      withLedgerAttribution(recipes.tradeFillMakerRebate({ ...fillInput, makerRebateBps: paidRebate.bps }), makerAttribution),
+    await svc.ledger.postRecipe(
+      withCallAttribution({ recipe: 'tradeFillMakerRebate', input: { ...fillCall, makerRebateBps: paidRebate.bps } }, makerAttribution),
     );
   }
 
@@ -939,12 +962,12 @@ export async function settleFill(svc: PublishingService, market: Market, fill: E
   }
 }
 
-/** What a token fee charge runs on: the ledger posting as the leg's own order, and the order's schedule version. */
+/** What a token fee charge runs on: the ledger's door stamped as the leg's own order, and the order's schedule version. */
 function ifcDeps(svc: TradeServiceInternal, attribution: AuthAttribution) {
   return {
     sql: svc.sql,
     ledger: {
-      post: (req: PostRequest) => svc.ledger.post(withLedgerAttribution(req, attribution)),
+      postRecipe: (call: PostRecipeCall) => svc.ledger.postRecipe(withCallAttribution(call, attribution)),
       getTxByKey: (key: string) => svc.ledger.getTxByKey(key),
     },
     termsAt: async (at: Date) => {
@@ -1172,23 +1195,27 @@ export async function settleBuybackFill(
     await svc.notePartialIfOpen(order.id, formatAmount(qty), formatAmount(price), `fill:${fill.sequence}:${role}`);
   }
 
-  await svc.ledger.post(
-    withFillLedgerAttribution(
-      recipes.buybackTakerFill({
-        fillId: fillIdFor(market.id, fill.sequence),
-        makerId: maker.userId,
-        makerOrderId: maker.id,
-        takerOrderId: taker.id,
-        baseAsset: market.baseAsset,
-        quoteAsset: market.quoteAsset,
-        qty,
-        quoteAmount,
-        makerFeeBps: makerIfc.charged ? 0 : rates.makerFeeBps,
-      }),
+  await svc.ledger.postRecipe(
+    withFillCallAttribution(
+      {
+        recipe: 'buybackTakerFill',
+        input: {
+          fillId: fillIdFor(market.id, fill.sequence),
+          makerId: maker.userId,
+          makerOrderId: maker.id,
+          takerOrderId: taker.id,
+          baseAsset: market.baseAsset,
+          quoteAsset: market.quoteAsset,
+          qty: formatAmount(qty),
+          quoteAmount: formatAmount(quoteAmount),
+          makerFeeBps: makerIfc.charged ? 0 : rates.makerFeeBps,
+        },
+      },
       makerAttribution,
       houseAttribution,
     ),
   );
+  await stampBooked(svc.sql, market.id, fill.sequence);
 
   const paid = makerRow(makerIfc);
   const affiliateFees = {

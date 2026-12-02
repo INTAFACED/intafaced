@@ -4,13 +4,14 @@
  * Period / attempt IDENTITY only — never invents rates, marks, or balances.
  */
 import type { Sql } from 'postgres';
+import { z } from 'zod';
 import {
   positionsFromFundingSnapshots,
   snapshotFundingMembers,
   type FundingMarginApplier,
-  type FundingMemberSnapshot,
   type FundingPeriodStore,
 } from './funding-tick.js';
+import type { FundingOpenPosition } from './funding-settlement.js';
 import { transaction, type Queryable } from '@intafaced/db';
 import type { LiquidationAttemptStore, PositionCloser, PositionReducer } from './liquidation-tick.js';
 import {
@@ -47,50 +48,125 @@ import { formatAmount, parseAmount } from '@intafaced/ledger-client';
  *
  * paid > 0: position paid (margin_current down). paid < 0: received to available only.
  */
+const StatusRow = z.object({ status: z.string() });
+const PaidRow = z.object({ paid: z.string() });
+const FundingMemberSnapshotSchema = z.object({
+  positionId: z.string(),
+  userId: z.string(),
+  side: z.enum(['long', 'short']),
+  size: z.string(),
+  entryPrice: z.string(),
+  marginAsset: z.string(),
+  margin: z.string().optional(),
+});
+const MembershipRowSchema = z.object({
+  member_position_ids: z.array(z.string()),
+  member_snapshots: z.array(FundingMemberSnapshotSchema).nullable(),
+});
+type MembershipRow = z.infer<typeof MembershipRowSchema>;
+const LockedFundingPositionRow = z.object({
+  id: z.string(),
+  user_id: z.string(),
+  side: z.enum(['long', 'short']),
+  size: z.string(),
+  entry_price: z.string(),
+  margin_current: z.string(),
+  margin_asset: z.string(),
+  status: z.string(),
+  adjusting: z.boolean(),
+});
+const PositionIdRow = z.object({ id: z.string() });
+const UnsettledFundingRow = z.object({
+  period_id: z.string(),
+  market_id: z.string(),
+  member_position_ids: z.array(z.string()),
+  member_snapshots: z.array(FundingMemberSnapshotSchema).nullable(),
+  rate: z.string().nullable(),
+  frozen_at: z.coerce.date(),
+  last_attempt_at: z.coerce.date().nullable(),
+});
+const AttemptStateRow = z.object({
+  frozen_at: z.coerce.date(),
+  last_attempt_at: z.coerce.date().nullable(),
+});
+
 export function sqlFundingMarginApplier(sql: Sql): FundingMarginApplier {
   return {
     async applyFundingNets(nets, periodId) {
       for (const { positionId, paid } of nets) {
         if (paid === 0n) continue;
-        const paidStr = formatAmount(paid < 0n ? -paid : paid);
-        const signedStr = formatAmount(paid);
-        if (paid > 0n) {
-          // Payer: reduce residual margin (floor at 0), accumulate funding_paid.
-          await sql`
-            WITH claim AS (
+        await transaction(
+          sql,
+          async (tx) => {
+            const locked = StatusRow.array().parse(await tx`SELECT status FROM trade.positions WHERE id = ${positionId} FOR UPDATE`);
+            if (!locked[0]) return;
+            const prior = PaidRow.array().parse(
+              await tx`
+                SELECT paid::text AS paid
+                  FROM trade.position_funding_applied
+                 WHERE position_id = ${positionId} AND period_id = ${periodId}
+                 LIMIT 1
+              `,
+            );
+            const prev = prior[0] ? parseAmount(prior[0].paid) : 0n;
+            const delta = paid - prev;
+            if (delta === 0n) return;
+
+            const signedStr = formatAmount(paid);
+            await tx`
               INSERT INTO trade.position_funding_applied (position_id, period_id, paid)
               VALUES (${positionId}, ${periodId}, ${signedStr}::numeric)
-              ON CONFLICT (position_id, period_id) DO NOTHING
-              RETURNING position_id
-            )
-            UPDATE trade.positions
-               SET margin_current = GREATEST(margin_current - ${paidStr}::numeric, 0),
-                   funding_paid = funding_paid + ${paidStr}::numeric,
-                   updated_at = now()
-             WHERE id = ${positionId}
-               AND status = 'open'
-               AND EXISTS (SELECT 1 FROM claim)
-          `;
-        } else {
-          // Payee: funding lands in available, not re-margin; track net only.
-          await sql`
-            WITH claim AS (
-              INSERT INTO trade.position_funding_applied (position_id, period_id, paid)
-              VALUES (${positionId}, ${periodId}, ${signedStr}::numeric)
-              ON CONFLICT (position_id, period_id) DO NOTHING
-              RETURNING position_id
-            )
-            UPDATE trade.positions
-               SET funding_paid = funding_paid - ${paidStr}::numeric,
-                   updated_at = now()
-             WHERE id = ${positionId}
-               AND status = 'open'
-               AND EXISTS (SELECT 1 FROM claim)
-          `;
-        }
+              ON CONFLICT (position_id, period_id) DO UPDATE
+                 SET paid = EXCLUDED.paid, applied_at = now()
+            `;
+            if (paid > 0n && delta > 0n) {
+              const deltaStr = formatAmount(delta);
+              await tx`
+                UPDATE trade.positions
+                   SET margin_current = GREATEST(margin_current - ${deltaStr}::numeric, 0),
+                       funding_paid = funding_paid + ${deltaStr}::numeric,
+                       updated_at = now()
+                 WHERE id = ${positionId}
+                   AND status = 'open'
+              `;
+            } else if (paid < 0n && delta < 0n) {
+              const deltaStr = formatAmount(-delta);
+              await tx`
+                UPDATE trade.positions
+                   SET funding_paid = funding_paid - ${deltaStr}::numeric,
+                       updated_at = now()
+                 WHERE id = ${positionId}
+                   AND status = 'open'
+              `;
+            }
+          },
+          { isolation: 'read committed' },
+        );
       }
     },
   };
+}
+
+function decodeMembershipRow(periodId: string, row: MembershipRow): FundingOpenPosition[] {
+  if (row.member_snapshots != null && row.member_snapshots.length > 0) {
+    return positionsFromFundingSnapshots(
+      row.member_snapshots.map((s) => ({
+        positionId: s.positionId,
+        userId: s.userId,
+        side: s.side,
+        size: s.size,
+        entryPrice: s.entryPrice,
+        marginAsset: s.marginAsset,
+        ...(s.margin !== undefined ? { margin: s.margin } : {}),
+      })),
+    );
+  }
+  if (row.member_position_ids.length) {
+    throw new Error(
+      `funding membership freeze for ${periodId} has ids but no size snapshots — refuse open-now size fallback (run migration 0020)`,
+    );
+  }
+  return [];
 }
 
 export function sqlFundingPeriodStore(sql: Sql): FundingPeriodStore {
@@ -102,7 +178,6 @@ export function sqlFundingPeriodStore(sql: Sql): FundingPeriodStore {
       return rows.length > 0;
     },
     async markSettled(periodId, meta) {
-      // market_id embedded in periodId when using periodIdFor(market, iso)
       const marketId = periodId.includes(':') ? periodId.slice(0, periodId.indexOf(':')) : periodId;
       await sql`
         INSERT INTO trade.funding_periods (period_id, market_id, leg_count)
@@ -111,41 +186,109 @@ export function sqlFundingPeriodStore(sql: Sql): FundingPeriodStore {
       `;
     },
     async freezeMembership(periodId, candidates) {
-      // market_id from periodId prefix — same rule as markSettled (never invent a market).
+      const existing = MembershipRowSchema.array().parse(
+        await sql`
+          SELECT member_position_ids, member_snapshots
+            FROM trade.funding_period_membership
+           WHERE period_id = ${periodId}
+           LIMIT 1
+        `,
+      );
+      if (existing[0]) return decodeMembershipRow(periodId, existing[0]);
+
       const marketId = periodId.includes(':') ? periodId.slice(0, periodId.indexOf(':')) : periodId;
-      const ids = candidates.map((c) => c.positionId);
-      const snaps = snapshotFundingMembers(candidates);
-      // First writer freezes ids + size/notional atomically. Replays and
-      // concurrent ticks see the same plan inputs; new openers never join and
-      // live size changes cannot re-size the charge.
-      await sql`
-        INSERT INTO trade.funding_period_membership (period_id, market_id, member_position_ids, member_snapshots)
-        VALUES (${periodId}, ${marketId}, ${ids}::text[], ${sql.json(snaps as never)})
-        ON CONFLICT (period_id) DO NOTHING
-      `;
-      const rows = await sql<{ member_position_ids: string[]; member_snapshots: FundingMemberSnapshot[] | null }[]>`
-        SELECT member_position_ids, member_snapshots
-          FROM trade.funding_period_membership
-         WHERE period_id = ${periodId}
-         LIMIT 1
-      `;
-      const row = rows[0];
-      if (!row) {
-        // Insert raced with a delete or table missing — refuse rather than
-        // fall back to open-now (that is the defect this table closes).
-        throw new Error(`funding membership freeze for ${periodId} produced no row — refusing open-now fallback`);
-      }
-      if (row.member_snapshots != null && Array.isArray(row.member_snapshots) && row.member_snapshots.length > 0) {
-        return positionsFromFundingSnapshots(row.member_snapshots);
-      }
-      // Pre-0020 row (ids only) or empty snapshots: refuse open-now size re-read.
-      // Periods frozen before this migration must not re-plan live sizes.
-      if (row.member_position_ids?.length) {
-        throw new Error(
-          `funding membership freeze for ${periodId} has ids but no size snapshots — refuse open-now size fallback (run migration 0020)`,
-        );
-      }
-      return [];
+
+      return transaction(
+        sql,
+        async (tx) => {
+          const already = MembershipRowSchema.array().parse(
+            await tx`
+              SELECT member_position_ids, member_snapshots
+                FROM trade.funding_period_membership
+               WHERE period_id = ${periodId}
+               LIMIT 1
+            `,
+          );
+          if (already[0]) return decodeMembershipRow(periodId, already[0]);
+
+          const eligible: FundingOpenPosition[] = [];
+          const candidateIds = candidates.map((c) => c.positionId);
+          if (candidateIds.length > 0) {
+            const locked = LockedFundingPositionRow.array().parse(
+              await tx`
+                SELECT p.id::text AS id, p.user_id, p.side, p.size::text AS size,
+                       p.entry_price::text AS entry_price, p.margin_current::text AS margin_current,
+                       p.margin_asset, p.status,
+                       (p.margin_adjust_request IS NOT NULL) AS adjusting
+                  FROM trade.positions p
+                 WHERE p.id = ANY(${candidateIds}::uuid[])
+                 ORDER BY p.id ASC
+                   FOR UPDATE OF p
+              `,
+            );
+            const openIds = locked.filter((r) => r.status === 'open' && !r.adjusting).map((r) => r.id);
+            const busyIds = new Set<string>();
+            if (openIds.length > 0) {
+              const busy = PositionIdRow.array().parse(
+                await tx`
+                  SELECT f.position_id::text AS id
+                    FROM trade.futures_order_fills f
+                   WHERE f.position_id = ANY(${openIds}::uuid[]) AND f.state = 'pending'
+                  UNION
+                  SELECT q.bankrupt_position_id::text AS id
+                    FROM trade.futures_adl_pairs q
+                   WHERE q.state = 'planned' AND q.bankrupt_position_id = ANY(${openIds}::uuid[])
+                  UNION
+                  SELECT q.candidate_position_id::text AS id
+                    FROM trade.futures_adl_pairs q
+                   WHERE q.state = 'planned' AND q.candidate_position_id = ANY(${openIds}::uuid[])
+                  UNION
+                  SELECT r.position_id AS id
+                    FROM trade.liquidation_rungs r
+                   WHERE r.state IN ('planned', 'posted') AND r.position_id = ANY(${openIds}::text[])
+                `,
+              );
+              for (const row of busy) busyIds.add(row.id);
+            }
+            const byId = new Map(locked.map((r) => [r.id, r]));
+            for (const c of candidates) {
+              const live = byId.get(c.positionId);
+              if (!live || live.status !== 'open' || live.adjusting || busyIds.has(live.id)) continue;
+              eligible.push({
+                positionId: live.id,
+                userId: live.user_id,
+                side: live.side,
+                size: parseAmount(live.size),
+                entryPrice: parseAmount(live.entry_price),
+                marginAsset: live.margin_asset,
+                margin: parseAmount(live.margin_current),
+              });
+            }
+          }
+
+          const ids = eligible.map((c) => c.positionId);
+          const snaps = snapshotFundingMembers(eligible);
+          await tx`
+            INSERT INTO trade.funding_period_membership (period_id, market_id, member_position_ids, member_snapshots)
+            VALUES (${periodId}, ${marketId}, ${ids}::text[], ${tx.json(snaps as never)})
+            ON CONFLICT (period_id) DO NOTHING
+          `;
+          const rows = MembershipRowSchema.array().parse(
+            await tx`
+              SELECT member_position_ids, member_snapshots
+                FROM trade.funding_period_membership
+               WHERE period_id = ${periodId}
+               LIMIT 1
+            `,
+          );
+          const row = rows[0];
+          if (!row) {
+            throw new Error(`funding membership freeze for ${periodId} produced no row — refusing open-now fallback`);
+          }
+          return decodeMembershipRow(periodId, row);
+        },
+        { isolation: 'read committed' },
+      );
     },
     async freezeRate(periodId, rate) {
       // First writer freezes the rate; every later run (replay, concurrent tick,
@@ -193,6 +336,48 @@ export function sqlFundingPeriodStore(sql: Sql): FundingPeriodStore {
         SELECT leg_count FROM trade.funding_periods WHERE period_id = ${periodId} LIMIT 1
       `;
       return rows[0] ? rows[0].leg_count : null;
+    },
+    async listUnsettledForMarket(marketId) {
+      const rows = UnsettledFundingRow.array().parse(
+        await sql`
+          SELECT m.period_id, m.market_id, m.member_position_ids, m.member_snapshots,
+                 r.rate, m.frozen_at, m.last_attempt_at
+            FROM trade.funding_period_membership m
+            LEFT JOIN trade.funding_period_rates r ON r.period_id = m.period_id
+           WHERE m.market_id = ${marketId}
+             AND NOT EXISTS (
+               SELECT 1 FROM trade.funding_periods fp WHERE fp.period_id = m.period_id
+             )
+           ORDER BY m.frozen_at ASC, m.period_id ASC
+        `,
+      );
+      return rows.map((row) => ({
+        periodId: row.period_id,
+        marketId: row.market_id,
+        members: decodeMembershipRow(row.period_id, row),
+        rate: row.rate,
+        frozenAt: row.frozen_at,
+        lastAttemptAt: row.last_attempt_at,
+      }));
+    },
+    async getAttemptState(periodId) {
+      const rows = AttemptStateRow.array().parse(
+        await sql`
+          SELECT frozen_at, last_attempt_at
+            FROM trade.funding_period_membership
+           WHERE period_id = ${periodId}
+           LIMIT 1
+        `,
+      );
+      const row = rows[0];
+      return row ? { frozenAt: row.frozen_at, lastAttemptAt: row.last_attempt_at } : null;
+    },
+    async markAttempted(periodId, at) {
+      await sql`
+        UPDATE trade.funding_period_membership
+           SET last_attempt_at = ${at}
+         WHERE period_id = ${periodId}
+      `;
     },
   };
 }
@@ -372,6 +557,8 @@ interface RungRow {
   state: RungState;
   plan_version: number;
   margin_drift: string;
+  /** The position's owner: names the user of a stored body that has no user-owned entry (a loss drawn wholly from insurance). */
+  owner_id: string | null;
 }
 
 function rungFromRow(row: RungRow): RungRecord {
@@ -382,7 +569,7 @@ function rungFromRow(row: RungRow): RungRecord {
     kind: row.kind,
     fromSize: parseAmount(row.from_size),
     fromMargin: parseAmount(row.from_margin),
-    plan: decodeRungPlan(row.plan),
+    plan: decodeRungPlan(row.plan, row.owner_id ?? undefined),
     state: row.state,
     planVersion: row.plan_version,
     marginDrift: parseAmount(row.margin_drift),
@@ -405,7 +592,8 @@ function rungFromRow(row: RungRow): RungRecord {
 export function sqlLiquidationRungStore(sql: Sql): LiquidationRungStore {
   async function liveIn(tx: Queryable, positionId: string): Promise<RungRecord | null> {
     const rows = await tx<RungRow[]>`
-      SELECT rung_id, position_id, liquidation_id, kind, from_size, from_margin, plan, state, plan_version, margin_drift
+      SELECT rung_id, position_id, liquidation_id, kind, from_size, from_margin, plan, state, plan_version, margin_drift,
+             (SELECT p.user_id::text FROM trade.positions p WHERE p.id::text = liquidation_rungs.position_id::text) AS owner_id
         FROM trade.liquidation_rungs
        WHERE position_id = ${positionId} AND state IN ('planned', 'posted')
        LIMIT 1
@@ -456,7 +644,8 @@ export function sqlLiquidationRungStore(sql: Sql): LiquidationRungStore {
             ${formatAmount(input.fromSize)}::numeric, ${formatAmount(input.fromMargin)}::numeric,
             ${tx.json(encodeRungPlan(input.plan) as never)}, 'planned'
           )
-          RETURNING rung_id, position_id, liquidation_id, kind, from_size, from_margin, plan, state, plan_version, margin_drift
+          RETURNING rung_id, position_id, liquidation_id, kind, from_size, from_margin, plan, state, plan_version, margin_drift,
+                    (SELECT p.user_id::text FROM trade.positions p WHERE p.id::text = liquidation_rungs.position_id::text) AS owner_id
         `;
         return { status: 'created' as const, rung: rungFromRow(inserted[0]!) };
       },
@@ -513,7 +702,8 @@ export function sqlLiquidationRungStore(sql: Sql): LiquidationRungStore {
           `;
           // Read AFTER the lock, so a concurrent apply's 'applied' is visible here.
           const found = await tx<RungRow[]>`
-            SELECT rung_id, position_id, liquidation_id, kind, from_size, from_margin, plan, state, plan_version, margin_drift
+            SELECT rung_id, position_id, liquidation_id, kind, from_size, from_margin, plan, state, plan_version, margin_drift,
+                   (SELECT p.user_id::text FROM trade.positions p WHERE p.id::text = liquidation_rungs.position_id::text) AS owner_id
               FROM trade.liquidation_rungs
              WHERE rung_id = ${rungId} AND position_id = ${positionId}
           `;
@@ -635,7 +825,8 @@ export function sqlLiquidationRungStore(sql: Sql): LiquidationRungStore {
 
     async listUnannounced(limit) {
       const rows = await sql<RungRow[]>`
-        SELECT rung_id, position_id, liquidation_id, kind, from_size, from_margin, plan, state, plan_version, margin_drift
+        SELECT rung_id, position_id, liquidation_id, kind, from_size, from_margin, plan, state, plan_version, margin_drift,
+               (SELECT p.user_id::text FROM trade.positions p WHERE p.id::text = liquidation_rungs.position_id::text) AS owner_id
           FROM trade.liquidation_rungs
          WHERE kind = 'closing' AND state = 'applied' AND announced_at IS NULL
          ORDER BY created_at

@@ -5,12 +5,15 @@ import type {
   ProtocolEmbeddedWalletProvider,
 } from '@intafaced/contracts/protocol-embedded-wallet';
 import { getAddress, isAddress, type Address } from 'viem';
+import { EDGE_PRINCIPAL_HEADER, EDGE_SIGNATURE_HEADER } from '@intafaced/contracts/edge';
 import {
   IDENTITY_EMBEDDED_WALLET_PROVISION,
   IDENTITY_EMBEDDED_WALLET_ROUTE,
   type IdentityEmbeddedWalletRoute,
 } from '@intafaced/contracts/identity-embedded-wallet-procedures';
 import { trpcRecordReply, trpcRecordRequest } from '@intafaced/contracts/procedure-trpc';
+import { s2sRequestHeaders, serviceCallSigner, type ServiceAuthMode } from '@intafaced/contracts/service-auth-http';
+import type { ServiceSigner } from '@intafaced/contracts/service-keys';
 
 /**
  * THE EMBEDDED-WALLET PROVIDER INTERFACE (J-wallet-22, OWNER 237). The owner's provider makes the person's wallet and
@@ -89,6 +92,87 @@ export const TEST_PROVIDER_DISPLAY_NAME = 'TEST wallet provider';
 /** How long svc-protocol waits for the provider before it says the provider is down. */
 export const PROVIDER_TIMEOUT_MS = 8000;
 
+/** How svc-protocol signs service-to-service `embeddedWallet.provision` calls to svc-identity. */
+export interface IdentityProvisionAuth {
+  /** Shared secret for v2 body-bound HMAC (used when S2S v3 is off or in `dual` mode). */
+  readonly internalSecret?: string | undefined;
+  /** S2S v3 mode (`dual` or `keypair`, from `s2sFromEnv`). */
+  readonly s2sMode?: ServiceAuthMode | undefined;
+  /** svc-protocol's own S2S v3 signer (from `s2sFromEnv`). */
+  readonly signer?: ServiceSigner | undefined;
+}
+
+const MIN_INTERNAL_SECRET_LENGTH = 32;
+
+type ProvisionHeaderSigner = (request: {
+  method: string;
+  url: URL;
+  body: string;
+  forwarded: Record<string, string>;
+}) => Record<string, string>;
+
+function requireIdentityProvisionSigner(auth: IdentityProvisionAuth | undefined): ProvisionHeaderSigner {
+  if (auth?.s2sMode === 'keypair') {
+    const signer = auth.signer;
+    if (!signer)
+      throw new Error(
+        'PROTOCOL_EMBEDDED_WALLET_PROVIDER=turnkey with S2S_AUTH_MODE=keypair needs S2S_SIGNING_KID and S2S_SIGNING_KEY. Refusing to boot.',
+      );
+    return ({ method, url, body, forwarded }) =>
+      s2sRequestHeaders(signer, {
+        audience: 'svc-identity',
+        method,
+        url,
+        body,
+        context: {
+          contentType: 'application/json',
+          principal: forwarded[EDGE_PRINCIPAL_HEADER],
+          principalSignature: forwarded[EDGE_SIGNATURE_HEADER],
+          region: forwarded['x-intafaced-region'],
+        },
+      });
+  }
+  const secret = auth?.internalSecret?.trim() ?? '';
+  const hasSecret = secret.length >= MIN_INTERNAL_SECRET_LENGTH;
+  if (auth?.signer && !hasSecret) {
+    const signer = auth.signer;
+    return ({ method, url, body, forwarded }) =>
+      s2sRequestHeaders(signer, {
+        audience: 'svc-identity',
+        method,
+        url,
+        body,
+        context: {
+          contentType: 'application/json',
+          principal: forwarded[EDGE_PRINCIPAL_HEADER],
+          principalSignature: forwarded[EDGE_SIGNATURE_HEADER],
+          region: forwarded['x-intafaced-region'],
+        },
+      });
+  }
+  if (!hasSecret)
+    throw new Error(
+      `PROTOCOL_EMBEDDED_WALLET_PROVIDER=turnkey needs INTERNAL_SERVICE_SECRET (at least ${MIN_INTERNAL_SECRET_LENGTH} characters) or S2S_SIGNING_KEY to sign service-to-service calls to svc-identity. Refusing to boot.`,
+    );
+  const sign = serviceCallSigner({
+    service: 'svc-protocol',
+    audience: 'svc-identity',
+    legacySecret: secret,
+    ...(auth?.signer ? { s2s: { signer: auth.signer, mode: auth.s2sMode ?? 'dual' } } : {}),
+  });
+  return ({ method, url, body, forwarded }) =>
+    sign(body, {
+      method,
+      url,
+      contentType: 'application/json',
+      forwarded: {
+        raw: forwarded[EDGE_PRINCIPAL_HEADER] ?? '',
+        signature: forwarded[EDGE_SIGNATURE_HEADER] ?? '',
+        region: forwarded['x-intafaced-region'] ?? '',
+      },
+    });
+}
+
 /**
  * `PROTOCOL_EMBEDDED_WALLET_PROVIDER`, read once at boot. Blank is unset: creating refuses
  * `wallet.embedded_provider_unset`. `TEST:test` is the labelled TEST provider and refuses to boot unless the RAW
@@ -97,7 +181,7 @@ export const PROVIDER_TIMEOUT_MS = 8000;
  * one; it needs
  * `PROTOCOL_EMBEDDED_WALLET_TEST_URL`, a loopback URL. `TEST:test-no-export` is the same TEST provider standing in for a
  * provider whose plan offers no key export (J-wallet-22 #5): it reports `export: false`, so the room says so. `turnkey` is the
- * owner's provider, made through svc-identity at `identityUrl`, refusing to boot when that is blank. `privy` is
+ * owner's provider, made through svc-identity at `identityUrl` with service-to-service auth (`auth`), refusing to boot when either is blank. `privy` is
  * known and unwired in this build. Anything
  * else refuses to boot, so a mistyped provider never reads as unset.
  */
@@ -108,6 +192,7 @@ export function embeddedWalletFromSetting(
   fetcher: typeof fetch = fetch,
   rawBetaPosture?: string,
   identityUrl?: string,
+  auth?: IdentityProvisionAuth,
 ): EmbeddedWalletSetting {
   const value = raw?.trim() ?? '';
   if (!value) return { kind: 'unset' };
@@ -126,7 +211,7 @@ export function embeddedWalletFromSetting(
   }
   if (value === 'turnkey') {
     const identity = requireIdentityUrl(identityUrl);
-    const adapter = identityProvisionAdapter(identity, fetcher);
+    const adapter = identityProvisionAdapter(identity, fetcher, auth);
     if (!testUrl?.trim()) return { kind: 'ready', adapter };
     if (!isExplicitDevOrTest(rawAppEnv) && !isBetaPosture(rawAppEnv, rawBetaPosture))
       throw new Error(
@@ -226,10 +311,16 @@ export function testProviderInfo(offers: { export: boolean } = { export: true })
 
 /**
  * The owner's provider (`turnkey`), reached through svc-identity's `embeddedWallet.provision`, which holds the provider's
- * API key. The call carries the person's own edge-signed principal, so svc-identity makes the wallet for that person
- * only; without one nothing is asked. A 409 is the provider refusing the passkey; any other failure is down.
+ * API key. The call is signed service-to-service as `svc-protocol` and carries the person's own edge-signed principal,
+ * so svc-identity makes the wallet only when svc-protocol asks for that person; without one nothing is asked. A 409 is
+ * the provider refusing the passkey; any other failure is down.
  */
-export function identityProvisionAdapter(identityUrl: string, fetcher: typeof fetch = fetch): EmbeddedWalletProviderAdapter {
+export function identityProvisionAdapter(
+  identityUrl: string,
+  fetcher: typeof fetch = fetch,
+  auth?: IdentityProvisionAuth,
+): EmbeddedWalletProviderAdapter {
+  const sign = requireIdentityProvisionSigner(auth);
   const info = OWNER_PROVIDER_INFO;
   return {
     info,
@@ -237,11 +328,13 @@ export function identityProvisionAdapter(identityUrl: string, fetcher: typeof fe
       if (!input.forwarded || Object.keys(input.forwarded).length === 0)
         throw new ProviderUnavailableError(info.displayName, 'was not asked: no signed-in person on this request');
       const sent = trpcRecordRequest(IDENTITY_EMBEDDED_WALLET_PROVISION, identityUrl, { passkey: input.passkey });
+      const bodyText = sent.body ?? '';
+      const serviceHeaders = sign({ method: sent.method, url: new URL(sent.url), body: bodyText, forwarded: input.forwarded });
       let res: Response;
       try {
         res = await fetcher(sent.url, {
           method: sent.method,
-          headers: { 'content-type': 'application/json', ...input.forwarded },
+          headers: { 'content-type': 'application/json', ...input.forwarded, ...serviceHeaders },
           body: sent.body,
           // svc-identity waits up to PROVIDER_TIMEOUT_MS for the provider itself.
           signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS + 2000),

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import { MemoryLedger } from './memory-ledger.js';
-import { formatAmount, parseAmount } from './money.js';
+import { MAX_AMOUNT, formatAmount, parseAmount } from './money.js';
 import { classifyPostOutcome } from './post-outcome.js';
 import { LEDGER_ACK_INVALID_MESSAGE } from './http-client.js';
-import { rewardsEngine } from './accounts.js';
+import { houseFees, rewardsEngine, userAvailable } from './accounts.js';
 import { recipes } from './recipes/index.js';
 import { LedgerError } from './types.js';
 import { LEDGER_POST_ALLOWLIST } from './gate/caller-allowlist.js';
@@ -413,7 +413,10 @@ describe("postRecipeRequest: svc-bank's loans, business, ramp and cashback recip
     refusesInput({ recipe: 'businessPayroll', input: { payrollId: APPROVAL, from: PRIMARY, recipients: [] } });
     refusesInput({ recipe: 'businessPayroll', input: { payrollId: APPROVAL, from: PRIMARY, recipients: [{ to: PRIMARY, amount: '1' }] } });
     refusesInput({ recipe: 'deposit', input: { ...RAMP, railRef: 'r', confirmed: false } });
-    refusesInput({ recipe: 'withdrawHold', input: { ...WITHDRAW, fee: '0.1' } });
+    // A fee is svc-pay's: the door takes it on the wire, and the ledger's fee binding refuses it from any other caller
+    // (`crates/svc-ledger/tests/post_recipe_pg.rs`, `pay_a_deposit_and_a_withdrawal_with_its_fee_...`). A fee that is not an amount is refused here.
+    refusesInput({ recipe: 'withdrawHold', input: { ...WITHDRAW, fee: '-0.1' } });
+    refusesInput({ recipe: 'withdrawHold', input: { ...WITHDRAW, fee: 0.1 } });
     refusesInput({ recipe: 'withdrawSettle', input: { ...WITHDRAW, amount: '0' } });
     refusesInput({ recipe: 'sweepFeesToRewards', input: { windowId: 'w', sourceModule: 'Trade', assetId: 'USDC', amount: '1' } });
     refusesInput({ recipe: 'sweepFeesToRewards', input: { windowId: 'w', sourceModule: 'm'.repeat(33), assetId: 'USDC', amount: '1' } });
@@ -475,7 +478,7 @@ describe('postRecipeRequest: the post the door books', () => {
   });
 
   it('refuses a recipe it does not post, by code', () => {
-    for (const body of [{ recipe: 'tradeFill', input: {} }, { recipe: 'hasOwnProperty' }, null, 'academyPurchase']) {
+    for (const body of [{ recipe: 'tradeFillFeeCorrection', input: {} }, { recipe: 'hasOwnProperty' }, null, 'academyPurchase']) {
       expect(() => postRecipeRequest(body)).toThrow(expect.objectContaining({ code: POST_RECIPE_UNKNOWN }));
     }
   });
@@ -571,7 +574,9 @@ describe('createHttpRecipePoster: the same transport as post', () => {
     await expect(poster(fetch).postRecipe({ recipe: 'academyPurchase', input: { ...PURCHASE, amount: '0' } })).rejects.toMatchObject({
       code: POST_RECIPE_INPUT_INVALID,
     });
-    await expect(poster(fetch).postRecipe({ recipe: 'tradeFill' } as never)).rejects.toMatchObject({ code: POST_RECIPE_UNKNOWN });
+    await expect(poster(fetch).postRecipe({ recipe: 'tradeFillFeeCorrection' } as never)).rejects.toMatchObject({
+      code: POST_RECIPE_UNKNOWN,
+    });
     expect(sent).toEqual([]);
   });
 
@@ -1392,5 +1397,291 @@ describe("postRecipeRequest: svc-trade's spot holds, and a call's attribution", 
     const grants = LEDGER_POST_ALLOWLIST['svc-trade'] as Record<string, unknown>;
     expect(grants.buybackOrderHold).toBeDefined();
     expect(grants.buybackOrderHoldRelease).toBeDefined();
+  });
+});
+
+describe("postRecipeRequest: svc-trade's spot fills, and a fill's attribution", () => {
+  const MAKER = '33333333-3333-4333-8333-333333333333';
+  const SESSION = '6c6d6e6f-7071-4273-8475-767778797a7b';
+  const FILL = {
+    fillId: '2a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d',
+    makerId: MAKER,
+    takerId: USER,
+    makerOrderId: '4a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d',
+    takerOrderId: '0a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d',
+    baseAsset: 'BTC',
+    quoteAsset: 'USDT',
+    qty: '0.001',
+    quoteAmount: '100',
+    takerSide: 'buy' as const,
+    makerFeeBps: 10,
+    takerFeeBps: 20,
+  };
+  const amounts = { qty: parseAmount('0.001'), quoteAmount: parseAmount('100') };
+  const BUYBACK = {
+    fillId: FILL.fillId,
+    makerId: MAKER,
+    makerOrderId: FILL.makerOrderId,
+    takerOrderId: FILL.takerOrderId,
+    baseAsset: 'IFC',
+    quoteAsset: 'USDT',
+    qty: '5',
+    quoteAmount: '100',
+    makerFeeBps: 10,
+  };
+
+  it('each fill is exactly the registry recipe, under its key', () => {
+    const fill = postRecipeRequest({ recipe: 'tradeFill', input: FILL }).request;
+    expect(fill).toEqual(recipes.tradeFill({ ...FILL, ...amounts }));
+    expect(fill.idempotencyKey).toBe(`trade.fill:${FILL.fillId}`);
+    const rebateInput = { ...FILL, makerFeeBps: 0, makerRebateBps: 5 };
+    const rebate = postRecipeRequest({ recipe: 'tradeFillMakerRebate', input: rebateInput }).request;
+    expect(rebate).toEqual(recipes.tradeFillMakerRebate({ ...rebateInput, ...amounts }));
+    expect(rebate.idempotencyKey).toBe(`trade.fill.rebate:${FILL.fillId}`);
+    const buyback = postRecipeRequest({ recipe: 'buybackTakerFill', input: BUYBACK }).request;
+    expect(buyback).toEqual(recipes.buybackTakerFill({ ...BUYBACK, qty: parseAmount('5'), quoteAmount: parseAmount('100') }));
+    expect(buyback.idempotencyKey).toBe(`trade.fill.buyback:${FILL.fillId}`);
+  });
+
+  it('refuses a fee that leaves a side nothing, a rebate not below the taker fee, one asset on both sides, and ids that are not UUIDs', () => {
+    refusesInput({ recipe: 'tradeFill', input: { ...FILL, qty: '0.000000000000000001', takerFeeBps: 1 } });
+    refusesInput({ recipe: 'tradeFill', input: { ...FILL, makerId: 'u1' } });
+    refusesInput({ recipe: 'tradeFillMakerRebate', input: { ...FILL, makerFeeBps: 0, makerRebateBps: 20 } });
+    refusesInput({ recipe: 'tradeFillMakerRebate', input: { ...FILL, makerRebateBps: 5 } });
+    refusesInput({ recipe: 'tradeFillMakerRebate', input: FILL });
+    refusesInput({ recipe: 'buybackTakerFill', input: { ...BUYBACK, baseAsset: 'USDT' } });
+    refusesInput({ recipe: 'buybackTakerFill', input: FILL });
+  });
+
+  it("a fill's attribution is the stamp svc-trade put on a fill it built: four ids in the meta, after the recipe's own", () => {
+    const plain = recipes.tradeFill({ ...FILL, ...amounts });
+    const maker = { sessionId: SESSION, apiKeyId: null };
+    const taker = { sessionId: null, apiKeyId: 'house-buyback' };
+    const { request } = postRecipeRequest({ recipe: 'tradeFill', input: FILL, attribution: { maker, taker } });
+    expect(request).toEqual({
+      ...plain,
+      meta: { ...plain.meta, makerSessionId: SESSION, makerApiKeyId: null, takerSessionId: null, takerApiKeyId: 'house-buyback' },
+    });
+    expect(Object.keys(request.meta ?? {}).slice(-4)).toEqual(['makerSessionId', 'makerApiKeyId', 'takerSessionId', 'takerApiKeyId']);
+  });
+
+  it('refuses a fill attribution missing a side, with a side that names neither id, or mixed with a single stamp', () => {
+    const stamp = { sessionId: SESSION, apiKeyId: null };
+    for (const attribution of [
+      { maker: stamp },
+      { taker: stamp },
+      { maker: stamp, taker: { sessionId: null, apiKeyId: null } },
+      { maker: stamp, taker: stamp, extra: 1 },
+      { ...stamp, maker: stamp, taker: stamp },
+    ]) {
+      refusesInput({ recipe: 'tradeFill', input: FILL, attribution });
+    }
+  });
+
+  it('svc-trade holds all three grants', () => {
+    const grants = LEDGER_POST_ALLOWLIST['svc-trade'] as Record<string, unknown>;
+    expect(grants.tradeFill).toBeDefined();
+    expect(grants.tradeFillMakerRebate).toBeDefined();
+    expect(grants.buybackTakerFill).toBeDefined();
+  });
+});
+
+describe("postRecipeRequest: svc-trade's spot fee paid in the token is the registry's feeCharge, key and body", () => {
+  const PAYER = 'abcdef33-3333-4333-8333-333333333333';
+  const TOKEN_FEE = {
+    chargeId: 'ifc:BTC-USDT:7:taker',
+    userId: PAYER,
+    module: 'trade',
+    reason: 'trade.fill.fee_ifc',
+    mode: 'token',
+    tokenAssetId: 'IFC',
+    grossTokenAmount: '100.000000000000000001',
+    discountBps: 2000,
+  } as const;
+
+  it('is exactly recipes.feeCharge in token mode, under fee:trade:<chargeId>, the discount rounded in the payer favour', () => {
+    const { request } = postRecipeRequest({ recipe: 'feeCharge', input: TOKEN_FEE });
+    expect(request).toEqual(recipes.feeCharge({ ...TOKEN_FEE, grossTokenAmount: parseAmount(TOKEN_FEE.grossTokenAmount) }));
+    expect(request.idempotencyKey).toBe('fee:trade:ifc:BTC-USDT:7:taker');
+    // 20% of 100.000000000000000001 is 20.0000000000000000002, rounded up to ...001: the payer pays 80, not 80.000000000000000001.
+    expect(request.entries.map((e) => [e.account, e.direction, e.amount])).toEqual([
+      [userAvailable(PAYER, 'IFC'), 'credit', parseAmount('80')],
+      [houseFees('trade', 'IFC'), 'debit', parseAmount('80')],
+    ]);
+    expect(request.meta).toEqual({ mode: 'token', discountBps: 2000, gross: parseAmount(TOKEN_FEE.grossTokenAmount).toString() });
+  });
+
+  it("carries the order's stamp after the recipe's meta, as svc-trade stamped the charge it built", () => {
+    const { request } = postRecipeRequest({ recipe: 'feeCharge', input: TOKEN_FEE, attribution: { sessionId: 'sess-1', apiKeyId: null } });
+    expect(Object.entries(request.meta ?? {}).slice(-2)).toEqual([
+      ['sessionId', 'sess-1'],
+      ['apiKeyId', null],
+    ]);
+  });
+
+  it('refuses a discount of 10 000 bps or more, a net of nothing, a fractional bps, and a token body carrying the asset fields', () => {
+    refusesInput({ recipe: 'feeCharge', input: { ...TOKEN_FEE, discountBps: 10_000 } });
+    refusesInput({ recipe: 'feeCharge', input: { ...TOKEN_FEE, discountBps: -1 } });
+    refusesInput({ recipe: 'feeCharge', input: { ...TOKEN_FEE, discountBps: 2.5 } });
+    refusesInput({ recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: '0.000000000000000001', discountBps: 1 } });
+    refusesInput({ recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: '0' } });
+    refusesInput({ recipe: 'feeCharge', input: { ...TOKEN_FEE, assetId: 'IFC', amount: '80' } });
+    refusesInput({ recipe: 'feeCharge', input: { ...TOKEN_FEE, mode: 'asset' } });
+  });
+
+  it('applies the amount limit to the net it posts: a gross past the column whose net fits is charged, a net past it is refused', () => {
+    // 10^20 gross is one past numeric(38,18); 20% off, 8 × 10^19 is posted, which it holds.
+    const body = { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: '100000000000000000000' } };
+    expect(() => postRecipeRequest(body)).not.toThrow();
+    const { request } = postRecipeRequest(body);
+    expect(request.entries.map((e) => e.amount)).toEqual([parseAmount('80000000000000000000'), parseAmount('80000000000000000000')]);
+    expect(request.meta).toMatchObject({ gross: (10n ** 38n).toString() });
+    // With no discount the net is the gross, past the column.
+    refusesInput({ recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: '100000000000000000000', discountBps: 0 } });
+    // Past 128 bits at half off: 1.8 × 10^20 gross, 9 × 10^19 net, posted.
+    const half = postRecipeRequest({
+      recipe: 'feeCharge',
+      input: { ...TOKEN_FEE, grossTokenAmount: '180000000000000000000', discountBps: 5_000 },
+    });
+    expect(half.request.entries[0]!.amount).toBe(parseAmount('90000000000000000000'));
+    // The largest gross whose net fits at the largest discount is posted; one unit more is refused for its net.
+    const top = '999999999999999999999999.999999999999999999';
+    const last = postRecipeRequest({ recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: top, discountBps: 9_999 } });
+    expect(last.request.entries[0]!.amount).toBe(MAX_AMOUNT);
+    refusesInput({ recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: '1000000000000000000000000', discountBps: 9_999 } });
+    // The asset mode posts its amount as it is: past the column, refused.
+    refusesInput({
+      recipe: 'feeCharge',
+      input: { chargeId: 'c', userId: PAYER, module: 'trade', mode: 'asset', assetId: 'IFC', amount: '100000000000000000000' },
+    });
+  });
+
+  it('svc-trade holds the feeCharge grant', () => {
+    expect((LEDGER_POST_ALLOWLIST['svc-trade'] as Record<string, unknown>).feeCharge).toBeDefined();
+  });
+});
+
+describe("postRecipeRequest: svc-pay's ramps are the registry's, key and body", () => {
+  const USER_ID = '44444444-4444-4444-8444-444444444444';
+  const REF = `base-sepolia:0x${'ab'.repeat(32)}:0`;
+  const DEPOSIT = { userId: USER_ID, assetId: 'USDC', amount: '25', rail: 'crypto-native', railRef: REF };
+  const REVERSE = { ...DEPOSIT, depositId: `crypto-native:${REF}` };
+  const WITHDRAW = { userId: USER_ID, assetId: 'USDC', amount: '25', rail: 'crypto-native', withdrawalId: `${USER_ID}:0`, fee: '0.5' };
+  const amount = parseAmount('25');
+  const fee = parseAmount('0.5');
+
+  it('a deposit, its reversal and each withdrawal step with its fee are exactly the registry recipes, under their keys', () => {
+    expect(postRecipeRequest({ recipe: 'deposit', input: DEPOSIT }).request).toEqual(recipes.deposit({ ...DEPOSIT, amount }));
+    const reverse = postRecipeRequest({ recipe: 'depositReverse', input: REVERSE }).request;
+    expect(reverse).toEqual(recipes.depositReverse({ ...REVERSE, amount }));
+    expect(reverse.idempotencyKey).toBe(`deposit.reverse:crypto-native:${REF}`);
+    for (const name of ['withdrawHold', 'withdrawSettle', 'withdrawReverse'] as const) {
+      const request = postRecipeRequest({ recipe: name, input: WITHDRAW }).request;
+      expect(request).toEqual(recipes[name]({ ...WITHDRAW, amount, fee }));
+      expect(request.meta).toMatchObject({ fee: '0.5' });
+    }
+  });
+
+  it('the settle sends the amount to the rail and the fee to pay, drawing the whole hold', () => {
+    const settle = postRecipeRequest({ recipe: 'withdrawSettle', input: WITHDRAW }).request;
+    expect(settle.entries.map((e) => [e.direction, formatAmount(e.amount)])).toEqual([
+      ['credit', '25.5'],
+      ['debit', '25'],
+      ['debit', '0.5'],
+    ]);
+    expect(settle.entries[2]!.account).toEqual(houseFees('pay', 'USDC'));
+  });
+
+  it('a zero fee or none books no fee leg, the same as the recipe', () => {
+    const { fee: _fee, ...bare } = WITHDRAW;
+    const none = postRecipeRequest({ recipe: 'withdrawSettle', input: bare }).request;
+    expect(none).toEqual(recipes.withdrawSettle({ ...bare, amount }));
+    expect(none.entries).toHaveLength(2);
+    expect(postRecipeRequest({ recipe: 'withdrawSettle', input: { ...WITHDRAW, fee: '0' } }).request).toEqual(none);
+  });
+
+  it('refuses what the recipes refuse, a deposit id with a space, and a hold whose total does not fit the book', () => {
+    const refusesInput = (body: unknown) =>
+      expect(() => postRecipeRequest(body)).toThrowError(expect.objectContaining({ code: POST_RECIPE_INPUT_INVALID }));
+    refusesInput({ recipe: 'depositReverse', input: { ...REVERSE, amount: '0' } });
+    refusesInput({ recipe: 'depositReverse', input: { ...REVERSE, depositId: 'crypto native' } });
+    refusesInput({ recipe: 'depositReverse', input: DEPOSIT });
+    refusesInput({ recipe: 'withdrawHold', input: { ...WITHDRAW, fee: '-1' } });
+    refusesInput({ recipe: 'withdrawHold', input: { ...WITHDRAW, amount: '0' } });
+    refusesInput({ recipe: 'withdrawHold', input: { ...WITHDRAW, amount: `${'9'.repeat(20)}`, fee: '1' } });
+  });
+
+  it('svc-pay may call the door, and holds a grant for each recipe it names there', () => {
+    expect(LEDGER_POST_RECIPE.access.callers).toContain('svc-pay');
+    const grants = LEDGER_POST_ALLOWLIST['svc-pay'] as Record<string, unknown>;
+    for (const name of ['deposit', 'depositReverse', 'withdrawHold', 'withdrawSettle', 'withdrawReverse'])
+      expect(grants[name]).toBeDefined();
+  });
+});
+
+describe("postRecipeRequest: svc-pay's chargebacks are the registry's, key and body", () => {
+  const MERCHANT = '66666666-6666-4666-8666-666666666666';
+  const OWNER = '44444444-4444-4444-8444-444444444444';
+  const OPEN = {
+    disputeId: 'dsp_1',
+    paymentId: 'pay-cb-1',
+    merchantId: MERCHANT,
+    merchantUserId: OWNER,
+    assetId: 'USDT',
+    rail: 'card-sandbox',
+    fromClearing: '30',
+    fromMerchantBalance: '5',
+  };
+  const SHORTFALL = {
+    disputeId: 'dsp_1',
+    paymentId: 'pay-cb-1',
+    merchantId: MERCHANT,
+    assetId: 'USDT',
+    rail: 'card-sandbox',
+    amount: '10',
+  };
+  const legs = { fromClearing: parseAmount('30'), fromMerchantBalance: parseAmount('5') };
+
+  it('the debit, its win, the cover and its repayment are exactly the registry recipes, under the dispute keys', () => {
+    for (const settledPot of [undefined, 'proceeds', 'user'] as const) {
+      const input = settledPot ? { ...OPEN, settledPot } : OPEN;
+      expect(postRecipeRequest({ recipe: 'chargebackOpen', input }).request).toEqual(recipes.chargebackOpen({ ...input, ...legs }));
+      expect(postRecipeRequest({ recipe: 'chargebackWon', input }).request).toEqual(recipes.chargebackWon({ ...input, ...legs }));
+    }
+    const amount = parseAmount('10');
+    expect(postRecipeRequest({ recipe: 'chargebackShortfall', input: SHORTFALL }).request).toEqual(
+      recipes.chargebackShortfall({ ...SHORTFALL, amount }),
+    );
+    expect(postRecipeRequest({ recipe: 'chargebackShortfallRecovered', input: SHORTFALL }).request).toEqual(
+      recipes.chargebackShortfallRecovered({ ...SHORTFALL, amount }),
+    );
+    expect(postRecipeRequest({ recipe: 'chargebackOpen', input: OPEN }).request.idempotencyKey).toBe('pay.chargeback.open:dsp_1');
+  });
+
+  it("the owner's pot is debited only when the settled leg names it, and a zero leg books nothing", () => {
+    const user = postRecipeRequest({ recipe: 'chargebackOpen', input: { ...OPEN, settledPot: 'user' } }).request;
+    expect(user.entries.map((e) => e.account)).toContainEqual(userAvailable(OWNER, 'USDT'));
+    const clearingOnly = postRecipeRequest({ recipe: 'chargebackOpen', input: { ...OPEN, fromMerchantBalance: '0' } }).request;
+    expect(clearingOnly.entries.map((e) => [e.direction, formatAmount(e.amount)])).toEqual([
+      ['credit', '30'],
+      ['debit', '30'],
+    ]);
+  });
+
+  it('refuses what the recipes refuse, a pot the record does not name, and legs whose total does not fit the book', () => {
+    const refusesInput = (body: unknown) =>
+      expect(() => postRecipeRequest(body)).toThrowError(expect.objectContaining({ code: POST_RECIPE_INPUT_INVALID }));
+    refusesInput({ recipe: 'chargebackOpen', input: { ...OPEN, fromClearing: '0', fromMerchantBalance: '0' } });
+    refusesInput({ recipe: 'chargebackOpen', input: { ...OPEN, settledPot: 'house' } });
+    refusesInput({ recipe: 'chargebackWon', input: { ...OPEN, fromClearing: `${'9'.repeat(20)}`, fromMerchantBalance: '1' } });
+    refusesInput({ recipe: 'chargebackShortfall', input: { ...SHORTFALL, amount: '0' } });
+    refusesInput({ recipe: 'chargebackShortfallRecovered', input: OPEN });
+    refusesInput({ recipe: 'chargebackShortfall', input: { ...SHORTFALL, merchantId: 'a b' } });
+  });
+
+  it('svc-pay holds a grant for each chargeback it names on the door', () => {
+    const grants = LEDGER_POST_ALLOWLIST['svc-pay'] as Record<string, unknown>;
+    for (const name of ['chargebackOpen', 'chargebackShortfall', 'chargebackWon', 'chargebackShortfallRecovered'])
+      expect(grants[name]).toBeDefined();
   });
 });

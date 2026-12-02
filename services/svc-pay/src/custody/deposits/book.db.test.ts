@@ -1,3 +1,4 @@
+import { payLedgerOver } from '../../ledger-client.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -338,7 +339,7 @@ describe('custody deposit record (real Postgres)', () => {
     const engines = () =>
       new UserMoneyService(
         db.sql,
-        counted(),
+        payLedgerOver(counted()),
         new RailRegistry([
           new CryptoNativeAdapter({ chain: new MemoryChain(), secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 }),
         ]),

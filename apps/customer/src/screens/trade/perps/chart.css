@@ -57,6 +57,39 @@
   flex: 0 1 auto;
   max-inline-size: 100%;
 }
+/* A chart panel wide enough for its head on one row (the Trade layout's chart at 1440) keeps it there: the
+   market's search box gives way first, then the change's "since" ends in an ellipsis, rather than the toolbar wrapping
+   onto a second row and taking height from the candles. A narrower panel (Two charts) still wraps. */
+[data-type='chart'] {
+  container: pd-chart / inline-size;
+}
+@container pd-chart (min-width: 42rem) {
+  [data-type='chart'] > .pd-panel-head {
+    flex-wrap: nowrap;
+  }
+  [data-type='chart'] .pd-panel-search {
+    flex-shrink: 4;
+    min-inline-size: 5rem;
+  }
+  [data-type='chart'] .pdc-figures,
+  [data-type='chart'] .pdc-change {
+    flex-wrap: nowrap;
+  }
+  [data-type='chart'] .pdc-figures > *,
+  [data-type='chart'] .pdc-tools {
+    flex-shrink: 0;
+  }
+  [data-type='chart'] .pdc-change {
+    flex-shrink: 1;
+    overflow: hidden;
+  }
+  [data-type='chart'] .pdc-since {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    min-inline-size: 0;
+  }
+}
 .pdc-tools {
   display: inline-flex;
   flex-wrap: wrap;
@@ -177,22 +210,20 @@
 }
 .pdc-sides {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 0.4rem;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 0.25rem;
   align-items: center;
 }
-/* The ladder's order size in its own row under Long and Short, so the narrow column keeps both keys: minus, the size, plus. */
+/* The ladder's order size between Long and Short, on their row: minus, the size, plus. */
 .pdc-size {
-  grid-column: 1 / -1;
-  grid-row: 2;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto 4.5rem auto;
   align-items: center;
-  gap: 0.2rem;
 }
 .pdc-size input {
   inline-size: 100%;
   min-inline-size: 0;
+  padding-inline: 0.125rem;
   text-align: center;
 }
 /* Prices sit in the ladder's middle, on either side of the spread. */

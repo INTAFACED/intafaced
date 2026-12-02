@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { recipePosterOver } from '@intafaced/ledger-client/post-recipe';
-import { parseAmount as amt, type PostRequest } from '@intafaced/ledger-client';
+import { InsufficientFundsError, parseAmount as amt, stampPostAttempts, type PostRequest } from '@intafaced/ledger-client';
 import {
   memoryFundingMarginApplier,
   memoryFundingPeriodStore,
@@ -695,5 +695,32 @@ describe('runFundingTick', () => {
       ),
     ).rejects.toMatchObject({ code: 'trade.funding_rate_bound_unconfigured' });
     expect(posts).toHaveLength(0);
+  });
+
+  it('a retried insufficient_funds failure (attempts > 1) does not skip the leg — throws so the period retries', async () => {
+    const periods = memoryFundingPeriodStore();
+    const margins = memoryFundingMarginApplier();
+    const retried = new InsufficientFundsError('plong', 'USDT', '5', '2');
+    stampPostAttempts(retried, 2);
+    const ledger = recipePosterOver({
+      async post() {
+        throw retried;
+      },
+    });
+    await expect(
+      runFundingTick(
+        {
+          rates: fixedRate('0.0001', 'm1:retried-short'),
+          positions: positionsOf(longShort()),
+          periods,
+          margins,
+          maxAbsRate: FIXTURE_FUNDING_MAX_ABS,
+          ledger,
+        },
+        'm1',
+      ),
+    ).rejects.toThrow(/Insufficient USDT/);
+    expect(await periods.isSettled('m1:retried-short')).toBe(false);
+    expect(margins.applied()).toHaveLength(0);
   });
 });

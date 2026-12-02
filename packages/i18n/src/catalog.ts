@@ -232,6 +232,10 @@ export const en = {
   'notify.trade.risk.liquidation.title': 'Liquidation alert: {symbol}',
   'notify.trade.risk.liquidation.body':
     'Your {symbol} margin ratio reached {ratio}%: at {level}% the venue liquidates the position. Add {asked} {asset} of margin to bring it back to {level}%.',
+  'notify.trade.margin_use.title': 'Margin use at {use}%',
+  'notify.trade.margin_use.title_test': 'TEST · Margin use at {use}%',
+  'notify.trade.margin_use.body':
+    'Your venue account uses {used} {asset} of margin on {value} {asset}: {use}%, at or past {level}%. The closer it gets to 100%, the nearer your positions are to liquidation. Add margin or reduce a position.',
   'notify.trade.profit_lock.ready.title': 'Profit lock ready',
   'notify.trade.profit_lock.ready.body':
     'This week’s realised profit on your venue account is {profit} {asset}, as the venue reports it, past your target of {target} {asset}. Your {share}% share, {amount} {asset}, is ready to withdraw to your cold wallet {address}. Open it to sign, or close it and nothing moves.',

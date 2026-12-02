@@ -24,6 +24,7 @@ import {
   TEST_TIER,
 } from '../control/control.testkit.js';
 import { createPayNamespaces, FOUNDER_ONLY_PREFIXES, findUnguardedFounderProcedures } from './index.js';
+import { payLedgerOver } from '../ledger-client.js';
 
 /**
  * The control-room procedures on the wire: merchant isolation (M1/M4), founder
@@ -72,7 +73,7 @@ describe('control-room procedures', () => {
 
   beforeEach(async () => {
     await resetControl(sql);
-    const pay = new PayService(sql, new MemoryLedger(), new RailRegistry([]), {});
+    const pay = new PayService(sql, payLedgerOver(new MemoryLedger()), new RailRegistry([]), {});
     merchantA = (await pay.createMerchant({ userId: OWNER_A, pricing: { feeBps: 0 } })).id;
     merchantB = (await pay.createMerchant({ userId: OWNER_B, pricing: { feeBps: 0 } })).id;
     await applyChange(changes, sql, { scope: 'tier', change: { kind: 'upsert_tier', tier: TEST_TIER } });
@@ -162,7 +163,7 @@ describe('control-room procedures', () => {
       const owner = randomUUID();
       const finance = randomUUID();
       const stranger = randomUUID();
-      const pay = new PayService(sql, new MemoryLedger(), new RailRegistry([]), {});
+      const pay = new PayService(sql, payLedgerOver(new MemoryLedger()), new RailRegistry([]), {});
       const merchant = (await pay.createMerchant({ userId: owner, pricing: { feeBps: 0 } })).id;
       await sql`UPDATE pay.merchants SET kyb_status = 'approved' WHERE id = ${merchant}`;
       await sql`

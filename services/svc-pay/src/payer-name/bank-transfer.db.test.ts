@@ -16,6 +16,7 @@ import { BankTransferSandboxAdapter, bankTransferReference } from '../rails/bank
 import { signPayload } from '../rails/webhook-signature.js';
 import { REFERENCE_RAIL_ROUTING_PROFILES } from '../routing/decide.js';
 import type { PayerNameMatchRule } from './match.js';
+import { payLedgerOver } from '../ledger-client.js';
 
 /**
  * A bank transfer at hosted checkout, end to end against Postgres (J-merchant-04 step 6, RC-merchant-09): the payer
@@ -68,7 +69,7 @@ describe(
     const rails = new RailRegistry([crypto, new BankPayoutAbsentAdapter(), bank]);
 
     const service = (rule: PayerNameMatchRule | null) =>
-      new PayService(sql, ledger, rails, {
+      new PayService(sql, payLedgerOver(ledger), rails, {
         checkoutRails: [
           { railId: 'crypto-native', method: 'crypto' },
           { railId: 'bank-transfer-sandbox', method: 'bank_transfer' },

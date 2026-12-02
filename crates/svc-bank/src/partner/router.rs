@@ -155,6 +155,35 @@ fn balance_out(label: &str, asset_id: &str, b: &super::Balance) -> Result<Json, 
     ]))
 }
 
+/// `testPartner.set`: the person's own switches, changed as `input` says (the call's schema already held it).
+pub(crate) fn set_switches(p: &TestPartner, user: &str, input: &Value) -> Json {
+    let mut state = p.lock();
+    let next = state.board.get(user).with(input);
+    let set = state.board.set(user, next);
+    drop(state);
+    view(&set)
+}
+
+/// `testPartner.fund`: TEST money paid into the person's own main balance, once per `fundId`.
+pub(crate) fn fund_own(
+    p: &TestPartner,
+    user: &str,
+    input: &Value,
+    now: Instant,
+) -> Result<Json, Refusal> {
+    let asset = text(input, "assetId");
+    let funded = p.lock().fund(
+        user,
+        &Funding {
+            fund_id: text(input, "fundId"),
+            asset_id: asset.clone(),
+            amount: amount(input, "amount")?,
+        },
+        now,
+    )?;
+    balance_out(funded.label, &asset, &funded)
+}
+
 /// The answer of one of the slice's calls, by its path; `None` for a path outside it.
 pub fn answer(w: &Wiring, store: &Store, ctx: &Ctx<'_>) -> Option<Result<Option<Json>, TrpcError>> {
     if !ctx.call.path.starts_with("testPartner.") && !ctx.call.path.starts_with("convertCash.") {
@@ -172,28 +201,8 @@ pub fn answer(w: &Wiring, store: &Store, ctx: &Ctx<'_>) -> Option<Result<Option<
             let p = on(w)?;
             Ok(view(&p.switches(user)))
         }
-        "testPartner.set" => {
-            let p = on(w)?;
-            let mut state = p.lock();
-            let next = state.board.get(user).with(input);
-            let set = state.board.set(user, next);
-            drop(state);
-            Ok(view(&set))
-        }
-        "testPartner.fund" => {
-            let p = on(w)?;
-            let asset = text(input, "assetId");
-            let funded = p.lock().fund(
-                user,
-                &Funding {
-                    fund_id: text(input, "fundId"),
-                    asset_id: asset.clone(),
-                    amount: amount(input, "amount")?,
-                },
-                now,
-            )?;
-            balance_out(funded.label, &asset, &funded)
-        }
+        "testPartner.set" => Ok(set_switches(on(w)?, user, input)),
+        "testPartner.fund" => fund_own(on(w)?, user, input, now),
         "testPartner.fundBusiness" => {
             let p = on(w)?;
             let account_id = text(input, "accountId");

@@ -3053,11 +3053,10 @@ describe('affiliates createShare / revokeShare / shareHits', () => {
     const ended = { userId: USER, referrerId: VISITOR, attributedAt: at, lastActivityAt: at, periodSeconds: 600, lapsedAt: at };
     const asked: string[] = [];
     const referralLapse = partial<import('./affiliates/referral-lapse.js').ReferralLapseService>({
-      standingOf: async (userId: string) => {
+      viewOf: async (userId: string) => {
         asked.push(userId);
-        return { state: 'unset' as const };
+        return { standing: { state: 'unset' as const }, ended };
       },
-      latestOf: async () => ended,
       log: async () => [ended],
     });
     const api = createIdentityRouter(stub.auth, stub.rank, { registrationOpen: true, referralLapse });

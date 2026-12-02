@@ -208,6 +208,9 @@ pub struct PostRequest {
     /// The meta object, when sent.
     pub meta: Option<Vec<(String, Json)>>,
     pub correlation_id: Option<String>,
+    /// When the caller signed the call that carried this post, in seconds on its clock, once the door verified that
+    /// signature; none for a post with no signed caller (an operator's reversal, a direct call).
+    pub signed_at_s: Option<i64>,
 }
 
 impl PostRequest {
@@ -277,6 +280,7 @@ pub fn read_post(body: &Json) -> Result<PostRequest, String> {
         entries,
         meta,
         correlation_id: opt_str(body, "correlationId")?,
+        signed_at_s: None,
     })
 }
 

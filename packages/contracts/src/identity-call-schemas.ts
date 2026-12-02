@@ -11,6 +11,7 @@ import { tokenWatchlistPreferenceSchema, addressWatchesPreferenceSchema } from '
 import { deskLayoutsPreferenceSchema } from './desk-layouts-preferences.js';
 import { chartTemplatesPreferenceSchema } from './chart-templates-preferences.js';
 import { deskSettingsPreferenceSchema } from './desk-settings-preferences.js';
+import { favoritesPreferenceSchema } from './favorites-preferences.js';
 
 // Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
 /** The schemas svc-identity's records share, moved from the service so the records and every caller read one copy. */
@@ -463,6 +464,7 @@ export const preference = z.union([
   deskLayoutsPreferenceSchema,
   chartTemplatesPreferenceSchema,
   deskSettingsPreferenceSchema,
+  favoritesPreferenceSchema,
 ]);
 
 export const stored = z.literal('stored');
@@ -480,4 +482,5 @@ export const storedPreference = z.union([
   deskLayoutsPreferenceSchema.extend({ outcome: stored }).strict(),
   chartTemplatesPreferenceSchema.extend({ outcome: stored }).strict(),
   deskSettingsPreferenceSchema.extend({ outcome: stored }).strict(),
+  favoritesPreferenceSchema.extend({ outcome: stored }).strict(),
 ]);

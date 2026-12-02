@@ -365,15 +365,15 @@ export function VenueSideForm({
       setReview({ intent: order, preview: now.data });
       return;
     }
-    await send(order);
+    await send(order, true);
   }
 
   /** The order goes: the wallet signs it, then the venue answers under the ticket. `sending` is already held. */
-  async function send(order: OrderIntent) {
+  async function send(order: OrderIntent, instant = false) {
     setReview(null);
     setBusy(true);
     setSent(order);
-    const answer = await run(order);
+    const answer = await run(order, instant ? { instant: true } : undefined);
     sending.current = false;
     setBusy(false);
     setResult(answer);

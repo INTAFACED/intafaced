@@ -6,6 +6,7 @@ import { betaOffFeatureFor, isHiddenPath } from './feature-registry';
 import { tabSpecs } from './menus';
 import { findRoom, rooms, searchRooms } from './navigation';
 import betaScreens from './beta-screens.json';
+import betaProofHeld from '../../../../tooling/ci/beta-proof-held.json';
 // @ts-expect-error: a plain .mjs script with no type declarations
 import { CATALOGUE_WALKS, LAUNCH_NAMED, orderOneScreens, roomsOf } from '../../scripts/beta-screens.mjs';
 import { shownBankRooms } from '../features/money/bank-frame/bank-rooms';
@@ -439,6 +440,17 @@ describe('beta-screens.json, the rooms Order 1 showed (scripts/beta-screens.mjs)
     };
     const screens = orderOneScreens(report, [{ id: 'J-portfolio-18', order: 2 }]);
     expect(roomsOf(screens, findRoom)).toEqual(['/trade/journal']);
+  });
+
+  it('leaves out every room the proof count holds off the beta, so no beta door opens a room no step there can count (#12352)', () => {
+    // beta-hides.mjs counts a room in beta-proof-held.json as hidden; a beta menu that offers one walks testers into a room
+    // the proof count says they can't reach (J-home-ia-02 #1 and #2 named /bank/transfers in notOnBeta, run 15770).
+    expect(betaScreens.rooms.filter((route) => betaProofHeld.rooms.includes(route))).toEqual([]);
+    const screens = new Map([
+      ['/bank/transfers', new Set(['J-a-01'])],
+      ['/bank/spaces', new Set(['J-a-01'])],
+    ]);
+    expect(roomsOf(screens, findRoom, betaProofHeld.rooms)).toEqual(['/bank/spaces']);
   });
 
   it('names only rooms of the route table, sorted, home and the desks among them', () => {

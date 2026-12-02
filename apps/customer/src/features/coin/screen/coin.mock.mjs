@@ -64,6 +64,17 @@ export async function mock(page, overrides = {}, options = {}) {
   await page.route('**/api/tax/trpc/lotBook**', (route) => route.fulfill(trpc(overrides.lotBook ?? lotBook)));
   await page.route('**/api/bank/trpc/assets.list**', (route) => route.fulfill(trpc(overrides.assets ?? supportedAssets)));
   await page.route('**/api/bank/trpc/business.list**', (route) => route.fulfill(trpc(overrides.businesses ?? [])));
+  const accountFavorites = { namespace: 'trade.favorites', version: 0, value: null };
+  await page.route('**/api/identity/trpc/preferences.get**', (route) => route.fulfill(trpc(accountFavorites)));
+  await page.route('**/api/identity/trpc/preferences.set**', (route) => {
+    const body = route.request().postDataJSON();
+    const input = body?.json ?? body;
+    if (input?.ifVersion !== accountFavorites.version)
+      return route.fulfill({ status: 409, json: { error: { message: 'preferences.version_conflict', data: { code: 'CONFLICT' } } } });
+    accountFavorites.version += 1;
+    accountFavorites.value = input.value;
+    return route.fulfill(trpc({ ...accountFavorites, outcome: 'stored' }));
+  });
 
   return {
     ...base,

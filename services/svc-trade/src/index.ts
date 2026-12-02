@@ -127,9 +127,12 @@ import { SqlEngineProtectionStore } from './venue/protection-store.js';
 import { VenueAutoTopUp } from './venue/auto-top-up.js';
 import { SqlAutoTopUpStore } from './venue/auto-top-up-store.js';
 import { AccountPace, accountPaceSetting } from './venue/account-pace.js';
-import { VenueBalanceWatch } from './venue/balance-watch.js';
+import { BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE, VenueBalanceWatch } from './venue/balance-watch.js';
+import { ActiveUsers, VENUE_DESK_ACTIVE_MS } from './venue/active-users.js';
 import { SqlBalanceWatchStore } from './venue/balance-watch-store.js';
 import { busRiskAlertNotices, VenueRiskAlerts } from './venue/risk-alerts.js';
+import { MarginUseLevelsUnsetError, MarginUseWatch, marginUseLevels } from './venue/margin-use-watch.js';
+import { SqlMarginUseStore } from './venue/margin-use-store.js';
 import { SqlRiskAlertStore } from './venue/risk-alerts-store.js';
 import { busProfitLockNotices, VenueProfitLocks } from './venue/profit-lock.js';
 import { ageProfitLock, SqlProfitLockStore } from './venue/profit-lock-store.js';
@@ -657,6 +660,7 @@ const venueAutoTopUp = userVenue
       now: () => new Date(),
     })
   : null;
+const venueDeskUsers = new ActiveUsers(VENUE_DESK_ACTIVE_MS);
 // The private balances stream's source (J-cex-spot-15 #9): one event per change in the balance of each venue account a
 // person's own wallet signed for, with its source and the venue's new total, on the protections' interval, apart from them
 // so a slow venue read never holds a protection back. Reads only; the ledger posts nothing. Off with the door.
@@ -664,20 +668,46 @@ const venueBalanceWatch = userVenue
   ? new VenueBalanceWatch({
       venue: () => userVenue.venue(),
       accounts: (venueId) => userVenueStore.ownerSignedAccountsAll(venueId),
+      onDesk: {
+        users: () => venueDeskUsers.active(),
+        accountsOf: (venueId, userId) => userVenueStore.ownerSignedAccounts(userId, venueId),
+      },
       store: new SqlBalanceWatchStore(sql),
-      ...(() => {
-        const perMinute = accountPaceSetting(
-          env.TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE,
-          'TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE',
-        );
-        return perMinute === null ? {} : { pace: new AccountPace(perMinute, () => new Date()) };
-      })(),
+      pace: new AccountPace(
+        accountPaceSetting(env.TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE, 'TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE') ??
+          BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE,
+        () => new Date(),
+      ),
       publish: async (userId, change) => {
         await bus.publish('venueBalanceChanged', { ...change, userId }, { idempotencyKey: `${change.changeId}:${userId}` });
       },
       now: () => new Date(),
     })
   : null;
+const marginUseLevelsSet = (() => {
+  try {
+    return marginUseLevels(env.TRADE_MARGIN_USE_WARN_LEVELS);
+  } catch (err) {
+    if (!(err instanceof MarginUseLevelsUnsetError)) throw err;
+    process.stderr.write(`${JSON.stringify({ level: 'warn', msg: err.code, message: err.message })}\n`);
+    return null;
+  }
+})();
+const marginUseWatch = new MarginUseWatch({
+  venue: userVenue ? () => userVenue.venue() : null,
+  accounts: (venueId) => userVenueStore.ownerSignedAccountsAll(venueId),
+  store: new SqlMarginUseStore(sql),
+  publish: async (w) => {
+    await bus.publish('venueMarginUseWarned', w, { idempotencyKey: w.alertKey });
+  },
+  levels: marginUseLevelsSet,
+  now: () => new Date(),
+  pace: new AccountPace(
+    accountPaceSetting(env.TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE, 'TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE') ??
+      BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE,
+    () => new Date(),
+  ),
+});
 // Margin and liquidation-risk alerts on a position on the person's own venue account (J-derivatives-06 #6 #7): one alert
 // per crossing of a level, published to svc-notify after its row is written, ticked with the protections. Off with the door.
 // The person's own daily loss limit: its settings (trade.dailyLoss.*); every door checks it (venue/wire.ts).
@@ -741,6 +771,22 @@ if (venueBalanceWatch && protectionEngineMs > 0 && balanceWatchMs > 0) {
         busy = false;
       });
   }, balanceWatchMs).unref();
+}
+const marginUseWatchMs = balanceWatchMs > 0 ? balanceWatchMs : protectionEngineMs;
+if (userVenue && marginUseWatchMs > 0) {
+  let busy = false;
+  setInterval(() => {
+    if (busy) return;
+    busy = true;
+    marginUseWatch
+      .tick()
+      .catch((err: unknown) =>
+        process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.margin_use_watch.tick_failed', message: String(err) })}\n`),
+      )
+      .finally(() => {
+        busy = false;
+      });
+  }, marginUseWatchMs).unref();
 }
 // Live strategy runs on the person's own venue sub-account (J-algo-dev-07): their rows here, the strategy version read
 // from svc-quant as the person, the owner's freeze read from svc-identity. Off with the door; TRADE_QUANT_LIVE not `on`
@@ -1146,6 +1192,7 @@ export const appRouter = createTradeRouter(
   venueDailyLoss,
   userVenue,
   venueProfitLocks,
+  marginUseWatch,
 );
 export type AppRouter = typeof appRouter;
 const edgeContext = createEdgeContext({
@@ -1306,7 +1353,7 @@ if (venueCopy && userVenue && env.TRADE_BUILDER_FEE_COLLECT === 'on') {
       ledger,
       store: venueFeeShareStore,
       copyFills: () => venueCopy.copiedFills(),
-      claims: claimReader(await userVenue.venue()),
+      claims: claimReader(await userVenue.venue(), builderFeeWiring.unsupportedCapabilities),
       builder: feeShareBuilder,
     });
     if (run.status === 'waiting') app.log.warn({ job: 'copy.venue_fee_shares', reason: run.reason }, 'copy fee shares: nothing recorded');
@@ -1365,6 +1412,19 @@ futuresJobs.host.every('futures.fill_waits', env.TRADE_FUTURES_LIQ_INTERVAL_MS, 
     app.log.error({ job: 'futures.fill_waits', sequence: item.sequence, err: item.message }, 'a waiting futures fill failed to settle');
   }
 });
+futuresJobs.host.every(
+  'futures.margin_adjust_reconcile',
+  PositionService.reconcileIntervalMs(env.TRADE_FUTURES_LIQ_INTERVAL_MS),
+  async () => {
+    const sweep = await positions.reconcilePendingMarginAdjustments();
+    for (const item of sweep.errored) {
+      app.log.error(
+        { job: 'futures.margin_adjust_reconcile', positionId: item.positionId, adjustmentId: item.adjustmentId, err: item.message },
+        'a pending margin adjustment failed to reconcile',
+      );
+    }
+  },
+);
 // One-tap reverse: a close and an open through the book under one request. Its reconciler reports, never places, and
 // runs on the matched-order cadence whenever orders go through the book, since only then can a reverse be served.
 const reverses = createReverseService({
@@ -1463,10 +1523,7 @@ const historyJobs = startHistoryJobs({
     ? {
         store: new SqlVenueHistory(sql, historyDatasets),
         source: {
-          listed: async () => {
-            const read = await userVenue.markets();
-            return { venueId: read.venueId, symbols: read.value.filter((m) => m.kind === 'spot').map((m) => m.symbol) };
-          },
+          listed: () => userVenue.listedSpotSymbols(),
           trades: async (symbol, limit) => (await userVenue.marketTrades(symbol, limit)).value,
           book: async (symbol, depth) => (await userVenue.marketBook(symbol, depth)).value,
         },
@@ -1621,6 +1678,13 @@ const holdUnknownSweep = startHoldUnknownSweepJobs({
   onCancelAllAfterAlert: (r) =>
     app.log.error(r, 'cancel-all-after sweep — a countdown could not cancel (unresolved cancel, or its stored authority lapsed)'),
   onBracketAlert: (r) => app.log.error(r, 'bracket exit sweep — a filled entry has no exit (grant gone) or an exit could not be placed'),
+  onUnpaidFillAlert: (r) =>
+    app.log.error(
+      { examined: r.examined, paid: r.paid, unpaid: r.unpaid, unclosed: r.unclosed },
+      'UNPAID FILL — a fill is written to trade.fills but the ledger has not paid it, or a paid one left its order unclosed; those orders stay open with their holds',
+    ),
+  onStrandedHoldAlert: (r) =>
+    app.log.error({ examined: r.examined, stranded: r.stranded }, 'STRANDED HOLD — a closed order still has money in its hold account'),
   onResult: (r) => {
     if (r.alerts.length === 0) return;
     app.log.error(
@@ -2208,6 +2272,7 @@ registerPrivateRest(app, {
   venueConverts,
   // J-cex-spot-07 #5: the statement export on the venue's own records, when the user-venue door is on.
   venueStatements: userVenueRouter ? new VenueStatements(sql) : null,
+  venueDeskUsers,
   venueMarginSamples: userVenueRouter ? venueMarginSamples : null,
   venueAdlAcks: userVenueRouter ? sqlVenueAdlAcks(sql) : null,
   venueBuilderFees: userVenueRouter ? builderFees.ofUser : null,

@@ -1,4 +1,4 @@
-import { formatAmount, mulBps, sub, type Amount } from '../money.js';
+import { formatAmount, mulBps, parseAmount, sub, type Amount } from '../money.js';
 import type { AccountRef, EntryInput, PostRequest } from '../types.js';
 import { InvalidEntryError } from '../types.js';
 import {
@@ -1354,6 +1354,7 @@ export function feeCharge(input: FeeChargeInput): PostRequest {
   const discount = mulBps(input.grossTokenAmount, input.discountBps, 'ceil');
   const net = sub(input.grossTokenAmount, discount);
   requirePositive('discounted fee amount', net);
+  parseAmount(net);
 
   return {
     idempotencyKey: `fee:${input.module}:${input.chargeId}`,

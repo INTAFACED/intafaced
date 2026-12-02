@@ -46,16 +46,19 @@ describe('the venue reads by who asked', () => {
       await watch.tick();
       now += 15_000;
     }
+    const first = minutes.find((m) => m.minute === '2026-11-27T21:00:00.000Z');
+    expect(first).toBeDefined();
+    // On the initial minute (no cursors yet), balances and markets are both read, each named by its file and line.
+    const firstMarkets = Object.entries(first!.byCaller).find(([, reads]) => '/markets' in reads);
+    expect(firstMarkets?.[0]).toMatch(/^venue\/balance-watch\.ts:\d+$/);
+
     const third = minutes.find((m) => m.minute === '2026-11-27T21:02:00.000Z');
     expect(third).toBeDefined();
-    // Two lines of the watch asked, each named by its file and line: its balance reads, at the pace, and its markets read.
+    // Once settled and idle (unchanged balances), only the balance-read line runs at the pace; markets are not re-read.
     const callers3 = Object.entries(third!.byCaller);
-    expect(callers3.map(([caller]) => caller)).toEqual([
-      expect.stringMatching(/^venue\/balance-watch\.ts:\d+$/),
-      expect.stringMatching(/^venue\/balance-watch\.ts:\d+$/),
-    ]);
-    expect(callers3.map(([, reads]) => reads)).toEqual([{ '/balances': 24 }, { '/markets': 4 }]);
-    expect(third!.reads).toBe(28);
+    expect(callers3.map(([caller]) => caller)).toEqual([expect.stringMatching(/^venue\/balance-watch\.ts:\d+$/)]);
+    expect(callers3.map(([, reads]) => reads)).toEqual([{ '/balances': 24 }]);
+    expect(third!.reads).toBe(24);
   });
 
   it('skips the venue client’s own frames and reads a built file’s line the same way', () => {

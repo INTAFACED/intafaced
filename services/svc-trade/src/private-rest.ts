@@ -106,6 +106,7 @@ import { attachGridRestRoutes } from './grid/grid-rest.js';
 import { attachRecurringRestRoutes } from './recurring/recurring-rest.js';
 import type { RecurringBuys } from './recurring/recurring-buys.js';
 import { attachUserVenueRoutes, type UserVenueRestDeps } from './venue/user-venue-rest.js';
+import type { ActiveUsers } from './venue/active-users.js';
 import type { VenueAdlAcks } from './venue/venue-adl-acks.js';
 import { attachAgentAccountRoutes } from './venue/agent-account-rest.js';
 import type { AgentActivity } from './venue/agent-order-calls.js';
@@ -272,6 +273,8 @@ export interface PrivateRestDeps {
   venueConverts?: VenueConverts | null;
   /** The statement export on the venue's own records (J-cex-spot-07 #5). Absent: its routes answer 503. */
   venueStatements?: VenueStatements | null;
+  /** The people on the venue desk now: each call to the user-venue door marks its person. */
+  venueDeskUsers?: Pick<ActiveUsers, 'touch'> | null;
   /** The venue's margin readings, kept for a founder's ratio history (J-derivatives-26 #8). */
   venueMarginSamples?: VenueMarginSamples | null;
   /** Each person's acknowledged version of a venue's auto-deleveraging rules (J-derivatives-07 #5). */
@@ -1527,6 +1530,7 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     sellQuotes: deps.venueSellQuotes ?? null,
     converts: deps.venueConverts ?? null,
     venueStatements: deps.venueStatements ?? null,
+    deskUsers: deps.venueDeskUsers ?? null,
     marginSamples: deps.venueMarginSamples ?? null,
     venueAdlAcks: deps.venueAdlAcks ?? null,
     builderFeesOf: deps.venueBuilderFees ?? null,
@@ -3212,11 +3216,21 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
           displayQty && deps.findClientOrder
             ? await deps.findClientOrder(principal, { symbol: input.symbol, marketId: input.marketId, clientOrderId: input.clientOrderId })
             : null;
+        if (displayQty && deps.icebergDisplay && deps.findClientOrder && prior) {
+          const storedPeak = await deps.icebergDisplay.read(prior.id);
+          if (!storedPeak) {
+            throw new TradeError(
+              'iceberg displayQty cannot be added to an order that was not placed as an iceberg',
+              TRADE_ICEBERG_DISPLAY_INVALID,
+            );
+          }
+        }
         let order: OrderRecord;
         try {
           order = await deps.placeOrder(principal, input);
         } catch (placeErr) {
-          if (displayQty && deps.icebergDisplay && deps.findClientOrder && prior == null) {
+          const conflict = placeErr instanceof TradeError && placeErr.code === 'trade.client_order_id_conflict';
+          if (!conflict && displayQty && deps.icebergDisplay && deps.findClientOrder && prior == null) {
             try {
               const row = await deps.findClientOrder(principal, {
                 symbol: input.symbol,
@@ -3230,18 +3244,8 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
           }
           throw placeErr;
         }
-        if (displayQty && deps.icebergDisplay) {
-          if (deps.findClientOrder && prior) {
-            const storedPeak = await deps.icebergDisplay.read(order.id);
-            if (!storedPeak) {
-              throw new TradeError(
-                'iceberg displayQty cannot be added to an order that was not placed as an iceberg',
-                TRADE_ICEBERG_DISPLAY_INVALID,
-              );
-            }
-          } else {
-            await deps.icebergDisplay.remember(order.id, principal.userId, displayQty);
-          }
+        if (displayQty && deps.icebergDisplay && !(deps.findClientOrder && prior)) {
+          await deps.icebergDisplay.remember(order.id, principal.userId, displayQty);
         }
         return order;
       };

@@ -20,6 +20,7 @@ import { AccountChip, HotkeysEntry } from './DeskAccount';
 import { DeskMarkets } from './DeskMarkets';
 import { Panel, type PanelHead } from './Panel';
 import { PerpsChart, useChartView } from './PerpsChart';
+import { useTradingKeys } from './trading-keys';
 import {
   activeLayout,
   chooseIn,
@@ -34,6 +35,7 @@ import {
   marketOf,
   MIN_CELLS,
   moveBorder,
+  moveTo,
   readLayouts,
   renameLayout,
   resetBorder,
@@ -90,6 +92,11 @@ export function PerpsFrame(parts: DeskParts) {
     setDesk(change.desk);
     if (change.order && change.order.symbol !== parts.market.symbol) parts.choose(change.order.symbol);
   };
+  const move = (update: (held: PerpLayouts) => PerpLayouts) => {
+    const { state: next, order } = moveTo(state, update(state), deskMarket);
+    setState(next);
+    if (order && parts.perps.some((m) => m.symbol === order.symbol)) parts.choose(order.symbol);
+  };
   const [adding, setAdding] = useState(false);
   const layer = useRef<HTMLDivElement | null>(null);
   const fit = useCallback((el: HTMLDivElement | null) => {
@@ -98,12 +105,13 @@ export function PerpsFrame(parts: DeskParts) {
   }, []);
   const create = (from: DeskPerpPresetId | 'scratch') => {
     setAdding(false);
-    setState((held) => {
+    move((held) => {
       const next = createLayout(held, from, from === 'scratch' ? t('New layout') : presetNames[from], markets);
       return typeof next === 'string' ? held : next;
     });
   };
-  useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (e) => layoutKey(e, setState, setAdding));
+  useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (e) => layoutKey(e, move, setAdding));
+  useTradingKeys(parts.keys);
   const tree = treeOf(desk);
   const panelProps = {
     parts,
@@ -112,7 +120,7 @@ export function PerpsFrame(parts: DeskParts) {
     layer,
     setDesk,
     applyLink,
-    openAlert: () => setAlertDialog({ mode: 'create' }),
+    openAlert: (symbol: string) => setAlertDialog({ mode: 'create', symbol }),
   };
   return (
     <RoomFrame
@@ -129,6 +137,7 @@ export function PerpsFrame(parts: DeskParts) {
             <LayoutTabs
               state={state}
               setState={setState}
+              move={move}
               adding={adding}
               setAdding={setAdding}
               create={create}
@@ -178,17 +187,17 @@ function kept(key: string): string | null {
  * The layout keys (S08): Option or Alt with ← and → for the previous and next layout, 1 to 8 to jump to one, N for a
  * new one. Not while the person is typing in a field.
  */
-function layoutKey(e: KeyboardEvent, setState: (update: (held: PerpLayouts) => PerpLayouts) => void, setAdding: (open: boolean) => void) {
+function layoutKey(e: KeyboardEvent, move: (update: (held: PerpLayouts) => PerpLayouts) => void, setAdding: (open: boolean) => void) {
   if (!e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || typing(e.target)) return;
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
     e.preventDefault();
-    setState((held) => cycle(held, e.key === 'ArrowRight' ? 1 : -1));
+    move((held) => cycle(held, e.key === 'ArrowRight' ? 1 : -1));
     return;
   }
   const digit = /^Digit([1-8])$/.exec(e.code);
   if (digit) {
     e.preventDefault();
-    setState((held) => jump(held, Number(digit[1])));
+    move((held) => jump(held, Number(digit[1])));
     return;
   }
   if (e.code === 'KeyN') {
@@ -228,6 +237,7 @@ function fitToWindow(el: HTMLDivElement | null) {
 function LayoutTabs({
   state,
   setState,
+  move,
   adding,
   setAdding,
   create,
@@ -237,6 +247,7 @@ function LayoutTabs({
 }: {
   state: PerpLayouts;
   setState: (update: PerpLayouts | ((held: PerpLayouts) => PerpLayouts)) => void;
+  move: (update: (held: PerpLayouts) => PerpLayouts) => void;
   adding: boolean;
   setAdding: (open: boolean) => void;
   create: (from: DeskPerpPresetId | 'scratch') => void;
@@ -248,9 +259,18 @@ function LayoutTabs({
   const [renaming, setRenaming] = useState<PerpLayout | null>(null);
   const [deleting, setDeleting] = useState<PerpLayout | null>(null);
   const popover = useId();
+  const add = useRef<HTMLButtonElement | null>(null);
+  useEventListener<KeyboardEvent>(typeof window === 'undefined' || !adding ? null : window, 'keydown', (e) => {
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    e.preventDefault();
+    const box = document.getElementById(popover);
+    const inside = box !== null && e.composedPath().includes(box);
+    setAdding(false);
+    if (inside) add.current?.focus();
+  });
   return (
     <div className="pd-layouts">
-      <nav className="pd-tabs" aria-label={t('Layouts')} data-testid="perps-layouts">
+      <nav className="pd-tabs lt-scroll-row" aria-label={t('Layouts')} data-testid="perps-layouts">
         {state.layouts.map((one, i) => {
           const shown = one.id === state.active;
           return (
@@ -261,7 +281,7 @@ function LayoutTabs({
                 className="pd-tab-main"
                 aria-current={shown ? 'true' : undefined}
                 title={i < 8 ? t('Layout key', { n: i + 1 }) : undefined}
-                onClick={() => setState((held) => switchTo(held, one.id))}
+                onClick={() => move((held) => switchTo(held, one.id))}
               >
                 {one.name}
               </Button>
@@ -289,6 +309,7 @@ function LayoutTabs({
       </nav>
       <div className="pd-add">
         <Button
+          ref={add}
           tone="quiet"
           size="sm"
           aria-label={t('New layout key')}
@@ -301,16 +322,7 @@ function LayoutTabs({
           <Plus aria-hidden="true" />
         </Button>
         {adding ? (
-          <div
-            id={popover}
-            className="pd-presets"
-            role="dialog"
-            aria-label={t('New layout')}
-            data-testid="perps-presets"
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') setAdding(false);
-            }}
-          >
+          <div id={popover} className="pd-presets" role="dialog" aria-label={t('New layout')} data-testid="perps-presets">
             <Button tone="quiet" className="pd-preset" onClick={() => create('scratch')} data-testid="perps-preset-scratch">
               <span className="pd-preset-title">{t('Start from scratch')}</span>
               <PresetArt desk={startFrom('scratch', markets)} />
@@ -349,7 +361,7 @@ function LayoutTabs({
               tone="down"
               onClick={() => {
                 const next = deleteLayout(state, deleting.id);
-                if (typeof next !== 'string') setState(next);
+                if (typeof next !== 'string') move(() => next);
                 setDeleting(null);
               }}
               data-testid="perps-delete-confirm"
@@ -434,7 +446,8 @@ type PanelProps = {
   layer: React.RefObject<HTMLDivElement | null>;
   setDesk: (next: DeskWorkspaceV2) => void;
   applyLink: (change: LinkChange) => void;
-  openAlert: () => void;
+  /** Opens the alert dialog on the market of the chart whose alert control was pressed. */
+  openAlert: (symbol: string) => void;
 };
 
 /** One part of the tree: a panel, or two parts with the border between them. */
@@ -551,18 +564,16 @@ function LayoutPanel({ parts, desk, deskMarket, layer, setDesk, applyLink, openA
         testId={testId}
         bookStartsOpen={charts.length === 1}
         alertKey={
-          onDesk ? (
-            <Button
-              tone="quiet"
-              size="sm"
-              aria-label={t('Chart alert', { symbol: shown.symbol })}
-              title={t('Chart alert', { symbol: shown.symbol })}
-              onClick={openAlert}
-              data-testid="perps-chart-alert"
-            >
-              <BellPlus aria-hidden="true" />
-            </Button>
-          ) : null
+          <Button
+            tone="quiet"
+            size="sm"
+            aria-label={t('Chart alert', { symbol: shown.symbol })}
+            title={t('Chart alert', { symbol: shown.symbol })}
+            onClick={() => openAlert(shown.symbol)}
+            data-testid={`${testId}-alert`}
+          >
+            <BellPlus aria-hidden="true" />
+          </Button>
         }
       />
     );
