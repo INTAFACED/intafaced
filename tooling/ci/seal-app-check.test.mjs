@@ -193,3 +193,17 @@ test("merge-seal.yml: the App's key reaches only its mint steps, the token only 
   assert.match(publish, /JOB_STATUS: \$\{\{ needs\.seal\.result \}\}/);
   assert.doesNotMatch(text, /job\.status/, 'the verdict is never read before the seal job has ended');
 });
+
+test('a run made while an older one writes: the older run sets what it wrote to cancelled, never leaving a green newest', async () => {
+  for (const step of [open, close]) {
+    let reads = 0;
+    const f = fake({ listed: [check({ id: 42 })] });
+    // The first read (before writing) sees this run as the newest; the read after the write finds run 200.
+    const read = async () => ({ workflow_runs: reads++ === 0 ? [{ id: 123, event: 'pull_request_target' }] : NEWER });
+    const r = await step({ ...f, read, ...ctx, jobStatus: 'success' });
+    assert.match(r.skipped, /run 200 started while this one wrote; check 42 set to cancelled/);
+    const last = f.calls.at(-1);
+    assert.equal(`${last.method} ${last.path}`, 'PATCH /repos/o/r/check-runs/42');
+    assert.deepEqual({ status: last.body.status, conclusion: last.body.conclusion }, { status: 'completed', conclusion: 'cancelled' });
+  }
+});

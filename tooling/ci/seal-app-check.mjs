@@ -13,10 +13,14 @@
  * can never leave its verdict as the App's newest. One App check per run (external_id = the run id):
  *   --open   the `now` job (attempt 1) and the start of every seal job, a re-run's included: an in_progress check on the
  *            head, so from the run's start, and from each re-judgment's, the App's newest `CI merge seal` there is
- *            unfinished and blocks, as a missing Actions seal does. It reuses this run's unfinished check.
+ *            unfinished and blocks, as a missing Actions seal does.
  *   --close  the `publish` job, once the seal job has finished: its result (JOB_STATUS: success, failure or cancelled;
- *            anything else fails). It completes this run's check when that is the App's newest on the head, else posts
- *            a new completed one, so the newest is always this verdict.
+ *            anything else fails).
+ * Each writes the App's newest check on the head (write): this run's unfinished check when that is the newest, else a
+ * new one. A run that appears while one writes makes the written check `cancelled` (write).
+ *
+ * What the App can't do: when it can't write at all (a key or GitHub outage), its last verdict on the head stands. The
+ * Actions seal still says the current verdict, so the ruleset should keep requiring it beside the App's (#12570).
  * Neither changes the Actions verdict (continue-on-error in merge-seal.yml). A refusal or a limit is never retried.
  *
  *   APP_TOKEN=<installation token> GH_TOKEN=<workflow token, actions: read> REPO=owner/name HEAD_SHA=<sha> RUN_ID=<id>
@@ -101,37 +105,56 @@ async function listed({ call, repo, sha }) {
   return appSeals((await call('GET', `/repos/${repo}/commits/${sha}/check-runs?${q}`))?.check_runs);
 }
 
-/** --open: this run's unfinished check, or a new in_progress one. Returns its id, or a reason it wrote nothing. */
-export async function open({ call, read, repo, sha, runId, runUrl }) {
-  const newer = await superseded({ read, repo, sha, runId });
-  if (newer) return { skipped: `run ${newer.id} is newer on this head and writes the App's check` };
-  const body = { status: 'in_progress', details_url: runUrl, output: output(runUrl, 'The seal is judging this head') };
-  const mine = openCheckOf(await listed({ call, repo, sha }), runId);
-  if (mine) {
-    await call('PATCH', `/repos/${repo}/check-runs/${mine.id}`, body);
-    return { id: mine.id };
-  }
-  const made = await call('POST', `/repos/${repo}/check-runs`, { name: SEAL, head_sha: sha, external_id: String(runId), ...body });
-  return { id: made.id };
-}
-
-/** --close: the seal job's result as the App's newest check on the head. Returns the conclusion, or a reason it wrote nothing. */
-export async function close({ call, read, repo, sha, runId, runUrl, jobStatus }) {
-  const newer = await superseded({ read, repo, sha, runId });
-  if (newer) return { skipped: `run ${newer.id} is newer on this head and writes the App's check` };
-  const conclusion = conclusionOf(jobStatus);
-  const body = {
-    status: 'completed',
-    conclusion,
-    details_url: runUrl,
-    output: output(runUrl, conclusion === 'success' ? 'The seal passed' : `The seal ended: ${conclusion}`),
-  };
+/**
+ * Write `body` as the App's newest seal check on the head: this run's unfinished check when it is the newest, else a
+ * new one. Then read the runs again: a run made while this one wrote is the one GitHub's Actions seal now follows, and
+ * may already have written, so the check just written is set to `cancelled`, never left as a verdict that could stand
+ * newer than that run's (review of #12570). That run's own steps then write after it. Returns the check's id.
+ */
+async function write({ call, read, repo, sha, runId, runUrl }, body) {
   const all = await listed({ call, repo, sha });
   const mine = openCheckOf(all, runId);
   const newest = all.reduce((m, c) => Math.max(m, Number(c.id)), 0);
-  if (mine && mine.id === newest) await call('PATCH', `/repos/${repo}/check-runs/${mine.id}`, body);
-  else await call('POST', `/repos/${repo}/check-runs`, { name: SEAL, head_sha: sha, external_id: String(runId), ...body });
-  return { conclusion };
+  let id;
+  if (mine && mine.id === newest) {
+    await call('PATCH', `/repos/${repo}/check-runs/${mine.id}`, body);
+    id = mine.id;
+  } else id = (await call('POST', `/repos/${repo}/check-runs`, { name: SEAL, head_sha: sha, external_id: String(runId), ...body })).id;
+  const newer = await superseded({ read, repo, sha, runId });
+  if (newer)
+    await call('PATCH', `/repos/${repo}/check-runs/${id}`, {
+      status: 'completed',
+      conclusion: 'cancelled',
+      details_url: runUrl,
+      output: output(runUrl, `Superseded by run ${newer.id}, which judges this head`),
+    });
+  return { id, newer };
+}
+
+/** --open: this run's check in progress, as the App's newest on the head. Returns its id, or a reason it wrote nothing. */
+export async function open(ctx) {
+  const newer = await superseded(ctx);
+  if (newer) return { skipped: `run ${newer.id} is newer on this head and writes the App's check` };
+  const { id, newer: late } = await write(ctx, {
+    status: 'in_progress',
+    details_url: ctx.runUrl,
+    output: output(ctx.runUrl, 'The seal is judging this head'),
+  });
+  return late ? { skipped: `run ${late.id} started while this one wrote; check ${id} set to cancelled` } : { id };
+}
+
+/** --close: the seal job's result as the App's newest check on the head. Returns the conclusion, or a reason it wrote nothing. */
+export async function close({ jobStatus, ...ctx }) {
+  const newer = await superseded(ctx);
+  if (newer) return { skipped: `run ${newer.id} is newer on this head and writes the App's check` };
+  const conclusion = conclusionOf(jobStatus);
+  const { id, newer: late } = await write(ctx, {
+    status: 'completed',
+    conclusion,
+    details_url: ctx.runUrl,
+    output: output(ctx.runUrl, conclusion === 'success' ? 'The seal passed' : `The seal ended: ${conclusion}`),
+  });
+  return late ? { skipped: `run ${late.id} started while this one wrote; check ${id} set to cancelled` } : { conclusion };
 }
 
 async function main() {

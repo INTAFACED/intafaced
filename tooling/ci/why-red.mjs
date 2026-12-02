@@ -480,7 +480,7 @@ export function summarize({ sha, checks: all, annotations, failedSteps, statuses
     !(appSeal.status === 'completed' && appSeal.conclusion === 'success')
   )
     out.push(
-      `APP SEAL: every check passed, but the seal App's "${SEAL}" on this head is ${appSeal.status === 'completed' ? appSeal.conclusion : appSeal.status}; it follows the seal job's run (${appSeal.details_url ?? 'no link'}): re-run that run's seal job once.`,
+      `APP SEAL: every check passed, but the seal App's "${SEAL}" on this head is ${appSeal.status === 'completed' ? appSeal.conclusion : appSeal.status}; it is written by the newest "${SEAL}" workflow run on this head (merge-seal.yml), whose seal job, once re-run, writes it again (${appSeal.details_url ?? 'no link'} is the run that wrote this one).`,
     );
   else if (red.length === 0 && running.length === 0)
     out.push(sealSeen ? 'GREEN: every check passed on this head.' : `RUNNING: the "${SEAL}" has not reported on this head yet.`);
