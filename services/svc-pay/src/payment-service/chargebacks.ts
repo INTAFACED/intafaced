@@ -98,6 +98,7 @@ interface ClearingDbState {
   inFlightRefunds: Amount;
   priorDisputeClearing: Amount;
   bookedDisputeClearing: Amount;
+  unbookedClearingDisputeIds: string[];
 }
 
 /**
@@ -147,6 +148,7 @@ async function readClearingDbState(
           inFlightRefunds: 0n,
           priorDisputeClearing: 0n,
           bookedDisputeClearing: 0n,
+          unbookedClearingDisputeIds: [],
         };
       case 'settlement.included': {
         const settlementId = stringField(payload, 'settlementId');
@@ -212,10 +214,15 @@ async function readClearingDbState(
   for (const amt of openRefunds.values()) inFlightRefunds += amt;
   let priorDisputeClearing = 0n;
   let bookedDisputeClearing = 0n;
+  const unbookedClearingDisputeIds: string[] = [];
   for (const [disputeId, taken] of livePlanClearing) {
     if (wonDisputes.has(disputeId)) continue;
     if (disputeId !== excludeDisputeId) priorDisputeClearing += taken;
-    if (bookedDisputes.has(disputeId)) bookedDisputeClearing += taken;
+    if (bookedDisputes.has(disputeId)) {
+      bookedDisputeClearing += taken;
+    } else if (taken > 0n) {
+      unbookedClearingDisputeIds.push(disputeId);
+    }
   }
 
   return {
@@ -225,18 +232,29 @@ async function readClearingDbState(
     inFlightRefunds,
     priorDisputeClearing,
     bookedDisputeClearing,
+    unbookedClearingDisputeIds,
   };
 }
 
 /**
- * True while this payment has any booked, un-won chargeback opening with a positive clearing leg.
- * Taken under the exclusive `pay.payment.clearing:<paymentId>` lock in settlement so an in-flight
- * clearing opening either commits its debit first (making this true) or rolls back before settlement
- * proceeds.
+ * True while this payment has any booked, un-won chargeback opening with a positive clearing leg: checks recorded
+ * `chargeback.ledger_effect` rows first, and for any live un-won clearing plan without an effect row also queries
+ * the ledger by `chargebackKeys(disputeId).open` so a debit that booked before a crash or rollback is never settled
+ * out from under it.
  */
-export async function hasBookedClearingChargeback(sql: Queryable, paymentId: string): Promise<boolean> {
+export async function hasBookedClearingChargeback(
+  svc: Pick<PayServiceInternal, 'chargebackBookedTx'>,
+  sql: Queryable,
+  paymentId: string,
+): Promise<boolean> {
   const state = await readClearingDbState(sql, { paymentId, defaultAssetId: '' });
-  return !state.settled && state.bookedDisputeClearing > 0n;
+  if (state.settled) return false;
+  if (state.bookedDisputeClearing > 0n) return true;
+  for (const disputeId of state.unbookedClearingDisputeIds) {
+    const booked = await svc.chargebackBookedTx(chargebackKeys(disputeId).open);
+    if (booked) return true;
+  }
+  return false;
 }
 
 /**
@@ -276,8 +294,9 @@ async function paymentClearingCap(
 
 /**
  * Posts a chargeback opening with `fromClearing > 0` under a shared per-payment clearing lock
- * (`pay.payment.clearing:<paymentId>`). Settlement takes the same key exclusively under `lockPayment`,
- * so settlement cannot move this payment out of clearing while its opening debit is in flight.
+ * (`pay.payment.clearing:<paymentId>`). Settlement takes the same key exclusively before `lockPayment`,
+ * keeping both paths in the same lock order (`clearing -> payment`) so `appendEvent`'s FK lock on
+ * `pay.payments` cannot deadlock with settlement.
  */
 async function postClearingGuardedOpening(
   svc: PayServiceInternal,

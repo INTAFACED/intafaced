@@ -382,27 +382,91 @@ describe('chargeback fromClearing is capped at what the disputed payment still h
     expect(ledger.reconcile()).toEqual({ ok: true });
   });
 
-  it('settlement racing an in-flight clearing chargeback waits for the clearing lock so neither touches P2 clearing', async () => {
+  it('a slow clearing chargeback opening exceeding deadlock_timeout does not deadlock with concurrent settlement on an undisputed payment', async () => {
     const merchant = await createMerchant();
     const p1 = await captureCard(merchant.id, '100');
     const p2 = await captureCard(merchant.id, '100');
     expect(await clearingOf(merchant.id)).toBe('200');
 
-    // Start a concurrent settlement while P1's clearing opening debit is in flight under the shared clearing lock.
+    // Operator-route openChargeback leaves P1 in `captured` while its ledger post takes >1s (default Postgres deadlock_timeout)
+    // and settlement concurrently runs for the merchant (P1 + undisputed P2).
     let settlePromise: ReturnType<PayService['settleWindow']> | undefined;
     beforeOpeningPost = async () => {
-      settlePromise = pay.settleWindow(wideWindow('w-race-settle', merchant.id));
+      settlePromise = pay.settleWindow(wideWindow('w-race-slow', merchant.id));
+      for (let i = 0; i < 40; i += 1) {
+        const waiting = await sql`
+          SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
+        `;
+        if (Number(waiting[0]?.n ?? 0) > 0) break;
+        await sql`SELECT pg_sleep(0.05)`;
+      }
+      await sql`SELECT pg_sleep(1.2)`;
     };
 
-    await deliver(p1, 'dispute.opened', 'dp-race-settle', 'evt-race-settle', '100');
+    const opened = await pay.openChargeback({
+      disputeId: 'dp-race-slow',
+      paymentId: p1.id,
+      merchantId: merchant.id,
+      amount: '100',
+      assetId: 'USDT',
+    });
+    expect(opened.openingTxId).toBeTruthy();
+
     const s = await settlePromise!;
     expect(s.status).toBe('posted');
     expect(formatAmount(s.gross)).toBe('100');
 
     expect((await pay.getPayment(p2.id)).status).toBe('settled');
-    expect((await pay.getPayment(p1.id)).status).toBe('disputed');
+    expect((await pay.getPayment(p1.id)).status).toBe('captured');
     expect(await clearingOf(merchant.id)).toBe('0');
     expect(await proceedsOf(merchant.id)).toBe('100');
+    expect(ledger.reconcile()).toEqual({ ok: true });
+  });
+
+  it('settlement checks the ledger by dispute opening key when a clearing debit booked without a DB effect row', async () => {
+    const merchant = await createMerchant();
+    const p1 = await captureCard(merchant.id, '100');
+    const p2 = await captureCard(merchant.id, '50');
+    expect(await clearingOf(merchant.id)).toBe('150');
+
+    // Simulate a crash after the opening debit booked on the ledger but before `chargeback.ledger_effect` committed.
+    const disputeId = 'dp-booked-no-effect';
+    await sql`
+      INSERT INTO pay.payment_events (payment_id, event, payload)
+      VALUES (
+        ${p1.id},
+        'chargeback.opening_planned',
+        ${sql.json({
+          disputeId,
+          amount: '100',
+          fromClearing: '100',
+          fromMerchantBalance: '0',
+          shortfall: '0',
+          settledPot: 'proceeds',
+        } as never)}
+      )
+    `;
+    await ledger.post(
+      recipes.chargebackOpen({
+        disputeId,
+        paymentId: p1.id,
+        merchantId: merchant.id,
+        merchantUserId: MERCHANT_USER,
+        assetId: 'USDT',
+        rail: 'card-sandbox',
+        fromClearing: amt('100'),
+        fromMerchantBalance: 0n,
+      }),
+    );
+    expect(await clearingOf(merchant.id)).toBe('50');
+
+    const s = await pay.settleWindow(wideWindow('w-booked-no-effect', merchant.id));
+    expect(s.status).toBe('posted');
+    expect(formatAmount(s.gross)).toBe('50');
+    expect((await pay.getPayment(p2.id)).status).toBe('settled');
+    expect((await pay.getPayment(p1.id)).status).toBe('captured');
+    expect(await clearingOf(merchant.id)).toBe('0');
+    expect(await proceedsOf(merchant.id)).toBe('50');
     expect(ledger.reconcile()).toEqual({ ok: true });
   });
 
