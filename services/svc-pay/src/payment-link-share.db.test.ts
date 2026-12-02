@@ -10,6 +10,7 @@ import { PayError, PayService } from './payment-service.js';
 import { truncatePayForTest } from './payment-events-test-reset.js';
 import { CardSandboxAdapter } from './rails/card-sandbox.js';
 import { RailRegistry } from './rails/registry.js';
+import { payLedgerOver } from './ledger-client.js';
 
 /**
  * M-adv-payments-core-19. A deactivated link shows the stored message.
@@ -55,7 +56,7 @@ describe('payment link share', () => {
     const rails = new RailRegistry([
       new CardSandboxAdapter({ secret: 'svc-pay-test-secret-at-least-32-characters', toleranceSeconds: 300 }),
     ]);
-    pay = new PayService(sql, ledger, rails, {
+    pay = new PayService(sql, payLedgerOver(ledger), rails, {
       checkoutRiskBand: 'low',
       linkDefaultTtlDays: 30,
       linkMaxTtlDays: 365,

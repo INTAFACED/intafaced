@@ -13,6 +13,9 @@
  *   - the edge's `edge.account_call` lines in the stack's edge.log (svc-edge account-call-log.ts): every reply to a
  *     signed-in call by account id, with the venue's refusal words. Without those lines (an edge older than them) the
  *     section says so, and shows only what the files above hold.
+ *   - the public front's front-events.log (beta-front.mjs EVENTS_FILE): identity calls that failed, signed out included,
+ *     and the app's own crashes, by viewer (#12399). Shown grouped by kind of trouble, by how many viewers and times,
+ *     never by viewer token (it holds the email's readable part).
  *
  * The stages, each the first time it happened:
  *   signed up       the account exists
@@ -28,6 +31,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createHash } from 'node:crypto';
+import { FRONT_EVENT } from './beta-front.mjs';
 import { agentsInvite, invitedOwner, invitedPaths, readInvited } from './beta-invited.mjs';
 import { readTestnet } from './beta-testnet.mjs';
 
@@ -184,6 +189,69 @@ export function readCallsSince({ file, cursor, accountIds }) {
   return { calls, read, cursor: { offset, copiedAt, calls: Object.fromEntries(calls) } };
 }
 
+/** Every line of the front's event log (and the one it rotated out, first), oldest first; [] without one. */
+export function readFrontEvents(file) {
+  const events = [];
+  for (const f of [`${file}.1`, file]) {
+    let text = '';
+    try {
+      text = fs.readFileSync(f, 'utf8');
+    } catch {
+      continue;
+    }
+    for (const line of text.split('\n')) {
+      let e;
+      try {
+        e = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      if (Object.values(FRONT_EVENT).includes(e?.msg) && Number.isFinite(e.time) && typeof e.viewer === 'string') events.push(e);
+    }
+  }
+  return events;
+}
+
+/**
+ * The front's events grouped by kind of trouble, the agents' own walks left out: `{ key, kind, call, status, code }` for a
+ * failed identity call, `{ key, kind, where, error, message }` for a crash, each with `viewers` and `times` counts, the
+ * `first` and `last` times, and `report`: a server error or a crash is a builder's to fix; a refusal (a wrong code, an
+ * address not the viewer's) is the tester's to act on and stays on the box. The key never holds a viewer token.
+ */
+export function frontTrouble(events) {
+  const by = new Map();
+  for (const e of events) {
+    if (agentsInvite(e.viewer)) continue;
+    const identity = e.msg === FRONT_EVENT.identity;
+    const status = Number(e.status);
+    const facts = identity
+      ? { kind: 'identity', call: String(e.call), status, code: e.code ?? null }
+      : {
+          kind: 'client',
+          where: String(e.where ?? '/'),
+          error: e.kind === 'rejection' ? 'rejection' : 'error',
+          message: String(e.message ?? ''),
+        };
+    const sig = JSON.stringify(facts);
+    const g = by.get(sig) ?? {
+      key: `front:${createHash('sha256').update(sig).digest('hex').slice(0, 12)}`,
+      ...facts,
+      report: !identity || status >= 500,
+      viewerSet: new Set(),
+      times: 0,
+      first: e.time,
+      last: e.time,
+    };
+    g.viewerSet.add(e.viewer);
+    g.times += 1;
+    g.last = Math.max(g.last, e.time);
+    by.set(sig, g);
+  }
+  return [...by.values()]
+    .map(({ viewerSet, first, last, ...g }) => ({ ...g, viewers: viewerSet.size, first: iso(first), last: iso(last) }))
+    .sort((a, b) => a.first.localeCompare(b.first));
+}
+
 /** Groups equal refusals or errors, keeping the newest LIST_MAX by their last time. */
 function grouped(rows, keyOf) {
   const by = new Map();
@@ -271,8 +339,13 @@ export function testerView({ users, tokens, granted, testnet, calls, now }) {
 }
 
 /** The section as text: one block per tester. */
-export function viewText(rows, { callLines, logFile }) {
+export function viewText(rows, { callLines, logFile, front = [] }) {
   const out = [`Beta testers: ${rows.length} invited account(s), ${rows.filter((r) => r.stuck).length} STUCK`];
+  if (front.length) out.push('', `The front saw ${front.length} kind(s) of trouble (signed out included):`);
+  for (const g of front)
+    out.push(
+      `  ${g.kind === 'identity' ? `${g.call} answered ${g.status}${g.code ? ` ${g.code}` : ''}` : `crash on ${g.where}: ${g.error} "${g.message}"`}, ${g.viewers} viewer(s), ${g.times} time(s), last ${g.last}`,
+    );
   const help = (r) => r.help ?? [];
   if (callLines === 0)
     out.push(
@@ -353,18 +426,18 @@ export async function readView({ root = path.join(os.homedir(), '.intafaced', 'b
     helpUnread = err.message;
   }
   for (const r of rows) r.help = help.filter((h) => h.userId === r.accountId).map(({ userId: _userId, ...h }) => h);
-  return { rows, lines, logFile, helpUnread };
+  return { rows, lines, logFile, helpUnread, front: frontTrouble(readFrontEvents(files.frontEvents)) };
 }
 
 async function main(argv) {
-  const { rows, lines, logFile } = await readView({
+  const { rows, lines, logFile, front } = await readView({
     root: arg(argv, '--root', undefined),
     logs: arg(argv, '--logs', undefined),
   });
   console.log(
     argv.includes('--json')
-      ? JSON.stringify({ at: new Date().toISOString(), callLines: lines, testers: rows }, null, 2)
-      : viewText(rows, { callLines: lines, logFile }),
+      ? JSON.stringify({ at: new Date().toISOString(), callLines: lines, testers: rows, front }, null, 2)
+      : viewText(rows, { callLines: lines, logFile, front }),
   );
 }
 

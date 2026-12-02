@@ -99,7 +99,7 @@ describe('sandbox payments cannot reach the live book', { timeout: 30_000 }, () 
       new CryptoNativeAdapter({ chain: new MemoryChain(), secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 }),
       new BankPayoutAbsentAdapter(),
     ]);
-    pay = new PayService(sql, ledger as LedgerClient, rails, {});
+    pay = new PayService(sql, payLedgerOver(ledger as LedgerClient), rails, {});
   }, 30_000);
 
   afterAll(async () => {

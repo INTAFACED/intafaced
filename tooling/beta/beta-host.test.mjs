@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import * as host from './beta-host.mjs';
 import {
   ANVIL_IMAGE,
   BETA_CUSTODY,
@@ -24,7 +25,6 @@ import {
   statusLine,
   MAILBOX_PORT,
   anvilLauncher,
-  rotateLogs,
   betaPaths,
   recordLimits,
   decide,
@@ -43,6 +43,7 @@ import {
   selfRestart,
   stackEnv,
   stopCommands,
+  testersOn,
   unitText,
 } from './beta-host.mjs';
 import { stopDecision } from '../scripts/verify-app.mjs';
@@ -873,6 +874,8 @@ test("the stack's logs rotate: one over the limit is copied aside and emptied in
   fs.writeFileSync(big, 'x'.repeat(2048));
   fs.writeFileSync(small, 'y'.repeat(10));
   fs.writeFileSync(`${big}.1`, 'old');
+  assert.equal(typeof host.rotateLogs, 'function', 'beta-host.mjs rotates the stack logs');
+  const { rotateLogs } = host;
   // A writer that holds the file open to append, as the stack's services do, keeps writing after the rotation.
   const fd = fs.openSync(big, 'a');
   assert.deepEqual(rotateLogs(dir, { maxBytes: 1024 }), ['edge.log']);
@@ -883,5 +886,55 @@ test("the stack's logs rotate: one over the limit is copied aside and emptied in
   assert.equal(fs.readFileSync(small, 'utf8'), 'y'.repeat(10));
   assert.equal(fs.existsSync(`${small}.1`), false);
   assert.deepEqual(rotateLogs(path.join(dir, 'missing')), []);
+  fs.rmSync(dir, { recursive: true });
+});
+
+test("#12399: a viewer's own code stays on their mailbox page however many other rows the outbox holds", async () => {
+  const http = await import('node:http');
+  const { viewerToken } = await import('./beta-front.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-mailbox-cap-'));
+  const paths = { ...betaPaths(dir), state: dir };
+  const token = viewerToken('alice@gmail.com');
+  const at = (n) => new Date(Date.now() + 3600_000 + n * 1000).toISOString();
+  const lines = [`LOCAL-TEST purpose=signup-code email=${token}.1@local-test.invalid expires=${at(0)} code=424242`];
+  for (let i = 1; i <= 100; i += 1)
+    lines.push(`LOCAL-TEST purpose=signup-code email=other${i}.1@local-test.invalid expires=${at(i)} code=${String(100000 + i)}`);
+  fs.writeFileSync(path.join(dir, 'email-outbox.log'), `${lines.join('\n')}\n`);
+  const server = serveMailbox(paths, 0, { walletProvider: 'turnkey' });
+  await new Promise((r) => (server.listening ? r() : server.on('listening', r)));
+  const page = (headers) =>
+    new Promise((resolve, reject) =>
+      http
+        .get({ host: '127.0.0.1', port: server.address().port, path: '/', headers }, (res) => {
+          const chunks = [];
+          res.on('data', (c) => chunks.push(c));
+          res.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+        })
+        .on('error', reject),
+    );
+  try {
+    const mine = await page({ 'x-beta-viewer': token });
+    assert.match(mine, /424242/, "the viewer's code, the oldest of 101 rows, is on their page");
+    assert.doesNotMatch(mine, /No mail yet/);
+    assert.doesNotMatch(mine, /other\d+\.1@/, "no other address's mail");
+    assert.equal(mailboxRows(lines.join('\n'), { viewer: token }).length, 1);
+    assert.equal(mailboxRows(lines.join('\n')).length, 60, 'the box itself still sees the newest 60');
+  } finally {
+    server.close();
+    fs.rmSync(dir, { recursive: true });
+  }
+});
+
+test('#12399: the round counts a tester seen through the front on any request, not only on a mailbox visit', async () => {
+  const { viewerToken } = await import('./beta-front.mjs');
+  const { recordInvited } = await import('./beta-invited.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-testers-on-'));
+  const paths = betaPaths(dir);
+  const now = Date.parse('2026-12-02T06:00:00Z');
+  const alice = viewerToken('alice@gmail.com');
+  recordInvited(paths.invited, alice, new Date(now - 3 * 24 * 3_600_000));
+  assert.equal(testersOn(paths, now), 0);
+  fs.writeFileSync(paths.seen, JSON.stringify({ tokens: { [alice]: new Date(now - 60_000).toISOString() } }));
+  assert.equal(testersOn(paths, now), 1, 'a passkey sign-in a minute ago holds the beta');
   fs.rmSync(dir, { recursive: true });
 });

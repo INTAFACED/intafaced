@@ -3,7 +3,18 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { ACCOUNT_CALL_MSG, STUCK_AFTER_MS, compactCalls, parseCallLine, readCallsSince, testerView, viewText } from './beta-testers.mjs';
+import { ACCOUNT_CALL_MSG, STUCK_AFTER_MS, parseCallLine, testerView, viewText } from './beta-testers.mjs';
+import * as testers from './beta-testers.mjs';
+
+/** The incremental reader and its compaction (#12397), looked up so a file without them fails its tests, not its load. */
+const readCallsSince = (...a) => {
+  assert.equal(typeof testers.readCallsSince, 'function', 'beta-testers.mjs reads edge.log from its last offset');
+  return testers.readCallsSince(...a);
+};
+const compactCalls = (...a) => {
+  assert.equal(typeof testers.compactCalls, 'function', 'beta-testers.mjs keeps few calls between passes');
+  return testers.compactCalls(...a);
+};
 
 const TOKEN = 'walker-0123456789';
 const tokens = new Set([TOKEN]);

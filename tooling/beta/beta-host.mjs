@@ -633,8 +633,12 @@ const READY_EVERY_MS = 10_000;
 
 // ── The TEST mailbox page ───────────────────────────────────────────────────
 
-/** The outbox file's rows of the last `hours`, newest first, at most `max`: `{ purpose, email, expires, code, link }`. */
-export function mailboxRows(text, { now = Date.now(), hours = 24, max = 60 } = {}) {
+/**
+ * The outbox file's rows of the last `hours`, newest first, at most `max`: `{ purpose, email, expires, code, link }`. With
+ * `viewer`, only that viewer's rows (viewerRows), filtered before the cap: the newest 60 of everyone's mail once held
+ * none of a tester's own when many signed up at once (#12399).
+ */
+export function mailboxRows(text, { now = Date.now(), hours = 24, max = 60, viewer } = {}) {
   const rows = [];
   for (const line of text.split('\n')) {
     if (!line.startsWith('LOCAL-TEST ')) continue;
@@ -644,7 +648,7 @@ export function mailboxRows(text, { now = Date.now(), hours = 24, max = 60 } = {
     if (Number.isFinite(at) && at < now - hours * 3600_000) continue;
     rows.push({ purpose: field('purpose'), email: field('email'), expires, code: field('code'), link: field('link') ?? field('freeze') });
   }
-  return rows.reverse().slice(0, max);
+  return (viewer === undefined ? rows : viewerRows(rows, viewer)).reverse().slice(0, max);
 }
 
 /** The rows a viewer may see: mail to TEST addresses whose local part is their token, or it, a dot and more. A token
@@ -724,9 +728,8 @@ export function serveMailbox(paths, port = MAILBOX_PORT, { walletProvider = BETA
     // box's own loopback, without the header, every row.
     // A viewer the front passed on came through Cloudflare Access, so is on the invite list (beta-invited.mjs).
     if (viewer !== undefined && recordInvited(paths.invited, String(viewer))) log(paths, `mailbox: a new invited viewer, ${viewer}`);
-    const rows = mailboxRows(text);
     res.end(
-      mailboxPage(viewer === undefined ? rows : viewerRows(rows, String(viewer)), {
+      mailboxPage(mailboxRows(text, { viewer: viewer === undefined ? undefined : String(viewer) }), {
         status: readJson(paths.status),
         viewer: viewer ?? null,
       }),
@@ -738,6 +741,15 @@ export function serveMailbox(paths, port = MAILBOX_PORT, { walletProvider = BETA
 }
 
 // ── One round ───────────────────────────────────────────────────────────────
+
+/**
+ * How many invited testers are on now: seen in the last INVITED_RECENT_MS on the mailbox or, on any request, through the
+ * public front (beta-front.mjs seen.json), so a tester who signs in by passkey and never opens the mailbox holds the
+ * beta too (#12399).
+ */
+export function testersOn(paths, now = Date.now()) {
+  return readInvited(paths.invited, { seenSince: now - INVITED_RECENT_MS, seen: paths.seen }).size;
+}
 
 function log(paths, line) {
   const stamped = `${new Date().toISOString()} ${line}`;
@@ -992,7 +1004,7 @@ export async function round(paths = betaPaths(), io = {}) {
     ? `held on ${held.sha.slice(0, 9)} (beta-host.mjs back)${held.bad ? `: ${held.bad.slice(0, 9)} broke testers` : ''}; main waits until it moves past ${held.mainAt.slice(0, 9)} (beta-host.mjs move ends the hold now)`
     : null;
   const due = moveDue({
-    testers: readInvited(paths.invited, { seenSince: now() - INVITED_RECENT_MS }).size,
+    testers: testersOn(paths, now()),
     invited: readInvited(paths.invited).size,
     now: now(),
     updatedAt: prev.updatedAt,

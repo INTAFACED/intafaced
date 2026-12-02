@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import type { Sql } from 'postgres';
 import { MemoryLedger, parseAmount as amt } from '@intafaced/ledger-client';
 import { PayService } from '../../../services/svc-pay/src/payment-service.js';
+import { payLedgerOver } from '../../../services/svc-pay/src/ledger-client.js';
 import { memoryPayoutDestinations } from '../../../services/svc-pay/src/merchant-payout-destination.js';
 import { RailRegistry } from '../../../services/svc-pay/src/rails/registry.js';
 import { CryptoNativeAdapter } from '../../../services/svc-pay/src/rails/crypto-native.js';
@@ -122,7 +123,7 @@ export async function runSimulation(input: Options, signal?: AbortSignal) {
       await step(() => sql.unsafe(readFileSync(new URL(file, drizzle), 'utf8')));
     }
     const destinations = memoryPayoutDestinations();
-    const pay = new PayService(sql, ledger, new RailRegistry([crypto]), { payoutDestinations: destinations });
+    const pay = new PayService(sql, payLedgerOver(ledger), new RailRegistry([crypto]), { payoutDestinations: destinations });
     const projector = new MetricsProjector(sql);
     for (const scenario of SCENARIOS) {
       const merchant = await step(() => pay.createMerchant({ userId: randomUUID(), pricing: { feeBps: 0 } }));

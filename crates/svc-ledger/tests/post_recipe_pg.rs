@@ -3627,3 +3627,162 @@ fn pay_a_ramp_moves_a_customer_balance_so_the_custody_layer_off_refuses_it_and_n
     }
     assert_eq!(k.rows(&format!("deposit:crypto-native:{CHAIN_OUT}")), 0);
 }
+
+// ── svc-pay's chargebacks ────────────────────────────────────────────────────────────────────────────────────────────
+
+const PAY_MERCHANT: &str = "66666666-6666-4666-8666-666666666666";
+
+/// A chargeback's debit or its won return, as `postDisputeOpening` and `postDisputeWon` send it.
+fn pay_chargeback(recipe: &str, dispute: &str, clearing: &str, settled: &str) -> Json {
+    call(
+        recipe,
+        Json::obj([
+            ("disputeId", Json::str(dispute)),
+            ("paymentId", Json::str("pay-cb-1")),
+            ("merchantId", Json::str(PAY_MERCHANT)),
+            ("merchantUserId", Json::str(PAY_USER)),
+            ("assetId", Json::str("USDC")),
+            ("rail", Json::str("card-sandbox")),
+            ("fromClearing", Json::str(clearing)),
+            ("fromMerchantBalance", Json::str(settled)),
+        ]),
+    )
+}
+
+/// The insurance fund's cover or its repayment, as `postDisputeShortfall` and `postDisputeShortfallRecovered` send it.
+fn pay_shortfall(recipe: &str, dispute: &str, amount: &str) -> Json {
+    call(
+        recipe,
+        Json::obj([
+            ("disputeId", Json::str(dispute)),
+            ("paymentId", Json::str("pay-cb-1")),
+            ("merchantId", Json::str(PAY_MERCHANT)),
+            ("assetId", Json::str("USDC")),
+            ("rail", Json::str("card-sandbox")),
+            ("amount", Json::str(amount)),
+        ]),
+    )
+}
+
+#[test]
+fn pay_a_chargeback_its_cover_and_its_win_book_once_each_and_a_pot_or_fund_that_cannot_cover_is_refused()
+ {
+    let Some((_db, k)) = pay_door(true) else {
+        return;
+    };
+    let clearing = usdc_account(
+        "module",
+        &format!("pay:clearing:{PAY_MERCHANT}"),
+        "available",
+        None,
+    );
+    let proceeds = usdc_account(
+        "module",
+        &format!("pay:proceeds:{PAY_MERCHANT}"),
+        "available",
+        None,
+    );
+    let fund = usdc_account("house", "insurance-fund", "available", None);
+    seed_quote(&k, "deposit:test:clearing", clearing.clone(), "USDC", "30");
+    seed_quote(&k, "deposit:test:proceeds", proceeds.clone(), "USDC", "5");
+    seed_quote(
+        &k,
+        "deposit:test:insurance-fund",
+        fund.clone(),
+        "USDC",
+        "10",
+    );
+    // The debit: 30 from the unsettled window, 5 from settled proceeds, once.
+    let open = pay_chargeback("chargebackOpen", "dsp_1", "30", "5");
+    let first = booked(pay(&k, &open));
+    let again = booked(pay(&k, &open));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(k.rows("pay.chargeback.open:dsp_1"), 1);
+    assert_eq!(
+        (k.bal(&clearing), k.bal(&proceeds)),
+        ("0".to_owned(), "0".to_owned())
+    );
+    // A second dispute the pots can no longer cover is refused, with nothing booked.
+    let (status, body) = pay(&k, &pay_chargeback("chargebackOpen", "dsp_2", "1", "0"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(INSUFFICIENT_FUNDS)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows("pay.chargeback.open:dsp_2"), 0);
+    // The fund covers 10 once; a cover past what it holds is refused.
+    let cover = pay_shortfall("chargebackShortfall", "dsp_2", "10");
+    booked(pay(&k, &cover));
+    booked(pay(&k, &cover));
+    assert_eq!(k.rows("pay.chargeback.shortfall:dsp_2"), 1);
+    assert_eq!(k.bal(&fund), "0");
+    let (status, body) = pay(&k, &pay_shortfall("chargebackShortfall", "dsp_3", "1"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(INSUFFICIENT_FUNDS)),
+        "{}",
+        body.compact()
+    );
+    // Won: the fund is repaid, then the merchant's legs come back in the same proportions, each once.
+    booked(pay(
+        &k,
+        &pay_shortfall("chargebackShortfallRecovered", "dsp_2", "10"),
+    ));
+    let won = pay_chargeback("chargebackWon", "dsp_1", "30", "5");
+    booked(pay(&k, &won));
+    booked(pay(&k, &won));
+    assert_eq!(k.rows("pay.chargeback.shortfall.recovered:dsp_2"), 1);
+    assert_eq!(k.rows("pay.chargeback.won:dsp_1"), 1);
+    assert_eq!(
+        (k.bal(&clearing), k.bal(&proceeds), k.bal(&fund)),
+        ("30".to_owned(), "5".to_owned(), "10".to_owned())
+    );
+    // svc-bank holds no grant for them.
+    let (status, body) = k.keyed(
+        "svc-bank",
+        "/trpc/postRecipe",
+        &pay_chargeback("chargebackOpen", "dsp_4", "1", "0"),
+    );
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (403, Some(CALLER_FORBIDDEN)),
+        "{}",
+        body.compact()
+    );
+}
+
+#[test]
+fn pay_a_chargeback_moves_a_merchants_pot_so_the_custody_layer_off_refuses_it_and_the_funds_cover_still_books()
+ {
+    let Some((_db, k)) = pay_door(false) else {
+        return;
+    };
+    let fund = usdc_account("house", "insurance-fund", "available", None);
+    seed_quote(
+        &k,
+        "deposit:test:insurance-fund",
+        fund.clone(),
+        "USDC",
+        "10",
+    );
+    for body in [
+        pay_chargeback("chargebackOpen", "dsp_1", "30", "5"),
+        pay_chargeback("chargebackWon", "dsp_1", "30", "5"),
+    ] {
+        let (status, reply) = pay(&k, &body);
+        assert_eq!(
+            (status, code(&reply).as_deref()),
+            (412, Some(CUSTODY_LAYER_OFF)),
+            "{}",
+            reply.compact()
+        );
+    }
+    assert_eq!(k.rows("pay.chargeback.open:dsp_1"), 0);
+    // The fund and the rail are INTAFACED's own: its cover is not a customer balance.
+    booked(pay(
+        &k,
+        &pay_shortfall("chargebackShortfall", "dsp_1", "10"),
+    ));
+    assert_eq!(k.bal(&fund), "0");
+}

@@ -3,8 +3,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { STUCK_AFTER_MS, testerView } from './beta-testers.mjs';
-import { REPORTS_PER_DAY, REPORT_LABELS, REPORT_REPO, ghDeps, marker, planReports, runReports } from './beta-reports.mjs';
+import { STUCK_AFTER_MS, frontTrouble, testerView } from './beta-testers.mjs';
+import { REPORT_LABELS, REPORT_REPO, ghDeps, marker, planReports, runReports } from './beta-reports.mjs';
+import * as reports from './beta-reports.mjs';
+
+/** The daily cap on new issues (#12397); a number, so the cap test fails on code without one. */
+const REPORTS_PER_DAY = reports.REPORTS_PER_DAY ?? 0;
 
 const TOKEN = 'walker-0123456789';
 const AGENTS = 'zenyoda-0123456789';
@@ -211,6 +215,7 @@ test('filing new issues stops at the daily cap; the rest wait for the next day, 
       calls: new Map(many.map((p) => [p.id, stuckCalls(p.id)])),
       now,
     });
+  assert.ok(Number.isInteger(REPORTS_PER_DAY) && REPORTS_PER_DAY > 0, 'a daily cap on new issues');
   const gh = fakeGh();
   const file = tmpFile();
   const lines = runReports({ rows: rowsAt(min(10)), file, deps: gh, now: min(10) });
@@ -248,4 +253,37 @@ test('gh files on this repo with the bug and beta labels and reads the issue num
   assert.deepEqual(REPORT_LABELS, ['bug', 'beta']);
   const failing = ghDeps(() => ({ status: 1, stderr: 'HTTP 403' }));
   assert.throws(() => failing.open({ title: 't', body: 'b' }), /HTTP 403/);
+});
+
+test('#12399: a failed sign-up and an app crash the front logged reach a builder as one issue each, never naming the tester', () => {
+  const ev = (n, viewer, extra) => ({ time: min(n), viewer, ...extra });
+  const identity = (n, viewer, status, code) => ev(n, viewer, { msg: 'front.identity_failure', call: 'auth.signUpStart', status, code });
+  const crash = (n, viewer) =>
+    ev(n, viewer, { msg: 'front.client_error', kind: 'error', message: 'TypeError: boom (index.js:3:9)', where: '/trade' });
+  const events = [
+    identity(1, TOKEN, 500, 'identity.signup_failed'),
+    identity(2, 'carol-0123456789', 500, 'identity.signup_failed'),
+    identity(3, TOKEN, 400, 'beta.signup_address_not_yours'),
+    crash(4, TOKEN),
+    crash(5, AGENTS),
+    identity(6, AGENTS, 503, 'identity.down'),
+  ];
+  const front = frontTrouble(events);
+  const { actions } = planReports({ rows: [], front });
+  assert.deepEqual(
+    actions.map((a) => [a.kind, a.title]),
+    [
+      ['open', "beta: a tester's identity call failed: auth.signUpStart answered 500 identity.signup_failed"],
+      ['open', 'beta: the app crashed on /trade: error'],
+    ],
+    "one issue per kind of trouble, a server error and a crash; a refusal the tester can act on is on the box only; the agents' own walks never",
+  );
+  assert.match(actions[0].body, /2 tester\(s\), 2 time\(s\)/);
+  assert.match(actions[1].body, /TypeError: boom \(index\.js:3:9\)/);
+  for (const a of actions) {
+    assert.ok(!a.body.includes(TOKEN) && !a.body.includes('carol') && !a.title.includes(TOKEN), 'never a viewer token');
+    assert.ok(a.body.includes(marker(a.key)));
+  }
+  const filed = Object.fromEntries(actions.map((a, i) => [a.key, { issue: 200 + i }]));
+  assert.deepEqual(planReports({ rows: [], front, filed }).actions, [], 'filed once');
 });
