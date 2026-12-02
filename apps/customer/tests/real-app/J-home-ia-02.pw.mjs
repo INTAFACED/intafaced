@@ -6,6 +6,7 @@ import { uuidOf } from './merchant.mjs';
 import { api, EDGE, ORIGIN, restartService } from './stack.mjs';
 import { ADMIN } from './admin.mjs';
 import { chooseLayout, pageRow, search, searchGroup, settledSearch } from './header-search.mjs';
+import { venueForThisFile } from './venue.mjs';
 import { findRoom, rooms } from '../../src/app/navigation.ts';
 import { isHiddenPath } from '../../src/app/feature-registry.ts';
 import { betaHides, betaRoomList, setBetaAccess } from '../../src/app/beta-volt.ts';
@@ -100,6 +101,10 @@ async function openedRoom(page, href, label) {
 
 // Not serial: a step that is not built yet fails alone and the next worker signs a new person up and goes on.
 test.describe.configure({ mode: 'default' });
+// The launch-desk stack runs custody off and test markets off, as the hosted beta does: our own book's listings stay
+// paused and TEST fixtures stay hidden, so svc-trade's user-venue door is on for this file (venueForThisFile) to serve
+// the beta's live Markets rows (#8) and venue-gated rooms (#1, #2).
+venueForThisFile(test);
 
 let who;
 
