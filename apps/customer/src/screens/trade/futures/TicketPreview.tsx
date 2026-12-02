@@ -1,8 +1,10 @@
-import { useImperativeHandle, useState, type Ref } from 'react';
+import { useId, useImperativeHandle, useState, type Ref } from 'react';
 import { Button, ButtonLink, Field, Segmented } from '@intafaced/ui/lit';
 import { KeyValue } from '@intafaced/ui/lit/templates';
 import { useWallet } from '../../../features/protocol';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
+import { venueCopy } from '../../../features/trade/venue/venue-copy';
+import { word } from '../../../features/trade/venue/venue-words';
 import { VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { displayAmount } from '../../../shared/money';
@@ -17,7 +19,8 @@ import type { TicketHandle } from './VenueTicket';
  * venue's best price and its own fee rates. Nothing here can be sent: its one action connects a wallet (or makes one),
  * after which the desk's own ticket takes its place. A figure the venue does not publish says so; none is guessed.
  * The book's keys fill it as they fill the ticket (`handle`): a side and size, and a price picked on the book as a limit
- * there, or the reason the venue takes none.
+ * there, or the reason the venue takes none. The desk's trading keys fill it the same way: a side, a limit at the best
+ * price it meets or a market order, and focus on the size; with no wallet there is no review to open.
  */
 export function TicketPreview({
   status,
@@ -34,6 +37,8 @@ export function TicketPreview({
 }) {
   const { t } = futuresVenueCopy.useCopy();
   const p = ticketPreviewCopy.useCopy().t;
+  const v = venueCopy.useCopy().t;
+  const sizeId = useId();
   const wallet = useWallet();
   const venue = useVenueApi();
   const best = useVenueRead((signal) => venue.bestPrices(market.symbol, signal), `best:${market.symbol}`, VENUE_POLL_MS);
@@ -52,6 +57,20 @@ export function TicketPreview({
         return setNotTaken(t('Ladder price no limit', { venue: status.venue.displayName, symbol: market.symbol, price: at }));
       }
       setLimit(at);
+    },
+    key(on, kind) {
+      setSide(on);
+      setNotTaken(null);
+      setLimit(null);
+      if (!market.orderTypes.includes(kind))
+        return setNotTaken(t('Key not offered', { venue: status.venue.displayName, type: word(v, 'type', kind), symbol: market.symbol }));
+      if (kind === 'market') return;
+      const at = (on === 'buy' ? best.data?.value.ask : best.data?.value.bid) ?? null;
+      if (at === null) return setNotTaken(t(on === 'buy' ? 'Key no ask' : 'Key no bid'));
+      setLimit(at);
+    },
+    focusSize() {
+      document.getElementById(sizeId)?.focus();
     },
   }));
   const max = market.maxLeverageBps === null ? null : market.maxLeverageBps / 10_000;
@@ -97,6 +116,7 @@ export function TicketPreview({
         label={t('Ticket')}
       />
       <Field
+        id={sizeId}
         label={t('Size', { asset: market.baseAsset })}
         aria-label={t('Size', { asset: market.baseAsset })}
         inputMode="decimal"
