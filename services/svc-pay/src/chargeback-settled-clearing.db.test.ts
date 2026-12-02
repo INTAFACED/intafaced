@@ -11,7 +11,7 @@ import {
   merchantProceeds,
   parseAmount as amt,
   recipes,
-  type LedgerClient,
+  type MemoryLedgerBook,
   type PostRequest,
 } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -84,7 +84,7 @@ describe('chargeback fromClearing is capped at what the disputed payment still h
     ledger = new MemoryLedger();
     lostSettlementReply = false;
     beforeOpeningPost = undefined;
-    const wrappedLedger: LedgerClient = {
+    const wrappedLedger: MemoryLedgerBook = {
       post: async (request: PostRequest) => {
         if (request.reason === 'pay.chargeback.opened' && beforeOpeningPost) {
           const hook = beforeOpeningPost;
