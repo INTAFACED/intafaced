@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Switch } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { drawingsCopy, type drawingsMessages } from './copy';
 import type { DrawingsApi } from './useDrawings';
@@ -38,6 +38,10 @@ export function DrawingToolbar({ api }: { api: DrawingsApi }) {
         <Button type="button" tone="secondary" size="sm" disabled={!api.selected} onClick={api.deleteSelected}>
           {t('Delete selected')}
         </Button>
+        <span className="dw-inline">
+          <span aria-hidden="true">{t('Continuous draw')}</span>
+          <Switch label={t('Continuous draw')} checked={api.continuous} onChange={api.setContinuous} />
+        </span>
         <button
           type="button"
           className="dw-toggle"

@@ -1180,3 +1180,103 @@ test('desk at 1440x900: panels added from the gallery are all drawn, and one dra
   expect(await boxes()).toHaveLength(7);
   await shot('scratch-all');
 });
+
+/** The chart's drawing tools work on the demo world: the owner's drawing limits set, and the account's desk settings kept. */
+async function keepDrawings(page) {
+  let stored = { version: 0, value: null };
+  await page.route(/\/api\/v1\/charts\/owner-values(\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        compareCap: 4,
+        chartCountLimit: 4,
+        drawingCap: 50,
+        brushPointCap: 500,
+        delayedBoundarySeconds: null,
+        staleAgeSeconds: null,
+        renderBudgetMs: null,
+        orderProtectionBps: null,
+        queueFillWindowSeconds: null,
+        dataClass: null,
+      },
+    }),
+  );
+  await page.route(/\/api\/identity\/trpc\/preferences\.(get|set)(\?|$)/, (route) => {
+    const r = route.request();
+    if (!decodeURIComponent(r.url() + (r.postData() ?? '')).includes('trade.desk.settings')) return route.fallback();
+    const write = r.method() === 'POST' ? r.postDataJSON() : null;
+    if (write) stored = { version: stored.version + 1, value: write.value };
+    const data = { namespace: 'trade.desk.settings', ...stored, ...(write ? { outcome: 'stored' } : {}) };
+    return route.fulfill({ json: { result: { data } } });
+  });
+}
+
+// Drawing on the perp desk's chart by hand: with Continuous draw on, two trend lines in two drags, the tool picked once.
+// A mouse drag and a finger both move the chart again once no tool is on, and neither moves it while one draws.
+test('desk at 1440x900: two trend lines are dragged in a row with the tool picked once, and touch pans with no tool on', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, hasTouch: true });
+  const page = await context.newPage();
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await keepDrawings(page);
+  await page.goto('/trade/perps');
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+
+  const chart = page.getByTestId('perps-chart');
+  const plot = chart.getByTestId('pc-host');
+  await expect(plot.locator('canvas').first()).toBeAttached();
+  await chart.getByTestId('perps-chart-drawings').click();
+  const tools = chart.getByTestId('perps-drawing-tools');
+  await tools.getByRole('switch', { name: 'Continuous draw', exact: true }).click();
+  const trend = tools.getByRole('button', { name: 'Trend line', exact: true });
+  await trend.click();
+
+  const box = await plot.boundingBox();
+  const at = (fx, fy) => ({ x: box.x + box.width * fx, y: box.y + box.height * fy });
+  /** Each drawing's first painted line, in the chart's own pixels: where it moves, the chart moved. */
+  const lines = () => plot.evaluate((el) => el.readDrawnLines().map((d) => d.lines[0].map(Math.round)));
+  const mouseDrag = async (from, to) => {
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 6 });
+    await page.mouse.up();
+  };
+  await mouseDrag(at(0.15, 0.3), at(0.3, 0.45));
+  await expect(tools.locator('[data-drawing-id][data-kind="trend"]')).toHaveCount(1);
+  const [first] = await lines();
+  await mouseDrag(at(0.35, 0.6), at(0.5, 0.4));
+  await expect(tools.locator('[data-drawing-id][data-kind="trend"]')).toHaveCount(2);
+  await expect(trend).toHaveAttribute('aria-pressed', 'true');
+  // Each line runs from the press to the release, to the nearest bar, and the second drag moved nothing.
+  const drawn = await lines();
+  expect(drawn[0]).toEqual(first);
+  const bar = box.width / 20;
+  for (const [line, from, to] of [
+    [drawn[0], at(0.15, 0.3), at(0.3, 0.45)],
+    [drawn[1], at(0.35, 0.6), at(0.5, 0.4)],
+  ]) {
+    expect(Math.abs(line[0] + box.x - from.x)).toBeLessThan(bar);
+    expect(Math.abs(line[1] + box.y - from.y)).toBeLessThan(3);
+    expect(Math.abs(line[2] + box.x - to.x)).toBeLessThan(bar);
+    expect(Math.abs(line[3] + box.y - to.y)).toBeLessThan(3);
+  }
+  await tools.getByRole('switch', { name: 'Continuous draw', exact: true }).scrollIntoViewIfNeeded();
+  if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/two-trends-1440.png` });
+
+  // No tool on: a finger drawn across the plot pans it, and draws nothing.
+  await tools.getByRole('button', { name: 'Select', exact: true }).click();
+  const touch = await context.newCDPSession(page);
+  const finger = (type, point) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: point ? [point] : [] });
+  const [from, to] = [at(0.2, 0.8), at(0.4, 0.8)];
+  await finger('touchStart', from);
+  for (let i = 1; i <= 8; i += 1) await finger('touchMove', { x: from.x + ((to.x - from.x) * i) / 8, y: from.y });
+  await finger('touchEnd');
+  await expect.poll(async () => (await lines())[0][0]).toBeGreaterThan(first[0] + 20);
+  await expect(tools.locator('[data-drawing-id]')).toHaveCount(2);
+  await context.close();
+});

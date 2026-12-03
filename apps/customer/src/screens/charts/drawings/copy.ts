@@ -45,6 +45,7 @@ const messages = {
 
   // Hints while a drawing is placed
   'Hint first point': 'Click the first point on the chart.',
+  'Hint first point or drag': 'Drag on the chart to draw, or click the first point.',
   'Hint next point': 'Click the next point ({done} of {needed}). Escape cancels.',
   'Hint brush': 'Drag on the chart to draw. Lift the pointer to finish.',
   'Hint select': 'Click a drawing to select it. Delete removes it. Ctrl+Z undoes.',
@@ -61,6 +62,7 @@ const messages = {
   'Clear all body': 'This removes every drawing on this chart. You can undo it with Ctrl+Z until you leave the page.',
   'Clear all confirm': 'Clear all',
   Cancel: 'Cancel',
+  'Continuous draw': 'Continuous draw',
   'Magnet on': 'Magnet on',
   'Magnet off': 'Magnet off',
   'Magnet blank': 'Magnet is off: no magnet sensitivity is set.',

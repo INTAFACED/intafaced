@@ -146,7 +146,9 @@ export function DeskChartTools({
       'data-testid': `perps-fly-${menu}`,
       hidden: !shown,
       onKeyDown: (event: React.KeyboardEvent) => {
-        if (event.key === 'Escape') onClose();
+        if (event.key !== 'Escape') return;
+        event.preventDefault();
+        onClose();
       },
     };
   };
