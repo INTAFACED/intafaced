@@ -60,6 +60,7 @@ describe('refund resumed after a lost rail reply', { timeout: 30_000 }, () => {
   let sql!: TestDatabase['sql'];
   let ledger: MemoryLedger;
   let chain: MemoryChain;
+  let card: CardSandboxAdapter;
   let crypto: CryptoNativeAdapter;
   let pay: PayService;
 
@@ -86,12 +87,9 @@ describe('refund resumed after a lost rail reply', { timeout: 30_000 }, () => {
     );
     ledger = new MemoryLedger();
     chain = new MemoryChain();
+    card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
     crypto = new CryptoNativeAdapter({ chain, secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 });
-    const rails = new RailRegistry([
-      new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 }),
-      crypto,
-      new BankPayoutAbsentAdapter(),
-    ]);
+    const rails = new RailRegistry([card, crypto, new BankPayoutAbsentAdapter()]);
     pay = new PayService(sql, payLedgerOver(ledger as MemoryLedgerBook), rails, {
       payoutDestinations: memoryPayoutDestinations(),
       checkoutRiskBand: 'low',
@@ -664,5 +662,100 @@ describe('refund resumed after a lost rail reply', { timeout: 30_000 }, () => {
     expect(chain.outboundTransfers()).toHaveLength(2);
     expect(chain.totalSent('USDT')).toBe('8');
     expect(formatAmount((await ledger.balance(merchantClearing(merchant.id, 'USDT'))).amount)).toBe('2');
+  });
+
+  async function capturedCardPayment() {
+    const merchant = await pay.createMerchant({ userId: MERCHANT_USER, pricing: { feeBps: 0 } });
+    const payment = await pay.createPayment({
+      merchantId: merchant.id,
+      amount: amt('10'),
+      assetId: 'USDT',
+      method: 'card',
+      railAdapter: 'card-sandbox',
+      instrument: { kind: 'card', token: 'tok_ok' },
+    });
+    await pay.authorize(payment.id);
+    await pay.capture(payment.id);
+    return { merchant, payment };
+  }
+
+  function loseNextCardReply(): void {
+    const real = card.refund.bind(card);
+    let lose = true;
+    card.refund = async (ref, amount, opts) => {
+      const result = await real(ref, amount, opts);
+      if (lose) {
+        lose = false;
+        throw new Error('card provider reply lost after refund succeeded');
+      }
+      return result;
+    };
+  }
+
+  it('recovers a card-sandbox full refund after a lost provider reply without a second effect (#4538)', async () => {
+    const { merchant, payment } = await capturedCardPayment();
+    loseNextCardReply();
+    await expect(pay.refund(payment.id, amt('10'), { refundId: 'card-full-1' })).rejects.toThrow('card provider reply lost');
+
+    // Changed amount on the in-flight key conflicts before touching the provider.
+    await expect(pay.refund(payment.id, amt('4'), { refundId: 'card-full-1' })).rejects.toMatchObject({
+      code: 'pay.refund_id_conflict',
+    });
+
+    // Exact same key and payload recovers from the provider receipt without exceeds_captured or a second debit.
+    const recovered = await pay.refund(payment.id, amt('10'), { refundId: 'card-full-1' });
+    expect(recovered.status).toBe('refunded');
+    expect(formatAmount(recovered.refundedAmount)).toBe('10');
+
+    // Subsequent replay after completion still succeeds once.
+    const replay = await pay.refund(payment.id, amt('10'), { refundId: 'card-full-1' });
+    expect(replay.status).toBe('refunded');
+    expect(ledger.journal().filter((tx) => tx.reason === 'payment.refunded')).toHaveLength(1);
+    expect(formatAmount((await ledger.balance(merchantClearing(merchant.id, 'USDT'))).amount)).toBe('0');
+    expect((await pay.history(payment.id, 50)).filter((e) => e.event === 'refunded')).toHaveLength(1);
+  });
+
+  it('recovers concurrent card-sandbox partial-refund retries with one effect and keeps the remainder refundable (#4538)', async () => {
+    const { merchant, payment } = await capturedCardPayment();
+    loseNextCardReply();
+    await expect(pay.refund(payment.id, amt('4'), { refundId: 'card-part-1' })).rejects.toThrow('card provider reply lost');
+
+    const both = await Promise.allSettled([
+      pay.refund(payment.id, amt('4'), { refundId: 'card-part-1' }),
+      pay.refund(payment.id, amt('4'), { refundId: 'card-part-1' }),
+    ]);
+    expect(both.every((r) => r.status === 'fulfilled')).toBe(true);
+    expect(ledger.journal().filter((tx) => tx.reason === 'payment.refunded')).toHaveLength(1);
+    expect((await pay.history(payment.id, 50)).filter((e) => e.event === 'refunded')).toHaveLength(1);
+
+    // Remaining 6 is still refundable under a new refundId — proves the provider did not double-debit.
+    const rest = await pay.refund(payment.id, amt('6'), { refundId: 'card-part-2' });
+    expect(rest.status).toBe('refunded');
+    expect(formatAmount((await ledger.balance(merchantClearing(merchant.id, 'USDT'))).amount)).toBe('0');
+    expect(ledger.reconcile()).toEqual({ ok: true });
+  });
+
+  it('keeps the reserved refund claim when card-sandbox refuses without proving not_sent (#4538)', async () => {
+    const { merchant, payment } = await capturedCardPayment();
+    loseNextCardReply();
+    await expect(pay.refund(payment.id, amt('10'), { refundId: 'card-unk-1' })).rejects.toThrow('card provider reply lost');
+
+    // A later provider failure on a key that queryRefund reports sent must NEVER reverse the ledger.
+    card.refund = async (railRef, amount) =>
+      railFailure({
+        railRef,
+        amount,
+        assetId: 'USDT',
+        failureCode: 'acquirer.unavailable',
+        failureReason: 'Transient acquirer error',
+      });
+    await expect(pay.refund(payment.id, amt('10'), { refundId: 'card-unk-1' })).rejects.toMatchObject({
+      code: 'pay.rail_outcome_unknown',
+    });
+    expect(await ledger.getTxByKey(`payment.refund.reverse:${payment.id}:card-unk-1`)).toBeNull();
+    expect(formatAmount((await ledger.balance(merchantClearing(merchant.id, 'USDT'))).amount)).toBe('0');
+    await expect(pay.refund(payment.id, amt('10'), { refundId: 'card-other' })).rejects.toMatchObject({
+      code: 'pay.refund_in_flight',
+    });
   });
 });

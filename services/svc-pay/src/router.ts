@@ -986,6 +986,7 @@ export function createPayRouter(
             return paymentOut(
               await pay.refund(input.paymentId, parseAmount(input.amount), {
                 refundId: input.refundId,
+                identityAuthority: credentialAuthority(ctx.principal),
                 ...sandboxKeyEnv(ctx.principal),
               }),
               'owner',
