@@ -6,12 +6,13 @@ import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client
  * A TWAP on the person's own venue account, run by our engine (J-cex-spot-15 #6; src/venue/venue-algo.ts), held in
  * `trade.user_venue_algo_orders` (drizzle/20261129080000_user_venue_algo_orders.sql). No balance, no post.
  *
- * States: `active` while it waits for its trigger or sends its slices. It ends `cancelled`, `completed` (every slice
- * sent) or `failed` (the venue refused a slice, or the person may no longer trade), once. Each slice is
- * immediate-or-cancel, so nothing rests on the venue for a cancel to find.
+ * States: `active` while it waits for its trigger or its next due slice; `sending` while one worker has claimed the due
+ * slice before signing and sending it; `cancelling` when a cancel arrived while a claimed slice was already `sending`. It
+ * ends `cancelled`, `completed` (every slice sent) or `failed` (the venue refused a slice, or the person may no longer
+ * trade), once. Each slice is immediate-or-cancel, so nothing rests on the venue for a cancel to find.
  */
-export type VenueAlgoStatus = 'active' | 'cancelled' | 'completed' | 'failed';
-const LIVE_VENUE_ALGO_STATUSES: readonly VenueAlgoStatus[] = ['active'];
+export type VenueAlgoStatus = 'active' | 'sending' | 'cancelling' | 'cancelled' | 'completed' | 'failed';
+export const LIVE_VENUE_ALGO_STATUSES: readonly VenueAlgoStatus[] = ['active', 'sending', 'cancelling'];
 
 export interface VenueAlgoOrder {
   readonly id: string;
@@ -139,7 +140,7 @@ const Row = z.object({
   triggered_at: z.date().nullable(),
   agent_address: z.string(),
   region: z.string(),
-  status: z.enum(['active', 'cancelled', 'completed', 'failed']),
+  status: z.enum(['active', 'sending', 'cancelling', 'cancelled', 'completed', 'failed']),
   failure: z.string().nullable(),
   created_at: z.date(),
   updated_at: z.date(),
@@ -221,7 +222,10 @@ export class SqlVenueAlgoStore implements VenueAlgoStore {
   }
 
   async live() {
-    return rowsOf(await this.sql`SELECT * FROM trade.user_venue_algo_orders WHERE status = 'active' ORDER BY created_at, id`);
+    return rowsOf(
+      await this
+        .sql`SELECT * FROM trade.user_venue_algo_orders WHERE status IN ('active', 'sending', 'cancelling') ORDER BY created_at, id`,
+    );
   }
 
   async update(seen: VenueAlgoOrder, change: VenueAlgoChange, at: Date) {

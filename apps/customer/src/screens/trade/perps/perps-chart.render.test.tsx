@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BOOK_ROW } from '../../../../../../tooling/ci/desk-perf/desk-perf.mjs';
 import type { VenueMarket, VenuePosition } from '../../../features/trade/venue-api';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
+import { HIDDEN_MASK } from '@intafaced/ui/lit';
+import { DeskViewProvider } from '../futures/desk-view';
 import { PerpsChart } from './PerpsChart';
 import { DeskSettingsProvider } from './desk-settings';
 import type { VenueMarketsRead } from '../../charts/venue-charts';
@@ -167,19 +169,20 @@ const layers = (patch: Partial<DeskParts['chartLayers']> = {}): DeskParts['chart
   toTicket: vi.fn(),
   ...patch,
 });
-const draw = (l: DeskParts['chartLayers']) =>
+const draw = (l: DeskParts['chartLayers'], hideBalances = false) =>
   act(() =>
     root.render(
       <div data-palette="lime-a">
         <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
-          <PerpsChart
-            market={BTC}
-            test
-            venueName="TEST Venue"
-            layers={l}
-            head={{ market: BTC, perps: [BTC], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
-            alertKey={null}
-          />
+          <DeskViewProvider value={{ hideBalances }}>
+            <PerpsChart
+              market={BTC}
+              test
+              venueName="TEST Venue"
+              layers={l}
+              head={{ market: BTC, perps: [BTC], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
+            />
+          </DeskViewProvider>
         </DeskSettingsProvider>
       </div>,
     ),
@@ -368,7 +371,7 @@ describe('the perp chart panel', () => {
       expect(byId(key).getAttribute('aria-expanded')).toBe('true');
       expect(byId(fly).hidden).toBe(false);
       expect(byId(fly).getAttribute('role')).toBe('dialog');
-      expect(byId(fly).querySelector('h2')!.textContent).toBe(title);
+      expect(byId(fly).getAttribute('aria-label')).toBe(title);
       for (const [, other] of menus)
         if (other !== fly) {
           expect(byId(other).hidden).toBe(true);
@@ -416,6 +419,80 @@ describe('the perp chart panel', () => {
     }
   });
 
+  it('closes a menu on Escape after a press on the chart, and on a press outside; the drawing menu stays while drawing (#12730)', () => {
+    draw(layers());
+    const down = (el: Element) => act(() => void el.dispatchEvent(new Event('pointerdown', { bubbles: true })));
+    const escape = () =>
+      act(() => void document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+    press(byId('perps-chart-drawings'));
+    down(byId('venue-chart'));
+    expect(byId('perps-fly-drawings').hidden).toBe(false);
+    act(() => (document.activeElement as HTMLElement).blur());
+    escape();
+    expect(byId('perps-fly-drawings').hidden).toBe(true);
+    press(byId('perps-chart-studies'));
+    down(byId('perps-fly-studies').querySelector('button')!);
+    expect(byId('perps-fly-studies').hidden).toBe(false);
+    down(byId('venue-chart'));
+    expect(byId('perps-fly-studies').hidden).toBe(true);
+  });
+
+  it('finds a market to compare by typing part of its name (#12730)', () => {
+    const listed = (symbol: string) => ({
+      symbol,
+      base: symbol.split('-')[0]!,
+      quote: 'USDC',
+      tickSize: '0.1',
+      lotSize: '0.01',
+      minAmount: null,
+      minCost: null,
+      open: true,
+      state: null,
+    });
+    chartMarketsRead = {
+      status: 'ready',
+      data: {
+        kind: 'venue',
+        venueId: 'v',
+        venueName: 'TEST Venue',
+        test: true,
+        intervals: ['15m'],
+        asOf: 0,
+        markets: [],
+        deskMarkets: [listed('BTC-PERP'), listed('ETH-PERP'), listed('SOL-PERP')],
+      },
+    };
+    draw(layers());
+    press(byId('perps-chart-compare'));
+    press(byId('perps-fly-compare').querySelector('[data-action="add-symbol"]')!);
+    const found = () => [...byId('perps-fly-compare').querySelectorAll('.cc-comp-result')].map((el) => el.textContent);
+    expect(found()).toEqual(['ETH-PERP', 'SOL-PERP']);
+    const field = byId('perps-fly-compare').querySelector<HTMLInputElement>('input[aria-label="Find a market to compare"]')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, 'so');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(found()).toEqual(['SOL-PERP']);
+  });
+
+  it("the order bar's Long and Short bring up the ticket and send nothing (#12730)", () => {
+    const l = layers();
+    draw(l);
+    press(byId('perps-chart-long'));
+    press(byId('perps-chart-short'));
+    expect(l.toTicket).toHaveBeenNthCalledWith(1, 'buy');
+    expect(l.toTicket).toHaveBeenNthCalledWith(2, 'sell');
+    expect(sent).not.toHaveBeenCalled();
+    expect(byId('perps-chart-position').getAttribute('aria-label')).toBe('Long 0.5 BTC, and 2 open orders.');
+  });
+
+  it("privacy mode masks the position's size in the order bar (#12730)", () => {
+    draw(layers(), true);
+    const pill = byId('perps-chart-position');
+    expect(pill.getAttribute('aria-label')).toBe(`Long ${HIDDEN_MASK} BTC, and 2 open orders.`);
+    expect(pill.title).not.toContain('0.5');
+  });
+
   it('two chart panels on one desk each point their book toggle and tabs at their own column, with no id repeated', () => {
     const panel = () => (
       <PerpsChart
@@ -424,7 +501,6 @@ describe('the perp chart panel', () => {
         venueName="TEST Venue"
         layers={layers()}
         head={{ market: BTC, perps: [BTC], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
-        alertKey={null}
       />
     );
     act(() =>
@@ -484,7 +560,6 @@ describe('the perp chart panel', () => {
                 venueName="TEST Venue"
                 layers={layers()}
                 head={{ market: XEXB, perps: [XEXB], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
-                alertKey={null}
               />
             </DeskSettingsProvider>
           </div>,

@@ -86,7 +86,7 @@ export interface SearchGroups {
   matches: SearchHit[];
 }
 
-const hitOf = (m: VenueMarket): SearchHit => ({ symbol: m.symbol, base: m.baseAsset, kind: m.kind });
+export const hitOf = (m: VenueMarket): SearchHit => ({ symbol: m.symbol, base: m.baseAsset, kind: m.kind });
 const POPULAR = 8;
 
 /**

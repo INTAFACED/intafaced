@@ -64,6 +64,11 @@ export interface StudiesBarProps {
   group?: StudyGroupLink;
   /** The object tree's indicator slot (the main chart only): every study is listed there with its actions. */
   treeSlot?: HTMLElement | null;
+  /** The perp desk's Indicators menu: its own rows in place of the bar's keys; the values and panes show while managing. */
+  menu?: {
+    managing: boolean;
+    rows: (studies: ReadonlyArray<{ id: string; name: string; open: () => void }>, add: () => void) => ReactNode;
+  };
 }
 
 export interface StudyGroupLink {
@@ -318,6 +323,7 @@ export function StudiesBar({
   replaying = false,
   group,
   treeSlot = null,
+  menu,
 }: StudiesBarProps) {
   const words = useWords();
   const { t, word } = words;
@@ -494,54 +500,14 @@ export function StudiesBar({
     );
   };
 
-  return (
-    <section className="st" aria-label={t('Studies on this chart')} data-testid="studies">
-      {treeSlot &&
-        createPortal(
-          // Inside the object tree, so it takes the tree's row styles (drawings.css).
-          <div className="st-tree" data-testid="tree-indicators">
-            <h3 className="dw-tree-title" id={`st-tree-${workbench}`}>
-              {t('Indicators on this chart')}
-            </h3>
-            {store.studies.length === 0 ? <p className="dw-note">{t('No indicators on this chart')}</p> : null}
-            <ul className="dw-rows" aria-labelledby={`st-tree-${workbench}`}>
-              {store.studies.map((s) => {
-                const here = shownOn(s, interval);
-                return (
-                  <li key={s.id} className="dw-row" data-study-id={s.id} data-study-kind={s.kind} data-shown-here={here}>
-                    <span className="dw-row-name">
-                      {nameOf(s)}
-                      {!here ? (
-                        <>
-                          {' '}
-                          <span className="lt-muted">{word('Hidden on this interval')}</span>
-                        </>
-                      ) : null}
-                    </span>
-                    <div className="dw-row-actions">
-                      <button type="button" className="dw-link" onClick={() => toggleHere(s.id)}>
-                        {here
-                          ? t('Hide on {interval}', { interval: intervalLabel(interval) })
-                          : t('Show on {interval}', { interval: intervalLabel(interval) })}
-                      </button>
-                      <button type="button" className="dw-link" onClick={() => setEditing(s.id)}>
-                        {t('Edit {name}', { name: nameOf(s) })}
-                      </button>
-                      <button type="button" className="dw-link" onClick={() => remove(s.id)}>
-                        {t('Remove {name}', { name: nameOf(s) })}
-                      </button>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>,
-          treeSlot,
-        )}
+  const parts = (
+    <>
       <div className="st-bar">
-        <Button type="button" tone="secondary" onClick={() => setAdding(true)}>
-          {t('Indicators')}
-        </Button>
+        {menu ? null : (
+          <Button type="button" tone="secondary" onClick={() => setAdding(true)}>
+            {t('Indicators')}
+          </Button>
+        )}
         <div className="lt-actions" role="group" aria-label={t('Studies on this chart')}>
           {store.studies.map((s) => (
             <button
@@ -623,6 +589,64 @@ export function StudiesBar({
             </>
           )}
         </section>
+      )}
+    </>
+  );
+
+  return (
+    <section className="st" aria-label={t('Studies on this chart')} data-testid="studies">
+      {treeSlot &&
+        createPortal(
+          // Inside the object tree, so it takes the tree's row styles (drawings.css).
+          <div className="st-tree" data-testid="tree-indicators">
+            <h3 className="dw-tree-title" id={`st-tree-${workbench}`}>
+              {t('Indicators on this chart')}
+            </h3>
+            {store.studies.length === 0 ? <p className="dw-note">{t('No indicators on this chart')}</p> : null}
+            <ul className="dw-rows" aria-labelledby={`st-tree-${workbench}`}>
+              {store.studies.map((s) => {
+                const here = shownOn(s, interval);
+                return (
+                  <li key={s.id} className="dw-row" data-study-id={s.id} data-study-kind={s.kind} data-shown-here={here}>
+                    <span className="dw-row-name">
+                      {nameOf(s)}
+                      {!here ? (
+                        <>
+                          {' '}
+                          <span className="lt-muted">{word('Hidden on this interval')}</span>
+                        </>
+                      ) : null}
+                    </span>
+                    <div className="dw-row-actions">
+                      <button type="button" className="dw-link" onClick={() => toggleHere(s.id)}>
+                        {here
+                          ? t('Hide on {interval}', { interval: intervalLabel(interval) })
+                          : t('Show on {interval}', { interval: intervalLabel(interval) })}
+                      </button>
+                      <button type="button" className="dw-link" onClick={() => setEditing(s.id)}>
+                        {t('Edit {name}', { name: nameOf(s) })}
+                      </button>
+                      <button type="button" className="dw-link" onClick={() => remove(s.id)}>
+                        {t('Remove {name}', { name: nameOf(s) })}
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>,
+          treeSlot,
+        )}
+      {menu?.rows(
+        store.studies.map((s) => ({ id: s.id, name: nameOf(s), open: () => setEditing(s.id) })),
+        () => setAdding(true),
+      )}
+      {menu ? (
+        <div className="st-managed" hidden={!menu.managing}>
+          {parts}
+        </div>
+      ) : (
+        parts
       )}
 
       <IndicatorDialog

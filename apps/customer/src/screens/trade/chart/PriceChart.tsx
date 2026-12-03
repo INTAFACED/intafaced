@@ -8,6 +8,7 @@
  * Colours come from the app's tokens at mount (`--if-*`), never from literals here.
  */
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { chartValue } from '../../../shared/chart-value';
 import { usePreferences } from '../../../shared/preferences';
 import { useChartOptionsInPlace } from '../../../shared/chart-stage';
@@ -145,6 +146,8 @@ export interface PriceChartProps {
    * price and time scales, log scale and grid lines. Absent, everything shows on a linear scale, as before.
    */
   view?: ChartView;
+  /** Where the readout is drawn, when the room has a bar for it (null until that bar is there); absent, above the plot. */
+  legendAt?: HTMLElement | null;
 }
 
 export interface ChartView {
@@ -194,6 +197,7 @@ export function PriceChart({
   onHost,
   symbol = '',
   view = SHOW_ALL,
+  legendAt,
 }: PriceChartProps) {
   const { upColor, accessibleColours, language } = usePreferences();
   const host = useRef<HTMLDivElement>(null);
@@ -430,46 +434,50 @@ export function PriceChart({
   const focus = (hover !== null ? byTime.get(hover) : undefined) ?? candles[candles.length - 1];
   const legend = focus ? legendValues(focus, tickSize, language) : null;
 
+  const readout = (
+    <div role="img" aria-label={labels.chart}>
+      {legend && focus ? (
+        <div data-testid="pc-legend" className="lt-row lt-note lt-num" aria-hidden="true">
+          {view.showTime ? <span>{formatTime(Math.floor(focus.t / 1000))}</span> : null}
+          <span data-testid="pc-ohlc">
+            {labels.open} <b>{legend.open}</b>
+          </span>
+          <span data-testid="pc-ohlc">
+            {labels.high} <b>{legend.high}</b>
+          </span>
+          <span data-testid="pc-ohlc">
+            {labels.low} <b>{legend.low}</b>
+          </span>
+          <span data-testid="pc-ohlc">
+            {labels.close} <b>{legend.close}</b>
+          </span>
+          <span data-testid="pc-volume">
+            {labels.volume} <b>{legend.volume}</b>
+          </span>
+          {view.showChange ? (
+            <span className="lt-signed" data-direction={legend.direction}>
+              {labels.change} {legend.change}
+            </span>
+          ) : null}
+          {!closesOnly(mode) ? (
+            <span className="lt-line-key">
+              {MA_PERIODS.map((p, i) => (
+                <span key={p} data-line={i + 1}>
+                  MA({p})
+                </span>
+              ))}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+
   return (
     <div className="lt-stack-tight lt-tight">
       {/* The named picture is the legend's strip; the plot stays outside it, because the engine draws the attribution
           link the licence asks for inside the plot, and an image may hold no link (axe nested-interactive). */}
-      <div role="img" aria-label={labels.chart}>
-        {legend && focus ? (
-          <div data-testid="pc-legend" className="lt-row lt-note lt-num" aria-hidden="true">
-            {view.showTime ? <span>{formatTime(Math.floor(focus.t / 1000))}</span> : null}
-            <span data-testid="pc-ohlc">
-              {labels.open} <b>{legend.open}</b>
-            </span>
-            <span data-testid="pc-ohlc">
-              {labels.high} <b>{legend.high}</b>
-            </span>
-            <span data-testid="pc-ohlc">
-              {labels.low} <b>{legend.low}</b>
-            </span>
-            <span data-testid="pc-ohlc">
-              {labels.close} <b>{legend.close}</b>
-            </span>
-            <span data-testid="pc-volume">
-              {labels.volume} <b>{legend.volume}</b>
-            </span>
-            {view.showChange ? (
-              <span className="lt-signed" data-direction={legend.direction}>
-                {labels.change} {legend.change}
-              </span>
-            ) : null}
-            {!closesOnly(mode) ? (
-              <span className="lt-line-key">
-                {MA_PERIODS.map((p, i) => (
-                  <span key={p} data-line={i + 1}>
-                    MA({p})
-                  </span>
-                ))}
-              </span>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
+      {legendAt === undefined ? readout : legendAt ? createPortal(readout, legendAt) : null}
       {/* The plot's own positioned box: the order marks drawn over it (VenueChartOrders, portalled into the host's parent)
           take their coordinates from the plot's top, not from above the legend strip. */}
       <div className="lt-canvas">

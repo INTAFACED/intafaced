@@ -76,8 +76,25 @@ export function createStepUpMock(ctx, { mode = 'ok' } = {}) {
       if (procedure === 'stepUp.begin') {
         if (mode === 'keys') return refuse(route, 403, '', 'API keys and sub-accounts cannot confirm a payment');
         const challengeId = `00000000-0000-4000-8000-${String(++issued).padStart(12, '0')}`;
-        begun.set(challengeId, { scope: input.scope, fields: input.fields ?? {} });
-        return ok(route, { challengeId, totp: true, webauthn: null });
+        const expiresAt = new Date(Date.now() + 120_000).toISOString();
+        const started = {
+          scope: input.scope,
+          purpose: input.purpose,
+          amount: input.amount ?? null,
+          target: input.target ?? null,
+          fields: input.fields ?? {},
+        };
+        begun.set(challengeId, started);
+        return ok(route, {
+          challengeId,
+          expiresAt,
+          scope: started.scope,
+          purpose: started.purpose,
+          amount: started.amount,
+          target: started.target,
+          totp: true,
+          webauthn: null,
+        });
       }
       if (procedure === 'stepUp.complete') {
         const started = begun.get(input.challengeId);
@@ -85,9 +102,16 @@ export function createStepUpMock(ctx, { mode = 'ok' } = {}) {
         begun.delete(input.challengeId);
         if (!started) return refuse(route, 401, 'auth.step_up_expired', 'That confirmation expired');
         if (input.totpCode !== TEST_TOTP_CODE) return refuse(route, 401, 'auth.mfa_invalid', 'Invalid two-factor code');
-        const stepUpApprovalId = `TEST-approval-${issued}`;
+        const stepUpApprovalId = `00000000-0000-4000-9000-${String(issued).padStart(12, '0')}`;
         approvals.set(stepUpApprovalId, started);
-        return ok(route, { stepUpApprovalId });
+        return ok(route, {
+          stepUpApprovalId,
+          expiresAt: new Date(Date.now() + 300_000).toISOString(),
+          scope: started.scope,
+          purpose: started.purpose,
+          amount: started.amount,
+          target: started.target,
+        });
       }
       if (procedure === 'auth.stepUpOptions') {
         challenge = encode(`TEST-challenge-${++issued}`);

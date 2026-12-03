@@ -706,6 +706,11 @@ export function Ticket({
           marks={{ 'data-lit-part': 'sides' }}
         />
         <div role="group" aria-label={t('Order types')} data-testid="venue-order-types" data-lit-part="types">
+          {deskTicket ? (
+            <span className="pdt-types-words" aria-hidden="true">
+              {t('Order types')}
+            </span>
+          ) : null}
           {offered.map((x) => (
             <Button
               key={x}

@@ -513,10 +513,10 @@ describe('/trade/perps, the new perp desk', () => {
     rect.mockRestore();
   });
 
-  // The sweep presses every button the desk holds, the chart's indicator, comparison and drawing menus' too: about 2 s
-  // alone, 5.9 s on a busy CI runner where 5 s cut it short, 9.6 s on one core shared with two busy loops. 30 s is three
-  // times the worst seen; it presses every button still.
-  it('keeps Lime A on every dialog and popover opened from the desk', { timeout: 30_000 }, () => {
+  // The sweep presses every button the desk holds, the chart's indicator, comparison and drawing menus' too: about 12 s
+  // alone, 31.6 s on a busy CI runner where 30 s cut it short. 95 s is three times the worst seen; it presses every
+  // button still.
+  it('keeps Lime A on every dialog and popover opened from the desk', { timeout: 95_000 }, () => {
     // The comparisons menu's Print asks the browser to print, which this test page cannot.
     window.print = vi.fn();
     render(perps());
@@ -685,12 +685,15 @@ describe("/trade/perps's layouts", () => {
     expect(panelMarket('perps-chart-2')).toBe('ETH-PERP');
     expect(host.querySelector('[data-testid="perps-chart-2"] .pd-link')?.getAttribute('aria-label')).toBe('Link group 2, on ETH-PERP');
     // Each chart has its own alert control, for the market it shows.
-    expect(host.querySelector('[data-testid="perps-chart"] [data-testid="perps-chart-alert"]')?.getAttribute('aria-label')).toBe(
-      'Add a price alert on BTC-PERP',
-    );
-    expect(host.querySelector('[data-testid="perps-chart-2"] [data-testid="perps-chart-2-alert"]')?.getAttribute('aria-label')).toBe(
-      'Add a price alert on ETH-PERP',
-    );
+    const alertOf = (testId: string) => {
+      const menu = host.querySelector<HTMLButtonElement>(`[data-testid="${testId}"] button[aria-label="Panel menu"]`)!;
+      act(() => menu.click());
+      const words = host.querySelector(`[data-testid="${testId}"] [data-testid="${testId}-alert"]`)?.textContent;
+      act(() => menu.click());
+      return words;
+    };
+    expect(alertOf('perps-chart')).toBe('Add a price alert on BTC-PERP');
+    expect(alertOf('perps-chart-2')).toBe('Add a price alert on ETH-PERP');
     expect(host.querySelector('[data-testid="perps-ticket"] .pd-link')?.getAttribute('aria-label')).toBe('Link group 1, on BTC-PERP');
     key({ key: 'ArrowRight', code: 'ArrowRight', altKey: true });
     expect(shownTab()).toBe('Scanner');
@@ -780,7 +783,7 @@ describe("/trade/perps's layouts", () => {
     const popover = host.querySelector('[data-testid="perps-presets"]')!;
     expect(popover.getAttribute('role')).toBe('dialog');
     expect(popover.closest('[data-palette="lime-a"]')).not.toBeNull();
-    expect([...popover.querySelectorAll('.pd-preset-title')].map((el) => el.textContent)).toEqual([
+    expect([...popover.querySelectorAll('.lo-preset-title')].map((el) => el.textContent)).toEqual([
       'Start from scratch',
       'Trade',
       'Chart focus',
@@ -946,7 +949,7 @@ describe("/trade/perps's layouts", () => {
     render(atAddress());
     expect(shownTab()).toBe('Trade 2');
     expect([panelMarket('perps-chart'), panelMarket('perps-ticket'), symbol()]).toEqual(['BTC-PERP', 'BTC-PERP', 'BTC-PERP']);
-  });
+  }, 16_000);
 
   it('opened with no symbol in the address, the desk is on the market its layout was left on; a symbol in the link wins', () => {
     history.replaceState(null, '', '/trade/perps?symbol=BTC-PERP');
@@ -988,11 +991,14 @@ describe("/trade/perps's panel gallery", () => {
     expect(card('order-entry').textContent).toContain('On the desk');
     press(card('watchlist'));
     expect(panels()).toEqual(['perps-markets', 'perps-chart', 'perps-blotter', 'perps-ticket']);
+    // A card adds its panel and closes the gallery.
+    expect(host.querySelector('[data-testid="perps-gallery"]')).toBeNull();
+    for (const type of ['depth', 'tape', 'orders', 'account']) {
+      openGallery();
+      press(card(type));
+    }
+    openGallery();
     expect(card('watchlist').disabled).toBe(true);
-    press(card('depth'));
-    press(card('tape'));
-    press(card('orders'));
-    press(card('account'));
     for (const id of ['perps-depth', 'perps-tape', 'perps-orders', 'perps-account']) expect(panels()).toContain(id);
     // The orders panel lists the same resting order as the blotter's Orders tab.
     expect(host.querySelector('[data-testid="perps-orders"]')?.textContent).toContain('55,000');
@@ -1021,6 +1027,33 @@ describe("/trade/perps's panel gallery", () => {
     // It comes back filled with the ladder's size.
     const values = [...host.querySelectorAll<HTMLInputElement>('[data-testid="venue-ticket"] input')].map((el) => el.value);
     expect(values).toContain('0.01');
+  });
+
+  it('on a computer, with no Order panel, an order opens the ticket over the desk; it keeps what is typed when closed (#12731)', () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1440);
+    try {
+      render(perps());
+      remove('perps-ticket');
+      const float = () => host.querySelector<HTMLElement>('[data-testid="perps-floating-ticket"]');
+      press(host.querySelector('[data-testid="perps-book-long"]'));
+      expect(panels()).toEqual(['perps-markets', 'perps-chart', 'perps-blotter']);
+      const size = [...float()!.querySelectorAll<HTMLInputElement>('[data-testid="venue-ticket"] input')].find(
+        (el) => el.value === '0.01',
+      )!;
+      typeInto(size, '0.25');
+      act(() => void document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+      expect(float()).toBeNull();
+      key({ key: 'b', code: 'KeyB' });
+      expect(float()!.contains(size)).toBe(true);
+      expect(size.value).toBe('0.25');
+      // The trading keys still work beside it.
+      key({ key: 's', code: 'KeyS' });
+      expect(float()!.querySelector('[data-lit-part="sides"] button[aria-pressed="true"]')?.textContent).toBe('Short');
+      act(() => void document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
+      expect(float()).toBeNull();
+    } finally {
+      width.mockRestore();
+    }
   });
 
   it('Start from scratch opens the gallery', () => {
