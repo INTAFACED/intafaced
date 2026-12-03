@@ -473,6 +473,33 @@ describe.runIf(Boolean(url))('durable identity operation decisions', () => {
     });
   });
 
+  it('grants payment.refund with area payment.refund and cancels revoked or foreign credentials (#4538)', async () => {
+    const actor = await seed();
+    const actorMerchantId = randomUUID();
+    const subjectMerchantId = randomUUID();
+    const refundIntent: IdentityOperationIntent = {
+      businessId: `payment.refund:${randomUUID()}:rf-1`,
+      payloadHash: 'sha256:' + 'b'.repeat(64),
+      operation: { service: 'svc-pay', kind: 'payment.refund', userId: target.principal!.userId, merchantId: subjectMerchantId },
+      authority: {
+        kind: 'payfac_credential',
+        subject: { userId: actor.principal!.userId, credential: { kind: 'session', sessionId: actor.principal!.sid } },
+        area: 'payment.refund',
+        proof: { kind: 'explicit_grant', actorMerchantId, subjectMerchantId, grantEventId: randomUUID(), grantSequence: '9' },
+      },
+    };
+    const admitted = await decisions.decide(grant(refundIntent), 'svc-pay');
+    expect(admitted).toMatchObject({ status: 'granted', intent: refundIntent });
+
+    await db.sql`UPDATE sessions SET revoked=true WHERE id=${actor.principal!.sid}`;
+    expect(await decisions.decide(grant({ ...refundIntent, businessId: `payment.refund:${randomUUID()}:rf-2` }), 'svc-pay')).toMatchObject({
+      status: 'cancelled',
+      code: 'auth.credential_denied',
+    });
+    // Previously granted refund decision remains immutable on resolve_or_cancel.
+    expect(await decisions.decide(cancel(refundIntent), 'svc-pay')).toEqual(admitted);
+  });
+
   it('concurrent grant/cancellation resolves one immutable outcome, never a later upgrade', async () => {
     for (let n = 0; n < 8; n++) {
       const input = intent();

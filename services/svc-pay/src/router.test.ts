@@ -645,13 +645,24 @@ describe('a caller can tell the failures apart', () => {
     expect(stub.calls.filter((c) => c.method === 'refund')).toHaveLength(0);
   });
 
-  it('passes the caller refundId to the service verbatim, so a retry is the same refund', async () => {
+  it('passes the caller refundId and credential authority to the service verbatim, so a retry is the same refund', async () => {
     const api = await caller(['pay:refund']);
     await api.payment.refund({ paymentId: PAYMENT, amount: '1', refundId: 'biz-refund-9' });
     await api.payment.refund({ paymentId: PAYMENT, amount: '1', refundId: 'biz-refund-9' });
     const calls = stub.calls.filter((c) => c.method === 'refund');
     expect(calls).toHaveLength(2);
-    for (const c of calls) expect(c.args[2]).toEqual({ refundId: 'biz-refund-9' });
+    for (const c of calls) {
+      expect(c.args[2]).toEqual({
+        refundId: 'biz-refund-9',
+        identityAuthority: {
+          kind: 'credential',
+          subject: {
+            userId: USER,
+            credential: { kind: 'session', sessionId: '77777777-7777-4777-8777-777777777777' },
+          },
+        },
+      });
+    }
   });
 
   it('lets a non-PayError through untranslated rather than mislabelling it', async () => {

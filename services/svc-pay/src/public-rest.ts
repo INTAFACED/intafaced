@@ -976,6 +976,7 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
           const bodyRefundId = typeof req.body.refundId === 'string' ? req.body.refundId.trim() : '';
           const payment = await deps.pay.refund(req.params.id, parseAmount(amount), {
             refundId: bodyRefundId.length > 0 ? bodyRefundId : restRefundId(req.params.id, key),
+            identityAuthority: credentialAuthority(principal),
             ...(principal.key_env === 'sandbox' ? { keyEnv: 'sandbox' as const } : {}),
           });
           return reply.send(toPaymentBody(payment));

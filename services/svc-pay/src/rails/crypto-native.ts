@@ -447,15 +447,32 @@ export class CryptoNativeAdapter implements RailAdapter {
 
   async refund(ref: string, amount: Amount, opts?: RailRefundOptions): Promise<RailResult> {
     const rawRefundId = opts?.refundId;
-    const durableId = rawRefundId !== undefined && rawRefundId.trim().length > 0 ? rawRefundId : undefined;
-    const durableKey = durableId ? this.refundIdempotencyKey(ref, durableId) : null;
+    if (rawRefundId !== undefined && rawRefundId.trim().length === 0) {
+      return railFailure({
+        railRef: ref,
+        amount,
+        assetId: opts?.assetId ?? '',
+        failureCode: 'refund.invalid_id',
+        failureReason: 'Refund id must not be blank',
+        at: this.now(),
+      });
+    }
+    const durableId = rawRefundId !== undefined ? rawRefundId : undefined;
+    const durableKey = durableId !== undefined ? this.refundIdempotencyKey(ref, durableId) : null;
     let priorSigned = false;
 
     if (durableKey) {
       const replayed = this.completedRefundKeys.get(durableKey);
       if (replayed) {
-        if (replayed.amount !== amount) {
-          throw new RailOutcomeUnknownError(new Error(`Completed refund ${durableKey} amount disagrees with replay`));
+        if (replayed.amount !== amount || (opts?.assetId !== undefined && opts.assetId !== '' && replayed.assetId !== opts.assetId)) {
+          return railFailure({
+            railRef: ref,
+            amount,
+            assetId: opts?.assetId ?? replayed.assetId,
+            failureCode: 'refund.idempotency_conflict',
+            failureReason: `Completed refund ${durableKey} disagrees with replay payload`,
+            at: this.now(),
+          });
         }
         return replayed;
       }
@@ -468,8 +485,18 @@ export class CryptoNativeAdapter implements RailAdapter {
       }
 
       if (peek.state === 'sent') {
-        if ((peek.amount !== null && peek.amount !== amount) || (peek.assetId !== null && opts?.assetId && peek.assetId !== opts.assetId)) {
-          throw new RailOutcomeUnknownError(new Error(`Journalled refund send for ${durableKey} does not match request`));
+        if (
+          (peek.amount !== null && peek.amount !== amount) ||
+          (peek.assetId !== null && opts?.assetId !== undefined && opts.assetId !== '' && peek.assetId !== opts.assetId)
+        ) {
+          return railFailure({
+            railRef: ref,
+            amount,
+            assetId: opts?.assetId ?? peek.assetId ?? '',
+            failureCode: 'refund.idempotency_conflict',
+            failureReason: `Journalled refund send for ${durableKey} does not match request`,
+            at: this.now(),
+          });
         }
         let depth: SendDepth;
         try {
@@ -572,6 +599,19 @@ export class CryptoNativeAdapter implements RailAdapter {
           assetId: transfer.assetId,
           failureCode: 'refund.destination_ambiguous',
           failureReason: `The payment arrived from ${senders.size} addresses; an on-chain refund has no single destination`,
+          at: this.now(),
+        }),
+      );
+    }
+
+    if (opts?.assetId !== undefined && opts.assetId !== '' && opts.assetId !== transfer.assetId) {
+      return refuse(
+        railFailure({
+          railRef: ref,
+          amount,
+          assetId: opts.assetId,
+          failureCode: 'refund.asset_mismatch',
+          failureReason: `Transfer at ${ref} is in ${transfer.assetId}, requested ${opts.assetId}`,
           at: this.now(),
         }),
       );
