@@ -1,4 +1,10 @@
-import { isBetaPostureEnv, isExplicitDevOrTest, isUserAssignedRegionCode } from './app-env.js';
+import {
+  LOCAL_TEST_MARKER_PREFIX,
+  hasLocalTestMarker,
+  isBetaPostureEnv,
+  isExplicitDevOrTest,
+  isUserAssignedRegionCode,
+} from './app-env.js';
 import { SCREENING_FAIL_CLOSED_ENV, TEST_BUSINESS_BLOCKS_ENV, screeningFailClosedIsExplicitlyOff } from './jurisdiction.js';
 import { envScreeningList, screeningLooksLikeFixture, type ScreeningList } from './screening.js';
 
@@ -8,10 +14,10 @@ import { envScreeningList, screeningLooksLikeFixture, type ScreeningList } from 
  *
  * Checks, in a process that is not explicitly dev/test:
  *   1. `INTAFACED_SCREENING_FAIL_CLOSED` must not be an explicit off value.
- *   2. The env screening list must not be a stand-in: no `ZZ`, no fixture
- *      marker in its source or reasons, and not made up only of user-assigned
- *      codes. `XK` (Kosovo) is a real, counsel-usable code and never counts as
- *      user-assigned.
+ *   2. The env screening list must not be a stand-in: no `ZZ`, no `local-test:`
+ *      or fixture marker in its source or reasons, and not made up only of
+ *      user-assigned codes. `XK` (Kosovo) is a real, counsel-usable code and
+ *      never counts as user-assigned.
  *   3. `LOCAL_TEST_KMS` must not be set. A local-test instrument key is a
  *      stand-in, and every service that calls this guard refuses it.
  *   4. `INTAFACED_TEST_BUSINESS_BLOCKS` must not be set (a TEST business block;
@@ -36,7 +42,10 @@ export function screeningListStandInIssues(list: ScreeningList): string[] {
   if (codes.some((c) => c.toUpperCase() === 'ZZ')) {
     issues.push('the screening list contains the user-assigned code ZZ (a local-test stand-in)');
   }
-  if (screeningLooksLikeFixture(list.source, ...list.regions.map((r) => r.reason))) {
+  const texts = [list.source, ...list.regions.flatMap((r) => [r.source, r.reason])];
+  if (texts.some(hasLocalTestMarker)) {
+    issues.push(`the screening list carries a ${LOCAL_TEST_MARKER_PREFIX} marker in its source or reasons`);
+  } else if (screeningLooksLikeFixture(...texts)) {
     issues.push('the screening list is marked as a placeholder/test fixture in its source or reasons');
   }
   if (codes.length > 0 && codes.every(isUserAssignedRegionCode)) {
