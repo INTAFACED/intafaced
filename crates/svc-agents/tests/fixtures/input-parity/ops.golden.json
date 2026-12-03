@@ -313,6 +313,7 @@
     ["fleet.restoreKind", [13, ["requestId"], "\"0.5\""], 65],
     ["fleet.restoreKind", [13, ["requestId"], "\"2026-01-01\""], 7],
     ["fleet.restoreKind", "{\"kind\":7,\"requestId\":null}", 74],
+    ["ops.reconcileSpendHolds", null, 0],
     ["ops.sessions", null, 1],
     ["ops.sessions", "null", 2],
     ["ops.sessions", "7", 3],

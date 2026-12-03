@@ -361,6 +361,8 @@ import {
   AGENTS_OPS_LOG_EXPORT,
 } from './agents-ops-log-procedures.js';
 
+import { AGENTS_OPS_RECONCILE_SPEND_HOLDS } from './agents-ops-procedures.js';
+
 import {
   AGENTS_OWN_POLICY_GET,
   AGENTS_OWN_ACCESS_GET,
@@ -3206,6 +3208,8 @@ const part_agents_ops_log_procedures: readonly ProcedureRecord[] = [
   AGENTS_OPS_LOG_EXPORT,
 ];
 
+const part_agents_ops_procedures: readonly ProcedureRecord[] = [AGENTS_OPS_RECONCILE_SPEND_HOLDS];
+
 const part_agents_own_procedures: readonly ProcedureRecord[] = [
   AGENTS_OWN_POLICY_GET,
   AGENTS_OWN_ACCESS_GET,
@@ -5900,6 +5904,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_agents_navigator_procedures,
   ...part_agents_ops_alerts_procedures,
   ...part_agents_ops_log_procedures,
+  ...part_agents_ops_procedures,
   ...part_agents_own_procedures,
   ...part_agents_routes_procedures,
   ...part_agents_run_procedures,
