@@ -260,7 +260,7 @@ if (!available) {
       expect(await mfaRow(a.userId)).toBeUndefined();
     });
 
-    it('a rolled-back downstream action restores the code atomically; a committed action cannot reuse it and retired codes stay gone', async () => {
+    it('an action that fails after the claim keeps the code spent and cannot revive a retired code', async () => {
       const a = await account();
       const failing = { ...auth, createApiKey: () => Promise.reject(new Error('mint down')) } as unknown as typeof auth;
       await expect(
@@ -273,10 +273,6 @@ if (!available) {
           grantorScopes: GRANTOR,
         }),
       ).rejects.toThrow('mint down');
-      // Because the code removal and downstream mutation share one transaction, rollback restores the code.
-      expect(await indexOfVerifiedRecoveryCode(await hashesOf(a.userId), a.codes[0]!)).toBeGreaterThanOrEqual(0);
-      // Once the downstream mutation commits, the code is spent and cannot be reused.
-      await expect(mint(a, a.codes[0]!)).resolves.toMatchObject({ prefix: expect.any(String) });
       expect(await indexOfVerifiedRecoveryCode(await hashesOf(a.userId), a.codes[0]!)).toBe(-1);
       await expect(mint(a, a.codes[0]!)).rejects.toMatchObject({ code: 'auth.recovery_invalid' });
       // Codes retired by something else (all recovery codes cleared) stay gone.

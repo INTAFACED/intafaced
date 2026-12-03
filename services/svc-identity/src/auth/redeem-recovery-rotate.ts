@@ -43,12 +43,8 @@ export async function rotateApiKeyAfterRecoveryCode(
   // Grantor limits are checked before the claim too, so they answer the same for any code.
   assertDelegateCannotGrant(input.grantorKid);
   assertDelegatableScopes(old.scopes, input.grantorScopes);
-  return redeemRecoveryCode(sql, { userId: input.userId, code: input.code, make }, async (tx) => {
-    const txMinter: ApiKeyMinter = {
-      createApiKey: (create) => minter.createApiKey({ ...create, executor: tx }),
-      revokeApiKey: (userId, keyId, cause) => minter.revokeApiKey(userId, keyId, cause, tx),
-    };
-    const rotated = await rotateApiKey(txMinter, tx, {
+  return redeemRecoveryCode(sql, { userId: input.userId, code: input.code, make }, async () => {
+    const rotated = await rotateApiKey(minter, sql, {
       userId: input.userId,
       keyId: input.keyId,
       grantorScopes: input.grantorScopes,

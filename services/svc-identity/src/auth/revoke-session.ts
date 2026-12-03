@@ -3,7 +3,6 @@
  * Already-revoked stay revoked. Foreign user is a no-op.
  * Named-user write door: own seat only, missing ids refuse-closed.
  */
-import type { Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
 import { requireUserId } from './revoke-all-api-keys.js';
 
@@ -36,7 +35,7 @@ export function requireRevokeSessionIds(
   return { userId: named, sessionId: sessionId.trim() };
 }
 
-export async function revokeSession(sql: Queryable, userId: string, sessionId: string): Promise<boolean> {
+export async function revokeSession(sql: Sql, userId: string, sessionId: string): Promise<boolean> {
   const rows = await sql<Array<{ id: string }>>`
     UPDATE sessions
     SET revoked = true

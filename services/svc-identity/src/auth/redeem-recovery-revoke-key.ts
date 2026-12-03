@@ -37,8 +37,8 @@ export async function revokeApiKeyAfterRecoveryCode(
   recoveryCodeRevokesApiKey(input.code);
   const live = await assertOwnLiveSession(sql, input.userId, input.sessionId);
   await assertOwnLiveApiKey(sql, input.userId, input.keyId, make);
-  return redeemRecoveryCode(sql, { userId: input.userId, code: input.code, make }, async (tx) => {
-    const revoked = await minter.revokeApiKey(input.userId, input.keyId, 'owner', tx);
+  return redeemRecoveryCode(sql, { userId: input.userId, code: input.code, make }, async () => {
+    const revoked = await minter.revokeApiKey(input.userId, input.keyId);
     if (!revoked) throw make('API key not found', 'auth.not_found');
     return { revokedKeyId: input.keyId, sessionId: live.id };
   });

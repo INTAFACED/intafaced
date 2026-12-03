@@ -52,7 +52,7 @@ export async function mintApiKeyAfterRecoveryCode(
   // Grantor limits are checked before the claim, so they answer the same for any code.
   assertDelegateCannotGrant(input.grantorKid);
   assertDelegatableScopes(input.scopes, input.grantorScopes);
-  return redeemRecoveryCode(sql, { userId: input.userId, code: input.code, make }, async (tx) => {
+  return redeemRecoveryCode(sql, { userId: input.userId, code: input.code, make }, async () => {
     const minted = await minter.createApiKey({
       userId: input.userId,
       name: input.name,
@@ -62,7 +62,6 @@ export async function mintApiKeyAfterRecoveryCode(
       domainWhitelist: input.domainWhitelist,
       expiresAt: input.expiresAt,
       mode: input.mode,
-      executor: tx,
     });
     return { ...minted, sessionId: live.id };
   });

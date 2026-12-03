@@ -393,7 +393,7 @@ if (!available) {
       });
     });
 
-    it('rolled-back downstream mutation restores both legacy and salted recovery codes; committed mutation cannot reuse them', async () => {
+    it('rolled-back transactional TOTP replace restores both legacy and salted codes; committed mutations cannot reuse them', async () => {
       const handle = nextHandle('rollback');
       const s = await auth.register({ handle, email: `${handle}@example.com`, password: PASSWORD });
       const { secret, recoveryCodes } = await auth.startTotpEnrolment(s.userId, PASSWORD_SESSION);
@@ -404,27 +404,21 @@ if (!available) {
       const current = await hashesOf(s.userId);
       await db.sql`UPDATE users SET recovery_code_hashes = ${db.sql.json([...current, hashToken(legacyCode)] as never)} WHERE id = ${s.userId}`;
 
-      const failingMinter = {
-        createApiKey: async () => {
-          throw new Error('downstream mint rollback');
-        },
-        revokeApiKey: async () => false,
-      };
+      const lifecycle = new TotpLifecycle({
+        sql: db.sql,
+        key: parseTotpSecretKey(totpKeyMaterial),
+        pending: new SqlPendingTotpEnrolmentStore(db.sql),
+      });
+      const unissuedSecret = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
 
-      // Both salted and legacy codes restore when the downstream mutation throws and rolls back.
+      // When replaceConfirm rolls back on an unissued pending secret (same auth.mfa_invalid code, no oracle),
+      // both legacy SHA-256 and salted codes remain intact and redeem once on a committed mutation.
       for (const code of [recoveryCodes[0]!, legacyCode]) {
         await expect(
-          mintApiKeyAfterRecoveryCode(failingMinter, db.sql, {
-            userId: s.userId,
-            sessionId: principal.sid,
-            code,
-            name: 'rollback-test',
-            scopes: ['identity:read'],
-            grantorScopes: GRANTOR,
-          }),
-        ).rejects.toThrow('downstream mint rollback');
+          lifecycle.replaceConfirm(s.userId, { secret: unissuedSecret, newCode: totp(unissuedSecret), currentCode: code }, principal.sid),
+        ).rejects.toMatchObject({ code: 'auth.mfa_invalid' });
 
-        // Code is restored and now succeeds once on commit.
+        // Code is still intact after rollback and succeeds once on a committed recovery mint.
         const minted = await mintApiKeyAfterRecoveryCode(auth, db.sql, {
           userId: s.userId,
           sessionId: principal.sid,
