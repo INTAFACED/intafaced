@@ -183,7 +183,7 @@ describe('the settings dialog', () => {
     act(() => testId<HTMLInputElement>('perps-settings-sound-trading')!.click());
     expect(currentPreferences()).toMatchObject({ accessibleColours: true, hideBalances: true, soundLoading: true, soundTrading: true });
     expect(testId('perps-settings-accessible')!.getAttribute('aria-checked')).toBe('true');
-    expect(testId('perps-settings-display')!.textContent).toContain('The desk plays no sounds today');
+    expect(testId('perps-settings-display')!.textContent).not.toContain('plays no sounds');
     act(() => testId('perps-settings-display-reset')!.click());
     expect(currentPreferences()).toMatchObject({ accessibleColours: false, hideBalances: false, soundLoading: false, soundTrading: false });
   });
@@ -366,9 +366,13 @@ describe('the settings dialog’s Chart pages', () => {
     draw();
     pick('studyLastLabel');
     expect(held.chart).toMatchObject({ studyMarkers: true, studyLastLabel: true });
+    expect(sw('countdown').getAttribute('aria-checked')).toBe('false');
+    act(() => sw('countdown').click());
+    expect(held.chart?.countdown).toBe(true);
     act(() => sw('mainMarkers').click());
     draw();
     expect(held.chart?.mainMarkers).toBe(false);
+    expect(sw('countdown').disabled).toBe(true);
     expect(box('mainPriceLine').disabled).toBe(true);
   });
 
