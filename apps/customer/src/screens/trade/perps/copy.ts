@@ -9,6 +9,7 @@ export const perpsCopy = defineCopy('trade.perps', {
   'Preset chart focus': 'Chart focus',
   'Preset two charts': 'Two charts',
   'Preset scanner': 'Scanner',
+  'Preset pnl': 'P&L',
   'New layout': 'New layout',
   'New layout key': 'New layout (Alt+N)',
   'Layout key': 'Alt+{n}',
@@ -46,6 +47,8 @@ export const perpsCopy = defineCopy('trade.perps', {
   Chart: 'Chart',
   'Positions and orders': 'Positions and orders',
   Order: 'Order',
+  'Account pnl': 'Value and P&L',
+  'Closed trades': 'Closed trades',
   Orders: 'Open orders',
   'Recent orders': 'Recent orders',
   Ladder: 'Ladder',
@@ -87,4 +90,5 @@ export const presetNames = (t: ReturnType<typeof perpsCopy.useCopy>['t']): Recor
   'chart-focus': t('Preset chart focus'),
   'two-charts': t('Preset two charts'),
   scanner: t('Preset scanner'),
+  pnl: t('Preset pnl'),
 });

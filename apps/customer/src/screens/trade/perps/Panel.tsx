@@ -33,6 +33,7 @@ export function Panel({
   testId,
   type,
   title,
+  account = false,
   figures,
   tools,
   children,
@@ -44,6 +45,8 @@ export function Panel({
   type?: string;
   /** The title under the row; absent, the panel's body brings its own. */
   title?: string;
+  /** A panel on the whole account: no market to search or link. */
+  account?: boolean;
   /** Figures right after the market's search field (the chart's last price and change). */
   figures?: React.ReactNode;
   /** The panel's own keys, before the ⋮ menu. */
@@ -70,7 +73,7 @@ export function Panel({
           if (e.target instanceof Element && !e.target.closest('button, input, a')) grip?.onPointerDown?.(e);
         }}
       >
-        {type === 'account' ? null : (
+        {account ? null : (
           <span
             className="color-chip"
             role="img"
@@ -78,7 +81,7 @@ export function Panel({
             data-group={head.link?.group ?? '1'}
           />
         )}
-        {type === 'account' || type === 'watchlist' ? null : <MarketSearch head={head} />}
+        {account || type === 'watchlist' ? null : <MarketSearch head={head} />}
         {figures}
         <span className="chrome-actions">
           {tools}

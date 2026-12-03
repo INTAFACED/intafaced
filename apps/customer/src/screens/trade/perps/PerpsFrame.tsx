@@ -23,6 +23,7 @@ import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
 import { AccountEdit, AccountInfo } from './DeskAccount';
 import { DeskIcon, type DeskIconName } from './desk-icons';
 import { DeskMarkets } from './DeskMarkets';
+import { AccountPnl, ClosedTrades } from './DeskPnl';
 import { DeskScanner } from './DeskScanner';
 import { Panel, type PanelHead } from './Panel';
 import { PANEL_WORDS, PanelGallery } from './PanelGallery';
@@ -49,6 +50,7 @@ import {
   moveBorder,
   movePanel,
   moveTo,
+  onAccount,
   neighbour,
   removePanel,
   renameLayout,
@@ -76,7 +78,7 @@ import {
 /**
  * The perp desk's frame, the redesign's: one slim top bar with the layouts, then the shown layout's panels in docked
  * columns (`layouts.ts`). The presets are Trade (the account over the markets, a tall chart, the recent orders over the
- * positions, the order ticket below them), Chart focus, Two charts (a second chart in its own link group) and Scanner.
+ * positions, the order ticket below them), Chart focus, Two charts (a second chart in its own link group), Scanner and P&L.
  * Every border between panels is dragged (or moved with the arrow keys) a grid step at a time; a double click puts it back
  * where the layout's preset has it. Add panel opens the gallery; a panel is dragged by its head onto another, or moved and
  * removed from its ⋮ menu. Each change is kept with the account, or on this device signed out (`layouts-book.ts`).
@@ -705,7 +707,7 @@ function LayoutPanel({
     link: colour
       ? { group: String(COLOUR_NUMBER[colour]), label: t('Link group', { symbol: shown.symbol, n: COLOUR_NUMBER[colour] }) }
       : { group: 'none', label: t('Not linked', { symbol: shown.symbol }) },
-    items: [...linkItems, ...unlinkItem, ...moveItems, removeItem],
+    items: [...(onAccount(panel) ? [] : [...linkItems, ...unlinkItem]), ...moveItems, removeItem],
     grip: {
       title: t('Drag panel'),
       onPointerDown: (e) => {
@@ -758,6 +760,7 @@ function LayoutPanel({
       head={head}
       testId={testId}
       type={panel.type}
+      account={onAccount(panel)}
       title={TITLED.includes(panel.type) ? name : undefined}
       tools={panel.type === 'account' ? <AccountEdit container={layer} /> : panel.type === 'watchlist' ? <span ref={setKeys} /> : undefined}
     >
@@ -783,6 +786,10 @@ function LayoutPanel({
           {parts.header}
           {parts.specs}
         </>
+      ) : panel.type === 'pnl' ? (
+        <AccountPnl status={parts.status} owner={parts.owner} />
+      ) : panel.type === 'closed-trades' ? (
+        <ClosedTrades status={parts.status} owner={parts.owner} />
       ) : panel.type === 'orders' ? (
         <>
           {(isRecent(desk, panel) ? parts.recentOrders : parts.orders) ?? <p className="lt-note">{t('Orders no wallet')}</p>}
@@ -813,7 +820,7 @@ const totalsHost = (desk: DeskWorkspaceV2) =>
   ['account', 'positions', 'order-entry', 'orders'].flatMap((type) => desk.panels.filter((panel) => panel.type === type))[0];
 
 /** The panels whose name is drawn as their title; the others' bodies open with a heading of their own. */
-const TITLED: readonly string[] = ['orders', 'scanner', 'order-entry', 'depth', 'tape'];
+const TITLED: readonly string[] = ['orders', 'scanner', 'order-entry', 'depth', 'tape', 'pnl', 'closed-trades'];
 
 const SIDES = [
   ['start', 'Move to start'],

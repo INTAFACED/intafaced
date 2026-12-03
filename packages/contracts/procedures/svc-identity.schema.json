@@ -33613,7 +33613,7 @@
                                     },
                                     "preset": {
                                       "type": "string",
-                                      "enum": ["classic", "advanced", "trade", "chart-focus", "two-charts", "scanner"]
+                                      "enum": ["classic", "advanced", "trade", "chart-focus", "two-charts", "scanner", "pnl"]
                                     },
                                     "panels": {
                                       "minItems": 1,
@@ -33992,7 +33992,7 @@
                                     },
                                     "preset": {
                                       "type": "string",
-                                      "enum": ["classic", "advanced", "trade", "chart-focus", "two-charts", "scanner"]
+                                      "enum": ["classic", "advanced", "trade", "chart-focus", "two-charts", "scanner", "pnl"]
                                     },
                                     "panels": {
                                       "minItems": 1,
@@ -34213,7 +34213,7 @@
                                     },
                                     "preset": {
                                       "type": "string",
-                                      "enum": ["classic", "advanced", "trade", "chart-focus", "two-charts", "scanner"]
+                                      "enum": ["classic", "advanced", "trade", "chart-focus", "two-charts", "scanner", "pnl"]
                                     },
                                     "panels": {
                                       "minItems": 1,
@@ -36093,7 +36093,7 @@
                                     },
                                     "preset": {
                                       "type": "string",
-                                      "enum": ["classic", "advanced", "trade", "chart-focus", "two-charts", "scanner"]
+                                      "enum": ["classic", "advanced", "trade", "chart-focus", "two-charts", "scanner", "pnl"]
                                     },
                                     "panels": {
                                       "minItems": 1,
@@ -36472,7 +36472,7 @@
                                     },
                                     "preset": {
                                       "type": "string",
-                                      "enum": ["classic", "advanced", "trade", "chart-focus", "two-charts", "scanner"]
+                                      "enum": ["classic", "advanced", "trade", "chart-focus", "two-charts", "scanner", "pnl"]
                                     },
                                     "panels": {
                                       "minItems": 1,
@@ -36693,7 +36693,7 @@
                                     },
                                     "preset": {
                                       "type": "string",
-                                      "enum": ["classic", "advanced", "trade", "chart-focus", "two-charts", "scanner"]
+                                      "enum": ["classic", "advanced", "trade", "chart-focus", "two-charts", "scanner", "pnl"]
                                     },
                                     "panels": {
                                       "minItems": 1,

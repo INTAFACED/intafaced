@@ -1,5 +1,5 @@
 /**
- * The perp desk's layouts (/trade/perps): the presets (Trade, Chart focus, Two charts, Scanner) and the person's own
+ * The perp desk's layouts (/trade/perps): the presets (Trade, Chart focus, Two charts, Scanner, P&L) and the person's own
  * layouts, created from scratch or from a preset, switched, renamed and deleted, kept on this device as v2 workspaces
  * (`readDeskWorkspace` reads each stored desk, so a v1 desk would load too, and is then refused as one this desk cannot
  * draw). Pure rules, no React: the frame (`PerpsFrame.tsx`) draws a layout from its tree (`treeOf`) and writes every
@@ -48,10 +48,14 @@ export const PERP_PANEL_TYPES = [
   'depth',
   'tape',
   'account',
+  'pnl',
+  'closed-trades',
 ] as const;
 export type PerpPanelType = (typeof PERP_PANEL_TYPES)[number];
+/** The panels on the whole venue account: no market of their own. */
+const ACCOUNT_SET: readonly string[] = ['account', 'pnl', 'closed-trades'];
 /** The order's panels: drawn on the desk's one market, always linked together, and once each. */
-const ORDER_SET: readonly string[] = ['watchlist', 'scanner', 'positions', 'orders', 'order-entry', 'account'];
+const ORDER_SET: readonly string[] = ['watchlist', 'scanner', 'positions', 'orders', 'order-entry', ...ACCOUNT_SET];
 /** The panels that take a whole column at one end of the desk when added, and its width in grid columns. */
 const COLUMN: Partial<Record<string, { end: boolean; w: number }>> = {
   watchlist: { end: false, w: 7 },
@@ -359,6 +363,8 @@ export function resetBorders(desk: DeskWorkspaceV2): DeskWorkspaceV2 {
   return { ...desk, panels: desk.panels.map((p) => ({ ...p, grid: { ...base.panels.find((b) => b.id === p.id)!.grid } })) };
 }
 
+/** Whether a panel shows the whole account, so no market is chosen or linked in it. */
+export const onAccount = (panel: DeskPanel) => ACCOUNT_SET.includes(panel.type);
 const isOrderSet = (panel: DeskPanel) => ORDER_SET.includes(panel.type);
 /** The panel whose group is the order's: the ticket, else the positions (a desk always has one of them). */
 const orderPanel = (desk: DeskWorkspaceV2) =>

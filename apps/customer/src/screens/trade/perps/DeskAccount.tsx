@@ -12,8 +12,12 @@ import { ACCOUNT_RANGES, READ_OF, cutRange, type AccountRange } from './account-
 import { DeskIcon } from './desk-icons';
 import { deskMarketsCopy } from './markets-copy';
 
+export type Range = 'day' | 'week' | 'month' | 'all';
 /** A venue that publishes no account history: the chart says so in its empty line, not as a read problem. */
-const NOT_OFFERED = 'trade.venue.not_offered';
+export const NOT_OFFERED = 'trade.venue.not_offered';
+export const RANGES: readonly Range[] = ['day', 'week', 'month', 'all'];
+export const RANGE_WORD = { day: '1D', week: '1W', month: '1M', all: 'ALL' } as const;
+export const RANGE_NAME = { day: 'Range 1D name', week: 'Range 1W name', month: 'Range 1M name', all: 'Range ALL name' } as const;
 
 /** The account panel's pencil: a small menu that hides its figures, the desk's privacy mode. */
 export function AccountEdit({ container }: { container: React.RefObject<HTMLElement | null> }) {
@@ -61,20 +65,30 @@ export function AccountInfo({ status, owner, figures }: { status: VenueUp; owner
   );
 }
 
-function Summary({ status, owner, figures }: { status: VenueUp; owner: string; figures?: React.ReactNode }) {
-  const { t } = deskMarketsCopy.useCopy();
+export function useAccountSummary(owner: string | null) {
   const venue = useVenueApi();
-  const shown = useBalance();
-  const [range, setRange] = useState<AccountRange>('1D');
-  const summary = useVenueRead((signal) => venue.accountSummary(owner, signal), `perps-account-summary:${owner}`, VENUE_POLL_MS);
-  const equity = summary.data?.value ?? null;
-  const day = useVenueRead((signal) => venue.accountHistory(owner, 'day', signal), `perps-account-history:${owner}:day`, VENUE_POLL_MS);
-  const all = useVenueRead((signal) => venue.accountHistory(owner, 'all', signal), `perps-account-history:${owner}:all`, VENUE_POLL_MS);
-  const ranged = useVenueRead(
-    (signal) => venue.accountHistory(owner, READ_OF[range], signal),
-    `perps-account-history:${owner}:${READ_OF[range]}`,
+  return useVenueRead(
+    (signal) => (owner ? venue.accountSummary(owner, signal) : Promise.resolve(null)),
+    `perps-account-summary:${owner ?? ''}`,
     VENUE_POLL_MS,
   );
+}
+
+/** The account's value and P&L over a range, one read however many panels show it. */
+export function useAccountHistory(owner: string, range: Range) {
+  const venue = useVenueApi();
+  return useVenueRead((signal) => venue.accountHistory(owner, range, signal), `perps-account-history:${owner}:${range}`, VENUE_POLL_MS);
+}
+
+function Summary({ status, owner, figures }: { status: VenueUp; owner: string; figures?: React.ReactNode }) {
+  const { t } = deskMarketsCopy.useCopy();
+  const shown = useBalance();
+  const [range, setRange] = useState<AccountRange>('1D');
+  const summary = useAccountSummary(owner);
+  const equity = summary.data?.value ?? null;
+  const day = useAccountHistory(owner, 'day');
+  const all = useAccountHistory(owner, 'all');
+  const ranged = useAccountHistory(owner, READ_OF[range]);
   const today = todayChange(day.data?.value.pnl ?? null);
   const history = ranged.data?.value ?? null;
   const now = new Date();
@@ -152,7 +166,7 @@ export function todayChange(pnl: { known: true; value: readonly { value: string 
   return displayAmount(subtractDecimals(pnl.value[pnl.value.length - 1]!.value, pnl.value[0]!.value));
 }
 
-function timeText(iso: string): string {
+export function timeText(iso: string): string {
   try {
     return dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short' }, 'en-GB').format(new Date(iso));
   } catch {
