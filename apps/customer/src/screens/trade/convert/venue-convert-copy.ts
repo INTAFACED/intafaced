@@ -105,6 +105,7 @@ const messages = {
   state_rejected: 'Refused',
   state_unknown: 'Checking',
   'Deposit asset': 'Deposit {asset}',
+  'Fund body': 'Your trading account holds no {asset}. Move {asset} to it from your wallet to convert.',
 } as const;
 
 export const venueConvertCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCopy('customer.tradeConvertVenue', messages);
