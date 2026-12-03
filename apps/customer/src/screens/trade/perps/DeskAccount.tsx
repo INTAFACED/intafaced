@@ -27,13 +27,8 @@ const RANGE_NAME = { day: 'Range day name', week: 'Range week name', month: 'Ran
  */
 export function AccountChip({ status, owner }: { status: VenueUp; owner: string | null }) {
   const { t } = deskMarketsCopy.useCopy();
-  const venue = useVenueApi();
   const [open, setOpen] = useState(false);
-  const summary = useVenueRead(
-    (signal) => (owner ? venue.accountSummary(owner, signal) : Promise.resolve(null)),
-    `perps-account-summary:${owner ?? ''}`,
-    VENUE_POLL_MS,
-  );
+  const summary = useAccountSummary(owner);
   const equity = summary.data?.value ?? null;
   const shown = useBalance();
   return (
@@ -77,11 +72,7 @@ export function AccountChip({ status, owner }: { status: VenueUp; owner: string 
               <X aria-hidden="true" />
             </Button>
           </header>
-          {owner ? (
-            <Summary status={status} owner={owner} equity={equity} failure={summary.failure} />
-          ) : (
-            <p className="pdx-note">{t('No wallet')}</p>
-          )}
+          <AccountInfo status={status} owner={owner} />
           <ButtonLink tone="quiet" size="sm" href="/uc/account">
             {t('Account settings')}
           </ButtonLink>
@@ -89,6 +80,23 @@ export function AccountChip({ status, owner }: { status: VenueUp; owner: string 
       ) : null}
     </div>
   );
+}
+
+function useAccountSummary(owner: string | null) {
+  const venue = useVenueApi();
+  return useVenueRead(
+    (signal) => (owner ? venue.accountSummary(owner, signal) : Promise.resolve(null)),
+    `perps-account-summary:${owner ?? ''}`,
+    VENUE_POLL_MS,
+  );
+}
+
+/** The venue account's equity, today's change and its value over a range: the chip's panel and the desk's account panel. */
+export function AccountInfo({ status, owner }: { status: VenueUp; owner: string | null }) {
+  const { t } = deskMarketsCopy.useCopy();
+  const summary = useAccountSummary(owner);
+  if (!owner) return <p className="pdx-note">{t('No wallet')}</p>;
+  return <Summary status={status} owner={owner} equity={summary.data?.value ?? null} failure={summary.failure} />;
 }
 
 function Summary({
