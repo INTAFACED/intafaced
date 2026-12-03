@@ -5,7 +5,7 @@ import { useSession } from '../../../features/session/session';
 import type { ChartHost } from '../chart-host';
 import { DrawingToolbar } from './DrawingToolbar';
 import { ObjectTree } from './ObjectTree';
-import { useDrawings, type AccountDrawings, type DrawingsApi } from './useDrawings';
+import { useDrawings, type AccountDrawings, type DrawingsApi, type KeptSnap } from './useDrawings';
 import type { DrawingLimits } from './model';
 
 /**
@@ -21,6 +21,7 @@ export function DrawingsLayer({
   limits,
   onIndicatorsSlot,
   account,
+  snap,
   children,
 }: {
   host: ChartHost | null;
@@ -33,6 +34,7 @@ export function DrawingsLayer({
   onIndicatorsSlot?: (slot: HTMLElement | null) => void;
   /** Kept with the account instead of on this device (the perp desk). */
   account?: AccountDrawings;
+  snap?: KeptSnap;
   /** Draws the tools its own way (the perp desk's drawing menu) in place of the toolbar and the object tree. */
   children?: (api: DrawingsApi) => ReactNode;
 }) {
@@ -51,6 +53,7 @@ export function DrawingsLayer({
       limits={limits}
       onIndicatorsSlot={onIndicatorsSlot}
       account={account}
+      snap={snap}
     >
       {children}
     </DrawingsTools>
@@ -67,6 +70,7 @@ function DrawingsTools({
   limits,
   onIndicatorsSlot,
   account,
+  snap,
   children,
 }: {
   host: ChartHost | null;
@@ -78,9 +82,10 @@ function DrawingsTools({
   limits: DrawingLimits;
   onIndicatorsSlot?: (slot: HTMLElement | null) => void;
   account?: AccountDrawings;
+  snap?: KeptSnap;
   children?: (api: DrawingsApi) => ReactNode;
 }) {
-  const api = useDrawings(host, bars, { userId, workbench, symbol, tickSize, limits, account });
+  const api = useDrawings(host, bars, { userId, workbench, symbol, tickSize, limits, account, snap });
   if (children) return <>{children(api)}</>;
   return (
     <div className="dw-layer">

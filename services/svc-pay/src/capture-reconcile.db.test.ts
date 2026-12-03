@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import Fastify from 'fastify';
 import postgres from 'postgres';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { serviceAuthHeadersForBody } from '@intafaced/contracts';
+import { serviceAuthHeadersForBody, type ActionApproval, type ActionApprovalConsumeInput } from '@intafaced/contracts';
+import { customerStepUpPayloadHash } from '@intafaced/contracts/customer-step-up';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import {
   MemoryLedger,
@@ -18,6 +19,7 @@ import {
 } from '@intafaced/ledger-client';
 import { HDKey } from 'viem/accounts';
 import { keccak256, toBytes } from 'viem';
+import type { ActionApprovalConsumer } from './action-approval-consume.js';
 import { PayService, type PaymentView } from './payment-service.js';
 import { truncatePayForTest } from './payment-events-test-reset.js';
 import { BankTransferSandboxAdapter } from './rails/bank-transfer-sandbox.js';
@@ -27,7 +29,7 @@ import { CryptoNativeAdapter } from './rails/crypto-native.js';
 import { RailRegistry } from './rails/registry.js';
 import { memoryPayoutDestinations } from './merchant-payout-destination.js';
 import { outsideFundsOf } from './receiving-wallet/outside-funds.js';
-import { ReceivingWallets } from './receiving-wallet/wallet.js';
+import { PAY_RECEIVING_WALLET_STEP_UP, ReceivingWallets } from './receiving-wallet/wallet.js';
 import { REFERENCE_RAIL_ROUTING_PROFILES } from './routing/decide.js';
 import type { MerchantCaller } from './merchant-ops/roles.js';
 import { composeGuards } from './seams/guards.js';
@@ -718,13 +720,45 @@ describe('authorized capture reconciler', () => {
     }
 
     async function setReceivingWallet(merchantId: string, userId: string) {
-      const caller: MerchantCaller = { merchantId, userId, role: 'owner', viaApiKey: false, interactive: true };
-      const wallets = new ReceivingWallets(sql);
+      const sessionId = randomUUID();
+      const approvalId = randomUUID();
+      const expectedHash = customerStepUpPayloadHash(PAY_RECEIVING_WALLET_STEP_UP, {
+        actor: userId,
+        merchantId,
+        family: 'evm',
+        extendedPublicKey: XPUB,
+      });
+      const approvals: ActionApprovalConsumer = {
+        async consume(input: ActionApprovalConsumeInput): Promise<ActionApproval> {
+          if (input.approvalId !== approvalId || input.payloadHash !== expectedHash || input.principalSessionId !== sessionId) {
+            throw new Error('unexpected approval');
+          }
+          return {
+            approvalId,
+            actionType: PAY_RECEIVING_WALLET_STEP_UP,
+            targetService: 'svc-pay',
+            targetId: PAY_RECEIVING_WALLET_STEP_UP,
+            expectedVersion: '1',
+            payloadHash: expectedHash,
+            requesterId: userId,
+            approverId: userId,
+            policyVersion: '1',
+            createdAt: new Date().toISOString(),
+            expiresAt: new Date(Date.now() + 300_000).toISOString(),
+            status: 'CONSUMED',
+            operationId: approvalId,
+            kind: 'same_person',
+          };
+        },
+      };
+      const caller: MerchantCaller = { merchantId, userId, sessionId, role: 'owner', viaApiKey: false, interactive: true };
+      const wallets = new ReceivingWallets(sql, { approvals, holdSeconds: 60 });
       return wallets.save(caller, {
         requestId: randomUUID(),
         expectedVersion: (await wallets.get(caller)).version,
         family: 'evm',
         extendedPublicKey: XPUB,
+        stepUpApprovalId: approvalId,
       });
     }
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { DepositTerms, DepositsOnTheirWay, WithdrawalView, depositStatusText, readFailedState, venueRefusal } from './VenueWalletRoom';
+import { DepositTerms, DepositsOnTheirWay, WithdrawalView, depositStatusText, readFailedState } from './VenueWalletRoom';
+import { venueRefusal } from './connect-wallet';
 import {
   canonicalAmount,
   doorAtPress,

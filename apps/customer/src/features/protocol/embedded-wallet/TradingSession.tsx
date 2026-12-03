@@ -1,8 +1,10 @@
 import { useMemo, useRef, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Tag } from '@intafaced/ui/lit';
+import { isRecord } from '@intafaced/contracts/guards';
 import type { ProtocolEmbeddedWalletRecord } from '@intafaced/contracts/protocol-embedded-wallet';
 import { tradingMarketsSchema } from '@intafaced/contracts/protocol-trading-session';
+import { keccak256, stringToHex } from 'viem';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { useWhenSet } from '../../../shared/outside';
 import { useResource } from '../../../shared/resource';
@@ -35,16 +37,243 @@ import { localeDateTime } from '@intafaced/i18n/display';
 type T = ReturnType<typeof embeddedWalletCopy.useCopy>['t'];
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
+function scaleDecimal(value: string): bigint | null {
+  const m = /^(\d+)(?:\.(\d{1,18}))?$/.exec(value);
+  if (!m) return null;
+  return BigInt(m[1]!) * 10n ** 18n + BigInt((m[2] ?? '').padEnd(18, '0'));
+}
+
 /** `a >= b` for two non-negative decimal strings, exactly (no floating point). */
 export function decimalAtLeast(a: string, b: string): boolean {
-  const scaled = (v: string) => {
-    const m = /^(\d+)(?:\.(\d{1,18}))?$/.exec(v.trim());
-    if (!m) return null;
-    return BigInt(m[1]!) * 10n ** 18n + BigInt((m[2] ?? '').padEnd(18, '0'));
-  };
-  const x = scaled(a);
-  const y = scaled(b);
+  const x = scaleDecimal(a.trim());
+  const y = scaleDecimal(b.trim());
   return x !== null && y !== null && x >= y;
+}
+
+export type ExpectedOwnerAction =
+  | { readonly kind: 'approve_agent'; readonly agentAddress: string }
+  | { readonly kind: 'revoke_agent'; readonly agentAddress: string }
+  | { readonly kind: 'approve_builder_fee'; readonly builder: string; readonly maxFeeBps: string };
+
+export interface OwnerActionContext {
+  readonly owner: string;
+  readonly venueId: string;
+  readonly test: boolean;
+}
+
+type FieldDef = { readonly name: string; readonly type: string };
+
+const ADDRESS_RE = /^0x[0-9a-f]{40}$/i;
+const SESSION_KEY_NAME = 'trading-session';
+const SESSION_KEY_NAME_RE = /^trading-session(?: valid_until \d+)?$/;
+const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
+const REVOKE_STAND_IN_MS = 24n * 60n * 60n * 1000n;
+const MAX_UINT64 = 0xffffffffffffffffn;
+
+const HL_DOMAIN_FIELDS: readonly FieldDef[] = [
+  { name: 'name', type: 'string' },
+  { name: 'version', type: 'string' },
+  { name: 'chainId', type: 'uint256' },
+  { name: 'verifyingContract', type: 'address' },
+];
+const HL_APPROVE_AGENT_FIELDS: readonly FieldDef[] = [
+  { name: 'hyperliquidChain', type: 'string' },
+  { name: 'agentAddress', type: 'address' },
+  { name: 'agentName', type: 'string' },
+  { name: 'nonce', type: 'uint64' },
+];
+const HL_APPROVE_BUILDER_FEE_FIELDS: readonly FieldDef[] = [
+  { name: 'hyperliquidChain', type: 'string' },
+  { name: 'maxFeeRate', type: 'string' },
+  { name: 'builder', type: 'address' },
+  { name: 'nonce', type: 'uint64' },
+];
+
+const SIM_DOMAIN_FIELDS: readonly FieldDef[] = [
+  { name: 'name', type: 'string' },
+  { name: 'version', type: 'string' },
+  { name: 'chainId', type: 'uint256' },
+];
+const SIM_ACTION_FIELDS: readonly FieldDef[] = [
+  { name: 'venue', type: 'string' },
+  { name: 'owner', type: 'string' },
+  { name: 'subAccount', type: 'string' },
+  { name: 'signer', type: 'string' },
+  { name: 'signerRole', type: 'string' },
+  { name: 'kind', type: 'string' },
+  { name: 'payload', type: 'string' },
+  { name: 'nonce', type: 'string' },
+];
+
+function exactKeys(record: Record<string, unknown>, allowed: readonly string[]): boolean {
+  const keys = Object.keys(record);
+  return keys.length === allowed.length && allowed.every((k) => Object.hasOwn(record, k));
+}
+
+function exactFields(fields: unknown, expected: readonly FieldDef[]): boolean {
+  if (!Array.isArray(fields) || fields.length !== expected.length) return false;
+  return expected.every((e, i) => {
+    const f = fields[i];
+    return isRecord(f) && exactKeys(f, ['name', 'type']) && f.name === e.name && f.type === e.type;
+  });
+}
+
+function typesMatch(types: unknown, primaryType: string, expectedFields: readonly FieldDef[], domainFields: readonly FieldDef[]): boolean {
+  if (!isRecord(types)) return false;
+  for (const key of Object.keys(types)) {
+    if (key === primaryType) {
+      if (!exactFields(types[key], expectedFields)) return false;
+    } else if (key === 'EIP712Domain') {
+      if (!exactFields(types[key], domainFields)) return false;
+    } else {
+      return false;
+    }
+  }
+  return Object.hasOwn(types, primaryType);
+}
+
+function sameAddress(actual: unknown, expected: string): boolean {
+  return (
+    typeof actual === 'string' && ADDRESS_RE.test(actual) && ADDRESS_RE.test(expected) && actual.toLowerCase() === expected.toLowerCase()
+  );
+}
+
+function positiveChainId(value: unknown): boolean {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+}
+
+function parseUint64(value: unknown): bigint | null {
+  if (typeof value === 'bigint') return value >= 0n && value <= MAX_UINT64 ? value : null;
+  if (typeof value === 'number') return Number.isSafeInteger(value) && value >= 0 ? BigInt(value) : null;
+  if (typeof value === 'string' && /^(?:0|[1-9]\d*)$/.test(value)) {
+    const parsed = BigInt(value);
+    return parsed <= MAX_UINT64 ? parsed : null;
+  }
+  return null;
+}
+
+function sameDecimal(a: string, b: string): boolean {
+  const x = scaleDecimal(a);
+  const y = scaleDecimal(b.trim());
+  return x !== null && y !== null && x === y;
+}
+
+function matchesPercentBps(maxFeeRate: string, maxFeeBps: string): boolean {
+  if (!/^\d+(?:\.\d{1,18})?%$/.test(maxFeeRate)) return false;
+  const percent = scaleDecimal(maxFeeRate.slice(0, -1));
+  const bps = scaleDecimal(maxFeeBps.trim());
+  return percent !== null && bps !== null && percent * 100n === bps;
+}
+
+function keylessStandIn(revoked: string, nonce: string): string {
+  return `0x${keccak256(stringToHex(`intafaced hyperliquid revoked agent ${revoked.toLowerCase()} ${nonce}`)).slice(-40)}`;
+}
+
+function matchesHyperliquid(
+  domain: Record<string, unknown>,
+  types: unknown,
+  primaryType: unknown,
+  message: Record<string, unknown>,
+  expected: ExpectedOwnerAction,
+  context: OwnerActionContext,
+): boolean {
+  if (!exactKeys(domain, ['name', 'version', 'chainId', 'verifyingContract'])) return false;
+  if (domain.name !== 'HyperliquidSignTransaction' || domain.version !== '1') return false;
+  if (!positiveChainId(domain.chainId) || !sameAddress(domain.verifyingContract, ZERO_ADDRESS)) return false;
+
+  const expectedChain = context.test ? 'Testnet' : 'Mainnet';
+  if (expected.kind === 'approve_agent' || expected.kind === 'revoke_agent') {
+    if (primaryType !== 'HyperliquidTransaction:ApproveAgent') return false;
+    if (!typesMatch(types, 'HyperliquidTransaction:ApproveAgent', HL_APPROVE_AGENT_FIELDS, HL_DOMAIN_FIELDS)) return false;
+    if (!exactKeys(message, ['hyperliquidChain', 'agentAddress', 'agentName', 'nonce'])) return false;
+    if (message.hyperliquidChain !== expectedChain) return false;
+    const nonce = parseUint64(message.nonce);
+    if (nonce === null) return false;
+    if (expected.kind === 'approve_agent') {
+      return (
+        sameAddress(message.agentAddress, expected.agentAddress) &&
+        typeof message.agentName === 'string' &&
+        SESSION_KEY_NAME_RE.test(message.agentName)
+      );
+    }
+    const standIn = keylessStandIn(expected.agentAddress, nonce.toString());
+    return (
+      sameAddress(message.agentAddress, standIn) &&
+      message.agentName === `${SESSION_KEY_NAME} valid_until ${(nonce + REVOKE_STAND_IN_MS).toString()}`
+    );
+  }
+
+  if (primaryType !== 'HyperliquidTransaction:ApproveBuilderFee') return false;
+  if (!typesMatch(types, 'HyperliquidTransaction:ApproveBuilderFee', HL_APPROVE_BUILDER_FEE_FIELDS, HL_DOMAIN_FIELDS)) return false;
+  if (!exactKeys(message, ['hyperliquidChain', 'maxFeeRate', 'builder', 'nonce'])) return false;
+  if (message.hyperliquidChain !== expectedChain) return false;
+  if (parseUint64(message.nonce) === null) return false;
+  return (
+    sameAddress(message.builder, expected.builder) &&
+    typeof message.maxFeeRate === 'string' &&
+    matchesPercentBps(message.maxFeeRate, expected.maxFeeBps)
+  );
+}
+
+function matchesTestSimulator(
+  domain: Record<string, unknown>,
+  types: unknown,
+  primaryType: unknown,
+  message: Record<string, unknown>,
+  expected: ExpectedOwnerAction,
+  context: OwnerActionContext,
+): boolean {
+  if (!context.test) return false;
+  if (!exactKeys(domain, ['name', 'version', 'chainId'])) return false;
+  if (domain.name !== 'INTAFACED TEST venue simulator' || domain.version !== '1') return false;
+  if (!positiveChainId(domain.chainId)) return false;
+  if (primaryType !== 'Action') return false;
+  if (!typesMatch(types, 'Action', SIM_ACTION_FIELDS, SIM_DOMAIN_FIELDS)) return false;
+  if (!exactKeys(message, ['venue', 'owner', 'subAccount', 'signer', 'signerRole', 'kind', 'payload', 'nonce'])) return false;
+  if (message.venue !== context.venueId) return false;
+  if (!sameAddress(message.owner, context.owner) || message.subAccount !== '') return false;
+  if (!sameAddress(message.signer, context.owner) || message.signerRole !== 'owner') return false;
+  if (message.kind !== expected.kind) return false;
+  if (typeof message.nonce !== 'string' || message.nonce.length === 0) return false;
+  if (typeof message.payload !== 'string') return false;
+
+  let payload: unknown;
+  try {
+    payload = JSON.parse(message.payload);
+  } catch {
+    return false;
+  }
+  if (!isRecord(payload) || payload.kind !== expected.kind) return false;
+
+  if (expected.kind === 'approve_agent') {
+    return (
+      exactKeys(payload, ['kind', 'agentAddress', 'agentName', 'validUntil']) &&
+      sameAddress(payload.agentAddress, expected.agentAddress) &&
+      payload.agentName === SESSION_KEY_NAME &&
+      (payload.validUntil === null || (typeof payload.validUntil === 'string' && !Number.isNaN(Date.parse(payload.validUntil))))
+    );
+  }
+  if (expected.kind === 'revoke_agent') {
+    return exactKeys(payload, ['kind', 'agentAddress']) && sameAddress(payload.agentAddress, expected.agentAddress);
+  }
+  return (
+    exactKeys(payload, ['kind', 'builder', 'maxFeeBps']) &&
+    sameAddress(payload.builder, expected.builder) &&
+    typeof payload.maxFeeBps === 'string' &&
+    sameDecimal(payload.maxFeeBps, expected.maxFeeBps)
+  );
+}
+
+export function matchesOwnerActionTypedData(typedData: unknown, expected: ExpectedOwnerAction, context: OwnerActionContext): boolean {
+  if (!isRecord(typedData) || !exactKeys(typedData, ['domain', 'types', 'primaryType', 'message'])) return false;
+  if (!isRecord(typedData.domain) || !isRecord(typedData.message)) return false;
+  if (typedData.domain.name === 'HyperliquidSignTransaction') {
+    return matchesHyperliquid(typedData.domain, typedData.types, typedData.primaryType, typedData.message, expected, context);
+  }
+  if (typedData.domain.name === 'INTAFACED TEST venue simulator') {
+    return matchesTestSimulator(typedData.domain, typedData.types, typedData.primaryType, typedData.message, expected, context);
+  }
+  return false;
 }
 
 /** What this section says after a press, in its own words. */
@@ -200,24 +429,39 @@ export function TradingSession(props: {
   const reread = () => setEpoch((n) => n + 1);
 
   /** The wallet signs a prepared owner action at its provider, after the passkey; the door sends it. */
-  async function ownerSigns(prepared: Prepared): Promise<SubmitAnswer | null> {
+  async function ownerSigns(
+    prepared: Prepared,
+    expected: ExpectedOwnerAction | null,
+  ): Promise<{ status: 'sent'; data: SubmitAnswer } | { status: 'mismatch' | 'failed' }> {
+    if (!doorReady) return { status: 'failed' };
     let signature = { digest: prepared.prepared.digest, signature: '0x', signedBy: owner };
     // An action the wallet already signed is re-sent with its stored signature: the wallet is not asked again.
     if (!prepared.signed) {
-      if (!client) return null;
+      if (!client) return { status: 'failed' };
+      if (
+        !expected ||
+        !matchesOwnerActionTypedData(prepared.prepared.typedData, expected, {
+          owner,
+          venueId: doorReady.venue.id,
+          test: doorReady.test,
+        })
+      ) {
+        setSaid({ tone: 'alert', text: t('otherBody') });
+        return { status: 'mismatch' };
+      }
       const signed = await client.signTypedData(wallet.providerWalletId, prepared.prepared.typedData);
       if (!signed.ok) {
         setSaid({ tone: 'alert', text: providerFailure(signed.failure) });
-        return null;
+        return { status: 'failed' };
       }
       signature = { digest: prepared.prepared.digest, signature: signed.data.signature, signedBy: signed.data.address.toLowerCase() };
     }
     const sent = await venue.submit(prepared.actionKey, signature);
     if (!sent.ok) {
       refused(sent);
-      return null;
+      return { status: 'failed' };
     }
-    return sent.data;
+    return { status: 'sent', data: sent.data };
   }
 
   const approveBuilder = () =>
@@ -230,8 +474,14 @@ export function TradingSession(props: {
         actionKey: `builder-fee:${userId}:${doorReady.venue.id}:${doorReady.builder.feeBps}`,
       });
       if (!prepared.ok) return refused(prepared);
-      const sent = await ownerSigns(prepared.data);
-      if (sent && sent.outcome.definite && !sent.outcome.accepted) setSaid({ tone: 'alert', text: sent.outcome.refusal.detail });
+      const result = await ownerSigns(prepared.data, {
+        kind: 'approve_builder_fee',
+        builder: doorReady.builder.address,
+        maxFeeBps: doorReady.builder.feeBps,
+      });
+      if (result.status === 'sent' && result.data.outcome.definite && !result.data.outcome.accepted) {
+        setSaid({ tone: 'alert', text: result.data.outcome.refusal.detail });
+      }
       reread();
     });
 
@@ -248,6 +498,7 @@ export function TradingSession(props: {
       // with no answer, whose key this tab does not hold (a closed tab), is read back by sending the stored approval
       // again, with no new prompt; the venue's answer then decides. Otherwise a new key.
       const readBack = use !== 'pending' && current?.state === 'approving';
+      const createdFresh = !(use === 'pending' && held) && !readBack;
       const key = use === 'pending' && held ? held : readBack ? null : freshKey(userId);
       if (key) {
         starting.current = key.address;
@@ -262,7 +513,12 @@ export function TradingSession(props: {
         }
         return refused(started);
       }
-      await ownerSigns(started.data);
+      const result = await ownerSigns(started.data, key ? { kind: 'approve_agent', agentAddress: key.address } : null);
+      if (result.status !== 'sent') starting.current = null;
+      if (result.status === 'mismatch' && createdFresh) {
+        dropKey(userId);
+        setHeld(null);
+      }
       // A refusal, or an answer that is not definite, is read back from the venue by the re-read below: the session's
       // own state says it (refused, approving, or live when the venue lists the key).
       reread();
@@ -270,10 +526,11 @@ export function TradingSession(props: {
 
   const end = () =>
     once(async () => {
+      if (!current || !held || use !== 'use') return;
       const ending = await venue.end(owner);
       if (!ending.ok) return refused(ending);
-      const sent = await ownerSigns(ending.data);
-      if (sent?.outcome.definite && sent.outcome.accepted) {
+      const result = await ownerSigns(ending.data, { kind: 'revoke_agent', agentAddress: held.address });
+      if (result.status === 'sent' && result.data.outcome.definite && result.data.outcome.accepted) {
         dropKey(userId);
         setHeld(null);
       }

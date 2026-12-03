@@ -565,6 +565,16 @@ export const CUSTOMER_STEP_UP_DOORS: readonly CustomerStepUpDoor[] = [
     fixed: {},
   },
   {
+    scope: 'pay.step_up.receivingWallet.save',
+    purpose: 'receivingWallet.save',
+    clientFields: ['merchantId', 'family', 'extendedPublicKey'],
+    targetField: 'extendedPublicKey',
+    targetRequired: true,
+    emptyOk: [],
+    decimalFields: [],
+    fixed: {},
+  },
+  {
     scope: 'bank.step_up.bills.pay',
     purpose: 'bills.pay',
     clientFields: ['idempotencyKey', 'billerId', 'reference', 'fromSpaceId', 'assetId', 'amount'],

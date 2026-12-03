@@ -34899,7 +34899,7 @@
                               },
                               "sizeUnit": {
                                 "type": "string",
-                                "enum": ["base", "contracts"]
+                                "enum": ["base", "contracts", "quote"]
                               }
                             },
                             "additionalProperties": false
@@ -34913,7 +34913,17 @@
                               },
                               "sizeUnit": {
                                 "type": "string",
-                                "enum": ["base", "contracts"]
+                                "enum": ["base", "contracts", "quote"]
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "option": {
+                            "type": "object",
+                            "properties": {
+                              "timeInForce": {
+                                "type": "string",
+                                "enum": ["GTC", "IOC", "FOK"]
                               }
                             },
                             "additionalProperties": false
@@ -35068,6 +35078,136 @@
                             "type": "string",
                             "enum": ["1m", "5m", "15m", "1h", "4h", "1d", "3m", "30m", "2h", "6h", "12h", "1w"]
                           },
+                          "studies": {
+                            "type": "object",
+                            "properties": {
+                              "studies": {
+                                "maxItems": 25,
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "pattern": "^[a-z0-9][a-z0-9:-]{0,63}$"
+                                    },
+                                    "kind": {
+                                      "type": "string",
+                                      "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
+                                    },
+                                    "inputs": {
+                                      "type": "object",
+                                      "propertyNames": {
+                                        "type": "string",
+                                        "pattern": "^[a-zA-Z][a-zA-Z0-9]{0,31}$"
+                                      },
+                                      "additionalProperties": {
+                                        "type": "string",
+                                        "maxLength": 32
+                                      }
+                                    },
+                                    "color": {
+                                      "type": "string",
+                                      "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
+                                    },
+                                    "hiddenOn": {
+                                      "maxItems": 12,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "pattern": "^[0-9]{1,2}[mhdw]$"
+                                      }
+                                    }
+                                  },
+                                  "required": ["id", "kind", "inputs", "color", "hiddenOn"],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "remembered": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string",
+                                  "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
+                                },
+                                "additionalProperties": {
+                                  "type": "object",
+                                  "properties": {
+                                    "inputs": {
+                                      "type": "object",
+                                      "propertyNames": {
+                                        "type": "string",
+                                        "pattern": "^[a-zA-Z][a-zA-Z0-9]{0,31}$"
+                                      },
+                                      "additionalProperties": {
+                                        "type": "string",
+                                        "maxLength": 32
+                                      }
+                                    },
+                                    "color": {
+                                      "type": "string",
+                                      "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
+                                    }
+                                  },
+                                  "required": ["inputs", "color"],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "legendAlways": {
+                                "type": "boolean"
+                              },
+                              "panes": {
+                                "type": "object",
+                                "properties": {
+                                  "onMain": {
+                                    "maxItems": 25,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "pattern": "^[a-z0-9][a-z0-9:-]{0,63}$"
+                                    }
+                                  },
+                                  "collapsed": {
+                                    "maxItems": 25,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "pattern": "^[a-z0-9][a-z0-9:-]{0,63}$"
+                                    }
+                                  },
+                                  "sizes": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string",
+                                      "pattern": "^[a-z0-9][a-z0-9:-]{0,63}$"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "number",
+                                      "minimum": 0.25,
+                                      "maximum": 4
+                                    }
+                                  },
+                                  "maximised": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "pattern": "^[a-z0-9][a-z0-9:-]{0,63}$"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": ["onMain", "collapsed", "sizes", "maximised"],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": ["studies", "remembered", "legendAlways"],
+                            "additionalProperties": false
+                          },
+                          "drawingSnap": {
+                            "type": "boolean"
+                          },
                           "compare": {
                             "type": "object",
                             "propertyNames": {
@@ -35208,6 +35348,28 @@
                           }
                         },
                         "additionalProperties": false
+                      },
+                      "sorts": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string",
+                          "pattern": "^[a-z][A-Za-z0-9:._-]{0,159}$"
+                        },
+                        "additionalProperties": {
+                          "type": "object",
+                          "properties": {
+                            "columnId": {
+                              "type": "string",
+                              "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,31}$"
+                            },
+                            "direction": {
+                              "type": "string",
+                              "enum": ["asc", "desc"]
+                            }
+                          },
+                          "required": ["columnId", "direction"],
+                          "additionalProperties": false
+                        }
                       }
                     },
                     "additionalProperties": false
@@ -35390,6 +35552,14 @@
         "desk_drawings_holds": {
           "at": "output|11.value.chart.drawings{value}",
           "says": "each drawing id once"
+        },
+        "desk_studies_holds": {
+          "at": "output|11.value.chart.studies",
+          "says": "each indicator id once"
+        },
+        "desk_sorts_holds": {
+          "at": "output|11.value.sorts",
+          "says": "too many tables"
         }
       },
       "samples": [
@@ -37387,7 +37557,7 @@
                               },
                               "sizeUnit": {
                                 "type": "string",
-                                "enum": ["base", "contracts"]
+                                "enum": ["base", "contracts", "quote"]
                               }
                             },
                             "additionalProperties": false
@@ -37401,7 +37571,17 @@
                               },
                               "sizeUnit": {
                                 "type": "string",
-                                "enum": ["base", "contracts"]
+                                "enum": ["base", "contracts", "quote"]
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "option": {
+                            "type": "object",
+                            "properties": {
+                              "timeInForce": {
+                                "type": "string",
+                                "enum": ["GTC", "IOC", "FOK"]
                               }
                             },
                             "additionalProperties": false
@@ -37556,6 +37736,136 @@
                             "type": "string",
                             "enum": ["1m", "5m", "15m", "1h", "4h", "1d", "3m", "30m", "2h", "6h", "12h", "1w"]
                           },
+                          "studies": {
+                            "type": "object",
+                            "properties": {
+                              "studies": {
+                                "maxItems": 25,
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "pattern": "^[a-z0-9][a-z0-9:-]{0,63}$"
+                                    },
+                                    "kind": {
+                                      "type": "string",
+                                      "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
+                                    },
+                                    "inputs": {
+                                      "type": "object",
+                                      "propertyNames": {
+                                        "type": "string",
+                                        "pattern": "^[a-zA-Z][a-zA-Z0-9]{0,31}$"
+                                      },
+                                      "additionalProperties": {
+                                        "type": "string",
+                                        "maxLength": 32
+                                      }
+                                    },
+                                    "color": {
+                                      "type": "string",
+                                      "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
+                                    },
+                                    "hiddenOn": {
+                                      "maxItems": 12,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "pattern": "^[0-9]{1,2}[mhdw]$"
+                                      }
+                                    }
+                                  },
+                                  "required": ["id", "kind", "inputs", "color", "hiddenOn"],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "remembered": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string",
+                                  "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
+                                },
+                                "additionalProperties": {
+                                  "type": "object",
+                                  "properties": {
+                                    "inputs": {
+                                      "type": "object",
+                                      "propertyNames": {
+                                        "type": "string",
+                                        "pattern": "^[a-zA-Z][a-zA-Z0-9]{0,31}$"
+                                      },
+                                      "additionalProperties": {
+                                        "type": "string",
+                                        "maxLength": 32
+                                      }
+                                    },
+                                    "color": {
+                                      "type": "string",
+                                      "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
+                                    }
+                                  },
+                                  "required": ["inputs", "color"],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "legendAlways": {
+                                "type": "boolean"
+                              },
+                              "panes": {
+                                "type": "object",
+                                "properties": {
+                                  "onMain": {
+                                    "maxItems": 25,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "pattern": "^[a-z0-9][a-z0-9:-]{0,63}$"
+                                    }
+                                  },
+                                  "collapsed": {
+                                    "maxItems": 25,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "pattern": "^[a-z0-9][a-z0-9:-]{0,63}$"
+                                    }
+                                  },
+                                  "sizes": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string",
+                                      "pattern": "^[a-z0-9][a-z0-9:-]{0,63}$"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "number",
+                                      "minimum": 0.25,
+                                      "maximum": 4
+                                    }
+                                  },
+                                  "maximised": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "pattern": "^[a-z0-9][a-z0-9:-]{0,63}$"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": ["onMain", "collapsed", "sizes", "maximised"],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": ["studies", "remembered", "legendAlways"],
+                            "additionalProperties": false
+                          },
+                          "drawingSnap": {
+                            "type": "boolean"
+                          },
                           "compare": {
                             "type": "object",
                             "propertyNames": {
@@ -37696,6 +38006,28 @@
                           }
                         },
                         "additionalProperties": false
+                      },
+                      "sorts": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string",
+                          "pattern": "^[a-z][A-Za-z0-9:._-]{0,159}$"
+                        },
+                        "additionalProperties": {
+                          "type": "object",
+                          "properties": {
+                            "columnId": {
+                              "type": "string",
+                              "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,31}$"
+                            },
+                            "direction": {
+                              "type": "string",
+                              "enum": ["asc", "desc"]
+                            }
+                          },
+                          "required": ["columnId", "direction"],
+                          "additionalProperties": false
+                        }
                       }
                     },
                     "additionalProperties": false
@@ -37886,6 +38218,14 @@
         "desk_drawings_holds": {
           "at": "output|11.value.chart.drawings{value}",
           "says": "each drawing id once"
+        },
+        "desk_studies_holds": {
+          "at": "output|11.value.chart.studies",
+          "says": "each indicator id once"
+        },
+        "desk_sorts_holds": {
+          "at": "output|11.value.sorts",
+          "says": "too many tables"
         }
       },
       "samples": [
@@ -41773,6 +42113,7 @@
               "bank.step_up.ownMoves.toWallet",
               "bank.step_up.ramps.setWithdrawDestination",
               "pay.step_up.payoutDestination.set",
+              "pay.step_up.receivingWallet.save",
               "bank.step_up.bills.pay",
               "bank.step_up.bills.recurring",
               "bank.step_up.global.send",

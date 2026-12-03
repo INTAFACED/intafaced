@@ -64,7 +64,7 @@ export function CheckoutSettingsView({
     <>
       {portal && <CheckoutLook portal={portal} id={SECTION.look} />}
       {portal && <CheckoutMethods portal={portal} ids={{ methods: SECTION.methods, preview: SECTION.preview }} />}
-      {portal && <ReceivingWallet portal={portal} id={SECTION.wallet} />}
+      {portal && <ReceivingWallet portal={portal} merchantId={merchantId} id={SECTION.wallet} />}
       <Section id={SECTION.current} title={c.t('cs_currentTitle')} description={c.t('cs_currentBody')}>
         <Gate resource={settings} retry={retry} rows={3}>
           {(s) =>

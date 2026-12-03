@@ -1,10 +1,11 @@
 import { useVenueRead } from './shared-read';
-import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useRef, type ReactNode } from 'react';
 import { EmailProofNotice } from '../../account';
 import { Button, Checkbox, HIDDEN_MASK, Tag } from '@intafaced/ui/lit';
-import { Table, sortRows, type Column, type SortState, type SortType } from '@intafaced/ui/lit/templates';
+import { Table, sortRows, type Column, type SortType } from '@intafaced/ui/lit/templates';
+import { useTableSort } from './table-sort';
 import { displayAmount } from '../../../shared/money';
-import { WalletProvider, signWithSessionKey, useEmbeddedWalletAddress, useWallet } from '../../protocol';
+import { WalletProvider, signWithSessionKey, useConnectWallet, useEmbeddedWalletAddress, useWallet } from '../../protocol';
 import {
   keys,
   walletTypedData,
@@ -26,7 +27,7 @@ import { feeShown } from './fee-rates';
 import { VENUE_POLL_MS } from './poll';
 import { useAsOfText, useVenueApi, word } from './venue-words';
 import { fillTotal, groupVenueFillsByOrder, readAllVenueOrders, type VenueFillGroup } from './venue-fill-groups';
-import { chooseSigner, signerOfSignature, type DeskSigner, type SessionSigning } from './session-signer';
+import { chooseSigner, signerOfSignature, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
 
 export { VENUE_POLL_MS, fillTotal, readAllVenueOrders };
 export { SETTLED_STATUSES, outcomeText, useAsOfText, useVenueApi, word } from './venue-words';
@@ -304,6 +305,7 @@ export function useExitSignerChoice(owner: string): () => ExitSigner | { needs: 
 export function useVenueActions(owner: string | null, given?: SessionSigning | null) {
   const venue = useVenueApi();
   const wallet = useWallet();
+  const connect = useConnectWallet(wallet.sign);
   const { t } = venueCopy.useCopy();
   // Not given: the session of the desk this room sits in (DeskSigningContext), none outside one.
   const fromDesk = useDeskSigning();
@@ -323,7 +325,11 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
 
   const submitSigned = useCallback(
     async (key: string, prepared: PreparedAnswer['prepared'], signature: KeptSignature): Promise<ActionResult> => {
-      const sent = await venue.submit(key, signature);
+      const sent = await whenConnected({ connect, owner: owner ?? '' }, () => venue.submit(key, signature));
+      if ('kind' in sent) {
+        refusedBeforeSend.current.add(key);
+        return { kind: 'wallet_failed', message: sent.detail ?? t('Connect declined') };
+      }
       if (!sent.ok) {
         if (sent.reason === 'uncertain') {
           refusedBeforeSend.current.delete(key);
@@ -337,7 +343,7 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
       if (!outcome.definite) return { kind: 'unknown', clientOrderId: prepared.venueClientOrderId, nonce: prepared.nonce };
       return { kind: 'outcome', outcome, reused: false, clientOrderId: prepared.venueClientOrderId, nonce: prepared.nonce };
     },
-    [venue],
+    [venue, connect, owner, t],
   );
 
   const run = useCallback<RunAction>(
@@ -350,16 +356,19 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
         const choice = chooseSigner(intent.kind, owner, sessionNow.current, signers.current.get(key));
         if ('needs' in choice) return { kind: 'refused', code: SESSION_NEEDED, message: t('Session needed'), beforeWallet: true };
         const signer = choice.signer;
-        const prepared = await venue.prepare({
-          owner,
-          signer,
-          intent,
-          actionKey: opts.actionKey,
-          stepUpApprovalId: opts.stepUpApprovalId,
-          ...(opts.venueId ? { venueId: opts.venueId } : {}),
-          ...(opts.retryRefused ? { retryRefused: true } : {}),
-          ...(opts.instant ? { instant: true } : {}),
-        });
+        const prepared = await whenConnected({ connect, owner }, () =>
+          venue.prepare({
+            owner,
+            signer,
+            intent,
+            actionKey: opts.actionKey,
+            stepUpApprovalId: opts.stepUpApprovalId,
+            ...(opts.venueId ? { venueId: opts.venueId } : {}),
+            ...(opts.retryRefused ? { retryRefused: true } : {}),
+            ...(opts.instant ? { instant: true } : {}),
+          }),
+        );
+        if ('kind' in prepared) return { kind: 'wallet_failed', message: prepared.detail ?? t('Connect declined') };
         if (!prepared.ok) return { kind: 'refused', code: prepared.code, message: prepared.message, beforeWallet: true };
         const answer = prepared.data;
         const p = answer.prepared;
@@ -409,7 +418,7 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
       void job.finally(() => inFlight.current.delete(key));
       return job;
     },
-    [owner, venue, wallet, submitSigned, t],
+    [owner, venue, wallet, connect, submitSigned, t],
   );
 
   /**
@@ -425,17 +434,20 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
       if (!kept) return run(intent, opts);
       // The same key under the signer it was signed by, or the door would read it as a different action.
       const signer = signers.current.get(key) ?? signerOfSignature(owner ?? '', kept.signedBy);
-      const prepared = await venue.prepare({
-        owner: owner ?? '',
-        signer,
-        intent,
-        actionKey: opts.actionKey,
-        ...(opts.venueId ? { venueId: opts.venueId } : {}),
-      });
+      const prepared = await whenConnected({ connect, owner: owner ?? '' }, () =>
+        venue.prepare({
+          owner: owner ?? '',
+          signer,
+          intent,
+          actionKey: opts.actionKey,
+          ...(opts.venueId ? { venueId: opts.venueId } : {}),
+        }),
+      );
+      if ('kind' in prepared) return { kind: 'unknown', clientOrderId: null, nonce: null };
       if (!prepared.ok) return { kind: 'refused', code: prepared.code, message: prepared.message, beforeWallet: true };
       return submitSigned(key, prepared.data.prepared, kept);
     },
-    [owner, venue, run, submitSigned],
+    [owner, venue, connect, run, submitSigned],
   );
   /** The signed bytes this page holds for a key, if any: what a resend after a reload sends again. */
   const keptSignature = useCallback((key: string): KeptSignature | undefined => signatures.current.get(key), []);
@@ -525,10 +537,10 @@ export type DeskSortKeys<Row> = Readonly<Record<string, { type: SortType; value:
 
 /**
  * Sorting for a desk table: off, the rows and columns as given; on, the rows in the header's order (money compared as
- * decimals, never floats) and each listed column given its header button.
+ * decimals, never floats) and each listed column given its header button. The desk remembers the order by `table`.
  */
-export function useDeskSort<Row>(rows: readonly Row[], keys: DeskSortKeys<Row>, on: boolean) {
-  const [sort, setSort] = useState<SortState | null>(null);
+export function useDeskSort<Row>(table: string, rows: readonly Row[], keys: DeskSortKeys<Row>, on: boolean) {
+  const [sort, setSort] = useTableSort(table);
   const sorted = on
     ? sortRows(
         rows,
@@ -601,7 +613,7 @@ export function FillsTable({
         ];
       })
     : rows.map((fill): FillTableRow => ({ kind: 'fill', fill, ofOrder: null }));
-  const sorting = useDeskSort(tableRows, FILL_SORT, Boolean(desk) && !groupByOrder);
+  const sorting = useDeskSort('fills', tableRows, FILL_SORT, Boolean(desk) && !groupByOrder);
   return (
     <div data-testid="venue-fills">
       <TestMark test={test} />
@@ -838,7 +850,7 @@ export function OrdersTable({
   const listed = (o: VenueOrder, rows: VenueOrder[]) => rows.some((r) => r.venueClientOrderId === o.venueClientOrderId);
   const rows = [...open, ...cancelled.filter((c) => !listed(c, open))];
   rows.push(...filled.filter((f) => f.status === 'filled' && !listed(f, rows)));
-  const sorting = useDeskSort(rows, ORDER_SORT, Boolean(desk));
+  const sorting = useDeskSort('orders', rows, ORDER_SORT, Boolean(desk));
   return (
     <div data-testid="venue-open-orders">
       <TestMark test={test} />

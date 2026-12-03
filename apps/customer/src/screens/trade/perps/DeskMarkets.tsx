@@ -1,18 +1,30 @@
 import { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Plus, Search, X } from 'lucide-react';
-import { Button, ButtonLink, MarketTable, Popover, PopoverContent, PopoverTrigger, SearchField, ToggleChips } from '@intafaced/ui/lit';
-import type { SortState } from '@intafaced/ui/lit/templates';
+import { ArrowDown, ArrowUp, Check, Plus, Search, X } from 'lucide-react';
+import { Button, ButtonLink, MarketTable, Pct, Popover, PopoverContent, PopoverTrigger, SearchField, ToggleChips } from '@intafaced/ui/lit';
 import { navigate } from '../../../app/location';
+import { fmtPct, useVenueTickers, venuePrices } from '../../../data';
 import { useSession } from '../../../features/session/session';
 import { displayAmount } from '../../../shared/money';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { TestMark } from '../../../features/trade/venue/VenueKit';
-import { addSymbol, createList, defaultSectionOf, hasSymbol, symbolsOf, useWatchlists } from '../../../features/watchlists';
+import { useTableSort } from '../../../features/trade/venue/table-sort';
+import {
+  addSymbol,
+  createList,
+  defaultSectionOf,
+  hasSymbol,
+  moveSymbol,
+  removeSymbol,
+  symbolsOf,
+  useWatchlists,
+} from '../../../features/watchlists';
 import { DeskIcon } from './desk-icons';
+import { BestPrice, DailyFigure, shownValue } from './market-figures';
 import { deskMarketsCopy } from './markets-copy';
 import {
   PERPS_LIST,
+  pressedSort,
   readRecent,
   rememberRecent,
   rowsOf,
@@ -21,15 +33,23 @@ import {
   type DeskRow,
   type SearchFilter,
   type SearchHit,
+  type Tickers,
 } from './markets-logic';
 import './markets.css';
 
 type Lists = ReturnType<typeof useWatchlists>;
 
+const NO_TICKERS: Tickers = {};
+/** A signed move in the price's own digits ("+12.5"); null when unknown. */
+const signed = (change: string | null) =>
+  change === null ? null : change.startsWith('-') ? `−${displayAmount(change.slice(1))}` : `+${displayAmount(change)}`;
+
 /**
  * The perp desk's markets column, ported from the redesign's watchlist panel: the list's name with its switcher (the
  * venue's perpetuals, then the person's own watchlists), numbered rows with sortable headers on the kit's MarketTable (a
- * grid named Markets; the picked market's row tinted), and "+ Add" at the foot. The search key opens the market search
+ * grid named Markets; the picked market's row tinted), and "+ Add" at the foot. A row shows its market's day: the change in
+ * money and percent, the mark and the value traded, then the figures the panel scrolls to. On a person's own list a row
+ * also moves up or down and comes off the list; the account keeps both, and the panel keeps which list it shows. The search key opens the market search
  * (filter chips All, Perps and Spot; Recent and Popular groups) on the kit's popover under the column's head, drawn over
  * the workspace so a column narrower than it never clips it. A perpetual
  * opens on this desk; a spot pair opens its own desk; a saved symbol the venue doesn't list now says so.
@@ -41,6 +61,8 @@ export function DeskMarkets({
   market,
   choose,
   keys = null,
+  list: listId = PERPS_LIST,
+  showList: setListId,
 }: {
   status: VenueUp;
   listing: VenueMarket[];
@@ -49,13 +71,13 @@ export function DeskMarkets({
   choose: (symbol: string) => void;
   /** The place for the search key in the panel's row; absent, it sits beside the list's name. */
   keys?: HTMLElement | null;
+  /** The list the panel shows, kept with the layout; the venue's perpetuals when none was picked. */
+  list?: string;
+  showList: (id: string) => void;
 }) {
   const { t } = deskMarketsCopy.useCopy();
   const { userId } = useSession();
   const lists = useWatchlists();
-  const [listId, setListId] = useState(PERPS_LIST);
-  const [wanted, setWanted] = useState<string | null>(null);
-  const [sort, setSort] = useState<SortState | null>(null);
   const [searching, setSearching] = useState(false);
   const head = useRef<HTMLDivElement>(null);
   const [switching, setSwitching] = useState(false);
@@ -64,9 +86,17 @@ export function DeskMarkets({
   const venue = status.venue.displayName;
 
   const saved = lists.status === 'ready' ? lists.value : [];
-  const shown = saved.find((l) => l.id === listId) ?? (wanted ? saved.find((l) => l.name === wanted) : undefined) ?? null;
-  const symbols = shown ? symbolsOf(shown) : perps.map((m) => m.symbol);
-  const rows = useMemo(() => sortDeskRows(rowsOf(symbols, listing), sort), [symbols, listing, sort]);
+  const shown = saved.find((l) => l.id === listId) ?? null;
+  const [sort, setSort] = useTableSort(`watchlist:${shown?.id ?? PERPS_LIST}`);
+  const opening = listId !== PERPS_LIST && lists.status === 'loading';
+  const title = shown?.name ?? (opening ? t('New list name') : t('Perpetuals'));
+  const symbols = useMemo(() => (shown ? symbolsOf(shown) : opening ? [] : perps.map((m) => m.symbol)), [shown, opening, perps]);
+  const read = useVenueTickers();
+  const tickers = useMemo(() => {
+    const prices = venuePrices(read);
+    return prices.status === 'ready' ? prices.data : NO_TICKERS;
+  }, [read]);
+  const rows = useMemo(() => sortDeskRows(rowsOf(symbols, listing, tickers), sort), [symbols, listing, tickers, sort]);
   const addTarget = shown ?? saved[0] ?? null;
   const targetName = addTarget?.name ?? t('New list name');
 
@@ -79,26 +109,24 @@ export function DeskMarkets({
     else setNotice(t('Not listed', { symbol, venue }));
   };
 
-  const add = async (symbol: string) => {
+  const save = async (update: Parameters<Lists['commit']>[0]) => {
     setNotice(null);
+    const outcome = await lists.commit(update);
+    if (!outcome.ok) setNotice(t('Not saved', { code: outcome.code }));
+    return outcome.ok;
+  };
+  const add = async (symbol: string) => {
     const name = targetName;
     const id = addTarget?.id ?? null;
-    const outcome = await lists.commit((latest) => {
+    let added = id;
+    const saved = await save((latest) => {
       const into = (id && latest.find((l) => l.id === id)) || latest.find((l) => l.name === name);
-      if (into) return addSymbol(latest, into.id, defaultSectionOf(into).id, symbol);
-      const made = createList(latest, name);
-      const list = made[made.length - 1]!;
-      return addSymbol(made, list.id, defaultSectionOf(list).id, symbol);
+      const all = into ? latest : createList(latest, name);
+      const list = into ?? all[all.length - 1]!;
+      added = list.id;
+      return addSymbol(all, list.id, defaultSectionOf(list).id, symbol);
     });
-    if (!outcome.ok) {
-      setNotice(t('Not saved', { code: outcome.code }));
-      return;
-    }
-    if (id) setListId(id);
-    else {
-      setListId('');
-      setWanted(name);
-    }
+    if (saved && added) setListId(added);
   };
 
   const onList = (symbol: string) => (addTarget ? hasSymbol(addTarget, symbol) : false);
@@ -123,11 +151,11 @@ export function DeskMarkets({
             className="watchlist-title"
             aria-haspopup="menu"
             aria-expanded={switching}
-            aria-label={t('Switch watchlist', { name: shown?.name ?? t('Perpetuals') })}
+            aria-label={t('Switch watchlist', { name: title })}
             onClick={() => setSwitching((open) => !open)}
             data-testid="perps-watchlist-switch"
           >
-            <span>{shown?.name ?? t('Perpetuals')}</span>
+            <span>{title}</span>
             <DeskIcon name="chevron" />
           </Button>
           {keys ? createPortal(searchKey, keys) : searchKey}
@@ -139,8 +167,6 @@ export function DeskMarkets({
             current={shown?.id ?? PERPS_LIST}
             onPick={(id) => {
               setListId(id);
-              setWanted(null);
-              setSort(null);
               setSwitching(false);
             }}
             close={() => setSwitching(false)}
@@ -166,8 +192,49 @@ export function DeskMarkets({
               },
             }}
             rows={rows}
+            loadingRows={opening ? 4 : undefined}
             numbered={t('Rank')}
+            lead={[
+              {
+                key: 'dayChange',
+                label: t('Change'),
+                align: 'end',
+                sortType: 'decimal',
+                sortLabel: t('Sort by', { column: t('Change') }),
+                cell: (r) => <Pct value={signed(r.dayChange)} />,
+              },
+              {
+                key: 'dayChangePct',
+                label: t('Change percent'),
+                align: 'end',
+                sortType: 'decimal',
+                sortLabel: t('Sort by', { column: t('Change percent') }),
+                cell: (r) => <Pct value={r.dayChangePct === null ? null : fmtPct(r.dayChangePct)} />,
+              },
+            ]}
             columns={[
+              {
+                key: 'dayVolume',
+                label: t('Volume'),
+                align: 'end',
+                sortType: 'decimal',
+                sortLabel: t('Sort by', { column: t('Volume') }),
+                cell: (r) => <span className="lt-num">{shownValue(r.dayVolume)}</span>,
+              },
+              {
+                key: 'averageVolume',
+                label: t('Average volume'),
+                align: 'end',
+                cell: (r) => (r.market ? <DailyFigure symbol={r.id} figure="averageVolume" /> : '—'),
+              },
+              { key: 'bid', label: t('Bid'), align: 'end', cell: (r) => (r.market ? <BestPrice symbol={r.id} side="bid" /> : '—') },
+              { key: 'ask', label: t('Ask'), align: 'end', cell: (r) => (r.market ? <BestPrice symbol={r.id} side="ask" /> : '—') },
+              {
+                key: 'range',
+                label: t('Year range'),
+                align: 'end',
+                cell: (r) => (r.market ? <DailyFigure symbol={r.id} figure="range" /> : '—'),
+              },
               {
                 key: 'funding',
                 label: t('Funding'),
@@ -189,11 +256,26 @@ export function DeskMarkets({
                 align: 'end',
                 sortType: 'decimal',
                 sortLabel: t('Sort by', { column: t('Open interest') }),
-                cell: (r) => <span className="lt-num">{displayAmount(r.openInterest)}</span>,
+                cell: (r) => <span className="lt-num">{shownValue(r.openInterest)}</span>,
               },
             ]}
             sort={sort}
-            onSort={setSort}
+            onSort={(asked) => setSort(pressedSort(sort, asked))}
+            action={
+              shown
+                ? (r) => (
+                    <RowKeys
+                      symbol={r.id}
+                      list={shown.name}
+                      up={sort === null && r.id !== symbols[0]}
+                      down={sort === null && r.id !== symbols[symbols.length - 1]}
+                      move={(by) => void save((latest) => moveSymbol(latest, shown.id, r.id, by))}
+                      remove={() => void save((latest) => removeSymbol(latest, shown.id, r.id))}
+                    />
+                  )
+                : undefined
+            }
+            actionLabel={t('Edit list')}
             selected={market.symbol}
             onSelect={pick}
             pickLabel={(r) => t('Contract on venue', { symbol: r.id, venue })}
@@ -235,6 +317,38 @@ export function DeskMarkets({
         ) : null}
       </div>
     </Popover>
+  );
+}
+
+/** What a person does to a row of their own list: move it one place up or down, or take it off. */
+function RowKeys({
+  symbol,
+  list,
+  up,
+  down,
+  move,
+  remove,
+}: {
+  symbol: string;
+  list: string;
+  up: boolean;
+  down: boolean;
+  move: (by: 1 | -1) => void;
+  remove: () => void;
+}) {
+  const { t } = deskMarketsCopy.useCopy();
+  return (
+    <span className="pdm-row-keys">
+      <Button tone="quiet" size="sm" disabled={!up} aria-label={t('Move up', { symbol })} onClick={() => move(-1)}>
+        <ArrowUp aria-hidden="true" />
+      </Button>
+      <Button tone="quiet" size="sm" disabled={!down} aria-label={t('Move down', { symbol })} onClick={() => move(1)}>
+        <ArrowDown aria-hidden="true" />
+      </Button>
+      <Button tone="quiet" size="sm" aria-label={t('Remove symbol', { symbol, list })} onClick={remove}>
+        <X aria-hidden="true" />
+      </Button>
+    </span>
   );
 }
 
@@ -423,10 +537,11 @@ function MarketSearch({
               {t('No match', { venue, query: query.trim() })}
             </p>
           )
-        ) : groups.recent.length + groups.popular.length > 0 ? (
+        ) : groups.recent.length + groups.popular.length + groups.matches.length > 0 ? (
           <>
             {group(t('Recent'), groups.recent)}
             {group(t('Popular'), groups.popular, t('Popular note', { venue }))}
+            {group(t('Markets'), groups.matches)}
           </>
         ) : (
           <p className="pdm-empty">{t('Nothing to show')}</p>

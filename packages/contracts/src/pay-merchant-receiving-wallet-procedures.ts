@@ -2,6 +2,8 @@ import { defineProcedure } from './procedure.js';
 import {
   outsideFundsGetInputSchema,
   outsideFundsSchema,
+  receivingWalletCancelPendingInputSchema,
+  receivingWalletCancelledSchema,
   receivingWalletGetInputSchema,
   receivingWalletSchema,
   receivingWalletSaveInputSchema,
@@ -58,6 +60,22 @@ export const PAY_MERCHANT_RECEIVING_WALLET_SAVE = defineProcedure({
       verdict: 'accept',
       input: { requestId: '11111111-1111-4111-8111-111111111111', expectedVersion: 0, family: 'evm', extendedPublicKey: 'USDC' },
     },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+/** Owner only, interactive, never an API key: cancels a pending receiving wallet change during its hold. */
+export const PAY_MERCHANT_RECEIVING_WALLET_CANCEL_PENDING = defineProcedure({
+  ...base,
+  name: 'pay.merchantReceivingWallet.cancelPending',
+  kind: 'mutation',
+  path: 'merchantReceivingWallet.cancelPending',
+  access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
+  refusals: {},
+  input: receivingWalletCancelPendingInputSchema,
+  output: receivingWalletCancelledSchema,
+  samples: [
+    { verdict: 'accept', input: {} },
     { verdict: 'refuse', input: 42 },
   ],
 });

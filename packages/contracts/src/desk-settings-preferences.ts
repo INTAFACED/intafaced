@@ -1,6 +1,6 @@
 /**
- * The account's desk settings (`trade.desk.settings`): the order defaults for each market kind the venue trades, and
- * the chart settings the desk already has, kept on the account so a second device opens the desk the same way.
+ * The account's desk settings (`trade.desk.settings`): the order defaults for each market kind the venue trades and for
+ * options, how the desk's tables are sorted, and the chart settings the desk already has, kept on the account so a second device opens the desk the same way.
  *
  * Stored through the identity preferences door (`preferences.get` / `preferences.set`, compare-and-set on `version`). A view
  * record only: it never places an order, changes a price or a balance, or is read by an authorisation. Every field is
@@ -10,12 +10,18 @@
 import { z } from 'zod';
 import { timeInForce, venueMarketSchema } from './trade-venue-door.js';
 import { marketSymbolSchema } from './market-symbol.js';
-import { CHART_TEMPLATE_DRAWINGS_MAX, templateDrawingSchema } from './chart-templates-preferences.js';
+import {
+  CHART_TEMPLATE_DRAWINGS_MAX,
+  CHART_TEMPLATE_STUDIES_MAX,
+  templateDrawingSchema,
+  templatePanesSchema,
+  templateStudySchema,
+} from './chart-templates-preferences.js';
 
 export const DESK_SETTINGS_NAMESPACE = 'trade.desk.settings' as const;
 
-/** The unit a ticket's size is typed in: the base asset or the venue's contracts. */
-export const SIZE_UNITS = ['base', 'contracts'] as const;
+/** The unit a ticket's size is typed in: the base asset, the venue's contracts, or the quote currency (dollars). */
+export const SIZE_UNITS = ['base', 'contracts', 'quote'] as const;
 export const sizeUnitSchema = z.enum(SIZE_UNITS);
 export type SizeUnit = z.infer<typeof sizeUnitSchema>;
 
@@ -33,6 +39,21 @@ export const DESK_CHART_BAR_COLOURS = ['updown', ...DESK_CHART_COLOURS] as const
 /** One market kind's order defaults: the time in force a new order starts on and the unit its size is typed in. */
 export const deskOrderDefaultsSchema = z.object({ timeInForce: timeInForce.optional(), sizeUnit: sizeUnitSchema.optional() }).strict();
 export type DeskOrderDefaults = z.infer<typeof deskOrderDefaultsSchema>;
+
+/** The times in force an option order can take, and the one a new option order starts on. */
+export const OPTION_TIMES_IN_FORCE = ['GTC', 'IOC', 'FOK'] as const;
+export type OptionTimeInForce = (typeof OPTION_TIMES_IN_FORCE)[number];
+export const deskOptionDefaultsSchema = z.object({ timeInForce: z.enum(OPTION_TIMES_IN_FORCE).optional() }).strict();
+
+/** How a desk table is sorted, by table (a watchlist by its own id): the column and the direction its rows run. */
+export const DESK_TABLE_SORTS_MAX = 100;
+export const deskTableSortSchema = z
+  .object({ columnId: z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,31}$/, 'column'), direction: z.enum(['asc', 'desc']) })
+  .strict();
+export const deskTableSortsSchema = z
+  .record(z.string().regex(/^[a-z][A-Za-z0-9:._-]{0,159}$/, 'table'), deskTableSortSchema)
+  .refine((sorts) => Object.keys(sorts).length <= DESK_TABLE_SORTS_MAX, 'too many tables');
+export type DeskTableSort = z.infer<typeof deskTableSortSchema>;
 
 /** The chart's nine switches (symbol name, status line, scales, grid, order button, alert levels). */
 export const deskChartSwitchesSchema = z
@@ -146,15 +167,29 @@ export const deskDrawingDocSchema = z
   .refine((doc) => new Set(doc.drawings.map((drawing) => drawing.id)).size === doc.drawings.length, 'each drawing id once');
 export type DeskDrawingDoc = z.infer<typeof deskDrawingDocSchema>;
 
+/** The indicators on the desk's charts, as the chart keeps them: each one's settings, and the last settings of a removed one. */
+export const deskStudiesSchema = z
+  .object({
+    studies: z.array(templateStudySchema).max(CHART_TEMPLATE_STUDIES_MAX),
+    remembered: z.record(templateStudySchema.shape.kind, templateStudySchema.pick({ inputs: true, color: true }).strict()),
+    legendAlways: z.boolean(),
+    panes: templatePanesSchema.optional(),
+  })
+  .strict()
+  .refine((store) => new Set(store.studies.map((study) => study.id)).size === store.studies.length, 'each indicator id once');
+export type DeskStudies = z.infer<typeof deskStudiesSchema>;
+
 /**
- * The chart settings: the nine switches, the drawing settings, the desk chart's interval, and per market the
- * comparisons and the drawings on it (the perp desk's chart, so they follow the person to every device). No setting the
+ * The chart settings: the nine switches, the drawing settings, the desk chart's interval, its indicators, whether a new
+ * drawing snaps to the bars' prices, and per market the comparisons and the drawings on it (the perp desk's chart, so they follow the person to every device). No setting the
  * chart lacks.
  */
 export const deskChartSettingsSchema = deskChartSwitchesSchema
   .extend(deskChartLookSchema.shape)
   .extend({
     interval: z.enum(DESK_CHART_INTERVALS).optional(),
+    studies: deskStudiesSchema.optional(),
+    drawingSnap: z.boolean().optional(),
     compare: z
       .record(marketSymbolSchema, deskComparisonsSchema)
       .refine(
@@ -169,8 +204,16 @@ export type DeskChartSettings = z.infer<typeof deskChartSettingsSchema>;
 
 export const deskSettingsValueSchema = z
   .object({
-    orders: z.object({ perpetual: deskOrderDefaultsSchema.optional(), spot: deskOrderDefaultsSchema.optional() }).strict().optional(),
+    orders: z
+      .object({
+        perpetual: deskOrderDefaultsSchema.optional(),
+        spot: deskOrderDefaultsSchema.optional(),
+        option: deskOptionDefaultsSchema.optional(),
+      })
+      .strict()
+      .optional(),
     chart: deskChartSettingsSchema.optional(),
+    sorts: deskTableSortsSchema.optional(),
   })
   .strict();
 export type DeskSettingsValue = z.infer<typeof deskSettingsValueSchema>;

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { testChain, testPolicyLive } from '../options/fixtures';
 import { useRef, useState } from 'react';
 import type { VenueMarket } from '../../../features/trade/venue-api';
+import { DeskSettingsProvider, type DeskSettingsValue } from './desk-settings';
 import { OptionChain, OptionPayoff, useDeskOptions } from './DeskOptions';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -41,22 +42,24 @@ vi.mock('../rooms/write', async (original) => ({
 const choose = vi.fn();
 const under = (base: string) =>
   ({ symbol: `${base}-PERP`, baseAsset: base, tickSize: '1', mark: { known: true, value: '61000' } }) as VenueMarket;
-function Desk({ base = 'BTC' }: { base?: string }) {
+function Desk({ base = 'BTC', kept = {} }: { base?: string; kept?: DeskSettingsValue }) {
   const options = useDeskOptions();
   const layer = useRef<HTMLDivElement>(null);
   const [bar, setBar] = useState<HTMLElement | null>(null);
   const [keys, setKeys] = useState<HTMLElement | null>(null);
   return (
-    <div ref={layer} data-testid="desk">
-      <span ref={setBar} />
-      <span ref={setKeys} />
-      <div data-testid="chain">
-        <OptionChain options={options} under={under(base)} choose={choose} bar={bar} keys={keys} layer={layer} />
+    <DeskSettingsProvider value={{ record: { status: 'ready', value: kept }, change: vi.fn() }}>
+      <div ref={layer} data-testid="desk">
+        <span ref={setBar} />
+        <span ref={setKeys} />
+        <div data-testid="chain">
+          <OptionChain options={options} under={under(base)} choose={choose} bar={bar} keys={keys} layer={layer} />
+        </div>
+        <div data-testid="payoff">
+          <OptionPayoff options={options} />
+        </div>
       </div>
-      <div data-testid="payoff">
-        <OptionPayoff options={options} />
-      </div>
-    </div>
+    </DeskSettingsProvider>
   );
 }
 
@@ -119,6 +122,15 @@ describe("the perp desk's Options layout", () => {
       await act(async () => void el.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
     expect(api.preview).not.toHaveBeenCalled();
     expect(api.place).not.toHaveBeenCalled();
+  });
+
+  it('an option order starts on the time in force the account keeps for options', async () => {
+    act(() => root.render(<Desk kept={{ orders: { option: { timeInForce: 'IOC' } } }} />));
+    await trade('TEST-BTC-25DEC26-60000-C');
+    await type('Size in contracts', '1');
+    await type('Limit price', '500');
+    await click(button('Review order'));
+    expect(api.preview).toHaveBeenCalledWith(expect.objectContaining({ timeInForce: 'IOC', postOnly: false }));
   });
 
   it('a paper contract: every figure says TEST, its payoff follows the ticket, and its order is reviewed and placed', async () => {
