@@ -147,7 +147,11 @@ export function assertTradingLevel(principal: Principal, kind: VenueIntent['kind
  */
 export function assertOwnWalletWithdrawal(principal: Principal, owner: string, intent: VenueIntent): void {
   if (intent.kind !== 'withdraw' || TIER_ORDER[principal.tier] >= TIER_ORDER.basic) return;
-  if (String(intent.destination ?? '').toLowerCase() !== owner.toLowerCase()) {
+  if (
+    String(intent.destination ?? '')
+      .trim()
+      .toLowerCase() !== owner.trim().toLowerCase()
+  ) {
     throw new UserVenueDoorError(
       'until your identity is verified, a withdrawal goes only to your own wallet, the one this venue account belongs to',
       'trade.venue.withdraw_own_wallet_only',
@@ -2317,6 +2321,13 @@ export class UserVenueDoor {
     if (!requiresLiveWalletConnection(req.intent, req.caller)) return;
     if (this.deps.walletConnection) {
       await this.deps.walletConnection.assertLive(req.userId, req.owner);
+      if (req.intent.kind === 'withdraw') {
+        const destination = (req.intent.destination ?? '').trim().toLowerCase();
+        if (!ADDRESS_RE.test(destination)) invalid('destination must be a wallet address (0x and 40 hex)');
+        if (destination !== req.owner.trim().toLowerCase()) {
+          await this.deps.walletConnection.screenAddress(destination);
+        }
+      }
       return;
     }
     if (!isExplicitDevOrTest(this.deps.appEnv)) {
@@ -2333,26 +2344,33 @@ export class UserVenueDoor {
    * agent's account freeze, J-support-public-20 #7), while the person holds their own open self-freeze
    * (`trade.account_frozen_self`), until the person has proved the account's email (J-identity-01
    * #8: "a plain gate saying the email must be proved first"), and while `trade_crypto` is not `active` on
-   * `kyc.gates.read` (I-kyc-compliance-07). All checks run per call; while any cannot be read, the order is refused
-   * too. Nothing is prepared, stored or sent; a cancel and a reduce-only order still go, so the person's own funds on
-   * the venue are untouched and nobody is trapped.
+   * `kyc.gates.read` (I-kyc-compliance-07). An `approve_agent` grant is also refused while the person holds an open
+   * self-freeze (`trade.account_frozen_self`, J-wallet-13: "no agent permission or API key can be given"). All checks
+   * run per call; while any cannot be read, the action is refused too. Nothing is prepared, stored or sent; cancels,
+   * `revoke_agent`, withdrawals and reduce-only orders still go, so the person's own funds on the venue are untouched
+   * and nobody is trapped.
    */
   private async assertIdentityAdmits(userId: string, intent: VenueIntent): Promise<IdentityOrderGates | null> {
     const read = this.deps.tradingRestriction;
     const kycGates = this.deps.kycGates;
-    if ((!read && !kycGates) || !addsExposure(intent)) return null;
+    const isOrder = addsExposure(intent);
+    const isAgentGrant = intent.kind === 'approve_agent';
+    if (!isOrder && !isAgentGrant) return null;
+    if (!read && (!isOrder || !kycGates)) return null;
     const [gates, caps] = await Promise.all([
       read
         ? read.read(userId).catch((err: unknown) => {
             if (!(err instanceof TradingRestrictionUnavailable)) throw err;
             throw new UserVenueDoorError(
-              'your account restriction could not be read just now, so no new order is placed; nothing was signed or sent',
+              isAgentGrant
+                ? 'your account freeze status could not be read just now, so no agent permission is given; nothing was signed or sent'
+                : 'your account restriction could not be read just now, so no new order is placed; nothing was signed or sent',
               'trade.account_restriction_unavailable',
               503,
             );
           })
         : Promise.resolve(null),
-      kycGates
+      isOrder && kycGates
         ? kycGates.read(userId).catch((err: unknown) => {
             if (!(err instanceof KycGatesUnavailable)) throw err;
             throw new UserVenueDoorError(
@@ -2364,7 +2382,7 @@ export class UserVenueDoor {
         : Promise.resolve(null),
     ]);
     if (gates) {
-      if (gates.restricted) {
+      if (isOrder && gates.restricted) {
         throw new UserVenueDoorError(
           'your account is restricted from trading, so no new order is placed; your funds stay in your own wallet and venue account',
           'trade.account_restricted',
@@ -2373,12 +2391,14 @@ export class UserVenueDoor {
       }
       if (gates.selfFrozen) {
         throw new UserVenueDoorError(
-          'you froze this account, so no new order is placed; your funds stay in your own wallet and venue account, which only your wallet controls',
+          isAgentGrant
+            ? 'you froze this account, so no agent permission can be given; your funds stay in your own wallet and venue account, which only your wallet controls'
+            : 'you froze this account, so no new order is placed; your funds stay in your own wallet and venue account, which only your wallet controls',
           'trade.account_frozen_self',
           423,
         );
       }
-      if (gates.emailProof !== 'accepted') {
+      if (isOrder && gates.emailProof !== 'accepted') {
         throw new UserVenueDoorError(
           'prove your email before placing an order; nothing was signed or sent',
           'trade.email_proof_required',
@@ -2386,7 +2406,7 @@ export class UserVenueDoor {
         );
       }
     }
-    if (caps) {
+    if (isOrder && caps) {
       const tradeCap = caps.capabilities.find((c) => c.capability === 'trade_crypto');
       if (tradeCap?.state === 'inactive') {
         throw new UserVenueDoorError(
@@ -2508,6 +2528,11 @@ export class UserVenueDoor {
 
     const ownerAddress = (req.owner ?? '').trim().toLowerCase();
     if (!ADDRESS_RE.test(ownerAddress)) invalid('owner must be the wallet address of the venue account (0x and 40 hex)');
+    if (intent.kind === 'withdraw') {
+      const destination = (intent.destination ?? '').trim().toLowerCase();
+      if (!ADDRESS_RE.test(destination)) invalid('destination must be a wallet address (0x and 40 hex)');
+      intent = { ...intent, destination };
+    }
     await this.assertWalletConnectionLive({ userId: principal.userId, owner: ownerAddress, intent, caller });
 
     // A withdrawal spends identity's step-up first: nothing is read, prepared or stored before it passes.
@@ -2572,6 +2597,9 @@ export class UserVenueDoor {
     if (finalIntent.kind === 'schedule_cancel')
       finalIntent = this.scheduleCancelIntent(venue, finalIntent, existing?.prepared.intent ?? null);
     if (existing) {
+      if (existing.signature === null && finalIntent.kind === 'approve_agent') {
+        await this.assertIdentityAdmits(principal.userId, finalIntent);
+      }
       // A stored order is repriced with the coupon use it already took, never a new one.
       finalIntent = await eachOrder(
         finalIntent,

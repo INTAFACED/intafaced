@@ -8,6 +8,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApiClient, type ApiClient } from '../../../shared/api';
 import type { VenueMarket } from '../../../features/trade/venue-api';
+import { stamp } from '../../../shared/time';
 import type { PriceAlert } from '../../notifications/notify-api';
 import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
 import { stepPrice } from './price-step';
@@ -93,7 +94,10 @@ let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
   calls = [];
-  answers = { 'notify.alerts': () => trpc({ items: [], evaluation: LIVE }) };
+  answers = {
+    'notify.alerts': () => trpc({ items: [], evaluation: LIVE }),
+    'notify.alertTriggers': () => trpc({ retentionDays: 7, items: [] }),
+  };
   session.api = createApiClient({ fetch: fakeFetch, token: () => 'tok' });
   session.userId = USER;
   host = document.createElement('div');
@@ -132,7 +136,11 @@ function type(input: HTMLInputElement | HTMLSelectElement, value: string) {
     input.dispatchEvent(new Event(input instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
   });
 }
-const trigger = () => host.querySelector<HTMLSelectElement>('[data-testid="perps-alert-dialog"] select')!;
+const choice = (label: string) =>
+  [...host.querySelectorAll<HTMLSelectElement>('[data-testid="perps-alert-dialog"] select')].find(
+    (one) => one.previousElementSibling?.textContent === label,
+  )!;
+const trigger = () => choice('Trigger');
 const posted = (path: string) => calls.filter((c) => c.path === path).map((c) => c.body);
 
 describe('the perp desk alerts panel', () => {
@@ -143,7 +151,7 @@ describe('the perp desk alerts panel', () => {
     act(() => byText('Add alert')!.click());
     const dialog = q('[data-testid="perps-alert-dialog"]')!;
     expect(dialog.getAttribute('aria-label')).toBe('Add price alert');
-    expect(field('Market').value).toBe('BTC-PERP');
+    expect(choice('Market').value).toBe('BTC-PERP');
     expect(field('Target price').value).toBe('60000');
     expect(dialog.textContent).toContain('Mark: 60000');
     type(trigger(), 'less_than');
@@ -200,7 +208,7 @@ describe('the perp desk alerts panel', () => {
     expect(q('[data-testid="perps-alerts"] [role="status"]')?.textContent).toBe('Alert deleted.');
   });
 
-  it('names a market the venue does not list, and sends nothing for a price that is not one', async () => {
+  it('names a market the venue no longer lists, and sends nothing for a price that is not one', async () => {
     act(() => root.render(<Desk panel={false} start={{ mode: 'create' }} />));
     await settle();
     type(field('Target price'), '0');
@@ -212,40 +220,48 @@ describe('the perp desk alerts panel', () => {
     expect(host.textContent).not.toContain('Enter a price above zero');
     expect(field('Target price').getAttribute('aria-invalid')).not.toBe('true');
 
-    type(field('Market'), 'NOPE-PERP');
-    type(field('Target price'), '1.5');
-    expect(byLabel('Increase target price')).toBeNull();
-    expect(host.textContent).toContain('Mark: not known');
     answers['notify.createAlert'] = () => refusal(400, 'alert.venue_market_unlisted');
     act(() => byText('Save alert')!.click());
     await settle();
     expect(posted('notify.createAlert')).toEqual([
-      { kind: 'price', market: { kind: 'venue', symbol: 'NOPE-PERP' }, direction: 'above', targetPrice: '1.5', condition: 'greater_than' },
+      { kind: 'price', market: { kind: 'venue', symbol: 'BTC-PERP' }, direction: 'above', targetPrice: '70000', condition: 'greater_than' },
     ]);
-    expect(q('[data-testid="perps-alert-dialog"] [role="alert"]')?.textContent).toBe('NOPE-PERP is not a market the venue lists.');
+    expect(q('[data-testid="perps-alert-dialog"] [role="alert"]')?.textContent).toBe('BTC-PERP is not a market the venue lists.');
+  });
+
+  it('the market comes from a list of the venue’s perps, and a press on the mark puts it in the target (#12735)', async () => {
+    act(() => root.render(<Desk panel={false} start={{ mode: 'create' }} />));
+    await settle();
+    expect([...choice('Market').options].map((one) => one.value)).toEqual(['BTC-PERP', 'ETH-PERP']);
+    type(field('Target price'), '61000');
+    act(() => byText('Mark: 60000')!.click());
+    expect(field('Target price').value).toBe('60000');
+    // The mark is not a target of the person's own: it follows the market they pick next.
+    type(choice('Market'), 'ETH-PERP');
+    expect(field('Target price').value).toBe('3000');
   });
 
   it("opened from a chart on another market, the dialog names that chart's market, its mark and its tick (#12312)", async () => {
     act(() => root.render(<Desk panel={false} start={{ mode: 'create', symbol: 'ETH-PERP' }} />));
     await settle();
-    expect(field('Market').value).toBe('ETH-PERP');
+    expect(choice('Market').value).toBe('ETH-PERP');
     expect(field('Target price').value).toBe('3000');
     expect(q('[data-testid="perps-alert-dialog"]')!.textContent).toContain('Mark: 3000');
     act(() => byLabel('Increase target price')!.click());
     expect(field('Target price').value).toBe('3000.01');
   });
 
-  it('naming another listed market shows its mark, puts an untouched target at it, and steps by its tick (#12086)', async () => {
+  it('picking another market shows its mark, puts an untouched target at it, and steps by its tick (#12086)', async () => {
     act(() => root.render(<Desk panel={false} start={{ mode: 'create' }} />));
     await settle();
     expect(field('Target price').value).toBe('60000');
-    type(field('Market'), 'ETH-PERP');
+    type(choice('Market'), 'ETH-PERP');
     expect(field('Target price').value).toBe('3000');
     expect(q('[data-testid="perps-alert-dialog"]')!.textContent).toContain('Mark: 3000');
     act(() => byLabel('Increase target price')!.click());
     expect(field('Target price').value).toBe('3000.01');
     // A target the person set stays theirs when the market changes back; the mark beside it follows the market.
-    type(field('Market'), 'BTC-PERP');
+    type(choice('Market'), 'BTC-PERP');
     expect(field('Target price').value).toBe('3000.01');
     expect(q('[data-testid="perps-alert-dialog"]')!.textContent).toContain('Mark: 60000');
   });
@@ -286,6 +302,72 @@ describe('the perp desk alerts panel', () => {
     expect(q('[data-testid="perps-alert-row"]')).toBeNull();
     act(() => void document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
     expect(q('[data-testid="perps-alerts"]')).toBeNull();
+  });
+
+  it('a fired alert moves from Manage to Activity with its price and time, and is there after a reload (#12735)', async () => {
+    const firedAt = '2026-12-02T09:30:00.000Z';
+    const fired = row({ status: 'fired', firedAt });
+    const open = row({ id: '22222222-2222-4222-8222-222222222222', targetPrice: '70000' });
+    const firedRows = () => [...host.querySelectorAll('[data-testid="perps-alert-fired"]')].map((one) => one.textContent);
+    answers['notify.alerts'] = () => trpc({ items: [row(), open], evaluation: LIVE });
+    act(() => root.render(<Desk />));
+    await settle();
+    expect(host.querySelectorAll('[data-testid="perps-alert-row"]')).toHaveLength(2);
+    act(() => byText('Activity')!.click());
+    expect(q('[data-testid="perps-alerts"]')!.textContent).toContain('None of your alerts has fired.');
+
+    // It fires: the list is the first to say so, before the log is read again.
+    answers['notify.alerts'] = () => trpc({ items: [fired, open], evaluation: LIVE });
+    answers['notify.deleteAlert'] = () => trpc({ deleted: false });
+    act(() => byText('Manage')!.click());
+    act(() => byLabel('Delete the alert on BTC-PERP at 65000.5')!.click());
+    await settle();
+    expect(host.querySelectorAll('[data-testid="perps-alert-row"]')).toHaveLength(1);
+    act(() => byText('Activity')!.click());
+    const said = `BTC-PERPRose above 65000.5${stamp(firedAt, 'device')}`;
+    expect(firedRows()).toEqual([said]);
+
+    act(() => root.unmount());
+    answers['notify.alertTriggers'] = () =>
+      trpc({
+        retentionDays: 7,
+        items: [
+          {
+            alertId: ID,
+            seq: 1,
+            marketId: 'BTC-PERP',
+            condition: 'greater_than',
+            targetPrice: '65000.5',
+            markPrice: '65001',
+            firedAt,
+            notificationId: null,
+            deliveries: [],
+            webhook: null,
+          },
+        ],
+      });
+    root = createRoot(host);
+    act(() => root.render(<Desk />));
+    await settle();
+    expect(firedRows()).toEqual([said]);
+    expect(q('time')!.getAttribute('datetime')).toBe(firedAt);
+  });
+
+  it('keeps the fired alerts where the platform keeps no log, and names a log that can’t be read', async () => {
+    answers['notify.alerts'] = () => trpc({ items: [row({ status: 'fired', firedAt: '2026-12-02T09:30:00.000Z' })], evaluation: LIVE });
+    answers['notify.alertTriggers'] = () => refusal(412, 'notify.alert_trigger_log_retention_unset');
+    act(() => root.render(<Desk />));
+    await settle();
+    expect(host.querySelectorAll('[data-testid="perps-alert-fired"]')).toHaveLength(1);
+    expect(q('[data-testid="perps-alerts"] [role="alert"]')).toBeNull();
+
+    act(() => root.unmount());
+    answers['notify.alertTriggers'] = () => refusal(500, 'INTERNAL_SERVER_ERROR');
+    root = createRoot(host);
+    act(() => root.render(<Desk />));
+    await settle();
+    expect(host.querySelectorAll('[data-testid="perps-alert-fired"]')).toHaveLength(1);
+    expect(byText('Try again')).toBeDefined();
   });
 
   it('says when no alert can fire', async () => {

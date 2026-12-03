@@ -122,6 +122,30 @@ class MemoryWalletConnectionGate {
       );
     }
   }
+
+  async screenAddress(address: string): Promise<void> {
+    if (this.down) {
+      throw new UserVenueDoorError(
+        'the wallet connection and sanctions check could not be completed just now, so nothing was prepared or sent',
+        'trade.wallet_connection_unavailable',
+        503,
+      );
+    }
+    if (this.sanctionsUnset) {
+      throw new UserVenueDoorError(
+        'The wallet sanctions list is not set, so no wallet can be screened or connected. Nothing was connected.',
+        'trade.wallet_sanctions_unset',
+        412,
+      );
+    }
+    if (this.sanctioned.has(address.toLowerCase())) {
+      throw new UserVenueDoorError(
+        'This wallet is on the sanctions list, so it cannot be connected or used. Nothing was connected.',
+        'trade.wallet_sanctioned',
+        403,
+      );
+    }
+  }
 }
 
 describe('UserVenueDoor requires a live, unsanctioned venue-wallet connection (#12624)', () => {
@@ -442,5 +466,105 @@ describe('UserVenueDoor requires a live, unsanctioned venue-wallet connection (#
     const positions = (await sim.positions({ venueId: sim.venue.id, owner: LIVE, subAccount: null })).value;
     const ethPos = positions.find((p) => p.symbol === 'ETH-PERP');
     expect(ethPos?.size ?? ZERO).toBe(ZERO);
+  });
+
+  it('refuses a withdrawal to a sanctioned, unset-list, or unreadable destination at prepare (before step-up or storage) and again at first submit, while admitting clean unconnected destinations (#12774)', async () => {
+    const destination = '0x' + 'de'.repeat(20);
+    const gate = new MemoryWalletConnectionGate();
+    gate.connect(USER, LIVE);
+    gate.sanctioned.add(destination);
+
+    let stepUps = 0;
+    let venuePrepares = 0;
+    const store = new InMemoryPreparedActionStore();
+    const d = new UserVenueDoor({
+      connect: async () => {
+        const venue = await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 });
+        return new Proxy(venue, {
+          get(target, prop, receiver) {
+            if (prop === 'prepare') {
+              return (...args: Parameters<typeof target.prepare>) => {
+                venuePrepares++;
+                return target.prepare(...args);
+              };
+            }
+            return Reflect.get(target, prop, receiver);
+          },
+        });
+      },
+      appEnv: 'test',
+      store,
+      stepUp: { require: async () => ((stepUps += 1), { stepUpEventId: 'step-1', consumedAt: null, replayed: false }) },
+      builder: null,
+      now: () => new Date(),
+      listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC'])),
+      ordersPageMax: 50,
+      slippageCapBps: null,
+      closeSlippageBps: 1000,
+      walletConnection: gate,
+    });
+
+    const mkWithdraw = (suffix: string, dest = destination) => ({
+      kind: 'withdraw' as const,
+      asset: 'USDC',
+      amount: a('10'),
+      destination: dest,
+      withdrawalKey: `withdraw:${LIVE}:12774:${suffix}`,
+    });
+
+    // Listed destination (including mixed case) is refused at prepare before step-up, venue dial, or storage.
+    const listedKey = mkWithdraw('listed', destination.toUpperCase().replace('0X', '0x'));
+    await expect(d.prepare(principal, { owner: LIVE, signer: { role: 'owner', address: LIVE }, intent: listedKey })).rejects.toMatchObject({
+      code: 'trade.wallet_sanctioned',
+      status: 403,
+    });
+    expect(stepUps).toBe(0);
+    expect(venuePrepares).toBe(0);
+    expect(await store.find(USER, listedKey.withdrawalKey)).toBeNull();
+
+    // Blank sanctions list and unreadable list refuse at prepare before step-up or storage.
+    gate.sanctioned.delete(destination);
+    gate.sanctionsUnset = true;
+    await expect(
+      d.prepare(principal, { owner: LIVE, signer: { role: 'owner', address: LIVE }, intent: mkWithdraw('unset') }),
+    ).rejects.toMatchObject({ code: 'trade.wallet_sanctions_unset', status: 412 });
+    gate.sanctionsUnset = false;
+    gate.down = true;
+    await expect(
+      d.prepare(principal, { owner: LIVE, signer: { role: 'owner', address: LIVE }, intent: mkWithdraw('down') }),
+    ).rejects.toMatchObject({ code: 'trade.wallet_connection_unavailable', status: 503 });
+    expect(stepUps).toBe(0);
+    expect(venuePrepares).toBe(0);
+
+    // Clean unconnected destination prepares; if sanctioned, unset, or unreadable before first submit, first submit refuses with no signature stored.
+    gate.down = false;
+    const prepared = await d.prepare(principal, { owner: LIVE, signer: { role: 'owner', address: LIVE }, intent: mkWithdraw('post-prep') });
+    expect(stepUps).toBe(1);
+    const sig = await signWith(liveKey, prepared.prepared);
+
+    gate.sanctioned.add(destination);
+    await expect(d.submit(principal, prepared.actionKey, sig)).rejects.toMatchObject({ code: 'trade.wallet_sanctioned', status: 403 });
+    expect((await store.find(USER, prepared.actionKey))?.signature).toBeNull();
+
+    gate.sanctioned.delete(destination);
+    gate.sanctionsUnset = true;
+    await expect(d.submit(principal, prepared.actionKey, sig)).rejects.toMatchObject({
+      code: 'trade.wallet_sanctions_unset',
+      status: 412,
+    });
+    expect((await store.find(USER, prepared.actionKey))?.signature).toBeNull();
+
+    gate.sanctionsUnset = false;
+    gate.down = true;
+    await expect(d.submit(principal, prepared.actionKey, sig)).rejects.toMatchObject({
+      code: 'trade.wallet_connection_unavailable',
+      status: 503,
+    });
+    expect((await store.find(USER, prepared.actionKey))?.signature).toBeNull();
+
+    // Once the clean destination passes screening, first submit succeeds even though destination is not connected.
+    gate.down = false;
+    const sent = await d.submit(principal, prepared.actionKey, sig);
+    expect(sent.outcome).toMatchObject({ definite: true, accepted: true });
   });
 });

@@ -8,6 +8,8 @@ import { perpsCopy } from './copy';
 export type PanelHead = {
   market: VenueMarket;
   perps: readonly VenueMarket[];
+  /** Every market the venue lists, spot too, for the chart's search; absent, its perpetuals. */
+  listing?: readonly VenueMarket[];
   choose: (symbol: string) => void;
   restore: () => void;
   /** Whether the layout still holds its preset's panels, so its borders have a place to go back to; absent, yes. */
@@ -22,9 +24,18 @@ export type PanelHead = {
   items?: readonly MenuItemSpec[];
 };
 
+/** What every panel's menu holds: the panel's own items, then putting the borders back. */
+export function usePanelItems(head: PanelHead): MenuItemSpec[] {
+  const { t } = perpsCopy.useCopy();
+  return [
+    ...(head.items ?? []),
+    { key: 'restore', label: t('Put the borders back'), disabled: head.canRestore === false, onSelect: head.restore },
+  ];
+}
+
 /**
  * One flat panel: a thin header row with its link group's square, its name, a search field showing the market it
- * follows, its own keys (the chart's alert key) and a ⋮ menu; its body scrolls.
+ * follows, and a ⋮ menu; its body scrolls.
  */
 export function Panel({
   name,
@@ -32,8 +43,6 @@ export function Panel({
   testId,
   type,
   account = false,
-  figures,
-  tools,
   children,
 }: {
   name: string;
@@ -43,13 +52,10 @@ export function Panel({
   type?: string;
   /** A panel on the whole account: no market to search or link. */
   account?: boolean;
-  /** Figures right after the market's search field (the chart's last price and change). */
-  figures?: React.ReactNode;
-  /** Keys after the market's search field (the chart's alert key). */
-  tools?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const { t } = perpsCopy.useCopy();
+  const items = usePanelItems(head);
   const symbol = head.market.symbol;
   return (
     <section
@@ -72,8 +78,6 @@ export function Panel({
           {name}
         </span>
         {account ? null : <MarketSearch head={head} />}
-        {figures}
-        {tools}
         <Menu
           tone="quiet"
           size="sm"
@@ -81,10 +85,7 @@ export function Panel({
           triggerLabel={t('Panel menu')}
           label={<EllipsisVertical aria-hidden="true" />}
           container={head.layer}
-          items={[
-            ...(head.items ?? []),
-            { key: 'restore', label: t('Put the borders back'), disabled: head.canRestore === false, onSelect: head.restore },
-          ]}
+          items={items}
         />
       </header>
       <div className="pd-panel-body">{children}</div>
@@ -100,7 +101,7 @@ function MarketSearch({ head }: { head: PanelHead }) {
   const { t } = perpsCopy.useCopy();
   const list = useId();
   const [draft, setDraft] = useState<string | null>(null);
-  const missing = draft !== null && draft.trim() !== '' && pick(head.perps, draft) === null;
+  const missing = draft !== null && draft.trim() !== '' && chooseTyped(head.perps, draft) === null;
   return (
     <>
       <SearchField
@@ -118,7 +119,7 @@ function MarketSearch({ head }: { head: PanelHead }) {
         onKeyDown={(e) => {
           if (e.key === 'Escape') setDraft(null);
           if (e.key !== 'Enter' || draft === null) return;
-          const found = pick(head.perps, draft);
+          const found = chooseTyped(head.perps, draft);
           if (!found) return;
           head.choose(found.symbol);
           setDraft(null);
@@ -134,7 +135,7 @@ function MarketSearch({ head }: { head: PanelHead }) {
 }
 
 /** The market a typed name means: its symbol, else its coin, else the first symbol it starts; any case. */
-function pick(perps: readonly VenueMarket[], typed: string): VenueMarket | null {
+export function chooseTyped(perps: readonly VenueMarket[], typed: string): VenueMarket | null {
   const q = typed.trim().toUpperCase();
   if (!q) return null;
   return (
