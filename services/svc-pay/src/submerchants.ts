@@ -497,13 +497,13 @@ export class SubMerchantService {
            AND area = ${key.area}
            AND (
              pg_current_xact_id_if_assigned() IS NULL
-             OR xmin <> (
-               SELECT l.transactionid
+             OR NOT EXISTS (
+               SELECT 1
                  FROM pg_locks l
                 WHERE l.pid = pg_backend_pid()
                   AND l.locktype = 'transactionid'
                   AND l.mode = 'ExclusiveLock'
-                LIMIT 1
+                  AND l.transactionid = pay.merchant_permission_events.xmin
              )
            )
          ORDER BY seq DESC
