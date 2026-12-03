@@ -290,6 +290,43 @@ if (!available) {
         code: 'auth.not_found',
       });
     });
+
+    it('a frozen account refuses auth.account_frozen identically for a wrong code and a right code without spending the code', async () => {
+      const a = await account();
+      await db.sql`UPDATE users SET status = 'frozen' WHERE id = ${a.userId}`;
+      await expect(mint(a, WRONG)).rejects.toMatchObject({ code: 'auth.account_frozen' });
+      await expect(mint(a, a.codes[0]!)).rejects.toMatchObject({ code: 'auth.account_frozen' });
+      const cred = {
+        credentialId: 'cred-frozen',
+        publicKey: Buffer.from('pk').toString('base64'),
+        counter: 0,
+        createdAt: new Date().toISOString(),
+      };
+      await expect(enrollPasskeyAfterRecoveryCode(db.sql, { userId: a.userId, code: WRONG, cred })).rejects.toMatchObject({
+        code: 'auth.account_frozen',
+      });
+      await expect(enrollPasskeyAfterRecoveryCode(db.sql, { userId: a.userId, code: a.codes[0]!, cred })).rejects.toMatchObject({
+        code: 'auth.account_frozen',
+      });
+      expect(await keyCount(a.userId)).toBe(0);
+      expect(await hashesOf(a.userId)).toHaveLength(10);
+    });
+
+    it('a revoked session refuses auth.session_revoked identically for a wrong code and a right code without spending the code', async () => {
+      const a = await account();
+      await db.sql`UPDATE sessions SET revoked = true WHERE id = ${a.sessionId}`;
+      await expect(
+        openLiveSessionAfterRecoveryCode(db.sql, { userId: a.userId, sessionId: a.sessionId, code: WRONG }),
+      ).rejects.toMatchObject({
+        code: 'auth.session_revoked',
+      });
+      await expect(
+        openLiveSessionAfterRecoveryCode(db.sql, { userId: a.userId, sessionId: a.sessionId, code: a.codes[0]! }),
+      ).rejects.toMatchObject({ code: 'auth.session_revoked' });
+      await expect(mint(a, WRONG)).rejects.toMatchObject({ code: 'auth.session_revoked' });
+      await expect(mint(a, a.codes[0]!)).rejects.toMatchObject({ code: 'auth.session_revoked' });
+      expect(await hashesOf(a.userId)).toHaveLength(10);
+    });
   });
 
   describe('the session must be the caller own, live session', () => {

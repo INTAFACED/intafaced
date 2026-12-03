@@ -8,11 +8,7 @@
  * used twice, and a success clears the counter.
  */
 import type { Sql } from 'postgres';
-import { z } from 'zod';
-import { PlaceDoorError } from './place-door.js';
-import { assertOwnLiveSession, redeemRecoveryCode, type RecoveryRedeemCode } from './recovery-redeem.js';
-
-const SessionRow = z.object({ id: z.string(), user_id: z.string() });
+import { assertOwnLiveSession, assertOwnLiveSessionLocked, redeemRecoveryCode, type RecoveryRedeemCode } from './recovery-redeem.js';
 
 export class RedeemRecoverySessionError extends Error {
   constructor(
@@ -39,15 +35,16 @@ export async function openLiveSessionAfterRecoveryCode(
 ): Promise<{ id: string; userId: string }> {
   recoveryCodeOpensSession(input.code);
   const live = await assertOwnLiveSession(sql, input.userId, input.sessionId);
-  return redeemRecoveryCode(sql, { userId: input.userId, code: input.code, make }, async (tx) => {
-    const rows = SessionRow.array().parse(
-      await tx`
-      SELECT id, user_id FROM sessions
-       WHERE id = ${live.id} AND user_id = ${input.userId} AND revoked = false AND expires_at > now()
-       FOR UPDATE
-    `,
-    );
-    if (!rows[0]) throw new PlaceDoorError('Session is revoked', 'auth.session_revoked');
-    return live;
-  });
+  return redeemRecoveryCode(
+    sql,
+    {
+      userId: input.userId,
+      code: input.code,
+      make,
+      beforeCode: async (tx) => {
+        await assertOwnLiveSessionLocked(tx, input.userId, live.id);
+      },
+    },
+    async () => live,
+  );
 }

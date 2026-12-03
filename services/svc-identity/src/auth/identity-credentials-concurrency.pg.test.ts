@@ -535,7 +535,7 @@ if (!available) {
           {
             userId: registered.userId,
             sessionId: principal.sid,
-            proof: { totpCode: totp(rep.secret, { at: new Date(Date.now() + 31_000) }) },
+            proof: { totpCode: totp(rep.secret, { at: new Date(Date.now() + 30_000) }) },
             action: 'api_key.create',
             scopes: ['identity:read'],
           },
@@ -596,6 +596,21 @@ if (!available) {
         });
 
         await expect(singleAuth.exchangeApiKey(rotated.key)).rejects.toMatchObject({ code: 'auth.account_frozen' });
+
+        await expect(
+          enrollPasskeyAfterRecoveryCode(singleSql, {
+            userId: registered.userId,
+            code: 'ZZZZZ-ZZZZZ',
+            cred: pk.stored,
+          }),
+        ).rejects.toMatchObject({ code: 'auth.account_frozen' });
+        await expect(
+          enrollPasskeyAfterRecoveryCode(singleSql, {
+            userId: registered.userId,
+            code: replaced.recoveryCodes[2]!,
+            cred: pk.stored,
+          }),
+        ).rejects.toMatchObject({ code: 'auth.account_frozen' });
 
         const liveKeys = await singleSql<
           Array<{ id: string }>
