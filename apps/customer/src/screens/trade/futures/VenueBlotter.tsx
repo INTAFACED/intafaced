@@ -334,7 +334,7 @@ function PositionsTable({
   const [open, setOpen] = useState<{ kind: 'protect' | 'reverse'; position: VenuePosition } | null>(null);
   const liveOf = (symbol: string) => rows.find((r) => r.symbol === symbol && parseAmount(r.size) > 0n) ?? null;
   const dialogMarket = open && open.position.symbol === market.symbol ? market : null;
-  const sorting = useDeskSort(rows, POSITION_SORT, Boolean(desk));
+  const sorting = useDeskSort('positions', rows, POSITION_SORT, Boolean(desk));
   const actions = (row: VenuePosition) => (
     <>
       <CloseControl
@@ -635,7 +635,7 @@ function History({ fills, test, desk }: { fills: AsOf<VenueFill[]> | null; test:
   const { hideBalances } = useDeskView();
   const v = venueCopy.useCopy().t;
   const closed: ClosedRow[] = useMemo(() => closedPositionsOf(fills?.value ?? []), [fills]);
-  const sorting = useDeskSort(closed, CLOSED_SORT, Boolean(desk));
+  const sorting = useDeskSort('closed', closed, CLOSED_SORT, Boolean(desk));
   return (
     <div data-testid="venue-history">
       {closed.length > 0 && desk ? (
@@ -762,7 +762,7 @@ function RecentOrders({ owner, fills, test }: { owner: string; fills: readonly V
   }, [fills]);
   const rows: VenueOrderHistoryEntry[] = read.data?.value ?? [];
   const sortKeys = useMemo(() => recentOrderSortKeys(fillsByOrder), [fillsByOrder]);
-  const sorting = useDeskSort(rows, sortKeys, true);
+  const sorting = useDeskSort('recent-orders', rows, sortKeys, true);
   if (rows.length === 0) return null;
   return (
     <div data-testid="venue-recent-orders">
