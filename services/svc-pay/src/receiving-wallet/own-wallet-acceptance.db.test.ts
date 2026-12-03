@@ -3,7 +3,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import type { IdentityOperationDecisionPort } from '@intafaced/contracts';
+import type { ActionApproval, ActionApprovalConsumeInput, Context, IdentityOperationDecisionPort } from '@intafaced/contracts';
+import { customerStepUpPayloadHash } from '@intafaced/contracts/customer-step-up';
+import type { Principal } from '@intafaced/auth';
 import {
   MemoryLedger,
   formatAmount,
@@ -18,6 +20,7 @@ import {
 import { HDKey } from 'viem/accounts';
 import { keccak256, toBytes } from 'viem';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { ActionApprovalConsumeError, type ActionApprovalConsumer } from '../action-approval-consume.js';
 import { memoryPayoutDestinations } from '../merchant-payout-destination.js';
 import { PayService } from '../payment-service.js';
 import { truncatePayForTest } from '../payment-events-test-reset.js';
@@ -30,7 +33,8 @@ import { REFERENCE_RAIL_ROUTING_PROFILES } from '../routing/decide.js';
 import type { MerchantCaller } from '../merchant-ops/roles.js';
 import { readExtendedPublicKey, receivingAddress } from './keys.js';
 import { outsideFundsOf } from './outside-funds.js';
-import { ReceivingWallets } from './wallet.js';
+import { createReceivingWalletRouter } from './router.js';
+import { PAY_RECEIVING_WALLET_STEP_UP, ReceivingWallets, allocateReceivingAddress, type ReceivingWalletsOptions } from './wallet.js';
 import { payLedgerOver } from '../ledger-client.js';
 import { composeGuards, type PayGuards } from '../seams/guards.js';
 
@@ -48,6 +52,9 @@ const migrations = readdirSync(drizzle)
 
 const SECRET = 'svc-pay-own-wallet-secret-at-least-32-chars';
 const OWNER = '11111111-1111-4111-8111-111111111111';
+const ADMIN = '22222222-2222-4222-8222-222222222222';
+const SESSION_ID = '33333333-3333-4333-8333-333333333333';
+const OTHER_SESSION_ID = '44444444-4444-4444-8444-444444444444';
 /** TEST fee, never a real value: 2.5%. */
 const FEE_BPS = 250;
 /** Our TEST fee rate with the TEST bank: deliberately not the business's price, so a fee booked at the wrong one shows. */
@@ -79,6 +86,69 @@ describe('launch money model: hosted checkout pays the business, our ledger reco
   let bank: BankTransferSandboxAdapter;
   let card: CardSandboxAdapter;
   let posts: PostRequest[];
+  let approvals: ReturnType<typeof createStepUpBook>;
+  let clockNow: Date;
+
+  function createStepUpBook() {
+    const issued = new Map<string, { userId: string; sessionId: string; payloadHash: string; targetId: string; consumed: boolean }>();
+    return {
+      mint(input: {
+        userId: string;
+        sessionId: string;
+        merchantId: string;
+        family?: 'evm';
+        extendedPublicKey: string;
+        targetId?: string;
+      }): string {
+        const id = crypto.randomUUID();
+        const targetId = input.targetId ?? PAY_RECEIVING_WALLET_STEP_UP;
+        const payloadHash = customerStepUpPayloadHash(targetId, {
+          actor: input.userId,
+          merchantId: input.merchantId,
+          family: input.family ?? 'evm',
+          extendedPublicKey: input.extendedPublicKey,
+        });
+        issued.set(id, { userId: input.userId, sessionId: input.sessionId, payloadHash, targetId, consumed: false });
+        return id;
+      },
+      isConsumed(id: string): boolean {
+        return issued.get(id)?.consumed === true;
+      },
+      consumer: {
+        async consume(input: ActionApprovalConsumeInput): Promise<ActionApproval> {
+          const row = issued.get(input.approvalId);
+          if (
+            !row ||
+            row.consumed ||
+            row.userId !== input.principalUserId ||
+            row.sessionId !== input.principalSessionId ||
+            row.payloadHash !== input.payloadHash ||
+            row.targetId !== input.targetId ||
+            input.targetService !== 'svc-pay'
+          ) {
+            throw new ActionApprovalConsumeError('step-up approval rejected', 'action_approval.consume_failed');
+          }
+          row.consumed = true;
+          return {
+            approvalId: input.approvalId,
+            actionType: row.targetId,
+            targetService: 'svc-pay',
+            targetId: row.targetId,
+            expectedVersion: '1',
+            payloadHash: row.payloadHash,
+            requesterId: row.userId,
+            approverId: row.userId,
+            policyVersion: '1',
+            createdAt: clockNow.toISOString(),
+            expiresAt: new Date(clockNow.getTime() + 300_000).toISOString(),
+            status: 'CONSUMED',
+            operationId: input.operationId,
+            kind: 'same_person',
+          };
+        },
+      } satisfies ActionApprovalConsumer,
+    };
+  }
 
   beforeAll(async () => {
     const admin = await openAdmin();
@@ -91,9 +161,12 @@ describe('launch money model: hosted checkout pays the business, our ledger reco
     await truncatePayForTest(
       sql,
       'pay',
-      `TRUNCATE pay.merchant_receive_addresses, pay.merchant_receiving_wallets, pay.checkout_sessions, pay.payment_links,
-                pay.settlements, pay.payment_events, pay.payments, pay.payment_profiles, pay.merchants RESTART IDENTITY CASCADE`,
+      `TRUNCATE pay.merchant_notifications, pay.merchant_team_members, pay.merchant_receive_addresses, pay.merchant_receiving_wallets,
+                pay.checkout_sessions, pay.payment_links, pay.settlements, pay.payment_events, pay.payments, pay.payment_profiles,
+                pay.merchants RESTART IDENTITY CASCADE`,
     );
+    clockNow = new Date();
+    approvals = createStepUpBook();
     ledger = new MemoryLedger();
     posts = [];
     const realPost = ledger.post.bind(ledger);
@@ -145,13 +218,23 @@ describe('launch money model: hosted checkout pays the business, our ledger reco
       },
     );
 
-  const ownerOf = (merchantId: string): MerchantCaller => ({
+  const ownerOf = (merchantId: string, patch: Partial<MerchantCaller> = {}): MerchantCaller => ({
     merchantId,
     userId: OWNER,
+    sessionId: SESSION_ID,
     role: 'owner',
     viaApiKey: false,
     interactive: true,
+    ...patch,
   });
+
+  const walletsOf = (options: ReceivingWalletsOptions = {}) =>
+    new ReceivingWallets(sql, {
+      approvals: approvals.consumer,
+      holdSeconds: 60,
+      clock: () => clockNow,
+      ...options,
+    });
 
   /** A business on a TEST fee, or, with `blankFee`, one whose own price was never set (a pricing row with no fee). */
   async function business(pay: PayService, options: { blankFee?: boolean } = {}) {
@@ -160,12 +243,37 @@ describe('launch money model: hosted checkout pays the business, our ledger reco
     return m;
   }
 
-  async function setWallet(merchantId: string, key = XPUB) {
-    return new ReceivingWallets(sql).save(ownerOf(merchantId), {
-      requestId: crypto.randomUUID(),
-      expectedVersion: (await new ReceivingWallets(sql).get(ownerOf(merchantId))).version,
+  async function setWallet(
+    merchantId: string,
+    key = XPUB,
+    opts: {
+      confirm?: boolean;
+      stepUpApprovalId?: string | null;
+      holdSeconds?: number | null;
+      caller?: MerchantCaller;
+      requestId?: string;
+      expectedVersion?: number;
+    } = {},
+  ) {
+    const caller = opts.caller ?? ownerOf(merchantId);
+    const wallets = walletsOf({ holdSeconds: 'holdSeconds' in opts ? opts.holdSeconds : 60 });
+    const stepUpApprovalId =
+      'stepUpApprovalId' in opts
+        ? opts.stepUpApprovalId
+        : opts.confirm === false
+          ? undefined
+          : approvals.mint({
+              userId: caller.userId,
+              sessionId: caller.sessionId ?? SESSION_ID,
+              merchantId,
+              extendedPublicKey: key.trim(),
+            });
+    return wallets.save(caller, {
+      requestId: opts.requestId ?? crypto.randomUUID(),
+      expectedVersion: opts.expectedVersion ?? (await wallets.get(caller)).version,
       family: 'evm',
       extendedPublicKey: key,
+      ...(stepUpApprovalId !== undefined ? { stepUpApprovalId } : {}),
     });
   }
 
@@ -817,5 +925,283 @@ describe('launch money model: hosted checkout pays the business, our ledger reco
     expect((await pay.getPayment(reversedCase.payment.id)).status).toBe('authorized');
     expect((await pay.getPayment(wrongAssetCase.payment.id)).status).toBe('authorized');
     expect((await pay.getPayment(wrongGrossCase.payment.id)).status).toBe('authorized');
+  });
+
+  it('saving or changing the receiving wallet without a fresh confirmation bound to the new key is refused', async () => {
+    const merchant = await business(service());
+    const other = HDKey.fromMasterSeed(toBytes(keccak256(toBytes('TEST another wallet')))).derive("m/44'/60'/0'").publicExtendedKey;
+
+    // First save without confirmation refuses and writes nothing.
+    await expect(setWallet(merchant.id, XPUB, { confirm: false })).rejects.toMatchObject({
+      code: 'pay.receiving_wallet_step_up_required',
+    });
+    expect(await sql`SELECT 1 FROM pay.merchant_receiving_wallets`).toHaveLength(0);
+    expect(await sql`SELECT 1 FROM pay.merchant_notifications`).toHaveLength(0);
+
+    // First save with an approval bound to another key or another session or wrong targetId refuses.
+    const wrongKeyApproval = approvals.mint({ userId: OWNER, sessionId: SESSION_ID, merchantId: merchant.id, extendedPublicKey: other });
+    await expect(setWallet(merchant.id, XPUB, { stepUpApprovalId: wrongKeyApproval })).rejects.toMatchObject({
+      code: 'pay.receiving_wallet_step_up_required',
+    });
+    const wrongSessionApproval = approvals.mint({
+      userId: OWNER,
+      sessionId: OTHER_SESSION_ID,
+      merchantId: merchant.id,
+      extendedPublicKey: XPUB,
+    });
+    await expect(setWallet(merchant.id, XPUB, { stepUpApprovalId: wrongSessionApproval })).rejects.toMatchObject({
+      code: 'pay.receiving_wallet_step_up_required',
+    });
+    const wrongDoorApproval = approvals.mint({
+      userId: OWNER,
+      sessionId: SESSION_ID,
+      merchantId: merchant.id,
+      extendedPublicKey: XPUB,
+      targetId: 'pay.step_up.payoutDestination.set',
+    });
+    await expect(setWallet(merchant.id, XPUB, { stepUpApprovalId: wrongDoorApproval })).rejects.toMatchObject({
+      code: 'pay.receiving_wallet_step_up_required',
+    });
+    expect(await sql`SELECT 1 FROM pay.merchant_receiving_wallets`).toHaveLength(0);
+
+    // First save with a valid confirmation succeeds and records a notice.
+    const firstApproval = approvals.mint({ userId: OWNER, sessionId: SESSION_ID, merchantId: merchant.id, extendedPublicKey: XPUB });
+    const first = await setWallet(merchant.id, XPUB, { stepUpApprovalId: firstApproval });
+    expect(first.wallet.set).toBe(true);
+    expect(first.wallet.pending).toBeNull();
+    expect(approvals.isConsumed(firstApproval)).toBe(true);
+
+    // Changing the receiving wallet without a fresh confirmation is refused.
+    await expect(setWallet(merchant.id, other, { confirm: false })).rejects.toMatchObject({
+      code: 'pay.receiving_wallet_step_up_required',
+    });
+    // Reusing the already-spent approval is refused (single-use).
+    await expect(setWallet(merchant.id, other, { stepUpApprovalId: firstApproval })).rejects.toMatchObject({
+      code: 'pay.receiving_wallet_step_up_required',
+    });
+    // Active wallet is untouched and nothing is pending.
+    const after = await walletsOf().get(ownerOf(merchant.id));
+    expect(after.extendedPublicKey).toBe(XPUB);
+    expect(after.pending).toBeNull();
+  });
+
+  it('changing the receiving wallet waits out the hold, keeps new payments on the old wallet until then, notifies, and refuses blank hold', async () => {
+    const pay = service();
+    const merchant = await business(pay);
+    const otherAccount = HDKey.fromMasterSeed(toBytes(keccak256(toBytes('TEST second wallet')))).derive("m/44'/60'/0'");
+    const otherXpub = otherAccount.publicExtendedKey;
+    const otherFirst = receivingAddress(otherAccount, 0);
+
+    await setWallet(merchant.id, XPUB);
+
+    // Blank hold setting refuses a change before spending the confirmation, leaving the active wallet untouched.
+    const blankHoldApproval = approvals.mint({
+      userId: OWNER,
+      sessionId: SESSION_ID,
+      merchantId: merchant.id,
+      extendedPublicKey: otherXpub,
+    });
+    await expect(setWallet(merchant.id, otherXpub, { holdSeconds: null, stepUpApprovalId: blankHoldApproval })).rejects.toMatchObject({
+      code: 'pay.destination_hold_unset',
+    });
+    expect(approvals.isConsumed(blankHoldApproval)).toBe(false);
+    expect((await walletsOf().get(ownerOf(merchant.id))).pending).toBeNull();
+
+    // Confirmed change with a 60s hold stages the new key as pending and notifies the business.
+    const changeAt = new Date(clockNow.getTime());
+    const expectedActivatesAt = new Date(changeAt.getTime() + 60_000).toISOString();
+    const staged = await setWallet(merchant.id, otherXpub, { holdSeconds: 60, stepUpApprovalId: blankHoldApproval });
+    expect(approvals.isConsumed(blankHoldApproval)).toBe(true);
+    expect(staged.replayed).toBe(false);
+    expect(staged.wallet.extendedPublicKey).toBe(XPUB);
+    expect(staged.wallet.pending).toEqual({
+      family: 'evm',
+      extendedPublicKey: otherXpub,
+      firstAddress: otherFirst,
+      activatesAt: expectedActivatesAt,
+    });
+
+    // Notice recorded with masked address (never exposing the full xpub or full address).
+    const notices = await sql<Array<{ kind: string; title: string; body: string; subject_type: string }>>`
+      SELECT kind, title, body, subject_type FROM pay.merchant_notifications WHERE merchant_id = ${merchant.id} ORDER BY created_at ASC`;
+    expect(notices.map((n) => n.title)).toEqual(['Receiving wallet set', 'Receiving wallet change pending']);
+    expect(notices[1]).toMatchObject({ kind: 'payout_destination', subject_type: 'receiving_wallet' });
+    expect(notices[1]!.body).toContain(expectedActivatesAt);
+    expect(notices[1]!.body).not.toContain(otherXpub);
+    expect(notices[1]!.body).not.toContain(otherFirst);
+
+    // Confirming the old active key while a change is pending is refused (must cancel via cancelPending).
+    await expect(setWallet(merchant.id, XPUB)).rejects.toMatchObject({ code: 'pay.receiving_wallet_change_pending' });
+
+    // During the hold, new crypto payments still go to the OLD wallet.
+    const link = await pay.createPaymentLink({ merchantId: merchant.id, label: 'TEST during hold', amount: amt('25'), currency: 'USDT' });
+    const duringHold = await pay.openCheckoutSession({ linkToken: link.token, geoCountry: 'DE', method: 'crypto' });
+    expect(duringHold.session.instruction!.reference).toBe(receivingAddress(readExtendedPublicKey(XPUB), 0));
+
+    // Still 1ms before activatesAt: allocateReceivingAddress still derives from the OLD wallet.
+    const paymentBefore = await pay.createPayment({
+      merchantId: merchant.id,
+      amount: amt('10'),
+      assetId: 'USDT',
+      method: 'crypto',
+      railAdapter: 'crypto-native',
+    });
+    expect(
+      await sql<Array<{ address: string }>>`SELECT address FROM pay.merchant_receive_addresses WHERE payment_id = ${paymentBefore.id}`,
+    ).toEqual([{ address: receivingAddress(readExtendedPublicKey(XPUB), 1) }]);
+
+    // Once the hold passes, the new wallet activates and new payments derive from it.
+    clockNow = new Date(changeAt.getTime() + 60_000);
+    const afterHold = await walletsOf().get(ownerOf(merchant.id));
+    expect(afterHold.extendedPublicKey).toBe(otherXpub);
+    expect(afterHold.firstAddress).toBe(otherFirst);
+    expect(afterHold.pending).toBeNull();
+    // Cancelling after the hold already passed is refused.
+    await expect(walletsOf().cancelPending(ownerOf(merchant.id))).rejects.toMatchObject({ code: 'pay.receiving_wallet_not_pending' });
+
+    const afterSession = await pay.openCheckoutSession({ linkToken: link.token, geoCountry: 'DE', method: 'crypto' });
+    expect(afterSession.session.instruction!.reference).toBe(otherFirst);
+  });
+
+  it('the owner can cancel a pending receiving wallet change during the hold; admins and API keys cannot', async () => {
+    const pay = service();
+    const merchant = await business(pay);
+    const otherAccount = HDKey.fromMasterSeed(toBytes(keccak256(toBytes('TEST cancelled wallet')))).derive("m/44'/60'/0'");
+    const otherXpub = otherAccount.publicExtendedKey;
+    const startAt = new Date(clockNow.getTime());
+
+    await setWallet(merchant.id, XPUB);
+    await setWallet(merchant.id, otherXpub, { holdSeconds: 60 });
+
+    // Admin and API key cannot cancel.
+    await expect(walletsOf().cancelPending(ownerOf(merchant.id, { userId: ADMIN, role: 'admin' }))).rejects.toMatchObject({
+      code: 'pay.team_role_forbidden',
+    });
+    await expect(walletsOf().cancelPending(ownerOf(merchant.id, { viaApiKey: true, interactive: false }))).rejects.toMatchObject({
+      code: 'pay.receiving_wallet_interactive_only',
+    });
+
+    // Owner cancels during the hold.
+    const cancelled = await walletsOf().cancelPending(ownerOf(merchant.id));
+    expect(cancelled.cancelled).toBe(true);
+    expect(cancelled.wallet.extendedPublicKey).toBe(XPUB);
+    expect(cancelled.wallet.pending).toBeNull();
+
+    // Second cancel refuses because nothing is pending anymore.
+    await expect(walletsOf().cancelPending(ownerOf(merchant.id))).rejects.toMatchObject({ code: 'pay.receiving_wallet_not_pending' });
+
+    // Cancellation notice is recorded.
+    const notices = await sql<Array<{ title: string }>>`
+      SELECT title FROM pay.merchant_notifications WHERE merchant_id = ${merchant.id} ORDER BY created_at ASC`;
+    expect(notices.map((n) => n.title)).toEqual([
+      'Receiving wallet set',
+      'Receiving wallet change pending',
+      'Receiving wallet change cancelled',
+    ]);
+
+    // Even past the original activatesAt, new payments keep going to the OLD wallet.
+    clockNow = new Date(startAt.getTime() + 120_000);
+    const link = await pay.createPaymentLink({ merchantId: merchant.id, label: 'TEST after cancel', amount: amt('25'), currency: 'USDT' });
+    const afterCancel = await pay.openCheckoutSession({ linkToken: link.token, geoCountry: 'DE', method: 'crypto' });
+    expect(afterCancel.session.instruction!.reference).toBe(receivingAddress(readExtendedPublicKey(XPUB), 0));
+  });
+
+  it('merchantReceivingWallet router passes principal.sid to step-up verification and supports cancelPending', async () => {
+    const pay = service();
+    const merchant = await business(pay);
+    const otherAccount = HDKey.fromMasterSeed(toBytes(keccak256(toBytes('TEST router wallet')))).derive("m/44'/60'/0'");
+    const otherXpub = otherAccount.publicExtendedKey;
+
+    const r = createReceivingWalletRouter({
+      sql,
+      approvals: approvals.consumer,
+      holdSeconds: 60,
+      clock: () => clockNow,
+    });
+    const principal: Principal = {
+      userId: OWNER,
+      sub: OWNER,
+      sid: SESSION_ID,
+      scopes: ['pay:read', 'pay:write'],
+      mfa: true,
+      tier: 'full',
+      expiresAt: new Date(Date.now() + 60_000),
+    };
+    const ctx: Context = {
+      principal,
+      service: null,
+      region: 'DE',
+      requestId: crypto.randomUUID(),
+    };
+    const caller = r.createCaller(ctx);
+
+    // Without confirmation: refused.
+    await expect(
+      caller.merchantReceivingWallet.save({
+        requestId: crypto.randomUUID(),
+        expectedVersion: 0,
+        family: 'evm',
+        extendedPublicKey: XPUB,
+      }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN', cause: { code: 'pay.receiving_wallet_step_up_required' } });
+
+    // With valid confirmation bound to principal.sid: saved.
+    const a1 = approvals.mint({ userId: OWNER, sessionId: SESSION_ID, merchantId: merchant.id, extendedPublicKey: XPUB });
+    const saved1 = await caller.merchantReceivingWallet.save({
+      requestId: crypto.randomUUID(),
+      expectedVersion: 0,
+      family: 'evm',
+      extendedPublicKey: XPUB,
+      stepUpApprovalId: a1,
+    });
+    expect(saved1.wallet.extendedPublicKey).toBe(XPUB);
+    expect(saved1.wallet.pending).toBeNull();
+
+    // Change with valid confirmation: staged pending.
+    const a2 = approvals.mint({ userId: OWNER, sessionId: SESSION_ID, merchantId: merchant.id, extendedPublicKey: otherXpub });
+    const saved2 = await caller.merchantReceivingWallet.save({
+      requestId: crypto.randomUUID(),
+      expectedVersion: saved1.wallet.version,
+      family: 'evm',
+      extendedPublicKey: otherXpub,
+      stepUpApprovalId: a2,
+    });
+    expect(saved2.wallet.extendedPublicKey).toBe(XPUB);
+    expect(saved2.wallet.pending?.extendedPublicKey).toBe(otherXpub);
+
+    // Cancel pending through router: cleared.
+    const cancelled = await caller.merchantReceivingWallet.cancelPending({});
+    expect(cancelled.cancelled).toBe(true);
+    expect(cancelled.wallet.pending).toBeNull();
+
+    // And allocateReceivingAddress directly honours the clock for lazy promotion.
+    const a3 = approvals.mint({ userId: OWNER, sessionId: SESSION_ID, merchantId: merchant.id, extendedPublicKey: otherXpub });
+    await caller.merchantReceivingWallet.save({
+      requestId: crypto.randomUUID(),
+      expectedVersion: cancelled.wallet.version,
+      family: 'evm',
+      extendedPublicKey: otherXpub,
+      stepUpApprovalId: a3,
+    });
+    const p1 = await pay.createPayment({
+      merchantId: merchant.id,
+      amount: amt('10'),
+      assetId: 'USDT',
+      method: 'crypto',
+      railAdapter: 'crypto-native',
+    });
+    expect(await sql<Array<{ address: string }>>`SELECT address FROM pay.merchant_receive_addresses WHERE payment_id = ${p1.id}`).toEqual([
+      { address: receivingAddress(readExtendedPublicKey(XPUB), 0) },
+    ]);
+    await sql`
+      UPDATE pay.merchant_receiving_wallets
+         SET pending_activates_at = ${new Date(Date.now() - 1_000)}
+       WHERE merchant_id = ${merchant.id}`;
+    const p2Id = crypto.randomUUID();
+    await sql`
+      INSERT INTO pay.payments (id, merchant_id, amount, currency, method, rail_adapter, status, custody)
+      VALUES (${p2Id}, ${merchant.id}, 10, 'USDT', 'crypto', 'crypto-native', 'created', 'merchant_wallet')`;
+    const promotedAddr = await allocateReceivingAddress(sql, merchant.id, p2Id);
+    expect(promotedAddr).toBe(receivingAddress(otherAccount, 0));
   });
 });

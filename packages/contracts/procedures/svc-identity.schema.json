@@ -42113,6 +42113,7 @@
               "bank.step_up.ownMoves.toWallet",
               "bank.step_up.ramps.setWithdrawDestination",
               "pay.step_up.payoutDestination.set",
+              "pay.step_up.receivingWallet.save",
               "bank.step_up.bills.pay",
               "bank.step_up.bills.recurring",
               "bank.step_up.global.send",
