@@ -20,7 +20,16 @@ export type PnlUnit = NonNullable<DeskChartLook['pnlUnit']>;
 export type OrderKind = (typeof DESK_CHART_ORDER_KINDS)[number];
 export const ORDER_KINDS = DESK_CHART_ORDER_KINDS;
 
+export type DeskChartMode = NonNullable<DeskChartLook['mode']>;
+export type ChartColour = NonNullable<DeskChartLook['lineColour']>;
+export type BarColour = NonNullable<DeskChartLook['barColour']>;
+
 export interface ChartLook {
+  /** The perp desk chart's type; the full chart keeps its own style control. */
+  mode: DeskChartMode;
+  lineColour: ChartColour;
+  areaColour: ChartColour;
+  barColour: BarColour;
   zoom: ZoomAnchor;
   snap: boolean;
   snapTo: SnapTarget;
@@ -49,6 +58,10 @@ export interface ChartLook {
 
 /** What a person who never chose sees. */
 export const DEFAULT_CHART_LOOK: ChartLook = {
+  mode: 'candles',
+  lineColour: 'lime',
+  areaColour: 'lime',
+  barColour: 'updown',
   zoom: 'cursor',
   snap: false,
   snapTo: 'open',
@@ -152,6 +165,23 @@ export function chartLookOptions(look: ChartLook, gridLines: boolean, series: 'b
     },
     timeScale: { rightBarStaysOnScroll: look.zoom === 'right' },
   };
+}
+
+/** The app's role token behind each colour a chart type can be drawn in. */
+export const CHART_COLOUR_TOKEN: Readonly<Record<ChartColour, string>> = {
+  lime: '--if-lime',
+  white: '--if-fg',
+  amber: '--if-ma-1',
+  pink: '--if-ma-2',
+  cyan: '--if-ma-3',
+};
+
+/** The token the desk's chart type is drawn in, or null for its up and down pair (candles always, bars by default). */
+export function chartColourToken(look: ChartLook): string | null {
+  if (look.mode === 'line') return CHART_COLOUR_TOKEN[look.lineColour];
+  if (look.mode === 'area') return CHART_COLOUR_TOKEN[look.areaColour];
+  if (look.mode === 'bars' && look.barColour !== 'updown') return CHART_COLOUR_TOKEN[look.barColour];
+  return null;
 }
 
 /** A colour the library draws as nothing: a candle whose body is off keeps its border and wick. */

@@ -34498,6 +34498,22 @@
                           "alertLevels": {
                             "type": "boolean"
                           },
+                          "mode": {
+                            "type": "string",
+                            "enum": ["candles", "bars", "line", "area"]
+                          },
+                          "lineColour": {
+                            "type": "string",
+                            "enum": ["lime", "white", "amber", "pink", "cyan"]
+                          },
+                          "areaColour": {
+                            "type": "string",
+                            "enum": ["lime", "white", "amber", "pink", "cyan"]
+                          },
+                          "barColour": {
+                            "type": "string",
+                            "enum": ["updown", "lime", "white", "amber", "pink", "cyan"]
+                          },
                           "zoom": {
                             "type": "string",
                             "enum": ["right", "cursor"]
@@ -34595,10 +34611,6 @@
                           "interval": {
                             "type": "string",
                             "enum": ["1m", "5m", "15m", "1h", "4h", "1d", "3m", "30m", "2h", "6h", "12h", "1w"]
-                          },
-                          "mode": {
-                            "type": "string",
-                            "enum": ["candles", "line"]
                           },
                           "compare": {
                             "type": "object",
@@ -36718,6 +36730,22 @@
                           "alertLevels": {
                             "type": "boolean"
                           },
+                          "mode": {
+                            "type": "string",
+                            "enum": ["candles", "bars", "line", "area"]
+                          },
+                          "lineColour": {
+                            "type": "string",
+                            "enum": ["lime", "white", "amber", "pink", "cyan"]
+                          },
+                          "areaColour": {
+                            "type": "string",
+                            "enum": ["lime", "white", "amber", "pink", "cyan"]
+                          },
+                          "barColour": {
+                            "type": "string",
+                            "enum": ["updown", "lime", "white", "amber", "pink", "cyan"]
+                          },
                           "zoom": {
                             "type": "string",
                             "enum": ["right", "cursor"]
@@ -36815,10 +36843,6 @@
                           "interval": {
                             "type": "string",
                             "enum": ["1m", "5m", "15m", "1h", "4h", "1d", "3m", "30m", "2h", "6h", "12h", "1w"]
-                          },
-                          "mode": {
-                            "type": "string",
-                            "enum": ["candles", "line"]
                           },
                           "compare": {
                             "type": "object",

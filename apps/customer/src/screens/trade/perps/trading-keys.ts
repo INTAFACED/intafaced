@@ -12,10 +12,22 @@ export type TradingKey = { kind: 'trade'; side: 'buy' | 'sell'; type: 'market' |
 
 type KeyEvent = Pick<KeyboardEvent, 'code' | 'shiftKey' | 'altKey' | 'ctrlKey' | 'metaKey' | 'repeat' | 'defaultPrevented' | 'target'>;
 
+/** Whether the desk's single keys are off for this press: typing, a dialog open, a modifier held, or already handled. */
+const keysOff = (e: KeyEvent, doc: Document | null) =>
+  e.defaultPrevented || e.repeat || e.altKey || e.ctrlKey || e.metaKey || typing(e.target) || dialogOpen(e.target, doc);
+
+/** The desk's Settings key: the comma, as the app's own settings shortcut is on most desktops (with no modifier here). */
+export function useSettingsKey(open: () => void): void {
+  useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (e) => {
+    if (e.key !== ',' || keysOff(e, document)) return;
+    e.preventDefault();
+    open();
+  });
+}
+
 /** The trading key this press is, or null when it is none or keys are off (typing, a dialog open, a modifier held). */
 function tradingKeyOf(e: KeyEvent, doc: Document | null = typeof document === 'undefined' ? null : document): TradingKey | null {
-  if (e.defaultPrevented || e.repeat || e.altKey || e.ctrlKey || e.metaKey) return null;
-  if (typing(e.target) || dialogOpen(e.target, doc)) return null;
+  if (keysOff(e, doc)) return null;
   switch (e.code) {
     case 'KeyB':
       return { kind: 'trade', side: 'buy', type: e.shiftKey ? 'limit' : 'market' };

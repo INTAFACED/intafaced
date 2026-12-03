@@ -14,7 +14,8 @@ import { useChartOptionsInPlace } from '../../../shared/chart-stage';
 import type { Candle } from '../../../data/types';
 import type { ChartInterval } from './candles';
 import type { ChartApi, ChartHost, ChartSeries } from '../../charts/chart-host';
-import { ChartLookContext, chartLookOptions, mainSeriesLook } from '../../charts/chart-look';
+import { ChartLookContext, chartLookOptions, mainSeriesLook, type DeskChartMode } from '../../charts/chart-look';
+import { SERIES_KIND, seriesOptions } from '../../charts/chart-style';
 import {
   fillMarkers,
   legendValues,
@@ -82,6 +83,20 @@ function readColors(box: Element | null): Colors {
   };
 }
 
+/** A chart type drawn from each bar's close alone. */
+const closesOnly = (mode: DeskChartMode) => mode === 'line' || mode === 'area';
+
+/** The same colour, mostly see-through: an area's fill under its line. */
+const faded = (colour: string) =>
+  colour.startsWith('#') ? `${colour.slice(0, 7)}40` : colour.replace(/^rgba?\(([^,]+,[^,]+,[^,)]+).*\)$/, 'rgba($1, 0.25)');
+
+/** The main series' colours for a chart type, in `own` (a colour picked for it) or the app's. */
+function seriesColours(mode: DeskChartMode, c: Colors, own: string | null): Record<string, unknown> {
+  const line = own ?? c.accent;
+  const options = seriesOptions(mode, mode === 'bars' && own ? { up: own, down: own, line } : { up: c.up, down: c.down, line });
+  return mode === 'area' ? { ...options, topColor: faded(line) } : options;
+}
+
 export interface ChartOrderLine {
   price: string;
   side: 'buy' | 'sell';
@@ -94,7 +109,9 @@ export interface ChartOrderLine {
 
 export interface PriceChartProps {
   candles: readonly Candle[];
-  mode: 'candles' | 'line';
+  mode: DeskChartMode;
+  /** The role token the chart type is drawn in; absent, the accent for a line or area, up and down for bars. Candles take none. */
+  colourToken?: string | null;
   interval: ChartInterval;
   /** Changes when the market or interval changes: the view is fitted again, otherwise it is left where the person put it. */
   resetKey: string;
@@ -166,6 +183,7 @@ export function tickMark(seconds: number, kind: number, zone: Zone): string {
 export function PriceChart({
   candles,
   mode,
+  colourToken = null,
   interval,
   resetKey,
   tickSize,
@@ -291,7 +309,9 @@ export function PriceChart({
     };
   }, []);
 
-  // The main series follows the mode (candles or line), recreated only when the mode changes.
+  const ownColour = () => (colourToken ? boxColours(host.current)(colourToken) || null : null);
+
+  // The main series follows the mode, recreated only when the mode changes.
   useEffect(() => {
     const lib = engine.current;
     const api = chart.current;
@@ -301,19 +321,12 @@ export function PriceChart({
     markers.current = null;
     lines.current = [];
     shown.current = null;
-    main.current =
-      mode === 'line'
-        ? api.addSeries(lib.LineSeries, { color: c.accent, lineWidth: 2, priceFormat: priceFormat(tickSize, language) })
-        : api.addSeries(lib.CandlestickSeries, {
-            upColor: c.up,
-            downColor: c.down,
-            wickUpColor: c.up,
-            wickDownColor: c.down,
-            borderVisible: false,
-            priceFormat: priceFormat(tickSize, language),
-          });
+    main.current = api.addSeries(lib[SERIES_KIND[mode]], {
+      ...seriesColours(mode, c, ownColour()),
+      priceFormat: priceFormat(tickSize, language),
+    });
     // The axis follows the first series on it (the averages were added first), so they carry the price format too.
-    averages.current.forEach((s) => s.applyOptions({ visible: mode === 'candles', priceFormat: priceFormat(tickSize, language) }));
+    averages.current.forEach((s) => s.applyOptions({ visible: !closesOnly(mode), priceFormat: priceFormat(tickSize, language) }));
     if (host.current) handHost.current?.({ lib, chart: api, main: main.current, element: host.current, tickSize, symbol });
     setReady((n) => n + 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -326,7 +339,7 @@ export function PriceChart({
     if (!series || !vol || candles.length === 0) return;
     const c = readColors(host.current);
     const plan = planUpdate(shown.current, candles);
-    const point = (mode === 'line' ? toLinePoint : toBar) as (c: Candle) => unknown;
+    const point = (closesOnly(mode) ? toLinePoint : toBar) as (c: Candle) => unknown;
     const volColors = { up: c.volUp, down: c.volDown };
     if (plan.kind === 'reset') {
       series.setData(candles.map(point));
@@ -390,16 +403,14 @@ export function PriceChart({
     const series = main.current;
     if (!series) return;
     const c = readColors(host.current);
-    series.applyOptions(
-      mode === 'line' ? { color: c.accent } : { upColor: c.up, downColor: c.down, wickUpColor: c.up, wickDownColor: c.down },
-    );
+    series.applyOptions(seriesColours(mode, c, ownColour()));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [upColor]);
 
   const look = useContext(ChartLookContext);
   const lookKey = JSON.stringify(look);
   const { priceScale, timeScale: timeScaleOn, logScale, gridLines } = view;
-  const lookOptions = chartLookOptions(look, gridLines, mode === 'line' ? 'line' : 'bars');
+  const lookOptions = chartLookOptions(look, gridLines, closesOnly(mode) ? 'line' : 'bars');
   useChartOptionsInPlace(
     chart,
     ready > 0,
@@ -415,9 +426,12 @@ export function PriceChart({
     ready > 0,
     () => {
       const c = readColors(host.current);
-      return mainSeriesLook(look, symbol, mode === 'candles' ? { up: c.up, down: c.down } : null);
+      return {
+        ...(mode === 'candles' ? {} : seriesColours(mode, c, ownColour())),
+        ...mainSeriesLook(look, symbol, mode === 'candles' ? { up: c.up, down: c.down } : null),
+      };
     },
-    JSON.stringify([ready, mode, symbol, upColor, lookKey]),
+    JSON.stringify([ready, mode, colourToken, symbol, upColor, lookKey]),
   );
 
   const byTime = useMemo(() => new Map(candles.map((c) => [Math.floor(c.t / 1000), c])), [candles]);
@@ -452,7 +466,7 @@ export function PriceChart({
                 {labels.change} {legend.change}
               </span>
             ) : null}
-            {mode === 'candles' ? (
+            {!closesOnly(mode) ? (
               <span className="lt-line-key">
                 {MA_PERIODS.map((p, i) => (
                   <span key={p} data-line={i + 1}>
