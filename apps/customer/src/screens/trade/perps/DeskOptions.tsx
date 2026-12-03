@@ -21,6 +21,7 @@ import { fmtAmount, UNKNOWN, type Loadable } from '../rooms/ui';
 import { useRoomWriter } from '../rooms/write';
 import { perpsCopy } from './copy';
 import { DeskIcon } from './desk-icons';
+import { keptSettings, useDeskSettingsRecord } from './desk-settings';
 import { OptionTicket, useContractName } from './OptionTicket';
 import { deskOptionsCopy } from './options-copy';
 import './redesign-panels.css';
@@ -76,6 +77,7 @@ export function OptionChain({
   const change = tickers.status === 'ready' ? (tickers.data[under.symbol]?.changePct24h ?? null) : null;
   const markets = useOptionMarkets();
   const writer = useRoomWriter();
+  const { record } = useDeskSettingsRecord();
   const { check, note } = useCheckStatus(writer, options.contract);
   const [view, setView] = useState<(typeof VIEWS)[number]>('Chain');
   const [filters, setFilters] = useState(false);
@@ -162,6 +164,7 @@ export function OptionChain({
           policy={paperOnly(policy)}
           writer={writer}
           entry={options.entry}
+          startTif={keptSettings(record).orders?.option?.timeInForce}
           layer={layer}
           close={() => setTicket(false)}
           notice={notice}

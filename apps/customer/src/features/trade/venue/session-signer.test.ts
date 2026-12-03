@@ -167,6 +167,7 @@ function deps(over: Partial<SessionStartDeps> = {}) {
     sessions: { start: vi.fn<SessionStartDeps['sessions']['start']>(async () => ({ ok: true, data: prepared() })) },
     submit: vi.fn<SessionStartDeps['submit']>(async () => ({ ok: true, data: { actionKey: 'k', outcome: accepted, readBack: null } })),
     sign: vi.fn<SessionStartDeps['sign']>(async () => ({ status: 'signed', signature: '0xsig' })),
+    connect: vi.fn<SessionStartDeps['connect']>(async () => ({ ok: true })),
     userId: 'user-1',
     owner: OWNER,
     current: null as SessionView | null,

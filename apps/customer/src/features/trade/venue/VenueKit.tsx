@@ -1,8 +1,9 @@
 import { useVenueRead } from './shared-read';
-import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useRef, type ReactNode } from 'react';
 import { EmailProofNotice } from '../../account';
 import { Button, Checkbox, HIDDEN_MASK, Tag } from '@intafaced/ui/lit';
-import { Table, sortRows, type Column, type SortState, type SortType } from '@intafaced/ui/lit/templates';
+import { Table, sortRows, type Column, type SortType } from '@intafaced/ui/lit/templates';
+import { useTableSort } from './table-sort';
 import { displayAmount } from '../../../shared/money';
 import { WalletProvider, signWithSessionKey, useEmbeddedWalletAddress, useWallet } from '../../protocol';
 import {
@@ -525,10 +526,10 @@ export type DeskSortKeys<Row> = Readonly<Record<string, { type: SortType; value:
 
 /**
  * Sorting for a desk table: off, the rows and columns as given; on, the rows in the header's order (money compared as
- * decimals, never floats) and each listed column given its header button.
+ * decimals, never floats) and each listed column given its header button. The desk remembers the order by `table`.
  */
-export function useDeskSort<Row>(rows: readonly Row[], keys: DeskSortKeys<Row>, on: boolean) {
-  const [sort, setSort] = useState<SortState | null>(null);
+export function useDeskSort<Row>(table: string, rows: readonly Row[], keys: DeskSortKeys<Row>, on: boolean) {
+  const [sort, setSort] = useTableSort(table);
   const sorted = on
     ? sortRows(
         rows,
@@ -601,7 +602,7 @@ export function FillsTable({
         ];
       })
     : rows.map((fill): FillTableRow => ({ kind: 'fill', fill, ofOrder: null }));
-  const sorting = useDeskSort(tableRows, FILL_SORT, Boolean(desk) && !groupByOrder);
+  const sorting = useDeskSort('fills', tableRows, FILL_SORT, Boolean(desk) && !groupByOrder);
   return (
     <div data-testid="venue-fills">
       <TestMark test={test} />
@@ -838,7 +839,7 @@ export function OrdersTable({
   const listed = (o: VenueOrder, rows: VenueOrder[]) => rows.some((r) => r.venueClientOrderId === o.venueClientOrderId);
   const rows = [...open, ...cancelled.filter((c) => !listed(c, open))];
   rows.push(...filled.filter((f) => f.status === 'filled' && !listed(f, rows)));
-  const sorting = useDeskSort(rows, ORDER_SORT, Boolean(desk));
+  const sorting = useDeskSort('orders', rows, ORDER_SORT, Boolean(desk));
   return (
     <div data-testid="venue-open-orders">
       <TestMark test={test} />

@@ -15,6 +15,7 @@ export const perpsChartCopy = defineCopy('trade.perps.chart', {
   'Indicators title': 'Indicators',
   'Comparisons title': 'Comparisons',
   'Comparisons not saved': 'Your comparisons were not saved to your account ({code}). They are as they were.',
+  'Indicators not saved': 'Your indicators were not saved to your account ({code}). They are as they were.',
   'Template not saved': 'The template was not applied: your account did not save the chart. Try again.',
   'Reading your drawings': 'Reading your drawings from your account…',
   'Drawings not read': 'Your drawings could not be read from your account.',

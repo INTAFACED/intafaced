@@ -117,6 +117,8 @@ export const IDENTITY_PREFERENCES_GET = defineProcedure({
     template_drawings_holds: { at: 'output|10.value.templates[].drawings', says: 'each drawing id once' },
     desk_comparisons_holds: { at: 'output|11.value.chart.compare', says: 'each compared market once, never the market itself' },
     desk_drawings_holds: { at: 'output|11.value.chart.drawings{value}', says: 'each drawing id once' },
+    desk_studies_holds: { at: 'output|11.value.chart.studies', says: 'each indicator id once' },
+    desk_sorts_holds: { at: 'output|11.value.sorts', says: 'too many tables' },
   },
   samples: [
     { verdict: 'accept', input: { namespace: 'USDC' } },
@@ -210,6 +212,8 @@ export const IDENTITY_PREFERENCES_SET = defineProcedure({
     template_drawings_holds: { at: 'output|10.value.templates[].drawings', says: 'each drawing id once' },
     desk_comparisons_holds: { at: 'output|11.value.chart.compare', says: 'each compared market once, never the market itself' },
     desk_drawings_holds: { at: 'output|11.value.chart.drawings{value}', says: 'each drawing id once' },
+    desk_studies_holds: { at: 'output|11.value.chart.studies', says: 'each indicator id once' },
+    desk_sorts_holds: { at: 'output|11.value.sorts', says: 'too many tables' },
   },
   samples: [
     { verdict: 'accept', input: { namespace: 'USDC', value: {}, ifVersion: 1, clientRequestId: 'USDC' } },

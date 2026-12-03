@@ -210,6 +210,7 @@ export const venueCopy = defineCopy('trade.venue', {
   'Session line refused': 'The venue refused the trading session: {detail}',
   'Session refused no detail': 'The venue refused the trading session.',
   'Session rejected': 'You declined the approval in your wallet. No session was started.',
+  'Session connect declined': 'You declined to connect your wallet to your account. No session was started.',
   'Session wallet failed': 'Your wallet could not sign the approval: {detail}',
   'Session unknown': 'The approval was sent and the venue gave no answer. It is read back from the venue.',
   'Session start refused': 'The trading session could not be started: {detail}',
