@@ -1059,8 +1059,11 @@ describe('/trade/perps, its settings on the desk', () => {
     act(() => savePreferences({ hideBalances: true }));
     expect(cell('unrealised')).toBe(HIDDEN_MASK);
     expect(cell('margin')).toBe(HIDDEN_MASK);
-    // Not a balance: the size and the prices stay.
-    expect(cell('size')).not.toBe(HIDDEN_MASK);
+    // With the mark public, the size and the entry would give the profit or loss back, and liquidation the entry.
+    expect(cell('size')).toBe(HIDDEN_MASK);
+    expect(cell('entry')).toBe(HIDDEN_MASK);
+    expect(cell('liquidation')).toBe(HIDDEN_MASK);
+    expect(cell('mark')).toBe('60000');
     act(() => root!.unmount());
     render(today());
     expect(cell('unrealised')).not.toBe(HIDDEN_MASK);
@@ -1195,6 +1198,19 @@ describe('/trade/perps, the chart', () => {
     expect(lines).toEqual([{ price: '55000', side: 'buy', title: 'Buy 0.1' }]);
   });
 
+  it("privacy mode leaves the account's lines off the chart, keeping the market's own high and low; all return when shown (#12734)", () => {
+    mockState.candles = { 'BTC-PERP': [candle(1, '58000', '58500'), candle(2, '58500', '59000'), candle(3, '59000', '60030')] };
+    deskState.value = { chart: { highLow: true } };
+    const prices = () => mockState.chartLines.at(-1)!.map((line) => line.price);
+    render(perps());
+    const shown = prices();
+    expect(shown).toEqual(expect.arrayContaining(['59000', '54000', '55000', '60030', '58000']));
+    act(() => savePreferences({ hideBalances: true }));
+    expect(prices()).toEqual(['60030', '58000']);
+    act(() => savePreferences({ hideBalances: false }));
+    expect(prices()).toEqual(shown);
+  });
+
   it("draws the account's chart look: no limit line with limit orders off, a trigger order by its kind, and the high and low", () => {
     mockState.positions = [];
     mockState.candles = { 'BTC-PERP': [candle(1, '58000', '58500'), candle(2, '58500', '59000'), candle(3, '59000', '60030')] };
@@ -1221,6 +1237,53 @@ describe('/trade/perps, the chart', () => {
 });
 
 describe('/trade/perps, the positions, orders and history tabs under the chart', () => {
+  it('privacy mode leaves no size, entry or order price readable in any list, in its text or its markup; all return when shown (#12734)', () => {
+    mockState.positions = [
+      { ...mockState.positions[0]!, size: '0.5137', entryPrice: '59123', liquidationPrice: { known: true, value: '54321' } },
+    ];
+    const order = { ...mockState.orders[0]!, price: '55321', amount: '0.1379', filled: '0.0246', remaining: '0.1133', locked: '761.5' };
+    const stop: VenueOrder = {
+      ...order,
+      venueOrderId: '10',
+      venueClientOrderId: '0x456',
+      trigger: { price: '61234', source: 'mark', role: 'stop', state: 'waiting', triggeredAt: null, failure: null },
+    };
+    mockState.orders = [order, stop];
+    mockState.recent = [{ order: { ...order, averagePrice: '55298' }, placedAt: '2026-11-24T10:00:00Z' }];
+    mockState.fills = [
+      {
+        fillId: 'f-1',
+        venueClientOrderId: '0xabc',
+        symbol: 'BTC-PERP',
+        side: 'buy',
+        price: '55298',
+        amount: '0.0246',
+        role: 'taker',
+        venueFee: '0.4081',
+        builderFee: '0.1362',
+        feeAsset: 'USDC',
+        realisedPnl: '17.31',
+        filledAt: '2026-11-24T10:00:00Z',
+      },
+    ];
+    const lists = {
+      Positions: ['0.5137', '59123', '54321'],
+      'Open orders': ['55321', '0.1379', '0.0246', '761.5', '61234'],
+      History: ['55321', '55298', '0.1379', '0.0246', '0.4081', '0.1362', '17.31'],
+    };
+    const readable = (tab: string, figures: readonly string[]) => {
+      tabTo(tab);
+      const markup = blotter().innerHTML.replace(/(\d),(?=\d{3})/g, '$1');
+      return figures.filter((figure) => markup.includes(figure));
+    };
+    render(perps());
+    for (const [tab, figures] of Object.entries(lists)) expect(readable(tab, figures)).toEqual(figures);
+    act(() => savePreferences({ hideBalances: true }));
+    for (const [tab, figures] of Object.entries(lists)) expect(readable(tab, figures)).toEqual([]);
+    act(() => savePreferences({ hideBalances: false }));
+    for (const [tab, figures] of Object.entries(lists)) expect(readable(tab, figures)).toEqual(figures);
+  });
+
   it('sorts the positions by a header, money compared as decimals, with the arrow on the sorted header', () => {
     mockState.positions = [...mockState.positions, ETH_SHORT];
     render(perps());

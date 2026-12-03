@@ -9,14 +9,13 @@ import {
   chartLookOf,
   chartLookOptions,
   compareSeriesLook,
-  crosshairModeOf,
   drawsOrderKind,
   highLowOf,
   mainSeriesLook,
   orderKindOf,
-  ownSnapOf,
   pnlPercentOf,
   showsCountdown,
+  snapOf,
   studySeriesLook,
   withChartLook,
   withoutChartLook,
@@ -34,28 +33,23 @@ const CASES: Array<{ name: string; patch: Partial<ChartLook>; drawn: (l: ChartLo
   {
     name: 'zoom',
     patch: { zoom: 'right' },
-    drawn: (l) => chartLookOptions(l, true, 'bars').timeScale,
+    drawn: (l) => chartLookOptions(l, true).timeScale,
     expected: { rightBarStaysOnScroll: true },
   },
-  { name: 'snap', patch: { snap: true, snapTo: 'close' }, drawn: (l) => crosshairModeOf(l, 'bars'), expected: 1 },
-  { name: 'snapTo ohlc', patch: { snap: true, snapTo: 'ohlc' }, drawn: (l) => crosshairModeOf(l, 'bars'), expected: 3 },
-  {
-    name: 'snapTo high',
-    patch: { snap: true, snapTo: 'high' },
-    drawn: (l) => [crosshairModeOf(l, 'bars'), ownSnapOf(l, 'bars')],
-    expected: [0, 'high'],
-  },
-  { name: 'snapTo low', patch: { snap: true, snapTo: 'low' }, drawn: (l) => ownSnapOf(l, 'bars'), expected: 'low' },
+  { name: 'snap', patch: { snap: true, snapTo: 'close' }, drawn: (l) => snapOf(l, 'bars'), expected: 'close' },
+  { name: 'snapTo ohlc', patch: { snap: true, snapTo: 'ohlc' }, drawn: (l) => snapOf(l, 'bars'), expected: 'ohlc' },
+  { name: 'snapTo high', patch: { snap: true, snapTo: 'high' }, drawn: (l) => snapOf(l, 'bars'), expected: 'high' },
+  { name: 'snapTo low', patch: { snap: true, snapTo: 'low' }, drawn: (l) => snapOf(l, 'bars'), expected: 'low' },
   {
     name: 'gridMode vertical',
     patch: { gridMode: 'vertical' },
-    drawn: (l) => chartLookOptions(l, true, 'bars').grid,
+    drawn: (l) => chartLookOptions(l, true).grid,
     expected: { vertLines: { visible: true }, horzLines: { visible: false } },
   },
   {
     name: 'gridMode horizontal',
     patch: { gridMode: 'horizontal' },
-    drawn: (l) => chartLookOptions(l, true, 'bars').grid,
+    drawn: (l) => chartLookOptions(l, true).grid,
     expected: { vertLines: { visible: false }, horzLines: { visible: true } },
   },
   { name: 'mode', patch: { mode: 'line' }, drawn: (l) => chartColourToken(l), expected: '--if-lime' },
@@ -104,9 +98,9 @@ const CASES: Array<{ name: string; patch: Partial<ChartLook>; drawn: (l: ChartLo
   { name: 'compareName', patch: { compareName: false }, drawn: (l) => compareSeriesLook(l, 'ETH-PERP').title, expected: '' },
   {
     name: 'studyMarkers',
-    patch: { studyMarkers: true, studyLastLine: true },
+    patch: { studyMarkers: true },
     drawn: (l) => studySeriesLook(l),
-    expected: { priceLineVisible: true, lastValueVisible: false },
+    expected: { priceLineVisible: false, lastValueVisible: true },
   },
   {
     name: 'studyLastLine',
@@ -116,9 +110,9 @@ const CASES: Array<{ name: string; patch: Partial<ChartLook>; drawn: (l: ChartLo
   },
   {
     name: 'studyLastLabel',
-    patch: { studyMarkers: true, studyLastLabel: true },
-    drawn: (l) => studySeriesLook(l).lastValueVisible,
-    expected: true,
+    patch: { studyMarkers: true, studyLastLine: true, studyLastLabel: false },
+    drawn: (l) => studySeriesLook(l),
+    expected: { priceLineVisible: true, lastValueVisible: false },
   },
   { name: 'openOrders', patch: { openOrders: false }, drawn: (l) => drawsOrderKind(l, 'limit'), expected: false },
   {
@@ -164,7 +158,7 @@ describe('each chart drawing setting', () => {
   it('reads an empty record, or none, as the chart drawn by default', () => {
     expect(chartLookOf({})).toEqual(DEFAULT_CHART_LOOK);
     expect(chartLookOf(stored(null) ?? {})).toEqual(DEFAULT_CHART_LOOK);
-    expect(chartLookOptions(DEFAULT_CHART_LOOK, true, 'bars')).toEqual({
+    expect(chartLookOptions(DEFAULT_CHART_LOOK, true)).toEqual({
       crosshair: { mode: 0 },
       grid: { vertLines: { visible: true }, horzLines: { visible: true } },
       timeScale: { rightBarStaysOnScroll: false },
@@ -218,16 +212,16 @@ describe('what the settings are drawn from', () => {
     expect(highLowOf([])).toBeNull();
   });
 
-  it('a line series has only its close: every snap target snaps there, and none is set by the chart itself', () => {
+  it('a line series has only its value: every snap target snaps there', () => {
     for (const snapTo of ['open', 'high', 'low', 'ohlc', 'close'] as const) {
-      expect(crosshairModeOf(look({ snap: true, snapTo }), 'line')).toBe(1);
-      expect(ownSnapOf(look({ snap: true, snapTo }), 'line')).toBeNull();
+      expect(snapOf(look({ snap: true, snapTo }), 'line')).toBe('value');
+      expect(chartLookOptions(look({ snap: true, snapTo }), true).crosshair, 'the library magnet stays off').toEqual({ mode: 0 });
     }
-    expect(crosshairModeOf(look({ snap: false, snapTo: 'ohlc' }), 'bars')).toBe(0);
+    expect(snapOf(look({ snap: false, snapTo: 'ohlc' }), 'bars')).toBeNull();
   });
 
   it('gridlines off draws none in any direction', () => {
-    expect(chartLookOptions(look({ gridMode: 'vertical' }), false, 'bars').grid).toEqual({
+    expect(chartLookOptions(look({ gridMode: 'vertical' }), false).grid).toEqual({
       vertLines: { visible: false },
       horzLines: { visible: false },
     });

@@ -199,7 +199,7 @@ export function PriceChart({
   view = SHOW_ALL,
   legendAt,
 }: PriceChartProps) {
-  const { upColor, language } = usePreferences();
+  const { upColor, accessibleColours, language } = usePreferences();
   const host = useRef<HTMLDivElement>(null);
   const engine = useRef<Engine | null>(null);
   const chart = useRef<ChartApiLike | null>(null);
@@ -315,7 +315,8 @@ export function PriceChart({
 
   const ownColour = () => (colourToken ? boxColours(host.current)(colourToken) || null : null);
 
-  // The main series follows the mode, recreated only when the mode changes.
+  // The main series follows the mode, and is made again when a preference re-values the up and down colours ("red for
+  // up", accessible colours): the volume bars, lines, markers and add-ons drawn with it then read the new ones.
   useEffect(() => {
     const lib = engine.current;
     const api = chart.current;
@@ -334,7 +335,7 @@ export function PriceChart({
     if (host.current) handHost.current?.({ lib, chart: api, main: main.current, element: host.current, tickSize, symbol });
     setReady((n) => n + 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, tickSize, language, symbol, ready === 0]);
+  }, [mode, tickSize, language, symbol, upColor, accessibleColours, ready === 0]);
 
   // Feed candles: `update` for the newest ones, a full reset only when the window moved.
   useEffect(() => {
@@ -402,19 +403,10 @@ export function PriceChart({
     else markers.current = lib.createSeriesMarkers(series, next);
   }, [fills, candles, interval, ready, labels.buy, labels.sell]);
 
-  // "Red for up": re-read the token colours when the preference changes.
-  useEffect(() => {
-    const series = main.current;
-    if (!series) return;
-    const c = readColors(host.current);
-    series.applyOptions(seriesColours(mode, c, ownColour()));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [upColor]);
-
   const look = useContext(ChartLookContext);
   const lookKey = JSON.stringify(look);
   const { priceScale, timeScale: timeScaleOn, logScale, gridLines } = view;
-  const lookOptions = chartLookOptions(look, gridLines, closesOnly(mode) ? 'line' : 'bars');
+  const lookOptions = chartLookOptions(look, gridLines);
   useChartOptionsInPlace(
     chart,
     ready > 0,
@@ -423,7 +415,7 @@ export function PriceChart({
       rightPriceScale: { visible: priceScale, mode: logScale ? 1 : 0 },
       timeScale: { visible: timeScaleOn, ...(lookOptions.timeScale as Record<string, unknown>) },
     },
-    JSON.stringify([priceScale, timeScaleOn, logScale, gridLines, mode, lookKey]),
+    JSON.stringify([priceScale, timeScaleOn, logScale, gridLines, lookKey]),
   );
   useChartOptionsInPlace(
     main,
@@ -435,7 +427,7 @@ export function PriceChart({
         ...mainSeriesLook(look, symbol, mode === 'candles' ? { up: c.up, down: c.down } : null),
       };
     },
-    JSON.stringify([ready, mode, colourToken, symbol, upColor, lookKey]),
+    JSON.stringify([ready, mode, colourToken, symbol, lookKey]),
   );
 
   const byTime = useMemo(() => new Map(candles.map((c) => [Math.floor(c.t / 1000), c])), [candles]);

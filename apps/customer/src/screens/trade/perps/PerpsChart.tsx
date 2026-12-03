@@ -15,7 +15,7 @@ import type { ChartHost } from '../../charts/chart-host';
 import { chartsHref } from '../../charts/workbench';
 import { describeFeatureset } from '../../charts/featureset';
 import { useVenueChartMarkets } from '../../charts/venue-charts';
-import { ChartLookContext, chartColourToken, highLowOf, ownSnapOf } from '../../charts/chart-look';
+import { ChartLookContext, chartColourToken, highLowOf, snapOf } from '../../charts/chart-look';
 import { CandleCountdown } from '../../charts/CandleCountdown';
 import { useReadClock } from '../../charts/candle-countdown';
 import { useCrosshairSnap } from '../../../shared/crosshair-snap';
@@ -223,7 +223,7 @@ export function PerpsChart({
     [t, symbol],
   );
   const look = useContext(ChartLookContext);
-  useCrosshairSnap(host, ownSnapOf(look, look.mode === 'line' || look.mode === 'area' ? 'line' : 'bars'));
+  useCrosshairSnap(host, snapOf(look, look.mode === 'line' || look.mode === 'area' ? 'line' : 'bars'));
   const extremes = look.highLow && chart ? highLowOf(chart) : null;
   const highLine = extremes?.high;
   const lowLine = extremes?.low;
@@ -246,7 +246,8 @@ export function PerpsChart({
   );
   const engineLines = engineProtectionLines(symbol, protections.data?.protections ?? [], look, ft);
   const { hideBalances } = useDeskView();
-  const chartLines = [...layers.lines, ...layers.orderLines, ...engineLines, ...extremeLines];
+  const accountLines = hideBalances ? [] : [...layers.lines, ...layers.orderLines, ...engineLines];
+  const chartLines = [...accountLines, ...extremeLines];
   const last = tape.data?.value[0];
   const first = chart?.[0];
   const latest = chart?.[chart.length - 1];
