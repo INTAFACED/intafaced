@@ -1,6 +1,6 @@
 // World: none
 import { test, expect } from './journey.mjs';
-import { signUp, verify } from './desk.mjs';
+import { signIn, signUp, verify } from './desk.mjs';
 
 // intafaced#12722: the test stacks list TEST paper option contracts, so a tester can review, place and cancel a paper
 // order. No hold is taken, and live options stay closed with their reason.
@@ -9,6 +9,7 @@ test('a tester places a paper option order and cancels it', async ({ page }) => 
   test.setTimeout(180_000);
   const who = await signUp(page, 'opt');
   await verify(page, who);
+  await signIn(page, who);
   await page.goto('/trade/options');
   await expect(page.getByText('Live options are closed.')).toBeVisible();
 
@@ -21,7 +22,7 @@ test('a tester places a paper option order and cancels it', async ({ page }) => 
   await ticket.getByLabel('Size in contracts').fill('1');
   await ticket.getByLabel('Limit price').fill('1200');
   await ticket.getByRole('button', { name: 'Review order', exact: true }).click();
-  await expect(ticket).toContainText('TEST 1,200');
+  await expect(ticket).toContainText('1,200 USDC TEST');
   await ticket.getByRole('button', { name: 'Place order', exact: true }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Place order', exact: true }).click();
 
