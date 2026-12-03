@@ -139,31 +139,31 @@
 
 /* Volt, dark: the look. */
 :root:where([data-look='lit']) {
-  --lit-page: #000000;
-  --lit-page-2: #000000;
+  --lit-page: #07080c;
+  --lit-page-2: #07080c;
   --lit-field: none;
-  --lit-text-1: #f3f2ec;
-  --lit-text-2: #aaa9a1;
-  --lit-text-3: #8f8e87;
-  --lit-text-disabled: #86857f;
-  --lit-line: rgba(243, 242, 236, 0.07);
-  --lit-line-strong: rgba(243, 242, 236, 0.13);
-  --lit-accent: #f3f2ec;
+  --lit-text-1: #edf0f7;
+  --lit-text-2: #aab1c2;
+  --lit-text-3: #8d95a8;
+  --lit-text-disabled: #8d95a8;
+  --lit-line: #232734;
+  --lit-line-strong: #323848;
+  --lit-accent: #edf0f7;
   --lit-accent-hot: #ffffff;
   --lit-accent-deep: #1c1c1a;
-  --lit-accent-pair: #f3f2ec;
-  --lit-accent-text: #f3f2ec;
-  --lit-accent-fill: #e0f83a;
-  --lit-accent-fill-2: #cde82a;
-  --lit-on-accent: #0a0a09;
-  --lit-on-market: #000000;
-  --lit-up: #3ddc97;
-  --lit-down: #ff5e57;
-  --lit-up-text: #3ddc97;
-  --lit-down-text: #ff5e57;
-  --lit-solid-bg: #000000;
-  --lit-solid-bg-raised: #1a1a1a;
-  --lit-solid-bg-sunken: #0a0a0a;
+  --lit-accent-pair: #edf0f7;
+  --lit-accent-text: #edf0f7;
+  --lit-accent-fill: #a6d94e;
+  --lit-accent-fill-2: #a6d94e;
+  --lit-on-accent: #0e1206;
+  --lit-on-market: #07080c;
+  --lit-up: #a6d94e;
+  --lit-down: #ff4d6a;
+  --lit-up-text: #a6d94e;
+  --lit-down-text: #ff4d6a;
+  --lit-solid-bg: #0f1117;
+  --lit-solid-bg-raised: #1a1d26;
+  --lit-solid-bg-sunken: #07080c;
   --lit-solid-lip: none;
   --lit-solid-rim: rgba(243, 242, 236, 0.1);
   --lit-solid-rim-dim: rgba(243, 242, 236, 0.1);
@@ -172,9 +172,9 @@
   --lit-sheen: linear-gradient(transparent, transparent);
   --lit-fill-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 0 18px color-mix(in srgb, var(--lit-accent) 30%, transparent);
   --lit-corner-glow: color-mix(in srgb, var(--lit-accent) 22%, transparent);
-  --lit-top-glow: transparent;
-  --lit-header-tint: var(--lit-solid-bg);
-  --lit-grid-line: var(--lit-line);
+  --lit-top-glow: #1c2410;
+  --lit-header-tint: #171b10;
+  --lit-grid-line: #171a22;
   --lit-link-1: #a6d94e;
   --lit-link-2: #d99bff;
   --lit-link-3: #f2c14e;
@@ -186,39 +186,39 @@
   --lit-glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 18px 40px -12px rgba(0, 0, 0, 0.9);
   --lit-scrim: rgba(0, 0, 0, 0.72);
   --lit-veil: rgba(10, 10, 9, 0.6);
-  --lit-primary-bg: #e0f83a;
-  --lit-primary-fg: #0a0a09;
+  --lit-primary-bg: #a6d94e;
+  --lit-primary-fg: #0e1206;
   --lit-primary-shadow: none;
-  --lit-secondary-bg: #1a1a1a;
-  --lit-secondary-fg: #f3f2ec;
+  --lit-secondary-bg: #1a1d26;
+  --lit-secondary-fg: #edf0f7;
   --lit-secondary-shadow: none;
   --lit-object-bg:
     radial-gradient(120% 90% at 0% 0%, rgba(255, 255, 255, 0.09), transparent 55%), linear-gradient(160deg, #1d1d1b, #050505 72%);
-  --lit-object-fg: #f3f2ec;
+  --lit-object-fg: #edf0f7;
   --lit-object-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 0 0 1px rgba(255, 255, 255, 0.06), 0 2px 0 0 #000000,
     0 30px 50px -24px rgba(0, 0, 0, 1);
-  --lit-object-spark-bg: linear-gradient(180deg, #eaff6a, #e0f83a 45%, #cde82a);
-  --lit-object-spark-fg: #0a0a09;
-  --lit-control-bg: #0a0a0a;
+  --lit-object-spark-bg: #a6d94e;
+  --lit-object-spark-fg: #0e1206;
+  --lit-control-bg: #07080c;
   --lit-control-rim: rgba(243, 242, 236, 0.37);
   --lit-control-rim-active: rgba(243, 242, 236, 0.6);
   --lit-focus: #ffffff;
   --lit-legal-bg: #161615;
   --lit-legal-fg: #ffffff;
   --lit-legal-border: #b8b7b0;
-  --lit-refusal-bg: #121211;
-  --lit-refusal-fg: #e8e7e1;
+  --lit-refusal-bg: #0f1117;
+  --lit-refusal-fg: #e6e8ee;
   --lit-refusal-border: rgba(255, 255, 255, 0.2);
-  --lit-warn-text: #ffc452;
-  --lit-error-text: #ff5e57;
+  --lit-warn-text: #f2c14e;
+  --lit-error-text: #ff4d6a;
   --lit-test-tag-bg: rgba(243, 242, 236, 0.08);
-  --lit-test-tag-fg: #aaa9a1;
-  --lit-status-pending: #ffc452;
-  --lit-status-failed: #ff8a8a;
-  --lit-status-done: #3ddc97;
-  --lit-status-unknown: #aaa9a1;
-  --lit-status-stale: #ffc452;
+  --lit-test-tag-fg: #aab1c2;
+  --lit-status-pending: #f2c14e;
+  --lit-status-failed: #ff4d6a;
+  --lit-status-done: #a6d94e;
+  --lit-status-unknown: #aab1c2;
+  --lit-status-stale: #f2c14e;
   --lit-font-ui: 'Manrope Variable', Manrope, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --lit-font-mono: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace;
   --lit-font-figure: 'Manrope Variable', Manrope, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -357,6 +357,9 @@
   --lit-radius-tile: 20px;
   --lit-radius-key: 999px;
   --lit-radius-control: 16px;
+  --lit-grid-line: var(--lit-line);
+  --lit-top-glow: transparent;
+  --lit-header-tint: var(--lit-solid-bg);
 }
 
 /* Solid surfaces: the in-app switch, and automatically for more contrast, forced colours or reduced transparency. */
@@ -382,8 +385,6 @@
 
 /* Pro density. */
 :root:where([data-look='lit'][data-mode='pro']) {
-  --lit-solid-bg: #0d0e0e;
-  --lit-solid-bg-raised: #151616;
   --lit-radius-panel: 6px;
   --lit-radius-tile: 6px;
   --lit-solid-rim: rgba(255, 255, 255, 0);
@@ -406,8 +407,6 @@
 
 /* Flat tiles on a board that asks for them (the markets board): its panels are tiles, in Simple too. */
 :where([data-look='lit']) [data-panels='tiles'] {
-  --lit-solid-bg: #0d0e0e;
-  --lit-solid-bg-raised: #151616;
   --lit-radius-panel: 6px;
   --lit-radius-tile: 6px;
   --lit-solid-rim: rgba(255, 255, 255, 0);
@@ -471,8 +470,8 @@
   --if-font-mono: var(--lit-font-figure);
 }
 
-/* Lime A, the new perp desk's palette: its roles, and today's names re-declared in the same scope, since a custom
-   property that reads another resolves where it is declared (on the root above, in Volt's values). */
+/* Lime A on a part of the page whatever the scheme: the root's own roles in dark, and the desk's in light. Today's names
+   are re-declared in the same scope, since a custom property that reads another resolves where it is declared. */
 :where([data-look='lit']) [data-palette='lime-a'] {
   --lit-page: #07080c;
   --lit-page-2: #07080c;
@@ -510,6 +509,11 @@
   --lit-status-unknown: #aab1c2;
   --lit-test-tag-fg: #aab1c2;
   --lit-object-fg: #edf0f7;
+  --lit-object-spark-bg: #a6d94e;
+  --lit-object-spark-fg: #0e1206;
+  --lit-control-bg: #07080c;
+  --lit-refusal-bg: #0f1117;
+  --lit-refusal-fg: #e6e8ee;
   --lit-top-glow: #1c2410;
   --lit-header-tint: #171b10;
   --lit-link-1: #a6d94e;

@@ -296,7 +296,7 @@ const litBaseLight: Partial<RoleMap> = {
  * - `CENTS` (2): a big figure's cents smaller and dimmed on its line; `raise` lifts them small instead. Tables keep
  *   full cents.
  * - Panels (3): a Simple screen draws no panel paint on the black page; the markets board and Pro mode draw flat
- *   near-black tiles (`TILES`), a board by `data-panels="tiles"` (PageGrid's `panels`). One material: Pro differs
+ *   tiles (`TILES`), a board by `data-panels="tiles"` (PageGrid's `panels`). One material: Pro differs
  *   only in density and tiles.
  */
 const FIGURE_FACE: 'manrope' | 'inter' = 'manrope';
@@ -310,10 +310,8 @@ const CENTS_LOOK = {
   raise: { 'cents-size': '0.42em', 'cents-shift': '0.95em', 'cents-tone': 'currentColor' },
   dim: { 'cents-size': '0.6em', 'cents-shift': '0', 'cents-tone': 'var(--lit-text-3)' },
 } as const;
-/** Flat near-black tiles with no lip, shadow or rim: Pro's panels and the markets board's. */
+/** Flat tiles with no lip, shadow or rim: Pro's panels and the markets board's. */
 const TILES: Partial<RoleMap> = {
-  'solid-bg': '#0D0E0E',
-  'solid-bg-raised': '#151616',
   'radius-panel': '6px',
   'radius-tile': '6px',
   'solid-rim': 'rgba(255, 255, 255, 0)',
@@ -434,6 +432,9 @@ const volt = {
     line: 'rgba(13, 13, 12, 0.08)',
     'line-strong': 'rgba(13, 13, 12, 0.15)',
     'accent-text': '#4A5800',
+    'grid-line': 'var(--lit-line)',
+    'top-glow': 'transparent',
+    'header-tint': 'var(--lit-solid-bg)',
     'on-accent': '#0A0A09',
     'on-market': '#0D0D0C',
     'up-text': '#086340',
@@ -506,6 +507,69 @@ const volt = {
   },
 };
 
+/**
+ * Lime A: the owner's palette (29 Nov), the app's colours in dark over Volt's type, sizes and material. Lime is the key
+ * (the one main action) and the gain; like Volt, the accent family a link, a current step or a chart line reads is ink,
+ * so colour stays on prices. Its contrast floors on panel and raised (text 1 16.5 / 14.8, text 2 8.8 / 7.8, text 3 6.3 /
+ * 5.6, up 11.4 / 10.1, down 5.9 / 5.2, text on key 11.4) are held in lit.test.ts. Light keeps Volt's own colours.
+ */
+export const limeA: Partial<RoleMap> = {
+  page: '#07080C',
+  'page-2': '#07080C',
+  'solid-bg': '#0F1117',
+  'solid-bg-raised': '#1A1D26',
+  'solid-bg-sunken': '#07080C',
+  line: '#232734',
+  'line-strong': '#323848',
+  'grid-line': '#171A22',
+  'text-1': '#EDF0F7',
+  'text-2': '#AAB1C2',
+  'text-3': '#8D95A8',
+  // The palette names no disabled tone: it takes text 3, which still meets 4.5:1 on every surface.
+  'text-disabled': '#8D95A8',
+  accent: '#EDF0F7',
+  'accent-pair': '#EDF0F7',
+  'accent-text': '#EDF0F7',
+  'accent-fill': '#A6D94E',
+  'accent-fill-2': '#A6D94E',
+  'on-accent': '#0E1206',
+  'on-market': '#07080C',
+  'primary-bg': '#A6D94E',
+  'primary-fg': '#0E1206',
+  'secondary-bg': '#1A1D26',
+  'secondary-fg': '#EDF0F7',
+  up: '#A6D94E',
+  'up-text': '#A6D94E',
+  down: '#FF4D6A',
+  'down-text': '#FF4D6A',
+  'error-text': '#FF4D6A',
+  'warn-text': '#F2C14E',
+  'status-pending': '#F2C14E',
+  'status-stale': '#F2C14E',
+  'status-failed': '#FF4D6A',
+  'status-done': '#A6D94E',
+  'status-unknown': '#AAB1C2',
+  'test-tag-fg': '#AAB1C2',
+  'object-fg': '#EDF0F7',
+  'object-spark-bg': '#A6D94E',
+  'object-spark-fg': '#0E1206',
+  'control-bg': '#07080C',
+  'refusal-bg': '#0F1117',
+  // Near ink, never the ink the accent family reads: a refusal wears no brand colour (lit.test.ts).
+  'refusal-fg': '#E6E8EE',
+  'top-glow': '#1C2410',
+  'header-tint': '#171B10',
+  'link-1': '#A6D94E',
+  'link-2': '#D99BFF',
+  'link-3': '#F2C14E',
+  'link-4': '#FF94B0',
+};
+
+/** The look: Volt's material in Lime A, dark, the one the beta ships. */
+export const lit: RoleMap = { ...litBase, ...voltDark, ...limeA };
+/** Volt's light values: written and contrast-tested, behind the scheme switch; the beta is dark only. */
+export const litLight: Partial<RoleMap> = { ...litBaseLight, ...volt.light };
+
 /** Solid surfaces: no translucency and no blur anywhere; glass layers become opaque panels. */
 export const solid: Partial<RoleMap> = {
   field: 'none',
@@ -538,10 +602,6 @@ const litBaseType: Record<TypeRole, { size: string; line: string; weight: string
   micro: { size: '11px', line: '14px', weight: '500', tracking: '0.08em' },
 };
 
-/** Volt, the look (owner's pick, 2026-11-21): dark, the one the beta ships. */
-export const lit: RoleMap = { ...litBase, ...voltDark };
-/** Volt's light values: written and contrast-tested, behind the scheme switch; the beta is dark only. */
-export const litLight: Partial<RoleMap> = { ...litBaseLight, ...volt.light };
 /** Type roles, in Volt's sizes and weights. */
 export const litType: Record<TypeRole, { size: string; line: string; weight: string; tracking: string }> = { ...litBaseType, ...volt.type };
 export const flatTypeMap: Record<TypeRole, string> = {
@@ -634,60 +694,6 @@ const todayInLookRoles: Record<string, string> = {
   '--color-destination-border': 'var(--lit-line-strong)',
 };
 
-/**
- * Lime A: the owner's palette for the new perp desk (29 Nov: Desk 1 in Lime A). A role set, not a look: `renderLitCss` emits it only under
- * `[data-palette='lime-a']` inside the look, so it re-values the colour roles of that part of the page and nothing else.
- * Every role it does not name keeps Volt's value. Lime is the key (the one main action) and the gain; like Volt, the
- * accent family a link, a current step or a chart line reads is ink, so colour stays on prices.
- * Its contrast floors on panel and raised (text 1 16.5 / 14.8, text 2 8.8 / 7.8, text 3 6.3 / 5.6, up 11.4 / 10.1,
- * down 5.9 / 5.2, text on key 11.4) are held in lit.test.ts.
- */
-export const limeA: Partial<RoleMap> = {
-  page: '#07080C',
-  'page-2': '#07080C',
-  'solid-bg': '#0F1117',
-  'solid-bg-raised': '#1A1D26',
-  'solid-bg-sunken': '#07080C',
-  line: '#232734',
-  'line-strong': '#323848',
-  'grid-line': '#171A22',
-  'text-1': '#EDF0F7',
-  'text-2': '#AAB1C2',
-  'text-3': '#8D95A8',
-  // The palette names no disabled tone: it takes text 3, which still meets 4.5:1 on every surface.
-  'text-disabled': '#8D95A8',
-  accent: '#EDF0F7',
-  'accent-pair': '#EDF0F7',
-  'accent-text': '#EDF0F7',
-  'accent-fill': '#A6D94E',
-  'accent-fill-2': '#A6D94E',
-  'on-accent': '#0E1206',
-  'on-market': '#07080C',
-  'primary-bg': '#A6D94E',
-  'primary-fg': '#0E1206',
-  'secondary-bg': '#1A1D26',
-  'secondary-fg': '#EDF0F7',
-  up: '#A6D94E',
-  'up-text': '#A6D94E',
-  down: '#FF4D6A',
-  'down-text': '#FF4D6A',
-  'error-text': '#FF4D6A',
-  'warn-text': '#F2C14E',
-  'status-pending': '#F2C14E',
-  'status-stale': '#F2C14E',
-  'status-failed': '#FF4D6A',
-  'status-done': '#A6D94E',
-  'status-unknown': '#AAB1C2',
-  'test-tag-fg': '#AAB1C2',
-  'object-fg': '#EDF0F7',
-  'top-glow': '#1C2410',
-  'header-tint': '#171B10',
-  'link-1': '#A6D94E',
-  'link-2': '#D99BFF',
-  'link-3': '#F2C14E',
-  'link-4': '#FF94B0',
-};
-
 const L = `:root:where([data-look='${LIT_LOOK}'])`;
 
 /** The exact text of lit.css. */
@@ -749,8 +755,8 @@ ${decl(roleVars(TILES))}
 ${decl({ ...todayInLookRoles, ...volt.today })}
 }
 
-/* Lime A, the new perp desk's palette: its roles, and today's names re-declared in the same scope, since a custom
-   property that reads another resolves where it is declared (on the root above, in Volt's values). */
+/* Lime A on a part of the page whatever the scheme: the root's own roles in dark, and the desk's in light. Today's names
+   are re-declared in the same scope, since a custom property that reads another resolves where it is declared. */
 :where([data-look='${LIT_LOOK}']) [data-palette='lime-a'] {
 ${decl({ ...roleVars(limeA), ...todayInLookRoles, ...volt.today })}
 }

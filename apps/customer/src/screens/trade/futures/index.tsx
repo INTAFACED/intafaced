@@ -49,7 +49,7 @@ import {
 import { deskCopy } from './desk-copy';
 import { isPlaneOff } from './refusals';
 import { useVenueMode } from '../../../features/trade/use-venue-mode';
-import { VenueFuturesDesk } from './VenueFuturesDesk';
+import PerpsScreen from '../perps';
 import { PublicVenueDesk } from './PublicVenueDesk';
 import { useVenueMarketStates } from '../../../data/venue-market-states';
 import { RegionNote } from './notes';
@@ -57,8 +57,8 @@ import { RegionNote } from './notes';
 type Tab = 'positions' | 'orders' | 'history' | 'funding' | 'adl' | 'calls' | 'tiers' | 'calculator' | 'collateral';
 
 /**
- * Futures desk. In venue mode (B1: `/api/v1/venue/status` says the user-venue door is on) the desk trades the venue's
- * perpetuals on the customer's own venue account (VenueFuturesDesk.tsx); with the door off it is today's desk unchanged.
+ * Futures desk. In venue mode (B1: `/api/v1/venue/status` says the user-venue door is on) it is the perp desk, which trades
+ * the venue's perpetuals on the customer's own venue account (../perps); with the door off it is today's desk unchanged.
  */
 export default function FuturesScreen(props: ScreenProps) {
   const venue = useVenueMode();
@@ -70,7 +70,7 @@ export default function FuturesScreen(props: ScreenProps) {
       </div>
     );
   }
-  if (venue.mode === 'on') return <VenueFuturesDesk mode={venue} symbol={new URLSearchParams(props.search).get('symbol')} />;
+  if (venue.mode === 'on') return <PerpsScreen {...props} />;
   return <OffFuturesScreen {...props} />;
 }
 

@@ -26,6 +26,7 @@ import { ShortcutsDialog } from './DeskShortcuts';
 import { CheckRow, OverlayIcon, OverlaySelect, ResetKey, SwitchRow } from './overlay-parts';
 import { useSettingsKey, useShortcutsKey } from './trading-keys';
 import { DeskIcon } from './desk-icons';
+import { askedToOpen } from './popover';
 import './desk-settings.css';
 
 type Page = 'display' | 'orders' | ChartPage;
@@ -41,7 +42,7 @@ export function DeskSettingsKey({ container }: { container?: React.RefObject<HTM
   const record = useDeskSettingsRecord();
   const { t } = perpsSettingsCopy.useCopy();
   const { hideBalances } = usePreferences();
-  const [open, setOpen] = useState<Page | null>(null);
+  const [open, setOpen] = useState<Page | null>(() => (askedToOpen('settings') ? 'display' : null));
   const [shortcuts, setShortcuts] = useState(false);
   useSettingsKey(() => setOpen('display'));
   useShortcutsKey(shortcuts, setShortcuts);
