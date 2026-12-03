@@ -31,6 +31,7 @@ import { router, publicProcedure, protectedProcedure, scopedProcedure, servicePr
 import { callFounderControl, type FounderControlsPort } from './controls/founder-controls-router.js';
 import { AuthError as GuardError, requireMfa } from '@intafaced/auth';
 import { requestIpAls } from './auth/auth-service-ip.js';
+import { assertNotOrderKeyOnLegacyDoor } from './auth/api-key-signs-by-default.js';
 import { SignUpError } from './auth/sign-up.js';
 import { breachedPasswordScreening } from './auth/passwords.js';
 import { LoginCodeError } from './auth/login-code.js';
@@ -3418,6 +3419,7 @@ export function createIdentityRouter(
             // ceiling has to be read from the token that asked for it.
             // A key (`kid`) is already a delegate and cannot mint another.
             assertDelegateCannotGrant(ctx.principal.kid);
+            assertNotOrderKeyOnLegacyDoor(input.scopes);
             const money = input.scopes.filter((scope) => scope === 'pay:refund' || scope === 'pay:payout');
             const stepped = new Set(ctx.principal.stp ?? []);
             const payStepUp = money.length > 0 && money.every((scope) => stepped.has(scope) && ctx.principal.scopes.includes(scope));
