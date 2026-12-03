@@ -9,6 +9,7 @@ export interface Listing {
   base: string;
   symbol: string;
   market: MarketRow;
+  perp?: boolean;
 }
 
 const quoteRank: Record<string, number> = { USDT: 0, USDC: 1 };
@@ -27,6 +28,11 @@ export function listings(markets: MarketRow[]): Listing[] {
       byBase.set(market.base, { base: market.base, symbol: market.symbol, market });
   }
   return [...byBase.values()];
+}
+
+export function withPerpetuals(spot: Listing[], perpetuals: MarketRow[]): Listing[] {
+  const sold = new Set(spot.map((item) => item.base));
+  return [...spot, ...listings(perpetuals.filter((market) => !sold.has(market.base))).map((item) => ({ ...item, perp: true }))];
 }
 
 function fallbackIndex(list: Listing[], item: Listing): number {

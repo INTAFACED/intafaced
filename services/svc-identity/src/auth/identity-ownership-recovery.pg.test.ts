@@ -211,7 +211,9 @@ if (!available) {
       });
 
       await lockReady;
+      // Attach the rejection handler immediately so a refusal landing before revokeTx resolves is never unhandled.
       const bindAttempt = bindApiKeyAccount(db.sql, session.userId, key.id, sub.id);
+      const bindRefused = expect(bindAttempt).rejects.toMatchObject({ code: 'auth.account_revoked' });
       // Let bindAttempt reach the sub_accounts lock while the revoke transaction is still open.
       for (let i = 0; i < 5; i += 1) {
         await db.sql`SELECT 1`;
@@ -220,7 +222,7 @@ if (!available) {
       await revokeTx;
 
       // With row-locking inside a transaction, bind waits for the revoke commit and refuses with auth.account_revoked.
-      await expect(bindAttempt).rejects.toMatchObject({ code: 'auth.account_revoked' });
+      await bindRefused;
 
       const rows = await db.sql<Array<{ account_id: string | null }>>`SELECT account_id FROM api_keys WHERE id = ${key.id}`;
       expect(rows[0]?.account_id).toBeNull();
@@ -326,13 +328,15 @@ if (!available) {
         await revokeGate;
       });
       await locked;
+      // Attach the rejection handler immediately so a refusal landing before revokeTx resolves is never unhandled.
       const unbindAttempt = unbindApiKeyProductScope(db.sql, session.userId, created.id, 'p2p');
+      const unbindRefused = expect(unbindAttempt).rejects.toMatchObject({ code: 'auth.not_found' });
       for (let i = 0; i < 5; i += 1) {
         await db.sql`SELECT 1`;
       }
       releaseRevoke();
       await revokeTx;
-      await expect(unbindAttempt).rejects.toMatchObject({ code: 'auth.not_found' });
+      await unbindRefused;
     });
 
     it('key delegates cannot broaden IP, origin, or product restrictions', async () => {
