@@ -107,8 +107,8 @@ function caseOf(label, post) {
     verdicts: verdicts(body),
     valid: refusal(() => lc.assertValidPost(post)),
     fingerprint: lc.postFingerprint(post),
-    hash: lc.hashTx(hashed, null),
-    chained: lc.hashTx(hashed, 'f'.repeat(64)),
+    hash: lc.hashTxV1(hashed, null),
+    chained: lc.hashTxV1(hashed, 'f'.repeat(64)),
     customer: lc.movesCustomerBalance(post.entries),
     allowed: post.entries.map((e) => [-1n, 0n, 1n].map((n) => lc.balanceAllowed(e.account, n))),
     held: post.entries.map((e) => lc.formatAmount(lc.heldForRefusal(e.account, -5n))),
@@ -317,10 +317,62 @@ pub const DOOR_CALLERS: [(&str, &[&str]); ${doorCallers.length}] = [
 ${doorCallers.map(([door, callers]) => `    (${rs(door)}, &[${callers.map(rs).join(', ')}]),`).join('\n')}
 ];
 `;
+const v2DigestEntries = [
+  {
+    id: '1',
+    txId: TX_ID,
+    accountId: accountId(0),
+    assetId: 'USDT',
+    direction: 'credit',
+    amount: lc.parseAmount('10.25'),
+    balanceAfter: 0n,
+  },
+  { id: '2', txId: TX_ID, accountId: accountId(1), assetId: 'USDT', direction: 'debit', amount: lc.parseAmount('10.25'), balanceAfter: 0n },
+];
+const v2Digests = [
+  {
+    label: 'empty meta genesis',
+    idempotencyKey: 'deposit:test:v2-empty',
+    module: 'ledger',
+    reason: 'deposit.credited',
+    meta: {},
+    previous: null,
+  },
+  {
+    label: 'nested and array-index keys',
+    idempotencyKey: 'deposit:test:v2-nested',
+    module: 'ledger',
+    reason: 'deposit "quoted"\n',
+    meta: { z: 1, a: { b: true, a: [null, 2, { y: 'ok', x: 0 }] }, 10: 'ten', 2: 'two' },
+    previous: 'f'.repeat(64),
+  },
+  {
+    label: 'chained onto v2 previous hash',
+    idempotencyKey: 'market.purchase:p-v2-chain',
+    module: 'market',
+    reason: 'market.purchase',
+    meta: { purchaseId: 'p-v2-chain', listingId: 'l-1', commissionBps: 500 },
+    previous: `v2:${'a'.repeat(64)}`,
+  },
+].map((v) => ({
+  ...v,
+  hash: lc.hashTxV2(
+    {
+      id: TX_ID,
+      idempotencyKey: v.idempotencyKey,
+      module: v.module,
+      reason: v.reason,
+      meta: v.meta,
+      postedAt: POSTED_AT,
+      entries: v2DigestEntries,
+    },
+    v.previous,
+  ),
+}));
 const outputs = [
   [`${CRATE}src/posting/recorded.rs`, recordedRs],
   [`${CRATE}src/door/callers.rs`, callersRs],
-  [`${FIXTURES}meta.json`, JSON.stringify({ services: SERVICES, meta })],
+  [`${FIXTURES}meta.json`, JSON.stringify({ services: SERVICES, meta, v2Digests })],
   ...parts.map((text, i) => [`${FIXTURES}cases-${String(i).padStart(2, '0')}.jsonl`, text]),
 ];
 // A part the recording no longer makes is stale too.
