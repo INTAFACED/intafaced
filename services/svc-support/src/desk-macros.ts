@@ -10,6 +10,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 import type { SupportMacro, SupportMacroApplied, SupportMacroSaveInput, SupportSignature, SupportTicket } from '@intafaced/contracts';
 import { fillSupportMacro, supportMacroUnfilled, supportMacroUnknownPlaceholders } from '@intafaced/contracts/support-macros';
+import type { ConsumedSupportApproval } from './action-approval-consume.js';
 import type { StaffMember } from './desk-staff.js';
 
 export const MACRO_PLACEHOLDER_UNKNOWN = 'support.macro_placeholder_unknown' as const;
@@ -38,6 +39,7 @@ export interface MacroWrite {
   readonly actorId: string;
   readonly reason: string;
   readonly at: string;
+  readonly approval?: ConsumedSupportApproval;
 }
 
 /** What a write did: the macro as saved (or as a retried save first saved it), or why nothing was written. */
@@ -58,7 +60,7 @@ export function macroFingerprint(input: Pick<MacroWrite, 'actorId' | 'title' | '
     .digest('hex');
 }
 
-type Logged = { readonly fingerprint: string; readonly after: SupportMacro };
+type Logged = { readonly fingerprint: string; readonly after: SupportMacro; readonly approvedBy?: string; readonly approvalId?: string };
 
 /**
  * The one decision both books make under their lock. `current` is the macro the write targets (by id, or by shortcode on
@@ -105,7 +107,7 @@ function byFolderThenTitle(a: SupportMacro, b: SupportMacro): number {
 
 export class MemoryMacroBook implements MacroBook {
   private readonly macros = new Map<string, SupportMacro>();
-  private readonly log = new Map<string, Logged>();
+  readonly log = new Map<string, Logged>();
   private readonly signatures = new Map<string, { signature: string; revision: number }>();
 
   async list(): Promise<SupportMacro[]> {
@@ -122,7 +124,11 @@ export class MemoryMacroBook implements MacroBook {
     const outcome = decide(input, current, byShortcode, (id, revision) => this.log.get(`${id}:${revision}`));
     if (!('write' in outcome)) return outcome;
     this.macros.set(outcome.write.id, outcome.write);
-    this.log.set(`${outcome.write.id}:${outcome.write.revision}`, { fingerprint: macroFingerprint(input), after: outcome.write });
+    this.log.set(`${outcome.write.id}:${outcome.write.revision}`, {
+      fingerprint: macroFingerprint(input),
+      after: outcome.write,
+      ...(input.approval ? { approvedBy: input.approval.approvedBy, approvalId: input.approval.approvalId } : {}),
+    });
     return { ok: true, macro: outcome.write };
   }
 
@@ -228,8 +234,9 @@ export class SqlMacroBook implements MacroBook {
         `;
       }
       await tx`
-        INSERT INTO support.desk_macro_log (macro_id, revision, fingerprint, after, actor_id, reason, at)
-        VALUES (${next.id}, ${next.revision}, ${macroFingerprint(input)}, ${tx.json(next as never)}, ${input.actorId}, ${input.reason}, ${input.at})
+        INSERT INTO support.desk_macro_log (macro_id, revision, fingerprint, after, actor_id, reason, approved_by, approval_id, at)
+        VALUES (${next.id}, ${next.revision}, ${macroFingerprint(input)}, ${tx.json(next as never)}, ${input.actorId}, ${input.reason},
+                ${input.approval?.approvedBy ?? null}, ${input.approval?.approvalId ?? null}, ${input.at})
       `;
       return { ok: true, macro: next } as const;
     }) as Promise<MacroPut>;
@@ -290,7 +297,7 @@ export class DeskMacros {
   }
 
   /** A lead creates or changes a macro. A placeholder no request can fill refuses before anything is written. */
-  async save(actorId: string, input: SupportMacroSaveInput): Promise<SupportMacro> {
+  async save(actorId: string, input: SupportMacroSaveInput, approval?: ConsumedSupportApproval): Promise<SupportMacro> {
     const actor = (await this.support.listStaff()).find((member) => member.userId === actorId);
     if (actor?.role !== 'lead') throw new MacroError(MACRO_NOT_LEAD);
     if (this.shortcodeMin === null) throw new MacroError(SHORTCODE_RULE_UNSET);
@@ -306,6 +313,7 @@ export class DeskMacros {
       actorId,
       reason: input.reason,
       at: this.now(),
+      ...(approval ? { approval } : {}),
     });
     if (!put.ok) throw new MacroError(put.code);
     return put.macro;
