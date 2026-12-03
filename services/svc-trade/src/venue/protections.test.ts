@@ -1043,6 +1043,71 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       });
     });
 
+    it('an entry cancelled after a part filled keeps the exits on that part and gets no more', async () => {
+      const entry = await restWithExits();
+      await approve();
+      await fill('0.5');
+      await pass();
+      sim.testApplyUnsigned(
+        await door.account(owner),
+        { role: 'owner', address: owner },
+        { kind: 'cancel_order', symbol: ETH, clientOrderKey: entry },
+      );
+      await pass();
+      await pass();
+      expect((await armed()).map(([kind, , size]) => [kind, size])).toEqual([
+        ['stop_loss', '0.5'],
+        ['take_profit', '0.5'],
+      ]);
+      expect([...exitStore.rows.values()].map((r) => r.status)).toEqual(['set', 'set']);
+    });
+
+    it("a first fill below the venue's smallest order waits for the next one, then one order covers both", async () => {
+      await restWithExits();
+      await approve();
+      await fill('0.01');
+      sim.setMarketLimits(ETH, { minOrderNotional: a('100') });
+      try {
+        await pass();
+        expect(await armed()).toEqual([]);
+        expect((await exits.list(person, owner)).exits.map((e) => [e.status, e.unprotected])).toEqual([
+          ['waiting', '0.01'],
+          ['waiting', '0.01'],
+        ]);
+        await fill('0.5');
+        await pass();
+        expect((await armed()).map(([, , size]) => size)).toEqual(['0.51', '0.51']);
+      } finally {
+        sim.setMarketLimits(ETH, { minOrderNotional: null });
+      }
+    });
+
+    it('a later part the venue refuses keeps the first part covered and says what has no stop, in its words', async () => {
+      await restWithExits();
+      await approve();
+      await fill('0.5');
+      await pass();
+      await fill('0.2');
+      sim.setMarketLimits(ETH, { minOrderNotional: a('100000') });
+      try {
+        sim.testApplyUnsigned(
+          await door.account(owner),
+          { role: 'owner', address: owner },
+          { kind: 'cancel_order', symbol: ETH, clientOrderKey: resting },
+        );
+        await pass();
+      } finally {
+        sim.setMarketLimits(ETH, { minOrderNotional: null });
+      }
+      expect((await armed()).map(([, , size]) => size)).toEqual(['0.5', '0.5']);
+      const shown = (await exits.list(person, owner)).exits;
+      expect(shown.map((e) => [e.status, e.unprotected])).toEqual([
+        ['failed', '0.2'],
+        ['failed', '0.2'],
+      ]);
+      expect(shown[0]?.failure).toContain('smallest order');
+    });
+
     it('a frozen account gets no order from our engine', async () => {
       await restWithExits();
       await approve();

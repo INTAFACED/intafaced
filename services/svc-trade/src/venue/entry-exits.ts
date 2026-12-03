@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { compare, formatAmount, min, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { compare, formatAmount, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { Principal } from '@intafaced/auth';
 import type { entryExitSchema } from '@intafaced/contracts/trade-entry-exits-procedures';
 import {
@@ -193,13 +193,21 @@ export class VenueEntryExits {
       if (above ? compare(row.triggerPrice, mark) <= 0 : compare(row.triggerPrice, mark) >= 0)
         return fail(`the mark price (${formatAmount(mark)}) had already passed ${formatAmount(row.triggerPrice)} when the order filled`);
     }
+    const amount = min(due, position.size);
+    const price = stopWorstPrice(row.side, {
+      from: row.triggerPrice,
+      tick: market.tickSize,
+      closeSlippageBps: this.deps.closeSlippageBps,
+    });
+    const value = mul(amount, min(price, row.triggerPrice), 'floor');
+    if (restsStill(entry) && compare(value, market.minOrderNotional ?? ZERO) < 0) return true;
     const intent: PlaceUserOrderIntent = {
       kind: 'place_order',
       symbol: row.symbol,
       side: row.side,
       type: 'market',
-      amount: min(due, position.size),
-      price: stopWorstPrice(row.side, { from: row.triggerPrice, tick: market.tickSize, closeSlippageBps: this.deps.closeSlippageBps }),
+      amount,
+      price,
       timeInForce: 'IOC',
       reduceOnly: true,
       trigger: { price: row.triggerPrice, source: row.triggerSource, role: row.kind },
