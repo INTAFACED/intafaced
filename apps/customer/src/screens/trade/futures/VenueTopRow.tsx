@@ -32,7 +32,7 @@ export interface VenueTopRowProps {
 /**
  * The perps desk's top row: the contracts to pick from, each with its mark, then the risk strip with the breakeven note
  * and the flatten hold beside it. The new perp desk (/trade/perps) docks the two halves apart: the contracts in its
- * markets column, the risk row as its totals strip.
+ * markets column, the risk row in its account panel.
  */
 export function VenueTopRow(props: VenueTopRowProps) {
   return (

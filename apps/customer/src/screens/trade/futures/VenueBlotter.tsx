@@ -40,6 +40,7 @@ import {
   useAsOfText,
   useDeskSort,
   type DeskSortKeys,
+  ReadProblem,
 } from '../../../features/trade/venue/VenueKit';
 import { groupVenueFillsByOrder, type VenueFillGroup, type VenueOrderHistoryEntry } from '../../../features/trade/venue/venue-fill-groups';
 import { closedPositionsOf, type ClosedPosition } from './venue-history-logic';
@@ -171,7 +172,7 @@ export function Blotter({
     <section
       className={desk ? 'lt-panel pd-blotter' : 'lt-panel'}
       data-testid={only ? `venue-blotter-${only}` : 'venue-blotter'}
-      data-lit-segmented={desk ? 'tabs' : undefined}
+      data-lit-segmented={desk ? 'title' : undefined}
     >
       {only ? null : (
         <Segmented
@@ -738,7 +739,18 @@ function recentOrderLimitPrice(order: VenueOrder): string | null {
  * included, with its status (a cancelled order as an outlined chip) and separate Avg fill price and Limit columns. A
  * record only: nothing here cancels or edits. Shown only once the venue answers with at least one order.
  */
-function RecentOrders({ owner, fills, test }: { owner: string; fills: readonly VenueFill[] | null; test: boolean }) {
+export function RecentOrders({
+  owner,
+  fills,
+  test,
+  panel,
+}: {
+  owner: string;
+  fills: readonly VenueFill[] | null;
+  test: boolean;
+  /** The perp desk's own panel of them, which says when there are none; absent, the History tab's list. */
+  panel?: BlotterDesk & { venueName: string; asset: string };
+}) {
   const { t } = futuresVenueCopy.useCopy();
   const shown = useBalance();
   const v = venueCopy.useCopy().t;
@@ -763,9 +775,15 @@ function RecentOrders({ owner, fills, test }: { owner: string; fills: readonly V
   const rows: VenueOrderHistoryEntry[] = read.data?.value ?? [];
   const sortKeys = useMemo(() => recentOrderSortKeys(fillsByOrder), [fillsByOrder]);
   const sorting = useDeskSort('recent-orders', rows, sortKeys, true);
+  if (rows.length === 0 && panel)
+    return read.data ? (
+      <DeskEmpty kind="recent" text={t('No recent orders')} asset={panel.asset} onTrade={panel.onTrade} />
+    ) : (
+      <ReadProblem failure={read.failure} venueName={panel.venueName} />
+    );
   if (rows.length === 0) return null;
   return (
-    <div data-testid="venue-recent-orders">
+    <div className={panel ? 'pd-blotter' : undefined} data-testid={panel ? 'perps-recent-orders' : 'venue-recent-orders'}>
       <TestMark test={test} />
       <Table
         caption={t('Recent orders')}
@@ -773,8 +791,13 @@ function RecentOrders({ owner, fills, test }: { owner: string; fills: readonly V
         scroll
         {...sorting.sortProps}
         columns={sorting.columns([
-          { key: 'time', label: v('Time'), cell: (r: VenueOrderHistoryEntry) => asOfText(r.placedAt) },
           { key: 'market', label: v('Market'), cell: (r) => r.order.symbol },
+          {
+            key: 'status',
+            label: v('Status'),
+            cell: (r) => word(v, 'status', r.order.status),
+            cellMarks: (r) => ({ 'data-cell': 'status', 'data-status': r.order.status }),
+          },
           {
             key: 'side',
             label: v('Side'),
@@ -782,20 +805,6 @@ function RecentOrders({ owner, fills, test }: { owner: string; fills: readonly V
             cellMarks: (r) => ({ 'data-side': r.order.side }),
           },
           { key: 'type', label: v('Type'), cell: (r) => word(v, 'type', r.order.type) },
-          {
-            key: 'avg-fill-price',
-            label: t('Avg fill price'),
-            align: 'end',
-            cell: (r) => shown(displayAmount(recentOrderAvgFillPrice(r.order, fillsByOrder))),
-            cellMarks: () => ({ 'data-cell': 'avg-fill-price' }),
-          },
-          {
-            key: 'limit',
-            label: t('Limit'),
-            align: 'end',
-            cell: (r) => shown(displayAmount(recentOrderLimitPrice(r.order))),
-            cellMarks: () => ({ 'data-cell': 'limit' }),
-          },
           {
             key: 'amount',
             label: v('Amount'),
@@ -811,11 +820,20 @@ function RecentOrders({ owner, fills, test }: { owner: string; fills: readonly V
             cellMarks: () => ({ 'data-cell': 'filled' }),
           },
           {
-            key: 'status',
-            label: v('Status'),
-            cell: (r) => word(v, 'status', r.order.status),
-            cellMarks: (r) => ({ 'data-cell': 'status', 'data-status': r.order.status }),
+            key: 'avg-fill-price',
+            label: t('Avg fill price'),
+            align: 'end',
+            cell: (r) => shown(displayAmount(recentOrderAvgFillPrice(r.order, fillsByOrder))),
+            cellMarks: () => ({ 'data-cell': 'avg-fill-price' }),
           },
+          {
+            key: 'limit',
+            label: t('Limit'),
+            align: 'end',
+            cell: (r) => shown(displayAmount(recentOrderLimitPrice(r.order))),
+            cellMarks: () => ({ 'data-cell': 'limit' }),
+          },
+          { key: 'time', label: v('Time'), cell: (r: VenueOrderHistoryEntry) => asOfText(r.placedAt) },
         ])}
         rows={sorting.rows}
         rowKey={(r) => r.order.venueClientOrderId ?? r.order.venueOrderId ?? `${r.order.symbol}:${r.placedAt}`}

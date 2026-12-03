@@ -33,7 +33,3 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
-/* Panels on the whole account carry no market search: their menu key keeps the row's end. */
-.pd-panel-name[data-account] {
-  margin-inline-end: auto;
-}

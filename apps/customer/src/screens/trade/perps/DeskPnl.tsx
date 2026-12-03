@@ -34,7 +34,7 @@ const pointsOf = (series: { known: true; value: readonly TimePoint[] } | { known
 
 /**
  * The P&L layout's account panel: the venue account's value now, and its value and P&L over a day, a week, a month or all
- * time, each the venue's own series and worked out as the account chip does. A series the venue doesn't publish says so,
+ * time, each the venue's own series and worked out as the account panel does. A series the venue doesn't publish says so,
  * never a zero. Privacy mode masks every figure and the P&L's colour; each line keeps its shape.
  */
 export function AccountPnl({ status, owner }: { status: VenueUp; owner: string | null }) {
@@ -68,7 +68,7 @@ function OwnPnl({ status, owner }: { status: VenueUp; owner: string }) {
           label={t('Pnl ranges')}
           value={range}
           onChange={setRange}
-          options={RANGES.map((r) => ({ value: r, label: words(RANGE_WORD[r]), name: words(RANGE_NAME[r]) }))}
+          options={RANGES.map((r) => ({ value: r, label: RANGE_WORD[r], name: words(RANGE_NAME[r]) }))}
         />
         <TestMark test={status.test} />
       </div>
