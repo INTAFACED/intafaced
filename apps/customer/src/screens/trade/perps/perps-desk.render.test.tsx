@@ -708,7 +708,7 @@ describe("/trade/perps's layouts", () => {
     expect(host.querySelector('[data-testid="perps-ticket"] .color-chip')?.getAttribute('aria-label')).toBe('Link group 1, on BTC-PERP');
     key({ key: 'ArrowRight', code: 'ArrowRight', altKey: true });
     expect(shownTab()).toBe('Scanner');
-    expect(panels()).toEqual(['perps-scanner', 'perps-chart', 'perps-ticket']);
+    expect(panels()).toEqual(['perps-asset', 'perps-scanner', 'perps-chart', 'perps-ticket']);
     key({ key: 'ArrowRight', code: 'ArrowRight', altKey: true });
     expect(shownTab()).toBe('P&L');
     expect(panels()).toEqual(['perps-pnl', 'perps-closed-trades', 'perps-blotter', 'perps-ticket']);
@@ -717,7 +717,15 @@ describe("/trade/perps's layouts", () => {
       expect(host.querySelectorAll(`[data-testid="${id}"] :is(.color-chip, .pd-panel-search)`), id).toHaveLength(0);
     key({ key: 'ArrowRight', code: 'ArrowRight', altKey: true });
     expect(shownTab()).toBe('Options');
-    expect(panels()).toEqual(['perps-chart', 'perps-option-payoff', 'perps-option-chain', 'perps-ticket']);
+    expect(panels()).toEqual([
+      'perps-account',
+      'perps-markets',
+      'perps-chart',
+      'perps-option-chain',
+      'perps-orders',
+      'perps-blotter',
+      'perps-ticket',
+    ]);
     key({ key: 'ArrowRight', code: 'ArrowRight', altKey: true });
     expect(shownTab()).toBe('Trade');
     key({ key: '¡', code: 'Digit3', altKey: true });
@@ -735,10 +743,10 @@ describe("/trade/perps's layouts", () => {
     const perpTicket = () => host.querySelector('[data-testid="venue-ticket"]');
     const kept = perpTicket();
     expect(kept).not.toBeNull();
-    press(host.querySelector('[data-testid="perps-layout-options"] .pd-tab-main'));
+    press(host.querySelector('[data-testid="perps-layout-options"] .tab-main'));
     expect(perpTicket()).toBe(kept);
     expect(kept!.closest('[hidden]')).toBeNull();
-    press(host.querySelector('[data-testid="perps-layout-trade"] .pd-tab-main'));
+    press(host.querySelector('[data-testid="perps-layout-trade"] .tab-main'));
     expect(perpTicket()).toBe(kept);
   });
 

@@ -77,13 +77,15 @@ describe("the perp desk's presets as docked columns", () => {
   it('each preset is a tree of borders that run the whole length of what they divide', () => {
     expect(shape(treeOf(DESK_PERP_PRESETS.trade))).toBe('cols@18(cols@6(rows@10(account,markets),chart),rows@11(orders,positions))');
     // The ticket waits below the window, where the last column scrolls to it.
-    expect(belowOf(DESK_PERP_PRESETS.trade)?.id).toBe('order');
-    for (const id of ['chart-focus', 'two-charts', 'scanner'] as const) expect(belowOf(DESK_PERP_PRESETS[id])).toBeNull();
+    for (const id of ['trade', 'scanner', 'options'] as const) expect(belowOf(DESK_PERP_PRESETS[id])?.id).toBe('order');
+    for (const id of ['chart-focus', 'two-charts', 'pnl'] as const) expect(belowOf(DESK_PERP_PRESETS[id])).toBeNull();
     expect(shape(treeOf(DESK_PERP_PRESETS['chart-focus']))).toBe('cols@19(rows@19(chart,positions),order)');
     expect(shape(treeOf(DESK_PERP_PRESETS['two-charts']))).toBe('cols@19(rows@18(cols@10(chart,chart-2),positions),order)');
-    expect(shape(treeOf(DESK_PERP_PRESETS.scanner))).toBe('cols@19(cols@8(scanner,chart),order)');
+    expect(shape(treeOf(DESK_PERP_PRESETS.scanner))).toBe('cols@14(cols@6(asset,scanner),chart)');
     expect(shape(treeOf(DESK_PERP_PRESETS.pnl))).toBe('cols@19(rows@15(cols@11(pnl,closed-trades),positions),order)');
-    expect(shape(treeOf(DESK_PERP_PRESETS.options))).toBe('cols@19(rows@14(cols@12(chart,payoff),chain),order)');
+    expect(shape(treeOf(DESK_PERP_PRESETS.options))).toBe(
+      'cols@18(cols@6(rows@12(account,markets),rows@12(chart,chain)),rows@12(orders,positions))',
+    );
     for (const id of DESK_PERP_PRESET_IDS) expect(drawable(DESK_PERP_PRESETS[id]), id).toBe(true);
   });
 
