@@ -41,7 +41,7 @@ import {
   useDeskSort,
   type DeskSortKeys,
 } from '../../../features/trade/venue/VenueKit';
-import type { VenueOrderHistoryEntry } from '../../../features/trade/venue/venue-fill-groups';
+import { groupVenueFillsByOrder, type VenueFillGroup, type VenueOrderHistoryEntry } from '../../../features/trade/venue/venue-fill-groups';
 import { closedPositionsOf, type ClosedPosition } from './venue-history-logic';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
@@ -277,7 +277,7 @@ export function Blotter({
       ) : tab === 'funding' || tab === 'calculator' ? null : (
         <>
           <Settlements owner={owner} test={status.test} />
-          {desk ? <RecentOrders owner={owner} test={status.test} /> : null}
+          {desk ? <RecentOrders owner={owner} fills={account.fills.data?.value ?? null} test={status.test} /> : null}
           <History fills={account.fills.data} test={status.test} desk={empty('history', v('No fills'))} />
         </>
       )}
@@ -702,11 +702,34 @@ function History({ fills, test, desk }: { fills: AsOf<VenueFill[]> | null; test:
 const RECENT_ORDERS = '20';
 
 /**
- * The new perp desk's recent orders (S30): the account's newest orders as the venue records them, a cancelled one
- * included, with its status (a cancelled order as an outlined chip). A record only: nothing here cancels or edits.
- * Shown only once the venue answers with at least one order.
+ * Average fill price of one order in Recent orders: the venue's own `averagePrice` when reported; else, when the
+ * venue's order history leaves it null, the exact weighted average from the account's fills for this order if they
+ * cover every unit filled. Never falls back to `order.price` (a market order's slippage bound or a limit's order price).
  */
-function RecentOrders({ owner, test }: { owner: string; test: boolean }) {
+function recentOrderAvgFillPrice(order: VenueOrder, fillsByOrder: ReadonlyMap<string, VenueFillGroup>): string | null {
+  const filled = parseAmount(order.filled);
+  if (filled <= 0n) return null;
+  if (order.averagePrice !== null) return order.averagePrice;
+  if (!order.venueClientOrderId) return null;
+  const group = fillsByOrder.get(order.venueClientOrderId.toLowerCase());
+  if (!group || group.average === null) return null;
+  return parseAmount(group.amount) === filled ? group.average : null;
+}
+
+/**
+ * Limit price of one order in Recent orders: shown for limit orders (where `order.price` is the limit price); absent
+ * for market orders (where `order.price` is the slippage bound / worst accepted price).
+ */
+function recentOrderLimitPrice(order: VenueOrder): string | null {
+  return order.type === 'limit' || order.type === 'stop_limit' ? order.price : null;
+}
+
+/**
+ * The new perp desk's recent orders (S30): the account's newest orders as the venue records them, a cancelled one
+ * included, with its status (a cancelled order as an outlined chip) and separate Avg fill price and Limit columns. A
+ * record only: nothing here cancels or edits. Shown only once the venue answers with at least one order.
+ */
+function RecentOrders({ owner, fills, test }: { owner: string; fills: readonly VenueFill[] | null; test: boolean }) {
   const { t } = futuresVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
   const asOfText = useAsOfText();
@@ -719,7 +742,17 @@ function RecentOrders({ owner, test }: { owner: string; test: boolean }) {
     `venue-recent-orders:${owner}`,
     VENUE_POLL_MS,
   );
+  const fillsByOrder = useMemo(() => {
+    const map = new Map<string, VenueFillGroup>();
+    if (!fills?.length) return map;
+    for (const group of groupVenueFillsByOrder(fills)) {
+      if (group.order) map.set(group.order.toLowerCase(), group);
+    }
+    return map;
+  }, [fills]);
   const rows: VenueOrderHistoryEntry[] = read.data?.value ?? [];
+  const sortKeys = useMemo(() => recentOrderSortKeys(fillsByOrder), [fillsByOrder]);
+  const sorting = useDeskSort(rows, sortKeys, true);
   if (rows.length === 0) return null;
   return (
     <div data-testid="venue-recent-orders">
@@ -728,7 +761,8 @@ function RecentOrders({ owner, test }: { owner: string; test: boolean }) {
         caption={t('Recent orders')}
         dense
         scroll
-        columns={[
+        {...sorting.sortProps}
+        columns={sorting.columns([
           { key: 'time', label: v('Time'), cell: (r: VenueOrderHistoryEntry) => asOfText(r.placedAt) },
           { key: 'market', label: v('Market'), cell: (r) => r.order.symbol },
           {
@@ -739,11 +773,18 @@ function RecentOrders({ owner, test }: { owner: string; test: boolean }) {
           },
           { key: 'type', label: v('Type'), cell: (r) => word(v, 'type', r.order.type) },
           {
-            key: 'price',
-            label: v('Price'),
+            key: 'avg-fill-price',
+            label: t('Avg fill price'),
             align: 'end',
-            cell: (r) => displayAmount(r.order.price),
-            cellMarks: () => ({ 'data-cell': 'price' }),
+            cell: (r) => displayAmount(recentOrderAvgFillPrice(r.order, fillsByOrder)),
+            cellMarks: () => ({ 'data-cell': 'avg-fill-price' }),
+          },
+          {
+            key: 'limit',
+            label: t('Limit'),
+            align: 'end',
+            cell: (r) => displayAmount(recentOrderLimitPrice(r.order)),
+            cellMarks: () => ({ 'data-cell': 'limit' }),
           },
           {
             key: 'amount',
@@ -765,13 +806,28 @@ function RecentOrders({ owner, test }: { owner: string; test: boolean }) {
             cell: (r) => word(v, 'status', r.order.status),
             cellMarks: (r) => ({ 'data-cell': 'status', 'data-status': r.order.status }),
           },
-        ]}
-        rows={rows}
+        ])}
+        rows={sorting.rows}
         rowKey={(r) => r.order.venueClientOrderId ?? r.order.venueOrderId ?? `${r.order.symbol}:${r.placedAt}`}
         rowMarks={(r) => (r.order.venueClientOrderId ? { 'data-client-order-id': r.order.venueClientOrderId } : {})}
       />
     </div>
   );
+}
+
+/** The recent orders' sortable columns on the new perp desk. */
+function recentOrderSortKeys(fillsByOrder: ReadonlyMap<string, VenueFillGroup>): DeskSortKeys<VenueOrderHistoryEntry> {
+  return {
+    time: { type: 'text', value: (r) => r.placedAt },
+    market: { type: 'text', value: (r) => r.order.symbol },
+    side: { type: 'text', value: (r) => r.order.side },
+    type: { type: 'text', value: (r) => r.order.type },
+    'avg-fill-price': { type: 'decimal', value: (r) => recentOrderAvgFillPrice(r.order, fillsByOrder) },
+    limit: { type: 'decimal', value: (r) => recentOrderLimitPrice(r.order) },
+    amount: { type: 'decimal', value: (r) => r.order.amount },
+    filled: { type: 'decimal', value: (r) => r.order.filled },
+    status: { type: 'text', value: (r) => r.order.status },
+  };
 }
 
 type ClosedRow = ClosedPosition;

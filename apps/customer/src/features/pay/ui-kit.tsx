@@ -50,7 +50,7 @@ export function EmptyState({ title, children, action }: { title: ReactNode; chil
   return (
     <div data-slot="empty-state" className="lt-stack">
       <StateBlock kind="empty" title={title} body={children} />
-      {action ? <div className="lt-actions">{action}</div> : null}
+      {action ? <div className="lt-actions justify-center">{action}</div> : null}
     </div>
   );
 }
