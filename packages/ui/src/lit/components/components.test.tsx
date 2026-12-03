@@ -83,6 +83,14 @@ describe('components', () => {
     expect(html(<Button tone="primary">Go</Button>)).toContain('data-tone="primary"');
     // test locators read the kit's data-slot and data-variant, like the flat Button
     expect(html(<Button tone="primary">Go</Button>)).toContain('data-slot="button" data-variant="primary"');
+    // bare keeps the behaviour and none of the kit's look.
+    expect(
+      html(
+        <Button tone="bare" className="tf">
+          1D
+        </Button>,
+      ),
+    ).toBe('<button type="button" class="tf">1D</button>');
   });
 
   it('Figure splits the minor part, labels TEST, and reads as one value', () => {

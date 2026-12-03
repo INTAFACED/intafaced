@@ -685,12 +685,15 @@ describe("/trade/perps's layouts", () => {
     expect(panelMarket('perps-chart-2')).toBe('ETH-PERP');
     expect(host.querySelector('[data-testid="perps-chart-2"] .pd-link')?.getAttribute('aria-label')).toBe('Link group 2, on ETH-PERP');
     // Each chart has its own alert control, for the market it shows.
-    expect(host.querySelector('[data-testid="perps-chart"] [data-testid="perps-chart-alert"]')?.getAttribute('aria-label')).toBe(
-      'Add a price alert on BTC-PERP',
-    );
-    expect(host.querySelector('[data-testid="perps-chart-2"] [data-testid="perps-chart-2-alert"]')?.getAttribute('aria-label')).toBe(
-      'Add a price alert on ETH-PERP',
-    );
+    const alertOf = (testId: string) => {
+      const menu = host.querySelector<HTMLButtonElement>(`[data-testid="${testId}"] button[aria-label="Panel menu"]`)!;
+      act(() => menu.click());
+      const words = host.querySelector(`[data-testid="${testId}"] [data-testid="${testId}-alert"]`)?.textContent;
+      act(() => menu.click());
+      return words;
+    };
+    expect(alertOf('perps-chart')).toBe('Add a price alert on BTC-PERP');
+    expect(alertOf('perps-chart-2')).toBe('Add a price alert on ETH-PERP');
     expect(host.querySelector('[data-testid="perps-ticket"] .pd-link')?.getAttribute('aria-label')).toBe('Link group 1, on BTC-PERP');
     key({ key: 'ArrowRight', code: 'ArrowRight', altKey: true });
     expect(shownTab()).toBe('Scanner');

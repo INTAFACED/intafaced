@@ -60,9 +60,10 @@ export function Surface({
 export type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
   /**
    * primary: the metal pill, one per view. secondary: the dark pill. quiet: text only. up and down: a desk's Buy and
-   * Sell, in the market's gain and loss colours (with their words, never colour alone).
+   * Sell, in the market's gain and loss colours (with their words, never colour alone). bare: the behaviour with no look,
+   * for a screen that takes its look from the owner's redesign (its own classes draw it).
    */
-  tone?: 'primary' | 'secondary' | 'quiet' | 'up' | 'down';
+  tone?: 'primary' | 'secondary' | 'quiet' | 'up' | 'down' | 'bare';
   /** sm: a dense desk or table control. */
   size?: 'sm' | 'md' | 'lg';
   block?: boolean;
@@ -90,12 +91,16 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function 
             }
           : onClick
       }
-      className={clsx('lit-button', className)}
-      data-slot="button"
-      data-variant={tone === 'quiet' ? 'ghost' : tone}
-      data-tone={tone}
-      data-size={size}
-      data-block={block || undefined}
+      {...(tone === 'bare'
+        ? { className }
+        : {
+            className: clsx('lit-button', className),
+            'data-slot': 'button',
+            'data-variant': tone === 'quiet' ? 'ghost' : tone,
+            'data-tone': tone,
+            'data-size': size,
+            'data-block': block || undefined,
+          })}
     />
   );
 });

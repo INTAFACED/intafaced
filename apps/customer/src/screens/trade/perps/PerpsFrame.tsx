@@ -1,6 +1,6 @@
 import { useCallback, useId, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { Bell, BellPlus, LayoutTemplate, Maximize, Minimize, Plus } from 'lucide-react';
+import { Bell, LayoutTemplate, Maximize, Minimize, Plus } from 'lucide-react';
 import { Button, Field, Menu, PortalContainer, SplitBorder, SplitCell, SplitGrid } from '@intafaced/ui/lit';
 import { Dialog, RoomFrame } from '@intafaced/ui/lit/templates';
 import {
@@ -670,6 +670,7 @@ function LayoutPanel({
   const head: PanelHead = {
     market: shown,
     perps: parts.perps,
+    listing: parts.listing,
     choose: (symbol) => applyLink(chooseIn(desk, panel.id, { ...deskMarket, symbol }, deskMarket)),
     restore: () => setDesk(resetBorders(desk)),
     canRestore: resetBorders(desk) !== desk,
@@ -709,18 +710,14 @@ function LayoutPanel({
         name={name}
         testId={testId}
         bookStartsOpen={same.length === 1}
-        alertKey={
-          <Button
-            tone="quiet"
-            size="sm"
-            aria-label={t('Chart alert', { symbol: shown.symbol })}
-            title={t('Chart alert', { symbol: shown.symbol })}
-            onClick={() => openAlert(shown.symbol)}
-            data-testid={`${testId}-alert`}
-          >
-            <BellPlus aria-hidden="true" />
-          </Button>
-        }
+        alertItems={[
+          {
+            key: 'alert',
+            label: t('Chart alert', { symbol: shown.symbol }),
+            onSelect: () => openAlert(shown.symbol),
+            testId: `${testId}-alert`,
+          },
+        ]}
       />
     );
   return (

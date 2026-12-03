@@ -1,19 +1,8 @@
-import { useContext, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import {
-  ChartCandlestick,
-  ChartSpline,
-  Expand,
-  Maximize2,
-  Minus,
-  PanelRightClose,
-  PanelRightOpen,
-  PenLine,
-  Plus,
-  ZoomIn,
-  ZoomOut,
-} from 'lucide-react';
+import { useContext, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
+import { Minus, Plus, ZoomIn, ZoomOut } from 'lucide-react';
 import type { DeskPanel } from '@intafaced/contracts/desk-layouts-preferences';
-import { BookLadder, Button, ButtonLink, HIDDEN_MASK, Menu, Segmented, StateBlock, TradeTape } from '@intafaced/ui/lit';
+import { BookLadder, Button, HIDDEN_MASK, Menu, StateBlock, TradeTape, moveFocusByArrow, type MenuItemSpec } from '@intafaced/ui/lit';
 import { DecimalInput, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { dateTimeFormatter, localeTime } from '@intafaced/i18n/display';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
@@ -52,14 +41,20 @@ import type { DeskParts } from '../futures/VenueFuturesDesk';
 import { useDeskView } from '../futures/desk-view';
 import { engineProtectionLines } from '../futures/chart-lines';
 import { futuresVenueCopy } from '../futures/venue-copy';
-import { BOOK_ZOOM, CHART_RANGES, RANGE_READ, changeBetween, dayPnl, type ChartRange } from './chart-ranges';
+import { BOOK_ZOOM, CHART_RANGES, rangeRead, changeBetween, dayPnl, type ChartRange } from './chart-ranges';
 import { perpsChartCopy } from './chart-copy';
 import { perpsCopy } from './copy';
-import { Panel, type PanelHead } from './Panel';
-import { DeskChartTools, PERP_DESK, type DeskChartMenu } from './DeskChartTools';
+import { usePanelItems, type PanelHead } from './Panel';
+import { ChartSearch } from './ChartSearch';
+import { RdIcon, RdTriangle } from './redesign/icons';
+import { under } from './redesign/place';
+import { DeskChartTools, MENU_WIDTH_REM, PERP_DESK, type DeskChartMenu } from './DeskChartTools';
 import { useDeskChartSwitches } from './desk-chart-switches';
 import { DeskChartAlerts } from './DeskChartAlerts';
 import { ChartSession } from './ChartSession';
+import './redesign/shell.css';
+import './redesign/overlays.css';
+import './redesign/chart-controls.css';
 import './chart.css';
 
 const NO_MARKETS: readonly DeskMarket[] = [];
@@ -128,11 +123,10 @@ export function deviceChartSettings(place: string): DeskPanel['settings'] {
 }
 
 /**
- * The perp desk's chart panel, in the redesign's chrome: a head with the market, its last price and the change over the
- * chart, the chart's tools at the end; the candles with their OHLC readout at the top; a foot with the ranges, the
- * interval and auto-scale. Beside it, a book and trades column that collapses: the position's open P&L and the account's
- * day P&L, Long and Short keys that set the ticket's side and bring it up (they send nothing), the book and the tape
- * with zoom keys at the foot. Every figure is the venue's own, read through svc-trade's user-venue door; the stop and
+ * The perp desk's chart panel, the redesign's own markup and styles (`redesign/`) around our chart: the header with the
+ * market, its last price, the change over the chart and the tools; the bar with Long, Short and the candle's readout; the
+ * candles; the footer with the ranges, the interval and auto-scale. Long and Short set the ticket's side and bring it up;
+ * they send nothing. Beside it, a book and trades column that collapses. Every figure is the venue's own, read through svc-trade's user-venue door; the stop and
  * target lines are today's (ExitLines), which move a resting order only in place and never cancel one to replace it.
  */
 export function PerpsChart({
@@ -142,7 +136,7 @@ export function PerpsChart({
   venueName,
   layers,
   head,
-  alertKey,
+  alertItems = [],
   name,
   testId = 'perps-chart',
   bookStartsOpen = true,
@@ -155,8 +149,8 @@ export function PerpsChart({
   layers: DeskParts['chartLayers'];
   /** The panel header's market search and menu, shared with the desk's other panels. */
   head: PanelHead;
-  /** The frame's own key in the head (a price alert on this market). */
-  alertKey: ReactNode;
+  /** The frame's own items in the panel's menu (a price alert on this market). */
+  alertItems?: readonly MenuItemSpec[];
   /** The panel's name, when the layout has two charts ("Chart 2"); absent, "Chart". */
   name?: string;
   testId?: string;
@@ -178,13 +172,16 @@ export function PerpsChart({
   const bookId = useId();
   const menuId = useId();
   const [host, setHost] = useState<ChartHost | null>(null);
-  const [menu, setMenu] = useState<DeskChartMenu | null>(null);
+  const [menu, setMenu] = useState<{ id: DeskChartMenu; at: CSSProperties } | null>(null);
+  const [readout, setReadout] = useState<HTMLDivElement | null>(null);
+  const panelItems = usePanelItems(head);
+  const menus = useRef<HTMLDivElement>(null);
   const { switches } = useDeskChartSwitches();
   const menuKeys = useRef<Partial<Record<DeskChartMenu, HTMLButtonElement | null>>>({});
-  const closeMenu = () => {
-    const key = menu ? menuKeys.current[menu] : null;
+  const closeMenu = (refocus = true) => {
+    const key = menu ? menuKeys.current[menu.id] : null;
     setMenu(null);
-    key?.focus();
+    if (refocus) key?.focus();
   };
   const chartMarkets = useVenueChartMarkets();
   const venueFallbackSource = useMemo<ChartSource>(
@@ -202,7 +199,7 @@ export function PerpsChart({
   const source = chartMarkets.status === 'ready' ? chartMarkets.data : venueFallbackSource;
   const compareMarkets = chartMarkets.status === 'ready' ? chartMarkets.data.deskMarkets : NO_MARKETS;
   const symbol = market.symbol;
-  const { interval, limit } = range ? RANGE_READ[range] : { interval: picked, limit: CANDLE_LIMIT };
+  const { interval, limit } = range ? rangeRead(range, Date.now()) : { interval: picked, limit: CANDLE_LIMIT };
   const candleKey = `venue-candles:${symbol}:${interval}${limit === CANDLE_LIMIT ? '' : `:${limit}`}`;
   const candles = useVenueRead((signal) => venue.candles(symbol, interval, limit, signal), candleKey, VENUE_POLL_MS);
   const clockOffsetMs = useReadClock(candles.data?.asOf ?? null);
@@ -256,92 +253,139 @@ export function PerpsChart({
   const since = first ? dayTime(first.t, timeZone) : '';
   const signed = (v: string) => `${v.startsWith('-') ? '−' : '+'}${displayAmount(v.replace(/^-/, ''))}`;
 
-  const figures = (
-    <span className="pdc-figures">
-      <span className="pdc-price lt-num" aria-label={t('Last price')} data-testid="perps-chart-last" data-trade-id={last?.tradeId}>
-        {last ? displayAmount(last.price) : t('No print')}
-      </span>
-      {change ? (
-        <span className="pdc-change lt-signed" data-direction={change.direction} title={t('Change name')} data-testid="perps-chart-change">
-          <span className="lt-num">
-            {change.pct === null
-              ? t('Change no pct', { diff: signed(change.diff) })
-              : t('Change', { diff: signed(change.diff), pct: signed(change.pct) })}
-          </span>{' '}
-          <span className="pdc-since">{t('Since', { time: since })}</span>
-        </span>
-      ) : null}
-      <TestMark test={test} />
-    </span>
-  );
+  const pressMenu = (id: DeskChartMenu, key: HTMLButtonElement) => {
+    if (menu?.id === id) return closeMenu();
+    flushSync(() => setMenu({ id, at: under(key, MENU_WIDTH_REM[id]) }));
+    document.getElementById(`${menuId}-${id}`)?.focus({ preventScroll: true });
+  };
   const menuKey = (id: DeskChartMenu, label: string, icon: ReactNode) => (
     <Button
-      tone="quiet"
-      size="sm"
+      tone="bare"
+      className="icon-btn chart-tool"
       aria-label={label}
       title={label}
-      aria-expanded={menu === id}
+      aria-expanded={menu?.id === id}
       aria-controls={`${menuId}-${id}`}
       aria-haspopup="dialog"
+      data-lo-active={menu?.id === id}
       data-testid={`perps-chart-${id}`}
       ref={(el) => {
         menuKeys.current[id] = el;
       }}
-      onClick={() => setMenu((now) => (now === id ? null : id))}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape' && menu === id) {
-          event.preventDefault();
-          setMenu(null);
-        }
-      }}
+      onClick={(event) => pressMenu(id, event.currentTarget)}
     >
       {icon}
     </Button>
   );
-  const tools = (
-    <span className="pdc-tools">
-      {menuKey('drawings', t('Drawing tools'), <PenLine aria-hidden="true" />)}
-      {menuKey('studies', t('Indicators'), <ChartSpline aria-hidden="true" />)}
-      {menuKey('compare', t('Comparisons'), <ChartCandlestick aria-hidden="true" />)}
-      <Button
-        tone="quiet"
-        size="sm"
-        aria-label={t(bookOpen ? 'Hide book' : 'Show book')}
-        title={t(bookOpen ? 'Hide book' : 'Show book')}
-        aria-expanded={bookOpen}
-        aria-controls={bookId}
-        data-testid="venue-book-tape-toggle"
-        onClick={() => setBookOpen((open) => !open)}
-      >
-        {bookOpen ? <PanelRightClose aria-hidden="true" /> : <PanelRightOpen aria-hidden="true" />}
-      </Button>
-      <ButtonLink
-        tone="quiet"
-        size="sm"
-        href={chartsHref(symbol)}
-        aria-label={t('Full chart')}
-        title={t('Full chart')}
-        data-testid="perps-chart-workbench"
-      >
-        <Expand aria-hidden="true" />
-      </ButtonLink>
-      {alertKey}
-    </span>
-  );
+  const orders = String(layers.openOrders);
+  const held = layers.position;
+  const position = held
+    ? t(held.side === 'long' ? 'Position long' : 'Position short', {
+        size: displayAmount(held.size),
+        base: market.baseAsset,
+        count: orders,
+      })
+    : t('Position none', { symbol, count: orders });
 
   return (
-    <Panel name={name ?? p('Chart')} head={head} testId={testId} type="chart" figures={figures} tools={tools}>
+    <section className="rd chart-panel pd-panel" aria-label={name ?? p('Chart')} data-testid={testId} data-type="chart">
+      <header className="chart-header pd-panel-head">
+        <span
+          className="pd-link color-chip"
+          role="img"
+          aria-label={head.link?.label ?? p('Link group', { symbol, n: 1 })}
+          data-group={head.link?.group ?? '1'}
+        />
+        <ChartSearch head={head} />
+        <span className="chart-price" aria-label={t('Last price')} data-testid="perps-chart-last" data-trade-id={last?.tradeId}>
+          {last ? displayAmount(last.price) : t('No print')}
+        </span>
+        {change ? (
+          <span className="chart-change" data-direction={change.direction} title={t('Change name')} data-testid="perps-chart-change">
+            {change.direction === 'flat' ? null : <RdTriangle />}
+            <span>
+              {change.pct === null
+                ? t('Change no pct', { diff: signed(change.diff) })
+                : t('Change', { diff: signed(change.diff), pct: signed(change.pct) })}
+            </span>{' '}
+            <span className="chart-since">{t('Since', { time: since })}</span>
+          </span>
+        ) : null}
+        <TestMark test={test} />
+        <span className="pd-panel-name chart-grip" data-grip={head.grip ? '' : undefined} {...head.grip}>
+          <span className="sr-only">{name ?? p('Chart')}</span>
+        </span>
+        <div className="chart-tools">
+          {menuKey('drawings', t('Drawing tools'), <RdIcon name="drawing" />)}
+          {menuKey('studies', t('Indicators'), <RdIcon name="indicators" />)}
+          {menuKey('compare', t('Comparisons'), <RdIcon name="compare" />)}
+          <Button
+            tone="bare"
+            className="icon-btn chart-tool"
+            aria-label={t(bookOpen ? 'Hide book' : 'Show book')}
+            title={t(bookOpen ? 'Hide book' : 'Show book')}
+            aria-expanded={bookOpen}
+            aria-controls={bookId}
+            data-testid="venue-book-tape-toggle"
+            onClick={() => setBookOpen((open) => !open)}
+          >
+            <RdIcon name="book" />
+          </Button>
+          <Menu
+            align="end"
+            triggerLabel={p('Panel menu')}
+            label={<RdIcon name="gear" />}
+            tone="bare"
+            className="icon-btn chart-tool"
+            container={menus}
+            items={[...alertItems, ...panelItems]}
+          />
+        </div>
+      </header>
       <ChartSourceContext.Provider value={source}>
         <div
-          className="pdc"
+          className="pdc pd-panel-body"
           data-book={bookOpen ? 'open' : 'closed'}
           data-market={symbol}
           data-testid="venue-market"
           data-featureset={describeFeatureset(PERP_DESK)}
         >
           <div className="pdc-main" data-testid="venue-chart">
+            <div className="order-bar">
+              <Button
+                tone="bare"
+                className="buy-btn"
+                aria-label={t('Chart long', { symbol })}
+                data-testid="perps-chart-long"
+                onClick={() => layers.toTicket('buy')}
+              >
+                {t('Long')}
+              </Button>
+              <Button
+                tone="bare"
+                className="short-btn"
+                aria-label={t('Chart short', { symbol })}
+                data-testid="perps-chart-short"
+                onClick={() => layers.toTicket('sell')}
+              >
+                {t('Short')}
+              </Button>
+              <span className="position-pill" role="img" aria-label={position} title={position} data-testid="perps-chart-position">
+                <RdIcon name="info" size={12} />
+              </span>
+              <div className="ohlc" ref={setReadout} />
+              <a
+                className="position-pill"
+                href={chartsHref(symbol)}
+                aria-label={t('Full chart')}
+                title={t('Full chart')}
+                data-testid="perps-chart-workbench"
+              >
+                <RdIcon name="expand" size={12} />
+              </a>
+            </div>
             <ReadProblem failure={candles.failure ?? tape.failure} venueName={venueName} />
-            <div className="pdc-body">
+            <div className="chart-body">
               {chart === null && candles.failure ? (
                 <StateBlock kind="empty" title={t('No chart from venue', { venue: venueName })} body={candles.failure.message} />
               ) : chart === null ? (
@@ -365,68 +409,90 @@ export function PerpsChart({
                   onHost={setHost}
                   symbol={symbol}
                   view={switches}
+                  legendAt={readout}
                 />
               )}
               <CandleCountdown host={host} bars={chart ?? NO_BARS} interval={interval} offsetMs={clockOffsetMs} />
-              <DeskChartTools
-                idPrefix={menuId}
-                layer={head.layer}
-                host={chart !== null && chart.length > 0 ? host : null}
-                bars={chart ?? NO_BARS}
-                market={deskMarketOf(market, compareMarkets)}
-                markets={compareMarkets}
-                interval={interval}
-                open={menu}
-                onClose={closeMenu}
-              />
             </div>
+            <DeskChartTools
+              idPrefix={menuId}
+              root={menus}
+              host={chart !== null && chart.length > 0 ? host : null}
+              bars={chart ?? NO_BARS}
+              market={deskMarketOf(market, compareMarkets)}
+              markets={compareMarkets}
+              interval={interval}
+              open={menu}
+              onClose={closeMenu}
+            />
             {layers.orders?.(chart !== null && chart.length > 0 ? host : null)}
             <DeskChartAlerts host={chart !== null && chart.length > 0 ? host : null} market={market} levels={switches.alertLevels} />
-            <div className="pdc-foot" data-testid="perps-chart-foot" data-lit-segmented="fit">
-              <Segmented
-                label={t('Ranges')}
-                value={range ?? ('' as ChartRange)}
-                onChange={(next) => setView({ range: next, picked })}
-                options={CHART_RANGES.map((id) => ({ value: id, label: id, name: t(`Range ${id}`) }))}
-                marks={{ 'data-testid': 'perps-chart-ranges' }}
-              />
-              <span className="pdc-interval">
-                <span className="pdc-interval-word">{t('Interval')}</span>
+            <div className="chart-footer" data-testid="perps-chart-foot">
+              <div
+                className="timeframe-row chart-timeframes"
+                role="group"
+                aria-label={t('Ranges')}
+                data-testid="perps-chart-ranges"
+                onKeyDown={moveFocusByArrow}
+              >
+                {CHART_RANGES.map((id) => (
+                  <Button
+                    key={id}
+                    tone="bare"
+                    className={id === range ? 'tf is-active' : 'tf'}
+                    aria-label={`${id}, ${t(`Range ${id}`)}`}
+                    aria-pressed={id === range}
+                    onClick={() => setView({ range: id, picked })}
+                  >
+                    {id}
+                  </Button>
+                ))}
+              </div>
+              <div className="interval">
+                <span className="interval-label">{t('Interval')}</span>
                 <Menu
-                  size="sm"
                   align="start"
-                  label={intervalLabel(interval)}
+                  label={
+                    <>
+                      {intervalLabel(interval)}
+                      <RdIcon name="interval" size={12} />
+                    </>
+                  }
                   triggerLabel={t('Interval menu', { interval: intervalLabel(interval) })}
                   testId="perps-chart-interval"
-                  container={head.layer}
+                  tone="bare"
+                  className="interval-btn"
+                  look={{ list: 'cc-interval-menu', item: 'cc-interval-option' }}
+                  container={menus}
                   items={CHART_INTERVALS.map((id) => ({
                     key: id,
                     label: intervalLabel(id),
+                    chosen: id === interval,
                     testId: `perps-chart-interval-${id}`,
                     onSelect: () => setView({ range: null, picked: id }),
                   }))}
                 />
-              </span>
+              </div>
               {market.session.known && host && latest ? (
                 <ChartSession host={host} session={market.session.value} newestMs={latest.t} stepMs={stepOf(interval)} />
               ) : null}
+              <div className="footer-spacer" />
               <Button
-                tone="quiet"
-                size="sm"
-                className="pdc-autoscale"
+                tone="bare"
+                className="autoscale"
                 title={t('Auto-scale name')}
                 disabled={host === null}
                 data-testid="perps-chart-autoscale"
                 onClick={() => host?.chart.applyOptions({ rightPriceScale: { autoScale: true } })}
               >
-                <Maximize2 aria-hidden="true" /> {t('Auto-scale')}
+                <RdIcon name="lock" size={14} /> <span>{t('Auto-scale')}</span>
               </Button>
             </div>
           </div>
           <BookColumn id={bookId} market={market} venueName={venueName} layers={layers} hidden={!bookOpen} />
         </div>
       </ChartSourceContext.Provider>
-    </Panel>
+    </section>
   );
 }
 
