@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { z } from 'zod';
 import { pendingIdentityIntentCount } from './payment-admission.js';
 import type { Sql } from 'postgres';
 import { transaction, type Queryable } from '@intafaced/db';
@@ -7,6 +8,8 @@ import { accountControlInputSchema, accountControlResultSchema, accountControlSt
 
 export type FounderAuthority = (ctx: Context) => Promise<string>;
 export type PendingIdentityIntentDrain = (tx: Queryable, merchantId: string) => Promise<void>;
+const MAX_UNAUTHORIZED_REFUSALS_PER_MERCHANT = 10;
+const DenialCountsRow = z.object({ total: z.number().int(), for_actor: z.number().int() });
 export class MerchantControlError extends Error {
   constructor(readonly code: string) {
     super(code);
@@ -61,8 +64,39 @@ export class MerchantAccountControls {
   async history(ctx: Context, input: { target: AccountControlInput['target']; limit: number }): Promise<AccountControlResult[]> {
     await this.operator(ctx);
     if (input.target.area !== 'merchant') throw new MerchantControlError('target.not_found');
-    const rows = await this
-      .sql`SELECT result FROM pay.account_control_audit WHERE merchant_id=${input.target.merchantId} ORDER BY sequence DESC LIMIT ${input.limit}`;
+    const merchantId = input.target.merchantId.toLowerCase();
+    const rows = await this.sql`
+      WITH authorized AS (
+        SELECT sequence, result
+        FROM pay.account_control_audit
+        WHERE merchant_id = ${merchantId}
+          AND (
+            result->>'outcome' = 'refused'
+            AND result->>'code' IN ('operator.denied', 'mfa.required', 'authority.unavailable')
+            AND result->'current' = 'null'::jsonb
+          ) IS NOT TRUE
+        ORDER BY sequence DESC
+        LIMIT ${input.limit}
+      ),
+      unauthorized AS (
+        SELECT sequence, result
+        FROM pay.account_control_audit
+        WHERE merchant_id = ${merchantId}
+          AND (
+            result->>'outcome' = 'refused'
+            AND result->>'code' IN ('operator.denied', 'mfa.required', 'authority.unavailable')
+            AND result->'current' = 'null'::jsonb
+          ) IS TRUE
+        ORDER BY sequence DESC
+        LIMIT GREATEST(0, ${input.limit}::int - (SELECT count(*)::int FROM authorized))
+      )
+      SELECT result
+      FROM (
+        SELECT sequence, result FROM authorized
+        UNION ALL
+        SELECT sequence, result FROM unauthorized
+      ) combined
+      ORDER BY sequence DESC`;
     return rows.map((row) => accountControlResultSchema.parse(row.result));
   }
   async change(ctx: Context, raw: AccountControlInput): Promise<AccountControlResult> {
@@ -85,6 +119,47 @@ export class MerchantAccountControls {
           : 'authority.unavailable';
     }
     const fingerprint = createHash('sha256').update(canonical(input)).digest('hex');
+    if (denial) {
+      const result = accountControlResultSchema.parse({
+        auditId: randomUUID(),
+        requestId: input.requestId,
+        target: input.target,
+        action: input.action,
+        reason: input.reason,
+        occurredAt: new Date().toISOString(),
+        outcome: 'refused',
+        changed: false,
+        actorUserId: actor,
+        code: denial,
+        current: null,
+      });
+      await transaction(
+        this.sql,
+        async (tx) => {
+          await tx`SELECT pg_advisory_xact_lock(hashtextextended('pay.control.denial:' || ${merchantId}, 0))`;
+          const exists = await tx`SELECT 1 FROM pay.merchants WHERE id = ${merchantId}`;
+          if (!exists[0]) return;
+          const counts = DenialCountsRow.array().parse(
+            await tx`
+              SELECT
+                count(*)::int AS total,
+                count(*) FILTER (WHERE actor_user_id IS NOT DISTINCT FROM ${actor}::uuid)::int AS for_actor
+              FROM pay.account_control_audit
+              WHERE merchant_id = ${merchantId}
+                AND (
+                  result->>'outcome' = 'refused'
+                  AND result->>'code' IN ('operator.denied', 'mfa.required', 'authority.unavailable')
+                  AND result->'current' = 'null'::jsonb
+                ) IS TRUE`,
+          );
+          const row = counts[0];
+          if ((row?.for_actor ?? 0) >= 1 || (row?.total ?? 0) >= MAX_UNAUTHORIZED_REFUSALS_PER_MERCHANT) return;
+          await tx`INSERT INTO pay.account_control_audit(id,request_id,actor_user_id,merchant_id,fingerprint,result) VALUES(${result.auditId},${input.requestId},${actor},${merchantId},${fingerprint},${tx.json(result)})`;
+        },
+        { isolation: 'read committed' },
+      );
+      return result;
+    }
     return transaction(
       this.sql,
       async (tx) => {
@@ -104,7 +179,6 @@ export class MerchantAccountControls {
             await tx`INSERT INTO pay.account_control_requests(request_id,actor_key,fingerprint,result) VALUES(${input.requestId},${actor ?? 'anonymous'},${fingerprint},${tx.json(result)})`;
           return result;
         };
-        if (denial) return record({ ...base, outcome: 'refused', changed: false, actorUserId: actor, code: denial, current: null }, false);
         const previous = await tx`SELECT * FROM pay.account_control_requests WHERE request_id=${input.requestId}`;
         if (previous[0]) {
           if (previous[0].actor_key === actor && previous[0].fingerprint === fingerprint)
