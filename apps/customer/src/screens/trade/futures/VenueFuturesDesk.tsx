@@ -360,7 +360,6 @@ function Contracts({
   }, []);
   const openTicket = useRef<(() => void) | null>(null);
   const needTicket = () => flushSync(() => openTicket.current?.());
-  // A ticket floating over the perp desk is in view already.
   const holdTicket = () => {
     if (ticketRef.current && !ticketRef.current.closest('[data-trading-keys]')) holdInView(ticketRef.current);
   };

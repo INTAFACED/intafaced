@@ -102,21 +102,11 @@ describe('the perp desk’s settings menu', () => {
     const dialog = testId('perps-shortcuts')!;
     expect(dialog.textContent).toContain('Keyboard shortcuts');
     const titles = () => [...dialog.querySelectorAll('[data-testid="perps-shortcuts-group"] h3')].map((h) => h.textContent);
-    expect(titles()).toEqual(['Drawings', 'Full chart']);
-    expect([...dialog.querySelectorAll('dt')].map((d) => d.textContent)).toEqual([
-      'Remove the selected drawing',
-      'Undo',
-      'Redo',
-      'Stop placing a drawing, or let go of the selected one',
-      'Move the chart ten bars back or forward',
-      'Zoom in or out',
-      'Show the newest bars again',
-    ]);
-    act(() => testId('perps-shortcuts-tab-general')!.click());
+    // It opens on General.
     expect(titles()).toEqual(['Layout', 'Menus and dialogs']);
     // S08's layout keys (PerpsFrame's layoutKey), each with the keys pressed for it.
     expect(
-      [...dialog.querySelectorAll('.pks-row')].map((row) => [
+      [...dialog.querySelectorAll('.lo-kb-row')].map((row) => [
         row.querySelector('dt')!.textContent,
         [...row.querySelectorAll('kbd')].map((k) => k.textContent).join(' '),
       ]),
@@ -124,14 +114,16 @@ describe('the perp desk’s settings menu', () => {
       ['Show the previous or next layout', 'Option or Alt ← Option or Alt →'],
       ['Jump to layout 1 to 8', 'Option or Alt 1–8'],
       ['Create a new layout', 'Option or Alt N'],
+      ['Search', '/'],
       ['Open Settings', ','],
+      ['Open or close these shortcuts', 'Ctrl or ⌘ /'],
       ['Close a menu or dialog', 'Esc'],
     ]);
     // The trading keys, under Trading.
     act(() => testId('perps-shortcuts-tab-trading')!.click());
     expect(titles()).toEqual(['Orders']);
     expect(
-      [...dialog.querySelectorAll('.pks-row')].map(
+      [...dialog.querySelectorAll('.lo-kb-row')].map(
         (row) => `${row.querySelector('dt')!.textContent}: ${row.querySelector('dd')!.textContent}`,
       ),
     ).toEqual([
@@ -142,7 +134,30 @@ describe('the perp desk’s settings menu', () => {
       'Edit the size: ShiftQ',
       'Hold to flatten everything, as the Flatten button: F',
     ]);
+    act(() => testId('perps-shortcuts-tab-chart')!.click());
+    expect(titles()).toEqual(['Drawings', 'Full chart']);
+    expect([...dialog.querySelectorAll('dt')].map((d) => d.textContent)).toEqual([
+      'Remove the selected drawing',
+      'Undo',
+      'Redo',
+      'Stop placing a drawing, or let go of the selected one',
+      'Move the chart ten bars back or forward',
+      'Zoom in or out',
+      'Show the newest bars again',
+    ]);
     act(() => q<HTMLButtonElement>('[aria-label="Close keyboard shortcuts"]')!.click());
+    expect(testId('perps-shortcuts')).toBeNull();
+  });
+
+  it('Ctrl or ⌘ with / opens the shortcuts and closes them again', () => {
+    draw();
+    const press = () =>
+      act(
+        () => void document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '/', metaKey: true, bubbles: true, cancelable: true })),
+      );
+    press();
+    expect(testId('perps-shortcuts')).not.toBeNull();
+    press();
     expect(testId('perps-shortcuts')).toBeNull();
   });
 
@@ -267,7 +282,7 @@ describe('the settings dialog’s Chart pages', () => {
     draw();
     openSettings();
     const nav = q('nav')!;
-    expect([...nav.querySelectorAll('.pds-nav-head')].map((h) => h.textContent)).toEqual(['App', 'Chart']);
+    expect([...nav.querySelectorAll('.lo-nav-head')].map((h) => h.textContent)).toEqual(['App', 'Chart']);
     expect([...nav.querySelectorAll('button')].map((b) => b.textContent)).toEqual([
       'Display',
       'Orders',

@@ -57,7 +57,6 @@ export function DeskAlerts({
 }) {
   const { api, userId } = useSession();
   const hub = useRef<HTMLElement | null>(null);
-  // Escape or a press outside closes the dialog first, then the panel.
   const closeDialog = () => {
     setDialog(null);
     hub.current?.focus({ preventScroll: true });
@@ -81,7 +80,6 @@ export function DeskAlerts({
           market={market}
           perps={perps}
           panel={panel}
-          closePanel={closePanel}
           dialog={dialog}
           setDialog={setDialog}
           closeDialog={closeDialog}
@@ -124,7 +122,6 @@ function SignedIn({
   market,
   perps,
   panel,
-  closePanel,
   dialog,
   setDialog,
   closeDialog,
@@ -135,7 +132,6 @@ function SignedIn({
   market: VenueMarket;
   perps: readonly VenueMarket[];
   panel: boolean;
-  closePanel: () => void;
   dialog: AlertDialogState | null;
   setDialog: (next: AlertDialogState | null) => void;
   closeDialog: () => void;
