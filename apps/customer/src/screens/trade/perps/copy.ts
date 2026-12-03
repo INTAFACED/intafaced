@@ -1,3 +1,4 @@
+import type { DeskPerpPresetId } from '@intafaced/contracts/desk-layouts-preferences';
 import { defineCopy } from '../../../shared/i18n';
 
 /** English source only. The new perp desk's own words: its frame, its top bar and its refusal. Every widget keeps its own. */
@@ -7,6 +8,7 @@ export const perpsCopy = defineCopy('trade.perps', {
   'Preset trade': 'Trade',
   'Preset chart focus': 'Chart focus',
   'Preset two charts': 'Two charts',
+  'Preset scanner': 'Scanner',
   'Preset pnl': 'P&L',
   'New layout': 'New layout',
   'New layout key': 'New layout (Alt+N)',
@@ -41,6 +43,7 @@ export const perpsCopy = defineCopy('trade.perps', {
   'Full screen': 'Full screen',
   'Leave full screen': 'Leave full screen',
   Markets: 'Markets',
+  Scanner: 'Market scanner',
   Chart: 'Chart',
   'Positions and orders': 'Positions and orders',
   Order: 'Order',
@@ -79,4 +82,12 @@ export const perpsCopy = defineCopy('trade.perps', {
   'Off body': 'The venue is not switched on for your account here, so there is nothing to trade on this desk.',
   'Sign in': 'Sign in',
   'Trade asset': 'Trade {asset}',
+});
+
+export const presetNames = (t: ReturnType<typeof perpsCopy.useCopy>['t']): Record<DeskPerpPresetId, string> => ({
+  trade: t('Preset trade'),
+  'chart-focus': t('Preset chart focus'),
+  'two-charts': t('Preset two charts'),
+  scanner: t('Preset scanner'),
+  pnl: t('Preset pnl'),
 });

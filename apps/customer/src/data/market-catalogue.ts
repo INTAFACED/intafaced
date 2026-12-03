@@ -32,7 +32,7 @@ export interface MarketCatalogue {
  * The venue's prices on its listed spot markets: its own read's loading, refusal or failure stands as it is (a row then
  * shows no price), and never our own book's prices in its place.
  */
-function venuePrices(read: Loadable<VenueTickersRead>): Tickers {
+export function venuePrices(read: Loadable<VenueTickersRead>): Tickers {
   if (read.status !== 'ready') return read as Tickers;
   const rows = Object.values(read.data.value).map(venueTickerRow);
   return rows.length === 0

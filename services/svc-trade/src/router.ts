@@ -14,6 +14,8 @@ import type { TradeJournalDeps } from './venue/trade-journal.js';
 import type { VenueDailyLossLimits } from './venue/daily-loss-limit.js';
 import { dailyLossRouter } from './venue/daily-loss-router.js';
 import { venueOrderLabelsRouter } from './venue/order-labels-router.js';
+import { entryExitsRouter } from './venue/entry-exits-router.js';
+import type { VenueEntryExits } from './venue/entry-exits.js';
 import type { UserVenueDoor } from './venue/user-venue-door.js';
 import { builderFeeAdminRouter, type BuilderFeeReconReader } from './builder-fee/builder-fee-admin.js';
 import { agentDeskAdminRouter } from './venue/agent-desk-admin.js';
@@ -818,6 +820,7 @@ export function createTradeRouter(
   venueDoor?: Pick<UserVenueDoor, 'orderLabelsOf'> | null,
   profitLocks?: VenueProfitLocks | null,
   marginUse?: MarginUseWatch | null,
+  entryExits?: VenueEntryExits | null,
 ) {
   const placeAttempts = new PlaceAttemptBook();
   /** The lead desk's refusals carry their code at the end of the message, where the console reads it. */
@@ -913,6 +916,7 @@ export function createTradeRouter(
     dailyLoss: dailyLossRouter(dailyLoss),
     /** `venueOrderLabels.list`: the person's own order labels, for a browser reading its own orders from the venue (venue/order-labels-router.ts). */
     venueOrderLabels: venueOrderLabelsRouter(venueDoor),
+    entryExits: entryExitsRouter(entryExits),
     health: publicProcedure
       .output(z.object({ ok: z.boolean(), service: z.literal('svc-trade') }))
       .query(() => ({ ok: true, service: 'svc-trade' as const })),

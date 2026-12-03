@@ -1,4 +1,4 @@
-// The perp desk's layouts: the three presets drawn as docked columns on the 24-column grid with nothing lost,
+// The perp desk's layouts: the presets drawn as docked columns on the 24-column grid with nothing lost,
 // borders moved in grid steps, the person's own layouts (create, switch, rename, delete) kept on the device as v2, and
 // link groups keyed by panel id: a symbol change reaches only its group, and one that reaches the ticket moves the desk.
 import { describe, expect, it } from 'vitest';
@@ -49,7 +49,7 @@ const BTC = ctx('BTC-PERP');
 const ETH = ctx('ETH-PERP');
 const SOL = ctx('SOL-PERP');
 const MARKETS = { desk: BTC, other: ETH };
-const NAMES = { trade: 'Trade', 'chart-focus': 'Chart focus', 'two-charts': 'Two charts', pnl: 'P&L' };
+const NAMES = { trade: 'Trade', 'chart-focus': 'Chart focus', 'two-charts': 'Two charts', scanner: 'Scanner', pnl: 'P&L' };
 const first = () => firstLayouts(NAMES, MARKETS);
 const ok = <T>(value: T | string): T => {
   if (typeof value === 'string') throw new Error(`refused: ${value}`);
@@ -70,6 +70,7 @@ describe("the perp desk's presets as docked columns", () => {
     expect(shape(treeOf(DESK_PERP_PRESETS.trade))).toBe('cols@19(cols@7(markets,rows@16(chart,positions)),order)');
     expect(shape(treeOf(DESK_PERP_PRESETS['chart-focus']))).toBe('cols@19(rows@19(chart,positions),order)');
     expect(shape(treeOf(DESK_PERP_PRESETS['two-charts']))).toBe('cols@19(rows@18(cols@10(chart,chart-2),positions),order)');
+    expect(shape(treeOf(DESK_PERP_PRESETS.scanner))).toBe('cols@19(cols@8(scanner,chart),order)');
     expect(shape(treeOf(DESK_PERP_PRESETS.pnl))).toBe('cols@19(rows@15(cols@11(pnl,closed-trades),positions),order)');
     for (const id of DESK_PERP_PRESET_IDS) expect(drawable(DESK_PERP_PRESETS[id]), id).toBe(true);
   });
@@ -165,6 +166,7 @@ describe("the person's own layouts", () => {
       ['trade', 'Trade'],
       ['chart-focus', 'Chart focus'],
       ['two-charts', 'Two charts'],
+      ['scanner', 'Scanner'],
       ['pnl', 'P&L'],
     ]);
     expect(activeLayout(state).id).toBe('trade');
@@ -176,7 +178,7 @@ describe("the person's own layouts", () => {
   it('create from a preset or from scratch, switch, rename and delete', () => {
     let state: PerpLayouts = first();
     state = ok(createLayout(state, 'two-charts', 'Two charts', MARKETS));
-    expect(activeLayout(state)).toMatchObject({ id: 'layout-5', name: 'Two charts 2' });
+    expect(activeLayout(state)).toMatchObject({ id: 'layout-6', name: 'Two charts 2' });
     expect(activeLayout(state).desk.preset).toBe('two-charts');
     state = ok(createLayout(state, 'scratch', 'New layout', MARKETS));
     expect(activeLayout(state).name).toBe('New layout');
@@ -184,24 +186,24 @@ describe("the person's own layouts", () => {
     state = switchTo(state, 'chart-focus');
     expect(state.active).toBe('chart-focus');
     expect(cycle(state, 1).active).toBe('two-charts');
-    expect(cycle(cycle(state, -1), -1).active).toBe('layout-6');
-    expect(jump(state, 5).active).toBe('layout-5');
+    expect(cycle(cycle(state, -1), -1).active).toBe('layout-7');
+    expect(jump(state, 6).active).toBe('layout-6');
     expect(jump(state, 8)).toBe(state);
     // Rename: trimmed; blank, too long or another's name (any case) is refused and nothing changes.
-    expect(renameLayout(state, 'layout-5', '  Scalp ')).toMatchObject({
-      layouts: expect.arrayContaining([expect.objectContaining({ id: 'layout-5', name: 'Scalp' })]),
+    expect(renameLayout(state, 'layout-6', '  Scalp ')).toMatchObject({
+      layouts: expect.arrayContaining([expect.objectContaining({ id: 'layout-6', name: 'Scalp' })]),
     });
-    expect(renameLayout(state, 'layout-5', '   ')).toBe('blank');
-    expect(renameLayout(state, 'layout-5', 'x'.repeat(41))).toBe('too-long');
-    expect(renameLayout(state, 'layout-5', 'trade')).toBe('taken');
+    expect(renameLayout(state, 'layout-6', '   ')).toBe('blank');
+    expect(renameLayout(state, 'layout-6', 'x'.repeat(41))).toBe('too-long');
+    expect(renameLayout(state, 'layout-6', 'trade')).toBe('taken');
     expect(ok(renameLayout(state, 'trade', 'TRADE')).layouts[0]!.name).toBe('TRADE');
     // Delete: the next one is shown; the last layout stays.
     const shownDeleted = ok(deleteLayout(switchTo(state, 'chart-focus'), 'chart-focus'));
     expect(shownDeleted.active).toBe('two-charts');
-    expect(ok(deleteLayout(switchTo(state, 'layout-6'), 'layout-6')).active).toBe('layout-5');
+    expect(ok(deleteLayout(switchTo(state, 'layout-7'), 'layout-7')).active).toBe('layout-6');
     let one: PerpLayouts | string = state;
-    for (const id of ['trade', 'chart-focus', 'two-charts', 'pnl', 'layout-5']) one = ok(deleteLayout(one as PerpLayouts, id));
-    expect(deleteLayout(one as PerpLayouts, 'layout-6')).toBe('last');
+    for (const id of ['trade', 'chart-focus', 'two-charts', 'scanner', 'pnl', 'layout-6']) one = ok(deleteLayout(one as PerpLayouts, id));
+    expect(deleteLayout(one as PerpLayouts, 'layout-7')).toBe('last');
   });
 
   it('kept on the device as v2 and read back as it was; a layout this desk cannot draw is left out, never redrawn as another', () => {
@@ -305,6 +307,7 @@ describe('panels added, removed and moved', () => {
       'positions',
       'orders',
       'watchlist',
+      'scanner',
       'account',
       'pnl',
       'closed-trades',

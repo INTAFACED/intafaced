@@ -125,12 +125,13 @@ test('desk at 1440x900: the ladder keeps its size stepper between Long and Short
   expect(lastText).toBe(newest);
 });
 
-// Each preset, switched from its layout tab: every panel it names is drawn, inside the window, beside its
+// Each of the presets, switched from its layout tab: every panel it names is drawn, inside the window, beside its
 // neighbours with none on another's cells, and a picture of it is kept for the review (PERPS_FIT_SHOTS, when set).
 const PRESETS = [
   { tab: 'Trade', panels: ['perps-markets', 'perps-chart', 'perps-blotter', 'perps-ticket'] },
   { tab: 'Chart focus', panels: ['perps-chart', 'perps-blotter', 'perps-ticket'] },
   { tab: 'Two charts', panels: ['perps-chart', 'perps-chart-2', 'perps-blotter', 'perps-ticket'] },
+  { tab: 'Scanner', panels: ['perps-scanner', 'perps-chart', 'perps-ticket'] },
   { tab: 'P&L', panels: ['perps-pnl', 'perps-closed-trades', 'perps-blotter', 'perps-ticket'] },
 ];
 
@@ -525,6 +526,7 @@ for (const { width, height } of [
       'perps-preset-trade',
       'perps-preset-chart-focus',
       'perps-preset-two-charts',
+      'perps-preset-scanner',
       'perps-preset-pnl',
     ];
     const seen = await page.evaluate((ids) => {

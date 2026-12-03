@@ -6,7 +6,7 @@
 import { sortRows, type SortState } from '@intafaced/ui/lit/templates';
 import type { MarketRow } from '@intafaced/ui/lit';
 import type { VenueMarket } from '../../../features/trade/venue-api';
-import { displayAmount, parseAmount } from '../../../shared/money';
+import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
 import { percentOf } from '../futures/venue-risk-logic';
 
 /** The list every person has: the perpetuals the venue lists here, in its order. Never stored, never edited. */
@@ -42,6 +42,14 @@ export function rowOf(symbol: string, listing: readonly VenueMarket[]): DeskRow 
     fundingPct,
     openInterest,
   };
+}
+
+const HOUR_SECONDS = 3600n;
+/** A perpetual's funding rate an hour, as a ratio, whatever interval the venue settles on; null where it publishes none. */
+export function hourlyFunding(market: VenueMarket): string | null {
+  if (!market.funding.known) return null;
+  const { rate, intervalSeconds } = market.funding.value;
+  return formatAmount((parseAmount(rate) * HOUR_SECONDS) / BigInt(intervalSeconds));
 }
 
 /** The rows of one list, in its saved order (the built-in list: the venue's perpetuals in the venue's order). */
