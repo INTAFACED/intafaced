@@ -312,12 +312,14 @@ export function AgentPermission({ owner }: { owner: string }) {
   const agent = useVenueRead((signal) => venue.spotAgent(owner, signal), `spot-agent:${owner}`, VENUE_POLL_MS);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [accepted, setAccepted] = useState(false);
+  const [revokedNote, setRevokedNote] = useState(false);
   const busy = useRef(false);
 
   async function approve() {
     if (busy.current) return;
     busy.current = true;
     setRefusal(null);
+    setRevokedNote(false);
     try {
       const prepared = await venue.prepareSpotAgent(owner);
       if (!prepared.ok) return setRefusal({ message: prepared.message, code: prepared.code ?? null });
@@ -331,22 +333,65 @@ export function AgentPermission({ owner }: { owner: string }) {
     }
   }
 
+  async function revoke() {
+    if (busy.current) return;
+    busy.current = true;
+    setRefusal(null);
+    try {
+      const res = await venue.revokeSpotAgent(owner);
+      if (!res.ok) return setRefusal({ message: res.message, code: res.code ?? null });
+      setAccepted(false);
+      if (res.data.revoke) {
+        const answer = await sign(res.data.revoke);
+        const refused = refusalOf(answer, (r) => outcomeText(v, r));
+        if (refused) return setRefusal(refused);
+      }
+      setRevokedNote(true);
+    } finally {
+      busy.current = false;
+      agent.reload();
+    }
+  }
+
   const approved = agent.data?.approved === true || accepted;
+  const needsRenewal = agent.data?.needsRenewal === true;
+  const revokePending = agent.data?.revokePending === true;
   return (
     <section className="lt-stack" aria-label={t('Agent permission')} data-testid="spot-agent">
       <h3 className="lt-label">{t('Agent permission')}</h3>
       <p>{t('Agent note')}</p>
       {approved ? (
-        <p role="status">{t('Agent approved')}</p>
+        <>
+          <p role="status">{t('Agent approved')}</p>
+          {agent.data?.validUntil ? <p className="lt-note">{t('Agent expires', { at: agent.data.validUntil })}</p> : null}
+          <div className="lt-actions">
+            {needsRenewal ? (
+              <Button tone="primary" onClick={() => void approve()}>
+                {t('Agent renew')}
+              </Button>
+            ) : null}
+            <Button tone="secondary" onClick={() => void revoke()}>
+              {t('Agent revoke')}
+            </Button>
+          </div>
+        </>
       ) : agent.failure ? (
         <RefusalAlert refusal={{ message: agent.failure.message, code: agent.failure.code ?? null }} />
       ) : agent.data ? (
-        <Button tone="primary" onClick={() => void approve()}>
-          {t('Agent approve')}
-        </Button>
+        <div className="lt-actions">
+          <Button tone="primary" onClick={() => void approve()}>
+            {t('Agent approve')}
+          </Button>
+          {revokePending ? (
+            <Button tone="secondary" onClick={() => void revoke()}>
+              {t('Agent revoke')}
+            </Button>
+          ) : null}
+        </div>
       ) : (
         <p className="lt-note">{t('Agent checking')}</p>
       )}
+      {revokedNote && !approved ? <p role="status">{t('Agent revoked')}</p> : null}
       <RefusalAlert refusal={refusal} />
     </section>
   );

@@ -60,6 +60,7 @@ export interface VenueAlgoStore {
   get(userId: string, id: string): Promise<VenueAlgoOrder | null>;
   /** The order stored under the person's client algo id on one venue account, whatever its state. */
   byClientKey(userId: string, owner: string, clientKey: string): Promise<VenueAlgoOrder | null>;
+  listForUser(userId: string): Promise<readonly VenueAlgoOrder[]>;
   /** Every order still live, oldest first (the engine's work). */
   live(): Promise<readonly VenueAlgoOrder[]>;
   /**
@@ -98,6 +99,9 @@ export class InMemoryVenueAlgoStore implements VenueAlgoStore {
   async byClientKey(userId: string, owner: string, clientKey: string) {
     for (const r of this.rows.values()) if (r.userId === userId && r.owner === owner && r.clientKey === clientKey) return r;
     return null;
+  }
+  async listForUser(userId: string) {
+    return [...this.rows.values()].filter((r) => r.userId === userId);
   }
   async live() {
     return [...this.rows.values()].filter((r) => LIVE_VENUE_ALGO_STATUSES.includes(r.status));
@@ -210,6 +214,10 @@ export class SqlVenueAlgoStore implements VenueAlgoStore {
         .sql`SELECT * FROM trade.user_venue_algo_orders WHERE user_id = ${userId} AND owner = ${owner} AND client_key = ${clientKey}`,
     );
     return rows[0] ?? null;
+  }
+
+  async listForUser(userId: string) {
+    return rowsOf(await this.sql`SELECT * FROM trade.user_venue_algo_orders WHERE user_id = ${userId} ORDER BY created_at, id`);
   }
 
   async live() {

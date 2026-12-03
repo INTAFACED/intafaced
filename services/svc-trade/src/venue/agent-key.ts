@@ -24,10 +24,12 @@ export function publicTestAgentApprovalKind(row: {
   const addr = row.agentAddress.toLowerCase();
   const owner = row.owner.toLowerCase();
   for (const [kind, prefix] of OWNER_AGENT_PREFIXES) {
-    const derived = privateKeyToAccount(
-      keccak256(toHex(`${prefix}\u0000${PUBLIC_TEST_AGENT_KEY_SEED}\u0000${row.userId}\u0000${owner}`)),
-    ).address.toLowerCase();
-    if (derived === addr) return kind;
+    const base = `${prefix}\u0000${PUBLIC_TEST_AGENT_KEY_SEED}\u0000${row.userId}\u0000${owner}`;
+    for (let gen = 0; gen <= 10; gen += 1) {
+      const material = gen === 0 ? base : `${base}\u0000${gen}`;
+      const derived = privateKeyToAccount(keccak256(toHex(material))).address.toLowerCase();
+      if (derived === addr) return kind;
+    }
   }
   const acct = /^agent:account:([^:]+):approve$/.exec(row.businessKey);
   if (acct?.[1] && agentAddressFor(PUBLIC_TEST_AGENT_KEY_SEED, row.userId, acct[1]) === addr) return 'agent-account';
