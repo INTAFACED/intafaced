@@ -1,5 +1,6 @@
 import type { ListingReviewState } from '@intafaced/contracts/market-procedures';
 import type { Sql } from 'postgres';
+import { z } from 'zod';
 import { transaction, type Queryable } from '@intafaced/db';
 import { formatAmount, MoneyError, parseAmount, sub, type Amount, type LedgerTx, type PostRequest } from '@intafaced/ledger-client';
 import { decimalPriceFromDriver, purchasePriceTermsMatch } from './commerce-price.js';
@@ -106,6 +107,14 @@ export function assertMyPurchasesListLimit(limit: number | undefined): number {
 export type OfferType = 'one_time' | 'subscription';
 export type ListingStatus = 'active' | 'archived' | 'taken_down';
 export type ListingSort = 'newest' | 'priceAsc' | 'priceDesc' | 'title';
+
+/** Post-await sellability state for `assertListingSellable`, parsed where read. */
+const SellableStateRow = z.object({
+  listing_status: z.enum(['active', 'archived', 'taken_down']),
+  vendor_status: z.enum(['applied', 'approved', 'rejected', 'suspended']).nullable(),
+  vendor_has_slot: z.boolean(),
+  listing_has_slot: z.boolean(),
+});
 
 /**
  * Where a listing stands in the Market's review, the same for every kind (strategy subscription or one-time listing in
@@ -1626,6 +1635,8 @@ export class CommerceService {
    * Vendor still listed + this listing still holds its own open slot + the
    * listing is inside the usable stake quota (oldest open slots first).
    * Used before claim and again immediately before ledger post (TOCTOU close).
+   * Revalidates current listing, vendor, and slot state after the second stake
+   * await (`entitledListingRefs`) so mid-flight changes never grant sellability.
    */
   private async assertListingSellable(listing: ListingRecord): Promise<void> {
     const eligibility = await this.vendors.listingEligibility({ vendorId: listing.vendorId });
@@ -1639,7 +1650,54 @@ export class CommerceService {
       );
     }
     const entitled = await this.vendors.entitledListingRefs(listing.vendorId);
+
+    const [current] = SellableStateRow.array().parse(
+      await this.sql`
+        SELECT
+          l.status AS listing_status,
+          v.status AS vendor_status,
+          EXISTS (
+            SELECT 1 FROM market.vendor_slots s
+             WHERE s.vendor_id = l.vendor_id
+               AND s.released_at IS NULL
+          ) AS vendor_has_slot,
+          EXISTS (
+            SELECT 1 FROM market.vendor_slots s
+             WHERE s.vendor_id = l.vendor_id
+               AND s.ref = ${listing.id}
+               AND s.released_at IS NULL
+          ) AS listing_has_slot
+        FROM market.listings l
+        LEFT JOIN market.vendors v ON v.id = l.vendor_id
+        WHERE l.id = ${listing.id}
+          AND l.vendor_id = ${listing.vendorId}
+      `,
+    );
+    if (current?.listing_status === 'taken_down') {
+      throw new MarketError(MARKET_LISTING_TAKEN_DOWN, MARKET_LISTING_TAKEN_DOWN);
+    }
+    if (!current || current.listing_status !== 'active') {
+      throw new MarketError('No active listing with that id', 'market.listing_not_found');
+    }
+    if (!current.vendor_status) {
+      throw new MarketError('No vendor application for that id.', 'market.vendor_not_found');
+    }
+    if (current.vendor_status !== 'approved') {
+      throw new MarketError('Only an approved vendor can be listed.', 'market.vendor_not_approved');
+    }
+    if (!current.vendor_has_slot) {
+      throw new MarketError('An approved vendor is listed once they hold a listing slot. Claim one.', 'market.slot_required');
+    }
+    if (!current.listing_has_slot) {
+      throw new MarketError(
+        'This listing has no live slot — it cannot be sold until the vendor reclaims one',
+        'market.listing_slot_missing',
+      );
+    }
     if (!entitled.has(listing.id)) {
+      if (entitled.size === 0) {
+        throw new MarketError('Your stake no longer covers a listing slot. Stake IFC to be listed again.', 'market.stake_required');
+      }
       throw new MarketError(
         'This listing is outside the vendor stake quota — only the oldest live slots remain sellable',
         'market.listing_over_capacity',
