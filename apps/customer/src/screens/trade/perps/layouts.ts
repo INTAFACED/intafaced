@@ -1,5 +1,5 @@
 /**
- * The perp desk's layouts (/trade/perps): the three presets (Trade, Chart focus, Two charts) and the person's own
+ * The perp desk's layouts (/trade/perps): the presets (Trade, Chart focus, Two charts, Options) and the person's own
  * layouts, created from scratch or from a preset, switched, renamed and deleted, kept on this device as v2 workspaces
  * (`readDeskWorkspace` reads each stored desk, so a v1 desk would load too, and is then refused as one this desk cannot
  * draw). Pure rules, no React: the frame (`PerpsFrame.tsx`) draws a layout from its tree (`treeOf`) and writes every
@@ -35,7 +35,7 @@ import { createLinkGroups, joinGroup, leaveGroup, type DeskLinks, type PanelId }
 export { DESK_PERP_PRESET_IDS, type DeskPerpPresetId };
 
 /** The panel types this desk draws. */
-const PERP_PANEL_TYPES = ['watchlist', 'chart', 'positions', 'order-entry'] as const;
+const PERP_PANEL_TYPES = ['watchlist', 'chart', 'positions', 'order-entry', 'option-chain', 'option-payoff'] as const;
 /** The order's panels: drawn on the desk's one market, always linked together. */
 const ORDER_SET: readonly string[] = ['watchlist', 'positions', 'order-entry'];
 
@@ -98,7 +98,7 @@ export function startFrom(from: DeskPerpPresetId | 'scratch', markets: Markets):
   return { ...desk, links: { members: { ...desk.links?.members }, groups } };
 }
 
-/** The layouts a device starts with: the three presets. */
+/** The layouts a device starts with: the presets. */
 export function firstLayouts(names: Record<DeskPerpPresetId, string>, markets: Markets): PerpLayouts {
   return {
     layouts: DESK_PERP_PRESET_IDS.map((preset) => ({ id: preset, name: names[preset], desk: startFrom(preset, markets) })),
@@ -320,6 +320,9 @@ export function resetBorders(desk: DeskWorkspaceV2): DeskWorkspaceV2 {
   if (ids(base) !== ids(desk)) return desk;
   return { ...desk, panels: desk.panels.map((p) => ({ ...p, grid: { ...base.panels.find((b) => b.id === p.id)!.grid } })) };
 }
+
+/** Whether a layout trades options: it shows the options chain, so its order panel opens on the option ticket. */
+export const tradesOptions = (desk: DeskWorkspaceV2): boolean => desk.panels.some((panel) => panel.type === 'option-chain');
 
 const isOrderSet = (panel: DeskPanel) => ORDER_SET.includes(panel.type);
 const orderPanel = (desk: DeskWorkspaceV2) => desk.panels.find((panel) => panel.type === 'order-entry')!;

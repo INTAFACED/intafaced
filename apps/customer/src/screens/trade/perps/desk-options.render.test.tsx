@@ -1,0 +1,134 @@
+// @vitest-environment happy-dom
+// The perp desk's Options layout on TEST contracts: no control sends a live option order, whatever the policy allows; a
+// paper one is reviewed and placed; its figures say TEST, and its payoff is drawn from what is typed in its ticket.
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { RoomWriter } from '../rooms/write';
+import { testChain, testPolicyLive } from '../options/fixtures';
+import { OptionChain, OptionPayoff, OptionTicket, useDeskOptions } from './DeskOptions';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const ready = vi.hoisted(() => <T,>(data: T) => ({ status: 'ready' as const, asOf: 1_797_000_000_000, data }));
+const api = vi.hoisted(() => ({ preview: vi.fn(), place: vi.fn(), cancel: vi.fn(), order: vi.fn(), reconcile: vi.fn() }));
+vi.mock('../options/data', () => ({
+  useOptionsPolicy: () => ready(testPolicyLive),
+  useOptionMarkets: () => ready(testChain),
+  useOptionOrders: () => ({ open: ready([]), closed: ready([]) }),
+}));
+vi.mock('../desk/data', () => ({ useDeskApi: () => api, useRefreshPrivate: () => () => undefined }));
+vi.mock('../rooms/write', async (original) => ({
+  ...(await original<typeof import('../rooms/write')>()),
+  useRoomWriter: () =>
+    ({
+      busy: false,
+      outcome: { kind: 'idle' },
+      note: { state: 'none' },
+      run: async (intent: { call: () => Promise<unknown> }) => ({ kind: 'done', data: await intent.call() }),
+      resolve: () => undefined,
+      dismiss: () => undefined,
+      signedIn: true,
+    }) as unknown as RoomWriter,
+}));
+
+const onBase = vi.fn();
+function Desk() {
+  const options = useDeskOptions();
+  return (
+    <>
+      <div data-testid="chain">
+        <OptionChain options={options} onBase={onBase} />
+      </div>
+      <div data-testid="payoff">
+        <OptionPayoff options={options} />
+      </div>
+      <div data-testid="ticket">
+        <OptionTicket options={options} />
+      </div>
+    </>
+  );
+}
+
+let host: HTMLDivElement;
+let root: Root;
+beforeEach(() => {
+  vi.setSystemTime(new Date('2026-12-03T00:00:00Z'));
+  api.preview.mockReset().mockResolvedValue({
+    ok: true,
+    data: { orderable: true, refusals: [], estimatedFee: '0', feeAsset: 'USDT', holdAmount: '0', holdAsset: 'USDT' },
+  });
+  api.place.mockReset().mockResolvedValue({ ok: true, data: {} });
+  onBase.mockReset();
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  act(() => root.render(<Desk />));
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  vi.useRealTimers();
+});
+
+const part = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
+const click = (el: Element | null | undefined) => {
+  if (!el) throw new Error('nothing to press');
+  return act(async () => (el as HTMLElement).click());
+};
+const button = (name: string, scope: Element = part('ticket')) => [...scope.querySelectorAll('button')].find((b) => b.textContent === name);
+const row = (symbol: string) => [...part('chain').querySelectorAll('[role="row"], tr')].find((r) => r.textContent?.includes(symbol));
+async function type(label: string, value: string) {
+  const name = [...part('ticket').querySelectorAll('label')].find((l) => l.textContent?.includes(label))!;
+  const input = part('ticket').querySelector<HTMLInputElement>(`#${CSS.escape(name.htmlFor)}`)!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+describe("the perp desk's Options layout", () => {
+  it('a live contract stays disabled with its reason, though the policy allows live orders: no control sends it', async () => {
+    expect(testPolicyLive.allowed.liveOptionsOrders).toBe(true);
+    await click(row('TEST-BTC-LIVE-65000-C'));
+    await type('Size in contracts', '1');
+    await type('Limit price', '500');
+    expect(part('ticket').textContent).toContain('Live option orders are unavailable until settlement rules are published.');
+    expect(button('Review order')!.disabled).toBe(true);
+    for (const el of [...part('ticket').querySelectorAll('button')]) await click(el);
+    for (const el of part('ticket').querySelectorAll('form'))
+      await act(async () => void el.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    expect(api.preview).not.toHaveBeenCalled();
+    expect(api.place).not.toHaveBeenCalled();
+  });
+
+  it('a paper contract: every figure says TEST, its payoff follows the ticket, and its order is reviewed and placed', async () => {
+    expect(part('payoff').textContent).toBe('Pick a contract in the chain to see its payoff at expiry.');
+    await click(row('TEST-BTC-25DEC26-60000-C'));
+    expect(onBase).toHaveBeenCalledWith('BTC');
+    expect(row('TEST-BTC-25DEC26-60000-C')!.textContent).toContain('60,000 TEST');
+    expect(part('payoff').textContent).toContain('Enter a size and a limit price');
+    await type('Size in contracts', '1');
+    await type('Limit price', '500');
+    // One bought call of 0.1 BTC at 500: 50 paid, the most it loses, and even at 60,500.
+    const payoff = Object.fromEntries(
+      [...part('payoff').querySelectorAll('dl > div')].map((r) => [r.querySelector('dt')!.textContent, r.querySelector('dd')!.textContent]),
+    );
+    expect(payoff).toEqual({
+      'Net price': 'You pay 50 TEST',
+      'Best result': 'Unlimited',
+      'Worst result': '−50 TEST',
+      'Break-even': '60,500 TEST',
+    });
+    await click(button('Review order'));
+    expect(api.preview).toHaveBeenCalledTimes(1);
+    expect(part('ticket').textContent).toContain('50 USDT TEST');
+    await click(button('Place order'));
+    await act(
+      async () =>
+        void host.querySelector('[role="alertdialog"] form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })),
+    );
+    expect(api.place).toHaveBeenCalledTimes(1);
+    expect(api.place.mock.calls[0]![0]).toMatchObject({ symbol: 'TEST-BTC-25DEC26-60000-C', side: 'buy', amount: '1', price: '500' });
+  });
+});

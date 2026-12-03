@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { Button, Segmented } from '@intafaced/ui/lit';
-import { DecimalInput, KeyValue, Table, type Column } from '@intafaced/ui/lit/templates';
+import { DecimalInput } from '@intafaced/ui/lit/templates';
 import { dec, fmtAmount } from '../rooms/ui';
 import type { ListedMarket } from '../rooms/api';
 import { useRoomApi } from '../rooms/read';
 import { roomWords, type Words } from '../rooms/refusals';
 import { optionsCopy } from './copy';
-import { PayoffChart } from './PayoffChart';
-import { analyse, buildPreset, legIssues, PRESET_IDS, UNLIMITED, type Leg, type LegField, type PayoffRow, type PresetId } from './model';
-import { kvRows, PickField } from './shared';
+import { PayoffResult } from './PayoffResult';
+import { analyse, buildPreset, legIssues, PRESET_IDS, type Leg, type LegField, type PresetId } from './model';
+import { PickField } from './shared';
 
 type GreeksView =
   { kind: 'ok'; delta: string; gamma: string; vega: string; theta: string; npv: string } | { kind: 'refused'; words: Words };
@@ -102,31 +102,6 @@ export function StrategyTab({
     if (issue !== 'invalid') return undefined;
     return field === 'premium' ? t('Price cannot be negative') : t('Must be above zero');
   };
-
-  const payoffColumns: Column<PayoffRow>[] = [
-    {
-      key: 'spot',
-      label: t('Price at expiry'),
-      align: 'end',
-      cell: (r) => fmtAmount(r.spot, { places }),
-    },
-    {
-      key: 'pnl',
-      label: t('Result'),
-      align: 'end',
-      cell: (r) => {
-        const v = dec(r.pnl)!;
-        return (
-          <span
-            className={v > 0n ? 'text-up-text' : v < 0n ? 'text-down-text' : undefined}
-          >{`${v > 0n ? '+' : ''}${fmtAmount(r.pnl, { places })}`}</span>
-        );
-      },
-    },
-    { key: 'word', label: t('Outcome'), cell: (r) => (dec(r.pnl)! > 0n ? t('Profit') : dec(r.pnl)! < 0n ? t('Loss') : t('Break-even')) },
-  ];
-
-  const money = (value: string) => fmtAmount(value, { places });
 
   return (
     <div className="lt-stack">
@@ -233,33 +208,7 @@ export function StrategyTab({
 
       {legs.length > 0 && analysis === null ? <p className="m-0 text-sm text-warn">{t('Finish the legs')}</p> : null}
 
-      {analysis ? (
-        <section aria-label={t('Result at expiry')} className="lt-stack">
-          <p className="lt-hint">{t('Not a quote')}</p>
-          <KeyValue
-            rows={kvRows([
-              {
-                label: t('Net price'),
-                value:
-                  analysis.netPremium.kind === 'flat'
-                    ? t('Even')
-                    : `${analysis.netPremium.kind === 'debit' ? t('You pay') : t('You receive')} ${money(analysis.netPremium.amount)}`,
-              },
-              { label: t('Best result'), value: analysis.maxProfit === UNLIMITED ? t('Unlimited') : money(analysis.maxProfit) },
-              { label: t('Worst result'), value: analysis.maxLoss === UNLIMITED ? t('Unlimited') : money(analysis.maxLoss) },
-              { label: t('Break-even'), value: analysis.breakEvens.length ? analysis.breakEvens.map(money).join(', ') : t('None') },
-            ])}
-          />
-          <PayoffChart
-            rows={analysis.rows}
-            label={t('Payoff chart label')}
-            lowLabel={t('Price {value}', { value: money(analysis.rows[0]!.spot) })}
-            highLabel={t('Price {value}', { value: money(analysis.rows[analysis.rows.length - 1]!.spot) })}
-          />
-          <Table caption={t('Result at expiry')} dense scroll columns={payoffColumns} rows={analysis.rows} rowKey={(r) => r.spot} />
-          <p className="lt-hint">{t('Margin blocker')}</p>
-        </section>
-      ) : null}
+      {analysis ? <PayoffResult analysis={analysis} /> : null}
 
       <section aria-label={t('Greeks')} className="lt-stack">
         <h3 className="m-0 text-md font-medium text-fg">{t('Greeks')}</h3>

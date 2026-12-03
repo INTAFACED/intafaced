@@ -1,4 +1,5 @@
 import { useCallback, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { flushSync } from 'react-dom';
 import { Bell, BellPlus, LayoutTemplate, Maximize, Minimize, Plus } from 'lucide-react';
 import { Button, Field, Menu, PortalContainer, SplitBorder, SplitCell, SplitGrid } from '@intafaced/ui/lit';
 import { Dialog, RoomFrame } from '@intafaced/ui/lit/templates';
@@ -18,6 +19,7 @@ import { DeskSettingsKey } from './DeskSettings';
 import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
 import { AccountChip, HotkeysEntry } from './DeskAccount';
 import { DeskMarkets } from './DeskMarkets';
+import { OptionChain, OptionPayoff, OptionTicket, useDeskOptions, type DeskOptions } from './DeskOptions';
 import { Panel, type PanelHead } from './Panel';
 import { PerpsChart, useChartView } from './PerpsChart';
 import { useTradingKeys } from './trading-keys';
@@ -43,6 +45,7 @@ import {
   sharesOf,
   startFrom,
   switchTo,
+  tradesOptions,
   treeOf,
   unlink,
   withDesk,
@@ -60,25 +63,27 @@ export const LAYOUTS_KEY = 'intafaced.trade.perps.layouts';
 
 /**
  * The new perp desk's frame (Desk 1's arrangement, the redesign's chrome): the top bar with the layout tabs, the totals
- * strip, then the shown layout's panels in docked columns (`layouts.ts`). The three presets are Trade (markets, the
- * chart over the positions, the order ticket a full-height column), Chart focus (no markets column, a taller chart) and
- * Two charts (a second chart in its own link group). Every border between panels is dragged (or moved with the arrow
+ * strip, then the shown layout's panels in docked columns (`layouts.ts`). The presets are Trade (markets, the
+ * chart over the positions, the order ticket a full-height column), Chart focus (no markets column, a taller chart),
+ * Two charts (a second chart in its own link group) and Options (the options chain, payoff and ticket, DeskOptions.tsx). Every border between panels is dragged (or moved with the arrow
  * keys) a grid step at a time; a double click puts it back where the layout's preset has it. Each change is kept on this
  * device. The frame fills the window below the app's bar, each panel scrolling on its own, so the page itself never
  * scrolls on a computer. On a phone the panels stack in the page.
  */
-export function PerpsFrame(parts: DeskParts) {
+export function PerpsFrame(given: DeskParts) {
   const { t } = perpsCopy.useCopy();
+  const options = useDeskOptions();
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [alertDialog, setAlertDialog] = useState<AlertDialogState | null>(null);
   const [unkept, setUnkept] = useState(false);
-  const deskMarket: DeskLinkContext = { symbol: parts.market.symbol, venue: parts.status.venue.id, kind: 'perpetual' };
-  const other = parts.perps.find((m) => m.symbol !== parts.market.symbol) ?? parts.market;
+  const deskMarket: DeskLinkContext = { symbol: given.market.symbol, venue: given.status.venue.id, kind: 'perpetual' };
+  const other = given.perps.find((m) => m.symbol !== given.market.symbol) ?? given.market;
   const markets: Markets = { desk: deskMarket, other: { ...deskMarket, symbol: other.symbol } };
   const presetNames: Record<DeskPerpPresetId, string> = {
     trade: t('Preset trade'),
     'chart-focus': t('Preset chart focus'),
     'two-charts': t('Preset two charts'),
+    options: t('Preset options'),
   };
   const [state, setState] = useDeviceStored<PerpLayouts>(
     LAYOUTS_KEY,
@@ -87,6 +92,7 @@ export function PerpsFrame(parts: DeskParts) {
   );
   const layout = activeLayout(state);
   const desk = layout.desk;
+  const parts = tradesOptions(desk) ? showingTicket(given, () => flushSync(() => options.setTicket('perpetual'))) : given;
   const setDesk = (next: DeskWorkspaceV2) => setState((held) => withDesk(held, next));
   const applyLink = (change: LinkChange) => {
     setDesk(change.desk);
@@ -115,6 +121,7 @@ export function PerpsFrame(parts: DeskParts) {
   const tree = treeOf(desk);
   const panelProps = {
     parts,
+    options,
     desk,
     deskMarket,
     layer,
@@ -172,6 +179,28 @@ export function PerpsFrame(parts: DeskParts) {
       </div>
     </RoomFrame>
   );
+}
+
+/**
+ * The desk's parts on a layout that trades options, where the perpetual ticket waits behind the option ticket (mounted: it
+ * holds the stop and target still to be set on a resting entry). Anything
+ * that fills it (a chart's Long and Short, a price in its book, a trading key) brings it up first, so no order is
+ * prepared out of sight.
+ */
+function showingTicket(parts: DeskParts, show: () => void): DeskParts {
+  const after =
+    <A extends unknown[]>(act: (...args: A) => void) =>
+    (...args: A) => {
+      show();
+      act(...args);
+    };
+  const over = (layers: DeskParts['chartLayers']) => ({ ...layers, toTicket: after(layers.toTicket) });
+  return {
+    ...parts,
+    chartLayers: over(parts.chartLayers),
+    chartLayersOf: (market) => over(parts.chartLayersOf(market)),
+    keys: { ...parts.keys, trade: after(parts.keys.trade), focusSize: after(parts.keys.focusSize) },
+  };
 }
 
 /** What this device keeps under `key`; null when nothing is, or storage can't be read. */
@@ -440,6 +469,7 @@ function PresetArt({ desk }: { desk: DeskWorkspaceV2 }) {
 
 type PanelProps = {
   parts: DeskParts;
+  options: DeskOptions;
   desk: DeskWorkspaceV2;
   deskMarket: DeskLinkContext;
   /** The room's root inside the palette scope, where the menus' lists are drawn so they keep Lime A. */
@@ -490,6 +520,8 @@ const PANEL_WORDS = {
   chart: { name: 'Chart', testId: 'perps-chart' },
   positions: { name: 'Positions and orders', testId: 'perps-blotter' },
   'order-entry': { name: 'Order', testId: 'perps-ticket' },
+  'option-chain': { name: 'Options chain', testId: 'perps-option-chain' },
+  'option-payoff': { name: 'Payoff', testId: 'perps-option-payoff' },
 } as const;
 
 const wordsOf = (panel: DeskPanel) => PANEL_WORDS[panel.type as keyof typeof PANEL_WORDS];
@@ -510,7 +542,7 @@ const COLOUR_NUMBER: Record<DeskLinkColour, 1 | 2 | 3 | 4> = { green: 1, blue: 2
  * name, a search field on the market it shows (a market chosen there travels through its link group), and a ⋮ menu that
  * joins a group, unlinks a chart and puts the borders back.
  */
-function LayoutPanel({ parts, desk, deskMarket, layer, setDesk, applyLink, openAlert, panel }: PanelProps & { panel: DeskPanel }) {
+function LayoutPanel({ parts, options, desk, deskMarket, layer, setDesk, applyLink, openAlert, panel }: PanelProps & { panel: DeskPanel }) {
   const { t } = perpsCopy.useCopy();
   const chartView = useChartView(panel.id);
   const name = usePanelName(desk, panel);
@@ -563,7 +595,7 @@ function LayoutPanel({ parts, desk, deskMarket, layer, setDesk, applyLink, openA
         head={head}
         name={name}
         testId={testId}
-        bookStartsOpen={charts.length === 1}
+        bookStartsOpen={charts.length === 1 && !tradesOptions(desk)}
         alertKey={
           <Button
             tone="quiet"
@@ -592,8 +624,23 @@ function LayoutPanel({ parts, desk, deskMarket, layer, setDesk, applyLink, openA
           {parts.blotter}
           {parts.specs}
         </>
+      ) : panel.type === 'option-chain' ? (
+        <OptionChain
+          options={options}
+          onBase={(base) => {
+            const under = parts.perps.find((m) => m.baseAsset === base);
+            if (under && under.symbol !== shown.symbol) head.choose(under.symbol);
+          }}
+        />
+      ) : panel.type === 'option-payoff' ? (
+        <OptionPayoff options={options} />
       ) : (
-        parts.ticket
+        <>
+          {tradesOptions(desk) ? <OptionTicket options={options} /> : null}
+          <div className="pd-ticket" hidden={tradesOptions(desk) && options.ticket === 'option'}>
+            {parts.ticket}
+          </div>
+        </>
       )}
     </Panel>
   );

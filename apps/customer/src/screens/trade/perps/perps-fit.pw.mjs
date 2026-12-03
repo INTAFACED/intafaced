@@ -4,6 +4,7 @@
 import { expect, test } from '@playwright/test';
 import { connectDemoWallet, LOADING, prepareDemoPage, startDemoNode } from '../../../../tests/demo-world/page.mjs';
 import { DEMO_NOW, demoAnswer } from '../../../../tests/demo-world/index.mjs';
+import { testChain } from '../options/fixtures.ts';
 
 /** The least plot height that still reads as a chart: the kit's short canvas (templates.css, .lt-canvas-short, 12rem). */
 const LEAST_PLOT = 12 * 16;
@@ -125,12 +126,13 @@ test('desk at 1440x900: the ladder keeps its size stepper between Long and Short
   expect(lastText).toBe(newest);
 });
 
-// Each of the three presets, switched from its layout tab: every panel it names is drawn, inside the window, beside its
+// Each of the presets, switched from its layout tab: every panel it names is drawn, inside the window, beside its
 // neighbours with none on another's cells, and a picture of it is kept for the review (PERPS_FIT_SHOTS, when set).
 const PRESETS = [
   { tab: 'Trade', panels: ['perps-markets', 'perps-chart', 'perps-blotter', 'perps-ticket'] },
   { tab: 'Chart focus', panels: ['perps-chart', 'perps-blotter', 'perps-ticket'] },
   { tab: 'Two charts', panels: ['perps-chart', 'perps-chart-2', 'perps-blotter', 'perps-ticket'] },
+  { tab: 'Options', panels: ['perps-chart', 'perps-option-payoff', 'perps-option-chain', 'perps-ticket'] },
 ];
 
 test('desk at 1440x900: each preset draws its panels inside the window, none on another, every chart with a whole plot', async ({
@@ -178,6 +180,68 @@ test('desk at 1440x900: each preset draws its panels inside the window, none on 
       await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/${preset.tab.toLowerCase().replace(/ /g, '-')}-1440.png` });
   }
 });
+
+/** svc-trade's options policy as it answers with no settlement rule published (`optionsPolicyAnswer`, trade-call-schemas.ts). */
+const OPTIONS_POLICY = {
+  socket: 'socket.options-settlement-asset-law',
+  settlementLawUnsetCode: 'trade.options_settlement_law_unset',
+  fixingUnconfiguredCode: 'trade.options_fixing_unconfigured',
+  termsIncompleteCode: 'trade.options_terms_incomplete',
+  settlementAssetLawStamped: false,
+  settlementFixingConfigured: false,
+  statusLine: 'TEST',
+  residual: 'TEST',
+  blockers: ['settlement_asset_law', 'settlement_fixing', 'european_terms'],
+  allowed: {
+    nonOptionsListing: true,
+    optionsListing: false,
+    optionsOrders: true,
+    paperOptionsOrders: true,
+    liveOptionsOrders: false,
+  },
+  europeanOnly: true,
+  fullCollateralV1: true,
+  inventsLiveSet: false,
+  inventsSettlementAsset: false,
+  inventsIvSurface: false,
+  ordersStillRefuseUntilEngine: false,
+  liveOrdersStillRefuse: true,
+  paperEngine: true,
+};
+
+// The Options layout with paper (TEST) contracts listed: the contract picked is in the ticket and its payoff, its figures
+// say TEST, and its payoff line shows whole beside the chart.
+for (const { width, height } of [
+  { width: 1440, height: 900 },
+  { width: 390, height: 844 },
+])
+  test(`desk at ${width}x${height}: the Options layout shows a paper contract, its ticket and its payoff`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await prepareDemoPage(page, {
+      signedIn: true,
+      node: node.url,
+      refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+    });
+    await page.route(/\/api\/v1\/markets(\?|$)/, (route) => route.fulfill({ json: testChain }));
+    await page.route(/\/options\.policy(\?|$)/, (route) => route.fulfill({ json: { result: { data: OPTIONS_POLICY } } }));
+    await page.goto('/trade/perps');
+    await connectDemoWallet(page, { signedIn: true });
+    await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+    await page.getByTestId('perps-layout-options').getByRole('button', { name: 'Options', exact: true }).click();
+    await page.getByTestId('perps-option-chain').getByText('TEST-BTC-25DEC26-60000-C').click();
+    const ticket = page.getByTestId('perps-ticket');
+    await ticket.getByLabel('Size in contracts').fill('1');
+    await ticket.getByLabel('Limit price').fill('500');
+    const payoff = page.getByTestId('perps-option-payoff');
+    await expect(payoff.getByText('60,500 TEST')).toBeVisible();
+    const line = await payoff.getByRole('img', { name: 'Line chart of the result at expiry' }).boundingBox();
+    const panel = await payoff.boundingBox();
+    if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/options-contract-${width}.png` });
+    expect(line.y + line.height).toBeLessThanOrEqual(panel.y + panel.height + 0.5);
+    await expect(ticket.getByRole('button', { name: 'Review order' })).toBeEnabled();
+    // Long and Short at a phone's foot fill the perpetual ticket: not while the option ticket is shown.
+    await expect(page.getByTestId('venue-phone-bar')).toBeHidden();
+  });
 
 // On a phone the positions stack as cards, and the headers they hide must still leave a sort key a finger can
 // reach: the Size key is drawn on screen, a real tap (no force) lands on it, and the column turns sorted with its arrow.
@@ -421,7 +485,13 @@ for (const { width, height } of [
     await expect(add).toHaveAttribute('aria-expanded', 'true');
     const chooser = page.getByRole('dialog', { name: 'New layout' });
     await expect(chooser).toBeVisible();
-    const options = ['perps-preset-scratch', 'perps-preset-trade', 'perps-preset-chart-focus', 'perps-preset-two-charts'];
+    const options = [
+      'perps-preset-scratch',
+      'perps-preset-trade',
+      'perps-preset-chart-focus',
+      'perps-preset-two-charts',
+      'perps-preset-options',
+    ];
     const seen = await page.evaluate((ids) => {
       return ids.map((id) => {
         const el = document.querySelector(`[data-testid="${id}"]`);

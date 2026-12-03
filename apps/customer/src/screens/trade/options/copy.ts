@@ -36,6 +36,7 @@ const messages = {
   Puts: 'Puts',
   Both: 'Both',
   Paper: 'Paper',
+  'TEST figure': '{value} TEST',
   Live: 'Live',
   Open: 'Open',
   Closed: 'Closed',

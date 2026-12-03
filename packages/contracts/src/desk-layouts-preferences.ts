@@ -28,8 +28,8 @@ export const DESK_DEFAULTS_HARD_MAX = 32;
 export const DESK_WIDGET_IDS = ['markets', 'chart', 'book', 'trades'] as const;
 /** Today's spot desk's two presets: the only ones a v1 desk may name. */
 export const DESK_V1_PRESET_IDS = ['classic', 'advanced'] as const;
-/** The perp desk's three presets (/trade/perps), each a v2 workspace (`DESK_PERP_PRESETS`). */
-export const DESK_PERP_PRESET_IDS = ['trade', 'chart-focus', 'two-charts'] as const;
+/** The perp desk's presets (/trade/perps), each a v2 workspace (`DESK_PERP_PRESETS`). */
+export const DESK_PERP_PRESET_IDS = ['trade', 'chart-focus', 'two-charts', 'options'] as const;
 export type DeskPerpPresetId = (typeof DESK_PERP_PRESET_IDS)[number];
 /** Every preset a layout may name: a v1 desk only today's spot desk's, a v2 workspace any of them. */
 export const DESK_PRESET_IDS = [...DESK_V1_PRESET_IDS, ...DESK_PERP_PRESET_IDS] as const;
@@ -293,12 +293,13 @@ export function legacyDeskOf(desk: DeskWorkspace): DeskWorkspaceV1 | null {
 }
 
 /**
- * The perp desk's three presets on the 24-column grid, each 24 rows high: docked columns. Markets take 7 columns, so at
+ * The perp desk's presets on the 24-column grid, each 24 rows high: docked columns. Markets take 7 columns, so at
  * 1440 wide Market, Mark, Funding and Open interest show whole with a live venue's figures in a two-digit-ranked list; the
  * order ticket 5 and the chart over the positions 2 to 1, as Desk 1 measures them (Two charts' halves keep a
  * little more of the height, as each one's figures take two rows). Every panel of the order's group
  * (the markets list, the positions and the ticket) is in green, the first link colour; the second chart of Two charts is in blue, on its own
- * market. A group's market here is a placeholder the desk replaces with the market it is on when the preset is opened.
+ * market. Options has the chart beside the contract's payoff over the options chain, and its order panel opens on the
+ * option ticket. A group's market here is a placeholder the desk replaces with the market it is on when the preset is opened.
  */
 export const DESK_PERP_ROWS = 24;
 const perpGroup = (symbol: string): DeskLinkContext => ({ symbol, venue: 'venue', kind: 'perpetual' });
@@ -342,6 +343,21 @@ export const DESK_PERP_PRESETS: Record<DeskPerpPresetId, DeskWorkspaceV2> = {
     links: {
       members: { chart: 'green', 'chart-2': 'blue', positions: 'green', order: 'green' },
       groups: { green: perpGroup('BTC-PERP'), blue: perpGroup('ETH-PERP') },
+    },
+  },
+  options: {
+    v: 2,
+    columns: DESK_GRID_COLUMNS,
+    preset: 'options',
+    panels: [
+      { id: 'chart', type: 'chart', settings: {}, grid: { x: 0, y: 0, w: 12, h: 14 } },
+      { id: 'payoff', type: 'option-payoff', settings: {}, grid: { x: 12, y: 0, w: 7, h: 14 } },
+      { id: 'chain', type: 'option-chain', settings: {}, grid: { x: 0, y: 14, w: 19, h: 10 } },
+      { id: 'order', type: 'order-entry', settings: {}, grid: { x: 19, y: 0, w: 5, h: 24 } },
+    ],
+    links: {
+      members: { chart: 'green', payoff: 'green', chain: 'green', order: 'green' },
+      groups: { green: perpGroup('BTC-PERP') },
     },
   },
 };
