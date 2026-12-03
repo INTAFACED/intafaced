@@ -865,3 +865,168 @@ test('desk at 1440x900: the order ticket shows Clear and Review long at its visi
     expect(key.own, `${key.name} is the one thing drawn at its centre: ${JSON.stringify(fit)}`).toBe(true);
   }
 });
+
+/** Answer the perp desk's account-settings reads and writes in memory so chart drawings can commit on the demo world. */
+async function routeDeskSettings(page) {
+  let version = 0;
+  let value = null;
+  await page.route(/\/api\/identity\/trpc\/preferences\.(get|set)(\?|$)/, (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith('/preferences.get')) {
+      const input = JSON.parse(url.searchParams.get('input') ?? '{}');
+      if (input.namespace !== 'trade.desk.settings') return route.fallback();
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ result: { data: { namespace: 'trade.desk.settings', version, value } } }),
+      });
+    }
+    const body = JSON.parse(route.request().postData() ?? '{}');
+    if (body.namespace !== 'trade.desk.settings') return route.fallback();
+    version += 1;
+    value = body.value ?? null;
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        result: { data: { namespace: 'trade.desk.settings', version, value, outcome: 'stored' } },
+      }),
+    });
+  });
+}
+
+// On a 390x844 phone, opening Drawing tools and picking Horizontal line leaves the price plot open for drawing:
+// the drawing palette does not cover the plot, a real pointer click in the middle of the plot places the line, and
+// Undo turns enabled.
+test('desk at 390x844: the drawing palette leaves the price plot uncovered so tapping its middle places a line and enables Undo', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await routeDeskSettings(page);
+
+  await page.goto('/trade/perps');
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+
+  const chart = page.getByTestId('perps-chart');
+  const plot = chart.getByTestId('pc-host');
+  await expect(plot.locator('canvas').first()).toBeAttached();
+
+  await chart.getByTestId('perps-chart-drawings').click();
+  const fly = chart.getByTestId('perps-fly-drawings');
+  await expect(fly).toBeVisible();
+
+  const horizontal = fly.getByRole('button', { name: 'Horizontal line', exact: true });
+  await horizontal.click();
+  await expect(horizontal).toHaveAttribute('aria-pressed', 'true');
+  const undo = fly.getByRole('button', { name: 'Undo', exact: true });
+  await expect(undo).toBeDisabled();
+
+  // Bring the price plot into view so a real tap lands where a person taps it while the palette stays open.
+  await plot.scrollIntoViewIfNeeded();
+  const sample = await chart.evaluate((panel) => {
+    const host = panel.querySelector('[data-testid="pc-host"]');
+    const palette = panel.querySelector('[data-testid="perps-fly-drawings"]');
+    const r = host.getBoundingClientRect();
+    const p = palette.getBoundingClientRect();
+    let intercepted = 0;
+    const total = 20;
+    for (let row = 0; row < 4; row++) {
+      for (let col = 0; col < 5; col++) {
+        const x = r.left + r.width * (0.12 + col * 0.17);
+        const y = r.top + r.height * (0.15 + row * 0.22);
+        const hit = document.elementFromPoint(x, y);
+        if (hit && palette.contains(hit)) intercepted += 1;
+      }
+    }
+    const midX = r.left + r.width * 0.5;
+    const midY = r.top + r.height * 0.5;
+    const midHit = document.elementFromPoint(midX, midY);
+    return {
+      intercepted,
+      total,
+      midX,
+      midY,
+      midInPlot: !!midHit && host.contains(midHit),
+      midInPalette: !!midHit && palette.contains(midHit),
+      plot: { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height },
+      palette: { left: p.left, top: p.top, right: p.right, bottom: p.bottom, width: p.width, height: p.height },
+    };
+  });
+  expect(sample.intercepted, `palette intercepted plot points: ${JSON.stringify(sample)}`).toBe(0);
+  expect(sample.midInPalette, `palette covers the middle of the plot: ${JSON.stringify(sample)}`).toBe(false);
+  expect(sample.midInPlot, `plot middle is hittable: ${JSON.stringify(sample)}`).toBe(true);
+
+  await page.mouse.click(sample.midX, sample.midY);
+  await expect(fly).toBeVisible();
+  await expect(undo).toBeEnabled();
+  await expect(fly.getByRole('button', { name: /^Horizontal line \d+$/ })).toBeVisible();
+  const drawn = await plot.evaluate((el) => el.readDrawnLines?.().length ?? 0);
+  expect(drawn).toBe(1);
+  if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/draw-palette-390.png` });
+});
+
+// At 1440x900 in the Trade layout, the drawing flyover stays a slim rail along the plot's end edge so the middle of
+// the price plot stays open for drawing while the palette is open.
+test('desk at 1440x900: the drawing flyover sits along the plot edge and leaves the middle open for drawing', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await routeDeskSettings(page);
+
+  await page.goto('/trade/perps');
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+
+  const chart = page.getByTestId('perps-chart');
+  const plot = chart.getByTestId('pc-host');
+  await expect(plot.locator('canvas').first()).toBeAttached();
+
+  await chart.getByTestId('perps-chart-drawings').click();
+  const fly = chart.getByTestId('perps-fly-drawings');
+  await expect(fly).toBeVisible();
+
+  const horizontal = fly.getByRole('button', { name: 'Horizontal line', exact: true });
+  await horizontal.click();
+  await expect(horizontal).toHaveAttribute('aria-pressed', 'true');
+  const undo = fly.getByRole('button', { name: 'Undo', exact: true });
+  await expect(undo).toBeDisabled();
+
+  const fit = await chart.evaluate((panel) => {
+    const host = panel.querySelector('[data-testid="pc-host"]');
+    const palette = panel.querySelector('[data-testid="perps-fly-drawings"]');
+    const body = palette.querySelector('.pdc-fly-body');
+    const r = host.getBoundingClientRect();
+    const p = palette.getBoundingClientRect();
+    const midX = r.left + r.width * 0.5;
+    const midY = r.top + r.height * 0.5;
+    const midHit = document.elementFromPoint(midX, midY);
+    return {
+      midX,
+      midY,
+      midInPlot: !!midHit && host.contains(midHit),
+      midInPalette: !!midHit && palette.contains(midHit),
+      overflowX: body.scrollWidth - body.clientWidth,
+      plotWidth: r.width,
+      paletteWidth: p.width,
+    };
+  });
+  expect(fit.midInPalette, `desktop palette covers plot middle: ${JSON.stringify(fit)}`).toBe(false);
+  expect(fit.midInPlot, `desktop plot middle is hittable: ${JSON.stringify(fit)}`).toBe(true);
+  expect(fit.overflowX, `desktop palette overflows horizontally: ${JSON.stringify(fit)}`).toBeLessThanOrEqual(1);
+
+  await page.mouse.click(fit.midX, fit.midY);
+  await expect(fly).toBeVisible();
+  await expect(undo).toBeEnabled();
+  const drawn = await plot.evaluate((el) => el.readDrawnLines?.().length ?? 0);
+  expect(drawn).toBe(1);
+  if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/draw-palette-1440.png` });
+});
