@@ -213,6 +213,26 @@ test("merge-seal.yml: the App's key reaches only its mint steps, the token only 
   assert.doesNotMatch(text, /job\.status/, 'the verdict is never read before the seal job has ended');
 });
 
+test("merge-seal.yml: a first attempt opens the App's check only once it seals now, so a waiting draft shows none in progress", () => {
+  const text = readFileSync(new URL('../../.github/workflows/merge-seal.yml', import.meta.url), 'utf8');
+  const now = text.slice(text.indexOf('\n  now:\n'), text.indexOf('\n  seal:\n'));
+  const at = (re) => now.search(re);
+  assert.ok(at(/run: node tooling\/ci\/journey-seal\.mjs --seal-now/) > 0);
+  assert.ok(
+    at(/run: node tooling\/ci\/journey-seal\.mjs --seal-now/) < at(/- name: Mint the seal App's token/),
+    'the decision comes before the mint, so a waiting run mints nothing',
+  );
+  assert.match(
+    now,
+    /- name: Mint the seal App's token\n {8}id: app-token\n {8}continue-on-error: true\n {8}if: \$\{\{ !cancelled\(\) && \(steps\.now\.outcome != 'success' \|\| steps\.now\.outputs\.now == 'true'\) \}\}\n/,
+    'minted when the seal runs now, or when the decision failed and the seal runs at once',
+  );
+  assert.match(
+    now,
+    /- name: Open the App's CI merge seal on this head\n {8}continue-on-error: true\n {8}if: \$\{\{ !cancelled\(\) && steps\.app-token\.outcome == 'success' \}\}\n/,
+  );
+});
+
 test('a run made while an older one writes: the older run sets what it wrote to cancelled, never leaving a green newest', async () => {
   for (const step of [open, close]) {
     let reads = 0;
