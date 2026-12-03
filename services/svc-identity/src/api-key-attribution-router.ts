@@ -186,22 +186,52 @@ export function createApiKeyAttributionRouter(auth: AuthService) {
         .mutation(async ({ ctx, input }) => {
           try {
             const stamp = requireAttribution({ sessionId: input.sessionId, apiKeyId: input.keyId });
+            let liveKey: { id: string; userId: string } | null = null;
             if (stamp.apiKeyId) {
-              let live: { id: string; userId: string };
               try {
-                live = await auth.assertApiKeyLive(stamp.apiKeyId);
+                liveKey = await auth.assertApiKeyLive(stamp.apiKeyId);
               } catch (err) {
                 if (err instanceof AuthError && (err.code === 'auth.api_key_denied' || err.code === 'auth.api_key_revoked')) {
                   throw new AuthError('API key not found', 'auth.not_found');
                 }
                 throw err;
               }
-              if (ctx.caller.kind === 'principal' && live.userId !== ctx.caller.principal.userId) {
+              if (ctx.caller.kind === 'principal' && liveKey.userId !== ctx.caller.principal.userId) {
                 throw new AuthError('API key not found', 'auth.not_found');
               }
-              return { id: live.id, userId: live.userId, attribution: attributedSurfaces(stamp) };
             }
-            return { id: stamp.sessionId, userId: null, attribution: attributedSurfaces(stamp) };
+            let liveSession: { id: string; userId: string } | null = null;
+            if (stamp.sessionId) {
+              try {
+                liveSession = await auth.assertSessionLive(stamp.sessionId);
+              } catch (err) {
+                if (err instanceof AuthError && (err.code === 'auth.session_denied' || err.code === 'auth.session_revoked')) {
+                  throw new AuthError('Session not found', 'auth.not_found');
+                }
+                throw err;
+              }
+              if (ctx.caller.kind === 'principal' && liveSession.userId !== ctx.caller.principal.userId) {
+                throw new AuthError('Session not found', 'auth.not_found');
+              }
+              if (liveKey && liveSession.userId !== liveKey.userId) {
+                throw new AuthError('Session not found', 'auth.not_found');
+              }
+            }
+            const verifiedStamp = {
+              sessionId: liveSession?.id ?? null,
+              apiKeyId: liveKey?.id ?? null,
+            };
+            if (liveKey) {
+              return { id: liveKey.id, userId: liveKey.userId, attribution: attributedSurfaces(verifiedStamp) };
+            }
+            if (!liveSession) {
+              throw new AuthError('Session not found', 'auth.not_found');
+            }
+            return {
+              id: liveSession.id,
+              userId: liveSession.userId,
+              attribution: attributedSurfaces(verifiedStamp),
+            };
           } catch (err) {
             mapAttributionErr(err);
           }
