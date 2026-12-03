@@ -12,6 +12,7 @@ import { DualControlError } from './dual-control.js';
 import { ActionApprovalConsumeError, edgeActionPayloadHash, readApprovalIds } from './action-approval-consume.js';
 import { evaluateGeoBlock, geoBlockErrorMessage, geoBlockHttpStatus, geoBlockOpsHttpStatus, geoBlockPublicBody } from './geo-block.js';
 import { resolveRequestRegion, regionResolutionStatusLine } from './geo-region.js';
+import { isTrustedProxyPeerFromEnv } from './trust-proxy.js';
 import { resolvedPathname, type KillSwitchState } from './kill-switch.js';
 import { isS2sPath, resolve } from './routes.js';
 import { describeQuantHonestyDoorStatus } from './quant-honesty-status.js';
@@ -215,28 +216,31 @@ export function registerGeoBlockGuard(app: FastifyInstance): void {
 
     const region = resolveRequestRegion({
       defaultRegion: process.env.DEFAULT_REGION ?? 'XX',
-      trustProxy: process.env.EDGE_TRUST_PROXY !== undefined && process.env.EDGE_TRUST_PROXY !== '',
+      trustProxy: isTrustedProxyPeerFromEnv(process.env.EDGE_TRUST_PROXY, req.socket.remoteAddress),
       geoHeaderName: process.env.EDGE_GEO_COUNTRY_HEADER,
       headers: req.headers as Record<string, string | string[] | undefined>,
     });
     const decision = evaluateGeoBlock({ region: region.region });
-    if (decision.allowed) return;
-
-    refusals += 1;
-    // The reason code and a count, NEVER the region: on a hit the caller's
-    // region is one entry of the `INTAFACED_SANCTIONS_REGIONS` secret, and
-    // Edge's log reaches public CI job logs.
-    req.log.warn(
-      {
-        path: pathname,
-        code: decision.code,
-        reason: decision.reason,
-        declaration: decision.screeningDeclaration,
-        refusals,
-      },
-      'edge: refused — geo-block / empty screening',
-    );
-    return reply.code(geoBlockHttpStatus(decision)).send(geoBlockPublicBody(decision));
+    if (!decision.allowed) {
+      refusals += 1;
+      // The reason code and a count, NEVER the region: on a hit the caller's
+      // region is one entry of the `INTAFACED_SANCTIONS_REGIONS` secret, and
+      // Edge's log reaches public CI job logs.
+      req.log.warn(
+        {
+          path: pathname,
+          code: decision.code,
+          reason: decision.reason,
+          declaration: decision.screeningDeclaration,
+          refusals,
+        },
+        'edge: refused — geo-block / empty screening',
+      );
+      return reply.code(geoBlockHttpStatus(decision)).send(geoBlockPublicBody(decision));
+    }
+    if (region.refuseCode) {
+      return reply.code(403).send({ error: region.note, code: region.refuseCode });
+    }
   });
 }
 
@@ -334,7 +338,7 @@ export function registerAdminRoutes(app: FastifyInstance, admin: AdminApi, match
     const ops = admin.opsHonesty();
     const region = resolveRequestRegion({
       defaultRegion: process.env.DEFAULT_REGION ?? 'XX',
-      trustProxy: process.env.EDGE_TRUST_PROXY !== undefined && process.env.EDGE_TRUST_PROXY !== '',
+      trustProxy: isTrustedProxyPeerFromEnv(process.env.EDGE_TRUST_PROXY, req.socket.remoteAddress),
       geoHeaderName: process.env.EDGE_GEO_COUNTRY_HEADER,
       headers: req.headers as Record<string, string | string[] | undefined>,
     });
@@ -424,7 +428,7 @@ export function registerAdminRoutes(app: FastifyInstance, admin: AdminApi, match
     if (!(await operator(req.headers.authorization, reply, 'module'))) return reply;
     const region = resolveRequestRegion({
       defaultRegion: process.env.DEFAULT_REGION ?? 'XX',
-      trustProxy: process.env.EDGE_TRUST_PROXY !== undefined && process.env.EDGE_TRUST_PROXY !== '',
+      trustProxy: isTrustedProxyPeerFromEnv(process.env.EDGE_TRUST_PROXY, req.socket.remoteAddress),
       geoHeaderName: process.env.EDGE_GEO_COUNTRY_HEADER,
       headers: req.headers as Record<string, string | string[] | undefined>,
     });
@@ -908,12 +912,10 @@ export function registerAdminRoutes(app: FastifyInstance, admin: AdminApi, match
     code: 'edge.matching_unwired' as const,
   };
 
-  // Same resolver the /api proxy uses before signPrincipalHeader. Never a
-  // caller-supplied region: trustProxy and the geo header name come from env.
-  const matchingRegion = (headers: Record<string, string | string[] | undefined>): string =>
+  const matchingRegion = (headers: Record<string, string | string[] | undefined>, remoteAddress: string | undefined): string =>
     resolveRequestRegion({
       defaultRegion: process.env.DEFAULT_REGION ?? 'XX',
-      trustProxy: process.env.EDGE_TRUST_PROXY !== undefined,
+      trustProxy: isTrustedProxyPeerFromEnv(process.env.EDGE_TRUST_PROXY, remoteAddress),
       geoHeaderName: process.env.EDGE_GEO_COUNTRY_HEADER,
       headers,
     }).region;
@@ -945,7 +947,7 @@ export function registerAdminRoutes(app: FastifyInstance, admin: AdminApi, match
       principal,
       undefined,
       reply,
-      matchingRegion(req.headers as Record<string, string | string[] | undefined>),
+      matchingRegion(req.headers as Record<string, string | string[] | undefined>, req.socket.remoteAddress),
     );
   });
 
@@ -959,7 +961,7 @@ export function registerAdminRoutes(app: FastifyInstance, admin: AdminApi, match
         auth.principal,
         req.body,
         reply,
-        matchingRegion(req.headers as Record<string, string | string[] | undefined>),
+        matchingRegion(req.headers as Record<string, string | string[] | undefined>, req.socket.remoteAddress),
       );
     });
   };

@@ -97,6 +97,16 @@ export const GATES = [
       '(incl. `.vue`) and Java `src/main/resources`, so partner names cannot hide in a shell or resource catalogue.',
   },
   {
+    id: 'fabricated-money',
+    script: 'tooling/ci/fabricated-money-scan.mjs',
+    doctrine: 'AGENTS.md floor 8 — no fabricated balances, prices, P&L or increments on customer surfaces (#4571)',
+    why:
+      'refuses unlabelled literal money values in rendered JSX markup and data fixtures, production imports of test ' +
+      'fixtures or mocks, invented increment defaults (tickSize, lotSize, etc.) and money-times-money JSX arithmetic ' +
+      'across apps/customer/src and apps/invitation/src. Labelled TEST/DEMO preview surfaces are allowed only while ' +
+      'their visible TEST/DEMO markup stays present; refuses when either surface is missing or empty.',
+  },
+  {
     id: 'custody',
     script: 'tooling/ci/custody-scan.mjs',
     doctrine: '§16.10',

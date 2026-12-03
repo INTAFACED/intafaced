@@ -345,6 +345,13 @@ services:
       # when set. Unset omits the key so unresolved region stays fall-open.
       # Do not default true — `:-true` would refuse XX on every compose boot.
       INTAFACED_REGION_FAIL_CLOSED:
+      # Trust vendor-shell's fixed address on the `front` network (#12632) so each
+      # caller behind nginx gets its own rate-limit bucket instead of sharing nginx's.
+      # Host `.env` can override (e.g. to append an upstream proxy).
+      # EDGE_GEO_COUNTRY_HEADER is deliberately not set here: nginx forwards caller
+      # headers unchanged, so geo stays unresolved until nginx strips the header from
+      # callers and sets it from a trusted source.
+      EDGE_TRUST_PROXY: ${EDGE_TRUST_PROXY:-172.30.0.10}
       EDGE_RATE_LIMIT_ENABLED: ${EDGE_RATE_LIMIT_ENABLED:-true}
       # Per-replica throttle pair: no git default — blank refuses (never 300 /
       # never 60000). Owner may set 300 and 60000 explicitly. Same `:?` shape as
@@ -398,6 +405,9 @@ services:
     depends_on:
       svc-identity: { condition: service_healthy }
       svc-trade: { condition: service_healthy }
+    networks:
+      - default
+      - front
 
   svc-identity:
     <<: *app
@@ -1022,6 +1032,10 @@ services:
       WS_PER_IP_MAX_CONNECTIONS: ${WS_PER_IP_MAX_CONNECTIONS:-}
       WS_PER_IP_STORMS_BEFORE_BAN: ${WS_PER_IP_STORMS_BEFORE_BAN:-}
       WS_PER_IP_BAN_SECONDS: ${WS_PER_IP_BAN_SECONDS:-}
+      # Trust vendor-shell's fixed address on `front` (exact IPs only — no CIDR, no
+      # `true`). Without this, every browser behind nginx shares one per-IP socket
+      # budget and key IP allowlists see nginx's container address (#12632).
+      WS_TRUST_PROXY: ${WS_TRUST_PROXY:-172.30.0.10}
       # Host can pin ping cadence. Default matches env.ts (30_000). Without
       # this name, a host `.env` never reaches the container.
       WS_HEARTBEAT_MS: ${WS_HEARTBEAT_MS:-30000}
@@ -1069,6 +1083,9 @@ services:
       # after the engine means the first browser to connect does not have to.
       svc-matching:
         condition: service_healthy
+    networks:
+      - default
+      - front
 
   # ── Phase 3 · PAY + P2P ────────────────────────────────────
 
@@ -1386,11 +1403,11 @@ services:
       # Blank refuses making another address rather than inventing a limit or an expiry.
       BANK_DEPOSIT_ADDRESS_CAP: ${BANK_DEPOSIT_ADDRESS_CAP:-}
       BANK_DEPOSIT_ADDRESS_EXPIRY_DAYS: ${BANK_DEPOSIT_ADDRESS_EXPIRY_DAYS:-}
-      # Money-out step-up (off | required). `off` leaves every door as it was.
-      # `required` makes sends to other people, standing orders to them, business
-      # payments, card unfreeze/issue need a same-person identity approval. Flip it
-      # only when the customer app ships the step-up sheet. Any other value refuses boot.
-      BANK_STEP_UP_MONEY_OUT: ${BANK_STEP_UP_MONEY_OUT:-off}
+      # Money-out step-up (off | required). Outside APP_ENV=dev|test, svc-bank refuses
+      # to boot unless this is `required`, so sends to other people, standing orders to
+      # them, business payments and card unfreeze/issue always require a fresh
+      # same-person identity approval. Any other value refuses boot.
+      BANK_STEP_UP_MONEY_OUT: ${BANK_STEP_UP_MONEY_OUT:-required}
       # Standing-order + auto-invest runners. env.ts already names these;
       # without compose pass-through a host `.env` never reaches the container.
       # Defaults match env.ts (`true`) — an operator stop is host `.env` plus
@@ -1591,6 +1608,8 @@ services:
       AGENTS_TRANSCRIPT_RETENTION_DAYS:
       # The operator fleet registry's page size; unset refuses the registry read.
       AGENTS_REGISTRY_LIST_LIMIT:
+      # Spend hold reconciler's max age in seconds (ops.reconcileSpendHolds); unset refuses agents.spend_hold_max_age_unset.
+      AGENTS_SPEND_HOLD_MAX_AGE_SECONDS:
       # Background test runs of an own agent; unset refuses a new one.
       AGENTS_BACKGROUND_TEST_STEPS:
       AGENTS_BACKGROUND_STEP_MS:
@@ -2372,6 +2391,13 @@ services:
     # nginx proxies /api to the edge and /ws to the socket by SERVICE NAME, so
     # both must be resolvable on this network — the browser stays same-origin
     # and never learns a port.
+    # Fixed address on `front` alone (off `default`): traffic from nginx to
+    # svc-edge and svc-ws always arrives from 172.30.0.10 (matching
+    # EDGE_TRUST_PROXY and WS_TRUST_PROXY), and this public container cannot
+    # reach internal databases or services directly (#12632).
+    networks:
+      front:
+        ipv4_address: 172.30.0.10
     depends_on:
       svc-edge: { condition: service_healthy }
       svc-ws: { condition: service_started }

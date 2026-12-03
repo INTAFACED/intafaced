@@ -21,11 +21,13 @@ import {
 import type { CampaignParticipant } from '@intafaced/contracts';
 import type { CampaignDefinitionInput, CampaignTasks } from '@intafaced/contracts/campaigns-catalogue';
 import { CampaignService } from './campaigns.js';
+import { FeeRebateService } from './fee-rebates.js';
 import { PayoutSaga, ledgerRewardId } from './payouts.js';
 import { RewardPayer, rewardsPaidToWallet, unitsOf, type RewardChain } from './reward-payer.js';
 import { RISK_REVIEW, RISK_WITHHELD, RiskService, THRESHOLD_UNSET } from './risk.js';
 import { TaskService } from './tasks.js';
 import type { VenueDepositSource } from './venue-deposits.js';
+import { VoucherService } from './vouchers.js';
 
 /**
  * The risk review of campaign rewards (J-campaigns-18) against real Postgres, the in-memory reference ledger with the
@@ -262,6 +264,7 @@ if (!db) {
     beforeEach(async () => {
       await db.sql`TRUNCATE campaigns.risk_reclaims, campaigns.risk_actions, campaigns.risk_appeals, campaigns.risk_cases,
         campaigns.risk_signals, campaigns.reward_payments, campaigns.redemption_attempts, campaigns.reward_intents,
+        campaigns.fee_rebate_accruals, campaigns.voucher_attempts, campaigns.vouchers,
         campaigns.task_progress, campaigns.task_completions, campaigns.pot_fundings, campaigns.participations,
         campaigns.eligibility_reviews, campaigns.audit_log, campaigns.campaigns CASCADE`;
       people.clear();
@@ -562,6 +565,177 @@ if (!db) {
       expect(wire.mode.posts.filter((k) => k === `campaigns:reclaim:${rewardId}`)).toHaveLength(1);
       expect((await rowOf(owed.rewardKey)).state).toBe('cancelled');
       expect((await risk.caseOf(ABUSER)).actions.filter((a) => a.action === 'cancel')).toHaveLength(1);
+      await invariant();
+    });
+
+    it('a voucher reward cancelled by a risk revocation still counts as used and cannot be redeemed again (#12638)', async () => {
+      const vouchers = new VoucherService({
+        sql: db.sql,
+        participants,
+        campaigns,
+        saga,
+        attemptLimits: () => ({ perAccount: 100, perAddress: 100, windowSeconds: 3600 }),
+        payTo: (accountId, forwarded) => tasks.recordPayTo(accountId, forwarded),
+        now: () => clock ?? new Date(),
+      });
+      const now = () => clock ?? new Date();
+      const voucherCampaign = await campaigns.create({
+        definition: {
+          name: `TEST risk voucher ${(names += 1)}`,
+          type: 'voucher',
+          rules: 'TEST rules',
+          startsAt: new Date(now().getTime() - HOUR).toISOString(),
+          endsAt: new Date(now().getTime() + 30 * 24 * HOUR).toISOString(),
+          participation: { exclusions: [], regionScope: 'platform', restrictedRegions: null },
+          budget: { asset: 'USDC', limit: '100' },
+          limits: { perCustomer: { count: 100, periodSeconds: 86_400 }, totalRedemptions: null },
+          reward: { asset: 'USDC', amount: '10' },
+          vouchers: {
+            claimBy: new Date(now().getTime() + 24 * HOUR).toISOString(),
+            useBy: new Date(now().getTime() + 48 * HOUR).toISOString(),
+          },
+        },
+        actor: A,
+      });
+      await campaigns.transition({ id: voucherCampaign.id, action: 'submit', revision: 1, actor: A });
+      await campaigns.transition({ id: voucherCampaign.id, action: 'approve', revision: 1, actor: B });
+      await campaigns.transition({ id: voucherCampaign.id, action: 'activate', revision: 1, actor: A });
+      await campaigns.issueVoucher({ campaignId: voucherCampaign.id, code: 'TEST-REV-FULL', actor: A });
+      await campaigns.issueVoucher({ campaignId: voucherCampaign.id, code: 'TEST-REV-PART', actor: A });
+
+      // Below the risk-signal threshold (1 signal < threshold 2): redemptions are not held for review.
+      await risk.recordSignal({ kind: 'device', subject: 'device:TEST-12638', accountIds: [ABUSER] }, A);
+      const full = await vouchers.claim({ code: 'TEST-REV-FULL', accountId: ABUSER, source: '203.0.113.10' });
+      const part = await vouchers.claim({ code: 'TEST-REV-PART', accountId: ABUSER, source: '203.0.113.10' });
+
+      const r1 = await vouchers.redeem({ voucherId: full.id, amount: '10', sequence: 1, accountId: ABUSER });
+      expect(r1.redemption.reward.state).toBe('owed');
+      const p1 = await vouchers.redeem({ voucherId: part.id, amount: '6', sequence: 1, accountId: ABUSER });
+      expect(p1.redemption.reward.state).toBe('owed');
+
+      const revoked = await risk.revoke({ accountId: ABUSER, reason: 'TEST voucher abuse', actor: A });
+      expect(revoked.flagged).toBe(true);
+      expect(revoked.rewards.find((r) => r.rewardKey === r1.redemption.reward.rewardKey)?.state).toBe('cancelled');
+      expect(revoked.rewards.find((r) => r.rewardKey === p1.redemption.reward.rewardKey)?.state).toBe('cancelled');
+
+      // Full voucher: the cancelled 10 USDC still counts as used; re-redeeming refuses and creates no new owed reward.
+      await expect(
+        vouchers.redeem({
+          voucherId: full.id,
+          amount: '10',
+          sequence: 2,
+          accountId: ABUSER,
+          forwarded: { 'x-intafaced-principal': ABUSER },
+        }),
+      ).rejects.toMatchObject({ code: 'campaigns.voucher_exceeds_remaining' });
+      const mineAfter = await vouchers.mine({ accountId: ABUSER });
+      expect(mineAfter.vouchers.find((v) => v.id === full.id)).toMatchObject({ state: 'used', used: '10', remaining: '0' });
+
+      // Partial voucher: the cancelled 6 USDC stays used, so only the untouched 4 USDC remains (never 10).
+      await expect(
+        vouchers.redeem({
+          voucherId: part.id,
+          amount: '5',
+          sequence: 2,
+          accountId: ABUSER,
+          forwarded: { 'x-intafaced-principal': ABUSER },
+        }),
+      ).rejects.toMatchObject({ code: 'campaigns.voucher_exceeds_remaining' });
+      expect(mineAfter.vouchers.find((v) => v.id === part.id)).toMatchObject({ state: 'partially_used', used: '6', remaining: '4' });
+
+      const intents = await db.sql<{ reward_key: string; state: string }[]>`
+        SELECT reward_key, state FROM campaigns.reward_intents WHERE account_id = ${ABUSER} ORDER BY reward_key`;
+      expect(intents.every((i) => i.state === 'cancelled')).toBe(true);
+      expect(await payer.pass()).toEqual({ sent: 0, paid: 0 });
+      expect(world.transfers).toEqual([]);
+      await invariant();
+    });
+
+    it('a fee-rebate accrual cancelled by a risk revocation still counts against the coupon face value (#12638)', async () => {
+      const now = () => clock ?? new Date();
+      const rebateCampaign = await campaigns.create({
+        definition: {
+          name: `TEST risk fee rebate ${(names += 1)}`,
+          type: 'voucher',
+          rules: 'TEST rules',
+          startsAt: new Date(now().getTime() - HOUR).toISOString(),
+          endsAt: new Date(now().getTime() + 30 * 24 * HOUR).toISOString(),
+          participation: { exclusions: [], regionScope: 'platform', restrictedRegions: null },
+          budget: { asset: 'USDC', limit: '100' },
+          limits: { perCustomer: { count: 100, periodSeconds: 86_400 }, totalRedemptions: null },
+          reward: { asset: 'USDC', amount: '10' },
+          vouchers: {
+            claimBy: new Date(now().getTime() + 24 * HOUR).toISOString(),
+            useBy: new Date(now().getTime() + 48 * HOUR).toISOString(),
+            feeRebate: { rebateBps: 10_000, delaySeconds: 3600 },
+          },
+        },
+        actor: A,
+      });
+      await campaigns.transition({ id: rebateCampaign.id, action: 'submit', revision: 1, actor: A });
+      await campaigns.transition({ id: rebateCampaign.id, action: 'approve', revision: 1, actor: B });
+      await campaigns.transition({ id: rebateCampaign.id, action: 'activate', revision: 1, actor: A });
+      await campaigns.issueVoucher({ campaignId: rebateCampaign.id, code: 'TEST-REV-REBATE', actor: A });
+
+      const vouchers = new VoucherService({
+        sql: db.sql,
+        participants,
+        campaigns,
+        saga,
+        attemptLimits: () => ({ perAccount: 100, perAddress: 100, windowSeconds: 3600 }),
+        now,
+      });
+      await risk.recordSignal({ kind: 'device', subject: 'device:TEST-12638-rebate', accountIds: [ABUSER] }, A);
+      const coupon = await vouchers.claim({ code: 'TEST-REV-REBATE', accountId: ABUSER, source: '203.0.113.11' });
+
+      const fills: { fillId: string; builderFee: string; filledAt: string }[] = [
+        { fillId: 'fill-1', builderFee: '6', filledAt: new Date(now().getTime() + 1000).toISOString() },
+      ];
+      const rebates = new FeeRebateService({
+        sql: db.sql,
+        saga,
+        payDecimals: 6,
+        now,
+        fills: {
+          ourFills: async () => ({
+            venueId: VENUE,
+            asOf: now().toISOString(),
+            fills: fills.map((f) => ({
+              venueAccount: WALLET_OF[ABUSER]!,
+              fillId: f.fillId,
+              symbol: 'BTC/USDC',
+              quoteAsset: 'USDC',
+              feeAsset: 'USDC',
+              notional: '1000',
+              builderFee: f.builderFee,
+              filledAt: f.filledAt,
+            })),
+          }),
+        },
+      });
+
+      const first = await rebates.accrueFor(ABUSER, new Date(now().getTime() - HOUR));
+      expect(first).toHaveLength(1);
+      expect((await rowOf(first[0]!)).state).toBe('owed');
+
+      await risk.revoke({ accountId: ABUSER, reason: 'TEST rebate abuse', actor: A });
+      expect((await rowOf(first[0]!)).state).toBe('cancelled');
+      expect((await vouchers.mine({ accountId: ABUSER })).vouchers.find((v) => v.id === coupon.id)).toMatchObject({
+        state: 'partially_used',
+        used: '6',
+        remaining: '4',
+      });
+
+      // A later fill sees the cancelled 6 USDC as used, so it accrues at most the remaining 4 USDC (never 10).
+      fills.push({ fillId: 'fill-2', builderFee: '10', filledAt: new Date(now().getTime() + 2000).toISOString() });
+      const second = await rebates.accrueFor(ABUSER, new Date(now().getTime() - HOUR));
+      expect(second).toHaveLength(1);
+      expect(parseAmount((await rowOf(second[0]!)).amount)).toBe(parseAmount('4'));
+      expect((await vouchers.mine({ accountId: ABUSER })).vouchers.find((v) => v.id === coupon.id)).toMatchObject({
+        state: 'used',
+        used: '10',
+        remaining: '0',
+      });
       await invariant();
     });
   });

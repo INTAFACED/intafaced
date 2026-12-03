@@ -313,4 +313,16 @@ describe('the registry under parallel changes', () => {
       access: { caller: 'scope', scope: 'admin:read' },
     });
   });
+
+  it('registers agents.ops.reconcileSpendHolds for operator stale spend-hold reconciliation (#6044)', () => {
+    const proc = CONTRACT_PROCEDURES.find((p) => p.name === 'agents.ops.reconcileSpendHolds');
+    expect(proc).toBeDefined();
+    expect(proc).toMatchObject({
+      service: 'svc-agents',
+      transport: 'trpc',
+      kind: 'mutation',
+      path: 'ops.reconcileSpendHolds',
+      access: { caller: 'scope', scope: 'admin:write', module: 'agents', person: true, check: 'requireMfa' },
+    });
+  });
 });

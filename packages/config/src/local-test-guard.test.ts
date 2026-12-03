@@ -76,6 +76,12 @@ describe('screeningListStandInIssues', () => {
   it('flags a fixture-sourced reviewed-empty answer', () => {
     expect(screeningListStandInIssues(parseScreeningList('none', 'test-fixture')).length).toBeGreaterThan(0);
   });
+  it('flags a screening list whose source or reason starts with local-test:', () => {
+    expect(screeningListStandInIssues(parseScreeningList('KP:programme ref', 'local-test:sanctions')).join()).toMatch(/local-test:/);
+    expect(screeningListStandInIssues(parseScreeningList('KP:programme ref', ' \tLOCAL-TEST:sanctions')).join()).toMatch(/local-test:/);
+    expect(screeningListStandInIssues(parseScreeningList('KP:local-test:stand-in', 'counsel-memo')).join()).toMatch(/local-test:/);
+    expect(screeningListStandInIssues(parseScreeningList('none', 'local-test:empty')).join()).toMatch(/local-test:/);
+  });
 });
 
 describe.each(ENV_MATRIX)('assertNoLocalTestFixtures under APP_ENV=%s', (_label, appEnv, allowed) => {
@@ -89,6 +95,12 @@ describe.each(ENV_MATRIX)('assertNoLocalTestFixtures under APP_ENV=%s', (_label,
 
   it('fixture-marked screening list', () => {
     const env: Env = { [SANCTIONS_REGIONS_ENV]: 'KP:reason', [SANCTIONS_SOURCE_ENV]: 'test-fixture-list' };
+    if (allowed) expect(refuses(env)).not.toThrow();
+    else expect(refuses(env)).toThrow(LocalTestFixtureError);
+  });
+
+  it('local-test:-sourced screening list', () => {
+    const env: Env = { [SANCTIONS_REGIONS_ENV]: 'KP:programme ref', [SANCTIONS_SOURCE_ENV]: 'local-test:sanctions' };
     if (allowed) expect(refuses(env)).not.toThrow();
     else expect(refuses(env)).toThrow(LocalTestFixtureError);
   });

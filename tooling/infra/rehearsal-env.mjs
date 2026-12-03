@@ -27,6 +27,8 @@ export const POSTURE = {
   WEBAUTHN_ENABLED: 'off',
   // Merchant controls: a staging pay refuses to boot on anything else.
   PAY_MERCHANT_CONTROLS: 'required',
+  // Bank money-out step-up: a staging or prod svc-bank refuses to boot on anything else.
+  BANK_STEP_UP_MONEY_OUT: 'required',
 };
 
 /**
