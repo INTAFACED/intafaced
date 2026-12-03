@@ -38,11 +38,13 @@ import {
   keepsDraft,
   useAsOfText,
   useOwner,
+  useTradingAddress,
   useVenueAccount,
   useVenueActions,
   useVenueApi,
   type ActionResult,
   type RunAction,
+  type VenueAccount,
 } from '../../../features/trade/venue/VenueKit';
 import { VenueSessionPanel, useDeskSession } from '../../../features/trade/venue/VenueSession';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
@@ -512,7 +514,7 @@ function Contracts({
       ) : null}
       {owner && status.routes ? <PrimaryLeverageRoutes symbol={market.symbol} owner={owner} side={side} run={run} /> : null}
       {owner ? <VenueAccountPanel status={status} owner={owner} /> : null}
-      {owner && betaRooms() && (ordersNow.length > 0 || positionsNow.length > 0 || fillsNow.length > 0) ? <BetaMoveQuestion /> : null}
+      {betaRooms() ? owner ? <BetaMoveWhenTraded account={account} /> : <BetaMoveFromReads /> : null}
     </div>
   );
   const specs = (
@@ -587,6 +589,24 @@ function Contracts({
       {phoneBar}
     </DeskSigningContext.Provider>
   );
+}
+
+/**
+ * The beta's closing question, once the trading wallet has an order, a position or a fill on the venue. Reading and
+ * answering it signs nothing, so it is asked whichever network the wallet is on: with no wallet on the venue's
+ * network, the trading wallet's own read-only reads decide.
+ */
+function BetaMoveWhenTraded({ account }: { account: Pick<VenueAccount, 'openOrders' | 'positions' | 'fills'> }) {
+  const traded =
+    (account.openOrders.data?.value.length ?? 0) > 0 ||
+    (account.positions.data?.value.length ?? 0) > 0 ||
+    (account.fills.data?.value.length ?? 0) > 0;
+  return traded ? <BetaMoveQuestion /> : null;
+}
+
+function BetaMoveFromReads() {
+  const account = useVenueAccount(useTradingAddress(), { positions: true });
+  return <BetaMoveWhenTraded account={account} />;
 }
 
 /** The venues strip, with the leverage the person set on the primary venue for "set here" on the others (J-derivatives-28). */
