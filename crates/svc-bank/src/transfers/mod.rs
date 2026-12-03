@@ -120,6 +120,9 @@ impl Approvals for NoApprovals {
 pub struct Wiring {
     pub recipients: Box<dyn RecipientState>,
     pub lock: Box<dyn SecurityLock>,
+    /// Live KYC capability gates (`kyc.gates.read`, I-kyc-compliance-07). Always wired in `main.rs`; `None` only in
+    /// unit tests that build `Wiring::none()` without identity.
+    pub kyc_gates: Option<Box<dyn crate::kyc_gates::KycGates>>,
     /// None without `IDENTITY_URL`: a receipt names no handle and says why.
     pub handles: Option<Box<dyn PartyHandles>>,
     pub extras: Box<dyn ExtraControls>,
@@ -136,6 +139,7 @@ impl Wiring {
         Wiring {
             recipients: Box::new(NoIdentity),
             lock: Box::new(NoIdentity),
+            kyc_gates: None,
             handles: None,
             extras: Box::new(NoIdentity),
             approvals: Box::new(NoApprovals),

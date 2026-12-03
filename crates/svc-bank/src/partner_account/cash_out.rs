@@ -52,6 +52,8 @@ pub struct Wiring {
     pub receipt_secret: Option<String>,
     /// The owner's security lock, asked of svc-identity; with no `IDENTITY_URL` every ask refuses.
     pub security_lock: Box<dyn SecurityLock>,
+    /// Live KYC capability gates (`kyc.gates.read`, I-kyc-compliance-07). Always wired in `from_env`; `None` only in tests.
+    pub kyc_gates: Option<Box<dyn crate::kyc_gates::KycGates>>,
     /// svc-ledger's reads and the cash-out's four recipes (`ledger`).
     pub ledger: Box<dyn Ledger>,
     /// The session lock's slots (`DATABASE_POOL_MAX`).
@@ -74,32 +76,45 @@ impl Wiring {
         let secret = raw("INTERNAL_SERVICE_SECRET")
             .unwrap_or_default()
             .to_owned();
-        let security_lock: Box<dyn SecurityLock> =
-            match raw("IDENTITY_URL").filter(|u| !u.is_empty()) {
-                Some(url) => {
-                    let s2s = s2s_from_env(
-                        raw("S2S_AUTH_MODE").unwrap_or("off"),
-                        raw("S2S_KEYRING"),
-                        raw("S2S_SIGNING_KID"),
-                        raw("S2S_SIGNING_KEY"),
-                        "svc-bank",
-                    )?;
-                    let pair = match (s2s.signer, s2s.mode) {
-                        (Some(signer), Some(mode)) => Some((signer, mode)),
-                        _ => None,
-                    };
+        let (security_lock, kyc_gates): (
+            Box<dyn SecurityLock>,
+            Option<Box<dyn crate::kyc_gates::KycGates>>,
+        ) = match raw("IDENTITY_URL").filter(|u| !u.is_empty()) {
+            Some(url) => {
+                let s2s = s2s_from_env(
+                    raw("S2S_AUTH_MODE").unwrap_or("off"),
+                    raw("S2S_KEYRING"),
+                    raw("S2S_SIGNING_KID"),
+                    raw("S2S_SIGNING_KEY"),
+                    "svc-bank",
+                )?;
+                let pair = match (s2s.signer, s2s.mode) {
+                    (Some(signer), Some(mode)) => Some((signer, mode)),
+                    _ => None,
+                };
+                (
                     Box::new(Identity {
                         base_url: url.to_owned(),
                         fetch: Box::new(UreqFetch::new()),
-                        signer: CallSigner::new("svc-bank", "svc-identity", &secret, pair),
-                    })
-                }
-                None => Box::new(Unconfigured),
-            };
+                        signer: CallSigner::new("svc-bank", "svc-identity", &secret, pair.clone()),
+                    }),
+                    Some(Box::new(crate::kyc_gates::IdentityKycGates::new(
+                        url,
+                        CallSigner::new("svc-bank", "svc-identity", &secret, pair),
+                        Box::new(UreqFetch::new()),
+                    ))),
+                )
+            }
+            None => (
+                Box::new(Unconfigured),
+                Some(Box::new(crate::kyc_gates::UnconfiguredKycGates)),
+            ),
+        };
         Ok(Wiring {
             partner,
             receipt_secret: Some(secret).filter(|s| !s.is_empty()),
             security_lock,
+            kyc_gates,
             ledger: match super::recovery::call_signer(env, "svc-ledger")? {
                 None => Box::new(Unwired),
                 Some(signer) => Box::new(ledger::HttpLedger(Box::new(
@@ -659,9 +674,15 @@ pub fn start(
     }
     let q = quote(d, user_id, &asset, &format_amount(amount), &linked)?;
     let taken = q.blocker.is_none() && w.partner.is_some();
-    // While the owner's security lock holds, no cash-out starts: asked before anything is written.
+    // While the owner's security lock holds, or `transfer_fiat` is not active, no cash-out starts: asked before anything is written.
     if taken {
         assert_holds_open(&w.security_lock.read(user_id)?, "a cash-out")?;
+        crate::kyc_gates::assert_capability_active(
+            w.kyc_gates.as_deref(),
+            user_id,
+            "transfer_fiat",
+            "a cash-out",
+        )?;
     }
     let status = if taken { "processing" } else { "refused" };
     let refusal: Option<&str> = if taken { None } else { q.blocker };
