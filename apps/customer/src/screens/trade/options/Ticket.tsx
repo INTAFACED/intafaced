@@ -28,21 +28,17 @@ interface Review {
   preview: Preview;
 }
 
-export function Ticket({
-  market,
-  hasContracts = true,
-  policy,
-  writer,
-  entry,
-}: {
+export interface TicketProps {
   market: ListedMarket | null;
   hasContracts?: boolean;
   policy: Loadable<OptionsPolicy>;
   writer: RoomWriter;
   entry?: readonly [TicketEntry, Dispatch<SetStateAction<TicketEntry>>];
-}) {
+}
+
+/** An option order from what is typed to what is sent, for every room that draws a ticket: its blocks, its cost, its review. */
+export function useOptionTicket({ market, hasContracts = true, policy, writer, entry }: TicketProps) {
   const { t } = optionsCopy.useCopy();
-  const postOnlyId = useId();
   const now = useNow(30_000);
   const api = useDeskApi();
   const refresh = useRefreshPrivate();
@@ -188,6 +184,73 @@ export function Ticket({
     ? (market?.expiryDatetime ?? null)
     : `${formatAsOf(expiryAt, { now })} ${timeLeft(market?.expiryDatetime, now) ? t('in {time}', { time: timeLeft(market?.expiryDatetime, now)! }) : t('Expired')}`;
 
+  const words = block ? (block === 'noContract' && !hasContracts ? t('No contracts listed') : t(`Block ${block}`)) : null;
+  return {
+    entry: { side, size, price },
+    setSide,
+    setSize,
+    setPrice,
+    tif,
+    setTif,
+    postOnly,
+    setPostOnly,
+    figure,
+    expiresText,
+    /** Why an order can't be reviewed now, in words; null when it can. */
+    block: words,
+    failure,
+    review: review && reviewCost ? review : null,
+    reviewing,
+    startReview,
+    rows,
+    /** The premium of what is typed, with no fee: known before a review. */
+    premium: cost(null)?.premium ?? null,
+    direction: cost(null)?.direction ?? null,
+    paperNothingHeld,
+    open,
+    setOpen,
+    confirm:
+      open && review && reviewCost ? (
+        <Dialog alert title={t('Confirm order title')} closeLabel={t('Close')} onClose={() => setOpen(false)}>
+          <form
+            className="lt-stack"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void place();
+            }}
+          >
+            <p className="lt-hint">
+              {t(paperNothingHeld ? 'Confirm paper body' : 'Confirm order body', {
+                side: side === 'buy' ? t('Buy') : t('Sell'),
+                size: figure(fmtAmount(review.draft.amount, { places: 8 })),
+                contract: review.draft.symbol,
+                price: figure(`${fmtAmount(review.draft.price ?? null, { places: 8 })} ${quote}`),
+                total: money(reviewCost.total),
+                kind: market?.paper ? t('Paper') : t('Live'),
+              })}
+            </p>
+            <KeyValue rows={kvRows(rows)} />
+            <div className="lt-toolbar">
+              <Button onClick={() => setOpen(false)}>{t('Go back')}</Button>
+              <Button type="submit" tone={side === 'buy' ? 'up' : 'down'} autoFocus>
+                {t('Place order')}
+              </Button>
+            </div>
+          </form>
+        </Dialog>
+      ) : null,
+  };
+}
+
+export function Ticket(props: TicketProps) {
+  const { market, hasContracts = true, writer } = props;
+  const { t } = optionsCopy.useCopy();
+  const postOnlyId = useId();
+  const ticket = useOptionTicket(props);
+  const { setSide, setSize, setPrice, tif, setTif, postOnly, setPostOnly, figure, expiresText, block, failure, review } = ticket;
+  const { side, size, price } = ticket.entry;
+  const quote = market?.quote ?? '';
+
   return (
     <section aria-label={t('Order ticket')} className="flex flex-col gap-3 rounded-sm border border-line bg-panel p-4">
       <h2 className="m-0 text-md font-medium text-fg">{t('Order ticket')}</h2>
@@ -261,58 +324,36 @@ export function Ticket({
 
       {block ? (
         <p role="status" className="m-0 text-sm text-warn">
-          {block === 'noContract' && !hasContracts ? t('No contracts listed') : t(`Block ${block}`)}
+          {block}
         </p>
       ) : null}
       {failure ? <Refusal words={failure} size="inline" /> : null}
 
-      {review && reviewCost ? (
+      {review ? (
         <div className="lt-stack">
           <h3 className="m-0 text-base font-medium text-fg">{t('Cost before you confirm')}</h3>
-          <KeyValue rows={kvRows(rows)} />
-          <p className="lt-hint">{paperNothingHeld ? t('Paper cost note') : t('Cost note')}</p>
+          <KeyValue rows={kvRows(ticket.rows)} />
+          <p className="lt-hint">{ticket.paperNothingHeld ? t('Paper cost note') : t('Cost note')}</p>
         </div>
       ) : null}
 
       {review ? (
-        <Button tone={side === 'buy' ? 'up' : 'down'} block busy={writer.busy} disabled={block !== null} onClick={() => setOpen(true)}>
+        <Button
+          tone={side === 'buy' ? 'up' : 'down'}
+          block
+          busy={writer.busy}
+          disabled={block !== null}
+          onClick={() => ticket.setOpen(true)}
+        >
           {t('Place order')}
         </Button>
       ) : (
-        <Button block busy={reviewing} disabled={block !== null} onClick={() => void startReview()}>
+        <Button block busy={ticket.reviewing} disabled={block !== null} onClick={() => void ticket.startReview()}>
           {t('Review order')}
         </Button>
       )}
 
-      {open && review && reviewCost ? (
-        <Dialog alert title={t('Confirm order title')} closeLabel={t('Close')} onClose={() => setOpen(false)}>
-          <form
-            className="lt-stack"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void place();
-            }}
-          >
-            <p className="lt-hint">
-              {t(paperNothingHeld ? 'Confirm paper body' : 'Confirm order body', {
-                side: side === 'buy' ? t('Buy') : t('Sell'),
-                size: figure(fmtAmount(review.draft.amount, { places: 8 })),
-                contract: review.draft.symbol,
-                price: figure(`${fmtAmount(review.draft.price ?? null, { places: 8 })} ${quote}`),
-                total: money(reviewCost.total),
-                kind: market?.paper ? t('Paper') : t('Live'),
-              })}
-            </p>
-            <KeyValue rows={kvRows(rows)} />
-            <div className="lt-toolbar">
-              <Button onClick={() => setOpen(false)}>{t('Go back')}</Button>
-              <Button type="submit" tone={side === 'buy' ? 'up' : 'down'} autoFocus>
-                {t('Place order')}
-              </Button>
-            </div>
-          </form>
-        </Dialog>
-      ) : null}
+      {ticket.confirm}
     </section>
   );
 }

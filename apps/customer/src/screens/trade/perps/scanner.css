@@ -1,27 +1,49 @@
 /*
- * The perp desk's market scanner (DeskScanner.tsx): its starts and keys over the list, the list scrolling on its own.
- * The rows are the markets column's (markets.css), closed up so five figures fit the column.
+ * What the desk adds to the redesign's scanner (redesign/layouts.css): the panels' insides fill their panel and scroll on
+ * their own, the pressed start is lit, and a scan's results keep the kit's table.
  */
-.pds {
-  display: flex;
+.pd-own.rd {
   flex: 1 1 auto;
-  flex-direction: column;
-  min-block-size: 16rem;
+  min-block-size: 0;
+  block-size: auto;
+  background: var(--panel);
 }
-.pds-head {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-  padding-block: 0.5rem;
+.pd-panel:has(> .pd-panel-body > .pd-own) > .pd-panel-body {
+  padding: 0;
+  gap: 0;
 }
-.pds-keys {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
+.pd-own .scan-body {
+  padding-block-end: 1.2857rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
-.pds-keys svg {
-  inline-size: 1rem;
-  block-size: 1rem;
+.pd-own .scan-change[data-sign='down'] {
+  color: var(--lit-down-text);
+}
+.pd-own .scan-change[data-sign='down'] .triangle {
+  fill: currentColor;
+  transform: scaleY(-1);
+}
+.pd-own .scan-change .triangle {
+  inline-size: 0.5714rem;
+}
+.pd-own dl.volume-grid,
+.pd-own .vol-value {
+  margin-inline: 0;
+  margin-block-end: 0;
+}
+.pd-own .scan-empty .icon {
+  inline-size: 1.8571rem;
+  block-size: 1.8571rem;
+}
+.pd-own .scan-chip:hover,
+.pd-own .scan-chip[aria-pressed='true'] {
+  border-color: var(--green);
+  color: var(--text);
+}
+.pd-own > .scan-chips {
+  justify-content: flex-start;
+  margin: 1.1429rem 1.1429rem 0.5714rem;
 }
 .pds-note {
   margin: 0;
@@ -29,9 +51,13 @@
   color: var(--lit-text-2);
   font-size: 0.857rem;
 }
+.pds > .pds-note {
+  padding-inline: 1.1429rem;
+}
 .pds-table {
   flex: 1 1 auto;
   min-block-size: 0;
+  padding-inline: 1.1429rem;
   overflow-y: auto;
 }
 .pds-table .lt-table thead th {
@@ -64,4 +90,12 @@
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
+}
+/* A phone's panels stack: each shows all it holds. */
+@container room (max-width: 1023px) {
+  .pd-own.rd,
+  .pd-own .scan-body,
+  .pds-table {
+    overflow: visible;
+  }
 }

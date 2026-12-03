@@ -43,6 +43,7 @@ export const PERP_PANEL_TYPES = [
   'orders',
   'watchlist',
   'scanner',
+  'asset',
   'depth',
   'tape',
   'account',
@@ -58,6 +59,7 @@ const ACCOUNT_SET: readonly string[] = ['account', 'pnl', 'closed-trades'];
 const ORDER_SET: readonly string[] = [
   'watchlist',
   'scanner',
+  'asset',
   'positions',
   'orders',
   'order-entry',

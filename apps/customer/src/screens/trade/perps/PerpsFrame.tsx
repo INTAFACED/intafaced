@@ -22,7 +22,8 @@ import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
 import { AccountChip, AccountInfo, HotkeysEntry } from './DeskAccount';
 import { DeskMarkets } from './DeskMarkets';
 import { AccountPnl, ClosedTrades } from './DeskPnl';
-import { OptionChain, OptionPayoff, OptionTicket, useDeskOptions, type DeskOptions } from './DeskOptions';
+import { DeskAsset } from './DeskAsset';
+import { OptionChain, OptionPayoff, useDeskOptions, type DeskOptions } from './DeskOptions';
 import { DeskScanner } from './DeskScanner';
 import { Panel, type PanelHead } from './Panel';
 import { PANEL_WORDS, PanelGallery } from './PanelGallery';
@@ -128,7 +129,6 @@ export function PerpsFrame(parts: DeskParts) {
   const boxOf = usePanelBoxes();
   const boxKey = (panel: DeskPanel) => (panel.type === 'order-entry' ? panel.type : `${layout.id}:${panel.id}`);
   useImperativeHandle(parts.openTicket, () => () => {
-    if (tradesOptions(desk)) options.setTicket('perpetual');
     if (!desk.panels.some((panel) => panel.type === 'order-entry')) setDesk(addPanel(desk, 'order-entry', deskMarket));
   });
   const layer = useRef<HTMLDivElement | null>(null);
@@ -627,10 +627,12 @@ function LayoutPanel({
       setDesk(withSettings(desk, panel.id, settingsOfView(next)));
     },
   ];
+  const [bar, setBar] = useState<HTMLElement | null>(null);
+  const [keys, setKeys] = useState<HTMLElement | null>(null);
   const name = usePanelName(desk, panel);
   const shownContext = marketOf(desk, panel, deskMarket);
   const shown = parts.perps.find((m) => m.symbol === shownContext.symbol) ?? parts.market;
-  const onDesk = shown.symbol === parts.market.symbol;
+  const layers = shown.symbol === parts.market.symbol ? parts.chartLayers : parts.chartLayersOf(shown);
   const colour = desk.links?.members[panel.id];
   const isChart = panel.type === 'chart';
   const same = desk.panels.filter((one) => one.type === panel.type);
@@ -713,7 +715,7 @@ function LayoutPanel({
         test={parts.status.test}
         venueId={parts.status.venue.id}
         venueName={parts.status.venue.displayName}
-        layers={onDesk ? parts.chartLayers : parts.chartLayersOf(shown)}
+        layers={layers}
         head={head}
         name={name}
         testId={testId}
@@ -733,7 +735,15 @@ function LayoutPanel({
       />
     );
   return (
-    <Panel name={name} head={head} testId={testId} type={panel.type} account={onAccount(panel)}>
+    <Panel
+      name={name}
+      head={head}
+      testId={testId}
+      type={panel.type}
+      account={onAccount(panel)}
+      figures={panel.type === 'option-chain' ? <span ref={setBar} /> : undefined}
+      tools={panel.type === 'option-chain' || panel.type === 'scanner' ? <span ref={setKeys} /> : undefined}
+    >
       {panel.type === 'watchlist' ? (
         <>
           <PortalContainer container={layer}>
@@ -743,8 +753,10 @@ function LayoutPanel({
         </>
       ) : panel.type === 'scanner' ? (
         <PortalContainer container={layer}>
-          <DeskScanner status={parts.status} perps={parts.perps} market={parts.market} choose={head.choose} />
+          <DeskScanner status={parts.status} perps={parts.perps} market={parts.market} choose={head.choose} keys={keys} />
         </PortalContainer>
+      ) : panel.type === 'asset' ? (
+        <DeskAsset test={parts.status.test} market={shown} toTicket={layers.toTicket} />
       ) : panel.type === 'positions' ? (
         <>
           {parts.blotter}
@@ -757,10 +769,14 @@ function LayoutPanel({
       ) : panel.type === 'option-chain' ? (
         <OptionChain
           options={options}
-          onBase={(base) => {
-            const under = parts.perps.find((m) => m.baseAsset === base);
-            if (under && under.symbol !== shown.symbol) head.choose(under.symbol);
+          under={shown}
+          choose={(base) => {
+            const next = parts.perps.find((m) => m.baseAsset === base);
+            if (next) head.choose(next.symbol);
           }}
+          bar={bar}
+          keys={keys}
+          layer={layer}
         />
       ) : panel.type === 'option-payoff' ? (
         <OptionPayoff options={options} />
@@ -773,16 +789,11 @@ function LayoutPanel({
           id={bookId}
           market={shown}
           venueName={parts.status.venue.displayName}
-          layers={onDesk ? parts.chartLayers : parts.chartLayersOf(shown)}
+          layers={layers}
           only={panel.type === 'depth' ? 'book' : 'tape'}
         />
       ) : (
-        <>
-          {tradesOptions(desk) ? <OptionTicket options={options} /> : null}
-          <div className="pd-ticket" hidden={tradesOptions(desk) && options.ticket === 'option'}>
-            {parts.ticket}
-          </div>
-        </>
+        parts.ticket
       )}
     </Panel>
   );

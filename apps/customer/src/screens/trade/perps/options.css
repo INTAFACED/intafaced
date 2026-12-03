@@ -1,0 +1,129 @@
+/*
+ * What the desk adds to the redesign's options chain and ticket (redesign/layouts.css, redesign/overlays.css): the panel's
+ * own place for them, and the kit's list and buttons inside their rows.
+ */
+.pdo-views {
+  display: flex;
+  align-items: center;
+  gap: 0.5714rem;
+  margin-inline-start: 1.1429rem;
+}
+.pdo .chain-table {
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.pdo .chain-row[data-picked] {
+  background: var(--lit-solid-bg-raised);
+}
+.pdo .chain-expand .icon {
+  inline-size: 0.8571rem;
+  block-size: 0.8571rem;
+}
+.pdo .chain-expand [aria-expanded='true'] .icon {
+  transform: none;
+}
+.pdo-ask {
+  display: flex;
+  justify-content: flex-end;
+}
+.pdo-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2857rem;
+}
+.pdo-sort .icon {
+  inline-size: 0.6429rem;
+  block-size: 0.6429rem;
+}
+.pdo-sort[data-falling] .icon {
+  transform: scaleY(-1);
+}
+.pdo-terms {
+  padding-block: 0.5714rem;
+  padding-inline: 3.2857rem 1.1429rem;
+  border-block-end: 1px solid var(--lit-line);
+  color: var(--muted);
+  font-size: 0.8571rem;
+}
+.pdo-note {
+  padding-inline: 1.1429rem;
+}
+.pdo-page {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  padding: 0.5714rem 1.1429rem;
+  overflow: auto;
+}
+.pdo-page svg[role='img'] {
+  block-size: 8rem;
+}
+
+/* The list in a row: its words are beside it. */
+:is(.pdo, .pdo-layer) .lo-select-wrap > span {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+:is(.pdo, .pdo-layer) .lo-select-wrap > select {
+  inline-size: 100%;
+  block-size: 2.1429rem;
+  padding-block: 0;
+  padding-inline: 0.7143rem;
+  border: 1px solid transparent;
+  border-radius: 0.4286rem;
+  background-color: var(--lit-solid-bg-raised);
+  color: var(--text);
+  font: inherit;
+}
+.pdo .lo-chain-controls .lo-select-wrap {
+  inline-size: 9rem;
+}
+
+/* The ticket floats over the desk, where the redesign opens it. */
+.pdo-layer.rd {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  block-size: auto;
+  overflow: visible;
+  background: transparent;
+  pointer-events: none;
+}
+.pdo-layer .lo-root {
+  position: absolute;
+  z-index: auto;
+}
+.pdo-layer .lo-option-ticket {
+  position: absolute;
+  inset-block-start: 5.1429rem;
+  inset-inline-start: 13.5714rem;
+  max-block-size: calc(100% - 6rem);
+}
+.pdo-layer .lo-option-ticket[data-side='buy'] {
+  border-inline-start-color: var(--lit-up);
+}
+.pdo-layer .lo-ticket-top {
+  cursor: grab;
+  touch-action: none;
+}
+.pdo-layer .lo-btn-primary:not(:disabled) {
+  background: var(--lit-up);
+  color: var(--lit-page);
+}
+@container room (max-width: 1023px) {
+  .pdo-layer.rd {
+    position: fixed;
+  }
+  .pdo-layer .lo-option-ticket {
+    inset-block: auto 0;
+    inset-inline: 0;
+    inline-size: auto;
+    max-block-size: 85dvh;
+  }
+  .pdo .chain-table,
+  .pdo-page {
+    overflow: visible;
+  }
+}

@@ -716,36 +716,16 @@ describe("/trade/perps's layouts", () => {
     expect(shownTab()).toBe('Chart focus');
   });
 
-  it('keeps the perpetual ticket mounted behind the option ticket; a trading key or the switch brings it up', () => {
+  it('keeps the same perpetual ticket in view on the Options layout: the option ticket opens over the desk', () => {
     render(perps());
     const perpTicket = () => host.querySelector('[data-testid="venue-ticket"]');
     const kept = perpTicket();
     expect(kept).not.toBeNull();
     press(host.querySelector('[data-testid="perps-layout-options"] .pd-tab-main'));
     expect(perpTicket()).toBe(kept);
-    expect(kept!.closest('[hidden]')).not.toBeNull();
-    expect(host.querySelector('[data-testid="perps-ticket"] .pd-option-ticket section')).not.toBeNull();
-    // B fills the perpetual ticket: it is shown first, never filled out of sight.
-    key({ key: 'b', code: 'KeyB' });
-    expect(perpTicket()).toBe(kept);
     expect(kept!.closest('[hidden]')).toBeNull();
-    expect(host.querySelector('[data-testid="perps-ticket"] .pd-option-ticket section')).toBeNull();
-    // Another layout shows it too, the same ticket still.
     press(host.querySelector('[data-testid="perps-layout-trade"] .pd-tab-main'));
     expect(perpTicket()).toBe(kept);
-    expect(kept!.closest('[hidden]')).toBeNull();
-  });
-
-  it("an empty positions tab's Trade brings the hidden perpetual ticket up too", () => {
-    mockState.positions = [];
-    render(perps());
-    press(host.querySelector('[data-testid="perps-layout-options"] .pd-tab-main'));
-    press(host.querySelector('[data-testid="perps-panel-add"]'));
-    press(host.querySelector('[data-testid="perps-gallery-positions"]'));
-    expect(host.querySelector('[data-testid="venue-ticket"]')!.closest('[hidden]')).not.toBeNull();
-    press(host.querySelector('[data-testid="perps-empty-trade-positions"]'));
-    expect(host.querySelector('[data-testid="venue-ticket"]')!.closest('[hidden]')).toBeNull();
-    expect(document.activeElement?.closest('[data-testid="venue-ticket"], .pd-ticket')).not.toBeNull();
   });
 
   it('Escape closes the new-layout popover wherever focus is: on + after a click, or nowhere after Alt+N (#12293)', () => {
@@ -898,6 +878,7 @@ describe("/trade/perps's layouts", () => {
     render(perps());
     press(host.querySelector('[data-testid="perps-layout-scanner"] .pd-tab-main'));
     expect([panelMarket('perps-chart'), panelMarket('perps-ticket')]).toEqual(['BTC-PERP', 'BTC-PERP']);
+    press([...host.querySelectorAll('[data-testid="perps-scan"] button')].find((b) => b.textContent === 'Top gainers'));
     press(host.querySelector('[data-testid="perps-scan"] button[aria-label^="ETH-PERP"]'));
     expect([panelMarket('perps-scanner'), panelMarket('perps-chart'), panelMarket('perps-ticket')]).toEqual([
       'ETH-PERP',

@@ -5,7 +5,9 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { testChain, testPolicyLive } from '../options/fixtures';
-import { OptionChain, OptionPayoff, OptionTicket, useDeskOptions } from './DeskOptions';
+import { useRef, useState } from 'react';
+import type { VenueMarket } from '../../../features/trade/venue-api';
+import { OptionChain, OptionPayoff, useDeskOptions } from './DeskOptions';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -30,21 +32,25 @@ vi.mock('../rooms/write', async (original) => ({
   }),
 }));
 
-const onBase = vi.fn();
-function Desk() {
+const choose = vi.fn();
+const under = (base: string) =>
+  ({ symbol: `${base}-PERP`, baseAsset: base, tickSize: '1', mark: { known: true, value: '61000' } }) as VenueMarket;
+function Desk({ base = 'BTC' }: { base?: string }) {
   const options = useDeskOptions();
+  const layer = useRef<HTMLDivElement>(null);
+  const [bar, setBar] = useState<HTMLElement | null>(null);
+  const [keys, setKeys] = useState<HTMLElement | null>(null);
   return (
-    <>
+    <div ref={layer} data-testid="desk">
+      <span ref={setBar} />
+      <span ref={setKeys} />
       <div data-testid="chain">
-        <OptionChain options={options} onBase={onBase} />
+        <OptionChain options={options} under={under(base)} choose={choose} bar={bar} keys={keys} layer={layer} />
       </div>
       <div data-testid="payoff">
         <OptionPayoff options={options} />
       </div>
-      <div data-testid="ticket">
-        <OptionTicket options={options} />
-      </div>
-    </>
+    </div>
   );
 }
 
@@ -57,7 +63,7 @@ beforeEach(() => {
     data: { orderable: true, refusals: [], estimatedFee: '0', feeAsset: 'USDT', holdAmount: '0', holdAsset: 'USDT' },
   });
   api.place.mockReset().mockResolvedValue({ ok: true, data: {} });
-  onBase.mockReset();
+  choose.mockReset();
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -69,16 +75,23 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const part = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
+const part = (id: string) => {
+  const found = host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+  if (!found) throw new Error(`no ${id}`);
+  return found;
+};
+const TICKET = 'perps-option-ticket';
 const click = (el: Element | null | undefined) => {
   if (!el) throw new Error('nothing to press');
   return act(async () => (el as HTMLElement).click());
 };
-const button = (name: string, scope: Element = part('ticket')) => [...scope.querySelectorAll('button')].find((b) => b.textContent === name);
-const row = (symbol: string) => [...part('chain').querySelectorAll('[role="row"], tr')].find((r) => r.textContent?.includes(symbol));
+const button = (name: string, scope: Element = part(TICKET)) => [...scope.querySelectorAll('button')].find((b) => b.textContent === name);
+const row = (symbol: string) => part('chain').querySelector(`[data-symbol="${symbol}"]`);
+const strikes = () => [...part('chain').querySelectorAll('.chain-strike, .chain-atm')].map((cell) => cell.textContent!.trim());
+const trade = (symbol: string) => click(button('Trade', row(symbol)!));
 async function type(label: string, value: string) {
-  const name = [...part('ticket').querySelectorAll('label')].find((l) => l.textContent?.includes(label))!;
-  const input = part('ticket').querySelector<HTMLInputElement>(`#${CSS.escape(name.htmlFor)}`)!;
+  const name = [...part(TICKET).querySelectorAll('label')].find((l) => l.textContent?.includes(label))!;
+  const input = part(TICKET).querySelector<HTMLInputElement>(`#${CSS.escape(name.htmlFor)}`)!;
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
     input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -88,13 +101,14 @@ async function type(label: string, value: string) {
 describe("the perp desk's Options layout", () => {
   it('a live contract stays disabled with its reason, though the policy allows live orders: no control sends it', async () => {
     expect(testPolicyLive.allowed.liveOptionsOrders).toBe(true);
-    await click(row('TEST-BTC-LIVE-65000-C'));
+    await trade('TEST-BTC-LIVE-65000-C');
     await type('Size in contracts', '1');
     await type('Limit price', '500');
-    expect(part('ticket').textContent).toContain('Live option orders are unavailable until settlement rules are published.');
+    expect(part(TICKET).textContent).toContain('Live option orders are unavailable until settlement rules are published.');
     expect(button('Review order')!.disabled).toBe(true);
-    for (const el of part('ticket').querySelectorAll('button')) await click(el);
-    for (const el of part('ticket').querySelectorAll('form'))
+    const keys = [...part(TICKET).querySelectorAll('button')].filter((el) => !el.matches('.lo-close') && el.textContent !== 'Cancel');
+    for (const el of keys) await click(el);
+    for (const el of part(TICKET).querySelectorAll('form'))
       await act(async () => void el.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
     expect(api.preview).not.toHaveBeenCalled();
     expect(api.place).not.toHaveBeenCalled();
@@ -102,8 +116,7 @@ describe("the perp desk's Options layout", () => {
 
   it('a paper contract: every figure says TEST, its payoff follows the ticket, and its order is reviewed and placed', async () => {
     expect(part('payoff').textContent).toBe('Pick a contract in the chain to see its payoff at expiry.');
-    await click(row('TEST-BTC-25DEC26-60000-C'));
-    expect(onBase).toHaveBeenCalledWith('BTC');
+    await trade('TEST-BTC-25DEC26-60000-C');
     expect(row('TEST-BTC-25DEC26-60000-C')!.textContent).toContain('60,000 TEST');
     expect(part('payoff').textContent).toContain('Enter a size and a limit price');
     await type('Size in contracts', '1');
@@ -120,7 +133,7 @@ describe("the perp desk's Options layout", () => {
     });
     await click(button('Review order'));
     expect(api.preview).toHaveBeenCalledTimes(1);
-    expect(part('ticket').textContent).toContain('50 USDT TEST');
+    expect(part(TICKET).textContent).toContain('50 USDT TEST');
     await click(button('Place order'));
     await act(
       async () =>
@@ -128,5 +141,40 @@ describe("the perp desk's Options layout", () => {
     );
     expect(api.place).toHaveBeenCalledTimes(1);
     expect(api.place.mock.calls[0]![0]).toMatchObject({ symbol: 'TEST-BTC-25DEC26-60000-C', side: 'buy', amount: '1', price: '500' });
+  });
+
+  it("lists the market's contracts by strike around its price, for the type and expiry picked", async () => {
+    expect(strikes()).toEqual(['80,000 TEST', '70,000 TEST', '65,000', '61,000', '60,000 TEST', 'TEST-BTC-NOTERMS-C']);
+    await click(host.querySelector('[aria-label="Sort by strike"]'));
+    expect(strikes()).toEqual(['60,000 TEST', '61,000', '65,000', '70,000 TEST', '80,000 TEST', 'TEST-BTC-NOTERMS-C']);
+    await click(button('Put', part('chain')));
+    expect(strikes()).toEqual(['60,000 TEST', '61,000', '70,000 TEST', 'TEST-BTC-NOTERMS-C']);
+    const expiry = part('chain').querySelector('select')!;
+    expect([...expiry.options].map((one) => one.value)).toEqual(['2026-12-25', '2027-03-26']);
+    await act(async () => {
+      expiry.value = '2027-03-26';
+      expiry.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(strikes()).toEqual(['61,000', '65,000 TEST', 'TEST-BTC-NOTERMS-C']);
+  });
+
+  it('a market with no option names the ones that have them, and one press goes there', async () => {
+    act(() => root.render(<Desk base="SOL" />));
+    expect(part('chain').textContent).toContain('No SOL option is listed.');
+    await click(button('ETH', part('chain')));
+    expect(choose).toHaveBeenCalledWith('ETH');
+  });
+
+  it('the ticket closes and opens with what was typed; another contract starts with no price', async () => {
+    await trade('TEST-BTC-25DEC26-60000-C');
+    await type('Size in contracts', '1');
+    await type('Limit price', '500');
+    await click(host.querySelector('[aria-label="Close the option ticket"]'));
+    expect(host.querySelector(`[data-testid="${TICKET}"]`)).toBeNull();
+    const typed = () => [...part(TICKET).querySelectorAll<HTMLInputElement>('.lo-input')].map((input) => input.value);
+    await trade('TEST-BTC-25DEC26-60000-C');
+    expect(typed()).toEqual(['1', '500']);
+    await trade('TEST-BTC-25DEC26-70000-C');
+    expect(typed()).toEqual(['1', '']);
   });
 });

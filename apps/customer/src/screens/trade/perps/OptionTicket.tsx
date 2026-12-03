@@ -1,0 +1,234 @@
+import { useId, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Button, Checkbox, Select } from '@intafaced/ui/lit';
+import { DecimalInput, KeyValue } from '@intafaced/ui/lit/templates';
+import { placesOf } from '../desk/text';
+import { optionsCopy } from '../options/copy';
+import { kvRows } from '../options/shared';
+import { useOptionTicket, type TicketProps } from '../options/Ticket';
+import type { ListedMarket } from '../rooms/api';
+import { Refusal } from '../rooms/RoomNotices';
+import { fmtAmount, UNKNOWN } from '../rooms/ui';
+import { DeskIcon } from './desk-icons';
+import { deskOptionsCopy } from './options-copy';
+import { usePopover } from './popover';
+
+/** The contract as a person says it: "BTC 25 Dec 60,000 call". */
+export function useContractName() {
+  const { t } = optionsCopy.useCopy();
+  return (market: ListedMarket) => {
+    if (!market.strike || !market.expiryDatetime || !market.optionType) return market.symbol;
+    const day = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(
+      new Date(market.expiryDatetime),
+    );
+    return `${market.base} ${day} ${fmtAmount(market.strike)} ${market.optionType === 'call' ? t('Call') : t('Put')}`;
+  };
+}
+
+/**
+ * The redesign's option ticket, over the desk: the contract picked in the chain, its order reviewed before it is sent
+ * (`useOptionTicket`, the options room's own order). Its top drags it; Escape or its key closes it, and what was typed stays.
+ */
+export function OptionTicket({
+  market,
+  layer,
+  close,
+  notice,
+  ...order
+}: TicketProps & {
+  market: ListedMarket;
+  /** The room's root, which the ticket is drawn over. */
+  layer: React.RefObject<HTMLDivElement | null>;
+  close: () => void;
+  /** What the last order came to. */
+  notice: React.ReactNode;
+}) {
+  const { t } = deskOptionsCopy.useCopy();
+  const { t: o } = optionsCopy.useCopy();
+  const contractName = useContractName();
+  const ticket = useOptionTicket({ market, ...order });
+  const { side, size, price } = ticket.entry;
+  const [moved, setMoved] = useState({ x: 0, y: 0 });
+  const [held, setHeld] = useState<{ x: number; y: number } | null>(null);
+  const { id } = usePopover(true, close);
+  const field = useId();
+  if (!layer.current) return null;
+  const premium = ticket.premium ? ticket.figure(`${fmtAmount(ticket.premium.amount)} ${ticket.premium.asset}`) : UNKNOWN;
+  return createPortal(
+    <div className="rd pdo-layer">
+      <div className="lo-root">
+        <div
+          id={id}
+          className="lo-panel lo-menu lo-ticket lo-option-ticket"
+          role="dialog"
+          aria-label={o('Order ticket')}
+          tabIndex={-1}
+          data-side={side}
+          data-testid="perps-option-ticket"
+          ref={focusOnOpen}
+          style={{ translate: `${moved.x}px ${moved.y}px` }}
+        >
+          <div
+            className="lo-ticket-top"
+            title={t('Move ticket')}
+            onPointerDown={(e) => {
+              if (e.button !== 0 || (e.target as Element).closest('button')) return;
+              e.currentTarget.setPointerCapture?.(e.pointerId);
+              setHeld({ x: e.clientX - moved.x, y: e.clientY - moved.y });
+            }}
+            onPointerMove={(e) => held && setMoved({ x: e.clientX - held.x, y: e.clientY - held.y })}
+            onPointerUp={() => setHeld(null)}
+            onPointerCancel={() => setHeld(null)}
+          >
+            <span className="lo-ico lo-drag" aria-hidden="true">
+              <DeskIcon name="drag" />
+            </span>
+            <Button tone="bare" className="lo-close" aria-label={t('Close ticket')} onClick={close}>
+              <DeskIcon name="close" />
+            </Button>
+          </div>
+          <h2 className="lo-ticket-title lo-option-title">{t(side === 'buy' ? 'Buy to open' : 'Sell to open')}</h2>
+          <div className="lo-option-contract">
+            <span className="lo-option-contract-name" title={market.symbol}>
+              {contractName(market)}
+            </span>
+            <span className="lo-option-contract-last">{market.paper ? ticket.figure(o('Paper')) : o('Live')}</span>
+          </div>
+          <div className="lo-seg" role="group" aria-label={o('Buy or sell')}>
+            {(['buy', 'sell'] as const).map((one) => (
+              <Button
+                key={one}
+                tone="bare"
+                className={one === side ? 'lo-seg-btn is-active' : 'lo-seg-btn'}
+                aria-pressed={one === side}
+                onClick={() => ticket.setSide(one)}
+              >
+                {one === 'buy' ? o('Buy') : o('Sell')}
+              </Button>
+            ))}
+          </div>
+          <div className="lo-ticket-fields">
+            <div className="lo-row">
+              <span className="lo-row-label">{t('Order type')}</span>
+              <Select
+                className="lo-select-wrap"
+                label={t('Order type')}
+                title={o('Limit only')}
+                options={[o('Limit')]}
+                value={o('Limit')}
+              />
+            </div>
+            <div className="lo-row lo-ticket-qty">
+              <label className="lo-row-label" htmlFor={`${field}-size`}>
+                {o('Size in contracts')}
+              </label>
+              <span className="lo-stepper">
+                <DecimalInput
+                  id={`${field}-size`}
+                  className="lo-input lo-qty-input"
+                  precision={placesOf(market.precision.amount)}
+                  tick={market.precision.amount}
+                  value={size}
+                  onValueChange={ticket.setSize}
+                />
+              </span>
+            </div>
+            <div className="lo-row lo-ticket-price">
+              <label className="lo-row-label" htmlFor={`${field}-price`}>
+                {o('Limit price')}
+              </label>
+              <span className="lo-stepper">
+                <DecimalInput
+                  id={`${field}-price`}
+                  className="lo-input lo-price-input"
+                  precision={placesOf(market.precision.price)}
+                  tick={market.precision.price}
+                  value={price}
+                  onValueChange={ticket.setPrice}
+                />
+              </span>
+            </div>
+            <div className="lo-quote">
+              {t('Steps', { size: ticket.figure(market.precision.amount), price: ticket.figure(market.precision.price) })}
+            </div>
+            <div className="lo-row">
+              <span className="lo-row-label">{o('Time in force')}</span>
+              <Select
+                className="lo-select-wrap"
+                label={o('Time in force')}
+                value={ticket.tif}
+                options={[
+                  { value: 'GTC', label: o('Good till cancelled') },
+                  { value: 'IOC', label: o('Fill now or cancel') },
+                  { value: 'FOK', label: o('Fill all or cancel') },
+                ]}
+                onChange={(next) => ticket.setTif(next as typeof ticket.tif)}
+              />
+            </div>
+            <Checkbox
+              checked={ticket.postOnly}
+              onCheckedChange={ticket.setPostOnly}
+              disabled={ticket.tif !== 'GTC'}
+              title={o('Post only hint')}
+            >
+              {o('Post only')}
+            </Checkbox>
+            {ticket.block ? (
+              <p className="lo-option-notice" role="status">
+                {ticket.block}
+              </p>
+            ) : null}
+            {ticket.failure ? <Refusal words={ticket.failure} size="inline" /> : null}
+            {notice}
+          </div>
+          <div className="lo-est">
+            <span className="lo-est-label">{t(ticket.direction === 'receive' ? 'You receive' : 'You pay')}</span>
+            <strong className="lo-est-value lt-num">{premium}</strong>
+          </div>
+          <div className="lo-option-est-meta">
+            {market.contractSize ? <span>{t('Per contract', { size: fmtAmount(market.contractSize), base: market.base })}</span> : null}
+            {ticket.review ? (
+              <>
+                <KeyValue rows={kvRows(ticket.rows)} />
+                <span>{o(ticket.paperNothingHeld ? 'Paper cost note' : 'Cost note')}</span>
+              </>
+            ) : null}
+          </div>
+          <div className="lo-ticket-actions">
+            <Button tone="bare" className="lo-btn" onClick={close}>
+              {o('Cancel')}
+            </Button>
+            {ticket.review ? (
+              <Button
+                tone="bare"
+                className="lo-btn lo-btn-primary"
+                busy={order.writer.busy}
+                disabled={ticket.block !== null}
+                onClick={() => ticket.setOpen(true)}
+              >
+                {o('Place order')}
+              </Button>
+            ) : (
+              <Button
+                tone="bare"
+                className="lo-btn lo-btn-primary"
+                busy={ticket.reviewing}
+                disabled={ticket.block !== null}
+                onClick={() => void ticket.startReview()}
+              >
+                {o('Review order')}
+              </Button>
+            )}
+          </div>
+        </div>
+      </div>
+      {ticket.confirm}
+    </div>,
+    layer.current,
+  );
+}
+
+/** The keyboard goes in as it opens. */
+function focusOnOpen(el: HTMLElement | null) {
+  el?.focus({ preventScroll: true });
+}

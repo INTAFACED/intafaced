@@ -318,6 +318,7 @@ describe('panels added, removed and moved', () => {
       'orders',
       'watchlist',
       'scanner',
+      'asset',
       'account',
       'pnl',
       'closed-trades',

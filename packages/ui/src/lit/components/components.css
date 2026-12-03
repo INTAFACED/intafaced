@@ -65,6 +65,19 @@
 /* Buttons: one primary per view. The new look's control measure (redesign, 1 Dec): 4px corners and semibold words;
    the secondary button draws a 1px edge, and every tone lifts on hover over the quick duration (0ms under reduced
    motion). Heights stay, so no layout moves. */
+/* A button with no look of its own: the room's class draws it, at any weight. */
+:where(.lit-bare) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+:where(.lit-bare):disabled {
+  cursor: not-allowed;
+}
 .lit-button {
   display: inline-flex;
   align-items: center;

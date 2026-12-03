@@ -1,38 +1,42 @@
 import { useMemo, useState } from 'react';
-import { Segmented } from '@intafaced/ui/lit';
-import { TabPanel, Tabs } from '@intafaced/ui/lit/templates';
-import { ChainTab } from '../options/ChainTab';
+import { createPortal } from 'react-dom';
+import { Button, EmptyState, Select, StateBlock, formatAsOf } from '@intafaced/ui/lit';
+import { fmtPrice } from '../../../data';
+import { compareDecimal } from '../../../data/decimal';
+import type { VenueMarket } from '../../../features/trade/venue-api';
+import { isComplete, isOpen } from '../options/ChainTab';
 import { useCheckStatus } from '../options/check';
 import { optionsCopy } from '../options/copy';
 import { useOptionMarkets, useOptionOrders, useOptionsPolicy } from '../options/data';
-import { analyse } from '../options/model';
+import { analyse, policyGaps, timeLeft, type Right } from '../options/model';
 import { OrdersTab } from '../options/OrdersTab';
 import { PayoffResult } from '../options/PayoffResult';
-import { BLANK_ENTRY, Ticket } from '../options/Ticket';
+import { RefusedRegion, useFigure } from '../options/shared';
+import { BLANK_ENTRY } from '../options/Ticket';
 import type { ListedMarket, OptionsPolicy } from '../rooms/api';
-import { WriteNotice } from '../rooms/RoomNotices';
-import type { Loadable } from '../rooms/ui';
+import { useNow } from '../rooms/read';
+import { Refusal, WriteNotice } from '../rooms/RoomNotices';
+import { fmtAmount, UNKNOWN, type Loadable } from '../rooms/ui';
 import { useRoomWriter } from '../rooms/write';
 import { perpsCopy } from './copy';
+import { DeskIcon } from './desk-icons';
+import { OptionTicket, useContractName } from './OptionTicket';
+import { deskOptionsCopy } from './options-copy';
+import './redesign/shell.css';
+import './redesign/layouts.css';
+import './redesign/overlays.css';
+import './options.css';
 
 /**
- * The desk's Options layout: the options room's own chain, orders, ticket and payoff (screens/trade/options) as panels.
- * What the panels share is held by the frame: the contract picked, what is typed for it, and which ticket the order
- * panel shows.
+ * The desk's Options layout: the redesign's chain and ticket on the options room's own contracts and orders
+ * (screens/trade/options). What its panels share is held by the frame: the contract picked and what is typed for it.
  */
 export function useDeskOptions() {
   const [contract, setContract] = useState<string | null>(null);
   const entry = useState(BLANK_ENTRY);
-  const [ticket, setTicket] = useState<'option' | 'perpetual'>('option');
-  return { contract, setContract, entry, ticket, setTicket };
+  return { contract, setContract, entry };
 }
 export type DeskOptions = ReturnType<typeof useDeskOptions>;
-
-function useContract(symbol: string | null): { market: ListedMarket | null; list: ListedMarket[] | null } {
-  const markets = useOptionMarkets();
-  const list = markets.status === 'ready' ? markets.data : null;
-  return { market: list?.find((m) => m.symbol === symbol) ?? null, list };
-}
 
 /** The desk trades paper contracts only: whatever the policy says of live orders, a live contract's ticket stays disabled. */
 function paperOnly(policy: Loadable<OptionsPolicy>): Loadable<OptionsPolicy> {
@@ -40,42 +44,361 @@ function paperOnly(policy: Loadable<OptionsPolicy>): Loadable<OptionsPolicy> {
   return { ...policy, data: { ...policy.data, allowed: { ...policy.data.allowed, liveOptionsOrders: false } } };
 }
 
-/** The chain, and the person's option orders. `onBase` hears the asset under a contract as it is picked. */
-export function OptionChain({ options, onBase }: { options: DeskOptions; onBase: (base: string) => void }) {
-  const { t } = optionsCopy.useCopy();
+const VIEWS = ['Chain', 'Returns', 'Orders'] as const;
+const dayOf = (m: ListedMarket) => m.expiryDatetime?.slice(0, 10) ?? null;
+
+/**
+ * The options chain on the panel's market: its contracts by strike, highest first, the market's price between them, for
+ * one side, type and expiry; a row opens its order ticket over the desk. Beside it, the result at expiry of the order
+ * typed, and the person's option orders. A contract with no published terms lists under every type and expiry.
+ */
+export function OptionChain({
+  options,
+  under,
+  choose,
+  bar,
+  keys,
+  layer,
+}: {
+  options: DeskOptions;
+  under: VenueMarket;
+  /** Moves the panel's market to the one on this asset. */
+  choose: (base: string) => void;
+  /** Where the panel's row takes the chain's views, and its filter key. */
+  bar: HTMLElement | null;
+  keys: HTMLElement | null;
+  layer: React.RefObject<HTMLDivElement | null>;
+}) {
+  const { t } = deskOptionsCopy.useCopy();
+  const { t: o } = optionsCopy.useCopy();
   const policy = useOptionsPolicy();
   const markets = useOptionMarkets();
   const writer = useRoomWriter();
-  const [tab, setTab] = useState('chain');
+  const { check, note } = useCheckStatus(writer, options.contract);
+  const [view, setView] = useState<(typeof VIEWS)[number]>('Chain');
+  const [filters, setFilters] = useState(true);
+  const [ticket, setTicket] = useState(false);
   const bySymbol = useMemo(() => new Map((markets.status === 'ready' ? markets.data : []).map((m) => [m.symbol, m])), [markets]);
   const symbols = useMemo(() => new Set(bySymbol.keys()), [bySymbol]);
-  const orders = useOptionOrders(symbols, tab === 'orders');
+  const orders = useOptionOrders(symbols, view === 'Orders');
+  const market = options.contract === null ? null : (bySymbol.get(options.contract) ?? null);
+  const [, setEntry] = options.entry;
   const pick = (symbol: string) => {
+    if (symbol !== options.contract) setEntry((held) => ({ ...held, price: '' }));
     options.setContract(symbol);
-    options.setTicket('option');
-    const base = bySymbol.get(symbol)?.base;
-    if (base) onBase(base);
+    setTicket(true);
   };
+  const notice = (
+    <>
+      <WriteNotice writer={writer} onCheck={(id) => void check(id)} done={o('Request done')} />
+      {note ? (
+        <p role="status" className="lt-hint">
+          {note}
+        </p>
+      ) : null}
+    </>
+  );
+  const open = ticket && market !== null;
+  return (
+    <div className="rd pd-own pdo">
+      {bar
+        ? createPortal(
+            <span className="pdo-views" role="group" aria-label={t('Chain view')}>
+              {VIEWS.map((one) => (
+                <Button
+                  key={one}
+                  tone="bare"
+                  className={one === view ? 'chain-tab is-active' : 'chain-tab'}
+                  aria-pressed={one === view}
+                  onClick={() => setView(one)}
+                >
+                  {t(one)}
+                </Button>
+              ))}
+            </span>,
+            bar,
+          )
+        : null}
+      {keys && view === 'Chain'
+        ? createPortal(
+            <Button
+              tone="bare"
+              className="chrome-btn"
+              aria-label={t('Filter menu')}
+              title={t('Filter menu')}
+              aria-expanded={filters}
+              onClick={() => setFilters(!filters)}
+            >
+              <DeskIcon name="filter" />
+            </Button>,
+            keys,
+          )
+        : null}
+      {open ? null : notice}
+      {view === 'Returns' ? (
+        <div className="pdo-page">
+          <OptionPayoff options={options} />
+        </div>
+      ) : view === 'Orders' ? (
+        <div className="pdo-page">
+          <OrdersTab open={orders.open} closed={orders.closed} markets={bySymbol} writer={writer} />
+        </div>
+      ) : (
+        <Chain options={options} under={under} choose={choose} markets={markets} policy={policy} filters={filters} pick={pick} />
+      )}
+      {open ? (
+        <OptionTicket
+          market={market}
+          policy={paperOnly(policy)}
+          writer={writer}
+          entry={options.entry}
+          layer={layer}
+          close={() => setTicket(false)}
+          notice={notice}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function Chain({
+  options,
+  under,
+  choose,
+  markets,
+  policy,
+  filters,
+  pick,
+}: {
+  options: DeskOptions;
+  under: VenueMarket;
+  choose: (base: string) => void;
+  markets: Loadable<ListedMarket[]>;
+  policy: Loadable<OptionsPolicy>;
+  filters: boolean;
+  pick: (symbol: string) => void;
+}) {
+  const { t } = deskOptionsCopy.useCopy();
+  const { t: o } = optionsCopy.useCopy();
+  const now = useNow(30_000);
+  const [{ side }, setEntry] = options.entry;
+  const [right, setRight] = useState<Right>('call');
+  const [day, setDay] = useState<string | null>(null);
+  const [falling, setFalling] = useState(true);
+  const [shown, setShown] = useState<string | null>(null);
+  if (markets.status === 'refused') return <RefusedRegion code={markets.code} />;
+  if (markets.status === 'loading' || markets.status === 'empty') return <StateBlock kind="loading" rows={3} />;
+  if (markets.status === 'error')
+    return <Refusal words={{ title: o('Could not load contracts'), body: o('Try again reason') }} onRetry={markets.retry} size="inline" />;
+  if (markets.data.length === 0) {
+    const gaps = policy.status === 'ready' ? policyGaps(policy.data) : [];
+    const why = [...gaps.map((g) => (g === 'settlement' ? o('Blocker settlement') : o('Blocker fixing'))), o('Blocker terms')].join(' ');
+    return (
+      <div data-lit-empty="inline">
+        <EmptyState title={o('No option contract is listed')} body={policy.status === 'ready' ? why : o('Blocker generic')} />
+      </div>
+    );
+  }
+  const listed = markets.data.filter((m) => m.base === under.baseAsset);
+  if (listed.length === 0)
+    return (
+      <div className="scan-empty">
+        <p>{t('None on base', { base: under.baseAsset })}</p>
+        <div className="scan-chips">
+          {[...new Set(markets.data.map((m) => m.base))].sort().map((base) => (
+            <Button key={base} tone="bare" className="scan-chip" aria-label={t('Show base', { base })} onClick={() => choose(base)}>
+              {base}
+            </Button>
+          ))}
+        </div>
+      </div>
+    );
+  const days = [...new Set(listed.flatMap((m) => dayOf(m) ?? []))].sort();
+  const expiry = day !== null && days.includes(day) ? day : (days[0] ?? null);
+  const rows = listed
+    .filter((m) => (m.optionType ?? right) === right && (dayOf(m) ?? expiry) === expiry)
+    .sort((a, b) => {
+      if (!a.strike || !b.strike) return Number(!a.strike) - Number(!b.strike);
+      return (compareDecimal(a.strike, b.strike) ?? 0) * (falling ? -1 : 1);
+    });
+  const mark = under.mark.known ? under.mark.value : null;
+  const before = rows.findIndex((m) => !m.strike || compareDecimal(m.strike, mark) === (falling ? -1 : 1));
+  const at = before === -1 ? rows.length : before;
+  const line = (m: ListedMarket) => (
+    <ChainRow
+      key={m.symbol}
+      market={m}
+      now={now}
+      picked={options.contract === m.symbol}
+      shown={shown === m.symbol}
+      setShown={setShown}
+      pick={pick}
+    />
+  );
   return (
     <>
-      <Tabs
-        id="desk-options"
-        label={t('Options')}
-        value={tab}
-        onChange={setTab}
-        items={[
-          { value: 'chain', label: t('Tab chain') },
-          { value: 'orders', label: t('Tab orders') },
-        ]}
-      />
-      <TabPanel id="desk-options" value="chain" current={tab}>
-        <div data-lit-empty="inline">
-          <ChainTab markets={markets} policy={policy} selected={options.contract} onSelect={pick} />
+      {filters ? (
+        <div className="lo-chain-controls">
+          <Pair
+            label={o('Buy or sell')}
+            value={side}
+            options={[
+              ['buy', o('Buy')],
+              ['sell', o('Sell')],
+            ]}
+            onPick={(next) => setEntry((held) => ({ ...held, side: next }))}
+          />
+          <Pair
+            label={o('Call or put')}
+            value={right}
+            options={[
+              ['call', o('Call')],
+              ['put', o('Put')],
+            ]}
+            onPick={setRight}
+          />
+          <Select
+            className="lo-select-wrap"
+            label={o('Expiry')}
+            value={expiry ?? ''}
+            options={days.map((one) => ({ value: one, label: formatDay(one) }))}
+            onChange={setDay}
+          />
         </div>
-      </TabPanel>
-      <TabPanel id="desk-options" value="orders" current={tab}>
-        <OrdersTab open={orders.open} closed={orders.closed} markets={bySymbol} writer={writer} />
-      </TabPanel>
+      ) : null}
+      <div className="chain-table" role="table" aria-label={o('Option contracts')}>
+        <div className="chain-head" role="row">
+          <span className="chain-cell" role="columnheader" />
+          <span className="chain-cell" role="columnheader" aria-sort={falling ? 'descending' : 'ascending'}>
+            <Button
+              tone="bare"
+              className="pdo-sort"
+              data-falling={falling || undefined}
+              aria-label={t('Sort strikes')}
+              onClick={() => setFalling(!falling)}
+            >
+              {o('Strike')} <DeskIcon name="sortUp" />
+            </Button>
+          </span>
+          {(['Vol', 'OI', 'COP', 'Ask'] as const).map((head) => (
+            <span key={head} className="chain-cell" role="columnheader">
+              {t(head)}
+            </span>
+          ))}
+        </div>
+        {rows.slice(0, at).map(line)}
+        {mark === null ? null : (
+          <div className="chain-atm" role="row">
+            <span className="chain-atm-price lt-num" role="cell">
+              {fmtPrice(mark, under.tickSize)}
+            </span>
+          </div>
+        )}
+        {rows.slice(at).map(line)}
+        <p className="pds-note pdo-note">{t('No quotes')}</p>
+      </div>
+    </>
+  );
+}
+
+const formatDay = (day: string) =>
+  new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(day));
+
+function Pair<V extends string>({
+  label,
+  value,
+  options,
+  onPick,
+}: {
+  label: string;
+  value: V;
+  options: readonly (readonly [V, string])[];
+  onPick: (next: V) => void;
+}) {
+  return (
+    <div className="lo-chain-seg" role="group" aria-label={label}>
+      {options.map(([id, word]) => (
+        <Button
+          key={id}
+          tone="bare"
+          className={id === value ? 'lo-chain-seg-btn is-active' : 'lo-chain-seg-btn'}
+          aria-pressed={id === value}
+          onClick={() => onPick(id)}
+        >
+          {word}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+/** One contract: its strike and the key that opens its ticket; its chevron unfolds its terms. */
+function ChainRow({
+  market: m,
+  now,
+  picked,
+  shown,
+  setShown,
+  pick,
+}: {
+  market: ListedMarket;
+  now: number;
+  picked: boolean;
+  shown: boolean;
+  setShown: (symbol: string | null) => void;
+  pick: (symbol: string) => void;
+}) {
+  const { t } = deskOptionsCopy.useCopy();
+  const { t: o } = optionsCopy.useCopy();
+  const figure = useFigure();
+  const name = useContractName()(m);
+  const left = timeLeft(m.expiryDatetime, now);
+  const state = !isComplete(m) ? o('Terms incomplete') : isOpen(m) ? o('Open') : o('Closed');
+  return (
+    <>
+      <div className="chain-row" role="row" data-symbol={m.symbol} data-picked={picked || undefined}>
+        <span className="chain-cell chain-expand" role="cell">
+          <Button
+            tone="bare"
+            aria-label={t('Contract terms', { contract: name })}
+            aria-expanded={shown}
+            onClick={() => setShown(shown ? null : m.symbol)}
+          >
+            <DeskIcon name="chevron" />
+          </Button>
+        </span>
+        <span className="chain-cell chain-strike lt-num" role="cell">
+          {m.strike ? figure(fmtAmount(m.strike, { places: 8 }), m.paper) : m.symbol}
+        </span>
+        {(['Vol', 'OI', 'COP'] as const).map((column) => (
+          <span key={column} className="chain-cell" role="cell">
+            {UNKNOWN}
+          </span>
+        ))}
+        <span className="pdo-ask" role="cell">
+          <Button tone="bare" className="chain-ask" aria-label={t('Open ticket', { contract: name })} onClick={() => pick(m.symbol)}>
+            {t('Trade')}
+          </Button>
+        </span>
+      </div>
+      {shown ? (
+        <div className="pdo-terms" role="row">
+          <span role="cell">
+            {[
+              m.symbol,
+              m.expiryDatetime
+                ? `${o('Expires')} ${formatAsOf(Date.parse(m.expiryDatetime), { now })} ${left ? o('in {time}', { time: left }) : o('Expired')}`
+                : null,
+              m.contractSize ? `${o('Contract size')} ${figure(fmtAmount(m.contractSize, { places: 8 }), m.paper)}` : null,
+              m.settle ? `${o('Settles in')} ${m.settle}` : null,
+              m.paper ? o('Paper') : o('Live'),
+              state,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
+        </div>
+      ) : null}
     </>
   );
 }
@@ -83,54 +406,11 @@ export function OptionChain({ options, onBase }: { options: DeskOptions; onBase:
 /** The result at expiry of the contract picked, from the side, size and price in its ticket. */
 export function OptionPayoff({ options }: { options: DeskOptions }) {
   const { t } = perpsCopy.useCopy();
-  const { market } = useContract(options.contract);
+  const markets = useOptionMarkets();
+  const market = (markets.status === 'ready' ? markets.data : []).find((m) => m.symbol === options.contract);
   if (!market) return <p className="lt-hint">{t('Payoff needs a contract')}</p>;
   if (!market.optionType || !market.strike || !market.contractSize) return <p className="lt-hint">{t('Payoff needs terms')}</p>;
   const [{ side, size, price }] = options.entry;
   const analysis = analyse([{ side, right: market.optionType, strike: market.strike, qty: size, premium: price }], market.contractSize);
   return analysis ? <PayoffResult analysis={analysis} paper={market.paper} /> : <p className="lt-hint">{t('Payoff needs numbers')}</p>;
-}
-
-/** The order panel's switch between the option ticket and the perpetual one, and the option ticket while it is shown. */
-export function OptionTicket({ options }: { options: DeskOptions }) {
-  const { t } = perpsCopy.useCopy();
-  return (
-    <>
-      <Segmented
-        label={t('Ticket shown')}
-        value={options.ticket}
-        onChange={options.setTicket}
-        options={[
-          { value: 'option', label: t('Option ticket') },
-          { value: 'perpetual', label: t('Perpetual ticket') },
-        ]}
-      />
-      {options.ticket === 'option' ? <ContractTicket options={options} /> : null}
-    </>
-  );
-}
-
-function ContractTicket({ options }: { options: DeskOptions }) {
-  const { t } = optionsCopy.useCopy();
-  const policy = useOptionsPolicy();
-  const { market, list } = useContract(options.contract);
-  const writer = useRoomWriter();
-  const { check, note } = useCheckStatus(writer, options.contract);
-  return (
-    <div className="pd-option-ticket">
-      <WriteNotice writer={writer} onCheck={(id) => void check(id)} done={t('Request done')} />
-      {note ? (
-        <p role="status" className="lt-hint">
-          {note}
-        </p>
-      ) : null}
-      <Ticket
-        market={market}
-        hasContracts={list === null || list.length > 0}
-        policy={paperOnly(policy)}
-        writer={writer}
-        entry={options.entry}
-      />
-    </div>
-  );
 }

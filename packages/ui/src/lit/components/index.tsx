@@ -62,7 +62,8 @@ export type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
    * primary: the metal pill, one per view. secondary: the dark pill. quiet: text only. up and down: a desk's Buy and
    * Sell, in the market's gain and loss colours (with their words, never colour alone).
    */
-  tone?: 'primary' | 'secondary' | 'quiet' | 'up' | 'down';
+  /** bare: the button's behaviour with no look of its own; the room's class draws it (a ported design's own keys). */
+  tone?: 'primary' | 'secondary' | 'quiet' | 'up' | 'down' | 'bare';
   /** sm: a dense desk or table control. */
   size?: 'sm' | 'md' | 'lg';
   block?: boolean;
@@ -90,7 +91,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function 
             }
           : onClick
       }
-      className={clsx('lit-button', className)}
+      className={clsx(tone === 'bare' ? 'lit-bare' : 'lit-button', className)}
       data-slot="button"
       data-variant={tone === 'quiet' ? 'ghost' : tone}
       data-tone={tone}
