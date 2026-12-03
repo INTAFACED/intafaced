@@ -366,9 +366,13 @@ describe('the settings dialog’s Chart pages', () => {
     draw();
     pick('studyLastLabel');
     expect(held.chart).toMatchObject({ studyMarkers: true, studyLastLabel: true });
+    expect(sw('countdown').getAttribute('aria-checked')).toBe('false');
+    act(() => sw('countdown').click());
+    expect(held.chart?.countdown).toBe(true);
     act(() => sw('mainMarkers').click());
     draw();
     expect(held.chart?.mainMarkers).toBe(false);
+    expect(sw('countdown').disabled).toBe(true);
     expect(box('mainPriceLine').disabled).toBe(true);
   });
 

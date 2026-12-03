@@ -31,6 +31,8 @@ export interface ChartSeries {
   coordinateToPrice(y: number): number | null;
   dataByIndex(index: number, mismatchDirection?: number): unknown;
   seriesType(): string;
+  /** The price scale the series is on: its width in pixels, 0 while hidden. */
+  priceScale(): { width(): number };
   getPane(): { paneIndex(): number };
   options(): Record<string, unknown>;
   data(): readonly unknown[];
