@@ -577,6 +577,10 @@ export type PayErrorCode =
    * completed. Paused still counts: the schedule exists.
    */
   | 'pay.subscription_mandate_open'
+  /** Legacy subscription execution has NULL original business key or attempt time and cannot be retried/reused. */
+  | 'pay.subscription_legacy_identity_unknown'
+  /** Stored subscription execution business key does not match the period's original business key. */
+  | 'pay.subscription_identity_mismatch'
   /** A subscription started from a catalogue price: no such price of this business. */
   | 'pay.price_not_found'
   /** That price is archived (or replaced), so nothing new starts on it. */

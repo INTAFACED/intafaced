@@ -81,6 +81,7 @@ vi.mock('fastify', async (original) => {
   return { ...mod, default: Object.assign(fastify, mod.default) };
 });
 vi.mock('./rails/broadcast-store.js', seen.w(['PostgresBroadcastStore', 'MemoryBroadcastStore']));
+vi.mock('./rails/deposit-address-store.js', seen.w(['PostgresDepositAddressStore', 'MemoryDepositAddressStore']));
 vi.mock('./rails/chain-port.js', seen.w(['MemoryChain']));
 vi.mock('./rails/posture.js', seen.w(['defaultChainFor']));
 vi.mock('./rails/chain-watcher.js', seen.w(['CryptoChainWatcher', 'PostgresChainWatcherCursorStore', 'MemoryChainWatcherCursorStore']));
@@ -252,8 +253,10 @@ describe('svc-pay boot (index.ts)', { timeout: 60_000 }, () => {
   describe('money wiring', () => {
     it('constructs the durable journal and injects it into defaultChainFor', () => {
       const store = one('PostgresBroadcastStore');
+      const deposits = one('PostgresDepositAddressStore');
       expect(store.args[0]).toBe(argOf('PayService', 0));
-      expect(one('defaultChainFor').args).toEqual([process.env, store.result]);
+      expect(deposits.args[0]).toBe(argOf('PayService', 0));
+      expect(one('defaultChainFor').args).toEqual([process.env, store.result, undefined, undefined, deposits.result]);
     });
 
     it('does not fall back to MemoryBroadcastStore at boot', () => {

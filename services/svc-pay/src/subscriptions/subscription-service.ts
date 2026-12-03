@@ -62,11 +62,28 @@ function subscriptionCreateKey(raw: string | undefined): string | undefined {
   return key;
 }
 
-function subscriptionCreateFingerprint(mandateId: string, path: string | undefined, priceId: string | undefined): string {
+function subscriptionCreateFingerprint(
+  mandate: {
+    readonly id: string;
+    readonly merchantId: string;
+    readonly customerId: string;
+    readonly assetId: string;
+    readonly amount: Amount;
+    readonly ceiling: Amount | null;
+    readonly cadence: Cadence;
+  },
+  path: string | undefined,
+  priceId: string | undefined,
+): string {
   return fingerprintRequest('POST', 'subscription.create', {
-    mandateId: mandateId.toLowerCase(),
+    mandateId: mandate.id.toLowerCase(),
+    merchantId: mandate.merchantId.toLowerCase(),
+    customerId: mandate.customerId,
+    assetId: mandate.assetId,
+    amount: formatAmount(mandate.amount),
+    ceiling: mandate.ceiling === null ? null : formatAmount(mandate.ceiling),
+    cadence: mandate.cadence,
     path: normaliseSubscriptionPath(path),
-    // Only when one is named, so a create without a price keeps the fingerprint it always had.
     ...(priceId ? { priceId: priceId.toLowerCase() } : {}),
   });
 }
@@ -477,25 +494,27 @@ export class SubscriptionService {
     priceId?: string;
   }): Promise<SubscriptionRecord> {
     const idempotencyKey = subscriptionCreateKey(input.idempotencyKey);
-    const mandate = await this.getMandate(input.mandateId);
-    const fingerprint = subscriptionCreateFingerprint(mandate.id, input.path, input.priceId);
 
     return transaction(this.sql, async (tx) => {
-      const lockedRows = await tx<Array<{ status: MandateStatus; merchant_id: string }>>`
-        SELECT status, merchant_id
+      const lockedRows = await tx<MandateRow[]>`
+        SELECT id, merchant_id, customer_id, asset_id, amount::text, ceiling::text,
+               cadence, starts_at, ends_at, rail_adapter, rail_mandate_ref,
+               status, cancelled_at, created_at
           FROM pay.subscription_mandates
-         WHERE id = ${mandate.id}
+         WHERE id = ${input.mandateId}
          FOR UPDATE
       `;
-      const locked = lockedRows[0];
-      if (!locked) throw new PayError(`Mandate ${mandate.id} not found`, 'pay.mandate_not_found');
+      const lockedRow = lockedRows[0];
+      if (!lockedRow) throw new PayError(`Mandate ${input.mandateId} not found`, 'pay.mandate_not_found');
+      const mandate = toMandate(lockedRow);
+      const fingerprint = subscriptionCreateFingerprint(mandate, input.path, input.priceId);
 
       if (idempotencyKey) {
         const claimed = await tx<Array<{ idempotency_key: string }>>`
           INSERT INTO pay.subscription_create_idempotency (
             merchant_id, idempotency_key, request_fingerprint
           ) VALUES (
-            ${locked.merchant_id}, ${idempotencyKey}, ${fingerprint}
+            ${mandate.merchantId}, ${idempotencyKey}, ${fingerprint}
           )
           ON CONFLICT (merchant_id, idempotency_key) DO NOTHING
           RETURNING idempotency_key
@@ -504,7 +523,7 @@ export class SubscriptionService {
           const prior = await tx<Array<{ request_fingerprint: string; subscription_id: string | null }>>`
             SELECT request_fingerprint, subscription_id
               FROM pay.subscription_create_idempotency
-             WHERE merchant_id = ${locked.merchant_id}
+             WHERE merchant_id = ${mandate.merchantId}
                AND idempotency_key = ${idempotencyKey}
           `;
           const row = prior[0];
@@ -515,17 +534,21 @@ export class SubscriptionService {
             throw new PayError('Subscription create idempotency claim has no subscription', 'pay.subscription_invalid');
           }
           const existing = await this.readSubscription(tx, row.subscription_id);
-          if (existing.merchantId !== locked.merchant_id) {
+          if (
+            existing.merchantId !== mandate.merchantId ||
+            existing.customerId !== mandate.customerId ||
+            existing.mandateId !== mandate.id
+          ) {
             throw new PayError('Idempotency-Key was already used with a different request body', 'pay.idempotency_conflict');
           }
           return existing;
         }
       }
 
-      if (locked.status !== 'active') {
-        throw new PayError(`Mandate ${mandate.id} is ${locked.status}`, 'pay.mandate_inactive');
+      if (mandate.status !== 'active') {
+        throw new PayError(`Mandate ${mandate.id} is ${mandate.status}`, 'pay.mandate_inactive');
       }
-      this.assertMerchantMayOpenMoney(await this.requireMerchant(locked.merchant_id, tx));
+      this.assertMerchantMayOpenMoney(await this.requireMerchant(mandate.merchantId, tx));
 
       const open = await tx<Array<{ id: string }>>`
         SELECT id
@@ -538,7 +561,7 @@ export class SubscriptionService {
         throw new PayError(`Mandate ${mandate.id} already has an open subscription`, 'pay.subscription_mandate_open');
       }
 
-      if (input.priceId) await subscriptionPrice(tx, locked.merchant_id, input.priceId, mandate);
+      if (input.priceId) await subscriptionPrice(tx, mandate.merchantId, input.priceId, mandate);
 
       const nextRunAt = occurrenceStart(mandate.startsAt, mandate.cadence, 0);
       const path = normaliseSubscriptionPath(input.path);
@@ -548,7 +571,7 @@ export class SubscriptionService {
           INSERT INTO pay.subscriptions (
             mandate_id, merchant_id, customer_id, next_run_at, status, path, price_id
           ) VALUES (
-            ${mandate.id}, ${locked.merchant_id}, ${mandate.customerId},
+            ${mandate.id}, ${mandate.merchantId}, ${mandate.customerId},
             ${nextRunAt}, 'active', ${path}, ${input.priceId ?? null}
           )
           RETURNING id, mandate_id, merchant_id, customer_id, next_run_at, status,
@@ -566,7 +589,7 @@ export class SubscriptionService {
         const pointed = await tx`
           UPDATE pay.subscription_create_idempotency
              SET subscription_id = ${created.id}
-           WHERE merchant_id = ${locked.merchant_id}
+           WHERE merchant_id = ${mandate.merchantId}
              AND idempotency_key = ${idempotencyKey}
              AND subscription_id IS NULL
         `;
@@ -1254,10 +1277,10 @@ export class SubscriptionService {
         const claimed = await tx<Array<{ id: string; amount: string; attempt_count: number }>>`
           INSERT INTO pay.subscription_executions (
             subscription_id, occurrence, amount, status, idempotency_key,
-            attempt_count, last_attempt_at
+            attempt_count, attempted_at, last_attempt_at
           ) VALUES (
             ${sub.id}, ${occurrence}, ${formatAmount(mandate.amount)}::numeric, 'pending',
-            ${idempotencyKey}, 1, ${now}
+            ${idempotencyKey}, 1, ${now}, ${now}
           )
           ON CONFLICT (subscription_id, occurrence) DO NOTHING
           RETURNING id, amount::text, attempt_count
@@ -1278,9 +1301,12 @@ export class SubscriptionService {
               exhausted_at: Date | null;
               payment_id: string | null;
               rejection_code: string | null;
+              idempotency_key: string | null;
+              last_attempt_at: Date | null;
             }>
           >`
-            SELECT id, status, amount::text, attempt_count, exhausted_at, payment_id, rejection_code
+            SELECT id, status, amount::text, attempt_count, exhausted_at, payment_id,
+                   rejection_code, idempotency_key, last_attempt_at
               FROM pay.subscription_executions
              WHERE subscription_id = ${sub.id} AND occurrence = ${occurrence}
              FOR UPDATE
@@ -1291,6 +1317,18 @@ export class SubscriptionService {
             // Already collected, or already asked for. Not asked again.
             return { outcome: 'already-fired' as const, idempotencyKey };
           }
+          if (row.idempotency_key === null || row.last_attempt_at === null) {
+            throw new PayError(
+              `Legacy execution for subscription ${sub.id} occurrence ${occurrence} has NULL business key or attempt time; refusing unsupported reuse`,
+              'pay.subscription_legacy_identity_unknown',
+            );
+          }
+          if (row.idempotency_key !== idempotencyKey) {
+            throw new PayError(
+              `Execution business key mismatch for subscription ${sub.id} occurrence ${occurrence}`,
+              'pay.subscription_identity_mismatch',
+            );
+          }
           /*
            * Giving up while a created payment is still unlinked leaves a paid
            * invoice off this row. Attach that id before already-fired. Do not
@@ -1298,12 +1336,24 @@ export class SubscriptionService {
            */
           if (
             row.exhausted_at !== null ||
-            (row.status === 'rejected' && (row.attempt_count >= MAX_ATTEMPTS_PER_CYCLE || isHardDecline(row.rejection_code)))
+            row.attempt_count >= MAX_ATTEMPTS_PER_CYCLE ||
+            (row.status === 'rejected' && isHardDecline(row.rejection_code))
           ) {
             if (row.payment_id === null) {
               await this.attachCreatedPayment(tx, row.id, sub.id, occurrence);
             }
             return { outcome: 'already-fired' as const, idempotencyKey };
+          }
+          if (row.status === 'pending') {
+            const existingPaymentId = row.payment_id ?? (await this.createdPaymentId(tx, sub.id, occurrence));
+            if (existingPaymentId) {
+              await tx`
+                UPDATE pay.subscription_executions
+                   SET status = 'invoiced', payment_id = ${existingPaymentId}
+                 WHERE id = ${row.id}
+              `;
+              return { outcome: 'invoiced' as const, idempotencyKey };
+            }
           }
           executionId = row.id;
           priorPaymentId = row.payment_id;
@@ -1312,8 +1362,7 @@ export class SubscriptionService {
           await tx`
             UPDATE pay.subscription_executions
                SET status = 'pending', attempt_count = ${attemptCount},
-                   last_attempt_at = ${now}, rejection_code = NULL,
-                   idempotency_key = COALESCE(idempotency_key, ${idempotencyKey})
+                   last_attempt_at = ${now}, rejection_code = NULL
              WHERE id = ${executionId}
           `;
         } else {
@@ -1622,7 +1671,8 @@ export class SubscriptionService {
     const rows = await this.sql<Array<{ occurrence: number }>>`
       UPDATE pay.subscription_executions
          SET status = 'rejected', rejection_code = 'pay.subscription_invoice_unpaid',
-             last_attempt_at = ${now}, exhausted_at = ${now}
+             last_attempt_at = CASE WHEN last_attempt_at IS NULL THEN NULL ELSE ${now} END,
+             exhausted_at = ${now}
        WHERE subscription_id = ${sub.id} AND occurrence = ${last.occurrence} AND status = 'invoiced'
       RETURNING occurrence
     `;

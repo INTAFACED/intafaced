@@ -97,6 +97,7 @@ import { RailHealthProbeLoop } from './rails/rail-health-probe.js';
 import { EvmLiveChain } from './rails/evm-chain.js';
 import { restoreOpenDepositWatches } from './rails/watch-restore.js';
 import { PostgresBroadcastStore } from './rails/broadcast-store.js';
+import { PostgresDepositAddressStore } from './rails/deposit-address-store.js';
 import { PostgresRestIdempotencyStore } from './rest-idempotency.js';
 import { MerchantWebhookService, PostgresMerchantWebhookStore } from './merchant-webhooks.js';
 import {
@@ -237,11 +238,12 @@ const ledger = createLedgerClient(env.LEDGER_URL, env.INTERNAL_SERVICE_SECRET, s
  * Unconfigured/Memory chain paths ignore the store.
  */
 const broadcasts = new PostgresBroadcastStore(sql);
+const depositAddresses = new PostgresDepositAddressStore(sql);
 const watcherCursors = new PostgresChainWatcherCursorStore(sql);
 const watcherDeadLetters = new PostgresChainWatcherDeadLetterStore(sql);
 // LOCAL TEST: on a stack that names its records folder, the TEST chain keeps its own record of what it sent (refused at
 // boot anywhere but an explicit dev or test process over a sandbox chain; unset, the chain as it is).
-const bareChain = defaultChainFor(process.env, broadcasts);
+const bareChain = defaultChainFor(process.env, broadcasts, undefined, undefined, depositAddresses);
 const chain = recordingChainFor(bareChain, process.env);
 
 const cryptoRail = new CryptoNativeAdapter({
@@ -1375,12 +1377,16 @@ if (chain instanceof EvmLiveChain && env.PAY_CRYPTO_WATCHER_ENABLED === 'true') 
     chain,
     async () => [
       ...(
-        await sql<Array<{ id: string; currency: string; address: string | null }>>`
-          SELECT p.id, p.currency, a.address FROM pay.payments p
+        await sql<Array<{ id: string; currency: string; address: string | null; rail_ref: string | null }>>`
+          SELECT p.id, p.currency, a.address, p.rail_ref FROM pay.payments p
             LEFT JOIN pay.merchant_receive_addresses a ON a.payment_id = p.id
            WHERE p.rail_adapter = 'crypto-native' AND p.rail_ref IS NOT NULL AND p.status IN ('created', 'authorized')
         `
-      ).map((row) => ({ paymentId: row.id, assetId: row.currency, ...(row.address ? { address: row.address } : {}) })),
+      ).map((row) => ({
+        paymentId: row.id,
+        assetId: row.currency,
+        ...(row.address ? { address: row.address } : row.rail_ref ? { recordedAddress: row.rail_ref } : {}),
+      })),
       ...(await listIssuedDepositWatches(sql)),
     ],
     (msg, extra) => app.log.warn(extra ?? {}, msg),

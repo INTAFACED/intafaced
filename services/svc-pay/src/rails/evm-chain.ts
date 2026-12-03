@@ -15,8 +15,18 @@ import {
 } from 'viem';
 import type { Amount } from '@intafaced/ledger-client';
 import type { BroadcastStore } from './broadcast-store.js';
+import {
+  DepositAddressCollisionError,
+  DepositAddressImportError,
+  DepositAddressUnavailableError,
+  MemoryDepositAddressStore,
+  type AssignedDepositAddressRecord,
+  type DepositAddressRecord,
+  type DepositAddressStore,
+  type UnavailableDepositAddressRecord,
+} from './deposit-address-store.js';
 import { SignerChainRefusedError, type EvmSigner } from './evm-signer.js';
-import { DepositSourceChainRefusedError, type DepositAddressSource } from './deposit-source.js';
+import { DepositSourceChainRefusedError, type DepositAddressSource, type DerivedDepositAddress } from './deposit-source.js';
 import { runDurableBroadcast } from './durable-broadcast.js';
 import { ERC20_TRANSFER_TOPIC, fromChainUnits, requireAsset, toChainUnits, type EvmAsset } from './evm-assets.js';
 import type { ChainSendLookup, ChainSendPeek, ChainSendRequest, ConfirmedTransfer, CryptoChainPort, SendDepth } from './chain-port.js';
@@ -62,6 +72,8 @@ export interface EvmLiveChainOptions {
   readonly chainName?: string;
   /** Hands out per-payment acceptance addresses. The seed phrase lives behind this interface, never in settings. */
   readonly deposits: DepositAddressSource;
+  /** Durable deposit address assignment journal. Defaults to single-process MemoryDepositAddressStore in tests/dev. */
+  readonly depositAddresses?: DepositAddressStore;
   /** Signs outbound payouts/refunds. The key lives behind this interface, never in settings. */
   readonly signer: EvmSigner;
   readonly assets: ReadonlyMap<string, EvmAsset>;
@@ -84,8 +96,11 @@ interface AddressBookEntry {
   readonly paymentId: string;
   readonly assetId: string;
   readonly address: Address;
-  readonly index: number;
+  readonly index: bigint;
+  readonly path?: string;
 }
+
+const MAX_COLLISION_PROBES = 64;
 
 interface ObservedInbound extends ConfirmedTransfer {
   readonly address: Address;
@@ -121,6 +136,7 @@ export class EvmLiveChain implements CryptoChainPort {
   private readonly wallet: WalletClient;
   private readonly signer: EvmSigner;
   private readonly deposits: DepositAddressSource;
+  private readonly depositAddresses: DepositAddressStore;
   private readonly assets: ReadonlyMap<string, EvmAsset>;
   private readonly broadcasts: BroadcastStore;
   private readonly minConfirmations: number;
@@ -159,6 +175,7 @@ export class EvmLiveChain implements CryptoChainPort {
       throw new DepositSourceChainRefusedError(options.deposits.kind, options.chainId);
     }
     this.deposits = options.deposits;
+    this.depositAddresses = options.depositAddresses ?? new MemoryDepositAddressStore();
 
     this.assets = options.assets;
     this.broadcasts = options.broadcasts;
@@ -180,25 +197,174 @@ export class EvmLiveChain implements CryptoChainPort {
     }
   }
 
+  async getDepositAssignment(paymentId: string, assetId: string): Promise<DepositAddressRecord | null> {
+    return this.depositAddresses.get(this.options.chainId, paymentId, assetId);
+  }
+
+  /**
+   * Import a verified original deposit address assignment (for example from a prior
+   * verified derivation log) into the durable journal. Refuses unless this source
+   * actually derives `address` at `(derivationIndex, derivationPath)`.
+   */
+  async importVerifiedDepositAddress(input: {
+    readonly paymentId: string;
+    readonly assetId: string;
+    readonly address: Address;
+    readonly derivationIndex: bigint;
+    readonly derivationPath: string;
+  }): Promise<AssignedDepositAddressRecord> {
+    requireAsset(this.assets, input.assetId);
+    if (!isAddress(input.address)) {
+      throw new DepositAddressImportError(`invalid EVM address: ${input.address}`);
+    }
+    const checksummed = getAddress(input.address);
+    if (!this.deposits.verifyAssignment) {
+      throw new DepositAddressImportError(`deposit source "${this.deposits.kind}" cannot verify original derivation assignments`);
+    }
+    const verified = this.deposits.verifyAssignment({
+      address: checksummed,
+      index: input.derivationIndex,
+      path: input.derivationPath,
+    });
+    if (!verified) {
+      throw new DepositAddressImportError(
+        `claimed address ${checksummed} does not match source derivation at index=${input.derivationIndex} path=${input.derivationPath}`,
+      );
+    }
+    const record = await this.depositAddresses.importVerified({
+      chainId: this.options.chainId,
+      paymentId: input.paymentId,
+      assetId: input.assetId,
+      address: checksummed,
+      derivationIndex: input.derivationIndex,
+      derivationPath: input.derivationPath,
+    });
+    this.rememberEntry({
+      paymentId: record.paymentId,
+      assetId: record.assetId,
+      address: record.address,
+      index: record.derivationIndex,
+      path: record.derivationPath,
+    });
+    return record;
+  }
+
+  /**
+   * Mark an unverifiable historical deposit assignment as unavailable so no new call
+   * guesses its derivation index from a hash. If an open payment already handed out a
+   * recorded address, reserving it here prevents collisions while keeping open payment
+   * identity intact.
+   */
+  async markUnavailableDepositAddress(input: {
+    readonly paymentId: string;
+    readonly assetId: string;
+    readonly address?: string | null;
+  }): Promise<UnavailableDepositAddressRecord> {
+    requireAsset(this.assets, input.assetId);
+    const checksummed = input.address ? getAddress(input.address) : null;
+    const record = await this.depositAddresses.markUnavailable({
+      chainId: this.options.chainId,
+      paymentId: input.paymentId,
+      assetId: input.assetId,
+      address: checksummed,
+    });
+    if (record.address) {
+      await this.watchAddress(record.paymentId, record.assetId, record.address);
+    }
+    return record;
+  }
+
+  private rememberEntry(entry: AddressBookEntry): void {
+    const key = `${entry.paymentId}\0${entry.assetId}`;
+    const taken = this.byAddress.get(entry.address.toLowerCase());
+    if (taken && (taken.paymentId !== entry.paymentId || taken.assetId !== entry.assetId)) {
+      throw new DepositAddressCollisionError(
+        `Deposit address collision between ${taken.paymentId}/${taken.assetId} and ${entry.paymentId}/${entry.assetId}`,
+      );
+    }
+    this.byPayment.set(key, entry);
+    this.byAddress.set(entry.address.toLowerCase(), entry);
+  }
+
+  private deriveCandidate(paymentId: string, assetId: string, collisionOffset: number): DerivedDepositAddress {
+    if (this.deposits.deriveAddress) {
+      return this.deposits.deriveAddress(paymentId, assetId, collisionOffset);
+    }
+    if (collisionOffset > 0) {
+      throw new DepositAddressCollisionError(
+        `Deposit address collision for ${paymentId}/${assetId} and source "${this.deposits.kind}" has no indexed fallback`,
+      );
+    }
+    const index = BigInt(stableDepositIndex(paymentId, assetId));
+    return {
+      address: getAddress(this.deposits.addressFor(paymentId, assetId)),
+      index,
+      path: `source:${this.deposits.kind}:${index.toString()}`,
+    };
+  }
+
   async acceptanceAddress(paymentId: string, assetId: string): Promise<string> {
     requireAsset(this.assets, assetId);
     const key = `${paymentId}\0${assetId}`;
     const existing = this.byPayment.get(key);
-    if (existing) return existing.address;
+    if (existing && existing.index >= 0n) return existing.address;
 
-    // The address is a pure function of the payment, so a restart (or another replica) hands out the same one. There is no
-    // collision walk: a walk depends on which payments this process has already seen, and that order differs after a restart.
-    const index = stableDepositIndex(paymentId, assetId);
-    const address = this.deposits.addressFor(paymentId, assetId);
-    const taken = this.byAddress.get(address.toLowerCase());
-    if (taken && (taken.paymentId !== paymentId || taken.assetId !== assetId)) {
-      throw new Error('Deposit address collision between two payments — refusing to hand one address to both');
+    const stored = await this.depositAddresses.get(this.options.chainId, paymentId, assetId);
+    if (stored) {
+      if (stored.status === 'unavailable') {
+        throw new DepositAddressUnavailableError(paymentId, assetId);
+      }
+      this.rememberEntry({
+        paymentId: stored.paymentId,
+        assetId: stored.assetId,
+        address: stored.address,
+        index: stored.derivationIndex,
+        path: stored.derivationPath,
+      });
+      return stored.address;
     }
 
-    const entry: AddressBookEntry = { paymentId, assetId, address, index };
-    this.byPayment.set(key, entry);
-    this.byAddress.set(address.toLowerCase(), entry);
-    return address;
+    for (let offset = 0; offset < MAX_COLLISION_PROBES; offset++) {
+      const candidate = this.deriveCandidate(paymentId, assetId, offset);
+      const takenLocal = this.byAddress.get(candidate.address.toLowerCase());
+      if (takenLocal && (takenLocal.paymentId !== paymentId || takenLocal.assetId !== assetId)) {
+        if (!this.deposits.deriveAddress) {
+          throw new DepositAddressCollisionError('Deposit address collision between two payments — refusing to hand one address to both');
+        }
+        continue;
+      }
+
+      const claimed = await this.depositAddresses.claim({
+        chainId: this.options.chainId,
+        paymentId,
+        assetId,
+        address: candidate.address,
+        derivationIndex: candidate.index,
+        derivationPath: candidate.path,
+      });
+      if (claimed.kind === 'unavailable') {
+        throw new DepositAddressUnavailableError(paymentId, assetId);
+      }
+      if (claimed.kind === 'assigned') {
+        this.rememberEntry({
+          paymentId: claimed.record.paymentId,
+          assetId: claimed.record.assetId,
+          address: claimed.record.address,
+          index: claimed.record.derivationIndex,
+          path: claimed.record.derivationPath,
+        });
+        return claimed.record.address;
+      }
+      if (!this.deposits.deriveAddress) {
+        throw new DepositAddressCollisionError(
+          `Deposit address collision between ${claimed.owner.paymentId}/${claimed.owner.assetId} and ${paymentId}/${assetId} — refusing to hand one address to both`,
+        );
+      }
+    }
+
+    throw new DepositAddressCollisionError(
+      `Deposit address collision for ${paymentId}/${assetId} exceeded ${MAX_COLLISION_PROBES} deterministic slots`,
+    );
   }
 
   /**
@@ -220,7 +386,7 @@ export class EvmLiveChain implements CryptoChainPort {
     if (taken && (taken.paymentId !== paymentId || taken.assetId !== assetId)) {
       throw new Error('Receiving address collision between two payments — refusing to watch one address for both');
     }
-    const entry: AddressBookEntry = { paymentId, assetId, address: checksummed, index: -1 };
+    const entry: AddressBookEntry = { paymentId, assetId, address: checksummed, index: -1n };
     this.byPayment.set(key, entry);
     this.byAddress.set(checksummed.toLowerCase(), entry);
     return checksummed;
