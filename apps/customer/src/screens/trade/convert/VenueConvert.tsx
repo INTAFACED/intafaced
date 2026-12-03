@@ -51,6 +51,7 @@ import { DepositDialog } from '../desk/VenueAccountPanel';
 import { convertCopy } from './copy';
 import { venueConvertCopy } from './venue-convert-copy';
 import { OTC_DESK_ID } from './OtcConvert';
+import { FundLine, needsFunding } from './fund-line';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 type T = ReturnType<typeof venueConvertCopy.useCopy>['t'];
@@ -505,6 +506,7 @@ function VenueCard({
         </div>
       </div>
 
+      {!short && needsFunding(free, cashLeg !== null) ? <FundLine asset={from} onDeposit={() => setDeposit(true)} /> : null}
       {cashLeg ? (
         <div className="lt-callout" role="note" data-testid="cvt-linked" data-cash={cashLeg.asset} data-via={cashLeg.via}>
           <p>
