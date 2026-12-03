@@ -362,4 +362,57 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
     expect(store.rows.map((r) => r.changeKey)).toEqual([`margin:${owner}:eth-perp:auto:1`, `margin:${owner}:eth-perp:auto:2`]);
     expect((await position()).margin).toBe(add(start.margin, a('20')));
   });
+
+  it('keeps a signed top-up with no definite venue outcome in sending on freeze or key stop so the permission cap is never exceeded', async () => {
+    await isolatedLong();
+    const start = await position();
+    const level = sub(start.withResult, a('20'));
+    await turnOn({ level, each: '10', cap: '10', permissionCap: '10' });
+
+    const origSubmit = door.submit.bind(door);
+    let intercepted = false;
+    const spy = vi.spyOn(door, 'submit').mockImplementation(async (principal, actionKey, sig, opts) => {
+      if (!intercepted && actionKey === autoTopUpChangeKey(owner, ETH, 1)) {
+        intercepted = true;
+        await actions.signOnce(principal.userId, actionKey, sig, new Date());
+        const uncertain: Awaited<ReturnType<UserVenueDoor['submit']>> = {
+          actionKey,
+          reused: false,
+          outcome: { definite: false, reason: 'venue_down', detail: 'TEST uncertain outcome' },
+        };
+        return uncertain;
+      }
+      return origSubmit(principal, actionKey, sig, opts);
+    });
+
+    await marginTo(sub(level, a('1')));
+    expect(await engine.tick()).toEqual({ sent: 1 });
+    spy.mockRestore();
+    expect(store.rows[0]?.state).toBe('sending');
+
+    freeze.frozenUsers.add(person.userId);
+    expect(await engine.tick()).toEqual({ sent: 0 });
+    expect(store.rows[0]?.state).toBe('sending');
+
+    await engine.applySelfFreeze(person.userId);
+    expect(store.rows[0]?.state).toBe('sending');
+
+    freeze.frozenUsers.delete(person.userId);
+    const afterFreeze = await view();
+    expect(afterFreeze.permission?.used).toBe('10');
+    expect(afterFreeze.permission?.room).toBe('0');
+
+    const reenabled = await engine.set(person, { owner, symbol: ETH, triggerLevel: formatAmount(level), amountEach: '10', cap: '10' });
+    const secondNext = reenabled.next;
+    if (!secondNext) throw new Error('expected approve_agent after freeze');
+    expect(await engine.tick()).toEqual({ sent: 0 });
+    expect(store.rows[0]?.state).toBe('sending');
+    await engine.submitPermission(person, { owner, symbol: ETH, actionKey: secondNext.actionKey, signature: await signed(secondNext) });
+    expect(await engine.tick()).toEqual({ sent: 0 });
+    expect(store.rows).toHaveLength(1);
+    expect(store.rows[0]?.state).toBe('sending');
+    const finalView = await view();
+    expect(finalView.permission?.used).toBe('10');
+    expect(finalView.permission?.room).toBe('0');
+  });
 });

@@ -405,6 +405,33 @@ export class VenueAutoTopUp {
     const settle = async (state: 'added' | 'refused', refusal: string | null) => {
       await this.deps.store.settle({ settingId: row.settingId, sequence: row.sequence, state, refusal, at: this.deps.now() });
     };
+    const actor = engineActor(row.userId, 'none');
+    const stored = await this.deps.door.stored(actor, row.changeKey);
+    if (stored && stored.signature !== null) {
+      if (stored.lastOutcome?.definite) {
+        return settle(
+          stored.lastOutcome.accepted ? 'added' : 'refused',
+          stored.lastOutcome.accepted ? null : stored.lastOutcome.refusal.detail,
+        );
+      }
+      if (!this.deps.freeze) throw new Error('the account freeze cannot be read here, so our engine sends no top-up');
+      if (await this.deps.freeze.frozen(row.userId)) return;
+      const venue = await this.deps.door.venue();
+      const signing = await this.keys.signingKeyFor(
+        { userId: row.userId, venueId: row.venueId, owner: row.owner, kind: 'auto-top-up' },
+        { venue },
+      );
+      if (!signing || stored.signature.signedBy.toLowerCase() !== signing.key.agentAddress.toLowerCase()) return;
+      let outcome: VenueSubmitOutcome;
+      try {
+        outcome = (await this.deps.door.submit(actor, stored.businessKey, stored.signature)).outcome;
+      } catch (err) {
+        if (err instanceof VenueRefusalError) return settle('refused', err.refusal.detail);
+        throw err;
+      }
+      if (!outcome.definite) return;
+      return settle(outcome.accepted ? 'added' : 'refused', outcome.accepted ? null : outcome.refusal.detail);
+    }
     if (!this.deps.freeze) throw new Error('the account freeze cannot be read here, so our engine sends no top-up');
     if (await this.deps.freeze.frozen(row.userId)) {
       await settle('refused', 'account_frozen');
@@ -421,7 +448,6 @@ export class VenueAutoTopUp {
     }
     const { signer, key: activeKey } = signing;
     const address = activeKey.agentAddress;
-    const actor = engineActor(row.userId, 'none');
     let answer: Awaited<ReturnType<UserVenueDoor['prepare']>>;
     try {
       answer = await this.deps.door.prepare(actor, {
