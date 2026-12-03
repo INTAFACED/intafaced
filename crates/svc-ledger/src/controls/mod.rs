@@ -2570,3 +2570,250 @@ fn resume_scheduled(
     resume_run(store, row, existing, sources, true)?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, reason = "a test: a failure is the point")]
+    use super::*;
+
+    struct FakeReportSources {
+        venue: ReportRead,
+        partner: ReportRead,
+    }
+
+    impl Sources for FakeReportSources {
+        fn outside_balance(&self, _: i64) -> SnapshotRead {
+            SnapshotRead::Unset
+        }
+        fn rail_statement(&self, _: i64, _: &str) -> SnapshotRead {
+            SnapshotRead::Unset
+        }
+        fn parity(&self, _: i64) -> SnapshotRead {
+            SnapshotRead::Unset
+        }
+        fn report(&self, _: i64, reporter: &str, _: &str) -> ReportRead {
+            match reporter {
+                "venue" => self.venue.clone(),
+                "partner" => self.partner.clone(),
+                _ => ReportRead::Unset,
+            }
+        }
+    }
+
+    fn tol_zero() -> Tolerance {
+        Tolerance {
+            default: Some("0".to_owned()),
+            by_asset: Vec::new(),
+        }
+    }
+
+    fn reports_set() -> Json {
+        Json::obj([
+            ("mode", Json::str("query")),
+            (
+                "reports",
+                Json::obj([("venue", Json::str("v1")), ("partner", Json::str("p1"))]),
+            ),
+        ])
+    }
+
+    fn two_side_book() -> (Book, Totals) {
+        let accounts = vec![
+            ("a-venue-usdc".to_owned(), "USDC".to_owned()),
+            ("a-partner-usdc".to_owned(), "USDC".to_owned()),
+        ];
+        let owners = vec![
+            (
+                "a-venue-usdc".to_owned(),
+                "venue-builder-account:v1".to_owned(),
+            ),
+            ("a-partner-usdc".to_owned(), "partner-reserve:p1".to_owned()),
+        ];
+        let balances = vec![
+            ("a-venue-usdc".to_owned(), parse_amount("-1000").unwrap()),
+            ("a-partner-usdc".to_owned(), parse_amount("-500").unwrap()),
+        ];
+        let totals = judge::sum_by_asset(&accounts, &amount_of(&balances)).unwrap();
+        let book = Book {
+            accounts,
+            owners,
+            account_ids: vec!["a-partner-usdc".to_owned(), "a-venue-usdc".to_owned()],
+            balances,
+            replayed: Vec::new(),
+            drift: None,
+        };
+        (book, totals)
+    }
+
+    #[test]
+    fn judge_reports_fails_when_venue_has_proven_break_even_if_partner_is_unset_or_not_reported() {
+        let set = reports_set();
+        let (book, totals) = two_side_book();
+        let tol = tol_zero();
+        let at_ms = 1_767_225_600_000;
+        let as_of = "2026-01-01T00:00:00.000Z".to_owned();
+
+        // Venue shows a proven 800 USDC break (-1000 vs -200); partner is Unset or NotReported.
+        for (label, partner_read, expected_as_of) in [
+            ("unset", ReportRead::Unset, "unset"),
+            ("not_reported", ReportRead::NotReported, "not_reported"),
+        ] {
+            let sources = FakeReportSources {
+                venue: ReportRead::Reported {
+                    as_of: as_of.clone(),
+                    balances: vec![("USDC".to_owned(), "-200".to_owned())],
+                },
+                partner: partner_read,
+            };
+            let v = judge_reports(&set, &book, &totals, at_ms, &sources, Some(&tol)).unwrap();
+            assert_eq!(
+                v.status,
+                Status::Fail,
+                "proven 800 USDC venue break must return FAIL when partner is {label}"
+            );
+            assert_eq!(v.phase, "outside");
+            assert_eq!(v.error_code, "");
+            assert_eq!(v.outside_side, "snapshot");
+            assert_eq!(v.assets.len(), 1);
+            assert_eq!(v.assets[0].asset_id, "USDC");
+            assert_eq!(v.assets[0].observed, Some(parse_amount("-1000").unwrap()));
+            assert_eq!(v.assets[0].expected, Some(parse_amount("-200").unwrap()));
+            assert_eq!(v.assets[0].difference, Some(parse_amount("-800").unwrap()));
+            let sides = v.reports.as_ref().unwrap();
+            assert_eq!(sides.len(), 2);
+            assert_eq!(text(&sides[1], "asOf").as_deref(), Some(expected_as_of));
+        }
+
+        // Symmetry: partner has a proven break while venue is Unset or NotReported.
+        for (label, venue_read) in [
+            ("unset", ReportRead::Unset),
+            ("not_reported", ReportRead::NotReported),
+        ] {
+            let sources = FakeReportSources {
+                venue: venue_read,
+                partner: ReportRead::Reported {
+                    as_of: as_of.clone(),
+                    balances: vec![("USDC".to_owned(), "-100".to_owned())],
+                },
+            };
+            let v = judge_reports(&set, &book, &totals, at_ms, &sources, Some(&tol)).unwrap();
+            assert_eq!(
+                v.status,
+                Status::Fail,
+                "proven 400 USDC partner break must return FAIL when venue is {label}"
+            );
+            assert_eq!(v.phase, "outside");
+            assert_eq!(v.assets.len(), 1);
+            assert_eq!(v.assets[0].difference, Some(parse_amount("-400").unwrap()));
+        }
+
+        // When the reporting side matches and no side failed, an unset or not-reported sibling still yields UNSET.
+        for (partner_read, expected_code) in [
+            (ReportRead::Unset, ""),
+            (ReportRead::NotReported, NOT_REPORTED),
+        ] {
+            let sources = FakeReportSources {
+                venue: ReportRead::Reported {
+                    as_of: as_of.clone(),
+                    balances: vec![("USDC".to_owned(), "-1000".to_owned())],
+                },
+                partner: partner_read,
+            };
+            let v = judge_reports(&set, &book, &totals, at_ms, &sources, Some(&tol)).unwrap();
+            assert_eq!(v.status, Status::Unset);
+            assert_eq!(v.error_code, expected_code);
+            assert_eq!(v.outside_side, "unset");
+            assert_eq!(v.assets.len(), 1);
+            assert_eq!(v.assets[0].observed, Some(parse_amount("-1500").unwrap()));
+            assert_eq!(v.assets[0].expected, None);
+        }
+    }
+
+    #[test]
+    fn judge_reports_fails_when_venue_omits_or_adds_an_asset_while_partner_is_unset_or_not_reported()
+     {
+        let set = reports_set();
+        let tol = tol_zero();
+        let at_ms = 1_767_225_600_000;
+        let as_of = "2026-01-01T00:00:00.000Z".to_owned();
+
+        let accounts = vec![
+            ("a-venue-usdc".to_owned(), "USDC".to_owned()),
+            ("a-venue-btc".to_owned(), "BTC".to_owned()),
+            ("a-partner-usdc".to_owned(), "USDC".to_owned()),
+            ("a-partner-eth".to_owned(), "ETH".to_owned()),
+        ];
+        let owners = vec![
+            (
+                "a-venue-usdc".to_owned(),
+                "venue-builder-account:v1".to_owned(),
+            ),
+            (
+                "a-venue-btc".to_owned(),
+                "venue-builder-account:v1".to_owned(),
+            ),
+            ("a-partner-usdc".to_owned(), "partner-reserve:p1".to_owned()),
+            ("a-partner-eth".to_owned(), "partner-reserve:p1".to_owned()),
+        ];
+        let balances = vec![
+            ("a-venue-usdc".to_owned(), parse_amount("-1000").unwrap()),
+            ("a-venue-btc".to_owned(), parse_amount("-1").unwrap()),
+            ("a-partner-usdc".to_owned(), parse_amount("-500").unwrap()),
+            ("a-partner-eth".to_owned(), parse_amount("-5").unwrap()),
+        ];
+        let totals = judge::sum_by_asset(&accounts, &amount_of(&balances)).unwrap();
+        let book = Book {
+            accounts,
+            owners,
+            account_ids: vec![
+                "a-partner-eth".to_owned(),
+                "a-partner-usdc".to_owned(),
+                "a-venue-btc".to_owned(),
+                "a-venue-usdc".to_owned(),
+            ],
+            balances,
+            replayed: Vec::new(),
+            drift: None,
+        };
+
+        // Venue matches USDC and omits BTC; partner is Unset or NotReported -> FAIL with missing: outside on BTC.
+        for partner_read in [ReportRead::Unset, ReportRead::NotReported] {
+            let sources = FakeReportSources {
+                venue: ReportRead::Reported {
+                    as_of: as_of.clone(),
+                    balances: vec![("USDC".to_owned(), "-1000".to_owned())],
+                },
+                partner: partner_read,
+            };
+            let v = judge_reports(&set, &book, &totals, at_ms, &sources, Some(&tol)).unwrap();
+            assert_eq!(v.status, Status::Fail);
+            assert_eq!(v.phase, "outside");
+            assert_eq!(v.outside_side, "snapshot");
+            assert_eq!(judge::compared_of(&v.assets), 1);
+            let btc = v.assets.iter().find(|a| a.asset_id == "BTC").unwrap();
+            assert_eq!(btc.missing, Some("outside"));
+            assert_eq!(btc.observed, Some(parse_amount("-1").unwrap()));
+            assert_eq!(btc.expected, None);
+        }
+
+        // Venue reports ETH (-2) that venue's ledger does not hold (even though unset partner holds ETH -5) -> FAIL with missing: ledger.
+        let sources = FakeReportSources {
+            venue: ReportRead::Reported {
+                as_of,
+                balances: vec![
+                    ("USDC".to_owned(), "-1000".to_owned()),
+                    ("BTC".to_owned(), "-1".to_owned()),
+                    ("ETH".to_owned(), "-2".to_owned()),
+                ],
+            },
+            partner: ReportRead::Unset,
+        };
+        let v = judge_reports(&set, &book, &totals, at_ms, &sources, Some(&tol)).unwrap();
+        assert_eq!(v.status, Status::Fail);
+        assert_eq!(v.phase, "outside");
+        let eth = v.assets.iter().find(|a| a.asset_id == "ETH").unwrap();
+        assert_eq!(eth.missing, Some("ledger"));
+        assert_eq!(eth.observed, None);
+        assert_eq!(eth.expected, Some(parse_amount("-2").unwrap()));
+    }
+}
