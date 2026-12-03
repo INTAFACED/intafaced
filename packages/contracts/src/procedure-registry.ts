@@ -2154,6 +2154,7 @@ import {
   PAY_MERCHANT_RECEIVING_WALLET_GET,
   PAY_MERCHANT_RECEIVING_WALLET_OUTSIDE_FUNDS,
   PAY_MERCHANT_RECEIVING_WALLET_SAVE,
+  PAY_MERCHANT_RECEIVING_WALLET_CANCEL_PENDING,
 } from './pay-merchant-receiving-wallet-procedures.js';
 
 import {
@@ -5113,6 +5114,7 @@ const part_pay_merchant_receiving_wallet_procedures: readonly ProcedureRecord[] 
   PAY_MERCHANT_RECEIVING_WALLET_GET,
   PAY_MERCHANT_RECEIVING_WALLET_OUTSIDE_FUNDS,
   PAY_MERCHANT_RECEIVING_WALLET_SAVE,
+  PAY_MERCHANT_RECEIVING_WALLET_CANCEL_PENDING,
 ];
 
 const part_pay_merchant_stores_procedures: readonly ProcedureRecord[] = [

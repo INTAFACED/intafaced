@@ -3,7 +3,7 @@ import type { ProcedureInput, ProcedureOutput } from '@intafaced/contracts/proce
 import { callAs, type ApiClient, type ApiResult, type AppProcedure } from '../../../shared/api';
 import { portalRefusal, refusalText } from './refusal';
 import * as p from './schemas';
-import { confirmDestination, type DestinationProof } from './access/destination-step-up';
+import { confirmDestination, confirmReceivingWallet, type DestinationProof } from './access/destination-step-up';
 
 export const PAGE_SIZE = 25;
 
@@ -65,6 +65,20 @@ export function portalTools(api: ApiClient, userId: string | null) {
     destination: { merchantId: string; railId: string; kind: string; ref: string },
     proof: DestinationProof,
   ) => signedIn() ?? confirmDestination(api, destination, proof);
-  return { userId, queryRecord, queryRecordAs, mutateRecord, listRecord, listRecordAs, confirmDestinationStepUp };
+  /** The fresh-code confirmation a receiving wallet needs is asked of the identity service, on the same session. */
+  const confirmReceivingWalletStepUp = (
+    wallet: { merchantId: string; family: 'evm'; extendedPublicKey: string },
+    proof: DestinationProof,
+  ) => signedIn() ?? confirmReceivingWallet(api, wallet, proof);
+  return {
+    userId,
+    queryRecord,
+    queryRecordAs,
+    mutateRecord,
+    listRecord,
+    listRecordAs,
+    confirmDestinationStepUp,
+    confirmReceivingWalletStepUp,
+  };
 }
 export type PortalTools = ReturnType<typeof portalTools>;

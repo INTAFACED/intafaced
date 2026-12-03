@@ -63,6 +63,16 @@ export function createStepUpMock(ctx, { mode = 'ok' } = {}) {
         held.scope === 'pay.step_up.payoutDestination.set',
       );
     },
+    /** True once for an approval `stepUp.complete` issued for this receiving wallet (svc-pay consumes it). */
+    spendReceivingWalletApproval(id, wallet) {
+      const held = approvals.get(id);
+      approvals.delete(id);
+      return Boolean(
+        held &&
+        ['merchantId', 'family', 'extendedPublicKey'].every((k) => held.fields[k] === wallet[k]) &&
+        held.scope === 'pay.step_up.receivingWallet.save',
+      );
+    },
     async handle(procedure, input, route) {
       if (procedure === 'stepUp.begin') {
         if (mode === 'keys') return refuse(route, 403, '', 'API keys and sub-accounts cannot confirm a payment');
