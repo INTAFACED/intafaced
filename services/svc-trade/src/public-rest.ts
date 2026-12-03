@@ -12,7 +12,7 @@ import { readTradePlanes } from './futures/plane-capabilities.js';
 import { checkMarginModeForFuturesOpen, NAMED_MARGIN_MODES } from './futures/margin-mode.js';
 import { isPremarket } from './futures/premarket.js';
 import { visibleOnPublicBoard } from './futures/futures-reads.js';
-import { badRequest, badSymbol, notSupported, toCcxtError, type CcxtErrorResponse } from './ccxt-errors.js';
+import { badRequest, badSymbol, logMappedUpstreamError, notSupported, toCcxtError, type CcxtErrorResponse } from './ccxt-errors.js';
 import type { EngineDepth } from './spot/matching-client.js';
 import { MatchingNoBookError, MatchingUnavailableError } from './spot/matching-client.js';
 import { fxNamedDegrade, isFxProduct } from './spot/fx-product.js';
@@ -221,6 +221,7 @@ function sendCcxt(reply: FastifyReply, res: CcxtErrorResponse): FastifyReply {
 function sendMapped(reply: FastifyReply, err: unknown): FastifyReply {
   const mapped = toCcxtError(err);
   if (!mapped) throw err;
+  logMappedUpstreamError(reply.log, err, mapped);
   return sendCcxt(reply, mapped);
 }
 

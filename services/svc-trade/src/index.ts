@@ -269,6 +269,7 @@ import { registerLocalTestTapeRoutes } from './spot/local-test-tape-routes.js';
 import { testAgeDoorOpen } from '@intafaced/service-kit';
 import { ageOtcQuote, registerTestAgeDoor } from './test-age-door.js';
 import { logTrpcServerFault } from './trpc-error-log.js';
+import { installTradeErrorHandler } from './error-handler.js';
 import { withPreTradeCreditPlace, withPreTradeCreditOpen } from './futures/pretrade-credit.js';
 import { withPositionModePlace, withPositionModeOpen } from './futures/position-mode.js';
 import { withNativeQtyUpAmend } from './spot/qty-up-amend.js';
@@ -396,6 +397,7 @@ const bus = await JetStreamEventBus.connect({
 const feeSchedule = parseFeeScheduleJson(env.TRADE_FEE_SCHEDULE);
 assertMakerRebatesPayable(feeSchedule);
 const app = Fastify({ logger: { level: env.LOG_LEVEL }, maxParamLength: 5_000 });
+installTradeErrorHandler(app);
 // Before any route: every /api/v1 route declares who may call it, and GET /api/v1/routes publishes the list.
 installRouteInventory(app, { edgeSecret: env.EDGE_PRINCIPAL_SECRET, edgeTrust: edgeTrustFromEnv(env), serviceName: env.SERVICE_NAME });
 retainRawBody(app);

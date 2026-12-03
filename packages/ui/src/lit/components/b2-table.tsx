@@ -64,6 +64,8 @@ interface TableBase<Row> {
   empty?: React.ReactNode;
   /** The row's own marks (`data-testid`, the record's id). */
   rowMarks?: (row: Row) => DataMarks;
+  /** The empty row's own marks (what a room's tests find it by). */
+  emptyMarks?: DataMarks;
   /** Desk rows: the dense row height and type. */
   dense?: boolean;
   /** A wide table: it scrolls sideways in a labelled region of its own (a keyboard stop, so it can be scrolled). */
@@ -194,6 +196,7 @@ export function Table<Row>({
   onSort,
   empty,
   rowMarks,
+  emptyMarks,
   headMarks,
   busy,
   virtual,
@@ -265,7 +268,7 @@ export function Table<Row>({
   };
   const emptyRow =
     rows.length === 0 && empty !== undefined ? (
-      <tr data-empty="">
+      <tr {...emptyMarks} data-empty="">
         <td colSpan={cols.length}>{empty}</td>
       </tr>
     ) : null;

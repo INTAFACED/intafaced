@@ -67,6 +67,25 @@ test('a newer pull_request_target seal run on the head is the one that writes', 
   assert.equal(newerRun(undefined, RUN), null);
 });
 
+test('a re-run of an older run is the newest: newer is the attempt that started later, not the higher id (intafaced #12580)', () => {
+  const rerun = [
+    { id: 123, event: 'pull_request_target', run_started_at: '2026-12-02T19:36:21Z' }, // attempt 2
+    { id: 200, event: 'pull_request_target', run_started_at: '2026-12-02T19:34:51Z' }, // attempt 1, its seal skipped
+  ];
+  assert.equal(newerRun(rerun, '123'), null, 'the re-run writes, open and close alike');
+  assert.equal(newerRun(rerun, '200').id, 123, 'the higher id, started earlier, defers to the re-run');
+  const same = [
+    { id: 123, event: 'pull_request_target', run_started_at: '2026-12-02T19:00:00Z' },
+    { id: 200, event: 'pull_request_target', run_started_at: '2026-12-02T19:00:00Z' },
+  ];
+  assert.equal(newerRun(same, '123').id, 200, 'a tie falls back to the id');
+  assert.equal(
+    newerRun([{ id: 200, event: 'pull_request_target', run_started_at: '2026-12-02T19:00:00Z' }], '123').id,
+    200,
+    'this run unlisted: the id decides',
+  );
+});
+
 test('--open makes an in-progress check on the head, named by the run, when the run has none open', async () => {
   const f = fake({ listed: [check({ status: 'completed' })] });
   assert.deepEqual(await open({ ...f, ...ctx }), { id: 900 });
@@ -192,6 +211,26 @@ test("merge-seal.yml: the App's key reaches only its mint steps, the token only 
   assert.match(publish, /\n {4}if: \$\{\{ always\(\) && needs\.seal\.result != 'skipped' \}\}\n/);
   assert.match(publish, /JOB_STATUS: \$\{\{ needs\.seal\.result \}\}/);
   assert.doesNotMatch(text, /job\.status/, 'the verdict is never read before the seal job has ended');
+});
+
+test("merge-seal.yml: a first attempt opens the App's check only once it seals now, so a waiting draft shows none in progress", () => {
+  const text = readFileSync(new URL('../../.github/workflows/merge-seal.yml', import.meta.url), 'utf8');
+  const now = text.slice(text.indexOf('\n  now:\n'), text.indexOf('\n  seal:\n'));
+  const at = (re) => now.search(re);
+  assert.ok(at(/run: node tooling\/ci\/journey-seal\.mjs --seal-now/) > 0);
+  assert.ok(
+    at(/run: node tooling\/ci\/journey-seal\.mjs --seal-now/) < at(/- name: Mint the seal App's token/),
+    'the decision comes before the mint, so a waiting run mints nothing',
+  );
+  assert.match(
+    now,
+    /- name: Mint the seal App's token\n {8}id: app-token\n {8}continue-on-error: true\n {8}if: \$\{\{ !cancelled\(\) && \(steps\.now\.outcome != 'success' \|\| steps\.now\.outputs\.now == 'true'\) \}\}\n/,
+    'minted when the seal runs now, or when the decision failed and the seal runs at once',
+  );
+  assert.match(
+    now,
+    /- name: Open the App's CI merge seal on this head\n {8}continue-on-error: true\n {8}if: \$\{\{ !cancelled\(\) && steps\.app-token\.outcome == 'success' \}\}\n/,
+  );
 });
 
 test('a run made while an older one writes: the older run sets what it wrote to cancelled, never leaving a green newest', async () => {

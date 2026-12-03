@@ -37,6 +37,7 @@ import {
   invalidOrder,
   notSupported,
   permissionDenied,
+  logMappedUpstreamError,
   toCcxtError,
   type CcxtErrorResponse,
 } from './ccxt-errors.js';
@@ -1416,6 +1417,7 @@ function sendDomainError(reply: FastifyReply, err: unknown): FastifyReply | null
   }
   const mapped = toCcxtError(err);
   if (!mapped) return null;
+  logMappedUpstreamError(reply.log, err, mapped);
   return sendCcxt(reply, mapped);
 }
 
@@ -2800,6 +2802,7 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
         input = withFeeCurrency(mapCreateOrderBody(parsed.data), await feeCurrencyFor(deps, parsed.data, rawItem));
       } catch (err) {
         const mapped = toCcxtError(err);
+        if (mapped) logMappedUpstreamError(reply.log, err, mapped);
         if (mapped?.body.intafacedCode === SETTLEMENT_PENDING) {
           // The engine may have acted: never report it as refused.
           results.push({ ...base, status: 'unknown', error: mapped.body });
@@ -2844,6 +2847,7 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
         }
       } catch (err) {
         const mapped = toCcxtError(err);
+        if (mapped) logMappedUpstreamError(reply.log, err, mapped);
         if (mapped?.body.intafacedCode === SETTLEMENT_PENDING) {
           // The engine may have acted: never report it as refused.
           results.push({ ...base, status: 'unknown', error: mapped.body });
@@ -2966,6 +2970,7 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
       } catch (err) {
         const mapped = toCcxtError(err);
         if (mapped) {
+          logMappedUpstreamError(reply.log, err, mapped);
           results.push({ ...base, status: 'REFUSED', error: mapped.body });
         } else {
           results.push(batchAmendUnknownItem(base));
@@ -3069,6 +3074,7 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
         }
       } catch (err) {
         const mapped = toCcxtError(err);
+        if (mapped) logMappedUpstreamError(reply.log, err, mapped);
         if (mapped?.body.intafacedCode === SETTLEMENT_PENDING) {
           // The engine may have acted: never report it as refused.
           results.push({ ...base, status: 'unknown', error: mapped.body });

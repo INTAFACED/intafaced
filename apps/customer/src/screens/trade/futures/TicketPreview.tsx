@@ -100,6 +100,7 @@ export function TicketPreview({
       ? p('Venue fees', { taker: bpsToPercent(market.takerFeeBps.value), maker: bpsToPercent(market.makerFeeBps.value) })
       : p('Venue fees by tier');
   const first = wallet.wallets[0];
+  const connectedOnOtherNetwork = wallet.status === 'connected' && wallet.guard !== null && !wallet.guard.ok;
   return (
     <section className="lt-panel" aria-label={t('Ticket')} data-testid="venue-ticket-preview">
       <h2 className="lt-panel-title">{t('Ticket')}</h2>
@@ -161,7 +162,11 @@ export function TicketPreview({
         {fees}
       </p>
       <p className="lt-hint">{status.tradesSignedBy === 'session_key' ? p('Next step') : p('Next step wallet')}</p>
-      {first ? (
+      {connectedOnOtherNetwork ? (
+        <Button tone="primary" data-testid="venue-ticket-preview-go" onClick={() => void wallet.switchNetwork()}>
+          {p('Switch go')}
+        </Button>
+      ) : first ? (
         <Button
           tone="primary"
           data-testid="venue-ticket-preview-go"
