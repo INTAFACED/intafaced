@@ -2209,6 +2209,7 @@ export interface UserVenueDescriptor extends VenueDescriptor {
    * session, svc-trade src/venue/session-key.ts). A venue that declares none is read as `owner_wallet` (`tradesSignedByOf`).
    */
   readonly tradesSignedBy?: VenueTradeSigner;
+  readonly withdrawalAssets?: Readonly<Record<string, string>>;
 }
 
 export type VenueTradeSigner = 'owner_wallet' | 'session_key';
@@ -2216,6 +2217,13 @@ export type VenueTradeSigner = 'owner_wallet' | 'session_key';
 /** Who signs `venue`'s trading actions: what it declares, or the owner's wallet when it declares none. */
 export function tradesSignedByOf(venue: Pick<UserVenueDescriptor, 'tradesSignedBy'>): VenueTradeSigner {
   return venue.tradesSignedBy === 'session_key' ? 'session_key' : 'owner_wallet';
+}
+
+export function withdrawalAssetOf(venue: Pick<UserVenueDescriptor, 'withdrawalAssets'>, asset: string): string {
+  const map = venue.withdrawalAssets;
+  if (!map || !Object.hasOwn(map, asset)) return asset;
+  const mapped = map[asset];
+  return typeof mapped === 'string' && mapped.trim() !== '' ? mapped : asset;
 }
 
 /** How a venue holds positions on one contract: one net position, or a long and a short side by side. */
