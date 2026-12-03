@@ -141,15 +141,12 @@ export function ChainTab({
   const sorted = sortRows(rows, CHAIN_SORTING, sort);
 
   const gaps = policy.status === 'ready' ? policyGaps(policy.data) : [];
+  const gapWords = gaps.map((g) => (g === 'settlement' ? t('Blocker settlement') : t('Blocker fixing')));
   const none =
     markets.status === 'ready' && all.length === 0 ? (
       <EmptyState
         title={t('No option contract is listed')}
-        body={
-          policy.status === 'ready'
-            ? [...gaps.map((g) => (g === 'settlement' ? t('Blocker settlement') : t('Blocker fixing'))), t('Blocker terms')].join(' ')
-            : t('Blocker generic')
-        }
+        body={policy.status === 'ready' ? [...gapWords, t('Blocker terms')].join(' ') : t('Blocker generic')}
       />
     ) : (
       <EmptyState title={t('No contract matches')} body={t('Clear a filter')} />
@@ -187,6 +184,7 @@ export function ChainTab({
         </span>
       </div>
       <p className="lt-hint">{t('No quote feed hint')}</p>
+      {all.length > 0 && gapWords.length > 0 ? <p className="lt-hint">{[t('Live options closed'), ...gapWords].join(' ')}</p> : null}
       {markets.status === 'loading' || markets.status === 'empty' ? (
         <StateBlock kind="loading" rows={3} />
       ) : markets.status === 'error' ? (
