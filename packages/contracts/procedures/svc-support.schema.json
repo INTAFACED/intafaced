@@ -12078,7 +12078,7 @@
                                 },
                                 "preset": {
                                   "type": "string",
-                                  "enum": ["classic", "advanced", "trade", "chart-focus", "two-charts"]
+                                  "enum": ["classic", "advanced", "trade", "chart-focus", "two-charts", "pnl"]
                                 },
                                 "panels": {
                                   "minItems": 1,

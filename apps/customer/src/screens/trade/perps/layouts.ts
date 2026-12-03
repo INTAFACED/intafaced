@@ -1,5 +1,5 @@
 /**
- * The perp desk's layouts (/trade/perps): the three presets (Trade, Chart focus, Two charts) and the person's own
+ * The perp desk's layouts (/trade/perps): the presets (Trade, Chart focus, Two charts, P&L) and the person's own
  * layouts, created from scratch or from a preset, switched, renamed and deleted, kept on this device as v2 workspaces
  * (`readDeskWorkspace` reads each stored desk, so a v1 desk would load too, and is then refused as one this desk cannot
  * draw). Pure rules, no React: the frame (`PerpsFrame.tsx`) draws a layout from its tree (`treeOf`) and writes every
@@ -35,9 +35,11 @@ import { createLinkGroups, joinGroup, leaveGroup, type DeskLinks, type PanelId }
 export { DESK_PERP_PRESET_IDS, type DeskPerpPresetId };
 
 /** The panel types this desk draws. */
-const PERP_PANEL_TYPES = ['watchlist', 'chart', 'positions', 'order-entry'] as const;
+const PERP_PANEL_TYPES = ['watchlist', 'chart', 'positions', 'order-entry', 'pnl', 'closed-trades'] as const;
+/** The panels on the whole venue account: no market of their own. */
+const ACCOUNT_SET: readonly string[] = ['pnl', 'closed-trades'];
 /** The order's panels: drawn on the desk's one market, always linked together. */
-const ORDER_SET: readonly string[] = ['watchlist', 'positions', 'order-entry'];
+const ORDER_SET: readonly string[] = ['watchlist', 'positions', 'order-entry', ...ACCOUNT_SET];
 
 /** The smallest a panel gets, in grid columns or rows (an eighth of the desk, as the borders kept before). */
 export const MIN_CELLS = 3;
@@ -98,7 +100,7 @@ export function startFrom(from: DeskPerpPresetId | 'scratch', markets: Markets):
   return { ...desk, links: { members: { ...desk.links?.members }, groups } };
 }
 
-/** The layouts a device starts with: the three presets. */
+/** The layouts a device starts with: the presets. */
 export function firstLayouts(names: Record<DeskPerpPresetId, string>, markets: Markets): PerpLayouts {
   return {
     layouts: DESK_PERP_PRESET_IDS.map((preset) => ({ id: preset, name: names[preset], desk: startFrom(preset, markets) })),
@@ -321,6 +323,8 @@ export function resetBorders(desk: DeskWorkspaceV2): DeskWorkspaceV2 {
   return { ...desk, panels: desk.panels.map((p) => ({ ...p, grid: { ...base.panels.find((b) => b.id === p.id)!.grid } })) };
 }
 
+/** Whether a panel shows the whole account, so no market is chosen or linked in it. */
+export const onAccount = (panel: DeskPanel) => ACCOUNT_SET.includes(panel.type);
 const isOrderSet = (panel: DeskPanel) => ORDER_SET.includes(panel.type);
 const orderPanel = (desk: DeskWorkspaceV2) => desk.panels.find((panel) => panel.type === 'order-entry')!;
 

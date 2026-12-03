@@ -18,6 +18,7 @@ import { DeskSettingsKey } from './DeskSettings';
 import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
 import { AccountChip, HotkeysEntry } from './DeskAccount';
 import { DeskMarkets } from './DeskMarkets';
+import { AccountPnl, ClosedTrades } from './DeskPnl';
 import { Panel, type PanelHead } from './Panel';
 import { PerpsChart, useChartView } from './PerpsChart';
 import { useTradingKeys } from './trading-keys';
@@ -36,6 +37,7 @@ import {
   MIN_CELLS,
   moveBorder,
   moveTo,
+  onAccount,
   readLayouts,
   renameLayout,
   resetBorder,
@@ -60,9 +62,9 @@ export const LAYOUTS_KEY = 'intafaced.trade.perps.layouts';
 
 /**
  * The new perp desk's frame (Desk 1's arrangement, the redesign's chrome): the top bar with the layout tabs, the totals
- * strip, then the shown layout's panels in docked columns (`layouts.ts`). The three presets are Trade (markets, the
- * chart over the positions, the order ticket a full-height column), Chart focus (no markets column, a taller chart) and
- * Two charts (a second chart in its own link group). Every border between panels is dragged (or moved with the arrow
+ * strip, then the shown layout's panels in docked columns (`layouts.ts`). The presets are Trade (markets, the
+ * chart over the positions, the order ticket a full-height column), Chart focus (no markets column, a taller chart), Two
+ * charts (a second chart in its own link group) and P&L (the account's value, P&L and closed trades over the positions). Every border between panels is dragged (or moved with the arrow
  * keys) a grid step at a time; a double click puts it back where the layout's preset has it. Each change is kept on this
  * device. The frame fills the window below the app's bar, each panel scrolling on its own, so the page itself never
  * scrolls on a computer. On a phone the panels stack in the page.
@@ -79,6 +81,7 @@ export function PerpsFrame(parts: DeskParts) {
     trade: t('Preset trade'),
     'chart-focus': t('Preset chart focus'),
     'two-charts': t('Preset two charts'),
+    pnl: t('Preset pnl'),
   };
   const [state, setState] = useDeviceStored<PerpLayouts>(
     LAYOUTS_KEY,
@@ -231,7 +234,7 @@ function fitToWindow(el: HTMLDivElement | null) {
 
 /**
  * The layout tabs at the start of the top bar (S10): one per layout, the shown one lit, each with its own menu (rename,
- * delete); then + opens the new-layout popover: start from scratch, or from one of the three presets. + sits after the
+ * delete); then + opens the new-layout popover: start from scratch, or from a preset. + sits after the
  * tabs, outside their scrolling strip, so the popover it opens is drawn whole over the desk instead of clipped by it.
  */
 function LayoutTabs({
@@ -490,6 +493,8 @@ const PANEL_WORDS = {
   chart: { name: 'Chart', testId: 'perps-chart' },
   positions: { name: 'Positions and orders', testId: 'perps-blotter' },
   'order-entry': { name: 'Order', testId: 'perps-ticket' },
+  pnl: { name: 'Account pnl', testId: 'perps-pnl' },
+  'closed-trades': { name: 'Closed trades', testId: 'perps-closed-trades' },
 } as const;
 
 const wordsOf = (panel: DeskPanel) => PANEL_WORDS[panel.type as keyof typeof PANEL_WORDS];
@@ -548,7 +553,7 @@ function LayoutPanel({ parts, desk, deskMarket, layer, setDesk, applyLink, openA
     link: colour
       ? { group: String(COLOUR_NUMBER[colour]), label: t('Link group', { symbol: shown.symbol, n: COLOUR_NUMBER[colour] }) }
       : { group: 'none', label: t('Not linked', { symbol: shown.symbol }) },
-    items: [...linkItems, ...unlinkItem],
+    items: onAccount(panel) ? [] : [...linkItems, ...unlinkItem],
   };
   if (isChart)
     return (
@@ -579,7 +584,7 @@ function LayoutPanel({ parts, desk, deskMarket, layer, setDesk, applyLink, openA
       />
     );
   return (
-    <Panel name={name} head={head} testId={testId} type={panel.type}>
+    <Panel name={name} head={head} testId={testId} type={panel.type} account={onAccount(panel)}>
       {panel.type === 'watchlist' ? (
         <>
           <PortalContainer container={layer}>
@@ -592,6 +597,10 @@ function LayoutPanel({ parts, desk, deskMarket, layer, setDesk, applyLink, openA
           {parts.blotter}
           {parts.specs}
         </>
+      ) : panel.type === 'pnl' ? (
+        <AccountPnl status={parts.status} owner={parts.owner} />
+      ) : panel.type === 'closed-trades' ? (
+        <ClosedTrades status={parts.status} owner={parts.owner} />
       ) : (
         parts.ticket
       )}

@@ -174,9 +174,9 @@ describe("today's layouts", () => {
   });
 });
 
-describe("the perp desk's three presets", () => {
+describe("the perp desk's presets", () => {
   it('each round-trips through a saved layout and JSON unchanged, read as v2 as it is, with no v1 form', () => {
-    expect(DESK_PERP_PRESET_IDS).toEqual(['trade', 'chart-focus', 'two-charts']);
+    expect(DESK_PERP_PRESET_IDS).toEqual(['trade', 'chart-focus', 'two-charts', 'pnl']);
     for (const id of DESK_PERP_PRESET_IDS) {
       const desk = DESK_PERP_PRESETS[id];
       expect(desk.preset).toBe(id);
