@@ -1902,8 +1902,9 @@ fn unset_rows(totals: &Totals, tolerance: Option<&Tolerance>) -> Result<Vec<Evid
 
 /// A control over `reports`: the ledger's own records at each named place against that reporter's own report for the
 /// same instant, each with its as-of. A reporter with no report published by then is `not_reported` and one with no
-/// address `unset`: either leaves the run UNSET, never a match. A report that cannot be read is ERROR. Each reporter is
-/// judged on its own accounts, and the per-asset rows on the sums, so a break at one place never cancels another's.
+/// address `unset`: either leaves the run UNSET when no reporting side failed, never a match. A report that cannot be
+/// read is ERROR. Each reporter is judged on its own accounts, and the per-asset rows on the sums, so a break at one
+/// place never cancels another's.
 fn judge_reports(
     set: &Json,
     book: &Book,
@@ -1917,6 +1918,7 @@ fn judge_reports(
     let only_asset = text(set, "assetId");
     let mut sides: Vec<Json> = Vec::new();
     let mut each: Vec<Evidence> = Vec::new();
+    let mut reported_ledger: Totals = Vec::new();
     let mut expected: Totals = Vec::new();
     let mut not_reported = false;
     let mut unset = false;
@@ -1959,6 +1961,17 @@ fn judge_reports(
                 ("not_reported".to_owned(), unset_rows(&ledger, tolerance)?)
             }
             ReportRead::Reported { as_of, balances } => {
+                for (asset, amount) in &ledger {
+                    match reported_ledger.iter_mut().find(|(a, _)| a == asset) {
+                        Some((_, slot)) => {
+                            *slot = slot.checked_add(*amount).ok_or_else(|| {
+                                "a reconciliation figure does not fit the ledger's arithmetic"
+                                    .to_owned()
+                            })?;
+                        }
+                        None => reported_ledger.push((asset.clone(), *amount)),
+                    }
+                }
                 let mut figures: Totals = Vec::new();
                 for (asset, amount) in &balances {
                     if only_asset.as_ref().is_none_or(|o| o == asset) {
@@ -1995,6 +2008,21 @@ fn judge_reports(
     }
     let sources_seen = sources_json(&read_at, "unset", "unset");
     if unset || not_reported {
+        // A proven break on any reporting side fails ahead of an unset or not-reported sibling.
+        if judge::fold_assets(&each, true)? == Status::Fail {
+            let assets = judge::equal_assets(&reported_ledger, &expected, tolerance, false, false)?;
+            return Ok(Verdict {
+                reports: Some(sides),
+                ..verdict(
+                    Status::Fail,
+                    "outside",
+                    "",
+                    assets,
+                    "snapshot",
+                    sources_seen,
+                )
+            });
+        }
         return Ok(Verdict {
             reports: Some(sides),
             ..verdict(
