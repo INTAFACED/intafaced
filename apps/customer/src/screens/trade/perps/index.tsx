@@ -13,6 +13,7 @@ import { PerpLayoutsProvider, usePerpLayouts } from './layouts-book';
 import { deviceChartSettings } from './PerpsChart';
 import { PerpsFrame } from './PerpsFrame';
 import { perpsCopy, presetNames } from './copy';
+import './frame.css';
 import './perps.css';
 import './blotter.css';
 import './ticket.css';

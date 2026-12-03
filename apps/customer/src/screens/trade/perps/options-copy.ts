@@ -1,0 +1,30 @@
+import { defineCopy } from '../../../shared/i18n';
+
+/** English source only. The desk's options chain and its ticket; their orders keep the options room's own words. */
+export const deskOptionsCopy = defineCopy('trade.perps.options', {
+  'Chain view': 'Options chain view',
+  Chain: 'Chain',
+  Returns: 'Simulated returns',
+  Orders: 'Orders',
+  'Filter menu': 'Side, type and expiry',
+  'Sort strikes': 'Sort by strike',
+  Vol: 'Vol',
+  OI: 'OI',
+  COP: 'COP',
+  Ask: 'Ask',
+  Trade: 'Trade',
+  'Open ticket': 'Order ticket for {contract}',
+  'Contract terms': 'Terms of {contract}',
+  'No quotes': 'Volume, open interest, chance of profit and ask show — because no options quote feed is published.',
+  'None on base': 'No {base} option is listed. Contracts are listed on:',
+  'Show base': 'Show {base} options',
+  'Buy to open': 'Buy to open',
+  'Sell to open': 'Sell to open',
+  'Close ticket': 'Close the option ticket',
+  'Move ticket': 'Drag to move',
+  'Order type': 'Order type',
+  Steps: 'Size step {size} · price step {price}',
+  'You pay': 'Estimated cost',
+  'You receive': 'Estimated premium',
+  'Per contract': '{size} {base} a contract',
+});

@@ -3,9 +3,9 @@ import { Button } from '@intafaced/ui/lit';
 import { perpsCopy } from './copy';
 
 /** Which tab's list is empty: each has its own icon. */
-export type DeskEmptyKind = 'positions' | 'orders' | 'history';
+export type DeskEmptyKind = 'positions' | 'orders' | 'history' | 'recent';
 
-const ICON = { positions: ClipboardList, orders: ListOrdered, history: History } as const;
+const ICON = { positions: ClipboardList, orders: ListOrdered, history: History, recent: ListOrdered } as const;
 
 /**
  * The new perp desk's empty list (the redesign's empty state): one icon, one sentence and one small key that takes the

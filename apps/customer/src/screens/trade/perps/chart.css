@@ -304,6 +304,10 @@
   padding-block-start: 0.25rem;
   border-block-start: 1px solid var(--lit-grid-line);
 }
+.pdc-zoom svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
 .pdc-zoom {
   display: inline-flex;
   gap: 0.1rem;

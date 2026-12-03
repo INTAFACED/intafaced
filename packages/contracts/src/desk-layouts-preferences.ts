@@ -308,13 +308,13 @@ export function legacyDeskOf(desk: DeskWorkspace): DeskWorkspaceV1 | null {
 }
 
 /**
- * The perp desk's presets on the 24-column grid, each 24 rows high: docked columns. Markets take 7 columns, so at
- * 1440 wide Market, Mark, Funding and Open interest show whole with a live venue's figures in a two-digit-ranked list; the
- * order ticket 5 and the chart over the positions 2 to 1, as Desk 1 measures them (Two charts' halves keep a
- * little more of the height, as each one's figures take two rows). Every panel of the order's group
- * (the markets list, the positions and the ticket) is in green, the first link colour; the second chart of Two charts is in blue, on its own
- * market. Scanner is the market scanner, the chart and the ticket, all in green, so a row picked sets all three. Options has the chart beside the contract's payoff over the options chain, and its order panel opens on the
- * option ticket. A group's market here is a placeholder the desk replaces with the market it is on when the preset is opened.
+ * The perp desk's presets on the 24-column grid, docked columns over the window's 24 rows (`DESK_PERP_ROWS`). Trade is the
+ * redesign's desk: the account over the markets list, a tall chart, the recent orders over the positions, and the order
+ * ticket below the window in the last column (a panel from row 24 on), scrolled to when an order is started. Every panel
+ * of the order's group is in green, the first link colour; the second chart of Two charts is in blue, on its own market.
+ * Scanner is one market's summary, the scan and the chart, all in green, so a row picked sets them all; Options is the
+ * chart over the options chain. Both keep the order ticket below the window, as Trade does. A group's market
+ * here is a placeholder the desk replaces with the market it is on when the preset is opened.
  */
 export const DESK_PERP_ROWS = 24;
 const perpGroup = (symbol: string): DeskLinkContext => ({ symbol, venue: 'venue', kind: 'perpetual' });
@@ -324,13 +324,15 @@ export const DESK_PERP_PRESETS: Record<DeskPerpPresetId, DeskWorkspaceV2> = {
     columns: DESK_GRID_COLUMNS,
     preset: 'trade',
     panels: [
-      { id: 'markets', type: 'watchlist', settings: {}, grid: { x: 0, y: 0, w: 7, h: 24 } },
-      { id: 'chart', type: 'chart', settings: {}, grid: { x: 7, y: 0, w: 12, h: 16 } },
-      { id: 'positions', type: 'positions', settings: {}, grid: { x: 7, y: 16, w: 12, h: 8 } },
-      { id: 'order', type: 'order-entry', settings: {}, grid: { x: 19, y: 0, w: 5, h: 24 } },
+      { id: 'account', type: 'account', settings: {}, grid: { x: 0, y: 0, w: 6, h: 10 } },
+      { id: 'markets', type: 'watchlist', settings: {}, grid: { x: 0, y: 10, w: 6, h: 14 } },
+      { id: 'chart', type: 'chart', settings: {}, grid: { x: 6, y: 0, w: 12, h: 24 } },
+      { id: 'orders', type: 'orders', settings: {}, grid: { x: 18, y: 0, w: 6, h: 11 } },
+      { id: 'positions', type: 'positions', settings: {}, grid: { x: 18, y: 11, w: 6, h: 13 } },
+      { id: 'order', type: 'order-entry', settings: {}, grid: { x: 18, y: DESK_PERP_ROWS, w: 6, h: DESK_PERP_ROWS } },
     ],
     links: {
-      members: { markets: 'green', chart: 'green', positions: 'green', order: 'green' },
+      members: { account: 'green', markets: 'green', chart: 'green', orders: 'green', positions: 'green', order: 'green' },
       groups: { green: perpGroup('BTC-PERP') },
     },
   },
@@ -365,11 +367,15 @@ export const DESK_PERP_PRESETS: Record<DeskPerpPresetId, DeskWorkspaceV2> = {
     columns: DESK_GRID_COLUMNS,
     preset: 'scanner',
     panels: [
-      { id: 'scanner', type: 'scanner', settings: {}, grid: { x: 0, y: 0, w: 8, h: 24 } },
-      { id: 'chart', type: 'chart', settings: {}, grid: { x: 8, y: 0, w: 11, h: 24 } },
-      { id: 'order', type: 'order-entry', settings: {}, grid: { x: 19, y: 0, w: 5, h: 24 } },
+      { id: 'asset', type: 'asset', settings: {}, grid: { x: 0, y: 0, w: 6, h: 24 } },
+      { id: 'scanner', type: 'scanner', settings: {}, grid: { x: 6, y: 0, w: 8, h: 24 } },
+      { id: 'chart', type: 'chart', settings: {}, grid: { x: 14, y: 0, w: 10, h: 24 } },
+      { id: 'order', type: 'order-entry', settings: {}, grid: { x: 14, y: DESK_PERP_ROWS, w: 10, h: DESK_PERP_ROWS } },
     ],
-    links: { members: { scanner: 'green', chart: 'green', order: 'green' }, groups: { green: perpGroup('BTC-PERP') } },
+    links: {
+      members: { asset: 'green', scanner: 'green', chart: 'green', order: 'green' },
+      groups: { green: perpGroup('BTC-PERP') },
+    },
   },
   pnl: {
     v: 2,
@@ -391,13 +397,16 @@ export const DESK_PERP_PRESETS: Record<DeskPerpPresetId, DeskWorkspaceV2> = {
     columns: DESK_GRID_COLUMNS,
     preset: 'options',
     panels: [
-      { id: 'chart', type: 'chart', settings: {}, grid: { x: 0, y: 0, w: 12, h: 14 } },
-      { id: 'payoff', type: 'option-payoff', settings: {}, grid: { x: 12, y: 0, w: 7, h: 14 } },
-      { id: 'chain', type: 'option-chain', settings: {}, grid: { x: 0, y: 14, w: 19, h: 10 } },
-      { id: 'order', type: 'order-entry', settings: {}, grid: { x: 19, y: 0, w: 5, h: 24 } },
+      { id: 'account', type: 'account', settings: {}, grid: { x: 0, y: 0, w: 6, h: 12 } },
+      { id: 'markets', type: 'watchlist', settings: {}, grid: { x: 0, y: 12, w: 6, h: 12 } },
+      { id: 'chart', type: 'chart', settings: {}, grid: { x: 6, y: 0, w: 12, h: 12 } },
+      { id: 'chain', type: 'option-chain', settings: {}, grid: { x: 6, y: 12, w: 12, h: 12 } },
+      { id: 'orders', type: 'orders', settings: {}, grid: { x: 18, y: 0, w: 6, h: 12 } },
+      { id: 'positions', type: 'positions', settings: {}, grid: { x: 18, y: 12, w: 6, h: 12 } },
+      { id: 'order', type: 'order-entry', settings: {}, grid: { x: 18, y: DESK_PERP_ROWS, w: 6, h: DESK_PERP_ROWS } },
     ],
     links: {
-      members: { chart: 'green', payoff: 'green', chain: 'green', order: 'green' },
+      members: { account: 'green', markets: 'green', chart: 'green', chain: 'green', orders: 'green', positions: 'green', order: 'green' },
       groups: { green: perpGroup('BTC-PERP') },
     },
   },

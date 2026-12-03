@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { venueChartCandlesReadSchema, type VenueChartCandlesRead } from '@intafaced/contracts/trade-venue-door';
+import { venueChartCandlesReadSchema, type VenueCandle, type VenueChartCandlesRead } from '@intafaced/contracts/trade-venue-door';
 import { compareDecimal } from './decimal';
 import { useDataEnv, useSource } from './hooks';
 import type { Fetcher } from './poll';
@@ -58,4 +58,23 @@ export function useVenueDays(symbols: readonly string[]): Loadable<Record<string
   const env = useDataEnv();
   const key = [...new Set(symbols)].join('\n');
   return useSource(useMemo(() => venueDaysSource(env, key ? key.split('\n') : []), [env, key]));
+}
+
+/** A market's last year: the venue's own daily candles, oldest first, today's still open at the end. */
+const YEAR = { interval: '1d', limit: 365 } as const;
+
+function venueYearSource(env: DataEnv, symbol: string): Source<VenueCandle[]> {
+  const fetcher: Fetcher<VenueChartCandlesRead> = (signal) =>
+    env.api.rest('/venue/chart-candles', venueChartCandlesReadSchema, { query: { symbol, ...YEAR }, signal });
+  const read = env.poller.source(`venue-year:${symbol}`, fetcher, { intervalMs: INTERVAL_MS });
+  return combine([read], ([snap]): Loadable<VenueCandle[]> => {
+    if (snap.status !== 'ready') return snap as Loadable<never>;
+    return snap.data.value.length === 0 ? { status: 'empty' } : { status: 'ready', data: snap.data.value, asOf: snap.asOf };
+  });
+}
+
+/** A venue market's daily candles over the last year, or as far back as the venue lists it. */
+export function useVenueYear(symbol: string): Loadable<VenueCandle[]> {
+  const env = useDataEnv();
+  return useSource(useMemo(() => venueYearSource(env, symbol), [env, symbol]));
 }
