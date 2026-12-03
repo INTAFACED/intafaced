@@ -19,6 +19,12 @@
 .pdo-layer :is(.lo-seg, .lo-ticket-actions) {
   text-align: center;
 }
+.pd-own .scan-name {
+  display: flex;
+  align-items: center;
+  gap: 0.4286rem;
+  block-size: 1lh;
+}
 .pd-own .scan-body {
   padding-block-end: 1.2857rem;
   overflow-y: auto;

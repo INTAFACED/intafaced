@@ -98,9 +98,9 @@
 }
 .pdo-layer .lo-option-ticket {
   position: absolute;
-  inset-block-start: 5.1429rem;
-  inset-inline-start: 13.5714rem;
-  max-block-size: calc(100% - 6rem);
+  inset-block-start: 9.1429rem;
+  inset-inline-start: calc(25% - 12.1429rem);
+  max-block-size: calc(100% - 10rem);
 }
 .pdo-layer .lo-option-ticket[data-side='buy'] {
   border-inline-start-color: var(--lit-up);
@@ -140,8 +140,8 @@
   inline-size: 100%;
 }
 :is(.pdo, .pdo-layer) .lo-select-chev .icon {
-  inline-size: 0.7143rem;
-  block-size: 0.7143rem;
+  inline-size: 0.8571rem;
+  block-size: 0.8571rem;
 }
 /* The phone's Long and Short fill the perpetual ticket: not while the option ticket is the one shown. */
 .pd:has([data-testid='perps-option-ticket']) [data-testid='venue-phone-bar'] {

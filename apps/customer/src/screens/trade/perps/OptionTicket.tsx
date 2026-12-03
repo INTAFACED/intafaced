@@ -131,6 +131,11 @@ export function OptionTicket({
                 />
               </span>
             </div>
+            {ticket.block ? (
+              <p className="lo-option-notice" role="status">
+                {ticket.block}
+              </p>
+            ) : null}
             <div className="lo-row lo-ticket-price">
               <label className="lo-row-label" htmlFor={`${field}-price`}>
                 {o('Limit price')}
@@ -175,11 +180,6 @@ export function OptionTicket({
             >
               {o('Post only')}
             </Checkbox>
-            {ticket.block ? (
-              <p className="lo-option-notice" role="status">
-                {ticket.block}
-              </p>
-            ) : null}
             {ticket.failure ? <Refusal words={ticket.failure} size="inline" /> : null}
             {notice}
           </div>
