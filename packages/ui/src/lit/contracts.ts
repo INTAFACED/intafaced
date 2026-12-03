@@ -391,6 +391,7 @@ export const components = {
   MarketBoard: "A markets screen's board: its panels in a column on the page, the region it fills drawing no panel",
   MarketHero:
     'One market large: chips to pick it, mark and name, the price at the big-figure size, its move, one action, six figures, its day as a soft chart beside them',
+  MarketHeroSkeleton: 'The hero at its final size while its market is chosen',
   MarketBoardSkeleton: 'The board at its final size while the markets load: the hero and a row of mover tiles',
   Dim: 'Quieter words inside a hero or a board head',
   ToolbarEnd: "A toolbar's end slot (a search), a whole row on a phone",
