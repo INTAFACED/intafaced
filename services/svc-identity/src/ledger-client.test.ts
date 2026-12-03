@@ -3,6 +3,7 @@ import {
   InsufficientFundsError,
   LedgerError,
   MemoryLedger,
+  formatAmount,
   mintBoundary,
   parseAmount as amt,
   rewardsEngine,
@@ -81,10 +82,27 @@ const realFetch = globalThis.fetch;
 let sent: Captured[];
 let respond: (path: string, body: unknown) => { status: number; body: unknown };
 
-/** svc-ledger's receipt for a call: it names the key, module and reason the recipe built, as the record requires. */
+/** svc-ledger's receipt for a call: it names the key, module, reason and real booked entries as the record requires. */
 function receipt(body: unknown, txId = 'tx-1', hash = 'h1') {
-  const { idempotencyKey, module, reason } = built(body as PostRecipeCall);
-  return { txId, idempotencyKey, module, reason, hash, postedAt: '2026-07-27T12:00:00.000Z', entries: [] };
+  const req = built(body as PostRecipeCall);
+  const entries = req.entries.map((e, i) => ({
+    id: `entry-${i + 1}`,
+    txId,
+    accountId: `acc-${e.direction}-${i + 1}`,
+    assetId: e.account.assetId,
+    direction: e.direction,
+    amount: formatAmount(e.amount),
+    balanceAfter: formatAmount(e.amount),
+  }));
+  return {
+    txId,
+    idempotencyKey: req.idempotencyKey,
+    module: req.module,
+    reason: req.reason,
+    hash,
+    postedAt: '2026-07-27T12:00:00.000Z',
+    entries,
+  };
 }
 
 beforeEach(() => {
@@ -382,6 +400,19 @@ describe('retries — bounded, same body, re-signed', () => {
     respond = (_path, body) => ({ status: 200, body: { ...receipt(body), txId: '', postedAt: 'invalid' } });
     await expect(client().postRecipe(movement('p-bad-ack'))).rejects.toThrow('svc-ledger invalid post acknowledgement; outcome unknown');
   });
+
+  it('refuses a post acknowledgement with omitted/empty entries or blank account/asset as an unknown outcome', async () => {
+    respond = (_path, body) => ({ status: 200, body: { ...receipt(body), entries: [] } });
+    await expect(client().postRecipe(movement('p-empty-entries'))).rejects.toThrow(
+      'svc-ledger invalid post acknowledgement; outcome unknown',
+    );
+
+    respond = (_path, body) => {
+      const r = receipt(body);
+      return { status: 200, body: { ...r, entries: [{ ...r.entries[0]!, accountId: ' ' }, r.entries[1]!] } };
+    };
+    await expect(client().postRecipe(movement('p-blank-acct'))).rejects.toThrow('svc-ledger invalid post acknowledgement; outcome unknown');
+  });
 });
 
 /**
@@ -477,9 +508,12 @@ describe('against a fake ledger door', () => {
   });
 });
 
-/** The affiliate payout needs `postRecipe` and nothing else: the narrow type is the enforcement, this pins the runtime shape. */
-describe('capability — postRecipe only', () => {
-  it('hands identity nothing but postRecipe: no raw post, no balance, no balances, no lookups', () => {
-    expect(Object.keys(client())).toEqual(['postRecipe']);
+/**
+ * The affiliate payout needs `postRecipe`, read-only original-key receipt lookup (`getTxReceiptByKey`), and account-id
+ * resolution (`resolveAccountId`) — and nothing else: no raw post, no balance amounts, no balances list, no arbitrary getTx.
+ */
+describe('capability — narrow affiliate payout surface only', () => {
+  it('hands identity only postRecipe, getTxReceiptByKey, and resolveAccountId: no raw post, no balance, no balances, no getTx', () => {
+    expect(Object.keys(client())).toEqual(['postRecipe', 'getTxReceiptByKey', 'resolveAccountId']);
   });
 });

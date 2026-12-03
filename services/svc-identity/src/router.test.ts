@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { recipePosterOver } from '@intafaced/ledger-client/post-recipe';
+import { affiliatePayoutLedgerOver } from './ledger-client.js';
 import { describe, expect, it, beforeEach } from 'vitest';
 import { fakeSql, partial } from '@intafaced/service-kit/testing';
 import { SESSION_SCOPES, issueAccessToken, verifyAccessToken } from '@intafaced/auth';
@@ -2225,7 +2225,7 @@ describe('affiliates.payout on the mount', () => {
       accruals: store,
       accrualTierLaw: opts.law,
       programmeDepth: 'depth' in opts ? opts.depth : 5,
-      ledger: opts.ledger && recipePosterOver(opts.ledger),
+      ledger: opts.ledger && affiliatePayoutLedgerOver(opts.ledger),
       freeze: partial<FreezeService>({ frozenIds: async () => new Set<string>() }),
       actionApprovals: stubActionApprovals(CONFIRM),
     });

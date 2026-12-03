@@ -62,7 +62,7 @@ import {
 import type { RankService } from './rank/rank-service.js';
 import { HANDLE_LOOKUP_RATE_LIMITED, HandleLookupLimiter, normaliseHandleQuery, type HandleLookupLimiterPort } from './handle-lookup.js';
 import { normalisePayeeEmail, normalisePayeePhone } from './payee-search.js';
-import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
+import type { AffiliatePayoutLedger } from './ledger-client.js';
 import {
   AFFILIATE_PAYOUT_RESIDUAL,
   AffiliatePayoutRefuseError,
@@ -79,7 +79,11 @@ import {
 } from './affiliates/payout-engine.js';
 import { beneficiariesWhoCannotReceive } from './affiliates/account-standing.js';
 import { describeAffiliatesPolicy } from './affiliates/affiliates-policy.js';
-import { AffiliateProgrammeDepthUnsetError, requireProgrammeDepth } from './affiliates/programme-depth.js';
+import {
+  AffiliateProgrammeDepthInvalidError,
+  AffiliateProgrammeDepthUnsetError,
+  requireProgrammeDepth,
+} from './affiliates/programme-depth.js';
 import { ReferralError } from './affiliates/referral-tree.js';
 import { AffiliateMembersLimitUnsetError, type ReferralService } from './affiliates/referral-service.js';
 import { ShareError } from './affiliates/share-service.js';
@@ -104,7 +108,7 @@ import {
   UNPUBLISHED_ACCRUAL_TIER_LAW,
 } from './affiliates/commission-rate-law.js';
 import { accrueTreeUnderRateAuthority, accrualTreeAuthorityStatusLine } from './affiliates/accrual-tree-authority.js';
-import { AccrualsLimitUnsetError, type AccrualStore } from './affiliates/accrual-store.js';
+import { AccrualConflictError, AccrualsLimitUnsetError, type AccrualStore } from './affiliates/accrual-store.js';
 import { KYC_VAULT_UNWIRED } from './kyc/boot-vault.js';
 import { KycDocumentError, KycDocumentsListLimitUnsetError, type KycDocumentVault, type StoredDocumentMeta } from './kyc/document-store.js';
 import {
@@ -531,6 +535,14 @@ export function toTrpcError(err: unknown): TRPCError {
     return new TRPCError({ code: 'PRECONDITION_FAILED', message: `${err.message} [${err.code}]`, cause: err });
   }
 
+  if (err instanceof AffiliateProgrammeDepthInvalidError) {
+    return new TRPCError({ code: 'BAD_REQUEST', message: `${err.message} [${err.code}]`, cause: err });
+  }
+
+  if (err instanceof AccrualConflictError) {
+    return new TRPCError({ code: 'CONFLICT', message: `${err.message} [${err.code}]`, cause: err });
+  }
+
   if (err instanceof AccrualRateRefuseError) {
     // PRECONDITION_FAILED: operator asked to accrue before owner rates exist.
     // Same residual class as payout refuse — invent hole was accrual, not only payout.
@@ -542,9 +554,14 @@ export function toTrpcError(err: unknown): TRPCError {
   }
 
   if (err instanceof AffiliatePayoutRefuseError) {
-    // PRECONDITION_FAILED: operator asked for pay before owner rates + ledger recipe exist.
+    const code =
+      err.code === 'affiliate.payout.idempotency_conflict'
+        ? 'CONFLICT'
+        : err.code === 'affiliate.payout.outcome_unknown'
+          ? 'INTERNAL_SERVER_ERROR'
+          : 'PRECONDITION_FAILED';
     return new TRPCError({
-      code: 'PRECONDITION_FAILED',
+      code,
       message: `${err.message} [${err.residual}]`,
       cause: err,
     });
@@ -1044,7 +1061,7 @@ export function createIdentityRouter(
      *
      * Absent → payout plans but refuses to post (`affiliate.payout.ledger_unwired`).
      */
-    ledger?: RecipePoster;
+    ledger?: AffiliatePayoutLedger;
     /**
      * §10 encrypted KYC document vault. Optional so light tests and boot without
      * IDENTITY_KYC_DOC_KEY still serve auth. When absent, document procedures
