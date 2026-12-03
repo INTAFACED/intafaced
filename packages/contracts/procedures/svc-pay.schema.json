@@ -48049,7 +48049,7 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
           },
           "userId": {
-            "type": "string"
+            "type": ["string", "null"]
           },
           "parentMerchantId": {
             "anyOf": [
@@ -48068,15 +48068,29 @@
             "enum": ["gateway", "psp", "payfac"]
           },
           "status": {
-            "type": "string",
-            "enum": ["pending", "active", "suspended", "closed"]
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["pending", "active", "suspended", "closed"]
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "kybStatus": {
-            "type": "string",
-            "enum": ["none", "pending", "approved", "rejected"]
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["none", "pending", "approved", "rejected"]
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "settlingParty": {
-            "type": "string"
+            "type": ["string", "null"]
           },
           "feeBps": {
             "anyOf": [
@@ -48155,7 +48169,7 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
           },
           "userId": {
-            "type": "string"
+            "type": ["string", "null"]
           },
           "parentMerchantId": {
             "anyOf": [
@@ -48174,15 +48188,29 @@
             "enum": ["gateway", "psp", "payfac"]
           },
           "status": {
-            "type": "string",
-            "enum": ["pending", "active", "suspended", "closed"]
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["pending", "active", "suspended", "closed"]
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "kybStatus": {
-            "type": "string",
-            "enum": ["none", "pending", "approved", "rejected"]
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["none", "pending", "approved", "rejected"]
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "settlingParty": {
-            "type": "string"
+            "type": ["string", "null"]
           },
           "feeBps": {
             "anyOf": [
@@ -48264,7 +48292,7 @@
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
             },
             "userId": {
-              "type": "string"
+              "type": ["string", "null"]
             },
             "parentMerchantId": {
               "anyOf": [
@@ -48283,15 +48311,29 @@
               "enum": ["gateway", "psp", "payfac"]
             },
             "status": {
-              "type": "string",
-              "enum": ["pending", "active", "suspended", "closed"]
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": ["pending", "active", "suspended", "closed"]
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "kybStatus": {
-              "type": "string",
-              "enum": ["none", "pending", "approved", "rejected"]
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": ["none", "pending", "approved", "rejected"]
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "settlingParty": {
-              "type": "string"
+              "type": ["string", "null"]
             },
             "feeBps": {
               "anyOf": [
@@ -48383,7 +48425,7 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
           },
           "userId": {
-            "type": "string"
+            "type": ["string", "null"]
           },
           "parentMerchantId": {
             "anyOf": [
@@ -48402,15 +48444,29 @@
             "enum": ["gateway", "psp", "payfac"]
           },
           "status": {
-            "type": "string",
-            "enum": ["pending", "active", "suspended", "closed"]
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["pending", "active", "suspended", "closed"]
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "kybStatus": {
-            "type": "string",
-            "enum": ["none", "pending", "approved", "rejected"]
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["none", "pending", "approved", "rejected"]
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "settlingParty": {
-            "type": "string"
+            "type": ["string", "null"]
           },
           "feeBps": {
             "anyOf": [

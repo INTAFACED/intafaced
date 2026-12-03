@@ -74,14 +74,12 @@ export function MerchantNetwork({ pay }: { pay: BusinessPayApi }) {
                   <tr key={child.id}>
                     <td>
                       {child.id}
-                      <small className="lt-hint">{child.userId}</small>
+                      {child.userId === null ? null : <small className="lt-hint">{child.userId}</small>}
                     </td>
-                    <td>{child.kybStatus}</td>
+                    <td>{child.kybStatus ?? payCopy.t('notPublished')}</td>
                     <td>{child.feeBps === null ? payCopy.t('notPublished') : payCopy.t('bps', { feeBps: child.feeBps })}</td>
-                    <td>{child.settlingParty}</td>
-                    <td>
-                      <Status value={child.status} />
-                    </td>
+                    <td>{child.settlingParty ?? payCopy.t('notPublished')}</td>
+                    <td>{child.status === null ? payCopy.t('notPublished') : <Status value={child.status} />}</td>
                     <td>
                       <div className="lt-actions">
                         <Button tone="quiet" onClick={() => setOpened(child.id)}>
@@ -112,13 +110,13 @@ export function MerchantNetwork({ pay }: { pay: BusinessPayApi }) {
             <PayDetails
               values={[
                 [payCopy.t('merchant'), data.id],
-                [payCopy.t('user'), data.userId],
+                [payCopy.t('user'), data.userId ?? payCopy.t('notPublished')],
                 [payCopy.t('parent'), data.parentMerchantId ?? payCopy.t('root')],
                 [payCopy.t('depth'), String(data.depth)],
                 [payCopy.t('acquiringMode'), data.mode],
-                [payCopy.t('state'), data.status],
-                [payCopy.t('businessVerification'), data.kybStatus],
-                [payCopy.t('settlingParty'), data.settlingParty],
+                [payCopy.t('state'), data.status ?? payCopy.t('notPublished')],
+                [payCopy.t('businessVerification'), data.kybStatus ?? payCopy.t('notPublished')],
+                [payCopy.t('settlingParty'), data.settlingParty ?? payCopy.t('notPublished')],
                 [payCopy.t('feeRate'), data.feeBps === null ? payCopy.t('notPublished') : payCopy.t('bps', { feeBps: data.feeBps })],
               ]}
             />
