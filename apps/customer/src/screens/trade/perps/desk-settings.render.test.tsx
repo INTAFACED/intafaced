@@ -188,7 +188,7 @@ describe('the settings dialog', () => {
     expect(currentPreferences()).toMatchObject({ accessibleColours: false, hideBalances: false, soundLoading: false, soundTrading: false });
   });
 
-  it('Orders: a block per market kind; the perpetual time in force is written to the account, spot is parked, Reset forgets them', async () => {
+  it('Orders: a block per market kind; each kind’s time in force is written to the account, Reset forgets them', async () => {
     held = { chart: { mode: 'line' } };
     draw();
     openSettings();
@@ -203,7 +203,6 @@ describe('the settings dialog', () => {
       'Immediate or cancel',
       'Post only',
     ]);
-    expect(testId<HTMLSelectElement>('perps-settings-tif-spot')!.disabled).toBe(true);
     expect(testId<HTMLSelectElement>('perps-settings-unit-perpetual')!.value).toBe('base');
     choose(perp, 'IOC');
     await act(async () => undefined);
@@ -211,6 +210,10 @@ describe('the settings dialog', () => {
     expect(held).toEqual({ chart: { mode: 'line' }, orders: { perpetual: { timeInForce: 'IOC' } } });
     draw();
     expect(testId<HTMLSelectElement>('perps-settings-tif-perpetual')!.value).toBe('IOC');
+    choose(testId<HTMLSelectElement>('perps-settings-tif-spot')!, 'ALO');
+    await act(async () => undefined);
+    expect(held.orders).toEqual({ perpetual: { timeInForce: 'IOC' }, spot: { timeInForce: 'ALO' } });
+    draw();
     act(() => testId('perps-settings-orders-reset')!.click());
     await act(async () => undefined);
     expect(held).toEqual({ chart: { mode: 'line' } });

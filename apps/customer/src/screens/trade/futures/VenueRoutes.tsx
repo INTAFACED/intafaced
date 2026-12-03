@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { navigate } from '../../../app/location';
 import { Button } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
@@ -339,6 +339,7 @@ export function RoutedReview({
   title,
   route,
   intent,
+  size,
   status,
   owner,
   run,
@@ -351,6 +352,7 @@ export function RoutedReview({
   title: string;
   route: RoutePreview;
   intent: OrderIntent;
+  size?: ReactNode;
   status: VenueUp;
   owner: string;
   run: RunAction;
@@ -472,6 +474,7 @@ export function RoutedReview({
                   {chosen.displayName}
                 </dd>
               </div>
+              {size}
               <div>
                 <dt>{t('Expected fill')}</dt>
                 <dd className="lt-num" data-line="route-fill">

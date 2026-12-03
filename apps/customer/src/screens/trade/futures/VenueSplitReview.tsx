@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { displayAmount } from '../../../shared/money';
@@ -48,6 +48,7 @@ export interface SplitReviewData {
  */
 export function VenueSplitReview({
   data,
+  size,
   side,
   market,
   status,
@@ -60,6 +61,7 @@ export function VenueSplitReview({
   onClose,
 }: {
   data: SplitReviewData;
+  size?: ReactNode;
   side: 'buy' | 'sell';
   market: VenueMarket;
   status: VenueUp;
@@ -138,6 +140,7 @@ export function VenueSplitReview({
               })}
             </dd>
           </div>
+          {size}
           {data.priceCorrected ? (
             <div>
               <dt>{t('Price moved')}</dt>

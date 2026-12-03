@@ -35,8 +35,7 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Unit base': 'Base asset',
   'Not chosen': 'The market’s own',
   'Orders note':
-    'Time in force applies to limit orders: a market order is always immediate or cancel. A choice the market does not offer falls back to the market’s own. On the venue an amount is typed in the base asset.',
-  'Spot parked': 'Spot orders are placed on the spot desk, which keeps its own time in force; these open once spot trades here.',
+    'Time in force applies to limit orders: a market order is always immediate or cancel. A choice the market does not offer falls back to the market’s own. A ticket starts with its amount in the base asset and can switch it to the quote currency.',
   'Signed out': 'Sign in to keep order defaults with your account.',
   Loading: 'Reading your settings…',
   'Read failed': 'Your settings could not be read.',
