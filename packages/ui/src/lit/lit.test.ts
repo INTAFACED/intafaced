@@ -225,6 +225,7 @@ describe('Volt: the chartreuse spark (intafaced issue 9302)', () => {
 
   it('is chartreuse, not lemon: its hue sits on the green side of yellow, as in the references', () => {
     expect(hue(dark['primary-bg'])).toBeGreaterThanOrEqual(64);
+    expect(hue(dark['primary-bg']), "Lime A, the owner's pick: project-state decision PR #4171").toBeLessThanOrEqual(83);
     expect(hue(light['accent-fill'])).toBeGreaterThanOrEqual(64);
     expect(hue(light['accent-fill'])).toBeLessThanOrEqual(80);
     expect(hue('#FAF33E')).toBeLessThan(64);
