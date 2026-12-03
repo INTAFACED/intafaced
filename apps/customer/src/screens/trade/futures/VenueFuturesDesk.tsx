@@ -360,6 +360,9 @@ function Contracts({
   }, []);
   const openTicket = useRef<(() => void) | null>(null);
   const needTicket = () => flushSync(() => openTicket.current?.());
+  const holdTicket = () => {
+    if (ticketRef.current && !ticketRef.current.closest('[data-trading-keys]')) holdInView(ticketRef.current);
+  };
   // J-derivatives-32: every stop and target in dollars after the venue's fee and ours, from the venue's own figures.
   const positionsNow = account.positions.data?.value ?? [];
   const ordersNow = account.openOrders.data?.value ?? [];
@@ -387,19 +390,19 @@ function Contracts({
     needTicket();
     setSide(s);
     if (fill) ticketHandle.current?.fill(s, fill);
-    if (ticketRef.current) holdInView(ticketRef.current);
+    holdTicket();
   };
   const flattenHold = useRef<FlattenHoldHandle | null>(null);
   const keys: DeskKeys = {
     trade: (s, type) => {
       needTicket();
       setSide(s);
-      if (ticketRef.current) holdInView(ticketRef.current);
+      holdTicket();
       ticketHandle.current?.key(s, type);
     },
     focusSize: () => {
       needTicket();
-      if (ticketRef.current) holdInView(ticketRef.current);
+      holdTicket();
       ticketHandle.current?.focusSize();
     },
     holdFlatten: () => flattenHold.current?.start(),
@@ -411,11 +414,11 @@ function Contracts({
     pendingFill.current = fill ? { side: s, fill } : null;
     setSide(s);
     choose(shown.symbol);
-    if (ticketRef.current) holdInView(ticketRef.current);
+    holdTicket();
   };
   const toTicketField = () => {
     needTicket();
-    if (ticketRef.current) holdInView(ticketRef.current);
+    holdTicket();
     ticketRef.current?.querySelector<HTMLElement>('input:not([disabled]), button:not([disabled])')?.focus({ preventScroll: true });
   };
   const topRow = {

@@ -25,6 +25,16 @@ export function useSettingsKey(open: () => void): void {
   });
 }
 
+/** Ctrl or ⌘ with / opens the keyboard shortcuts, and closes them again; not while typing. */
+export function useShortcutsKey(shown: boolean, show: (open: boolean) => void): void {
+  useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (e) => {
+    if (e.key !== '/' || !(e.metaKey || e.ctrlKey) || e.altKey || e.defaultPrevented || e.repeat || typing(e.target)) return;
+    if (!shown && dialogOpen(e.target, document)) return;
+    e.preventDefault();
+    show(!shown);
+  });
+}
+
 /** The trading key this press is, or null when it is none or keys are off (typing, a dialog open, a modifier held). */
 function tradingKeyOf(e: KeyEvent, doc: Document | null = typeof document === 'undefined' ? null : document): TradingKey | null {
   if (keysOff(e, doc)) return null;
@@ -63,7 +73,8 @@ const typing = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
 
-const DIALOG = 'dialog[open], [role="dialog"], [role="alertdialog"]';
+/** The floating order ticket is a dialog the trading keys work beside, as they do beside a docked one. */
+const DIALOG = 'dialog[open], [role="dialog"]:not([data-trading-keys]), [role="alertdialog"]';
 
 /** A dialog node that is open and shown on screen (never a closed <dialog> or a hidden/inert wrapper kept mounted). */
 const isShownDialog = (el: Element) =>
