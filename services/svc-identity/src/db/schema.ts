@@ -1,7 +1,9 @@
+import { sql } from 'drizzle-orm';
 import {
   bigint,
   bigserial,
   boolean,
+  check,
   customType,
   index,
   integer,
@@ -143,6 +145,11 @@ export const kycRecords = identity.table(
     index('kyc_user_idx').on(t.userId, t.status),
     /** The operator queue: every record waiting on a human, oldest first. */
     index('kyc_pending_idx').on(t.status, t.createdAt),
+    /** Every non-pending write names its reviewing operator and timestamp (NOT VALID in migration for historical rows). */
+    check(
+      'kyc_reviewed_by_ck',
+      sql`${t.status} = 'pending' OR (${t.reviewedAt} IS NOT NULL AND ${t.reviewedBy} IS NOT NULL AND btrim(${t.reviewedBy}) <> '')`,
+    ),
   ],
 );
 

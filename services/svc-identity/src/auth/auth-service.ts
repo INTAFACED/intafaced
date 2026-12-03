@@ -224,6 +224,7 @@ export class AuthError extends Error {
       | 'auth.kyc_not_pending'
       | 'auth.kyc_self_review'
       | 'auth.kyc_agent_refused'
+      | 'auth.kyc_reviewer_required'
       | 'auth.mfa_not_enrolled'
       | 'identity.passkey_limit'
       | 'auth.webauthn_invalid'
@@ -424,6 +425,15 @@ export function assertOperatorKycReview(input: { service?: string | null; kid?: 
   if (input.service || input.kid) {
     throw new AuthError('KYC review is an operator action — an agent must never write reviewed_by', 'auth.kyc_agent_refused');
   }
+}
+
+/** A KYC decision names a non-blank reviewing operator; never write a blank reviewed_by. */
+export function requireKycReviewer(reviewerId: string | null | undefined): string {
+  const trimmed = typeof reviewerId === 'string' ? reviewerId.trim() : '';
+  if (trimmed === '') {
+    throw new AuthError('KYC review requires a named operator reviewer', 'auth.kyc_reviewer_required');
+  }
+  return trimmed;
 }
 
 /**
@@ -3674,25 +3684,26 @@ export class AuthService {
     approvalParties: readonly string[];
   }): Promise<KycRecordView> {
     assertOperatorKycReview({ service: input.service, kid: input.kid });
+    const reviewerId = requireKycReviewer(input.reviewerId);
     const outcome = await transaction(this.sql, async (tx) => {
       const rows = KycRow.array().parse(
         await tx`SELECT id, user_id, tier, jurisdiction, provider_ref, status, reviewed_by, reviewed_at, expires_at, created_at FROM kyc_records WHERE id = ${input.recordId} FOR UPDATE`,
       );
       const row = rows[0];
       if (!row) throw new AuthError('KYC record not found', 'auth.not_found');
-      assertNotOwnKyc(row.user_id, [input.reviewerId, input.confirmActorId, ...input.approvalParties]);
+      assertNotOwnKyc(row.user_id, [reviewerId, input.confirmActorId, ...input.approvalParties]);
       if (row.status === 'approved') return { record: toKycRecord(row), granted: false };
       if (row.status !== 'pending') {
         throw new AuthError(`KYC record is ${row.status}; only a pending record can be approved`, 'auth.kyc_not_pending');
       }
       const updated = KycRow.array().parse(
-        await tx`UPDATE kyc_records SET status = 'approved', reviewed_at = now(), reviewed_by = ${input.reviewerId}, expires_at = ${input.expiresAt ?? null} WHERE id = ${row.id} RETURNING id, user_id, tier, jurisdiction, provider_ref, status, reviewed_by, reviewed_at, expires_at, created_at`,
+        await tx`UPDATE kyc_records SET status = 'approved', reviewed_at = now(), reviewed_by = ${reviewerId}, expires_at = ${input.expiresAt ?? null} WHERE id = ${row.id} RETURNING id, user_id, tier, jurisdiction, provider_ref, status, reviewed_by, reviewed_at, expires_at, created_at`,
       );
       const record = toKycRecord(updated[0]!);
       const at = record.reviewedAt ?? new Date();
-      const caseId = await approveKycCase(tx, toKycRecord(row), { by: input.reviewerId, at });
+      const caseId = await approveKycCase(tx, toKycRecord(row), { by: reviewerId, at });
       // The capabilities the owner maps to this level become active with the approval, never after it.
-      await grantOnApproval(tx, this.kycCapabilities, { userId: record.userId, tier: record.tier, caseId, by: input.reviewerId, at });
+      await grantOnApproval(tx, this.kycCapabilities, { userId: record.userId, tier: record.tier, caseId, by: reviewerId, at });
       return { record, granted: true };
     });
     if (outcome.granted) await this.announceKycApproval(outcome.record);
@@ -3717,15 +3728,16 @@ export class AuthService {
     approvalParties: readonly string[];
   }): Promise<KycRecordView> {
     assertOperatorKycReview({ service: input.service, kid: input.kid });
+    const reviewerId = requireKycReviewer(input.reviewerId);
     return transaction(this.sql, async (tx) => {
       const rows = KycRow.array().parse(
         await tx`SELECT id, user_id, tier, jurisdiction, provider_ref, status, reviewed_by, reviewed_at, expires_at, created_at FROM kyc_records WHERE id = ${input.recordId} FOR UPDATE`,
       );
       const row = rows[0];
       if (!row) throw new AuthError('KYC record not found', 'auth.not_found');
-      assertNotOwnKyc(row.user_id, [input.reviewerId, input.confirmActorId, ...input.approvalParties]);
+      assertNotOwnKyc(row.user_id, [reviewerId, input.confirmActorId, ...input.approvalParties]);
       const decision = {
-        by: input.reviewerId,
+        by: reviewerId,
         reasonCode: input.reasonCode,
         customerNote: input.customerNote?.trim() || null,
         noteVisible: input.noteVisible ?? false,
@@ -3740,12 +3752,12 @@ export class AuthService {
         throw new AuthError(`KYC record is ${row.status}; only a pending record can be rejected`, 'auth.kyc_not_pending');
       }
       const updated = KycRow.array().parse(
-        await tx`UPDATE kyc_records SET status = 'rejected', reviewed_at = now(), reviewed_by = ${input.reviewerId} WHERE id = ${row.id} RETURNING id, user_id, tier, jurisdiction, provider_ref, status, reviewed_by, reviewed_at, expires_at, created_at`,
+        await tx`UPDATE kyc_records SET status = 'rejected', reviewed_at = now(), reviewed_by = ${reviewerId} WHERE id = ${row.id} RETURNING id, user_id, tier, jurisdiction, provider_ref, status, reviewed_by, reviewed_at, expires_at, created_at`,
       );
       const record = toKycRecord(updated[0]!);
       const at = record.reviewedAt ?? new Date();
       const caseId = await rejectKycCase(tx, toKycRecord(row), { ...decision, at });
-      await releaseOnReject(tx, this.kycCapabilities, { userId: record.userId, tier: record.tier, caseId, by: input.reviewerId, at });
+      await releaseOnReject(tx, this.kycCapabilities, { userId: record.userId, tier: record.tier, caseId, by: reviewerId, at });
       return record;
     });
   }

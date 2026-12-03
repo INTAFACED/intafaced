@@ -175,27 +175,29 @@ type OrgRow = { id: string; name: string; created_by: string };
 export async function createOrg(sql: Sql, actorUserId: string | null | undefined, name: string | null | undefined): Promise<OrgView> {
   const actor = requireActorId(actorUserId);
   const orgName = requireName(name);
-  const users = await sql<Array<{ id: string }>>`
-    SELECT id FROM users WHERE id = ${actor} LIMIT 1
-  `;
-  if (!users[0]) {
-    throw new OrgError('User not found', 'org.actor_not_found');
-  }
-  const id = randomUUID();
-  const rows = await sql<OrgRow[]>`
-    INSERT INTO organizations (id, name, created_by)
-    VALUES (${id}, ${orgName}, ${actor})
-    RETURNING id, name, created_by
-  `;
-  const row = rows[0];
-  if (!row) {
-    throw new OrgError('User not found', 'org.actor_not_found');
-  }
-  await sql`
-    INSERT INTO organization_members (org_id, user_id, role)
-    VALUES (${row.id}, ${actor}, ${'admin'})
-  `;
-  return { id: row.id, name: row.name, createdBy: row.created_by };
+  return transaction(sql, async (tx) => {
+    const users = await tx<Array<{ id: string }>>`
+      SELECT id FROM users WHERE id = ${actor} LIMIT 1
+    `;
+    if (!users[0]) {
+      throw new OrgError('User not found', 'org.actor_not_found');
+    }
+    const id = randomUUID();
+    const rows = await tx<OrgRow[]>`
+      INSERT INTO organizations (id, name, created_by)
+      VALUES (${id}, ${orgName}, ${actor})
+      RETURNING id, name, created_by
+    `;
+    const row = rows[0];
+    if (!row) {
+      throw new OrgError('User not found', 'org.actor_not_found');
+    }
+    await tx`
+      INSERT INTO organization_members (org_id, user_id, role)
+      VALUES (${row.id}, ${actor}, ${'admin'})
+    `;
+    return { id: row.id, name: row.name, createdBy: row.created_by };
+  });
 }
 
 export async function addOrgMember(

@@ -544,6 +544,22 @@ describe('kyc.approve is the operator action that grants custodial access', () =
     expect((err as { cause?: { code?: string } }).cause?.code).toBe('scope.interactive_only');
     expect(stub.calls.filter((c) => c.method === 'approveKycRecord')).toHaveLength(0);
   });
+
+  it('refuses a blank reviewer principal userId before consuming four-eyes approval', async () => {
+    const base = await ctx(['admin:compliance'], { userId: OPERATOR });
+    const api = router.createCaller({
+      ...base,
+      principal: { ...base.principal!, userId: '   ' },
+    });
+    const approveErr = await api.kyc.approve({ recordId: RECORD, ...kycDual }).catch((e: unknown) => e);
+    expect(codeOf(approveErr)).toBe('BAD_REQUEST');
+    expect((approveErr as { cause?: { code?: string } }).cause?.code).toBe('auth.kyc_reviewer_required');
+
+    const rejectErr = await api.kyc.reject({ recordId: RECORD, reasonCode: 'document_unreadable', ...kycDual }).catch((e: unknown) => e);
+    expect(codeOf(rejectErr)).toBe('BAD_REQUEST');
+    expect((rejectErr as { cause?: { code?: string } }).cause?.code).toBe('auth.kyc_reviewer_required');
+    expect(stub.calls.filter((c) => c.method === 'approveKycRecord' || c.method === 'rejectKycRecord')).toHaveLength(0);
+  });
 });
 
 // ── Submitting is the user's own act, and only their own ─────────────────────

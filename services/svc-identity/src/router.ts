@@ -51,6 +51,7 @@ import {
   assertDelegateCannotGrant,
   assertNotOwnKyc,
   assertOperatorKycReview,
+  requireKycReviewer,
   ApiKeysListLimitUnsetError,
   KycPendingLimitUnsetError,
   KycRecordsListLimitUnsetError,
@@ -660,6 +661,8 @@ export function toTrpcError(err: unknown): TRPCError {
     case 'auth.kyc_agent_refused':
       // Operator/agent refuse — keep the reviewed_by sentence. Not user catalog copy.
       return new TRPCError({ code: 'FORBIDDEN', message: err.message, cause: err });
+    case 'auth.kyc_reviewer_required':
+      return new TRPCError({ code: 'BAD_REQUEST', message: err.message, cause: err });
     case 'auth.delegate_cannot_grant':
     case 'auth.sandbox_scope_not_pay':
       return new TRPCError({ code: 'FORBIDDEN', message: err.message, cause: err });
@@ -2514,12 +2517,13 @@ export function createIdentityRouter(
           try {
             requireMfa(ctx.principal);
             refuseAgentKycReview(ctx);
-            await refuseOwnKyc(input.recordId, ctx.principal.userId, input);
-            const parties = await consumePrivileged(ctx.principal.userId, input, 'kyc.approve', { recordId: input.recordId });
+            const reviewerId = requireKycReviewer(ctx.principal.userId);
+            await refuseOwnKyc(input.recordId, reviewerId, input);
+            const parties = await consumePrivileged(reviewerId, input, 'kyc.approve', { recordId: input.recordId });
             return presentKyc(
               await auth.approveKycRecord({
                 recordId: input.recordId,
-                reviewerId: ctx.principal.userId,
+                reviewerId,
                 expiresAt: input.expiresAt ? new Date(input.expiresAt) : null,
                 service: ctx.service,
                 kid: ctx.principal.kid,
@@ -2549,14 +2553,15 @@ export function createIdentityRouter(
           try {
             requireMfa(ctx.principal);
             refuseAgentKycReview(ctx);
-            await refuseOwnKyc(input.recordId, ctx.principal.userId, input);
+            const reviewerId = requireKycReviewer(ctx.principal.userId);
+            await refuseOwnKyc(input.recordId, reviewerId, input);
             requireRejectReason(options.kycRejectReasons ?? new Map(), input.reasonCode);
             const customerNote = input.customerNote ?? null;
             const noteVisible = input.noteVisible ?? false;
             await auth.assertKycRejectable(input.recordId, { reasonCode: input.reasonCode, customerNote, noteVisible });
             // The second operator approves what the customer will read: the reason, the note and whether it shows.
             const parties = await consumePrivileged(
-              ctx.principal.userId,
+              reviewerId,
               input,
               'kyc.reject',
               kycRejectApprovalFields({ recordId: input.recordId, reasonCode: input.reasonCode, customerNote, noteVisible }),
@@ -2564,7 +2569,7 @@ export function createIdentityRouter(
             return presentKyc(
               await auth.rejectKycRecord({
                 recordId: input.recordId,
-                reviewerId: ctx.principal.userId,
+                reviewerId,
                 reasonCode: input.reasonCode,
                 customerNote,
                 noteVisible,
