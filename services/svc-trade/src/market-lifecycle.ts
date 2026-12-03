@@ -566,6 +566,14 @@ export class MarketLifecycleAuthority implements MarketLifecyclePort {
   }
 }
 
+/**
+ * A paper option order is recorded by svc-trade alone: it never reaches the matching engine or the ledger
+ * (`placePaperOrderIsolated`). So it needs no book there, and it stops only when every plane is off, as placement does.
+ */
+export function isPaperOption(market: Pick<Market, 'kind' | 'paper'>): boolean {
+  return market.kind === 'options' && market.paper;
+}
+
 /** SQL-backed authority used by every projection and fresh-order gate. */
 export class SqlMarketLifecycleAuthority implements MarketLifecyclePort {
   constructor(
@@ -584,9 +592,7 @@ export class SqlMarketLifecycleAuthority implements MarketLifecyclePort {
       risk?: AdmissionReadiness;
       matching?: AdmissionReadiness;
     } = {};
-    // A paper option order is recorded by svc-trade alone: it never reaches the matching engine or the ledger
-    // (`placePaperOrderIsolated`). So it needs no book there, and it stops only when every plane is off, as placement does.
-    const paperOption = market.kind === 'options' && market.paper === true;
+    const paperOption = isPaperOption(market);
     const productEnabled = paperOption
       ? this.options.spotEnabled || this.options.futuresEnabled
       : market.kind === 'futures'

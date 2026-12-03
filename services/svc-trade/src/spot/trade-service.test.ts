@@ -1778,7 +1778,7 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
         })
         .catch(() => undefined);
 
-      // The engine never held it, so a stack with no engine can cancel it too (#12722).
+      // The engine never held it, so a stack with no engine can cancel it too.
       const engineCancel = vi.spyOn(matching, 'cancel').mockRejectedValue(new Error('svc-matching is unreachable'));
       const cancelled = await trade.cancelOrder(principalFor(BOB), maker.id);
       expect(cancelled.status).toBe('cancelled');

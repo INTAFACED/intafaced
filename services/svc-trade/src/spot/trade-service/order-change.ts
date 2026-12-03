@@ -145,7 +145,9 @@ export async function cancelOrder(svc: TradeServiceInternal, principal: Principa
     // nothing to ask or wait for.
     if ((await svc.marketById(order.marketId))?.paper === true) {
       await svc.finalize(orderId, 'cancelled', undefined, { noEngineFill: 'paper_market' });
-      return (await svc.findOrder(orderId)) as OrderRecord;
+      const settled = await svc.findOrder(orderId);
+      if (!settled) throw new TradeError(`order ${orderId} not found`, 'trade.order_not_found');
+      return settled;
     }
 
     // `cancelled: false` means the engine has no such live order: it filled,
