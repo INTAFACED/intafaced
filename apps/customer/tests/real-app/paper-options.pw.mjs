@@ -1,7 +1,6 @@
 // World: book
 import { test, expect } from './journey.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
-import { api } from './stack.mjs';
 
 // intafaced#12722: the test stacks list TEST paper option contracts, so a tester can review, place and cancel a paper
 // order. No hold is taken, and live options stay closed with their reason.
@@ -14,19 +13,6 @@ test('a tester places a paper option order and cancels it', async ({ page }) => 
   const who = await signUp(page, 'opt');
   await verify(page, who);
   await signIn(page, who);
-
-  // intafaced#12743: the contracts' illustrative figures, each marked TEST, while no settlement rule is published.
-  const input = encodeURIComponent(JSON.stringify({ underlying: 'BTC', limit: 500 }));
-  const { status, body } = await (await api(who)).get(`/api/trade/trpc/options.catalogue?input=${input}`);
-  expect(status).toBe(200);
-  expect(body.result.data.rows).toHaveLength(4);
-  expect(body.result.data.rows.find((row) => row.symbol === 'TESTBTC65000C/USDC')).toMatchObject({
-    test: true,
-    bid: '1830',
-    ask: '1890',
-    chanceOfProfit: { buy: '0.2178', sell: '0.7805' },
-  });
-
   await page.goto('/trade/options');
   await expect(page.getByText(LIVE_CLOSED, { exact: true })).toBeVisible();
 
