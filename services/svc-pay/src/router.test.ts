@@ -652,9 +652,15 @@ describe('a caller can tell the failures apart', () => {
     const calls = stub.calls.filter((c) => c.method === 'refund');
     expect(calls).toHaveLength(2);
     for (const c of calls) {
-      expect(c.args[2]).toMatchObject({
+      expect(c.args[2]).toEqual({
         refundId: 'biz-refund-9',
-        identityAuthority: { kind: 'credential', subject: { userId: USER } },
+        identityAuthority: {
+          kind: 'credential',
+          subject: {
+            userId: USER,
+            credential: { kind: 'session', sessionId: '77777777-7777-4777-8777-777777777777' },
+          },
+        },
       });
     }
   });
