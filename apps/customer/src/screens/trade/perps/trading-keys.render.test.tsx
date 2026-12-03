@@ -369,4 +369,59 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
     expect(run).not.toHaveBeenCalled();
     expect(preview).not.toHaveBeenCalled();
   });
+
+  it('holding F past 0.65 s (including key repeats) runs the flatten hold', async () => {
+    held.positions = [LONG];
+    run.mockResolvedValue({ kind: 'rejected', reason: 'TEST: not sent on' });
+    render();
+    vi.useFakeTimers();
+    try {
+      await key('KeyF');
+      expect(flatten().getAttribute('data-holding')).toBe('true');
+      await act(async () => {
+        document.body.dispatchEvent(
+          new KeyboardEvent('keydown', { code: 'KeyF', key: 'f', repeat: true, bubbles: true, cancelable: true }),
+        );
+        await vi.advanceTimersByTimeAsync(700);
+      });
+      await key('KeyF', { up: true });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(run.mock.calls[0]![0]).toMatchObject({
+      kind: 'place_order',
+      symbol: 'BTC-PERP',
+      side: 'sell',
+      type: 'market',
+      reduceOnly: true,
+    });
+  });
+
+  it('a hidden dialog or a closed <dialog role="alertdialog"> does not block trading keys, while a shown dialog does', async () => {
+    held.positions = [LONG];
+    render();
+    const hiddenFly = document.createElement('div');
+    hiddenFly.setAttribute('role', 'dialog');
+    hiddenFly.hidden = true;
+    const closedAlert = document.createElement('dialog');
+    closedAlert.setAttribute('role', 'alertdialog');
+    host.append(hiddenFly, closedAlert);
+
+    await key('KeyQ', { shift: true });
+    expect(document.activeElement).toBe(size());
+    size().blur();
+
+    await key('KeyF');
+    expect(flatten().getAttribute('data-holding')).toBe('true');
+    await key('KeyF', { up: true });
+    expect(flatten().hasAttribute('data-holding')).toBe(false);
+
+    // Once shown, the same dialog blocks trading keys again.
+    hiddenFly.hidden = false;
+    await key('KeyQ', { shift: true });
+    expect(document.activeElement).not.toBe(size());
+    await key('KeyF');
+    expect(flatten().hasAttribute('data-holding')).toBe(false);
+  });
 });

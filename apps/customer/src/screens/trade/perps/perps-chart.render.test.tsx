@@ -359,13 +359,21 @@ describe('the perp chart panel', () => {
       ['perps-chart-compare', 'perps-fly-compare', 'Comparisons'],
       ['perps-chart-drawings', 'perps-fly-drawings', 'Drawing tools'],
     ] as const;
-    for (const [, fly] of menus) expect(byId(fly).hidden).toBe(true);
+    for (const [, fly] of menus) {
+      expect(byId(fly).hidden).toBe(true);
+      expect(byId(fly).getAttribute('role')).toBeNull();
+    }
     for (const [key, fly, title] of menus) {
       press(byId(key));
       expect(byId(key).getAttribute('aria-expanded')).toBe('true');
       expect(byId(fly).hidden).toBe(false);
+      expect(byId(fly).getAttribute('role')).toBe('dialog');
       expect(byId(fly).querySelector('h2')!.textContent).toBe(title);
-      for (const [, other] of menus) if (other !== fly) expect(byId(other).hidden).toBe(true);
+      for (const [, other] of menus)
+        if (other !== fly) {
+          expect(byId(other).hidden).toBe(true);
+          expect(byId(other).getAttribute('role')).toBeNull();
+        }
     }
     // Each menu holds the workbench's own part, not a copy: its studies bar, its compare tools, its drawing toolbar.
     expect(byId('perps-fly-studies').querySelector('[data-testid="study-legend"]')).not.toBeNull();
