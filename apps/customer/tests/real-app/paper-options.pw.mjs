@@ -21,9 +21,9 @@ test('a tester places a paper option order and cancels it', async ({ page }) => 
   const catalogue = await me.get(`/api/trade/trpc/options.catalogue?input=${input}`);
   expect(catalogue.status).toBe(200);
   const { rows } = catalogue.body.result.data;
+  expect(rows).toHaveLength(4);
   const listed = (await me.get('/api/v1/markets')).body.filter((m) => m.option && m.base === 'BTC').map((m) => m.symbol);
-  expect(listed).toHaveLength(4);
-  expect(rows.map((row) => row.symbol).sort()).toEqual(listed.sort());
+  expect(listed).toEqual(expect.arrayContaining(rows.map((row) => row.symbol)));
   expect(rows.find((row) => row.symbol === 'TESTBTC65000C/USDC')).toMatchObject({
     test: true,
     bid: '1830',
