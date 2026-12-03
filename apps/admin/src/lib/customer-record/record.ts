@@ -507,6 +507,7 @@ export function kycCasesRead(userId: string, caseId?: string): ReadSpec {
       col('submittedAt', 'Asked', 'time'),
       col('tier', 'Level', 'text'),
       col('state', 'State', 'text'),
+      col('screeningHeld', 'Held on screening match', 'bool'),
       col('decidedAt', 'Decided', 'time', { nullable: true }),
       col('jurisdiction', 'Jurisdiction', 'text', { detail: true }),
       col('recordId', 'Verification id', 'text', { detail: true }),

@@ -107,6 +107,15 @@ export const kycRecordOutput = z.object({
   createdAt: z.string(),
 });
 
+/**
+ * One row of the compliance review queue (`kyc.pending`, `admin:compliance`): the pending record plus
+ * staff-only screening hold state. Never placed on customer-facing `kycRecordOutput` (`kyc.status`, `kyc.submit`).
+ */
+export const kycPendingRecordOutput = kycRecordOutput.extend({
+  /** True when the account has an undecided sanctions match (`trading_checks.outcome = 'held'`). */
+  screeningHeld: z.boolean(),
+});
+
 /** The tiers a user can ask for. `none` is the absence of a record, not a request. */
 export const submittableTier = z.enum(['basic', 'full', 'institutional']);
 

@@ -857,6 +857,11 @@ const BY_CODE: Readonly<Record<string, Entry>> = {
     body: 'Identity approves only a verification that is still pending; this one was already decided or has lapsed. Nothing was approved.',
     next: 'Read the person’s verification cases again to see its state.',
   },
+  'kyc.screening_held': {
+    title: 'Held on a sanctions match',
+    body: 'Identity refused because this account has an undecided sanctions match. No verification request for this person can be approved while the match is held.',
+    next: 'Resolve the sanctions screening hold before approving any verification for this account.',
+  },
   'action_approval.consume_failed': {
     title: 'Identity refused to release the approval',
     body: 'Most often the second founder has not approved yet, or the approval expired. The command was not run.',
