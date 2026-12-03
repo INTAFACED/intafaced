@@ -1,7 +1,10 @@
 import {
   ArrowLeftRight,
   ChartCandlestick,
+  ChartLine,
   ClipboardList,
+  History,
+  LayoutGridPlus,
   LayoutList,
   ListOrdered,
   Rows3,
@@ -28,6 +31,8 @@ export const PANEL_WORDS = {
   depth: { name: 'Ladder', testId: 'perps-depth', icon: Rows3 },
   tape: { name: 'Trades', testId: 'perps-tape', icon: ScrollText },
   account: { name: 'Account', testId: 'perps-account', icon: UserRound },
+  pnl: { name: 'Account pnl', testId: 'perps-pnl', icon: ChartLine },
+  'closed-trades': { name: 'Closed trades', testId: 'perps-closed-trades', icon: History },
 } as const satisfies Record<PerpPanelType, { name: string; testId: string; icon: LucideIcon }>;
 
 const focusOnOpen = (el: HTMLElement | null) => el?.focus({ preventScroll: true });
@@ -60,12 +65,16 @@ export function PanelGallery({
         ref={key}
         tone="secondary"
         size="sm"
+        aria-label={t('Add panel')}
+        title={t('Add panel')}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={() => setOpen(!open)}
+        data-lit-part="icon"
         data-testid="perps-panel-add"
       >
-        {t('Add panel')}
+        <LayoutGridPlus className="pd-panel-add-icon" aria-hidden="true" />
+        <span className="pd-panel-add-label">{t('Add panel')}</span>
       </Button>
       {open ? (
         <div
