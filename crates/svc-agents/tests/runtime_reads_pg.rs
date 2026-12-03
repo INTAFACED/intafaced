@@ -1159,6 +1159,7 @@ fn run_input<'a>(session: &'a str, request: &'a str, task: &'a str) -> RunInput<
         request_id: request,
         task,
         asset_id: "IFC",
+        request_digest: None,
         provenance_of: None,
     }
 }

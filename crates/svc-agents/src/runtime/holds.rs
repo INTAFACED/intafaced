@@ -1088,6 +1088,7 @@ pub fn release_stale_holds(
              dropped AS (
                DELETE FROM agents.think_claims c USING released_rows rel
                 WHERE c.session_id = rel.session_id AND c.request_id = rel.reservation_key
+                  AND c.outcome_state = 'claimed'
                RETURNING c.session_id
              )
              SELECT count(*)::text FROM released_rows",

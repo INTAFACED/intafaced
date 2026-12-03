@@ -170,13 +170,58 @@ impl Gateway {
         request: &TaskRequest,
         now: Instant,
     ) -> Result<GatewayCompletion, AgentError> {
+        self.complete_checked(task, request, now)
+            .map_err(|e| e.error)
+    }
+}
+
+/// What [`Gateway::complete_checked`] fails with: the typed gateway error, and whether pre-execution refusal is
+/// established (false when transport/timeout/unparseable responses leave the upstream outcome unknown).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GatewayError {
+    pub error: AgentError,
+    pub refusal_established: bool,
+}
+
+/// `complete` with refusal certainty: a pre-call rejection or an explicit HTTP 4xx/503 rejection establishes refusal;
+/// a transport failure, timeout, gateway 5xx (500/502/504), unparseable 2xx, or unexpected failure leaves the upstream
+/// outcome unknown so a caller must preserve its durable claim.
+fn failure_establishes_refusal(failure: &Failure) -> bool {
+    match failure {
+        Failure::Provider(e) => matches!(e.status, Some(400..=499 | 503)),
+        Failure::Unexpected => false,
+    }
+}
+
+impl Gateway {
+    /// `complete(task, request)` with explicit refusal certainty for durable request-claim handling.
+    pub fn complete_checked(
+        &self,
+        task: &str,
+        request: &TaskRequest,
+        now: Instant,
+    ) -> Result<GatewayCompletion, GatewayError> {
         let table = self.routing_table(now);
-        let route = resolve_route(&table, task)?.clone();
-        let provider = self.provider_for(&route, now)?;
+        let route = resolve_route(&table, task)
+            .map_err(|error| GatewayError {
+                error,
+                refusal_established: true,
+            })?
+            .clone();
+        let provider = self
+            .provider_for(&route, now)
+            .map_err(|error| GatewayError {
+                error,
+                refusal_established: true,
+            })?;
         let completion = build_request(&route, request);
-        let result = provider
-            .complete(&completion)
-            .map_err(|f| rethrow(provider.id(), f))?;
+        let result = provider.complete(&completion).map_err(|f| {
+            let refusal_established = failure_establishes_refusal(&f);
+            GatewayError {
+                error: rethrow(provider.id(), f),
+                refusal_established,
+            }
+        })?;
         Ok(GatewayCompletion { route, result })
     }
 }
