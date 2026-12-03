@@ -9,6 +9,7 @@ import { Button } from '@intafaced/ui/lit';
 import { parseAmount } from '../../../shared/money';
 import type { VenueMode } from '../../../features/trade/use-venue-mode';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
+import { useWhenSet } from '../../../shared/outside';
 import { holdInView } from '../../../shared/hold-in-view';
 import type { FlattenHoldHandle } from './VenueFlatten';
 import {
@@ -18,6 +19,7 @@ import {
   leverageBpsOf,
   leverageTimes,
   type VenueGatedContract,
+  type VenueIntent,
   type VenueMarginMode,
   type VenueMarket,
   type VenuePosition,
@@ -65,7 +67,7 @@ import { BetaMoveQuestion } from '../../../app/BetaMoveQuestion';
 import { betaRooms } from '../../../app/beta-volt';
 import { EntryExits } from './EntryExits';
 import { Ticket, type TicketFill, type TicketHandle } from './VenueTicket';
-import { useDeskView } from './desk-view';
+import { useDeskView, type DeskEvents } from './desk-view';
 import { Blotter } from './VenueBlotter';
 import { VenueRiskRow, VenueTopRow } from './VenueTopRow';
 import { ContractStrip, MarketRules } from './VenueContractRules';
@@ -271,6 +273,12 @@ function GatedList({ status }: { status: VenueUp }) {
   );
 }
 
+/** Tells the desk what an order came to; any other action's answer is its own panel's alone. */
+function tellAnswer(events: DeskEvents | undefined, intent: VenueIntent, answer: Promise<ActionResult>): Promise<ActionResult> {
+  if (events && (intent.kind === 'place_order' || intent.kind === 'place_orders')) void answer.then(events.answered, () => undefined);
+  return answer;
+}
+
 /**
  * The perps desk (desk A, the owner's pick): the contract and its figures across the
  * top, the venue's chart beside its book and tape, the ticket down the right in its own scroll, the positions and orders
@@ -312,12 +320,16 @@ function Contracts({
   };
   const market = perps.find((m) => m.symbol === chosen) ?? perps[0]!;
   const owner = useOwner();
-  const { hideBalances } = useDeskView();
+  const { hideBalances, events } = useDeskView();
   const account = useVenueAccount(owner, { positions: true });
   const entryExits = owner ? <EntryExits owner={owner} /> : null;
+  useWhenSet(events ?? null, (desk) => desk.ready());
+  useWhenSet(account.fills.data?.value ?? null, (fills) => owner && events?.fills(owner, fills));
   // A venue whose orders a trading session's key signs (status `tradesSignedBy`): the desk signs with this tab's live key.
   const session = useDeskSession(owner, status);
-  const { run, resend } = useVenueActions(owner, session.signing);
+  const actions = useVenueActions(owner, session.signing);
+  const run: RunAction = (intent, opts) => tellAnswer(events, intent, actions.run(intent, opts));
+  const resend: typeof actions.resend = (intent, opts) => tellAnswer(events, intent, actions.resend(intent, opts));
   // A venue a session key signs, with no live session in this tab: nothing can be sent until one starts.
   const needsSession = session.on && session.signing.live === null;
   const flattenKeys = useMemo(() => (owner ? heldKeys(owner) : null), [owner]);

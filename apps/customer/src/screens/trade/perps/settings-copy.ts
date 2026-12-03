@@ -24,7 +24,6 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   Sounds: 'Sounds',
   'Sound loading': 'Loading',
   'Sound trading': 'Trading',
-  'Sounds note': 'The desk plays no sounds today; your choice is kept with your account.',
   'Privacy mode': 'Privacy mode',
   'Privacy mode note': 'Balances, margin and profit or loss on the desk are hidden.',
   Reset: 'Reset',
