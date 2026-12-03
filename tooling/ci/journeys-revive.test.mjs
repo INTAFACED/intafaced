@@ -883,3 +883,55 @@ test('22 Nov replayed (project-state #3718): the held pass reads on the job toke
     else process.env.GH_TOKEN = realToken;
   }
 });
+
+test('3 Dec replayed (#12784): a dead main run older than a newer finished green main run is not re-run or named', async () => {
+  // Run 16738 (47120319720) on e8148738ab failed its build with no report; newer runs 16745 (3cd581f6ea) and 16750
+  // (a0d88c9b92) then finished green on main. Reviving 16738 again burned 90 shards on a broken commit and re-opened #12784.
+  const dec3 = Date.parse('2026-12-03T15:30:00Z');
+  const dead = run({
+    id: 47120319720,
+    run_number: 16738,
+    head_sha: 'e8148738ab80aff1ffe9f9ca5ceaab0ef1d26df0',
+    run_attempt: 2,
+    created_at: '2026-12-03T13:52:26Z',
+    updated_at: '2026-12-03T14:24:11Z',
+  });
+  const green = run({
+    id: 47127349099,
+    run_number: 16745,
+    head_sha: '3cd581f6ea6bfa18bf631ff72fda16bc6a39f3f5',
+    conclusion: 'success',
+    run_attempt: 1,
+    created_at: '2026-12-03T14:29:59Z',
+    updated_at: '2026-12-03T15:01:30Z',
+  });
+  const { io, calls } = fakeIo([green, dead]);
+  assert.deepEqual(await tick({ repo: REPO, now: dec3, io }), []);
+  assert.deepEqual(calls.checked, [], 'superseded dead run is not even read');
+  assert.deepEqual(calls.rerun, [], 'superseded dead run is not re-run');
+  assert.deepEqual(calls.created, [], 'superseded dead run opens no issue');
+
+  // Planted faults that MUST still be revived:
+  // 1. A dead run newer than the latest green main run.
+  const newerDead = run({
+    id: 47140000000,
+    run_number: 16751,
+    run_attempt: 1,
+    created_at: '2026-12-03T14:55:00Z',
+    updated_at: '2026-12-03T14:58:00Z',
+  });
+  assert.deepEqual(
+    candidates([green, dead, newerDead], { repo: REPO, now: dec3 }).map((r) => r.id),
+    [47140000000],
+    'only the dead run newer than the latest green main run stays a candidate',
+  );
+  // 2. A newer green pull_request run, fork run, or in-progress main run never suppresses reviving.
+  const prGreen = { ...green, id: 1, run_number: 16760, event: 'pull_request' };
+  const forkGreen = { ...green, id: 2, run_number: 16761, head_repository: { full_name: 'someone/fork' } };
+  const inProgress = { ...green, id: 3, run_number: 16762, status: 'in_progress', conclusion: null };
+  assert.deepEqual(
+    candidates([dead, prGreen, forkGreen, inProgress], { repo: REPO, now: dec3 }).map((r) => r.id),
+    [47120319720],
+    'non-main or unfinished newer runs never suppress reviving',
+  );
+});

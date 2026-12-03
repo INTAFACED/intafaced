@@ -449,15 +449,38 @@ async function timedOutJobs(repo, runId) {
   return timedOutJobNames(jobs);
 }
 
+const MAIN_EVENTS = new Set(['push', 'workflow_dispatch', 'schedule']);
+
+/** The newest finished green run of this workflow on main created after `createdAt`, or null. Pure. */
+export function newerGreenRun(runs, runId, createdAt) {
+  return (
+    (runs ?? [])
+      .filter(
+        (r) =>
+          r.id !== Number(runId) &&
+          r.created_at > createdAt &&
+          MAIN_EVENTS.has(r.event) &&
+          (!r.status || r.status === 'completed') &&
+          r.conclusion === 'success',
+      )
+      .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))[0] ?? null
+  );
+}
+
+async function completedMainRuns(repo, workflowId) {
+  const { json } = await gh('GET', `/repos/${repo}/actions/workflows/${workflowId}/runs?branch=main&status=completed&per_page=100`);
+  return json?.workflow_runs ?? [];
+}
+
 /**
  * Finished runs of this workflow on main created before `runId`, newest first, at most `want` of them. Skipped runs and
  * runs replaced by a newer one are left out; a run cancelled by a time limit counts as "timed_out".
  */
-async function earlierRuns(repo, workflowId, runId, createdAt, want) {
-  const { json } = await gh('GET', `/repos/${repo}/actions/workflows/${workflowId}/runs?branch=main&status=completed&per_page=100`);
-  const runs = (json?.workflow_runs ?? [])
+async function earlierRuns(repo, workflowId, runId, createdAt, want, completed) {
+  const all = completed ?? (await completedMainRuns(repo, workflowId));
+  const runs = all
     // A pull request from a fork's own `main` branch reports head_branch "main" too; only main's own runs count.
-    .filter((r) => r.id !== Number(runId) && r.created_at < createdAt && ['push', 'workflow_dispatch', 'schedule'].includes(r.event))
+    .filter((r) => r.id !== Number(runId) && r.created_at < createdAt && MAIN_EVENTS.has(r.event))
     .sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
   const out = [];
   let lookups = 0;
@@ -552,10 +575,16 @@ function summary(lines) {
 }
 
 async function wholeRunCheck(ctx) {
-  const { repo, name, runId, attempt, conclusion, sha, runUrl, earlier } = ctx;
+  const { repo, name, runId, attempt, conclusion, sha, runUrl, earlier, newerGreen } = ctx;
   const prev = earlier[0];
   const action = decideCheck({ conclusion, attempt, previous: prev?.conclusion });
   console.log(`${name} run ${runId} attempt ${attempt}: ${conclusion} (previous: ${prev?.conclusion ?? 'none'}) -> ${action}`);
+  if (newerGreen && (action === 'rerun' || action === 'broken' || action === 'still-red')) {
+    console.log(
+      `${name} run ${runId} attempt ${attempt}: ${conclusion}, superseded by newer green run ${newerGreen.id} (${newerGreen.head_sha.slice(0, 10)}); no re-run or issue`,
+    );
+    return;
+  }
   if (action === 'rerun') {
     const r = await gh('POST', `/repos/${repo}/actions/runs/${runId}/rerun-failed-jobs`, undefined, { alreadyRunningOk: true });
     console.log(
@@ -582,7 +611,9 @@ async function wholeRunCheck(ctx) {
     if (!prev) return;
     const open = await findOpenIssue(repo, checkIssueTitle(name));
     if (open) return console.log(`#${open.number} already tracks it`);
-    const lastGreen = (await earlierRuns(repo, ctx.workflowId, runId, ctx.createdAt, 100)).find((r) => r.conclusion === 'success');
+    const lastGreen = (await earlierRuns(repo, ctx.workflowId, runId, ctx.createdAt, 100, ctx.completed)).find(
+      (r) => r.conclusion === 'success',
+    );
     const range = lastGreen ? await between(repo, lastGreen.head_sha, sha) : null;
     console.log(
       await upsertIssue(
@@ -662,9 +693,11 @@ async function lostShardCheck({ repo, runId, sha, runUrl, attempt }, missing, wh
 }
 
 /** Opens (or comments on) the time-limit issue when jobs hit their limit; closes it on a run where none did. */
-async function timeLimitCheck({ repo, name, runId, sha, runUrl, timedOut }) {
+async function timeLimitCheck({ repo, name, runId, sha, runUrl, timedOut, newerGreen }) {
   const title = timeLimitIssueTitle(name);
   if (timedOut.length) {
+    if (newerGreen)
+      return `- Time limit: ${timedOut.join(', ')}: superseded by newer green [run ${newerGreen.id}](${newerGreen.html_url}) on \`${newerGreen.head_sha.slice(0, 10)}\`, no issue opened`;
     const body = [
       `${timedOut.map((j) => `\`${j}\``).join(', ')} hit a time limit on \`${sha.slice(0, 10)}\` ([run ${runId}](${runUrl})), so ${timedOut.length === 1 ? 'its' : 'their'} journeys did not finish and count as not passing.`,
       '',
@@ -777,35 +810,44 @@ async function journeysCheck(ctx) {
   const flakyLines = await flakyCheck(ctx);
   if (flakyLines?.length) summary(['### Steps that passed only on their retry', '', ...flakyLines]);
   // A shard that sent no report: re-run its failed jobs once, after this attempt's own checks above, and judge the next
-  // attempt instead (project-state #1786, 10 Nov). Never a shard that reported, and never the whole run.
+  // attempt instead (project-state #1786, 10 Nov). Never a shard that reported, and never the whole run. When a newer
+  // finished green run on main already superseded this run (#12784), neither re-run nor open a lost-shard issue.
   const { missing, jobs } = await missingShardReports(ctx.repo, ctx.runId);
-  const again = shardRerun({ attempt: ctx.attempt, conclusion: ctx.conclusion, jobs, missing });
-  if (again.rerun) {
-    const r = await gh('POST', `/repos/${ctx.repo}/actions/runs/${ctx.runId}/rerun-failed-jobs`, undefined, { alreadyRunningOk: true });
-    // Hand the verdict to the next attempt only when GitHub took the re-run (or one is already going); a refused or
-    // failed request falls through, so this attempt's red is still judged and reported (CI review note on 65c75ec16).
-    if (rerunTaken(r))
-      return summary([
+  if (missing.length && ctx.newerGreen) {
+    summary([
+      '### Shards with no report',
+      '',
+      `${missing.length} shard(s) sent no report on attempt ${ctx.attempt}: ${missing.join(', ')}. Superseded by newer green [run ${ctx.newerGreen.id}](${ctx.newerGreen.html_url}) on \`${ctx.newerGreen.head_sha.slice(0, 10)}\`, so no re-run and no issue.`,
+    ]);
+  } else {
+    const again = shardRerun({ attempt: ctx.attempt, conclusion: ctx.conclusion, jobs, missing });
+    if (again.rerun) {
+      const r = await gh('POST', `/repos/${ctx.repo}/actions/runs/${ctx.runId}/rerun-failed-jobs`, undefined, { alreadyRunningOk: true });
+      // Hand the verdict to the next attempt only when GitHub took the re-run (or one is already going); a refused or
+      // failed request falls through, so this attempt's red is still judged and reported (CI review note on 65c75ec16).
+      if (rerunTaken(r))
+        return summary([
+          '### Shards with no report',
+          '',
+          `${missing.length} shard(s) sent no report on attempt ${ctx.attempt}: ${missing.join(', ')}. Re-ran the failed jobs once (${r.status}); no shard that reported is re-run, and the next attempt is judged instead.`,
+        ]);
+      summary([
         '### Shards with no report',
         '',
-        `${missing.length} shard(s) sent no report on attempt ${ctx.attempt}: ${missing.join(', ')}. Re-ran the failed jobs once (${r.status}); no shard that reported is re-run, and the next attempt is judged instead.`,
+        `${missing.length} shard(s) sent no report on attempt ${ctx.attempt}: ${missing.join(', ')}. GitHub didn't take the re-run (${r.status}), so this attempt is judged as it is: their journeys count as not passing.`,
+        await lostShardCheck(ctx, missing, `GitHub didn't take its re-run (${r.status})`),
       ]);
-    summary([
-      '### Shards with no report',
-      '',
-      `${missing.length} shard(s) sent no report on attempt ${ctx.attempt}: ${missing.join(', ')}. GitHub didn't take the re-run (${r.status}), so this attempt is judged as it is: their journeys count as not passing.`,
-      await lostShardCheck(ctx, missing, `GitHub didn't take its re-run (${r.status})`),
-    ]);
-  } else if (missing.length)
-    summary([
-      '### Shards with no report',
-      '',
-      `${missing.length} shard(s) sent no report on attempt ${ctx.attempt}: ${missing.join(', ')}. Their journeys count as not passing${again.why ? `; not re-run: ${again.why}` : ''}.`,
-      await lostShardCheck(ctx, missing, again.why ? `not re-run: ${again.why}` : null),
-    ]);
-  else {
-    const closed = await lostShardCheck(ctx, [], null);
-    if (closed) summary(['### Shards with no report', '', closed]);
+    } else if (missing.length)
+      summary([
+        '### Shards with no report',
+        '',
+        `${missing.length} shard(s) sent no report on attempt ${ctx.attempt}: ${missing.join(', ')}. Their journeys count as not passing${again.why ? `; not re-run: ${again.why}` : ''}.`,
+        await lostShardCheck(ctx, missing, again.why ? `not re-run: ${again.why}` : null),
+      ]);
+    else {
+      const closed = await lostShardCheck(ctx, [], null);
+      if (closed) summary(['### Shards with no report', '', closed]);
+    }
   }
   const { repo, runId, sha, runUrl, earlier } = ctx;
   const now = await journeyReport(repo, runId);
@@ -872,8 +914,24 @@ async function main() {
   const conclusion = runConclusion(rawConclusion, timedOut);
   if (!COUNTED.has(conclusion)) return console.log(`${name} run ${runId}: ${conclusion}, nothing to compare`);
   const journeys = name === JOURNEYS_WORKFLOW;
-  const earlier = await earlierRuns(repo, workflowId, runId, run.created_at, 1);
-  const ctx = { repo, name, runId, attempt, conclusion, sha, runUrl, earlier, timedOut, workflowId, createdAt: run.created_at };
+  const completed = await completedMainRuns(repo, workflowId);
+  const earlier = await earlierRuns(repo, workflowId, runId, run.created_at, 1, completed);
+  const newerGreen = newerGreenRun(completed, runId, run.created_at);
+  const ctx = {
+    repo,
+    name,
+    runId,
+    attempt,
+    conclusion,
+    sha,
+    runUrl,
+    earlier,
+    completed,
+    newerGreen,
+    timedOut,
+    workflowId,
+    createdAt: run.created_at,
+  };
   return journeys ? journeysCheck(ctx) : wholeRunCheck(ctx);
 }
 
