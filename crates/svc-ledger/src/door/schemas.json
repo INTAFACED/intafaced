@@ -1153,7 +1153,7 @@
         }
       ]
     },
-    { "t": "array", "el": 361 },
+    { "t": "array", "el": 361, "checks": [{ "k": "refine", "id": "unique_balance_assets", "msg": "asset ids must be unique" }] },
     {
       "t": "object",
       "shape": [
@@ -1183,7 +1183,7 @@
         }
       ]
     },
-    { "t": "array", "el": 366 },
+    { "t": "array", "el": 366, "checks": [{ "k": "refine", "id": "unique_balance_assets", "msg": "asset ids must be unique" }] },
     {
       "t": "object",
       "shape": [

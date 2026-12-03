@@ -2,6 +2,7 @@
 //! and the open items svc-pay lists for a rail. No URL is `unset`, never zero; a read that fails in any way is
 //! `unavailable`, never a balance.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Instant as Clock;
 
@@ -154,6 +155,21 @@ fn list<'a>(j: &'a Json, k: &str) -> &'a [Json] {
     }
 }
 
+/// Extract `(assetId, amount)` rows from `balances`, failing closed (`None`) if any `assetId` repeats.
+fn unique_balances(j: &Json) -> Option<Vec<(String, String)>> {
+    let rows = list(j, "balances");
+    let mut seen = HashSet::with_capacity(rows.len());
+    let mut out = Vec::with_capacity(rows.len());
+    for b in rows {
+        let asset = text(b, "assetId");
+        if !seen.insert(asset.clone()) {
+            return None;
+        }
+        out.push((asset, text(b, "amount")));
+    }
+    Some(out)
+}
+
 #[expect(
     clippy::cast_possible_truncation,
     reason = "each count is a whole number its schema has checked"
@@ -223,12 +239,12 @@ impl Http {
         if v8_date_parse(&as_of).is_some_and(|at| at > read_at_ms) {
             return SnapshotRead::Unavailable;
         }
+        let Some(balances) = unique_balances(&read) else {
+            return SnapshotRead::Unavailable;
+        };
         SnapshotRead::Snapshot {
             as_of: Some(as_of),
-            balances: list(&read, "balances")
-                .iter()
-                .map(|b| (text(b, "assetId"), text(b, "amount")))
-                .collect(),
+            balances,
         }
     }
 
@@ -269,14 +285,11 @@ impl Http {
             return ReportRead::NotReported;
         }
         let as_of = text(&read, "asOf");
+        let Some(balances) = unique_balances(&read) else {
+            return ReportRead::Unavailable;
+        };
         match v8_date_parse(&as_of) {
-            Some(when) if when <= read_at_ms => ReportRead::Reported {
-                as_of,
-                balances: list(&read, "balances")
-                    .iter()
-                    .map(|b| (text(b, "assetId"), text(b, "amount")))
-                    .collect(),
-            },
+            Some(when) if when <= read_at_ms => ReportRead::Reported { as_of, balances },
             _ => ReportRead::Unavailable,
         }
     }
