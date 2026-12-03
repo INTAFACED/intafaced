@@ -27669,6 +27669,9 @@
                     "required": ["version", "state", "at"],
                     "additionalProperties": false
                   }
+                },
+                "screeningHeld": {
+                  "type": "boolean"
                 }
               },
               "required": [
@@ -27684,7 +27687,8 @@
                 "expiresAt",
                 "reason",
                 "note",
-                "history"
+                "history",
+                "screeningHeld"
               ],
               "additionalProperties": false
             }
@@ -28088,9 +28092,12 @@
             },
             "createdAt": {
               "type": "string"
+            },
+            "screeningHeld": {
+              "type": "boolean"
             }
           },
-          "required": ["id", "userId", "tier", "jurisdiction", "status", "reviewedAt", "expiresAt", "createdAt"],
+          "required": ["id", "userId", "tier", "jurisdiction", "status", "reviewedAt", "expiresAt", "createdAt", "screeningHeld"],
           "additionalProperties": false
         }
       },
