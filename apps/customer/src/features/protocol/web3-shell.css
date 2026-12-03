@@ -32,9 +32,6 @@
      Algo dev tool, the three chips and the sign-in links do not fit one line, and the network chip was cut to "B…". */
   @media (max-width: 99.9375rem) {
     .web3-bar {
-      height: auto;
-      min-height: 48px;
-      padding-block: var(--if-space-1-5);
       flex-wrap: wrap;
     }
     .web3-chips {
@@ -49,5 +46,15 @@
     padding: var(--if-space-2-5) var(--if-space-3);
     border: 1px solid var(--color-warning);
     border-radius: 6px;
+  }
+}
+/* The wrapped bar grows to hold its chips. Outside the layer: volt.css fixes every bar's height there, and an unlayered
+   rule wins over a layered one. */
+@media (max-width: 99.9375rem) {
+  :root .tb.web3-bar {
+    block-size: auto;
+    min-block-size: var(--lit-topbar-h);
+    padding-block: var(--if-space-1-5);
+    row-gap: var(--if-space-1-5);
   }
 }
