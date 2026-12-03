@@ -85,6 +85,7 @@ export function createIfcDiscountSource(
         throw unavailable(`the token discount could not be read: ${said}`);
       }
       const bps = body?.feeDiscountBps;
+      if (bps === null) throw unavailable('the token discount could not be read: token_params.fee_discount_schedule is unset');
       if (typeof bps !== 'number' || !Number.isInteger(bps) || bps < 0 || bps >= 10_000) {
         throw unavailable('the token discount reply carried no discount');
       }

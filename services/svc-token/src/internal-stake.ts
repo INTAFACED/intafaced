@@ -53,14 +53,15 @@ import type { AccessTier } from './economics/staking.js';
 export interface StakeAccess {
   readonly staked: Amount;
   readonly tier: AccessTier;
-  readonly feeDiscountBps: number;
+  /** Null while the fee-decay ladder is unpublished: the stake is still read, the discount is not invented. */
+  readonly feeDiscountBps: number | null;
 }
 
 /** Wire shape. Every money field is a decimal string — an `Amount` here is a typecheck failure. */
 export interface StakeAccessBody {
   readonly staked: AmountString;
   readonly tier: Omit<AccessTier, 'minStake'> & { readonly minStake: AmountString };
-  readonly feeDiscountBps: number;
+  readonly feeDiscountBps: number | null;
 }
 
 export interface InternalStakeDeps {
