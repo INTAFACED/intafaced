@@ -46,6 +46,7 @@ export const perpsCopy = defineCopy('trade.perps', {
   'Positions and orders': 'Positions and orders',
   Order: 'Order',
   Orders: 'Open orders',
+  'Recent orders': 'Recent orders',
   Ladder: 'Ladder',
   Trades: 'Trades',
   Account: 'Account',

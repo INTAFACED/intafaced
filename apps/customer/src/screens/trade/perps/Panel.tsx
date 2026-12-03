@@ -1,8 +1,9 @@
 import { useId, useState } from 'react';
-import { EllipsisVertical, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { Menu, SearchField, type MenuItemSpec } from '@intafaced/ui/lit';
 import type { VenueMarket } from '../../../features/trade/venue-api';
 import { perpsCopy } from './copy';
+import { DeskIcon } from './desk-icons';
 
 /** What a panel's header acts on: the market it shows and how a market chosen in it travels, and the frame for its menu. */
 export type PanelHead = {
@@ -23,14 +24,15 @@ export type PanelHead = {
 };
 
 /**
- * One flat panel: a thin header row with its link group's square, its name, a search field showing the market it
- * follows, its own keys (the chart's alert key) and a ⋮ menu; its body scrolls.
+ * One panel in the redesign's chrome: a thin row with its link group's square, the market it follows behind a search key,
+ * its own keys and a ⋮ menu, then its title; its body scrolls. The row drags the panel.
  */
 export function Panel({
   name,
   head,
   testId,
   type,
+  title,
   figures,
   tools,
   children,
@@ -40,14 +42,17 @@ export function Panel({
   testId: string;
   /** The layout's panel type (`chart`, `watchlist` ...), for the styles every panel of a type shares. */
   type?: string;
+  /** The title under the row; absent, the panel's body brings its own. */
+  title?: string;
   /** Figures right after the market's search field (the chart's last price and change). */
   figures?: React.ReactNode;
-  /** Keys after the market's search field (the chart's alert key). */
+  /** The panel's own keys, before the ⋮ menu. */
   tools?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const { t } = perpsCopy.useCopy();
   const symbol = head.market.symbol;
+  const grip = head.grip;
   return (
     <section
       className="pd-panel"
@@ -56,32 +61,40 @@ export function Panel({
       data-type={type}
       data-lit-ticket={type === 'order-entry' ? 'dense' : undefined}
     >
-      <header className="pd-panel-head" data-lit-keys="head">
+      <header
+        className="pd-panel-head widget-chrome"
+        data-lit-keys="head"
+        data-grip={grip ? '' : undefined}
+        {...grip}
+        onPointerDown={(e) => {
+          if (e.target instanceof Element && !e.target.closest('button, input, a')) grip?.onPointerDown?.(e);
+        }}
+      >
         <span
-          className="pd-link"
+          className="color-chip"
           role="img"
           aria-label={head.link?.label ?? t('Link group', { symbol, n: 1 })}
           data-group={head.link?.group ?? '1'}
         />
-        <span className="pd-panel-name" data-grip={head.grip ? '' : undefined} {...head.grip}>
-          {name}
-        </span>
         <MarketSearch head={head} />
         {figures}
-        {tools}
-        <Menu
-          tone="quiet"
-          size="sm"
-          align="end"
-          triggerLabel={t('Panel menu')}
-          label={<EllipsisVertical aria-hidden="true" />}
-          container={head.layer}
-          items={[
-            ...(head.items ?? []),
-            { key: 'restore', label: t('Put the borders back'), disabled: head.canRestore === false, onSelect: head.restore },
-          ]}
-        />
+        <span className="chrome-actions">
+          {tools}
+          <Menu
+            tone="bare"
+            className="chrome-btn"
+            align="end"
+            triggerLabel={t('Panel menu')}
+            label={<DeskIcon name="kebab" />}
+            container={head.layer}
+            items={[
+              ...(head.items ?? []),
+              { key: 'restore', label: t('Put the borders back'), disabled: head.canRestore === false, onSelect: head.restore },
+            ]}
+          />
+        </span>
       </header>
+      {title ? <h2 className="widget-title">{title}</h2> : null}
       <div className="pd-panel-body">{children}</div>
     </section>
   );

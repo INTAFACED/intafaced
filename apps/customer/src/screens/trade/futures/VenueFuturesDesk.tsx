@@ -134,6 +134,8 @@ export interface DeskParts {
   blotter: React.ReactNode;
   /** The open orders alone, the same list as the blotter's Orders tab; null with no wallet. */
   orders: React.ReactNode;
+  /** The wallet's last orders, every status (the blotter's History lists them too); null with no wallet. */
+  recentOrders: React.ReactNode;
   /** The contract's fixed specs, the gated list, the market's rules and its margin tiers. */
   specs: React.ReactNode;
 }
@@ -602,6 +604,7 @@ function Contracts({
           keys,
           blotter,
           orders: owner ? <Blotter {...blotterProps(owner)} only="orders" /> : null,
+          recentOrders: owner ? <RecentOrders owner={owner} fills={account.fills.data?.value ?? null} test={status.test} desk /> : null,
           specs,
         })}
         {phoneBar}

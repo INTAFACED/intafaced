@@ -146,18 +146,25 @@ export type SplitGridProps = Omit<React.HTMLAttributes<HTMLDivElement>, 'style'>
   cols: readonly number[];
   /** Each row's share (fr), one or two. */
   rows: readonly number[];
+  /** The panels meet at a hairline; the border between them still takes the pointer either side of it. */
+  hairline?: boolean;
 };
 
-const tracks = (shares: readonly number[]) => (shares.length > 1 ? shares.map((s) => `${s}fr`).join(` ${SPLIT_BORDER} `) : '1fr');
+const tracks = (shares: readonly number[], border: string) => (shares.length > 1 ? shares.map((s) => `${s}fr`).join(` ${border} `) : '1fr');
 
 /** A grid of one, two or four panels with draggable borders (`SplitBorder`) between them; the room keeps the shares. */
-export const SplitGrid = React.forwardRef<HTMLDivElement, SplitGridProps>(function SplitGrid({ cols, rows, className, ...props }, ref) {
+export const SplitGrid = React.forwardRef<HTMLDivElement, SplitGridProps>(function SplitGrid(
+  { cols, rows, hairline = false, className, ...props },
+  ref,
+) {
+  const border = hairline ? '1px' : SPLIT_BORDER;
   return (
     <div
       {...props}
       ref={ref}
       className={clsx('lt-split', className)}
-      style={{ gridTemplateColumns: tracks(cols), gridTemplateRows: tracks(rows) }}
+      data-hairline={hairline || undefined}
+      style={{ gridTemplateColumns: tracks(cols, border), gridTemplateRows: tracks(rows, border) }}
     />
   );
 });
