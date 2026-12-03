@@ -16,7 +16,7 @@ import { layoutsCopy, refusalKey } from '../desk/saved-layouts-copy';
 import { useSession } from '../../../features/session/session';
 import { useEventListener } from '../../../shared/outside';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
-import { perpsCopy } from './copy';
+import { perpsCopy, presetNames } from './copy';
 import { DeskSettingsKey } from './DeskSettings';
 import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
 import { AccountChip, AccountInfo, HotkeysEntry } from './DeskAccount';
@@ -91,15 +91,9 @@ export function PerpsFrame(given: DeskParts) {
   const deskMarket: DeskLinkContext = { symbol: given.market.symbol, venue: given.status.venue.id, kind: 'perpetual' };
   const other = given.perps.find((m) => m.symbol !== given.market.symbol) ?? given.market;
   const markets: Markets = { desk: deskMarket, other: { ...deskMarket, symbol: other.symbol } };
-  const presetNames: Record<DeskPerpPresetId, string> = {
-    trade: t('Preset trade'),
-    'chart-focus': t('Preset chart focus'),
-    'two-charts': t('Preset two charts'),
-    scanner: t('Preset scanner'),
-    options: t('Preset options'),
-  };
+  const names = presetNames(t);
   const { book, layouts: held, unkept, problem } = useLayoutsDesk();
-  const [first] = useState(() => book.firstOf(firstLayouts(presetNames, markets)));
+  const [first] = useState(() => book.firstOf(firstLayouts(names, markets)));
   const state: PerpLayouts = held ?? first;
   const setState = (next: PerpLayouts | ((held: PerpLayouts) => PerpLayouts)) =>
     book.change(typeof next === 'function' ? next : () => next, first);
@@ -140,7 +134,7 @@ export function PerpsFrame(given: DeskParts) {
   const create = (from: DeskPerpPresetId | 'scratch') => {
     setAdding(false);
     move((held) => {
-      const next = createLayout(held, from, from === 'scratch' ? t('New layout') : presetNames[from], markets);
+      const next = createLayout(held, from, from === 'scratch' ? t('New layout') : names[from], markets);
       return typeof next === 'string' ? held : next;
     });
     if (from === 'scratch') setGallery(true);
@@ -179,7 +173,7 @@ export function PerpsFrame(given: DeskParts) {
               adding={adding}
               setAdding={setAdding}
               create={create}
-              names={presetNames}
+              names={names}
               markets={markets}
               layer={layer}
             />
