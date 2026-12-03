@@ -2,6 +2,7 @@
 // model's own judgment is proven on E1's planted weakenings and controls and on #7238 (the PR body has the runs); these
 // are the planted cases of everything around it: which changes are judged, which steps a change reaches, the answer
 // reader failing closed, the step words kept out of the public summary, and the seal requiring the judge's verdict.
+// Before a push: runs from .githooks/pre-push when the push changes a journey file (it takes under a second).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, mkdtempSync, writeFileSync, existsSync } from 'node:fs';
