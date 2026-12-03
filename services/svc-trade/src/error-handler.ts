@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { MatchingUnavailableError } from './spot/matching-client.js';
 import { safeErrorFields } from './trpc-error-log.js';
 
-export const INTERNAL_ERROR_BODY = {
+const INTERNAL_ERROR_BODY = {
   code: 'ExchangeError',
   message: 'Internal server error',
   intafacedCode: 'trade.internal_error',

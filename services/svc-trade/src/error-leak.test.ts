@@ -6,7 +6,6 @@ import { exchangeErrorSchema } from '@intafaced/exchange-contract';
 import { partial } from '@intafaced/service-kit/testing';
 import { bootTrade } from './__tests__/entry.js';
 import { toCcxtError } from './ccxt-errors.js';
-import { installTradeErrorHandler, INTERNAL_ERROR_BODY } from './error-handler.js';
 import type { LifecycleAdmissionProof } from './lifecycle-proof.js';
 import { fakeOrder, registerPrivateRest, type PrivateRestDeps } from './private-rest.js';
 import { fakeMarket, registerPublicRest, type PublicRestDeps } from './public-rest.js';
@@ -20,6 +19,11 @@ const MARKET_ID = '00000000-0000-4000-8000-000000000001';
 const ORDER_ID = '33333333-3333-4333-8333-333333333333';
 const UPSTREAM_SENTINEL = 'UPSTREAM_MATCHING_SECRET_BODY_pg_host_10_0_0_5';
 const TRANSPORT_SENTINEL = 'connect ECONNREFUSED 10.0.0.5:4005 secret_transport';
+const FIXED_INTERNAL_ERROR = {
+  code: 'ExchangeError',
+  message: 'Internal server error',
+  intafacedCode: 'trade.internal_error',
+};
 
 const market = fakeMarket({ id: MARKET_ID, symbol: 'BTC/USDT' });
 
@@ -40,6 +44,11 @@ function signedHeaders(scopes = ['trade:read', 'trade:write']): Record<string, s
     'x-intafaced-region': 'DE',
     'content-type': 'application/json',
   };
+}
+
+function readUpstreamDetail(err: Error): string | undefined {
+  const value = 'upstreamDetail' in err ? err.upstreamDetail : undefined;
+  return typeof value === 'string' ? value : undefined;
 }
 
 afterEach(() => {
@@ -72,7 +81,7 @@ describe('matching upstream error bodies never reach clients', () => {
     expect(submitErr).toBeInstanceOf(MatchingUnavailableError);
     if (!(submitErr instanceof MatchingUnavailableError)) throw new Error('expected MatchingUnavailableError');
     expect(submitErr.message).not.toContain(UPSTREAM_SENTINEL);
-    expect(submitErr.upstreamDetail).toContain(UPSTREAM_SENTINEL);
+    expect(readUpstreamDetail(submitErr)).toContain(UPSTREAM_SENTINEL);
 
     const mappedSubmit = toCcxtError(submitErr);
     expect(mappedSubmit).toEqual({
@@ -94,7 +103,7 @@ describe('matching upstream error bodies never reach clients', () => {
     expect(depthErr).toBeInstanceOf(MatchingUnavailableError);
     if (!(depthErr instanceof MatchingUnavailableError)) throw new Error('expected MatchingUnavailableError');
     expect(depthErr.message).not.toContain(UPSTREAM_SENTINEL);
-    expect(depthErr.upstreamDetail).toContain(UPSTREAM_SENTINEL);
+    expect(readUpstreamDetail(depthErr)).toContain(UPSTREAM_SENTINEL);
 
     const privateApp = Fastify({ logger: false });
     const privateErrors: unknown[][] = [];
@@ -195,7 +204,7 @@ describe('matching upstream error bodies never reach clients', () => {
     expect(err).toBeInstanceOf(MatchingUnavailableError);
     if (!(err instanceof MatchingUnavailableError)) throw new Error('expected MatchingUnavailableError');
     expect(err.message).not.toContain(TRANSPORT_SENTINEL);
-    expect(err.upstreamDetail).toContain(TRANSPORT_SENTINEL);
+    expect(readUpstreamDetail(err)).toContain(TRANSPORT_SENTINEL);
     const mapped = toCcxtError(err);
     expect(JSON.stringify(mapped)).not.toContain(TRANSPORT_SENTINEL);
     expect(mapped!.body.message).toBe('Matching engine is temporarily unavailable');
@@ -245,7 +254,7 @@ describe('matching upstream error bodies never reach clients', () => {
     await app.close();
 
     const mappedQueue = toCcxtError(
-      new MatchingUnavailableError('svc-matching /depth/l3 failed (500)', TRADE_QUEUE_UNAVAILABLE, UPSTREAM_SENTINEL),
+      new MatchingUnavailableError(`svc-matching /depth/l3 failed (500): ${UPSTREAM_SENTINEL}`, TRADE_QUEUE_UNAVAILABLE),
     );
     expect(mappedQueue).toEqual({
       status: 502,
@@ -260,7 +269,7 @@ describe('matching upstream error bodies never reach clients', () => {
       (e: unknown) =>
         e instanceof MatchingUnavailableError &&
         !e.message.includes(UPSTREAM_SENTINEL) &&
-        e.upstreamDetail?.includes(UPSTREAM_SENTINEL) === true,
+        readUpstreamDetail(e)?.includes(UPSTREAM_SENTINEL) === true,
     );
     await expect(
       postClosePosition('http://matching:4005', SECRET, MARKET_ID, {
@@ -272,67 +281,13 @@ describe('matching upstream error bodies never reach clients', () => {
       (e: unknown) =>
         e instanceof MatchingUnavailableError &&
         !e.message.includes(UPSTREAM_SENTINEL) &&
-        e.upstreamDetail?.includes(UPSTREAM_SENTINEL) === true,
+        readUpstreamDetail(e)?.includes(UPSTREAM_SENTINEL) === true,
     );
   });
 });
 
 describe('service error handler keeps database error text out of 500 responses', () => {
-  it('installTradeErrorHandler logs safe error fields, returns fixed 500 body, and preserves Fastify 4xx', async () => {
-    const app = Fastify({ logger: false });
-    const logged: Array<{ obj: { err?: { message?: string; code?: string } }; msg: string }> = [];
-    app.addHook('onRequest', async (req) => {
-      vi.spyOn(req.log, 'error').mockImplementation((...args: unknown[]) => {
-        const obj = args[0];
-        const msg = args[1];
-        if (typeof obj === 'object' && obj !== null && typeof msg === 'string') {
-          logged.push({ obj: obj as { err?: { message?: string; code?: string } }, msg });
-        }
-      });
-    });
-    installTradeErrorHandler(app);
-    app.get('/boom-db', async () => {
-      throw Object.assign(new Error('PG_UNIT_SENTINEL: password authentication failed'), {
-        code: '28P01',
-        detail: 'PG_UNIT_SECRET_DETAIL',
-        query: 'SELECT secret FROM pg_shadow',
-      });
-    });
-    app.post('/echo', async (req) => req.body);
-    await app.ready();
-
-    const dbRes = await app.inject({ method: 'GET', url: '/boom-db' });
-    expect(dbRes.statusCode).toBe(500);
-    expect(dbRes.json()).toEqual(INTERNAL_ERROR_BODY);
-    expect(exchangeErrorSchema.safeParse(dbRes.json()).success).toBe(true);
-    expect(dbRes.body).not.toContain('PG_UNIT_SENTINEL');
-    expect(dbRes.body).not.toContain('PG_UNIT_SECRET_DETAIL');
-    expect(dbRes.body).not.toContain('28P01');
-    expect(logged).toHaveLength(1);
-    const entry = logged[0]!;
-    expect(entry.msg).toBe('unhandled request error');
-    expect(entry.obj.err?.message).toContain('PG_UNIT_SENTINEL');
-    expect(entry.obj.err?.code).toBe('28P01');
-    expect(JSON.stringify(entry.obj)).not.toContain('PG_UNIT_SECRET_DETAIL');
-    expect(JSON.stringify(entry.obj)).not.toContain('pg_shadow');
-
-    const badJson = await app.inject({
-      method: 'POST',
-      url: '/echo',
-      headers: { 'content-type': 'application/json' },
-      payload: '{not-valid-json',
-    });
-    expect(badJson.statusCode).toBe(400);
-    expect(badJson.json()).toEqual({
-      code: 'BadRequest',
-      message: 'Invalid request',
-      intafacedCode: 'trade.invalid_request',
-    });
-    expect(exchangeErrorSchema.safeParse(badJson.json()).success).toBe(true);
-    await app.close();
-  });
-
-  it('returns fixed 500 text when trade.markets() or the MAX query throws during /ready on the booted service', async () => {
+  it('returns fixed 500 text, logs safe error fields, and preserves 4xx on the booted service', async () => {
     const DB_MARKETS_SENTINEL = 'PG_ERR_MARKETS: permission denied for table trade.markets';
     const DB_FILLS_SENTINEL = 'PG_ERR_FILLS: relation "trade.fills" does not exist';
     let mode: 'boot' | 'fail-markets' | 'fail-fills' = 'boot';
@@ -392,8 +347,16 @@ describe('service error handler keeps database error text out of 500 responses',
       expect(marketsText).not.toContain(DB_MARKETS_SENTINEL);
       expect(marketsText).not.toContain('PG_SECRET_ROW_DETAIL');
       expect(marketsText).not.toContain('trade.markets');
-      expect(JSON.parse(marketsText)).toEqual(INTERNAL_ERROR_BODY);
+      expect(marketsText).not.toContain('42501');
+      expect(JSON.parse(marketsText)).toEqual(FIXED_INTERNAL_ERROR);
+      expect(exchangeErrorSchema.safeParse(JSON.parse(marketsText)).success).toBe(true);
+      const marketsLogJson = JSON.stringify(booted.errorLogs);
+      expect(marketsLogJson).toContain(JSON.stringify(DB_MARKETS_SENTINEL));
+      expect(marketsLogJson).toContain('42501');
+      expect(marketsLogJson).not.toContain('PG_SECRET_ROW_DETAIL');
+      expect(marketsLogJson).not.toContain('SELECT * FROM trade.markets');
 
+      booted.errorLogs.length = 0;
       mode = 'fail-fills';
       const fillsRes = await booted.request('/ready');
       const fillsText = await fillsRes.text();
@@ -401,7 +364,26 @@ describe('service error handler keeps database error text out of 500 responses',
       expect(fillsText).not.toContain(DB_FILLS_SENTINEL);
       expect(fillsText).not.toContain('PG_SECRET_FILLS_DETAIL');
       expect(fillsText).not.toContain('trade.fills');
-      expect(JSON.parse(fillsText)).toEqual(INTERNAL_ERROR_BODY);
+      expect(fillsText).not.toContain('42P01');
+      expect(JSON.parse(fillsText)).toEqual(FIXED_INTERNAL_ERROR);
+      const fillsLogJson = JSON.stringify(booted.errorLogs);
+      expect(fillsLogJson).toContain(JSON.stringify(DB_FILLS_SENTINEL));
+      expect(fillsLogJson).toContain('42P01');
+      expect(fillsLogJson).not.toContain('PG_SECRET_FILLS_DETAIL');
+
+      const badJson = await booted.request('/api/v1/orders', {
+        method: 'POST',
+        headers: signedHeaders(),
+        body: '{not-valid-json',
+      });
+      expect(badJson.status).toBe(400);
+      const badJsonBody = await badJson.json();
+      expect(badJsonBody).toEqual({
+        code: 'BadRequest',
+        message: 'Invalid request',
+        intafacedCode: 'trade.invalid_request',
+      });
+      expect(exchangeErrorSchema.safeParse(badJsonBody).success).toBe(true);
     } finally {
       await booted.close();
     }

@@ -38,6 +38,8 @@ export interface BootedTrade {
   calls: Record<string, unknown[][]>;
   /** What each of those calls returned (a class: the instance), in the same order. */
   results: Record<string, unknown[]>;
+  /** Request error log calls captured from Fastify's per-request logger. */
+  errorLogs: unknown[][];
   /** Request one path on the booted service. */
   request(path: string, init?: RequestInit): Promise<Response>;
   close(): Promise<void>;
@@ -132,6 +134,7 @@ export async function bootTrade(env: Record<string, string | undefined> = {}, op
     mocked.push(path);
   };
   let listening: { url: string; close(): Promise<void> } | undefined;
+  const errorLogs: unknown[][] = [];
   vi.resetModules();
   mock('postgres', () => ({
     default: () => {
@@ -145,12 +148,25 @@ export async function bootTrade(env: Record<string, string | undefined> = {}, op
   });
   mock('fastify', async (importOriginal) => {
     const original = await importOriginal<{
-      default: (...a: unknown[]) => { listen(o: unknown): Promise<string>; close(): Promise<void> };
+      default: (...a: unknown[]) => {
+        listen(o: unknown): Promise<string>;
+        close(): Promise<void>;
+        addHook(name: string, fn: (req: { log?: { error?: (...a: unknown[]) => unknown } }) => Promise<void>): void;
+      };
     }>();
     return {
       ...original,
       default: (...args: unknown[]) => {
         const app = original.default(...args);
+        app.addHook('onRequest', async (req) => {
+          if (req.log && typeof req.log.error === 'function') {
+            const origError = req.log.error.bind(req.log);
+            req.log.error = (...logArgs: unknown[]) => {
+              errorLogs.push(logArgs);
+              return origError(...logArgs);
+            };
+          }
+        });
         const listen = app.listen.bind(app);
         app.listen = async (opts: unknown) => {
           const url = await listen(opts);
@@ -212,6 +228,7 @@ export async function bootTrade(env: Record<string, string | undefined> = {}, op
     queries: record.queries,
     calls: record.calls,
     results: record.results,
+    errorLogs,
     request: (path, init) => fetch(new URL(path, url), { signal: AbortSignal.timeout(10_000), ...init }),
     close: async () => {
       await close();
