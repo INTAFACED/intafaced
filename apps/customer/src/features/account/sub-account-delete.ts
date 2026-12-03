@@ -1,4 +1,3 @@
-import type { ApiResult } from '../../shared/api';
 import type { StepUpBegin } from './security-step-up';
 export { deleteResult } from '@intafaced/contracts/customer-account-sub-account-delete';
 
@@ -23,15 +22,3 @@ export const DELETE_REFUSAL_KEYS: Readonly<Record<string, string>> = {
   'identity.sub_account_not_found': 'refusedNotFound',
   'identity.sub_account_delete_delegated': 'refusedDelegated',
 };
-
-/**
- * A revoke or delete answer that the service gave before it changed anything: the two refusals that come from the assets and
- * open-orders read. Lets the revoke journal close its record instead of holding the sub-account as "not confirmed".
- */
-export function isDeleteRefusal(answer: ApiResult<unknown>): boolean {
-  return (
-    !answer.ok &&
-    answer.status === 412 &&
-    (answer.code === 'identity.sub_account_delete_blocked' || answer.code === 'identity.sub_account_check_unavailable')
-  );
-}

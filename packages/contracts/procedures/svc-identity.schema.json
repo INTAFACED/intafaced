@@ -41424,7 +41424,7 @@
       "kind": "mutation",
       "path": "subAccounts.create",
       "access": {
-        "caller": "scope",
+        "caller": "person",
         "scope": "identity:write"
       },
       "refusals": {},
@@ -41759,53 +41759,6 @@
           "verdict": "accept",
           "input": {
             "limit": 1
-          }
-        },
-        {
-          "verdict": "refuse",
-          "input": 42
-        }
-      ]
-    },
-    "identity.subAccounts.revoke": {
-      "service": "svc-identity",
-      "module": "identity",
-      "transport": "trpc",
-      "kind": "mutation",
-      "path": "subAccounts.revoke",
-      "access": {
-        "caller": "scope",
-        "scope": "identity:write"
-      },
-      "refusals": {},
-      "input": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "type": "object",
-        "properties": {
-          "subAccountId": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
-          }
-        },
-        "required": ["subAccountId"]
-      },
-      "output": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "type": "object",
-        "properties": {
-          "revoked": {
-            "type": "boolean"
-          }
-        },
-        "required": ["revoked"],
-        "additionalProperties": false
-      },
-      "samples": [
-        {
-          "verdict": "accept",
-          "input": {
-            "subAccountId": "11111111-1111-4111-8111-111111111111"
           }
         },
         {
