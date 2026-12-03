@@ -510,9 +510,10 @@ describe.runIf(Boolean(url))('durable identity operation decisions', () => {
       status: 'cancelled',
       code: 'trade.capability_inactive',
     });
-    const reduceOnly = intent({
+    const reduceOnly: IdentityOperationIntent = {
+      ...intent('order.place'),
       authority: { kind: 'standing_instruction', instructionId: randomUUID(), ownerService: 'svc-trade' },
-    });
+    };
     expect(await decisions.decide(grant(reduceOnly), 'svc-trade')).toMatchObject({ status: 'granted' });
   });
 });

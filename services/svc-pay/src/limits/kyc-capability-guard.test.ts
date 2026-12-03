@@ -5,7 +5,8 @@ import {
   type KycCapabilityState,
   type KycGatesOutput,
 } from '@intafaced/contracts/identity-kyc-capabilities';
-import { composeGuards, PayGuardRefusal } from '../seams/guards.js';
+import { parseAmount } from '@intafaced/ledger-client';
+import { composeGuards, PayGuardRefusal, type UserMoneyWithdrawalContext } from '../seams/guards.js';
 import { createIdentityKycGatesClient } from './identity-kyc-gates.js';
 import {
   createKycCapabilityGuards,
@@ -31,14 +32,14 @@ function gatesFor(userId: string, overrides: Partial<Record<KycCapability, KycCa
   };
 }
 
-function withdrawalCtx(overrides: { assetId?: string; replayKind?: 'fresh' | 'replay' | 'recovery' } = {}) {
+function withdrawalCtx(overrides: { assetId?: string; replayKind?: 'fresh' | 'replay' | 'recovery' } = {}): UserMoneyWithdrawalContext {
   return {
     tx: {} as never,
     userId: USER,
     assetId: overrides.assetId ?? 'USDC',
-    amount: 100n,
+    amount: parseAmount('100'),
     clientRef: 'wd-1',
-    destination: '0xabc',
+    destination: { kind: 'address', ref: '0xabc' },
     rail: 'crypto-native',
     replay:
       overrides.replayKind === 'replay'
