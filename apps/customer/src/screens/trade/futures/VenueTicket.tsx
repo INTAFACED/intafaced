@@ -3,7 +3,7 @@ import { Fragment, useId, useImperativeHandle, useMemo, useRef, useState, type R
 import { limitTimeInForce, useBalance, useDeskView } from './desk-view';
 import { DecimalInput, KeyValue, TextField } from '@intafaced/ui/lit/templates';
 import { Button, Checkbox, Field, Segmented, Select, Switch } from '@intafaced/ui/lit';
-import { displayAmount, parseAmount } from '../../../shared/money';
+import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import {
   canonicalDecimal,
@@ -669,7 +669,8 @@ export function Ticket({
   );
 
   const perp = review?.preview.value.perpetual ?? null;
-  const total = review ? totalToCommit(review.preview.value) : null;
+  const commit = review ? commitBreakdown(review.preview.value) : null;
+  const total = commit?.total ?? null;
   const reviewTier =
     perp?.riskTier ??
     (review
@@ -1203,8 +1204,19 @@ export function Ticket({
                 </div>
                 <div>
                   <dt>{t('Total to commit')}</dt>
-                  <dd className="lt-num" data-line="total">
-                    <Known value={total === null ? { known: false } : { known: true, value: total }} /> {market.quoteAsset}
+                  <dd className="lt-num">
+                    <span data-line="total">
+                      <Known value={total === null ? { known: false } : { known: true, value: total }} /> {review.preview.value.lock.asset}
+                    </span>
+                    {commit?.extraLock ? (
+                      <span className="lt-kv-note" data-line="total-note">
+                        {t('Total lock note', {
+                          extra: displayAmount(commit.extraLock),
+                          marginAndFees: displayAmount(commit.marginAndFees),
+                          asset: review.preview.value.lock.asset,
+                        })}
+                      </span>
+                    ) : null}
                   </dd>
                 </div>
                 {review.priceCorrected ? (
@@ -1350,12 +1362,28 @@ function AttachedLine({ attached }: { attached: Attached }) {
   );
 }
 
-/** Initial margin plus the venue's fee plus our builder fee, all the venue's figures in the settle asset; null when any is not known. */
-export function totalToCommit(p: VenuePreview): string | null {
+interface CommitBreakdown {
+  readonly marginAndFees: string;
+  readonly total: string;
+  readonly extraLock: string | null;
+}
+
+function commitBreakdown(p: VenuePreview): CommitBreakdown | null {
   const perp = p.perpetual;
   if (!perp || !perp.initialMargin.known || !p.venueFee.known || !p.builderFee.known) return null;
   if (p.venueFee.value.asset !== p.lock.asset || p.builderFee.value.asset !== p.lock.asset) return null;
-  return sumDecimals([perp.initialMargin.value, p.venueFee.value.amount, p.builderFee.value.amount]);
+  const marginAndFeesUnits =
+    parseAmount(perp.initialMargin.value) + parseAmount(p.venueFee.value.amount) + parseAmount(p.builderFee.value.amount);
+  const lockUnits = parseAmount(p.lock.amount);
+  const marginAndFees = formatAmount(marginAndFeesUnits);
+  if (lockUnits > marginAndFeesUnits) {
+    return { marginAndFees, total: formatAmount(lockUnits), extraLock: formatAmount(lockUnits - marginAndFeesUnits) };
+  }
+  return { marginAndFees, total: marginAndFees, extraLock: null };
+}
+
+export function totalToCommit(p: VenuePreview): string | null {
+  return commitBreakdown(p)?.total ?? null;
 }
 
 function TicketFields({ children }: { children: React.ReactNode }) {

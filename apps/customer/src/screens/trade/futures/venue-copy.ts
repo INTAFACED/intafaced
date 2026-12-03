@@ -239,6 +239,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Initial margin': 'Initial margin',
   'Liquidation price': 'Liquidation price',
   'Total to commit': 'Total to commit',
+  'Total lock note': 'Includes {extra} {asset} more locked by the venue while open ({marginAndFees} {asset} margin and estimated fees).',
   'Leverage and mode': 'Leverage and margin mode',
   'Leverage value': '{times}x, {mode}',
   Positions: 'Positions',
