@@ -1,8 +1,10 @@
 import { Suspense, lazy, useId, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { ChevronDown } from 'lucide-react';
-import { BrandBar, Segmented, Tooltip, TooltipContent, TooltipTrigger } from '@intafaced/ui/lit';
+import { BrandBar, BrandMark, Button, Segmented, Tooltip, TooltipContent, TooltipTrigger } from '@intafaced/ui/lit';
 import { useSession } from '../features/session/session';
 import { usePreferences, savePreferences } from '../shared/preferences';
+import { useBarSlots } from '../shared/bar-slots';
 import { useEventListener, useTimeout } from '../shared/outside';
 import { useBannerOffset } from '../shared/banner-offset';
 import { proCopy } from '../features/home/screen/pro-copy';
@@ -204,6 +206,82 @@ function AccountButton({ onSignOut }: { onSignOut: () => void }) {
   );
 }
 
+/** The notifications key in a room's own bar, whose bell is already its alerts: the redesign's mark. */
+const Sparkle = () => (
+  <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+    <path d="M8 1.2 9.45 5.6 13.8 7 9.45 8.4 8 12.8 6.55 8.4 2.2 7l4.35-1.4L8 1.2Z" />
+    <path d="M12.6 10.8l.55 1.65L14.8 13l-1.65.55L12.6 15.2l-.55-1.65L10.4 13l1.65-.55.55-1.65Z" />
+  </svg>
+);
+
+/** The app's doors, its search and its switches behind the logo, in a room's own top bar (`bar-slots.ts`). */
+function AppLinks({
+  tabs,
+  door,
+  here,
+  language,
+}: {
+  tabs: readonly TabSpec[];
+  door: Door | undefined;
+  here: string;
+  language: Parameters<typeof doorLabel>[1];
+}) {
+  const { t } = shellCopy.useCopy();
+  const { open, setOpen, ref } = usePopup();
+  const key = useRef<HTMLButtonElement>(null);
+  const id = useId();
+  return (
+    <div
+      className="tb-account"
+      ref={ref}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || !open) return;
+        setOpen(false);
+        key.current?.focus();
+      }}
+    >
+      <Button
+        tone="bare"
+        ref={key}
+        className="tb-links-key"
+        aria-label={t('Main navigation')}
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        onClick={() => setOpen(!open)}
+      >
+        <BrandMark size={22} title="" />
+        <ChevronDown size={12} aria-hidden="true" />
+      </Button>
+      {open ? (
+        <div className="tb-popover tb-account-menu tb-links" id={id}>
+          <TopSearch />
+          <nav aria-label={t('Main navigation')}>
+            <ul>
+              {tabs.map((tab) => (
+                <li key={tab.door}>
+                  <a
+                    className="tb-account-item"
+                    href={tab.href}
+                    aria-current={door === tab.door ? 'page' : undefined}
+                    onClick={() => {
+                      onSpotMenuClick(tab.href);
+                      setOpen(false);
+                    }}
+                  >
+                    {doorLabel(tab.door, language)}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <ModeControl />
+          <ShellSwitch current="exchange" here={here} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /**
  * "Simple · Pro" segmented control (UI-SPEC 3.1 point 4). Registry-gated. It writes the `layoutMode` preference, so
  * Home and the Trade list change at once; a tooltip says what changes. The bar hides it below 1000 px: the tabs, a 240 px search, bell and account already fill a narrower bar. There the same control sits in the account menu (`ModeRow`), so a person who picked Pro on a laptop can still go back to Simple on a phone.
@@ -254,6 +332,7 @@ export function TopBar({
   const { language, layoutMode } = usePreferences();
   const { session, restoring } = useSession();
   useBannerOffset();
+  const slots = useBarSlots();
   const tabs = tabSpecs(layoutMode, Boolean(session));
   const here = typeof location === 'undefined' ? path : path + location.search;
   const signIn = `/login?redirect=${encodeURIComponent(safeReturnTo(currentReturnLocation()))}`;
@@ -262,6 +341,23 @@ export function TopBar({
       <Suspense fallback={null}>
         <MerchantTopBar path={path} account={<AccountButton onSignOut={onSignOut} />} />
       </Suspense>
+    );
+  if (slots)
+    return (
+      <>
+        {createPortal(<AppLinks tabs={tabs} door={door} here={here} language={language} />, slots.links)}
+        {createPortal(session ? <BellPopover path={path} icon={<Sparkle />} /> : null, slots.notices)}
+        {createPortal(
+          session ? (
+            <AccountButton onSignOut={onSignOut} />
+          ) : restoring ? null : (
+            <a className="tb-login" href={signIn}>
+              {t('Log in')}
+            </a>
+          ),
+          slots.account,
+        )}
+      </>
     );
   return (
     <>

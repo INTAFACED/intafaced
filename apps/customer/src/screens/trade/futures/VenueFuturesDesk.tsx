@@ -69,7 +69,7 @@ import { betaRooms } from '../../../app/beta-volt';
 import { EntryExits } from './EntryExits';
 import { Ticket, type TicketFill, type TicketHandle } from './VenueTicket';
 import { useDeskView, type DeskEvents } from './desk-view';
-import { Blotter } from './VenueBlotter';
+import { Blotter, RecentOrders } from './VenueBlotter';
 import { VenueRiskRow, VenueTopRow } from './VenueTopRow';
 import { ContractStrip, MarketRules } from './VenueContractRules';
 
@@ -97,7 +97,7 @@ export interface DeskParts {
   listing: VenueMarket[];
   /** The connected wallet the venue account belongs to, or null with none. */
   owner: string | null;
-  /** The risk strip, the breakeven note and the flatten hold (VenueRiskRow): the totals strip. */
+  /** The risk strip, the breakeven note and the flatten hold (VenueRiskRow): the account panel's totals. */
   totals: React.ReactNode;
   chart: React.ReactNode;
   /**
@@ -134,6 +134,8 @@ export interface DeskParts {
   blotter: React.ReactNode;
   /** The open orders alone, the same list as the blotter's Orders tab; null with no wallet. */
   orders: React.ReactNode;
+  /** The wallet's last orders, every status (the blotter's History lists them too); null with no wallet. */
+  recentOrders: React.ReactNode;
   /** The contract's fixed specs, the gated list, the market's rules and its margin tiers. */
   specs: React.ReactNode;
 }
@@ -600,6 +602,14 @@ function Contracts({
           keys,
           blotter,
           orders: owner ? <Blotter {...blotterProps(owner)} only="orders" /> : null,
+          recentOrders: owner ? (
+            <RecentOrders
+              owner={owner}
+              fills={account.fills.data?.value ?? null}
+              test={status.test}
+              panel={{ venueName: status.venue.displayName, asset: market.baseAsset, onTrade: toTicketField }}
+            />
+          ) : null,
           specs,
         })}
         {phoneBar}

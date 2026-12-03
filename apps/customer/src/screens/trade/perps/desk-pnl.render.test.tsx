@@ -9,7 +9,7 @@ import { venueAccountHistorySchema } from '@intafaced/contracts/trade-venue-door
 import { TRADE_JOURNAL_CLOSED_TRADES, tradeJournalSchema, type JournalTrade } from '@intafaced/contracts/trade-journal-procedures';
 import type { VenueUp } from '../../../features/trade/venue-api';
 import { DeskViewProvider } from '../futures/desk-view';
-import { AccountChip } from './DeskAccount';
+import { AccountInfo } from './DeskAccount';
 import { AccountPnl, ClosedTrades } from './DeskPnl';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -172,21 +172,19 @@ describe("the account's value and P&L", () => {
     expect(byId('venue-read-problem')).toBeNull();
   });
 
-  it("a profit over the day, equal to the account chip's; a loss over the week, from the venue's own series", async () => {
+  it("a profit over the day, equal to the account panel's; a loss over the week, from the venue's own series", async () => {
     state.history.day = history('day', ['1700', '1769.417'], ['-13240.583', '-13171.166']);
     state.history.week = history('week', ['1900', '1769.417'], ['10', '-120.583']);
     await render(
       <>
-        <AccountChip status={STATUS} owner={OWNER} />
         {pnl()}
+        <AccountInfo status={STATUS} owner={OWNER} />
       </>,
     );
     expect(byId('perps-pnl-value')?.textContent).toBe('1,769.417 USDC');
     expect(byId('perps-pnl-change')?.textContent).toBe('+69.417 USDC');
     expect(byId('perps-pnl-change')?.dataset.direction).toBe('up');
-    await act(async () => byId('perps-account-chip')!.click());
-    expect(byId('perps-account-today')?.textContent).toBe(`${byId('perps-pnl-change')?.textContent} today`);
-    await act(async () => byId('perps-account-chip')!.click());
+    expect(byId('perps-account-today')?.textContent).toBe(`${byId('perps-pnl-change')?.textContent} Today`);
     await press('One week');
     expect(byId('perps-pnl-change')?.textContent).toBe('-130.583 USDC');
     expect(byId('perps-pnl-change')?.dataset.direction).toBe('down');

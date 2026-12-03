@@ -6,7 +6,6 @@ import {
   CircleDollarSign,
   ClipboardList,
   History,
-  LayoutGridPlus,
   LayoutList,
   ListOrdered,
   Rows3,
@@ -18,8 +17,8 @@ import {
 } from 'lucide-react';
 import { Button } from '@intafaced/ui/lit';
 import type { DeskWorkspaceV2 } from '@intafaced/contracts/desk-layouts-preferences';
-import { useEventListener } from '../../../shared/outside';
 import { perpsCopy } from './copy';
+import { DeskIcon } from './desk-icons';
 import { addRefusal, PERP_PANEL_TYPES, type PerpPanelType } from './layouts';
 import { usePopover } from './popover';
 
@@ -60,27 +59,23 @@ export function PanelGallery({
 }) {
   const { t } = perpsCopy.useCopy();
   const { id, key } = usePopover(open, () => setOpen(false));
-  useEventListener<PointerEvent>(typeof document === 'undefined' || !open ? null : document, 'pointerdown', (e) => {
-    const box = document.getElementById(id);
-    const path = e.composedPath();
-    if (!(box && path.includes(box)) && !(key.current && path.includes(key.current))) setOpen(false);
-  });
   return (
     <div className="pd-add">
       <Button
         ref={key}
-        tone="secondary"
-        size="sm"
+        tone="bare"
+        className="add-widget"
         aria-label={t('Add panel')}
         title={t('Add panel')}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={() => setOpen(!open)}
-        data-lit-part="icon"
         data-testid="perps-panel-add"
       >
-        <LayoutGridPlus className="pd-panel-add-icon" aria-hidden="true" />
-        <span className="pd-panel-add-label">{t('Add panel')}</span>
+        <span className="add-widget-icon">
+          <DeskIcon name="plus" />
+        </span>
+        <span className="add-widget-words">{t('Add panel')}</span>
       </Button>
       {open ? (
         <div

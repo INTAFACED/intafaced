@@ -9,6 +9,8 @@
  * length of the part it divides, so the desk is a tree of two-way splits, each border moved in whole grid steps. Saved
  * as it is drawn: a border is exactly where the grid says, with nothing lost between the two.
  *
+ * One panel may sit below the window (from row 24 on, a window high): the last column scrolls to it (`belowOf`).
+ *
  * Panel link groups (`../desk/link-groups.ts`) are the workspace's `links`, keyed by panel id. The order's panels (the
  * ticket, its positions and the markets list or scanner it is chosen from) are one set on the desk's market: they are always in one
  * group together, and that group's market is the desk's. A chart may join any group or none.
@@ -79,15 +81,12 @@ const PANEL_ID: Partial<Record<string, string>> = { watchlist: 'markets', 'order
 /** The smallest a panel gets, in grid columns or rows (an eighth of the desk, as the borders kept before). */
 export const MIN_CELLS = 3;
 
-/** A start from nothing: the least a desk trades with, a chart and the order. The gallery opens on it to add the rest. */
+/** A start from nothing: only the positions and orders, so open ones stay reachable. The gallery opens on it to add the rest. */
 const SCRATCH: DeskWorkspaceV2 = {
   v: 2,
   columns: DESK_GRID_COLUMNS,
-  panels: [
-    { id: 'chart', type: 'chart', settings: {}, grid: { x: 0, y: 0, w: 19, h: DESK_PERP_ROWS } },
-    { id: 'order', type: 'order-entry', settings: {}, grid: { x: 19, y: 0, w: 5, h: DESK_PERP_ROWS } },
-  ],
-  links: { members: { chart: 'green', order: 'green' }, groups: { green: { symbol: 'BTC-PERP', venue: 'venue', kind: 'perpetual' } } },
+  panels: [{ id: 'positions', type: 'positions', settings: {}, grid: { x: 0, y: 0, w: DESK_GRID_COLUMNS, h: DESK_PERP_ROWS } }],
+  links: { members: { positions: 'green' }, groups: { green: { symbol: 'BTC-PERP', venue: 'venue', kind: 'perpetual' } } },
 };
 
 export interface PerpLayout {
@@ -177,10 +176,17 @@ export function drawable(desk: DeskWorkspaceV2): boolean {
   if (!desk.panels.every((panel) => PERP_PANEL_TYPES.some((type) => type === panel.type))) return false;
   if (desk.panels.filter((panel) => panel.type === 'order-entry').length > 1) return false;
   if (!has(desk, 'order-entry') && !has(desk, 'positions')) return false;
-  if (!desk.panels.every((panel) => panel.grid.y + panel.grid.h <= DESK_PERP_ROWS)) return false;
-  const area = desk.panels.reduce((sum, panel) => sum + panel.grid.w * panel.grid.h, 0);
+  const below = belowOf(desk);
+  const docked = desk.panels.filter((panel) => panel !== below);
+  if (below && below.grid.h !== DESK_PERP_ROWS) return false;
+  if (!docked.every((panel) => panel.grid.y + panel.grid.h <= DESK_PERP_ROWS)) return false;
+  const area = docked.reduce((sum, panel) => sum + panel.grid.w * panel.grid.h, 0);
   return area === DESK_GRID_COLUMNS * DESK_PERP_ROWS && treeOf(desk) !== null;
 }
+
+const isBelow = (panel: DeskPanel) => panel.grid.y >= DESK_PERP_ROWS;
+/** The panel below the window, a whole window high, that the last column scrolls to; null with none. */
+export const belowOf = (desk: DeskWorkspaceV2): DeskPanel | null => desk.panels.find(isBelow) ?? null;
 
 const has = (desk: DeskWorkspaceV2, type: string) => desk.panels.some((panel) => panel.type === type);
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -269,7 +275,11 @@ const inside = (panel: DeskPanel, r: Region) =>
  * border; null when some part of it has no such border (not docked columns).
  */
 export function treeOf(desk: DeskWorkspaceV2): Tree | null {
-  return build(desk.panels, { x: 0, y: 0, w: DESK_GRID_COLUMNS, h: DESK_PERP_ROWS }, '');
+  return build(
+    desk.panels.filter((panel) => !isBelow(panel)),
+    { x: 0, y: 0, w: DESK_GRID_COLUMNS, h: DESK_PERP_ROWS },
+    '',
+  );
 }
 
 function build(panels: readonly DeskPanel[], r: Region, path: string): Tree | null {
@@ -521,6 +531,19 @@ function cut(grid: Grid, side: Exclude<Place, 'swap'>, share = 0.5): { added: Gr
     : { added: part(size - n, n), kept: part(0, size - n) };
 }
 
+const sameGrid = (a: Grid, b: Grid) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+
+/** A panel removed from an otherwise untouched preset goes back exactly where the preset has it. */
+function homeOf(desk: DeskWorkspaceV2, type: string): { grid: Grid; panels: DeskPanel[] } | null {
+  const base = baseOf(desk);
+  const gone = base.panels.find((p) => p.type === type && !desk.panels.some((one) => one.id === p.id));
+  if (!gone) return null;
+  const left = without(base, gone.id);
+  if (left.length !== desk.panels.length) return null;
+  if (!left.every((p) => desk.panels.some((one) => one.id === p.id && sameGrid(one.grid, p.grid)))) return null;
+  return { grid: gone.grid, panels: desk.panels.map((p) => ({ ...p, grid: base.panels.find((one) => one.id === p.id)!.grid })) };
+}
+
 /**
  * Where a new panel of this type goes, with the panels already there making room; null when none can. The markets and the
  * ticket take a column at their end of the desk; the open orders go beside the positions, so the chart over them keeps its
@@ -528,6 +551,8 @@ function cut(grid: Grid, side: Exclude<Place, 'swap'>, share = 0.5): { added: Gr
  * ticket gives way last.
  */
 function place(desk: DeskWorkspaceV2, type: string): { grid: Grid; panels: DeskPanel[] } | null {
+  const home = homeOf(desk, type);
+  if (home) return home;
   const column = COLUMN[type];
   if (column) {
     const { end, w } = column;
@@ -544,7 +569,7 @@ function place(desk: DeskWorkspaceV2, type: string): { grid: Grid; panels: DeskP
   const wide = type === 'chart' || type === 'positions' || type === 'orders' || type === 'option-chain';
   const last = (p: DeskPanel) => (p.type === 'order-entry' ? 2 : p.type === 'chart' && !wide ? 1 : 0);
   const size = (p: DeskPanel) => (wide ? p.grid.w * DESK_PERP_ROWS + p.grid.h : p.grid.w * p.grid.h);
-  for (const host of [...desk.panels].sort((a, b) => last(a) - last(b) || size(b) - size(a))) {
+  for (const host of desk.panels.filter((p) => !isBelow(p)).sort((a, b) => last(a) - last(b) || size(b) - size(a))) {
     const below = cut(host.grid, 'bottom', wide ? 1 / 3 : 0.5);
     const beside = cut(host.grid, 'end');
     const above = cut(host.grid, 'top', 2 / 3);
@@ -588,6 +613,7 @@ function without(desk: DeskWorkspaceV2, panelId: PanelId): DeskPanel[] {
   };
   const split = parent(treeOf(desk));
   const gone = desk.panels.find((p) => p.id === panelId);
+  if (gone && isBelow(gone)) return desk.panels.filter((p) => p !== gone);
   if (!split || !gone) return desk.panels;
   const first = split.a.kind === 'panel' && split.a.panel.id === panelId;
   const cols = split.axis === 'cols';
@@ -603,8 +629,13 @@ function without(desk: DeskWorkspaceV2, panelId: PanelId): DeskPanel[] {
     });
 }
 
-/** Whether a panel can go: never the positions and orders while there is no ticket, so open orders stay reachable. */
-export const canRemove = (desk: DeskWorkspaceV2, panelId: PanelId) => has(desk, 'order-entry') || orderPanel(desk).id !== panelId;
+/**
+ * Whether a panel can go: never the positions and orders while there is no ticket, so open orders stay reachable, nor the
+ * last panel in the window.
+ */
+export const canRemove = (desk: DeskWorkspaceV2, panelId: PanelId) =>
+  (has(desk, 'order-entry') || orderPanel(desk).id !== panelId) &&
+  (desk.panels.some((p) => !isBelow(p) && p.id !== panelId) || (orderPanel(desk).id === panelId && !has(desk, 'positions')));
 
 /**
  * A panel removed; the ones beside it take its room. The order ticket takes no order with it: on a desk with no positions
@@ -630,7 +661,7 @@ export function movePanel(desk: DeskWorkspaceV2, panelId: PanelId, targetId: Pan
   const moved = desk.panels.find((p) => p.id === panelId);
   const target = desk.panels.find((p) => p.id === targetId);
   if (!moved || !target || moved === target) return desk;
-  if (to !== 'swap') {
+  if (to !== 'swap' && !isBelow(target)) {
     const rest = without(desk, panelId);
     const parts = cut(rest.find((p) => p.id === targetId)!.grid, to);
     if (parts)

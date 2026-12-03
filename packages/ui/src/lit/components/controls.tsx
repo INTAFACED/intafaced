@@ -55,6 +55,7 @@ export function Menu({
   active = false,
   size = 'md',
   tone = 'secondary',
+  className,
   container,
   testId,
 }: {
@@ -68,7 +69,9 @@ export function Menu({
   /** sm: a dense desk control. */
   size?: 'sm' | 'md';
   /** quiet: a bare icon key in a panel's header row. */
-  tone?: 'secondary' | 'quiet';
+  tone?: 'secondary' | 'quiet' | 'bare';
+  /** The trigger's own class, for a bare one. */
+  className?: string;
   /**
    * Where the list is drawn; absent, the nearest PortalContainer's element, else the page's body. A room that re-values
    * the roles under its root (a palette scope) passes its root, so the list keeps the room's colours.
@@ -80,7 +83,16 @@ export function Menu({
   return (
     <MenuPrimitive.Root>
       <MenuPrimitive.Trigger
-        render={<Button tone={tone} size={size} aria-label={triggerLabel} data-testid={testId} data-active={active || undefined} />}
+        render={
+          <Button
+            tone={tone}
+            size={size}
+            className={className}
+            aria-label={triggerLabel}
+            data-testid={testId}
+            data-active={active || undefined}
+          />
+        }
       >
         {label}
       </MenuPrimitive.Trigger>

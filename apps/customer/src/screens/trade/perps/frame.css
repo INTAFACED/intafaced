@@ -1,0 +1,457 @@
+/*
+ * The perp desk's frame, taken from the redesign's own styles (its class names and measures, at this app's 14px root):
+ * the slim top bar with the layouts, the panels' thin rows and titles, and the account panel. `.rd` is the desk's root,
+ * whose short names are role tokens, re-valued to Lime A by the desk's palette.
+ */
+.rd {
+  --bg: color-mix(in srgb, var(--lit-solid-bg) 6%, var(--lit-page));
+  --panel: var(--lit-solid-bg);
+  --border: var(--lit-line);
+  --text: var(--lit-text-1);
+  --muted: var(--lit-text-3);
+  --green: var(--lit-up);
+  --red: var(--lit-down);
+  --hover: color-mix(in srgb, var(--lit-solid-bg-raised) 48%, var(--lit-solid-bg));
+  --chip: var(--lit-link-3);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 0.9286rem;
+  line-height: 1.35;
+}
+:where(.rd) :focus-visible {
+  outline: 1px solid color-mix(in srgb, var(--lit-up) 70%, transparent);
+  outline-offset: 1px;
+}
+:where(.rd) .icon {
+  display: block;
+  fill: currentColor;
+  flex: 0 0 auto;
+}
+:where(.rd) .icon-14 {
+  width: 1rem;
+  height: 1rem;
+}
+:where(.rd) .icon-16 {
+  width: 1.1429rem;
+  height: 1.1429rem;
+}
+:where(.rd) .icon-18 {
+  width: 1.2857rem;
+  height: 1.2857rem;
+}
+:where(.rd) .triangle {
+  fill: var(--green);
+  color: var(--green);
+}
+:where(.rd) .topbar {
+  position: relative;
+  z-index: 2;
+  flex: 0 0 4rem;
+  height: 4rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.8571rem;
+  padding: 0 1rem 0 0.8571rem;
+  background: var(--panel);
+  border-block-end: 1px solid var(--border);
+}
+:where(.rd) .topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 0.7143rem;
+  min-width: 0;
+}
+:where(.rd) .workspace-tabs {
+  display: flex;
+  align-items: center;
+  gap: 0.3571rem;
+  min-width: 0;
+}
+:where(.rd) .tab-pill {
+  display: flex;
+  align-items: center;
+  gap: 0.5714rem;
+  height: 2.5714rem;
+  padding: 0 0.8571rem;
+  border-radius: 0.5714rem;
+  color: color-mix(in srgb, var(--lit-text-1) 12%, var(--lit-text-2));
+  font-size: 0.9286rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+:where(.rd) .tab-pill--active {
+  gap: 0;
+  padding: 0 0.2143rem 0 0.7143rem;
+  background: color-mix(in srgb, var(--lit-solid-bg-raised) 68%, var(--lit-solid-bg));
+  color: var(--text);
+}
+:where(.rd) .tab-main {
+  display: flex;
+  align-items: center;
+  gap: 0.5714rem;
+  height: 2.5714rem;
+  padding: 0 0.2857rem 0 0;
+  color: var(--text);
+  font-size: 0.9286rem;
+  font-weight: 500;
+}
+:where(.rd) .tab-main .icon {
+  color: var(--text);
+}
+:where(.rd) .tab-sep {
+  width: 1px;
+  height: 1.1429rem;
+  margin: 0 0.3571rem;
+  background: color-mix(in srgb, var(--lit-text-1) 6%, var(--lit-solid-bg-raised));
+}
+:where(.rd) .tab-glyph {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.9286rem;
+  height: 2.5714rem;
+  color: color-mix(in srgb, var(--lit-text-2) 33%, var(--lit-text-3));
+}
+:where(.rd) .plus-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.1429rem;
+  height: 2.5714rem;
+  margin-inline-start: 1.7143rem;
+  border-radius: 0.4286rem;
+  color: color-mix(in srgb, var(--lit-text-2) 33%, var(--lit-text-3));
+}
+:where(.rd) .market-closed {
+  display: flex;
+  align-items: center;
+  gap: 0.5714rem;
+  height: 2.5714rem;
+  margin: 0;
+  padding: 0 1.5714rem;
+  border-radius: 1.2857rem;
+  background: color-mix(in srgb, var(--lit-solid-bg-raised) 43%, var(--lit-solid-bg));
+  color: var(--text);
+  font-size: 0.9286rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+:where(.rd) .topbar-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.2143rem;
+}
+:where(.rd) .add-widget {
+  height: 2.2857rem;
+  margin-inline-end: 0.5rem;
+  padding: 0 0.5714rem;
+  border: 1px solid color-mix(in srgb, var(--lit-line-strong) 40%, var(--lit-line));
+  border-radius: 0.5714rem;
+  color: var(--text);
+  font-size: 0.8214rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+:where(.rd) .topbar-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.4286rem;
+  height: 2.4286rem;
+  border-radius: 0.4286rem;
+  color: color-mix(in srgb, var(--lit-text-1) 56%, var(--lit-text-2));
+}
+:where(.rd) .widget-chrome {
+  flex: 0 0 2.5714rem;
+  height: 2.5714rem;
+  display: flex;
+  align-items: center;
+  padding: 0 1rem;
+  gap: 0;
+}
+:where(.rd) .color-chip {
+  width: 0.7143rem;
+  height: 0.7143rem;
+  border-radius: 0.1429rem;
+  background: var(--chip);
+  flex: 0 0 auto;
+}
+:where(.rd) .chrome-actions {
+  margin-inline-start: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.2857rem;
+}
+:where(.rd) .chrome-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.7143rem;
+  height: 1.7143rem;
+  border-radius: 0.2857rem;
+  color: var(--muted);
+}
+:where(.rd) .account-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 1rem;
+}
+:where(.rd) .account-head h2 {
+  margin: 0;
+  font-size: 1.2143rem;
+  font-weight: 500;
+  letter-spacing: -0.0071rem;
+}
+:where(.rd) .account-head .deposit {
+  min-block-size: 0;
+  height: 1.8571rem;
+  padding: 0 0.7143rem;
+  border: 1px solid color-mix(in srgb, var(--lit-line-strong) 44%, var(--lit-line));
+  border-radius: 0.4286rem;
+  background: color-mix(in srgb, var(--lit-solid-bg-raised) 43%, var(--lit-solid-bg));
+  color: var(--text);
+  font-size: 0.8571rem;
+  font-weight: 500;
+}
+:where(.rd) .account-balance {
+  margin-block-start: 0.5714rem;
+  padding: 0 1rem;
+  font-size: 2rem;
+  line-height: 2.4286rem;
+  font-weight: 500;
+  letter-spacing: -0.0214rem;
+  color: var(--text);
+}
+:where(.rd) .account-change {
+  display: flex;
+  align-items: center;
+  gap: 0.3571rem;
+  margin-block-start: 0.4286rem;
+  padding: 0 1rem;
+  font-size: 0.8571rem;
+}
+:where(.rd) .account-change .pos {
+  color: var(--green);
+}
+:where(.rd) .account-change .muted {
+  margin-inline-start: 0.1429rem;
+  color: var(--muted);
+}
+:where(.rd) .account-timeframes {
+  flex: 0 0 auto;
+  padding: 0.5714rem 1rem 0.7143rem;
+}
+:where(.rd) .account-overview {
+  flex: 0 0 auto;
+  margin-block-start: 0.1429rem;
+  padding: 0.1429rem 1rem 0.7143rem;
+}
+:where(.rd) .overview-title {
+  margin: 0.4286rem 0 0.2857rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.0357rem;
+  text-transform: uppercase;
+}
+:where(.rd) .watchlist-title {
+  display: flex;
+  align-items: center;
+  gap: 0.4286rem;
+  height: 2.1429rem;
+  margin: 0 1rem;
+  padding: 0.2857rem 0 0;
+  color: var(--text);
+  font-size: 1.2143rem;
+  font-weight: 500;
+  letter-spacing: -0.0071rem;
+  text-align: start;
+}
+:where(.rd) .watchlist-title .icon {
+  margin-block-start: 1px;
+  color: var(--muted);
+}
+:where(.rd) .widget-title {
+  margin: 1.7143rem 1rem 0;
+  font-size: 1.2143rem;
+  font-weight: 500;
+  line-height: 1.5714rem;
+  letter-spacing: -0.0071rem;
+}
+:where(.rd) .tab-pill:not(.tab-pill--active) {
+  gap: 0;
+  padding: 0 0.8571rem;
+}
+:where(.rd) .tab-pill:not(.tab-pill--active) .tab-sep,
+:where(.rd) .tab-pill:not(.tab-pill--active) .tab-glyph {
+  display: none;
+}
+:where(.rd) .tab-pill:not(.tab-pill--active) .tab-main {
+  gap: 0.5714rem;
+  padding: 0;
+  color: color-mix(in srgb, var(--lit-text-1) 12%, var(--lit-text-2));
+}
+:where(.rd) .tab-pill:not(.tab-pill--active) .tab-main .icon {
+  color: var(--muted);
+}
+
+/* What the desk adds to the redesign's parts. */
+:where(.rd) .topbar-place {
+  display: contents;
+}
+:where(.rd) .topbar-icon:hover,
+:where(.rd) .topbar-icon[aria-expanded='true'],
+:where(.rd) .chrome-btn:hover,
+:where(.rd) .plus-btn:hover,
+:where(.rd) .tab-glyph:hover {
+  color: var(--text);
+}
+/* Add panel: its words on a computer, its icon on a phone. */
+:where(.rd) .add-widget-icon {
+  display: none;
+}
+@container room (max-width: 1023px) {
+  :where(.rd) .add-widget-icon {
+    display: block;
+  }
+  :where(.rd) .add-widget-words {
+    display: none;
+  }
+}
+/* The app's own keys in this bar: the notifications at the icons' measure, the account as the redesign's round one. */
+:where(.rd) .topbar .tb-icon-button {
+  inline-size: 2.4286rem;
+  block-size: 2.4286rem;
+  color: color-mix(in srgb, var(--lit-text-1) 56%, var(--lit-text-2));
+}
+:where(.rd) .topbar-account {
+  display: flex;
+  margin-inline-start: 4.2857rem;
+}
+:where(.rd) .topbar .topbar-account svg {
+  inline-size: 1.4286rem;
+  block-size: 1.4286rem;
+  fill: currentColor;
+}
+/* Something unread is the redesign's dot; the count is in the key's name. */
+:where(.rd) .topbar .tb-badge {
+  inset: auto 0.5714rem 0.5rem auto;
+  min-width: 0;
+  width: 0.3571rem;
+  height: 0.3571rem;
+  padding: 0;
+  background: var(--green);
+  font-size: 0;
+}
+:where(.rd) .topbar .topbar-account .tb-icon-button {
+  inline-size: 2.2857rem;
+  block-size: 2.2857rem;
+  background: color-mix(in srgb, var(--lit-text-1) 89%, var(--lit-solid-bg-raised));
+  color: var(--lit-text-3);
+}
+:where(.rd) .topbar .tb-links-key {
+  display: flex;
+  align-items: center;
+  gap: 0.2143rem;
+  min-height: 2.1429rem;
+  color: var(--text);
+}
+:where(.rd) .topbar .tb-links {
+  inset-inline: 0 auto;
+}
+:where(.rd) .widget-chrome[data-grip] {
+  cursor: grab;
+  user-select: none;
+}
+:where(.rd) .color-chip[data-group='1'] {
+  --chip: var(--lit-link-3);
+}
+:where(.rd) .color-chip[data-group='3'] {
+  --chip: var(--lit-link-1);
+}
+:where(.rd) .color-chip[data-group='2'] {
+  --chip: var(--lit-link-2);
+}
+:where(.rd) .color-chip[data-group='4'] {
+  --chip: var(--lit-link-4);
+}
+:where(.rd) .color-chip[data-group='none'] {
+  --chip: transparent;
+  border: 1px solid var(--muted);
+}
+:where(.rd) .account-balance,
+:where(.rd) .account-change {
+  margin-block-end: 0;
+}
+:where(.rd) .account-change[data-sign='down'] {
+  --green: var(--lit-down-text);
+}
+:where(.rd) .account-change[data-sign='down'] .triangle {
+  transform: scaleY(-1);
+}
+:where(.rd) .account-change .triangle {
+  width: 0.5714rem;
+}
+:where(.rd) .account-note {
+  margin: 0.5714rem 1rem;
+  color: var(--lit-text-2);
+}
+:where(.rd) .overview-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.7143rem;
+  min-height: 1.5714rem;
+  font-size: 0.8571rem;
+}
+:where(.rd) .overview-value {
+  font-weight: 500;
+}
+/* The account's line: the redesign's thin strip over its ranges. */
+:where(.rd) .account-line {
+  margin: 0.2857rem 1rem 0;
+}
+:where(.rd) .account-line .lt-timeline svg {
+  block-size: 2rem;
+}
+:where(.rd) .account-line .lt-timeline-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.7857rem;
+}
+/* The risk totals as rows of the overview, the flatten hold under them. */
+:where(.rd) .xd-risk-row,
+:where(.rd) .xd-risk,
+:where(.rd) .xd-risk > dl {
+  display: flex;
+  flex-flow: column nowrap;
+  align-items: stretch;
+  gap: 0;
+}
+:where(.rd) .xd-risk > dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.7143rem;
+  min-height: 1.5714rem;
+  font-size: 0.8571rem;
+}
+:where(.rd) .xd-risk dt {
+  color: inherit;
+  font-size: inherit;
+}
+:where(.rd) .xd-risk dd {
+  white-space: normal;
+  text-align: end;
+}
+:where(.rd) .xd-risk {
+  padding-block: 0;
+}
+:where(.rd) .xd-flatten {
+  justify-items: start;
+  max-inline-size: none;
+  margin-block-start: 0.4286rem;
+}
