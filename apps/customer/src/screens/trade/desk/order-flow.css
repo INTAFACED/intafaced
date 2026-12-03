@@ -144,7 +144,7 @@
     background: var(--if-up-bg-soft);
   }
   .of-row[data-highlight='best-ask'] {
-    background: var(--if-down-bg);
+    background: color-mix(in srgb, var(--if-down) 12%, transparent);
   }
   .of-row[data-highlight='mine'] {
     background: var(--if-raised);
