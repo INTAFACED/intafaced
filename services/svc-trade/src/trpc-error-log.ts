@@ -18,6 +18,7 @@
 
 import type { TRPCError } from '@trpc/server';
 import { getHTTPStatusCodeFromError } from '@trpc/server/http';
+import { MatchingUnavailableError } from './spot/matching-client.js';
 
 export interface TrpcFaultLogger {
   error(obj: Record<string, unknown>, msg: string): void;
@@ -45,5 +46,10 @@ export function safeErrorFields(err: unknown): { name: string; message: string; 
 
 export function logTrpcServerFault(log: TrpcFaultLogger, info: TrpcFaultInfo): void {
   if (getHTTPStatusCodeFromError(info.error) < 500) return;
-  log.error({ err: safeErrorFields(info.error.cause ?? info.error), path: info.path, type: info.type }, 'trpc procedure failed');
+  const root = info.error.cause ?? info.error;
+  const upstreamDetail = root instanceof MatchingUnavailableError && root.upstreamDetail ? root.upstreamDetail : undefined;
+  log.error(
+    { err: safeErrorFields(root), ...(upstreamDetail ? { upstreamDetail } : {}), path: info.path, type: info.type },
+    'trpc procedure failed',
+  );
 }

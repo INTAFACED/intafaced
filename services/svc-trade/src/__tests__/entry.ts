@@ -59,6 +59,8 @@ export interface BootOptions {
   spy?: Readonly<Record<string, readonly string[]>>;
   /** Filled as the boot runs, so a boot that refuses still says what it did before refusing. */
   record?: BootRecord;
+  /** Optional SQL hook for tests: return rows to override the empty stub, or throw to simulate a database error. */
+  onQuery?: (text: string) => unknown[] | undefined;
 }
 
 /** Every procedure path svc-trade's tRPC router mounts (`orders.create`, `admin.fees.get`, ...), sorted. */
@@ -67,17 +69,23 @@ export function tradeRouterPaths(): string[] {
 }
 
 /** A Postgres pool that runs nothing: each query is recorded and answers no rows. */
-function fakeSql(queries: string[]) {
+function fakeSql(queries: string[], onQuery?: (text: string) => unknown[] | undefined) {
   const answer = (text: string) => {
     queries.push(text);
-    const rows = Object.assign([] as unknown[], { count: 0 });
-    const done = Promise.resolve(rows);
+    let done: Promise<unknown[]>;
+    try {
+      const overridden = onQuery?.(text);
+      const rows = overridden !== undefined ? overridden : Object.assign([] as unknown[], { count: 0 });
+      done = Promise.resolve(rows);
+    } catch (err) {
+      done = Promise.reject(err);
+    }
     return Object.assign(done, {
       values: () => Promise.resolve([]),
       raw: () => Promise.resolve([]),
       execute: () => done,
       cursor: async function* () {},
-      forEach: async () => rows,
+      forEach: async () => done,
       describe: async () => ({}),
     });
   };
@@ -128,7 +136,7 @@ export async function bootTrade(env: Record<string, string | undefined> = {}, op
   mock('postgres', () => ({
     default: () => {
       record.poolsOpened += 1;
-      return fakeSql(record.queries);
+      return fakeSql(record.queries, options.onQuery);
     },
   }));
   mock('@intafaced/events', async (importOriginal) => {

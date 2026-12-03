@@ -32,7 +32,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { requireScope, type Principal, type Scope } from '@intafaced/auth';
 import { parseAmount } from '@intafaced/ledger-client';
-import { invalidOrder, toCcxtError } from '../ccxt-errors.js';
+import { invalidOrder, logMappedUpstreamError, toCcxtError } from '../ccxt-errors.js';
 import { privateRead, privateWrite } from '../route-inventory.js';
 import { TradeError } from '../spot/types.js';
 import type { TradeService } from '../spot/trade-service.js';
@@ -84,6 +84,7 @@ function refuse(reply: FastifyReply, error: unknown) {
   const mapped = toCcxtError(error);
   // The venue's own refusals (a venue down, a door error) answer as every venue route answers them.
   if (!mapped) return venueRefusalReply(reply, error);
+  logMappedUpstreamError(reply.log, error, mapped);
   const data = error instanceof TradeError ? error.data : undefined;
   return reply.code(mapped.status).send({ ...mapped.body, ...(data ? { data } : {}) });
 }
