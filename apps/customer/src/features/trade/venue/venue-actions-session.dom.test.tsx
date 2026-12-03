@@ -48,7 +48,12 @@ const venue = {
 };
 const wallet = { sign: vi.fn(async () => ({ status: 'signed', signature: '0xownersig' })) };
 vi.mock('./venue-words', async (actual) => ({ ...(await actual<typeof import('./venue-words')>()), useVenueApi: () => venue }));
-vi.mock('../../protocol', async (actual) => ({ ...(await actual<typeof import('../../protocol')>()), useWallet: () => wallet }));
+const connect = async () => ({ ok: true });
+vi.mock('../../protocol', async (actual) => ({
+  ...(await actual<typeof import('../../protocol')>()),
+  useWallet: () => wallet,
+  useConnectWallet: () => connect,
+}));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const { useVenueActions, SESSION_NEEDED, SESSION_KEY_GONE } = await import('./VenueKit');
