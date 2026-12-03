@@ -461,8 +461,6 @@ export async function refundInner(
           payload: refundPayload,
         },
         async (tx) => {
-          const merchant = await svc.lockMerchantEligibility(tx, original.merchant_id);
-          svc.assertMerchantActive(merchant);
           const current = await readPayment(tx, original.id);
           if ((current.custody ?? 'platform') !== 'platform') {
             throw new PayError(

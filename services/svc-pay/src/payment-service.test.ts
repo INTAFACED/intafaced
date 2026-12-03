@@ -3302,6 +3302,30 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       expect(refundAttempts).toBe(1);
       expect(ledger.journal().filter((tx) => tx.reason === 'payment.refunded')).toHaveLength(0);
     });
+
+    it('admitted refund on a suspended merchant still succeeds (payer return is exempt from merchant inactive cut-off)', async () => {
+      const owner = admittedService({
+        decide: async ({ intent }) => ({
+          status: 'granted',
+          intent,
+          grantId: randomUUID(),
+          identityVersion: '0',
+          decidedAt: new Date().toISOString(),
+        }),
+      });
+      const m = await merchant(0);
+      const p = await owner.createPayment(paymentInput(m.id));
+      await owner.authorize(p.id);
+      await owner.capture(p.id);
+
+      await sql`UPDATE pay.merchants SET status = 'suspended' WHERE id = ${m.id}`;
+
+      const refunded = await owner.refund(p.id, amt('8'), { refundId: 'rf-suspended-1' });
+      expect(refunded.status).toBe('refunded');
+      expect(formatAmount(refunded.refundedAmount)).toBe('8');
+      expect(ledger.journal().filter((tx) => tx.reason === 'payment.refunded')).toHaveLength(1);
+      expect(ledger.reconcile()).toEqual({ ok: true });
+    });
   });
 
   describe('payout', () => {
