@@ -528,10 +528,8 @@ function AgentPermission({ owner }: { owner: string }) {
       <p>{t('Agent note')}</p>
       {approved ? (
         <>
-          <p role="status">
-            {t('Agent approved')}
-            {agent.data?.validUntil ? ` ${t('Agent expires', { at: agent.data.validUntil })}` : ''}
-          </p>
+          <p role="status">{t('Agent approved')}</p>
+          {agent.data?.validUntil ? <p className="lt-quiet">{t('Agent expires', { at: agent.data.validUntil })}</p> : null}
           <div className="lt-actions">
             {needsRenewal ? (
               <Button tone="primary" onClick={() => void approve()}>
