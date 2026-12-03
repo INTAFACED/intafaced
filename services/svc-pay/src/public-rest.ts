@@ -558,6 +558,10 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
     return key;
   }
 
+  function restIdempotencyOwner(principal: Principal): string {
+    return `${principal.key_env === 'sandbox' ? 'sandbox' : 'live'}:${principal.userId.toLowerCase()}`;
+  }
+
   /**
    * Run a mutating handler behind the Idempotency-Key claim→put journal.
    * 5xx abandons the claim so a retry may execute; 2xx/4xx are stored and replayed.
@@ -591,21 +595,22 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
     // Capture whatever Fastify sends so we can journal it.
     let captured: { statusCode: number; body: unknown } | undefined;
     const originalSend = reply.send.bind(reply);
-    reply.send = ((payload: unknown) => {
+    Reflect.set(reply, 'send', (payload: unknown) => {
       captured = { statusCode: reply.statusCode, body: payload };
-      return originalSend(payload);
-    }) as typeof reply.send;
+    });
 
     try {
       await run();
+      Reflect.set(reply, 'send', originalSend);
       if (captured && captured.statusCode < 500) {
         await idempotency.put(ownerId, key, { statusCode: captured.statusCode, body: captured.body }, claim.token);
       } else {
         await idempotency.abandon(ownerId, key, claim.token);
       }
-      return reply;
+      return captured ? originalSend(captured.body) : reply;
     } catch (err) {
-      await idempotency.abandon(ownerId, key, claim.token);
+      Reflect.set(reply, 'send', originalSend);
+      await idempotency.abandon(ownerId, key, claim.token).catch(() => undefined);
       throw err;
     }
   }
@@ -809,7 +814,8 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
       const key = requireIdempotencyKey(req, reply);
       if (!key) return reply;
 
-      return withIdempotency(req, reply, principal.userId, key, req.body, async () => {
+      const keyEnv: 'live' | 'sandbox' = principal.key_env === 'sandbox' ? 'sandbox' : 'live';
+      return withIdempotency(req, reply, restIdempotencyOwner(principal), key, req.body, async () => {
         try {
           await assertAccess(principal.userId, req.body.merchantId, areaForSurface('rest.payments.create'));
           const amount = requireDecimalString(req.body.amount, 'amount');
@@ -819,7 +825,7 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
             requestedRail: req.body.railAdapter,
           });
           const payment = await deps.pay.createPayment({
-            requestId: restPaymentCreationId(principal.userId, key),
+            requestId: restPaymentCreationId(principal.userId, key, keyEnv),
             identityAuthority: credentialAuthority(principal),
             merchantId: req.body.merchantId,
             profileId: req.body.profileId ?? null,
@@ -868,7 +874,7 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
       const key = requireIdempotencyKey(req, reply);
       if (!key) return reply;
 
-      return withIdempotency(req, reply, principal.userId, key, req.body ?? {}, async () => {
+      return withIdempotency(req, reply, restIdempotencyOwner(principal), key, req.body ?? {}, async () => {
         try {
           const existing = await deps.pay.getPayment(req.params.id);
           await assertPaymentAccess(principal.userId, req.params.id, existing.merchantId, areaForSurface('rest.payments.authorize'));
@@ -909,7 +915,7 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
       const key = requireIdempotencyKey(req, reply);
       if (!key) return reply;
 
-      return withIdempotency(req, reply, principal.userId, key, req.body ?? {}, async () => {
+      return withIdempotency(req, reply, restIdempotencyOwner(principal), key, req.body ?? {}, async () => {
         try {
           const existing = await deps.pay.getPayment(req.params.id);
           await assertPaymentAccess(principal.userId, req.params.id, existing.merchantId, areaForSurface('rest.payments.capture'));
@@ -955,7 +961,7 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
       const key = requireIdempotencyKey(req, reply);
       if (!key) return reply;
 
-      return withIdempotency(req, reply, principal.userId, key, req.body, async () => {
+      return withIdempotency(req, reply, restIdempotencyOwner(principal), key, req.body, async () => {
         try {
           const existing = await deps.pay.getPayment(req.params.id);
           await assertPaymentAccess(principal.userId, req.params.id, existing.merchantId, areaForSurface('rest.payments.refund'));
@@ -1098,7 +1104,7 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
       const key = requireIdempotencyKey(req, reply);
       if (!key) return reply;
 
-      return withIdempotency(req, reply, principal.userId, key, req.body, async () => {
+      return withIdempotency(req, reply, restIdempotencyOwner(principal), key, req.body, async () => {
         try {
           await assertAccess(principal.userId, req.body.merchantId, areaForSurface('rest.payment-links.create'));
           const amount = req.body.amount === undefined ? undefined : parseAmount(requireDecimalString(req.body.amount, 'amount'));
