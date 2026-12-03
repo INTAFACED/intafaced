@@ -215,6 +215,7 @@ describe('what the settings are drawn from', () => {
   it('a line series has only its value: every snap target snaps there', () => {
     for (const snapTo of ['open', 'high', 'low', 'ohlc', 'close'] as const) {
       expect(snapOf(look({ snap: true, snapTo }), 'line')).toBe('value');
+      expect(chartLookOptions(look({ snap: true, snapTo }), true).crosshair, 'the library magnet stays off').toEqual({ mode: 0 });
     }
     expect(snapOf(look({ snap: false, snapTo: 'ohlc' }), 'bars')).toBeNull();
   });
