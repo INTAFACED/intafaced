@@ -3,6 +3,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
 import { describe, expect, it, beforeEach, afterAll } from 'vitest';
+import { z } from 'zod';
 import { MemoryEventBus } from '@intafaced/events';
 import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db';
 import { SESSION_SCOPES, issueAccessToken, verifyAccessToken } from '@intafaced/auth';
@@ -10,7 +11,8 @@ import { mergeRouters, type Context, type SamePersonActionType } from '@intaface
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { ActionApprovalService } from './action-approval-service.js';
 import { SqlActionApprovalStore } from './action-approval-store.js';
-import { AuthService } from './auth-service.js';
+import { AuthError, AuthService } from './auth-service.js';
+import { syncNavigatorSessionOpen } from '../agents/navigator-session-projection-sync.js';
 import { CustomerStepUpService } from './customer-step-up.js';
 import { SqlCustomerStepUpStore } from './customer-step-up-store.js';
 import { SecurityStepUp } from './security-step-up.js';
@@ -82,6 +84,9 @@ function softAuthenticator() {
     },
   };
 }
+
+const EmailRow = z.object({ email: z.string() });
+const ProjectionRow = z.object({ session_id: z.string(), status: z.string() });
 
 const PASSWORD_SESSION = { mfa: false, privileged: false } as const;
 const VERIFIED_STEP_UP = { mfa: true, privileged: false, stepUpVerified: true } as const;
@@ -341,6 +346,145 @@ if (!available) {
       const options = await api.webauthn.registerOptions();
       await api.webauthn.registerVerify(softAuthenticator().registrationResponse(options.challenge));
       expect(await factors(userId)).toEqual({ totp: false, passkeys: 1 });
+    });
+
+    it('adding a first passkey through webauthn.registerVerify revokes every other session and keeps the enrolling one', async () => {
+      const session = await register();
+      const [user] = EmailRow.array().parse(await db.sql`SELECT email FROM users WHERE id = ${session.userId}`);
+      const stolen = await auth.login({ identifier: user!.email, password: 'correct horse battery staple' });
+      const otherAccount = await register();
+      await syncNavigatorSessionOpen(db.sql, stolen.sessionId, session.userId);
+      await syncNavigatorSessionOpen(db.sql, session.sessionId, session.userId);
+
+      const api = identity().createCaller(await ctx(session.userId, { mfa: false, sessionId: session.sessionId }));
+      const options = await api.webauthn.registerOptions();
+      await api.webauthn.registerVerify(softAuthenticator().registrationResponse(options.challenge));
+
+      const projections = ProjectionRow.array().parse(
+        await db.sql`
+          SELECT session_id, status FROM navigator_session_projections
+           WHERE session_id IN (${stolen.sessionId}, ${session.sessionId})
+        `,
+      );
+      expect(new Map(projections.map((r) => [r.session_id, r.status]))).toEqual(
+        new Map([
+          [stolen.sessionId, 'closed'],
+          [session.sessionId, 'open'],
+        ]),
+      );
+      await expect(auth.refresh(stolen.refreshToken)).rejects.toBeInstanceOf(AuthError);
+      await expect(auth.refresh(session.refreshToken)).resolves.toBeDefined();
+      await expect(auth.refresh(otherAccount.refreshToken)).resolves.toBeDefined();
+    });
+
+    it('adding a first passkey through enrollPasskey revokes every other session and keeps the enrolling one', async () => {
+      const session = await register();
+      const [user] = EmailRow.array().parse(await db.sql`SELECT email FROM users WHERE id = ${session.userId}`);
+      const stolen = await auth.login({ identifier: user!.email, password: 'correct horse battery staple' });
+      const otherAccount = await register();
+      await syncNavigatorSessionOpen(db.sql, stolen.sessionId, session.userId);
+      await syncNavigatorSessionOpen(db.sql, session.sessionId, session.userId);
+
+      const enrollRouter = createEnrollPasskeyRouter(
+        db.sql,
+        { rpId: 'localhost', rpName: 'INTAFACED', origin: webauthnConfig.origin },
+        [],
+        {},
+        securityStepUp,
+      );
+      const api = enrollRouter.createCaller(await ctx(session.userId, { mfa: false, sessionId: session.sessionId }));
+      const options = await api.beginEnrollPasskey();
+      await api.enrollPasskey(softAuthenticator().registrationResponse(options.challenge));
+
+      const projections = ProjectionRow.array().parse(
+        await db.sql`
+          SELECT session_id, status FROM navigator_session_projections
+           WHERE session_id IN (${stolen.sessionId}, ${session.sessionId})
+        `,
+      );
+      expect(new Map(projections.map((r) => [r.session_id, r.status]))).toEqual(
+        new Map([
+          [stolen.sessionId, 'closed'],
+          [session.sessionId, 'open'],
+        ]),
+      );
+      await expect(auth.refresh(stolen.refreshToken)).rejects.toBeInstanceOf(AuthError);
+      await expect(auth.refresh(session.refreshToken)).resolves.toBeDefined();
+      await expect(auth.refresh(otherAccount.refreshToken)).resolves.toBeDefined();
+    });
+
+    it('a failed first-passkey enrolment revokes no sessions (both doors)', async () => {
+      const session = await register();
+      const [user] = EmailRow.array().parse(await db.sql`SELECT email FROM users WHERE id = ${session.userId}`);
+      const otherSession = await auth.login({ identifier: user!.email, password: 'correct horse battery staple' });
+      const ownerCtx = await ctx(session.userId, { mfa: false, sessionId: session.sessionId });
+      const badResponse = softAuthenticator().registrationResponse('not-an-issued-challenge');
+
+      await expect(identity().createCaller(ownerCtx).webauthn.registerVerify(badResponse)).rejects.toBeDefined();
+      const enrollRouter = createEnrollPasskeyRouter(
+        db.sql,
+        { rpId: 'localhost', rpName: 'INTAFACED', origin: webauthnConfig.origin },
+        [],
+        {},
+        securityStepUp,
+      );
+      await expect(enrollRouter.createCaller(ownerCtx).enrollPasskey(badResponse)).rejects.toBeDefined();
+
+      await expect(auth.refresh(otherSession.refreshToken)).resolves.toBeDefined();
+    });
+
+    it('adding a passkey when the account already has a second factor leaves other sessions live (both doors)', async () => {
+      const sessionA = await register();
+      const { secret, recoveryCodes } = await auth.startTotpEnrolment(sessionA.userId, PASSWORD_SESSION);
+      const prev = (Math.floor(Date.now() / 30_000) - 1) * 30_000;
+      await auth.confirmTotpEnrolment(sessionA.userId, PASSWORD_SESSION, secret, totp(secret, { at: new Date(prev) }));
+      const [user] = EmailRow.array().parse(await db.sql`SELECT email FROM users WHERE id = ${sessionA.userId}`);
+      const sessionB = await auth.login({
+        identifier: user!.email,
+        password: 'correct horse battery staple',
+        totpCode: recoveryCodes[0],
+      });
+
+      const ctxA = await ctx(sessionA.userId, { mfa: true, sessionId: sessionA.sessionId });
+      const req1 = randomUUID();
+      const approval1 = await mintStepUp(ctxA, secret, 'identity.step_up.passkey_add', 'account.passkey.add', req1, {
+        label: '',
+        clientRequestId: req1,
+      });
+      const idApi = identity().createCaller(ctxA);
+      const opts1 = await idApi.webauthn.registerOptions({ label: '', clientRequestId: req1, stepUpApprovalId: approval1 });
+      await idApi.webauthn.registerVerify({
+        ...softAuthenticator().registrationResponse(opts1.challenge),
+        label: '',
+        clientRequestId: req1,
+        stepUpApprovalId: approval1,
+      });
+
+      const refreshedB = await auth.refresh(sessionB.refreshToken);
+      expect(refreshedB.refreshToken).toBeTruthy();
+
+      const req2 = randomUUID();
+      const approval2 = await mintStepUp(ctxA, secret, 'identity.step_up.passkey_add', 'account.passkey.add', req2, {
+        label: '',
+        clientRequestId: req2,
+      });
+      const enrollRouter = createEnrollPasskeyRouter(
+        db.sql,
+        { rpId: 'localhost', rpName: 'INTAFACED', origin: webauthnConfig.origin },
+        [],
+        {},
+        securityStepUp,
+      );
+      const enrollApi = enrollRouter.createCaller(ctxA);
+      const opts2 = await enrollApi.beginEnrollPasskey({ label: '', clientRequestId: req2, stepUpApprovalId: approval2 });
+      await enrollApi.enrollPasskey({
+        ...softAuthenticator().registrationResponse(opts2.challenge),
+        label: '',
+        clientRequestId: req2,
+        stepUpApprovalId: approval2,
+      });
+
+      await expect(auth.refresh(refreshedB.refreshToken)).resolves.toBeDefined();
     });
 
     it('cannot be doubled up: two parallel first-factor enrolments under one password session add only one', async () => {
