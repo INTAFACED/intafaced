@@ -12,7 +12,7 @@ import {
   kycSelfieHandoffCheckSchema,
 } from './identity-kyc-selfie.js';
 import { kycPoaReadInputSchema, kycPoaReadSchema, kycPoaSubmissionSchema, kycPoaSubmitInputSchema } from './identity-kyc-poa.js';
-import { kycCapabilitiesOutputSchema, kycCapabilitySchema } from './identity-kyc-capabilities.js';
+import { kycCapabilitiesOutputSchema, kycCapabilitySchema, kycGatesOutputSchema } from './identity-kyc-capabilities.js';
 import { kycAttemptsSchema } from './identity-kyc-attempts.js';
 import { kycLevelsDescribeOutputSchema } from './identity-kyc-levels.js';
 import { kycTradingChecksResultSchema, kycTradingChecksRunInputSchema, kycTradingChecksSchema } from './identity-kyc-trading-checks.js';
@@ -268,6 +268,26 @@ export const IDENTITY_KYC_CAPABILITIES_GET = defineProcedure({
   input: NO_INPUT,
   output: kycCapabilitiesOutputSchema,
   samples: [{ verdict: 'accept' }],
+});
+
+/**
+ * Service-to-service read of one person's KYC capabilities and their states (I-kyc-compliance-07). Money services
+ * (`svc-pay`, `svc-trade`, `svc-bank`) read it per action and refuse when the required capability is not `active`.
+ * An unknown user is `auth.not_found`.
+ */
+export const IDENTITY_KYC_GATES_READ = defineProcedure({
+  ...base,
+  name: 'identity.kyc.gates.read',
+  kind: 'query',
+  path: 'kyc.gates.read',
+  access: { caller: 'service', callers: ['svc-pay', 'svc-trade', 'svc-bank'] },
+  refusals: { 'auth.not_found': 'NOT_FOUND' },
+  input: z.object({ userId: z.string().guid() }),
+  output: kycGatesOutputSchema,
+  samples: [
+    { verdict: 'accept', input: { userId: '11111111-1111-4111-8111-111111111111' } },
+    { verdict: 'refuse', input: 42 },
+  ],
 });
 
 /**
