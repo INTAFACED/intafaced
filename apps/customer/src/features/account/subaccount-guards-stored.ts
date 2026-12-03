@@ -9,9 +9,7 @@ export const subaccountRecord = z
   .object({
     owner: uuid,
     requestId: uuid,
-    kind: z.enum(['create', 'revoke']),
-    target: uuid.optional(),
+    kind: z.literal('create'),
     createdAt: subaccountInstant,
   })
-  .strict()
-  .refine((record) => (record.kind === 'revoke') === (record.target !== undefined));
+  .strict();
