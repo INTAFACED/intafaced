@@ -30,6 +30,7 @@ import {
 } from './agent-account.js';
 import type { AgentAccountRecord, AgentAccountStore } from './agent-account-store.js';
 import type { AgentConnectionRecord, AgentConnectionStore } from './agent-connection-store.js';
+import { isConfinedAgentKey } from './agent-key-confinement.js';
 import type { AgentKeyReader } from './agent-key-read-client.js';
 import { agentKeyFor } from './agent-key.js';
 import type { AccountFreezeRead } from '../quant/live-run/ports.js';
@@ -349,16 +350,12 @@ export class AgentOrders {
   }
 
   /**
-   * #9: true when `principal` is an API key connected to one of its person's agent accounts. Such a key calls the
-   * assistant's order route and nothing else on the venue door: no move, withdrawal, or read or action on any other
-   * account (user-venue-rest.ts `refusedAgentKey`).
+   * #9: true when `principal` is an API key that is or was ever connected to one of its person's agent accounts.
+   * Stays true after the connection ends so a revoked or frozen assistant key never gains main-account access;
+   * enforced in one place for REST and tRPC by `installAgentKeyConfinement` (agent-key-confinement.ts).
    */
   async confined(principal: Principal): Promise<boolean> {
-    if (!isApiKeyPrincipal(principal) || principal.sub_account) return false;
-    const keyId = (principal.kid ?? '').toLowerCase();
-    if (!UUID_RE.test(keyId)) return false;
-    const c = await this.deps.connections.active(keyId);
-    return c !== null && c.userId === principal.userId;
+    return isConfinedAgentKey(this.deps.connections, principal);
   }
 
   // ── the assistant's order (#7 #10) ─────────────────────────────────────────────────────────────────────────────

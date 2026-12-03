@@ -40,11 +40,11 @@
     outline: none;
   }
 
-  /* Top bar */
+  /* Top bar: sits above the phone bottom dock (z-index 40) so its popovers never fall behind it, and under dialogs/menus (50). */
   .tb {
     position: sticky;
     top: var(--if-banner-offset, 0px);
-    z-index: 40;
+    z-index: 45;
     display: flex;
     align-items: center;
     gap: var(--if-space-8);

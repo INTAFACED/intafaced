@@ -19,8 +19,9 @@ import { MemoryEventBus } from '@intafaced/events';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { AuthService } from './auth-service.js';
 import { RankService } from '../rank/rank-service.js';
+import { SelfFreezeLift } from './self-freeze-lift.js';
 import { freezeAccountForSupport } from './support-account-freeze.js';
-import { registerTradingRestrictionRoute } from './trading-restriction-door.js';
+import { readTradingRestriction, registerTradingRestrictionRoute } from './trading-restriction-door.js';
 
 function testDatabaseUrl(): string {
   const raw = process.env.TEST_DATABASE_URL?.trim();
@@ -84,24 +85,92 @@ if (!(await postgresAvailable(TEST_URL))) {
   describe('trading restriction read', () => {
     it('answers unrestricted, then restricted after a support agent freezes the account, then unrestricted once staff lift it', async () => {
       const userId = await person();
-      expect((await read(userId)).json()).toEqual({ userId, restricted: false, emailProof: 'missing', rankFeeDiscountBps: 0 });
+      expect((await read(userId)).json()).toEqual({
+        userId,
+        restricted: false,
+        selfFrozen: false,
+        emailProof: 'missing',
+        rankFeeDiscountBps: 0,
+      });
       await freezeAccountForSupport(db.sql, { userId, ticketId: randomUUID(), operatorId: OPERATOR, reason: 'TEST account taken over' });
       const frozen = await read(userId);
       expect(frozen.statusCode).toBe(200);
       expect(IDENTITY_TRADING_RESTRICTION.output.parse(frozen.json())).toEqual({
         userId,
         restricted: true,
+        selfFrozen: false,
         emailProof: 'missing',
         rankFeeDiscountBps: 0,
       });
       await db.sql`UPDATE trading_restrictions SET restricted = false, version = version + 1 WHERE user_id = ${userId}`;
-      expect((await read(userId)).json()).toEqual({ userId, restricted: false, emailProof: 'missing', rankFeeDiscountBps: 0 });
+      expect((await read(userId)).json()).toEqual({
+        userId,
+        restricted: false,
+        selfFrozen: false,
+        emailProof: 'missing',
+        rankFeeDiscountBps: 0,
+      });
     });
 
     it('a staff close with a grace date restricts trading, as the operation decision does', async () => {
       const userId = await person();
       await db.sql`UPDATE users SET close_grace_until = now() + interval '30 days', closed_reason = 'customer_request' WHERE id = ${userId}`;
-      expect((await read(userId)).json()).toEqual({ userId, restricted: true, emailProof: 'missing', rankFeeDiscountBps: 0 });
+      expect((await read(userId)).json()).toEqual({
+        userId,
+        restricted: true,
+        selfFrozen: false,
+        emailProof: 'missing',
+        rankFeeDiscountBps: 0,
+      });
+    });
+
+    it('an active user with an open self-freeze and no trading_restrictions row reads as self-frozen, and reads clear once lifted (#12644)', async () => {
+      const userId = await person();
+      expect((await read(userId)).json()).toEqual({
+        userId,
+        restricted: false,
+        selfFrozen: false,
+        emailProof: 'missing',
+        rankFeeDiscountBps: 0,
+      });
+      await auth.selfFreeze({
+        userId,
+        actor: { delegated: false, privileged: false, mfa: false },
+        reason: 'temporary',
+        password: 'correct horse battery staple',
+      });
+      // Active user, no trading_restrictions row: restricted stays false (not a support hold), selfFrozen is true.
+      expect(await db.sql`SELECT 1 FROM trading_restrictions WHERE user_id = ${userId}`).toHaveLength(0);
+      const frozen = await read(userId);
+      expect(frozen.statusCode).toBe(200);
+      expect(IDENTITY_TRADING_RESTRICTION.output.parse(frozen.json())).toEqual({
+        userId,
+        restricted: false,
+        selfFrozen: true,
+        emailProof: 'missing',
+        rankFeeDiscountBps: 0,
+      });
+      expect(await readTradingRestriction(db.sql, userId)).toEqual({
+        userId,
+        restricted: false,
+        selfFrozen: true,
+        emailProof: 'missing',
+      });
+      // Once lifted, reads clear again (both with and without rank).
+      await new SelfFreezeLift(db.sql, 0).lift(userId);
+      expect((await read(userId)).json()).toEqual({
+        userId,
+        restricted: false,
+        selfFrozen: false,
+        emailProof: 'missing',
+        rankFeeDiscountBps: 0,
+      });
+      expect(await readTradingRestriction(db.sql, userId)).toEqual({
+        userId,
+        restricted: false,
+        selfFrozen: false,
+        emailProof: 'missing',
+      });
     });
 
     it("carries the email proof and live rank fee discount exactly as identity's own reads answer them", async () => {
@@ -123,6 +192,7 @@ if (!(await postgresAvailable(TEST_URL))) {
       expect((await read(userId)).json()).toEqual({
         userId,
         restricted: false,
+        selfFrozen: false,
         emailProof: 'accepted',
         rankFeeDiscountBps: rankedPerks.feeDiscountBps,
       });

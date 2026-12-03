@@ -118,6 +118,8 @@ import { SqlTradeJournalStore } from './venue/trade-journal-store.js';
 import { UserVenueDoorError, parseBuilderFee } from './venue/user-venue-door.js';
 import { wireUserVenue } from './venue/wire.js';
 import { wireVenueAgents } from './venue/agents-wire.js';
+import { SqlAgentConnectionStore } from './venue/agent-connection-store.js';
+import { installAgentKeyConfinement, isConfinedAgentKey } from './venue/agent-key-confinement.js';
 import { LiveRuns, parseLiveRunValues } from './quant/live-run/live-runs.js';
 import { StrategyHaltDesk } from './quant/live-run/halts.js';
 import { createIdentityFreezeRead, createQuantStrategySource } from './quant/live-run/ports.js';
@@ -402,6 +404,13 @@ const app = Fastify({ logger: { level: env.LOG_LEVEL }, maxParamLength: 5_000 })
 installTradeErrorHandler(app);
 // Before any route: every /api/v1 route declares who may call it, and GET /api/v1/routes publishes the list.
 installRouteInventory(app, { edgeSecret: env.EDGE_PRINCIPAL_SECRET, edgeTrust: edgeTrustFromEnv(env), serviceName: env.SERVICE_NAME });
+const agentConnectionStore = new SqlAgentConnectionStore(sql);
+installAgentKeyConfinement(app, {
+  edgeSecret: env.EDGE_PRINCIPAL_SECRET,
+  edgeTrust: edgeTrustFromEnv(env),
+  serviceName: env.SERVICE_NAME,
+  confined: (principal) => isConfinedAgentKey(agentConnectionStore, principal),
+});
 retainRawBody(app);
 registerClosureCheck(app, { sql, secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
 // A signal provider's own fills, for svc-market's provider criteria (CB-bots-api-signal-05).
@@ -616,6 +625,7 @@ const { agentAccountStore, agentAccountValues, agentAccounts, agentOrders, agent
     userVenue,
     stepUp,
     outS2s,
+    agentConnectionStore,
   });
 // A position's protections on the person's own venue account (J-derivatives-03): the venue's trigger orders through the
 // door, and our engine for the kinds the venue lacks, signed by the protection key the person approved. Off with the door.

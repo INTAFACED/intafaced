@@ -26,6 +26,7 @@ export function wireVenueAgents(deps: {
   userVenue: UserVenueDoor | null;
   stepUp: StepUpCheck;
   outS2s?: { signer: ServiceSigner; mode: ServiceAuthMode };
+  agentConnectionStore?: SqlAgentConnectionStore;
 }) {
   const { sql, userVenue, stepUp, outS2s } = deps;
   // The owner's own freeze (J-wallet-13), read from identity on each call that makes or changes an agent permission.
@@ -45,7 +46,7 @@ export function wireVenueAgents(deps: {
     : null;
   // The assistant's trade path on its agent account (J-agents-21 #6 #7 #10): one capped signer per agent key, in this
   // process. Off with the door. Identity is asked, through its own door, that a key is the person's own agent key.
-  const agentConnectionStore = new SqlAgentConnectionStore(sql);
+  const agentConnectionStore = deps.agentConnectionStore ?? new SqlAgentConnectionStore(sql);
   const agentOrders = userVenue
     ? new AgentOrders({
         door: userVenue,

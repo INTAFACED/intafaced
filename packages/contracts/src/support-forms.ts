@@ -87,6 +87,9 @@ export const supportFieldDefineInputSchema = z.object({
   kind: z.string().min(1).max(32),
   expectedRevision: z.number().int().nonnegative(),
   reason: z.string().trim().min(1).max(SUPPORT_FORM_REASON_MAX),
+  /** Dual control: identity-issued second-person approval consumed by svc-support until `support:admin` exists. */
+  approvalId: z.string().max(128).nullish(),
+  operationId: z.string().max(128).nullish(),
 });
 export type SupportFieldDefineInput = z.infer<typeof supportFieldDefineInputSchema>;
 
@@ -117,6 +120,9 @@ export const supportFormDefineInputSchema = z.object({
   ...formBody,
   expectedRevision: z.number().int().nonnegative(),
   reason: z.string().trim().min(1).max(SUPPORT_FORM_REASON_MAX),
+  /** Dual control: identity-issued second-person approval consumed by svc-support until `support:admin` exists. */
+  approvalId: z.string().max(128).nullish(),
+  operationId: z.string().max(128).nullish(),
 });
 export type SupportFormDefineInput = z.infer<typeof supportFormDefineInputSchema>;
 

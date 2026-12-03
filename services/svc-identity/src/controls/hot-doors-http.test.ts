@@ -57,7 +57,9 @@ describe('createHotDoorsHttpInterceptor', () => {
   it('serves trading-restriction and currentAuthority directly over HTTP with full auth checks and falls through on everything else', async () => {
     const logged: Array<{ method: string; url: string }> = [];
     const { signers, verifier } = fleet();
-    const fakeSql = (async () => [{ id: USER, restricted: false, email_verified_at: new Date(), rank_xp: '1500' }]) as never;
+    const fakeSql = (async () => [
+      { id: USER, restricted: false, self_frozen: false, email_verified_at: new Date(), rank_xp: '1500' },
+    ]) as never;
     const intercept = createHotDoorsHttpInterceptor({
       sql: fakeSql,
       rank: { feeDiscountBpsForXp: (xp) => (BigInt(xp ?? 0) >= 1500n ? 50 : 0) },
@@ -84,7 +86,13 @@ describe('createHotDoorsHttpInterceptor', () => {
       const trUrl = `${address}/internal/trading-restriction/${USER}`;
       const trOk = await fetch(trUrl, { headers: serviceAuthHeadersForBody('svc-trade', INTERNAL, '') });
       expect(trOk.status).toBe(200);
-      expect(await trOk.json()).toEqual({ userId: USER, restricted: false, emailProof: 'accepted', rankFeeDiscountBps: 50 });
+      expect(await trOk.json()).toEqual({
+        userId: USER,
+        restricted: false,
+        selfFrozen: false,
+        emailProof: 'accepted',
+        rankFeeDiscountBps: 50,
+      });
 
       const trKeyOk = await fetch(trUrl, {
         headers: signers['svc-trade'].headers({ audience: 'svc-identity', method: 'GET', url: new URL(trUrl), body: '' }),

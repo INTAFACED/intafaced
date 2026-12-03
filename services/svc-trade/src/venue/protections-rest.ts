@@ -27,7 +27,7 @@ import { encodeVenueWire } from '@intafaced/venue-contracts';
 import { privateRead, privateWrite } from '../route-inventory.js';
 import { ProtectionError, type VenueProtections } from './protections.js';
 import { UserVenueDoorError } from './user-venue-door.js';
-import { refusedAgentKey, venueRefusalReply, type UserVenueRestDeps } from './user-venue-rest.js';
+import { venueRefusalReply, type UserVenueRestDeps } from './user-venue-rest.js';
 
 export const PROTECTIONS_PATH = '/api/v1/venue/protections';
 
@@ -37,11 +37,9 @@ export function attachProtectionRoutes(
   // The request's region, recorded on an engine stop: the engine checks trading from it again before it sends.
   deps: UserVenueRestDeps & { readonly regionOf?: (req: FastifyRequest) => string },
 ): void {
-  async function admit(req: FastifyRequest, reply: FastifyReply, scope: Scope): Promise<Principal | null> {
+  function admit(req: FastifyRequest, reply: FastifyReply, scope: Scope): Principal | null {
     const principal = deps.requirePrincipal(req, reply);
     if (!principal) return null;
-    // A key connected to an agent account trades only through the assistant's own route (J-agents-21 #9).
-    if (await refusedAgentKey(reply, principal, deps)) return null;
     try {
       requireScope(principal, scope);
     } catch (error) {

@@ -17,7 +17,7 @@
 :root :is(.tb, .public-header) {
   position: sticky;
   inset-block-start: var(--if-banner-offset, 0rem);
-  z-index: 40;
+  z-index: 45;
   display: flex;
   align-items: center;
   /* The kit's top-bar height, a whole pixel: a fractional bar puts every page below it off the pixel grid, and the
@@ -246,6 +246,9 @@
   background: var(--lit-solid-bg-raised);
   color: var(--lit-text-1);
 }
+:root .tb-account-menu {
+  max-block-size: calc(100dvh - var(--lit-topbar-h) - var(--if-banner-offset, 0rem) - 2rem);
+}
 
 /* Every money figure in the wide grotesk. */
 :root .if-num,
@@ -279,6 +282,11 @@
   :root .mobile-doors {
     inset-inline: 0.875rem;
     inset-block-end: max(0.875rem, env(safe-area-inset-bottom));
+  }
+  :root .tb-account-menu {
+    max-block-size: calc(
+      100dvh - var(--lit-topbar-h) - var(--if-banner-offset, 0rem) - max(5.5rem, var(--a11y-obscured-bottom, 0rem)) - 1.5rem
+    );
   }
 }
 :root .mobile-doors {
