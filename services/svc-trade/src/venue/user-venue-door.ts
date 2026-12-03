@@ -34,6 +34,8 @@ import {
   type ReplaceUserOrderIntent,
   type CancelUserOrdersIntent,
   type ScheduleCancelIntent,
+  type AgentCapPending,
+  type PendingAgentOrder,
   venueClientOrderId,
   ordersTakenTogether,
   cancelsTakenTogether,
@@ -2737,6 +2739,51 @@ export class UserVenueDoor {
   /** Every stored action of this person under keys starting `prefix`: what a revoke reads the assistant's orders by (#12). */
   async storedByPrefix(principal: Principal, prefix: string): Promise<readonly StoredVenueAction[]> {
     return this.deps.store.listByPrefix(principal.userId, prefix);
+  }
+
+  /**
+   * Stored signed orders and leverage changes on `account` with no definite venue answer yet, in the shape
+   * `CappedAgentSigner` holds against the cap. Read before an agent key signs so a process restart never drops
+   * an unsettled signed action that can still land or be resent.
+   */
+  async pendingAgentActions(userId: string, account: UserVenueAccount): Promise<AgentCapPending> {
+    const rows = await this.deps.store.unsettledAgentCapActions(userId, account);
+    const orders = new Map<string, PendingAgentOrder[]>();
+    const leverage: { readonly symbol: string; readonly leverageBps: number }[] = [];
+    for (const row of rows) {
+      const p = row.prepared;
+      const intent = p.intent;
+      if (intent.kind === 'update_leverage') {
+        leverage.push({ symbol: intent.symbol, leverageBps: intent.leverageBps });
+        continue;
+      }
+      if (intent.kind === 'place_order') {
+        const key = p.venueClientOrderId ?? p.nonce;
+        const list = orders.get(key) ?? [];
+        list.push({
+          symbol: intent.symbol,
+          side: intent.side,
+          reduceOnly: intent.reduceOnly,
+          notional: mul(intent.amount, intent.price, 'ceil'),
+        });
+        orders.set(key, list);
+        continue;
+      }
+      if (intent.kind === 'amend_order') {
+        const key = p.venueClientOrderId ?? intent.venueClientOrderId;
+        const placed = await this.deps.store.placedOrder(userId, intent.venueClientOrderId);
+        const orig = placed?.prepared.intent.kind === 'place_order' ? placed.prepared.intent : null;
+        const list = orders.get(key) ?? [];
+        list.push({
+          symbol: intent.symbol,
+          side: orig?.side ?? 'buy',
+          reduceOnly: orig?.reduceOnly ?? false,
+          notional: mul(intent.amount, intent.price, 'ceil'),
+        });
+        orders.set(key, list);
+      }
+    }
+    return { orders, leverage };
   }
 
   /**
