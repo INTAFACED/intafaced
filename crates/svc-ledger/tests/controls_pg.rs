@@ -2619,6 +2619,128 @@ fn an_asset_omitted_from_an_outside_report_is_a_named_missing_break_and_never_tu
     );
 }
 
+#[test]
+fn a_reports_control_fails_on_a_proven_venue_break_or_omitted_asset_even_when_partner_is_unset_or_not_reported()
+ {
+    let Some(k) = Kit::new() else { return };
+    // Ledger holds 1000 USDC and 1 BTC on venue `recon-vb`, and 500 USDC on partner `recon-pb`.
+    k.post_own_asset(
+        "builder-fee:recon-vb:acct:fill-usdc",
+        "trade",
+        "trade.builder_fee.earned",
+        "fees:builder",
+        "venue-builder-fee:recon-vb",
+        ("USDC", "1000"),
+    );
+    k.post_own_asset(
+        "builder-fee:recon-vb:acct:fill-btc",
+        "trade",
+        "trade.builder_fee.earned",
+        "fees:builder",
+        "venue-builder-fee:recon-vb",
+        ("BTC", "1"),
+    );
+    k.post_own_asset(
+        "partner-fee:earned:recon-pb:pay-usdc",
+        "merchant",
+        "partner_fee.earned",
+        "fees:merchant",
+        "partner-fee-receivable:recon-pb",
+        ("USDC", "500"),
+    );
+    let defined = k
+        .define(&body(
+            r#"{"template":"outside_balance","accountSet":{"mode":"query","reports":{"venue":"recon-vb","partner":"recon-pb"}},
+                "schedule":{"cadence":"daily","hour":0,"minute":0},"severity":"critical","tolerance":{"default":"0"},
+                "reason":"$R","activate":true}"#,
+            &[],
+        ))
+        .unwrap();
+    let id = st(&defined, "id");
+
+    let venue_balances = Arc::new(Mutex::new(
+        r#"[{"assetId":"USDC","amount":"-200"},{"assetId":"BTC","amount":"-1"}]"#.to_owned(),
+    ));
+    let base = {
+        let venue_balances = venue_balances.clone();
+        serve(move |req| {
+            let reporter = req.query("reporter").unwrap_or_default();
+            let place = req.query("place").unwrap_or_default();
+            let body = if reporter == "venue" {
+                let balances = venue_balances.lock().unwrap().clone();
+                format!(
+                    r#"{{"source":"report","reporter":"{reporter}","place":"{place}","asOf":"2026-01-01T00:00:00.000Z","balances":{balances}}}"#
+                )
+            } else {
+                format!(
+                    r#"{{"source":"report","reporter":"{reporter}","place":"{place}","reported":false}}"#
+                )
+            };
+            (200, Vec::new(), body)
+        })
+    };
+    let report = format!("{base}/report");
+    let venue_only = reporting(&[("venue", &report)]);
+    let both = reporting(&[("venue", &report), ("partner", &report)]);
+    let run = |sources: &Http| {
+        k.run_from(
+            &body(
+                r#"{"controlId":"$ID","reason":"$R","approvalId":"appr-vb","operationId":"$OP"}"#,
+                &[("$ID", &id), ("$OP", &k.next_op())],
+            ),
+            sources,
+        )
+        .unwrap()
+    };
+
+    // Proven 800 USDC venue break: FAIL with phase outside and failing evidence when partner is unset or not reported.
+    for (sources, partner_as_of) in [(&venue_only, "unset"), (&both, "not_reported")] {
+        let broken = run(sources);
+        assert_match(
+            &broken,
+            r#"{"status":"FAIL","phase":{"status":"set","value":"outside"},"outsideSide":"snapshot","errorCode":{"status":"unset"},"compared":2}"#,
+        );
+        assert_equal(
+            at(&broken, "assets"),
+            r#"[{"assetId":"BTC","observed":"-1","expected":"-1","difference":"0","tolerance":"0"},
+                {"assetId":"USDC","observed":"-1000","expected":"-200","difference":"-800","tolerance":"0"}]"#,
+        );
+        assert_eq!(st(&arr(&broken, "reports")[1], "asOf"), partner_as_of);
+    }
+
+    // Venue matches USDC (-1000) and omits BTC: FAIL with missing: outside even when partner is unset or not reported.
+    *venue_balances.lock().unwrap() = r#"[{"assetId":"USDC","amount":"-1000"}]"#.to_owned();
+    for (sources, partner_as_of) in [(&venue_only, "unset"), (&both, "not_reported")] {
+        let omitted = run(sources);
+        assert_match(
+            &omitted,
+            r#"{"status":"FAIL","phase":{"status":"set","value":"outside"},"outsideSide":"snapshot","errorCode":{"status":"unset"},"compared":1}"#,
+        );
+        assert_equal(
+            at(&omitted, "assets"),
+            r#"[{"assetId":"BTC","observed":"-1","expected":"unset","difference":"unset","tolerance":"0","missing":"outside"},
+                {"assetId":"USDC","observed":"-1000","expected":"-1000","difference":"0","tolerance":"0"}]"#,
+        );
+        assert_eq!(st(&arr(&omitted, "reports")[1], "asOf"), partner_as_of);
+    }
+
+    // When venue matches both assets, an unset or not-reported partner still makes the run UNSET.
+    *venue_balances.lock().unwrap() =
+        r#"[{"assetId":"USDC","amount":"-1000"},{"assetId":"BTC","amount":"-1"}]"#.to_owned();
+    let partner_unset = run(&venue_only);
+    assert_match(
+        &partner_unset,
+        r#"{"status":"UNSET","outsideSide":"unset","errorCode":{"status":"unset"}}"#,
+    );
+    let partner_not_reported = run(&both);
+    assert_match(
+        &partner_not_reported,
+        &format!(
+            r#"{{"status":"UNSET","outsideSide":"unset","errorCode":{{"status":"set","value":"{NOT_REPORTED}"}}}}"#
+        ),
+    );
+}
+
 /// The open-items server's state: what it lists, its status, and every body and signature it was sent.
 #[derive(Default)]
 struct ItemsState {

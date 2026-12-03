@@ -17,7 +17,14 @@ import {
   type AttachmentSetting,
   type AttachmentStatus,
 } from '@/lib/support/attachments';
-import { fetchAttachments, postAttachments, type AttachmentsDeskView, type AttachmentsReply } from '@/lib/support/attachments-browser';
+import {
+  approveAttachmentApproval,
+  fetchAttachments,
+  postAttachments,
+  proposeAttachmentApproval,
+  type AttachmentsDeskView,
+  type AttachmentsReply,
+} from '@/lib/support/attachments-browser';
 import { ConfirmStep, Failed } from './support-action-parts';
 
 /**
@@ -41,8 +48,12 @@ export interface AttachmentsPanelViewProps {
   readonly armed: boolean;
   readonly busy: boolean;
   readonly outcome: AttachmentsReply | null;
+  readonly approval?: { readonly approvalId: string; readonly operationId: string; readonly status?: string | null };
   readonly onDraft: (setting: AttachmentSetting, value: string) => void;
   readonly onReason: (value: string) => void;
+  readonly onApprovalChange?: (field: 'approvalId' | 'operationId', value: string) => void;
+  readonly onPropose?: () => void;
+  readonly onApprove?: () => void;
   readonly onArm: (on: boolean) => void;
   readonly onSend: () => void;
   readonly onRefresh: () => void;
@@ -169,14 +180,55 @@ export function AttachmentsPanelView(p: AttachmentsPanelViewProps) {
         />
       </div>
       {p.armed ? (
-        <ConfirmStep
-          title={`Change ${changed.join(', ') || 'these limits'}?`}
-          consequence="Customers are held to it from the next attach. It is logged with your name and the reason; only a support lead can do this."
-          confirmLabel="Yes, save"
-          busy={p.busy}
-          onConfirm={p.onSend}
-          onCancel={() => p.onArm(false)}
-        />
+        <div className="dk-stack" data-testid="attachments-approval-step">
+          {p.onApprovalChange && (
+            <>
+              <div className="dk-row">
+                {p.onPropose && (
+                  <button type="button" className="adm-btn" disabled={p.busy} onClick={p.onPropose}>
+                    Ask for approval
+                  </button>
+                )}
+                {p.onApprove && (
+                  <button type="button" className="adm-btn" disabled={p.busy || !p.approval?.approvalId.trim()} onClick={p.onApprove}>
+                    Approve (second founder)
+                  </button>
+                )}
+                {p.approval?.status && <span className="dk-muted">Approval: {p.approval.status}</span>}
+              </div>
+              <div className="adm-field">
+                <label htmlFor="sd-attachments-approval-id">Approval ID</label>
+                <input
+                  id="sd-attachments-approval-id"
+                  className="adm-input"
+                  value={p.approval?.approvalId ?? ''}
+                  autoComplete="off"
+                  disabled={p.busy}
+                  onChange={(e) => p.onApprovalChange?.('approvalId', e.target.value)}
+                />
+              </div>
+              <div className="adm-field">
+                <label htmlFor="sd-attachments-operation-id">Operation ID</label>
+                <input
+                  id="sd-attachments-operation-id"
+                  className="adm-input"
+                  value={p.approval?.operationId ?? ''}
+                  autoComplete="off"
+                  disabled={p.busy}
+                  onChange={(e) => p.onApprovalChange?.('operationId', e.target.value)}
+                />
+              </div>
+            </>
+          )}
+          <ConfirmStep
+            title={`Change ${changed.join(', ') || 'these limits'}?`}
+            consequence="Customers are held to it from the next attach. It is logged with your name, the reason and a second founder’s approval; only a support lead can save."
+            confirmLabel="Yes, save"
+            busy={p.busy}
+            onConfirm={p.onSend}
+            onCancel={() => p.onArm(false)}
+          />
+        </div>
       ) : (
         <div className="dk-row">
           <button type="button" className="adm-btn" data-tone="primary" disabled={!gate.ok} onClick={() => p.onArm(true)}>
@@ -208,6 +260,9 @@ export function AttachmentsPanel({ initial }: { initial: AttachmentsDeskView | n
     return c ? attachmentDraftsFrom(c) : emptyAttachmentDrafts;
   });
   const [reason, setReason] = useState('');
+  const [approvalId, setApprovalId] = useState('');
+  const [operationId, setOperationId] = useState('');
+  const [approvalStatus, setApprovalStatus] = useState<string | null>(null);
   const [armed, setArmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<AttachmentsReply | null>(null);
@@ -227,18 +282,73 @@ export function AttachmentsPanel({ initial }: { initial: AttachmentsDeskView | n
     }
   }, []);
 
-  async function send() {
+  function currentRequest() {
     const current = readLimits(view);
-    if (lock.current || !armed || !current) return;
+    if (!current) return null;
     const parsed = attachmentChanges(current, drafts);
-    if (!parsed.ok || !parsed.changes || !attachmentGate(current, drafts, reason, false).ok) return;
+    if (!parsed.ok || !parsed.changes || !attachmentGate(current, drafts, reason, false).ok) return null;
+    return { changes: parsed.changes, expectedRevision: current.revision, reason: reason.trim() };
+  }
+
+  async function propose() {
+    const req = currentRequest();
+    if (lock.current || !armed || !req) return;
     lock.current = true;
     setBusy(true);
     try {
-      const reply = await postAttachments({ changes: parsed.changes, expectedRevision: current.revision, reason: reason.trim() });
+      const reply = await proposeAttachmentApproval(req);
+      if (reply.ok) {
+        setApprovalId(reply.approval.approvalId);
+        if (reply.approval.operationId) setOperationId(reply.approval.operationId);
+        setApprovalStatus(reply.approval.status);
+        setOutcome(null);
+      } else {
+        setOutcome(reply);
+      }
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function approve() {
+    const req = currentRequest();
+    if (lock.current || !armed || !req || !approvalId.trim()) return;
+    lock.current = true;
+    setBusy(true);
+    try {
+      const reply = await approveAttachmentApproval(req, approvalId.trim());
+      if (reply.ok) {
+        setApprovalStatus(reply.approval.status);
+        setOutcome(null);
+      } else {
+        setOutcome(reply);
+      }
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function send() {
+    const req = currentRequest();
+    if (lock.current || !armed || !req) return;
+    lock.current = true;
+    setBusy(true);
+    try {
+      const reply = await postAttachments({
+        ...req,
+        ...(approvalId.trim() ? { approvalId: approvalId.trim() } : {}),
+        ...(operationId.trim() ? { operationId: operationId.trim() } : {}),
+      });
       setOutcome(reply);
       setArmed(false);
-      if (reply.ok) setReason('');
+      if (reply.ok) {
+        setReason('');
+        setApprovalId('');
+        setOperationId('');
+        setApprovalStatus(null);
+      }
       // Whatever the answer, read again: after "outcome not known" the page must show what is true.
       await load();
     } finally {
@@ -255,8 +365,12 @@ export function AttachmentsPanel({ initial }: { initial: AttachmentsDeskView | n
       armed={armed}
       busy={busy}
       outcome={outcome}
+      approval={{ approvalId, operationId, status: approvalStatus }}
       onDraft={(s, v) => setDrafts((d) => ({ ...d, [s]: v }))}
       onReason={setReason}
+      onApprovalChange={(field, value) => (field === 'approvalId' ? setApprovalId(value) : setOperationId(value))}
+      onPropose={() => void propose()}
+      onApprove={() => void approve()}
       onArm={(on) => {
         if (!busy) setArmed(on);
       }}
