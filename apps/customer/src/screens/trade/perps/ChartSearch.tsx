@@ -5,7 +5,7 @@ import { perpsChartCopy } from './chart-copy';
 import { chooseTyped, type PanelHead } from './Panel';
 import { perpsCopy } from './copy';
 import { deskMarketsCopy } from './markets-copy';
-import { hitOf, readRecent, rememberRecent, searchGroups, type SearchFilter, type SearchHit } from './markets-logic';
+import { readRecent, rememberRecent, searchGroups, type SearchFilter, type SearchHit } from './markets-logic';
 import { RdIcon } from './redesign/icons';
 import { under } from './redesign/place';
 
@@ -30,14 +30,10 @@ export function ChartSearch({ head }: { head: PanelHead }) {
   const listing = head.listing ?? head.perps;
   const query = (draft ?? '').trim();
   const groups = searchGroups(listing, query, filter, readRecent());
-  const listed =
-    query === '' && groups.recent.length + groups.popular.length === 0
-      ? listing.filter((one) => filter === 'all' || one.kind === filter).map(hitOf)
-      : groups.matches;
   const shown = [
     { title: m('Recent'), hits: groups.recent },
     { title: m('Popular'), hits: groups.popular },
-    { title: query === '' ? m('Markets') : m('Results'), hits: listed },
+    { title: query === '' ? m('Markets') : m('Results'), hits: groups.matches },
   ].filter((group) => group.hits.length > 0);
   const hits = shown.flatMap((group) => group.hits);
   const missing = query !== '' && chooseTyped(head.perps, query) === null && hits.length === 0;

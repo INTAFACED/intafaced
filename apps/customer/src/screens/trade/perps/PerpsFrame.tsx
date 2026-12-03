@@ -845,6 +845,8 @@ function LayoutPanel({
             market={parts.market}
             choose={parts.choose}
             keys={keys}
+            list={typeof panel.settings.list === 'string' ? panel.settings.list : undefined}
+            showList={(list) => setDesk(withSettings(desk, panel.id, { list }))}
           />
         </PortalContainer>
       ) : panel.type === 'scanner' ? (
