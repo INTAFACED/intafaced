@@ -375,6 +375,7 @@ export abstract class HyperliquidCore {
       // Hyperliquid publishes no cap on cancels in one action, only their weight (1, plus 1 per 40); this adapter declares
       // ours: up to 20, which weighs 1.
       cancelsPerAction: HL_CANCELS_PER_ACTION,
+      withdrawalAssets: { [PERP_QUOTE]: PERP_COLLATERAL_ASSET },
     };
     refuseTestVenueOutsideTest(this.venue, options.appEnv, options.betaPosture);
     this.fetchImpl = options.fetch ?? (globalThis.fetch as unknown as FetchLike);
