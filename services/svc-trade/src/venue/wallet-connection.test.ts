@@ -221,6 +221,7 @@ describe('wireUserVenue wires walletConnection from PROTOCOL_URL and fails close
     'TRADE_AGENT_KEY_SEED',
     'PROTOCOL_URL',
   ] as const;
+  const CI_LOCAL_CHAIN_ENV = /(?:^|_)(?:RPC|BUNDLER)(?:_|$)|(?:^|_)(?:INDEXER|PROTOCOL|CHAIN)_WS_URL$|CHAIN_URL$/i;
   const saved = new Map<string, string | undefined>();
   const servers: Array<() => Promise<void>> = [];
 
@@ -236,6 +237,12 @@ describe('wireUserVenue wires walletConnection from PROTOCOL_URL and fails close
 
   async function wireDoor(opts: { appEnv: string; protocolUrl: string }) {
     for (const k of ENV_KEYS) if (!saved.has(k)) saved.set(k, process.env[k]);
+    for (const k of Object.keys(process.env)) {
+      if (CI_LOCAL_CHAIN_ENV.test(k)) {
+        if (!saved.has(k)) saved.set(k, process.env[k]);
+        delete process.env[k];
+      }
+    }
     process.env.APP_ENV = opts.appEnv;
     process.env.NODE_ENV = 'test';
     process.env.DATABASE_URL = 'postgres://svc_trade@127.0.0.1:5432/svc_trade_test';
