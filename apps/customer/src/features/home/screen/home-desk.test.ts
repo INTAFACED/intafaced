@@ -17,4 +17,11 @@ describe('Simple Home keeps the desk only', () => {
     expect(css).not.toMatch(/data-home-look|look=/);
     expect(css).toContain('.hm .lt-page-grid.hm-desk {');
   });
+
+  it('aligns desk panels to their content and keeps the chart height capped', () => {
+    const css = read('./home-desk.css');
+    expect(css).not.toMatch(/align-items:\s*stretch/);
+    expect(css).not.toMatch(/flex:\s*1\b/);
+    expect(css).toMatch(/\.hm-chart\s*\{\s*block-size:\s*clamp\(/);
+  });
 });
