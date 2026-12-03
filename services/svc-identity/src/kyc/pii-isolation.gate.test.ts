@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
@@ -79,7 +79,9 @@ describe('PII isolation gate (kyc_records)', () => {
   });
 
   it('per-request profile submissions table keeps ciphertext and nonce, never plaintext PII columns (#6596)', () => {
-    const sql = readFileSync(join(serviceRoot, 'drizzle/20261203020237_kyc_profile_submissions.sql'), 'utf8').toLowerCase();
+    const migrationPath = join(serviceRoot, 'drizzle/20261203020237_kyc_profile_submissions.sql');
+    expect(existsSync(migrationPath), 'per-request profile submissions migration must exist').toBe(true);
+    const sql = readFileSync(migrationPath, 'utf8').toLowerCase();
     expect(sql).toContain('ciphertext');
     expect(sql).toContain('nonce');
     for (const banned of ['legal_name', 'full_name', 'date_of_birth', 'document_number', 'address_line', 'plaintext']) {

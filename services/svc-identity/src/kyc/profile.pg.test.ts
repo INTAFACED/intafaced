@@ -9,7 +9,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import { kycProfileSchema, kycProfileSubmissionSchema } from '@intafaced/contracts/identity-kyc-profile';
+import { kycProfileSchema } from '@intafaced/contracts/identity-kyc-profile';
 import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
 import { createTestDb } from '../fixture-truncate.testkit.js';
@@ -368,12 +368,10 @@ if (!available) {
       expect(count!.n).toBe(1);
       expect((await desk.read(userId)).draft).toMatchObject({ recordId: resent.recordId });
       // And the resend also recorded the per-request sealed profile for compliance.
-      const opened = kycProfileSubmissionSchema.parse(
-        await desk.getSubmissionFor(resent.recordId, {
-          kind: 'compliance',
-          operatorId: '22222222-2222-4222-8222-222222222222',
-        }),
-      );
+      const opened = await desk.getSubmissionFor(resent.recordId, {
+        kind: 'compliance',
+        operatorId: '22222222-2222-4222-8222-222222222222',
+      });
       expect(opened).toMatchObject({ recordId: resent.recordId, userId, tier: 'basic', fields: { legalName: 'TEST Anna Muster' } });
     });
 
@@ -381,6 +379,10 @@ if (!available) {
       const userId = await person();
       const ready1 = await fill(userId);
       const sent1 = await desk.submit(userId, ready1.version);
+      const [subTable] = await db.sql<Array<{ n: number }>>`
+        SELECT count(*)::int AS n FROM information_schema.tables
+        WHERE table_schema = current_schema() AND table_name = 'kyc_profile_submissions'`;
+      expect(subTable!.n, 'per-request sealed profile table must exist').toBe(1);
       const [draftRow] = await db.sql<Array<{ ciphertext: Buffer; nonce: Buffer }>>`
         SELECT ciphertext, nonce FROM kyc_profile_drafts WHERE user_id = ${userId}`;
       const [sub1Raw] = await db.sql<Array<{ ciphertext: Buffer; nonce: Buffer }>>`
@@ -420,7 +422,8 @@ if (!available) {
 
       // Both requests' submitted profiles remain readable by compliance with their own exact fields.
       const reader = { kind: 'compliance' as const, operatorId: '22222222-2222-4222-8222-222222222222' };
-      const opened1 = kycProfileSubmissionSchema.parse(await desk.getSubmissionFor(sent1.recordId, reader));
+      const opened1 = await desk.getSubmissionFor(sent1.recordId, reader);
+      expect(opened1.submittedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
       expect(opened1).toMatchObject({
         recordId: sent1.recordId,
         userId,
@@ -439,7 +442,8 @@ if (!available) {
           documentId: ready1.fields.documentId,
         },
       });
-      const opened2 = kycProfileSubmissionSchema.parse(await desk.getSubmissionFor(sent2.recordId, reader));
+      const opened2 = await desk.getSubmissionFor(sent2.recordId, reader);
+      expect(opened2.submittedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
       expect(opened2).toMatchObject({
         recordId: sent2.recordId,
         userId,
