@@ -616,7 +616,7 @@ const SCREENS = `${CUSTOMER_DIR}app/screens.ts`;
  * they open (`() => import('…')`) and no other way. `text(f)`: a screen's own text; one that only passes another file's component
  * on is left out, since a build maps no code to it and no run could record it opening.
  */
-export function lazyScreens(registry, byKey, text) {
+function lazyScreens(registry, byKey, text) {
   const all = (t) => new Set(importTargets(t, SCREENS).flatMap((p) => byKey.get(p) ?? []));
   const eager = all(registry.replace(/=>\s*import\(\s*(['"])[^'"\n]+\1\s*\)/g, ''));
   return [...all(registry)].filter((f) => !eager.has(f) && /^export default (?:async )?function\b/m.test(text(f) ?? '')).sort();

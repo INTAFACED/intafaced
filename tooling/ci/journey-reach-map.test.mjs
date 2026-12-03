@@ -20,7 +20,6 @@ import {
   harnessImports,
   customerImporters,
   importTargets,
-  lazyScreens,
   moduleKeys,
   pathReach,
   headWanted,
@@ -826,7 +825,6 @@ test('planted: a screen no journey opened takes none from the registry that load
   // The perp desk as customerImporters reads it here: every journey runs screens.ts, none opened the desk.
   const desk = `${SRC}/screens/trade/perps`;
   const real = customerImporters();
-  assert.ok(real.screens.includes(`${desk}/index.tsx`), 'screens.ts loads the desk only when it opens');
   const own = (f) => f.startsWith(`${desk}/`);
   const every = LOADERS.journeys.map((_, i) => i);
   const [bank] = LOADERS.customer[`${SRC}/features/bank/Cards.tsx`];
@@ -868,13 +866,25 @@ test('planted: a screen no journey opened takes none from the registry that load
   assert.deepEqual(ask(frame, [], [], also).journeys, [bank]);
 });
 
-test('lazyScreens: a screen loaded the ordinary way too, or one that only passes a component on, is not told apart', () => {
-  const room = (n) => `${SRC}/screens/${n}/index.tsx`;
-  const byKey = new Map(['a', 'b', 'c'].flatMap((n) => moduleKeys(room(n)).map((k) => [k, [room(n)]])));
-  const registry =
-    "import B from '../screens/b';\nconst l = {\n  a: () => import('../screens/a'),\n  b: () => import('../screens/b'),\n  c: () => import('../screens/c'),\n};";
-  const text = (f) => (f === room('c') ? "export { default } from './C';" : 'export default function Screen() {}');
-  assert.deepEqual(lazyScreens(registry, byKey, text), [room('a')]);
+test('customerImporters: a screen loaded the ordinary way too, or one that only passes a component on, is not told apart', () => {
+  assert.ok(customerImporters().screens?.includes(`${SRC}/screens/trade/perps/index.tsx`), 'screens.ts loads the desk only when it opens');
+  const dir = mkdtempSync(join(tmpdir(), 'reach-screens-'));
+  const put = (f, text) => {
+    mkdirSync(join(dir, SRC, posix.dirname(f)), { recursive: true });
+    writeFileSync(join(dir, SRC, f), text);
+  };
+  try {
+    const lazy = ['a', 'b', 'c'].map((n) => `  ${n}: () => import('../screens/${n}'),\n`).join('');
+    put('app/screens.ts', `import B from '../screens/b';\nconst loaders = {\n${lazy}};\n`);
+    put('screens/a/index.tsx', 'export default function Screen() {}\n');
+    put('screens/b/index.tsx', 'export default function Screen() {}\n');
+    put('screens/c/index.tsx', "export { default } from './C';\n");
+    execFileSync('git', ['init', '-q'], { cwd: dir });
+    execFileSync('git', ['add', '-A'], { cwd: dir });
+    assert.deepEqual(customerImporters(dir).screens, [`${SRC}/screens/a/index.tsx`]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('headWanted, the seal and the touch job: the head is read only for a customer file the map has no record of', async () => {
