@@ -64,7 +64,7 @@
 
 /* Buttons: one primary per view. The new look's control measure (redesign, 1 Dec): 4px corners and semibold words;
    the secondary button draws a 1px edge, and every tone lifts on hover over the quick duration (0ms under reduced
-   motion). Heights stay, so no layout moves. */
+   motion). A key is as tall as its control height: 32px, a thumb's 44px on a phone. */
 /* A button with no look of its own: the room's class draws it, at any weight. */
 :where(.lit-bare) {
   margin: 0;
@@ -85,20 +85,16 @@
   gap: 8px;
   min-height: var(--lit-control-h);
   min-width: 44px;
-  padding: 0 22px;
+  padding: 0 14px;
   border: 0;
   border-radius: var(--if-r-xs);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
   transition:
-    transform var(--lit-t-quick) var(--lit-ease),
     background-color var(--lit-t-quick) var(--lit-ease),
     box-shadow var(--lit-t-quick) var(--lit-ease),
     color var(--lit-t-quick) var(--lit-ease);
-}
-.lit-button:active:not(:disabled) {
-  transform: translateY(2px);
 }
 .lit-button:disabled {
   cursor: not-allowed;
@@ -145,7 +141,6 @@
 }
 .lit-button[data-size='lg'] {
   min-height: calc(var(--lit-control-h) + 6px);
-  font-size: var(--lit-type-heading-size);
 }
 .lit-button[data-block] {
   width: 100%;
@@ -174,7 +169,7 @@
 }
 .lit-segmented button {
   flex: 1;
-  min-height: calc(var(--lit-control-h) - 16px);
+  min-height: calc(var(--lit-control-h) - 6px);
   min-width: 24px;
   /* A label too long for its share folds onto a second line with room above and below it, clear of the track's rim. */
   padding-block: 4px;
@@ -306,7 +301,7 @@
 }
 .lit-field-control input {
   min-height: var(--lit-control-h);
-  padding: 0 14px;
+  padding: 0 10px;
   border: 0;
   border-radius: calc(var(--if-r-xs) + var(--if-r-2xs));
   background: var(--lit-solid-bg-raised);

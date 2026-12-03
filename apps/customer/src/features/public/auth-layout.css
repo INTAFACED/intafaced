@@ -13,7 +13,6 @@
 .lt-page-grid[data-stage][data-template] {
   --lit-radius-panel: var(--lit-radius-control);
   --lit-radius-tile: var(--lit-radius-control);
-  --lit-control-h: 2.25rem;
   --lit-gap-item: var(--if-space-2-5);
   --lit-pad-panel: var(--if-space-5);
   --lit-type-title-size: var(--if-text-lg);
