@@ -715,12 +715,33 @@ fn a_lost_partner_answer_is_asked_again_under_the_same_key_one_payment_one_colle
 fn a_crash_after_the_collect_and_before_the_record_resumes_to_the_same_posts_nothing_twice() {
     let w = world_or_skip!(partner_world("10"));
     let (session, window) = w.ran(USER);
-    w.settle(&session, &window).unwrap();
+    // Fault the write that records `charge_tx_id` after earn + partner collect + ledger collect, simulating a real
+    // crash between collect and record without mutating an already-recorded charge receipt.
     w.db.client()
-        .execute(
-            "UPDATE agents.usage_windows SET charge_tx_id = NULL, paid_by = NULL, payment_ref = NULL, payment_label = NULL
-              WHERE session_id = $1::text::uuid",
-            &[&session],
+        .batch_execute(
+            "CREATE FUNCTION agents.test_fault_record_charge() RETURNS trigger LANGUAGE plpgsql AS $$
+             BEGIN
+               IF OLD.charge_tx_id IS NULL AND NEW.charge_tx_id IS NOT NULL THEN
+                 RAISE EXCEPTION 'crash before recording charge receipt';
+               END IF;
+               RETURN NEW;
+             END $$;
+             CREATE TRIGGER test_fault_record_charge
+               BEFORE UPDATE ON agents.usage_windows
+               FOR EACH ROW EXECUTE FUNCTION agents.test_fault_record_charge();",
+        )
+        .unwrap();
+    let crashed = w.settle(&session, &window).unwrap_err();
+    assert!(
+        format!("{crashed:?}").contains("crash before recording charge receipt"),
+        "{crashed:?}"
+    );
+    assert_eq!(w.door.with(|s| s.payments.len()), 1);
+    assert_eq!(w.ledger.reasons(), ["charge.earned", "charge.collected"]);
+    w.db.client()
+        .batch_execute(
+            "DROP TRIGGER test_fault_record_charge ON agents.usage_windows;
+             DROP FUNCTION agents.test_fault_record_charge();",
         )
         .unwrap();
     assert!(w.settle(&session, &window).unwrap().settled);
@@ -2174,4 +2195,45 @@ fn retry_collects_the_asset_the_window_was_sealed_in() {
             .unwrap()
             .get(0);
     assert_eq!(announced, ASSET);
+}
+
+/// Issue #4550: an ambiguous concurrent retry that arrives after another settle already recorded the immutable
+/// receipt in `usage_windows` returns `settled: false` with the original stored `charge_tx_id`.
+#[test]
+fn ambiguous_concurrent_retry_retains_the_original_immutable_receipt() {
+    let mut w = world_or_skip!(custodial_world());
+    let (session, window) = w.ran(USER);
+    let pool_url = w.db.url.clone();
+    let session_for_hook = session.clone();
+    let window_for_hook = window.clone();
+
+    struct RacingLedger {
+        pool_url: String,
+        session: String,
+        window: String,
+    }
+    impl Ledger for RacingLedger {
+        fn post_recipe(&self, _recipe: &Recipe) -> Result<String, LedgerError> {
+            // Simulate a peer worker winning the race and recording the original immutable receipt before we
+            // reach `record_charge`.
+            let mut c = Client::connect(&self.pool_url, NoTls).unwrap();
+            c.execute(
+                "UPDATE agents.usage_windows SET charge_tx_id = 'tx-original', paid_by = 'ledger'
+                  WHERE session_id = $1::text::uuid AND window_id = $2::text AND charge_tx_id IS NULL",
+                &[&self.session, &self.window],
+            )
+            .unwrap();
+            Ok("tx-racer".to_owned())
+        }
+    }
+
+    w.m.ledger = Box::new(RacingLedger {
+        pool_url,
+        session: session_for_hook,
+        window: window_for_hook,
+    });
+    let res = w.settle(&session, &window).unwrap();
+    assert!(!res.settled);
+    assert_eq!(res.charge_tx_id.as_deref(), Some("tx-original"));
+    assert_eq!(w.window_row(&session).0.as_deref(), Some("tx-original"));
 }

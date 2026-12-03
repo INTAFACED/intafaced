@@ -42699,6 +42699,9 @@
         "module": "pay"
       },
       "refusals": {
+        "pay.identity_admission_conflict": "CONFLICT",
+        "pay.identity_admission_denied": "FORBIDDEN",
+        "pay.identity_admission_unavailable": "PRECONDITION_FAILED",
         "pay.rail_declined": "BAD_REQUEST"
       },
       "input": {
@@ -42997,6 +43000,9 @@
       },
       "refusals": {
         "pay.capture_exceeds_authorized": "CONFLICT",
+        "pay.identity_admission_conflict": "CONFLICT",
+        "pay.identity_admission_denied": "FORBIDDEN",
+        "pay.identity_admission_unavailable": "PRECONDITION_FAILED",
         "pay.payment_not_found": "NOT_FOUND",
         "pay.rail_failed": "BAD_REQUEST",
         "pay.submerchant_permission_denied": "FORBIDDEN"
@@ -43300,6 +43306,9 @@
         "module": "pay"
       },
       "refusals": {
+        "pay.identity_admission_conflict": "CONFLICT",
+        "pay.identity_admission_denied": "FORBIDDEN",
+        "pay.identity_admission_unavailable": "PRECONDITION_FAILED",
         "pay.merchant_inactive": "FORBIDDEN",
         "pay.merchant_not_found": "NOT_FOUND",
         "pay.sandbox_live_account_refused": "BAD_REQUEST",
@@ -44605,9 +44614,16 @@
         "module": "pay"
       },
       "refusals": {
+        "pay.identity_admission_conflict": "CONFLICT",
+        "pay.identity_admission_denied": "FORBIDDEN",
+        "pay.identity_admission_unavailable": "PRECONDITION_FAILED",
+        "pay.invalid_refund_id": "BAD_REQUEST",
         "pay.invalid_transition": "CONFLICT",
         "pay.nothing_captured": "CONFLICT",
         "pay.refund_exceeds_captured": "CONFLICT",
+        "pay.refund_id_conflict": "CONFLICT",
+        "pay.refund_id_required": "BAD_REQUEST",
+        "pay.refund_id_spent": "CONFLICT",
         "pay.refund_in_flight": "CONFLICT",
         "pay.settlement_desynced": "CONFLICT",
         "pay.settlement_in_flight": "CONFLICT",

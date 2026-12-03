@@ -20,7 +20,7 @@ import {
   type CaptureReconcileReport,
 } from '../capture-reconcile.js';
 import { randomUUID } from 'node:crypto';
-import { withPaymentAdmission, type PreparedPaymentOperation } from '../payment-admission.js';
+import { withPaymentAdmission, type PreparedLifecyclePaymentOperation } from '../payment-admission.js';
 import { FRESH, type GuardReplay } from '../seams/guards.js';
 import {
   formatAmount,
@@ -159,7 +159,7 @@ export async function createPayment(
 
 export async function admitPaymentOperation<T>(
   svc: PayServiceInternal,
-  input: PreparedPaymentOperation & { beforeIdentityAdmit?: (tx: Queryable, merchant: MerchantRecord) => Promise<void> },
+  input: PreparedLifecyclePaymentOperation & { beforeIdentityAdmit?: (tx: Queryable, merchant: MerchantRecord) => Promise<void> },
   effect: (tx: Queryable, admitted: boolean) => Promise<T>,
 ): Promise<T> {
   try {
@@ -218,7 +218,7 @@ const BEYOND_CAPTURE: ReadonlySet<string> = new Set(['captured', 'settled', 'ref
 export async function classifyPaymentAdmission(
   svc: PayServiceInternal,
   tx: Queryable,
-  input: PreparedPaymentOperation,
+  input: PreparedLifecyclePaymentOperation,
 ): Promise<GuardReplay> {
   const rows = await tx<Array<{ status: PaymentStatus; custody: PaymentRow['custody']; rail_adapter: string }>>`
     SELECT status, custody, rail_adapter FROM pay.payments WHERE id=${input.paymentId}

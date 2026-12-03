@@ -5,6 +5,8 @@
  * Missing rank row refuses — never inserts a ladder. Malformed perks refuse — never BASE_PERKS.
  */
 import type { Sql } from 'postgres';
+import { z } from 'zod';
+import { transaction } from '@intafaced/db';
 import type { RankPerks } from '@intafaced/contracts';
 import { rankPerksSchema } from '@intafaced/contracts/identity';
 import { type DualControlCmd } from '../auth/four-eyes.js';
@@ -102,23 +104,41 @@ async function dualOrThrow(approvals: Pick<ActionApprovalService, 'consume'>, cm
   }
 }
 
-async function loadRow(sql: Sql, rank: number): Promise<{ rank: number; perks: RankPerks }> {
-  const rows = await sql<Array<{ rank: number; perks: unknown }>>`
-    SELECT rank, perks FROM rank_thresholds WHERE rank = ${rank} LIMIT 1
-  `;
-  const row = rows[0];
-  if (!row) {
-    throw new LimitFeeTierError('Rank threshold not found', RANK_NOT_FOUND);
-  }
-  return { rank: row.rank, perks: readPerks(row.perks) };
-}
+const ThresholdRow = z.object({
+  rank: z.number(),
+  perks: z.unknown(),
+});
 
-async function writePerks(sql: Sql, rank: number, perks: RankPerks, reload?: Pick<RankService, 'loadTiers'>): Promise<LimitFeeTierView> {
-  await sql`
-    UPDATE rank_thresholds SET perks = ${sql.json(perks as never)} WHERE rank = ${rank}
-  `;
-  if (reload) await reload.loadTiers();
-  return { rank, feeDiscountBps: perks.feeDiscountBps, p2pLimitMultiplier: perks.p2pLimitMultiplier };
+async function updatePerks(
+  sql: Sql,
+  opts: {
+    rank: number;
+    mutate: (perks: RankPerks) => RankPerks;
+    reload?: Pick<RankService, 'loadTiers'> | undefined;
+  },
+): Promise<LimitFeeTierView> {
+  const view = await transaction(
+    sql,
+    async (tx) => {
+      const rows = ThresholdRow.array().parse(
+        await tx`
+          SELECT rank, perks FROM rank_thresholds WHERE rank = ${opts.rank} FOR UPDATE
+        `,
+      );
+      const row = rows[0];
+      if (!row) {
+        throw new LimitFeeTierError('Rank threshold not found', RANK_NOT_FOUND);
+      }
+      const next = opts.mutate(readPerks(row.perks));
+      await tx`
+        UPDATE rank_thresholds SET perks = ${tx.json(next as never)} WHERE rank = ${opts.rank}
+      `;
+      return { rank: opts.rank, feeDiscountBps: next.feeDiscountBps, p2pLimitMultiplier: next.p2pLimitMultiplier };
+    },
+    { isolation: 'read committed', maxAttempts: 5 },
+  );
+  if (opts.reload) await opts.reload.loadTiers();
+  return view;
 }
 
 export async function changeFeeTier(
@@ -135,8 +155,7 @@ export async function changeFeeTier(
     targetId: cmd.targetId || 'identity.change_fee_tier',
     fields: { rank: String(rank), feeDiscountBps: String(feeDiscountBps) },
   });
-  const row = await loadRow(sql, rank);
-  return writePerks(sql, rank, { ...row.perks, feeDiscountBps }, reload);
+  return updatePerks(sql, { rank, mutate: (perks) => ({ ...perks, feeDiscountBps }), reload });
 }
 
 export async function changeLimit(
@@ -153,8 +172,7 @@ export async function changeLimit(
     targetId: cmd.targetId || 'identity.change_limit',
     fields: { rank: String(rank), p2pLimitMultiplier: String(p2pLimitMultiplier) },
   });
-  const row = await loadRow(sql, rank);
-  return writePerks(sql, rank, { ...row.perks, p2pLimitMultiplier }, reload);
+  return updatePerks(sql, { rank, mutate: (perks) => ({ ...perks, p2pLimitMultiplier }), reload });
 }
 
 /** Boot hitch — dual-control writes go through RankService. Idempotent. */

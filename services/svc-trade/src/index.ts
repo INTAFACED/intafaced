@@ -126,6 +126,7 @@ import { createIdentityFreezeRead, createQuantStrategySource } from './quant/liv
 import { SqlLiveRunStore } from './quant/live-run/sql-store.js';
 import { VenueProtections } from './venue/protections.js';
 import { SqlEngineProtectionStore } from './venue/protection-store.js';
+import { SqlServerAgentKeyStore } from './venue/server-agent-keys.js';
 import { VenueAutoTopUp } from './venue/auto-top-up.js';
 import { SqlAutoTopUpStore } from './venue/auto-top-up-store.js';
 import { AccountPace, accountPaceSetting } from './venue/account-pace.js';
@@ -628,11 +629,13 @@ const { agentAccountStore, agentAccountValues, agentAccounts, agentOrders, agent
   });
 // A position's protections on the person's own venue account (J-derivatives-03): the venue's trigger orders through the
 // door, and our engine for the kinds the venue lacks, signed by the protection key the person approved. Off with the door.
+const serverAgentKeys = new SqlServerAgentKeyStore(sql);
 const protectionTier = createLiveTierClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
 const venueProtections = userVenue
   ? new VenueProtections({
       door: userVenue,
       store: new SqlEngineProtectionStore(sql),
+      keys: serverAgentKeys,
       keySeed: env.TRADE_AGENT_KEY_SEED,
       // The owner's close tolerance a stop's market exit crosses by (blank: every such stop refuses).
       closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,
@@ -645,10 +648,14 @@ const venueProtections = userVenue
   : null;
 // Conditional spot orders on the person's own venue account (J-cex-spot-08): a stop the venue holds rests there; the
 // rest runs on our engine under the spot-order key the person approved, ticked with the protections. Off with the door.
+let venueAlgoRef: VenueAlgoOrders | null = null;
 const venueSpotConditionals = userVenue
   ? new VenueSpotConditionals({
       door: userVenue,
       store: new SqlSpotConditionalStore(sql),
+      keys: serverAgentKeys,
+      activeAlgoCount: (userId, owner) => venueAlgoRef?.activeCountForOwner(userId, owner) ?? Promise.resolve(0),
+      cancelAlgosForOwner: (userId, owner, reason) => venueAlgoRef?.cancelForOwner(userId, owner, reason) ?? Promise.resolve(),
       keySeed: env.TRADE_AGENT_KEY_SEED,
       liveTier: (userId) => protectionTier.tierOf(userId),
       freeze: createIdentityFreezeRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s),
@@ -661,6 +668,7 @@ const venueAlgo =
   userVenue && venueSpotConditionals
     ? new VenueAlgoOrders({ door: userVenue, store: new SqlVenueAlgoStore(sql), agent: venueSpotConditionals, now: () => new Date() })
     : null;
+venueAlgoRef = venueAlgo;
 // Auto top-up of an isolated position's margin on the person's own venue account (J-derivatives-06 #4): one agent-signed
 // margin change per crossing of the person's level, within the position's cap and the permission's own cap, ticked with
 // the protections. Off with the door.
@@ -668,6 +676,7 @@ const venueAutoTopUp = userVenue
   ? new VenueAutoTopUp({
       door: userVenue,
       store: new SqlAutoTopUpStore(sql),
+      keys: serverAgentKeys,
       keySeed: env.TRADE_AGENT_KEY_SEED,
       freeze: createIdentityFreezeRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s),
       now: () => new Date(),
@@ -1045,6 +1054,7 @@ const venueGrid = userVenue
   ? new VenueGrid({
       door: userVenue,
       store: new SqlVenueGridStore(sql),
+      keys: serverAgentKeys,
       policy: loadGridPolicy(process.env),
       verification: () => botVerification,
       keySeed: env.TRADE_AGENT_KEY_SEED,
@@ -1060,6 +1070,7 @@ const recurringBuys = userVenue
   ? new RecurringBuys({
       door: userVenue,
       store: new SqlRecurringStore(sql),
+      keys: serverAgentKeys,
       verification: () => botVerification,
       keySeed: env.TRADE_AGENT_KEY_SEED,
       liveTier: (userId) => venueGridTier.tierOf(userId),
@@ -1347,11 +1358,22 @@ const matchedFuturesFills: { current: MatchedFillsSink | null } = { current: pos
 const stopTriggers = sqlStopTrigger(sql);
 const subscriptions = await subscribeMatchingEvents(bus, trade, undefined, matchedFuturesFills, stopTriggers);
 // The owner's own freeze (J-wallet-13 #1): every agent permission kept here for them is revoked at once, and their live
-// runs stop, on identity's event (src/self-freeze-events.ts). Each door still reads the freeze itself before it acts.
-subscriptions.push(await subscribeSelfFreeze(bus, { liveRuns, agentOrders, ownAgentTrading }));
+// runs and server-signed trading features stop, on identity's event (src/self-freeze-events.ts). Each door still reads the freeze itself before it acts.
+const freezeConsumers = {
+  liveRuns,
+  agentOrders,
+  ownAgentTrading,
+  recurringBuys,
+  venueGrid,
+  venueAutoTopUp,
+  venueProtections,
+  venueSpotConditionals,
+  venueAlgo,
+};
+subscriptions.push(await subscribeSelfFreeze(bus, freezeConsumers));
 // A support agent's account freeze from a request (J-support-public-20 #7): the same revokes, on identity's event.
-subscriptions.push(await subscribeSupportAccountFreeze(bus, { liveRuns, agentOrders, ownAgentTrading }));
-subscriptions.push(await subscribeStaffAccountFreeze(bus, { liveRuns, agentOrders, ownAgentTrading }));
+subscriptions.push(await subscribeSupportAccountFreeze(bus, freezeConsumers));
+subscriptions.push(await subscribeStaffAccountFreeze(bus, freezeConsumers));
 // While TRADE_FUTURES_MATCHING_ENABLED is on, a liquidation works its tranche in the book instead of at the mark.
 matchedLiquidation.current = positions.matchedLiquidation;
 builderFeeWiring.scheduleJobs(futuresJobs.host);

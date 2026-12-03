@@ -5,16 +5,19 @@
  * Proves: staging live posture → merchant create → crypto payment → on-chain
  * deposit → authorize/capture → withdrawal payout with real txHash.
  */
+import { pathToFileURL } from 'node:url';
 import { createPublicClient, createWalletClient, defineChain, http, parseEther } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
+import { encodeForwardedPrincipal, encodePrincipal, signPrincipalHeader, signPrincipalHeaderEd25519 } from '@intafaced/contracts';
 
 const PAY_URL = process.env.PAY_URL ?? 'http://127.0.0.1:4006';
-const EDGE_SECRET = process.env.EDGE_PRINCIPAL_SECRET ?? 'dev-only-edge-secret-at-least-32-chars-long';
+const EDGE_PRIVATE_KEY = process.env.EDGE_PRINCIPAL_PRIVATE_KEY?.trim() ?? '';
+const EDGE_MAX_LIFETIME_SECONDS = Number(process.env.EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS ?? 300);
+const EDGE_SECRET = process.env.EDGE_PRINCIPAL_SECRET || 'dev-only-edge-secret-at-least-32-chars-long';
 const RPC = process.env.PAY_CRYPTO_RPC_URL ?? 'http://127.0.0.1:8545';
 const CHAIN_ID = Number(process.env.PAY_CRYPTO_CHAIN_ID ?? 31337);
 const PAYER_KEY = '0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d';
-const USER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const USER = process.env.PAY_E2E_USER_ID ?? 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const REGION = 'DE';
 
 const chain = defineChain({
@@ -33,22 +36,51 @@ function ok(msg, detail) {
   console.log('✓', msg, detail ? JSON.stringify(detail) : '');
 }
 
-function signedHeaders(scopes, { mfa = false } = {}) {
+export function signedHeaders(
+  scopes,
+  {
+    mfa = false,
+    userId = USER,
+    region = REGION,
+    edgePrivateKey = EDGE_PRIVATE_KEY,
+    edgeMaxLifetimeSeconds = EDGE_MAX_LIFETIME_SECONDS,
+    edgeSecret = EDGE_SECRET,
+  } = {},
+) {
   const principal = {
-    sub: USER,
-    userId: USER,
+    sub: userId,
+    userId,
     sid: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
     scopes,
     tier: 'full',
     mfa,
     expiresAt: new Date(Date.now() + 10 * 60_000),
   };
-  const raw = encodePrincipal(principal);
+  const raw = edgePrivateKey ? encodeForwardedPrincipal(principal, edgeMaxLifetimeSeconds) : encodePrincipal(principal);
+  const sig = edgePrivateKey ? signPrincipalHeaderEd25519(raw, edgePrivateKey, region) : signPrincipalHeader(raw, edgeSecret, region);
   return {
     'content-type': 'application/json',
     'x-intafaced-principal': raw,
-    'x-intafaced-principal-sig': signPrincipalHeader(raw, EDGE_SECRET, REGION),
-    'x-intafaced-region': REGION,
+    'x-intafaced-principal-sig': sig,
+    'x-intafaced-region': region,
+  };
+}
+
+export function merchantCreateRequest() {
+  return {
+    procedure: 'merchant.create',
+    input: { mode: 'gateway', pricing: { feeBps: 50 } },
+    scopes: ['pay:onboard'],
+    opts: { mfa: true },
+  };
+}
+
+export function settlementPayoutRequest(settlementId) {
+  return {
+    procedure: 'settlement.payout',
+    input: { settlementId, railId: 'crypto-native' },
+    scopes: ['pay:payout'],
+    opts: { mfa: true },
   };
 }
 
@@ -72,7 +104,8 @@ async function main() {
   if (ready.valueMovement !== 'live-only') fail('not live-only', ready);
   ok('svc-pay ready live-only', { liveRails: ready.liveRails });
 
-  const merchant = await trpc('merchant.create', { userId: USER, mode: 'gateway', pricing: { feeBps: 50 } }, ['pay:write']);
+  const createReq = merchantCreateRequest();
+  const merchant = await trpc(createReq.procedure, createReq.input, createReq.scopes, createReq.opts);
   ok('merchant.create', merchant);
 
   const payment = await trpc(
@@ -132,17 +165,8 @@ async function main() {
   const settlement = await trpc('settlement.run', { merchantId: merchant.id, window, assetId: 'ETH' }, ['pay:write']);
   ok('settlement.run', settlement);
 
-  const dest = privateKeyToAccount('0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a').address;
-  const payout = await trpc(
-    'settlement.payout',
-    {
-      settlementId: settlement.id,
-      railId: 'crypto-native',
-      destination: { kind: 'crypto', ref: dest },
-    },
-    ['pay:payout'],
-    { mfa: true },
-  );
+  const payoutReq = settlementPayoutRequest(settlement.id);
+  const payout = await trpc(payoutReq.procedure, payoutReq.input, payoutReq.scopes, payoutReq.opts);
   ok('settlement.payout', payout);
   const txHash = payout.payoutRef ?? payout.railRef;
   if (!txHash || !String(txHash).startsWith('0x') || String(txHash).length < 66) {
@@ -155,7 +179,9 @@ async function main() {
   console.log('\nE2E_ALL_GREEN');
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}

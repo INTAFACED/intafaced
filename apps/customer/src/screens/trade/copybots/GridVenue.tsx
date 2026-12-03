@@ -163,20 +163,33 @@ export function VenueGridFacts({ bot, api, onDone }: { bot: GridBot; api: RoomAp
     setFailure(null);
     onDone();
   };
+  const isRevoke = bot.next?.step === 'revoke_agent';
+  const isRenew = !isRevoke && venue.needsRenewal === true;
   return (
     <>
       <KeyValue
         items={[
           { label: t('Trades on'), value: t('Your {venue} account {owner}', { venue: venue.name, owner: venue.owner }) },
           { label: t('Agent permission'), value: `${venue.agentName} ${venue.agentAddress}` },
+          ...(venue.validUntil ? [{ label: t('Permission expires'), value: venue.validUntil }] : []),
         ]}
       />
       <TestMark test={venue.test} />
-      {bot.status === 'signing' ? (
+      {bot.next ? (
         <div className="lt-actions">
-          <InfoNote>{t('Nothing is placed until your wallet signs the agent permission.')}</InfoNote>
+          <InfoNote>
+            {isRevoke
+              ? t('Our server stopped signing. Revoke the old agent permission on the venue with your wallet.')
+              : isRenew
+                ? t('Your agent permission is nearing its end date. Sign the new one before it ends so the bot keeps running.')
+                : t('Nothing is placed until your wallet signs the agent permission.')}
+          </InfoNote>
           <Button tone="primary" onClick={() => void signNow()} disabled={!owner || busy}>
-            {t('Sign the agent permission')}
+            {isRevoke
+              ? t('Revoke the agent permission on the venue')
+              : isRenew
+                ? t('Renew the agent permission')
+                : t('Sign the agent permission')}
           </Button>
         </div>
       ) : null}

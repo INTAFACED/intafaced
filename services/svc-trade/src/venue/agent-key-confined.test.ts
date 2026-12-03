@@ -180,10 +180,12 @@ const REFUSED_REQUESTS = [
   { method: 'POST' as const, url: '/api/v1/venue/protections/breakeven', payload: { owner: OWNER } },
   { method: 'POST' as const, url: '/api/v1/venue/protections/move', payload: { owner: OWNER } },
   { method: 'POST' as const, url: '/api/v1/venue/protection-agent/prepare', payload: { owner: OWNER } },
+  { method: 'POST' as const, url: '/api/v1/venue/protection-agent/revoke', payload: { owner: OWNER } },
   { method: 'GET' as const, url: `/api/v1/venue/spot-orders?owner=${OWNER}` },
   { method: 'POST' as const, url: '/api/v1/venue/spot-orders', payload: { owner: OWNER } },
   { method: 'DELETE' as const, url: `/api/v1/venue/spot-orders/${ACCOUNT}` },
   { method: 'POST' as const, url: '/api/v1/venue/spot-agent/prepare', payload: { owner: OWNER } },
+  { method: 'POST' as const, url: '/api/v1/venue/spot-agent/revoke', payload: { owner: OWNER } },
   // Live runs & own agents.
   { method: 'GET' as const, url: '/api/v1/quant/live-runs' },
   { method: 'GET' as const, url: `/api/v1/venue/own-agents/${ACCOUNT}/orders` },

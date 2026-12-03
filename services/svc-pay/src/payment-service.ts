@@ -16,7 +16,7 @@ import {
   type CaptureReconcileReport,
 } from './capture-reconcile.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { preparePaymentAdmission, type PreparedPaymentOperation } from './payment-admission.js';
+import { preparePaymentAdmission, type PreparedLifecyclePaymentOperation } from './payment-admission.js';
 import { FRESH, NOOP_GUARDS, type GuardReplay, type PayGuards } from './seams/guards.js';
 import { type PayHaltStore } from './halts/store.js';
 import type { PayHaltTarget } from './halts/types.js';
@@ -281,6 +281,8 @@ export type PayErrorCode =
    */
   | 'pay.refund_id_spent'
   | 'pay.refund_id_conflict'
+  | 'pay.refund_id_required'
+  | 'pay.invalid_refund_id'
   /** A redelivered chargeback names a different amount than the opening already planned for that dispute. */
   | 'pay.chargeback_plan_conflict'
   /** Merchant pots cannot cover the dispute and the insurance fund cannot cover the rest. */
@@ -577,6 +579,10 @@ export type PayErrorCode =
    * completed. Paused still counts: the schedule exists.
    */
   | 'pay.subscription_mandate_open'
+  /** Legacy subscription execution has NULL original business key or attempt time and cannot be retried/reused. */
+  | 'pay.subscription_legacy_identity_unknown'
+  /** Stored subscription execution business key does not match the period's original business key. */
+  | 'pay.subscription_identity_mismatch'
   /** A subscription started from a catalogue price: no such price of this business. */
   | 'pay.price_not_found'
   /** That price is archived (or replaced), so nothing new starts on it. */
@@ -2807,13 +2813,13 @@ export class PayService {
   }
 
   private async admitPaymentOperation<T>(
-    input: PreparedPaymentOperation,
+    input: PreparedLifecyclePaymentOperation,
     effect: (tx: Queryable, admitted: boolean) => Promise<T>,
   ): Promise<T> {
     return lifecycle.admitPaymentOperation(this.internal, input, effect);
   }
 
-  private async classifyPaymentAdmission(tx: Queryable, input: PreparedPaymentOperation): Promise<GuardReplay> {
+  private async classifyPaymentAdmission(tx: Queryable, input: PreparedLifecyclePaymentOperation): Promise<GuardReplay> {
     return lifecycle.classifyPaymentAdmission(this.internal, tx, input);
   }
 
@@ -2852,11 +2858,27 @@ export class PayService {
     return lifecycle.reconcileAuthorizedCaptures(this.internal, input, mode);
   }
 
-  async refund(paymentId: string, amount: Amount, options: { refundId?: string; keyEnv?: 'sandbox' } = {}): Promise<PaymentView> {
+  async refund(
+    paymentId: string,
+    amount: Amount,
+    options: {
+      refundId?: string;
+      keyEnv?: 'sandbox';
+      identityAuthority?: import('@intafaced/contracts').IdentityOperationIntent['authority'];
+    } = {},
+  ): Promise<PaymentView> {
     return refunds.refund(this.internal, paymentId, amount, options);
   }
 
-  private async refundInner(paymentId: string, amount: Amount, options: { refundId?: string; keyEnv?: 'sandbox' }): Promise<PaymentView> {
+  private async refundInner(
+    paymentId: string,
+    amount: Amount,
+    options: {
+      refundId?: string;
+      keyEnv?: 'sandbox';
+      identityAuthority?: import('@intafaced/contracts').IdentityOperationIntent['authority'];
+    },
+  ): Promise<PaymentView> {
     return refunds.refundInner(this.internal, paymentId, amount, options);
   }
 

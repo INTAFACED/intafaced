@@ -162,6 +162,7 @@ function combinedStore(users: UserRow[], sessions: SessionRow[], keys: KeyRow[])
     }
     // A rotation carries the old key's sandbox link to the new key; these keys are live, so they have none to copy.
     if (text.includes('into developer_sandbox_keys') && text.includes('from developer_sandbox_keys')) return [];
+    if (text.includes('from account_security_locks')) return [];
     throw new Error(`unexpected sql: ${text}`);
   };
   return Object.assign(fn, {

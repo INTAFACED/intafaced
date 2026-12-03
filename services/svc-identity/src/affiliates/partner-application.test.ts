@@ -70,7 +70,7 @@ if (!available) {
     await user(userId, handle);
     await db.sql`INSERT INTO referral_edges (user_id, referrer_id, attributed_at) VALUES (${userId}, ${referrerId}, now())`;
     if (verified)
-      await db.sql`INSERT INTO kyc_records (user_id, tier, jurisdiction, status, reviewed_at) VALUES (${userId}, 'basic', 'DE', 'approved', now())`;
+      await db.sql`INSERT INTO kyc_records (user_id, tier, jurisdiction, status, reviewed_at, reviewed_by) VALUES (${userId}, 'basic', 'DE', 'approved', now(), ${OPERATOR})`;
   }
   const count = async () => Number((await db.sql`SELECT count(*)::int AS n FROM partner_applications`)[0]!.n);
 

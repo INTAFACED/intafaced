@@ -229,3 +229,119 @@ fn concurrent_down_runs_reverse_an_applied_file_once() {
     assert_eq!(results, (Ok(()), Ok(())));
     assert_eq!(records, 0);
 }
+
+/// A multi-file `up` run holds its per-run lock across files so a concurrent `--down` waits for the whole run to
+/// finish instead of reversing file 1 before file 2 runs (#4549).
+#[test]
+fn a_multi_file_up_run_holds_its_lock_across_files_against_a_concurrent_down() {
+    use std::io::{self, Write};
+    use std::sync::mpsc::{self, Receiver, Sender};
+    use std::time::Duration;
+
+    struct HoldBeforeSecondFile {
+        reached: Option<Sender<()>>,
+        resume: Receiver<()>,
+    }
+
+    impl Write for HoldBeforeSecondFile {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            if bytes.starts_with("↑ 0002_".as_bytes())
+                && let Some(reached) = self.reached.take()
+            {
+                reached.send(()).unwrap();
+                self.resume.recv_timeout(Duration::from_secs(15)).unwrap();
+            }
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    let Some(url) = url() else { return };
+    let mut admin = Client::connect(&url, NoTls).unwrap();
+    let db: String = admin
+        .query_one("SELECT current_database()", &[])
+        .unwrap()
+        .get(0);
+    assert!(
+        db.ends_with("_test"),
+        "refusing to migrate against database {db}"
+    );
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.subsec_nanos());
+    let schema = leak(format!("kit_run_lock_{}_{nanos:x}", std::process::id()));
+    admin
+        .batch_execute(&format!("CREATE SCHEMA {schema}"))
+        .unwrap();
+    let files: &'static [(&'static str, &'static str)] = Box::leak(Box::new([
+        (
+            "0001_first.sql",
+            leak(format!("CREATE TABLE {schema}.items (id int PRIMARY KEY)")),
+        ),
+        (
+            "0001_first.down.sql",
+            leak(format!("DROP TABLE {schema}.items")),
+        ),
+        (
+            "0002_second.sql",
+            leak(format!("ALTER TABLE {schema}.items ADD COLUMN note text")),
+        ),
+        (
+            "0002_second.down.sql",
+            leak(format!(
+                "ALTER TABLE {schema}.items DROP COLUMN IF EXISTS note"
+            )),
+        ),
+    ]));
+    let set = Migrations {
+        schema,
+        files,
+        default_url: "",
+    };
+
+    let (reached_tx, reached_rx) = mpsc::channel();
+    let (resume_tx, resume_rx) = mpsc::channel();
+    let (down_done_tx, down_done_rx) = mpsc::channel();
+    let (up_res, down_res, interleaved) = std::thread::scope(|scope| {
+        let url = &url;
+        let up = scope.spawn(move || {
+            set.run(
+                url,
+                false,
+                &mut HoldBeforeSecondFile {
+                    reached: Some(reached_tx),
+                    resume: resume_rx,
+                },
+            )
+        });
+        reached_rx.recv_timeout(Duration::from_secs(10)).unwrap();
+        let down = scope.spawn(move || {
+            let r = set.run(url, true, &mut io::sink());
+            let _ = down_done_tx.send(());
+            r
+        });
+        // If the lock were only per-file, `down` would finish now while `up` is paused before file 2.
+        let interleaved = down_done_rx
+            .recv_timeout(Duration::from_millis(500))
+            .is_ok();
+        resume_tx.send(()).unwrap();
+        (up.join().unwrap(), down.join().unwrap(), interleaved)
+    });
+    let remaining = count(
+        &mut admin,
+        &format!("SELECT count(*) FROM {schema}.__migrations"),
+    );
+    admin
+        .batch_execute(&format!("DROP SCHEMA {schema} CASCADE"))
+        .unwrap();
+    assert!(
+        !interleaved,
+        "down runner interleaved between file 1 and file 2 of an in-progress up run"
+    );
+    assert_eq!(up_res, Ok(()));
+    assert_eq!(down_res, Ok(()));
+    assert_eq!(remaining, 0);
+}

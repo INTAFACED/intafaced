@@ -39,7 +39,7 @@ export const identityOperationAuthoritySchema = z.discriminatedUnion('kind', [
     .object({
       kind: z.literal('payfac_credential'),
       subject: currentAuthorityInputSchema,
-      area: z.enum(['payment', 'settlement.payout']),
+      area: z.enum(['payment', 'payment.refund', 'settlement.payout']),
       proof: payfacProof,
     })
     .strict(),
@@ -50,12 +50,14 @@ export const identityOperationIntentSchema = operationAdmissionInputSchema
   .strict()
   .superRefine((input, ctx) => {
     const authority = input.authority;
+    const expectedPayfacArea =
+      input.operation.kind === 'payout' ? 'settlement.payout' : input.operation.kind === 'payment.refund' ? 'payment.refund' : 'payment';
     if (
       authority.kind === 'payfac_credential' &&
       (input.operation.service !== 'svc-pay' ||
         input.operation.merchantId !== authority.proof.subjectMerchantId ||
         authority.proof.actorMerchantId === authority.proof.subjectMerchantId ||
-        authority.area !== (input.operation.kind === 'payout' ? 'settlement.payout' : 'payment'))
+        authority.area !== expectedPayfacArea)
     ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,

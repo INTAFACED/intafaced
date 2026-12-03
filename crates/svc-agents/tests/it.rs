@@ -10,6 +10,8 @@ mod background_pg;
 mod boot;
 #[path = "bus.rs"]
 mod bus;
+#[path = "durable_claims_pg.rs"]
+mod durable_claims_pg;
 #[path = "env_parity.rs"]
 mod env_parity;
 #[path = "factories_copy_intel_pg.rs"]

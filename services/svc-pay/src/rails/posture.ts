@@ -1,4 +1,5 @@
 import { MemoryBroadcastStore, type BroadcastStore } from './broadcast-store.js';
+import { MemoryDepositAddressStore, type DepositAddressStore } from './deposit-address-store.js';
 import { parseAmount, type Amount } from '@intafaced/ledger-client';
 import { MemoryChain, UnconfiguredChain, type CryptoChainPort, type MemoryChainPace } from './chain-port.js';
 import { parseEvmAssets } from './evm-assets.js';
@@ -560,10 +561,11 @@ export function defaultChainFor(
   broadcasts?: BroadcastStore,
   signer?: EvmSigner,
   deposits?: DepositAddressSource,
+  depositAddresses?: DepositAddressStore,
 ): CryptoChainPort {
   // Read first, so a TEST pace set beside a live chain, or in staging or prod, refuses to boot instead of being ignored.
   const pace = memoryChainPaceFromEnv(env);
-  const live = tryLiveChainFromEnv(env, broadcasts, signer, deposits);
+  const live = tryLiveChainFromEnv(env, broadcasts, signer, deposits, depositAddresses);
   if (live) {
     if (Object.keys(pace).length > 0)
       throw new Error(
@@ -704,6 +706,7 @@ export function tryLiveChainFromEnv(
   broadcasts?: BroadcastStore,
   injectedSigner?: EvmSigner,
   injectedDeposits?: DepositAddressSource,
+  depositAddresses?: DepositAddressStore,
 ): EvmLiveChain | null {
   const rpcUrl = env.PAY_CRYPTO_RPC_URL?.trim();
   if (!rpcUrl) return null;
@@ -759,6 +762,7 @@ export function tryLiveChainFromEnv(
     rpcUrl,
     chainId,
     deposits,
+    depositAddresses: depositAddresses ?? new MemoryDepositAddressStore(),
     signer,
     assets: parseEvmAssets(assetsRaw!),
     broadcasts: broadcasts ?? new MemoryBroadcastStore(),

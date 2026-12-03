@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { keccak256, toHex, type TypedDataDefinition } from 'viem';
-import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
+import type { TypedDataDefinition } from 'viem';
+import type { PrivateKeyAccount } from 'viem/accounts';
 import { add, compare, formatAmount, max, min, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { AuthError, type Principal } from '@intafaced/auth';
 import { JurisdictionError } from '@intafaced/contracts/trpc';
@@ -19,6 +19,8 @@ import {
 import { feeAdjustedBreakeven } from './breakeven.js';
 import { closeTolerancePrice, requireCloseSlippageBps } from './close-slippage.js';
 import type { EngineProtection, EngineProtectionStore } from './protection-store.js';
+import { freezePrincipal } from './self-freeze.js';
+import { InMemoryServerAgentKeyStore, ServerAgentKeys, type ServerAgentKeyStore } from './server-agent-keys.js';
 import { venueBoundPrice } from './venue-price.js';
 import {
   assertTradingLevel,
@@ -222,6 +224,7 @@ const BREAKEVEN_FILLS_DAYS = 90;
 export interface ProtectionsDeps {
   readonly door: UserVenueDoor;
   readonly store: EngineProtectionStore;
+  readonly keys?: ServerAgentKeyStore;
   /** `TRADE_AGENT_KEY_SEED`: the owner's secret the protection key derives from. Blank refuses every engine stop. */
   readonly keySeed: string;
   /**
@@ -276,7 +279,25 @@ export function engineActor(userId: string, tier: Principal['tier']): Principal 
 }
 
 export class VenueProtections {
-  constructor(private readonly deps: ProtectionsDeps) {}
+  private readonly keys: ServerAgentKeys;
+
+  constructor(private readonly deps: ProtectionsDeps) {
+    this.keys = new ServerAgentKeys({
+      store: deps.keys ?? new InMemoryServerAgentKeyStore(),
+      keySeed: deps.keySeed,
+      now: deps.now,
+    });
+  }
+
+  private requireSeed(): void {
+    if (this.deps.keySeed.trim() === '') {
+      throw new ProtectionError(
+        'trade.protection_agent_key_unset',
+        'no key seed is set for protection agent keys (owner value blank), so no protection runs on our engine',
+        503,
+      );
+    }
+  }
 
   /**
    * A fired market exit's worst price, from its trigger: the owner's close tolerance past it (TRADE_CLOSE_SLIPPAGE_BPS,
@@ -288,42 +309,122 @@ export class VenueProtections {
     return venueBoundPrice(side, { moved: closeTolerancePrice(side, from, this.deps.closeSlippageBps), reference: from, tick });
   }
 
-  /** The venue agent key INTAFACED holds for one person's protections on one venue account. Derived, never stored. */
-  protectionKey(userId: string, owner: string): PrivateKeyAccount {
-    if (this.deps.keySeed.trim() === '') {
-      throw new ProtectionError(
-        'trade.protection_agent_key_unset',
-        'no key seed is set for protection agent keys (owner value blank), so no protection runs on our engine',
-        503,
-      );
-    }
-    return privateKeyToAccount(
-      keccak256(toHex(`intafaced protection key\u0000${this.deps.keySeed}\u0000${userId}\u0000${owner.toLowerCase()}`)),
-    );
+  /** The venue agent key INTAFACED holds for one person's protections on one venue account and generation. Derived, never stored. */
+  protectionKey(userId: string, owner: string, generation = 0): PrivateKeyAccount {
+    this.requireSeed();
+    return this.keys.derive({ kind: 'protections', userId, owner, generation });
   }
 
   /** Whether the person's venue account has approved the protection key, as the venue lists its agents now. */
   async agent(principal: Principal, owner: string) {
+    this.requireSeed();
     const account = await this.deps.door.account(owner);
-    const address = this.protectionKey(principal.userId, account.owner).address.toLowerCase();
     const venue = await this.deps.door.venue();
-    const listed = (await venue.agents(account)).value.find((a) => a.address.toLowerCase() === address) ?? null;
-    const live = listed !== null && (listed.validUntil === null || listed.validUntil.getTime() > this.deps.now().getTime());
-    return { agentAddress: address, agentName: PROTECTION_AGENT_NAME, approved: live, validUntil: listed?.validUntil ?? null };
+    const status = await this.keys.statusOnVenue({ userId: principal.userId, kind: 'protections', venue, account });
+    const activeUses = (await this.deps.store.listForOwner(principal.userId, account.owner)).filter(
+      (r) => r.status === 'armed' || r.status === 'firing',
+    ).length;
+    const nextGen = status.active
+      ? status.active.generation
+      : await this.keys.nextGeneration({
+          userId: principal.userId,
+          venueId: account.venueId,
+          owner: account.owner,
+          kind: 'protections',
+        });
+    const address = status.active?.agentAddress ?? this.protectionKey(principal.userId, account.owner, nextGen).address.toLowerCase();
+    return {
+      agentAddress: address,
+      agentName: PROTECTION_AGENT_NAME,
+      approved: status.approved && status.active !== null,
+      validUntil: status.validUntil,
+      renewBefore: status.renewBefore,
+      needsRenewal: status.needsRenewal,
+      activeUses,
+      revokePending: status.active === null && status.pendingRevoke !== null,
+    };
   }
 
-  /** The person's wallet approves the protection key on their venue account: the agent permission an engine stop needs. */
+  /** The person's wallet approves (or renews) the protection key on their venue account: the agent permission an engine stop needs. */
   async prepareAgent(principal: Principal, owner: string): Promise<PreparedAnswer> {
-    const account = await this.deps.door.account(owner);
-    const address = this.protectionKey(principal.userId, account.owner).address.toLowerCase();
-    // A try the venue refused is tried again under a new key; an accepted one is never sent twice.
-    const actionKey = await this.deps.door.fixedAgentApprovalKey(principal, address, `protection-agent:${account.owner}:${address}`);
-    return this.deps.door.prepare(principal, {
-      owner: account.owner,
-      signer: { role: 'owner', address: account.owner },
-      intent: { kind: 'approve_agent', agentAddress: address, agentName: PROTECTION_AGENT_NAME, validUntil: null },
-      actionKey,
+    this.requireSeed();
+    if (this.deps.freeze && (await this.deps.freeze.frozen(principal.userId))) {
+      throw new ProtectionError(
+        'trade.protection_agent_unapproved',
+        'your account is frozen, so no protection agent permission is prepared',
+        409,
+      );
+    }
+    const { answer } = await this.keys.prepareApproval({
+      door: this.deps.door,
+      principal,
+      kind: 'protections',
+      owner,
+      retryRefused: true,
     });
+    return answer;
+  }
+
+  /**
+   * Stops our server-side signing of the protection key at once, cancels every armed engine stop on `owner` (leaving
+   * venue-resting reduce-only triggers untouched), and returns a prepared `revoke_agent` if the key is still live on the venue.
+   */
+  async revokeAgent(
+    principal: Principal,
+    owner: string,
+  ): Promise<{
+    readonly revoked: true;
+    readonly agentAddress: string | null;
+    readonly revoke: PreparedAnswer | null;
+  }> {
+    this.requireSeed();
+    const account = await this.deps.door.account(owner);
+    const venue = await this.deps.door.venue();
+    const at = this.deps.now();
+    for (const row of await this.deps.store.listForOwner(principal.userId, account.owner)) {
+      if (row.status === 'armed' || row.status === 'firing') {
+        await this.deps.store.move(row.id, row.status, 'cancelled', at, { cancelReason: 'agent_revoked' });
+      }
+    }
+    const stopped = await this.keys.stopKey(
+      { userId: principal.userId, venueId: account.venueId, owner: account.owner, kind: 'protections' },
+      'user_revoke',
+    );
+    const rev = await this.keys.prepareRevokeIfListed({
+      door: this.deps.door,
+      principal,
+      kind: 'protections',
+      venue,
+      account,
+    });
+    return {
+      revoked: true,
+      agentAddress: rev?.key.agentAddress ?? stopped.at(-1)?.agentAddress ?? null,
+      revoke: rev?.answer ?? null,
+    };
+  }
+
+  /**
+   * Account freeze (self, support or staff): cancels every armed/firing engine stop (leaving venue-resting reduce-only
+   * stops untouched), stops server-side signing of the protection key immediately, and prepares `revoke_agent`.
+   */
+  async applySelfFreeze(userId: string): Promise<void> {
+    const at = this.deps.now();
+    const rows = await this.deps.store.listForUser(userId);
+    for (const row of rows) {
+      if (row.status === 'armed' || row.status === 'firing') {
+        await this.deps.store.move(row.id, row.status, 'cancelled', at, { cancelReason: 'account_frozen' });
+      }
+    }
+    if (this.deps.keySeed.trim() !== '') {
+      await this.keys.freezeUser({
+        door: this.deps.door,
+        principal: freezePrincipal(userId, 'none'),
+        userId,
+        kind: 'protections',
+        extraOwners: rows.map((r) => ({ venueId: r.venueId, owner: r.owner })),
+      });
+    }
   }
 
   async create(principal: Principal, req: ProtectionRequest, region = ''): Promise<ProtectionCreated> {
@@ -463,6 +564,9 @@ export class VenueProtections {
 
     // The order our engine sends later is a new order: the person's level is checked here as the door checks it.
     assertTradingLevel(principal, 'place_order');
+    if (this.deps.freeze && (await this.deps.freeze.frozen(principal.userId))) {
+      throw new ProtectionError('trade.protection_agent_unapproved', 'your account is frozen, so no engine protection can be armed', 409);
+    }
     const agent = await this.agent(principal, account.owner);
     if (!agent.approved) {
       throw new ProtectionError(
@@ -872,14 +976,22 @@ export class VenueProtections {
       throw err;
     }
     const actor = engineActor(row.userId, tier);
-    const signer = this.protectionKey(row.userId, row.owner);
+    this.requireSeed();
+    const signing = await this.keys.signingKeyFor(
+      { userId: row.userId, venueId: row.venueId, owner: row.owner, kind: 'protections' },
+      { venue },
+    );
+    if (!signing) {
+      return this.settle(row, null, 'your protection agent permission has been stopped or expired, so our engine sent no order');
+    }
+    const { signer, key: activeKey } = signing;
     let answer: PreparedAnswer;
     try {
       answer = await this.deps.door.prepare(
         actor,
         {
           owner: row.owner,
-          signer: { role: 'agent', address: signer.address.toLowerCase() },
+          signer: { role: 'agent', address: activeKey.agentAddress },
           intent,
         },
         { protectionEngine: true },
@@ -898,7 +1010,7 @@ export class VenueProtections {
           {
             digest: answer.prepared.digest,
             signature,
-            signedBy: signer.address.toLowerCase(),
+            signedBy: activeKey.agentAddress,
           },
           { protectionEngine: true },
         )

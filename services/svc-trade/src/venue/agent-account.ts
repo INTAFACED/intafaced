@@ -23,6 +23,7 @@ import {
   type VenueSignature,
 } from '@intafaced/venue-contracts';
 import { agentAddressFor } from './agent-key.js';
+import { agentValidUntil } from './server-agent-keys.js';
 import {
   netFunding,
   NO_LIMITS,
@@ -542,12 +543,16 @@ export class AgentAccounts {
             refusal = o.refusal;
             a = await this.abandoned(a);
           } else {
+            const validUntil =
+              stored?.prepared.intent.kind === 'approve_agent' && stored.prepared.intent.validUntil !== null
+                ? stored.prepared.intent.validUntil
+                : agentValidUntil(a.createdAt, venue.venue.agentValidityMaxMs);
             next = await this.nextFor(
               principal,
               a,
               'approve_agent',
               this.subOf(a),
-              { kind: 'approve_agent', agentAddress: a.agentAddress, agentName: a.name, validUntil: null },
+              { kind: 'approve_agent', agentAddress: a.agentAddress, agentName: a.name, validUntil },
               approveKey(a.accountId),
             );
           }

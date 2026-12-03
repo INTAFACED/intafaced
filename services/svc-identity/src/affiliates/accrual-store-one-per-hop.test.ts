@@ -61,6 +61,53 @@ function contract(name: string, make: () => Promise<AccrualStore>) {
         [1, GRAND, '7'],
       ]);
     });
+
+    it('a redelivery after a cross-hop referrer rebind stays idempotent when incoming hops are already stored (#12688)', async () => {
+      const store = await make();
+      const initial = rowsFor(
+        new Map([
+          [PAYER, OLD_REF],
+          [OLD_REF, NEW_REF],
+        ]),
+      );
+      expect(await store.saveRows(initial)).toBe(2);
+
+      const rebound = rowsFor(
+        new Map([
+          [PAYER, NEW_REF],
+          [NEW_REF, GRAND],
+        ]),
+      );
+      const outcome = await store.saveRows(rebound).then(
+        (inserted) => ({ ok: true as const, inserted }),
+        (err: unknown) => ({ ok: false as const, code: (err as { code?: string })?.code }),
+      );
+      expect(outcome).toEqual({ ok: true, inserted: 0 });
+
+      const stored = await store.listByFeeEvent('pay.settle:9938');
+      expect(stored.map((r) => [r.hop, r.beneficiaryId, r.commissionAmount])).toEqual([
+        [0, OLD_REF, '13'],
+        [1, NEW_REF, '7'],
+      ]);
+    });
+
+    it('a redelivery after a partial save still refuses inserting a new hop for an already-stored beneficiary (#12688)', async () => {
+      const store = await make();
+      expect(await store.saveRows(rowsFor(new Map([[PAYER, OLD_REF]])))).toBe(1);
+
+      const reboundToExistingAtHop1 = rowsFor(
+        new Map([
+          [PAYER, NEW_REF],
+          [NEW_REF, OLD_REF],
+        ]),
+      );
+      await expect(store.saveRows(reboundToExistingAtHop1)).rejects.toMatchObject({
+        code: 'affiliate.accrual.conflict',
+      });
+
+      const stored = await store.listByFeeEvent('pay.settle:9938');
+      expect(stored.map((r) => [r.hop, r.beneficiaryId, r.commissionAmount])).toEqual([[0, OLD_REF, '13']]);
+    });
   });
 }
 

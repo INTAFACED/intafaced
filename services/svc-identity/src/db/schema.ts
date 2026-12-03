@@ -1,7 +1,9 @@
+import { sql } from 'drizzle-orm';
 import {
   bigint,
   bigserial,
   boolean,
+  check,
   customType,
   index,
   integer,
@@ -103,8 +105,24 @@ export const profiles = identity.table('profiles', {
   version: integer('version').notNull().default(0),
   /** Set by svc-blueprint in Phase 4. Null until then. */
   blueprintId: uuid('blueprint_id'),
+  /** Authoritative event timestamp watermark for blueprint lifecycle ordering. */
+  blueprintEventAt: tstz('blueprint_event_at'),
   updatedAt: updatedAt(),
 });
+
+export const blueprintLifecycle = identity.table(
+  'blueprint_lifecycle',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    blueprintId: uuid('blueprint_id').notNull(),
+    createdAt: tstz('created_at'),
+    deletedAt: tstz('deleted_at'),
+    updatedAt: updatedAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.blueprintId] }), index('blueprint_lifecycle_user_idx').on(t.userId)],
+);
 
 export const kycRecords = identity.table(
   'kyc_records',
@@ -143,6 +161,11 @@ export const kycRecords = identity.table(
     index('kyc_user_idx').on(t.userId, t.status),
     /** The operator queue: every record waiting on a human, oldest first. */
     index('kyc_pending_idx').on(t.status, t.createdAt),
+    /** Every non-pending write names its reviewing operator and timestamp (NOT VALID in migration for historical rows). */
+    check(
+      'kyc_reviewed_by_ck',
+      sql`${t.status} = 'pending' OR (${t.reviewedAt} IS NOT NULL AND ${t.reviewedBy} IS NOT NULL AND btrim(${t.reviewedBy}) <> '')`,
+    ),
   ],
 );
 
@@ -751,6 +774,7 @@ export const schema = {
   customerDetailReviews,
   customerDetailEvents,
   profiles,
+  blueprintLifecycle,
   kycRecords,
   rankState,
   xpEvents,

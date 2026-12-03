@@ -62,7 +62,7 @@ const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced
 /** A fresh register/login-by-password session: `mfa` false. */
 const PASSWORD_SESSION = { mfa: false, privileged: false } as const;
 /** A session that passed a second factor (or holds a fresh step-up token). */
-const MFA_SESSION = { mfa: true, privileged: false } as const;
+const MFA_SESSION = { mfa: true, privileged: false, stepUpVerified: true } as const;
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', 'drizzle');
@@ -490,9 +490,9 @@ if (!available) {
       `;
       const hashes = normalizeStringList(after[0]!.recovery_code_hashes);
       expect(hashes).toHaveLength(recoveryCodes.length);
-      // Hashes are hex digests — never the plaintext code shape.
+      // Newly issued codes are stored as salted password hashes — never plaintext or unsalted SHA-256.
       for (const h of hashes) {
-        expect(h).toMatch(/^[a-f0-9]{64}$/);
+        expect(h.startsWith('$argon2') || h.startsWith('$scrypt$')).toBe(true);
         expect(recoveryCodes).not.toContain(h);
       }
 
@@ -1486,6 +1486,28 @@ if (!available) {
 
       expect(await auth.kycTier(session.userId)).toBe('none');
       expect((await auth.getKycRecord(submitted.id))?.reviewedBy).toBeNull();
+    });
+
+    it('refuses a blank or whitespace reviewerId on approve and reject', async () => {
+      const session = await register();
+      const submitted = await auth.submitKyc({ userId: session.userId, tier: 'basic', jurisdiction: 'DE' });
+
+      for (const blank of ['', '   ', '\t\n']) {
+        await expect(auth.approveKycRecord({ recordId: submitted.id, reviewerId: blank, approvalParties: [] })).rejects.toMatchObject({
+          code: 'auth.kyc_reviewer_required',
+        });
+        await expect(
+          auth.rejectKycRecord({
+            recordId: submitted.id,
+            reviewerId: blank,
+            reasonCode: 'document_unreadable',
+            approvalParties: [],
+          }),
+        ).rejects.toMatchObject({ code: 'auth.kyc_reviewer_required' });
+      }
+
+      expect(await auth.kycTier(session.userId)).toBe('none');
+      expect(await auth.getKycRecord(submitted.id)).toMatchObject({ status: 'pending', reviewedBy: null });
     });
 
     it('refuses a review by anyone whose KYC it is: the reviewer, the named second operator or either approval party', async () => {

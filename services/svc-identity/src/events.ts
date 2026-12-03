@@ -22,10 +22,11 @@ export async function subscribeBlueprintProfileEvents(
   const created = await bus.subscribe(
     'blueprintCreated',
     idempotent(
-      async (payload) => {
+      async (payload, envelope) => {
         await applyBlueprintCreated(sql, {
           userId: payload.userId,
           blueprintId: payload.blueprintId,
+          occurredAt: envelope.occurredAt,
         });
       },
       store,
@@ -37,10 +38,11 @@ export async function subscribeBlueprintProfileEvents(
   const deleted = await bus.subscribe(
     'blueprintDeleted',
     idempotent(
-      async (payload) => {
+      async (payload, envelope) => {
         await applyBlueprintDeleted(sql, {
           userId: payload.userId,
           blueprintId: payload.blueprintId,
+          occurredAt: payload.erasedAt ?? envelope.occurredAt,
         });
       },
       store,

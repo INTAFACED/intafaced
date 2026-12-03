@@ -129,17 +129,20 @@ export function DeskChartTools({
       </Button>
     </header>
   );
-  const fly = (menu: DeskChartMenu) => ({
-    id: `${idPrefix}-${menu}`,
-    className: 'pdc-fly',
-    role: 'dialog',
-    'aria-labelledby': `${idPrefix}-${menu}-title`,
-    'data-testid': `perps-fly-${menu}`,
-    hidden: open !== menu,
-    onKeyDown: (event: React.KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    },
-  });
+  const fly = (menu: DeskChartMenu) => {
+    const shown = open === menu;
+    return {
+      id: `${idPrefix}-${menu}`,
+      className: 'pdc-fly',
+      role: shown ? 'dialog' : undefined,
+      'aria-labelledby': shown ? `${idPrefix}-${menu}-title` : undefined,
+      'data-testid': `perps-fly-${menu}`,
+      hidden: !shown,
+      onKeyDown: (event: React.KeyboardEvent) => {
+        if (event.key === 'Escape') onClose();
+      },
+    };
+  };
 
   return (
     <PortalContainer container={layer}>

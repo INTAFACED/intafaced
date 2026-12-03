@@ -185,6 +185,14 @@ export function AutoTopUpPanel({ owner, symbol, venueName }: { owner: string; sy
               <dd className="lt-mono" data-line="atu-permission-room">
                 {permission.room}
               </dd>
+              {permission.validUntil ? (
+                <>
+                  <dt>{t('atuPermissionExpires')}</dt>
+                  <dd className="lt-mono" data-line="atu-permission-expires">
+                    {permission.validUntil}
+                  </dd>
+                </>
+              ) : null}
             </dl>
           ) : null}
           <TextField label={t('atuLevel', { asset })} inputMode="decimal" value={levelValue} onChange={setLevel} />
@@ -200,9 +208,9 @@ export function AutoTopUpPanel({ owner, symbol, venueName }: { owner: string; sy
             />
           )}
           <Button onClick={() => void save()}>{setting?.on ? t('atuSave') : t('atuTurnOn')}</Button>{' '}
-          {permission && !permission.approved && view.next ? (
+          {permission && view.next ? (
             <Button tone="secondary" onClick={() => void act(async () => ({ ok: true, data: view }))}>
-              {t('atuApprove')}
+              {view.next.step === 'revoke_agent' ? t('atuRevoke') : permission.needsRenewal ? t('atuRenew') : t('atuApprove')}
             </Button>
           ) : null}{' '}
           {setting?.on ? (

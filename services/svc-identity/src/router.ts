@@ -45,12 +45,14 @@ declare module '@intafaced/contracts' {
   }
 }
 import { assertEdgeSignedRequest, requestSignAls, requestSignWireSchema } from './auth/api-key-request-sign.js';
-import { factorActor, factorGateTrpcError } from './auth/factor-gate.js';
+import { factorActor, factorGateTrpcError, gateAddFactor, gateRemoveFactor } from './auth/factor-gate.js';
+import type { SecurityStepUp } from './auth/security-step-up.js';
 import {
   AuthError,
   assertDelegateCannotGrant,
   assertNotOwnKyc,
   assertOperatorKycReview,
+  requireKycReviewer,
   ApiKeysListLimitUnsetError,
   KycPendingLimitUnsetError,
   KycRecordsListLimitUnsetError,
@@ -62,7 +64,7 @@ import {
 import type { RankService } from './rank/rank-service.js';
 import { HANDLE_LOOKUP_RATE_LIMITED, HandleLookupLimiter, normaliseHandleQuery, type HandleLookupLimiterPort } from './handle-lookup.js';
 import { normalisePayeeEmail, normalisePayeePhone } from './payee-search.js';
-import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
+import type { AffiliatePayoutLedger } from './ledger-client.js';
 import {
   AFFILIATE_PAYOUT_RESIDUAL,
   AffiliatePayoutRefuseError,
@@ -79,7 +81,11 @@ import {
 } from './affiliates/payout-engine.js';
 import { beneficiariesWhoCannotReceive } from './affiliates/account-standing.js';
 import { describeAffiliatesPolicy } from './affiliates/affiliates-policy.js';
-import { AffiliateProgrammeDepthUnsetError, requireProgrammeDepth } from './affiliates/programme-depth.js';
+import {
+  AffiliateProgrammeDepthInvalidError,
+  AffiliateProgrammeDepthUnsetError,
+  requireProgrammeDepth,
+} from './affiliates/programme-depth.js';
 import { ReferralError } from './affiliates/referral-tree.js';
 import { AffiliateMembersLimitUnsetError, type ReferralService } from './affiliates/referral-service.js';
 import { ShareError } from './affiliates/share-service.js';
@@ -104,7 +110,7 @@ import {
   UNPUBLISHED_ACCRUAL_TIER_LAW,
 } from './affiliates/commission-rate-law.js';
 import { accrueTreeUnderRateAuthority, accrualTreeAuthorityStatusLine } from './affiliates/accrual-tree-authority.js';
-import { AccrualsLimitUnsetError, type AccrualStore } from './affiliates/accrual-store.js';
+import { AccrualConflictError, AccrualsLimitUnsetError, type AccrualStore } from './affiliates/accrual-store.js';
 import { KYC_VAULT_UNWIRED } from './kyc/boot-vault.js';
 import { KycDocumentError, KycDocumentsListLimitUnsetError, type KycDocumentVault, type StoredDocumentMeta } from './kyc/document-store.js';
 import {
@@ -531,6 +537,14 @@ export function toTrpcError(err: unknown): TRPCError {
     return new TRPCError({ code: 'PRECONDITION_FAILED', message: `${err.message} [${err.code}]`, cause: err });
   }
 
+  if (err instanceof AffiliateProgrammeDepthInvalidError) {
+    return new TRPCError({ code: 'BAD_REQUEST', message: `${err.message} [${err.code}]`, cause: err });
+  }
+
+  if (err instanceof AccrualConflictError) {
+    return new TRPCError({ code: 'CONFLICT', message: `${err.message} [${err.code}]`, cause: err });
+  }
+
   if (err instanceof AccrualRateRefuseError) {
     // PRECONDITION_FAILED: operator asked to accrue before owner rates exist.
     // Same residual class as payout refuse — invent hole was accrual, not only payout.
@@ -542,9 +556,14 @@ export function toTrpcError(err: unknown): TRPCError {
   }
 
   if (err instanceof AffiliatePayoutRefuseError) {
-    // PRECONDITION_FAILED: operator asked for pay before owner rates + ledger recipe exist.
+    const code =
+      err.code === 'affiliate.payout.idempotency_conflict'
+        ? 'CONFLICT'
+        : err.code === 'affiliate.payout.outcome_unknown'
+          ? 'INTERNAL_SERVER_ERROR'
+          : 'PRECONDITION_FAILED';
     return new TRPCError({
-      code: 'PRECONDITION_FAILED',
+      code,
       message: `${err.message} [${err.residual}]`,
       cause: err,
     });
@@ -660,6 +679,8 @@ export function toTrpcError(err: unknown): TRPCError {
     case 'auth.kyc_agent_refused':
       // Operator/agent refuse — keep the reviewed_by sentence. Not user catalog copy.
       return new TRPCError({ code: 'FORBIDDEN', message: err.message, cause: err });
+    case 'auth.kyc_reviewer_required':
+      return new TRPCError({ code: 'BAD_REQUEST', message: err.message, cause: err });
     case 'auth.delegate_cannot_grant':
     case 'auth.sandbox_scope_not_pay':
       return new TRPCError({ code: 'FORBIDDEN', message: err.message, cause: err });
@@ -1044,7 +1065,7 @@ export function createIdentityRouter(
      *
      * Absent → payout plans but refuses to post (`affiliate.payout.ledger_unwired`).
      */
-    ledger?: RecipePoster;
+    ledger?: AffiliatePayoutLedger;
     /**
      * §10 encrypted KYC document vault. Optional so light tests and boot without
      * IDENTITY_KYC_DOC_KEY still serve auth. When absent, document procedures
@@ -1098,6 +1119,8 @@ export function createIdentityRouter(
     subAccountEdit?: SubAccountEditService;
     /** Anti-phishing code (`profile.antiPhishing.*`). Absent: both doors refuse `identity.anti_phishing_unavailable`. */
     antiPhishing?: import('./profile/anti-phishing.js').AntiPhishingService;
+    /** Action-bound customer step-up guard for adding/removing factors on an account that already has one. */
+    securityStepUp?: SecurityStepUp;
   },
 ) {
   const webauthnEnabled = options.webauthnEnabled !== false;
@@ -1132,6 +1155,11 @@ export function createIdentityRouter(
   const founderInvites = options.founderEnrolment?.invites;
   const founderNow = options.founderEnrolment?.now ?? (() => new Date());
   const privilegedUserIds = options.privilegedUserIds ?? [];
+  const securityStepUp = options.securityStepUp;
+  const hasSecondFactorOf = (userId: string) =>
+    typeof auth.hasSecondFactor === 'function' ? auth.hasSecondFactor(userId) : Promise.resolve(false);
+  const assertUnlockedOf = (userId: string) =>
+    typeof auth.assertNotSecurityLocked === 'function' ? auth.assertNotSecurityLocked(userId) : Promise.resolve();
   const toFactorError = (err: unknown): TRPCError => factorGateTrpcError(err) ?? toTrpcError(err);
   const referral = options.referral;
   const share = options.share;
@@ -2296,9 +2324,22 @@ export function createIdentityRouter(
     totp: router({
       enrol: mountRecord(
         IDENTITY_TOTP_ENROL,
-        async ({ ctx }) => {
+        async ({ ctx, input }) => {
           try {
-            return await auth.startTotpEnrolment(ctx.principal.userId, factorActor(ctx.principal, privilegedUserIds));
+            if (typeof auth.assertTotpSecretKeyConfigured === 'function') auth.assertTotpSecretKeyConfigured();
+            const actor = await gateAddFactor({
+              hasSecondFactor: () => hasSecondFactorOf(ctx.principal.userId),
+              assertUnlocked: () => assertUnlockedOf(ctx.principal.userId),
+              actor: factorActor(ctx.principal, privilegedUserIds),
+              principal: ctx.principal,
+              stepUp: securityStepUp,
+              mode: 'assertHeld',
+              scope: 'identity.step_up.totp_add',
+              fields: { clientRequestId: input?.clientRequestId ?? '' },
+              clientRequestId: input?.clientRequestId,
+              stepUpApprovalId: input?.stepUpApprovalId,
+            });
+            return await auth.startTotpEnrolment(ctx.principal.userId, actor);
           } catch (err) {
             throw toFactorError(err);
           }
@@ -2310,7 +2351,19 @@ export function createIdentityRouter(
         IDENTITY_TOTP_CONFIRM,
         async ({ ctx, input }) => {
           try {
-            await auth.confirmTotpEnrolment(ctx.principal.userId, factorActor(ctx.principal, privilegedUserIds), input.secret, input.code);
+            const actor = await gateAddFactor({
+              hasSecondFactor: () => hasSecondFactorOf(ctx.principal.userId),
+              assertUnlocked: () => assertUnlockedOf(ctx.principal.userId),
+              actor: factorActor(ctx.principal, privilegedUserIds),
+              principal: ctx.principal,
+              stepUp: securityStepUp,
+              mode: 'require',
+              scope: 'identity.step_up.totp_add',
+              fields: { clientRequestId: input.clientRequestId ?? '' },
+              clientRequestId: input.clientRequestId,
+              stepUpApprovalId: input.stepUpApprovalId,
+            });
+            await auth.confirmTotpEnrolment(ctx.principal.userId, actor, input.secret, input.code);
             return { ok: true as const };
           } catch (err) {
             throw toFactorError(err);
@@ -2330,10 +2383,22 @@ export function createIdentityRouter(
     webauthn: router({
       registerOptions: mountRecord(
         IDENTITY_WEBAUTHN_REGISTER_OPTIONS,
-        async ({ ctx }) => {
+        async ({ ctx, input }) => {
           if (!webauthnEnabled) throw new TRPCError({ code: 'FORBIDDEN', message: 'WebAuthn is disabled' });
           try {
-            return await auth.startWebauthnRegistration(ctx.principal.userId, factorActor(ctx.principal, privilegedUserIds));
+            const actor = await gateAddFactor({
+              hasSecondFactor: () => hasSecondFactorOf(ctx.principal.userId),
+              assertUnlocked: () => assertUnlockedOf(ctx.principal.userId),
+              actor: factorActor(ctx.principal, privilegedUserIds),
+              principal: ctx.principal,
+              stepUp: securityStepUp,
+              mode: 'assertHeld',
+              scope: 'identity.step_up.passkey_add',
+              fields: { label: input?.label ?? '', clientRequestId: input?.clientRequestId ?? '' },
+              clientRequestId: input?.clientRequestId,
+              stepUpApprovalId: input?.stepUpApprovalId,
+            });
+            return await auth.startWebauthnRegistration(ctx.principal.userId, actor);
           } catch (err) {
             throw toFactorError(err);
           }
@@ -2346,7 +2411,19 @@ export function createIdentityRouter(
         async ({ ctx, input }) => {
           if (!webauthnEnabled) throw new TRPCError({ code: 'FORBIDDEN', message: 'WebAuthn is disabled' });
           try {
-            return await auth.confirmWebauthnRegistration(ctx.principal.userId, factorActor(ctx.principal, privilegedUserIds), input);
+            const actor = await gateAddFactor({
+              hasSecondFactor: () => hasSecondFactorOf(ctx.principal.userId),
+              assertUnlocked: () => assertUnlockedOf(ctx.principal.userId),
+              actor: factorActor(ctx.principal, privilegedUserIds),
+              principal: ctx.principal,
+              stepUp: securityStepUp,
+              mode: 'require',
+              scope: 'identity.step_up.passkey_add',
+              fields: { label: input.label ?? '', clientRequestId: input.clientRequestId ?? '' },
+              clientRequestId: input.clientRequestId,
+              stepUpApprovalId: input.stepUpApprovalId,
+            });
+            return await auth.confirmWebauthnRegistration(ctx.principal.userId, actor, input);
           } catch (err) {
             throw toFactorError(err);
           }
@@ -2407,11 +2484,16 @@ export function createIdentityRouter(
         async ({ ctx, input }) => {
           if (!webauthnEnabled) throw new TRPCError({ code: 'FORBIDDEN', message: 'WebAuthn is disabled' });
           try {
-            const removed = await auth.removeWebauthnCredential(
-              ctx.principal.userId,
-              factorActor(ctx.principal, privilegedUserIds),
-              input.credentialId,
-            );
+            const actor = await gateRemoveFactor({
+              assertUnlocked: () => assertUnlockedOf(ctx.principal.userId),
+              actor: factorActor(ctx.principal, privilegedUserIds),
+              principal: ctx.principal,
+              stepUp: securityStepUp,
+              credentialId: input.credentialId,
+              clientRequestId: input.clientRequestId,
+              stepUpApprovalId: input.stepUpApprovalId,
+            });
+            const removed = await auth.removeWebauthnCredential(ctx.principal.userId, actor, input.credentialId);
             return { removed };
           } catch (err) {
             throw toFactorError(err);
@@ -2514,12 +2596,13 @@ export function createIdentityRouter(
           try {
             requireMfa(ctx.principal);
             refuseAgentKycReview(ctx);
-            await refuseOwnKyc(input.recordId, ctx.principal.userId, input);
-            const parties = await consumePrivileged(ctx.principal.userId, input, 'kyc.approve', { recordId: input.recordId });
+            const reviewerId = requireKycReviewer(ctx.principal.userId);
+            await refuseOwnKyc(input.recordId, reviewerId, input);
+            const parties = await consumePrivileged(reviewerId, input, 'kyc.approve', { recordId: input.recordId });
             return presentKyc(
               await auth.approveKycRecord({
                 recordId: input.recordId,
-                reviewerId: ctx.principal.userId,
+                reviewerId,
                 expiresAt: input.expiresAt ? new Date(input.expiresAt) : null,
                 service: ctx.service,
                 kid: ctx.principal.kid,
@@ -2549,14 +2632,15 @@ export function createIdentityRouter(
           try {
             requireMfa(ctx.principal);
             refuseAgentKycReview(ctx);
-            await refuseOwnKyc(input.recordId, ctx.principal.userId, input);
+            const reviewerId = requireKycReviewer(ctx.principal.userId);
+            await refuseOwnKyc(input.recordId, reviewerId, input);
             requireRejectReason(options.kycRejectReasons ?? new Map(), input.reasonCode);
             const customerNote = input.customerNote ?? null;
             const noteVisible = input.noteVisible ?? false;
             await auth.assertKycRejectable(input.recordId, { reasonCode: input.reasonCode, customerNote, noteVisible });
             // The second operator approves what the customer will read: the reason, the note and whether it shows.
             const parties = await consumePrivileged(
-              ctx.principal.userId,
+              reviewerId,
               input,
               'kyc.reject',
               kycRejectApprovalFields({ recordId: input.recordId, reasonCode: input.reasonCode, customerNote, noteVisible }),
@@ -2564,7 +2648,7 @@ export function createIdentityRouter(
             return presentKyc(
               await auth.rejectKycRecord({
                 recordId: input.recordId,
-                reviewerId: ctx.principal.userId,
+                reviewerId,
                 reasonCode: input.reasonCode,
                 customerNote,
                 noteVisible,

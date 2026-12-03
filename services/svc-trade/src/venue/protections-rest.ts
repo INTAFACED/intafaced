@@ -15,7 +15,8 @@
  *                                                         place, on a venue that moves trigger orders in place
  *   DELETE /api/v1/venue/protections/:id                an engine stop that has not fired
  *   GET    /api/v1/venue/protection-agent?owner=        the protection key and whether the venue lists it approved
- *   POST   /api/v1/venue/protection-agent/prepare       { owner }: the unsigned approval of that key, for the wallet
+ *   POST   /api/v1/venue/protection-agent/prepare       { owner }: the unsigned approval (or renewal) of that key, for the wallet
+ *   POST   /api/v1/venue/protection-agent/revoke        { owner }: stops our signing, cancels armed engine stops, and prepares revoke_agent
  *
  * Reads need trade:read, writes trade:write, and every route the trade jurisdiction. Amounts travel as decimal strings.
  * A refusal answers its code as `error` and `intafacedCode`, with its words as `message`.
@@ -124,5 +125,12 @@ export function attachProtectionRoutes(
     if (!principal) return;
     const owner = raw(req).owner;
     return answer(reply, (p) => p.prepareAgent(principal, typeof owner === 'string' ? owner : ''));
+  });
+
+  app.post('/api/v1/venue/protection-agent/revoke', privateWrite, async (req, reply) => {
+    const principal = await admit(req, reply, 'trade:write');
+    if (!principal) return;
+    const owner = raw(req).owner;
+    return answer(reply, (p) => p.revokeAgent(principal, typeof owner === 'string' ? owner : ''));
   });
 }

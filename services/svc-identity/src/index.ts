@@ -821,6 +821,7 @@ const embeddedWalletRouteOf = async (userId: string) => {
 };
 export const appRouter = mergeRouters(
   createIdentityRouter(auth, rank, {
+    securityStepUp,
     registrationOpen: env.REGISTRATION_OPEN,
     ...(env.REGISTRATION_EMAIL_ALLOWLIST ? { registrationAllowlist: env.REGISTRATION_EMAIL_ALLOWLIST } : {}),
     extraControlsMin: env.IDENTITY_EXTRA_CONTROLS_MIN,
@@ -986,13 +987,14 @@ export const appRouter = mergeRouters(
     },
     founderPair ?? [],
     { maxPerAccount: env.PASSKEY_MAX_PER_ACCOUNT },
+    securityStepUp,
   ),
   createVerifyPasskeyRouter(sql, {
     rpId: env.WEBAUTHN_RP_ID,
     rpName: env.WEBAUTHN_RP_NAME,
     origin: env.WEBAUTHN_ORIGIN,
   }),
-  createUnenrollPasskeyRouter(sql),
+  createUnenrollPasskeyRouter(sql, securityStepUp),
   createTotpLifecycleRouter(
     new TotpLifecycle({ sql, key: parseTotpSecretKey(env.IDENTITY_TOTP_SECRET_KEY), pending: new SqlPendingTotpEnrolmentStore(sql) }),
     securityStepUp,

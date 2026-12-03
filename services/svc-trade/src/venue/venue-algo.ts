@@ -89,7 +89,9 @@ export interface VenueAlgoDeps {
   readonly door: UserVenueDoor;
   readonly store: VenueAlgoStore;
   /** The spot-order key the person approved: its approval read, and every slice signed and sent under it. */
-  readonly agent: Pick<VenueSpotConditionals, 'agent' | 'sendAsAgent' | 'orderOf'>;
+  readonly agent: Pick<VenueSpotConditionals, 'agent' | 'sendAsAgent' | 'orderOf'> & {
+    readonly freezeOwners?: VenueSpotConditionals['freezeOwners'];
+  };
   readonly now: () => Date;
 }
 
@@ -373,6 +375,48 @@ export class VenueAlgoOrders {
     if (updated) return this.view(updated);
     // A pass of the engine moved it at the same moment: read it again and cancel what is still live.
     return this.cancel(principal, id);
+  }
+
+  /** Number of active venue TWAPs for `(userId, owner)` sharing the spot-orders agent key. */
+  async activeCountForOwner(userId: string, owner: string): Promise<number> {
+    const o = owner.toLowerCase();
+    return (await this.deps.store.listForUser(userId)).filter((r) => r.owner.toLowerCase() === o && r.status === 'active').length;
+  }
+
+  /** Cancels every active venue TWAP for `(userId, owner)` when the shared spot-orders key is revoked. */
+  async cancelForOwner(userId: string, owner: string, reason: string): Promise<void> {
+    const o = owner.toLowerCase();
+    for (const row of await this.deps.store.listForUser(userId)) {
+      if (row.owner.toLowerCase() !== o || row.status !== 'active') continue;
+      await this.cancelRow(row, reason);
+    }
+  }
+
+  /**
+   * Account freeze (self, support or staff): cancels every active venue TWAP of `userId` so no slice is sent during or
+   * after the freeze, and stops the shared spot-orders key for every owner that held a TWAP.
+   */
+  async applySelfFreeze(userId: string): Promise<void> {
+    const rows = await this.deps.store.listForUser(userId);
+    for (const row of rows) {
+      if (row.status !== 'active') continue;
+      await this.cancelRow(row, 'account_frozen');
+    }
+    if (this.deps.agent.freezeOwners) {
+      await this.deps.agent.freezeOwners(
+        userId,
+        rows.map((r) => ({ venueId: r.venueId, owner: r.owner })),
+      );
+    }
+  }
+
+  private async cancelRow(initial: VenueAlgoOrder, reason: string): Promise<void> {
+    let row: VenueAlgoOrder | null = initial;
+    for (let attempt = 0; attempt < 5 && row && row.status === 'active'; attempt += 1) {
+      const updated = await this.deps.store.update(row, { status: 'cancelled', failure: reason }, this.deps.now());
+      if (updated) return;
+      row = await this.deps.store.get(initial.userId, initial.id);
+    }
   }
 
   /**

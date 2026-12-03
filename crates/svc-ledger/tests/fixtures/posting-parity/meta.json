@@ -37,5 +37,34 @@
     { "module": "ledger", "reason": "withdraw.reversed", "posted": { "rail": [1, 2] }, "asked": { "rail": "1,2" }, "differs": false },
     { "module": "ledger", "reason": "deposit.credited", "posted": { "fee": "1" }, "asked": { "fee": "2" }, "differs": false },
     { "module": "pay", "reason": "withdraw.held", "posted": { "fee": "1" }, "asked": { "fee": "2" }, "differs": false }
+  ],
+  "v2Digests": [
+    {
+      "label": "empty meta genesis",
+      "idempotencyKey": "deposit:test:v2-empty",
+      "module": "ledger",
+      "reason": "deposit.credited",
+      "meta": {},
+      "previous": null,
+      "hash": "v2:86de2a76abaf2ac06d5c3e082b9f6a6ae5fcbd2a206acf9bae52959781db4fc3"
+    },
+    {
+      "label": "nested and array-index keys",
+      "idempotencyKey": "deposit:test:v2-nested",
+      "module": "ledger",
+      "reason": "deposit \"quoted\"\n",
+      "meta": { "2": "two", "10": "ten", "z": 1, "a": { "b": true, "a": [null, 2, { "y": "ok", "x": 0 }] } },
+      "previous": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "hash": "v2:53c159c08d3d8de174f567028b5eebf33f0189c2e62669ccf82a70d5fdb665a1"
+    },
+    {
+      "label": "chained onto v2 previous hash",
+      "idempotencyKey": "market.purchase:p-v2-chain",
+      "module": "market",
+      "reason": "market.purchase",
+      "meta": { "purchaseId": "p-v2-chain", "listingId": "l-1", "commissionBps": 500 },
+      "previous": "v2:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "hash": "v2:7230c2ccd1b7b26ac047e45489e16552554c4e9bc40711ec29870316ae113062"
+    }
   ]
 }

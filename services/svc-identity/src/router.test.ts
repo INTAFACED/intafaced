@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { recipePosterOver } from '@intafaced/ledger-client/post-recipe';
+import { affiliatePayoutLedgerOver } from './ledger-client.js';
 import { describe, expect, it, beforeEach } from 'vitest';
 import { fakeSql, partial } from '@intafaced/service-kit/testing';
 import { SESSION_SCOPES, issueAccessToken, verifyAccessToken } from '@intafaced/auth';
@@ -543,6 +543,22 @@ describe('kyc.approve is the operator action that grants custodial access', () =
     expect((err as Error).message).toMatch(/cannot be used from an API key/);
     expect((err as { cause?: { code?: string } }).cause?.code).toBe('scope.interactive_only');
     expect(stub.calls.filter((c) => c.method === 'approveKycRecord')).toHaveLength(0);
+  });
+
+  it('refuses a blank reviewer principal userId before consuming four-eyes approval', async () => {
+    const base = await ctx(['admin:compliance'], { userId: OPERATOR });
+    const api = router.createCaller({
+      ...base,
+      principal: { ...base.principal!, userId: '   ' },
+    });
+    const approveErr = await api.kyc.approve({ recordId: RECORD, ...kycDual }).catch((e: unknown) => e);
+    expect(codeOf(approveErr)).toBe('BAD_REQUEST');
+    expect((approveErr as { cause?: { code?: string } }).cause?.code).toBe('auth.kyc_reviewer_required');
+
+    const rejectErr = await api.kyc.reject({ recordId: RECORD, reasonCode: 'document_unreadable', ...kycDual }).catch((e: unknown) => e);
+    expect(codeOf(rejectErr)).toBe('BAD_REQUEST');
+    expect((rejectErr as { cause?: { code?: string } }).cause?.code).toBe('auth.kyc_reviewer_required');
+    expect(stub.calls.filter((c) => c.method === 'approveKycRecord' || c.method === 'rejectKycRecord')).toHaveLength(0);
   });
 });
 
@@ -2225,7 +2241,7 @@ describe('affiliates.payout on the mount', () => {
       accruals: store,
       accrualTierLaw: opts.law,
       programmeDepth: 'depth' in opts ? opts.depth : 5,
-      ledger: opts.ledger && recipePosterOver(opts.ledger),
+      ledger: opts.ledger && affiliatePayoutLedgerOver(opts.ledger),
       freeze: partial<FreezeService>({ frozenIds: async () => new Set<string>() }),
       actionApprovals: stubActionApprovals(CONFIRM),
     });

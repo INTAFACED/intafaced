@@ -1786,7 +1786,16 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     path: '/api/v1/venue/protection-agent/prepare',
     product: 'accounts',
 
-    summary: 'The unsigned approval of that agent key, for your wallet to sign and send through /api/v1/venue/submit',
+    summary: 'The unsigned approval (or renewal) of that agent key, for your wallet to sign and send through /api/v1/venue/submit',
+  },
+  {
+    name: 'venueProtectionAgentRevoke',
+    method: 'POST',
+    path: '/api/v1/venue/protection-agent/revoke',
+    product: 'accounts',
+
+    summary:
+      'Stops our engine from signing with the protection agent key, cancels armed engine stops, and prepares the venue revoke for your wallet',
   },
   {
     name: 'venueSpotOrders',
@@ -1845,7 +1854,17 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     path: '/api/v1/venue/spot-agent/prepare',
     product: 'accounts',
 
-    summary: 'The unsigned approval of the spot-order agent key, for your wallet to sign and send through /api/v1/venue/submit',
+    summary:
+      'The unsigned approval (or renewal) of the spot-order agent key, for your wallet to sign and send through /api/v1/venue/submit',
+  },
+  {
+    name: 'venueSpotAgentRevoke',
+    method: 'POST',
+    path: '/api/v1/venue/spot-agent/revoke',
+    product: 'accounts',
+
+    summary:
+      'Stops our engine from signing with the spot-order agent key, cancels live spot conditionals and TWAPs, and prepares the venue revoke for your wallet',
   },
   {
     name: 'liveRuns',

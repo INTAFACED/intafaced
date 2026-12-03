@@ -150,6 +150,7 @@ describe('identity operation decision wire shapes', () => {
       }).success,
     ).toBe(true);
     for (const authority of [
+      { ...delegated.authority, area: 'payment.refund' },
       { ...delegated.authority, area: 'settlement.payout' },
       { ...delegated.authority, proof: { ...delegated.authority.proof, actorMerchantId: MERCHANT } },
       { ...delegated.authority, proof: { ...delegated.authority.proof, subjectMerchantId: OTHER } },
@@ -158,6 +159,27 @@ describe('identity operation decision wire shapes', () => {
     ])
       expect(identityOperationIntentSchema.safeParse({ ...delegated, authority }).success).toBe(false);
     expect(identityOperationIntentSchema.safeParse({ ...tradeIntent, authority: delegated.authority }).success).toBe(false);
+
+    // Refund operations bind specifically to the payment.refund PayFac area, never payment or settlement.payout.
+    const refundIntent = {
+      ...payIntent,
+      operation: { service: 'svc-pay', kind: 'payment.refund', userId: USER, merchantId: MERCHANT },
+      businessId: 'payment.refund:payment-42:rf-1',
+    } as const;
+    expect(
+      identityOperationIntentSchema.safeParse({
+        ...refundIntent,
+        authority: { ...delegated.authority, area: 'payment.refund' },
+      }).success,
+    ).toBe(true);
+    for (const wrongArea of ['payment', 'settlement.payout'] as const) {
+      expect(
+        identityOperationIntentSchema.safeParse({
+          ...refundIntent,
+          authority: { ...delegated.authority, area: wrongArea },
+        }).success,
+      ).toBe(false);
+    }
   });
 
   it('keeps grant versions as decimal strings beyond JavaScript safe integers', () => {

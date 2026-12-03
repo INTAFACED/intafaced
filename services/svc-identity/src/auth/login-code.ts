@@ -159,7 +159,7 @@ async function activeAccount(sql: Sql, identifier: string): Promise<Account | un
   const rows = await sql<Array<{ id: string; email: string; status: string; email_code_signin: boolean }>>`
     SELECT id, email, status, email_code_signin FROM users WHERE handle = ${identifier} OR email = ${identifier}
   `;
-  const user = rows[0];
+  const user = rows.length === 1 ? rows[0] : undefined;
   return user && user.status === 'active' && user.email_code_signin ? { id: user.id, email: user.email } : undefined;
 }
 

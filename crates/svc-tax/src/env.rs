@@ -49,6 +49,7 @@ pub struct TaxEnv {
 /// `loadEnv(schema, source)`.
 pub fn load(source: &BTreeMap<String, String>) -> Result<TaxEnv, EnvError> {
     crate::posture::assert_production_posture(source)?;
+    crate::posture::assert_no_local_test_fixtures(source)?;
     let mut f = Fields::new(source);
     // svc-tax's own SERVICE_NAME replaces the base one in its place: any string, default svc-tax.
     let base = service_kit::env::base(&mut f, ServiceName::Own("svc-tax"));
@@ -239,5 +240,26 @@ mod tests {
             load(&env(&[("HTTP_PORT", "")])).is_err(),
             "Number('') is 0, not positive"
         );
+    }
+
+    #[test]
+    fn refuses_local_test_fixtures_for_staging_prod_unset_and_empty_app_env() {
+        for app_env in [Some("staging"), Some("prod"), None, Some("")] {
+            for stand_in in [
+                ("INTAFACED_SCREENING_FAIL_CLOSED", "off"),
+                ("INTAFACED_SANCTIONS_REGIONS", "ZZ:local-test-stand-in"),
+            ] {
+                let mut m = BTreeMap::new();
+                if let Some(v) = app_env {
+                    m.insert("APP_ENV".to_owned(), v.to_owned());
+                }
+                m.insert(stand_in.0.to_owned(), stand_in.1.to_owned());
+                let err = load(&m).unwrap_err();
+                assert!(
+                    err.message
+                        .contains(crate::posture::LOCAL_TEST_FIXTURE_REFUSE_CODE)
+                );
+            }
+        }
     }
 }

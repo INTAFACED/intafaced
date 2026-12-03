@@ -3239,6 +3239,93 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       expect(ledger.journal().filter((row) => row.reason === 'payment.captured')).toHaveLength(1);
       expect(ledger.reconcile()).toEqual({ ok: true });
     });
+
+    it('merchant cutoff cancels pending original payment.refund and prevents late grant retry or changed amount (#4538)', async () => {
+      let refundAttempts = 0;
+      const identity: IdentityOperationDecisionPort = {
+        decide: async ({ mode, intent }) => {
+          if (intent.operation.kind === 'payment.refund') {
+            if (mode === 'grant') {
+              refundAttempts++;
+              return { status: 'unavailable', code: 'authority.unavailable' };
+            }
+            return { status: 'cancelled', intent, code: 'admission.cancelled', decidedAt: new Date().toISOString() };
+          }
+          return { status: 'granted', intent, grantId: randomUUID(), identityVersion: '0', decidedAt: new Date().toISOString() };
+        },
+      };
+      const owner = admittedService(identity);
+      const m = await merchant(0);
+      const p = await owner.createPayment(paymentInput(m.id));
+      await owner.authorize(p.id);
+      await owner.capture(p.id);
+
+      await expect(owner.refund(p.id, amt('4'), { refundId: 'rf-cutoff-1' })).rejects.toMatchObject({
+        code: 'pay.identity_admission_unavailable',
+      });
+      expect(ledger.journal().filter((tx) => tx.reason === 'payment.refunded')).toHaveLength(0);
+
+      const founder = randomUUID();
+      const ctx: Context = {
+        principal: {
+          userId: founder,
+          sub: founder,
+          sid: randomUUID(),
+          scopes: ['admin:write'],
+          mfa: true,
+          tier: 'full',
+          expiresAt: new Date(Date.now() + 60000),
+        },
+        service: null,
+        region: 'ID',
+        requestId: randomUUID(),
+      };
+      const controls = new MerchantAccountControls(
+        sql,
+        async () => founder,
+        (tx, id) => drainPendingPaymentIdentityIntents(tx, id, identity),
+      );
+      const cutoff = await controls.change(ctx, {
+        requestId: randomUUID(),
+        target: { area: 'merchant', merchantId: m.id },
+        action: 'restrict',
+        reason: 'Review merchant refunds',
+        expectedVersion: '0',
+      });
+      expect(cutoff.outcome).toBe('changed');
+      await expect(owner.refund(p.id, amt('4'), { refundId: 'rf-cutoff-1' })).rejects.toMatchObject({
+        code: 'pay.identity_admission_denied',
+      });
+      await expect(owner.refund(p.id, amt('5'), { refundId: 'rf-cutoff-1' })).rejects.toMatchObject({
+        code: 'pay.identity_admission_conflict',
+      });
+      expect(refundAttempts).toBe(1);
+      expect(ledger.journal().filter((tx) => tx.reason === 'payment.refunded')).toHaveLength(0);
+    });
+
+    it('admitted refund on a suspended merchant still succeeds (payer return is exempt from merchant inactive cut-off)', async () => {
+      const owner = admittedService({
+        decide: async ({ intent }) => ({
+          status: 'granted',
+          intent,
+          grantId: randomUUID(),
+          identityVersion: '0',
+          decidedAt: new Date().toISOString(),
+        }),
+      });
+      const m = await merchant(0);
+      const p = await owner.createPayment(paymentInput(m.id));
+      await owner.authorize(p.id);
+      await owner.capture(p.id);
+
+      await sql`UPDATE pay.merchants SET status = 'suspended' WHERE id = ${m.id}`;
+
+      const refunded = await owner.refund(p.id, amt('8'), { refundId: 'rf-suspended-1' });
+      expect(refunded.status).toBe('refunded');
+      expect(formatAmount(refunded.refundedAmount)).toBe('8');
+      expect(ledger.journal().filter((tx) => tx.reason === 'payment.refunded')).toHaveLength(1);
+      expect(ledger.reconcile()).toEqual({ ok: true });
+    });
   });
 
   describe('payout', () => {
