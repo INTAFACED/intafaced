@@ -88,6 +88,19 @@ describe('presenters', () => {
     expect(sim.orderable).toBe(true);
   });
 
+  it("publishes an option's own terms, and none on another kind (#12722)", () => {
+    const option = { type: 'call' as const, strike: parseAmount('55000'), expiryAt: new Date('2027-01-02T08:00:00.000Z') };
+    const listed = presentCcxtMarket({ ...fakeMarket({ kind: 'options', paper: true }), option, contractSize: parseAmount('1') });
+    expect(marketSchema.parse(listed)).toMatchObject({
+      type: 'option',
+      optionType: 'call',
+      strike: '55000',
+      expiryDatetime: '2027-01-02T08:00:00.000Z',
+      contractSize: '1',
+    });
+    expect(presentCcxtMarket(fakeMarket({}))).toMatchObject({ optionType: null, strike: null, expiryDatetime: null, contractSize: null });
+  });
+
   it('listed futures stay active and are not orderable until the host enables futures', () => {
     const perp = presentCcxtMarket(fakeMarket({ symbol: 'BTC/USDT-PERP', kind: 'futures' }));
     expect(perp.active).toBe(true);

@@ -984,7 +984,15 @@ async function launch(opts, io) {
       io.say(`${PREFIX} launch: the stack could not be readied: ${e.message}. Clean up: ${RUN} stop`);
       return 1;
     }
-  } else io.say(`${PREFIX} launch: already readied ${record.readiedAt}`);
+  } else {
+    io.say(`${PREFIX} launch: already readied ${record.readiedAt}`);
+    // The beta's stack is readied once and then updated for weeks, so the TEST options it lists are listed again here:
+    // a new contract appears and none expires. A failure is said and leaves the stack up.
+    if (!opts.only) {
+      const r = await io.run(['node', path.join(HERE, 'local-test-gates.mjs'), 'options'], { capture: false });
+      if (r.code !== 0) io.say(`${PREFIX} launch: the TEST paper options were not listed again (exited ${r.code})`);
+    }
+  }
   const d = await doctor(io, { quiet: true });
   const secs = Math.round((Date.now() - t0) / 1000);
   if (!d.ok) return 1;

@@ -141,6 +141,15 @@ export async function cancelOrder(svc: TradeServiceInternal, principal: Principa
       throw new TradeError(`order ${orderId} is ${order.status} and cannot be cancelled`, 'trade.order_not_open');
     }
 
+    // A paper order is recorded here alone: no engine ever held it and no fill is ever written for it, so there is
+    // nothing to ask or wait for.
+    if ((await svc.marketById(order.marketId))?.paper === true) {
+      await svc.finalize(orderId, 'cancelled', undefined, { noEngineFill: 'paper_market' });
+      const settled = await svc.findOrder(orderId);
+      if (!settled) throw new TradeError(`order ${orderId} not found`, 'trade.order_not_found');
+      return settled;
+    }
+
     // `cancelled: false` means the engine has no such live order: it filled,
     // or an earlier cancel or expiry took it off. That is not an error path,
     // but it is not a release either (below).
@@ -185,13 +194,8 @@ export async function cancelOrder(svc: TradeServiceInternal, principal: Principa
     const [answer] = await svc.sql<Array<{ engine_left_qty: string | null }>>`
       SELECT engine_left_qty::text AS engine_left_qty FROM trade.orders WHERE id = ${orderId}
     `;
-    // A paper market never writes a fill (it is refused before trade.fills), so there is nothing to wait for there.
-    const paper = (await svc.marketById(order.marketId))?.paper === true;
     let evidence: CancelEvidence;
-    if (paper) {
-      if (!cancellation.cancelled) await svc.sql`UPDATE trade.orders SET engine_absent_at_cancel = true WHERE id = ${orderId}`;
-      evidence = { noEngineFill: 'paper_market' };
-    } else if (answer?.engine_left_qty != null) {
+    if (answer?.engine_left_qty != null) {
       evidence = { engineLeftQty: parseAmount(answer.engine_left_qty) };
     } else if (!cancellation.cancelled) {
       // No live order and no earlier answer (#6874). The engine took it off the book by a fill, a cancel or an expiry,
@@ -216,8 +220,7 @@ export async function cancelOrder(svc: TradeServiceInternal, principal: Principa
       return (await svc.findOrder(orderId)) as OrderRecord;
     }
 
-    // A successful cancel whose fills are all written (or a paper market's
-    // verified absence) is now safe to reconcile. Transport ambiguity above is
+    // A successful cancel whose fills are all written is now safe to reconcile. Transport ambiguity above is
     // deliberately kept separate and remains recovery-required.
     try {
       await svc.finalize(orderId, 'cancelled', undefined, evidence);

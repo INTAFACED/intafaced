@@ -188,6 +188,58 @@ describe('venue-wallet connection gate over svc-protocol (#12624)', () => {
       code: 'trade.wallet_connection_unavailable',
       status: 503,
     });
+    await expect(createUnconfiguredWalletConnectionGate().screenAddress(OTHER)).rejects.toMatchObject({
+      code: 'trade.wallet_connection_unavailable',
+      status: 503,
+    });
+  });
+
+  it('screenAddress calls venueWallet.screen authenticated as svc-trade, admits clear replies, and fails closed on sanctions or faults (#12774)', async () => {
+    const { fetcher, calls } = answering(200, { result: { data: { address: OTHER, clear: true } } });
+    await createVenueWalletConnectionGate('http://127.0.0.1:4012', INTERNAL, { fetcher }).screenAddress(OTHER.toUpperCase());
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url).toBe('http://127.0.0.1:4012/trpc/venueWallet.screen');
+    expect(
+      verifyServiceHeaders(calls[0]!.headers, INTERNAL, {
+        rawBody: { retained: true, bytes: Buffer.from(calls[0]!.body) },
+        mode: 'require',
+      }),
+    ).toMatchObject({ service: 'svc-trade', rejected: null });
+    expect(JSON.parse(calls[0]!.body)).toEqual({ address: OTHER });
+
+    const listed = answering(403, { error: { message: 'protocol.wallet_sanctioned: This wallet is on the sanctions list.' } });
+    await expect(
+      createVenueWalletConnectionGate('http://p', INTERNAL, { fetcher: listed.fetcher }).screenAddress(OTHER),
+    ).rejects.toMatchObject({
+      code: 'trade.wallet_sanctioned',
+      status: 403,
+    });
+
+    const unset = answering(412, { error: { message: 'protocol.wallet_sanctions_unset: The wallet sanctions list is not set.' } });
+    await expect(
+      createVenueWalletConnectionGate('http://p', INTERNAL, { fetcher: unset.fetcher }).screenAddress(OTHER),
+    ).rejects.toMatchObject({
+      code: 'trade.wallet_sanctions_unset',
+      status: 412,
+    });
+
+    const wrongAddr = answering(200, { result: { data: { address: OWNER, clear: true } } });
+    await expect(
+      createVenueWalletConnectionGate('http://p', INTERNAL, { fetcher: wrongAddr.fetcher }).screenAddress(OTHER),
+    ).rejects.toMatchObject({ code: 'trade.wallet_connection_unavailable', status: 503 });
+
+    const garbled = answering(200, { result: { data: { clear: 'yes' } } });
+    await expect(
+      createVenueWalletConnectionGate('http://p', INTERNAL, { fetcher: garbled.fetcher }).screenAddress(OTHER),
+    ).rejects.toMatchObject({ code: 'trade.wallet_connection_unavailable', status: 503 });
+
+    const netErr: typeof fetch = async () => {
+      throw new Error('ECONNREFUSED');
+    };
+    await expect(createVenueWalletConnectionGate('http://p', INTERNAL, { fetcher: netErr }).screenAddress(OTHER)).rejects.toMatchObject({
+      code: 'trade.wallet_connection_unavailable',
+      status: 503,
+    });
   });
 
   it('UserVenueDoor fails closed outside APP_ENV dev/test when walletConnection is omitted', async () => {
@@ -314,5 +366,47 @@ describe('wireUserVenue wires walletConnection from PROTOCOL_URL and fails close
     await expect(
       door.prepare(principal, { owner: OWNER, signer: { role: 'owner', address: OWNER }, intent: order(`order:${OWNER}:wire:2`) }),
     ).rejects.toMatchObject({ code: 'trade.wallet_connection_unavailable', status: 503 });
+  });
+
+  it('refuses a withdrawal to a sanctioned destination via venueWallet.screen before dialing the venue (#12774)', async () => {
+    let checked = 0;
+    let screened = 0;
+    const protocol: Server = createServer((req, res) => {
+      if (req.method === 'POST' && req.url === '/trpc/venueWallet.check') {
+        checked++;
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ result: { data: { address: OWNER, live: true, expiresAt: '2026-12-03T12:00:00.000Z' } } }));
+        return;
+      }
+      if (req.method === 'POST' && req.url === '/trpc/venueWallet.screen') {
+        screened++;
+        res.writeHead(403, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ error: { message: 'protocol.wallet_sanctioned: This wallet is on the sanctions list.' } }));
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+    await new Promise<void>((ok) => protocol.listen(0, '127.0.0.1', ok));
+    const addr = protocol.address();
+    if (!addr || typeof addr === 'string') throw new Error('expected TCP address');
+    servers.push(() => new Promise<void>((ok, fail) => protocol.close((err) => (err ? fail(err) : ok()))));
+
+    const door = await wireDoor({ appEnv: 'test', protocolUrl: `http://127.0.0.1:${addr.port}` });
+    await expect(
+      door.prepare(principal, {
+        owner: OWNER,
+        signer: { role: 'owner', address: OWNER },
+        intent: {
+          kind: 'withdraw',
+          asset: 'USDC',
+          amount: a('10'),
+          destination: OTHER,
+          withdrawalKey: `withdraw:${OWNER}:wire:sanctioned`,
+        },
+      }),
+    ).rejects.toMatchObject({ code: 'trade.wallet_sanctioned', status: 403 });
+    expect(checked).toBe(1);
+    expect(screened).toBe(1);
   });
 });
