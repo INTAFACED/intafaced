@@ -391,18 +391,16 @@ export function assertGrantableSession(spec: SessionSpec, ctx: GrantContext): vo
   if (spec.validUntil <= ctx.now) {
     throw new SessionScopeError('session.expiry_in_past', `validUntil ${spec.validUntil} is not in the future`);
   }
-
-  const startsAt = Math.max(spec.validAfter, ctx.now);
   // A window that closes before it opens is expiry-in-the-past by another name.
   // The contract checks this explicitly, so this side must too — a spec that
   // passes here and reverts on chain is worse than one rejected outright.
-  if (spec.validUntil <= startsAt) {
+  if (spec.validUntil <= spec.validAfter) {
     throw new SessionScopeError('session.expiry_in_past', `validUntil ${spec.validUntil} is not after validAfter ${spec.validAfter}`);
   }
-  if (spec.validUntil - startsAt > MAX_SESSION_DURATION_SECONDS) {
+  if (spec.validUntil - ctx.now > MAX_SESSION_DURATION_SECONDS) {
     throw new SessionScopeError(
       'session.duration_exceeded',
-      `A session may not run longer than ${MAX_SESSION_DURATION_SECONDS}s (30 days)`,
+      `A session may not expire more than ${MAX_SESSION_DURATION_SECONDS}s (30 days) from now`,
     );
   }
 
