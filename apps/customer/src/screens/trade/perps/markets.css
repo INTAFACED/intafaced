@@ -142,7 +142,8 @@
     display: block;
     block-size: 1.1429rem;
   }
-  .pdm-table :is(.lit-asset, .lt-market-symbol) {
+  .pdm-table .lt-market-name > :not(.lt-market-text),
+  .pdm-table .lt-market-symbol {
     display: none;
   }
   .pdm-table .lt-market-full {
@@ -165,7 +166,7 @@
 }
 
 /* "+ Add" at the foot, a 41px row. */
-.pdm > .pdm-add.lit-button {
+.pdm > .pdm-add {
   align-self: flex-start;
   font-weight: 400;
   gap: 0.5rem;

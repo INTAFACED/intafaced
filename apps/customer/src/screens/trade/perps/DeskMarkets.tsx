@@ -208,8 +208,7 @@ export function DeskMarkets({
           </p>
         </div>
         <Button
-          tone="quiet"
-          size="sm"
+          tone="bare"
           className="pdm-add"
           aria-label={t('Add to list', { list: targetName })}
           onClick={() => setSearching(true)}
