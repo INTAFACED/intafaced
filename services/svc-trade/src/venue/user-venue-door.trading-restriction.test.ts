@@ -11,7 +11,7 @@ import { HttpUserVenue } from './http-user-venue.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
-import { UserVenueDoor } from './user-venue-door.js';
+import { UserVenueDoor, UserVenueDoorError } from './user-venue-door.js';
 import { MemoryTradingRestrictionRead, addsExposure, createIdentityTradingRestrictionRead } from './trading-restriction.js';
 
 // J-support-public-20 #7: "the app refuses the customer's new orders" on the launch model. While identity holds a
@@ -251,6 +251,44 @@ describe('UserVenueDoor refuses new orders while identity restricts trading', ()
     if (fallback.prepared.intent.kind === 'place_order') {
       expect(fallback.prepared.intent.builderFee?.feeBps).toBe(a('0.3'));
     }
+  });
+
+  it('a withdrawal to a sanctioned destination is refused before the step-up', async () => {
+    const listed = `0x${'ba'.repeat(20)}`;
+    let stepUps = 0;
+    // Refuses the listed address whichever check the door asks.
+    const gate = new Proxy(
+      {},
+      {
+        get:
+          () =>
+          async (...args: unknown[]) => {
+            if (JSON.stringify(args).includes(listed)) throw new UserVenueDoorError('listed', 'trade.wallet_sanctioned', 403);
+          },
+      },
+    );
+    const d = new UserVenueDoor({
+      connect: () => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 }) as never,
+      appEnv: 'test',
+      store: new InMemoryPreparedActionStore(),
+      stepUp: { require: async () => ((stepUps += 1), { stepUpEventId: 'x', consumedAt: null, replayed: false }) },
+      builder: null,
+      now: () => new Date(),
+      listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC'])),
+      ordersPageMax: 50,
+      slippageCapBps: null,
+      closeSlippageBps: 1000,
+      walletConnection: gate as never,
+    });
+    const intent = {
+      kind: 'withdraw' as const,
+      asset: 'USDC',
+      amount: a('10'),
+      destination: listed,
+      withdrawalKey: `withdraw:${owner}:listed`,
+    };
+    await expect.soft(d.prepare(principal, { owner, signer, intent })).rejects.toMatchObject({ code: 'trade.wallet_sanctioned' });
+    expect(stepUps).toBe(0);
   });
 });
 

@@ -1,6 +1,7 @@
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
+import type { ProcedureRecord, TrpcTransport } from '@intafaced/contracts/procedure';
 import { trpcRecordReply, trpcRecordRequest } from '@intafaced/contracts/procedure-trpc';
-import { PROTOCOL_VENUE_WALLET_CHECK } from '@intafaced/contracts/protocol-wallet-procedures';
+import { PROTOCOL_VENUE_WALLET_CHECK, PROTOCOL_VENUE_WALLET_SCREEN } from '@intafaced/contracts/protocol-wallet-procedures';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import type { VenueIntent } from '@intafaced/venue-contracts';
 import { z } from 'zod';
@@ -8,10 +9,13 @@ import { UserVenueDoorError, type UserVenueDoorCode } from './user-venue-door.js
 
 /**
  * Venue-wallet connection and wallet sanctions gate: before the user-venue door prepares or first-submits a signed
- * action on `owner`, it asks svc-protocol's service-only `venueWallet.check`, signed as `svc-trade`.
+ * action on `owner`, it asks svc-protocol's service-only `venueWallet.check`, signed as `svc-trade`. For a withdrawal
+ * whose destination differs from `owner`, it also asks `venueWallet.screen` so a listed destination is refused without
+ * requiring it to be connected to the caller.
  */
 export interface VenueWalletConnectionGate {
   assertLive(userId: string, owner: string): Promise<void>;
+  screenAddress(address: string): Promise<void>;
 }
 
 const TIMEOUT_MS = 5_000;
@@ -28,12 +32,14 @@ const unavailable = (
 ) => new UserVenueDoorError(message, 'trade.wallet_connection_unavailable', 503);
 
 export function createUnconfiguredWalletConnectionGate(): VenueWalletConnectionGate {
+  const refuse = async () => {
+    throw unavailable(
+      'the wallet connection and sanctions check is not configured (PROTOCOL_URL is unset), so nothing was prepared or sent',
+    );
+  };
   return {
-    async assertLive() {
-      throw unavailable(
-        'the wallet connection and sanctions check is not configured (PROTOCOL_URL is unset), so nothing was prepared or sent',
-      );
-    },
+    assertLive: refuse,
+    screenAddress: refuse,
   };
 }
 
@@ -62,45 +68,59 @@ export function createVenueWalletConnectionGate(
     legacySecret: internalSecret,
     s2s: options.s2s,
   });
+
+  async function callProtocol<R extends ProcedureRecord & TrpcTransport>(
+    record: R,
+    input: z.input<R['input']>,
+  ): Promise<z.output<R['output']>> {
+    const sent = trpcRecordRequest(record, protocolUrl, input);
+    const bodyText = sent.body ?? '';
+    let res: Response;
+    try {
+      res = await fetcher(sent.url, {
+        method: sent.method,
+        headers: {
+          'content-type': 'application/json',
+          ...sign(bodyText, { method: sent.method, url: new URL(sent.url), contentType: 'application/json' }),
+        },
+        ...(sent.body === undefined ? {} : { body: sent.body }),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+    } catch {
+      throw unavailable();
+    }
+    let body: unknown = null;
+    try {
+      body = await res.json();
+    } catch {
+      throw unavailable();
+    }
+    if (res.ok) {
+      const reply = trpcRecordReply(record, body);
+      if (!reply) throw unavailable();
+      return reply;
+    }
+    const message = refusalMessage(body);
+    if (message) {
+      for (const entry of REFUSAL_MAP) {
+        if (message.startsWith(entry.prefix)) {
+          throw new UserVenueDoorError(message.slice(entry.prefix.length), entry.code, entry.status);
+        }
+      }
+    }
+    throw unavailable();
+  }
+
   return {
     async assertLive(userId, owner) {
       const address = owner.trim().toLowerCase();
-      const sent = trpcRecordRequest(PROTOCOL_VENUE_WALLET_CHECK, protocolUrl, { userId, address });
-      const bodyText = sent.body ?? '';
-      let res: Response;
-      try {
-        res = await fetcher(sent.url, {
-          method: sent.method,
-          headers: {
-            'content-type': 'application/json',
-            ...sign(bodyText, { method: sent.method, url: new URL(sent.url), contentType: 'application/json' }),
-          },
-          ...(sent.body === undefined ? {} : { body: sent.body }),
-          signal: AbortSignal.timeout(TIMEOUT_MS),
-        });
-      } catch {
-        throw unavailable();
-      }
-      let body: unknown = null;
-      try {
-        body = await res.json();
-      } catch {
-        throw unavailable();
-      }
-      if (res.ok) {
-        const reply = trpcRecordReply(PROTOCOL_VENUE_WALLET_CHECK, body);
-        if (!reply || !reply.live || reply.address.toLowerCase() !== address) throw unavailable();
-        return;
-      }
-      const message = refusalMessage(body);
-      if (message) {
-        for (const entry of REFUSAL_MAP) {
-          if (message.startsWith(entry.prefix)) {
-            throw new UserVenueDoorError(message.slice(entry.prefix.length), entry.code, entry.status);
-          }
-        }
-      }
-      throw unavailable();
+      const reply = await callProtocol(PROTOCOL_VENUE_WALLET_CHECK, { userId, address });
+      if (!reply.live || reply.address.toLowerCase() !== address) throw unavailable();
+    },
+    async screenAddress(rawAddress) {
+      const address = rawAddress.trim().toLowerCase();
+      const reply = await callProtocol(PROTOCOL_VENUE_WALLET_SCREEN, { address });
+      if (!reply.clear || reply.address.toLowerCase() !== address) throw unavailable();
     },
   };
 }
