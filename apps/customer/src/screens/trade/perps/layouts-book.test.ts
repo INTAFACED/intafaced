@@ -27,7 +27,7 @@ import {
 
 const on = (symbol: string): DeskLinkContext => ({ symbol, venue: 'test-venue', kind: 'perpetual' });
 const MARKETS = { desk: on('BTC-PERP'), other: on('ETH-PERP') };
-const NAMES = { trade: 'Trade', 'chart-focus': 'Chart focus', 'two-charts': 'Two charts', scanner: 'Scanner' };
+const NAMES = { trade: 'Trade', 'chart-focus': 'Chart focus', 'two-charts': 'Two charts', scanner: 'Scanner', pnl: 'P&L' };
 const PRESETS = Object.values(NAMES);
 const first = () => firstLayouts(NAMES, MARKETS);
 const ok = <T>(value: T | string): T => {

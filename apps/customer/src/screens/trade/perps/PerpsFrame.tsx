@@ -21,6 +21,7 @@ import { DeskSettingsKey } from './DeskSettings';
 import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
 import { AccountChip, AccountInfo, HotkeysEntry } from './DeskAccount';
 import { DeskMarkets } from './DeskMarkets';
+import { AccountPnl, ClosedTrades } from './DeskPnl';
 import { DeskScanner } from './DeskScanner';
 import { Panel, type PanelHead } from './Panel';
 import { PANEL_WORDS, PanelGallery } from './PanelGallery';
@@ -46,6 +47,7 @@ import {
   moveBorder,
   movePanel,
   moveTo,
+  onAccount,
   neighbour,
   removePanel,
   renameLayout,
@@ -74,7 +76,8 @@ import {
  * The new perp desk's frame (Desk 1's arrangement, the redesign's chrome): the top bar with the layout tabs, the totals
  * strip, then the shown layout's panels in docked columns (`layouts.ts`). The presets are Trade (markets, the
  * chart over the positions, the order ticket a full-height column), Chart focus (no markets column, a taller chart),
- * Two charts (a second chart in its own link group) and Scanner (the market scanner, the chart and the ticket). Every border between panels is dragged (or moved with the arrow
+ * Two charts (a second chart in its own link group), Scanner (the market scanner, the chart and the ticket) and
+ * P&L (the account's value, P&L and closed trades over the positions). Every border between panels is dragged (or moved with the arrow
  * keys) a grid step at a time; a double click puts it back where the layout's preset has it. Add panel opens the gallery; a
  * panel is dragged by its name onto another, or moved and removed from its ⋮ menu. Each change is kept with the account, or
  * on this device signed out (`layouts-book.ts`). The frame fills the window below the app's bar, each panel scrolling on its own, so the page itself never
@@ -674,7 +677,7 @@ function LayoutPanel({
     link: colour
       ? { group: String(COLOUR_NUMBER[colour]), label: t('Link group', { symbol: shown.symbol, n: COLOUR_NUMBER[colour] }) }
       : { group: 'none', label: t('Not linked', { symbol: shown.symbol }) },
-    items: [...linkItems, ...unlinkItem, ...moveItems, removeItem],
+    items: [...(onAccount(panel) ? [] : [...linkItems, ...unlinkItem]), ...moveItems, removeItem],
     grip: {
       title: t('Drag panel'),
       onPointerDown: (e) => {
@@ -721,7 +724,7 @@ function LayoutPanel({
       />
     );
   return (
-    <Panel name={name} head={head} testId={testId} type={panel.type}>
+    <Panel name={name} head={head} testId={testId} type={panel.type} account={onAccount(panel)}>
       {panel.type === 'watchlist' ? (
         <>
           <PortalContainer container={layer}>
@@ -738,6 +741,10 @@ function LayoutPanel({
           {parts.blotter}
           {parts.specs}
         </>
+      ) : panel.type === 'pnl' ? (
+        <AccountPnl status={parts.status} owner={parts.owner} />
+      ) : panel.type === 'closed-trades' ? (
+        <ClosedTrades status={parts.status} owner={parts.owner} />
       ) : panel.type === 'orders' ? (
         (parts.orders ?? <p className="lt-note">{t('Orders no wallet')}</p>)
       ) : panel.type === 'account' ? (
@@ -863,7 +870,7 @@ function TopBar({
         <span className="pd-dot" aria-hidden="true" />
         {t('Venue live', { venue: parts.status.venue.displayName })} <TestMark test={parts.status.test} />
       </p>
-      <div className="pd-keys">
+      <div className="pd-keys" data-lit-keys="bar">
         {gallery}
         <Button
           tone="quiet"
