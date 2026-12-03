@@ -41,6 +41,7 @@ import { type AlgoResult } from '../algo/algo-result.js';
 import { type AlgoSchedulerView } from '../algo/scheduler-heartbeat.js';
 import { describeAlgoPolicy, type AlgoPolicySummary } from '../algo/algo-policy.js';
 import { listOptionsCatalogue, type OptionsCatalogueQuery } from './options-catalogue.js';
+import type { OptionTestQuotes } from './options-test-quotes.js';
 import {
   optionsExercises as optionsExercisesDoor,
   optionsMarginPreview as optionsMarginPreviewDoor,
@@ -193,6 +194,8 @@ export interface TradeServiceOptions {
    * Empty → listMarket refuses kind=options with `trade.options_settlement_law_unset`.
    */
   optionsSettlementAssetLaw?: string;
+  /** TEST figures for the paper option contracts (`TRADE_OPTIONS_TEST_QUOTES`). Absent: no figures. */
+  optionsTestQuotes?: OptionTestQuotes;
   /**
    * Opaque D7 settlement-fixing config (`TRADE_OPTIONS_SETTLEMENT_FIXING`).
    *
@@ -681,6 +684,7 @@ export class TradeService {
   private readonly futuresTestSeed: boolean;
   /** Opaque P0-05 ADR stamp; empty refuses options listing (SOCKET §13). */
   private readonly optionsSettlementAssetLaw: string;
+  private readonly optionsTestQuotes: OptionTestQuotes | undefined;
   /** Opaque D7 fixing stamp; empty refuses options listing (after P0-05). */
   private readonly optionsSettlementFixing: string;
   /** Opaque dated-futures fixing stamp; empty refuses style=dated listing. */
@@ -745,6 +749,7 @@ export class TradeService {
     this.futuresTestSeed = options.futuresTestSeed === true;
     // Empty defaults — P0-05 / D7 unset means refuse options listing, never invent law.
     this.optionsSettlementAssetLaw = options.optionsSettlementAssetLaw ?? '';
+    this.optionsTestQuotes = options.optionsTestQuotes;
     this.optionsSettlementFixing = options.optionsSettlementFixing ?? '';
     this.futuresSettlementFixing = options.futuresSettlementFixing ?? '';
     this.futuresSettleAssets = options.futuresSettleAssets ?? [];
@@ -1164,7 +1169,7 @@ export class TradeService {
   }
 
   optionsCatalogue(principal: Principal, query: OptionsCatalogueQuery) {
-    return listOptionsCatalogue(this.sql, principal, query, this.optionsSettlementAssetLaw);
+    return listOptionsCatalogue(this.sql, principal, query, this.optionsSettlementAssetLaw, this.optionsTestQuotes);
   }
 
   optionsPositions(principal: Principal) {

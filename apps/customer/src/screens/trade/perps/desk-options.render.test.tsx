@@ -13,10 +13,12 @@ import { OptionChain, OptionPayoff, useDeskOptions } from './DeskOptions';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const ready = vi.hoisted(() => <T,>(data: T) => ({ status: 'ready' as const, asOf: 1_797_000_000_000, data }));
+const quotes = vi.hoisted(() => new Map<string, unknown>());
 const api = vi.hoisted(() => ({ preview: vi.fn(), place: vi.fn(), cancel: vi.fn(), order: vi.fn(), reconcile: vi.fn() }));
 vi.mock('../options/data', () => ({
   useOptionsPolicy: () => ready(testPolicyLive),
   useOptionMarkets: () => ready(testChain),
+  useOptionQuotes: () => quotes,
   useOptionOrders: () => ({ open: ready([]), closed: ready([]) }),
 }));
 vi.mock('../../../data', async (original) => ({
@@ -71,6 +73,7 @@ beforeEach(() => {
   });
   api.place.mockReset().mockResolvedValue({ ok: true, data: {} });
   choose.mockReset();
+  quotes.clear();
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -173,6 +176,30 @@ describe("the perp desk's Options layout", () => {
       expiry.dispatchEvent(new Event('change', { bubbles: true }));
     });
     expect(strikes()).toEqual(['61,000', '65,000 TEST', 'TEST-BTC-NOTERMS-C']);
+  });
+
+  it('a contract with TEST figures shows each one labelled, for the side picked; without them it shows dashes', async () => {
+    const contract = 'TEST-BTC-25DEC26-60000-C';
+    const cells = () => [...row(contract)!.querySelectorAll('[role="cell"]')].slice(2).map((cell) => cell.textContent);
+    expect(cells()).toEqual(['—', '—', '—', 'Trade']);
+    expect(part('chain').textContent).toContain('because no options quote feed is published');
+    quotes.set(contract, {
+      bid: '1830',
+      ask: '1890',
+      iv: '0.54',
+      openInterest: '845',
+      volume: '312',
+      chanceOfProfit: { buy: '0.2178', sell: '0.7805' },
+      test: true,
+    });
+    act(() => root.render(<Desk />));
+    await click(host.querySelector('[aria-label="Side, type and expiry"]'));
+    expect(cells()).toEqual(['312 TEST', '845 TEST', '21.8% TEST', '1,890 TEST']);
+    expect(part('chain').textContent).toContain('Figures marked TEST are illustrative');
+    await click(button('Sell', part('chain')));
+    expect(cells()).toEqual(['312 TEST', '845 TEST', '78.1% TEST', '1,830 TEST']);
+    await click(row(contract)!.querySelector('button'));
+    expect(part('chain').textContent).toContain('Implied volatility 54% TEST');
   });
 
   it('a market with no option names the ones that have them, and one press goes there', async () => {

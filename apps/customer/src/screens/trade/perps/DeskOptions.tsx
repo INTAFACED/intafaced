@@ -8,16 +8,16 @@ import type { VenueMarket } from '../../../features/trade/venue-api';
 import { isComplete, isOpen } from '../options/ChainTab';
 import { useCheckStatus } from '../options/check';
 import { optionsCopy } from '../options/copy';
-import { useOptionMarkets, useOptionOrders, useOptionsPolicy } from '../options/data';
+import { useOptionMarkets, useOptionOrders, useOptionQuotes, useOptionsPolicy } from '../options/data';
 import { analyse, policyGaps, timeLeft, type Right } from '../options/model';
 import { OrdersTab } from '../options/OrdersTab';
 import { PayoffResult } from '../options/PayoffResult';
 import { RefusedRegion, useFigure } from '../options/shared';
 import { BLANK_ENTRY } from '../options/Ticket';
-import type { ListedMarket, OptionsPolicy } from '../rooms/api';
+import type { ListedMarket, OptionQuote, OptionsPolicy } from '../rooms/api';
 import { useNow } from '../rooms/read';
 import { Refusal, WriteNotice } from '../rooms/RoomNotices';
-import { fmtAmount, UNKNOWN, type Loadable } from '../rooms/ui';
+import { fmtAmount, type Loadable } from '../rooms/ui';
 import { useRoomWriter } from '../rooms/write';
 import { perpsCopy } from './copy';
 import { DeskIcon } from './desk-icons';
@@ -195,6 +195,7 @@ function Chain({
   const { t: o } = optionsCopy.useCopy();
   const now = useNow(30_000);
   const [{ side }, setEntry] = options.entry;
+  const quotes = useOptionQuotes(under.baseAsset);
   const [right, setRight] = useState<Right>('call');
   const [day, setDay] = useState<string | null>(null);
   const [falling, setFalling] = useState(true);
@@ -241,6 +242,8 @@ function Chain({
     <ChainRow
       key={m.symbol}
       market={m}
+      quote={quotes.get(m.symbol)}
+      side={side}
       now={now}
       picked={options.contract === m.symbol}
       shown={shown === m.symbol}
@@ -297,7 +300,7 @@ function Chain({
               {o('Strike')} <DeskIcon name="sortUp" />
             </Button>
           </span>
-          {(['Vol', 'OI', 'COP', 'Ask'] as const).map((head) => (
+          {(['Vol', 'OI', 'COP', side === 'buy' ? 'Ask' : 'Bid'] as const).map((head) => (
             <span key={head} className="chain-cell" role="columnheader">
               {t(head)}
             </span>
@@ -312,7 +315,7 @@ function Chain({
           </div>
         )}
         {rows.slice(at).map(line)}
-        <p className="pds-note pdo-note">{t('No quotes')}</p>
+        <p className="pds-note pdo-note">{t(rows.some((m) => quotes.get(m.symbol)?.test) ? 'Test quotes' : 'No quotes')}</p>
       </div>
     </>
   );
@@ -351,6 +354,8 @@ function Pair<V extends string>({
 /** One contract: its strike and the key that opens its ticket; its chevron unfolds its terms. */
 function ChainRow({
   market: m,
+  quote,
+  side,
   now,
   picked,
   shown,
@@ -358,6 +363,9 @@ function ChainRow({
   pick,
 }: {
   market: ListedMarket;
+  /** Its figures, when the service has any. */
+  quote: OptionQuote | undefined;
+  side: 'buy' | 'sell';
   now: number;
   picked: boolean;
   shown: boolean;
@@ -369,6 +377,13 @@ function ChainRow({
   const figure = useFigure();
   const name = useContractName()(m);
   const left = timeLeft(m.expiryDatetime, now);
+  const price = side === 'buy' ? quote?.ask : quote?.bid;
+  const priced = price ? figure(fmtAmount(price), quote?.test) : null;
+  const columns = [
+    ['Vol', fmtAmount(quote?.volume)],
+    ['OI', fmtAmount(quote?.openInterest)],
+    ['COP', fmtPct(quote?.chanceOfProfit?.[side], { signed: false, places: 1 })],
+  ] as const;
   const state = !isComplete(m) ? o('Terms incomplete') : isOpen(m) ? o('Open') : o('Closed');
   return (
     <>
@@ -386,14 +401,19 @@ function ChainRow({
         <span className="chain-cell chain-strike lt-num" role="cell">
           {m.strike ? figure(fmtAmount(m.strike, { places: 8 }), m.paper) : m.symbol}
         </span>
-        {(['Vol', 'OI', 'COP'] as const).map((column) => (
-          <span key={column} className="chain-cell" role="cell">
-            {UNKNOWN}
+        {columns.map(([column, value]) => (
+          <span key={column} className="chain-cell pdo-figure lt-num" role="cell">
+            {figure(value, quote?.test)}
           </span>
         ))}
         <span className="pdo-ask" role="cell">
-          <Button tone="bare" className="chain-ask" aria-label={t('Open ticket', { contract: name })} onClick={() => pick(m.symbol)}>
-            {t('Trade')}
+          <Button
+            tone="bare"
+            className="chain-ask"
+            aria-label={priced ? t('Open ticket at', { contract: name, price: priced }) : t('Open ticket', { contract: name })}
+            onClick={() => pick(m.symbol)}
+          >
+            {priced ?? t('Trade')}
           </Button>
         </span>
       </div>
@@ -407,6 +427,7 @@ function ChainRow({
                 : null,
               m.contractSize ? `${o('Contract size')} ${figure(fmtAmount(m.contractSize, { places: 8 }), m.paper)}` : null,
               m.settle ? `${o('Settles in')} ${m.settle}` : null,
+              quote?.iv ? t('Implied volatility', { value: figure(fmtPct(quote.iv, { signed: false, places: 0 }), quote.test) }) : null,
               m.paper ? o('Paper') : o('Live'),
               state,
             ]
