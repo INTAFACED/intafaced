@@ -35,9 +35,6 @@ export const focusRing =
  */
 export const popupSurface = 'bg-panel text-fg font-ui text-base border border-line-popup shadow-menu antialiased';
 
-/** Tooltips sit one step lighter, on `raised`, with 4 px corners (T3-C), so small help text separates from black. */
-export const tooltipSurface = 'bg-raised text-fg font-ui text-xs shadow-menu antialiased';
-
 /**
  * Fade plus scale 0.98 to 1 over the menu duration (COMPONENT-PLAN 3.7).
  * Driven by Base UI's data-starting-style / data-ending-style; the duration is
@@ -66,20 +63,5 @@ export const fieldBox = cn(
   'has-[input:focus]:border-line-stronger',
 );
 
-/**
- * The new look's overlay motion (redesign, 1 Dec): menus and popovers drop in 3 px while they fade,
- * dialogs only fade; both over the fast duration, 0 ms under prefers-reduced-motion. Select and
- * tooltip keep `popupMotion` (they are controls, restyled with the controls).
- */
-export const overlayMotion =
-  'transition-[opacity,translate] duration-(--if-t-fast) ease-if data-starting-style:-translate-y-0.75 data-starting-style:opacity-0 data-ending-style:-translate-y-0.75 data-ending-style:opacity-0';
-
 /** A dialog fades in place: its own centring transform stays untouched. */
 export const dialogMotion = 'transition-opacity duration-(--if-t-fast) ease-if data-starting-style:opacity-0 data-ending-style:opacity-0';
-
-/**
- * The new look's menu row: full-bleed, 13 px, 12 px sides, 10 px gap; 34 px tall from `sm` up, and
- * 40 px on a phone, which keeps today's touch size. Highlight on `hover`, disabled at 40%.
- */
-export const menuRow =
-  'relative flex min-h-10 w-full cursor-default select-none items-center gap-2.5 px-3 py-1.25 text-sm outline-none sm:min-h-8.5 data-highlighted:bg-hover data-disabled:pointer-events-none data-disabled:opacity-40';
