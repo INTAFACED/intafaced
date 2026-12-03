@@ -21,7 +21,6 @@ import { DeskSettingsKey } from './DeskSettings';
 import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
 import { AccountChip, AccountInfo, HotkeysEntry } from './DeskAccount';
 import { DeskMarkets } from './DeskMarkets';
-import { DeskScanner } from './DeskScanner';
 import { Panel, type PanelHead } from './Panel';
 import { PANEL_WORDS, PanelGallery } from './PanelGallery';
 import { useLayoutsDesk } from './layouts-book';
@@ -72,9 +71,9 @@ import {
 
 /**
  * The new perp desk's frame (Desk 1's arrangement, the redesign's chrome): the top bar with the layout tabs, the totals
- * strip, then the shown layout's panels in docked columns (`layouts.ts`). The presets are Trade (markets, the
- * chart over the positions, the order ticket a full-height column), Chart focus (no markets column, a taller chart),
- * Two charts (a second chart in its own link group) and Scanner (the market scanner, the chart and the ticket). Every border between panels is dragged (or moved with the arrow
+ * strip, then the shown layout's panels in docked columns (`layouts.ts`). The three presets are Trade (markets, the
+ * chart over the positions, the order ticket a full-height column), Chart focus (no markets column, a taller chart) and
+ * Two charts (a second chart in its own link group). Every border between panels is dragged (or moved with the arrow
  * keys) a grid step at a time; a double click puts it back where the layout's preset has it. Add panel opens the gallery; a
  * panel is dragged by its name onto another, or moved and removed from its ⋮ menu. Each change is kept with the account, or
  * on this device signed out (`layouts-book.ts`). The frame fills the window below the app's bar, each panel scrolling on its own, so the page itself never
@@ -92,7 +91,6 @@ export function PerpsFrame(parts: DeskParts) {
     trade: t('Preset trade'),
     'chart-focus': t('Preset chart focus'),
     'two-charts': t('Preset two charts'),
-    scanner: t('Preset scanner'),
   };
   const { book, layouts: held, unkept, problem } = useLayoutsDesk();
   const [first] = useState(() => book.firstOf(firstLayouts(presetNames, markets)));
@@ -292,7 +290,7 @@ function fitToWindow(el: HTMLDivElement | null) {
 
 /**
  * The layout tabs at the start of the top bar (S10): one per layout, the shown one lit, each with its own menu (rename,
- * delete); then + opens the new-layout popover: start from scratch, or from one of the presets. + sits after the
+ * delete); then + opens the new-layout popover: start from scratch, or from one of the three presets. + sits after the
  * tabs, outside their scrolling strip, so the popover it opens is drawn whole over the desk instead of clipped by it.
  */
 function LayoutTabs({
@@ -734,10 +732,6 @@ function LayoutPanel({
           </PortalContainer>
           {parts.header}
         </>
-      ) : panel.type === 'scanner' ? (
-        <PortalContainer container={layer}>
-          <DeskScanner status={parts.status} perps={parts.perps} market={parts.market} choose={head.choose} />
-        </PortalContainer>
       ) : panel.type === 'positions' ? (
         <>
           {parts.blotter}

@@ -157,11 +157,6 @@ vi.mock('../../charts/owner-values', async (original) => ({
   useChartOwnerValues: () => ({ status: 'loading' }),
   useChartOwnerCounts: () => ({ status: 'loading' }),
 }));
-// The venue's bulk ticker read answers with no market: every listed contract is still scanned, its figures unknown.
-vi.mock('../../../data', async (original) => ({
-  ...(await original<typeof import('../../../data')>()),
-  useVenueTickers: () => ({ status: 'empty' }),
-}));
 vi.mock('../../../features/trade', () => ({ ActionLimitWarning: () => null }));
 vi.mock('../../../features/trade/use-venue-mode', () => ({ useVenueMode: () => mockState.mode }));
 // One session for every render, as the app's is: a new api object per render would re-run every store's first read.
@@ -667,9 +662,9 @@ function typeInto(input: HTMLInputElement, value: string) {
 const kept = () => JSON.parse(localStorage.getItem(LAYOUTS_KEY) ?? 'null') as { layouts: { id: string; name: string }[]; active: string };
 
 describe("/trade/perps's layouts", () => {
-  it('shows the presets as layout tabs, each drawing its own panels; Alt with the arrows or a number switches', () => {
+  it('shows the three presets as layout tabs, each drawing its own panels; Alt with the arrows or a number switches', () => {
     render(perps());
-    expect(tabs()).toEqual(['Trade', 'Chart focus', 'Two charts', 'Scanner']);
+    expect(tabs()).toEqual(['Trade', 'Chart focus', 'Two charts']);
     expect(shownTab()).toBe('Trade');
     const panels = () =>
       [...host.querySelectorAll('[data-testid="perps-frame"] section.pd-panel')].map((el) => el.getAttribute('data-testid'));
@@ -692,9 +687,6 @@ describe("/trade/perps's layouts", () => {
       'Add a price alert on ETH-PERP',
     );
     expect(host.querySelector('[data-testid="perps-ticket"] .pd-link')?.getAttribute('aria-label')).toBe('Link group 1, on BTC-PERP');
-    key({ key: 'ArrowRight', code: 'ArrowRight', altKey: true });
-    expect(shownTab()).toBe('Scanner');
-    expect(panels()).toEqual(['perps-scanner', 'perps-chart', 'perps-ticket']);
     key({ key: 'ArrowRight', code: 'ArrowRight', altKey: true });
     expect(shownTab()).toBe('Trade');
     key({ key: '¡', code: 'Digit3', altKey: true });
@@ -733,7 +725,7 @@ describe("/trade/perps's layouts", () => {
     expect(document.activeElement).toBe(add);
   });
 
-  it('+ opens the new-layout popover: from scratch or one of the presets; a layout is renamed and deleted; all of it kept on the device', () => {
+  it('+ opens the new-layout popover: from scratch or one of the three presets; a layout is renamed and deleted; all of it kept on the device', () => {
     render(perps());
     press(host.querySelector('[data-testid="perps-layout-add"]'));
     const popover = host.querySelector('[data-testid="perps-presets"]')!;
@@ -744,13 +736,12 @@ describe("/trade/perps's layouts", () => {
       'Trade',
       'Chart focus',
       'Two charts',
-      'Scanner',
     ]);
     // Each card draws its layout's own panels from its grid.
     expect(popover.querySelectorAll('[data-testid="perps-preset-two-charts"] .pd-preset-art > span[data-type="chart"]')).toHaveLength(2);
     press(popover.querySelector('[data-testid="perps-preset-two-charts"]'));
     expect(host.querySelector('[data-testid="perps-presets"]')).toBeNull();
-    expect(tabs()).toEqual(['Trade', 'Chart focus', 'Two charts', 'Scanner', 'Two charts 2']);
+    expect(tabs()).toEqual(['Trade', 'Chart focus', 'Two charts', 'Two charts 2']);
     expect(shownTab()).toBe('Two charts 2');
     expect(host.querySelector('[data-testid="perps-chart-2"]')).not.toBeNull();
     // Alt+N opens it too; from scratch: a chart and the order.
@@ -762,7 +753,7 @@ describe("/trade/perps's layouts", () => {
       'perps-ticket',
     ]);
     // Rename: another layout's name is refused and nothing changes; a free one is taken.
-    pick(host.querySelector('[data-testid="perps-layout-layout-6"] button[aria-haspopup="menu"]'), 'perps-rename-layout-6');
+    pick(host.querySelector('[data-testid="perps-layout-layout-5"] button[aria-haspopup="menu"]'), 'perps-rename-layout-5');
     const dialog = host.querySelector<HTMLElement>('[data-testid="perps-rename"]')!;
     expect(dialog.closest('[data-palette="lime-a"]')).not.toBeNull();
     const input = dialog.querySelector<HTMLInputElement>('input')!;
@@ -773,20 +764,20 @@ describe("/trade/perps's layouts", () => {
     typeInto(input, '  Scalp ');
     act(() => dialog.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
     expect(host.querySelector('[data-testid="perps-rename"]')).toBeNull();
-    expect(tabs()).toEqual(['Trade', 'Chart focus', 'Two charts', 'Scanner', 'Two charts 2', 'Scalp']);
+    expect(tabs()).toEqual(['Trade', 'Chart focus', 'Two charts', 'Two charts 2', 'Scalp']);
     // Delete, after saying so: the layout goes and the one before it is shown.
-    pick(host.querySelector('[data-testid="perps-layout-layout-6"] button[aria-haspopup="menu"]'), 'perps-delete-layout-6');
+    pick(host.querySelector('[data-testid="perps-layout-layout-5"] button[aria-haspopup="menu"]'), 'perps-delete-layout-5');
     expect(host.querySelector('[role="alertdialog"]')?.textContent).toContain('Delete Scalp?');
     press(host.querySelector('[data-testid="perps-delete-confirm"]'));
-    expect(tabs()).toEqual(['Trade', 'Chart focus', 'Two charts', 'Scanner', 'Two charts 2']);
+    expect(tabs()).toEqual(['Trade', 'Chart focus', 'Two charts', 'Two charts 2']);
     expect(shownTab()).toBe('Two charts 2');
     // Kept on the device: a reload opens the same layouts on the same one.
-    expect(kept().layouts.map((one) => one.name)).toEqual(['Trade', 'Chart focus', 'Two charts', 'Scanner', 'Two charts 2']);
-    expect(kept().active).toBe('layout-5');
+    expect(kept().layouts.map((one) => one.name)).toEqual(['Trade', 'Chart focus', 'Two charts', 'Two charts 2']);
+    expect(kept().active).toBe('layout-4');
     act(() => root!.unmount());
     root = null;
     render(perps());
-    expect(tabs()).toEqual(['Trade', 'Chart focus', 'Two charts', 'Scanner', 'Two charts 2']);
+    expect(tabs()).toEqual(['Trade', 'Chart focus', 'Two charts', 'Two charts 2']);
     expect(shownTab()).toBe('Two charts 2');
   });
 
@@ -842,20 +833,6 @@ describe("/trade/perps's layouts", () => {
     expect(panelMarket('perps-ticket')).toBe('SOL-PERP');
   });
 
-  it('a market picked in the scanner moves its whole link group: the chart, the ticket and the address (#12705)', () => {
-    history.replaceState(null, '', '/trade/perps?symbol=BTC-PERP');
-    render(perps());
-    press(host.querySelector('[data-testid="perps-layout-scanner"] .pd-tab-main'));
-    expect([panelMarket('perps-chart'), panelMarket('perps-ticket')]).toEqual(['BTC-PERP', 'BTC-PERP']);
-    press(host.querySelector('[data-testid="perps-scan"] button[aria-label^="ETH-PERP"]'));
-    expect([panelMarket('perps-scanner'), panelMarket('perps-chart'), panelMarket('perps-ticket')]).toEqual([
-      'ETH-PERP',
-      'ETH-PERP',
-      'ETH-PERP',
-    ]);
-    expect(new URLSearchParams(location.search).get('symbol')).toBe('ETH-PERP');
-  });
-
   it('a layout reopens on the market it was left on: chart, ticket and address, by tab, key and reload (#12326)', () => {
     history.replaceState(null, '', '/trade/perps?symbol=BTC-PERP');
     const atAddress = () => <PerpsScreen path={location.pathname} search={location.search} params={{}} />;
@@ -878,7 +855,7 @@ describe("/trade/perps's layouts", () => {
     chooseOnChart('sol');
     expect([panelMarket('perps-chart'), panelMarket('perps-ticket'), symbol()]).toEqual(['SOL-PERP', 'SOL-PERP', 'SOL-PERP']);
     // Back to Trade 2: its ETH-PERP comes back on the chart, the ticket and the address.
-    press(host.querySelector('[data-testid="perps-layout-layout-5"] .pd-tab-main'));
+    press(host.querySelector('[data-testid="perps-layout-layout-4"] .pd-tab-main'));
     expect(shownTab()).toBe('Trade 2');
     expect([panelMarket('perps-chart'), panelMarket('perps-ticket'), symbol()]).toEqual(['ETH-PERP', 'ETH-PERP', 'ETH-PERP']);
     // A market chosen in Markets is kept on the layout too: Trade 2 on BTC-PERP, then away and back by key.
@@ -887,7 +864,7 @@ describe("/trade/perps's layouts", () => {
     key({ key: '¡', code: 'Digit1', altKey: true });
     expect(shownTab()).toBe('Trade');
     expect([panelMarket('perps-chart'), panelMarket('perps-ticket'), symbol()]).toEqual(['SOL-PERP', 'SOL-PERP', 'SOL-PERP']);
-    key({ key: '¡', code: 'Digit5', altKey: true });
+    key({ key: '¡', code: 'Digit4', altKey: true });
     expect([panelMarket('perps-chart'), panelMarket('perps-ticket'), symbol()]).toEqual(['BTC-PERP', 'BTC-PERP', 'BTC-PERP']);
     // A reload on Trade 2 opens it on its own market.
     act(() => root!.unmount());

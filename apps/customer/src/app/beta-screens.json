@@ -67,7 +67,6 @@
     "/trade/orders/:id",
     "/trade/positions",
     "/trade/risk/rules",
-    "/trade/screener",
     "/trade/spot/:pair",
     "/uc/account",
     "/uc/assets",

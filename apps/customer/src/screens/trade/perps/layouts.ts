@@ -1,5 +1,5 @@
 /**
- * The perp desk's layouts (/trade/perps): the presets (Trade, Chart focus, Two charts, Scanner) and the person's own
+ * The perp desk's layouts (/trade/perps): the three presets (Trade, Chart focus, Two charts) and the person's own
  * layouts, created from scratch or from a preset, switched, renamed and deleted, kept on this device as v2 workspaces
  * (`readDeskWorkspace` reads each stored desk, so a v1 desk would load too, and is then refused as one this desk cannot
  * draw). Pure rules, no React: the frame (`PerpsFrame.tsx`) draws a layout from its tree (`treeOf`) and writes every
@@ -10,7 +10,7 @@
  * as it is drawn: a border is exactly where the grid says, with nothing lost between the two.
  *
  * Panel link groups (`../desk/link-groups.ts`) are the workspace's `links`, keyed by panel id. The order's panels (the
- * ticket, its positions and the markets list or scanner it is chosen from) are one set on the desk's market: they are always in one
+ * ticket, its positions and the markets list it is chosen from) are one set on the desk's market: they are always in one
  * group together, and that group's market is the desk's. A chart may join any group or none.
  */
 import { z } from 'zod';
@@ -36,24 +36,13 @@ import { createLinkGroups, joinGroup, leaveGroup, type DeskLinks, type PanelId }
 export { DESK_PERP_PRESET_IDS, type DeskPerpPresetId };
 
 /** The panel types this desk draws, in the gallery's order. */
-export const PERP_PANEL_TYPES = [
-  'chart',
-  'order-entry',
-  'positions',
-  'orders',
-  'watchlist',
-  'scanner',
-  'depth',
-  'tape',
-  'account',
-] as const;
+export const PERP_PANEL_TYPES = ['chart', 'order-entry', 'positions', 'orders', 'watchlist', 'depth', 'tape', 'account'] as const;
 export type PerpPanelType = (typeof PERP_PANEL_TYPES)[number];
 /** The order's panels: drawn on the desk's one market, always linked together, and once each. */
-const ORDER_SET: readonly string[] = ['watchlist', 'scanner', 'positions', 'orders', 'order-entry', 'account'];
+const ORDER_SET: readonly string[] = ['watchlist', 'positions', 'orders', 'order-entry', 'account'];
 /** The panels that take a whole column at one end of the desk when added, and its width in grid columns. */
 const COLUMN: Partial<Record<string, { end: boolean; w: number }>> = {
   watchlist: { end: false, w: 7 },
-  scanner: { end: false, w: 8 },
   'order-entry': { end: true, w: 5 },
 };
 /** The ids the presets give these types, so a panel removed and added again is the same panel. */
@@ -118,7 +107,7 @@ export function startFrom(from: DeskPerpPresetId | 'scratch', markets: Markets):
   return { ...desk, links: { members: { ...desk.links?.members }, groups } };
 }
 
-/** The layouts a device starts with: the presets. */
+/** The layouts a device starts with: the three presets. */
 export function firstLayouts(names: Record<DeskPerpPresetId, string>, markets: Markets): PerpLayouts {
   return {
     layouts: DESK_PERP_PRESET_IDS.map((preset) => ({ id: preset, name: names[preset], desk: startFrom(preset, markets) })),

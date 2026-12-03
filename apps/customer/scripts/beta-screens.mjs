@@ -40,7 +40,6 @@ export const LAUNCH_NAMED = [
   'J-wallet-26',
   'J-charts-desk-20',
   'J-charts-desk-07',
-  'J-charts-desk-12',
 ];
 
 /** Each `order: 1` (or launch-named) journey's step paths, from a Playwright JSON report: `{ path: [journey, ...] }`. */

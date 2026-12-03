@@ -1,65 +1,76 @@
 // volt-room: /trade/screener
 import { TradeSubNav } from '../../../screens/trade/TradeSubNav';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { z } from 'zod';
 import { ohlcvSchema } from '@intafaced/exchange-contract/schemas';
+import type { SavedScreen } from '@intafaced/contracts/watchlists-preferences';
 import { RecordListTemplate, Sparkline, type RoomState } from '@intafaced/ui/lit/templates';
-import { Button, Checkbox, Select } from '@intafaced/ui/lit';
-import {
-  fmtAmount,
-  fmtPct,
-  fmtPrice,
-  pickSource,
-  useMarkets,
-  useSparklines,
-  useTickers,
-  useVenueDays,
-  useVenueMarketStates,
-  useVenueTickers,
-  type TickerRow,
-} from '../../../data';
+import { Button, Checkbox, Field, Select } from '@intafaced/ui/lit';
+import { fmtAmount, fmtPct, fmtPrice, useMarkets, useSparklines, useTickers, type TickerRow } from '../../../data';
 import { useSession } from '../../session';
-import { chartHrefFor, useWatchlists } from '../../watchlists';
+import { chartHrefFor, useSavedScreens, useWatchlists } from '../../watchlists';
 import {
   BLANK_FILTERS,
-  BOUNDS,
   DEFAULT_COLUMNS,
-  SCREEN_STARTS,
+  SCREEN_COLUMNS,
   SCREEN_TIMEFRAMES,
-  columnsFor,
-  draftOf,
+  boundOf,
+  findByName,
+  isBadBound,
   isCandleTimeframe,
-  kindOf,
   listSymbols,
-  orderRows,
   orderedColumns,
   resultsCsv,
   resultsFileName,
   screen,
-  startOf,
+  screenId,
   timeframeChange,
-  volumeOf,
+  withScreen,
   type CandleRow,
   type FilterStep,
   type Row,
   type ScreenColumn,
   type ScreenFilters,
-  type ScreenKind,
-  type ScreenSort,
-  type ScreenStart,
   type ScreenTimeframe,
 } from './model';
-import { BoundFields, useFilterDraft } from './BoundFields';
-import { SavedScreens, useScreenSaves } from './SavedScreens';
 import { screenerCopy } from './screener-copy';
 
 /**
  * The screener, /trade/screener (C-alerts-scan-07; J-charts-desk-12), on the record-list template. It screens the listed spot
- * markets, or the venue's perpetuals, and their tickers in the client: quote, 24 h change, 24 h volume and a last price range, over every market or one
+ * markets and their tickers in the client: quote, 24 h change, 24 h volume and a last price range, over every market or one
  * of the person's watchlists. Columns and the change column's timeframe are the person's pick; a 1 h, 4 h or 1 d change is
  * read from the candle route. A screen is kept on the account (`trade.screens`) under the owner's cap; a blank cap refuses
  * the save. A view only: nothing here places an order or changes a market.
  */
+
+type BoundKey = 'changeMin' | 'changeMax' | 'volumeMin' | 'lastMin' | 'lastMax';
+const BOUNDS: readonly BoundKey[] = ['changeMin', 'changeMax', 'volumeMin', 'lastMin', 'lastMax'];
+type Draft = Record<BoundKey, string> & { quote: string; over: string };
+const BLANK_DRAFT: Draft = { quote: '', changeMin: '', changeMax: '', volumeMin: '', lastMin: '', lastMax: '', over: 'all' };
+
+const draftOf = (filters: ScreenFilters): Draft => ({
+  quote: filters.quote ?? '',
+  changeMin: filters.changeMin ?? '',
+  changeMax: filters.changeMax ?? '',
+  volumeMin: filters.volumeMin ?? '',
+  lastMin: filters.lastMin ?? '',
+  lastMax: filters.lastMax ?? '',
+  over: filters.universe === 'list' && filters.listId ? `list:${filters.listId}` : 'all',
+});
+
+const filtersOf = (draft: Draft): ScreenFilters => {
+  const listId = draft.over.startsWith('list:') ? draft.over.slice(5) : null;
+  return {
+    quote: draft.quote === '' ? null : draft.quote,
+    changeMin: boundOf(draft.changeMin),
+    changeMax: boundOf(draft.changeMax),
+    volumeMin: boundOf(draft.volumeMin),
+    lastMin: boundOf(draft.lastMin),
+    lastMax: boundOf(draft.lastMax),
+    universe: listId ? 'list' : 'all',
+    listId,
+  };
+};
 
 type Cell = { state: 'value'; ratio: string } | { state: 'no-history' } | { state: 'not-served' } | { state: 'loading' };
 const candlesSchema = z.array(ohlcvSchema);
@@ -105,42 +116,32 @@ function useTimeframeChanges(symbols: readonly string[], tf: ScreenTimeframe, ti
   };
 }
 
-const EMPTY = { status: 'empty' } as const;
-
-/** The markets of one kind, their prices and, for perpetuals, their funding: our listing's spot markets or the venue's own contracts. */
-function useScreenMarkets(kind: ScreenKind) {
-  const spot = { markets: useMarkets(), tickers: useTickers({ intervalMs: 5000 }) };
-  const states = useVenueMarketStates();
-  const prices = useVenueTickers();
-  const venue = useMemo(() => {
-    const { perpetuals, tickers } = pickSource(states, EMPTY, EMPTY, prices);
-    const listed = states.status === 'ready' ? states.data.value.markets : [];
-    return { markets: perpetuals, tickers, funding: Object.fromEntries(listed.map((m) => [m.symbol, m.funding1h ?? null])) };
-  }, [states, prices]);
-  return kind === 'spot' ? { ...spot, funding: undefined } : venue;
+type RefusalWords = 'capUnset' | 'capExceeded' | 'versionConflict' | 'notSaved';
+function refusalWords(code: string): RefusalWords {
+  if (code === 'identity.saved_screen_cap_unset') return 'capUnset';
+  if (code === 'identity.saved_screen_cap_exceeded') return 'capExceeded';
+  if (code === 'preferences.version_conflict') return 'versionConflict';
+  return 'notSaved';
 }
 
 export function ScreenerRoom() {
   const { t } = screenerCopy.useCopy();
   const { userId } = useSession();
+  const markets = useMarkets();
+  const tickers = useTickers({ intervalMs: 5000 });
   const lists = useWatchlists();
+  const screens = useSavedScreens();
 
+  const [draft, setDraft] = useState<Draft>(BLANK_DRAFT);
   const [applied, setApplied] = useState<ScreenFilters>(BLANK_FILTERS);
-  const { draft, setDraft, bad, submit } = useFilterDraft(BLANK_FILTERS, setApplied);
+  const [bad, setBad] = useState<string | null>(null);
   const [columns, setColumns] = useState<ScreenColumn[]>([...DEFAULT_COLUMNS]);
-  const [pickedTf, setTf] = useState<ScreenTimeframe>('24h');
-  const [sort, setSort] = useState<ScreenSort | undefined>();
+  const [tf, setTf] = useState<ScreenTimeframe>('24h');
   const [view, setView] = useState<'table' | 'chart'>('table');
-  const kind = kindOf(applied);
-  const tf = kind === 'spot' ? pickedTf : '24h';
-  const { markets, tickers, funding } = useScreenMarkets(kind);
-  const saves = useScreenSaves(() => ({
-    filters: applied,
-    columns: orderedColumns(columns),
-    changeTimeframe: tf,
-    ...(sort ? { sort } : {}),
-  }));
-  const { screens, openScreen } = saves;
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [name, setName] = useState('');
+  const [replacing, setReplacing] = useState<SavedScreen | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const marketRows = useMemo(() => (markets.status === 'ready' ? markets.data : []), [markets]);
   const tickerMap = tickers.status === 'ready' ? tickers.data : undefined;
@@ -150,16 +151,15 @@ export function ScreenerRoom() {
     [applied.universe, applied.listId, lists.value],
   );
   const listGone = applied.universe === 'list' && universe === null;
-  const screened = useMemo(() => {
-    const { rows, removedBy } = screen(marketRows, tickerMap, applied, listGone ? [] : universe, funding);
-    return { rows: orderRows(rows, sort, kindOf(applied)), removedBy };
-  }, [marketRows, tickerMap, applied, universe, listGone, funding, sort]);
+  const screened = useMemo(
+    () => screen(marketRows, tickerMap, applied, listGone ? [] : universe),
+    [marketRows, tickerMap, applied, universe, listGone],
+  );
   const symbols = screened.rows.map((row) => row.market.symbol);
   const changeOf = useTimeframeChanges(symbols, tf, tickerMap);
-  const sparks = useSparklines(view === 'chart' && kind === 'spot' ? symbols : []);
-  const days = useVenueDays(view === 'chart' && kind === 'perpetual' ? symbols : []);
-  const offered = columnsFor(kind);
-  const shown = offered.filter((column) => columns.includes(column));
+  const sparks = useSparklines(view === 'chart' ? symbols : []);
+  const shown = orderedColumns(columns);
+  const openScreen = screens.value.find((item) => item.id === openId) ?? null;
   const signedIn = userId != null;
 
   const listsRead = !signedIn || lists.status === 'ready' || lists.status === 'error';
@@ -171,27 +171,76 @@ export function ScreenerRoom() {
         ? 'loading'
         : 'ready';
 
+  const onApply = (event: FormEvent) => {
+    event.preventDefault();
+    const label: Record<BoundKey, string> = {
+      changeMin: t('changeMin'),
+      changeMax: t('changeMax'),
+      volumeMin: t('volumeMin'),
+      lastMin: t('lastMin'),
+      lastMax: t('lastMax'),
+    };
+    const wrong = BOUNDS.find((key) => isBadBound(draft[key]));
+    if (wrong) {
+      setBad(t('badBound', { label: label[wrong], value: draft[wrong] }));
+      return;
+    }
+    setBad(null);
+    setApplied(filtersOf(draft));
+  };
+
   const open = (id: string) => {
-    const saved = saves.open(id);
-    if (!saved) return;
+    const saved = screens.value.find((item) => item.id === id);
+    setNotice(null);
+    setReplacing(null);
+    if (!saved) {
+      setOpenId(null);
+      return;
+    }
+    setOpenId(saved.id);
+    setName(saved.name);
     setDraft(draftOf(saved.filters));
     setApplied(saved.filters);
     setColumns(orderedColumns(saved.columns));
     setTf(saved.changeTimeframe);
-    setSort(saved.sort);
+  };
+
+  const store = async (record: SavedScreen, done: 'savedDone' | 'updatedDone') => {
+    const outcome = await screens.commit((current) => withScreen(current ?? [], record));
+    if (outcome.ok) {
+      setOpenId(record.id);
+      setNotice(t(done, { name: record.name }));
+    } else setNotice(t(refusalWords(outcome.code)));
+  };
+
+  const current = (id: string, screenName: string): SavedScreen => ({
+    id,
+    name: screenName.trim(),
+    filters: applied,
+    columns: orderedColumns(columns),
+    changeTimeframe: tf,
+  });
+
+  const onSave = () => {
+    setNotice(null);
+    const trimmed = name.trim();
+    if (!trimmed) {
+      setNotice(t('nameNeeded'));
+      return;
+    }
+    const existing = findByName(screens.value, trimmed);
+    if (existing) {
+      setReplacing(existing);
+      return;
+    }
+    void store(current(screenId(trimmed), trimmed), 'savedDone');
   };
 
   const onExport = () => {
-    const csv = resultsCsv(
-      screened.rows,
-      shown,
-      tf,
-      (row) => {
-        const cell = changeOf(row.market.symbol);
-        return cell.state === 'value' ? cell.ratio : null;
-      },
-      kind,
-    );
+    const csv = resultsCsv(screened.rows, columns, tf, (row) => {
+      const cell = changeOf(row.market.symbol);
+      return cell.state === 'value' ? cell.ratio : null;
+    });
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
     const anchor = document.createElement('a');
     anchor.href = url;
@@ -232,24 +281,24 @@ export function ScreenerRoom() {
   const listName = (id: string | null) => lists.value.find((item) => item.id === id)?.name ?? id ?? '';
   const appliedLine = [
     openScreen ? t('appliedScreen', { name: openScreen.name }) : null,
-    kind === 'perpetual' ? t('appliedPerpetuals') : null,
     applied.universe === 'list' ? t('appliedOverList', { name: listName(applied.listId) }) : t('appliedOverAll'),
     ...(['quote', ...BOUNDS] as const).map(named),
   ]
     .filter(Boolean)
     .join(' · ');
 
+  const field = (key: BoundKey) => (
+    <Field
+      key={key}
+      label={t(key)}
+      aria-label={t(key)}
+      value={draft[key]}
+      onChange={(event) => setDraft({ ...draft, [key]: event.currentTarget.value })}
+    />
+  );
+
   const filtersSlot = (
-    <form aria-label={t('filters')} onSubmit={submit}>
-      <Select
-        label={t('kind')}
-        value={draft.kind}
-        onChange={(value) => setDraft({ ...draft, kind: value as ScreenKind, quote: '' })}
-        options={[
-          { value: 'spot', label: t('kind_spot') },
-          { value: 'perpetual', label: t('kind_perpetual') },
-        ]}
-      />
+    <form aria-label={t('filters')} onSubmit={onApply}>
       <Select
         label={t('over')}
         value={draft.over}
@@ -263,9 +312,9 @@ export function ScreenerRoom() {
         label={t('quote')}
         value={draft.quote}
         onChange={(value) => setDraft({ ...draft, quote: value })}
-        options={[{ value: '', label: t('anyQuote') }, ...(draft.kind === kind ? quotes : [])]}
+        options={[{ value: '', label: t('anyQuote') }, ...quotes]}
       />
-      <BoundFields draft={draft} setDraft={setDraft} />
+      {BOUNDS.map(field)}
       <Button type="submit" tone="primary">
         {t('apply')}
       </Button>
@@ -275,24 +324,19 @@ export function ScreenerRoom() {
     </form>
   );
 
-  const columnLabel = (column: ScreenColumn) =>
-    column === 'change'
-      ? t('col_change', { tf: t(`tfShort_${tf}`) })
-      : t(column === 'volume' && kind === 'perpetual' ? 'col_volume_perpetual' : `col_${column}`);
-
   const toolsSlot = (
     <div className="lt-stack">
       <div className="lt-stack" role="group" aria-labelledby="screener-columns">
         <span id="screener-columns" className="lt-hint">
           {t('columns')}
         </span>
-        {offered.map((column) => (
+        {SCREEN_COLUMNS.map((column) => (
           <Checkbox
             key={column}
             checked={columns.includes(column)}
             onCheckedChange={(on) => setColumns(on ? orderedColumns([...columns, column]) : columns.filter((item) => item !== column))}
           >
-            {columnLabel(column)}
+            {column === 'change' ? t('col_change', { tf: t(`tfShort_${tf}`) }) : t(`col_${column}`)}
           </Checkbox>
         ))}
       </div>
@@ -300,21 +344,9 @@ export function ScreenerRoom() {
         label={t('timeframe')}
         value={tf}
         onChange={(value) => setTf(value as ScreenTimeframe)}
-        options={(kind === 'spot' ? SCREEN_TIMEFRAMES : (['24h'] as const)).map((item) => ({ value: item, label: t(`tf_${item}`) }))}
+        options={SCREEN_TIMEFRAMES.map((item) => ({ value: item, label: t(`tf_${item}`) }))}
       />
-      {kind === 'spot' ? <p>{t('timeframeNote')}</p> : null}
-      <Select
-        label={t('sort')}
-        value={startOf(sort) ?? ''}
-        onChange={(value) => setSort(value === '' ? undefined : SCREEN_STARTS[value as ScreenStart])}
-        options={[
-          { value: '', label: t('sort_listing') },
-          ...(['gainers', 'losers', 'volume', ...(kind === 'perpetual' ? (['funding'] as const) : [])] as const).map((start) => ({
-            value: start,
-            label: t(`sort_${start}`),
-          })),
-        ]}
-      />
+      <p>{t('timeframeNote')}</p>
       <div role="group" aria-label={t('view')}>
         <Button type="button" tone="secondary" aria-pressed={view === 'table'} onClick={() => setView('table')}>
           {t('viewTable')}
@@ -323,7 +355,68 @@ export function ScreenerRoom() {
           {t('viewChart')}
         </Button>
       </div>
-      {signedIn ? <SavedScreens saves={saves} open={open} /> : null}
+      {signedIn ? (
+        <div>
+          <Select
+            label={t('saved')}
+            value={openId ?? ''}
+            onChange={open}
+            disabled={screens.status !== 'ready'}
+            options={[
+              { value: '', label: screens.value.length === 0 ? t('savedNone') : t('savedPick') },
+              ...screens.value.map((item) => ({ value: item.id, label: item.name })),
+            ]}
+          />
+          {screens.status === 'error' ? (
+            <p role="alert">
+              {t('savedLoadFailed')}{' '}
+              <Button type="button" tone="secondary" onClick={screens.reload}>
+                {t('retry')}
+              </Button>
+            </p>
+          ) : null}
+          <Field
+            label={t('screenName')}
+            aria-label={t('screenName')}
+            value={name}
+            maxLength={60}
+            onChange={(event) => setName(event.currentTarget.value)}
+          />
+          <Button type="button" tone="secondary" onClick={onSave} disabled={screens.status !== 'ready' || screens.busy}>
+            {t('save')}
+          </Button>
+          {openScreen ? (
+            <Button
+              tone="secondary"
+              type="button"
+              onClick={() => void store(current(openScreen.id, openScreen.name), 'updatedDone')}
+              disabled={screens.status !== 'ready' || screens.busy}
+            >
+              {t('update', { name: openScreen.name })}
+            </Button>
+          ) : null}
+          {replacing ? (
+            <div role="alertdialog" aria-label={t('replaceAsk', { name: replacing.name })}>
+              <p>{t('replaceAsk', { name: replacing.name })}</p>
+              <Button
+                tone="secondary"
+                type="button"
+                onClick={() => {
+                  const target = replacing;
+                  setReplacing(null);
+                  void store(current(target.id, target.name), 'savedDone');
+                }}
+              >
+                {t('replace')}
+              </Button>
+              <Button type="button" tone="secondary" onClick={() => setReplacing(null)}>
+                {t('keep')}
+              </Button>
+            </div>
+          ) : null}
+          {notice ? <p role="status">{notice}</p> : null}
+        </div>
+      ) : null}
     </div>
   );
 
@@ -336,9 +429,15 @@ export function ScreenerRoom() {
           ? t('loadingCell')
           : cell.state === 'not-served'
             ? t('notServed')
-            : t(kind === 'spot' ? 'noHistory' : 'notPublished');
+            : t('noHistory');
     return (
-      <td key="change" data-column="change" data-align="end" data-state={cell.state} data-label={columnLabel('change')}>
+      <td
+        key="change"
+        data-column="change"
+        data-align="end"
+        data-state={cell.state}
+        data-label={t('col_change', { tf: t(`tfShort_${tf}`) })}
+      >
         {text}
       </td>
     );
@@ -346,17 +445,10 @@ export function ScreenerRoom() {
 
   const valueCell = (row: Row, column: Exclude<ScreenColumn, 'change'>) => {
     const ticker = row.ticker;
-    const value =
-      { last: ticker?.last, volume: volumeOf(row, kind), high: ticker?.high24h, low: ticker?.low24h, funding: row.funding }[column] ?? null;
-    const known = (figure: string) =>
-      column === 'funding'
-        ? fmtPct(figure, { places: 4 })
-        : column === 'volume'
-          ? fmtAmount(figure, { compact: kind === 'perpetual' })
-          : fmtPrice(figure, row.market.tickSize);
-    const text = value === null ? t(kind === 'spot' ? 'noHistory' : 'notPublished') : known(value);
+    const value = { last: ticker?.last, volume: ticker?.baseVolume24h, high: ticker?.high24h, low: ticker?.low24h }[column] ?? null;
+    const text = value === null ? t('noHistory') : column === 'volume' ? fmtAmount(value) : fmtPrice(value, row.market.tickSize);
     return (
-      <td key={column} data-column={column} data-align="end" data-label={columnLabel(column)}>
+      <td key={column} data-column={column} data-align="end" data-label={t(`col_${column}`)}>
         {text}
       </td>
     );
@@ -369,7 +461,7 @@ export function ScreenerRoom() {
           <th scope="col">{t('col_symbol')}</th>
           {shown.map((column) => (
             <th key={column} scope="col" data-align="end">
-              {columnLabel(column)}
+              {column === 'change' ? t('col_change', { tf: t(`tfShort_${tf}`) }) : t(`col_${column}`)}
             </th>
           ))}
         </tr>
@@ -388,11 +480,10 @@ export function ScreenerRoom() {
   );
 
   const sparkData = sparks.status === 'ready' ? sparks.data : {};
-  const dayData = days.status === 'ready' ? days.data : {};
   const grid = (
     <ul aria-label={t('charts')}>
       {screened.rows.map((row) => {
-        const points = sparkData[row.market.symbol] ?? dayData[row.market.symbol]?.closes ?? [];
+        const points = sparkData[row.market.symbol] ?? [];
         const cell = changeOf(row.market.symbol);
         return (
           <li key={row.market.symbol} data-symbol={row.market.symbol}>
@@ -404,7 +495,7 @@ export function ScreenerRoom() {
                 <Sparkline values={points} label={t('chartLabel', { symbol: row.market.symbol })} />
               </div>
             ) : (
-              <p data-chart={sparks.status === 'loading' || days.status === 'loading' ? 'loading' : 'no-history'}>{t('chartNone')}</p>
+              <p data-chart={sparks.status === 'loading' ? 'loading' : 'no-history'}>{t('chartNone')}</p>
             )}
             <p>
               {fmtPrice(row.ticker?.last ?? null, row.market.tickSize)} · {cell.state === 'value' ? fmtPct(cell.ratio) : t('noHistory')}
