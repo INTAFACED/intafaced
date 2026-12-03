@@ -33276,22 +33276,41 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": ["spot", "perpetual"]
                             }
                           },
                           "required": ["quote", "changeMin", "changeMax", "volumeMin", "lastMin", "lastMax", "universe", "listId"],
                           "additionalProperties": false
                         },
                         "columns": {
-                          "maxItems": 5,
+                          "maxItems": 6,
                           "type": "array",
                           "items": {
                             "type": "string",
-                            "enum": ["last", "change", "volume", "high", "low"]
+                            "enum": ["last", "change", "volume", "high", "low", "funding"]
                           }
                         },
                         "changeTimeframe": {
                           "type": "string",
                           "enum": ["24h", "4h", "1h", "1d"]
+                        },
+                        "sort": {
+                          "type": "object",
+                          "properties": {
+                            "by": {
+                              "type": "string",
+                              "enum": ["change", "volume", "funding"]
+                            },
+                            "direction": {
+                              "type": "string",
+                              "enum": ["asc", "desc"]
+                            }
+                          },
+                          "required": ["by", "direction"],
+                          "additionalProperties": false
                         }
                       },
                       "required": ["id", "name", "filters", "columns", "changeTimeframe"],
@@ -33594,7 +33613,7 @@
                                     },
                                     "preset": {
                                       "type": "string",
-                                      "enum": ["classic", "advanced", "trade", "chart-focus", "two-charts"]
+                                      "enum": ["classic", "advanced", "trade", "chart-focus", "two-charts", "scanner"]
                                     },
                                     "panels": {
                                       "minItems": 1,
@@ -33973,7 +33992,7 @@
                                     },
                                     "preset": {
                                       "type": "string",
-                                      "enum": ["classic", "advanced", "trade", "chart-focus", "two-charts"]
+                                      "enum": ["classic", "advanced", "trade", "chart-focus", "two-charts", "scanner"]
                                     },
                                     "panels": {
                                       "minItems": 1,
@@ -35476,22 +35495,41 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": ["spot", "perpetual"]
                             }
                           },
                           "required": ["quote", "changeMin", "changeMax", "volumeMin", "lastMin", "lastMax", "universe", "listId"],
                           "additionalProperties": false
                         },
                         "columns": {
-                          "maxItems": 5,
+                          "maxItems": 6,
                           "type": "array",
                           "items": {
                             "type": "string",
-                            "enum": ["last", "change", "volume", "high", "low"]
+                            "enum": ["last", "change", "volume", "high", "low", "funding"]
                           }
                         },
                         "changeTimeframe": {
                           "type": "string",
                           "enum": ["24h", "4h", "1h", "1d"]
+                        },
+                        "sort": {
+                          "type": "object",
+                          "properties": {
+                            "by": {
+                              "type": "string",
+                              "enum": ["change", "volume", "funding"]
+                            },
+                            "direction": {
+                              "type": "string",
+                              "enum": ["asc", "desc"]
+                            }
+                          },
+                          "required": ["by", "direction"],
+                          "additionalProperties": false
                         }
                       },
                       "required": ["id", "name", "filters", "columns", "changeTimeframe"],
@@ -35806,7 +35844,7 @@
                                     },
                                     "preset": {
                                       "type": "string",
-                                      "enum": ["classic", "advanced", "trade", "chart-focus", "two-charts"]
+                                      "enum": ["classic", "advanced", "trade", "chart-focus", "two-charts", "scanner"]
                                     },
                                     "panels": {
                                       "minItems": 1,
@@ -36185,7 +36223,7 @@
                                     },
                                     "preset": {
                                       "type": "string",
-                                      "enum": ["classic", "advanced", "trade", "chart-focus", "two-charts"]
+                                      "enum": ["classic", "advanced", "trade", "chart-focus", "two-charts", "scanner"]
                                     },
                                     "panels": {
                                       "minItems": 1,

@@ -18,6 +18,7 @@ import { DeskSettingsKey } from './DeskSettings';
 import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
 import { AccountChip, HotkeysEntry } from './DeskAccount';
 import { DeskMarkets } from './DeskMarkets';
+import { DeskScanner } from './DeskScanner';
 import { Panel, type PanelHead } from './Panel';
 import { PerpsChart, useChartView } from './PerpsChart';
 import { useTradingKeys } from './trading-keys';
@@ -60,9 +61,9 @@ export const LAYOUTS_KEY = 'intafaced.trade.perps.layouts';
 
 /**
  * The new perp desk's frame (Desk 1's arrangement, the redesign's chrome): the top bar with the layout tabs, the totals
- * strip, then the shown layout's panels in docked columns (`layouts.ts`). The three presets are Trade (markets, the
- * chart over the positions, the order ticket a full-height column), Chart focus (no markets column, a taller chart) and
- * Two charts (a second chart in its own link group). Every border between panels is dragged (or moved with the arrow
+ * strip, then the shown layout's panels in docked columns (`layouts.ts`). The presets are Trade (markets, the
+ * chart over the positions, the order ticket a full-height column), Chart focus (no markets column, a taller chart),
+ * Two charts (a second chart in its own link group) and Scanner (the market scanner, the chart and the ticket). Every border between panels is dragged (or moved with the arrow
  * keys) a grid step at a time; a double click puts it back where the layout's preset has it. Each change is kept on this
  * device. The frame fills the window below the app's bar, each panel scrolling on its own, so the page itself never
  * scrolls on a computer. On a phone the panels stack in the page.
@@ -79,6 +80,7 @@ export function PerpsFrame(parts: DeskParts) {
     trade: t('Preset trade'),
     'chart-focus': t('Preset chart focus'),
     'two-charts': t('Preset two charts'),
+    scanner: t('Preset scanner'),
   };
   const [state, setState] = useDeviceStored<PerpLayouts>(
     LAYOUTS_KEY,
@@ -231,7 +233,7 @@ function fitToWindow(el: HTMLDivElement | null) {
 
 /**
  * The layout tabs at the start of the top bar (S10): one per layout, the shown one lit, each with its own menu (rename,
- * delete); then + opens the new-layout popover: start from scratch, or from one of the three presets. + sits after the
+ * delete); then + opens the new-layout popover: start from scratch, or from one of the presets. + sits after the
  * tabs, outside their scrolling strip, so the popover it opens is drawn whole over the desk instead of clipped by it.
  */
 function LayoutTabs({
@@ -487,6 +489,7 @@ function Node({
 
 const PANEL_WORDS = {
   watchlist: { name: 'Markets', testId: 'perps-markets' },
+  scanner: { name: 'Scanner', testId: 'perps-scanner' },
   chart: { name: 'Chart', testId: 'perps-chart' },
   positions: { name: 'Positions and orders', testId: 'perps-blotter' },
   'order-entry': { name: 'Order', testId: 'perps-ticket' },
@@ -587,6 +590,10 @@ function LayoutPanel({ parts, desk, deskMarket, layer, setDesk, applyLink, openA
           </PortalContainer>
           {parts.header}
         </>
+      ) : panel.type === 'scanner' ? (
+        <PortalContainer container={layer}>
+          <DeskScanner status={parts.status} perps={parts.perps} market={parts.market} choose={head.choose} />
+        </PortalContainer>
       ) : panel.type === 'positions' ? (
         <>
           {parts.blotter}
