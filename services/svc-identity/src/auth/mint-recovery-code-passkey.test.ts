@@ -5,7 +5,7 @@ import * as totp from './totp.js';
 import { requireVerifiedPasskey } from './mint-api-key-passkey.js';
 import { mintRecoveryCodeAfterPasskey, verifiedPasskeyMintsRecoveryCode } from './mint-recovery-code-passkey.js';
 
-const { hashToken } = passwords;
+const { verifyRecoveryCodeHash } = passwords;
 
 // The shared generator and hash, and the WebAuthn library, watched (each still runs for real).
 vi.mock('./totp.js', async (importOriginal) => {
@@ -14,7 +14,7 @@ vi.mock('./totp.js', async (importOriginal) => {
 });
 vi.mock('./passwords.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('./passwords.js')>();
-  return { ...real, hashToken: vi.fn(real.hashToken) };
+  return { ...real, hashRecoveryCode: vi.fn(real.hashRecoveryCode) };
 });
 vi.mock('@simplewebauthn/server', async (importOriginal) => {
   const real = await importOriginal<typeof import('@simplewebauthn/server')>();
@@ -105,13 +105,16 @@ describe('mintRecoveryCodeAfterPasskey', () => {
     expect(sql.updates).toEqual([]);
   });
 
-  it('mints one recovery code after lastVerifiedAt; stores the hash, not the plaintext', async () => {
+  it('mints one recovery code after lastVerifiedAt; stores a salted hash, not the plaintext', async () => {
     const sql = fakeSql({ webauthn_creds: [verified], recovery_code_hashes: [] });
     const minted = await mintRecoveryCodeAfterPasskey(sql, { userId: A });
     expect(minted.code).toMatch(codeShape);
     expect(sql.updates).toHaveLength(1);
-    const written = sql.updates[0] as unknown[];
-    expect(written).toContainEqual([hashToken(minted.code)]);
+    const written = sql.updates[0] as [string[], string];
+    expect(written[0]).toHaveLength(1);
+    const storedHash = written[0][0]!;
+    expect(storedHash.startsWith('$argon2') || storedHash.startsWith('$scrypt$')).toBe(true);
+    expect(await verifyRecoveryCodeHash(storedHash, minted.code)).toBe(true);
     expect(written.some((value) => value === minted.code)).toBe(false);
   });
 
@@ -123,17 +126,20 @@ describe('mintRecoveryCodeAfterPasskey', () => {
     expect(sql.updates).toEqual([]);
   });
 
-  it('mints through generateRecoveryCodes and stores hashToken of it beside the old hashes; no invented challenge', async () => {
+  it('mints through generateRecoveryCodes and stores a salted hash beside the old hashes; no invented challenge', async () => {
     vi.mocked(totp.generateRecoveryCodes).mockClear();
-    vi.mocked(passwords.hashToken).mockClear();
+    vi.mocked(passwords.hashRecoveryCode).mockClear();
     const sql = fakeSql({ webauthn_creds: [verified], recovery_code_hashes: ['old-hash'] });
     const minted = await mintRecoveryCodeAfterPasskey(sql, { userId: A });
     // One code from the shared generator, and the code handed back is the one it made.
     expect(vi.mocked(totp.generateRecoveryCodes).mock.calls).toEqual([[1]]);
     expect(vi.mocked(totp.generateRecoveryCodes).mock.results[0]?.value).toEqual([minted.code]);
-    // The stored hash is the shared hashToken's, appended to the hashes already held.
-    expect(vi.mocked(passwords.hashToken).mock.calls).toEqual([[minted.code]]);
-    expect(sql.updates[0]).toEqual([['old-hash', hashToken(minted.code)], A]);
+    // The stored hash is the shared salted hashRecoveryCode's, appended to the hashes already held.
+    expect(vi.mocked(passwords.hashRecoveryCode).mock.calls).toEqual([[minted.code]]);
+    const updated = sql.updates[0] as [string[], string];
+    expect(updated[1]).toBe(A);
+    expect(updated[0][0]).toBe('old-hash');
+    expect(await verifyRecoveryCodeHash(updated[0][1]!, minted.code)).toBe(true);
     // Its statements are the gate's read and the one update: no challenge is written, no ceremony started.
     expect(sql.statements).toHaveLength(2);
     expect(sql.statements.filter((s) => /insert\s+(into\s+)?challenges/.test(s))).toEqual([]);

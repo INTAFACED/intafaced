@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { postgresAvailable, type TestDatabase } from '@intafaced/db';
 import { createTestDatabase } from '../fixture-truncate.testkit.js';
-import { hashToken } from './passwords.js';
+import { hashToken, indexOfVerifiedRecoveryCode, verifyRecoveryCodeHash } from './passwords.js';
 import { MemoryPendingTotpEnrolmentStore } from './pending-totp-store.js';
 import { generateSecret, matchTotpStep, totp } from './totp.js';
 import { encryptTotpSecret } from './totp-crypto.js';
@@ -177,9 +177,17 @@ if (!available) {
       expect(new Set(done.recoveryCodes).size).toBe(10);
       const after = await row(id);
       expect(after.totp_label).toBe('Old phone');
-      // Only hashes are stored, and the code left over from the old set no longer works.
-      expect(after.recovery_code_hashes).toEqual(done.recoveryCodes.map((c) => hashToken(c)));
-      expect(after.recovery_code_hashes).not.toContain(hashToken('KEEP-1'));
+      // Only salted hashes are stored, each matching its issued code, and the old set no longer works.
+      const storedHashes = Array.isArray(after.recovery_code_hashes)
+        ? after.recovery_code_hashes.filter((h): h is string => typeof h === 'string')
+        : [];
+      expect(storedHashes).toHaveLength(done.recoveryCodes.length);
+      for (let i = 0; i < done.recoveryCodes.length; i++) {
+        const stored = storedHashes[i]!;
+        expect(stored.startsWith('$argon2') || stored.startsWith('$scrypt$')).toBe(true);
+        expect(await verifyRecoveryCodeHash(stored, done.recoveryCodes[i]!)).toBe(true);
+      }
+      expect(await indexOfVerifiedRecoveryCode(storedHashes, 'KEEP-1')).toBe(-1);
     });
 
     it('replace ends every other session and every other device trust in the same step, and keeps the one replacing', async () => {

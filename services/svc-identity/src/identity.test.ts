@@ -490,9 +490,9 @@ if (!available) {
       `;
       const hashes = normalizeStringList(after[0]!.recovery_code_hashes);
       expect(hashes).toHaveLength(recoveryCodes.length);
-      // Hashes are hex digests — never the plaintext code shape.
+      // Newly issued codes are stored as salted password hashes — never plaintext or unsalted SHA-256.
       for (const h of hashes) {
-        expect(h).toMatch(/^[a-f0-9]{64}$/);
+        expect(h.startsWith('$argon2') || h.startsWith('$scrypt$')).toBe(true);
         expect(recoveryCodes).not.toContain(h);
       }
 

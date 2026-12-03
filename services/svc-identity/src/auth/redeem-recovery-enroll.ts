@@ -7,7 +7,6 @@
  * reserved first, the code is claimed under `SELECT ... FOR UPDATE`, so it can never be
  * used twice, and a success clears the counter.
  */
-import { transaction } from '@intafaced/db';
 import type { Sql } from 'postgres';
 import type { StoredPasskey } from './enroll-passkey.js';
 import { queueFactorChangedNotice } from './factor-changed-notice.js';
@@ -37,14 +36,12 @@ export async function enrollPasskeyAfterRecoveryCode(
   input: { userId: string; code: string; cred: StoredPasskey },
 ): Promise<{ credentialId: string }> {
   recoveryCodeEnrollsPasskey(input.code);
-  return redeemRecoveryCode(sql, { userId: input.userId, code: input.code, make }, async () => {
-    await transaction(sql, async (tx) => {
-      const rows = await tx<Array<{ webauthn_creds: unknown }>>`SELECT webauthn_creds FROM users WHERE id = ${input.userId} FOR UPDATE`;
-      if (!rows[0]) throw make('User not found', 'auth.not_found');
-      const creds = Array.isArray(rows[0].webauthn_creds) ? (rows[0].webauthn_creds as StoredPasskey[]) : [];
-      await tx`UPDATE users SET webauthn_creds = ${tx.json([...creds, input.cred] as never)}, updated_at = now() WHERE id = ${input.userId}`;
-      await queueFactorChangedNotice(tx, { userId: input.userId, change: 'passkey_added', now: new Date() });
-    });
+  return redeemRecoveryCode(sql, { userId: input.userId, code: input.code, make }, async (tx) => {
+    const rows = await tx<Array<{ webauthn_creds: unknown }>>`SELECT webauthn_creds FROM users WHERE id = ${input.userId} FOR UPDATE`;
+    if (!rows[0]) throw make('User not found', 'auth.not_found');
+    const creds = Array.isArray(rows[0].webauthn_creds) ? (rows[0].webauthn_creds as StoredPasskey[]) : [];
+    await tx`UPDATE users SET webauthn_creds = ${tx.json([...creds, input.cred] as never)}, updated_at = now() WHERE id = ${input.userId}`;
+    await queueFactorChangedNotice(tx, { userId: input.userId, change: 'passkey_added', now: new Date() });
     return { credentialId: input.cred.credentialId };
   });
 }
