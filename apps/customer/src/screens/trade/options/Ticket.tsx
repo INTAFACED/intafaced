@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, type Dispatch, type SetStateAction } from 'react';
 import { Button, Segmented, Switch, formatAsOf } from '@intafaced/ui/lit';
 import { DecimalInput, Dialog, KeyValue } from '@intafaced/ui/lit/templates';
 import { dec, fmtAmount, type Loadable } from '../rooms/ui';
@@ -13,9 +13,16 @@ import { placesOf } from '../desk/text';
 import { optionsCopy } from './copy';
 import { isComplete, isOpen } from './ChainTab';
 import { ticketBlock, ticketCost, timeLeft, type Side } from './model';
-import { kvRows, PickField } from './shared';
+import { kvRows, PickField, useFigure } from './shared';
 
 type Tif = 'GTC' | 'IOC' | 'FOK';
+/** What the person typed for the contract; a room that draws its payoff from the same numbers holds it (`entry`). */
+export interface TicketEntry {
+  side: Side;
+  size: string;
+  price: string;
+}
+export const BLANK_ENTRY: TicketEntry = { side: 'buy', size: '', price: '' };
 interface Review {
   draft: Draft;
   preview: Preview;
@@ -26,20 +33,26 @@ export function Ticket({
   hasContracts = true,
   policy,
   writer,
+  entry,
 }: {
   market: ListedMarket | null;
   hasContracts?: boolean;
   policy: Loadable<OptionsPolicy>;
   writer: RoomWriter;
+  entry?: readonly [TicketEntry, Dispatch<SetStateAction<TicketEntry>>];
 }) {
   const { t } = optionsCopy.useCopy();
   const postOnlyId = useId();
   const now = useNow(30_000);
   const api = useDeskApi();
   const refresh = useRefreshPrivate();
-  const [side, setSide] = useState<Side>('buy');
-  const [size, setSize] = useState('');
-  const [price, setPrice] = useState('');
+  const own = useState(BLANK_ENTRY);
+  const [{ side, size, price }, setEntry] = entry ?? own;
+  const figureOf = useFigure();
+  const figure = (text: string) => figureOf(text, market?.paper);
+  const setSide = (next: Side) => setEntry((held) => ({ ...held, side: next }));
+  const setSize = (next: string) => setEntry((held) => ({ ...held, size: next }));
+  const setPrice = (next: string) => setEntry((held) => ({ ...held, price: next }));
   const [tif, setTif] = useState<Tif>('GTC');
   const [postOnly, setPostOnly] = useState(false);
   const [review, setReview] = useState<Review | null>(null);
@@ -144,7 +157,7 @@ export function Ticket({
 
   const quote = market?.quote ?? '';
   const reviewCost = review ? cost(review.preview) : null;
-  const money = (a: { amount: string; asset: string }) => `${fmtAmount(a.amount, { places: 8 })} ${a.asset}`;
+  const money = (a: { amount: string; asset: string }) => figure(`${fmtAmount(a.amount, { places: 8 })} ${a.asset}`);
   // The service records a paper order with no hold (svc-trade preview returns holdAmount 0 for paper). Only then is
   // "nothing is held" true; any other figure the service sends is shown as it is.
   const heldAmount = review?.preview.holdAmount ?? null;
@@ -153,18 +166,18 @@ export function Ticket({
     ? paperNothingHeld
       ? [
           { label: reviewCost.direction === 'pay' ? t('Premium you pay') : t('Premium you receive'), value: money(reviewCost.premium) },
-          { label: t('Fee, estimate'), value: reviewCost.fee ? `${fmtAmount(reviewCost.fee, { places: 8 })} ${quote}` : null },
+          { label: t('Fee, estimate'), value: reviewCost.fee ? figure(`${fmtAmount(reviewCost.fee, { places: 8 })} ${quote}`) : null },
           { label: t('Held by the service'), value: t('Paper nothing held') },
         ]
       : [
           { label: reviewCost.direction === 'pay' ? t('Premium you pay') : t('Premium you receive'), value: money(reviewCost.premium) },
           { label: t('Collateral held, estimate'), value: reviewCost.collateral ? money(reviewCost.collateral) : t('None for a buy') },
-          { label: t('Fee, estimate'), value: reviewCost.fee ? `${fmtAmount(reviewCost.fee, { places: 8 })} ${quote}` : null },
+          { label: t('Fee, estimate'), value: reviewCost.fee ? figure(`${fmtAmount(reviewCost.fee, { places: 8 })} ${quote}`) : null },
           {
             label: t('Held by the service'),
             value:
               review?.preview.holdAmount && review.preview.holdAsset
-                ? `${fmtAmount(review.preview.holdAmount, { places: 8 })} ${review.preview.holdAsset}`
+                ? figure(`${fmtAmount(review.preview.holdAmount, { places: 8 })} ${review.preview.holdAsset}`)
                 : null,
           },
           { label: t('Total to commit'), value: money(reviewCost.total) },
@@ -183,7 +196,7 @@ export function Ticket({
           rows={kvRows([
             { label: t('Contract'), value: market.symbol, mono: true },
             { label: t('Call or put'), value: market.optionType ? (market.optionType === 'call' ? t('Call') : t('Put')) : null },
-            { label: t('Strike'), value: market.strike ? fmtAmount(market.strike, { places: 8 }) : null },
+            { label: t('Strike'), value: market.strike ? figure(fmtAmount(market.strike, { places: 8 })) : null },
             { label: t('Expires'), value: expiresText },
             { label: t('Settles in'), value: market.settle },
             { label: t('Kind'), value: market.paper ? t('Paper') : t('Live') },
@@ -206,7 +219,7 @@ export function Ticket({
 
       <DecimalInput
         label={t('Size in contracts')}
-        hint={market ? t('Step {step}', { step: market.precision.amount }) : undefined}
+        hint={market ? t('Step {step}', { step: figure(market.precision.amount) }) : undefined}
         precision={market ? placesOf(market.precision.amount) : 8}
         value={size}
         onValueChange={setSize}
@@ -214,7 +227,7 @@ export function Ticket({
       />
       <DecimalInput
         label={t('Limit price')}
-        hint={market ? t('Step {step}', { step: market.precision.price }) : undefined}
+        hint={market ? t('Step {step}', { step: figure(market.precision.price) }) : undefined}
         precision={market ? placesOf(market.precision.price) : 8}
         value={price}
         onValueChange={setPrice}
@@ -283,9 +296,9 @@ export function Ticket({
             <p className="lt-hint">
               {t(paperNothingHeld ? 'Confirm paper body' : 'Confirm order body', {
                 side: side === 'buy' ? t('Buy') : t('Sell'),
-                size: fmtAmount(review.draft.amount, { places: 8 }),
+                size: figure(fmtAmount(review.draft.amount, { places: 8 })),
                 contract: review.draft.symbol,
-                price: `${fmtAmount(review.draft.price ?? null, { places: 8 })} ${quote}`,
+                price: figure(`${fmtAmount(review.draft.price ?? null, { places: 8 })} ${quote}`),
                 total: money(reviewCost.total),
                 kind: market?.paper ? t('Paper') : t('Live'),
               })}

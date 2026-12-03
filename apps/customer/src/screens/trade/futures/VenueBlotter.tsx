@@ -1,5 +1,5 @@
 import { venueBound } from '@intafaced/contracts/venue-price';
-import { useBalance } from './desk-view';
+import { useBalance, useDeskView } from './desk-view';
 import { useMemo, useRef, useState } from 'react';
 import { Button, Segmented } from '@intafaced/ui/lit';
 import { Table, TextField, type Column } from '@intafaced/ui/lit/templates';
@@ -152,6 +152,7 @@ export function Blotter({
   only?: 'orders';
 }) {
   const { t } = futuresVenueCopy.useCopy();
+  const { hideBalances } = useDeskView();
   const s = spotVenueCopy.useCopy().t;
   const [tab, setTab] = useState<'positions' | 'orders' | 'history' | 'funding' | 'calculator'>(only ?? 'positions');
   const keysHeld = useMemo(() => heldKeys(owner), [owner]);
@@ -219,6 +220,7 @@ export function Blotter({
           <OrdersTable
             orders={account.openOrders.data}
             test={status.test}
+            hidden={hideBalances}
             cancelled={[]}
             tagOf={tagOf}
             onEdit={setEditing}
@@ -379,10 +381,10 @@ function PositionsTable({
       key: 'size',
       label: t('Size column'),
       align: 'end',
-      cell: (row) => row.size,
+      cell: (row) => shown(row.size),
       cellMarks: () => ({ 'data-cell': 'size' }),
     },
-    { key: 'entry', label: t('Entry'), align: 'end', cell: (row) => row.entryPrice, cellMarks: () => ({ 'data-cell': 'entry' }) },
+    { key: 'entry', label: t('Entry'), align: 'end', cell: (row) => shown(row.entryPrice), cellMarks: () => ({ 'data-cell': 'entry' }) },
     { key: 'mark', label: t('Mark'), align: 'end', cell: (row) => row.markPrice, cellMarks: () => ({ 'data-cell': 'mark' }) },
     {
       key: 'unrealised',
@@ -403,7 +405,7 @@ function PositionsTable({
       key: 'liquidation',
       label: t('Liquidation price'),
       align: 'end',
-      cell: (row) => <Known value={row.liquidationPrice} render={(x) => x} />,
+      cell: (row) => <Known value={row.liquidationPrice} render={shown} />,
       cellMarks: () => ({ 'data-cell': 'liquidation' }),
     },
     { key: 'actions', label: '', cell: actions, cellMarks: () => ({ 'data-cell': 'actions' }) },
@@ -447,10 +449,10 @@ function PositionsTable({
                   <td>{row.symbol}</td>
                   <td>{word(v, 'side', row.side)}</td>
                   <td className="lt-num" data-cell="size">
-                    {row.size}
+                    {shown(row.size)}
                   </td>
                   <td className="lt-num" data-cell="entry">
-                    {row.entryPrice}
+                    {shown(row.entryPrice)}
                   </td>
                   <td className="lt-num" data-cell="mark">
                     {row.markPrice}
@@ -465,7 +467,7 @@ function PositionsTable({
                     {`${leverageTimes(row.leverageBps)}x ${t(`mode_${row.marginMode}`)}`}
                   </td>
                   <td className="lt-num" data-cell="liquidation">
-                    <Known value={row.liquidationPrice} render={(x) => x} />
+                    <Known value={row.liquidationPrice} render={shown} />
                   </td>
                   <td>{actions(row)}</td>
                 </tr>
@@ -538,6 +540,7 @@ function CloseControl({
   onDone: () => void;
 }) {
   const { t } = futuresVenueCopy.useCopy();
+  const shown = useBalance();
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
   const [percent, setPercent] = useState('40');
@@ -606,7 +609,7 @@ function CloseControl({
       ) : null}
       {result ? (
         <p role="status" data-testid="venue-close-outcome">
-          {t('Close sent', { amount: displayAmount(result.amount), asset: result.asset, outcome: outcomeText(v, result.result) })}
+          {t('Close sent', { amount: shown(displayAmount(result.amount)), asset: result.asset, outcome: outcomeText(v, result.result) })}
         </p>
       ) : null}
       {read?.clientOrderId ? (
@@ -630,6 +633,7 @@ function CloseControl({
 function History({ fills, test, desk }: { fills: AsOf<VenueFill[]> | null; test: boolean; desk?: { empty: React.ReactNode } }) {
   const { t } = futuresVenueCopy.useCopy();
   const shown = useBalance();
+  const { hideBalances } = useDeskView();
   const v = venueCopy.useCopy().t;
   const closed: ClosedRow[] = useMemo(() => closedPositionsOf(fills?.value ?? []), [fills]);
   const sorting = useDeskSort(closed, CLOSED_SORT, Boolean(desk));
@@ -654,14 +658,14 @@ function History({ fills, test, desk }: { fills: AsOf<VenueFill[]> | null; test:
               key: 'venue-fees',
               label: v('Venue fee'),
               align: 'end',
-              cell: (r) => r.venueFee,
+              cell: (r) => shown(r.venueFee),
               cellMarks: () => ({ 'data-cell': 'venue-fees' }),
             },
             {
               key: 'builder-fees',
               label: v('Our builder fee'),
               align: 'end',
-              cell: (r) => r.builderFee,
+              cell: (r) => shown(r.builderFee),
               cellMarks: () => ({ 'data-cell': 'builder-fees' }),
             },
           ])}
@@ -688,10 +692,10 @@ function History({ fills, test, desk }: { fills: AsOf<VenueFill[]> | null; test:
                     {shown(r.realised)}
                   </td>
                   <td className="lt-num" data-cell="venue-fees">
-                    {r.venueFee}
+                    {shown(r.venueFee)}
                   </td>
                   <td className="lt-num" data-cell="builder-fees">
-                    {r.builderFee}
+                    {shown(r.builderFee)}
                   </td>
                 </tr>
               ))}
@@ -699,7 +703,7 @@ function History({ fills, test, desk }: { fills: AsOf<VenueFill[]> | null; test:
           </table>
         </div>
       ) : null}
-      <FillsTable fills={fills} test={test} desk={desk} />
+      <FillsTable fills={fills} test={test} desk={desk} hidden={hideBalances} />
     </div>
   );
 }
@@ -748,6 +752,7 @@ export function RecentOrders({
   panel?: BlotterDesk & { venueName: string; asset: string };
 }) {
   const { t } = futuresVenueCopy.useCopy();
+  const shown = useBalance();
   const v = venueCopy.useCopy().t;
   const asOfText = useAsOfText();
   const venue = useVenueApi();
@@ -804,28 +809,28 @@ export function RecentOrders({
             key: 'amount',
             label: v('Amount'),
             align: 'end',
-            cell: (r) => displayAmount(r.order.amount),
+            cell: (r) => shown(displayAmount(r.order.amount)),
             cellMarks: () => ({ 'data-cell': 'amount' }),
           },
           {
             key: 'filled',
             label: v('Filled'),
             align: 'end',
-            cell: (r) => displayAmount(r.order.filled),
+            cell: (r) => shown(displayAmount(r.order.filled)),
             cellMarks: () => ({ 'data-cell': 'filled' }),
           },
           {
             key: 'avg-fill-price',
             label: t('Avg fill price'),
             align: 'end',
-            cell: (r) => displayAmount(recentOrderAvgFillPrice(r.order, fillsByOrder)),
+            cell: (r) => shown(displayAmount(recentOrderAvgFillPrice(r.order, fillsByOrder))),
             cellMarks: () => ({ 'data-cell': 'avg-fill-price' }),
           },
           {
             key: 'limit',
             label: t('Limit'),
             align: 'end',
-            cell: (r) => displayAmount(recentOrderLimitPrice(r.order)),
+            cell: (r) => shown(displayAmount(recentOrderLimitPrice(r.order))),
             cellMarks: () => ({ 'data-cell': 'limit' }),
           },
           { key: 'time', label: v('Time'), cell: (r: VenueOrderHistoryEntry) => asOfText(r.placedAt) },
@@ -903,10 +908,10 @@ function Settlements({ owner, test }: { owner: string; test: boolean }) {
                 <td className="lt-num" data-cell="position">
                   {s.side === null
                     ? t('Settlement no position')
-                    : t('Settlement position value', { side: t(`side_${s.side}`), size: s.size })}
+                    : t('Settlement position value', { side: t(`side_${s.side}`), size: shown(s.size) })}
                 </td>
                 <td className="lt-num" data-cell="price">
-                  {s.price}
+                  {shown(s.price)}
                 </td>
                 <td className="lt-num" data-cell="realised">
                   {shown(s.realisedPnl)}

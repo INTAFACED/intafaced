@@ -408,8 +408,9 @@ describe('the settings dialog’s Chart pages', () => {
     expect(box('studyLastLine').disabled).toBe(true);
     act(() => sw('studyMarkers').click());
     draw();
-    pick('studyLastLabel');
-    expect(held.chart).toMatchObject({ studyMarkers: true, studyLastLabel: true });
+    expect(box('studyLastLabel').checked, 'the switch alone draws the label').toBe(true);
+    pick('studyLastLine');
+    expect(held.chart).toMatchObject({ studyMarkers: true, studyLastLine: true });
     expect(sw('countdown').getAttribute('aria-checked')).toBe('false');
     act(() => sw('countdown').click());
     expect(held.chart?.countdown).toBe(true);

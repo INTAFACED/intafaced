@@ -51,7 +51,7 @@ export function HomeMarkets({
           price: ticker ? priceText(item, ticker) : null,
           change: ticker?.changePct24h != null ? fmtPct(ticker.changePct24h) : null,
           trend: points[item.symbol] ?? undefined,
-          href: coinHref(item.base, 'simple'),
+          href: item.perp ? `/trade/futures/${encodeURIComponent(item.symbol)}` : coinHref(item.base, 'simple'),
         };
       }),
     [shown, tickers, points, home],
