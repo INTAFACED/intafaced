@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { VenueGatedContract, VenueMarket, VenueOrder, VenuePosition, VenueUp } from '../../../features/trade/venue-api';
+import type { VenueFill, VenueGatedContract, VenueMarket, VenueOrder, VenuePosition, VenueUp } from '../../../features/trade/venue-api';
 import type { VenueBalance } from '@intafaced/contracts/trade-venue-door';
 import type { ChartOrderLine } from '../chart/PriceChart';
 import { VenueFuturesDesk } from '../futures/VenueFuturesDesk';
@@ -31,6 +31,7 @@ const mockState: {
   positions: VenuePosition[];
   orders: VenueOrder[];
   recent: Array<{ order: VenueOrder; placedAt: string }>;
+  fills: VenueFill[];
   /** Every venue read the desk asked for, by key (the ticket's best prices are `best:<symbol>`). */
   reads: string[];
   balances: VenueBalance[];
@@ -53,6 +54,7 @@ const mockState: {
   positions: [],
   orders: [],
   recent: [],
+  fills: [],
   balances: [],
   owner: '0x1111111111111111111111111111111111111111',
   mode: { mode: 'checking' },
@@ -131,7 +133,7 @@ vi.mock('../../../features/trade/venue/VenueKit', async (original) => {
       balances: { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.balances }, failure: null, reload: vi.fn() },
       positions: { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.positions }, failure: null, reload: vi.fn() },
       openOrders: { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.orders }, failure: null, reload: vi.fn() },
-      fills: { data: { asOf: '2026-11-24T00:00:00Z', value: [] }, failure: null, reload: vi.fn() },
+      fills: { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.fills }, failure: null, reload: vi.fn() },
       reload: vi.fn(),
     }),
     // A signed action never settles here: the sweep below only opens what each press opens.
@@ -236,6 +238,7 @@ beforeEach(() => {
   mockState.best = null;
   mockState.leverage = null;
   mockState.recent = [];
+  mockState.fills = [];
   savePreferences({ hideBalances: false, accessibleColours: false });
   // A held long and a resting order, so the positions and orders tabs draw their rows and row actions.
   mockState.positions = [
@@ -1132,6 +1135,205 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
     expect(chip?.textContent).toBe('Cancelled');
     // History is a record: a finished order there has no Cancel key.
     expect([...row.querySelectorAll('button')].map((b) => b.textContent)).not.toContain('Cancel again');
+  });
+
+  it('separates Avg fill price from Limit in History’s recent orders, never showing a market order’s slippage bound as its fill price (#12594)', () => {
+    const base = {
+      ...mockState.orders[0]!,
+      symbol: 'XEXB-PERP',
+      amount: '0.2',
+    } as VenueOrder;
+    mockState.orders = [];
+    mockState.recent = [
+      {
+        order: {
+          ...base,
+          venueOrderId: '101',
+          venueClientOrderId: '0x00000000000000000000000000000101',
+          side: 'buy',
+          type: 'market',
+          timeInForce: 'IOC',
+          price: '100.6',
+          filled: '0.2',
+          remaining: '0',
+          averagePrice: '100.1',
+          status: 'filled',
+        },
+        placedAt: '2026-12-03T07:03:00Z',
+      },
+      {
+        order: {
+          ...base,
+          venueOrderId: '102',
+          venueClientOrderId: '0x00000000000000000000000000000102',
+          side: 'sell',
+          type: 'market',
+          timeInForce: 'IOC',
+          price: '90',
+          filled: '0.2',
+          remaining: '0',
+          averagePrice: '99.9',
+          status: 'filled',
+          reduceOnly: true,
+        },
+        placedAt: '2026-12-03T07:03:09Z',
+      },
+      {
+        order: {
+          ...base,
+          venueOrderId: '103',
+          venueClientOrderId: '0x00000000000000000000000000000103',
+          side: 'buy',
+          type: 'limit',
+          timeInForce: 'GTC',
+          price: '100.5',
+          filled: '0.2',
+          remaining: '0',
+          averagePrice: '100.1',
+          status: 'filled',
+        },
+        placedAt: '2026-12-03T07:02:00Z',
+      },
+      {
+        order: {
+          ...base,
+          venueOrderId: '104',
+          venueClientOrderId: '0x00000000000000000000000000000104',
+          side: 'sell',
+          type: 'limit',
+          timeInForce: 'GTC',
+          price: '86.4',
+          filled: '0',
+          remaining: '0',
+          averagePrice: null,
+          status: 'canceled',
+        },
+        placedAt: '2026-12-03T07:01:00Z',
+      },
+      {
+        // A venue whose orderHistory leaves averagePrice null: exact fills for the whole filled size give the average.
+        order: {
+          ...base,
+          venueOrderId: '105',
+          venueClientOrderId: '0x00000000000000000000000000000105',
+          side: 'buy',
+          type: 'market',
+          timeInForce: 'IOC',
+          price: '100.6',
+          filled: '0.2',
+          remaining: '0',
+          averagePrice: null,
+          status: 'filled',
+        },
+        placedAt: '2026-12-03T07:00:30Z',
+      },
+      {
+        // When fills do not cover the whole filled size, Avg fill price stays — rather than guessing or falling back to the bound.
+        order: {
+          ...base,
+          venueOrderId: '106',
+          venueClientOrderId: '0x00000000000000000000000000000106',
+          side: 'buy',
+          type: 'market',
+          timeInForce: 'IOC',
+          price: '100.6',
+          filled: '0.2',
+          remaining: '0',
+          averagePrice: null,
+          status: 'filled',
+        },
+        placedAt: '2026-12-03T07:00:00Z',
+      },
+    ];
+    mockState.fills = [
+      {
+        fillId: 'f-105-a',
+        venueClientOrderId: '0x00000000000000000000000000000105',
+        symbol: 'XEXB-PERP',
+        side: 'buy',
+        price: '100.1',
+        amount: '0.1',
+        role: 'taker',
+        venueFee: '0.005',
+        builderFee: '0',
+        feeAsset: 'USDC',
+        realisedPnl: null,
+        filledAt: '2026-12-03T07:00:30Z',
+      },
+      {
+        fillId: 'f-105-b',
+        venueClientOrderId: '0x00000000000000000000000000000105',
+        symbol: 'XEXB-PERP',
+        side: 'buy',
+        price: '100.3',
+        amount: '0.1',
+        role: 'taker',
+        venueFee: '0.005',
+        builderFee: '0',
+        feeAsset: 'USDC',
+        realisedPnl: null,
+        filledAt: '2026-12-03T07:00:31Z',
+      },
+      {
+        fillId: 'f-106-partial',
+        venueClientOrderId: '0x00000000000000000000000000000106',
+        symbol: 'XEXB-PERP',
+        side: 'buy',
+        price: '100.1',
+        amount: '0.1',
+        role: 'taker',
+        venueFee: '0.005',
+        builderFee: '0',
+        feeAsset: 'USDC',
+        realisedPnl: null,
+        filledAt: '2026-12-03T07:00:00Z',
+      },
+    ];
+    render(perps());
+    tabTo('History');
+    const recent = blotter().querySelector('[data-testid="venue-recent-orders"]')!;
+    expect(recent).not.toBeNull();
+    const headers = [...recent.querySelectorAll('thead th')].map((th) => th.textContent?.trim());
+    expect(headers).toContain('Avg fill price');
+    expect(headers).toContain('Limit');
+    expect(headers).not.toContain('Price');
+
+    const cellsOf = (id: string) => {
+      const row = recent.querySelector(`tr[data-client-order-id="${id}"]`)!;
+      expect(row, id).not.toBeNull();
+      return {
+        row,
+        avg: row.querySelector('td[data-cell="avg-fill-price"]')?.textContent?.trim(),
+        limit: row.querySelector('td[data-cell="limit"]')?.textContent?.trim(),
+      };
+    };
+
+    const marketBuy = cellsOf('0x00000000000000000000000000000101');
+    expect(marketBuy.avg).toBe('100.1');
+    expect(marketBuy.limit).toBe('—');
+    expect(marketBuy.row.textContent).not.toContain('100.6');
+
+    const marketSell = cellsOf('0x00000000000000000000000000000102');
+    expect(marketSell.avg).toBe('99.9');
+    expect(marketSell.limit).toBe('—');
+    expect(marketSell.row.textContent).not.toContain('90');
+
+    const filledLimit = cellsOf('0x00000000000000000000000000000103');
+    expect(filledLimit.avg).toBe('100.1');
+    expect(filledLimit.limit).toBe('100.5');
+
+    const cancelledLimit = cellsOf('0x00000000000000000000000000000104');
+    expect(cancelledLimit.avg).toBe('—');
+    expect(cancelledLimit.limit).toBe('86.4');
+
+    const fromFills = cellsOf('0x00000000000000000000000000000105');
+    expect(fromFills.avg).toBe('100.2');
+    expect(fromFills.limit).toBe('—');
+
+    const partialFills = cellsOf('0x00000000000000000000000000000106');
+    expect(partialFills.avg).toBe('—');
+    expect(partialFills.limit).toBe('—');
+    expect(partialFills.row.textContent).not.toContain('100.6');
   });
 
   it('shows an empty tab as one icon, one sentence and one small key that takes the person to the ticket', () => {
