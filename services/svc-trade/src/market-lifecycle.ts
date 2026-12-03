@@ -566,6 +566,14 @@ export class MarketLifecycleAuthority implements MarketLifecyclePort {
   }
 }
 
+/**
+ * A paper option order is recorded by svc-trade alone: it never reaches the matching engine or the ledger
+ * (`placePaperOrderIsolated`). So it needs no book there, and it stops only when every plane is off, as placement does.
+ */
+export function isPaperOption(market: Pick<Market, 'kind' | 'paper'>): boolean {
+  return market.kind === 'options' && market.paper;
+}
+
 /** SQL-backed authority used by every projection and fresh-order gate. */
 export class SqlMarketLifecycleAuthority implements MarketLifecyclePort {
   constructor(
@@ -584,7 +592,12 @@ export class SqlMarketLifecycleAuthority implements MarketLifecyclePort {
       risk?: AdmissionReadiness;
       matching?: AdmissionReadiness;
     } = {};
-    const productEnabled = market.kind === 'futures' ? this.options.futuresEnabled : this.options.spotEnabled;
+    const paperOption = isPaperOption(market);
+    const productEnabled = paperOption
+      ? this.options.spotEnabled || this.options.futuresEnabled
+      : market.kind === 'futures'
+        ? this.options.futuresEnabled
+        : this.options.spotEnabled;
     const status = String(market.status);
     const knownStatus = new Set(['pending', 'active', 'halted', 'delisted']).has(status);
     if (!knownStatus) {
@@ -604,24 +617,9 @@ export class SqlMarketLifecycleAuthority implements MarketLifecyclePort {
     } else {
       readiness.risk = { status: 'READY', evidenceRefs: [evidenceId(market, 'status-risk')] };
     }
-    try {
-      const memberships = await this.matching.listMarkets();
-      readiness.matching = memberships.markets.includes(market.id)
-        ? { status: 'READY', evidenceRefs: [evidenceId(market, 'matching-membership')] }
-        : {
-            status: 'SOCKET',
-            socketId: evidenceId(market, 'matching-missing'),
-            reasonCode: 'trade.matching_market_missing',
-            evidenceRefs: [evidenceId(market, 'matching-membership')],
-          };
-    } catch (error) {
-      readiness.matching = {
-        status: 'SOCKET',
-        socketId: evidenceId(market, 'matching-unreachable'),
-        reasonCode: (error as MatchingUnavailableError).code ?? 'trade.matching_unavailable',
-        evidenceRefs: [],
-      };
-    }
+    readiness.matching = paperOption
+      ? { status: 'READY', evidenceRefs: [evidenceId(market, 'paper-no-book')] }
+      : await this.matchingReadiness(market);
 
     const authority = publication.authority;
     const publicationRef = lifecyclePublicationId(publication.marketId, publication.idempotencyKey);
@@ -667,6 +665,27 @@ export class SqlMarketLifecycleAuthority implements MarketLifecyclePort {
       effectiveAt: options.effectiveAt ?? publication.effectiveAt,
       evidence: { authority, dossier, readiness, transition: (storedTransition ?? null) as MarketTransitionRecord | null },
     });
+  }
+
+  private async matchingReadiness(market: Market): Promise<AdmissionReadiness> {
+    try {
+      const memberships = await this.matching.listMarkets();
+      return memberships.markets.includes(market.id)
+        ? { status: 'READY', evidenceRefs: [evidenceId(market, 'matching-membership')] }
+        : {
+            status: 'SOCKET',
+            socketId: evidenceId(market, 'matching-missing'),
+            reasonCode: 'trade.matching_market_missing',
+            evidenceRefs: [evidenceId(market, 'matching-membership')],
+          };
+    } catch (error) {
+      return {
+        status: 'SOCKET',
+        socketId: evidenceId(market, 'matching-unreachable'),
+        reasonCode: (error as MatchingUnavailableError).code ?? 'trade.matching_unavailable',
+        evidenceRefs: [],
+      };
+    }
   }
 
   private async readLatestTransition(marketId: string): Promise<unknown | null> {

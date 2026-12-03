@@ -465,3 +465,16 @@ export async function checkVenueWalletLive(
   }
   throw new VenueConnectionRefusedError(VENUE_CONNECTION_NONE, 'This wallet is not connected to your account. Connect it first.');
 }
+
+/**
+ * Service-only sanctions screening (svc-trade -> svc-protocol) for an address that need not be connected to the caller
+ * (such as a withdrawal's destination). Refuses a listed address or a blank sanctions list.
+ */
+export function screenVenueWalletAddress(
+  deps: Pick<VenueConnectionDeps, 'sanctions'>,
+  input: { address: string },
+): { address: string; clear: true } {
+  const address = toChecksum(input.address.toLowerCase());
+  screenWallet(deps.sanctions(), address);
+  return { address, clear: true };
+}
