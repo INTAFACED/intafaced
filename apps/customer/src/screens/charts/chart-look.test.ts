@@ -16,6 +16,7 @@ import {
   orderKindOf,
   ownSnapOf,
   pnlPercentOf,
+  showsCountdown,
   studySeriesLook,
   withChartLook,
   withoutChartLook,
@@ -81,6 +82,7 @@ const CASES: Array<{ name: string; patch: Partial<ChartLook>; drawn: (l: ChartLo
     expected: false,
   },
   { name: 'mainName', patch: { mainName: true }, drawn: (l) => mainSeriesLook(l, 'BTC-PERP', null).title, expected: 'BTC-PERP' },
+  { name: 'countdown', patch: { countdown: true }, drawn: (l) => showsCountdown(l), expected: true },
   {
     name: 'compareMarkers',
     patch: { compareMarkers: false },

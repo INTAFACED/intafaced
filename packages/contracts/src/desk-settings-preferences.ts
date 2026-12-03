@@ -64,7 +64,7 @@ export const DESK_CHART_ORDER_KINDS = ['market', 'limit', 'stopMarket', 'stopLim
  * The chart's drawing settings beyond the nine switches (the redesign's Chart pages): the chart type and its colour,
  * crosshair snap and its target,
  * zoom anchor, gridline directions, high and low markers, the price line, price label and name of the main market, of
- * compared markets and of indicators, open-order lines by kind, the open position's result unit, stacked labels, and
+ * compared markets and of indicators, the countdown to the next candle, open-order lines by kind, the open position's result unit, stacked labels, and
  * which parts of a candle are drawn (its colours stay the app's own).
  */
 export const deskChartLookSchema = z
@@ -82,6 +82,7 @@ export const deskChartLookSchema = z
     mainPriceLine: z.boolean().optional(),
     mainPriceLabel: z.boolean().optional(),
     mainName: z.boolean().optional(),
+    countdown: z.boolean().optional(),
     compareMarkers: z.boolean().optional(),
     comparePriceLine: z.boolean().optional(),
     comparePriceLabel: z.boolean().optional(),

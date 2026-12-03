@@ -26,6 +26,8 @@ import { chartsHref } from '../../charts/workbench';
 import { describeFeatureset } from '../../charts/featureset';
 import { useVenueChartMarkets } from '../../charts/venue-charts';
 import { ChartLookContext, chartColourToken, highLowOf, ownSnapOf } from '../../charts/chart-look';
+import { CandleCountdown } from '../../charts/CandleCountdown';
+import { useReadClock } from '../../charts/candle-countdown';
 import { useCrosshairSnap } from '../../../shared/crosshair-snap';
 import type { ChartOrderLine } from '../chart/PriceChart';
 import { ChartSourceContext, type ChartSource } from '../chart/chart-source';
@@ -183,6 +185,7 @@ export function PerpsChart({
   const { interval, limit } = range ? RANGE_READ[range] : { interval: picked, limit: CANDLE_LIMIT };
   const candleKey = `venue-candles:${symbol}:${interval}${limit === CANDLE_LIMIT ? '' : `:${limit}`}`;
   const candles = useVenueRead((signal) => venue.candles(symbol, interval, limit, signal), candleKey, VENUE_POLL_MS);
+  const clockOffsetMs = useReadClock(candles.data?.asOf ?? null);
   const tape = useVenueRead((signal) => venue.trades(symbol, TAPE_ROWS, signal), `venue-tape:${symbol}`, VENUE_POLL_MS);
   const chart = useMemo(
     () => (candles.data ? venueChartCandles(candles.data.value, interval, Date.parse(candles.data.asOf), limit) : null),
@@ -344,6 +347,7 @@ export function PerpsChart({
                   view={switches}
                 />
               )}
+              <CandleCountdown host={host} bars={chart ?? NO_BARS} interval={interval} offsetMs={clockOffsetMs} />
               <DeskChartTools
                 idPrefix={menuId}
                 layer={head.layer}

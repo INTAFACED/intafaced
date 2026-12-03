@@ -34544,6 +34544,9 @@
                           "mainName": {
                             "type": "boolean"
                           },
+                          "countdown": {
+                            "type": "boolean"
+                          },
                           "compareMarkers": {
                             "type": "boolean"
                           },
@@ -36774,6 +36777,9 @@
                             "type": "boolean"
                           },
                           "mainName": {
+                            "type": "boolean"
+                          },
+                          "countdown": {
                             "type": "boolean"
                           },
                           "compareMarkers": {
