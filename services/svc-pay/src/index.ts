@@ -75,6 +75,7 @@ import { mfaRuleForUser } from './merchant-ops/security.js';
 import { roleOnMerchantForUser } from './control/access.js';
 import { assertOwnerPayScopeStillGranted, teamMerchantStatusesFromSql } from './owner-pay-grant-recheck.js';
 import { PayError, PayService } from './payment-service.js';
+import { loadDestinationHoldSeconds } from './payout-destination-change.js';
 import { startPayoutReconciler } from './payout-reconciler.js';
 import { resolveWithdrawAdvanceConfig, startWithdrawAdvanceWorker } from './withdrawals/advance-worker.js';
 import { UserMoneyService, openWithdrawalHolds } from './user-money-service.js';
@@ -806,7 +807,11 @@ export const appRouter = mergeRouters(
     catalog: { sql, imageRule: readProductImageRule(process.env) },
     checkoutBranding: { sql, logoRule: readCheckoutLogoRule(process.env) },
     checkoutMethods: { sql, rails: () => pay.checkoutMethodRails() },
-    receivingWallet: { sql },
+    receivingWallet: {
+      sql,
+      approvals: actionApprovals,
+      holdSeconds: loadDestinationHoldSeconds(process.env.PAY_DESTINATION_HOLD_SECONDS),
+    },
     limits: { sql, approvals: actionApprovals, reader: withdrawalLimitReader },
     custody: {
       sql,
