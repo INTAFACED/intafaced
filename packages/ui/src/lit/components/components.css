@@ -3366,6 +3366,15 @@ a.lit-button {
   min-inline-size: 1.75rem;
   padding-inline: 0;
 }
+/* Icon keys in a narrow desk bar (a phone): tighten horizontal padding to their 32px minimum so every icon key and an
+   adjacent chip share one row while desktop keeps its wider padding. A key that folds to its icon on a phone marks
+   `data-lit-part='icon'`. */
+@container room (max-width: 1023px) {
+  [data-lit-keys='bar'] > .lit-button[data-size='sm']:has(> svg:only-child),
+  [data-lit-keys='bar'] .lit-button[data-size='sm'][data-lit-part='icon'] {
+    padding-inline: 0.35rem;
+  }
+}
 /* A row of choices too long for its panel folds onto a second row, and a long word breaks inside its own key. */
 [data-lit-segmented='fold'] .lit-segmented {
   flex-wrap: wrap;
