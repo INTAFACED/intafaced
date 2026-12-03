@@ -66,7 +66,9 @@ import {
   generateApiKey,
   generateToken,
   hashPassword,
+  hashRecoveryCode,
   hashToken,
+  indexOfVerifiedRecoveryCode,
   needsRehash,
   verifyPassword,
   WeakPasswordError,
@@ -1535,15 +1537,16 @@ export class AuthService {
 
   /** The user, profile and rank rows of a new account, inside the caller's transaction. */
   private async insertNewUser(tx: Queryable, input: RegisterInput, passwordHash: string): Promise<string> {
-    // A handle someone gave up in a change is never handed out again (PP-send-request-03); the claim lock is shared with
-    // a handle change, so the check below sees settled rows.
-    await lockHandleClaim(tx, input.handle);
+    const handleLower = input.handle.toLowerCase();
+    const emailLower = input.email.toLowerCase();
+    const claimKeys = [...new Set([handleLower, emailLower])].sort();
+    for (const key of claimKeys) await lockHandleClaim(tx, key);
     if (await handleRetiredByOther(tx, input.handle, null)) throw new AuthError('That handle is taken', 'auth.handle_taken');
     const clash = HandleEmailRow.array().parse(
-      await tx`SELECT handle, email FROM users WHERE handle = ${input.handle} OR email = ${input.email}`,
+      await tx`SELECT handle, email FROM users WHERE handle = ${input.handle} OR email = ${input.email} OR handle = ${input.email} OR email = ${input.handle}`,
     );
     for (const row of clash) {
-      if (row.handle.toLowerCase() === input.handle.toLowerCase()) {
+      if (row.handle.toLowerCase() === handleLower || row.email.toLowerCase() === handleLower) {
         throw new AuthError('That handle is taken', 'auth.handle_taken');
       }
       throw new AuthError('An account with that email already exists', 'auth.email_taken');
@@ -1816,7 +1819,7 @@ export class AuthService {
       WHERE handle = ${input.identifier} OR email = ${input.identifier}
          OR id = (SELECT user_id FROM signin_phones WHERE phone = ${signinPhone(input.identifier)})`,
     );
-    const user = rows[0];
+    const user = rows.length === 1 ? rows[0] : undefined;
     // Reserve the password guess BEFORE verifying it (see attempt-lockout.ts). Unknown
     // identifiers have no row and keep answering `invalid_credentials`. A locked
     // account still pays the password-hash cost (against the dummy hash) so timing
@@ -2083,112 +2086,119 @@ export class AuthService {
           ageSeconds: number;
         }
       | { kind: 'rotated'; previousSessionId: string; tokens: SessionTokens };
-    const result = await transaction<RefreshOutcome>(this.sql, async (tx) => {
-      const rows = RefreshRow.array().parse(
-        await tx`SELECT s.id, s.user_id, s.revoked, s.mfa, s.expires_at, u.status AS user_status, s.rotated_at, s.successor_id, s.successor_refresh, s.device, s.family_id, s.ip, s.user_agent, s.trusted_device_id, u.idle_signout_seconds, floor(extract(epoch FROM now() - coalesce(s.active_at, s.last_used_at, s.created_at)))::int AS idle_for, coalesce(s.active_at, s.last_used_at, s.created_at) AS active_since FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.refresh_hash = ${hash} FOR UPDATE OF s, u`,
-      );
-      const session = rows[0];
-      if (!session) throw new AuthError('Session not found', 'auth.session_invalid');
-      if (session.revoked) {
-        // disable-user freezes the account and leaves sessions live, so the
-        // successor of a rotation inside the grace window is still usable.
-        // Refuse before any token is minted, and revoke that successor here.
-        if (session.user_status !== 'active') {
-          if (session.successor_id) {
-            await tx`UPDATE sessions SET revoked = true WHERE id = ${session.successor_id}`;
+    const result = await transaction<RefreshOutcome>(
+      this.sql,
+      async (tx) => {
+        const [owner] = UserIdRow.array().parse(await tx`SELECT user_id FROM sessions WHERE refresh_hash = ${hash} LIMIT 1`);
+        if (!owner) throw new AuthError('Session not found', 'auth.session_invalid');
+        await tx`SELECT id FROM users WHERE id = ${owner.user_id} FOR UPDATE`;
+        const rows = RefreshRow.array().parse(
+          await tx`SELECT s.id, s.user_id, s.revoked, s.mfa, s.expires_at, u.status AS user_status, s.rotated_at, s.successor_id, s.successor_refresh, s.device, s.family_id, s.ip, s.user_agent, s.trusted_device_id, u.idle_signout_seconds, floor(extract(epoch FROM now() - coalesce(s.active_at, s.last_used_at, s.created_at)))::int AS idle_for, coalesce(s.active_at, s.last_used_at, s.created_at) AS active_since FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.refresh_hash = ${hash} FOR UPDATE OF s, u`,
+        );
+        const session = rows[0];
+        if (!session) throw new AuthError('Session not found', 'auth.session_invalid');
+        if (session.revoked) {
+          // disable-user freezes the account and leaves sessions live, so the
+          // successor of a rotation inside the grace window is still usable.
+          // Refuse before any token is minted, and revoke that successor here.
+          if (session.user_status !== 'active') {
+            if (session.successor_id) {
+              await tx`UPDATE sessions SET revoked = true WHERE id = ${session.successor_id}`;
+            }
+            return { kind: 'frozen', userId: session.user_id, sessionId: session.id, status: session.user_status };
           }
+          const grace = await this.graceTokens(tx, session, session.user_id === peekedUserId ? peekedScopes : null);
+          if (grace) return { kind: 'grace', tokens: grace };
+          const recovered = await this.recoverTokens(tx, session, session.user_id === peekedUserId ? peekedScopes : null, options.device);
+          // A lost reply recovered after the device sat idle past its limit: that sign-in ends, as a refresh would.
+          if (recovered === 'idle') return { kind: 'idle', sessionId: session.successor_id ?? session.id };
+          if (recovered) {
+            return {
+              kind: 'recovered',
+              tokens: recovered.tokens,
+              userId: session.user_id,
+              predecessorId: session.id,
+              successorId: recovered.tokens.sessionId,
+              ageSeconds: recovered.ageSeconds,
+            };
+          }
+          // A rotation stamps the predecessor. Presenting that token again,
+          // outside the grace window and outside a published recovery window,
+          // is reuse and burns every live session. Logout and other explicit
+          // revokes leave no stamp: the token is dead, and saying so must not
+          // sign the person out elsewhere.
+          if (!session.rotated_at && !session.successor_id) {
+            throw new AuthError('Session not found', 'auth.session_invalid');
+          }
+          return { kind: 'reuse', userId: session.user_id, sessionId: session.id };
+        }
+        if (session.expires_at.getTime() < Date.now()) {
+          await tx`UPDATE sessions SET revoked = true WHERE id = ${session.id}`;
+          return { kind: 'expired', sessionId: session.id };
+        }
+        if (session.user_status !== 'active') {
+          await tx`UPDATE sessions SET revoked = true WHERE id = ${session.id}`;
           return { kind: 'frozen', userId: session.user_id, sessionId: session.id, status: session.user_status };
         }
-        const grace = await this.graceTokens(tx, session, session.user_id === peekedUserId ? peekedScopes : null);
-        if (grace) return { kind: 'grace', tokens: grace };
-        const recovered = await this.recoverTokens(tx, session, session.user_id === peekedUserId ? peekedScopes : null, options.device);
-        // A lost reply recovered after the device sat idle past its limit: that sign-in ends, as a refresh would.
-        if (recovered === 'idle') return { kind: 'idle', sessionId: session.successor_id ?? session.id };
-        if (recovered) {
-          return {
-            kind: 'recovered',
-            tokens: recovered.tokens,
+        // Idle sign-out (I-signin-sessions-06): the shorter of the owner's and the person's own, measured by the database
+        // clock from this sign-in's last refresh. Past it, this sign-in ends and the person signs in again.
+        const idleLimit = this.idleLimitFor(session.idle_signout_seconds);
+        if (idleLimit !== null && session.idle_for > idleLimit) {
+          await tx`UPDATE sessions SET revoked = true WHERE id = ${session.id}`;
+          return { kind: 'idle', sessionId: session.id };
+        }
+        const rotatedAt = new Date();
+        await tx`UPDATE sessions SET revoked = true, last_used_at = now(), rotated_at = ${rotatedAt} WHERE id = ${session.id}`;
+        // The row that still holds a sealed copy of THIS session's refresh token
+        // is no longer pointing at the tip. Drop that copy in the same transaction,
+        // scoped to the user so it uses sessions_user_idx.
+        await clearPredecessorSeal(tx, session.user_id, session.id);
+        const nextToken = generateToken(48);
+        // Absolute lifetime of the family (I-signin-sessions-06, ENGINE X-8): a rotation never extends the expiry the
+        // family's first login was given, so refreshing cannot keep a family alive forever. The owner's own absolute
+        // lifetime setting is not published, so the refresh TTL measured from the first login is the bound.
+        const expiresAt = new Date(Math.min(Date.now() + this.tokens.refreshTtlSeconds * 1000, session.expires_at.getTime()));
+        // The successor stays on the predecessor's trusted device (I-signin-sessions-07).
+        const nextSession = IdRow.array().parse(
+          await tx`INSERT INTO sessions (user_id, family_id, refresh_hash, device, ip, user_agent, mfa, expires_at, trusted_device_id, active_at) VALUES (${session.user_id}, ${session.family_id}, ${hashToken(nextToken)}, ${options.device ?? session.device}, ${options.ip ?? currentRequestIp() ?? session.ip}, ${currentUserAgent() ?? session.user_agent}, ${session.mfa}, ${expiresAt}, ${session.trusted_device_id}, ${options.idle === true ? session.active_since : null}) RETURNING id`,
+        );
+        const sessionId = nextSession[0]!.id;
+        await tx`UPDATE sessions SET successor_id = ${sessionId}, successor_refresh = ${sealRefreshToken(this.tokens.secret, nextToken)} WHERE id = ${session.id}`;
+        const { tier, tradingCleared } = await this.sessionTier(session.user_id, tx);
+        // Pay was resolved before the row lock. Do not call svc-pay again inside this transaction.
+        const payScopes = session.user_id === peekedUserId && peekedScopes ? peekedScopes : this.defaultScopes();
+        const decided = await this.founderScopesOn(payScopes, session.user_id, session.mfa, tx, {});
+        await this.recordFounderScopeGrant(tx, session.user_id, sessionId, decided.founder, decided.granted);
+        const scopes = decided.scopes;
+        const { token: accessToken, expiresAt: accessExpiresAt } = await issueAccessToken(
+          {
             userId: session.user_id,
-            predecessorId: session.id,
-            successorId: recovered.tokens.sessionId,
-            ageSeconds: recovered.ageSeconds,
-          };
-        }
-        // A rotation stamps the predecessor. Presenting that token again,
-        // outside the grace window and outside a published recovery window,
-        // is reuse and burns every live session. Logout and other explicit
-        // revokes leave no stamp: the token is dead, and saying so must not
-        // sign the person out elsewhere.
-        if (!session.rotated_at && !session.successor_id) {
-          throw new AuthError('Session not found', 'auth.session_invalid');
-        }
-        return { kind: 'reuse', userId: session.user_id, sessionId: session.id };
-      }
-      if (session.expires_at.getTime() < Date.now()) {
-        await tx`UPDATE sessions SET revoked = true WHERE id = ${session.id}`;
-        return { kind: 'expired', sessionId: session.id };
-      }
-      if (session.user_status !== 'active') {
-        await tx`UPDATE sessions SET revoked = true WHERE id = ${session.id}`;
-        return { kind: 'frozen', userId: session.user_id, sessionId: session.id, status: session.user_status };
-      }
-      // Idle sign-out (I-signin-sessions-06): the shorter of the owner's and the person's own, measured by the database
-      // clock from this sign-in's last refresh. Past it, this sign-in ends and the person signs in again.
-      const idleLimit = this.idleLimitFor(session.idle_signout_seconds);
-      if (idleLimit !== null && session.idle_for > idleLimit) {
-        await tx`UPDATE sessions SET revoked = true WHERE id = ${session.id}`;
-        return { kind: 'idle', sessionId: session.id };
-      }
-      const rotatedAt = new Date();
-      await tx`UPDATE sessions SET revoked = true, last_used_at = now(), rotated_at = ${rotatedAt} WHERE id = ${session.id}`;
-      // The row that still holds a sealed copy of THIS session's refresh token
-      // is no longer pointing at the tip. Drop that copy in the same transaction,
-      // scoped to the user so it uses sessions_user_idx.
-      await clearPredecessorSeal(tx, session.user_id, session.id);
-      const nextToken = generateToken(48);
-      // Absolute lifetime of the family (I-signin-sessions-06, ENGINE X-8): a rotation never extends the expiry the
-      // family's first login was given, so refreshing cannot keep a family alive forever. The owner's own absolute
-      // lifetime setting is not published, so the refresh TTL measured from the first login is the bound.
-      const expiresAt = new Date(Math.min(Date.now() + this.tokens.refreshTtlSeconds * 1000, session.expires_at.getTime()));
-      // The successor stays on the predecessor's trusted device (I-signin-sessions-07).
-      const nextSession = IdRow.array().parse(
-        await tx`INSERT INTO sessions (user_id, family_id, refresh_hash, device, ip, user_agent, mfa, expires_at, trusted_device_id, active_at) VALUES (${session.user_id}, ${session.family_id}, ${hashToken(nextToken)}, ${options.device ?? session.device}, ${options.ip ?? currentRequestIp() ?? session.ip}, ${currentUserAgent() ?? session.user_agent}, ${session.mfa}, ${expiresAt}, ${session.trusted_device_id}, ${options.idle === true ? session.active_since : null}) RETURNING id`,
-      );
-      const sessionId = nextSession[0]!.id;
-      await tx`UPDATE sessions SET successor_id = ${sessionId}, successor_refresh = ${sealRefreshToken(this.tokens.secret, nextToken)} WHERE id = ${session.id}`;
-      const { tier, tradingCleared } = await this.sessionTier(session.user_id, tx);
-      // Pay was resolved before the row lock. Do not call svc-pay again inside this transaction.
-      const payScopes = session.user_id === peekedUserId && peekedScopes ? peekedScopes : this.defaultScopes();
-      const decided = await this.founderScopesOn(payScopes, session.user_id, session.mfa, tx, {});
-      await this.recordFounderScopeGrant(tx, session.user_id, sessionId, decided.founder, decided.granted);
-      const scopes = decided.scopes;
-      const { token: accessToken, expiresAt: accessExpiresAt } = await issueAccessToken(
-        {
-          userId: session.user_id,
-          sessionId,
-          scopes,
-          tier,
-          tradingCleared,
-          mfa: session.mfa,
-          familyId: session.family_id,
-          trustedDeviceId: session.trusted_device_id,
-          ...decided.staff,
-        },
-        this.tokens,
-      );
-      return {
-        kind: 'rotated',
-        previousSessionId: session.id,
-        tokens: {
-          accessToken,
-          refreshToken: nextToken,
-          expiresAt: accessExpiresAt,
-          sessionId,
-          userId: session.user_id,
-          mfaRequired: false,
-        },
-      };
-    });
+            sessionId,
+            scopes,
+            tier,
+            tradingCleared,
+            mfa: session.mfa,
+            familyId: session.family_id,
+            trustedDeviceId: session.trusted_device_id,
+            ...decided.staff,
+          },
+          this.tokens,
+        );
+        return {
+          kind: 'rotated',
+          previousSessionId: session.id,
+          tokens: {
+            accessToken,
+            refreshToken: nextToken,
+            expiresAt: accessExpiresAt,
+            sessionId,
+            userId: session.user_id,
+            mfaRequired: false,
+          },
+        };
+      },
+      { isolation: 'read committed' },
+    );
     if (result.kind === 'grace') return result.tokens;
     if (result.kind === 'recovered') {
       this.log.warn(
@@ -2752,16 +2762,21 @@ export class AuthService {
 
   /** Spend one recovery code under the row lock. Answers how many are left after it, or null when the code is not one. */
   private async tryRedeemRecoveryCode(userId: string, code: string): Promise<number | null> {
-    const hash = hashToken(code.trim());
-    return transaction(this.sql, async (tx) => {
-      const rows = RecoveryHashesRow.array().parse(await tx`SELECT recovery_code_hashes FROM users WHERE id = ${userId} FOR UPDATE`);
-      const hashes = asStringList(rows[0]?.recovery_code_hashes);
-      const idx = hashes.indexOf(hash);
-      if (idx < 0) return null;
-      const next = hashes.slice(0, idx).concat(hashes.slice(idx + 1));
-      await tx`UPDATE users SET recovery_code_hashes = ${tx.json(next as never)}, updated_at = now() WHERE id = ${userId}`;
-      return next.length;
-    });
+    const trimmed = code.trim();
+    if (!trimmed) return null;
+    return transaction(
+      this.sql,
+      async (tx) => {
+        const rows = RecoveryHashesRow.array().parse(await tx`SELECT recovery_code_hashes FROM users WHERE id = ${userId} FOR UPDATE`);
+        const hashes = asStringList(rows[0]?.recovery_code_hashes);
+        const idx = await indexOfVerifiedRecoveryCode(hashes, trimmed);
+        if (idx < 0) return null;
+        const next = hashes.slice(0, idx).concat(hashes.slice(idx + 1));
+        await tx`UPDATE users SET recovery_code_hashes = ${tx.json(next as never)}, updated_at = now() WHERE id = ${userId}`;
+        return next.length;
+      },
+      { isolation: 'read committed' },
+    );
   }
 
   private async consumeTotpCode(userId: string, secret: string, code: string, at?: Date): Promise<void> {
@@ -2799,11 +2814,8 @@ export class AuthService {
     if (user.totp_secret) throw new AuthError('Two-factor is already enrolled', 'auth.mfa_already_enrolled');
     const secret = generateSecret();
     const recoveryCodes = generateRecoveryCodes();
-    await this.pendingTotp.put(
-      userId,
-      hashToken(secret),
-      recoveryCodes.map((c) => hashToken(c)),
-    );
+    const recoveryHashes = await Promise.all(recoveryCodes.map((c) => hashRecoveryCode(c)));
+    await this.pendingTotp.put(userId, hashToken(secret), recoveryHashes);
     return { secret, uri: totpUri(secret, user.email), recoveryCodes };
   }
 
@@ -2819,24 +2831,36 @@ export class AuthService {
     // Same transaction, same row lock as the write: "has no factor" cannot change
     // between the check and the UPDATE (a parallel first-factor enrolment waits).
     const sealed = encryptTotpSecret(this.totpSecretKey, secret);
-    await transaction(this.sql, async (tx) => {
-      await assertMayAddFactor(tx, userId, actor, true);
-      const pending = await this.pendingTotp.takeIfSecretHash(userId, hashToken(secret));
-      if (!pending) {
-        throw new AuthError('TOTP enrolment session expired or secret mismatch — start enrolment again', 'auth.mfa_invalid');
-      }
-      const turnedOn =
-        await tx`UPDATE users SET totp_secret = ${sealed}, totp_enrolled_at = now(), totp_last_step = ${matched.toString()}, recovery_code_hashes = ${tx.json(pending.recoveryHashes as never)}, updated_at = now() WHERE id = ${userId} AND totp_secret IS NULL RETURNING id`;
-      if (turnedOn.length > 0) await queueFactorChangedNotice(tx, { userId, change: 'totp_added', now: this.passwordResetNow() });
-      // Sessions opened before the second factor existed carry `mfa: false` and
-      // refresh copies that onto every rotation, so one stolen before enrolment
-      // would outlive it. The enrolling door names its own session; every other
-      // open session of the account is revoked. A caller with no session context
-      // (internal tooling, fixtures) names none and revokes nothing.
-      if (actor.sessionId) {
-        await tx`UPDATE sessions SET revoked = true WHERE user_id = ${userId} AND revoked = false AND id <> ${actor.sessionId}`;
-      }
-    });
+    const revokedIds = await transaction(
+      this.sql,
+      async (tx) => {
+        await assertMayAddFactor(tx, userId, actor, true);
+        const pending = await this.pendingTotp.takeIfSecretHash(userId, hashToken(secret), tx);
+        if (!pending) {
+          throw new AuthError('TOTP enrolment session expired or secret mismatch — start enrolment again', 'auth.mfa_invalid');
+        }
+        const turnedOn =
+          await tx`UPDATE users SET totp_secret = ${sealed}, totp_enrolled_at = now(), totp_last_step = ${matched.toString()}, recovery_code_hashes = ${tx.json(pending.recoveryHashes as never)}, updated_at = now() WHERE id = ${userId} AND totp_secret IS NULL RETURNING id`;
+        if (turnedOn.length === 0) {
+          throw new AuthError('Two-factor is already enrolled', 'auth.mfa_already_enrolled');
+        }
+        await queueFactorChangedNotice(tx, { userId, change: 'totp_added', now: this.passwordResetNow() });
+        // Sessions opened before the second factor existed carry `mfa: false` and
+        // refresh copies that onto every rotation, so one stolen before enrolment
+        // would outlive it. The enrolling door names its own session; every other
+        // open session of the account is revoked. A caller with no session context
+        // (internal tooling, fixtures) names none and revokes nothing.
+        if (actor.sessionId) {
+          const revoked = IdRow.array().parse(
+            await tx`UPDATE sessions SET revoked = true WHERE user_id = ${userId} AND revoked = false AND id <> ${actor.sessionId} RETURNING id`,
+          );
+          return revoked.map((r) => r.id);
+        }
+        return [];
+      },
+      { isolation: 'read committed' },
+    );
+    for (const id of revokedIds) await syncNavigatorSessionClosed(this.sql, id);
     await this.rank.awardXp({
       userId,
       sourceModule: 'identity',
@@ -2918,7 +2942,7 @@ export class AuthService {
     const rows = PasskeyUserRow.array().parse(
       await this.sql`SELECT id, status, webauthn_creds FROM users WHERE handle = ${identifier} OR email = ${identifier}`,
     );
-    const user = rows[0];
+    const user = rows.length === 1 ? rows[0] : undefined;
     const challenge = generateChallenge();
     // Passkeys bound to sign-in are the only ones offered when any is (passkey-purposes.ts).
     const creds = user && user.status === 'active' ? credentialsFor(asCredentialList(user.webauthn_creds), 'signin') : [];
@@ -2940,7 +2964,7 @@ export class AuthService {
     const rows = PasskeyUserRow.array().parse(
       await this.sql`SELECT id, status, webauthn_creds FROM users WHERE handle = ${identifier} OR email = ${identifier}`,
     );
-    const user = rows[0];
+    const user = rows.length === 1 ? rows[0] : undefined;
     const refuse = (): never => {
       throw new AuthError('Invalid credentials', 'auth.invalid_credentials');
     };

@@ -35,14 +35,14 @@ export async function revokeOtherSessionsAfterRecoveryCode(
 ): Promise<{ userId: string; sessionId: string; revoked: number }> {
   recoveryCodeRevokesOtherSessions(input.code);
   const keep = (await assertOwnLiveSession(sql, input.userId, input.sessionId)).id;
-  return redeemRecoveryCode(sql, { userId: input.userId, code: input.code, make }, async () => {
-    const live = await sql<Array<{ id: string }>>`
+  return redeemRecoveryCode(sql, { userId: input.userId, code: input.code, make }, async (tx) => {
+    const live = await tx<Array<{ id: string }>>`
       SELECT id FROM sessions WHERE user_id = ${input.userId} AND revoked = false
     `;
     let revoked = 0;
     for (const row of live) {
       if (row.id === keep) continue;
-      if (await revokeSession(sql, input.userId, row.id)) revoked += 1;
+      if (await revokeSession(tx, input.userId, row.id)) revoked += 1;
     }
     return { userId: input.userId, sessionId: keep, revoked };
   });

@@ -77,15 +77,63 @@ const ARGON2_PARAMS = { memoryCost: 19_456, timeCost: 2, parallelism: 1 } as con
  */
 const SCRYPT_PARAMS = { N: 2 ** 15, r: 8, p: 1, keylen: 64, maxmem: 96 * 1024 * 1024 } as const;
 
-export async function hashPassword(password: string): Promise<string> {
-  assertPasswordShape(password);
-
+async function hashSecretValue(value: string): Promise<string> {
   const argon = await loadArgon2();
-  if (argon) return argon.hash(password, ARGON2_PARAMS);
+  if (argon) return argon.hash(value, ARGON2_PARAMS);
 
   const salt = randomBytes(16);
-  const derived = await scrypt(password, salt, SCRYPT_PARAMS.keylen, SCRYPT_PARAMS);
+  const derived = await scrypt(value, salt, SCRYPT_PARAMS.keylen, SCRYPT_PARAMS);
   return `$scrypt$N=${SCRYPT_PARAMS.N},r=${SCRYPT_PARAMS.r},p=${SCRYPT_PARAMS.p}$${salt.toString('base64')}$${derived.toString('base64')}`;
+}
+
+export async function hashPassword(password: string): Promise<string> {
+  assertPasswordShape(password);
+  return hashSecretValue(password);
+}
+
+/**
+ * Salted memory-hard hash for newly issued one-time recovery codes.
+ * Recovery codes are shorter than the 12-character human password floor (11 chars
+ * `XXXXX-XXXXX`), so they use the same argon2id/scrypt KDF without the human shape check.
+ */
+export async function hashRecoveryCode(code: string): Promise<string> {
+  const trimmed = typeof code === 'string' ? code.trim() : '';
+  if (!trimmed) throw new Error('Recovery code cannot be empty');
+  return hashSecretValue(trimmed);
+}
+
+/** Older persisted recovery hashes were unsalted lowercase 64-hex SHA-256 digests. */
+function isLegacyRecoveryCodeHash(storedHash: string): boolean {
+  return /^[a-f0-9]{64}$/i.test(storedHash);
+}
+
+/**
+ * Verify one candidate recovery code against either a salted password hash
+ * (`$argon2...` / `$scrypt$...`) or a legacy persisted SHA-256 hex digest.
+ */
+export async function verifyRecoveryCodeHash(storedHash: string, candidate: string): Promise<boolean> {
+  const trimmed = typeof candidate === 'string' ? candidate.trim() : '';
+  if (!trimmed) return false;
+  if (storedHash.startsWith('$argon2') || storedHash.startsWith('$scrypt$')) {
+    return verifyPassword(storedHash, trimmed);
+  }
+  if (isLegacyRecoveryCodeHash(storedHash)) {
+    const expected = Buffer.from(storedHash.toLowerCase(), 'utf8');
+    const actual = Buffer.from(hashToken(trimmed), 'utf8');
+    return expected.length === actual.length && timingSafeEqual(expected, actual);
+  }
+  return false;
+}
+
+/**
+ * Find the index of a recovery code in `storedHashes`, supporting both newly issued
+ * salted hashes and legacy SHA-256 hashes without short-circuiting by slot position.
+ */
+export async function indexOfVerifiedRecoveryCode(storedHashes: readonly string[], candidate: string): Promise<number> {
+  const trimmed = typeof candidate === 'string' ? candidate.trim() : '';
+  if (!trimmed || storedHashes.length === 0) return -1;
+  const results = await Promise.all(storedHashes.map((stored) => verifyRecoveryCodeHash(stored, trimmed)));
+  return results.indexOf(true);
 }
 
 export async function verifyPassword(storedHash: string, password: string): Promise<boolean> {
