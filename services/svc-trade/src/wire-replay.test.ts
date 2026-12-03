@@ -610,6 +610,7 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
   const venueProtections = userVenue
     ? new VenueProtections({
         door: userVenue,
+        entryExits: stub('entryExits'),
         store: new SqlEngineProtectionStore(sql),
         keySeed: env.TRADE_AGENT_KEY_SEED,
         closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,

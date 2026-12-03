@@ -1,0 +1,230 @@
+import { useMemo, useRef, useState } from 'react';
+import { ListFilter, Save } from 'lucide-react';
+import { Button, ButtonLink, MarketTable, Popover, PopoverContent, PopoverTrigger, ToggleChips, type MarketRow } from '@intafaced/ui/lit';
+import { fmtAmount, fmtPct, fmtPrice, useVenueTickers, venuePrices, type MarketRow as ListedMarket, type TickerRow } from '../../../data';
+import { useSession } from '../../../features/session/session';
+import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
+import { BoundFields, useFilterDraft } from '../../../features/trade/screener/BoundFields';
+import { SavedScreens, useScreenSaves } from '../../../features/trade/screener/SavedScreens';
+import {
+  BLANK_FILTERS,
+  BOUNDS,
+  draftOf,
+  listSymbols,
+  orderRows,
+  screen,
+  SCREEN_STARTS,
+  startOf,
+  volumeOf,
+  type Row,
+  type ScreenColumn,
+  type ScreenFilters,
+  type ScreenSort,
+  type ScreenStart,
+} from '../../../features/trade/screener/model';
+import { screenerCopy } from '../../../features/trade/screener/screener-copy';
+import { TestMark } from '../../../features/trade/venue/VenueKit';
+import { useWatchlists } from '../../../features/watchlists';
+import { hourlyFunding } from './markets-logic';
+import { scannerCopy } from './scanner-copy';
+import './scanner.css';
+
+const EVERY_PERPETUAL: ScreenFilters = { ...BLANK_FILTERS, kind: 'perpetual' };
+const COLUMNS: ScreenColumn[] = ['last', 'change', 'volume', 'funding'];
+const STARTS: readonly ScreenStart[] = ['gainers', 'losers', 'volume', 'funding'];
+
+const listed = (m: VenueMarket): ListedMarket => ({
+  symbol: m.symbol,
+  base: m.baseAsset,
+  quote: m.quoteAsset,
+  orderable: true,
+  tickSize: m.tickSize,
+  lotSize: m.lotSize,
+  minAmount: null,
+  listedAt: null,
+});
+
+const UNPRICED: Omit<TickerRow, 'symbol'> = {
+  last: null,
+  bid: null,
+  ask: null,
+  open24h: null,
+  high24h: null,
+  low24h: null,
+  change24h: null,
+  changePct24h: null,
+  baseVolume24h: null,
+  quoteVolume24h: null,
+  windowStart: null,
+  source: 'server',
+};
+/** The venue's 24 h figures on each perpetual, at the mark the desk's listing carries (read more often than they are). */
+const priced = (perps: readonly VenueMarket[], read: Readonly<Record<string, TickerRow>>): Record<string, TickerRow> =>
+  Object.fromEntries(
+    perps.map((m) => {
+      const ticker = read[m.symbol] ?? { symbol: m.symbol, ...UNPRICED };
+      return [m.symbol, m.mark.known ? { ...ticker, last: m.mark.value } : ticker];
+    }),
+  );
+
+interface ScanRow extends MarketRow {
+  funding: string | null;
+}
+const shownRow = (row: Row): ScanRow => {
+  const { market, ticker, funding } = row;
+  const volume = volumeOf(row, 'perpetual');
+  return {
+    id: market.symbol,
+    symbol: market.base,
+    price: ticker?.last ? fmtPrice(ticker.last, market.tickSize) : null,
+    change: ticker?.changePct24h ? fmtPct(ticker.changePct24h) : null,
+    volume: volume === null ? null : fmtAmount(volume, { compact: true }),
+    funding: funding ?? null,
+  };
+};
+
+/**
+ * The perp desk's market scanner: the screener's own rules and saved screens (features/trade/screener) over the venue's
+ * perpetuals. One press orders them by the biggest gain or loss, the highest volume or the highest funding; a filter
+ * narrows them, and the screen is saved to the account, where /trade/screener opens it too. The mark and funding come from the desk's
+ * listing, the change and volume from the venue's one read of every market, so a row reads nothing of its own. A row
+ * picked sets the market of the panel's link group.
+ */
+export function DeskScanner({
+  status,
+  perps,
+  market,
+  choose,
+}: {
+  status: VenueUp;
+  perps: readonly VenueMarket[];
+  market: VenueMarket;
+  choose: (symbol: string) => void;
+}) {
+  const { t } = scannerCopy.useCopy();
+  const s = screenerCopy.useCopy().t;
+  const { userId } = useSession();
+  const lists = useWatchlists();
+  const head = useRef<HTMLDivElement>(null);
+  const [filters, setFilters] = useState<ScreenFilters>(EVERY_PERPETUAL);
+  const [sort, setSort] = useState<ScreenSort | undefined>(SCREEN_STARTS.gainers);
+  const [filtering, setFiltering] = useState(false);
+  const { draft, setDraft, bad, submit } = useFilterDraft(filters, (next) => {
+    setFilters(next);
+    setFiltering(false);
+  });
+  const saves = useScreenSaves(() => ({ filters, columns: COLUMNS, changeTimeframe: '24h', ...(sort ? { sort } : {}) }));
+  const read = useVenueTickers();
+  const tickers = useMemo(() => venuePrices(read), [read]);
+
+  const rows = useMemo(() => {
+    const prices = priced(perps, tickers.status === 'ready' ? tickers.data : {});
+    const funding = Object.fromEntries(perps.map((m) => [m.symbol, hourlyFunding(m)]));
+    const universe = filters.universe === 'list' ? (listSymbols(lists.value, filters.listId) ?? []) : null;
+    return orderRows(screen(perps.map(listed), prices, filters, universe, funding).rows, sort, 'perpetual').map(shownRow);
+  }, [tickers, perps, filters, sort, lists.value]);
+
+  const set = BOUNDS.flatMap((key) => (filters[key] === null ? [] : [s(`applied_${key}`, { value: filters[key] })]));
+  const only = filters.quote === null ? set : [s('applied_quote', { value: filters.quote }), ...set];
+  const list = lists.value.find((item) => item.id === filters.listId);
+  const narrowed = filters.universe === 'list' ? [list ? s('appliedOverList', { name: list.name }) : s('listGone'), ...only] : only;
+  const open = (id: string) => {
+    const saved = saves.open(id);
+    if (!saved) return;
+    setFilters(saved.filters);
+    setDraft(draftOf(saved.filters));
+    setSort(saved.sort);
+  };
+  const clear = () => {
+    setFilters(EVERY_PERPETUAL);
+    setDraft(draftOf(EVERY_PERPETUAL));
+  };
+  const here = typeof location === 'undefined' ? '/trade/perps' : location.pathname + location.search;
+
+  return (
+    <div className="pds" data-testid="perps-scan">
+      <div className="pds-head" ref={head}>
+        <ToggleChips<ScreenStart>
+          label={t('Scan for')}
+          value={startOf(sort)}
+          onChange={(next) => setSort(next ? SCREEN_STARTS[next] : undefined)}
+          options={STARTS.map((start) => ({ value: start, label: t(`Top ${start}`) }))}
+        />
+        <div className="pds-keys">
+          <Popover open={filtering} onOpenChange={setFiltering}>
+            <PopoverTrigger render={<Button tone="quiet" size="sm" />} data-testid="perps-scan-filter">
+              <ListFilter aria-hidden="true" />
+              <span>{t('Add filter')}</span>
+            </PopoverTrigger>
+            <PopoverContent anchor={head} align="start" sideOffset={2} className="pds-form" aria-label={s('filters')}>
+              <form aria-label={s('filters')} onSubmit={submit}>
+                <BoundFields draft={draft} setDraft={setDraft} />
+                {bad ? <p role="alert">{bad}</p> : null}
+                <Button type="submit" tone="primary">
+                  {s('apply')}
+                </Button>
+              </form>
+            </PopoverContent>
+          </Popover>
+          <Popover>
+            <PopoverTrigger render={<Button tone="quiet" size="sm" />} data-testid="perps-scan-saved">
+              <Save aria-hidden="true" />
+              <span>{s('saved')}</span>
+            </PopoverTrigger>
+            <PopoverContent anchor={head} align="start" sideOffset={2} className="pds-form" aria-label={s('saved')}>
+              {userId === null ? (
+                <p>
+                  {s('signInToSave')}{' '}
+                  <ButtonLink size="sm" tone="quiet" href={`/login?redirect=${encodeURIComponent(here)}`}>
+                    {t('Sign in')}
+                  </ButtonLink>
+                </p>
+              ) : (
+                <SavedScreens saves={saves} open={open} only="perpetual" />
+              )}
+            </PopoverContent>
+          </Popover>
+        </div>
+      </div>
+      {narrowed.length > 0 ? (
+        <p className="pds-note" data-testid="perps-scan-applied">
+          {narrowed.join(' · ')}{' '}
+          <Button tone="quiet" size="sm" onClick={clear}>
+            {t('Clear filters')}
+          </Button>
+        </p>
+      ) : null}
+      {tickers.status === 'error' || tickers.status === 'refused' ? (
+        <p className="pds-note" role="alert">
+          {t('Prices failed')}
+        </p>
+      ) : null}
+      <div className="pds-table">
+        <MarketTable<ScanRow>
+          labels={{ caption: t('Scanned markets'), market: s('col_symbol'), price: t('Mark'), change: t('Change'), volume: t('Volume') }}
+          rows={tickers.status === 'loading' ? [] : rows}
+          loadingRows={tickers.status === 'loading' ? 8 : undefined}
+          columns={[
+            {
+              key: 'funding',
+              label: t('Funding'),
+              align: 'end',
+              cell: (r) => (r.funding === null ? '—' : <span className="lt-num">{fmtPct(r.funding, { places: 4 })}</span>),
+            },
+          ]}
+          selected={market.symbol}
+          onSelect={choose}
+          pickLabel={(r) => t('Open market', { symbol: r.id })}
+          rowMarks={(r) => ({ 'data-symbol': r.id })}
+          empty={<p className="pds-note">{s('emptyTitle')}</p>}
+          dense
+          scroll
+          mode="pro"
+        />
+        <p className="pds-note">
+          <TestMark test={status.test} />
+        </p>
+      </div>
+    </div>
+  );
+}

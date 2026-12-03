@@ -31,7 +31,7 @@ export const DESK_WIDGET_IDS = ['markets', 'chart', 'book', 'trades'] as const;
 /** Today's spot desk's two presets: the only ones a v1 desk may name. */
 export const DESK_V1_PRESET_IDS = ['classic', 'advanced'] as const;
 /** The perp desk's presets (/trade/perps), each a v2 workspace (`DESK_PERP_PRESETS`). */
-export const DESK_PERP_PRESET_IDS = ['trade', 'chart-focus', 'two-charts', 'options'] as const;
+export const DESK_PERP_PRESET_IDS = ['trade', 'chart-focus', 'two-charts', 'scanner', 'options'] as const;
 export type DeskPerpPresetId = (typeof DESK_PERP_PRESET_IDS)[number];
 /** Every preset a layout may name: a v1 desk only today's spot desk's, a v2 workspace any of them. */
 export const DESK_PRESET_IDS = [...DESK_V1_PRESET_IDS, ...DESK_PERP_PRESET_IDS] as const;
@@ -120,7 +120,18 @@ export const deskWorkspaceV1Schema = z
 export type DeskWorkspaceV1 = z.infer<typeof deskWorkspaceV1Schema>;
 
 /** The panel types today's screens know. The registry is open: a stored panel of any other well-formed type is kept. */
-export const DESK_PANEL_TYPES = ['chart', 'order-entry', 'positions', 'orders', 'watchlist', 'depth', 'tape', 'news', 'account'] as const;
+export const DESK_PANEL_TYPES = [
+  'chart',
+  'order-entry',
+  'positions',
+  'orders',
+  'watchlist',
+  'depth',
+  'tape',
+  'news',
+  'account',
+  'scanner',
+] as const;
 export type KnownDeskPanelType = (typeof DESK_PANEL_TYPES)[number];
 export const isKnownPanelType = (type: string): type is KnownDeskPanelType => DESK_PANEL_TYPES.some((known) => known === type);
 
@@ -300,7 +311,7 @@ export function legacyDeskOf(desk: DeskWorkspace): DeskWorkspaceV1 | null {
  * order ticket 5 and the chart over the positions 2 to 1, as Desk 1 measures them (Two charts' halves keep a
  * little more of the height, as each one's figures take two rows). Every panel of the order's group
  * (the markets list, the positions and the ticket) is in green, the first link colour; the second chart of Two charts is in blue, on its own
- * market. Options has the chart beside the contract's payoff over the options chain, and its order panel opens on the
+ * market. Scanner is the market scanner, the chart and the ticket, all in green, so a row picked sets all three. Options has the chart beside the contract's payoff over the options chain, and its order panel opens on the
  * option ticket. A group's market here is a placeholder the desk replaces with the market it is on when the preset is opened.
  */
 export const DESK_PERP_ROWS = 24;
@@ -346,6 +357,17 @@ export const DESK_PERP_PRESETS: Record<DeskPerpPresetId, DeskWorkspaceV2> = {
       members: { chart: 'green', 'chart-2': 'blue', positions: 'green', order: 'green' },
       groups: { green: perpGroup('BTC-PERP'), blue: perpGroup('ETH-PERP') },
     },
+  },
+  scanner: {
+    v: 2,
+    columns: DESK_GRID_COLUMNS,
+    preset: 'scanner',
+    panels: [
+      { id: 'scanner', type: 'scanner', settings: {}, grid: { x: 0, y: 0, w: 8, h: 24 } },
+      { id: 'chart', type: 'chart', settings: {}, grid: { x: 8, y: 0, w: 11, h: 24 } },
+      { id: 'order', type: 'order-entry', settings: {}, grid: { x: 19, y: 0, w: 5, h: 24 } },
+    ],
+    links: { members: { scanner: 'green', chart: 'green', order: 'green' }, groups: { green: perpGroup('BTC-PERP') } },
   },
   options: {
     v: 2,

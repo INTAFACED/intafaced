@@ -144,19 +144,19 @@ describe('saved desk layouts: the owner limits', () => {
     expect(codeOf(() => checkDeskLayoutGrowth(renamed, stored, NO_DESK_LAYOUT_LIMITS, NOW))).toBeNull();
   });
 
-  it("counts both desks' layouts together, the perp desk's four first ones aside", () => {
+  it("counts both desks' layouts together, the perp desk's five first ones aside", () => {
     const perps = (n: number): DeskLayoutsValue['perps'] => ({
       layouts: Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `P${i}`, desk: freeForm, savedAt: NOW.toISOString() })),
       active: null,
     });
     const growth = (next: DeskLayoutsValue, stored: DeskLayoutsValue | null, limits: DeskLayoutLimits = LIMITS) =>
       codeOf(() => checkDeskLayoutGrowth(next, stored, limits, NOW));
-    expect(growth(value({ perps: perps(4) }), null, NO_DESK_LAYOUT_LIMITS)).toBeNull();
-    expect(growth(value({ perps: perps(5) }), null, NO_DESK_LAYOUT_LIMITS)).toBe(DESK_LAYOUT_CAP_UNSET);
-    const one = value({ layouts: [layout('a')], perps: perps(5) });
+    expect(growth(value({ perps: perps(5) }), null, NO_DESK_LAYOUT_LIMITS)).toBeNull();
+    expect(growth(value({ perps: perps(6) }), null, NO_DESK_LAYOUT_LIMITS)).toBe(DESK_LAYOUT_CAP_UNSET);
+    const one = value({ layouts: [layout('a')], perps: perps(6) });
     expect(growth(one, value({ layouts: [layout('a')] }))).toBeNull();
-    expect(growth(value({ layouts: [layout('a')], perps: perps(6) }), one)).toBe(DESK_LAYOUT_CAP_EXCEEDED);
-    expect(growth(value({ layouts: [layout('a'), layout('b')], perps: perps(5) }), one)).toBe(DESK_LAYOUT_CAP_EXCEEDED);
+    expect(growth(value({ layouts: [layout('a')], perps: perps(7) }), one)).toBe(DESK_LAYOUT_CAP_EXCEEDED);
+    expect(growth(value({ layouts: [layout('a'), layout('b')], perps: perps(6) }), one)).toBe(DESK_LAYOUT_CAP_EXCEEDED);
   });
 
   it('a delete keeps the layout for restoring, within the restore list, and needs both restore limits', () => {

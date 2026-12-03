@@ -128,7 +128,7 @@ export function refusalOf(result: ActionResult, words: (r: ActionResult) => stri
   return { message: words(result), code: null };
 }
 
-function RefusalAlert({ refusal }: { refusal: Refusal | null }) {
+export function RefusalAlert({ refusal }: { refusal: Refusal | null }) {
   const { t } = venueProtectCopy.useCopy();
   if (!refusal) return null;
   return (
@@ -221,7 +221,7 @@ export function ProtectDialog({
     try {
       const created = await venue.createProtection(request);
       if (!created.ok) return setRefusal({ message: created.message, code: created.code ?? null });
-      if (created.data.restsOn === 'engine') {
+      if (created.data.restsOn !== 'venue') {
         setOutcome(t('Armed on engine'));
         return;
       }
@@ -476,6 +476,18 @@ function ProtectionItem({
   );
 }
 
+/** The person's wallet approves the protection key our engine signs exit orders with; null once the venue took it. */
+export function useApproveProtectionAgent(owner: string): () => Promise<Refusal | null> {
+  const v = venueCopy.useCopy().t;
+  const venue = useVenueApi();
+  const sign = useSignPrepared(owner);
+  return useCallback(async () => {
+    const prepared = await venue.prepareProtectionAgent(owner);
+    if (!prepared.ok) return { message: prepared.message, code: prepared.code ?? null };
+    return refusalOf(await sign(prepared.data), (r) => outcomeText(v, r));
+  }, [venue, owner, sign, v]);
+}
+
 /**
  * The agent permission an engine stop needs: the protection key the venue lists as approved on the person's account, or
  * the person's wallet approves it here, once. The key can trade only, never withdraw.
@@ -485,6 +497,7 @@ function AgentPermission({ owner }: { owner: string }) {
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
   const sign = useSignPrepared(owner);
+  const approveWithWallet = useApproveProtectionAgent(owner);
   const agent = useVenueRead((signal) => venue.protectionAgent(owner, signal), `protection-agent:${owner}`, VENUE_POLL_MS);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [accepted, setAccepted] = useState(false);
@@ -497,10 +510,7 @@ function AgentPermission({ owner }: { owner: string }) {
     setRefusal(null);
     setRevokedNote(false);
     try {
-      const prepared = await venue.prepareProtectionAgent(owner);
-      if (!prepared.ok) return setRefusal({ message: prepared.message, code: prepared.code ?? null });
-      const answer = await sign(prepared.data);
-      const refused = refusalOf(answer, (r) => outcomeText(v, r));
+      const refused = await approveWithWallet();
       if (refused) return setRefusal(refused);
       setAccepted(true);
     } finally {

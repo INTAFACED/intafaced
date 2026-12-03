@@ -35,6 +35,7 @@ export default function PerpsScreen({ search }: ScreenProps) {
       trade: t('Preset trade'),
       'chart-focus': t('Preset chart focus'),
       'two-charts': t('Preset two charts'),
+      scanner: t('Preset scanner'),
       options: t('Preset options'),
     },
     deviceChartSettings,

@@ -126,7 +126,9 @@ import { createIdentityFreezeRead, createQuantStrategySource } from './quant/liv
 import { SqlLiveRunStore } from './quant/live-run/sql-store.js';
 import { VenueProtections } from './venue/protections.js';
 import { SqlEngineProtectionStore } from './venue/protection-store.js';
-import { SqlServerAgentKeyStore } from './venue/server-agent-keys.js';
+import { SqlEntryExitStore } from './venue/entry-exit-store.js';
+import { VenueEntryExits } from './venue/entry-exits.js';
+import { ServerAgentKeys, SqlServerAgentKeyStore } from './venue/server-agent-keys.js';
 import { VenueAutoTopUp } from './venue/auto-top-up.js';
 import { SqlAutoTopUpStore } from './venue/auto-top-up-store.js';
 import { AccountPace, accountPaceSetting } from './venue/account-pace.js';
@@ -631,21 +633,35 @@ const { agentAccountStore, agentAccountValues, agentAccounts, agentOrders, agent
 // door, and our engine for the kinds the venue lacks, signed by the protection key the person approved. Off with the door.
 const serverAgentKeys = new SqlServerAgentKeyStore(sql);
 const protectionTier = createLiveTierClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
-const venueProtections = userVenue
-  ? new VenueProtections({
+const protectionFreeze = createIdentityFreezeRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
+const venueEntryExits = userVenue
+  ? new VenueEntryExits({
       door: userVenue,
-      store: new SqlEngineProtectionStore(sql),
-      keys: serverAgentKeys,
-      keySeed: env.TRADE_AGENT_KEY_SEED,
-      // The owner's close tolerance a stop's market exit crosses by (blank: every such stop refuses).
+      store: new SqlEntryExitStore(sql),
+      keys: new ServerAgentKeys({ store: serverAgentKeys, keySeed: env.TRADE_AGENT_KEY_SEED, now: () => new Date() }),
       closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,
-      // The person's level from identity before each order the engine sends (fails closed: nothing is sent).
       liveTier: (userId) => protectionTier.tierOf(userId),
-      // The person's own freeze from identity before each order the engine sends (fails closed: nothing is sent).
-      freeze: createIdentityFreezeRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s),
+      freeze: protectionFreeze,
       now: () => new Date(),
     })
   : null;
+const venueProtections =
+  userVenue && venueEntryExits
+    ? new VenueProtections({
+        door: userVenue,
+        entryExits: venueEntryExits,
+        store: new SqlEngineProtectionStore(sql),
+        keys: serverAgentKeys,
+        keySeed: env.TRADE_AGENT_KEY_SEED,
+        // The owner's close tolerance a stop's market exit crosses by (blank: every such stop refuses).
+        closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,
+        // The person's level from identity before each order the engine sends (fails closed: nothing is sent).
+        liveTier: (userId) => protectionTier.tierOf(userId),
+        // The person's own freeze from identity before each order the engine sends (fails closed: nothing is sent).
+        freeze: protectionFreeze,
+        now: () => new Date(),
+      })
+    : null;
 // Conditional spot orders on the person's own venue account (J-cex-spot-08): a stop the venue holds rests there; the
 // rest runs on our engine under the spot-order key the person approved, ticked with the protections. Off with the door.
 let venueAlgoRef: VenueAlgoOrders | null = null;
@@ -762,6 +778,7 @@ if (venueProtections && protectionEngineMs > 0) {
     busy = true;
     Promise.all([
       venueProtections.tick(),
+      venueEntryExits?.tick(),
       venueSpotConditionals?.tick(),
       venueAlgo?.tick(),
       venueAutoTopUp?.tick(),
@@ -1218,6 +1235,7 @@ export const appRouter = createTradeRouter(
   userVenue,
   venueProfitLocks,
   marginUseWatch,
+  venueEntryExits,
 );
 export type AppRouter = typeof appRouter;
 const edgeContext = createEdgeContext({

@@ -6,6 +6,7 @@ import {
   LayoutList,
   ListOrdered,
   Rows3,
+  ScanSearch,
   ScrollText,
   TableProperties,
   UserRound,
@@ -21,6 +22,7 @@ import { usePopover } from './popover';
 /** Each panel type's spoken name, its test id on the desk, and its icon in the gallery. */
 export const PANEL_WORDS = {
   watchlist: { name: 'Markets', testId: 'perps-markets', icon: LayoutList },
+  scanner: { name: 'Scanner', testId: 'perps-scanner', icon: ScanSearch },
   chart: { name: 'Chart', testId: 'perps-chart', icon: ChartCandlestick },
   positions: { name: 'Positions and orders', testId: 'perps-blotter', icon: ClipboardList },
   orders: { name: 'Orders', testId: 'perps-orders', icon: ListOrdered },
