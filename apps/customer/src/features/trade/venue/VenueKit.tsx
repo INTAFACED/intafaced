@@ -102,6 +102,11 @@ export function useOwner(): string | null {
   return wallet.status === 'connected' && wallet.address && (!wallet.guard || wallet.guard.ok) ? wallet.address.toLowerCase() : null;
 }
 
+/** True when the wallet cannot sign for `owner` on the venue: it is another address, or on another network. */
+export function walletCannotSignFor(wallet: { address?: string | null; guard?: { ok: boolean } | null }, owner: string): boolean {
+  return Boolean((wallet.address && wallet.address.toLowerCase() !== owner.toLowerCase()) || (wallet.guard && !wallet.guard.ok));
+}
+
 export type TradingWallet = { address: string; source: 'connected' | 'made' } | { address: null; source: null };
 
 /**
@@ -341,7 +346,7 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
       const running = inFlight.current.get(key);
       if (running) return running;
       const job = (async (): Promise<ActionResult> => {
-        if (!owner) return { kind: 'wallet_failed', message: '' };
+        if (!owner) return { kind: 'wallet_failed', message: t('Signer not on venue network') };
         const choice = chooseSigner(intent.kind, owner, sessionNow.current, signers.current.get(key));
         if ('needs' in choice) return { kind: 'refused', code: SESSION_NEEDED, message: t('Session needed'), beforeWallet: true };
         const signer = choice.signer;
