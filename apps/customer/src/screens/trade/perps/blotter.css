@@ -173,7 +173,7 @@
   }
 }
 @container blotter (max-width: 32rem) {
-  [data-type='positions'] .pd-blotter > .lit-segmented {
+  [data-type='positions'] .pd-blotter > :first-child {
     padding-block-start: 1.5714rem;
   }
   .pd-blotter [data-testid='venue-positions'] .lt-table thead tr {

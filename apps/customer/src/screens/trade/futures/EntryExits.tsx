@@ -4,6 +4,7 @@ import { Button } from '@intafaced/ui/lit';
 import { displayAmount, parseAmount } from '../../../shared/money';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import { useVenueApi } from '../../../features/trade/venue/VenueKit';
+import { useBalance } from './desk-view';
 import { RefusalAlert, useApproveProtectionAgent, type Refusal } from './VenueProtect';
 import { venueProtectCopy } from './venue-protect-copy';
 
@@ -19,20 +20,21 @@ export function useEntryExits(owner: string) {
 /** Says which position has no stop yet and why, whichever market is open; nothing when no exit waits or failed. */
 export function EntryExits({ owner }: { owner: string }) {
   const { t } = venueProtectCopy.useCopy();
+  const shown = useBalance();
   const exits = useEntryExits(owner).data?.exits ?? [];
   if (exits.length === 0) return null;
   return (
     <section className="lt-callout" aria-label={t('Entry exits')} data-testid="entry-exits">
       {exits.map((e) => {
         const kind = t(`kind_${e.kind}`).toLowerCase();
-        const price = displayAmount(e.triggerPrice);
+        const price = shown(displayAmount(e.triggerPrice));
         const bare = parseAmount(e.unprotected) > 0n;
         return (
           <p key={e.id} role={e.status === 'failed' || bare ? 'alert' : 'status'}>
             {e.status === 'failed'
               ? t('Entry exit failed', { symbol: e.symbol, kind, price, detail: e.failure ?? '' })
               : bare
-                ? t('Entry exit unprotected', { symbol: e.symbol, kind, unprotected: e.unprotected })
+                ? t('Entry exit unprotected', { symbol: e.symbol, kind, unprotected: shown(e.unprotected) })
                 : t('Entry exit waits', { symbol: e.symbol, kind: t(`kind_${e.kind}`), price })}
           </p>
         );

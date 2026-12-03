@@ -683,7 +683,7 @@ const kept = () => JSON.parse(localStorage.getItem(LAYOUTS_KEY) ?? 'null') as { 
 describe("/trade/perps's layouts", () => {
   it('shows the presets as layout tabs, each drawing its own panels; Alt with the arrows or a number switches', () => {
     render(perps());
-    expect(tabs()).toEqual(['Trade', 'Chart focus', 'Two charts', 'Scanner', 'P&L']);
+    expect(tabs()).toEqual(['Trade', 'Chart focus', 'Two charts', 'Scanner', 'P&L', 'Options']);
     expect(shownTab()).toBe('Trade');
     const panels = () =>
       [...host.querySelectorAll('[data-testid="perps-frame"] section.pd-panel')].map((el) => el.getAttribute('data-testid'));
@@ -716,6 +716,9 @@ describe("/trade/perps's layouts", () => {
     for (const id of ['perps-pnl', 'perps-closed-trades'])
       expect(host.querySelectorAll(`[data-testid="${id}"] :is(.color-chip, .pd-panel-search)`), id).toHaveLength(0);
     key({ key: 'ArrowRight', code: 'ArrowRight', altKey: true });
+    expect(shownTab()).toBe('Options');
+    expect(panels()).toEqual(['perps-chart', 'perps-option-payoff', 'perps-option-chain', 'perps-ticket']);
+    key({ key: 'ArrowRight', code: 'ArrowRight', altKey: true });
     expect(shownTab()).toBe('Trade');
     key({ key: '¡', code: 'Digit3', altKey: true });
     expect(shownTab()).toBe('Two charts');
@@ -725,6 +728,38 @@ describe("/trade/perps's layouts", () => {
     const field = host.querySelector<HTMLInputElement>('[data-testid="perps-chart"] .pd-panel-search input')!;
     act(() => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight', altKey: true, bubbles: true })));
     expect(shownTab()).toBe('Chart focus');
+  });
+
+  it('keeps the perpetual ticket mounted behind the option ticket; a trading key or the switch brings it up', () => {
+    render(perps());
+    const perpTicket = () => host.querySelector('[data-testid="venue-ticket"]');
+    const kept = perpTicket();
+    expect(kept).not.toBeNull();
+    press(host.querySelector('[data-testid="perps-layout-options"] .tab-main'));
+    expect(perpTicket()).toBe(kept);
+    expect(kept!.closest('[hidden]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="perps-ticket"] .pd-option-ticket section')).not.toBeNull();
+    // B fills the perpetual ticket: it is shown first, never filled out of sight.
+    key({ key: 'b', code: 'KeyB' });
+    expect(perpTicket()).toBe(kept);
+    expect(kept!.closest('[hidden]')).toBeNull();
+    expect(host.querySelector('[data-testid="perps-ticket"] .pd-option-ticket section')).toBeNull();
+    // Another layout shows it too, the same ticket still.
+    press(host.querySelector('[data-testid="perps-layout-trade"] .tab-main'));
+    expect(perpTicket()).toBe(kept);
+    expect(kept!.closest('[hidden]')).toBeNull();
+  });
+
+  it("an empty positions tab's Trade brings the hidden perpetual ticket up too", () => {
+    mockState.positions = [];
+    render(perps());
+    press(host.querySelector('[data-testid="perps-layout-options"] .tab-main'));
+    press(host.querySelector('[data-testid="perps-panel-add"]'));
+    press(host.querySelector('[data-testid="perps-gallery-positions"]'));
+    expect(host.querySelector('[data-testid="venue-ticket"]')!.closest('[hidden]')).not.toBeNull();
+    press(host.querySelector('[data-testid="perps-empty-trade-positions"]'));
+    expect(host.querySelector('[data-testid="venue-ticket"]')!.closest('[hidden]')).toBeNull();
+    expect(document.activeElement?.closest('[data-testid="venue-ticket"], .pd-ticket')).not.toBeNull();
   });
 
   it('Escape closes the new-layout popover wherever focus is: on + after a click, or nowhere after Alt+N (#12293)', () => {
@@ -766,12 +801,13 @@ describe("/trade/perps's layouts", () => {
       'Two charts',
       'Scanner',
       'P&L',
+      'Options',
     ]);
     // Each card draws its layout's own panels from its grid.
     expect(popover.querySelectorAll('[data-testid="perps-preset-two-charts"] .pd-preset-art > span[data-type="chart"]')).toHaveLength(2);
     press(popover.querySelector('[data-testid="perps-preset-two-charts"]'));
     expect(host.querySelector('[data-testid="perps-presets"]')).toBeNull();
-    expect(tabs()).toEqual(['Trade', 'Chart focus', 'Two charts', 'Scanner', 'P&L', 'Two charts 2']);
+    expect(tabs()).toEqual(['Trade', 'Chart focus', 'Two charts', 'Scanner', 'P&L', 'Options', 'Two charts 2']);
     expect(shownTab()).toBe('Two charts 2');
     expect(host.querySelector('[data-testid="perps-chart-2"]')).not.toBeNull();
     // Alt+N opens it too; from scratch: only the positions and orders.
@@ -782,7 +818,7 @@ describe("/trade/perps's layouts", () => {
       'perps-blotter',
     ]);
     // Rename: another layout's name is refused and nothing changes; a free one is taken.
-    pick(host.querySelector('[data-testid="perps-layout-layout-7"] button[aria-haspopup="menu"]'), 'perps-rename-layout-7');
+    pick(host.querySelector('[data-testid="perps-layout-layout-8"] button[aria-haspopup="menu"]'), 'perps-rename-layout-8');
     const dialog = host.querySelector<HTMLElement>('[data-testid="perps-rename"]')!;
     expect(dialog.closest('[data-palette="lime-a"]')).not.toBeNull();
     const input = dialog.querySelector<HTMLInputElement>('input')!;
@@ -793,20 +829,28 @@ describe("/trade/perps's layouts", () => {
     typeInto(input, '  Scalp ');
     act(() => dialog.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
     expect(host.querySelector('[data-testid="perps-rename"]')).toBeNull();
-    expect(tabs()).toEqual(['Trade', 'Chart focus', 'Two charts', 'Scanner', 'P&L', 'Two charts 2', 'Scalp']);
+    expect(tabs()).toEqual(['Trade', 'Chart focus', 'Two charts', 'Scanner', 'P&L', 'Options', 'Two charts 2', 'Scalp']);
     // Delete, after saying so: the layout goes and the one before it is shown.
-    pick(host.querySelector('[data-testid="perps-layout-layout-7"] button[aria-haspopup="menu"]'), 'perps-delete-layout-7');
+    pick(host.querySelector('[data-testid="perps-layout-layout-8"] button[aria-haspopup="menu"]'), 'perps-delete-layout-8');
     expect(host.querySelector('[role="alertdialog"]')?.textContent).toContain('Delete Scalp?');
     press(host.querySelector('[data-testid="perps-delete-confirm"]'));
-    expect(tabs()).toEqual(['Trade', 'Chart focus', 'Two charts', 'Scanner', 'P&L', 'Two charts 2']);
+    expect(tabs()).toEqual(['Trade', 'Chart focus', 'Two charts', 'Scanner', 'P&L', 'Options', 'Two charts 2']);
     expect(shownTab()).toBe('Two charts 2');
     // Kept on the device: a reload opens the same layouts on the same one.
-    expect(kept().layouts.map((one) => one.name)).toEqual(['Trade', 'Chart focus', 'Two charts', 'Scanner', 'P&L', 'Two charts 2']);
-    expect(kept().active).toBe('layout-6');
+    expect(kept().layouts.map((one) => one.name)).toEqual([
+      'Trade',
+      'Chart focus',
+      'Two charts',
+      'Scanner',
+      'P&L',
+      'Options',
+      'Two charts 2',
+    ]);
+    expect(kept().active).toBe('layout-7');
     act(() => root!.unmount());
     root = null;
     render(perps());
-    expect(tabs()).toEqual(['Trade', 'Chart focus', 'Two charts', 'Scanner', 'P&L', 'Two charts 2']);
+    expect(tabs()).toEqual(['Trade', 'Chart focus', 'Two charts', 'Scanner', 'P&L', 'Options', 'Two charts 2']);
     expect(shownTab()).toBe('Two charts 2');
   });
 
@@ -898,7 +942,7 @@ describe("/trade/perps's layouts", () => {
     chooseOnChart('sol');
     expect([panelMarket('perps-chart'), panelMarket('perps-ticket'), symbol()]).toEqual(['SOL-PERP', 'SOL-PERP', 'SOL-PERP']);
     // Back to Trade 2: its ETH-PERP comes back on the chart, the ticket and the address.
-    press(host.querySelector('[data-testid="perps-layout-layout-6"] .tab-main'));
+    press(host.querySelector('[data-testid="perps-layout-layout-7"] .tab-main'));
     expect(shownTab()).toBe('Trade 2');
     expect([panelMarket('perps-chart'), panelMarket('perps-ticket'), symbol()]).toEqual(['ETH-PERP', 'ETH-PERP', 'ETH-PERP']);
     // A market chosen in Markets is kept on the layout too: Trade 2 on BTC-PERP, then away and back by key.
@@ -907,7 +951,7 @@ describe("/trade/perps's layouts", () => {
     key({ key: '¡', code: 'Digit1', altKey: true });
     expect(shownTab()).toBe('Trade');
     expect([panelMarket('perps-chart'), panelMarket('perps-ticket'), symbol()]).toEqual(['SOL-PERP', 'SOL-PERP', 'SOL-PERP']);
-    key({ key: '¡', code: 'Digit6', altKey: true });
+    key({ key: '¡', code: 'Digit7', altKey: true });
     expect([panelMarket('perps-chart'), panelMarket('perps-ticket'), symbol()]).toEqual(['BTC-PERP', 'BTC-PERP', 'BTC-PERP']);
     // A reload on Trade 2 opens it on its own market.
     act(() => root!.unmount());
@@ -1040,8 +1084,11 @@ describe('/trade/perps, its settings on the desk', () => {
     act(() => savePreferences({ hideBalances: true }));
     expect(cell('unrealised')).toBe(HIDDEN_MASK);
     expect(cell('margin')).toBe(HIDDEN_MASK);
-    // Not a balance: the size and the prices stay.
-    expect(cell('size')).not.toBe(HIDDEN_MASK);
+    // With the mark public, the size and the entry would give the profit or loss back, and liquidation the entry.
+    expect(cell('size')).toBe(HIDDEN_MASK);
+    expect(cell('entry')).toBe(HIDDEN_MASK);
+    expect(cell('liquidation')).toBe(HIDDEN_MASK);
+    expect(cell('mark')).toBe('60000');
     act(() => root!.unmount());
     render(today());
     expect(cell('unrealised')).not.toBe(HIDDEN_MASK);
@@ -1176,6 +1223,19 @@ describe('/trade/perps, the chart', () => {
     expect(lines).toEqual([{ price: '55000', side: 'buy', title: 'Buy 0.1' }]);
   });
 
+  it("privacy mode leaves the account's lines off the chart, keeping the market's own high and low; all return when shown (#12734)", () => {
+    mockState.candles = { 'BTC-PERP': [candle(1, '58000', '58500'), candle(2, '58500', '59000'), candle(3, '59000', '60030')] };
+    deskState.value = { chart: { highLow: true } };
+    const prices = () => mockState.chartLines.at(-1)!.map((line) => line.price);
+    render(perps());
+    const shown = prices();
+    expect(shown).toEqual(expect.arrayContaining(['59000', '54000', '55000', '60030', '58000']));
+    act(() => savePreferences({ hideBalances: true }));
+    expect(prices()).toEqual(['60030', '58000']);
+    act(() => savePreferences({ hideBalances: false }));
+    expect(prices()).toEqual(shown);
+  });
+
   it("draws the account's chart look: no limit line with limit orders off, a trigger order by its kind, and the high and low", () => {
     mockState.positions = [];
     mockState.candles = { 'BTC-PERP': [candle(1, '58000', '58500'), candle(2, '58500', '59000'), candle(3, '59000', '60030')] };
@@ -1202,6 +1262,53 @@ describe('/trade/perps, the chart', () => {
 });
 
 describe('/trade/perps, the positions, orders and history tabs under the chart', () => {
+  it('privacy mode leaves no size, entry or order price readable in any list, in its text or its markup; all return when shown (#12734)', () => {
+    mockState.positions = [
+      { ...mockState.positions[0]!, size: '0.5137', entryPrice: '59123', liquidationPrice: { known: true, value: '54321' } },
+    ];
+    const order = { ...mockState.orders[0]!, price: '55321', amount: '0.1379', filled: '0.0246', remaining: '0.1133', locked: '761.5' };
+    const stop: VenueOrder = {
+      ...order,
+      venueOrderId: '10',
+      venueClientOrderId: '0x456',
+      trigger: { price: '61234', source: 'mark', role: 'stop', state: 'waiting', triggeredAt: null, failure: null },
+    };
+    mockState.orders = [order, stop];
+    mockState.recent = [{ order: { ...order, averagePrice: '55298' }, placedAt: '2026-11-24T10:00:00Z' }];
+    mockState.fills = [
+      {
+        fillId: 'f-1',
+        venueClientOrderId: '0xabc',
+        symbol: 'BTC-PERP',
+        side: 'buy',
+        price: '55298',
+        amount: '0.0246',
+        role: 'taker',
+        venueFee: '0.4081',
+        builderFee: '0.1362',
+        feeAsset: 'USDC',
+        realisedPnl: '17.31',
+        filledAt: '2026-11-24T10:00:00Z',
+      },
+    ];
+    const lists = {
+      Positions: ['0.5137', '59123', '54321'],
+      'Open orders': ['55321', '0.1379', '0.0246', '761.5', '61234'],
+      History: ['55321', '55298', '0.1379', '0.0246', '0.4081', '0.1362', '17.31'],
+    };
+    const readable = (tab: string, figures: readonly string[]) => {
+      tabTo(tab);
+      const markup = blotter().innerHTML.replace(/(\d),(?=\d{3})/g, '$1');
+      return figures.filter((figure) => markup.includes(figure));
+    };
+    render(perps());
+    for (const [tab, figures] of Object.entries(lists)) expect(readable(tab, figures)).toEqual(figures);
+    act(() => savePreferences({ hideBalances: true }));
+    for (const [tab, figures] of Object.entries(lists)) expect(readable(tab, figures)).toEqual([]);
+    act(() => savePreferences({ hideBalances: false }));
+    for (const [tab, figures] of Object.entries(lists)) expect(readable(tab, figures)).toEqual(figures);
+  });
+
   it('sorts the positions by a header, money compared as decimals, with the arrow on the sorted header', () => {
     mockState.positions = [...mockState.positions, ETH_SHORT];
     render(perps());

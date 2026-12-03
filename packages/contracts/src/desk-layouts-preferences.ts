@@ -31,7 +31,7 @@ export const DESK_WIDGET_IDS = ['markets', 'chart', 'book', 'trades'] as const;
 /** Today's spot desk's two presets: the only ones a v1 desk may name. */
 export const DESK_V1_PRESET_IDS = ['classic', 'advanced'] as const;
 /** The perp desk's presets (/trade/perps), each a v2 workspace (`DESK_PERP_PRESETS`). */
-export const DESK_PERP_PRESET_IDS = ['trade', 'chart-focus', 'two-charts', 'scanner', 'pnl'] as const;
+export const DESK_PERP_PRESET_IDS = ['trade', 'chart-focus', 'two-charts', 'scanner', 'pnl', 'options'] as const;
 export type DeskPerpPresetId = (typeof DESK_PERP_PRESET_IDS)[number];
 /** Every preset a layout may name: a v1 desk only today's spot desk's, a v2 workspace any of them. */
 export const DESK_PRESET_IDS = [...DESK_V1_PRESET_IDS, ...DESK_PERP_PRESET_IDS] as const;
@@ -312,7 +312,8 @@ export function legacyDeskOf(desk: DeskWorkspace): DeskWorkspaceV1 | null {
  * redesign's desk: the account over the markets list, a tall chart, the recent orders over the positions, and the order
  * ticket below the window in the last column (a panel from row 24 on), scrolled to when an order is started. Every panel
  * of the order's group is in green, the first link colour; the second chart of Two charts is in blue, on its own market.
- * Scanner is the market scanner, the chart and the ticket, all in green, so a row picked sets all three. A group's market
+ * Scanner is the market scanner, the chart and the ticket, all in green, so a row picked sets all three. Options has the chart beside the contract's payoff
+ * over the options chain, and its order panel opens on the option ticket. A group's market
  * here is a placeholder the desk replaces with the market it is on when the preset is opened.
  */
 export const DESK_PERP_ROWS = 24;
@@ -384,6 +385,21 @@ export const DESK_PERP_PRESETS: Record<DeskPerpPresetId, DeskWorkspaceV2> = {
     ],
     links: {
       members: { pnl: 'green', 'closed-trades': 'green', positions: 'green', order: 'green' },
+      groups: { green: perpGroup('BTC-PERP') },
+    },
+  },
+  options: {
+    v: 2,
+    columns: DESK_GRID_COLUMNS,
+    preset: 'options',
+    panels: [
+      { id: 'chart', type: 'chart', settings: {}, grid: { x: 0, y: 0, w: 12, h: 14 } },
+      { id: 'payoff', type: 'option-payoff', settings: {}, grid: { x: 12, y: 0, w: 7, h: 14 } },
+      { id: 'chain', type: 'option-chain', settings: {}, grid: { x: 0, y: 14, w: 19, h: 10 } },
+      { id: 'order', type: 'order-entry', settings: {}, grid: { x: 19, y: 0, w: 5, h: 24 } },
+    ],
+    links: {
+      members: { chart: 'green', payoff: 'green', chain: 'green', order: 'green' },
       groups: { green: perpGroup('BTC-PERP') },
     },
   },

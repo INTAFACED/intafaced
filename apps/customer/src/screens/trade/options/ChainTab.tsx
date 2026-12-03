@@ -7,7 +7,7 @@ import { Freshness, Refusal } from '../rooms/RoomNotices';
 import { asOfOf, useNow } from '../rooms/read';
 import { optionsCopy } from './copy';
 import { policyGaps, timeLeft } from './model';
-import { RefusedRegion } from './shared';
+import { RefusedRegion, useFigure } from './shared';
 
 const ALL = 'all';
 
@@ -56,6 +56,7 @@ export function ChainTab({
   onSelect: (symbol: string) => void;
 }) {
   const { t } = optionsCopy.useCopy();
+  const figure = useFigure();
   const now = useNow(30_000);
   const [underlying, setUnderlying] = useState(ALL);
   const [expiry, setExpiry] = useState(ALL);
@@ -85,7 +86,7 @@ export function ChainTab({
       label: t('Strike'),
       align: 'end',
       sortType: 'decimal',
-      cell: (m) => (m.strike ? fmtAmount(m.strike, { places: 8 }) : UNKNOWN),
+      cell: (m) => (m.strike ? figure(fmtAmount(m.strike, { places: 8 }), m.paper) : UNKNOWN),
     },
     {
       key: 'expiry',
@@ -106,7 +107,7 @@ export function ChainTab({
       key: 'size',
       label: t('Contract size'),
       align: 'end',
-      cell: (m) => (m.contractSize ? fmtAmount(m.contractSize, { places: 8 }) : UNKNOWN),
+      cell: (m) => (m.contractSize ? figure(fmtAmount(m.contractSize, { places: 8 }), m.paper) : UNKNOWN),
     },
     { key: 'settle', label: t('Settles in'), cell: (m) => m.settle ?? UNKNOWN },
     {
