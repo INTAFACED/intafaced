@@ -71,7 +71,10 @@ fn compose_runs_the_rust_binary_on_4008_after_its_own_migrations() {
         assert_eq!(count(&b, line), 1, "svc-agents' block holds `{line}` once");
     }
     assert_eq!(
-        count(&b, "<<: [*service-env, *edge-secret, *internal-secret]"),
+        count(
+            &b,
+            "<<: [*service-env, *edge-secret, *edge-verify, *internal-secret]"
+        ),
         1
     );
     assert!(!b.contains("<<: *app"), "svc-agents is not the Node image");

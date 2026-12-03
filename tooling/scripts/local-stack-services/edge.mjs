@@ -18,8 +18,15 @@ export default ({
 }) => ({
   name: 'edge',
   env: () => {
+    const shared = c('svc-edge', PORTS.edge);
+    delete shared.EDGE_PRINCIPAL_PUBLIC_KEY;
+    delete shared.EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS;
     const env = {
-      ...c('svc-edge', PORTS.edge),
+      ...shared,
+      // Asymmetric principal signing: held by svc-edge alone, never given to receivers.
+      EDGE_PRINCIPAL_PRIVATE_KEY: secrets.edgePrincipalPrivateKey,
+      // Required with the signing key, no default. LOCAL TEST value, never an owner decision.
+      EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: '30',
       IDENTITY_OWNERSHIP_SECRET: secrets.edgeAuthority,
       EDGE_ALLOWED_ORIGINS: `${CUSTOMER_ORIGIN},${CUSTOMER_LOCALHOST_ORIGIN},${INVITATION_ORIGIN}`,
       EDGE_RATE_LIMIT_ENABLED: 'true',
