@@ -751,6 +751,8 @@ function RecentOrders({ owner, fills, test }: { owner: string; fills: readonly V
     return map;
   }, [fills]);
   const rows: VenueOrderHistoryEntry[] = read.data?.value ?? [];
+  const sortKeys = useMemo(() => recentOrderSortKeys(fillsByOrder), [fillsByOrder]);
+  const sorting = useDeskSort(rows, sortKeys, true);
   if (rows.length === 0) return null;
   return (
     <div data-testid="venue-recent-orders">
@@ -759,7 +761,8 @@ function RecentOrders({ owner, fills, test }: { owner: string; fills: readonly V
         caption={t('Recent orders')}
         dense
         scroll
-        columns={[
+        {...sorting.sortProps}
+        columns={sorting.columns([
           { key: 'time', label: v('Time'), cell: (r: VenueOrderHistoryEntry) => asOfText(r.placedAt) },
           { key: 'market', label: v('Market'), cell: (r) => r.order.symbol },
           {
@@ -803,13 +806,28 @@ function RecentOrders({ owner, fills, test }: { owner: string; fills: readonly V
             cell: (r) => word(v, 'status', r.order.status),
             cellMarks: (r) => ({ 'data-cell': 'status', 'data-status': r.order.status }),
           },
-        ]}
-        rows={rows}
+        ])}
+        rows={sorting.rows}
         rowKey={(r) => r.order.venueClientOrderId ?? r.order.venueOrderId ?? `${r.order.symbol}:${r.placedAt}`}
         rowMarks={(r) => (r.order.venueClientOrderId ? { 'data-client-order-id': r.order.venueClientOrderId } : {})}
       />
     </div>
   );
+}
+
+/** The recent orders' sortable columns on the new perp desk. */
+function recentOrderSortKeys(fillsByOrder: ReadonlyMap<string, VenueFillGroup>): DeskSortKeys<VenueOrderHistoryEntry> {
+  return {
+    time: { type: 'text', value: (r) => r.placedAt },
+    market: { type: 'text', value: (r) => r.order.symbol },
+    side: { type: 'text', value: (r) => r.order.side },
+    type: { type: 'text', value: (r) => r.order.type },
+    'avg-fill-price': { type: 'decimal', value: (r) => recentOrderAvgFillPrice(r.order, fillsByOrder) },
+    limit: { type: 'decimal', value: (r) => recentOrderLimitPrice(r.order) },
+    amount: { type: 'decimal', value: (r) => r.order.amount },
+    filled: { type: 'decimal', value: (r) => r.order.filled },
+    status: { type: 'text', value: (r) => r.order.status },
+  };
 }
 
 type ClosedRow = ClosedPosition;
