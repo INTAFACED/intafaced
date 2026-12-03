@@ -6,6 +6,7 @@ import {
   PROTOCOL_VENUE_WALLET_CHECK,
   PROTOCOL_VENUE_WALLET_DISCONNECT,
   PROTOCOL_VENUE_WALLET_OPEN,
+  PROTOCOL_VENUE_WALLET_SCREEN,
   PROTOCOL_VENUE_WALLET_STATUS,
 } from '@intafaced/contracts/protocol-wallet-procedures';
 import { mountProtocolRecord } from '../record-mount.js';
@@ -26,6 +27,7 @@ import {
   connectionStatus,
   issueVenueChallenge,
   openVenueConnection,
+  screenVenueWalletAddress,
   type VenueConnectionDeps,
   type VenueConnectionRefusalCode,
   type VenueConnectionRecord,
@@ -127,6 +129,7 @@ export function createVenueWalletRouter(deps: VenueWalletRouterDeps) {
       guarded(() => authorizeVenueAction(deps, { userId: ctx.principal.userId, ...input }, now())),
     ),
     check: mountProtocolRecord(PROTOCOL_VENUE_WALLET_CHECK, ({ input }) => guarded(() => checkVenueWalletLive(deps, input, now()))),
+    screen: mountProtocolRecord(PROTOCOL_VENUE_WALLET_SCREEN, ({ input }) => guarded(() => screenVenueWalletAddress(deps, input))),
   });
 }
 

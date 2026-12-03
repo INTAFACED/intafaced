@@ -109,6 +109,7 @@
     { "path": "venueWallet.check", "type": "mutation", "caller": "service" },
     { "path": "venueWallet.disconnect", "type": "mutation", "caller": "scope" },
     { "path": "venueWallet.open", "type": "mutation", "caller": "scope" },
+    { "path": "venueWallet.screen", "type": "mutation", "caller": "service" },
     { "path": "venueWallet.status", "type": "query", "caller": "scope" },
     { "path": "walletSession.challenge", "type": "mutation", "caller": "jurisdiction" },
     { "path": "walletSession.open", "type": "mutation", "caller": "jurisdiction" }
