@@ -619,13 +619,13 @@ const { agentAccountStore, agentAccountValues, agentAccounts, agentOrders, agent
   });
 // A position's protections on the person's own venue account (J-derivatives-03): the venue's trigger orders through the
 // door, and our engine for the kinds the venue lacks, signed by the protection key the person approved. Off with the door.
-const serverAgentKeys = userVenue ? new SqlServerAgentKeyStore(sql) : null;
+const serverAgentKeys = new SqlServerAgentKeyStore(sql);
 const protectionTier = createLiveTierClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
 const venueProtections = userVenue
   ? new VenueProtections({
       door: userVenue,
       store: new SqlEngineProtectionStore(sql),
-      keys: serverAgentKeys!,
+      keys: serverAgentKeys,
       keySeed: env.TRADE_AGENT_KEY_SEED,
       // The owner's close tolerance a stop's market exit crosses by (blank: every such stop refuses).
       closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,
@@ -643,7 +643,7 @@ const venueSpotConditionals = userVenue
   ? new VenueSpotConditionals({
       door: userVenue,
       store: new SqlSpotConditionalStore(sql),
-      keys: serverAgentKeys!,
+      keys: serverAgentKeys,
       activeAlgoCount: (userId, owner) => venueAlgoRef?.activeCountForOwner(userId, owner) ?? Promise.resolve(0),
       cancelAlgosForOwner: (userId, owner, reason) => venueAlgoRef?.cancelForOwner(userId, owner, reason) ?? Promise.resolve(),
       keySeed: env.TRADE_AGENT_KEY_SEED,
@@ -666,7 +666,7 @@ const venueAutoTopUp = userVenue
   ? new VenueAutoTopUp({
       door: userVenue,
       store: new SqlAutoTopUpStore(sql),
-      keys: serverAgentKeys!,
+      keys: serverAgentKeys,
       keySeed: env.TRADE_AGENT_KEY_SEED,
       freeze: createIdentityFreezeRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s),
       now: () => new Date(),
@@ -1044,7 +1044,7 @@ const venueGrid = userVenue
   ? new VenueGrid({
       door: userVenue,
       store: new SqlVenueGridStore(sql),
-      keys: serverAgentKeys!,
+      keys: serverAgentKeys,
       policy: loadGridPolicy(process.env),
       verification: () => botVerification,
       keySeed: env.TRADE_AGENT_KEY_SEED,
@@ -1060,7 +1060,7 @@ const recurringBuys = userVenue
   ? new RecurringBuys({
       door: userVenue,
       store: new SqlRecurringStore(sql),
-      keys: serverAgentKeys!,
+      keys: serverAgentKeys,
       verification: () => botVerification,
       keySeed: env.TRADE_AGENT_KEY_SEED,
       liveTier: (userId) => venueGridTier.tierOf(userId),

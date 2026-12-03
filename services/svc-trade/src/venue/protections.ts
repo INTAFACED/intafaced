@@ -312,7 +312,7 @@ export class VenueProtections {
   /** The venue agent key INTAFACED holds for one person's protections on one venue account and generation. Derived, never stored. */
   protectionKey(userId: string, owner: string, generation = 0): PrivateKeyAccount {
     this.requireSeed();
-    return this.keys.derive('protections', userId, owner, generation);
+    return this.keys.derive({ kind: 'protections', userId, owner, generation });
   }
 
   /** Whether the person's venue account has approved the protection key, as the venue lists its agents now. */
@@ -320,13 +320,18 @@ export class VenueProtections {
     this.requireSeed();
     const account = await this.deps.door.account(owner);
     const venue = await this.deps.door.venue();
-    const status = await this.keys.statusOnVenue(principal.userId, 'protections', venue, account);
+    const status = await this.keys.statusOnVenue({ userId: principal.userId, kind: 'protections', venue, account });
     const activeUses = (await this.deps.store.listForOwner(principal.userId, account.owner)).filter(
       (r) => r.status === 'armed' || r.status === 'firing',
     ).length;
     const nextGen = status.active
       ? status.active.generation
-      : await this.keys.nextGeneration(principal.userId, account.venueId, account.owner, 'protections');
+      : await this.keys.nextGeneration({
+          userId: principal.userId,
+          venueId: account.venueId,
+          owner: account.owner,
+          kind: 'protections',
+        });
     const address = status.active?.agentAddress ?? this.protectionKey(principal.userId, account.owner, nextGen).address.toLowerCase();
     return {
       agentAddress: address,
@@ -350,7 +355,13 @@ export class VenueProtections {
         409,
       );
     }
-    const { answer } = await this.keys.prepareApproval(this.deps.door, principal, 'protections', owner, { retryRefused: true });
+    const { answer } = await this.keys.prepareApproval({
+      door: this.deps.door,
+      principal,
+      kind: 'protections',
+      owner,
+      retryRefused: true,
+    });
     return answer;
   }
 
@@ -375,8 +386,17 @@ export class VenueProtections {
         await this.deps.store.move(row.id, row.status, 'cancelled', at, { cancelReason: 'agent_revoked' });
       }
     }
-    const stopped = await this.keys.stopKey(principal.userId, account.venueId, account.owner, 'protections', 'user_revoke');
-    const rev = await this.keys.prepareRevokeIfListed(this.deps.door, principal, 'protections', venue, account);
+    const stopped = await this.keys.stopKey(
+      { userId: principal.userId, venueId: account.venueId, owner: account.owner, kind: 'protections' },
+      'user_revoke',
+    );
+    const rev = await this.keys.prepareRevokeIfListed({
+      door: this.deps.door,
+      principal,
+      kind: 'protections',
+      venue,
+      account,
+    });
     return {
       revoked: true,
       agentAddress: rev?.key.agentAddress ?? stopped.at(-1)?.agentAddress ?? null,
@@ -397,13 +417,13 @@ export class VenueProtections {
       }
     }
     if (this.deps.keySeed.trim() !== '') {
-      await this.keys.freezeUser(
-        this.deps.door,
-        freezePrincipal(userId, 'none'),
+      await this.keys.freezeUser({
+        door: this.deps.door,
+        principal: freezePrincipal(userId, 'none'),
         userId,
-        'protections',
-        rows.map((r) => ({ venueId: r.venueId, owner: r.owner })),
-      );
+        kind: 'protections',
+        extraOwners: rows.map((r) => ({ venueId: r.venueId, owner: r.owner })),
+      });
     }
   }
 
@@ -957,7 +977,10 @@ export class VenueProtections {
     }
     const actor = engineActor(row.userId, tier);
     this.requireSeed();
-    const signing = await this.keys.signingKeyFor(row.userId, row.venueId, row.owner, 'protections', { venue });
+    const signing = await this.keys.signingKeyFor(
+      { userId: row.userId, venueId: row.venueId, owner: row.owner, kind: 'protections' },
+      { venue },
+    );
     if (!signing) {
       return this.settle(row, null, 'your protection agent permission has been stopped or expired, so our engine sent no order');
     }

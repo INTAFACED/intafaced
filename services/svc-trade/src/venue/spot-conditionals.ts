@@ -451,7 +451,7 @@ export class VenueSpotConditionals {
   /** The venue agent key INTAFACED holds for one person's spot orders on one venue account and generation. Derived, never stored. */
   spotKey(userId: string, owner: string, generation = 0): PrivateKeyAccount {
     this.requireSeed();
-    return this.keys.derive('spot-orders', userId, owner, generation);
+    return this.keys.derive({ kind: 'spot-orders', userId, owner, generation });
   }
 
   /** Whether the person's venue account has approved the spot-order key, as the venue lists its agents now. */
@@ -459,14 +459,19 @@ export class VenueSpotConditionals {
     this.requireSeed();
     const account = await this.deps.door.account(owner);
     const venue = await this.deps.door.venue();
-    const status = await this.keys.statusOnVenue(principal.userId, 'spot-orders', venue, account);
+    const status = await this.keys.statusOnVenue({ userId: principal.userId, kind: 'spot-orders', venue, account });
     const liveCond = (await this.deps.store.listForOwner(principal.userId, account.owner)).filter((r) =>
       ['entry', 'placing', 'open', 'armed', 'firing', 'cancelling'].includes(r.status),
     ).length;
     const liveAlgo = this.deps.activeAlgoCount ? await this.deps.activeAlgoCount(principal.userId, account.owner) : 0;
     const nextGen = status.active
       ? status.active.generation
-      : await this.keys.nextGeneration(principal.userId, account.venueId, account.owner, 'spot-orders');
+      : await this.keys.nextGeneration({
+          userId: principal.userId,
+          venueId: account.venueId,
+          owner: account.owner,
+          kind: 'spot-orders',
+        });
     const address = status.active?.agentAddress ?? this.spotKey(principal.userId, account.owner, nextGen).address.toLowerCase();
     return {
       agentAddress: address,
@@ -490,7 +495,13 @@ export class VenueSpotConditionals {
         409,
       );
     }
-    const { answer } = await this.keys.prepareApproval(this.deps.door, principal, 'spot-orders', owner, { retryRefused: true });
+    const { answer } = await this.keys.prepareApproval({
+      door: this.deps.door,
+      principal,
+      kind: 'spot-orders',
+      owner,
+      retryRefused: true,
+    });
     return answer;
   }
 
@@ -509,13 +520,22 @@ export class VenueSpotConditionals {
     this.requireSeed();
     const account = await this.deps.door.account(owner);
     const venue = await this.deps.door.venue();
-    const stopped = await this.keys.stopKey(principal.userId, account.venueId, account.owner, 'spot-orders', 'user_revoke');
+    const stopped = await this.keys.stopKey(
+      { userId: principal.userId, venueId: account.venueId, owner: account.owner, kind: 'spot-orders' },
+      'user_revoke',
+    );
     if (this.deps.cancelAlgosForOwner) {
       await this.deps.cancelAlgosForOwner(principal.userId, account.owner, 'agent_revoked');
     }
     const rows = await this.deps.store.listForOwner(principal.userId, account.owner);
     await this.cancelRowsForStop(rows, 'agent_revoked');
-    const rev = await this.keys.prepareRevokeIfListed(this.deps.door, principal, 'spot-orders', venue, account);
+    const rev = await this.keys.prepareRevokeIfListed({
+      door: this.deps.door,
+      principal,
+      kind: 'spot-orders',
+      venue,
+      account,
+    });
     return {
       revoked: true,
       agentAddress: rev?.key.agentAddress ?? stopped.at(-1)?.agentAddress ?? null,
@@ -526,7 +546,13 @@ export class VenueSpotConditionals {
   /** Stops the spot-orders key for a user across `extraOwners` and prepares `revoke_agent` (also called by venue-algo on freeze). */
   async freezeOwners(userId: string, extraOwners: readonly { readonly venueId: string; readonly owner: string }[]): Promise<void> {
     if (this.deps.keySeed.trim() === '') return;
-    await this.keys.freezeUser(this.deps.door, freezePrincipal(userId, 'none'), userId, 'spot-orders', extraOwners);
+    await this.keys.freezeUser({
+      door: this.deps.door,
+      principal: freezePrincipal(userId, 'none'),
+      userId,
+      kind: 'spot-orders',
+      extraOwners,
+    });
   }
 
   /**
@@ -542,7 +568,7 @@ export class VenueSpotConditionals {
         const k = `${r.venueId}\u0000${r.owner.toLowerCase()}`;
         if (seen.has(k)) continue;
         seen.add(k);
-        await this.keys.stopKey(userId, r.venueId, r.owner, 'spot-orders', 'account_frozen');
+        await this.keys.stopKey({ userId, venueId: r.venueId, owner: r.owner, kind: 'spot-orders' }, 'account_frozen');
       }
     }
     const pending = await this.cancelRowsForStop(rows, 'account_frozen');
@@ -1147,10 +1173,13 @@ export class VenueSpotConditionals {
     const actor = engineActor(row.userId, tier);
     this.requireSeed();
     const venue = await this.deps.door.venue();
-    const signing = await this.keys.signingKeyFor(row.userId, venue.venue.id, row.owner, 'spot-orders', {
-      venue,
-      allowStoppedForCancel: intent.kind === 'cancel_order',
-    });
+    const signing = await this.keys.signingKeyFor(
+      { userId: row.userId, venueId: venue.venue.id, owner: row.owner, kind: 'spot-orders' },
+      {
+        venue,
+        allowStoppedForCancel: intent.kind === 'cancel_order',
+      },
+    );
     if (!signing) {
       return {
         kind: 'refused',

@@ -1,4 +1,5 @@
 import type { Sql } from 'postgres';
+import { z } from 'zod';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client/money';
 
 /**
@@ -112,32 +113,34 @@ export class InMemorySpotConditionalStore implements SpotConditionalStore {
   }
 }
 
-type Row = {
-  id: string;
-  user_id: string;
-  venue_id: string;
-  owner: string;
-  client_key: string;
-  kind: SpotConditionalKind;
-  symbol: string;
-  side: 'buy' | 'sell';
-  quantity: string;
-  trigger_price: string | null;
-  limit_price: string | null;
-  take_profit_price: string | null;
-  entry_price: string | null;
-  entry_tif: 'GTC' | 'IOC' | null;
-  close_price: string | null;
-  exit_quantity: string | null;
-  expire_at: Date | null;
-  agent_address: string;
-  region: string;
-  status: SpotConditionalStatus;
-  failure: string | null;
-  cancel_reason: string | null;
-  fired_at: Date | null;
-  created_at: Date;
-};
+const when = z.union([z.date(), z.string()]).transform((v) => (v instanceof Date ? v : new Date(v)));
+const SpotRow = z.object({
+  id: z.string(),
+  user_id: z.string(),
+  venue_id: z.string(),
+  owner: z.string(),
+  client_key: z.string(),
+  kind: z.enum(['stop_limit', 'stop_market', 'oco', 'bracket', 'oto', 'gtd']),
+  symbol: z.string(),
+  side: z.enum(['buy', 'sell']),
+  quantity: z.string(),
+  trigger_price: z.string().nullable(),
+  limit_price: z.string().nullable(),
+  take_profit_price: z.string().nullable(),
+  entry_price: z.string().nullable(),
+  entry_tif: z.enum(['GTC', 'IOC']).nullable(),
+  close_price: z.string().nullable(),
+  exit_quantity: z.string().nullable(),
+  expire_at: when.nullable(),
+  agent_address: z.string(),
+  region: z.string(),
+  status: z.enum(['entry', 'placing', 'open', 'armed', 'firing', 'cancelling', 'fired', 'filled', 'failed', 'cancelled', 'expired']),
+  failure: z.string().nullable(),
+  cancel_reason: z.string().nullable(),
+  fired_at: when.nullable(),
+  created_at: when,
+});
+type Row = z.infer<typeof SpotRow>;
 
 const amountOrNull = (v: string | null) => (v === null ? null : parseAmount(v));
 const fmt = (v: Amount | null) => (v === null ? null : formatAmount(v));
@@ -202,8 +205,9 @@ export class SqlSpotConditionalStore implements SpotConditionalStore {
   }
 
   async listForUser(userId: string) {
-    const rows = await this.sql<Row[]>`
-      SELECT * FROM trade.user_venue_spot_conditionals WHERE user_id = ${userId} ORDER BY created_at, id`;
+    const rows = SpotRow.array().parse(
+      await this.sql`SELECT * FROM trade.user_venue_spot_conditionals WHERE user_id = ${userId} ORDER BY created_at, id`,
+    );
     return rows.map(fromRow);
   }
 

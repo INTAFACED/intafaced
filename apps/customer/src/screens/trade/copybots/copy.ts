@@ -656,8 +656,8 @@ const messages = {
   'Permission expires': 'Permission expires',
   'Renew the agent permission': 'Renew the agent permission',
   'Revoke the agent permission on the venue': 'Revoke the agent permission on the venue',
-  'Your agent permission expires soon. Sign the new one before it ends so the bot keeps running.':
-    'Your agent permission expires soon. Sign the new one before it ends so the bot keeps running.',
+  'Your agent permission is nearing its end date. Sign the new one before it ends so the bot keeps running.':
+    'Your agent permission is nearing its end date. Sign the new one before it ends so the bot keeps running.',
   'Our server stopped signing. Revoke the old agent permission on the venue with your wallet.':
     'Our server stopped signing. Revoke the old agent permission on the venue with your wallet.',
   'Agent permission updated.': 'Agent permission updated.',

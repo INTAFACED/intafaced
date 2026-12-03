@@ -28,6 +28,13 @@ import type { PreparedAnswer, UserVenueDoor } from './user-venue-door.js';
 export type ServerAgentKeyKind = 'recurring-buys' | 'grid-bots' | 'auto-top-up' | 'protections' | 'spot-orders';
 export type ServerAgentKeyStatus = 'active' | 'pending_renewal' | 'stopped';
 
+export interface ServerAgentKeyScope {
+  readonly userId: string;
+  readonly venueId: string;
+  readonly owner: string;
+  readonly kind: ServerAgentKeyKind;
+}
+
 const SERVER_AGENT_NAMES: Readonly<Record<ServerAgentKeyKind, string>> = {
   'recurring-buys': 'recurring-buys',
   'grid-bots': 'grid-bots',
@@ -77,16 +84,16 @@ export function agentValidUntil(now: Date, venueMaxMs?: number): Date {
   return new Date(now.getTime() + Math.min(SERVER_AGENT_TTL_MS, maxAllowed));
 }
 
-function deriveServerAgentKey(
-  seed: string,
-  kind: ServerAgentKeyKind,
-  userId: string,
-  owner: string,
-  generation: number,
-): PrivateKeyAccount {
-  if (seed.trim() === '') throw new Error('server agent key seed is blank');
-  const base = `${SERVER_AGENT_PREFIXES[kind]}\u0000${seed}\u0000${userId}\u0000${owner.toLowerCase()}`;
-  const material = generation === 0 ? base : `${base}\u0000${generation}`;
+function deriveServerAgentKey(input: {
+  readonly seed: string;
+  readonly kind: ServerAgentKeyKind;
+  readonly userId: string;
+  readonly owner: string;
+  readonly generation: number;
+}): PrivateKeyAccount {
+  if (input.seed.trim() === '') throw new Error('server agent key seed is blank');
+  const base = `${SERVER_AGENT_PREFIXES[input.kind]}\u0000${input.seed}\u0000${input.userId}\u0000${input.owner.toLowerCase()}`;
+  const material = input.generation === 0 ? base : `${base}\u0000${input.generation}`;
   return privateKeyToAccount(keccak256(toHex(material)));
 }
 
@@ -113,30 +120,15 @@ export interface ServerAgentKey {
 }
 
 export interface ServerAgentKeyStore {
-  list(userId: string, venueId: string, owner: string, kind: ServerAgentKeyKind): Promise<readonly ServerAgentKey[]>;
+  list(scope: ServerAgentKeyScope): Promise<readonly ServerAgentKey[]>;
   listForUser(userId: string, kind: ServerAgentKeyKind): Promise<readonly ServerAgentKey[]>;
   insertOnce(row: ServerAgentKey): Promise<ServerAgentKey>;
   /** Promotes `generation` from `pending_renewal` to `active` and stops any earlier `active` generation as `'renewed'`. */
-  promoteRenewal(userId: string, venueId: string, owner: string, kind: ServerAgentKeyKind, generation: number, at: Date): Promise<void>;
-  /** Moves every `active` and `pending_renewal` row for `(userId, venueId, owner, kind)` to `stopped`. */
-  stopAll(
-    userId: string,
-    venueId: string,
-    owner: string,
-    kind: ServerAgentKeyKind,
-    reason: string,
-    at: Date,
-  ): Promise<readonly ServerAgentKey[]>;
+  promoteRenewal(scope: ServerAgentKeyScope, generation: number, at: Date): Promise<void>;
+  /** Moves every `active` and `pending_renewal` row for `scope` to `stopped`. */
+  stopAll(scope: ServerAgentKeyScope, reason: string, at: Date): Promise<readonly ServerAgentKey[]>;
   /** Stops a single generation (e.g., an expired active key). */
-  stopOne(
-    userId: string,
-    venueId: string,
-    owner: string,
-    kind: ServerAgentKeyKind,
-    generation: number,
-    reason: string,
-    at: Date,
-  ): Promise<void>;
+  stopOne(scope: ServerAgentKeyScope, target: { readonly generation: number; readonly reason: string; readonly at: Date }): Promise<void>;
 }
 
 export class InMemoryServerAgentKeyStore implements ServerAgentKeyStore {
@@ -146,10 +138,10 @@ export class InMemoryServerAgentKeyStore implements ServerAgentKeyStore {
     return `${r.userId}\u0000${r.venueId}\u0000${r.owner.toLowerCase()}\u0000${r.kind}\u0000${r.generation}`;
   }
 
-  async list(userId: string, venueId: string, owner: string, kind: ServerAgentKeyKind) {
-    const o = owner.toLowerCase();
+  async list(scope: ServerAgentKeyScope) {
+    const o = scope.owner.toLowerCase();
     return [...this.rows.values()]
-      .filter((r) => r.userId === userId && r.venueId === venueId && r.owner === o && r.kind === kind)
+      .filter((r) => r.userId === scope.userId && r.venueId === scope.venueId && r.owner === o && r.kind === scope.kind)
       .sort((a, b) => a.generation - b.generation);
   }
 
@@ -177,23 +169,23 @@ export class InMemoryServerAgentKeyStore implements ServerAgentKeyStore {
     return normalized;
   }
 
-  async promoteRenewal(userId: string, venueId: string, owner: string, kind: ServerAgentKeyKind, generation: number, at: Date) {
-    const o = owner.toLowerCase();
-    const target = this.rows.get(this.keyOf({ userId, venueId, owner: o, kind, generation }));
+  async promoteRenewal(scope: ServerAgentKeyScope, generation: number, at: Date) {
+    const o = scope.owner.toLowerCase();
+    const target = this.rows.get(this.keyOf({ ...scope, owner: o, generation }));
     if (!target || target.status !== 'pending_renewal') return;
     for (const r of this.rows.values()) {
-      if (r.userId === userId && r.venueId === venueId && r.owner === o && r.kind === kind && r.status === 'active') {
+      if (r.userId === scope.userId && r.venueId === scope.venueId && r.owner === o && r.kind === scope.kind && r.status === 'active') {
         this.rows.set(this.keyOf(r), { ...r, status: 'stopped', stoppedReason: 'renewed', stoppedAt: at });
       }
     }
     this.rows.set(this.keyOf(target), { ...target, status: 'active' });
   }
 
-  async stopAll(userId: string, venueId: string, owner: string, kind: ServerAgentKeyKind, reason: string, at: Date) {
-    const o = owner.toLowerCase();
+  async stopAll(scope: ServerAgentKeyScope, reason: string, at: Date) {
+    const o = scope.owner.toLowerCase();
     const stopped: ServerAgentKey[] = [];
     for (const r of this.rows.values()) {
-      if (r.userId === userId && r.venueId === venueId && r.owner === o && r.kind === kind && r.status !== 'stopped') {
+      if (r.userId === scope.userId && r.venueId === scope.venueId && r.owner === o && r.kind === scope.kind && r.status !== 'stopped') {
         const next: ServerAgentKey = { ...r, status: 'stopped', stoppedReason: reason, stoppedAt: at };
         this.rows.set(this.keyOf(r), next);
         stopped.push(next);
@@ -202,12 +194,12 @@ export class InMemoryServerAgentKeyStore implements ServerAgentKeyStore {
     return stopped.sort((a, b) => a.generation - b.generation);
   }
 
-  async stopOne(userId: string, venueId: string, owner: string, kind: ServerAgentKeyKind, generation: number, reason: string, at: Date) {
-    const o = owner.toLowerCase();
-    const k = this.keyOf({ userId, venueId, owner: o, kind, generation });
+  async stopOne(scope: ServerAgentKeyScope, target: { readonly generation: number; readonly reason: string; readonly at: Date }) {
+    const o = scope.owner.toLowerCase();
+    const k = this.keyOf({ ...scope, owner: o, generation: target.generation });
     const r = this.rows.get(k);
     if (r && r.status !== 'stopped') {
-      this.rows.set(k, { ...r, status: 'stopped', stoppedReason: reason, stoppedAt: at });
+      this.rows.set(k, { ...r, status: 'stopped', stoppedReason: target.reason, stoppedAt: target.at });
     }
   }
 }
@@ -247,12 +239,12 @@ function fromRow(r: KeyRow): ServerAgentKey {
 export class SqlServerAgentKeyStore implements ServerAgentKeyStore {
   constructor(private readonly sql: Sql) {}
 
-  async list(userId: string, venueId: string, owner: string, kind: ServerAgentKeyKind) {
+  async list(scope: ServerAgentKeyScope) {
     const rows = KeyRow.array().parse(
       await this.sql`
         SELECT user_id, venue_id, owner, kind, generation, agent_address, valid_until, status, stopped_reason, stopped_at, created_at
         FROM trade.server_venue_agent_keys
-        WHERE user_id = ${userId} AND venue_id = ${venueId} AND owner = ${owner.toLowerCase()} AND kind = ${kind}
+        WHERE user_id = ${scope.userId} AND venue_id = ${scope.venueId} AND owner = ${scope.owner.toLowerCase()} AND kind = ${scope.kind}
         ORDER BY generation ASC`,
     );
     return rows.map(fromRow);
@@ -278,7 +270,7 @@ export class SqlServerAgentKeyStore implements ServerAgentKeyStore {
       VALUES (${row.userId}, ${row.venueId}, ${owner}, ${row.kind}, ${row.generation}, ${agentAddress}, ${row.validUntil},
         ${row.status}, ${row.stoppedReason}, ${row.stoppedAt}, ${row.createdAt})
       ON CONFLICT DO NOTHING`;
-    const all = await this.list(row.userId, row.venueId, owner, row.kind);
+    const all = await this.list({ userId: row.userId, venueId: row.venueId, owner, kind: row.kind });
     const exact = all.find((r) => r.generation === row.generation);
     if (exact) return exact;
     const sameStatus = all.find((r) => r.status === row.status);
@@ -286,46 +278,45 @@ export class SqlServerAgentKeyStore implements ServerAgentKeyStore {
     throw new Error(`trade.server_venue_agent_keys: failed to store generation ${row.generation} for ${row.kind}`);
   }
 
-  async promoteRenewal(userId: string, venueId: string, owner: string, kind: ServerAgentKeyKind, generation: number, at: Date) {
-    const o = owner.toLowerCase();
+  async promoteRenewal(scope: ServerAgentKeyScope, generation: number, at: Date) {
+    const o = scope.owner.toLowerCase();
     await this.sql.begin(async (tx) => {
-      const q = tx as unknown as Sql;
       const target = KeyRow.array().parse(
-        await q`
+        await tx`
           SELECT user_id, venue_id, owner, kind, generation, agent_address, valid_until, status, stopped_reason, stopped_at, created_at
           FROM trade.server_venue_agent_keys
-          WHERE user_id = ${userId} AND venue_id = ${venueId} AND owner = ${o} AND kind = ${kind} AND generation = ${generation}
+          WHERE user_id = ${scope.userId} AND venue_id = ${scope.venueId} AND owner = ${o} AND kind = ${scope.kind} AND generation = ${generation}
           FOR UPDATE`,
       )[0];
       if (!target || target.status !== 'pending_renewal') return;
-      await q`
+      await tx`
         UPDATE trade.server_venue_agent_keys
         SET status = 'stopped', stopped_reason = 'renewed', stopped_at = ${at}
-        WHERE user_id = ${userId} AND venue_id = ${venueId} AND owner = ${o} AND kind = ${kind} AND status = 'active'`;
-      await q`
+        WHERE user_id = ${scope.userId} AND venue_id = ${scope.venueId} AND owner = ${o} AND kind = ${scope.kind} AND status = 'active'`;
+      await tx`
         UPDATE trade.server_venue_agent_keys
         SET status = 'active'
-        WHERE user_id = ${userId} AND venue_id = ${venueId} AND owner = ${o} AND kind = ${kind} AND generation = ${generation}`;
+        WHERE user_id = ${scope.userId} AND venue_id = ${scope.venueId} AND owner = ${o} AND kind = ${scope.kind} AND generation = ${generation}`;
     });
   }
 
-  async stopAll(userId: string, venueId: string, owner: string, kind: ServerAgentKeyKind, reason: string, at: Date) {
+  async stopAll(scope: ServerAgentKeyScope, reason: string, at: Date) {
     const rows = KeyRow.array().parse(
       await this.sql`
         UPDATE trade.server_venue_agent_keys
         SET status = 'stopped', stopped_reason = ${reason}, stopped_at = ${at}
-        WHERE user_id = ${userId} AND venue_id = ${venueId} AND owner = ${owner.toLowerCase()} AND kind = ${kind} AND status <> 'stopped'
+        WHERE user_id = ${scope.userId} AND venue_id = ${scope.venueId} AND owner = ${scope.owner.toLowerCase()} AND kind = ${scope.kind} AND status <> 'stopped'
         RETURNING user_id, venue_id, owner, kind, generation, agent_address, valid_until, status, stopped_reason, stopped_at, created_at`,
     );
     return rows.map(fromRow).sort((a, b) => a.generation - b.generation);
   }
 
-  async stopOne(userId: string, venueId: string, owner: string, kind: ServerAgentKeyKind, generation: number, reason: string, at: Date) {
+  async stopOne(scope: ServerAgentKeyScope, target: { readonly generation: number; readonly reason: string; readonly at: Date }) {
     await this.sql`
       UPDATE trade.server_venue_agent_keys
-      SET status = 'stopped', stopped_reason = ${reason}, stopped_at = ${at}
-      WHERE user_id = ${userId} AND venue_id = ${venueId} AND owner = ${owner.toLowerCase()} AND kind = ${kind}
-        AND generation = ${generation} AND status <> 'stopped'`;
+      SET status = 'stopped', stopped_reason = ${target.reason}, stopped_at = ${target.at}
+      WHERE user_id = ${scope.userId} AND venue_id = ${scope.venueId} AND owner = ${scope.owner.toLowerCase()} AND kind = ${scope.kind}
+        AND generation = ${target.generation} AND status <> 'stopped'`;
   }
 }
 
@@ -362,40 +353,39 @@ export interface ServerAgentKeysDeps {
 export class ServerAgentKeys {
   constructor(private readonly deps: ServerAgentKeysDeps) {}
 
-  derive(kind: ServerAgentKeyKind, userId: string, owner: string, generation: number): PrivateKeyAccount {
-    return deriveServerAgentKey(this.deps.keySeed, kind, userId, owner, generation);
+  derive(input: {
+    readonly kind: ServerAgentKeyKind;
+    readonly userId: string;
+    readonly owner: string;
+    readonly generation: number;
+  }): PrivateKeyAccount {
+    return deriveServerAgentKey({ ...input, seed: this.deps.keySeed });
   }
 
   /** Returns the current non-expired active key, or allocates the next generation (0 first time, max+1 after stop/expiry). */
-  async ensureActive(
-    userId: string,
-    venueId: string,
-    owner: string,
-    kind: ServerAgentKeyKind,
-    venueMaxMs?: number,
-  ): Promise<ServerAgentKey> {
-    const o = owner.toLowerCase();
+  async ensureActive(scope: ServerAgentKeyScope, venueMaxMs?: number): Promise<ServerAgentKey> {
+    const o = scope.owner.toLowerCase();
+    const normalized: ServerAgentKeyScope = { ...scope, owner: o };
     const at = this.deps.now();
-    const all = await this.deps.store.list(userId, venueId, o, kind);
+    const all = await this.deps.store.list(normalized);
     const active = all.find((r) => r.status === 'active') ?? null;
     if (active && active.validUntil.getTime() > at.getTime()) return active;
     if (active) {
-      await this.deps.store.stopOne(userId, venueId, o, kind, active.generation, 'expired', at);
+      await this.deps.store.stopOne(normalized, { generation: active.generation, reason: 'expired', at });
       const pending = all.find((r) => r.status === 'pending_renewal' && r.validUntil.getTime() > at.getTime());
       if (pending) {
-        await this.deps.store.promoteRenewal(userId, venueId, o, kind, pending.generation, at);
-        const refreshed = (await this.deps.store.list(userId, venueId, o, kind)).find((r) => r.status === 'active');
+        await this.deps.store.promoteRenewal(normalized, pending.generation, at);
+        const refreshed = (await this.deps.store.list(normalized)).find((r) => r.status === 'active');
         if (refreshed) return refreshed;
       }
     }
-    const maxGen = all.reduce((m, r) => Math.max(m, r.generation), -1);
-    const generation = maxGen + 1;
-    const account = this.derive(kind, userId, o, generation);
+    const generation = all.reduce((m, r) => Math.max(m, r.generation), -1) + 1;
+    const account = this.derive({ kind: scope.kind, userId: scope.userId, owner: o, generation });
     return this.deps.store.insertOnce({
-      userId,
-      venueId,
+      userId: scope.userId,
+      venueId: scope.venueId,
       owner: o,
-      kind,
+      kind: scope.kind,
       generation,
       agentAddress: account.address.toLowerCase(),
       validUntil: agentValidUntil(at, venueMaxMs),
@@ -407,28 +397,22 @@ export class ServerAgentKeys {
   }
 
   /** Allocates (or returns) the `pending_renewal` generation for an active key inside its renewal window. */
-  async ensurePendingRenewal(
-    userId: string,
-    venueId: string,
-    owner: string,
-    kind: ServerAgentKeyKind,
-    venueMaxMs?: number,
-  ): Promise<ServerAgentKey> {
-    const o = owner.toLowerCase();
+  async ensurePendingRenewal(scope: ServerAgentKeyScope, venueMaxMs?: number): Promise<ServerAgentKey> {
+    const o = scope.owner.toLowerCase();
+    const normalized: ServerAgentKeyScope = { ...scope, owner: o };
     const at = this.deps.now();
-    const all = await this.deps.store.list(userId, venueId, o, kind);
+    const all = await this.deps.store.list(normalized);
     const pending = all.find((r) => r.status === 'pending_renewal' && r.validUntil.getTime() > at.getTime());
     if (pending) return pending;
     const stale = all.find((r) => r.status === 'pending_renewal');
-    if (stale) await this.deps.store.stopOne(userId, venueId, o, kind, stale.generation, 'expired', at);
-    const maxGen = all.reduce((m, r) => Math.max(m, r.generation), -1);
-    const generation = maxGen + 1;
-    const account = this.derive(kind, userId, o, generation);
+    if (stale) await this.deps.store.stopOne(normalized, { generation: stale.generation, reason: 'expired', at });
+    const generation = all.reduce((m, r) => Math.max(m, r.generation), -1) + 1;
+    const account = this.derive({ kind: scope.kind, userId: scope.userId, owner: o, generation });
     return this.deps.store.insertOnce({
-      userId,
-      venueId,
+      userId: scope.userId,
+      venueId: scope.venueId,
       owner: o,
-      kind,
+      kind: scope.kind,
       generation,
       agentAddress: account.address.toLowerCase(),
       validUntil: agentValidUntil(at, venueMaxMs),
@@ -440,24 +424,26 @@ export class ServerAgentKeys {
   }
 
   /**
-   * Reads the venue's live agent list and synchronizes renewal state: if a `pending_renewal` key is now listed live on
-   * the venue, promotes it to `active` and retires the superseded key.
+   * Reads the venue's live agent list and synchronizes renewal state: adopts a pre-migration generation-0 key once if
+   * already live on the venue, promotes any newly approved `pending_renewal` key to `active`, and finds the newest
+   * stopped key still listed on the venue for wallet revocation.
    */
-  async statusOnVenue(
-    userId: string,
-    kind: ServerAgentKeyKind,
-    venue: UserVenue,
-    account: UserVenueAccount,
-  ): Promise<ServerAgentVenueStatus> {
+  async statusOnVenue(input: {
+    readonly userId: string;
+    readonly kind: ServerAgentKeyKind;
+    readonly venue: UserVenue;
+    readonly account: UserVenueAccount;
+  }): Promise<ServerAgentVenueStatus> {
+    const { userId, kind, venue, account } = input;
     const owner = account.owner.toLowerCase();
+    const scope: ServerAgentKeyScope = { userId, venueId: account.venueId, owner, kind };
     const now = this.deps.now();
     const nowMs = now.getTime();
     const agents = (await venue.agents(account)).value;
-    let all = await this.deps.store.list(userId, account.venueId, owner, kind);
+    let all = await this.deps.store.list(scope);
 
-    // Adopt a pre-migration generation-0 key once if it is already live on the venue and no lifecycle rows exist yet.
     if (all.length === 0 && this.deps.keySeed.trim() !== '') {
-      const gen0Addr = this.derive(kind, userId, owner, 0).address.toLowerCase();
+      const gen0Addr = this.derive({ kind, userId, owner, generation: 0 }).address.toLowerCase();
       const listed0 = isListedLive(agents, gen0Addr, nowMs);
       if (listed0 !== null) {
         const cap = agentValidUntil(now, venue.venue.agentValidityMaxMs);
@@ -475,15 +461,14 @@ export class ServerAgentKeys {
           stoppedAt: null,
           createdAt: now,
         });
-        all = await this.deps.store.list(userId, account.venueId, owner, kind);
+        all = await this.deps.store.list(scope);
       }
     }
 
-    // Promote any pending_renewal that the wallet has already approved on the venue.
     const pending = all.find((r) => r.status === 'pending_renewal') ?? null;
     if (pending && isListedLive(agents, pending.agentAddress, nowMs) !== null) {
-      await this.deps.store.promoteRenewal(userId, account.venueId, owner, kind, pending.generation, now);
-      all = await this.deps.store.list(userId, account.venueId, owner, kind);
+      await this.deps.store.promoteRenewal(scope, pending.generation, now);
+      all = await this.deps.store.list(scope);
     }
 
     const active = all.find((r) => r.status === 'active') ?? null;
@@ -497,8 +482,6 @@ export class ServerAgentKeys {
       (activeListed.validUntil === null || activeListed.validUntil.getTime() > nowMs);
     const renewBefore = approved && effectiveValidUntil ? new Date(effectiveValidUntil.getTime() - SERVER_AGENT_RENEW_BEFORE_MS) : null;
     const needsRenewal = approved && renewBefore !== null && nowMs >= renewBefore.getTime();
-
-    // Most recent stopped key that is still live on the venue (needs wallet revoke_agent).
     const pendingRevoke =
       [...all].reverse().find((r) => r.status === 'stopped' && isListedLive(agents, r.agentAddress, nowMs) !== null) ?? null;
 
@@ -506,26 +489,28 @@ export class ServerAgentKeys {
   }
 
   /** Prepares `approve_agent` for either the active unapproved key or (during the renewal window) the next generation. */
-  async prepareApproval(
-    door: UserVenueDoor,
-    principal: Principal,
-    kind: ServerAgentKeyKind,
-    owner: string,
-    opts: { readonly retryRefused?: boolean } = {},
-  ): Promise<{ readonly key: ServerAgentKey; readonly answer: PreparedAnswer; readonly renewal: boolean }> {
+  async prepareApproval(input: {
+    readonly door: UserVenueDoor;
+    readonly principal: Principal;
+    readonly kind: ServerAgentKeyKind;
+    readonly owner: string;
+    readonly retryRefused?: boolean;
+  }): Promise<{ readonly key: ServerAgentKey; readonly answer: PreparedAnswer; readonly renewal: boolean }> {
+    const { door, principal, kind, owner, retryRefused } = input;
     const venue = await door.venue();
     const account = await door.account(owner);
-    const status = await this.statusOnVenue(principal.userId, kind, venue, account);
+    const status = await this.statusOnVenue({ userId: principal.userId, kind, venue, account });
+    const scope: ServerAgentKeyScope = { userId: principal.userId, venueId: account.venueId, owner: account.owner, kind };
     let target: ServerAgentKey;
     let renewal = false;
     if (status.needsRenewal) {
-      target = await this.ensurePendingRenewal(principal.userId, account.venueId, account.owner, kind, venue.venue.agentValidityMaxMs);
+      target = await this.ensurePendingRenewal(scope, venue.venue.agentValidityMaxMs);
       renewal = true;
     } else {
-      target = await this.ensureActive(principal.userId, account.venueId, account.owner, kind, venue.venue.agentValidityMaxMs);
+      target = await this.ensureActive(scope, venue.venue.agentValidityMaxMs);
     }
     const baseKey = serverAgentApprovalKey(kind, account.owner, target.agentAddress);
-    const actionKey = opts.retryRefused ? await door.fixedAgentApprovalKey(principal, target.agentAddress, baseKey) : baseKey;
+    const actionKey = retryRefused ? await door.fixedAgentApprovalKey(principal, target.agentAddress, baseKey) : baseKey;
     const stored = await door.stored(principal, actionKey);
     const validUntil =
       stored?.prepared.intent.kind === 'approve_agent' && stored.prepared.intent.validUntil !== null
@@ -540,24 +525,19 @@ export class ServerAgentKeys {
     return { key: target, answer, renewal };
   }
 
-  /** Stops all active/pending_renewal keys for `(userId, venueId, owner, kind)` immediately so our server signs nothing more. */
-  async stopKey(
-    userId: string,
-    venueId: string,
-    owner: string,
-    kind: ServerAgentKeyKind,
-    reason: string,
-  ): Promise<readonly ServerAgentKey[]> {
-    const o = owner.toLowerCase();
+  /** Stops all active/pending_renewal keys for `scope` immediately so our server signs nothing more. */
+  async stopKey(scope: ServerAgentKeyScope, reason: string): Promise<readonly ServerAgentKey[]> {
+    const o = scope.owner.toLowerCase();
+    const normalized: ServerAgentKeyScope = { ...scope, owner: o };
     const at = this.deps.now();
-    const existing = await this.deps.store.list(userId, venueId, o, kind);
+    const existing = await this.deps.store.list(normalized);
     if (existing.length === 0 && this.deps.keySeed.trim() !== '') {
-      const legacy = this.derive(kind, userId, o, 0);
+      const legacy = this.derive({ kind: scope.kind, userId: scope.userId, owner: o, generation: 0 });
       const inserted = await this.deps.store.insertOnce({
-        userId,
-        venueId,
+        userId: scope.userId,
+        venueId: scope.venueId,
         owner: o,
-        kind,
+        kind: scope.kind,
         generation: 0,
         agentAddress: legacy.address.toLowerCase(),
         validUntil: at,
@@ -568,23 +548,24 @@ export class ServerAgentKeys {
       });
       return [inserted];
     }
-    return this.deps.store.stopAll(userId, venueId, o, kind, reason, at);
+    return this.deps.store.stopAll(normalized, reason, at);
   }
 
-  /** The next generation index that will be allocated for `(userId, venueId, owner, kind)` when no active key exists. */
-  async nextGeneration(userId: string, venueId: string, owner: string, kind: ServerAgentKeyKind): Promise<number> {
-    const all = await this.deps.store.list(userId, venueId, owner.toLowerCase(), kind);
+  /** The next generation index that will be allocated for `scope` when no active key exists. */
+  async nextGeneration(scope: ServerAgentKeyScope): Promise<number> {
+    const all = await this.deps.store.list(scope);
     return all.reduce((m, r) => Math.max(m, r.generation), -1) + 1;
   }
 
   /** Stops all keys of `kind` for `userId` across every owner/venue, and prepares `revoke_agent` on the door for any still live. */
-  async freezeUser(
-    door: UserVenueDoor,
-    principal: Principal,
-    userId: string,
-    kind: ServerAgentKeyKind,
-    extraOwners: readonly { readonly venueId: string; readonly owner: string }[] = [],
-  ): Promise<number> {
+  async freezeUser(input: {
+    readonly door: UserVenueDoor;
+    readonly principal: Principal;
+    readonly userId: string;
+    readonly kind: ServerAgentKeyKind;
+    readonly extraOwners?: readonly { readonly venueId: string; readonly owner: string }[];
+  }): Promise<number> {
+    const { door, principal, userId, kind, extraOwners = [] } = input;
     const venue = await door.venue();
     const rows = await this.deps.store.listForUser(userId, kind);
     const pairs = new Map<string, { venueId: string; owner: string }>();
@@ -595,11 +576,11 @@ export class ServerAgentKeys {
     }
     let stoppedCount = 0;
     for (const { venueId, owner } of pairs.values()) {
-      const stopped = await this.stopKey(userId, venueId, owner, kind, 'account_frozen');
+      const stopped = await this.stopKey({ userId, venueId, owner, kind }, 'account_frozen');
       stoppedCount += stopped.length;
       if (venueId !== venue.venue.id) continue;
       const account: UserVenueAccount = { venueId, owner, subAccount: null };
-      await this.prepareRevokeIfListed(door, principal, kind, venue, account);
+      await this.prepareRevokeIfListed({ door, principal, kind, venue, account });
     }
     return stoppedCount;
   }
@@ -608,18 +589,19 @@ export class ServerAgentKeys {
    * Prepares `revoke_agent` for the most recent stopped key still listed live on the venue, or returns `null` if none is
    * listed. Safe to repeat: reuses the stored prepared revoke action under its business key.
    */
-  async prepareRevokeIfListed(
-    door: UserVenueDoor,
-    principal: Principal,
-    kind: ServerAgentKeyKind,
-    venue: UserVenue,
-    account: UserVenueAccount,
-    agentAddress?: string,
-  ): Promise<{ readonly key: ServerAgentKey; readonly answer: PreparedAnswer } | null> {
+  async prepareRevokeIfListed(input: {
+    readonly door: UserVenueDoor;
+    readonly principal: Principal;
+    readonly kind: ServerAgentKeyKind;
+    readonly venue: UserVenue;
+    readonly account: UserVenueAccount;
+    readonly agentAddress?: string;
+  }): Promise<{ readonly key: ServerAgentKey; readonly answer: PreparedAnswer } | null> {
+    const { door, principal, kind, venue, account, agentAddress } = input;
     const owner = account.owner.toLowerCase();
     const nowMs = this.deps.now().getTime();
     const agents = (await venue.agents(account)).value;
-    const all = await this.deps.store.list(principal.userId, account.venueId, owner, kind);
+    const all = await this.deps.store.list({ userId: principal.userId, venueId: account.venueId, owner, kind });
     const target = agentAddress
       ? (all.find((r) => r.agentAddress === agentAddress.toLowerCase() && isListedLive(agents, r.agentAddress, nowMs) !== null) ?? null)
       : ([...all].reverse().find((r) => r.status === 'stopped' && isListedLive(agents, r.agentAddress, nowMs) !== null) ?? null);
@@ -636,39 +618,41 @@ export class ServerAgentKeys {
 
   /**
    * Returns the signer for a server-initiated action, or `null` if our signing has been stopped or expired.
-   * For `cancel_order` cleanup during freeze/stop, `allowStoppedForCancel` permits deriving the stopped key so resting
-   * orders placed by it can still be cancelled on the venue before the wallet revokes it.
+   * For `cancel_order` cleanup during freeze/stop, `allowStoppedForCancel` permits deriving the stopped key (or
+   * pre-migration generation 0) so resting orders placed by it can still be cancelled on the venue before wallet revoke.
    */
   async signingKeyFor(
-    userId: string,
-    venueId: string,
-    owner: string,
-    kind: ServerAgentKeyKind,
+    scope: ServerAgentKeyScope,
     opts: { readonly allowStoppedForCancel?: boolean; readonly agentAddress?: string; readonly venue?: UserVenue } = {},
   ): Promise<{ readonly signer: PrivateKeyAccount; readonly key: ServerAgentKey } | null> {
-    const o = owner.toLowerCase();
-    let all = await this.deps.store.list(userId, venueId, o, kind);
+    const o = scope.owner.toLowerCase();
+    const normalized: ServerAgentKeyScope = { ...scope, owner: o };
+    let all = await this.deps.store.list(normalized);
     if (!opts.allowStoppedForCancel && opts.venue && (all.length === 0 || all.some((r) => r.status === 'pending_renewal'))) {
-      await this.statusOnVenue(userId, kind, opts.venue, { venueId, owner: o, subAccount: null });
-      all = await this.deps.store.list(userId, venueId, o, kind);
+      await this.statusOnVenue({
+        userId: scope.userId,
+        kind: scope.kind,
+        venue: opts.venue,
+        account: { venueId: scope.venueId, owner: o, subAccount: null },
+      });
+      all = await this.deps.store.list(normalized);
     }
     if (opts.allowStoppedForCancel) {
-      const target = opts.agentAddress
-        ? (all.find((r) => r.agentAddress === opts.agentAddress!.toLowerCase()) ?? null)
-        : (all.at(-1) ?? null);
-      if (target) return { signer: this.derive(kind, userId, o, target.generation), key: target };
-      // Fallback for a pre-migration row created before server_venue_agent_keys existed: generation 0.
+      const wantAddr = opts.agentAddress?.toLowerCase();
+      const target = wantAddr ? (all.find((r) => r.agentAddress === wantAddr) ?? null) : (all.at(-1) ?? null);
+      if (target)
+        return { signer: this.derive({ kind: scope.kind, userId: scope.userId, owner: o, generation: target.generation }), key: target };
       if (all.length === 0) {
-        const signer = this.derive(kind, userId, o, 0);
-        if (!opts.agentAddress || signer.address.toLowerCase() === opts.agentAddress.toLowerCase()) {
+        const signer = this.derive({ kind: scope.kind, userId: scope.userId, owner: o, generation: 0 });
+        if (!wantAddr || signer.address.toLowerCase() === wantAddr) {
           const at = this.deps.now();
           return {
             signer,
             key: {
-              userId,
-              venueId,
+              userId: scope.userId,
+              venueId: scope.venueId,
               owner: o,
-              kind,
+              kind: scope.kind,
               generation: 0,
               agentAddress: signer.address.toLowerCase(),
               validUntil: new Date(at.getTime() + SERVER_AGENT_TTL_MS),
@@ -685,25 +669,22 @@ export class ServerAgentKeys {
     const active = all.find((r) => r.status === 'active') ?? null;
     if (!active) return null;
     if (active.validUntil.getTime() <= this.deps.now().getTime()) return null;
-    return { signer: this.derive(kind, userId, o, active.generation), key: active };
+    return { signer: this.derive({ kind: scope.kind, userId: scope.userId, owner: o, generation: active.generation }), key: active };
   }
 
-  /** Checks whether `actionKey` belongs to an approval (active or pending renewal) or a revoke for this `(userId, venueId, owner, kind)`. */
+  /** Checks whether `actionKey` belongs to an approval (active or pending renewal) or a revoke for `scope`. */
   async classifyActionKey(
-    userId: string,
-    venueId: string,
-    owner: string,
-    kind: ServerAgentKeyKind,
+    scope: ServerAgentKeyScope,
     actionKey: string,
   ): Promise<{ readonly step: 'approve_agent' | 'revoke_agent'; readonly key: ServerAgentKey } | null> {
-    const o = owner.toLowerCase();
-    const all = await this.deps.store.list(userId, venueId, o, kind);
+    const o = scope.owner.toLowerCase();
+    const all = await this.deps.store.list({ ...scope, owner: o });
     for (const r of all) {
-      const approveBase = serverAgentApprovalKey(kind, o, r.agentAddress);
+      const approveBase = serverAgentApprovalKey(scope.kind, o, r.agentAddress);
       if (actionKey === approveBase || actionKey.startsWith(`${approveBase}:`)) {
         return { step: 'approve_agent', key: r };
       }
-      if (actionKey === serverAgentRevokeKey(kind, o, r.agentAddress)) {
+      if (actionKey === serverAgentRevokeKey(scope.kind, o, r.agentAddress)) {
         return { step: 'revoke_agent', key: r };
       }
     }

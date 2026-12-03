@@ -151,7 +151,7 @@ export class VenueGrid {
   /** The grid agent key INTAFACED holds for one person's grids on one venue account and generation. Derived, never stored. */
   gridKey(userId: string, owner: string, generation = 0): PrivateKeyAccount {
     this.requireSeed();
-    return this.keys.derive('grid-bots', userId, owner, generation);
+    return this.keys.derive({ kind: 'grid-bots', userId, owner, generation });
   }
 
   private pauses(): Promise<PauseSnapshot> {
@@ -261,7 +261,10 @@ export class VenueGrid {
     await this.assertBuilderFeeApproved(account, market.symbol);
 
     this.requireSeed();
-    const key = await this.keys.ensureActive(principal.userId, venue.venue.id, owner, 'grid-bots', venue.venue.agentValidityMaxMs);
+    const key = await this.keys.ensureActive(
+      { userId: principal.userId, venueId: venue.venue.id, owner, kind: 'grid-bots' },
+      venue.venue.agentValidityMaxMs,
+    );
     const at = this.deps.now();
     const bot: VenueGridBot = {
       botId,
@@ -317,7 +320,7 @@ export class VenueGrid {
   /** Whether the venue lists the active grid agent permission on the person's account now. */
   private async permitted(bot: VenueGridBot): Promise<boolean> {
     const { venue, account } = await this.venueOf(bot.owner);
-    const status = await this.keys.statusOnVenue(bot.userId, 'grid-bots', venue, account);
+    const status = await this.keys.statusOnVenue({ userId: bot.userId, kind: 'grid-bots', venue, account });
     return status.approved && status.active !== null;
   }
 
@@ -350,7 +353,10 @@ export class VenueGrid {
   ): Promise<VenueGridView> {
     const { actionKey, signature } = sent;
     const bot = await this.own(principal, sent.botId);
-    const classified = await this.keys.classifyActionKey(bot.userId, bot.venueId, bot.owner, 'grid-bots', actionKey);
+    const classified = await this.keys.classifyActionKey(
+      { userId: bot.userId, venueId: bot.venueId, owner: bot.owner, kind: 'grid-bots' },
+      actionKey,
+    );
     const legacy = actionKey === gridAgentKey(bot.owner, bot.agentAddress);
     if (classified === null && !legacy) {
       throw new GridError(`${JSON.stringify(actionKey)} is not this bot's agent permission`, 'trade.grid_not_found');
@@ -375,7 +381,7 @@ export class VenueGrid {
       throw new GridError(`The venue refused the agent permission: ${answer.outcome.refusal.detail}`, 'trade.bots_grid_not_signing');
     }
     const { venue, account } = await this.venueOf(bot.owner);
-    await this.keys.statusOnVenue(bot.userId, 'grid-bots', venue, account);
+    await this.keys.statusOnVenue({ userId: bot.userId, kind: 'grid-bots', venue, account });
     return this.locked(bot.botId, async () => this.view(principal, await this.advance(principal, await this.stored(bot.botId))));
   }
 
@@ -411,7 +417,7 @@ export class VenueGrid {
     const stillLive = (await this.deps.store.listForUser(userId)).some(
       (b) => b.venueId === venueId && sameOwner(b.owner, o) && (b.status === 'signing' || LIVE.includes(b.status)),
     );
-    if (!stillLive) await this.keys.stopKey(userId, venueId, o, 'grid-bots', 'last_use_ended');
+    if (!stillLive) await this.keys.stopKey({ userId, venueId, owner: o, kind: 'grid-bots' }, 'last_use_ended');
   }
 
   /** Stop: no new order; every open order of the bot is cancelled on the venue by its key. What filled stays the person's. */
@@ -465,7 +471,7 @@ export class VenueGrid {
           });
         }
         if (this.deps.keySeed.trim() !== '') {
-          await this.keys.stopKey(userId, now.venueId, now.owner, 'grid-bots', 'account_frozen');
+          await this.keys.stopKey({ userId, venueId: now.venueId, owner: now.owner, kind: 'grid-bots' }, 'account_frozen');
         }
         await this.cancelOpen(now, 'none');
         if ((await this.deps.store.orders(now.botId)).some((o) => o.status === 'open')) {
@@ -474,13 +480,13 @@ export class VenueGrid {
       });
     }
     if (this.deps.keySeed.trim() !== '') {
-      await this.keys.freezeUser(
-        this.deps.door,
-        freezePrincipal(userId, 'none'),
+      await this.keys.freezeUser({
+        door: this.deps.door,
+        principal: freezePrincipal(userId, 'none'),
         userId,
-        'grid-bots',
-        bots.map((b) => ({ venueId: b.venueId, owner: b.owner })),
-      );
+        kind: 'grid-bots',
+        extraOwners: bots.map((b) => ({ venueId: b.venueId, owner: b.owner })),
+      });
     }
     if (pendingCancels.length > 0) {
       throw new Error(`grid freeze cancel pending for bots: ${pendingCancels.join(', ')}`);
@@ -707,10 +713,13 @@ export class VenueGrid {
   ): Promise<'done' | 'refused' | 'pending'> {
     this.requireSeed();
     const { venue } = await this.venueOf(bot.owner);
-    const signing = await this.keys.signingKeyFor(bot.userId, bot.venueId, bot.owner, 'grid-bots', {
-      venue,
-      allowStoppedForCancel: intent.kind === 'cancel_order',
-    });
+    const signing = await this.keys.signingKeyFor(
+      { userId: bot.userId, venueId: bot.venueId, owner: bot.owner, kind: 'grid-bots' },
+      {
+        venue,
+        allowStoppedForCancel: intent.kind === 'cancel_order',
+      },
+    );
     if (!signing) return 'refused';
     const { signer, key: agentRecord } = signing;
     const key = intent.kind === 'cancel_order' ? `${intent.clientOrderKey}:cancel` : intent.clientOrderKey;
@@ -760,11 +769,16 @@ export class VenueGrid {
 
   private async view(principal: Principal, bot: VenueGridBot, withNext = true): Promise<VenueGridView> {
     const { venue, account } = await this.venueOf(bot.owner);
-    const keyStatus = await this.keys.statusOnVenue(bot.userId, 'grid-bots', venue, account);
+    const keyStatus = await this.keys.statusOnVenue({ userId: bot.userId, kind: 'grid-bots', venue, account });
     let next: VenueGridNext | null = null;
     if (withNext && isInteractive(principal)) {
       if (bot.status === 'signing' || (LIVE.includes(bot.status) && (keyStatus.needsRenewal || !keyStatus.approved))) {
-        const { answer } = await this.keys.prepareApproval(this.deps.door, principal, 'grid-bots', bot.owner);
+        const { answer } = await this.keys.prepareApproval({
+          door: this.deps.door,
+          principal,
+          kind: 'grid-bots',
+          owner: bot.owner,
+        });
         next = {
           step: 'approve_agent',
           actionKey: answer.actionKey,
@@ -773,7 +787,13 @@ export class VenueGrid {
           typedData: NEXT_TYPED_DATA.parse(encodeVenueWire(answer.prepared.typedData)),
         };
       } else if (bot.status === 'stopped' && keyStatus.active === null && keyStatus.pendingRevoke) {
-        const rev = await this.keys.prepareRevokeIfListed(this.deps.door, principal, 'grid-bots', venue, account);
+        const rev = await this.keys.prepareRevokeIfListed({
+          door: this.deps.door,
+          principal,
+          kind: 'grid-bots',
+          venue,
+          account,
+        });
         if (rev) {
           next = {
             step: 'revoke_agent',

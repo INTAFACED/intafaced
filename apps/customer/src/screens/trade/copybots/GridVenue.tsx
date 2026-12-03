@@ -181,7 +181,7 @@ export function VenueGridFacts({ bot, api, onDone }: { bot: GridBot; api: RoomAp
             {isRevoke
               ? t('Our server stopped signing. Revoke the old agent permission on the venue with your wallet.')
               : isRenew
-                ? t('Your agent permission expires soon. Sign the new one before it ends so the bot keeps running.')
+                ? t('Your agent permission is nearing its end date. Sign the new one before it ends so the bot keeps running.')
                 : t('Nothing is placed until your wallet signs the agent permission.')}
           </InfoNote>
           <Button tone="primary" onClick={() => void signNow()} disabled={!owner || busy}>

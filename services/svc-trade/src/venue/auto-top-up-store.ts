@@ -109,7 +109,12 @@ export interface AutoTopUpStore {
   /** Stores the permission, or returns the one already stored for the account (its cap never changes). */
   createPermissionOnce(p: AutoTopUpPermission): Promise<AutoTopUpPermission>;
   /** Updates the permission's active agent key address when a new key generation is allocated (renewal or re-enable). */
-  rotatePermissionAgent(userId: string, venueId: string, owner: string, agentAddress: string): Promise<void>;
+  rotatePermissionAgent(input: {
+    readonly userId: string;
+    readonly venueId: string;
+    readonly owner: string;
+    readonly agentAddress: string;
+  }): Promise<void>;
   setting(position: AutoTopUpPosition): Promise<AutoTopUpSetting | null>;
   settingById(id: string): Promise<AutoTopUpSetting | null>;
   listForUser(userId: string): Promise<readonly AutoTopUpSetting[]>;
@@ -177,10 +182,15 @@ export class InMemoryAutoTopUpStore implements AutoTopUpStore {
     this.permissions.set(k, p);
     return p;
   }
-  async rotatePermissionAgent(userId: string, venueId: string, owner: string, agentAddress: string) {
-    const k = this.pk(userId, venueId, owner);
+  async rotatePermissionAgent(input: {
+    readonly userId: string;
+    readonly venueId: string;
+    readonly owner: string;
+    readonly agentAddress: string;
+  }) {
+    const k = this.pk(input.userId, input.venueId, input.owner);
     const had = this.permissions.get(k);
-    if (had) this.permissions.set(k, { ...had, agentAddress: agentAddress.toLowerCase() });
+    if (had) this.permissions.set(k, { ...had, agentAddress: input.agentAddress.toLowerCase() });
   }
   async setting({ userId, venueId, owner, symbol }: AutoTopUpPosition) {
     for (const s of this.settings.values())
@@ -399,10 +409,15 @@ export class SqlAutoTopUpStore implements AutoTopUpStore {
     return stored;
   }
 
-  async rotatePermissionAgent(userId: string, venueId: string, owner: string, agentAddress: string) {
+  async rotatePermissionAgent(input: {
+    readonly userId: string;
+    readonly venueId: string;
+    readonly owner: string;
+    readonly agentAddress: string;
+  }) {
     await this.sql`
-      UPDATE trade.user_venue_auto_top_up_permissions SET agent_address = ${agentAddress.toLowerCase()}
-      WHERE user_id = ${userId} AND venue_id = ${venueId} AND owner = ${owner.toLowerCase()}`;
+      UPDATE trade.user_venue_auto_top_up_permissions SET agent_address = ${input.agentAddress.toLowerCase()}
+      WHERE user_id = ${input.userId} AND venue_id = ${input.venueId} AND owner = ${input.owner.toLowerCase()}`;
   }
 
   async setting({ userId, venueId, owner, symbol }: AutoTopUpPosition) {
