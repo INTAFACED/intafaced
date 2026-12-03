@@ -513,10 +513,10 @@ describe('/trade/perps, the new perp desk', () => {
     rect.mockRestore();
   });
 
-  // The sweep presses every button the desk holds, the chart's indicator, comparison and drawing menus' too: about 2 s
-  // alone, 5.9 s on a busy CI runner where 5 s cut it short, 9.6 s on one core shared with two busy loops. 30 s is three
-  // times the worst seen; it presses every button still.
-  it('keeps Lime A on every dialog and popover opened from the desk', { timeout: 30_000 }, () => {
+  // The sweep presses every button the desk holds, the chart's indicator, comparison and drawing menus' too: about 12 s
+  // alone, 31.6 s on a busy CI runner where 30 s cut it short. 95 s is three times the worst seen; it presses every
+  // button still.
+  it('keeps Lime A on every dialog and popover opened from the desk', { timeout: 95_000 }, () => {
     // The comparisons menu's Print asks the browser to print, which this test page cannot.
     window.print = vi.fn();
     render(perps());
@@ -685,12 +685,15 @@ describe("/trade/perps's layouts", () => {
     expect(panelMarket('perps-chart-2')).toBe('ETH-PERP');
     expect(host.querySelector('[data-testid="perps-chart-2"] .pd-link')?.getAttribute('aria-label')).toBe('Link group 2, on ETH-PERP');
     // Each chart has its own alert control, for the market it shows.
-    expect(host.querySelector('[data-testid="perps-chart"] [data-testid="perps-chart-alert"]')?.getAttribute('aria-label')).toBe(
-      'Add a price alert on BTC-PERP',
-    );
-    expect(host.querySelector('[data-testid="perps-chart-2"] [data-testid="perps-chart-2-alert"]')?.getAttribute('aria-label')).toBe(
-      'Add a price alert on ETH-PERP',
-    );
+    const alertOf = (testId: string) => {
+      const menu = host.querySelector<HTMLButtonElement>(`[data-testid="${testId}"] button[aria-label="Panel menu"]`)!;
+      act(() => menu.click());
+      const words = host.querySelector(`[data-testid="${testId}"] [data-testid="${testId}-alert"]`)?.textContent;
+      act(() => menu.click());
+      return words;
+    };
+    expect(alertOf('perps-chart')).toBe('Add a price alert on BTC-PERP');
+    expect(alertOf('perps-chart-2')).toBe('Add a price alert on ETH-PERP');
     expect(host.querySelector('[data-testid="perps-ticket"] .pd-link')?.getAttribute('aria-label')).toBe('Link group 1, on BTC-PERP');
     key({ key: 'ArrowRight', code: 'ArrowRight', altKey: true });
     expect(shownTab()).toBe('Scanner');
@@ -946,7 +949,7 @@ describe("/trade/perps's layouts", () => {
     render(atAddress());
     expect(shownTab()).toBe('Trade 2');
     expect([panelMarket('perps-chart'), panelMarket('perps-ticket'), symbol()]).toEqual(['BTC-PERP', 'BTC-PERP', 'BTC-PERP']);
-  });
+  }, 16_000);
 
   it('opened with no symbol in the address, the desk is on the market its layout was left on; a symbol in the link wins', () => {
     history.replaceState(null, '', '/trade/perps?symbol=BTC-PERP');

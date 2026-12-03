@@ -239,7 +239,7 @@
   background: var(--lit-solid-bg);
   border: 1px solid var(--lit-grid-line);
 }
-.pd-panel-head {
+.pd-panel-head:where(:not(.chart-header)) {
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -261,13 +261,13 @@
 /* The header's market search: a short box at the row's end, before the ⋮ key; on a narrow panel or large text the box
    shrinks rather than pushing the row past the screen. Its field is a full 24 px target: 1.75rem, as the desk's root
    text is 14 px. */
-.pd-panel-head {
+.pd-panel-head:where(:not(.chart-header)) {
   padding-block: 0.15rem;
 }
-.pd-panel-head > :not(.pd-panel-search) {
+.pd-panel-head:where(:not(.chart-header)) > :not(.pd-panel-search) {
   flex: none;
 }
-.pd-panel-search {
+.pd-panel-head:where(:not(.chart-header)) > .pd-panel-search {
   margin-inline-start: auto;
   flex: 0 1 9rem;
   min-inline-size: 0;
@@ -282,7 +282,7 @@
   min-block-size: 1.75rem;
   inline-size: 100%;
 }
-.pd-panel-search svg {
+.pd-panel-head:where(:not(.chart-header)) > .pd-panel-search svg {
   inline-size: 0.85rem;
   block-size: 0.85rem;
 }
@@ -405,7 +405,7 @@
   .pd-panel-body > * + * {
     margin-block-start: 0.5rem;
   }
-  .pd-panel-head {
+  .pd-panel-head:where(:not(.chart-header)) {
     flex-wrap: wrap;
     row-gap: 0.25rem;
   }

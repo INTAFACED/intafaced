@@ -195,6 +195,9 @@ export interface DrawingsApi {
   magnet: boolean;
   setMagnet(on: boolean): void;
   magnetAvailable: boolean;
+  /** The tool stays picked after each drawing, until another is. */
+  continuous: boolean;
+  setContinuous(on: boolean): void;
   checked: readonly string[];
   toggleChecked(id: string): void;
   groupChecked(): void;
@@ -277,6 +280,7 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
   const doc = live ?? hist.present;
 
   const [tool, setToolState] = useState<ToolId>('cursor');
+  const [continuous, setContinuous] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [checked, setChecked] = useState<string[]>([]);
   const [magnetOn, setMagnetOn] = useState(false);
@@ -317,6 +321,7 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
     host,
     tickSize: options.tickSize,
     limits: options.limits,
+    continuous,
     magnet,
     sensitivity,
     textValue,
@@ -333,6 +338,7 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
     host,
     tickSize: options.tickSize,
     limits: options.limits,
+    continuous,
     magnet,
     sensitivity,
     textValue,
@@ -493,7 +499,7 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
     setDraft([]);
     if (ok) {
       setSelectedId(drawing.id);
-      setToolState('cursor');
+      if (!latest.current.continuous) setToolState('cursor');
     }
   };
 
@@ -940,6 +946,8 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
       setMagnetOn(on);
     },
     magnetAvailable: sensitivity !== null,
+    continuous,
+    setContinuous,
     checked,
     toggleChecked: (id) => setChecked((now) => (now.includes(id) ? now.filter((x) => x !== id) : [...now, id])),
     groupChecked: () => {
