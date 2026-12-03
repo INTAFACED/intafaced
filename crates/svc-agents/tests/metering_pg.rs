@@ -2175,3 +2175,44 @@ fn retry_collects_the_asset_the_window_was_sealed_in() {
             .get(0);
     assert_eq!(announced, ASSET);
 }
+
+/// Issue #4550: an ambiguous concurrent retry that arrives after another settle already recorded the immutable
+/// receipt in `usage_windows` returns `settled: false` with the original stored `charge_tx_id`.
+#[test]
+fn ambiguous_concurrent_retry_retains_the_original_immutable_receipt() {
+    let mut w = world_or_skip!(custodial_world());
+    let (session, window) = w.ran(USER);
+    let pool_url = w.db.url.clone();
+    let session_for_hook = session.clone();
+    let window_for_hook = window.clone();
+
+    struct RacingLedger {
+        pool_url: String,
+        session: String,
+        window: String,
+    }
+    impl Ledger for RacingLedger {
+        fn post_recipe(&self, _recipe: &Recipe) -> Result<String, LedgerError> {
+            // Simulate a peer worker winning the race and recording the original immutable receipt before we
+            // reach `record_charge`.
+            let mut c = Client::connect(&self.pool_url, NoTls).unwrap();
+            c.execute(
+                "UPDATE agents.usage_windows SET charge_tx_id = 'tx-original', paid_by = 'ledger'
+                  WHERE session_id = $1::text::uuid AND window_id = $2::text AND charge_tx_id IS NULL",
+                &[&self.session, &self.window],
+            )
+            .unwrap();
+            Ok("tx-racer".to_owned())
+        }
+    }
+
+    w.m.ledger = Box::new(RacingLedger {
+        pool_url,
+        session: session_for_hook,
+        window: window_for_hook,
+    });
+    let res = w.settle(&session, &window).unwrap();
+    assert!(!res.settled);
+    assert_eq!(res.charge_tx_id.as_deref(), Some("tx-original"));
+    assert_eq!(w.window_row(&session).0.as_deref(), Some("tx-original"));
+}
