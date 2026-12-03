@@ -14,7 +14,7 @@ import { VenueFuturesDesk } from '../futures/VenueFuturesDesk';
 import { savePreferences } from '../../../shared/preferences';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import PerpsScreen from '.';
-import { LAYOUTS_KEY } from './PerpsFrame';
+import { LAYOUTS_KEY } from './layouts-book';
 import { betaHides, betaRoomList } from '../../../app/beta-volt';
 import { findRoom, rooms } from '../../../app/navigation';
 import { tabSpecs } from '../../../app/menus';
@@ -879,6 +879,25 @@ describe("/trade/perps's layouts", () => {
     render(atAddress());
     expect(shownTab()).toBe('Trade 2');
     expect([panelMarket('perps-chart'), panelMarket('perps-ticket'), symbol()]).toEqual(['BTC-PERP', 'BTC-PERP', 'BTC-PERP']);
+  });
+
+  it('opened with no symbol in the address, the desk is on the market its layout was left on; a symbol in the link wins', () => {
+    history.replaceState(null, '', '/trade/perps?symbol=BTC-PERP');
+    const atAddress = () => <PerpsScreen path={location.pathname} search={location.search} params={{}} />;
+    render(atAddress());
+    const field = host.querySelector<HTMLInputElement>('[data-testid="perps-chart"] .pd-panel-search input')!;
+    act(() => field.dispatchEvent(new FocusEvent('focus')));
+    typeInto(field, 'sol');
+    act(() => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    for (const [address, market] of [
+      ['/trade/perps', 'SOL-PERP'],
+      ['/trade/perps?symbol=ETH-PERP', 'ETH-PERP'],
+    ] as const) {
+      act(() => root!.unmount());
+      history.replaceState(null, '', address);
+      render(atAddress());
+      expect([panelMarket('perps-chart'), panelMarket('perps-ticket')]).toEqual([market, market]);
+    }
   });
 });
 

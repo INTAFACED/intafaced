@@ -81,7 +81,7 @@ export interface PerpLayout {
   desk: DeskWorkspaceV2;
 }
 
-/** Every layout on this device, and the one shown. */
+/** Every layout the person has, and the one shown. */
 export interface PerpLayouts {
   layouts: PerpLayout[];
   active: string;
@@ -132,7 +132,7 @@ export function firstLayouts(names: Record<DeskPerpPresetId, string>, markets: M
  * The layouts kept on this device, or the first ones when nothing usable is kept. A stored layout this desk cannot draw
  * (a panel type it does not know, neither an order ticket nor the positions, a border that crosses a panel) is left out, never redrawn as another.
  */
-export function readLayouts(raw: string | null, first: () => PerpLayouts): PerpLayouts {
+export function readLayouts<T>(raw: string | null, first: () => T): PerpLayouts | T {
   if (raw === null) return first();
   let parsed: unknown;
   try {
@@ -178,9 +178,12 @@ function freeId(state: PerpLayouts): string {
 }
 
 /** A free name: `base`, else `base 2`, `base 3` ... */
-function freeName(state: PerpLayouts, base: string): string {
-  if (!state.layouts.some((one) => sameName(one.name, base))) return base;
-  for (let n = 2; ; n += 1) if (!state.layouts.some((one) => sameName(one.name, `${base} ${n}`))) return `${base} ${n}`;
+export function freeName(layouts: readonly { name: string }[], base: string): string {
+  if (!layouts.some((one) => sameName(one.name, base))) return base;
+  for (let n = 2; ; n += 1) {
+    const name = `${base.slice(0, LAYOUT_NAME_MAX - 4)} ${n}`;
+    if (!layouts.some((one) => sameName(one.name, name))) return name;
+  }
 }
 
 export type Refusal = 'blank' | 'too-long' | 'taken' | 'too-many' | 'last';
@@ -193,7 +196,7 @@ export function createLayout(
   markets: Markets,
 ): PerpLayouts | Refusal {
   if (state.layouts.length >= DESK_LAYOUTS_HARD_MAX) return 'too-many';
-  const layout = { id: freeId(state), name: freeName(state, base), desk: startFrom(from, markets) };
+  const layout = { id: freeId(state), name: freeName(state.layouts, base), desk: startFrom(from, markets) };
   return { layouts: [...state.layouts, layout], active: layout.id };
 }
 
@@ -402,6 +405,26 @@ export function moveTo(
   const colour = orderColour(shown);
   const left = colour ? shown.links?.groups[colour] : undefined;
   return { state: { layouts, active: next.active }, order: left && left.symbol !== deskMarket.symbol ? left : null };
+}
+
+/** The market the shown layout was left on, which its order's group carries. */
+export function leftOn(state: PerpLayouts): string | null {
+  const { desk } = activeLayout(state);
+  const colour = orderColour(desk);
+  return (colour && desk.links?.groups[colour]?.symbol) ?? null;
+}
+
+/** The shown layout, kept on the market the desk is on now; already on it, nothing changes. */
+export function showing(state: PerpLayouts, deskMarket: DeskLinkContext): PerpLayouts {
+  const left = leftOn(state);
+  if (left === null || left === deskMarket.symbol) return state;
+  const { desk } = activeLayout(state);
+  return withDesk(state, { ...desk, links: linksOn(desk, deskMarket) });
+}
+
+/** A chart panel's own settings replaced (its interval and range), every other one kept. */
+export function withSettings(desk: DeskWorkspaceV2, panelId: PanelId, settings: DeskPanel['settings']): DeskWorkspaceV2 {
+  return { ...desk, panels: desk.panels.map((one) => (one.id === panelId ? { ...one, settings: { ...one.settings, ...settings } } : one)) };
 }
 
 /**
