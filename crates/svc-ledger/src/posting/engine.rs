@@ -13,7 +13,7 @@ use service_kit::json::{self, Json};
 use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::time::Instant;
 
-use crate::chain::{self, HashEntry, HashTx};
+use crate::chain::{self, HashEntry, HashTxV2};
 use crate::db::{StoreError, transaction};
 use crate::errors::{self, Failure};
 use crate::posting::PostError;
@@ -401,7 +401,8 @@ fn book(
         legs.push((id.clone(), next));
     }
 
-    let meta = rules::canonical_meta(r.meta.as_deref()).compact();
+    let canonical_meta = rules::canonical_meta(r.meta.as_deref());
+    let meta = canonical_meta.compact();
     let hash_entries: Vec<HashEntry<'_>> = r
         .entries
         .iter()
@@ -414,11 +415,13 @@ fn book(
         })
         .collect();
     // The clock's instant, which `Instant::iso` printed above, so the hash cannot refuse it.
-    let hash = chain::hash_tx(
-        &HashTx {
+    let hash = chain::hash_tx_v2(
+        &HashTxV2 {
             id: &tx_id,
+            idempotency_key: &r.idempotency_key,
             module: &r.module,
             reason: &r.reason,
+            meta: &canonical_meta,
             posted_at_ms,
             entries: &hash_entries,
         },

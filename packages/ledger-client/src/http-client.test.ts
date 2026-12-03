@@ -129,6 +129,12 @@ describe('createHttpLedgerClient.postRecipe', () => {
       'bad entry amount',
       ack({ entries: [{ id: '1', txId: 'tx-1', accountId: 'a', assetId: 'USDT', direction: 'debit', amount: 'abc', balanceAfter: '1' }] }),
     ],
+    [
+      'entry naming a foreign txId',
+      ack({
+        entries: [{ id: '1', txId: 'tx-other', accountId: 'a', assetId: 'USDT', direction: 'debit', amount: '50', balanceAfter: '50' }],
+      }),
+    ],
   ])('treats a malformed acknowledgement (%s) as an unknown outcome, never a success', async (_label, body) => {
     await expect(harness([json(body)]).client.postRecipe(recipeCall)).rejects.toThrow(LEDGER_ACK_INVALID_MESSAGE);
   });
@@ -351,8 +357,17 @@ describe('getTx', () => {
     ['blank hash', foundById({ hash: '' })],
     ['no entries (a booked tx always has at least two legs)', foundById({ entries: [] })],
     ['a single leg', foundById({ entries: [{ accountId: 'a', assetId: 'USDT', direction: 'debit', amount: '1' }] })],
+    ['meta is an array', foundById({ meta: ['not', 'an', 'object'] })],
+    ['meta is null', foundById({ meta: null })],
+    ['meta is a string', foundById({ meta: 'bad' })],
   ])('throws, never null or a success, on a malformed answer (%s)', async (_label, body) => {
     await expect(harness([json(body)]).client.getTx(TX_ID)).rejects.toThrow();
+  });
+
+  it('preserves booked metadata returned by txById instead of dropping it to empty object', async () => {
+    const meta = { rail: 'test', railRef: 'r-4533', nested: { fee: '0.25' } };
+    const tx = await harness([json(foundById({ meta }))]).client.getTx(TX_ID);
+    expect(tx?.meta).toEqual(meta);
   });
 
   it('refuses an answer for a different transaction than the one asked for', async () => {
@@ -362,13 +377,14 @@ describe('getTx', () => {
 });
 
 describe('getTxByKey', () => {
-  it('chains txByKey to txById so the result carries the real entries', async () => {
-    const h = harness([json(foundByKey()), json(foundById())]);
+  it('chains txByKey to txById so the result carries the real entries and metadata', async () => {
+    const meta = { rail: 'test', railRef: 'dep-9' };
+    const h = harness([json(foundByKey()), json(foundById({ meta }))]);
     const tx = await h.client.getTxByKey(KEY);
     expect(h.calls.map((c) => c.url)).toEqual(['http://ledger.internal:4001/trpc/txByKey', 'http://ledger.internal:4001/trpc/txById']);
     expect(JSON.parse(h.calls[0]!.body)).toEqual({ idempotencyKey: KEY });
     expect(JSON.parse(h.calls[1]!.body)).toEqual({ txId: TX_ID });
-    expect(tx).toMatchObject({ id: TX_ID, idempotencyKey: KEY, hash: 'h-9', module: 'deposit', postedAt: new Date(AT) });
+    expect(tx).toMatchObject({ id: TX_ID, idempotencyKey: KEY, hash: 'h-9', module: 'deposit', meta, postedAt: new Date(AT) });
     expect(tx!.entries).toEqual([
       { id: '', txId: TX_ID, accountId: 'a-1', assetId: 'USDT', direction: 'debit', amount: amt('50'), balanceAfter: 0n },
       { id: '', txId: TX_ID, accountId: 'a-2', assetId: 'USDT', direction: 'credit', amount: amt('50.25'), balanceAfter: 0n },
@@ -390,6 +406,16 @@ describe('getTxByKey', () => {
   it('throws when txById says the transaction was booked under another key', async () => {
     const h = harness([json(foundByKey()), json(foundById({ idempotencyKey: 'someone-else' }))]);
     await expect(h.client.getTxByKey(KEY)).rejects.toThrow(/another key/);
+  });
+
+  it.each([
+    ['hash', { hash: 'v2:different' }],
+    ['module', { module: 'other' }],
+    ['reason', { reason: 'other.reason' }],
+    ['postedAt', { postedAt: '2026-10-14T00:00:00.000Z' }],
+  ])('throws when txByKey and txById disagree on %s', async (field, override) => {
+    const h = harness([json(foundByKey()), json(foundById(override))]);
+    await expect(h.client.getTxByKey(KEY)).rejects.toThrow(new RegExp(`inconsistent.*${field}`));
   });
 
   it.each([
