@@ -4,8 +4,8 @@
  */
 import { useMemo } from 'react';
 import type { Order } from '../../../features/trade/trade-api';
-import type { OptionsPolicy, ListedMarket } from '../rooms/api';
-import { ROOM_INTERVALS, usePublicRead, useRoomApi } from '../rooms/read';
+import type { OptionQuote, OptionsPolicy, ListedMarket } from '../rooms/api';
+import { ROOM_INTERVALS, usePrivateRead, usePublicRead, useRoomApi } from '../rooms/read';
 import type { Loadable } from '../rooms/ui';
 import { useClosedOrders, useOpenOrders } from '../desk/data';
 
@@ -25,6 +25,17 @@ export function useOptionMarkets(): Loadable<ListedMarket[]> {
     },
     ROOM_INTERVALS.markets,
   );
+}
+
+/** One asset's option figures by contract. None while the read is loading, refused or failed: the chain keeps its dashes. */
+export function useOptionQuotes(underlying: string): ReadonlyMap<string, OptionQuote> {
+  const api = useRoomApi();
+  const read = usePrivateRead(
+    `options-quotes:${underlying}`,
+    (signal) => api.optionsCatalogue(underlying, signal),
+    ROOM_INTERVALS.deskStatus,
+  );
+  return useMemo(() => new Map(read.status === 'ready' ? read.data.rows.map((row) => [row.symbol, row]) : []), [read]);
 }
 
 function onlyOptions(load: Loadable<Order[]>, symbols: ReadonlySet<string>): Loadable<Order[]> {

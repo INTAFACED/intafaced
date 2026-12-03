@@ -45,7 +45,7 @@ import {
 } from '@intafaced/contracts/trade-rfq-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 import { callAs } from '../../../shared/api';
-import { TRADE_OPTIONS_POLICY } from '@intafaced/contracts/trade-options-procedures';
+import { TRADE_OPTIONS_CATALOGUE, TRADE_OPTIONS_POLICY } from '@intafaced/contracts/trade-options-procedures';
 
 export { otcFillSchema, otcQuoteSchema };
 export {
@@ -72,6 +72,8 @@ export type {
   BatchItem,
 } from '@intafaced/contracts/trade-rooms';
 
+/** One contract's figures. An unpublished figure is null; `test` marks illustrative ones. */
+export type OptionQuote = ProcedureOutput<typeof TRADE_OPTIONS_CATALOGUE>['rows'][number];
 export type PovBasis = 'traded_volume' | 'opposite_liquidity';
 
 /** Schedules the room lists at a time. The service refuses a list read without a limit. */
@@ -184,6 +186,9 @@ export function createRoomApi(api: ApiClient) {
     rfqAccept: (quoteId: string, assertedPrice: string) => api.call(TRADE_RFQ_ACCEPT, { quoteId, assertedPrice }),
     rfqExpire: (quoteId: string) => api.call(TRADE_RFQ_EXPIRE, { quoteId }),
     otcSettle: (quoteId: string) => api.call(TRADE_OTC_SETTLE, { quoteId }),
+    /** The options listed on one asset, with the figures each has; the service's most a page. */
+    optionsCatalogue: (underlying: string, signal?: AbortSignal) =>
+      api.call(TRADE_OPTIONS_CATALOGUE, { underlying, limit: 500 }, { signal }),
     optionsPolicy: (signal?: AbortSignal) => callAs(api, TRADE_OPTIONS_POLICY, undefined, optionsPolicySchema, { signal }),
     markets: (signal?: AbortSignal) => api.rest('/markets', z.array(listedMarketSchema), { query: { limit: 500 }, signal }),
     greeks: (input: GreeksInput, signal?: AbortSignal) =>

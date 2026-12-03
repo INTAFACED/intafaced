@@ -319,6 +319,33 @@ const OPTIONS_POLICY = {
   paperEngine: true,
 };
 
+/** svc-trade's options catalogue with the TEST figures of a test stack (`optionsCatalogueAnswer`, trade-call-schemas.ts). */
+const OPTIONS_CATALOGUE = {
+  rows: testChain
+    .filter((m) => m.strike)
+    .map((m) => ({
+      marketId: m.symbol,
+      symbol: m.symbol,
+      underlying: m.base,
+      expiry: m.expiryDatetime,
+      strike: m.strike,
+      type: m.optionType,
+      style: 'european',
+      settlement: 'TEST',
+      bid: '1830',
+      ask: '1890',
+      iv: '0.54',
+      openInterest: '845',
+      volume: '312',
+      chanceOfProfit: { buy: '0.2178', sell: '0.7805' },
+      test: true,
+      quoteReason: 'no_quote_feed',
+    })),
+  nextCursor: null,
+  reason: 'trade.options_settlement_law_unset',
+  quoteReason: 'no_quote_feed',
+};
+
 // The Options layout with paper (TEST) contracts listed: the contract picked opens the ticket over the desk, whole in the
 // window, its figures say TEST, and Simulated returns draws its result at expiry inside the chain's panel.
 for (const { width, height } of [
@@ -334,6 +361,7 @@ for (const { width, height } of [
     });
     await page.route(/\/api\/v1\/markets(\?|$)/, (route) => route.fulfill({ json: testChain }));
     await page.route(/\/options\.policy(\?|$)/, (route) => route.fulfill({ json: { result: { data: OPTIONS_POLICY } } }));
+    await page.route(/\/options\.catalogue(\?|$)/, (route) => route.fulfill({ json: { result: { data: OPTIONS_CATALOGUE } } }));
     await page.goto('/trade/perps');
     await connectDemoWallet(page, { signedIn: true });
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
@@ -341,7 +369,16 @@ for (const { width, height } of [
     const chain = page.getByTestId('perps-option-chain');
     const shot = (name) =>
       process.env.PERPS_FIT_SHOTS ? page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/${name}-${width}.png` }) : undefined;
+    const contract = chain.locator('[data-symbol="TEST-BTC-25DEC26-60000-C"]');
+    await expect(contract.getByRole('button', { name: /at 1,890 TEST$/ })).toBeVisible();
     await shot('options-chain');
+    // Every figure is whole, its TEST label included.
+    const cells = await contract.getByRole('cell').evaluateAll((all) => all.map((el) => [el.textContent, el.scrollWidth - el.clientWidth]));
+    expect(cells.slice(2, 5)).toEqual([
+      ['312 TEST', 0],
+      ['845 TEST', 0],
+      ['21.8% TEST', 0],
+    ]);
     await chain.locator('[data-symbol="TEST-BTC-25DEC26-60000-C"]').getByRole('button', { name: 'Order ticket for' }).click();
     const ticket = page.getByTestId('perps-option-ticket');
     await ticket.getByLabel('Size in contracts').fill('1');

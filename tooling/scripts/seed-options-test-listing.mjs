@@ -13,7 +13,7 @@ export { localTestDatabaseUrl } from './seed-spot-test-listing.mjs';
 
 const DAY_MS = 86_400_000;
 
-const contract = (baseAsset, strike, optionType, expiresInDays) =>
+const contract = (baseAsset, strike, optionType, expiresInDays, quote) =>
   Object.freeze({
     /** BASE/QUOTE, the one format every listed symbol keeps (J-developer-01 #4). */
     symbol: `TEST${baseAsset}${strike}${optionType === 'call' ? 'C' : 'P'}/USDC`,
@@ -24,16 +24,24 @@ const contract = (baseAsset, strike, optionType, expiresInDays) =>
     strike,
     /** Days from the seed to the expiry, so a contract is open on every run. */
     expiresInDays,
+    quote,
   });
 
+/** Illustrative TEST figures, the same on every run: no market prices these contracts. Ratios, not percents. */
+const figures = (bid, ask, iv, openInterest, volume, buy, sell) =>
+  Object.freeze({ bid, ask, iv, openInterest, volume, chanceOfProfit: { buy, sell } });
+
 export const TEST_OPTION_LISTINGS = Object.freeze([
-  contract('BTC', '55000', 'call', 30),
-  contract('BTC', '55000', 'put', 30),
-  contract('BTC', '65000', 'call', 30),
-  contract('BTC', '65000', 'put', 30),
-  contract('ETH', '2000', 'call', 90),
-  contract('ETH', '2000', 'put', 90),
+  contract('BTC', '55000', 'call', 30, figures('6600', '6810', '0.56', '162', '67', '0.3954', '0.5965')),
+  contract('BTC', '55000', 'put', 30, figures('1680', '1730', '0.56', '631', '291', '0.2544', '0.7437')),
+  contract('BTC', '65000', 'call', 30, figures('1830', '1890', '0.54', '845', '312', '0.2178', '0.7805')),
+  contract('BTC', '65000', 'put', 30, figures('6760', '6960', '0.54', '122', '73', '0.4455', '0.5457')),
+  contract('ETH', '2000', 'call', 90, figures('264', '272', '0.68', '410', '58', '0.2924', '0.704')),
+  contract('ETH', '2000', 'put', 90, figures('264', '272', '0.68', '377', '41', '0.3959', '0.5989')),
 ]);
+
+/** svc-trade's `TRADE_OPTIONS_TEST_QUOTES`: each contract's TEST figures by symbol. */
+export const testOptionQuotes = () => JSON.stringify(Object.fromEntries(TEST_OPTION_LISTINGS.map((l) => [l.symbol, l.quote])));
 
 /** 08:00 UTC, the hour option venues expire at, `days` after `now`. */
 function testOptionExpiry(days, now = new Date()) {

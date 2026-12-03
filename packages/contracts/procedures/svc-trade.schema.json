@@ -20995,6 +20995,175 @@
         }
       ]
     },
+    "trade.options.catalogue": {
+      "service": "svc-trade",
+      "module": "trade",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "options.catalogue",
+      "access": {
+        "caller": "scope",
+        "scope": "trade:read"
+      },
+      "refusals": {
+        "trade.options_catalogue_limit_unset": "PRECONDITION_FAILED",
+        "trade.options_catalogue_cursor_invalid": "BAD_REQUEST",
+        "trade.options_catalogue_expiry_invalid": "BAD_REQUEST"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "underlying": {
+            "type": "string"
+          },
+          "expiry": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "cursor": {
+            "type": "string"
+          }
+        }
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "marketId": {
+                  "type": "string"
+                },
+                "symbol": {
+                  "type": "string"
+                },
+                "underlying": {
+                  "type": "string"
+                },
+                "expiry": {
+                  "type": "string"
+                },
+                "strike": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string",
+                  "enum": ["call", "put"]
+                },
+                "style": {
+                  "type": "string"
+                },
+                "settlement": {
+                  "type": "string"
+                },
+                "bid": {
+                  "type": ["string", "null"]
+                },
+                "ask": {
+                  "type": ["string", "null"]
+                },
+                "iv": {
+                  "type": ["string", "null"]
+                },
+                "openInterest": {
+                  "type": ["string", "null"]
+                },
+                "volume": {
+                  "type": ["string", "null"]
+                },
+                "chanceOfProfit": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "buy": {
+                          "type": "string"
+                        },
+                        "sell": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["buy", "sell"],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "test": {
+                  "type": "boolean"
+                },
+                "quoteReason": {
+                  "type": "string",
+                  "const": "no_quote_feed"
+                }
+              },
+              "required": [
+                "marketId",
+                "symbol",
+                "underlying",
+                "expiry",
+                "strike",
+                "type",
+                "style",
+                "settlement",
+                "bid",
+                "ask",
+                "iv",
+                "openInterest",
+                "volume",
+                "chanceOfProfit",
+                "test",
+                "quoteReason"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "nextCursor": {
+            "type": ["string", "null"]
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "trade.options_settlement_law_unset"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quoteReason": {
+            "type": "string",
+            "const": "no_quote_feed"
+          }
+        },
+        "required": ["rows", "nextCursor", "reason", "quoteReason"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "underlying": "BTC",
+            "limit": 500
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        }
+      ]
+    },
     "trade.options.policy": {
       "service": "svc-trade",
       "module": "trade",

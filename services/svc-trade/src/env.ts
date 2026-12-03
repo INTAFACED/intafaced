@@ -484,6 +484,13 @@ const schema = serviceEnvSchema
       TRADE_OPTIONS_SETTLEMENT_ASSET_LAW: z.string().default(''),
 
       /**
+       * LOCAL TEST figures (bid, ask, volatility, open interest, volume, chance of profit) for the test stacks' paper
+       * option contracts, as JSON by symbol (spot/options-test-quotes.ts). Blank shows none. Refused at boot unless the
+       * raw APP_ENV is exactly dev or test. Set only by the local stack's launcher.
+       */
+      TRADE_OPTIONS_TEST_QUOTES: z.string().default(''),
+
+      /**
        * OPTIONS SETTLEMENT FIXING CONFIG (trade.options / D7).
        *
        * EMPTY BY DEFAULT — and empty is a refusal, not a crash. listMarket with
