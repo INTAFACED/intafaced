@@ -507,13 +507,13 @@ describe('the Hotkeys entry', () => {
     const dialog = $('[data-testid="perps-shortcuts"]')!;
     expect(dialog.textContent).toContain('Keyboard shortcuts');
     expect([...dialog.querySelectorAll('dt')].map((d) => d.textContent)).toEqual([
-      'Remove the selected drawing',
-      'Undo',
-      'Redo',
-      'Stop placing a drawing, or let go of the selected one',
-      'Move the chart ten bars back or forward',
-      'Zoom in or out',
-      'Show the newest bars again',
+      'Switch layout',
+      'Jump to layout',
+      'New layout',
+      'Search',
+      'Open Settings',
+      'Open or close these shortcuts',
+      'Close a menu or dialog',
     ]);
     click(button('Close keyboard shortcuts'));
     expect($('[data-testid="perps-shortcuts"]')).toBeNull();

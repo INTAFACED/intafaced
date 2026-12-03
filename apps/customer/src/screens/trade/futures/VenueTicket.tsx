@@ -149,6 +149,7 @@ export function Ticket({
   const [problem, setProblem] = useState<string | null>(null);
   const [problemCode, setProblemCode] = useState<string | null>(null);
   const [bandRefusal, setBandRefusal] = useState<string | null>(null);
+  const [reviews, setReviews] = useState(0);
   const [priceCorrected, setPriceCorrected] = useState<{ asked: string; applied: string } | null>(null);
   const [splitOffer, setSplitOffer] = useState<{
     parts: string[];
@@ -345,6 +346,7 @@ export function Ticket({
   ) {
     const { side, type, price, size, sized, value } = asked;
     clearChecks();
+    setReviews((n) => n + 1);
     setResult(null);
     setAttached(null);
     setTicked(new Set());
@@ -704,6 +706,11 @@ export function Ticket({
           marks={{ 'data-lit-part': 'sides' }}
         />
         <div role="group" aria-label={t('Order types')} data-testid="venue-order-types" data-lit-part="types">
+          {deskTicket ? (
+            <span className="pdt-types-words" aria-hidden="true">
+              {t('Order types')}
+            </span>
+          ) : null}
           {offered.map((x) => (
             <Button
               key={x}
@@ -1023,14 +1030,14 @@ export function Ticket({
         </p>
       ) : null}
       {bandRefusal ? (
-        <p className="lt-callout lt-callout-bad" role="alert" data-code="trade.venue.price_outside_venue_band">
+        <Refusal code="trade.venue.price_outside_venue_band" review={deskTicket ? reviews : null}>
           {bandRefusal}
-        </p>
+        </Refusal>
       ) : null}
       {problem ? (
-        <p className="lt-callout lt-callout-bad" role="alert" data-code={problemCode ?? undefined}>
+        <Refusal code={problemCode} review={deskTicket ? reviews : null}>
           {problem}
-        </p>
+        </Refusal>
       ) : null}
       {splitOffer ? (
         <section aria-label={r('Split title')} data-testid="venue-split-offer" className="lt-callout lt-stack-tight">
@@ -1445,6 +1452,16 @@ function commitBreakdown(p: VenuePreview): CommitBreakdown | null {
 
 export function totalToCommit(p: VenuePreview): string | null {
   return commitBreakdown(p)?.total ?? null;
+}
+
+/** Why the order was refused. `review` counts the presses of Review, so each refusal comes into view in the docked ticket. */
+function Refusal({ code, review, children }: { code: string | null; review: number | null; children: React.ReactNode }) {
+  const reveal = useReveal<HTMLParagraphElement>(String(review), { onMount: review !== null });
+  return (
+    <p ref={reveal} className="lt-callout lt-callout-bad" role="alert" data-code={code ?? undefined}>
+      {children}
+    </p>
+  );
 }
 
 function TicketFields({ children }: { children: React.ReactNode }) {

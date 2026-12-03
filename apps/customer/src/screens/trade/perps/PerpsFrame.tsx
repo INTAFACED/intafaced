@@ -24,6 +24,7 @@ import { DeskMarkets } from './DeskMarkets';
 import { AccountPnl, ClosedTrades } from './DeskPnl';
 import { OptionChain, OptionPayoff, OptionTicket, useDeskOptions, type DeskOptions } from './DeskOptions';
 import { DeskScanner } from './DeskScanner';
+import { FloatingTicket, useFloatingTicket } from './FloatingTicket';
 import { Panel, type PanelHead } from './Panel';
 import { PANEL_WORDS, PanelGallery } from './PanelGallery';
 import { useLayoutsDesk } from './layouts-book';
@@ -127,11 +128,15 @@ export function PerpsFrame(parts: DeskParts) {
   const [drag, setDrag] = useState<Drag | null>(null);
   const boxOf = usePanelBoxes();
   const boxKey = (panel: DeskPanel) => (panel.type === 'order-entry' ? panel.type : `${layout.id}:${panel.id}`);
+  const layer = useRef<HTMLDivElement | null>(null);
+  const bell = useRef<HTMLButtonElement | null>(null);
+  const order = desk.panels.find((panel) => panel.type === 'order-entry');
+  const ticket = useFloatingTicket(layer, order?.id, () => setDesk(addPanel(desk, 'order-entry', deskMarket)));
   useImperativeHandle(parts.openTicket, () => () => {
     if (tradesOptions(desk)) options.setTicket('perpetual');
-    if (!desk.panels.some((panel) => panel.type === 'order-entry')) setDesk(addPanel(desk, 'order-entry', deskMarket));
+    ticket.show();
   });
-  const layer = useRef<HTMLDivElement | null>(null);
+  const ticketBox = boxOf('order-entry');
   const fit = useCallback((el: HTMLDivElement | null) => {
     layer.current = el;
     return fitToWindow(el);
@@ -170,6 +175,7 @@ export function PerpsFrame(parts: DeskParts) {
           parts={parts}
           alertsOpen={alertsOpen}
           toggleAlerts={() => setAlertsOpen((open) => !open)}
+          bell={bell}
           tabs={
             <LayoutTabs
               state={state}
@@ -203,7 +209,24 @@ export function PerpsFrame(parts: DeskParts) {
           closePanel={() => setAlertsOpen(false)}
           dialog={alertDialog}
           setDialog={setAlertDialog}
+          bell={bell}
         />
+        <FloatingTicket float={ticket} room={layer} market={parts.market} box={ticketBox} />
+        {!order && ticket.spot
+          ? createPortal(
+              <section
+                className="pd-panel"
+                aria-label={t('Order')}
+                data-testid="perps-ticket"
+                data-type="order-entry"
+                data-lit-ticket="dense"
+              >
+                <div className="pd-panel-body">{parts.ticket}</div>
+              </section>,
+              ticketBox,
+              'floating-ticket',
+            )
+          : null}
         {parts.alerts}
         {unkept ? (
           <p className="pd-unkept" role="status" data-testid="perps-layouts-unkept">
@@ -222,7 +245,14 @@ export function PerpsFrame(parts: DeskParts) {
           {parts.totals}
         </div>
         {tree ? (
-          <Node tree={tree} root box={(panel) => boxOf(boxKey(panel))} drag={drag} desk={desk} setDesk={setDesk} />
+          <Node
+            tree={tree}
+            root
+            box={(panel) => boxOf(ticket.open && panel === order ? 'ticket-away' : boxKey(panel))}
+            drag={drag}
+            desk={desk}
+            setDesk={setDesk}
+          />
         ) : (
           <p role="alert">{t('Layout not drawable')}</p>
         )}
@@ -380,15 +410,22 @@ function LayoutTabs({
           <Plus aria-hidden="true" />
         </Button>
         {adding ? (
-          <div id={popover} className="pd-presets" role="dialog" aria-label={t('New layout')} data-testid="perps-presets">
-            <Button tone="quiet" className="pd-preset" onClick={() => create('scratch')} data-testid="perps-preset-scratch">
-              <span className="pd-preset-title">{t('Start from scratch')}</span>
-              <PresetArt desk={startFrom('scratch', markets)} />
+          <div id={popover} className="lo-panel lo-menu lo-presets" role="dialog" aria-label={t('New layout')} data-testid="perps-presets">
+            <Button tone="bare" className="lo-preset-card" onClick={() => create('scratch')} data-testid="perps-preset-scratch">
+              <span className="lo-preset-title">{t('Start from scratch')}</span>
+              <span className="lo-preset-art">
+                <ScratchArt />
+              </span>
             </Button>
-            <p className="pd-presets-head">{t('Start from a template')}</p>
             {DESK_PERP_PRESET_IDS.map((preset) => (
-              <Button key={preset} tone="quiet" className="pd-preset" onClick={() => create(preset)} data-testid={`perps-preset-${preset}`}>
-                <span className="pd-preset-title">{names[preset]}</span>
+              <Button
+                key={preset}
+                tone="bare"
+                className="lo-preset-card"
+                onClick={() => create(preset)}
+                data-testid={`perps-preset-${preset}`}
+              >
+                <span className="lo-preset-title">{names[preset]}</span>
                 <PresetArt desk={startFrom(preset, markets)} />
               </Button>
             ))}
@@ -478,6 +515,23 @@ function RenameDialog({ layout, close, rename }: { layout: PerpLayout; close: ()
   );
 }
 
+/** An empty desk: a dotted page with a plus. */
+function ScratchArt() {
+  const dots = useId();
+  return (
+    <svg viewBox="0 0 152 76" aria-hidden="true">
+      <defs>
+        <pattern id={dots} width="10" height="10" patternUnits="userSpaceOnUse">
+          <circle cx="1.5" cy="1.5" r="1" fill="var(--lit-text-3)" />
+        </pattern>
+      </defs>
+      <rect x="0" y="0" width="152" height="76" fill={`url(#${dots})`} />
+      <rect x="64" y="26" width="24" height="24" rx="4" fill="var(--lit-page)" stroke="var(--lit-text-3)" />
+      <path d="M76 32v12M70 38h12" stroke="var(--lit-text-1)" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 /** A small drawing of a layout's panels, from its own grid: the chart panels marked, the rest plain. */
 function PresetArt({ desk }: { desk: DeskWorkspaceV2 }) {
   return (
@@ -490,7 +544,17 @@ function PresetArt({ desk }: { desk: DeskWorkspaceV2 }) {
             gridColumn: `${panel.grid.x + 1} / span ${panel.grid.w}`,
             gridRow: `${panel.grid.y + 1} / span ${panel.grid.h}`,
           }}
-        />
+        >
+          <svg viewBox="0 0 46 48" preserveAspectRatio="xMidYMid meet">
+            {panel.type === 'chart' ? (
+              <path d="M5 35l6-8 5 4 7-12 6 7 5-5 6 8" fill="none" stroke="var(--lit-up)" strokeWidth="1.4" />
+            ) : panel.type === 'order-entry' ? (
+              <path d="M12 15v20M19 11v28M26 19v12M33 13v24" stroke="var(--lit-down)" strokeOpacity=".55" strokeWidth="2" />
+            ) : (
+              <path d="M16 11v28M23 11v28M30 11v28" stroke="var(--lit-up)" strokeOpacity=".6" strokeWidth="2" />
+            )}
+          </svg>
+        </span>
       ))}
     </span>
   );
@@ -869,6 +933,7 @@ function TopBar({
   parts,
   alertsOpen,
   toggleAlerts,
+  bell,
   tabs,
   gallery,
   layer,
@@ -876,6 +941,7 @@ function TopBar({
   parts: DeskParts;
   alertsOpen: boolean;
   toggleAlerts: () => void;
+  bell: React.RefObject<HTMLButtonElement | null>;
   tabs: React.ReactNode;
   gallery: React.ReactNode;
   layer: React.RefObject<HTMLDivElement | null>;
@@ -897,6 +963,7 @@ function TopBar({
       <div className="pd-keys" data-lit-keys="bar">
         {gallery}
         <Button
+          ref={bell}
           tone="quiet"
           size="sm"
           aria-label={t('Alerts')}

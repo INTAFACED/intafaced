@@ -11,6 +11,7 @@ import { HttpUserVenue } from './http-user-venue.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
+import { SessionKeys } from './session-key.js';
 import { UserVenueDoor, UserVenueDoorError } from './user-venue-door.js';
 import { MemoryTradingRestrictionRead, addsExposure, createIdentityTradingRestrictionRead } from './trading-restriction.js';
 
@@ -195,6 +196,107 @@ describe('UserVenueDoor refuses new orders while identity restricts trading', ()
     const sent = await d.submit(principal, cancel.actionKey, await sign(cancel.prepared));
     expect(sent.outcome).toMatchObject({ definite: true, accepted: true });
     expect(await openOnVenue()).toBe(resting - 1);
+  });
+
+  it('a self-frozen person gives no new agent permission at the plain door, prepared before or during the freeze', async () => {
+    const restriction = new MemoryTradingRestrictionRead();
+    const d = door(restriction);
+    const ask = (name: string) => ({
+      owner,
+      signer,
+      actionKey: `approve-agent:${owner}:${name}`,
+      intent: {
+        kind: 'approve_agent' as const,
+        agentAddress: privateKeyToAccount(keccak256(toHex(`TEST frozen agent ${name}`))).address.toLowerCase(),
+        agentName: 'other',
+        validUntil: new Date(Date.now() + 86_400_000),
+      },
+    });
+    const before = await d.prepare(principal, ask('before'));
+    restriction.selfFrozenUsers.add(USER);
+    const frozen = { code: 'trade.account_frozen_self', status: 423 };
+    await expect.soft(d.prepare(principal, ask('during'))).rejects.toMatchObject(frozen);
+    await expect.soft(d.submit(principal, before.actionKey, await sign(before.prepared))).rejects.toMatchObject(frozen);
+  });
+
+  it('refuses session start and unreadable freeze checks on approve_agent while keeping revoke_agent open (#12773)', async () => {
+    const restriction = new MemoryTradingRestrictionRead();
+    const store = new InMemoryPreparedActionStore();
+    const d = door(restriction, store);
+    const sessions = new SessionKeys({ door: d, ...d.sessionDeps });
+    const withFam: Principal = { ...principal, fam: '44444444-4444-4444-8444-4444444420a7' };
+    const addr = (tag: string) => privateKeyToAccount(keccak256(toHex(`TEST frozen agent 12773 ${tag}`))).address.toLowerCase();
+
+    // Approve one agent before the freeze so we can prove revoke_agent still goes while frozen.
+    const liveAgent = addr('live');
+    const livePrep = await d.prepare(principal, {
+      owner,
+      signer,
+      actionKey: `approve-agent:${owner}:live-12773`,
+      intent: { kind: 'approve_agent', agentAddress: liveAgent, agentName: 'live', validUntil: new Date(Date.now() + 86_400_000) },
+    });
+    const liveSent = await d.submit(principal, livePrep.actionKey, await sign(livePrep.prepared));
+    expect(liveSent.outcome).toMatchObject({ definite: true, accepted: true });
+
+    // Prepare a trading session before the freeze (left unsigned).
+    const preFreezeSessionAgent = addr('pre-session');
+    const preFreezeSession = await sessions.start(withFam, owner, preFreezeSessionAgent);
+
+    // Self-freeze turns on: fresh session start, re-asking the unsigned session, and submitting it all refuse 423.
+    restriction.selfFrozenUsers.add(USER);
+    const frozen = { code: 'trade.account_frozen_self', status: 423 };
+    await expect(sessions.start(withFam, owner, addr('during-session'))).rejects.toMatchObject(frozen);
+    await expect(sessions.start(withFam, owner, preFreezeSessionAgent)).rejects.toMatchObject(frozen);
+    await expect(d.submit(withFam, preFreezeSession.actionKey, await sign(preFreezeSession.prepared))).rejects.toMatchObject(frozen);
+
+    // Nothing new was stored or approved on the venue.
+    const duringKey = `approve-agent:${owner}:during-store-12773`;
+    await expect(
+      d.prepare(principal, {
+        owner,
+        signer,
+        actionKey: duringKey,
+        intent: {
+          kind: 'approve_agent',
+          agentAddress: addr('during-store'),
+          agentName: 'other',
+          validUntil: new Date(Date.now() + 86_400_000),
+        },
+      }),
+    ).rejects.toMatchObject(frozen);
+    expect(await store.find(USER, duringKey)).toBeNull();
+    const agentsDuringFreeze = (await sim.agents({ venueId: sim.venue.id, owner, subAccount: null })).value.map((x) => x.address);
+    expect(agentsDuringFreeze).not.toContain(preFreezeSessionAgent);
+
+    // revoke_agent still goes while self-frozen so existing keys can always be pulled.
+    const revoke = await d.prepare(principal, {
+      owner,
+      signer,
+      actionKey: `revoke-agent:${owner}:live-12773`,
+      intent: { kind: 'revoke_agent', agentAddress: liveAgent },
+    });
+    const revoked = await d.submit(principal, revoke.actionKey, await sign(revoke.prepared));
+    expect(revoked.outcome).toMatchObject({ definite: true, accepted: true });
+
+    // Fail closed when identity's restriction read is unavailable.
+    restriction.selfFrozenUsers.delete(USER);
+    restriction.down = true;
+    await expect(sessions.start(withFam, owner, addr('down-session'))).rejects.toMatchObject({
+      code: 'trade.account_restriction_unavailable',
+      status: 503,
+    });
+    await expect(d.submit(withFam, preFreezeSession.actionKey, await sign(preFreezeSession.prepared))).rejects.toMatchObject({
+      code: 'trade.account_restriction_unavailable',
+      status: 503,
+    });
+
+    // Once identity is back and the freeze is lifted, approving an agent works again (even if trading-restricted or email-unproved).
+    restriction.down = false;
+    restriction.restrictedUsers.add(USER);
+    restriction.unprovedUsers.add(USER);
+    const afterLift = await sessions.start(withFam, owner, addr('after-lift'));
+    const approved = await d.submit(withFam, afterLift.actionKey, await sign(afterLift.prepared));
+    expect(approved.outcome).toMatchObject({ definite: true, accepted: true });
   });
 
   it('only an order that adds exposure is checked', () => {
