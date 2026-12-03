@@ -19,9 +19,11 @@ import {
   keepKey,
   keepUncertainOrder,
   keyFor,
+  matchesOwnerActionTypedData,
   orderKey,
   readUncertainOrder,
   signWithSessionKey,
+  type ExpectedOwnerAction,
   type HeldKey,
   type OrderByKey,
   type Prepared,
@@ -200,24 +202,39 @@ export function TradingSession(props: {
   const reread = () => setEpoch((n) => n + 1);
 
   /** The wallet signs a prepared owner action at its provider, after the passkey; the door sends it. */
-  async function ownerSigns(prepared: Prepared): Promise<SubmitAnswer | null> {
+  async function ownerSigns(
+    prepared: Prepared,
+    expected: ExpectedOwnerAction | null,
+  ): Promise<{ status: 'sent'; data: SubmitAnswer } | { status: 'mismatch' | 'failed' }> {
+    if (!doorReady) return { status: 'failed' };
     let signature = { digest: prepared.prepared.digest, signature: '0x', signedBy: owner };
     // An action the wallet already signed is re-sent with its stored signature: the wallet is not asked again.
     if (!prepared.signed) {
-      if (!client) return null;
+      if (!client) return { status: 'failed' };
+      if (
+        !expected ||
+        !matchesOwnerActionTypedData(prepared.prepared.typedData, expected, {
+          owner,
+          venueId: doorReady.venue.id,
+          test: doorReady.test,
+        })
+      ) {
+        setSaid({ tone: 'alert', text: t('sessionPayloadMismatch') });
+        return { status: 'mismatch' };
+      }
       const signed = await client.signTypedData(wallet.providerWalletId, prepared.prepared.typedData);
       if (!signed.ok) {
         setSaid({ tone: 'alert', text: providerFailure(signed.failure) });
-        return null;
+        return { status: 'failed' };
       }
       signature = { digest: prepared.prepared.digest, signature: signed.data.signature, signedBy: signed.data.address.toLowerCase() };
     }
     const sent = await venue.submit(prepared.actionKey, signature);
     if (!sent.ok) {
       refused(sent);
-      return null;
+      return { status: 'failed' };
     }
-    return sent.data;
+    return { status: 'sent', data: sent.data };
   }
 
   const approveBuilder = () =>
@@ -230,8 +247,14 @@ export function TradingSession(props: {
         actionKey: `builder-fee:${userId}:${doorReady.venue.id}:${doorReady.builder.feeBps}`,
       });
       if (!prepared.ok) return refused(prepared);
-      const sent = await ownerSigns(prepared.data);
-      if (sent && sent.outcome.definite && !sent.outcome.accepted) setSaid({ tone: 'alert', text: sent.outcome.refusal.detail });
+      const result = await ownerSigns(prepared.data, {
+        kind: 'approve_builder_fee',
+        builder: doorReady.builder.address,
+        maxFeeBps: doorReady.builder.feeBps,
+      });
+      if (result.status === 'sent' && result.data.outcome.definite && !result.data.outcome.accepted) {
+        setSaid({ tone: 'alert', text: result.data.outcome.refusal.detail });
+      }
       reread();
     });
 
@@ -248,6 +271,7 @@ export function TradingSession(props: {
       // with no answer, whose key this tab does not hold (a closed tab), is read back by sending the stored approval
       // again, with no new prompt; the venue's answer then decides. Otherwise a new key.
       const readBack = use !== 'pending' && current?.state === 'approving';
+      const createdFresh = !(use === 'pending' && held) && !readBack;
       const key = use === 'pending' && held ? held : readBack ? null : freshKey(userId);
       if (key) {
         starting.current = key.address;
@@ -262,7 +286,12 @@ export function TradingSession(props: {
         }
         return refused(started);
       }
-      await ownerSigns(started.data);
+      const result = await ownerSigns(started.data, key ? { kind: 'approve_agent', agentAddress: key.address } : null);
+      if (result.status !== 'sent') starting.current = null;
+      if (result.status === 'mismatch' && createdFresh) {
+        dropKey(userId);
+        setHeld(null);
+      }
       // A refusal, or an answer that is not definite, is read back from the venue by the re-read below: the session's
       // own state says it (refused, approving, or live when the venue lists the key).
       reread();
@@ -270,10 +299,11 @@ export function TradingSession(props: {
 
   const end = () =>
     once(async () => {
+      if (!current || !held || use !== 'use') return;
       const ending = await venue.end(owner);
       if (!ending.ok) return refused(ending);
-      const sent = await ownerSigns(ending.data);
-      if (sent?.outcome.definite && sent.outcome.accepted) {
+      const result = await ownerSigns(ending.data, { kind: 'revoke_agent', agentAddress: held.address });
+      if (result.status === 'sent' && result.data.outcome.definite && result.data.outcome.accepted) {
         dropKey(userId);
         setHeld(null);
       }

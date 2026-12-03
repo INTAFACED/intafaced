@@ -63,6 +63,7 @@ const en = {
   sessionApproving:
     'Your approval was sent and no answer came back yet. Press Start trading session to send the same approval again and read the answer. You will not be asked to sign again.',
   sessionRefused: 'The venue refused the approval: {detail}. Nothing is approved.',
+  sessionPayloadMismatch: 'The signature request did not match this action. Nothing was signed or sent.',
   builderTitle: 'Our builder fee',
   builderNote: 'Orders through INTAFACED carry our builder fee of {fee} basis points. Your wallet approves it once, after your passkey.',
   builderApprove: 'Approve the builder fee',
