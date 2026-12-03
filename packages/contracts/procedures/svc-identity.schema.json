@@ -42573,6 +42573,9 @@
           "restricted": {
             "type": "boolean"
           },
+          "selfFrozen": {
+            "type": "boolean"
+          },
           "emailProof": {
             "type": "string",
             "enum": ["accepted", "missing"]
@@ -42583,7 +42586,7 @@
             "maximum": 9007199254740991
           }
         },
-        "required": ["userId", "restricted", "emailProof"],
+        "required": ["userId", "restricted", "selfFrozen", "emailProof"],
         "additionalProperties": false
       },
       "samples": [

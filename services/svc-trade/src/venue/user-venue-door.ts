@@ -386,8 +386,9 @@ export type UserVenueDoorCode =
   // The person's own daily loss limit (daily-loss-limit.ts): reached with blocking on, or unreadable while blocking.
   | 'trade.daily_loss_limit_reached'
   | 'trade.daily_loss_unreadable'
-  // Identity's trading restriction (trading-restriction.ts, J-support-public-20 #7): held, or unreadable.
+  // Identity's trading restriction (trading-restriction.ts, J-support-public-20 #7) and self-freeze: held, self-frozen, or unreadable.
   | 'trade.account_restricted'
+  | 'trade.account_frozen_self'
   | 'trade.account_restriction_unavailable'
   // The person's email proof (spot/email-proof.ts, J-identity-01 #8): never proved, or unreadable.
   | 'trade.email_proof_required'
@@ -2329,7 +2330,8 @@ export class UserVenueDoor {
 
   /**
    * A new order that adds exposure is refused while identity holds a trading restriction on the person (a support
-   * agent's account freeze, J-support-public-20 #7), until the person has proved the account's email (J-identity-01
+   * agent's account freeze, J-support-public-20 #7), while the person holds their own open self-freeze
+   * (`trade.account_frozen_self`), until the person has proved the account's email (J-identity-01
    * #8: "a plain gate saying the email must be proved first"), and while `trade_crypto` is not `active` on
    * `kyc.gates.read` (I-kyc-compliance-07). All checks run per call; while any cannot be read, the order is refused
    * too. Nothing is prepared, stored or sent; a cancel and a reduce-only order still go, so the person's own funds on
@@ -2367,6 +2369,13 @@ export class UserVenueDoor {
           'your account is restricted from trading, so no new order is placed; your funds stay in your own wallet and venue account',
           'trade.account_restricted',
           403,
+        );
+      }
+      if (gates.selfFrozen) {
+        throw new UserVenueDoorError(
+          'you froze this account, so no new order is placed; your funds stay in your own wallet and venue account, which only your wallet controls',
+          'trade.account_frozen_self',
+          423,
         );
       }
       if (gates.emailProof !== 'accepted') {

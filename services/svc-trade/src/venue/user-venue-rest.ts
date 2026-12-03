@@ -276,7 +276,15 @@ export function venueRefusalReply(reply: FastifyReply, err: unknown) {
     if (err.code === 'idempotency.in_progress') reply.header('retry-after', '1');
     return reply.code(err.status).send({
       code:
-        err.status === 404 ? 'NotFound' : err.status === 422 ? 'InvalidOrder' : err.status === 503 ? 'ExchangeNotAvailable' : 'BadRequest',
+        err.status === 404
+          ? 'NotFound'
+          : err.status === 422
+            ? 'InvalidOrder'
+            : err.status === 503
+              ? 'ExchangeNotAvailable'
+              : err.status === 423
+                ? 'AccountSuspended'
+                : 'BadRequest',
       message: err.message,
       intafacedCode: err.code,
     });
