@@ -11,6 +11,7 @@ import { HomeMarkets } from './HomeMarkets';
 import { clockTime } from './clock';
 import { homeCopy } from './copy';
 import {
+  computeMovers,
   dec,
   fmtChangeLine,
   isHiddenPath,
@@ -28,7 +29,7 @@ import {
 } from './deps';
 import { balanceRefusal } from './balance-refusal';
 import { ChangeText, HeroFigure, StateBlock } from './volt-parts';
-import { listings, topCards, topMovers } from './select';
+import { listings, topCards, topMovers, withPerpetuals } from './select';
 import { GetStarted, NextStepHead } from './GetStarted';
 import { RecentActivity } from './RecentActivity';
 import { useRecentActivityLimit } from './recent-activity-limit';
@@ -66,8 +67,6 @@ const ACTIONS = [
 ] as const;
 
 type ActionLabel = (typeof ACTIONS)[number]['label'];
-/** Movers where the catalogue is the venue's: none of ours stand in. */
-const NO_MOVERS = { status: 'empty' } as const;
 
 /** Which keys make sense for the account: nothing to spend, nothing to trade, or a paused account. */
 type ActionMode = 'normal' | 'empty' | 'noMarkets' | 'emptyNoMarkets' | 'refused';
@@ -230,10 +229,8 @@ function HomeSimple() {
   const portfolio = useHomePortfolio(moneyUnitOf(displayCurrency));
   // The one markets catalogue, as Markets reads it: with the venue on, its markets at its prices.
   const catalogue = useMarketCatalogue();
-  const { markets, tickers, source } = catalogue;
-  // Our own engine's movers rank our own book's markets, so they show only where the catalogue is ours.
+  const { markets, perpetuals, tickers, source } = catalogue;
   const ownMovers = useMovers(6);
-  const movers = source === 'own' ? ownMovers : NO_MOVERS;
   const { userId } = useSession();
   const activity = useActivity();
   const activityLimit = useRecentActivityLimit();
@@ -241,16 +238,22 @@ function HomeSimple() {
   const launch = launchStanding(useLaunchVenue(), portfolio);
   const { favorites } = useFavorites(userId);
 
-  const all = useMemo(() => (markets.status === 'ready' ? listings(markets.data) : []), [markets]);
+  const spot = useMemo(() => (markets.status === 'ready' ? listings(markets.data) : []), [markets]);
+  const openPerpetuals = useMemo(
+    () => (perpetuals.status === 'ready' && !isHiddenPath('/trade/futures') ? perpetuals.data.filter((market) => market.orderable) : []),
+    [perpetuals],
+  );
+  const all = useMemo(() => withPerpetuals(spot, openPerpetuals), [spot, openPerpetuals]);
   const tickerData = tickers.status === 'ready' ? tickers.data : undefined;
   const favoriteItems = useMemo(() => {
-    if (markets.status !== 'ready') return [];
-    const orderable = markets.data.filter((market) => market.orderable);
+    const orderable = markets.status === 'ready' ? markets.data.filter((market) => market.orderable) : [];
     return favorites.flatMap((symbol) => {
       const market = orderable.find((candidate) => candidate.symbol === symbol);
-      return market ? [{ base: market.base, symbol: market.symbol, market }] : [];
+      if (market) return [{ base: market.base, symbol, market }];
+      const perpetual = openPerpetuals.find((candidate) => candidate.symbol === symbol);
+      return perpetual ? [{ base: perpetual.base, symbol, market: perpetual, perp: true }] : [];
     });
-  }, [markets, favorites]);
+  }, [markets, openPerpetuals, favorites]);
   const popular = favoriteItems.length === 0;
   // Popular on Home A's table: the busiest markets.
   const popularRows = useMemo(() => topCards(all, tickerData, 8), [all, tickerData]);
@@ -260,17 +263,21 @@ function HomeSimple() {
     if (markets.status === 'ready') for (const market of markets.data) if (!map.has(market.symbol)) map.set(market.symbol, market.base);
     return (symbol: string) => map.get(symbol) ?? null;
   }, [all, markets]);
-  const moverItems = useMemo(
-    () =>
-      movers.status === 'ready' && markets.status === 'ready' ? topMovers([...movers.data.gainers, ...movers.data.losers], baseOf, 6) : [],
-    [movers, markets, baseOf],
-  );
+  // The movers of the catalogue shown: the venue's own with the venue on, our engine's where the catalogue is ours.
+  const moverItems = useMemo(() => {
+    const listed = all.map((item) => item.market);
+    const own = ownMovers.status === 'ready' && markets.status === 'ready' ? ownMovers.data : null;
+    const movers = source === 'venue' ? computeMovers(tickerData ?? {}, listed, 6) : own;
+    return movers ? topMovers([...movers.gainers, ...movers.losers], baseOf, 6) : [];
+  }, [source, all, tickerData, ownMovers, markets, baseOf]);
   const moverListings = useMemo(() => moverItems.flatMap((m) => all.filter((item) => item.base === m.base).slice(0, 1)), [moverItems, all]);
   // "No orderable markets": Markets, Top movers and Watchlist are omitted, not shown empty.
-  const noMarkets = markets.status === 'empty' || (markets.status === 'ready' && all.length === 0);
+  const answered = markets.status === 'empty' || markets.status === 'ready';
+  // The keys buy and convert on spot, so they follow the spot markets alone.
+  const noMarkets = answered && spot.length === 0;
   const marketsLoading = markets.status === 'loading';
   const marketsBroken = markets.status === 'error' || markets.status === 'refused';
-  const showMarkets = !noMarkets;
+  const showMarkets = !answered || all.length > 0;
 
   const accountEmpty = portfolio.status === 'empty' || (portfolio.status === 'ready' && portfolio.data.holdings.length === 0);
   const actionMode: ActionMode =

@@ -9,6 +9,8 @@ export interface Listing {
   base: string;
   symbol: string;
   market: MarketRow;
+  /** A perpetual: it opens the futures desk on its contract, not a coin page. */
+  perp?: boolean;
 }
 
 const quoteRank: Record<string, number> = { USDT: 0, USDC: 1 };
@@ -27,6 +29,12 @@ export function listings(markets: MarketRow[]): Listing[] {
       byBase.set(market.base, { base: market.base, symbol: market.symbol, market });
   }
   return [...byBase.values()];
+}
+
+/** What Home lists: the spot markets, and the open perpetuals of each asset that no spot market sells. */
+export function withPerpetuals(spot: Listing[], perpetuals: MarketRow[]): Listing[] {
+  const sold = new Set(spot.map((item) => item.base));
+  return [...spot, ...listings(perpetuals.filter((market) => !sold.has(market.base))).map((item) => ({ ...item, perp: true }))];
 }
 
 function fallbackIndex(list: Listing[], item: Listing): number {
