@@ -449,17 +449,13 @@
     flex-wrap: wrap;
     justify-content: space-between;
   }
-  /* Add panel draws as its icon alone and the bar's icon keys tighten to squares so all keys and the account chip
-     share one row at 390 wide. */
+  /* Add panel draws as its icon alone on a phone (the kit's `data-lit-keys='bar'` tightens the bar's icon keys so all
+     keys and the account chip share one row at 390 wide). */
   .pd-panel-add-icon {
     display: block;
   }
   .pd-panel-add-label {
     display: none;
-  }
-  .pd-keys > .lit-button[data-size='sm'],
-  .pd-keys > .pd-add > .pd-panel-add[data-size='sm'] {
-    padding-inline: 0.35rem;
   }
   /* + may sit at the bar's end edge here, so the new-layout chooser opens from the bar's start edge, under the whole
      bar, and narrows its two columns to fit the window. */

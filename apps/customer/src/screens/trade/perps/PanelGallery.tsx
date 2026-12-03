@@ -59,12 +59,12 @@ export function PanelGallery({
         ref={key}
         tone="secondary"
         size="sm"
-        className="pd-panel-add"
         aria-label={t('Add panel')}
         title={t('Add panel')}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={() => setOpen(!open)}
+        data-lit-part="icon"
         data-testid="perps-panel-add"
       >
         <LayoutGridPlus className="pd-panel-add-icon" aria-hidden="true" />
