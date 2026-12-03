@@ -1,5 +1,8 @@
+import { useId } from 'react';
 import { AlertTriangle } from 'lucide-react';
-import { Badge, Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, StatusChip } from '@intafaced/ui';
+import { Button } from '@intafaced/ui/lit';
+import { FreshnessChip, ListSelect } from '@intafaced/ui/lit/templates';
+import { Badge } from './kit';
 import { roomCopy } from './copy';
 import type { WriteGuard } from './guard';
 import type { Live } from './live';
@@ -16,12 +19,13 @@ export function ModeNav() {
 /** Where the data on this screen came from and how old it is. Turns Stale by itself; says Unknown before the first read. */
 export function Freshness({ live, staleAfterMs }: { live: Pick<Live<unknown>, 'asOf' | 'failure' | 'status'>; staleAfterMs: number }) {
   const { t } = roomCopy.useCopy();
-  if (live.status === 'loading') return <StatusChip kind="unknown" reason={t('Waiting for the first read')} />;
+  if (live.status === 'loading')
+    return <FreshnessChip asOf={null} staleAfterMs={staleAfterMs} kind="unknown" reason={t('Waiting for the first read')} />;
   if (live.asOf === null) {
-    return <StatusChip kind="unknown" reason={t('Could not be read')} />;
+    return <FreshnessChip asOf={null} staleAfterMs={staleAfterMs} kind="unknown" reason={t('Could not be read')} />;
   }
   return (
-    <StatusChip
+    <FreshnessChip
       asOf={live.asOf}
       staleAfterMs={staleAfterMs}
       showAsOf
@@ -66,7 +70,7 @@ export function PendingBanner({
           <p className="cb-note-title">{t('Checked')}</p>
           <p className="cb-note-body">{verdict}</p>
         </div>
-        <Button variant="secondary" size={32} onClick={onDismiss}>
+        <Button size="sm" onClick={onDismiss}>
           {t('Dismiss')}
         </Button>
       </div>
@@ -84,7 +88,7 @@ export function PendingBanner({
         {verdict ? <p className="cb-note-body">{verdict}</p> : null}
       </div>
       {guard.pending ? (
-        <Button variant="secondary" size={32} onClick={check} disabled={checking}>
+        <Button size="sm" onClick={check} disabled={checking}>
           {checking ? t('Checking') : t('Check what happened')}
         </Button>
       ) : null}
@@ -92,7 +96,7 @@ export function PendingBanner({
   );
 }
 
-/** A labelled drop-down (the kit's Field wraps text boxes only). */
+/** A labelled drop-down: the lit `ListSelect`, named by the words above it. */
 export function SelectField({
   label,
   value,
@@ -108,28 +112,18 @@ export function SelectField({
   placeholder?: string;
   disabled?: boolean;
 }) {
+  const id = useId();
   return (
-    <div className="cb-selectfield">
-      <span className="cb-label">{label}</span>
-      <Select
-        items={options}
+    <div className="lt-field">
+      <span id={`${id}-label`}>{label}</span>
+      <ListSelect
+        labelledBy={`${id}-label`}
+        options={options}
         value={value}
-        onValueChange={(next) => {
-          if (typeof next === 'string') onChange(next);
-        }}
+        onChange={onChange}
+        placeholder={placeholder}
         disabled={disabled}
-      >
-        <SelectTrigger aria-label={label} className="w-full">
-          <SelectValue placeholder={placeholder} />
-        </SelectTrigger>
-        <SelectContent>
-          {options.map((option) => (
-            <SelectItem key={option.value} value={option.value}>
-              {option.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      />
     </div>
   );
 }

@@ -128,6 +128,25 @@ describe('MarketTable as a desk watchlist', () => {
     expect(phone.slice(0, phone.indexOf('\n}\n'))).toMatch(/\.lt-market-sorts \{\s*display: flex;/);
   });
 
+  it('keeps extra figure columns marked and visible with their labels on a phone (#12596)', () => {
+    const html = desk();
+    expect(html).toMatch(/<td[^>]*data-extra="true"[^>]*data-label="Open interest"[^>]*>.*oi-BTC-USD/);
+    // Core cells (rank, market, mark) stay without data-extra, and plain tables' trend/volume/action do too.
+    expect(html).not.toMatch(/data-extra="true"[^>]*data-label="Mark"/);
+    const plain = renderToStaticMarkup(
+      <MarketTable labels={labels} rows={[btc]} action={() => <a href="/t">Trade</a>} actionLabel="Trade" />,
+    );
+    expect(plain).not.toContain('data-extra');
+    // Phone rules keep data-extra cells out of display: none and show them labelled below the row's headline.
+    const css = readFileSync(new URL('./components.css', import.meta.url), 'utf8');
+    const phone = css.slice(css.indexOf('@container room (max-width: 599px) {\n  .lt-market-table .lt-table thead'));
+    const marketSection = phone.slice(0, phone.indexOf('\n/* On a phone a row of market tiles'));
+    expect(marketSection).toMatch(/td\[data-extra\] \{[^}]*display: flex;/);
+    expect(marketSection).toMatch(/td\[data-extra\]::before \{[^}]*content: attr\(data-label\);/);
+    expect(marketSection).not.toMatch(/:not\(\[data-change\]\) \.lt-table td:nth-child\(4\)\s*\{/);
+    expect(marketSection).not.toMatch(/td:nth-child\(n \+ [45]\)\s*[,{]/);
+  });
+
   it('scrolls sideways in its own labelled region when asked, never widening the page', () => {
     expect(desk({ scroll: true })).toContain('class="lt-table-scroll" tabindex="0" role="region" aria-label="Markets"');
     expect(desk()).not.toContain('lt-table-scroll');
