@@ -583,9 +583,16 @@ test("the beta's balance watch reads the test network every 15 s, inside its 120
   assert.equal(tradeEnv('on').TRADE_BUILDER_FEE_COLLECT_INTERVAL_MS, '2000');
   assert.equal(tradeEnv('on').TRADE_HISTORY_JOBS_INTERVAL_MS, '2000');
   assert.equal(tradeEnv('on').TRADE_HISTORY_BOOK_INTERVAL_MS, '5000');
-  // A replay of the test network asks what the live run asked: on its minute, never the builder account's balance at
-  // the TEST venue's seconds, which no recording of the live run holds (#11238: run 46099501924, four replayed files red).
-  for (const key of ['TRADE_OWN_FUNDS_SWEEP_INTERVAL_MS', 'TRADE_BUILDER_MODE_CHECK_INTERVAL_MS', 'TRADE_BUILDER_FEE_COLLECT_INTERVAL_MS'])
+  // A replay of the test network asks what the live run asked: on its minute, never the builder account's balance or
+  // spot history at the TEST venue's seconds, which no recording of the live run holds (#11238: run 46099501924; #12626:
+  // run 47024749592, PURR/USDC book/trades missed during derivatives replays).
+  for (const key of [
+    'TRADE_OWN_FUNDS_SWEEP_INTERVAL_MS',
+    'TRADE_BUILDER_MODE_CHECK_INTERVAL_MS',
+    'TRADE_BUILDER_FEE_COLLECT_INTERVAL_MS',
+    'TRADE_HISTORY_JOBS_INTERVAL_MS',
+    'TRADE_HISTORY_BOOK_INTERVAL_MS',
+  ])
     assert.equal(tradeEnv('hl-recorded')[key], '60000', key);
 });
 
