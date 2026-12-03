@@ -499,7 +499,6 @@ const IdRow = z.object({ id: z.string() });
 const UserIdRow = z.object({ user_id: z.string() });
 const StatusRow = z.object({ status: UserStatus });
 const IdStatusRow = z.object({ id: z.string(), status: UserStatus });
-const RevokedRow = z.object({ revoked: z.boolean() });
 const HashRow = z.object({ hash: z.string() });
 const PinnedRow = z.object({ pinned: z.boolean() });
 const IntCountRow = z.object({ n: z.number() });
@@ -561,6 +560,16 @@ const SelfFreezeRow = z.object({ reason: z.enum(SELF_FREEZE_REASONS), since: z.d
 const SessionTierRow = z.object({ tier: KycTierValue, reviewed_by: z.string().nullable() });
 const OwnershipRow = z.object({ id: z.string(), user_id: z.string(), revoked: z.boolean() });
 const LiveSessionRow = OwnershipRow.extend({ expires_at: z.date() });
+const LiveSessionWithUserRow = LiveSessionRow.extend({ user_status: UserStatus });
+const LiveApiKeyRow = OwnershipRow.extend({
+  expires_at: z.date().nullable(),
+  account_id: z.string().nullable(),
+  user_status: UserStatus,
+  sub_account_id: z.string().nullable(),
+  sub_account_owner: z.string().nullable(),
+  sub_account_revoked: z.boolean().nullable(),
+});
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SessionClaimsRow = z.object({ family_id: z.string(), trusted_device_id: z.string().nullable() });
 const NewSessionRow = z.object({ id: z.string(), family_id: z.string() });
 const SessionFamilyRow = z.object({ id: z.string(), user_id: z.string(), family_id: z.string() });
@@ -2736,25 +2745,34 @@ export class AuthService {
   }
 
   async getSessionOwnership(sessionId: string): Promise<{ id: string; userId: string; revoked: boolean } | null> {
-    const rows = OwnershipRow.array().parse(await this.sql`SELECT id, user_id, revoked FROM sessions WHERE id = ${sessionId} LIMIT 1`);
+    if (!UUID_RE.test(sessionId)) return null;
+    const rows = LiveSessionRow.array().parse(
+      await this.sql`SELECT id, user_id, revoked, expires_at FROM sessions WHERE id = ${sessionId} LIMIT 1`,
+    );
     const row = rows[0];
     if (!row) return null;
-    return { id: row.id, userId: row.user_id, revoked: row.revoked };
+    return { id: row.id, userId: row.user_id, revoked: row.revoked || row.expires_at.getTime() <= Date.now() };
   }
 
   async assertSessionLive(sessionId: string): Promise<{ id: string; userId: string }> {
     const id = typeof sessionId === 'string' ? sessionId.trim() : '';
-    if (!id) {
+    if (!id || !UUID_RE.test(id)) {
       throw new AuthError('Session not found', 'auth.session_denied');
     }
-    const rows = LiveSessionRow.array().parse(
-      await this.sql`SELECT id, user_id, revoked, expires_at FROM sessions WHERE id = ${id} LIMIT 1`,
+    const rows = LiveSessionWithUserRow.array().parse(
+      await this.sql`
+        SELECT s.id, s.user_id, s.revoked, s.expires_at, u.status AS user_status
+          FROM sessions s
+          JOIN users u ON u.id = s.user_id
+         WHERE s.id = ${id}
+         LIMIT 1
+      `,
     );
     const row = rows[0];
     if (!row) {
       throw new AuthError('Session not found', 'auth.session_denied');
     }
-    if (row.revoked || row.expires_at.getTime() < Date.now()) {
+    if (row.revoked || row.expires_at.getTime() <= Date.now() || row.user_status !== 'active') {
       throw new AuthError('Session is revoked', 'auth.session_revoked');
     }
     return { id: row.id, userId: row.user_id };
@@ -3175,9 +3193,13 @@ export class AuthService {
     if (!user) throw new AuthError('Account not found', 'auth.not_found');
     if (user.status !== 'active') throw new AuthError(`Account is ${user.status}`, 'auth.account_frozen');
     if (verified.accountId) {
-      // A portfolio-scoped key lives only as long as its sub-account: a revoked (deleted) sub-account's key is dead.
-      const bound = RevokedRow.array().parse(await this.sql`SELECT revoked FROM sub_accounts WHERE id = ${verified.accountId}`);
-      if (!bound[0] || bound[0].revoked) throw new AuthError('API key is revoked', 'auth.api_key_revoked');
+      // A portfolio-scoped key lives only as long as its owned sub-account: a revoked, missing or foreign sub-account's key is dead.
+      const bound = SubAccountOwnershipRow.array().parse(
+        await this.sql`SELECT id, parent_user_id, revoked FROM sub_accounts WHERE id = ${verified.accountId}`,
+      );
+      if (!bound[0] || bound[0].revoked || bound[0].parent_user_id !== verified.userId) {
+        throw new AuthError('API key is revoked', 'auth.api_key_revoked');
+      }
     }
     const { tier, tradingCleared } = await this.sessionTier(verified.userId);
     const { token: accessToken, expiresAt } = await issueAccessToken(
@@ -3227,17 +3249,32 @@ export class AuthService {
 
   async assertApiKeyLive(keyId: string): Promise<{ id: string; userId: string }> {
     const id = typeof keyId === 'string' ? keyId.trim() : '';
-    if (!id) {
+    if (!id || !UUID_RE.test(id)) {
       throw new AuthError('API key not found', 'auth.api_key_denied');
     }
-    const row = await this.getApiKeyOwnership(id);
+    const rows = LiveApiKeyRow.array().parse(
+      await this.sql`
+        SELECT k.id, k.user_id, k.revoked, k.expires_at, k.account_id,
+               u.status AS user_status,
+               s.id AS sub_account_id, s.parent_user_id AS sub_account_owner, s.revoked AS sub_account_revoked
+          FROM api_keys k
+          JOIN users u ON u.id = k.user_id
+          LEFT JOIN sub_accounts s ON s.id = k.account_id
+         WHERE k.id = ${id}
+         LIMIT 1
+      `,
+    );
+    const row = rows[0];
     if (!row) {
       throw new AuthError('API key not found', 'auth.api_key_denied');
     }
-    if (row.revoked) {
+    const expired = row.expires_at !== null && row.expires_at.getTime() <= Date.now();
+    const boundSubInvalid =
+      row.account_id !== null && (!row.sub_account_id || row.sub_account_owner !== row.user_id || row.sub_account_revoked === true);
+    if (row.revoked || expired || row.user_status !== 'active' || boundSubInvalid) {
       throw new AuthError('API key is revoked', 'auth.api_key_revoked');
     }
-    return { id: row.id, userId: row.userId };
+    return { id: row.id, userId: row.user_id };
   }
 
   async listApiKeys(userId: string, limit: number) {
