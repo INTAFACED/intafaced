@@ -864,6 +864,32 @@ test('#12396: venueReadied tells a stack that answered without prices from a sta
   );
 });
 
+test("#12700: the venue's outage, svc-trade's own 503, reads as the stack serving; its door off or another error does not", async () => {
+  // Read at run time, so this file loads on the code before the fix and fails here by its own assert.
+  const { readiedNow = async () => ({}) } = await import('./beta-host.mjs');
+  let reply;
+  const server = http.createServer((_req, res) => res.writeHead(reply.status).end(reply.body));
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const read = async (status, body) => {
+    reply = { status, body: typeof body === 'string' ? body : JSON.stringify(body) };
+    return readiedNow(`http://127.0.0.1:${server.address().port}/`, 'off');
+  };
+  try {
+    // The beta's own reply on 3 Dec 2026, while the venue's test network answered 502.
+    const down = await read(503, {
+      code: 'ExchangeNotAvailable',
+      message: 'info meta answered HTTP 502',
+      intafacedCode: 'trade.venue.venue_down',
+    });
+    assert.deepEqual(down, { ok: false, answered: true, why: "the venue's prices did not answer (trade.venue.venue_down)" });
+    assert.equal((await read(404, { code: 'NotFound', intafacedCode: 'trade.user_venue_off' })).answered, false);
+    assert.equal((await read(503, { code: 'edge.upstream_unavailable' })).answered, false);
+    assert.equal((await read(502, '<html>502</html>')).answered, false);
+  } finally {
+    server.close();
+  }
+});
+
 test('#12396: a round that ended down retries in about a minute, not the full 30', async () => {
   // Read at run time, so this file loads on the code before the fix and fails here by its own assert.
   const { DOWN_RETRY_MS, nextRoundIn = () => null } = await import('./beta-host.mjs');
