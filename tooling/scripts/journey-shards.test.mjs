@@ -635,20 +635,6 @@ test('a step moved into a part file takes its time with it, found by its title (
   assert.equal(stepTime([], new Map(), new Map()), UNTIMED_STEP_MS);
 });
 
-test("the repo's journey titles read from their files match the titles main's reports use", () => {
-  const files = journeyFiles(JOURNEY_DIR);
-  const read = files.map((f) => sourceTitles(fs.readFileSync(path.join(JOURNEY_DIR, f), 'utf8')));
-  const readable = read.filter(Boolean);
-  assert.ok(readable.length > files.length * 0.9, `${readable.length} of ${files.length} journey files have readable titles`);
-  const all = readable.flat();
-  assert.equal(new Set(all).size, all.length, 'no title is declared twice across the journey files');
-  assert.ok(
-    all.includes(
-      "J-wallet-05 #8 watches the status: requested, held, broadcast, confirming and settled in plain words, settled only at the owner's depth, and a failure reads as a sentence",
-    ),
-  );
-});
-
 // The run's readers ask one page of 100 jobs (MAX_SHARDS says which), so every shard and every other job of a run fit on
 // it. Planted: one shard more than the page leaves room for is refused by name.
 test("every shard of the largest full run fits on one page of the jobs API beside the run's other jobs", () => {

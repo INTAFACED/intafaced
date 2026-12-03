@@ -130,6 +130,28 @@ test('a push that only deletes a branch runs no checks', () => {
   }
 });
 
+// CI's Test-diff guard passes or fails on the pull request's description, which a push doesn't carry: the hook says what
+// the guard will ask for while the description can still be written (project-state#3953), and never refuses for it.
+test("a push CI's Test-diff guard will fail goes through, with the guard's findings and what to write in the description", () => {
+  const guard = (code) => ({
+    'tooling/ci/test-diff-guard.mjs': `console.log('assertions x: 0');\nconsole.error('✖ test-diff-guard FAILED: planted finding');\nprocess.exit(${code});\n`,
+  });
+  for (const [code, says] of [
+    [1, true],
+    [0, false],
+  ]) {
+    const p = plant({ prettier: 'exit 0', base: guard(code) });
+    try {
+      const r = p.push();
+      assert.equal(r.code, 0, r.out);
+      assert.equal(/Test-diff guard will fail this push unless the pull request's description says why/.test(r.out), says, r.out);
+      assert.equal(/planted finding/.test(r.out), says, r.out);
+    } finally {
+      p.done();
+    }
+  }
+});
+
 // A planted tooling test with the hook's marker line, red or green, and a journey file to push beside it.
 const MARK = '// Before a push: runs from .githooks/pre-push when the push changes a journey file (it takes under a second).';
 const scan = (ok) => ({
@@ -190,13 +212,19 @@ test('the tooling tests that read every journey file carry the marker, and each 
   // the lint ratchet runs before a push; journey-world.test.mjs ("every real journey file declares at least what it changes") the one J-algo-dev-02 broke on
   // 7d8e66a1 the same day; volt-keep-ids.test.mjs (a journey test's element ids still rendered) the one J-p2p-21 and
   // J-wallet-01-partner-withdraw broke on 28 Nov, two PR runs red (#11485).
-  assert.deepEqual(marked, [
+  // journey-lists.test.mjs, test-judge.test.mjs and launch-custody.test.mjs: the lost pushes of project-state#3684 and
+  // #3987. Held as the files that must carry it, never the exact list: a marked test is one more that runs, under the limit.
+  for (const f of [
+    'tooling/ci/journey-lists.test.mjs',
+    'tooling/ci/test-judge.test.mjs',
     'tooling/design/volt-keep-ids.test.mjs',
     'tooling/scripts/journey-freeze-guard.test.mjs',
     'tooling/scripts/journey-world.test.mjs',
+    'tooling/scripts/launch-custody.test.mjs',
     'tooling/scripts/local-test-market-history.test.mjs',
     'tooling/scripts/real-app-navigation.test.mjs',
-  ]);
+  ])
+    assert.ok(marked.includes(f), `${f} carries the marker`);
   const started = Date.now();
   const r = spawnSync(process.execPath, ['--test', '--test-concurrency=1', ...marked], { cwd: ROOT, encoding: 'utf8' });
   assert.equal(r.status, 0, `${r.stdout}${r.stderr}`);
