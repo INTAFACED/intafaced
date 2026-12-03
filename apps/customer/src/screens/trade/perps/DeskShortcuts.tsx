@@ -8,7 +8,6 @@ import { Fragment, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Dialog } from '@intafaced/ui/lit/templates';
 import { perpsSettingsCopy } from './settings-copy';
-import './desk-chart-settings.css';
 
 type Copy = ReturnType<typeof perpsSettingsCopy.useCopy>['t'];
 /** Every word without a value to fill in. */
@@ -37,10 +36,7 @@ const SHORTCUTS: Record<Tab, readonly Group[]> = {
       keys: [
         {
           what: 'Key cycle layout',
-          ways: [
-            [ALT, '←'],
-            [ALT, '→'],
-          ],
+          ways: [[ALT, '←'], ['→']],
         },
         { what: 'Key jump layout', ways: [[ALT, '1–8']] },
         { what: 'Key new layout', ways: [[ALT, 'N']] },
@@ -49,7 +45,9 @@ const SHORTCUTS: Record<Tab, readonly Group[]> = {
     {
       title: 'Section menus',
       keys: [
+        { what: 'Key search', ways: [['/']] },
         { what: 'Key settings', ways: [[',']] },
+        { what: 'Key shortcuts', ways: [[MOD, '/']] },
         { what: 'Key close', ways: [['Esc']] },
       ],
     },
@@ -105,41 +103,41 @@ const TABS: readonly { id: Tab; label: Key }[] = [
 
 export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
   const { t } = perpsSettingsCopy.useCopy();
-  const [tab, setTab] = useState<Tab>('chart');
+  const [tab, setTab] = useState<Tab>('general');
   return (
-    <Dialog title={t('Shortcuts title')} closeLabel={t('Shortcuts close')} onClose={onClose} data-testid="perps-shortcuts">
-      <div className="pds-body">
-        <nav className="pds-nav" aria-label={t('Shortcut groups')}>
-          <div className="pds-nav-group">
-            {TABS.map((item) => (
-              <Button
-                key={item.id}
-                tone="quiet"
-                size="sm"
-                aria-current={item.id === tab ? 'page' : undefined}
-                data-testid={`perps-shortcuts-tab-${item.id}`}
-                onClick={() => setTab(item.id)}
-              >
-                {t(item.label)}
-              </Button>
-            ))}
-          </div>
-        </nav>
-        <section className="pds-content pks-page" aria-label={t(TABS.find((item) => item.id === tab)!.label)}>
+    <Dialog title={t('Shortcuts title')} closeLabel={t('Shortcuts close')} onClose={onClose} pressOutside data-testid="perps-shortcuts">
+      <div className="lo-shortcuts-body">
+        <div className="lo-tabs" role="tablist" aria-label={t('Shortcut groups')}>
+          {TABS.map((item) => (
+            <Button
+              key={item.id}
+              tone="bare"
+              className="lo-tab"
+              role="tab"
+              aria-selected={item.id === tab}
+              data-testid={`perps-shortcuts-tab-${item.id}`}
+              onClick={() => setTab(item.id)}
+            >
+              {t(item.label)}
+            </Button>
+          ))}
+        </div>
+        <section className="lo-tab-panels" role="tabpanel" aria-label={t(TABS.find((item) => item.id === tab)!.label)}>
           {SHORTCUTS[tab].map((group) => (
-            <div key={group.title} className="pks-group" data-testid="perps-shortcuts-group">
-              <h3 className="pds-title">{t(group.title)}</h3>
-              {group.note ? <p className="lt-note">{t(group.note)}</p> : null}
-              <dl className="pks-list">
+            <div key={group.title} className="lo-kb-section" data-testid="perps-shortcuts-group">
+              <h3 className="lo-kb-title">{t(group.title)}</h3>
+              <dl>
                 {group.keys.map((key) => (
-                  <div key={key.what} className="pks-row">
-                    <dt>{t(key.what)}</dt>
-                    <dd className="pks-keys">
+                  <div key={key.what} className="lo-kb-row">
+                    <dt className="lo-kb-label">{t(key.what)}</dt>
+                    <dd className="lo-keys">
                       {key.ways.map((way, index) => (
                         <Fragment key={way.join('+')}>
-                          {index > 0 ? <span className="lt-note">{t('or')}</span> : null}
+                          {index > 0 ? <span className="lo-key-or">{t('or')}</span> : null}
                           {way.map((one) => (
-                            <kbd key={one}>{one}</kbd>
+                            <kbd key={one} className="lo-key">
+                              {one}
+                            </kbd>
                           ))}
                         </Fragment>
                       ))}
@@ -147,6 +145,7 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
                   </div>
                 ))}
               </dl>
+              {group.note ? <p className="lo-disclosure">{t(group.note)}</p> : null}
             </div>
           ))}
         </section>

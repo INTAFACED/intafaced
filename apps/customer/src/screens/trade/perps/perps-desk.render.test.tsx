@@ -782,7 +782,7 @@ describe("/trade/perps's layouts", () => {
     const popover = host.querySelector('[data-testid="perps-presets"]')!;
     expect(popover.getAttribute('role')).toBe('dialog');
     expect(popover.closest('[data-palette="lime-a"]')).not.toBeNull();
-    expect([...popover.querySelectorAll('.pd-preset-title')].map((el) => el.textContent)).toEqual([
+    expect([...popover.querySelectorAll('.lo-preset-title')].map((el) => el.textContent)).toEqual([
       'Start from scratch',
       'Trade',
       'Chart focus',
@@ -991,9 +991,14 @@ describe("/trade/perps's panel gallery", () => {
     expect(card('order-entry').textContent).toContain('On the desk');
     press(card('watchlist'));
     expect(panels()).toEqual(TRADE);
+    // A card adds its panel and closes the gallery.
+    expect(host.querySelector('[data-testid="perps-gallery"]')).toBeNull();
+    for (const type of ['depth', 'tape']) {
+      openGallery();
+      press(card(type));
+    }
+    openGallery();
     expect(card('watchlist').disabled).toBe(true);
-    press(card('depth'));
-    press(card('tape'));
     for (const id of ['perps-depth', 'perps-tape']) expect(panels()).toContain(id);
     expect(host.querySelector('[data-testid="venue-ticket"]')).toBe(ticket);
     expect(size.value).toBe('0.25');
@@ -1036,6 +1041,33 @@ describe("/trade/perps's panel gallery", () => {
         host.querySelector('[data-testid="perps-chart"]')!.dispatchEvent(new Event('pointerdown', { bubbles: true, composed: true })),
       );
       expect(shown(), box).toBeNull();
+    }
+  });
+
+  it('on a computer, with no Order panel, an order opens the ticket over the desk; it keeps what is typed when closed (#12731)', () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1440);
+    try {
+      render(perps());
+      remove('perps-ticket');
+      const float = () => host.querySelector<HTMLElement>('[data-testid="perps-floating-ticket"]');
+      press(host.querySelector('[data-testid="perps-book-long"]'));
+      expect(panels()).toEqual(TRADE.filter((id) => id !== 'perps-ticket'));
+      const size = [...float()!.querySelectorAll<HTMLInputElement>('[data-testid="venue-ticket"] input')].find(
+        (el) => el.value === '0.01',
+      )!;
+      typeInto(size, '0.25');
+      act(() => void document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+      expect(float()).toBeNull();
+      key({ key: 'b', code: 'KeyB' });
+      expect(float()!.contains(size)).toBe(true);
+      expect(size.value).toBe('0.25');
+      // The trading keys still work beside it.
+      key({ key: 's', code: 'KeyS' });
+      expect(float()!.querySelector('[data-lit-part="sides"] button[aria-pressed="true"]')?.textContent).toBe('Short');
+      act(() => void document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
+      expect(float()).toBeNull();
+    } finally {
+      width.mockRestore();
     }
   });
 

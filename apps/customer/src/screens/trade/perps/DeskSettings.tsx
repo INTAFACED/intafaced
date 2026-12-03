@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { CircleHelp, EyeOff, Keyboard, Settings } from 'lucide-react';
-import { Button, Checkbox, Menu, Switch } from '@intafaced/ui/lit';
-import { Dialog, SelectField } from '@intafaced/ui/lit/templates';
+import { Button, Menu } from '@intafaced/ui/lit';
+import { Dialog } from '@intafaced/ui/lit/templates';
 import { DESK_MARKET_KINDS, type DeskMarketKind } from '@intafaced/contracts/desk-settings-preferences';
 import { timeInForce, type VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
 import { navigate } from '../../../app/location';
@@ -17,7 +16,8 @@ import {
 import { perpsSettingsCopy } from './settings-copy';
 import { ChartSettingsPage, type ChartPage } from './DeskChartSettings';
 import { ShortcutsDialog } from './DeskShortcuts';
-import { useSettingsKey } from './trading-keys';
+import { CheckRow, OverlayIcon, OverlaySelect, ResetKey, SwitchRow } from './overlay-parts';
+import { useSettingsKey, useShortcutsKey } from './trading-keys';
 import { DeskIcon } from './desk-icons';
 import './desk-settings.css';
 
@@ -37,6 +37,7 @@ export function DeskSettingsKey({ container }: { container?: React.RefObject<HTM
   const [open, setOpen] = useState<Page | null>(null);
   const [shortcuts, setShortcuts] = useState(false);
   useSettingsKey(() => setOpen('display'));
+  useShortcutsKey(shortcuts, setShortcuts);
   return (
     <>
       <Menu
@@ -49,14 +50,14 @@ export function DeskSettingsKey({ container }: { container?: React.RefObject<HTM
         items={[
           {
             key: 'settings',
-            icon: <Settings />,
+            icon: <OverlayIcon name="gear" />,
             label: t('Menu settings'),
             onSelect: () => setOpen('display'),
             testId: 'perps-menu-settings',
           },
           {
             key: 'privacy',
-            icon: <EyeOff />,
+            icon: <OverlayIcon name="privacy" />,
             label: t('Menu privacy'),
             checked: hideBalances,
             onSelect: (next) => savePreferences({ hideBalances: next ?? !hideBalances }),
@@ -64,12 +65,19 @@ export function DeskSettingsKey({ container }: { container?: React.RefObject<HTM
           },
           {
             key: 'shortcuts',
-            icon: <Keyboard />,
+            icon: <OverlayIcon name="keyboard" />,
             label: t('Menu shortcuts'),
+            hint: t('Menu shortcuts key'),
             onSelect: () => setShortcuts(true),
             testId: 'perps-menu-shortcuts',
           },
-          { key: 'help', icon: <CircleHelp />, label: t('Menu help'), onSelect: () => navigate('/support'), testId: 'perps-menu-help' },
+          {
+            key: 'help',
+            icon: <OverlayIcon name="help" />,
+            label: t('Menu help'),
+            onSelect: () => navigate('/support'),
+            testId: 'perps-menu-help',
+          },
         ]}
       />
       {open ? <SettingsDialog page={open} setPage={setOpen} onClose={() => setOpen(null)} record={record} /> : null}
@@ -112,17 +120,17 @@ function SettingsDialog({
 }) {
   const { t } = perpsSettingsCopy.useCopy();
   return (
-    <Dialog title={t('Dialog title')} closeLabel={t('Close')} onClose={onClose} data-testid="perps-settings">
-      <div className="pds-body">
-        <nav className="pds-nav" aria-label={t('Pages')}>
+    <Dialog title={t('Dialog title')} closeLabel={t('Close')} onClose={onClose} pressOutside data-testid="perps-settings">
+      <div className="lo-settings-body">
+        <nav className="lo-settings-nav" aria-label={t('Pages')}>
           {PAGES.map((group) => (
-            <div key={group.group} className="pds-nav-group">
-              <p className="pds-nav-head">{t(group.group)}</p>
+            <div key={group.group} className="lo-nav-group">
+              <p className="lo-nav-head">{t(group.group)}</p>
               {group.items.map((item) => (
                 <Button
                   key={item.id}
-                  tone="quiet"
-                  size="sm"
+                  tone="bare"
+                  className={item.id === page ? 'lo-nav-btn is-active' : 'lo-nav-btn'}
                   aria-current={item.id === page ? 'page' : undefined}
                   data-testid={`perps-settings-tab-${item.id}`}
                   onClick={() => setPage(item.id)}
@@ -133,7 +141,7 @@ function SettingsDialog({
             </div>
           ))}
         </nav>
-        <section className="pds-content" aria-label={t(labelOf(page))}>
+        <section className="lo-settings-content" aria-label={t(labelOf(page))}>
           {page === 'display' ? <DisplayPage /> : page === 'orders' ? <OrdersPage record={record} /> : <ChartSettingsPage page={page} />}
         </section>
       </div>
@@ -146,69 +154,59 @@ function DisplayPage() {
   const { t } = perpsSettingsCopy.useCopy();
   const view = usePreferences();
   return (
-    <div className="pds-page" data-testid="perps-settings-display">
-      <SelectField
-        label={t('Theme')}
-        value="dark"
-        onChange={() => undefined}
-        options={[{ value: 'dark', label: t('Theme dark') }]}
-        disabled
-        hint={t('Theme note')}
+    <div data-testid="perps-settings-display">
+      <div className="lo-field">
+        <div className="lo-field-label">{t('Theme')}</div>
+        <OverlaySelect
+          label={t('Theme')}
+          value="dark"
+          options={[{ value: 'dark', label: t('Theme dark') }]}
+          disabled
+          title={t('Theme note')}
+          testId="perps-settings-theme"
+        />
+      </div>
+      <div className="lo-stack-gap" />
+      <SwitchRow
+        label={t('Accessible colours')}
+        help={t('Accessible colours note')}
+        checked={view.accessibleColours}
+        onChange={(next) => savePreferences({ accessibleColours: next })}
+        testId="perps-settings-accessible"
       />
-      <Row label={t('Accessible colours')} note={t('Accessible colours note')}>
-        <Switch
-          label={t('Accessible colours')}
-          checked={view.accessibleColours}
-          onChange={(next) => savePreferences({ accessibleColours: next })}
-          data-testid="perps-settings-accessible"
-        />
-      </Row>
-      <Row label={t('Privacy mode')} note={t('Privacy mode note')}>
-        <Switch
-          label={t('Privacy mode')}
-          checked={view.hideBalances}
-          onChange={(next) => savePreferences({ hideBalances: next })}
-          data-testid="perps-settings-privacy"
-        />
-      </Row>
-      <fieldset className="pds-group">
-        <legend className="pds-title">{t('Sounds')}</legend>
-        <Checkbox
+      <SwitchRow
+        label={t('Privacy mode')}
+        help={t('Privacy mode note')}
+        checked={view.hideBalances}
+        onChange={(next) => savePreferences({ hideBalances: next })}
+        testId="perps-settings-privacy"
+      />
+      <div className="lo-stack-gap" />
+      <div role="group" aria-label={t('Sounds')}>
+        <div className="lo-section-title">{t('Sounds')}</div>
+        <CheckRow
+          standalone
           checked={view.soundLoading}
-          onCheckedChange={(checked) => savePreferences({ soundLoading: checked })}
-          data-testid="perps-settings-sound-loading"
+          onChange={(checked) => savePreferences({ soundLoading: checked })}
+          testId="perps-settings-sound-loading"
         >
           {t('Sound loading')}
-        </Checkbox>
-        <Checkbox
+        </CheckRow>
+        <CheckRow
+          standalone
           checked={view.soundTrading}
-          onCheckedChange={(checked) => savePreferences({ soundTrading: checked })}
-          data-testid="perps-settings-sound-trading"
+          onChange={(checked) => savePreferences({ soundTrading: checked })}
+          testId="perps-settings-sound-trading"
         >
           {t('Sound trading')}
-        </Checkbox>
-      </fieldset>
-      <div className="pds-reset">
-        <Button
-          size="sm"
-          data-testid="perps-settings-display-reset"
-          onClick={() => savePreferences({ accessibleColours: false, hideBalances: false, soundLoading: false, soundTrading: false })}
-        >
-          {t('Reset')}
-        </Button>
+        </CheckRow>
       </div>
-    </div>
-  );
-}
-
-function Row({ label, note, children }: { label: string; note: string; children: React.ReactNode }) {
-  return (
-    <div className="pds-row">
-      <div className="pds-row-words">
-        <span className="pds-row-label">{label}</span>
-        <span className="lt-note">{note}</span>
-      </div>
-      {children}
+      <ResetKey
+        testId="perps-settings-display-reset"
+        onClick={() => savePreferences({ accessibleColours: false, hideBalances: false, soundLoading: false, soundTrading: false })}
+      >
+        {t('Reset')}
+      </ResetKey>
     </div>
   );
 }
@@ -235,7 +233,7 @@ function OrdersPage({ record }: { record: DeskSettingsRecord }) {
   if (held.status === 'loading') return <p role="status">{t('Loading')}</p>;
   if (held.status === 'failed')
     return (
-      <div role="alert" className="lt-stack-tight">
+      <div role="alert">
         <p>{t('Read failed')}</p>
         <Button size="sm" onClick={held.reload}>
           {t('Retry')}
@@ -248,40 +246,48 @@ function OrdersPage({ record }: { record: DeskSettingsRecord }) {
     ...timeInForce.options.map((one) => ({ value: one, label: tif(`tif_${one}`) })),
   ];
   return (
-    <div className="pds-page" data-testid="perps-settings-orders">
-      {KINDS.map((kind) => (
-        <section key={kind} className="pds-order" aria-label={t(kind === 'perpetual' ? 'Kind perpetual' : 'Kind spot')} data-kind={kind}>
-          <h3 className="pds-title">{t(kind === 'perpetual' ? 'Kind perpetual' : 'Kind spot')}</h3>
-          <SelectField
-            label={t('Time in force')}
-            value={value.orders?.[kind]?.timeInForce ?? NOT_CHOSEN}
-            options={options}
-            data-testid={`perps-settings-tif-${kind}`}
-            onChange={(next) =>
-              void write((v) => withOrderDefault(v, kind, { timeInForce: next === NOT_CHOSEN ? undefined : (next as VenueTimeInForce) }))
-            }
-          />
-          <SelectField
-            label={t('Amount type')}
-            value="base"
-            options={[{ value: 'base', label: t('Unit base') }]}
-            disabled
-            onChange={() => undefined}
-            data-testid={`perps-settings-unit-${kind}`}
-          />
-        </section>
-      ))}
-      <p className="lt-note">{t('Orders note')}</p>
+    <div data-testid="perps-settings-orders">
+      {KINDS.map((kind) => {
+        const name = t(kind === 'perpetual' ? 'Kind perpetual' : 'Kind spot');
+        return (
+          <section key={kind} className="lo-order-section" aria-label={name} data-kind={kind}>
+            <h3 className="lo-order-title">{name}</h3>
+            <div className="lo-order-row">
+              <div className="lo-order-label">{t('Time in force')}</div>
+              <OverlaySelect
+                label={`${t('Time in force')}, ${name}`}
+                value={value.orders?.[kind]?.timeInForce ?? NOT_CHOSEN}
+                options={options}
+                testId={`perps-settings-tif-${kind}`}
+                onChange={(next) =>
+                  void write((v) =>
+                    withOrderDefault(v, kind, { timeInForce: next === NOT_CHOSEN ? undefined : (next as VenueTimeInForce) }),
+                  )
+                }
+              />
+            </div>
+            <div className="lo-order-row">
+              <div className="lo-order-label">{t('Amount type')}</div>
+              <OverlaySelect
+                label={`${t('Amount type')}, ${name}`}
+                value="base"
+                options={[{ value: 'base', label: t('Unit base') }]}
+                disabled
+                testId={`perps-settings-unit-${kind}`}
+              />
+            </div>
+          </section>
+        );
+      })}
+      <p className="lo-disclosure">{t('Orders note')}</p>
       {problem ? (
-        <p role="alert" className="lt-note" data-testid="perps-settings-orders-problem">
+        <p role="alert" className="lo-disclosure" data-testid="perps-settings-orders-problem">
           {problem}
         </p>
       ) : null}
-      <div className="pds-reset">
-        <Button size="sm" data-testid="perps-settings-orders-reset" onClick={() => void write(withoutOrderDefaults)}>
-          {t('Reset')}
-        </Button>
-      </div>
+      <ResetKey testId="perps-settings-orders-reset" onClick={() => void write(withoutOrderDefaults)}>
+        {t('Reset')}
+      </ResetKey>
     </div>
   );
 }

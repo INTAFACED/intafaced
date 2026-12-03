@@ -3511,11 +3511,11 @@ a.lit-button {
   background: color-mix(in srgb, var(--lit-up) 4%, transparent);
   color: var(--lit-up);
 }
-/* Fields with their words beside the control: the words in a 5rem column, the control filling the rest, the hint under
+/* Fields with their words beside the control: the words in a 5rem column (or --fields-words), the control filling the rest, the hint under
    the words, an error across both. In a narrow room each field stacks, its words above its control. */
 [data-lit-fields='beside'] .lit-field-control {
   display: grid;
-  grid-template-columns: 5rem minmax(0, 1fr);
+  grid-template-columns: var(--fields-words, 5rem) minmax(0, 1fr);
   align-items: center;
   column-gap: 0.75rem;
   row-gap: 0.125rem;
@@ -3556,7 +3556,7 @@ a.lit-button {
 
 /* A dense order ticket (the perps desk's, in Lime A): `data-lit-ticket='dense'` on the ticket's panel. The ticket marks
    its parts with `data-lit-part` (ticket, sides, types, go); the marks draw nothing without the panel's attribute. */
-/* Long and Short: two equal keys, the chosen one tinted in its side's colour, the other quiet. */
+/* Long and Short: two equal keys, the chosen one filled in its side's colour, the other quiet. */
 [data-lit-ticket='dense'] .lit-segmented[data-lit-part='sides'] {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -3574,14 +3574,12 @@ a.lit-button {
   box-shadow: none;
 }
 [data-lit-ticket='dense'] .lit-segmented[data-lit-part='sides'] button:first-child[aria-pressed='true'] {
-  background: color-mix(in srgb, var(--lit-up) 16%, var(--lit-solid-bg));
-  color: var(--lit-up-text);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lit-up) 45%, transparent);
+  background: var(--lit-up);
+  color: var(--lit-page);
 }
 [data-lit-ticket='dense'] .lit-segmented[data-lit-part='sides'] button:last-child[aria-pressed='true'] {
-  background: color-mix(in srgb, var(--lit-down) 16%, var(--lit-solid-bg));
-  color: var(--lit-down-text);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lit-down) 45%, transparent);
+  background: var(--lit-down);
+  color: var(--lit-page);
 }
 /* The order types the venue doesn't offer, folded under the offered ones: small and quiet. `[data-not-offered]` keeps
    this at (0,4,0), above the desk's own quiet chip rule, as the room rule it replaces was. */
