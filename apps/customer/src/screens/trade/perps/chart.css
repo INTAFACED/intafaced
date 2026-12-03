@@ -25,7 +25,11 @@
   min-block-size: 0;
 }
 
-/* The header: the market is a field in the redesign's symbol, as wide as its name. */
+/* The header: one slim row of 40, and the market is a field in the redesign's symbol, as wide as its name. */
+.chart-header {
+  flex-basis: 2.857142857rem;
+  block-size: 2.857142857rem;
+}
 .chart-header > * {
   flex: none;
 }
@@ -80,13 +84,18 @@
 .order-bar > :not(.ohlc) {
   flex: none;
 }
+/* The readout is one line: a figure with no room for all of it goes on to a second line, which is not shown. */
 .order-bar > .ohlc {
   flex: 1;
+  align-items: flex-start;
+  block-size: 1.5rem;
+  margin-inline-start: 0;
 }
 /* The candle's readout in the order bar, in the redesign's letters and figures. */
 .ohlc [data-testid='pc-legend'] {
-  flex-wrap: nowrap;
-  gap: 0.714285714rem;
+  flex-wrap: wrap;
+  gap: 0 0.714285714rem;
+  line-height: 1.5rem;
   color: var(--muted);
   font-size: inherit;
 }
@@ -102,6 +111,17 @@
 
 .chart-footer .tf {
   text-transform: uppercase;
+}
+
+/* The link to the full chart sits in the space the redesign leaves before the interval. */
+.chart-footer > .position-pill {
+  flex: none;
+  inline-size: 1.571428571rem;
+  block-size: 1.571428571rem;
+  margin-inline: -0.857142857rem;
+}
+.chart-footer > .position-pill + .interval {
+  margin-inline-start: 0;
 }
 
 /* Our chart fills the redesign's chart body. */
@@ -321,6 +341,11 @@
     block-size: auto;
     min-block-size: 2rem;
   }
+  /* The readout has its own row, with every figure. */
+  .order-bar > .ohlc {
+    flex: 1 0 100%;
+    block-size: auto;
+  }
   .chart-body > .lt-stack-tight {
     min-block-size: 22rem;
   }
@@ -330,8 +355,8 @@
     block-size: auto;
     padding: 0.571428571rem 1rem;
   }
-  .chart-footer > .interval {
-    margin-inline-start: 0;
+  .chart-footer > .position-pill {
+    margin-inline: 0;
   }
   .pdc-book {
     border-inline-start: 0;

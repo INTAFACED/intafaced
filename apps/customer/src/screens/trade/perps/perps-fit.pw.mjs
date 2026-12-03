@@ -939,11 +939,20 @@ test('desk at 1440x900: the chart head keeps the market, price, change and every
   const parts = [row.search, ...row.figures, ...row.keys];
   // One line: every part's middle within a few pixels of the panel name's, and the head no taller than a slim row.
   for (const part of parts) expect(Math.abs(middle(part) - line), JSON.stringify(row)).toBeLessThanOrEqual(4);
-  expect(row.head.bottom - row.head.top, JSON.stringify(row.head)).toBeLessThanOrEqual(42);
+  expect(row.head.bottom - row.head.top, JSON.stringify(row.head)).toBeLessThanOrEqual(40);
   // Nothing past the panel's end: the last key (the panel's menu) ends inside the head.
   expect(row.keys.at(-1).right).toBeLessThanOrEqual(row.head.right + 0.5);
   // The keys sit after the figures, at the row's end.
   expect(row.keys[0].left).toBeGreaterThanOrEqual(Math.max(...row.figures.map((f) => f.right)));
+  // The candle's open, high, low and close are each shown whole in the order bar, no digit cut.
+  const whole = await chart.locator('.ohlc').evaluate((bar) => {
+    const b = bar.getBoundingClientRect();
+    return [...bar.querySelectorAll('[data-testid="pc-ohlc"]')].map((el) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.right <= b.right + 0.5 && r.bottom <= b.bottom + 0.5;
+    });
+  });
+  expect(whole).toEqual([true, true, true, true]);
 });
 
 // A 390 px phone: the layout strip runs past the window's edge, and it shows that it does. Until it is scrolled to its

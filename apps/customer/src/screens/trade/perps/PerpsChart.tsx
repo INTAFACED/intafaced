@@ -376,15 +376,6 @@ export function PerpsChart({
                 <RdIcon name="info" size={12} />
               </span>
               <div className="ohlc" ref={setReadout} />
-              <a
-                className="position-pill"
-                href={chartsHref(symbol)}
-                aria-label={t('Full chart')}
-                title={t('Full chart')}
-                data-testid="perps-chart-workbench"
-              >
-                <RdIcon name="expand" size={12} />
-              </a>
             </div>
             <ReadProblem failure={candles.failure ?? tape.failure} venueName={venueName} />
             <div className="chart-body">
@@ -450,6 +441,15 @@ export function PerpsChart({
                   </Button>
                 ))}
               </div>
+              <a
+                className="position-pill"
+                href={chartsHref(symbol)}
+                aria-label={t('Full chart')}
+                title={t('Full chart')}
+                data-testid="perps-chart-workbench"
+              >
+                <RdIcon name="expand" size={12} />
+              </a>
               <div className="interval">
                 <span className="interval-label">{t('Interval')}</span>
                 <Menu
