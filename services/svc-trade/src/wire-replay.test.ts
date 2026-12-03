@@ -112,6 +112,8 @@ import { SqlPreparedActionStore } from './venue/prepared-action-store.js';
 import { UserVenueDoorError } from './venue/user-venue-door.js';
 import { wireUserVenue } from './venue/wire.js';
 import { wireVenueAgents } from './venue/agents-wire.js';
+import { SqlAgentConnectionStore } from './venue/agent-connection-store.js';
+import { installAgentKeyConfinement, isConfinedAgentKey } from './venue/agent-key-confinement.js';
 import { LiveRuns, parseLiveRunValues } from './quant/live-run/live-runs.js';
 import { StrategyHaltDesk } from './quant/live-run/halts.js';
 import { createQuantStrategySource } from './quant/live-run/ports.js';
@@ -448,6 +450,13 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     }
   });
   installRouteInventory(app, { edgeSecret: env.EDGE_PRINCIPAL_SECRET, edgeTrust: edgeTrustFromEnv(env), serviceName: env.SERVICE_NAME });
+  const agentConnectionStore = new SqlAgentConnectionStore(sql);
+  installAgentKeyConfinement(app, {
+    edgeSecret: env.EDGE_PRINCIPAL_SECRET,
+    edgeTrust: edgeTrustFromEnv(env),
+    serviceName: env.SERVICE_NAME,
+    confined: (principal) => isConfinedAgentKey(agentConnectionStore, principal),
+  });
   retainRawBody(app);
   registerClosureCheck(app, { sql, secret: env.INTERNAL_SERVICE_SECRET, s2s: undefined });
   registerTrackRecord(app, { sql, secret: env.INTERNAL_SERVICE_SECRET, s2s: undefined });
@@ -595,7 +604,7 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     agentDesk,
     ownAgentTrading,
     ownAgentRebalance,
-  } = wireVenueAgents({ sql, userVenue, stepUp, outS2s: undefined });
+  } = wireVenueAgents({ sql, userVenue, stepUp, outS2s: undefined, agentConnectionStore });
   const protectionTier: ReturnType<typeof createLiveTierClient> = stub('protectionTier');
   const venueProtections = userVenue
     ? new VenueProtections({

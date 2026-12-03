@@ -1074,12 +1074,21 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
     });
   });
 
-  it('#9: confined() is true only for an API key connected to an agent account of its own person', async () => {
+  it('#9: confined() is true for an API key ever connected to an agent account of its own person, and stays true after the connection ends', async () => {
     const { keyId } = await connected();
     expect(await orders.confined(assistant(keyId))).toBe(true);
     expect(await orders.confined(assistant(keyId, OTHER_USER))).toBe(false);
     expect(await orders.confined(assistant(uuid('beef')))).toBe(false);
     expect(await orders.confined(person)).toBe(false);
+
+    // Ending the connection (manual revoke or support/self freeze) must never restore main-account access.
+    await orders.revoke(person, keyId);
+    expect(await orders.confined(assistant(keyId))).toBe(true);
+    expect((await refusedAs(orders.place(assistant(keyId), buy('after-end-1', '0.0001')))).code).toBe('agents.key_not_connected');
+
+    const { keyId: frozenKeyId } = await connected();
+    await orders.applySelfFreeze(USER);
+    expect(await orders.confined(assistant(frozenKeyId))).toBe(true);
   });
 
   it('INVARIANT: no order from this route names any account but the bound agent sub-account, whatever the request says', async () => {
