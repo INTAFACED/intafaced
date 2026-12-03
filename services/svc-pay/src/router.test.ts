@@ -1,5 +1,5 @@
 import type { Sql } from 'postgres';
-import { describe, expect, it, beforeEach } from 'vitest';
+import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { partial } from '@intafaced/service-kit/testing';
 import { INTERACTIVE_ONLY_SCOPES, SESSION_SCOPES, assertKeyScopesAllowed, issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts';
@@ -596,6 +596,50 @@ describe('a caller can tell the failures apart', () => {
       const api = await caller(['pay:refund']);
       const err = await api.payment.refund({ paymentId: PAYMENT, amount: '1', refundId: 'r-test-1' }).catch((e: unknown) => e);
       expect(await codeOf(err)).toBe('CONFLICT');
+    }
+  });
+
+  it('declares identity-admission and refund-id refusals on PAY_PAYMENT_* records under strict refusal checking', async () => {
+    const admissionCases = [
+      ['pay.identity_admission_conflict', 'CONFLICT'],
+      ['pay.identity_admission_denied', 'FORBIDDEN'],
+      ['pay.identity_admission_unavailable', 'PRECONDITION_FAILED'],
+    ] as const;
+    const refundCases = [
+      ...admissionCases,
+      ['pay.refund_id_conflict', 'CONFLICT'],
+      ['pay.refund_id_spent', 'CONFLICT'],
+      ['pay.refund_id_required', 'BAD_REQUEST'],
+      ['pay.invalid_refund_id', 'BAD_REQUEST'],
+    ] as const;
+
+    vi.stubEnv('PROCEDURE_REFUSALS_STRICT', '1');
+    try {
+      const writer = await caller(['pay:write']);
+      for (const [code, expectedStatus] of admissionCases) {
+        stub.fail(new PayError('admission', code));
+        const createErr = await writer.payment
+          .create({ merchantId: MERCHANT, amount: '1', assetId: 'USDT', method: 'card', railAdapter: 'card-sandbox' })
+          .catch((e: unknown) => e);
+        expect(await codeOf(createErr), `payment.create ${code}`).toBe(expectedStatus);
+
+        stub.fail(new PayError('admission', code));
+        const authErr = await writer.payment.authorize({ paymentId: PAYMENT }).catch((e: unknown) => e);
+        expect(await codeOf(authErr), `payment.authorize ${code}`).toBe(expectedStatus);
+
+        stub.fail(new PayError('admission', code));
+        const captureErr = await writer.payment.capture({ paymentId: PAYMENT }).catch((e: unknown) => e);
+        expect(await codeOf(captureErr), `payment.capture ${code}`).toBe(expectedStatus);
+      }
+
+      const refunder = await caller(['pay:refund']);
+      for (const [code, expectedStatus] of refundCases) {
+        stub.fail(new PayError('refund', code));
+        const refundErr = await refunder.payment.refund({ paymentId: PAYMENT, amount: '1', refundId: 'r-test-1' }).catch((e: unknown) => e);
+        expect(await codeOf(refundErr), `payment.refund ${code}`).toBe(expectedStatus);
+      }
+    } finally {
+      vi.unstubAllEnvs();
     }
   });
 
