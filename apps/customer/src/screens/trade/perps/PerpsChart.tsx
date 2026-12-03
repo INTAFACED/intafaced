@@ -248,7 +248,9 @@ export function PerpsChart({
     VENUE_POLL_MS,
   );
   const engineLines = engineProtectionLines(symbol, protections.data?.protections ?? [], look, ft);
-  const chartLines = [...layers.lines, ...layers.orderLines, ...engineLines, ...extremeLines];
+  const { hideBalances } = useDeskView();
+  const accountLines = hideBalances ? [] : [...layers.lines, ...layers.orderLines, ...engineLines];
+  const chartLines = [...accountLines, ...extremeLines];
   const last = tape.data?.value[0];
   const first = chart?.[0];
   const latest = chart?.[chart.length - 1];

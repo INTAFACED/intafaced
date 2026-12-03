@@ -563,6 +563,7 @@ export function FillsTable({
   orders,
   groupByOrder = false,
   desk,
+  hidden = false,
 }: {
   fills: AsOf<VenueFill[]> | null;
   test: boolean;
@@ -577,8 +578,10 @@ export function FillsTable({
   groupByOrder?: boolean;
   /** The new perp desk's look (never with `groupByOrder`, whose order rows a sort would split from their fills). */
   desk?: DeskTableLook;
+  hidden?: boolean;
 }) {
   const { t } = venueCopy.useCopy();
+  const shown = (text: string) => (hidden ? HIDDEN_MASK : text);
   const asOfText = useAsOfText();
   const rows = (fills?.value ?? []).filter((f) => !symbol || f.symbol === symbol);
   const showType = Boolean(orders) || groupByOrder;
@@ -643,14 +646,14 @@ export function FillsTable({
               key: 'price',
               label: t('Price'),
               align: 'end',
-              cell: (r) => (r.kind === 'fill' ? displayAmount(r.fill.price) : r.group.average ? displayAmount(r.group.average) : '—'),
+              cell: (r) => shown(r.kind === 'fill' ? displayAmount(r.fill.price) : r.group.average ? displayAmount(r.group.average) : '—'),
               cellMarks: () => ({ 'data-cell': 'price' }),
             },
             {
               key: 'amount',
               label: t('Amount'),
               align: 'end',
-              cell: (r) => displayAmount(r.kind === 'fill' ? r.fill.amount : r.group.amount),
+              cell: (r) => shown(displayAmount(r.kind === 'fill' ? r.fill.amount : r.group.amount)),
               cellMarks: () => ({ 'data-cell': 'amount' }),
             },
             ...(withTotal
@@ -660,9 +663,11 @@ export function FillsTable({
                     label: t('Total'),
                     align: 'end',
                     cell: (r) =>
-                      r.kind === 'fill'
-                        ? `${displayAmount(fillTotal(r.fill))} ${r.fill.symbol.split('-')[1] ?? ''}`
-                        : `${displayAmount(r.group.total)} ${r.first.symbol.split('-')[1] ?? ''}`,
+                      shown(
+                        r.kind === 'fill'
+                          ? `${displayAmount(fillTotal(r.fill))} ${r.fill.symbol.split('-')[1] ?? ''}`
+                          : `${displayAmount(r.group.total)} ${r.first.symbol.split('-')[1] ?? ''}`,
+                      ),
                     cellMarks: () => ({ 'data-cell': 'total' }),
                   } satisfies Column<FillTableRow>,
                 ]
@@ -678,7 +683,9 @@ export function FillsTable({
               label: t('Venue fee'),
               align: 'end',
               cell: (r) =>
-                r.kind === 'fill' ? (
+                hidden ? (
+                  HIDDEN_MASK
+                ) : r.kind === 'fill' ? (
                   <VenueFeeCell amount={r.fill.venueFee} />
                 ) : r.group.venueFee !== null ? (
                   <VenueFeeCell amount={r.group.venueFee} />
@@ -691,7 +698,7 @@ export function FillsTable({
               key: 'builder-fee',
               label: t('Our builder fee'),
               align: 'end',
-              cell: (r) => (r.kind === 'fill' ? r.fill.builderFee : (r.group.builderFee ?? '—')),
+              cell: (r) => shown(r.kind === 'fill' ? r.fill.builderFee : (r.group.builderFee ?? '—')),
               cellMarks: () => ({ 'data-cell': 'builder-fee' }),
             },
             {
@@ -704,13 +711,15 @@ export function FillsTable({
               label: t('Realised result'),
               align: 'end',
               cell: (r) =>
-                r.kind === 'fill'
-                  ? r.fill.realisedPnl === null
-                    ? t('Not known')
-                    : r.fill.realisedPnl
-                  : r.group.realisedPnl === null
-                    ? '—'
-                    : r.group.realisedPnl,
+                shown(
+                  r.kind === 'fill'
+                    ? r.fill.realisedPnl === null
+                      ? t('Not known')
+                      : r.fill.realisedPnl
+                    : r.group.realisedPnl === null
+                      ? '—'
+                      : r.group.realisedPnl,
+                ),
               cellMarks: () => ({ 'data-cell': 'realised' }),
             },
             ...(tagOf
@@ -781,11 +790,11 @@ const ORDER_SORT: DeskSortKeys<VenueOrder> = {
  * An order's kind in words. A trigger order is named by its trigger, its state and the price it is judged on, never by
  * the order the venue sends when it fires (a stop-loss rests as a market sell whose price is only its worst fill).
  */
-function orderTypeWords(t: ReturnType<typeof venueCopy.useCopy>['t'], o: VenueOrder): string {
+function orderTypeWords(t: ReturnType<typeof venueCopy.useCopy>['t'], o: VenueOrder, hidden: boolean): string {
   return o.trigger
     ? t(`trigger_${o.trigger.state}`, {
         kind: word(t, 'type', o.trigger.role),
-        price: displayAmount(o.trigger.price),
+        price: hidden ? HIDDEN_MASK : displayAmount(o.trigger.price),
         source: word(t, 'source', o.trigger.source),
       })
     : word(t, 'type', o.type);
@@ -806,6 +815,7 @@ export function OrdersTable({
   onEdit,
   select,
   desk,
+  hidden = false,
 }: {
   orders: AsOf<VenueOrder[]> | null;
   test: boolean;
@@ -820,8 +830,10 @@ export function OrdersTable({
   select?: { selected: ReadonlySet<string>; onToggle: (clientOrderId: string) => void; label: (id: string) => string; header: string };
   /** The new perp desk's look. */
   desk?: DeskTableLook;
+  hidden?: boolean;
 }) {
   const { t } = venueCopy.useCopy();
+  const amount = (v: string) => (hidden ? HIDDEN_MASK : displayAmount(v));
   const open = orders?.value ?? [];
   const listed = (o: VenueOrder, rows: VenueOrder[]) => rows.some((r) => r.venueClientOrderId === o.venueClientOrderId);
   const rows = [...open, ...cancelled.filter((c) => !listed(c, open))];
@@ -878,7 +890,7 @@ export function OrdersTable({
             {
               key: 'type',
               label: t('Type'),
-              cell: (o) => orderTypeWords(t, o),
+              cell: (o) => orderTypeWords(t, o, hidden),
               cellMarks: () => ({ 'data-cell': 'type' }),
             },
             {
@@ -891,28 +903,28 @@ export function OrdersTable({
               key: 'price',
               label: t('Price'),
               align: 'end',
-              cell: (o) => displayAmount(o.price),
+              cell: (o) => amount(o.price),
               cellMarks: () => ({ 'data-cell': 'price' }),
             },
             {
               key: 'amount',
               label: t('Amount'),
               align: 'end',
-              cell: (o) => displayAmount(o.amount),
+              cell: (o) => amount(o.amount),
               cellMarks: () => ({ 'data-cell': 'amount' }),
             },
             {
               key: 'filled',
               label: t('Filled'),
               align: 'end',
-              cell: (o) => displayAmount(o.filled),
+              cell: (o) => amount(o.filled),
               cellMarks: () => ({ 'data-cell': 'filled' }),
             },
             {
               key: 'locked',
               label: t('Locked'),
               align: 'end',
-              cell: (o) => `${displayAmount(o.locked)} ${o.lockedAsset}`,
+              cell: (o) => `${amount(o.locked)} ${o.lockedAsset}`,
               cellMarks: () => ({ 'data-cell': 'locked' }),
             },
             {
