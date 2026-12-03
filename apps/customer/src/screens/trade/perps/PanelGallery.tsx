@@ -1,8 +1,11 @@
 import {
   ArrowLeftRight,
   ChartCandlestick,
+  ChartLine,
   ChartSpline,
   ClipboardList,
+  History,
+  LayoutGridPlus,
   LayoutList,
   ListOrdered,
   Rows3,
@@ -30,6 +33,8 @@ export const PANEL_WORDS = {
   depth: { name: 'Ladder', testId: 'perps-depth', icon: Rows3 },
   tape: { name: 'Trades', testId: 'perps-tape', icon: ScrollText },
   account: { name: 'Account', testId: 'perps-account', icon: UserRound },
+  pnl: { name: 'Account pnl', testId: 'perps-pnl', icon: ChartLine },
+  'closed-trades': { name: 'Closed trades', testId: 'perps-closed-trades', icon: History },
   'option-chain': { name: 'Options chain', testId: 'perps-option-chain', icon: TableProperties },
   'option-payoff': { name: 'Payoff', testId: 'perps-option-payoff', icon: ChartSpline },
 } as const satisfies Record<PerpPanelType, { name: string; testId: string; icon: LucideIcon }>;
@@ -64,12 +69,16 @@ export function PanelGallery({
         ref={key}
         tone="secondary"
         size="sm"
+        aria-label={t('Add panel')}
+        title={t('Add panel')}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={() => setOpen(!open)}
+        data-lit-part="icon"
         data-testid="perps-panel-add"
       >
-        {t('Add panel')}
+        <LayoutGridPlus className="pd-panel-add-icon" aria-hidden="true" />
+        <span className="pd-panel-add-label">{t('Add panel')}</span>
       </Button>
       {open ? (
         <div

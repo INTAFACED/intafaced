@@ -31,7 +31,7 @@ export const DESK_WIDGET_IDS = ['markets', 'chart', 'book', 'trades'] as const;
 /** Today's spot desk's two presets: the only ones a v1 desk may name. */
 export const DESK_V1_PRESET_IDS = ['classic', 'advanced'] as const;
 /** The perp desk's presets (/trade/perps), each a v2 workspace (`DESK_PERP_PRESETS`). */
-export const DESK_PERP_PRESET_IDS = ['trade', 'chart-focus', 'two-charts', 'scanner', 'options'] as const;
+export const DESK_PERP_PRESET_IDS = ['trade', 'chart-focus', 'two-charts', 'scanner', 'pnl', 'options'] as const;
 export type DeskPerpPresetId = (typeof DESK_PERP_PRESET_IDS)[number];
 /** Every preset a layout may name: a v1 desk only today's spot desk's, a v2 workspace any of them. */
 export const DESK_PRESET_IDS = [...DESK_V1_PRESET_IDS, ...DESK_PERP_PRESET_IDS] as const;
@@ -131,6 +131,8 @@ export const DESK_PANEL_TYPES = [
   'news',
   'account',
   'scanner',
+  'pnl',
+  'closed-trades',
 ] as const;
 export type KnownDeskPanelType = (typeof DESK_PANEL_TYPES)[number];
 export const isKnownPanelType = (type: string): type is KnownDeskPanelType => DESK_PANEL_TYPES.some((known) => known === type);
@@ -368,6 +370,21 @@ export const DESK_PERP_PRESETS: Record<DeskPerpPresetId, DeskWorkspaceV2> = {
       { id: 'order', type: 'order-entry', settings: {}, grid: { x: 19, y: 0, w: 5, h: 24 } },
     ],
     links: { members: { scanner: 'green', chart: 'green', order: 'green' }, groups: { green: perpGroup('BTC-PERP') } },
+  },
+  pnl: {
+    v: 2,
+    columns: DESK_GRID_COLUMNS,
+    preset: 'pnl',
+    panels: [
+      { id: 'pnl', type: 'pnl', settings: {}, grid: { x: 0, y: 0, w: 11, h: 15 } },
+      { id: 'closed-trades', type: 'closed-trades', settings: {}, grid: { x: 11, y: 0, w: 8, h: 15 } },
+      { id: 'positions', type: 'positions', settings: {}, grid: { x: 0, y: 15, w: 19, h: 9 } },
+      { id: 'order', type: 'order-entry', settings: {}, grid: { x: 19, y: 0, w: 5, h: 24 } },
+    ],
+    links: {
+      members: { pnl: 'green', 'closed-trades': 'green', positions: 'green', order: 'green' },
+      groups: { green: perpGroup('BTC-PERP') },
+    },
   },
   options: {
     v: 2,
