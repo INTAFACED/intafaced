@@ -204,9 +204,9 @@ const schema = serviceEnvSchema
        */
       BANK_URL: z.string().default(''),
       /**
-       * svc-protocol's address, for the monthly ceiling on signatures at the owner's paid wallet provider
-       * (src/venue/paid-signatures.ts), asked as the person before anything their own wallet signs is prepared. Blank:
-       * nothing is counted here.
+       * svc-protocol's address, for the venue-wallet connection and wallet sanctions check (src/venue/wallet-connection.ts)
+       * and the monthly ceiling on signatures at the owner's paid wallet provider (src/venue/paid-signatures.ts).
+       * Outside APP_ENV dev/test, a blank URL refuses every non-cancel venue prepare and first submit fail-closed.
        */
       PROTOCOL_URL: z.string().default(''),
       /**
