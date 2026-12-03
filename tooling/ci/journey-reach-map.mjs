@@ -13,7 +13,7 @@
  *     customer: { 'apps/customer/src/…': [journey index] }, consumers: { 'packages/x': [consumer dir] },
  *     dependents: { 'packages/x': [package dir] }, harness: [dir], subscribers: [service dir], money: [dir],
  *     importers?: { 'apps/customer/src/…': [path] } (only the customer files no run recorded), built?: [path],
- *     computed?: [path], busLogged?: true (every record it is built from ran with a bus that logs each delivery) }
+ *     computed?: [path], screens?: [path] (the screens SCREENS loads only when they open), busLogged?: true (every record it is built from ran with a bus that logs each delivery) }
  * Built (buildMap) only from main's full runs that are whole: every journey file at the run's head in its report, and a
  * record for each. A journey whose record is incomplete (a reason code, or an afterAll record that never came) or that
  * has no record in a run where it existed reaches everything: it runs for every product change. With fewer than
@@ -41,7 +41,8 @@
  *     A file no journey reached (a new file, a style sheet, one the build doesn't map) runs only where a file loading it
  *     runs, so it takes the journeys of the files that load it at the head (`importers`, read at the map's newest run's
  *     head; the files main changed since, up to the pull request's merge base; and the pull request's own changed files
- *     that name it), followed up through files no journey reached either. Full when the map holds no `importers`, the
+ *     that name it), followed up through files no journey reached either, but not from a screen no journey opened to the
+ *     registry that loads it only when it opens (`screens`, mayOpen). Full when the map holds no `importers`, the
  *     head or main's changes since the map can't be read whole, a file the map doesn't know is on the pull request's
  *     merge base (main added it after the map was built) or shares its import name with another at the head (`x.ts` beside `x.tsx`: an
  *     unchanged import may now load it), the app's Node code runs it (`built`), something outside the customer source
@@ -606,6 +607,40 @@ export function nodeTargets(text, file) {
   return { targets: [...out].filter((p) => !p.startsWith('..')).map((p) => p.replace(/\/$/, '')), any };
 }
 
+/** The app's screen registry: it names every screen and loads each one only when it opens, so a journey that ran this
+ *  file need not have run the screen. */
+const SCREENS = `${CUSTOMER_DIR}app/screens.ts`;
+
+/**
+ * The screens the registry's text loads (`byKey`: files by the path an import names them by) only when
+ * they open (`() => import('…')`) and no other way. `text(f)`: a screen's own text; one that only passes another file's component
+ * on is left out, since a build maps no code to it and no run could record it opening.
+ */
+export function lazyScreens(registry, byKey, text) {
+  const all = (t) => new Set(importTargets(t, SCREENS).flatMap((p) => byKey.get(p) ?? []));
+  const eager = all(registry.replace(/=>\s*import\(\s*(['"])[^'"\n]+\1\s*\)/g, ''));
+  return [...all(registry)].filter((f) => !eager.has(f) && /^export default (?:async )?function\b/m.test(text(f) ?? '')).sort();
+}
+
+/**
+ * Whether what changed since the map may open a screen no journey had opened: the app's own code (its registry, rooms
+ * and routing), or a file main changed that names the screen's address, outside the screen's own folder. A pull request's
+ * own new link needs no rule: the journeys that run the file holding it are picked for that file.
+ */
+function mayOpen(screen, { texts, based }) {
+  const folder = posix.dirname(screen);
+  const id = folder
+    .slice(CUSTOMER_DIR.length)
+    .replace(/^(?:screens|features)\//, '')
+    .replace(/\/screen$/, '');
+  const named = new RegExp(`['"\`](?!\\.)[^'"\`\\s]*\\b${id}(?![\\w-])`);
+  return [...texts].some(
+    ([g, t]) =>
+      (g.startsWith(`${CUSTOMER_DIR}app/`) && !g.endsWith('.css') && !isTest(g)) ||
+      (based.has(g) && !g.startsWith(`${folder}/`) && named.test(t ?? '')),
+  );
+}
+
 /** The texts of `files` at commit `at`, read in one `git cat-file --batch`: a lookup, undefined for a path that is no blob. */
 function blobs(git, at, files) {
   const out = git(['cat-file', '--batch'], Buffer.from(files.map((f) => `${at}:${f}\n`).join('')));
@@ -625,7 +660,7 @@ function blobs(git, at, files) {
 /**
  * Who loads each customer source file (every file under apps/customer/src but a unit test), from the text of every
  * script, style sheet and page under apps, packages, services and tooling (importTargets): { importers: { file: [path] },
- * built, computed }. A test (isTest) loads nothing here. A customer file that loads something it doesn't spell
+ * built, computed, screens (lazyScreens) }. A test (isTest) loads nothing here. A customer file that loads something it doesn't spell
  * (COMPUTED_LOAD) is taken to load every customer file; `computed` lists them, since they load a new file too. `built`:
  * the customer files Node code runs (nodeRoot: the journey harness and the app's build; nodeTargets), followed down
  * through their imports; a change there reaches every journey, or what the build emits, which no record ties to a
@@ -685,7 +720,9 @@ export function customerImporters(root = ROOT, at = null) {
       built.add(t);
       queue.push(t);
     }
+  const registry = targets.includes(SCREENS) ? read(SCREENS) : '';
   return {
+    screens: lazyScreens(registry, byKey, read),
     importers: Object.fromEntries([...importers].sort(([a], [b]) => (a < b ? -1 : 1)).map(([t, s]) => [t, [...s].sort()])),
     built: [...built].sort(),
     computed: computed.sort(),
@@ -768,6 +805,7 @@ export function buildMap({
   importers = null,
   built = [],
   computed = [],
+  screens = [],
   graph = null,
   baseline = null,
   minRuns = MIN_RUNS,
@@ -794,7 +832,7 @@ export function buildMap({
       why: `built from ${whole.length} whole main run(s) holding records; it needs ${minRuns}, so every product change runs the full suite`,
     };
   // The file graph read at the newest run's head (customerImporters), so what main changed since is known (sinceMap).
-  if (graph) ({ importers, built, computed } = graph(whole[0].head));
+  if (graph) ({ importers, built, computed, screens = [] } = graph(whole[0].head));
   const journeys = [...whole[0].files].sort();
   const reach = whole.map((r) => runReach(r.records, services));
   const full = {};
@@ -859,6 +897,7 @@ export function buildMap({
           importers: sorted(Object.fromEntries(Object.entries(importers).filter(([f]) => !Object.hasOwn(customer, f)))),
           built: [...built].sort(),
           computed: [...computed].sort(),
+          screens: screens.filter((f) => !Object.hasOwn(customer, f)).sort(),
         }
       : {}),
   };
@@ -1065,6 +1104,8 @@ function loadersReach(map, path, head) {
     const loaders = [...from].filter((g) => !isTest(g));
     if (!loaders.length) return { full: `${why}, and nothing but tests loads ${f} (an entry, or a file outside the app)` };
     for (const g of loaders) {
+      // Running the registry is no sign that a journey opened this screen.
+      if (g === SCREENS && map.screens?.includes(f) && !mayOpen(f, head)) continue;
       if (!g.startsWith(CUSTOMER_DIR) || /\.html?$/.test(g)) return { full: `${why}, and ${g} loads ${f}, which no record covers` };
       if (map.built?.includes(g))
         return { full: `${why}, and Node code (the journey harness or the app's build) runs ${g}, which loads it` };
