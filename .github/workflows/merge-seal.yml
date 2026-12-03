@@ -75,11 +75,23 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
-      # The App's `CI merge seal` is in progress from the run's start (seal-app-check.mjs --open), so while this run waits
-      # for its inputs no earlier App verdict on the head stands as the newest. Neither step changes this job's result.
+      - name: Seal now, or wait for the inputs
+        id: now
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: node tooling/ci/journey-seal.mjs --seal-now
+      # The App's `CI merge seal` is in progress once this run seals now (seal-app-check.mjs --open), or when the step above
+      # failed, since the seal then runs at once: an earlier App verdict on the head (an edit, a reopen) never stands as the
+      # newest while it judges again. A run that waits opens nothing, so a draft waiting for the CI review shows no check
+      # in progress for hours, and the builder's pull request watch still sees CI finish (16 drafts stuck, 2 Dec 2026).
+      # A waiting run never has a verdict on its head (journey-seal.mjs sealNow). Neither step changes this job's result.
       - name: Mint the seal App's token
         id: app-token
         continue-on-error: true
+        if: ${{ !cancelled() && (steps.now.outcome != 'success' || steps.now.outputs.now == 'true') }}
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: 6023382
@@ -89,7 +101,7 @@ jobs:
           permission-checks: write
       - name: Open the App's CI merge seal on this head
         continue-on-error: true
-        if: steps.app-token.outcome == 'success'
+        if: ${{ !cancelled() && steps.app-token.outcome == 'success' }}
         env:
           APP_TOKEN: ${{ steps.app-token.outputs.token }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -98,14 +110,6 @@ jobs:
           RUN_ID: ${{ github.run_id }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: node tooling/ci/seal-app-check.mjs --open
-      - name: Seal now, or wait for the inputs
-        id: now
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: node tooling/ci/journey-seal.mjs --seal-now
   seal:
     # `CI merge seal` whenever the job runs. A skipped job counts as passing a required check (review 7552-R6), so its
     # name is an expression: GitHub names a skipped job's check run with the expression's raw text, never `CI merge seal`
