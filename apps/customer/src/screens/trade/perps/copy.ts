@@ -1,3 +1,4 @@
+import type { DeskPerpPresetId } from '@intafaced/contracts/desk-layouts-preferences';
 import { defineCopy } from '../../../shared/i18n';
 
 /** English source only. The new perp desk's own words: its frame, its top bar and its refusal. Every widget keeps its own. */
@@ -8,6 +9,8 @@ export const perpsCopy = defineCopy('trade.perps', {
   'Preset chart focus': 'Chart focus',
   'Preset two charts': 'Two charts',
   'Preset scanner': 'Scanner',
+  'Preset pnl': 'P&L',
+  'Preset options': 'Options',
   'New layout': 'New layout',
   'New layout key': 'New layout (Alt+N)',
   'Layout key': 'Alt+{n}',
@@ -16,7 +19,6 @@ export const perpsCopy = defineCopy('trade.perps', {
   'Delete layout': 'Delete',
   'Delete layout last': 'Delete (the last layout stays)',
   'Start from scratch': 'Start from scratch',
-  'Start from a template': 'Start from a template',
   'Rename title': 'Rename {name}',
   'Layout name': 'Layout name',
   'Name blank': 'Give the layout a name.',
@@ -45,10 +47,22 @@ export const perpsCopy = defineCopy('trade.perps', {
   Chart: 'Chart',
   'Positions and orders': 'Positions and orders',
   Order: 'Order',
+  'Account pnl': 'Value and P&L',
+  'Closed trades': 'Closed trades',
+  'Options chain': 'Options chain',
+  Payoff: 'Payoff',
+  'Ticket shown': 'Order ticket shown',
+  'Option ticket': 'Option',
+  'Perpetual ticket': 'Perpetual',
+  'Payoff needs a contract': 'Pick a contract in the chain to see its payoff at expiry.',
+  'Payoff needs terms': 'This contract is missing terms, so its payoff is not known.',
+  'Payoff needs numbers': 'Enter a size and a limit price in the ticket to see the payoff at expiry.',
   Orders: 'Open orders',
   Ladder: 'Ladder',
   Trades: 'Trades',
   Account: 'Account',
+  'Order ticket': '{symbol} order ticket',
+  'Close order ticket': 'Close order ticket',
   'Add panel': 'Add panel',
   'On the desk': 'On the desk',
   'No room': 'No room: remove a panel first',
@@ -78,4 +92,13 @@ export const perpsCopy = defineCopy('trade.perps', {
   'Off body': 'The venue is not switched on for your account here, so there is nothing to trade on this desk.',
   'Sign in': 'Sign in',
   'Trade asset': 'Trade {asset}',
+});
+
+export const presetNames = (t: ReturnType<typeof perpsCopy.useCopy>['t']): Record<DeskPerpPresetId, string> => ({
+  trade: t('Preset trade'),
+  'chart-focus': t('Preset chart focus'),
+  'two-charts': t('Preset two charts'),
+  scanner: t('Preset scanner'),
+  pnl: t('Preset pnl'),
+  options: t('Preset options'),
 });

@@ -27,7 +27,15 @@ import {
 
 const on = (symbol: string): DeskLinkContext => ({ symbol, venue: 'test-venue', kind: 'perpetual' });
 const MARKETS = { desk: on('BTC-PERP'), other: on('ETH-PERP') };
-const NAMES = { trade: 'Trade', 'chart-focus': 'Chart focus', 'two-charts': 'Two charts' };
+const NAMES = {
+  trade: 'Trade',
+  'chart-focus': 'Chart focus',
+  'two-charts': 'Two charts',
+  scanner: 'Scanner',
+  pnl: 'P&L',
+  options: 'Options',
+};
+const PRESETS = Object.values(NAMES);
 const first = () => firstLayouts(NAMES, MARKETS);
 const ok = <T>(value: T | string): T => {
   if (typeof value === 'string') throw new Error(`refused: ${value}`);
@@ -107,7 +115,7 @@ describe("the perp desk's layouts, kept with the account", () => {
     await change(one, make('Scalp'));
     await change(one, (held) => showing(held, on('SOL-PERP')));
     const two = await desktop.open('a', a.io);
-    expect(names(two)).toEqual(['Trade', 'Chart focus', 'Two charts', 'Scalp']);
+    expect(names(two)).toEqual([...PRESETS, 'Scalp']);
     expect(activeLayout(shown(two)!).name).toBe('Scalp');
     expect(border(two, 'Scalp')).toBe(17);
     expect(two.view()).toMatchObject({ waiting: false, opening: 'SOL-PERP', problem: null });
@@ -126,11 +134,11 @@ describe("the perp desk's layouts, kept with the account", () => {
     laptop.kept.set(LAYOUTS_KEY, JSON.stringify(today));
     expect(shown(await laptop.open(null, null))!.layouts).toEqual(today.layouts);
     const one = await laptop.open('a', a.io);
-    expect(names(one)).toEqual(['Trade', 'Chart focus', 'Two charts', 'Scalp']);
-    expect(a.names()).toEqual(['Trade', 'Chart focus', 'Two charts', 'Scalp']);
+    expect(names(one)).toEqual([...PRESETS, 'Scalp']);
+    expect(a.names()).toEqual([...PRESETS, 'Scalp']);
     expect(shown(await laptop.open('b', b.io))).toBeNull();
     // Once: opened again, the account has each layout once; signed out, the device still has its own.
-    expect(names(await laptop.open('a', a.io))).toEqual(['Trade', 'Chart focus', 'Two charts', 'Scalp']);
+    expect(names(await laptop.open('a', a.io))).toEqual([...PRESETS, 'Scalp']);
     expect(shown(await laptop.open(null, null))!.layouts).toEqual(today.layouts);
   });
 
@@ -140,7 +148,7 @@ describe("the perp desk's layouts, kept with the account", () => {
     const before = structuredClone(a.held);
     const laptop = device();
     laptop.kept.set(LAYOUTS_KEY, JSON.stringify(first()));
-    expect(names(await laptop.open('a', a.io))).toEqual(['Trade', 'Chart focus', 'Two charts', 'Scalp']);
+    expect(names(await laptop.open('a', a.io))).toEqual([...PRESETS, 'Scalp']);
     expect(a.held).toEqual(before);
   });
 
@@ -151,7 +159,7 @@ describe("the perp desk's layouts, kept with the account", () => {
     const mine = moveIn('Scalp', 12)(ok(createLayout(first(), 'chart-focus', 'Scalp', MARKETS)));
     laptop.kept.set(LAYOUTS_KEY, JSON.stringify(mine));
     const book = await laptop.open('a', a.io);
-    expect(a.names()).toEqual(['Trade', 'Chart focus', 'Two charts', 'Scalp', 'Scalp 2']);
+    expect(a.names()).toEqual([...PRESETS, 'Scalp', 'Scalp 2']);
     expect([border(book, 'Scalp'), border(book, 'Scalp 2')]).toEqual([17, 12]);
   });
 
@@ -165,7 +173,7 @@ describe("the perp desk's layouts, kept with the account", () => {
     await change(one, moveIn('Scalp', 14));
     await change(one, (held) => ok(deleteLayout(held, held.layouts.find((each) => each.name === 'Two charts')!.id)));
     await change(two, (held) => moveIn('Two charts', 15)(moveIn('Swing', 12)(held)));
-    expect(a.names()).toEqual(['Trade', 'Chart focus', 'Scalp', 'Swing']);
+    expect(a.names()).toEqual([...PRESETS.filter((name) => name !== 'Two charts'), 'Scalp', 'Swing']);
     expect(names(two)).toEqual(a.names());
     expect([border(two, 'Scalp'), border(two, 'Swing')]).toEqual([14, 12]);
   });
@@ -225,7 +233,7 @@ describe("the perp desk's layouts, kept with the account", () => {
     await change(book, make('Scalp'));
     expect(book.view().problem).toBeNull();
     await change(book, (held) => ok(renameLayout(held, held.active, 'Swing')));
-    expect(a.names()).toEqual(['Trade', 'Chart focus', 'Two charts', 'Swing']);
+    expect(a.names()).toEqual([...PRESETS, 'Swing']);
   });
 
   it("the spot desk's saved layouts are unchanged", async () => {

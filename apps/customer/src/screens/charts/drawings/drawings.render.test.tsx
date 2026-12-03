@@ -203,7 +203,7 @@ describe('drawings on the workbench chart', () => {
   it('keeps the tool on with Continuous draw, until Escape', async () => {
     const fake = fakeHost();
     await mount(fake.host, baseOptions());
-    await press('Continuous draw');
+    await act(async () => api?.setContinuous(true));
     await press('Trend line');
     await dragChart(fake.handlers, [100, 100], [200, 80]);
     await dragChart(fake.handlers, [300, 100], [400, 80]);

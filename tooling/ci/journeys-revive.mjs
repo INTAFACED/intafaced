@@ -69,13 +69,22 @@ export const ISSUE_LABELS = ['regression'];
 
 export const issueTitle = (run) => `Journeys run on main has no report: run ${run.run_number}`;
 
-/** The runs worth a report check: main's own, finished, not cancelled or skipped, not green, inside the window. */
+/**
+ * The runs worth a report check: main's own, finished, not cancelled or skipped, not green, inside the window, and
+ * newer than main's latest finished green run. Once a newer main run finished green with a full report, an older dead
+ * commit is superseded (a commit whose build broke can never compile on retry, and reviving it only burns runners and
+ * re-opens lost-shard issues: #12784).
+ */
 export function candidates(runs, { repo, now }) {
   const since = now - WINDOW_HOURS * 3600_000;
-  return runs
-    .filter((r) => isMainRun(r, repo))
+  const mainRuns = runs.filter((r) => isMainRun(r, repo));
+  const latestGreen = mainRuns
+    .filter((r) => r.status === 'completed' && r.conclusion === 'success' && Number.isFinite(r.run_number))
+    .reduce((max, r) => Math.max(max, r.run_number), -1);
+  return mainRuns
     .filter((r) => r.status === 'completed' && !['cancelled', 'skipped', 'success'].includes(r.conclusion))
     .filter((r) => Date.parse(r.created_at) >= since)
+    .filter((r) => latestGreen < 0 || r.run_number > latestGreen)
     .sort((a, b) => a.run_number - b.run_number);
 }
 

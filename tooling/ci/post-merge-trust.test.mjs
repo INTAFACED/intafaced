@@ -566,3 +566,62 @@ test('#11160: a flaky issue names its steps and where it was filed', () => {
   assert.deepEqual(flakyIssueBase({ body: mine }), { sha: 'abcdef1234567' });
   assert.deepEqual(flakyIssueBase({ body: 'no mark', created_at: '2026-11-27T14:00:30Z' }), { at: '2026-11-27T14:00:30Z' });
 });
+
+test('#12784: a red or lost-shard run superseded by a newer finished green main run opens no break issue and asks no re-run', () => {
+  // 3 Dec 2026: run 47120319720 on e8148738ab (created 13:52:26Z) finished attempt 3 at 15:43:02Z with 90 lost shards,
+  // after newer main runs 47127349099 (14:29:59Z) and 47132233214 (14:54:58Z) had already finished green.
+  const newerGreen = trustRun(10, 'success', '2026-11-20T01:00:00Z');
+  const olderGreen = trustRun(8, 'success', '2026-11-19T00:00:00Z');
+  const newerPrGreen = { ...newerGreen, id: 11, event: 'pull_request' };
+  const newerRed = trustRun(12, 'failure', '2026-11-20T02:00:00Z');
+  const newerRunning = { ...newerGreen, id: 13, status: 'in_progress', conclusion: null };
+  eq(typeof trust.newerGreenRun, 'function', 'newerGreenRun is exported');
+  eq(
+    trust.newerGreenRun([olderGreen, newerPrGreen, newerRed, newerRunning], 9, '2026-11-20T00:00:00Z'),
+    null,
+    'no newer completed main green',
+  );
+  eq(trust.newerGreenRun([olderGreen, newerGreen, newerRed], 9, '2026-11-20T00:00:00Z')?.id, 10, 'finds newer completed main green');
+
+  const withWorkflowRuns = (runs, extra = {}) =>
+    trustRoutes({ previous: olderGreen, ...extra }).map((r) =>
+      r.path === '^/repos/o/r/actions/workflows/1/runs' ? { ...r, json: { workflow_runs: runs } } : r,
+    );
+
+  // Superseded lost-shard run (attempt 3, and attempt 1): no re-run, no lost-shard or time-limit issue.
+  for (const attempt of ['1', '3']) {
+    const res = mainTrust(
+      { WORKFLOW_NAME: 'Real-app journeys', CONCLUSION: 'failure', RUN_ATTEMPT: attempt },
+      withWorkflowRuns([newerGreen, olderGreen], {
+        jobs: [{ id: 5, name: 'Journeys (shard 1 of 1)', conclusion: 'failure' }],
+        annotations: [{ message: 'The job has exceeded the maximum execution time of 30m0s' }],
+      }),
+    );
+    eq(res.status, 0, `superseded journeys attempt ${attempt} exits clean: ${res.stderr}`);
+    eq(res.writes, [], `superseded journeys attempt ${attempt} writes nothing (no re-run, no issue): ${res.stdout}`);
+    assert.match(res.stdout, /Superseded by newer green \[run 10\]/);
+  }
+
+  // Superseded whole-run check (attempt 1 and 2): no re-run, no break issue.
+  for (const attempt of ['1', '2']) {
+    const res = mainTrust(
+      { WORKFLOW_NAME: 'PR checks', CONCLUSION: 'failure', RUN_ATTEMPT: attempt },
+      withWorkflowRuns([newerGreen, olderGreen]),
+    );
+    eq(res.status, 0, `superseded whole-run attempt ${attempt} exits clean: ${res.stderr}`);
+    eq(res.writes, [], `superseded whole-run attempt ${attempt} writes nothing: ${res.stdout}`);
+  }
+
+  // Planted fault: with only a newer red run or newer PR green run (no newer main green), the lost-shard issue STILL opens.
+  const unsuperseded = mainTrust(
+    { WORKFLOW_NAME: 'Real-app journeys', CONCLUSION: 'failure', RUN_ATTEMPT: '2' },
+    withWorkflowRuns([newerPrGreen, newerRed, olderGreen], {
+      jobs: [{ id: 5, name: 'Journeys (shard 1 of 1)', conclusion: 'failure' }],
+    }),
+  );
+  eq(
+    opened(unsuperseded),
+    [[LOST_SHARD_TITLE, ['regression']]],
+    `without a newer main green, lost-shard issue still opens: ${unsuperseded.stdout}`,
+  );
+});

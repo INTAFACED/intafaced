@@ -5,6 +5,8 @@
 export * from './contracts.js';
 export { flat, lit, litLight, limeA, solid, pro, litType, renderLitCss } from './tokens.js';
 export * from './components/index.js';
+/** Arrow keys between the buttons of one row, for a row the kit does not draw itself. */
+export { moveFocusByArrow } from './components/arrow-focus.js';
 export * from './components/b2-controls.js';
 export * from './components/b2-values.js';
 export { AssetIcon, hasAssetArt, type AssetIconProps } from './components/asset-icon.js';

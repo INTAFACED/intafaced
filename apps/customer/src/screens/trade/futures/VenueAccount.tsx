@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useBalance } from './desk-view';
+import { useBalance, useDeskView } from './desk-view';
 import { Segmented } from '@intafaced/ui/lit';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import type { VenueFeeRates, VenueMarket, VenueOtherFee, VenuePublicFees, VenueUp } from '../../../features/trade/venue-api';
@@ -411,11 +411,13 @@ function BillsPanel({ venue, owner }: { venue: VenueRef; owner: string }) {
 }
 
 function BillRow({ b, t }: { b: VenueBill; t: T }) {
+  const shown = useBalance();
+  const { hideBalances } = useDeskView();
   return (
     <tr
       data-bill={b.kind}
       data-venue-ref={b.venueRef}
-      data-amount={b.amount}
+      data-amount={hideBalances ? undefined : b.amount}
       data-ledger-tx={b.kind === 'builder_fee' ? (b.ledgerTxId ?? '') : undefined}
       data-liquidation={b.kind === 'liquidation' ? b.liquidationId : undefined}
     >
@@ -425,7 +427,7 @@ function BillRow({ b, t }: { b: VenueBill; t: T }) {
       <td data-cell="type">{t(`bill_${b.kind}`)}</td>
       <td data-cell="market">{b.symbol}</td>
       <td className="lt-num" data-cell="amount">
-        {t('Amount value', { amount: b.amount, asset: b.asset })}
+        {t('Amount value', { amount: shown(b.amount), asset: b.asset })}
       </td>
       <td data-cell="venue-id">{b.venueRef}</td>
       <td data-cell="ledger">

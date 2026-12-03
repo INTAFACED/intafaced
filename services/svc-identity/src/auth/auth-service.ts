@@ -9,6 +9,7 @@ import {
   approveKycCase,
   assertRejectable,
   listKycCases,
+  listKycCasesForStaff,
   openKycCase,
   rejectKycCase,
   type KycRejectDecision,
@@ -28,7 +29,7 @@ import type { KycCapabilitiesOutput, KycCapability } from '@intafaced/contracts/
 import { assertAttemptsLeft, readKycAttempts, type KycAttemptLimit } from '../kyc/attempts.js';
 import { TRADING_CAPABILITIES, TRADING_CHECKS_REVIEWER, tradingOnly } from '../kyc/trading-checks.js';
 import type { KycAttempts } from '@intafaced/contracts/identity-kyc-attempts';
-import type { KycCase } from '@intafaced/contracts/identity-kyc-cases';
+import type { KycCase, KycStaffCase } from '@intafaced/contracts/identity-kyc-cases';
 import type { SelfFreezeState } from '@intafaced/contracts/identity';
 import type { ApiKeyRevokedBy } from '@intafaced/contracts/api-keys';
 import type {
@@ -234,6 +235,7 @@ export class AuthError extends Error {
       | 'auth.kyc_self_review'
       | 'auth.kyc_agent_refused'
       | 'auth.kyc_reviewer_required'
+      | 'kyc.screening_held'
       | 'auth.mfa_not_enrolled'
       | 'identity.passkey_limit'
       | 'auth.webauthn_invalid'
@@ -481,6 +483,11 @@ export interface KycRecordView {
   createdAt: Date;
 }
 
+/** Staff queue row (`kyc.pending`): the pending record plus whether the account is held on a sanctions match. */
+export interface KycPendingRecordView extends KycRecordView {
+  screeningHeld: boolean;
+}
+
 // The rows this service reads, as the database returns them (postgres.js default types: int4 and bool as numbers and
 // booleans, int8 and count(*) as strings, timestamptz as Date, citext and enums as text, jsonb already parsed). Parsed
 // where they are read, so a renamed or retyped column fails at the read instead of flowing on with the wrong value.
@@ -503,6 +510,10 @@ const KycRow = z.object({
   created_at: z.date(),
 });
 type KycRow = z.infer<typeof KycRow>;
+
+const KycPendingRow = KycRow.extend({ screening_held: z.boolean() });
+const KycApprovableRow = z.object({ status: z.string(), held: z.boolean() });
+const TradingCheckRecordRow = z.object({ record_id: z.string() });
 
 const IdRow = z.object({ id: z.string() });
 const UserIdRow = z.object({ user_id: z.string() });
@@ -2960,10 +2971,10 @@ export class AuthService {
     // this service cannot overwrite each other's credential list. The writers in
     // enroll-passkey.ts, verify-passkey.ts and unenroll-passkey.ts take the same
     // lock, so the guarantee holds between all of them.
-    const existingCount = await transaction(this.sql, async (tx) => {
+    const { existingCount, revokedIds } = await transaction(this.sql, async (tx) => {
       // Locks the user row and applies the factor rule in the same transaction as the write.
       await assertMayAddFactor(tx, userId, actor, true);
-      const locked = WebauthnCredsRow.array().parse(await tx`SELECT webauthn_creds FROM users WHERE id = ${userId}`);
+      const locked = FactorGateRow.array().parse(await tx`SELECT totp_secret, webauthn_creds FROM users WHERE id = ${userId}`);
       if (!locked[0]) throw new AuthError('User not found', 'auth.not_found');
       const existing = asCredentialList(locked[0].webauthn_creds);
       if (existing.some((c) => c.credentialId === stored.credentialId)) {
@@ -2972,11 +2983,19 @@ export class AuthService {
       if (this.passkeyLimit !== undefined && existing.length >= this.passkeyLimit) {
         throw new AuthError('Passkey limit reached', 'identity.passkey_limit');
       }
+      const isFirstFactor = !accountHasSecondFactor(locked[0]);
       const next = [...existing, stored];
       await tx`UPDATE users SET webauthn_creds = ${tx.json(next as never)}, updated_at = now() WHERE id = ${userId}`;
       await queueFactorChangedNotice(tx, { userId, change: 'passkey_added', now: this.passwordResetNow() });
-      return existing.length;
+      const revoked =
+        isFirstFactor && actor.sessionId
+          ? IdRow.array().parse(
+              await tx`UPDATE sessions SET revoked = true WHERE user_id = ${userId} AND revoked = false AND id <> ${actor.sessionId} RETURNING id`,
+            )
+          : [];
+      return { existingCount: existing.length, revokedIds: revoked.map((r) => r.id) };
     });
+    for (const id of revokedIds) await syncNavigatorSessionClosed(this.sql, id);
     if (existingCount === 0) {
       await this.rank.awardXp({
         userId,
@@ -3691,6 +3710,14 @@ export class AuthService {
     return listKycCases(this.sql, userId, published, reasons);
   }
 
+  /** Staff view of a person's KYC cases (`kyc.historyFor`): includes staff-only `screeningHeld`. */
+  async listKycCasesForStaff(userId: string, limit: number, reasons: KycRejectReasons): Promise<KycStaffCase[]> {
+    const published = publishedKycRecordsListLimit(limit);
+    const users = IdRow.array().parse(await this.sql`SELECT id FROM users WHERE id = ${userId}`);
+    if (!users[0]) throw new AuthError('User not found', 'auth.not_found');
+    return listKycCasesForStaff(this.sql, { userId, limit: published, reasons });
+  }
+
   /** Where the person stands against the owner's limit on rejected requests (I-kyc-compliance-10). */
   async kycAttempts(userId: string): Promise<KycAttempts> {
     const { now: _now, ...standing } = await readKycAttempts(this.sql, this.kycAttemptLimit, userId);
@@ -3733,6 +3760,27 @@ export class AuthService {
   }
 
   /**
+   * Before an approval spends its four-eyes approval: refuses (`kyc.screening_held`) when the subject is held on an
+   * undecided sanctions match (`trading_checks.outcome = 'held'`). The approval transaction checks again under its
+   * user lock.
+   */
+  async assertKycApprovable(recordId: string): Promise<void> {
+    const [row] = KycApprovableRow.array().parse(
+      await this.sql`
+        SELECT r.status,
+               EXISTS(SELECT 1 FROM trading_checks tc WHERE tc.user_id = r.user_id AND tc.outcome = 'held') AS held
+        FROM kyc_records r
+        WHERE r.id = ${recordId}`,
+    );
+    if (row?.status === 'pending' && row.held) {
+      throw new AuthError(
+        'This account is held on a sanctions match; resolve the screening hold before approving any verification',
+        'kyc.screening_held',
+      );
+    }
+  }
+
+  /**
    * Refuses (`kyc.case_state`) a reject the decision would refuse anyway (a record no longer pending, unless it is the
    * same reject again), so the router checks it before the four-eyes approval is spent.
    */
@@ -3740,13 +3788,13 @@ export class AuthService {
     await assertRejectable(this.sql, recordId, decision);
   }
 
-  async listPendingKyc(limit: number): Promise<KycRecordView[]> {
+  async listPendingKyc(limit: number): Promise<KycPendingRecordView[]> {
     const published = publishedKycPendingLimit(limit);
-    const rows = KycRow.array().parse(
+    const rows = KycPendingRow.array().parse(
       await this
-        .sql`SELECT id, user_id, tier, jurisdiction, provider_ref, status, reviewed_by, reviewed_at, expires_at, created_at FROM kyc_records WHERE status = 'pending' ORDER BY created_at ASC LIMIT ${published}`,
+        .sql`SELECT id, user_id, tier, jurisdiction, provider_ref, status, reviewed_by, reviewed_at, expires_at, created_at, EXISTS(SELECT 1 FROM trading_checks tc WHERE tc.user_id = kyc_records.user_id AND tc.outcome = 'held') AS screening_held FROM kyc_records WHERE status = 'pending' ORDER BY created_at ASC LIMIT ${published}`,
     );
-    return rows.map(toKycRecord);
+    return rows.map((row) => ({ ...toKycRecord(row), screeningHeld: row.screening_held }));
   }
 
   async getKycRecord(recordId: string): Promise<KycRecordView | null> {
@@ -3773,6 +3821,7 @@ export class AuthService {
     assertOperatorKycReview({ service: input.service, kid: input.kid });
     const reviewerId = requireKycReviewer(input.reviewerId);
     const outcome = await transaction(this.sql, async (tx) => {
+      await tx`SELECT id FROM users WHERE id = (SELECT user_id FROM kyc_records WHERE id = ${input.recordId}) FOR UPDATE`;
       const rows = KycRow.array().parse(
         await tx`SELECT id, user_id, tier, jurisdiction, provider_ref, status, reviewed_by, reviewed_at, expires_at, created_at FROM kyc_records WHERE id = ${input.recordId} FOR UPDATE`,
       );
@@ -3782,6 +3831,15 @@ export class AuthService {
       if (row.status === 'approved') return { record: toKycRecord(row), granted: false };
       if (row.status !== 'pending') {
         throw new AuthError(`KYC record is ${row.status}; only a pending record can be approved`, 'auth.kyc_not_pending');
+      }
+      const [held] = TradingCheckRecordRow.array().parse(
+        await tx`SELECT record_id FROM trading_checks WHERE user_id = ${row.user_id} AND outcome = 'held' FOR UPDATE`,
+      );
+      if (held) {
+        throw new AuthError(
+          'This account is held on a sanctions match; resolve the screening hold before approving any verification',
+          'kyc.screening_held',
+        );
       }
       const updated = KycRow.array().parse(
         await tx`UPDATE kyc_records SET status = 'approved', reviewed_at = now(), reviewed_by = ${reviewerId}, expires_at = ${input.expiresAt ?? null} WHERE id = ${row.id} RETURNING id, user_id, tier, jurisdiction, provider_ref, status, reviewed_by, reviewed_at, expires_at, created_at`,

@@ -93,4 +93,11 @@ export const protocolVenueWalletCheckOutputSchema = z.object({
   expiresAt: z.string().nullable(),
 });
 
+/** Service-only wallet sanctions screen (svc-trade -> svc-protocol) for a withdrawal destination address. */
+export const protocolVenueWalletScreenInputSchema = z.object({ address });
+export const protocolVenueWalletScreenOutputSchema = z.object({
+  address: z.string(),
+  clear: z.literal(true),
+});
+
 export type ProtocolVenueWalletConnection = z.infer<typeof protocolVenueWalletConnectionSchema>;

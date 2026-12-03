@@ -903,6 +903,9 @@ test(`${J} outside: the wallet is a browser wallet for the rest of the app: Mone
   }
   await review.getByRole('button', { name: /^(Open|Place) long/ }).click();
   await sign();
+  await expect(review.getByTestId('venue-outcome').last()).toContainText('Open on the venue.', { timeout: 30_000 });
+  await review.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByTestId('venue-blotter').getByRole('button', { name: 'Open orders', exact: true }).click();
   // The person's only BTC-PERP order (#8's two rest on the spot market).
   const rows = page.getByTestId('venue-open-orders').locator('tbody tr').filter({ hasText: 'BTC-PERP' });
   await expect(rows).toHaveCount(1, { timeout: 30_000 });

@@ -167,7 +167,6 @@
       "kind": "role",
       "role": "button",
       "from": [
-        "apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-26.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-35.pw.mjs",
         "project-state:tooling/beta/ready.mjs"
@@ -207,6 +206,7 @@
       "from": ["apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs"]
     },
     { "kind": "role", "role": "button", "name": "${source}", "from": ["apps/customer/tests/real-app/J-derivatives-03.pw.mjs"] },
+    { "kind": "role", "role": "button", "name": "/ · /", "from": ["apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs"] },
     {
       "kind": "role",
       "role": "button",

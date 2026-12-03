@@ -1,8 +1,10 @@
 import { useCallback, useRef, useState } from 'react';
-import { Bell, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { Pencil, Trash2 } from 'lucide-react';
 import { Button, ButtonLink, Field, Select } from '@intafaced/ui/lit';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import type { Resource } from '../../../shared/resource';
+import { usePreferences } from '../../../shared/preferences';
+import { stamp } from '../../../shared/time';
 import { Failure } from '../../../shared/ui';
 import { useSession } from '../../../features/session/session';
 import type { VenueMarket } from '../../../features/trade/venue-api';
@@ -16,9 +18,12 @@ import {
   type AlertList,
   type PriceAlert,
 } from '../../notifications/notify-api';
+import { isOff } from '../../notifications/use-triggers';
 import { alertSymbolOf as symbolOf, isOpenPriceAlert } from '../../charts/alerts/chart-alerts';
 import { deskAlertsCopy } from './alerts-copy';
-import { useDeskAlerts } from './desk-alerts-read';
+import { conditionOf, firingsOf, useDeskAlerts, useDeskTriggers } from './desk-alerts-read';
+import { CloseKey, OverlayIcon } from './overlay-parts';
+import { usePopover } from './popover';
 import { isPrice, stepPrice } from './price-step';
 import './alerts.css';
 
@@ -29,7 +34,7 @@ import './alerts.css';
 export type AlertDialogState = { mode: 'create'; symbol?: string } | { mode: 'edit'; alert: PriceAlert };
 
 /**
- * The perp desk's alerts: the panel the top bar's bell opens (the person's price alerts, their empty state and Add alert)
+ * The perp desk's alerts: the panel the top bar's bell opens (the alerts that fired, the person's open ones, their empty state and Add alert)
  * and the alert dialog beside it (market, trigger, target price, Cancel and Save), which the chart's alert key opens too.
  * Both are drawn inside the desk, so they keep its palette; every call goes through `notify-api.ts`. An alert made here
  * names the venue's market by its symbol.
@@ -41,6 +46,7 @@ export function DeskAlerts({
   closePanel,
   dialog,
   setDialog,
+  bell,
 }: {
   market: VenueMarket;
   /** The venue's listed perps, so an alert named on another of them shows that market's mark and tick. */
@@ -49,11 +55,27 @@ export function DeskAlerts({
   closePanel: () => void;
   dialog: AlertDialogState | null;
   setDialog: (next: AlertDialogState | null) => void;
+  /** The top bar's key the panel hangs from. */
+  bell?: React.RefObject<HTMLButtonElement | null>;
 }) {
   const { api, userId } = useSession();
+  const hub = useRef<HTMLElement | null>(null);
+  const closeDialog = () => {
+    setDialog(null);
+    hub.current?.focus({ preventScroll: true });
+  };
+  const { id, key } = usePopover(panel || dialog !== null, dialog ? closeDialog : closePanel, '[data-testid="perps-alerts-bell"]');
   if (!panel && !dialog) return null;
   return (
-    <div className="pda" data-testid="perps-alerts-layer">
+    <div
+      id={id}
+      className="pda"
+      data-testid="perps-alerts-layer"
+      ref={(el) => {
+        key.current = bell?.current ?? null;
+        hangFrom(el, key.current);
+      }}
+    >
       {userId ? (
         <SignedIn
           api={api}
@@ -61,38 +83,33 @@ export function DeskAlerts({
           market={market}
           perps={perps}
           panel={panel}
-          closePanel={closePanel}
           dialog={dialog}
           setDialog={setDialog}
+          closeDialog={closeDialog}
+          hub={hub}
         />
       ) : (
-        <SignedOut
-          close={() => {
-            closePanel();
-            setDialog(null);
-          }}
-        />
+        <SignedOut />
       )}
     </div>
   );
 }
 
-function SignedOut({ close }: { close: () => void }) {
+function SignedOut() {
   const { t } = deskAlertsCopy.useCopy();
   const here = typeof location === 'undefined' ? '/trade/perps' : location.pathname + location.search;
   return (
     <section
-      className="pda-hub"
+      className="lo-panel lo-menu lo-alerts"
       role="dialog"
       aria-label={t('Alerts')}
       data-testid="perps-alerts"
       ref={focusOnOpen}
-      onKeyDown={escape(close)}
       tabIndex={-1}
     >
-      <HubHead close={close} />
-      <div className="pda-empty">
-        <Bell aria-hidden="true" className="pda-bell" />
+      <HubHead />
+      <div className="lo-alerts-empty">
+        <OverlayIcon name="bell" className="lo-alert-bell" />
         <p>{t('Signed out')}</p>
         <ButtonLink size="sm" href={`/login?redirect=${encodeURIComponent(here)}`}>
           {t('Sign in')}
@@ -108,18 +125,20 @@ function SignedIn({
   market,
   perps,
   panel,
-  closePanel,
   dialog,
   setDialog,
+  closeDialog,
+  hub,
 }: {
   api: ApiClient;
   userId: string;
   market: VenueMarket;
   perps: readonly VenueMarket[];
   panel: boolean;
-  closePanel: () => void;
   dialog: AlertDialogState | null;
   setDialog: (next: AlertDialogState | null) => void;
+  closeDialog: () => void;
+  hub: React.RefObject<HTMLElement | null>;
 }) {
   const list = useDeskAlerts(api, userId);
   const resource: ListResource = list.failure
@@ -128,15 +147,18 @@ function SignedIn({
       ? { status: 'ready', data: list.data }
       : { status: 'loading' };
   const [notice, setNotice] = useState<string | null>(null);
-  const hub = useRef<HTMLElement | null>(null);
-  const hubRef = useCallback((el: HTMLElement | null) => {
-    hub.current = el;
-    focusOnOpen(el);
-  }, []);
-  const closeDialogBackToHub = () => {
-    setDialog(null);
-    hub.current?.focus({ preventScroll: true });
-  };
+  const triggers = useDeskTriggers(api, userId);
+  const [tab, setTab] = useState<HubTab | null>(null);
+  if (tab === null && list.data && (triggers.data || triggers.failure)) {
+    setTab(firingsOf(list.data.items, triggers.data?.items ?? []).length > 0 ? 'activity' : 'manage');
+  }
+  const hubRef = useCallback(
+    (el: HTMLElement | null) => {
+      hub.current = el;
+      focusOnOpen(el);
+    },
+    [hub],
+  );
   return (
     <>
       {dialog ? (
@@ -148,10 +170,11 @@ function SignedIn({
           perps={perps}
           state={dialog}
           beside={panel}
-          onClose={closeDialogBackToHub}
+          onClose={closeDialog}
           onSaved={(words) => {
-            closeDialogBackToHub();
+            closeDialog();
             setNotice(words);
+            setTab('manage');
             list.reload();
           }}
         />
@@ -162,9 +185,11 @@ function SignedIn({
           api={api}
           list={resource}
           reload={list.reload}
+          triggers={triggers}
+          tab={tab}
+          setTab={setTab}
           notice={notice}
           setNotice={setNotice}
-          close={closePanel}
           add={() => setDialog({ mode: 'create' })}
           edit={(alert) => setDialog({ mode: 'edit', alert })}
         />
@@ -174,34 +199,37 @@ function SignedIn({
 }
 
 type ListResource = Resource<AlertList>;
+type HubTab = 'activity' | 'manage';
 
-function HubHead({ close, add }: { close: () => void; add?: () => void }) {
+function HubHead({ add }: { add?: () => void }) {
   const { t } = deskAlertsCopy.useCopy();
   return (
-    <header className="pda-hub-head">
-      <h2 className="pda-title">{t('Alerts')}</h2>
+    <header className="lo-alerts-head">
+      <h2 className="lo-alerts-title">{t('Alerts')}</h2>
       {add ? (
-        <Button tone="quiet" size="sm" onClick={add} data-testid="perps-alerts-new">
-          <Plus aria-hidden="true" />
+        <Button tone="bare" className="lo-alerts-new" onClick={add} data-testid="perps-alerts-new">
+          <OverlayIcon name="plus" className="lo-plus-tiny" />
           {t('Add new')}
         </Button>
       ) : null}
-      <Button tone="quiet" size="sm" aria-label={t('Close alerts')} title={t('Close alerts')} onClick={close}>
-        <X aria-hidden="true" />
-      </Button>
     </header>
   );
 }
 
-/** The bell's panel: the person's open and paused price alerts, newest first, each with Edit and Delete. */
+/**
+ * The bell's panel, newest first: Activity, each alert that fired; Manage, the person's open and paused price alerts, each
+ * with Edit and Delete.
+ */
 function AlertsPanel({
   hubRef,
   api,
   list,
   reload,
+  triggers,
+  tab,
+  setTab,
   notice,
   setNotice,
-  close,
   add,
   edit,
 }: {
@@ -209,16 +237,23 @@ function AlertsPanel({
   api: ApiClient;
   list: ListResource;
   reload: () => void;
+  triggers: ReturnType<typeof useDeskTriggers>;
+  /** Null until both lists are read; then what fired, else the open alerts, and no later read moves it. */
+  tab: HubTab | null;
+  setTab: (next: HubTab) => void;
   notice: string | null;
   setNotice: (words: string | null) => void;
-  close: () => void;
   add: () => void;
   edit: (alert: PriceAlert) => void;
 }) {
   const { t } = deskAlertsCopy.useCopy();
   const [deleting, setDeleting] = useState<string | null>(null);
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
+  const { timeZone } = usePreferences();
   const rows = list.status === 'ready' ? list.data.items.filter(isOpenPriceAlert) : [];
+  const fired = list.status === 'ready' ? firingsOf(list.data.items, triggers.data?.items ?? []) : [];
+  const unread = triggers.failure && !isOff(triggers.failure) ? triggers.failure : null;
+  const nothing = rows.length === 0 && fired.length === 0 && !unread;
   async function remove(row: PriceAlert) {
     setDeleting(row.id);
     setFailure(null);
@@ -232,15 +267,14 @@ function AlertsPanel({
   const canFire = list.status === 'ready' ? list.data.evaluation : null;
   return (
     <section
-      className="pda-hub"
+      className="lo-panel lo-menu lo-alerts"
       role="dialog"
       aria-label={t('Alerts')}
       data-testid="perps-alerts"
       ref={hubRef}
-      onKeyDown={escape(close)}
       tabIndex={-1}
     >
-      <HubHead close={close} add={list.status === 'ready' ? add : undefined} />
+      <HubHead add={list.status === 'ready' ? add : undefined} />
       {notice ? (
         <p className="pda-notice" role="status">
           {notice}
@@ -252,19 +286,61 @@ function AlertsPanel({
           {t('Cannot fire', { why: t(canFire.code) })}
         </p>
       ) : null}
-      {list.status === 'loading' ? (
-        <p className="pda-empty" role="status" aria-busy="true">
+      {list.status === 'ready' && tab && !nothing ? (
+        <div className="lo-tabs" role="tablist" aria-label={t('Alert tabs')}>
+          {(['activity', 'manage'] as const).map((one) => (
+            <Button
+              key={one}
+              tone="bare"
+              className="lo-tab"
+              role="tab"
+              aria-selected={one === tab}
+              data-testid={`perps-alerts-tab-${one}`}
+              onClick={() => setTab(one)}
+            >
+              {t(one)}
+            </Button>
+          ))}
+        </div>
+      ) : null}
+      {list.status === 'loading' || (list.status === 'ready' && !tab) ? (
+        <p className="lo-alerts-empty" role="status" aria-busy="true">
           {t('Loading')}
         </p>
       ) : list.status === 'failed' ? (
         <div className="pda-body">
           <Failure result={list.failure} retry={reload} />
         </div>
+      ) : tab === 'activity' && !nothing ? (
+        <>
+          {unread ? (
+            <div className="pda-body">
+              <Failure result={unread} retry={triggers.reload} />
+            </div>
+          ) : null}
+          {fired.length > 0 ? (
+            <ul className="pda-list" aria-label={t('Activity list')}>
+              {fired.map((one) => (
+                <li key={one.key} className="pda-row" data-testid="perps-alert-fired">
+                  <span className="pda-row-market">{one.symbol}</span>
+                  <span className="pda-row-rule">
+                    {t(`fired ${one.condition}`)} <span className="lt-num">{one.targetPrice}</span>
+                  </span>
+                  <time className="pda-row-time" dateTime={one.firedAt}>
+                    {stamp(one.firedAt, timeZone)}
+                  </time>
+                </li>
+              ))}
+            </ul>
+          ) : unread ? null : (
+            <p className="lo-alerts-empty">{t('None fired')}</p>
+          )}
+        </>
       ) : rows.length === 0 ? (
-        <div className="pda-empty">
-          <Bell aria-hidden="true" className="pda-bell" />
+        <div className="lo-alerts-empty">
+          <OverlayIcon name="bell" className="lo-alert-bell" />
           <p>{t('Empty')}</p>
-          <Button size="sm" onClick={add} data-testid="perps-alerts-add">
+          <Button tone="bare" className="lo-btn" onClick={add} data-testid="perps-alerts-add">
             {t('Add alert')}
           </Button>
         </div>
@@ -335,36 +411,34 @@ function AlertDialog({
   const start = state.mode === 'create' ? (state.symbol ?? market.symbol) : market.symbol;
   const [symbol, setSymbol] = useState(editing ? symbolOf(editing) : start);
   const [condition, setCondition] = useState<AlertCondition>(editing ? conditionOf(editing) : 'greater_than');
+  const listed = (name: string) => (name === market.symbol ? market : perps.find((m) => m.symbol === name));
   const markOf = (name: string) => {
-    const named = name.trim() === market.symbol ? market : perps.find((m) => m.symbol === name.trim());
-    return named?.mark.known ? named.mark.value : null;
+    const mark = listed(name)?.mark;
+    return mark?.known ? mark.value : null;
   };
   const [price, setPrice] = useState(editing ? editing.targetPrice : (markOf(start) ?? ''));
   const [targetSetByPerson, setTargetSetByPerson] = useState(editing !== null);
   const changePrice = (next: string) => {
     setTargetSetByPerson(true);
     setPrice(next);
-    if (invalid === 'price') setInvalid(null);
+    setInvalid(false);
   };
-  const [invalid, setInvalid] = useState<'market' | 'price' | null>(null);
+  const [invalid, setInvalid] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
-  const named = symbol.trim() === market.symbol ? market : perps.find((m) => m.symbol === symbol.trim());
   const mark = markOf(symbol);
-  const tick = named?.tickSize ?? null;
+  const tick = listed(symbol)?.tickSize ?? null;
   async function save() {
-    const name = symbol.trim();
     const target = price.trim();
-    if (!name) return setInvalid('market');
-    if (!isPrice(target)) return setInvalid('price');
-    setInvalid(null);
+    if (!isPrice(target)) return setInvalid(true);
+    setInvalid(false);
     setFailure(null);
     setBusy(true);
     const result = editing
       ? await updatePriceAlert(api, editing.id, { targetPrice: target, condition }, userId)
       : await createPriceAlert(
           api,
-          { marketId: name, venue: true, condition, direction: directionOfCondition(condition), targetPrice: target },
+          { marketId: symbol, venue: true, condition, direction: directionOfCondition(condition), targetPrice: target },
           userId,
         );
     setBusy(false);
@@ -374,20 +448,17 @@ function AlertDialog({
   const title = t(editing ? 'Edit price alert' : 'Add price alert');
   return (
     <section
-      className="pda-dialog"
+      className="lo-panel lo-alert-modal"
       data-beside={beside || undefined}
       role="dialog"
       aria-label={title}
       data-testid="perps-alert-dialog"
       ref={focusOnOpen}
-      onKeyDown={escape(onClose)}
       tabIndex={-1}
     >
-      <header className="pda-dialog-head">
-        <h2 className="pda-title">{title}</h2>
-        <Button tone="quiet" size="sm" aria-label={t('Close dialog')} title={t('Close dialog')} onClick={onClose}>
-          <X aria-hidden="true" />
-        </Button>
+      <header className="lo-alert-head">
+        <h2 className="lo-alert-title">{title}</h2>
+        <CloseKey label={t('Close dialog')} onClick={onClose} />
       </header>
       <form
         className="pda-form"
@@ -398,20 +469,19 @@ function AlertDialog({
           void save();
         }}
       >
-        <Field
-          label={t('Market')}
-          value={symbol}
-          readOnly={editing !== null}
-          autoComplete="off"
-          spellCheck={false}
-          onChange={(event) => {
-            const next = event.target.value;
-            setSymbol(next);
-            if (!targetSetByPerson) setPrice(markOf(next) ?? '');
-            if (invalid === 'market') setInvalid(null);
-          }}
-          error={invalid === 'market' ? t('Market required', { symbol: market.symbol }) : undefined}
-        />
+        {editing ? (
+          <Field label={t('Market')} value={symbol} readOnly />
+        ) : (
+          <Select
+            label={t('Market')}
+            value={symbol}
+            options={[...new Set([symbol, market.symbol, ...perps.map((m) => m.symbol)])].sort()}
+            onChange={(next) => {
+              setSymbol(next);
+              if (!targetSetByPerson) setPrice(markOf(next) ?? '');
+            }}
+          />
+        )}
         <Select
           label={t('Trigger')}
           value={condition}
@@ -425,8 +495,25 @@ function AlertDialog({
           autoComplete="off"
           value={price}
           onChange={(event) => changePrice(event.target.value)}
-          hint={mark ? t('Mark', { price: mark }) : t('Mark unknown')}
-          error={invalid === 'price' ? t('Price invalid') : undefined}
+          hint={
+            mark ? (
+              <Button
+                tone="bare"
+                className="pda-mark"
+                title={t('Use mark')}
+                data-testid="perps-alert-mark"
+                onClick={() => {
+                  changePrice(mark);
+                  setTargetSetByPerson(false);
+                }}
+              >
+                {t('Mark', { price: mark })}
+              </Button>
+            ) : (
+              t('Mark unknown')
+            )
+          }
+          error={invalid ? t('Price invalid') : undefined}
           after={
             tick ? (
               <span className="pda-steps" data-lit-keys="step">
@@ -450,11 +537,11 @@ function AlertDialog({
             ) : undefined
           }
         />
-        <p className="pda-note">{t(editing?.frequency === 'every_crossing' ? 'Fires each crossing' : 'Fires once')}</p>
+        <p className="lo-alert-note">{t(editing?.frequency === 'every_crossing' ? 'Fires each crossing' : 'Fires once')}</p>
         {failure ? (
           failure.code === 'alert.venue_market_unlisted' ? (
             <p className="pda-error" role="alert">
-              {t('Unlisted', { symbol: symbol.trim() })}
+              {t('Unlisted', { symbol })}
             </p>
           ) : failure.code === 'notify.venue_markets_unavailable' ? (
             <p className="pda-error" role="alert">
@@ -464,9 +551,11 @@ function AlertDialog({
             <Failure result={failure} />
           )
         ) : null}
-        <footer className="pda-foot">
-          <Button onClick={onClose}>{t('Cancel')}</Button>
-          <Button tone="primary" type="submit" busy={busy} data-testid="perps-alert-save">
+        <footer className="lo-alert-foot">
+          <Button tone="bare" className="lo-btn lo-alert-cancel" onClick={onClose}>
+            {t('Cancel')}
+          </Button>
+          <Button tone="bare" className="lo-btn lo-alert-save" type="submit" busy={busy} data-testid="perps-alert-save">
             {t('Save alert')}
           </Button>
         </footer>
@@ -475,16 +564,17 @@ function AlertDialog({
   );
 }
 
-/** The market a stored alert names: the venue's symbol, or one of ours by its id. */
-/** A stored alert's condition; one stored before conditions existed is the level its direction names. */
-const conditionOf = (row: PriceAlert): AlertCondition => row.condition ?? (row.direction === 'below' ? 'less_than' : 'greater_than');
-
 /** A panel takes the focus as it opens, so the keyboard is in it and Escape closes it. */
 function focusOnOpen(el: HTMLElement | null) {
   el?.focus({ preventScroll: true });
 }
-const escape = (close: () => void) => (event: React.KeyboardEvent) => {
-  if (event.key !== 'Escape') return;
-  event.stopPropagation();
-  close();
-};
+
+/** The panel hangs from its key: its end edge just past the key's, wherever the bar puts it. */
+function hangFrom(layer: HTMLElement | null, key: HTMLElement | null) {
+  const room = layer?.offsetParent?.getBoundingClientRect();
+  const at = key?.getBoundingClientRect();
+  if (!layer || !room || !at) return;
+  const end = getComputedStyle(layer).direction === 'rtl' ? at.left - room.left : room.right - at.right;
+  layer.style.setProperty('--pda-end', `${Math.max(8, end - 4)}px`);
+  layer.style.setProperty('--pda-top', `${at.bottom - room.top + 6}px`);
+}

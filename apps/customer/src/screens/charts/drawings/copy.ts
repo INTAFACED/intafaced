@@ -62,7 +62,6 @@ const messages = {
   'Clear all body': 'This removes every drawing on this chart. You can undo it with Ctrl+Z until you leave the page.',
   'Clear all confirm': 'Clear all',
   Cancel: 'Cancel',
-  'Continuous draw': 'Continuous draw',
   'Magnet on': 'Magnet on',
   'Magnet off': 'Magnet off',
   'Magnet blank': 'Magnet is off: no magnet sensitivity is set.',

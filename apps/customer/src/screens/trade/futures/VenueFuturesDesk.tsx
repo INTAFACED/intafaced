@@ -120,9 +120,9 @@ export interface DeskParts {
   chartLayersOf: (market: VenueMarket) => DeskParts['chartLayers'];
   ticket: React.ReactNode;
   /**
-   * Set by a frame whose ticket can be taken off the desk: puts it back. Every key that brings the ticket up (the book's
-   * Long and Short, a price on the ladder, the trading keys) calls it first when the ticket is not
-   * drawn, and the ticket is drawn at once, so that key fills it.
+   * Set by a frame whose ticket can be off the desk or hidden: shows it. Every key that brings the ticket up (the book's
+   * Long and Short, a price on the ladder, an empty tab's Trade, the trading keys) calls it first, and the ticket is drawn
+   * at once, so that key fills it.
    */
   openTicket: RefObject<(() => void) | null>;
   /**
@@ -359,8 +359,9 @@ function Contracts({
     };
   }, []);
   const openTicket = useRef<(() => void) | null>(null);
-  const needTicket = () => {
-    if (!ticketRef.current) flushSync(() => openTicket.current?.());
+  const needTicket = () => flushSync(() => openTicket.current?.());
+  const holdTicket = () => {
+    if (ticketRef.current && !ticketRef.current.closest('[data-trading-keys]')) holdInView(ticketRef.current);
   };
   // J-derivatives-32: every stop and target in dollars after the venue's fee and ours, from the venue's own figures.
   const positionsNow = account.positions.data?.value ?? [];
@@ -389,19 +390,19 @@ function Contracts({
     needTicket();
     setSide(s);
     if (fill) ticketHandle.current?.fill(s, fill);
-    if (ticketRef.current) holdInView(ticketRef.current);
+    holdTicket();
   };
   const flattenHold = useRef<FlattenHoldHandle | null>(null);
   const keys: DeskKeys = {
     trade: (s, type) => {
       needTicket();
       setSide(s);
-      if (ticketRef.current) holdInView(ticketRef.current);
+      holdTicket();
       ticketHandle.current?.key(s, type);
     },
     focusSize: () => {
       needTicket();
-      if (ticketRef.current) holdInView(ticketRef.current);
+      holdTicket();
       ticketHandle.current?.focusSize();
     },
     holdFlatten: () => flattenHold.current?.start(),
@@ -413,11 +414,11 @@ function Contracts({
     pendingFill.current = fill ? { side: s, fill } : null;
     setSide(s);
     choose(shown.symbol);
-    if (ticketRef.current) holdInView(ticketRef.current);
+    holdTicket();
   };
   const toTicketField = () => {
     needTicket();
-    if (ticketRef.current) holdInView(ticketRef.current);
+    holdTicket();
     ticketRef.current?.querySelector<HTMLElement>('input:not([disabled]), button:not([disabled])')?.focus({ preventScroll: true });
   };
   const topRow = {
@@ -464,7 +465,7 @@ function Contracts({
         // With a wallet, the stop and target are the draggable lines the venue holds (ExitLines), drawn once.
         .filter((line) => !owner || (line.kind !== 'stop' && line.kind !== 'target'))
         .filter((line) => (line.order ? drawsOrderKind(look, orderKindOf(line.order)) : look.openPositions))
-        .map((line) => chartLineOf(line, t, position, look.pnlUnit, hideBalances))
+        .map((line) => chartLineOf(line, t, position, look.pnlUnit))
         .concat(
           restingLines(
             shown.symbol,

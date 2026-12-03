@@ -224,6 +224,8 @@ test(`${J} #4 a member with a read role opens the key page: create and revoke ar
   const member = await api(memberWho);
   const added = await me.post('/api/identity/trpc/addOrgMember', { orgId, memberId: member.userId, role: 'trader' });
   expect(added.status, JSON.stringify(added.body).slice(0, 300)).toBe(200);
+  const accepted = await member.post('/api/identity/trpc/acceptOrgInvite', { orgId });
+  expect(accepted.status, JSON.stringify(accepted.body).slice(0, 300)).toBe(200);
   const ownerArea = () => page.locator(`[data-testid="api-keys__org"][data-org-id="${orgId}"]`);
   const memberArea = () => memberPage.locator(`[data-testid="api-keys__org"][data-org-id="${orgId}"]`);
   async function ownerSetsRole(label) {

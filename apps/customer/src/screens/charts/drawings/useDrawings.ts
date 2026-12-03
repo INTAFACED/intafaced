@@ -192,11 +192,12 @@ export interface DrawingsApi {
   setSize(id: string, size: number): void;
   setTone(id: string, tone: Tone): void;
   setLevels(id: string, levels: readonly string[]): void;
-  continuous: boolean;
-  setContinuous(on: boolean): void;
   magnet: boolean;
   setMagnet(on: boolean): void;
   magnetAvailable: boolean;
+  /** The tool stays picked after each drawing, until another is. */
+  continuous: boolean;
+  setContinuous(on: boolean): void;
   checked: readonly string[];
   toggleChecked(id: string): void;
   groupChecked(): void;
@@ -279,9 +280,9 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
   const doc = live ?? hist.present;
 
   const [tool, setToolState] = useState<ToolId>('cursor');
+  const [continuous, setContinuous] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [checked, setChecked] = useState<string[]>([]);
-  const [continuous, setContinuous] = useState(false);
   const [magnetOn, setMagnetOn] = useState(false);
   const [textValue, setTextValue] = useState('Text');
   const [textSize, setTextSize] = useState(SIZE_DEFAULT);

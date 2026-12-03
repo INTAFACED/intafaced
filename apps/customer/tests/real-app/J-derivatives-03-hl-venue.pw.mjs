@@ -1,11 +1,13 @@
 // World: book, gates, restart, stack
 import { randomBytes } from 'node:crypto';
 import { test, expect } from './journey.mjs';
-import { fromUnits, journeyState, toUnits } from './stack.mjs';
+import { api, fromUnits, journeyState, toUnits } from './stack.mjs';
 import { signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import {
+  connectVenueWallet,
   continueInWallet,
+  doorOk,
   startVenueSession,
   hyperliquidForThisFile,
   openVenueDesk,
@@ -75,6 +77,16 @@ test.beforeAll(async ({ browser }) => {
   }
 });
 
+/**
+ * Live only: the new desk's day P&L reads the account's history, so each live run asks for it once, before any write,
+ * and its recording holds the answer every replay serves. Each worker writes the recording afresh, so each one asks.
+ */
+test.beforeAll(async () => {
+  if (venue.kind !== 'hl-testnet') return;
+  const me = await api(run.read().account);
+  doorOk(await me.get(`/api/v1/venue/account-history?owner=${venue.trader}&range=day`));
+});
+
 function state() {
   const s = run.read();
   const walletKey = venue.key ?? s.walletKey;
@@ -84,6 +96,7 @@ function state() {
 
 async function desk(page) {
   const s = state();
+  await connectVenueWallet(s.account, s.walletKey);
   const wallet = await openVenueDesk(page, s.account, DESK, s.walletKey);
   await expect(page.getByTestId('venue-contract-strip').getByRole('heading')).toContainText(SYMBOL, { timeout: 30_000 });
   return { ...s, wallet, owner: wallet.address.toLowerCase() };
@@ -189,7 +202,7 @@ test(`${J} #1 sets a stop loss and a take profit for the whole position: both re
   stepPicture,
 }) => {
   test.setTimeout(360_000);
-  const { owner } = await desk(page);
+  const { account, walletKey, owner } = await desk(page);
   // TEST funding on the simulator only: on the test network the trader's own account already holds TEST USDC.
   if (!sessionVenue) await fundOnSimulator(owner);
   // TEST setup: whatever an earlier run cut short left on the funded account (exit orders, a position) is cleared first;
@@ -207,6 +220,8 @@ test(`${J} #1 sets a stop loss and a take profit for the whole position: both re
   const takeProfit = times(toUnits(ask), 15_000, market.tickSize, true);
   const stopLoss = times(toUnits(bid), 6_000, market.tickSize, false);
 
+  // Refresh the 60 s TEST venue-wallet connection right before the signed actions, in case flattening an earlier run used part of it.
+  await connectVenueWallet(account, walletKey);
   // The journey's start: a trading session where the venue needs one, a leverage, and a TEST long open on the venue.
   if (sessionVenue) await startVenueSession(page);
   const margin = page.getByTestId('venue-margin');

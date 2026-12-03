@@ -20,7 +20,10 @@ export interface DeskEvents {
 }
 
 export type DeskView = {
-  /** Privacy mode: every balance, margin and profit or loss figure on the desk is drawn as a mask. */
+  /**
+   * Privacy mode: every balance, margin, profit or loss, size, and entry or order price on the desk is drawn as a mask,
+   * and the chart draws none of the account's lines (a line on a priced axis is its price).
+   */
   hideBalances: boolean;
   /** The account's perpetual order defaults; undefined on a desk that offers no choice (the ticket keeps its own). */
   orders?: DeskOrderDefaults;

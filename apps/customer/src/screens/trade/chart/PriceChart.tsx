@@ -8,6 +8,7 @@
  * Colours come from the app's tokens at mount (`--if-*`), never from literals here.
  */
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { chartValue } from '../../../shared/chart-value';
 import { usePreferences } from '../../../shared/preferences';
 import { useChartOptionsInPlace } from '../../../shared/chart-stage';
@@ -145,6 +146,8 @@ export interface PriceChartProps {
    * price and time scales, log scale and grid lines. Absent, everything shows on a linear scale, as before.
    */
   view?: ChartView;
+  /** Where the readout is drawn, when the room has a bar for it (null until that bar is there); absent, above the plot. */
+  legendAt?: HTMLElement | null;
 }
 
 export interface ChartView {
@@ -194,8 +197,9 @@ export function PriceChart({
   onHost,
   symbol = '',
   view = SHOW_ALL,
+  legendAt,
 }: PriceChartProps) {
-  const { upColor, language } = usePreferences();
+  const { upColor, accessibleColours, language } = usePreferences();
   const host = useRef<HTMLDivElement>(null);
   const engine = useRef<Engine | null>(null);
   const chart = useRef<ChartApiLike | null>(null);
@@ -311,7 +315,8 @@ export function PriceChart({
 
   const ownColour = () => (colourToken ? boxColours(host.current)(colourToken) || null : null);
 
-  // The main series follows the mode, recreated only when the mode changes.
+  // The main series follows the mode, and is made again when a preference re-values the up and down colours ("red for
+  // up", accessible colours): the volume bars, lines, markers and add-ons drawn with it then read the new ones.
   useEffect(() => {
     const lib = engine.current;
     const api = chart.current;
@@ -330,7 +335,7 @@ export function PriceChart({
     if (host.current) handHost.current?.({ lib, chart: api, main: main.current, element: host.current, tickSize, symbol });
     setReady((n) => n + 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, tickSize, language, symbol, ready === 0]);
+  }, [mode, tickSize, language, symbol, upColor, accessibleColours, ready === 0]);
 
   // Feed candles: `update` for the newest ones, a full reset only when the window moved.
   useEffect(() => {
@@ -398,19 +403,10 @@ export function PriceChart({
     else markers.current = lib.createSeriesMarkers(series, next);
   }, [fills, candles, interval, ready, labels.buy, labels.sell]);
 
-  // "Red for up": re-read the token colours when the preference changes.
-  useEffect(() => {
-    const series = main.current;
-    if (!series) return;
-    const c = readColors(host.current);
-    series.applyOptions(seriesColours(mode, c, ownColour()));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [upColor]);
-
   const look = useContext(ChartLookContext);
   const lookKey = JSON.stringify(look);
   const { priceScale, timeScale: timeScaleOn, logScale, gridLines } = view;
-  const lookOptions = chartLookOptions(look, gridLines, closesOnly(mode) ? 'line' : 'bars');
+  const lookOptions = chartLookOptions(look, gridLines);
   useChartOptionsInPlace(
     chart,
     ready > 0,
@@ -419,7 +415,7 @@ export function PriceChart({
       rightPriceScale: { visible: priceScale, mode: logScale ? 1 : 0 },
       timeScale: { visible: timeScaleOn, ...(lookOptions.timeScale as Record<string, unknown>) },
     },
-    JSON.stringify([priceScale, timeScaleOn, logScale, gridLines, mode, lookKey]),
+    JSON.stringify([priceScale, timeScaleOn, logScale, gridLines, lookKey]),
   );
   useChartOptionsInPlace(
     main,
@@ -431,53 +427,57 @@ export function PriceChart({
         ...mainSeriesLook(look, symbol, mode === 'candles' ? { up: c.up, down: c.down } : null),
       };
     },
-    JSON.stringify([ready, mode, colourToken, symbol, upColor, lookKey]),
+    JSON.stringify([ready, mode, colourToken, symbol, lookKey]),
   );
 
   const byTime = useMemo(() => new Map(candles.map((c) => [Math.floor(c.t / 1000), c])), [candles]);
   const focus = (hover !== null ? byTime.get(hover) : undefined) ?? candles[candles.length - 1];
   const legend = focus ? legendValues(focus, tickSize, language) : null;
 
+  const readout = (
+    <div role="img" aria-label={labels.chart}>
+      {legend && focus ? (
+        <div data-testid="pc-legend" className="lt-row lt-note lt-num" aria-hidden="true">
+          {view.showTime ? <span>{formatTime(Math.floor(focus.t / 1000))}</span> : null}
+          <span data-testid="pc-ohlc">
+            {labels.open} <b>{legend.open}</b>
+          </span>
+          <span data-testid="pc-ohlc">
+            {labels.high} <b>{legend.high}</b>
+          </span>
+          <span data-testid="pc-ohlc">
+            {labels.low} <b>{legend.low}</b>
+          </span>
+          <span data-testid="pc-ohlc">
+            {labels.close} <b>{legend.close}</b>
+          </span>
+          <span data-testid="pc-volume">
+            {labels.volume} <b>{legend.volume}</b>
+          </span>
+          {view.showChange ? (
+            <span className="lt-signed" data-direction={legend.direction}>
+              {labels.change} {legend.change}
+            </span>
+          ) : null}
+          {!closesOnly(mode) ? (
+            <span className="lt-line-key">
+              {MA_PERIODS.map((p, i) => (
+                <span key={p} data-line={i + 1}>
+                  MA({p})
+                </span>
+              ))}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+
   return (
     <div className="lt-stack-tight lt-tight">
       {/* The named picture is the legend's strip; the plot stays outside it, because the engine draws the attribution
           link the licence asks for inside the plot, and an image may hold no link (axe nested-interactive). */}
-      <div role="img" aria-label={labels.chart}>
-        {legend && focus ? (
-          <div data-testid="pc-legend" className="lt-row lt-note lt-num" aria-hidden="true">
-            {view.showTime ? <span>{formatTime(Math.floor(focus.t / 1000))}</span> : null}
-            <span data-testid="pc-ohlc">
-              {labels.open} <b>{legend.open}</b>
-            </span>
-            <span data-testid="pc-ohlc">
-              {labels.high} <b>{legend.high}</b>
-            </span>
-            <span data-testid="pc-ohlc">
-              {labels.low} <b>{legend.low}</b>
-            </span>
-            <span data-testid="pc-ohlc">
-              {labels.close} <b>{legend.close}</b>
-            </span>
-            <span data-testid="pc-volume">
-              {labels.volume} <b>{legend.volume}</b>
-            </span>
-            {view.showChange ? (
-              <span className="lt-signed" data-direction={legend.direction}>
-                {labels.change} {legend.change}
-              </span>
-            ) : null}
-            {!closesOnly(mode) ? (
-              <span className="lt-line-key">
-                {MA_PERIODS.map((p, i) => (
-                  <span key={p} data-line={i + 1}>
-                    MA({p})
-                  </span>
-                ))}
-              </span>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
+      {legendAt === undefined ? readout : legendAt ? createPortal(readout, legendAt) : null}
       {/* The plot's own positioned box: the order marks drawn over it (VenueChartOrders, portalled into the host's parent)
           take their coordinates from the plot's top, not from above the legend strip. */}
       <div className="lt-canvas">
