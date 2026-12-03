@@ -552,7 +552,11 @@ export const limeA: Partial<RoleMap> = {
   'object-spark-bg': '#A6D94E',
   'object-spark-fg': '#0E1206',
   'control-bg': '#07080C',
-  'refusal-bg': '#0F1117',
+  'refusal-bg': '#1A1D26',
+  'legal-bg': '#1A1D26',
+  'glass-bg': 'linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.01) 70%), rgba(15, 17, 23, 0.88)',
+  'object-bg':
+    'radial-gradient(120% 90% at 0% 0%, rgba(255, 255, 255, 0.09), transparent 55%), linear-gradient(160deg, #1A1D26, #07080C 72%)',
   'refusal-fg': '#E6E8EE',
   'top-glow': '#1C2410',
   'header-tint': '#171B10',

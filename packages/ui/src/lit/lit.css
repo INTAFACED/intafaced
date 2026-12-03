@@ -179,7 +179,7 @@
   --lit-link-2: #d99bff;
   --lit-link-3: #f2c14e;
   --lit-link-4: #ff94b0;
-  --lit-glass-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.01) 70%), rgba(18, 18, 17, 0.88);
+  --lit-glass-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.01) 70%), rgba(15, 17, 23, 0.88);
   --lit-glass-blur: blur(20px) saturate(120%);
   --lit-glass-rim: rgba(255, 255, 255, 0.14);
   --lit-glass-rim-dim: rgba(255, 255, 255, 0.04);
@@ -193,7 +193,7 @@
   --lit-secondary-fg: #edf0f7;
   --lit-secondary-shadow: none;
   --lit-object-bg:
-    radial-gradient(120% 90% at 0% 0%, rgba(255, 255, 255, 0.09), transparent 55%), linear-gradient(160deg, #1d1d1b, #050505 72%);
+    radial-gradient(120% 90% at 0% 0%, rgba(255, 255, 255, 0.09), transparent 55%), linear-gradient(160deg, #1a1d26, #07080c 72%);
   --lit-object-fg: #edf0f7;
   --lit-object-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 0 0 1px rgba(255, 255, 255, 0.06), 0 2px 0 0 #000000,
@@ -204,10 +204,10 @@
   --lit-control-rim: rgba(243, 242, 236, 0.37);
   --lit-control-rim-active: rgba(243, 242, 236, 0.6);
   --lit-focus: #ffffff;
-  --lit-legal-bg: #161615;
+  --lit-legal-bg: #1a1d26;
   --lit-legal-fg: #ffffff;
   --lit-legal-border: #b8b7b0;
-  --lit-refusal-bg: #0f1117;
+  --lit-refusal-bg: #1a1d26;
   --lit-refusal-fg: #e6e8ee;
   --lit-refusal-border: rgba(255, 255, 255, 0.2);
   --lit-warn-text: #f2c14e;
@@ -512,7 +512,11 @@
   --lit-object-spark-bg: #a6d94e;
   --lit-object-spark-fg: #0e1206;
   --lit-control-bg: #07080c;
-  --lit-refusal-bg: #0f1117;
+  --lit-refusal-bg: #1a1d26;
+  --lit-legal-bg: #1a1d26;
+  --lit-glass-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.01) 70%), rgba(15, 17, 23, 0.88);
+  --lit-object-bg:
+    radial-gradient(120% 90% at 0% 0%, rgba(255, 255, 255, 0.09), transparent 55%), linear-gradient(160deg, #1a1d26, #07080c 72%);
   --lit-refusal-fg: #e6e8ee;
   --lit-top-glow: #1c2410;
   --lit-header-tint: #171b10;

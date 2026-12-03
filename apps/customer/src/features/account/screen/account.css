@@ -51,7 +51,7 @@
     margin: 0;
     padding: var(--if-space-3) var(--if-space-5);
     border-block-end: 1px solid var(--lit-line);
-    background: var(--lit-header-tint);
+    background: var(--lit-solid-bg);
     font: var(--lit-type-heading-weight) var(--lit-type-heading-size) / var(--lit-type-heading-line) var(--lit-font-ui);
     letter-spacing: -0.01em;
     color: var(--lit-text-1);

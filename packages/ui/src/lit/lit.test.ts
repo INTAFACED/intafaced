@@ -480,7 +480,7 @@ describe("Lime A: the app's palette in dark (intafaced issues 11365, 11379)", ()
     expect(css).toContain(":where([data-look='lit']) [data-palette='lime-a'] {");
     for (const role of roleNames) {
       const value = limeA[role];
-      if (value) expect(scope, role).toContain(`${roleVar(role)}: ${value.toLowerCase()};`);
+      if (value) expect(scope.replace(/\s+/g, ' '), role).toContain(`${roleVar(role)}: ${value.toLowerCase()};`);
     }
     // The root wears it in dark, so every room does.
     for (const [role, value] of Object.entries(limeA)) expect(lit[role as Role], role).toBe(value);
