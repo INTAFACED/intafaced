@@ -1004,7 +1004,7 @@
   background: none;
   border: 0;
 }
-.pd .lo-ticket .pd-panel-head {
+.pd .lo-ticket :is(.pd-panel-head, .widget-title) {
   display: none;
 }
 .pd .lo-ticket .pd-panel > .pd-panel-body {
@@ -1017,7 +1017,7 @@
 }
 .pd .lo-ticket [data-testid='perps-ticket'] [data-testid='venue-ticket'] {
   padding-block-start: 0;
-  max-block-size: calc(var(--pdt-room) - 6rem);
+  min-block-size: calc(var(--pdt-room) - 6rem);
 }
 .pd .lo-ticket [data-testid='perps-ticket'] .xd-ticket-go {
   background: none;
