@@ -37,6 +37,7 @@ import {
 } from '../../../features/trade/venue/VenueKit';
 import { signWithSessionKey } from '../../../features/protocol';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
+import { useDeskView } from './desk-view';
 import { venueProtectCopy } from './venue-protect-copy';
 import { PROTECTION_FIELDS, canonical, closingSide, coverage, protectionClientId, sizeToClose, whereItRests } from './venue-protect-logic';
 
@@ -63,14 +64,15 @@ export function useExitSigner(owner: string): () => ExitSigner | { refusal: Refu
  * venue: the same submit as every other venue action. Prepared for the person's wallet, the wallet signs it; prepared
  * for the desk's trading session key, that key signs it here with no wallet prompt, and a key that is no longer the
  * desk's live one signs nothing. An action the door holds as signed already answers its recorded outcome and is never
- * signed again.
+ * signed again. The desk hears the answer of one with a client order id: an order, which the agent permission is not.
  */
 export function useSignPrepared(owner: string) {
   const venue = useVenueApi();
   const wallet = useWallet();
   const signing = useDeskSigning();
+  const { events } = useDeskView();
   const v = venueCopy.useCopy().t;
-  return useCallback(
+  const sign = useCallback(
     async (answer: Pick<PreparedAnswer, 'actionKey' | 'prepared'> & Partial<Pick<PreparedAnswer, 'signed' | 'lastOutcome'>>) => {
       const p = answer.prepared;
       if (answer.signed) {
@@ -104,6 +106,14 @@ export function useSignPrepared(owner: string) {
       return { kind: 'outcome', outcome, reused: false, clientOrderId: p.venueClientOrderId, nonce: p.nonce } as const;
     },
     [venue, wallet, owner, signing, v],
+  );
+  return useCallback(
+    async (prepared: Parameters<typeof sign>[0]) => {
+      const answer = await sign(prepared);
+      if (prepared.prepared.venueClientOrderId !== null) events?.answered(answer);
+      return answer;
+    },
+    [sign, events],
   );
 }
 
