@@ -6,6 +6,11 @@ import { envScreeningList, screeningLooksLikeFixture, type ScreeningList } from 
  * Boot guard: local-test stand-ins refuse to run outside an explicit dev/test
  * process. See app-env.ts for why the raw `APP_ENV` is read (unset = NOT dev).
  *
+ * It runs inside `loadEnv`, like `assertProductionPosture` and `assertBetaPosture`,
+ * so every service that loads its environment gets it with no per-service wiring
+ * to forget. Entrypoints that skip `loadEnv` call it directly alongside
+ * `assertProductionPosture`.
+ *
  * Checks, in a process that is not explicitly dev/test:
  *   1. `INTAFACED_SCREENING_FAIL_CLOSED` must not be an explicit off value.
  *   2. The env screening list must not be a stand-in: no `ZZ`, no fixture
@@ -23,6 +28,16 @@ import { envScreeningList, screeningLooksLikeFixture, type ScreeningList } from 
  * It does NOT say the list is complete or counsel-approved; that stays with
  * `assertScreeningConfigured` and the owner. It only refuses the stand-ins.
  */
+
+type RawEnv = Record<string, unknown>;
+
+function stringEnv(env: RawEnv): Record<string, string | undefined> {
+  const out: Record<string, string | undefined> = {};
+  for (const [k, v] of Object.entries(env)) {
+    if (typeof v === 'string') out[k] = v;
+  }
+  return out;
+}
 
 /** Stable code carried on `LocalTestFixtureError` for logs and tests. */
 export const LOCAL_TEST_FIXTURE_REFUSE_CODE = 'config.local_test_fixture_outside_dev_test' as const;
@@ -60,19 +75,20 @@ export class LocalTestFixtureError extends Error {
 }
 
 /** Every stand-in found in `env`. Always empty for an explicit dev/test process. */
-export function localTestFixtureIssues(env: Record<string, string | undefined> = process.env): string[] {
-  if (isExplicitDevOrTest(env.APP_ENV)) return [];
+export function localTestFixtureIssues(env: RawEnv = process.env): string[] {
+  const raw = stringEnv(env);
+  if (isExplicitDevOrTest(raw.APP_ENV)) return [];
   const issues: string[] = [];
-  if (screeningFailClosedIsExplicitlyOff(env)) {
+  if (screeningFailClosedIsExplicitlyOff(raw)) {
     issues.push(`${SCREENING_FAIL_CLOSED_ENV} is set to an explicit off value (screening would let unscreened regions through)`);
   }
   // The beta posture (app-env.ts) may screen against the labelled TEST list; screening still fails closed there.
-  if (!isBetaPostureEnv(env)) issues.push(...screeningListStandInIssues(envScreeningList(env)));
-  const testBlocks = env[TEST_BUSINESS_BLOCKS_ENV];
+  if (!isBetaPostureEnv(raw)) issues.push(...screeningListStandInIssues(envScreeningList(raw)));
+  const testBlocks = raw[TEST_BUSINESS_BLOCKS_ENV];
   if (typeof testBlocks === 'string' && testBlocks.trim() !== '') {
     issues.push(`${TEST_BUSINESS_BLOCKS_ENV} is set (a TEST business block)`);
   }
-  const localTestKms = env.LOCAL_TEST_KMS;
+  const localTestKms = raw.LOCAL_TEST_KMS;
   if (typeof localTestKms === 'string' && localTestKms.trim() !== '') {
     issues.push('LOCAL_TEST_KMS is set');
   }
@@ -80,7 +96,10 @@ export function localTestFixtureIssues(env: Record<string, string | undefined> =
 }
 
 /** Throws `LocalTestFixtureError` if a local-test stand-in is configured outside explicit dev/test. */
-export function assertNoLocalTestFixtures(env: Record<string, string | undefined> = process.env): void {
+export function assertNoLocalTestFixtures(env: RawEnv = process.env): void {
   const issues = localTestFixtureIssues(env);
-  if (issues.length > 0) throw new LocalTestFixtureError(env.APP_ENV ?? null, issues);
+  if (issues.length > 0) {
+    const appEnv = typeof env.APP_ENV === 'string' ? env.APP_ENV : null;
+    throw new LocalTestFixtureError(appEnv, issues);
+  }
 }
