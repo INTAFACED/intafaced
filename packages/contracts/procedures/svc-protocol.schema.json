@@ -14519,6 +14519,79 @@
         }
       ]
     },
+    "protocol.venueWallet.check": {
+      "service": "svc-protocol",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "venueWallet.check",
+      "access": {
+        "caller": "service",
+        "callers": ["svc-trade"]
+      },
+      "refusals": {
+        "protocol.wallet_sanctions_unset": "PRECONDITION_FAILED",
+        "protocol.wallet_sanctioned": "FORBIDDEN",
+        "protocol.venue_connection_none": "PRECONDITION_FAILED",
+        "protocol.venue_connection_expired": "PRECONDITION_FAILED"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "address": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$"
+          }
+        },
+        "required": ["userId", "address"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "live": {
+            "type": "boolean",
+            "const": true
+          },
+          "expiresAt": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["address", "live", "expiresAt"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "userId": "00000000-0000-4000-8000-000000000001",
+            "address": "0x00000000000000000000000000000000000a11ce"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "userId": "not-a-uuid",
+            "address": "0x00000000000000000000000000000000000a11ce"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "userId": "00000000-0000-4000-8000-000000000001",
+            "address": "0x12"
+          }
+        }
+      ]
+    },
     "protocol.venueWallet.disconnect": {
       "service": "svc-protocol",
       "module": "protocol",

@@ -152,6 +152,51 @@ describe('UserVenueDoor refuses new orders while identity restricts trading', ()
     expect(await openOnVenue()).toBe(resting - 1);
   });
 
+  it('refuses a new order with trade.account_frozen_self while self-frozen (never trade.account_restricted): nothing prepared, stored or sent (#12644)', async () => {
+    const restriction = new MemoryTradingRestrictionRead();
+    restriction.selfFrozenUsers.add(USER);
+    const store = new InMemoryPreparedActionStore();
+    const d = door(restriction, store);
+    const before = await openOnVenue();
+    const clientOrderKey = keyed();
+    await expect(d.prepare(principal, { owner, signer, intent: { ...order(), clientOrderKey } })).rejects.toMatchObject({
+      code: 'trade.account_frozen_self',
+      status: 423,
+    });
+    expect(await store.find(USER, clientOrderKey)).toBeNull();
+    expect(await openOnVenue()).toBe(before);
+    // Lifting the self-freeze lets the same order go again.
+    restriction.selfFrozenUsers.delete(USER);
+    const prepared = await d.prepare(principal, { owner, signer, intent: { ...order(), clientOrderKey } });
+    const sent = await d.submit(principal, prepared.actionKey, await sign(prepared.prepared));
+    expect(sent.outcome).toMatchObject({ definite: true, accepted: true });
+    expect(await openOnVenue()).toBe(before + 1);
+  });
+
+  it('an order prepared before a self-freeze is refused at its first send with trade.account_frozen_self, while a cancel still goes (#12644)', async () => {
+    const restriction = new MemoryTradingRestrictionRead();
+    const d = door(restriction);
+    const restingKey = keyed();
+    const placed = await d.prepare(principal, { owner, signer, intent: { ...order(), clientOrderKey: restingKey } });
+    await d.submit(principal, placed.actionKey, await sign(placed.prepared));
+    const prepared = await d.prepare(principal, { owner, signer, intent: { ...order(), clientOrderKey: keyed() } });
+    const resting = await openOnVenue();
+    restriction.selfFrozenUsers.add(USER);
+    await expect(d.submit(principal, prepared.actionKey, await sign(prepared.prepared))).rejects.toMatchObject({
+      code: 'trade.account_frozen_self',
+      status: 423,
+    });
+    expect(await openOnVenue()).toBe(resting);
+    const cancel = await d.prepare(principal, {
+      owner,
+      signer,
+      intent: { kind: 'cancel_order', symbol: 'BTC-USDC', clientOrderKey: restingKey },
+    });
+    const sent = await d.submit(principal, cancel.actionKey, await sign(cancel.prepared));
+    expect(sent.outcome).toMatchObject({ definite: true, accepted: true });
+    expect(await openOnVenue()).toBe(resting - 1);
+  });
+
   it('only an order that adds exposure is checked', () => {
     expect(addsExposure(order())).toBe(true);
     expect(addsExposure(order({ reduceOnly: true }))).toBe(false);
@@ -220,13 +265,13 @@ describe("identity's trading restriction read", () => {
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
-  it('asks the record path for the person once and answers its restricted flag, email proof and optional rank discount', async () => {
+  it('asks the record path for the person once and answers its restricted flag, self-freeze flag, email proof and optional rank discount', async () => {
     const asked: string[] = [];
     const read = reading((url) => {
       asked.push(url);
-      return json({ userId: ID, restricted: true, emailProof: 'missing', rankFeeDiscountBps: 25 });
+      return json({ userId: ID, restricted: true, selfFrozen: true, emailProof: 'missing', rankFeeDiscountBps: 25 });
     });
-    expect(await read.read(ID)).toEqual({ restricted: true, emailProof: 'missing', rankFeeDiscountBps: 25 });
+    expect(await read.read(ID)).toEqual({ restricted: true, selfFrozen: true, emailProof: 'missing', rankFeeDiscountBps: 25 });
     expect(asked).toEqual([`http://identity.test/internal/trading-restriction/${ID}`]);
   });
 
@@ -237,11 +282,16 @@ describe("identity's trading restriction read", () => {
       name: 'TradingRestrictionUnavailable',
     });
     await expect(
-      reading(() => json({ userId: '11111111-1111-4111-8111-1111111120a9', restricted: false, emailProof: 'accepted' })).read(ID),
+      reading(() =>
+        json({ userId: '11111111-1111-4111-8111-1111111120a9', restricted: false, selfFrozen: false, emailProof: 'accepted' }),
+      ).read(ID),
     ).rejects.toMatchObject({ name: 'TradingRestrictionUnavailable' });
     await expect(reading(() => json({ userId: ID })).read(ID)).rejects.toMatchObject({ name: 'TradingRestrictionUnavailable' });
-    // An answer with no email proof is off the record: unavailable, never read as proved.
-    await expect(reading(() => json({ userId: ID, restricted: false })).read(ID)).rejects.toMatchObject({
+    // An answer with no email proof or no selfFrozen flag is off the record: unavailable, never read as clear.
+    await expect(reading(() => json({ userId: ID, restricted: false, selfFrozen: false })).read(ID)).rejects.toMatchObject({
+      name: 'TradingRestrictionUnavailable',
+    });
+    await expect(reading(() => json({ userId: ID, restricted: false, emailProof: 'accepted' })).read(ID)).rejects.toMatchObject({
       name: 'TradingRestrictionUnavailable',
     });
     await expect(

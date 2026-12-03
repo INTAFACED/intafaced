@@ -3,10 +3,11 @@
  * record `IDENTITY_TRADING_RESTRICTION`. It answers the same facts identity's operation decision refuses
  * `trade.account_restricted` on (`operation-identity-decisions.ts`): the account's trading restriction
  * (`trading_restrictions.restricted`, which a support agent's account freeze and the founder controls set) or a staff
- * close with a grace date, which ends trading first. With it, whether the current email is proved, exactly as
- * `/internal/email-proof` answers it (`isEmailConfirmed`), so one read makes both of the door's per-order checks.
- * svc-trade's user-venue door reads it per order, since it relays
- * the person's own signed venue order and asks no operation decision; it keeps no copy.
+ * close with a grace date, which ends trading first. Separately, `selfFrozen` reports an open self-freeze
+ * (`account_self_freezes.state = 'frozen'`), so callers refuse `trade.account_frozen_self` instead of telling the
+ * customer to contact support. With it, whether the current email is proved, exactly as `/internal/email-proof` answers
+ * it (`isEmailConfirmed`), so one read makes the door's per-order checks. svc-trade's user-venue door reads it per
+ * order, since it relays the person's own signed venue order and asks no operation decision; it keeps no copy.
  *
  * Only svc-trade may call it: unsigned is 401, any other service 403, a malformed or unknown person 404 (which the caller
  * refuses on, never reads as unrestricted), a failed read 503.
@@ -32,9 +33,12 @@ export async function readTradingRestriction(sql: Sql, userId: string, rank?: Ra
   if (!UUID_RE.test(userId)) return null;
   const id = userId.toLowerCase();
   if (rank) {
-    const rows = await sql<Array<{ id: string; restricted: boolean; email_verified_at: Date | null; rank_xp: string | null }>>`
+    const rows = await sql<
+      Array<{ id: string; restricted: boolean; self_frozen: boolean; email_verified_at: Date | null; rank_xp: string | null }>
+    >`
       SELECT u.id,
              (u.close_grace_until IS NOT NULL OR COALESCE(t.restricted, false)) AS restricted,
+             EXISTS (SELECT 1 FROM account_self_freezes f WHERE f.user_id = u.id AND f.state = 'frozen') AS self_frozen,
              u.email_verified_at,
              r.xp::text AS rank_xp
         FROM users u
@@ -46,13 +50,15 @@ export async function readTradingRestriction(sql: Sql, userId: string, rank?: Ra
     return {
       userId: row.id,
       restricted: row.restricted,
+      selfFrozen: row.self_frozen,
       emailProof: isEmailConfirmed(row) ? 'accepted' : 'missing',
       rankFeeDiscountBps: rank.feeDiscountBpsForXp(row.rank_xp),
     };
   }
-  const rows = await sql<Array<{ id: string; restricted: boolean; email_verified_at: Date | null }>>`
+  const rows = await sql<Array<{ id: string; restricted: boolean; self_frozen: boolean; email_verified_at: Date | null }>>`
     SELECT u.id,
            (u.close_grace_until IS NOT NULL OR COALESCE(t.restricted, false)) AS restricted,
+           EXISTS (SELECT 1 FROM account_self_freezes f WHERE f.user_id = u.id AND f.state = 'frozen') AS self_frozen,
            u.email_verified_at
       FROM users u LEFT JOIN trading_restrictions t ON t.user_id = u.id
      WHERE u.id = ${id} LIMIT 1`;
@@ -61,6 +67,7 @@ export async function readTradingRestriction(sql: Sql, userId: string, rank?: Ra
   return {
     userId: row.id,
     restricted: row.restricted,
+    selfFrozen: row.self_frozen,
     emailProof: isEmailConfirmed(row) ? 'accepted' : 'missing',
   };
 }

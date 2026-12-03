@@ -15,8 +15,10 @@ import type { VenueIntent } from '@intafaced/venue-contracts';
 
 /** Identity's per-order facts about one person, from one read. */
 export interface IdentityOrderGates {
-  /** True while identity refuses a new order for this person. */
+  /** True while identity refuses a new order for this person (`trade.account_restricted`). */
   readonly restricted: boolean;
+  /** True while the person has an open self-freeze (`trade.account_frozen_self`), kept separate from `restricted`. */
+  readonly selfFrozen: boolean;
   /** Whether the account's current email is proved; `missing` refuses a new order. */
   readonly emailProof: 'accepted' | 'missing';
   /** The person's live rank fee discount in bps from the same read, when identity answered it. */
@@ -71,6 +73,7 @@ export function createIdentityTradingRestrictionRead(options: {
         throw new TradingRestrictionUnavailable('identity answered the trading restriction read for another person');
       return {
         restricted: reply.restricted,
+        selfFrozen: reply.selfFrozen,
         emailProof: reply.emailProof,
         ...(reply.rankFeeDiscountBps !== undefined ? { rankFeeDiscountBps: reply.rankFeeDiscountBps } : {}),
       };
@@ -78,9 +81,10 @@ export function createIdentityTradingRestrictionRead(options: {
   };
 }
 
-/** For tests: a fixed set of restricted people and of people whose email is not proved (everyone else's is). */
+/** For tests: fixed sets of restricted, self-frozen and email-unproved people (everyone else is clear). */
 export class MemoryTradingRestrictionRead implements TradingRestrictionRead {
   readonly restrictedUsers = new Set<string>();
+  readonly selfFrozenUsers = new Set<string>();
   readonly unprovedUsers = new Set<string>();
   readonly rankFeeDiscountBps = new Map<string, number>();
   down = false;
@@ -89,6 +93,7 @@ export class MemoryTradingRestrictionRead implements TradingRestrictionRead {
     const discount = this.rankFeeDiscountBps.get(userId);
     return {
       restricted: this.restrictedUsers.has(userId),
+      selfFrozen: this.selfFrozenUsers.has(userId),
       emailProof: this.unprovedUsers.has(userId) ? 'missing' : 'accepted',
       ...(discount !== undefined ? { rankFeeDiscountBps: discount } : {}),
     };

@@ -693,6 +693,7 @@ export class OwnAgentTrading {
         venue,
         marks: look,
         bounds: this.deps.values.bounds,
+        pending: (account) => this.deps.door.pendingAgentActions(a.userId, account),
         now: this.deps.now,
       });
       this.signers.set(a.agentAddress, s);
