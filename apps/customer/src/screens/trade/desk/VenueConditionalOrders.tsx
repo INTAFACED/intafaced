@@ -10,7 +10,7 @@ import {
   type SpotLegView,
   type VenueMarket,
 } from '../../../features/trade/venue-api';
-import { VENUE_POLL_MS, outcomeText, useVenueApi } from '../../../features/trade/venue/VenueKit';
+import { VENUE_POLL_MS, heldKeys, outcomeText, useVenueApi } from '../../../features/trade/venue/VenueKit';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { refusalOf, useExitSigner, useSignPrepared, type Refusal } from '../futures/VenueProtect';
 import { canonical } from '../futures/venue-protect-logic';
@@ -158,6 +158,7 @@ function ConditionalForm({ market, owner, venueName }: { market: VenueMarket; ow
         const answer = await sign(made);
         const refused = refusalOf(answer, (r) => outcomeText(v, r));
         if (refused) return setRefusal(refused);
+        if (made.prepared.venueClientOrderId) heldKeys(owner).set(made.prepared.venueClientOrderId, made.actionKey);
         return setOutcome(t('Placed venue'));
       }
       if (made.entry && !made.entry.signed) {

@@ -7,11 +7,11 @@
  * the desk's chart does not draw is shown off with the reason, never hidden and never pretending.
  */
 import { useState, type ReactNode } from 'react';
-import { Button, Checkbox, Radio, Switch } from '@intafaced/ui/lit';
+import { Button } from '@intafaced/ui/lit';
 import { ORDER_KINDS, type ChartLook, type OrderKind } from '../../charts/chart-look';
 import { useDeskChartSwitches, type ChartSwitch } from './desk-chart-switches';
 import { perpsSettingsCopy } from './settings-copy';
-import './desk-chart-settings.css';
+import { CheckRow, RadioRow, ResetKey, SwitchRow as Row } from './overlay-parts';
 
 export type ChartPage = 'chart-display' | 'chart-price' | 'chart-data' | 'chart-trading';
 
@@ -97,7 +97,7 @@ export function ChartSettingsPage({ page }: { page: ChartPage }) {
   if (record.status === 'loading') return <p role="status">{t('Loading')}</p>;
   if (record.status === 'failed')
     return (
-      <div role="alert" className="lt-stack-tight">
+      <div role="alert">
         <p>{t('Read failed')}</p>
         <Button size="sm" onClick={record.reload}>
           {t('Retry')}
@@ -112,27 +112,21 @@ export function ChartSettingsPage({ page }: { page: ChartPage }) {
   };
   const keys = PAGE_KEYS[page];
   return (
-    <div className="pds-page pcs-page" data-testid={`perps-settings-${page}`}>
+    <div data-testid={`perps-settings-${page}`}>
       {page === 'chart-display' ? <DisplayPage {...parts} /> : null}
       {page === 'chart-price' ? <PricePage {...parts} /> : null}
       {page === 'chart-data' ? <DataPage {...parts} /> : null}
       {page === 'chart-trading' ? <TradingPage {...parts} /> : null}
-      <p className="lt-note">{t('Chart kept')}</p>
+      <p className="lo-disclosure">{t('Chart kept')}</p>
       {problem ? (
-        <p role="alert" className="lt-note" data-testid="perps-settings-chart-problem">
+        <p role="alert" className="lo-disclosure" data-testid="perps-settings-chart-problem">
           {problem}
         </p>
       ) : null}
       {keys.switches.length + keys.look.length > 0 ? (
-        <div className="pds-reset">
-          <Button
-            size="sm"
-            data-testid={`perps-settings-${page}-reset`}
-            onClick={() => void write(() => chart.resetPage(keys.switches, keys.look))}
-          >
-            {t('Reset')}
-          </Button>
-        </div>
+        <ResetKey testId={`perps-settings-${page}-reset`} onClick={() => void write(() => chart.resetPage(keys.switches, keys.look))}>
+          {t('Reset')}
+        </ResetKey>
       ) : null}
     </div>
   );
@@ -148,19 +142,15 @@ interface Parts {
 /** One of the nine switches, with its words; one the desk's chart doesn't draw is shown off and disabled. */
 function SwitchRow({ t, chart, sw, id, label, note, drawn = true }: Parts & { id: ChartSwitch; label: Key; note: Key; drawn?: boolean }) {
   return (
-    <div className="pds-row" data-drawn={drawn ? 'yes' : 'no'}>
-      <div className="pds-row-words">
-        <span className="pds-row-label">{t(label)}</span>
-        <span className="lt-note">{t(note)}</span>
-      </div>
-      <Switch
-        label={t(label)}
-        checked={drawn ? chart.switches[id] : false}
-        disabled={!drawn}
-        onChange={(next) => sw(id, next)}
-        data-testid={`perps-settings-chart-${id}`}
-      />
-    </div>
+    <Row
+      label={t(label)}
+      help={t(note)}
+      why={drawn ? undefined : t(note)}
+      checked={drawn ? chart.switches[id] : false}
+      disabled={!drawn}
+      onChange={(next) => sw(id, next)}
+      testId={`perps-settings-chart-${id}`}
+    />
   );
 }
 
@@ -184,36 +174,31 @@ function LookSwitchRow({
   off = false,
 }: Parts & { id: LookSwitch; label: Key; note?: Key; off?: boolean }) {
   return (
-    <div className="pds-row">
-      <div className="pds-row-words">
-        <span className="pds-row-label">{t(label)}</span>
-        {note ? <span className="lt-note">{t(note)}</span> : null}
-      </div>
-      <Switch
-        label={t(label)}
-        checked={chart.look[id]}
-        disabled={off}
-        onChange={(next) => look(lookPatch(id, next))}
-        data-testid={`perps-settings-chart-${id}`}
-      />
-    </div>
+    <Row
+      label={t(label)}
+      help={note ? t(note) : undefined}
+      checked={chart.look[id]}
+      disabled={off}
+      onChange={(next) => look(lookPatch(id, next))}
+      testId={`perps-settings-chart-${id}`}
+    />
   );
 }
 
 /** Tick boxes under a switch, disabled while it is off. */
 function Checks({ t, chart, look, ids, off }: Parts & { ids: readonly { id: LookSwitch; label: Key }[]; off: boolean }) {
   return (
-    <div className="pcs-checks" aria-disabled={off}>
+    <div className={off ? 'lo-subchecks is-disabled' : 'lo-subchecks'} aria-disabled={off}>
       {ids.map(({ id, label }) => (
-        <Checkbox
+        <CheckRow
           key={id}
           checked={chart.look[id]}
           disabled={off}
-          onCheckedChange={(next) => look(lookPatch(id, next))}
-          data-testid={`perps-settings-chart-${id}`}
+          onChange={(next) => look(lookPatch(id, next))}
+          testId={`perps-settings-chart-${id}`}
         >
           {t(label)}
-        </Checkbox>
+        </CheckRow>
       ))}
     </div>
   );
@@ -240,23 +225,25 @@ function Choice<V extends string>({
   note?: ReactNode;
 }) {
   return (
-    <fieldset className="pds-group pcs-choice" disabled={disabled} data-testid={`perps-settings-chart-${name}`}>
-      <legend className="pds-title">{t(legend)}</legend>
-      {(Object.keys(labels) as V[]).map((option) => {
-        const word: Key = labels[option];
-        return (
-          <Radio
-            key={option}
-            name={`perps-chart-${name}`}
-            value={option}
-            checked={value === option}
-            onSelect={() => onPick(option)}
-            data-testid={`perps-settings-chart-${name}-${option}`}
-          >
-            {t(word)}
-          </Radio>
-        );
-      })}
+    <fieldset className="lo-field" disabled={disabled} data-testid={`perps-settings-chart-${name}`}>
+      <legend className="lo-field-label">{t(legend)}</legend>
+      <div className={disabled ? 'lo-radios is-disabled' : 'lo-radios'}>
+        {(Object.keys(labels) as V[]).map((option) => {
+          const word: Key = labels[option];
+          return (
+            <RadioRow
+              key={option}
+              name={`perps-chart-${name}`}
+              value={option}
+              checked={value === option}
+              onPick={() => onPick(option)}
+              testId={`perps-settings-chart-${name}-${option}`}
+            >
+              {t(word)}
+            </RadioRow>
+          );
+        })}
+      </div>
       {note}
     </fieldset>
   );
@@ -267,7 +254,7 @@ function DisplayPage(parts: Parts) {
   const colour = { t, legend: 'Chart colour' } as const;
   return (
     <>
-      <div className="pcs-section">
+      <div className="lo-settings-part">
         <Choice t={t} name="mode" legend="Chart type" value={chart.look.mode} labels={MODE_LABELS} onPick={(mode) => look({ mode })} />
         {chart.look.mode === 'line' ? (
           <Choice
@@ -295,10 +282,10 @@ function DisplayPage(parts: Parts) {
           />
         ) : null}
       </div>
-      <div className="pcs-section">
+      <div className="lo-settings-part">
         <Choice t={t} name="zoom" legend="Zoom" value={chart.look.zoom} labels={ZOOM_LABELS} onPick={(zoom) => look({ zoom })} />
       </div>
-      <div className="pcs-section">
+      <div className="lo-settings-part">
         <LookSwitchRow {...parts} id="snap" label="Snap" note="Snap note" />
         <Choice
           t={t}
@@ -310,7 +297,7 @@ function DisplayPage(parts: Parts) {
           disabled={!chart.look.snap}
         />
       </div>
-      <div className="pcs-section">
+      <div className="lo-settings-part">
         <SwitchRow {...parts} id="gridLines" label="Gridlines" note="Gridlines note" />
         <Choice
           t={t}
@@ -322,8 +309,8 @@ function DisplayPage(parts: Parts) {
           disabled={!chart.switches.gridLines}
         />
       </div>
-      <fieldset className="pds-group pcs-section">
-        <legend className="pds-title">{t('Candles')}</legend>
+      <fieldset className="lo-field">
+        <legend className="lo-field-label">{t('Candles')}</legend>
         <Checks
           {...parts}
           off={false}
@@ -333,9 +320,9 @@ function DisplayPage(parts: Parts) {
             { id: 'candleWick', label: 'Candle wicks' },
           ]}
         />
-        <p className="lt-note">{t('Candles note')}</p>
+        <p className="lo-disclosure">{t('Candles note')}</p>
       </fieldset>
-      <div className="pcs-section">
+      <div className="lo-settings-part">
         <SwitchRow {...parts} id="alertLevels" label="Show alerts" note="Show alerts note" />
       </div>
     </>
@@ -347,7 +334,7 @@ function PricePage(parts: Parts) {
   const { mainMarkers, compareMarkers, studyMarkers } = chart.look;
   return (
     <>
-      <div className="pcs-section">
+      <div className="lo-settings-part">
         <Choice
           t={t}
           name="highLow"
@@ -355,11 +342,11 @@ function PricePage(parts: Parts) {
           value={chart.look.highLow ? 'on' : 'off'}
           labels={{ on: 'On', off: 'Off' }}
           onPick={(v) => look({ highLow: v === 'on' })}
-          note={<p className="lt-note">{t('High and low note')}</p>}
+          note={<p className="lo-disclosure">{t('High and low note')}</p>}
         />
       </div>
-      <div className="pcs-section">
-        <h3 className="pds-title">{t('Markers')}</h3>
+      <div className="lo-settings-part">
+        <h3 className="lo-section-title">{t('Markers')}</h3>
         <LookSwitchRow {...parts} id="mainMarkers" label="Main market" />
         <Checks
           {...parts}
@@ -392,8 +379,8 @@ function PricePage(parts: Parts) {
         />
         <SwitchRow {...parts} id="showName" label="Symbol name" note="Symbol name note" drawn={false} />
       </div>
-      <div className="pcs-section">
-        <h3 className="pds-title">{t('Scales')}</h3>
+      <div className="lo-settings-part">
+        <h3 className="lo-section-title">{t('Scales')}</h3>
         <SwitchRow {...parts} id="priceScale" label="Price scale" note="Price scale note" />
         <SwitchRow {...parts} id="logScale" label="Log scale" note="Log scale note" />
       </div>
@@ -405,16 +392,16 @@ function DataPage(parts: Parts) {
   const { t } = parts;
   return (
     <>
-      <div className="pcs-section">
-        <h3 className="pds-title">{t('Status line')}</h3>
+      <div className="lo-settings-part">
+        <h3 className="lo-section-title">{t('Status line')}</h3>
         <SwitchRow {...parts} id="showTime" label="Status time" note="Status time note" />
         <SwitchRow {...parts} id="showChange" label="Status change" note="Status change note" />
       </div>
-      <div className="pcs-section">
-        <h3 className="pds-title">{t('Scales')}</h3>
+      <div className="lo-settings-part">
+        <h3 className="lo-section-title">{t('Scales')}</h3>
         <SwitchRow {...parts} id="timeScale" label="Time scale" note="Time scale note" />
       </div>
-      <p className="lt-note">{t('Data note')}</p>
+      <p className="lo-disclosure">{t('Data note')}</p>
     </>
   );
 }
@@ -424,24 +411,24 @@ function TradingPage(parts: Parts) {
   const { openOrders, openPositions, orderKinds } = chart.look;
   return (
     <>
-      <div className="pcs-section">
+      <div className="lo-settings-part">
         <LookSwitchRow {...parts} id="openOrders" label="Show open orders" note="Show open orders note" />
-        <div className="pcs-checks" aria-disabled={!openOrders}>
+        <div className={openOrders ? 'lo-subchecks' : 'lo-subchecks is-disabled'} aria-disabled={!openOrders}>
           {ORDER_KINDS.map((kind) => (
-            <Checkbox
+            <CheckRow
               key={kind}
               checked={orderKinds[kind]}
               disabled={!openOrders}
-              onCheckedChange={(next) => look({ orderKinds: { [kind]: next } })}
-              data-testid={`perps-settings-chart-orderKinds-${kind}`}
+              onChange={(next) => look({ orderKinds: { [kind]: next } })}
+              testId={`perps-settings-chart-orderKinds-${kind}`}
             >
               {t(KIND_LABELS[kind])}
-            </Checkbox>
+            </CheckRow>
           ))}
         </div>
-        <p className="lt-note">{t('Order kinds note')}</p>
+        <p className="lo-disclosure">{t('Order kinds note')}</p>
       </div>
-      <div className="pcs-section">
+      <div className="lo-settings-part">
         <LookSwitchRow {...parts} id="openPositions" label="Show open positions" note="Show open positions note" />
         <Choice
           t={t}
@@ -451,14 +438,14 @@ function TradingPage(parts: Parts) {
           labels={PNL_LABELS}
           onPick={(pnlUnit) => look({ pnlUnit })}
           disabled={!openPositions}
-          note={<p className="lt-note">{t('Pnl percent note')}</p>}
+          note={<p className="lo-disclosure">{t('Pnl percent note')}</p>}
         />
         <LookSwitchRow {...parts} id="stackLabels" label="Stack labels" note="Stack labels note" />
       </div>
-      <div className="pcs-section">
+      <div className="lo-settings-part">
         <SwitchRow {...parts} id="orderButton" label="Order button" note="Order button note" drawn={false} />
       </div>
-      <p className="lt-note">{t('Trading note')}</p>
+      <p className="lo-disclosure">{t('Trading note')}</p>
     </>
   );
 }

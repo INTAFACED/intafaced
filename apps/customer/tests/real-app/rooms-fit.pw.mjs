@@ -258,3 +258,27 @@ test('rooms fit: the account menu Sign out stays clear of the phone bottom dock 
   await signOut.click();
   await expect(page).toHaveURL((url) => url.pathname === '/');
 });
+
+// The Web3 bar's status labels take a line of their own below a wide desktop: the bar grows to hold them, whole, and the
+// room's title starts under it.
+for (const width of [390, 768, 1440]) {
+  test(`rooms fit: /wallet/embedded keeps the Web3 bar's labels inside the bar, above the title, at ${width} wide`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await signIn(page, who);
+    await open(page, '/wallet/embedded');
+    const title = page.getByRole('main').getByRole('heading', { level: 1 });
+    await expect(title).toBeVisible();
+    const labels = page.getByTestId('tb').locator('[data-chip]');
+    await expect(labels).toHaveCount(3);
+    const bar = await page.getByTestId('tb').boundingBox();
+    for (const label of await labels.all()) {
+      const box = await label.boundingBox();
+      const text = await label.textContent();
+      expect(box.y, `"${text}" starts inside the bar`).toBeGreaterThanOrEqual(bar.y);
+      expect(box.y + box.height, `"${text}" ends inside the bar`).toBeLessThanOrEqual(bar.y + bar.height);
+      expect(box.x + box.width, `"${text}" ends on the screen`).toBeLessThanOrEqual(width);
+      expect(await label.evaluate((el) => el.scrollWidth - el.clientWidth), `"${text}" is cut short`).toBeLessThanOrEqual(0);
+    }
+    expect(bar.y + bar.height, 'the bar ends above the title').toBeLessThanOrEqual((await title.boundingBox()).y);
+  });
+}
