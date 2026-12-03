@@ -572,7 +572,7 @@ assert.deepEqual(
 
 // A paper option has no book to open, but needs its lifecycle published to take a paper order. A live one gets neither.
 {
-  const option = { ...base, spot: false, option: true, symbol: 'TEST-BTC-55000-C' };
+  const option = { ...base, spot: false, option: true, symbol: 'TESTBTC55000C/USDC' };
   assert.deepEqual(openableMarkets([{ ...option, paper: true }]), []);
   assert.deepEqual(
     lifecycleMarkets([
@@ -580,7 +580,7 @@ assert.deepEqual(
       { ...option, paper: true },
       { ...option, symbol: 'LIVE' },
     ]).map((m) => m.symbol),
-    ['BTC/USDT', 'TEST-BTC-55000-C'],
+    ['BTC/USDT', 'TESTBTC55000C/USDC'],
   );
 }
 

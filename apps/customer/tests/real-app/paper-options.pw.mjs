@@ -16,7 +16,7 @@ test('a tester places a paper option order and cancels it', async ({ page }) => 
   await page.goto('/trade/options');
   await expect(page.getByText(LIVE_CLOSED, { exact: true })).toBeVisible();
 
-  const contract = page.getByRole('row').filter({ hasText: 'TEST-BTC-55000-C' });
+  const contract = page.getByRole('row').filter({ hasText: 'TESTBTC55000C/USDC' });
   await expect(contract).toContainText('Paper');
   await expect(contract).toContainText('Open');
   await contract.click();
@@ -30,7 +30,7 @@ test('a tester places a paper option order and cancels it', async ({ page }) => 
   await page.getByRole('alertdialog').getByRole('button', { name: 'Place order', exact: true }).click();
 
   await page.getByRole('tab', { name: 'Orders', exact: true }).click();
-  await page.getByRole('button', { name: 'Cancel the order for TEST-BTC-55000-C', exact: true }).click();
+  await page.getByRole('button', { name: 'Cancel the order for TESTBTC55000C/USDC', exact: true }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel order', exact: true }).click();
-  await expect(page.getByRole('row').filter({ hasText: 'TEST-BTC-55000-C' })).toContainText('Cancelled');
+  await expect(page.getByRole('row').filter({ hasText: 'TESTBTC55000C/USDC' })).toContainText('Cancelled');
 });

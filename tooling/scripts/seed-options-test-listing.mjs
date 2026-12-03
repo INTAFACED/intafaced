@@ -15,7 +15,8 @@ const DAY_MS = 86_400_000;
 
 const contract = (baseAsset, strike, optionType, expiresInDays) =>
   Object.freeze({
-    symbol: `TEST-${baseAsset}-${strike}-${optionType === 'call' ? 'C' : 'P'}`,
+    /** BASE/QUOTE, the one format every listed symbol keeps (J-developer-01 #4). */
+    symbol: `TEST${baseAsset}${strike}${optionType === 'call' ? 'C' : 'P'}/USDC`,
     baseAsset,
     quoteAsset: 'USDC',
     displayName: `TEST paper ${optionType} on ${baseAsset} at ${strike}`,
