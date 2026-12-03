@@ -263,7 +263,6 @@ function HomeSimple() {
     if (markets.status === 'ready') for (const market of markets.data) if (!map.has(market.symbol)) map.set(market.symbol, market.base);
     return (symbol: string) => map.get(symbol) ?? null;
   }, [all, markets]);
-  // The movers of the catalogue shown: the venue's own with the venue on, our engine's where the catalogue is ours.
   const moverItems = useMemo(() => {
     const listed = all.map((item) => item.market);
     const own = ownMovers.status === 'ready' && markets.status === 'ready' ? ownMovers.data : null;
@@ -273,7 +272,6 @@ function HomeSimple() {
   const moverListings = useMemo(() => moverItems.flatMap((m) => all.filter((item) => item.base === m.base).slice(0, 1)), [moverItems, all]);
   // "No orderable markets": Markets, Top movers and Watchlist are omitted, not shown empty.
   const answered = markets.status === 'empty' || markets.status === 'ready';
-  // The keys buy and convert on spot, so they follow the spot markets alone.
   const noMarkets = answered && spot.length === 0;
   const marketsLoading = markets.status === 'loading';
   const marketsBroken = markets.status === 'error' || markets.status === 'refused';
