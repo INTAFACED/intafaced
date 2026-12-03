@@ -78,7 +78,11 @@ function contract(name: string, make: () => Promise<AccrualStore>) {
           [NEW_REF, GRAND],
         ]),
       );
-      expect(await store.saveRows(rebound)).toBe(0);
+      const outcome = await store.saveRows(rebound).then(
+        (inserted) => ({ ok: true as const, inserted }),
+        (err: unknown) => ({ ok: false as const, code: (err as { code?: string })?.code }),
+      );
+      expect(outcome).toEqual({ ok: true, inserted: 0 });
 
       const stored = await store.listByFeeEvent('pay.settle:9938');
       expect(stored.map((r) => [r.hop, r.beneficiaryId, r.commissionAmount])).toEqual([
