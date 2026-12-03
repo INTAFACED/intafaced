@@ -1123,7 +1123,10 @@
 [data-hairline] > .lt-split-border::after {
   content: '';
   position: absolute;
-  inset: -4px;
+  inset: 0 -4px;
+}
+[data-hairline] > .lt-split-border[data-axis='rows']::after {
+  inset: -4px 0;
 }
 .lt-split-border:hover,
 .lt-split-border:focus-visible {

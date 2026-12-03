@@ -1,6 +1,6 @@
 /*
- * The new perp desk's positions, orders and history tabs under the chart (the redesign's tables in Lime A):
- * the tabs as a flat row with the chosen one underlined, sortable headers with their arrow, sides in the up and down
+ * The new perp desk's positions, orders and history tabs (the redesign's tables in Lime A):
+ * the tabs as the panel's title, the chosen one large, sortable headers with their arrow, sides in the up and down
  * colours, a cancelled order as an outlined chip, and an empty list as one icon, one sentence and one small key.
  * Every colour is a role token; the desk's root re-values them to Lime A.
  */
@@ -10,14 +10,6 @@
   color: var(--lit-text-3);
   font-size: var(--lit-type-micro-size);
   white-space: nowrap;
-}
-/* A two-word header (Unrealised result, Liquidation price) may break at its space when the panel is narrow, so a
-   position's close controls stay in view at a computer's size (issue 12236). Over the desk's one-line cells rule; the
-   table's width only, since a phone stacks the rows as cards. */
-@container room (min-width: 600px) {
-  .pd-blotter .lt-table-scroll .lt-table thead th {
-    white-space: normal;
-  }
 }
 .pd-blotter .lt-table thead th[aria-sort='ascending'] .lt-sort,
 .pd-blotter .lt-table thead th[aria-sort='descending'] .lt-sort {
@@ -99,56 +91,81 @@
   gap: 0.25rem;
 }
 
-/* A position's close percent sits over its Close key, so the actions column is no wider than its widest key and the
-   Close key shows with nothing scrolled at a computer's size (issue 12236). The table's width only: a phone's stacked
-   card keeps the field and the key on one row. */
+/* The panel is the box, so its lists start at its title. */
+.pd-panel-body .pd-blotter {
+  container: blotter / inline-size;
+  position: relative;
+  padding: 0;
+}
+
+/* The redesign's rows: figures in columns of their own width, 38px high, scrolled sideways where they don't fit. A
+   position's keys take a line of their own under its figures, as wide as the panel and kept in view, so every one shows
+   however narrow the panel is. The table's width only: a phone stacks each row as a card. */
 @container room (min-width: 600px) {
-  .pd-blotter [data-testid='venue-positions'] [data-testid='venue-close'] {
-    flex-direction: column;
-    align-items: flex-start;
+  .pd-blotter .lt-table-scroll .lt-table :is(th, td) {
+    padding-inline: 0 0.8571rem;
+    white-space: nowrap;
+  }
+  .pd-blotter .lt-table-scroll .lt-table tbody td {
+    block-size: auto;
+    padding-block: 0;
+    vertical-align: middle;
+  }
+  .pd-blotter .lt-table-scroll .lt-table tbody tr {
+    block-size: 2.7143rem;
+  }
+  .pd-blotter [data-testid='venue-positions'] .lt-table,
+  .pd-blotter [data-testid='venue-positions'] .lt-table :is(thead, tbody) {
+    display: block;
+  }
+  .pd-blotter [data-testid='venue-positions'] .lt-table :is(thead, tbody) tr {
+    display: grid;
+    grid-auto-rows: minmax(2.7143rem, auto);
+    grid-template-columns: 5.5rem 3.5rem 4.5rem 5.5rem 5.5rem 7.5rem 5.5rem 7rem 7rem;
+    align-items: center;
+    inline-size: max-content;
+    min-inline-size: 100%;
+    block-size: auto;
+    border-block-end: 1px solid var(--lit-line);
+  }
+  .pd-blotter [data-testid='venue-positions'] .lt-table tr > * {
+    border: 0;
+  }
+  .pd-blotter [data-testid='venue-positions'] .lt-table th {
+    block-size: auto;
+    padding-block: 0;
+  }
+  .pd-blotter [data-testid='venue-positions'] .lt-table th:last-child {
+    display: none;
+  }
+  .pd-blotter [data-testid='venue-positions'] .lt-table tbody td[data-cell='actions'] {
+    grid-column: 1 / -1;
+    position: sticky;
+    inset-inline-start: 0;
+    inline-size: 100cqi;
+    padding: 0 0 0.5rem;
+    white-space: normal;
   }
 }
 
-/* The positions panel is the box, so its tabs start at the panel's top; the positions' TEST mark sits at the end of the
-   tabs' row rather than on a line of its own, and at a computer's size a row's figures sit on its first line, beside
-   the Close key, so at 1440x900 the first position's figures and its Close key show with nothing scrolled (issue
-   12302). */
-.pd-panel-body > .pd-blotter,
-.pd-panel-body > .lt-stack > .pd-blotter {
-  position: relative;
-  padding-block: 0;
-}
-@container room (min-width: 600px) {
+/* A panel wide enough for a position's figures and its keys holds both on one row, and its TEST mark beside its title, so
+   a short panel under a chart shows the first position whole. */
+@container blotter (min-width: 32rem) {
   .pd-blotter [data-testid='venue-positions'] > [data-testid='venue-test'] {
     position: absolute;
-    inset-block-start: 0.3125rem;
+    inset-block-start: 0.3571rem;
     inset-inline-end: 0;
   }
-  .pd-blotter .lt-table-scroll .lt-table-dense td {
-    vertical-align: top;
-  }
-  /* A two-line header keeps clear of the header row's rule beneath it. */
-  .pd-blotter [data-testid='venue-positions'] .lt-table th {
-    padding-block: 0.125rem;
-  }
 }
-
-/* A narrow panel's tabs fill their row, so the mark goes back to a line of its own, never over a tab. */
-.pd-blotter {
-  container: blotter / inline-size;
-}
-@container blotter (max-width: 32rem) {
-  .pd-blotter [data-testid='venue-positions'] > [data-testid='venue-test'] {
+@container blotter (min-width: 75rem) {
+  .pd-blotter [data-testid='venue-positions'] .lt-table :is(thead, tbody) tr {
+    grid-template-columns: 5rem 3.2rem 4rem 5.2rem 5.2rem 6.5rem 5.2rem 6rem 6.5rem auto;
+  }
+  .pd-blotter [data-testid='venue-positions'] .lt-table tbody td[data-cell='actions'] {
+    grid-column: auto;
     position: static;
-  }
-}
-
-/* The positions' cells take a quarter-rem each side, the markets column's spacing (issue 12263), so with the chart and
-   positions at 12 of the desk's 24 columns a position's Close key still shows with nothing scrolled at 1440px (issue
-   12286). The table's width only: a phone's stacked card keeps its own spacing. */
-@container room (min-width: 600px) {
-  .pd-blotter [data-testid='venue-positions'] .lt-table :is(th, td) {
-    padding-inline: 0.25rem;
+    inline-size: auto;
+    padding: 0;
   }
 }
 

@@ -23,8 +23,10 @@
 /* The head: the last price and the change beside the market, the tools pushed to its end. */
 /* The head wraps rather than run past a narrow panel: large text on a phone puts the tools on a second row. */
 [data-type='chart'] > .pd-panel-head {
+  flex: none;
   flex-wrap: wrap;
-  padding-block: 0.15rem;
+  height: auto;
+  min-height: 2.5714rem;
 }
 [data-type='chart'] .pdc-figures {
   flex: 0 1 auto;
@@ -58,18 +60,17 @@
   max-inline-size: 100%;
 }
 /* A chart panel wide enough for its head on one row (the Trade layout's chart at 1440) keeps it there: the
-   market's search box gives way first, then the change's "since" ends in an ellipsis, rather than the toolbar wrapping
+   change's "since" ends in an ellipsis, rather than the toolbar wrapping
    onto a second row and taking height from the candles. A narrower panel (Two charts) still wraps. */
 [data-type='chart'] {
   container: pd-chart / inline-size;
 }
-@container pd-chart (min-width: 42rem) {
+@container pd-chart (min-width: 36rem) {
   [data-type='chart'] > .pd-panel-head {
     flex-wrap: nowrap;
   }
   [data-type='chart'] .pd-panel-search {
-    flex-shrink: 4;
-    min-inline-size: 5rem;
+    flex-shrink: 0;
   }
   [data-type='chart'] .pdc-figures,
   [data-type='chart'] .pdc-change {
@@ -102,6 +103,20 @@
 .pdc-autoscale svg {
   inline-size: 1rem;
   block-size: 1rem;
+}
+
+/* The chart's market search shows its market, as the redesign's bold name. */
+[data-type='chart'] .pd-panel-search {
+  margin-inline-start: 0.7143rem;
+}
+.pd [data-type='chart'] .pd-panel-search [data-part='box'] {
+  inline-size: 8.5714rem;
+}
+.pd [data-type='chart'] .pd-panel-search [data-part='box'] input {
+  padding: 0;
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 700;
 }
 
 /* The chart column: the plot takes what the exit lines' notes and the foot leave. */

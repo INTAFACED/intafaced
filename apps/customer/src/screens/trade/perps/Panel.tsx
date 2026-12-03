@@ -70,13 +70,15 @@ export function Panel({
           if (e.target instanceof Element && !e.target.closest('button, input, a')) grip?.onPointerDown?.(e);
         }}
       >
-        <span
-          className="color-chip"
-          role="img"
-          aria-label={head.link?.label ?? t('Link group', { symbol, n: 1 })}
-          data-group={head.link?.group ?? '1'}
-        />
-        <MarketSearch head={head} />
+        {type === 'account' ? null : (
+          <span
+            className="color-chip"
+            role="img"
+            aria-label={head.link?.label ?? t('Link group', { symbol, n: 1 })}
+            data-group={head.link?.group ?? '1'}
+          />
+        )}
+        {type === 'account' || type === 'watchlist' ? null : <MarketSearch head={head} />}
         {figures}
         <span className="chrome-actions">
           {tools}

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // The perp desk's markets column (the watchlist: switcher, numbered rows, sorting, the picked row, + Add; the market
-// search with its chips and groups) and its top bar's account chip (equity, today's change, the value over a range) and
-// Hotkeys entry, each driven as a person does, against the venue's own figures.
+// search with its chips and groups) and the account panel (equity, today's change, the value over a range), each
+// driven as a person does, against the venue's own figures.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,7 +10,7 @@ import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { DeskMarkets } from './DeskMarkets';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import { DeskViewProvider } from '../futures/desk-view';
-import { AccountChip, HotkeysEntry, todayChange } from './DeskAccount';
+import { AccountInfo, todayChange } from './DeskAccount';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -408,7 +408,7 @@ describe('the market search', () => {
   });
 });
 
-describe('the account chip', () => {
+describe('the account panel', () => {
   const OWNER = '0xabc';
   const summary = {
     venueId: 'test-venue',
@@ -426,68 +426,63 @@ describe('the account chip', () => {
     },
   });
 
-  it('shows the equity on the chip and opens the summary: equity, today’s change exact, the value over a range', () => {
+  it('shows the equity, today’s change exact, the value over a range, and what the account can still use', () => {
     state.polled[`perps-account-summary:${OWNER}`] = summary;
     state.polled[`perps-account-history:${OWNER}:day`] = history('day', ['1700', '1769.417'], ['-13240.583', '-13171.166']);
     state.polled[`perps-account-history:${OWNER}:week`] = history('week', ['1500', '1600', '1769.417'], ['0', '1']);
-    render(<AccountChip status={STATUS} owner={OWNER} />);
-    const chip = $('[data-testid="perps-account-chip"]')!;
-    expect(chip.getAttribute('aria-label')).toBe('Venue account, equity 1,769.417 USDC');
-    expect(chip.textContent).toBe('1,769.417 USDC');
-    click(chip);
-    const panel = $('[data-testid="perps-account-panel"]')!;
-    expect(panel.getAttribute('role')).toBe('dialog');
+    render(<AccountInfo status={STATUS} owner={OWNER} />);
+    const panel = host;
     expect($('[data-testid="perps-account-equity"]')?.textContent).toBe('1,769.417 USDC');
-    expect($('[data-testid="perps-account-today"]')?.textContent).toBe('+69.417 USDC today');
+    expect($('[data-testid="perps-account-today"]')?.textContent).toBe('+69.417 USDC Today');
     expect($('[data-testid="perps-account-today"]')?.getAttribute('data-sign')).toBe('up');
     expect(panel.querySelector('[aria-label^="Account value over"]')?.getAttribute('aria-label')).toBe('Account value over One day');
     expect(panel.querySelector('[data-testid="venue-test"]')).not.toBeNull();
     click(button('One week'));
     expect(panel.querySelector('[aria-label^="Account value over"]')?.getAttribute('aria-label')).toBe('Account value over One week');
     expect(panel.querySelector('figure')?.getAttribute('data-empty')).toBeNull();
-    act(() => panel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
-    expect($('[data-testid="perps-account-panel"]')).toBeNull();
+    expect($$('.overview-row').map((row) => row.textContent)).toEqual(['Free to trade1.00 USDC', 'Margin in use0.00 USDC']);
+    expect(button('Deposit')?.getAttribute('href')).toBe('/trade/account');
+  });
+
+  it('offers 3M, YTD and 1Y only where the venue’s whole history shows them truly', () => {
+    state.polled[`perps-account-summary:${OWNER}`] = summary;
+    state.polled[`perps-account-history:${OWNER}:all`] = history('all', ['1', '2'], null);
+    render(<AccountInfo status={STATUS} owner={OWNER} />);
+    expect($$('[data-lit-segmented="ranges"] button').map((b) => b.textContent)).toEqual(['1D', '1W', '1M', 'ALL']);
   });
 
   it('a range the venue publishes no history for says so in the chart, not as a read problem; no day series, no change', () => {
     state.polled[`perps-account-summary:${OWNER}`] = summary;
     state.polled[`perps-account-history:${OWNER}:day`] = history('day', null, null);
     state.polledFailure[`perps-account-history:${OWNER}:month`] = { ok: false, code: 'trade.venue.not_offered', message: 'not offered' };
-    render(<AccountChip status={STATUS} owner={OWNER} />);
-    click($('[data-testid="perps-account-chip"]'));
+    render(<AccountInfo status={STATUS} owner={OWNER} />);
     expect($('[data-testid="perps-account-today"]')?.textContent).toBe('The venue publishes no change for today.');
     click(button('One month'));
-    expect($('[data-testid="perps-account-panel"] figure')?.textContent).toBe('The venue publishes no account value for this range.');
-    expect($('[data-testid="perps-account-panel"] [role="alert"]')).toBeNull();
+    expect(host.querySelector('figure')?.textContent).toBe('The venue publishes no account value for this range.');
+    expect(host.querySelector('[role="alert"]')).toBeNull();
   });
 
-  it('privacy mode masks the equity on the chip and in its panel, today’s change and the value readout (#12224)', () => {
+  it('privacy mode masks the equity, today’s change and the value readout (#12224)', () => {
     state.polled[`perps-account-summary:${OWNER}`] = summary;
     state.polled[`perps-account-history:${OWNER}:day`] = history('day', ['1700', '1769.417'], ['-13240.583', '-13171.166']);
     render(
       <DeskViewProvider value={{ hideBalances: true }}>
-        <AccountChip status={STATUS} owner={OWNER} />
+        <AccountInfo status={STATUS} owner={OWNER} />
       </DeskViewProvider>,
     );
-    const chip = $('[data-testid="perps-account-chip"]')!;
-    expect(chip.textContent).toBe(`${HIDDEN_MASK} USDC`);
-    expect(chip.getAttribute('aria-label')).toBe(`Venue account, equity ${HIDDEN_MASK} USDC`);
-    click(chip);
     expect($('[data-testid="perps-account-equity"]')?.textContent).toBe(`${HIDDEN_MASK} USDC`);
-    expect($('[data-testid="perps-account-today"]')?.textContent).toBe(`${HIDDEN_MASK} USDC today`);
-    const plot = $('[data-testid="perps-account-panel"] .lt-timeline-plot')!;
+    expect($('[data-testid="perps-account-today"]')?.textContent).toBe(`${HIDDEN_MASK} USDC Today`);
+    const plot = $('.lt-timeline-plot')!;
     act(() => plot.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true })));
-    const readout = $('[data-testid="perps-account-panel"] .lt-timeline-readout')!;
+    const readout = $('.lt-timeline-readout')!;
     expect(readout.textContent).toContain(HIDDEN_MASK);
-    const text = $('[data-testid="perps-account-panel"]')!.textContent ?? '';
+    const text = host.textContent ?? '';
     for (const figure of ['1,769.417', '1769.417', '69.417', '1,700', '1700']) expect(text).not.toContain(figure);
   });
 
-  it('with no wallet the chip says Account and its panel says what would show', () => {
-    render(<AccountChip status={STATUS} owner={null} />);
-    expect($('[data-testid="perps-account-chip"]')?.getAttribute('aria-label')).toBe('Account');
-    click($('[data-testid="perps-account-chip"]'));
-    expect($('[data-testid="perps-account-panel"]')?.textContent).toContain('Connect the wallet your venue account belongs to');
+  it('with no wallet it says what would show', () => {
+    render(<AccountInfo status={STATUS} owner={null} />);
+    expect(host.textContent).toContain('Connect the wallet your venue account belongs to');
     expect($('[data-testid="perps-account-equity"]')).toBeNull();
   });
 
@@ -497,25 +492,5 @@ describe('the account chip', () => {
     expect(todayChange({ known: true, value: [{ value: '5' }] })).toBeNull();
     expect(todayChange({ known: false })).toBeNull();
     expect(todayChange(null)).toBeNull();
-  });
-});
-
-describe('the Hotkeys entry', () => {
-  it('opens the desk’s keyboard shortcuts, the same dialog as the settings menu’s', () => {
-    render(<HotkeysEntry />);
-    click($('[data-testid="perps-hotkeys"]'));
-    const dialog = $('[data-testid="perps-shortcuts"]')!;
-    expect(dialog.textContent).toContain('Keyboard shortcuts');
-    expect([...dialog.querySelectorAll('dt')].map((d) => d.textContent)).toEqual([
-      'Remove the selected drawing',
-      'Undo',
-      'Redo',
-      'Stop placing a drawing, or let go of the selected one',
-      'Move the chart ten bars back or forward',
-      'Zoom in or out',
-      'Show the newest bars again',
-    ]);
-    click(button('Close keyboard shortcuts'));
-    expect($('[data-testid="perps-shortcuts"]')).toBeNull();
   });
 });

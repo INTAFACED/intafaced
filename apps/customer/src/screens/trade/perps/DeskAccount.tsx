@@ -1,161 +1,148 @@
 import { useState } from 'react';
-import { Keyboard, UserRound, X } from 'lucide-react';
-import { Button, ButtonLink, Segmented } from '@intafaced/ui/lit';
-import { TimeLine, subtractDecimals, type TimePoint } from '@intafaced/ui/lit/templates';
+import { ButtonLink, Menu, Segmented } from '@intafaced/ui/lit';
+import { TimeLine, subtractDecimals } from '@intafaced/ui/lit/templates';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import type { VenueUp } from '../../../features/trade/venue-api';
 import { ReadProblem, TestMark, VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
 import { displayAmount } from '../../../shared/money';
+import { savePreferences, usePreferences } from '../../../shared/preferences';
 import { useBalance } from '../futures/desk-view';
+import { ACCOUNT_RANGES, READ_OF, cutRange, type AccountRange } from './account-ranges';
+import { DeskIcon } from './desk-icons';
 import { deskMarketsCopy } from './markets-copy';
-import { ShortcutsDialog } from './DeskShortcuts';
 
-type Range = 'day' | 'week' | 'month' | 'all';
 /** A venue that publishes no account history: the chart says so in its empty line, not as a read problem. */
 const NOT_OFFERED = 'trade.venue.not_offered';
-const RANGES: readonly Range[] = ['day', 'week', 'month', 'all'];
-const RANGE_WORD = { day: 'Range day', week: 'Range week', month: 'Range month', all: 'Range all' } as const;
-const RANGE_NAME = { day: 'Range day name', week: 'Range week name', month: 'Range month name', all: 'Range all name' } as const;
+
+/** The account panel's pencil: a small menu that hides its figures, the desk's privacy mode. */
+export function AccountEdit({ container }: { container: React.RefObject<HTMLElement | null> }) {
+  const { t } = deskMarketsCopy.useCopy();
+  const { hideBalances } = usePreferences();
+  return (
+    <Menu
+      tone="bare"
+      className="chrome-btn"
+      align="end"
+      triggerLabel={t('Edit account panel')}
+      label={<DeskIcon name="pencil" />}
+      container={container}
+      items={[
+        {
+          key: 'hide',
+          label: t('Hide balances'),
+          checked: hideBalances,
+          onSelect: (next) => savePreferences({ hideBalances: next ?? !hideBalances }),
+        },
+      ]}
+    />
+  );
+}
 
 /**
- * The top bar's account chip: with a wallet, the venue account's equity on the chip, which opens the account summary in
- * the redesign's account panel style (the equity large, today's change, the value over a range with 1D, 1W, 1M and All).
- * Every figure is the venue's own (its account summary and its account history); one it doesn't publish says so. With no
- * wallet the chip opens the same panel, saying what would show. Privacy mode masks every figure: the equity, today's change
- * and the value readout (the line keeps its shape, no figure).
+ * The desk's account panel, the redesign's: the venue account's equity large, today's change, its value over a range, then
+ * the overview (what it can still use, and `figures`, the desk's risk totals and the flatten hold). Every figure is the
+ * venue's own; one it doesn't publish says so. Privacy mode masks every figure; the line keeps its shape.
  */
-export function AccountChip({ status, owner }: { status: VenueUp; owner: string | null }) {
+export function AccountInfo({ status, owner, figures }: { status: VenueUp; owner: string | null; figures?: React.ReactNode }) {
   const { t } = deskMarketsCopy.useCopy();
-  const [open, setOpen] = useState(false);
-  const summary = useAccountSummary(owner);
-  const equity = summary.data?.value ?? null;
-  const shown = useBalance();
   return (
-    <div className="pdx-anchor">
-      <Button
-        tone="secondary"
-        size="sm"
-        className="pdx-chip"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-label={equity ? t('Account chip', { value: shown(displayAmount(equity.equity, 2)), asset: equity.asset }) : t('Account')}
-        onClick={() => setOpen((was) => !was)}
-        data-testid="perps-account-chip"
-      >
-        <UserRound aria-hidden="true" />
-        {equity ? (
-          <>
-            <span className="lt-num">{shown(displayAmount(equity.equity, 2))}</span> <span>{equity.asset}</span>
-          </>
-        ) : null}
-      </Button>
-      {open ? (
-        <section
-          className="pdx-panel"
-          role="dialog"
-          aria-label={t('Venue account')}
-          data-testid="perps-account-panel"
-          tabIndex={-1}
-          ref={(el) => el?.focus({ preventScroll: true })}
-          onKeyDown={(event) => {
-            if (event.key !== 'Escape') return;
-            event.stopPropagation();
-            setOpen(false);
-          }}
-        >
-          <header className="pdx-head">
-            <h2 className="pdx-title">
-              {t('Venue account')} <TestMark test={status.test} />
-            </h2>
-            <Button tone="quiet" size="sm" aria-label={t('Close')} onClick={() => setOpen(false)}>
-              <X aria-hidden="true" />
-            </Button>
-          </header>
-          <AccountInfo status={status} owner={owner} />
-          <ButtonLink tone="quiet" size="sm" href="/uc/account">
-            {t('Account settings')}
-          </ButtonLink>
-        </section>
-      ) : null}
-    </div>
+    <>
+      <div className="account-head">
+        <h2>
+          {t('Venue account')} <TestMark test={status.test} />
+        </h2>
+        <ButtonLink tone="quiet" size="sm" className="deposit" href="/trade/account">
+          {t('Deposit')}
+        </ButtonLink>
+      </div>
+      {owner ? <Summary status={status} owner={owner} figures={figures} /> : <p className="account-note">{t('No wallet')}</p>}
+    </>
   );
 }
 
-function useAccountSummary(owner: string | null) {
-  const venue = useVenueApi();
-  return useVenueRead(
-    (signal) => (owner ? venue.accountSummary(owner, signal) : Promise.resolve(null)),
-    `perps-account-summary:${owner ?? ''}`,
-    VENUE_POLL_MS,
-  );
-}
-
-/** The venue account's equity, today's change and its value over a range: the chip's panel and the desk's account panel. */
-export function AccountInfo({ status, owner }: { status: VenueUp; owner: string | null }) {
-  const { t } = deskMarketsCopy.useCopy();
-  const summary = useAccountSummary(owner);
-  if (!owner) return <p className="pdx-note">{t('No wallet')}</p>;
-  return <Summary status={status} owner={owner} equity={summary.data?.value ?? null} failure={summary.failure} />;
-}
-
-function Summary({
-  status,
-  owner,
-  equity,
-  failure,
-}: {
-  status: VenueUp;
-  owner: string;
-  equity: { equity: string; asset: string } | null;
-  failure: { message: string; code?: string } | null;
-}) {
+function Summary({ status, owner, figures }: { status: VenueUp; owner: string; figures?: React.ReactNode }) {
   const { t } = deskMarketsCopy.useCopy();
   const venue = useVenueApi();
   const shown = useBalance();
-  const [range, setRange] = useState<Range>('day');
+  const [range, setRange] = useState<AccountRange>('1D');
+  const summary = useVenueRead((signal) => venue.accountSummary(owner, signal), `perps-account-summary:${owner}`, VENUE_POLL_MS);
+  const equity = summary.data?.value ?? null;
   const day = useVenueRead((signal) => venue.accountHistory(owner, 'day', signal), `perps-account-history:${owner}:day`, VENUE_POLL_MS);
+  const all = useVenueRead((signal) => venue.accountHistory(owner, 'all', signal), `perps-account-history:${owner}:all`, VENUE_POLL_MS);
   const ranged = useVenueRead(
-    (signal) => venue.accountHistory(owner, range, signal),
-    `perps-account-history:${owner}:${range}`,
+    (signal) => venue.accountHistory(owner, READ_OF[range], signal),
+    `perps-account-history:${owner}:${READ_OF[range]}`,
     VENUE_POLL_MS,
   );
   const today = todayChange(day.data?.value.pnl ?? null);
   const history = ranged.data?.value ?? null;
-  const points: TimePoint[] = history?.accountValue.known ? history.accountValue.value.map((p) => ({ at: p.at, value: p.value })) : [];
+  const now = new Date();
+  const whole = all.data?.value.accountValue;
+  const ranges = ACCOUNT_RANGES.filter((r) => READ_OF[r] !== 'all' || r === 'ALL' || (whole?.known && cutRange(whole.value, r, now)));
+  const points = history?.accountValue.known ? (cutRange(history.accountValue.value, range, now) ?? []) : [];
   const asset = history?.asset ?? equity?.asset ?? '';
+  const rows = equity
+    ? [
+        [t('Free to trade'), equity.free],
+        [t('Can withdraw'), equity.withdrawable],
+        [t('Margin in use'), equity.usedMargin],
+      ].flatMap(([name, value]) => (name && value !== undefined ? [{ name, value }] : []))
+    : [];
   return (
-    <div className="pdx-body">
-      <ReadProblem failure={failure} venueName={status.venue.displayName} />
-      <p className="pdx-label">{t('Equity')}</p>
-      <p className="pdx-equity lt-num" data-testid="perps-account-equity">
-        {equity ? `${shown(displayAmount(equity.equity, 2))} ${equity.asset}` : '—'}
+    <>
+      <p className="account-balance lt-num">
+        <span className="lt-sr">{t('Equity')} </span>
+        <span data-testid="perps-account-equity">{equity ? `${shown(displayAmount(equity.equity, 2))} ${equity.asset}` : '—'}</span>
       </p>
       {today === null ? (
-        <p className="pdx-note" data-testid="perps-account-today">
-          {t('Today unknown')}
+        <p className="account-change" data-testid="perps-account-today">
+          <span className="muted">{t('Today unknown')}</span>
         </p>
       ) : (
-        <p className="pdx-today lt-num" data-testid="perps-account-today" data-sign={today.startsWith('-') ? 'down' : 'up'}>
-          {shown(today.startsWith('-') ? today : `+${today}`)} {asset} {t('Today')}
+        <p className="account-change" data-testid="perps-account-today" data-sign={today.startsWith('-') ? 'down' : 'up'}>
+          <DeskIcon name="triangle" />
+          <span className="pos lt-num">
+            {shown(today.startsWith('-') ? today : `+${today}`)} {asset}
+          </span>{' '}
+          <span className="muted">{t('Today')}</span>
         </p>
       )}
+      <ReadProblem failure={summary.failure} venueName={status.venue.displayName} />
       <ReadProblem failure={ranged.failure?.code === NOT_OFFERED ? null : ranged.failure} venueName={status.venue.displayName} />
-      <TimeLine
-        label={t('Value chart', { range: t(RANGE_NAME[range]) })}
-        points={points}
-        keys={t('Value keys')}
-        empty={t('Value empty')}
-        readout={(p) => t('Value point', { value: p.value === null ? '—' : shown(displayAmount(p.value, 2)), asset, time: timeText(p.at) })}
-        marks={{ 'data-testid': 'perps-account-chart' }}
-      />
-      <Segmented<Range>
-        label={t('Ranges')}
-        value={range}
-        onChange={setRange}
-        options={RANGES.map((r) => ({ value: r, label: t(RANGE_WORD[r]), name: t(RANGE_NAME[r]) }))}
-      />
-    </div>
+      <div className="account-line">
+        <TimeLine
+          label={t('Value chart', { range: t(`Range ${range} name`) })}
+          points={points}
+          keys={t('Value keys')}
+          empty={t('Value empty')}
+          readout={(p) =>
+            t('Value point', { value: p.value === null ? '—' : shown(displayAmount(p.value, 2)), asset, time: timeText(p.at) })
+          }
+          marks={{ 'data-testid': 'perps-account-chart' }}
+        />
+      </div>
+      <div className="account-timeframes" data-lit-segmented="ranges">
+        <Segmented<AccountRange>
+          label={t('Ranges')}
+          value={range}
+          onChange={setRange}
+          options={ranges.map((r) => ({ value: r, label: r, name: t(`Range ${r} name`) }))}
+        />
+      </div>
+      <div className="account-overview">
+        <h3 className="overview-title">{t('Overview')}</h3>
+        {rows.map((row) => (
+          <div key={row.name} className="overview-row">
+            <span className="overview-label">{row.name}</span>
+            <span className="overview-value lt-num">
+              {shown(displayAmount(row.value, 2))} {asset}
+            </span>
+          </div>
+        ))}
+        {figures}
+      </div>
+    </>
   );
 }
 
@@ -171,26 +158,4 @@ function timeText(iso: string): string {
   } catch {
     return iso;
   }
-}
-
-/** The top bar's Hotkeys entry: the desk's keyboard shortcuts, the same dialog the settings menu opens. */
-export function HotkeysEntry() {
-  const { t } = deskMarketsCopy.useCopy();
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <Button
-        tone="quiet"
-        size="sm"
-        aria-label={t('Hotkeys')}
-        title={t('Hotkeys')}
-        aria-haspopup="dialog"
-        onClick={() => setOpen(true)}
-        data-testid="perps-hotkeys"
-      >
-        <Keyboard aria-hidden="true" />
-      </Button>
-      {open ? <ShortcutsDialog onClose={() => setOpen(false)} /> : null}
-    </>
-  );
 }

@@ -206,6 +206,14 @@ function AccountButton({ onSignOut }: { onSignOut: () => void }) {
   );
 }
 
+/** The notifications key in a room's own bar, whose bell is already its alerts: the redesign's mark. */
+const Sparkle = () => (
+  <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+    <path d="M8 1.2 9.45 5.6 13.8 7 9.45 8.4 8 12.8 6.55 8.4 2.2 7l4.35-1.4L8 1.2Z" />
+    <path d="M12.6 10.8l.55 1.65L14.8 13l-1.65.55L12.6 15.2l-.55-1.65L10.4 13l1.65-.55.55-1.65Z" />
+  </svg>
+);
+
 /** The app's doors, its search and its switches behind the logo, in a room's own top bar (`bar-slots.ts`). */
 function AppLinks({
   tabs,
@@ -338,7 +346,7 @@ export function TopBar({
     return (
       <>
         {createPortal(<AppLinks tabs={tabs} door={door} here={here} language={language} />, slots.links)}
-        {createPortal(session ? <BellPopover path={path} /> : null, slots.notices)}
+        {createPortal(session ? <BellPopover path={path} icon={<Sparkle />} /> : null, slots.notices)}
         {createPortal(
           session ? (
             <AccountButton onSignOut={onSignOut} />

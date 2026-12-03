@@ -17,10 +17,10 @@ import { useSession } from '../../../features/session/session';
 import { barSlot } from '../../../shared/bar-slots';
 import { useEventListener, useMediaQuery } from '../../../shared/outside';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
-import { perpsCopy } from './copy';
+import { perpsCopy, presetNames } from './copy';
 import { DeskSettingsKey } from './DeskSettings';
 import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
-import { AccountInfo, HideKey } from './DeskAccount';
+import { AccountEdit, AccountInfo } from './DeskAccount';
 import { DeskIcon, type DeskIconName } from './desk-icons';
 import { DeskMarkets } from './DeskMarkets';
 import { DeskScanner } from './DeskScanner';
@@ -93,14 +93,9 @@ export function PerpsFrame(parts: DeskParts) {
   const deskMarket: DeskLinkContext = { symbol: parts.market.symbol, venue: parts.status.venue.id, kind: 'perpetual' };
   const other = parts.perps.find((m) => m.symbol !== parts.market.symbol) ?? parts.market;
   const markets: Markets = { desk: deskMarket, other: { ...deskMarket, symbol: other.symbol } };
-  const presetNames: Record<DeskPerpPresetId, string> = {
-    trade: t('Preset trade'),
-    'chart-focus': t('Preset chart focus'),
-    'two-charts': t('Preset two charts'),
-    scanner: t('Preset scanner'),
-  };
+  const names = presetNames(t);
   const { book, layouts: held, unkept, problem } = useLayoutsDesk();
-  const [first] = useState(() => book.firstOf(firstLayouts(presetNames, markets)));
+  const [first] = useState(() => book.firstOf(firstLayouts(names, markets)));
   const state: PerpLayouts = held ?? first;
   const setState = (next: PerpLayouts | ((held: PerpLayouts) => PerpLayouts)) =>
     book.change(typeof next === 'function' ? next : () => next, first);
@@ -139,7 +134,7 @@ export function PerpsFrame(parts: DeskParts) {
   const create = (from: DeskPerpPresetId | 'scratch') => {
     setAdding(false);
     move((held) => {
-      const next = createLayout(held, from, from === 'scratch' ? t('New layout') : presetNames[from], markets);
+      const next = createLayout(held, from, from === 'scratch' ? t('New layout') : names[from], markets);
       return typeof next === 'string' ? held : next;
     });
     if (from === 'scratch') setGallery(true);
@@ -159,12 +154,7 @@ export function PerpsFrame(parts: DeskParts) {
     openAlert: (symbol: string) => setAlertDialog({ mode: 'create', symbol }),
   };
   return (
-    <RoomFrame
-      template="desk"
-      mode="pro"
-      title={t('Perpetuals')}
-      state={{ kind: 'ready' }}
-    >
+    <RoomFrame template="desk" mode="pro" title={t('Perpetuals')} state={{ kind: 'ready' }}>
       <div className="pd-room rd" ref={fit}>
         <TopBar
           parts={parts}
@@ -178,7 +168,7 @@ export function PerpsFrame(parts: DeskParts) {
               adding={adding}
               setAdding={setAdding}
               create={create}
-              names={presetNames}
+              names={names}
               markets={markets}
               layer={layer}
             />
@@ -438,7 +428,12 @@ function LayoutTabs({
 }
 
 /** Each preset's icon on its tab; a layout started from scratch has the plain one. */
-const LAYOUT_ICON: Partial<Record<string, DeskIconName>> = { trade: 'grid', 'chart-focus': 'market', 'two-charts': 'list', scanner: 'scan' };
+const LAYOUT_ICON: Partial<Record<string, DeskIconName>> = {
+  trade: 'grid',
+  'chart-focus': 'market',
+  'two-charts': 'list',
+  scanner: 'scan',
+};
 
 const REFUSAL_WORDS: Record<Exclude<Refusal, 'too-many' | 'last'>, 'Name blank' | 'Name too long' | 'Name taken'> = {
   blank: 'Name blank',
@@ -489,16 +484,18 @@ function RenameDialog({ layout, close, rename }: { layout: PerpLayout; close: ()
 function PresetArt({ desk }: { desk: DeskWorkspaceV2 }) {
   return (
     <span className="pd-preset-art" aria-hidden="true">
-      {desk.panels.filter((panel) => panel !== belowOf(desk)).map((panel) => (
-        <span
-          key={panel.id}
-          data-type={panel.type}
-          style={{
-            gridColumn: `${panel.grid.x + 1} / span ${panel.grid.w}`,
-            gridRow: `${panel.grid.y + 1} / span ${panel.grid.h}`,
-          }}
-        />
-      ))}
+      {desk.panels
+        .filter((panel) => panel !== belowOf(desk))
+        .map((panel) => (
+          <span
+            key={panel.id}
+            data-type={panel.type}
+            style={{
+              gridColumn: `${panel.grid.x + 1} / span ${panel.grid.w}`,
+              gridRow: `${panel.grid.y + 1} / span ${panel.grid.h}`,
+            }}
+          />
+        ))}
     </span>
   );
 }
@@ -607,11 +604,15 @@ function Node({
 
 const wordsOf = (panel: DeskPanel) => PANEL_WORDS[panel.type as PerpPanelType];
 
+/** Beside the positions, whose tabs hold the open orders, the orders panel is the recent ones; alone, the open ones to act on. */
+const isRecent = (desk: DeskWorkspaceV2, panel: DeskPanel) =>
+  panel.type === 'orders' && desk.panels.some((one) => one.type === 'positions');
+
 /** The panel's spoken name: its type's, numbered when the desk has two of that type. */
 function usePanelName(desk: DeskWorkspaceV2, panel: DeskPanel): string {
   const { t } = perpsCopy.useCopy();
   const same = desk.panels.filter((one) => one.type === panel.type);
-  const base = t(wordsOf(panel).name);
+  const base = t(isRecent(desk, panel) ? 'Recent orders' : wordsOf(panel).name);
   return same.length > 1 ? t('Panel numbered', { name: base, n: same.indexOf(panel) + 1 }) : base;
 }
 
@@ -644,6 +645,7 @@ function LayoutPanel({
       setDesk(withSettings(desk, panel.id, settingsOfView(next)));
     },
   ];
+  const [keys, setKeys] = useState<HTMLElement | null>(null);
   const name = usePanelName(desk, panel);
   const shownContext = marketOf(desk, panel, deskMarket);
   const shown = parts.perps.find((m) => m.symbol === shownContext.symbol) ?? parts.market;
@@ -721,8 +723,7 @@ function LayoutPanel({
       onPointerCancel: () => setDrag(null),
     },
   };
-  // Beside the positions, whose tabs hold the open orders, this panel is the recent ones; alone, the open orders to act on.
-  const recent = panel.type === 'orders' && desk.panels.some((one) => one.type === 'positions');
+  const totals = panel === totalsHost(desk) ? <div data-testid="perps-totals">{parts.totals}</div> : null;
   if (isChart)
     return (
       <PerpsChart
@@ -757,13 +758,20 @@ function LayoutPanel({
       head={head}
       testId={testId}
       type={panel.type}
-      title={TITLED.includes(panel.type) ? (recent ? t('Recent orders') : name) : undefined}
-      tools={panel.type === 'account' ? <HideKey /> : undefined}
+      title={TITLED.includes(panel.type) ? name : undefined}
+      tools={panel.type === 'account' ? <AccountEdit container={layer} /> : panel.type === 'watchlist' ? <span ref={setKeys} /> : undefined}
     >
       {panel.type === 'watchlist' ? (
-          <PortalContainer container={layer}>
-            <DeskMarkets status={parts.status} listing={parts.listing} perps={parts.perps} market={parts.market} choose={parts.choose} />
-          </PortalContainer>
+        <PortalContainer container={layer}>
+          <DeskMarkets
+            status={parts.status}
+            listing={parts.listing}
+            perps={parts.perps}
+            market={parts.market}
+            choose={parts.choose}
+            keys={keys}
+          />
+        </PortalContainer>
       ) : panel.type === 'scanner' ? (
         <PortalContainer container={layer}>
           <DeskScanner status={parts.status} perps={parts.perps} market={parts.market} choose={head.choose} />
@@ -771,13 +779,17 @@ function LayoutPanel({
       ) : panel.type === 'positions' ? (
         <>
           {parts.blotter}
+          {totals}
           {parts.header}
           {parts.specs}
         </>
       ) : panel.type === 'orders' ? (
-        ((recent ? parts.recentOrders : parts.orders) ?? <p className="lt-note">{t('Orders no wallet')}</p>)
+        <>
+          {(isRecent(desk, panel) ? parts.recentOrders : parts.orders) ?? <p className="lt-note">{t('Orders no wallet')}</p>}
+          {totals}
+        </>
       ) : panel.type === 'account' ? (
-        <AccountInfo status={parts.status} owner={parts.owner} figures={parts.totals} />
+        <AccountInfo status={parts.status} owner={parts.owner} figures={totals} />
       ) : panel.type === 'depth' || panel.type === 'tape' ? (
         <BookColumn
           id={bookId}
@@ -787,11 +799,18 @@ function LayoutPanel({
           only={panel.type === 'depth' ? 'book' : 'tape'}
         />
       ) : (
-        parts.ticket
+        <>
+          {parts.ticket}
+          {totals}
+        </>
       )}
     </Panel>
   );
 }
+
+/** The panel that holds the risk totals and the flatten hold: the account's, else the first of these the desk has. */
+const totalsHost = (desk: DeskWorkspaceV2) =>
+  ['account', 'positions', 'order-entry', 'orders'].flatMap((type) => desk.panels.filter((panel) => panel.type === type))[0];
 
 /** The panels whose name is drawn as their title; the others' bodies open with a heading of their own. */
 const TITLED: readonly string[] = ['orders', 'scanner', 'order-entry', 'depth', 'tape'];
@@ -811,8 +830,10 @@ function useBorderLabel(desk: DeskWorkspaceV2, split: Extract<Tree, { kind: 'spl
   const after = first(split.b, false);
   const nameBefore = usePanelName(desk, before);
   const nameAfter = usePanelName(desk, after);
-  if (split.axis === 'cols' && split.b.kind === 'panel' && after.type === 'order-entry') return t('Ticket border');
-  if (split.axis === 'cols' && split.a.kind === 'panel' && before.type === 'watchlist') return t('Markets border');
+  const only = (tree: Tree, types: readonly string[]): boolean =>
+    tree.kind === 'panel' ? types.includes(tree.panel.type) : only(tree.a, types) && only(tree.b, types);
+  if (split.axis === 'cols' && only(split.b, ['order-entry', 'orders', 'positions'])) return t('Ticket border');
+  if (split.axis === 'cols' && only(split.a, ['account', 'watchlist'])) return t('Markets border');
   if (split.axis === 'rows' && before.type === 'chart' && after.type === 'positions' && split.a.kind === 'panel') return t('Chart border');
   return t('Border between', { before: nameBefore, after: nameAfter });
 }
@@ -889,7 +910,6 @@ function TopBar({
   layer: React.RefObject<HTMLDivElement | null>;
 }) {
   const { t } = perpsCopy.useCopy();
-  // A computer's width: this bar takes the app's links and account; narrower, the app's own bar stays above it.
   const wide = useMediaQuery('(min-width: 1024px)');
   const full = useSyncExternalStore(onFullscreen, isFullscreen, () => false);
   const toggle = useCallback(() => {

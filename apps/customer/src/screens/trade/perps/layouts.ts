@@ -509,6 +509,19 @@ function cut(grid: Grid, side: Exclude<Place, 'swap'>, share = 0.5): { added: Gr
     : { added: part(size - n, n), kept: part(0, size - n) };
 }
 
+const sameGrid = (a: Grid, b: Grid) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+
+/** A panel removed from an otherwise untouched preset goes back exactly where the preset has it. */
+function homeOf(desk: DeskWorkspaceV2, type: string): { grid: Grid; panels: DeskPanel[] } | null {
+  const base = baseOf(desk);
+  const gone = base.panels.find((p) => p.type === type && !desk.panels.some((one) => one.id === p.id));
+  if (!gone) return null;
+  const left = without(base, gone.id);
+  if (left.length !== desk.panels.length) return null;
+  if (!left.every((p) => desk.panels.some((one) => one.id === p.id && sameGrid(one.grid, p.grid)))) return null;
+  return { grid: gone.grid, panels: desk.panels.map((p) => ({ ...p, grid: base.panels.find((one) => one.id === p.id)!.grid })) };
+}
+
 /**
  * Where a new panel of this type goes, with the panels already there making room; null when none can. The markets and the
  * ticket take a column at their end of the desk; the open orders go beside the positions, so the chart over them keeps its
@@ -516,6 +529,8 @@ function cut(grid: Grid, side: Exclude<Place, 'swap'>, share = 0.5): { added: Gr
  * ticket gives way last.
  */
 function place(desk: DeskWorkspaceV2, type: string): { grid: Grid; panels: DeskPanel[] } | null {
+  const home = homeOf(desk, type);
+  if (home) return home;
   const column = COLUMN[type];
   if (column) {
     const { end, w } = column;

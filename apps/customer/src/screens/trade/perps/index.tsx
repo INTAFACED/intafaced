@@ -12,7 +12,8 @@ import { deskSounds } from './desk-sounds';
 import { PerpLayoutsProvider, usePerpLayouts } from './layouts-book';
 import { deviceChartSettings } from './PerpsChart';
 import { PerpsFrame } from './PerpsFrame';
-import { perpsCopy } from './copy';
+import { perpsCopy, presetNames } from './copy';
+import './frame.css';
 import './perps.css';
 import './blotter.css';
 import './ticket.css';
@@ -30,10 +31,7 @@ export default function PerpsScreen({ search }: ScreenProps) {
   const { hideBalances, accessibleColours } = usePreferences();
   const settings = useDeskSettings();
   const { t } = perpsCopy.useCopy();
-  const layouts = usePerpLayouts(
-    { trade: t('Preset trade'), 'chart-focus': t('Preset chart focus'), 'two-charts': t('Preset two charts') },
-    deviceChartSettings,
-  );
+  const layouts = usePerpLayouts(presetNames(t), deviceChartSettings);
   const kept = settings.record.status === 'ready' ? settings.record.value : null;
   const orders = kept?.orders?.perpetual ?? {};
   const [events] = useState(() => deskSounds());

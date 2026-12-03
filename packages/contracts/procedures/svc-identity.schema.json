@@ -34213,7 +34213,7 @@
                                     },
                                     "preset": {
                                       "type": "string",
-                                      "enum": ["classic", "advanced", "trade", "chart-focus", "two-charts"]
+                                      "enum": ["classic", "advanced", "trade", "chart-focus", "two-charts", "scanner"]
                                     },
                                     "panels": {
                                       "minItems": 1,
@@ -36693,7 +36693,7 @@
                                     },
                                     "preset": {
                                       "type": "string",
-                                      "enum": ["classic", "advanced", "trade", "chart-focus", "two-charts"]
+                                      "enum": ["classic", "advanced", "trade", "chart-focus", "two-charts", "scanner"]
                                     },
                                     "panels": {
                                       "minItems": 1,

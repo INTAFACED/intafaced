@@ -13,6 +13,7 @@ import {
 import { Button } from '@intafaced/ui/lit';
 import type { DeskWorkspaceV2 } from '@intafaced/contracts/desk-layouts-preferences';
 import { perpsCopy } from './copy';
+import { DeskIcon } from './desk-icons';
 import { addRefusal, PERP_PANEL_TYPES, type PerpPanelType } from './layouts';
 import { usePopover } from './popover';
 
@@ -61,8 +62,10 @@ export function PanelGallery({
         onClick={() => setOpen(!open)}
         data-testid="perps-panel-add"
       >
-        <DeskIcon name="plus" />
-        <span>{t('Add panel')}</span>
+        <span className="add-widget-icon">
+          <DeskIcon name="plus" />
+        </span>
+        <span className="add-widget-words">{t('Add panel')}</span>
       </Button>
       {open ? (
         <div

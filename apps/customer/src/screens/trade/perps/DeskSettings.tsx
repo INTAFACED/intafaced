@@ -18,6 +18,7 @@ import { perpsSettingsCopy } from './settings-copy';
 import { ChartSettingsPage, type ChartPage } from './DeskChartSettings';
 import { ShortcutsDialog } from './DeskShortcuts';
 import { useSettingsKey } from './trading-keys';
+import { DeskIcon } from './desk-icons';
 import './desk-settings.css';
 
 type Page = 'display' | 'orders' | ChartPage;
@@ -39,10 +40,10 @@ export function DeskSettingsKey({ container }: { container?: React.RefObject<HTM
   return (
     <>
       <Menu
-        label={<Settings aria-hidden="true" />}
+        label={<DeskIcon name="gear" size={18} />}
         triggerLabel={t('Settings key')}
-        tone="quiet"
-        size="sm"
+        tone="bare"
+        className="topbar-icon"
         container={container}
         testId="perps-settings-key"
         items={[
