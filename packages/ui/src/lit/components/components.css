@@ -3449,11 +3449,11 @@ a.lit-button {
   border-block-end-color: var(--lit-accent-fill);
   color: var(--lit-text-1);
 }
-/* Fields with their words beside the control: the words in a 5rem column, the control filling the rest, the hint under
+/* Fields with their words beside the control: the words in a 5rem column (or --lit-fields-words), the control filling the rest, the hint under
    the words, an error across both. In a narrow room each field stacks, its words above its control. */
 [data-lit-fields='beside'] .lit-field-control {
   display: grid;
-  grid-template-columns: 5rem minmax(0, 1fr);
+  grid-template-columns: var(--lit-fields-words, 5rem) minmax(0, 1fr);
   align-items: center;
   column-gap: 0.75rem;
   row-gap: 0.125rem;
