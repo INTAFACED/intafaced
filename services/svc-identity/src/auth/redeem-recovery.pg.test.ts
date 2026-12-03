@@ -12,6 +12,7 @@ import { ATTEMPT_POLICY } from './attempt-lockout.js';
 import { RankService } from '../rank/rank-service.js';
 import { totp } from './totp.js';
 import { indexOfVerifiedRecoveryCode } from './passwords.js';
+import { assertOwnLiveSessionLocked, redeemRecoveryCode } from './recovery-redeem.js';
 import { openLiveSessionAfterRecoveryCode } from './redeem-recovery-session.js';
 import { enrollPasskeyAfterRecoveryCode } from './redeem-recovery-enroll.js';
 import { mintApiKeyAfterRecoveryCode } from './redeem-recovery-mint.js';
@@ -260,7 +261,7 @@ if (!available) {
       expect(await mfaRow(a.userId)).toBeUndefined();
     });
 
-    it('an action that fails after the claim keeps the code spent and cannot revive a retired code', async () => {
+    it('a rolled-back downstream action restores the code atomically; a committed action cannot reuse it and retired codes stay gone', async () => {
       const a = await account();
       const failing = { ...auth, createApiKey: () => Promise.reject(new Error('mint down')) } as unknown as typeof auth;
       await expect(
@@ -273,11 +274,11 @@ if (!available) {
           grantorScopes: GRANTOR,
         }),
       ).rejects.toThrow('mint down');
-      const remaining = await hashesOf(a.userId);
-      expect(remaining).toHaveLength(9);
-      expect(await indexOfVerifiedRecoveryCode(remaining, a.codes[0]!)).toBe(-1);
-      expect(await indexOfVerifiedRecoveryCode(remaining, a.codes[1]!)).toBeGreaterThanOrEqual(0);
-      expect(await keyCount(a.userId)).toBe(0);
+      // Because the code removal and downstream mutation share one transaction, rollback restores the code.
+      expect(await indexOfVerifiedRecoveryCode(await hashesOf(a.userId), a.codes[0]!)).toBeGreaterThanOrEqual(0);
+      // Once the downstream mutation commits, the code is spent and cannot be reused.
+      await expect(mint(a, a.codes[0]!)).resolves.toMatchObject({ prefix: expect.any(String) });
+      expect(await indexOfVerifiedRecoveryCode(await hashesOf(a.userId), a.codes[0]!)).toBe(-1);
       await expect(mint(a, a.codes[0]!)).rejects.toMatchObject({ code: 'auth.recovery_invalid' });
       // Codes retired by something else (all recovery codes cleared) stay gone.
       await db.sql`UPDATE users SET recovery_code_hashes = '[]'::jsonb WHERE id = ${a.userId}`;
@@ -289,6 +290,49 @@ if (!available) {
       await expect(revokeAllApiKeysAfterRecoveryCode(db.sql, { userId: randomUUID(), code: 'A1B2C-D3E4F' })).rejects.toMatchObject({
         code: 'auth.not_found',
       });
+    });
+
+    it('a frozen account refuses auth.account_frozen identically for a wrong code and a right code without spending the code', async () => {
+      const a = await account();
+      await db.sql`UPDATE users SET status = 'frozen' WHERE id = ${a.userId}`;
+      await expect(mint(a, WRONG)).rejects.toMatchObject({ code: 'auth.account_frozen' });
+      await expect(mint(a, a.codes[0]!)).rejects.toMatchObject({ code: 'auth.account_frozen' });
+      const cred = {
+        credentialId: 'cred-frozen',
+        publicKey: Buffer.from('pk').toString('base64'),
+        counter: 0,
+        enrolledAt: new Date().toISOString(),
+      };
+      await expect(enrollPasskeyAfterRecoveryCode(db.sql, { userId: a.userId, code: WRONG, cred })).rejects.toMatchObject({
+        code: 'auth.account_frozen',
+      });
+      await expect(enrollPasskeyAfterRecoveryCode(db.sql, { userId: a.userId, code: a.codes[0]!, cred })).rejects.toMatchObject({
+        code: 'auth.account_frozen',
+      });
+      expect(await keyCount(a.userId)).toBe(0);
+      expect(await hashesOf(a.userId)).toHaveLength(10);
+    });
+
+    it('a locked session revocation check runs before recovery-code comparison so right and wrong codes answer identically', async () => {
+      const a = await account();
+      await db.sql`UPDATE sessions SET revoked = true WHERE id = ${a.sessionId}`;
+      const make = (message: string, code: string) => Object.assign(new Error(message), { code });
+      const runWithCode = (code: string) =>
+        redeemRecoveryCode(
+          db.sql,
+          {
+            userId: a.userId,
+            code,
+            make,
+            beforeCode: async (tx) => {
+              await assertOwnLiveSessionLocked(tx, a.userId, a.sessionId);
+            },
+          },
+          async () => 'ok',
+        );
+      await expect(runWithCode(WRONG)).rejects.toMatchObject({ code: 'auth.session_revoked' });
+      await expect(runWithCode(a.codes[0]!)).rejects.toMatchObject({ code: 'auth.session_revoked' });
+      expect(await hashesOf(a.userId)).toHaveLength(10);
     });
   });
 
