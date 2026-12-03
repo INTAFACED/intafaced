@@ -715,14 +715,17 @@ impl CoursePurchases<'_> {
     /// The hash was lost: the wallet's own transfer of exactly the price to the receiver since the intent, not yet
     /// counted, and not one another open intent of this wallet could equally have paid.
     fn find_lost_payment(&self, row: &PurchaseRow) -> Result<PurchaseRow, Refusal> {
-        let transfers = self.chain()?.transfers(
-            &row.token,
-            &row.payer,
-            &row.receiver,
-            u64::try_from(row.from_block).unwrap_or(0),
-        )?;
+        let Ok(from_block) = u64::try_from(row.from_block) else {
+            return Ok(row.clone());
+        };
+        let transfers =
+            self.chain()?
+                .transfers(&row.token, &row.payer, &row.receiver, from_block)?;
         let amount = Self::amount_of(row)?;
-        for transfer in transfers.iter().filter(|t| t.amount == amount) {
+        for transfer in transfers
+            .iter()
+            .filter(|t| t.amount == amount && t.block_number >= from_block)
+        {
             let used = sql::on_pool(self.pool, |c| {
                 first(
                     c,
@@ -785,19 +788,28 @@ impl CoursePurchases<'_> {
         t.from == from.to_lowercase() && t.to == to.to_lowercase() && t.amount == amount
     }
 
-    /// The payment as the chain shows it: reverted or paying something else fails; enough confirmations confirm.
+    /// The payment as the chain shows it: reverted, mined before the purchase opened, or paying something else fails;
+    /// enough confirmations confirm.
     fn confirm_payment(&self, row: &PurchaseRow) -> Result<PurchaseRow, Refusal> {
         let hash = row.tx_hash.clone().unwrap_or_default();
         let fact = self.chain()?.transaction(&hash, &row.token)?;
         let failure = match &fact {
             TxFact::Unseen => return Ok(row.clone()),
             TxFact::Reverted { .. } => Some("payment_reverted"),
-            TxFact::Mined { transfers, .. } => {
+            TxFact::Mined {
+                block_number,
+                transfers,
+                ..
+            } => {
                 let amount = Self::amount_of(row)?;
-                if transfers
-                    .iter()
-                    .any(|t| Self::matches(t, &row.payer, &row.receiver, amount))
-                {
+                let matched = u64::try_from(row.from_block).is_ok_and(|from_block| {
+                    *block_number >= from_block
+                        && transfers.iter().any(|t| {
+                            t.block_number >= from_block
+                                && Self::matches(t, &row.payer, &row.receiver, amount)
+                        })
+                });
+                if matched {
                     None
                 } else {
                     Some("payment_mismatch")
