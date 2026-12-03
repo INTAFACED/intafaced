@@ -28,7 +28,6 @@ import { useWatchlists } from '../../../features/watchlists';
 import { DeskIcon } from './desk-icons';
 import { hourlyFunding } from './markets-logic';
 import { scannerCopy } from './scanner-copy';
-import './redesign/shell.css';
 import './redesign/layouts.css';
 import './scanner.css';
 

@@ -18,6 +18,10 @@ vi.mock('../options/data', () => ({
   useOptionMarkets: () => ready(testChain),
   useOptionOrders: () => ({ open: ready([]), closed: ready([]) }),
 }));
+vi.mock('../../../data', async (original) => ({
+  ...(await original<typeof import('../../../data')>()),
+  useVenueTickers: () => ({ status: 'empty' }),
+}));
 vi.mock('../desk/data', () => ({ useDeskApi: () => api, useRefreshPrivate: () => () => undefined }));
 vi.mock('../rooms/write', async (original) => ({
   ...(await original<typeof import('../rooms/write')>()),

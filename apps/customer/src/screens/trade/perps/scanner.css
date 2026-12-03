@@ -3,7 +3,10 @@
  * their own, the pressed start is lit, and a scan's results keep the kit's table.
  */
 .pd-own.rd {
+  display: flex;
+  flex-direction: column;
   flex: 1 1 auto;
+  overflow: hidden;
   min-block-size: 0;
   block-size: auto;
   background: var(--panel);
@@ -11,6 +14,10 @@
 .pd-panel:has(> .pd-panel-body > .pd-own) > .pd-panel-body {
   padding: 0;
   gap: 0;
+}
+.pd-own .lit-bare,
+.pdo-layer .lit-bare {
+  text-align: center;
 }
 .pd-own .scan-body {
   padding-block-end: 1.2857rem;
@@ -22,6 +29,7 @@
 }
 .pd-own .scan-change[data-sign='down'] .triangle {
   fill: currentColor;
+  color: inherit;
   transform: scaleY(-1);
 }
 .pd-own .scan-change .triangle {

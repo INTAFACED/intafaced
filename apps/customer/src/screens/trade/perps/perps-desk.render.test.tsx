@@ -901,7 +901,7 @@ describe("/trade/perps's layouts", () => {
     expect([panelMarket('perps-chart'), panelMarket('perps-ticket')]).toEqual(['BTC-PERP', 'BTC-PERP']);
     press([...host.querySelectorAll('[data-testid="perps-scan"] button')].find((b) => b.textContent === 'Top gainers'));
     press(host.querySelector('[data-testid="perps-scan"] button[aria-label^="ETH-PERP"]'));
-    expect([panelMarket('perps-scanner'), panelMarket('perps-chart'), panelMarket('perps-ticket')]).toEqual([
+    expect([panelMarket('perps-asset'), panelMarket('perps-chart'), panelMarket('perps-ticket')]).toEqual([
       'ETH-PERP',
       'ETH-PERP',
       'ETH-PERP',

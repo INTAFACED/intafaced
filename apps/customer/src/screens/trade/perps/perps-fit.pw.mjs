@@ -352,6 +352,8 @@ for (const { width, height } of [
     expect(box.x + box.width).toBeLessThanOrEqual(width + 0.5);
     expect(box.y + box.height).toBeLessThanOrEqual(height + 0.5);
     await expect(ticket.getByRole('button', { name: 'Review order' })).toBeEnabled();
+    // Long and Short at a phone's foot fill the perpetual ticket: not while the option ticket is shown.
+    await expect(page.getByTestId('venue-phone-bar')).toBeHidden();
     await ticket.getByRole('button', { name: 'Close the option ticket' }).click();
     await page.getByRole('button', { name: 'Simulated returns', exact: true }).click();
     await expect(chain.getByText('60,500 TEST')).toBeVisible();
@@ -359,8 +361,6 @@ for (const { width, height } of [
     const panel = await chain.boundingBox();
     await shot('option-returns');
     expect(line.y + line.height).toBeLessThanOrEqual(panel.y + panel.height + 0.5);
-    // Long and Short at a phone's foot fill the perpetual ticket: not while the option ticket is shown.
-    await expect(page.getByTestId('venue-phone-bar')).toBeHidden();
   });
 
 // On a phone the positions stack as cards, and the headers they hide must still leave a sort key a finger can

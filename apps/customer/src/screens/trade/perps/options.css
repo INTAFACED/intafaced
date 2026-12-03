@@ -59,16 +59,17 @@
 }
 
 /* The list in a row: its words are beside it. */
-:is(.pdo, .pdo-layer) .lo-select-wrap > span {
+:is(.pdo, .pdo-layer) .lo-select-wrap .lt-field > span {
   position: absolute;
   inline-size: 1px;
   block-size: 1px;
   overflow: hidden;
   clip-path: inset(50%);
 }
-:is(.pdo, .pdo-layer) .lo-select-wrap > select {
+:is(.pdo, .pdo-layer) .lo-select-wrap select {
   inline-size: 100%;
-  block-size: 2.1429rem;
+  block-size: 2.2857rem;
+  min-block-size: 0;
   padding-block: 0;
   padding-inline: 0.7143rem;
   border: 1px solid transparent;
@@ -112,15 +113,56 @@
   background: var(--lit-up);
   color: var(--lit-page);
 }
+
+.pdo-views .chart-price {
+  color: var(--text);
+}
+.pdo-views .chart-change {
+  display: flex;
+  align-items: center;
+  gap: 0.2857rem;
+  color: var(--green);
+}
+/* The down change keeps its arrow pointing down and its colour. */
+.pdo-views .chart-change[data-sign='down'] {
+  color: var(--lit-down-text);
+}
+.pdo-views .chart-change[data-sign='down'] .triangle {
+  fill: currentColor;
+  color: inherit;
+  transform: scaleY(-1);
+}
+.pdo-views .chart-change .triangle {
+  inline-size: 0.5714rem;
+}
+:is(.pdo, .pdo-layer) .lo-select-wrap .lt-field {
+  position: relative;
+  inline-size: 100%;
+}
+:is(.pdo, .pdo-layer) .lo-select-chev .icon {
+  inline-size: 0.7143rem;
+  block-size: 0.7143rem;
+}
+/* The phone's Long and Short fill the perpetual ticket: not while the option ticket is the one shown. */
+.pd:has([data-testid='perps-option-ticket']) [data-testid='venue-phone-bar'] {
+  display: none;
+}
+/* A phone's panels stack, and the ticket sits at its foot, over the bar. */
 @container room (max-width: 1023px) {
   .pdo-layer.rd {
     position: fixed;
   }
   .pdo-layer .lo-option-ticket {
-    inset-block: auto 0;
+    inset-block: auto 6rem;
     inset-inline: 0;
     inline-size: auto;
-    max-block-size: 85dvh;
+    max-block-size: calc(85dvh - 6rem);
+  }
+  .pdo-views {
+    margin-inline-start: 0;
+  }
+  .pdo-views :is(.head-sep, .chart-price, .chart-change) {
+    display: none;
   }
   .pdo .chain-table,
   .pdo-page {

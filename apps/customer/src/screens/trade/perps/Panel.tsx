@@ -81,7 +81,7 @@ export function Panel({
             data-group={head.link?.group ?? '1'}
           />
         )}
-        {account || type === 'watchlist' ? null : <MarketSearch head={head} />}
+        {account || type === 'watchlist' || type === 'scanner' ? null : <MarketSearch head={head} />}
         {figures}
         <span className="chrome-actions">
           {tools}

@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { localeDate } from '@intafaced/i18n/display';
 import { Button, Checkbox, Select } from '@intafaced/ui/lit';
 import { DecimalInput, KeyValue } from '@intafaced/ui/lit/templates';
 import { placesOf } from '../desk/text';
@@ -18,9 +19,7 @@ export function useContractName() {
   const { t } = optionsCopy.useCopy();
   return (market: ListedMarket) => {
     if (!market.strike || !market.expiryDatetime || !market.optionType) return market.symbol;
-    const day = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(
-      new Date(market.expiryDatetime),
-    );
+    const day = localeDate(new Date(market.expiryDatetime), { day: 'numeric', month: 'short', timeZone: 'UTC' });
     return `${market.base} ${day} ${fmtAmount(market.strike)} ${market.optionType === 'call' ? t('Call') : t('Put')}`;
   };
 }
@@ -110,13 +109,12 @@ export function OptionTicket({
           <div className="lo-ticket-fields">
             <div className="lo-row">
               <span className="lo-row-label">{t('Order type')}</span>
-              <Select
-                className="lo-select-wrap"
-                label={t('Order type')}
-                title={o('Limit only')}
-                options={[o('Limit')]}
-                value={o('Limit')}
-              />
+              <span className="lo-select-wrap">
+                <Select label={t('Order type')} title={o('Limit only')} options={[o('Limit')]} value={o('Limit')} />
+                <span className="lo-select-chev">
+                  <DeskIcon name="chevron" />
+                </span>
+              </span>
             </div>
             <div className="lo-row lo-ticket-qty">
               <label className="lo-row-label" htmlFor={`${field}-size`}>
@@ -153,17 +151,21 @@ export function OptionTicket({
             </div>
             <div className="lo-row">
               <span className="lo-row-label">{o('Time in force')}</span>
-              <Select
-                className="lo-select-wrap"
-                label={o('Time in force')}
-                value={ticket.tif}
-                options={[
-                  { value: 'GTC', label: o('Good till cancelled') },
-                  { value: 'IOC', label: o('Fill now or cancel') },
-                  { value: 'FOK', label: o('Fill all or cancel') },
-                ]}
-                onChange={(next) => ticket.setTif(next as typeof ticket.tif)}
-              />
+              <span className="lo-select-wrap">
+                <Select
+                  label={o('Time in force')}
+                  value={ticket.tif}
+                  options={[
+                    { value: 'GTC', label: o('Good till cancelled') },
+                    { value: 'IOC', label: o('Fill now or cancel') },
+                    { value: 'FOK', label: o('Fill all or cancel') },
+                  ]}
+                  onChange={(next) => ticket.setTif(next as typeof ticket.tif)}
+                />
+                <span className="lo-select-chev">
+                  <DeskIcon name="chevron" />
+                </span>
+              </span>
             </div>
             <Checkbox
               checked={ticket.postOnly}

@@ -62,7 +62,7 @@ import {
   showing,
   startFrom,
   switchTo,
-  tradesOptions,
+  leavesBookShut,
   treeOf,
   unlink,
   withDesk,
@@ -742,7 +742,7 @@ function LayoutPanel({
         head={head}
         name={name}
         testId={testId}
-        bookStartsOpen={same.length === 1 && !tradesOptions(desk)}
+        bookStartsOpen={same.length === 1 && !leavesBookShut(desk)}
         alertKey={
           <Button
             tone="quiet"

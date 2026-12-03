@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { localeDate } from '@intafaced/i18n/display';
 import { Button, EmptyState, Select, StateBlock, formatAsOf } from '@intafaced/ui/lit';
-import { fmtPrice } from '../../../data';
+import { direction, fmtPct, fmtPrice, useVenueTickers, venuePrices } from '../../../data';
 import { compareDecimal } from '../../../data/decimal';
 import type { VenueMarket } from '../../../features/trade/venue-api';
 import { isComplete, isOpen } from '../options/ChainTab';
@@ -22,7 +23,6 @@ import { perpsCopy } from './copy';
 import { DeskIcon } from './desk-icons';
 import { OptionTicket, useContractName } from './OptionTicket';
 import { deskOptionsCopy } from './options-copy';
-import './redesign/shell.css';
 import './redesign/layouts.css';
 import './redesign/overlays.css';
 import './options.css';
@@ -72,11 +72,14 @@ export function OptionChain({
   const { t } = deskOptionsCopy.useCopy();
   const { t: o } = optionsCopy.useCopy();
   const policy = useOptionsPolicy();
+  const read = useVenueTickers();
+  const tickers = useMemo(() => venuePrices(read), [read]);
+  const change = tickers.status === 'ready' ? (tickers.data[under.symbol]?.changePct24h ?? null) : null;
   const markets = useOptionMarkets();
   const writer = useRoomWriter();
   const { check, note } = useCheckStatus(writer, options.contract);
   const [view, setView] = useState<(typeof VIEWS)[number]>('Chain');
-  const [filters, setFilters] = useState(true);
+  const [filters, setFilters] = useState(false);
   const [ticket, setTicket] = useState(false);
   const bySymbol = useMemo(() => new Map((markets.status === 'ready' ? markets.data : []).map((m) => [m.symbol, m])), [markets]);
   const symbols = useMemo(() => new Set(bySymbol.keys()), [bySymbol]);
@@ -103,7 +106,15 @@ export function OptionChain({
     <div className="rd pd-own pdo">
       {bar
         ? createPortal(
-            <span className="pdo-views" role="group" aria-label={t('Chain view')}>
+            <span className="pdo-views chain-header" role="group" aria-label={t('Chain view')}>
+              <span className="head-sep" aria-hidden="true" />
+              <span className="chart-price lt-num">{fmtPrice(under.mark.known ? under.mark.value : null, under.tickSize)}</span>
+              {change ? (
+                <span className="chart-change lt-num" data-sign={direction(change) ?? undefined}>
+                  <DeskIcon name="triangle" />
+                  <span>{fmtPct(change)}</span>
+                </span>
+              ) : null}
               {VIEWS.map((one) => (
                 <Button
                   key={one}
@@ -257,13 +268,17 @@ function Chain({
             ]}
             onPick={setRight}
           />
-          <Select
-            className="lo-select-wrap"
-            label={o('Expiry')}
-            value={expiry ?? ''}
-            options={days.map((one) => ({ value: one, label: formatDay(one) }))}
-            onChange={setDay}
-          />
+          <span className="lo-select-wrap">
+            <Select
+              label={o('Expiry')}
+              value={expiry ?? ''}
+              options={days.map((one) => ({ value: one, label: formatDay(one) }))}
+              onChange={setDay}
+            />
+            <span className="lo-select-chev">
+              <DeskIcon name="chevron" />
+            </span>
+          </span>
         </div>
       ) : null}
       <div className="chain-table" role="table" aria-label={o('Option contracts')}>
@@ -301,8 +316,7 @@ function Chain({
   );
 }
 
-const formatDay = (day: string) =>
-  new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(day));
+const formatDay = (day: string) => localeDate(new Date(day), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
 function Pair<V extends string>({
   label,
