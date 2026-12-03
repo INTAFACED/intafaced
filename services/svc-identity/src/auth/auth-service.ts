@@ -2971,10 +2971,10 @@ export class AuthService {
     // this service cannot overwrite each other's credential list. The writers in
     // enroll-passkey.ts, verify-passkey.ts and unenroll-passkey.ts take the same
     // lock, so the guarantee holds between all of them.
-    const { existingCount, revokedIds } = await transaction(this.sql, async (tx) => {
+    const existingCount = await transaction(this.sql, async (tx) => {
       // Locks the user row and applies the factor rule in the same transaction as the write.
       await assertMayAddFactor(tx, userId, actor, true);
-      const locked = FactorGateRow.array().parse(await tx`SELECT totp_secret, webauthn_creds FROM users WHERE id = ${userId}`);
+      const locked = WebauthnCredsRow.array().parse(await tx`SELECT webauthn_creds FROM users WHERE id = ${userId}`);
       if (!locked[0]) throw new AuthError('User not found', 'auth.not_found');
       const existing = asCredentialList(locked[0].webauthn_creds);
       if (existing.some((c) => c.credentialId === stored.credentialId)) {
@@ -2983,19 +2983,11 @@ export class AuthService {
       if (this.passkeyLimit !== undefined && existing.length >= this.passkeyLimit) {
         throw new AuthError('Passkey limit reached', 'identity.passkey_limit');
       }
-      const isFirstFactor = !accountHasSecondFactor(locked[0]);
       const next = [...existing, stored];
       await tx`UPDATE users SET webauthn_creds = ${tx.json(next as never)}, updated_at = now() WHERE id = ${userId}`;
       await queueFactorChangedNotice(tx, { userId, change: 'passkey_added', now: this.passwordResetNow() });
-      const revoked =
-        isFirstFactor && actor.sessionId
-          ? IdRow.array().parse(
-              await tx`UPDATE sessions SET revoked = true WHERE user_id = ${userId} AND revoked = false AND id <> ${actor.sessionId} RETURNING id`,
-            )
-          : [];
-      return { existingCount: existing.length, revokedIds: revoked.map((r) => r.id) };
+      return existing.length;
     });
-    for (const id of revokedIds) await syncNavigatorSessionClosed(this.sql, id);
     if (existingCount === 0) {
       await this.rank.awardXp({
         userId,
