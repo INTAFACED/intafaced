@@ -83,6 +83,7 @@ import {
   toMerchant,
   listFilters,
   paymentCreationPayload,
+  paymentCustodyFor,
   insertPayment,
   appendEvent,
   totalsFor,
@@ -2502,7 +2503,7 @@ export class PayService {
         // or the acquiring partner, and our ledger records only our fee: the business's price on its own wallet, our rate
         // with the partner on the partner's. A blank one refuses here, before the payer is shown where to pay: once they
         // have paid someone else's wallet, nothing of ours could refuse it.
-        const custody: PaymentCustody = this.custodyLayer === 'on' ? 'platform' : method === 'crypto' ? 'merchant_wallet' : 'partner';
+        const custody = paymentCustodyFor(this.custodyLayer, adapter);
         if (custody === 'merchant_wallet') paymentFeeBpsOf(merchant, this.defaultFeeBps);
         if (custody === 'partner') partnerFeeBpsOf(this.partnerFeeBps, adapter.id);
 

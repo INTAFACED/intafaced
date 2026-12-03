@@ -862,6 +862,12 @@ export interface RailAdapter {
    * never on the payment's method string, so no method name skips the check.
    */
   readonly checksPayerName?: boolean;
+  /**
+   * True on a chain rail that receives into an address of the business's own wallet (`PaymentIntent.receiveAt`) when
+   * `LEDGER_CUSTODY_LAYER` is off. Keyed on the rail, never on the caller's `method` string, so no method spelling can
+   * send a payer to a platform address or allocate a wallet address for a partner rail.
+   */
+  readonly usesMerchantReceivingWallet?: boolean;
 
   /**
    * `live`, `sandbox` or `absent`. See `RailMode`.

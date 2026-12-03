@@ -37,9 +37,9 @@ import { isSandboxRailId } from '../sandbox-key-routing.js';
 import { isRailHealthBlockingCode, railReasonCode, type PaymentIntent, type RailResult } from '../rails/rail-adapter.js';
 import { PayoutAdmissionError, stable } from '../payout-admission.js';
 import { assertNoPayerNameHold, holdOnPayerNames } from '../payer-name/holds.js';
-import { receivingAddressOf } from '../receiving-wallet/wallet.js';
+import { allocateReceivingAddress, receivingAddressOf, requireReceivingWallet } from '../receiving-wallet/wallet.js';
 import { withMoneySpan, withRailSpan } from '../tracing.js';
-import type { PayService, PayServiceInternal, PaymentRow, PaymentStatus, PaymentView } from '../payment-service.js';
+import type { MerchantRecord, PayService, PayServiceInternal, PaymentRow, PaymentStatus, PaymentView } from '../payment-service.js';
 import {
   PayError,
   appendEvent,
@@ -49,6 +49,7 @@ import {
   instrumentFor,
   lockPayment,
   paymentCreationPayload,
+  paymentCustodyFor,
   partnerFeeBpsOf,
   paymentFeeBpsOf,
   railPayload,
@@ -105,7 +106,7 @@ export async function createPayment(
 
   // Resolved now so an unknown or incapable rail fails before a payment row
   // exists, rather than at authorize time with a buyer watching.
-  svc.rails.require(input.railAdapter, 'authorize');
+  const adapter = svc.rails.require(input.railAdapter, 'authorize');
 
   if (input.profileId) {
     const profiles = await svc.sql<Array<{ id: string }>>`
@@ -125,19 +126,32 @@ export async function createPayment(
       sandboxKey: input.keyEnv === 'sandbox',
     });
   }
-  return svc.admitPaymentOperation(
+  const custody = paymentCustodyFor(svc.custodyLayer, adapter);
+  return admitPaymentOperation(
+    svc,
     {
       paymentId,
       merchantId: input.merchantId,
       kind: 'payment.create',
       authority: input.identityAuthority,
       payload: paymentCreationPayload(input, paymentId),
+      beforeIdentityAdmit: async (tx, merchant) => {
+        if (await svc.existingPaymentCreation(tx, input, paymentId)) return;
+        if (custody === 'merchant_wallet') {
+          paymentFeeBpsOf(merchant, svc.defaultFeeBps);
+          await requireReceivingWallet(tx, input.merchantId);
+        }
+        if (custody === 'partner') partnerFeeBpsOf(svc.partnerFeeBps, adapter.id);
+      },
     },
     async (tx, admitted) => {
       // Merchant lock and the guard already ran in admitPaymentOperation.
       const existing = await svc.existingPaymentCreation(tx, input, paymentId);
       if (existing) return existing;
-      const row = await insertPayment(tx, { ...input, id: paymentId, sandbox: input.keyEnv === 'sandbox' });
+      if (custody === 'merchant_wallet') paymentFeeBpsOf(await svc.getMerchant(input.merchantId, tx), svc.defaultFeeBps);
+      if (custody === 'partner') partnerFeeBpsOf(svc.partnerFeeBps, adapter.id);
+      const row = await insertPayment(tx, { ...input, id: paymentId, sandbox: input.keyEnv === 'sandbox', custody });
+      if (custody === 'merchant_wallet') await allocateReceivingAddress(tx, input.merchantId, row.id);
       return { ...toPayment(row), capturedAmount: 0n, refundedAmount: 0n, customerRef: input.customerRef ?? null };
     },
   );
@@ -145,7 +159,7 @@ export async function createPayment(
 
 export async function admitPaymentOperation<T>(
   svc: PayServiceInternal,
-  input: PreparedPaymentOperation,
+  input: PreparedPaymentOperation & { beforeIdentityAdmit?: (tx: Queryable, merchant: MerchantRecord) => Promise<void> },
   effect: (tx: Queryable, admitted: boolean) => Promise<T>,
 ): Promise<T> {
   try {
@@ -153,7 +167,11 @@ export async function admitPaymentOperation<T>(
       svc.sql,
       svc.identityOperationAdmission,
       input,
-      async (tx) => svc.assertMerchantActive(await svc.lockMerchantEligibility(tx, input.merchantId)),
+      async (tx) => {
+        const merchant = await svc.lockMerchantEligibility(tx, input.merchantId);
+        svc.assertMerchantActive(merchant);
+        if (input.beforeIdentityAdmit) await input.beforeIdentityAdmit(tx, merchant);
+      },
       // Seam: runs inside the effect transaction on both the identity and the
       // no-identity path, so no admission skips it, and at ONE point in the lock
       // order on both (seams/guards.ts): merchant row, guard, payment row. With
