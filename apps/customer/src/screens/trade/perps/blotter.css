@@ -124,16 +124,22 @@
     inset-block-start: 0.3125rem;
     inset-inline-end: 0;
   }
-  /* In a narrow panel the tabs wrap before the mark, never under it. */
-  .pd-blotter > .lit-segmented {
-    padding-inline-end: 4rem;
-  }
   .pd-blotter .lt-table-scroll .lt-table-dense td {
     vertical-align: top;
   }
   /* A two-line header keeps clear of the header row's rule beneath it. */
   .pd-blotter [data-testid='venue-positions'] .lt-table th {
     padding-block: 0.125rem;
+  }
+}
+
+/* A narrow panel's tabs fill their row, so the mark goes back to a line of its own, never over a tab. */
+.pd-blotter {
+  container: blotter / inline-size;
+}
+@container blotter (max-width: 32rem) {
+  .pd-blotter [data-testid='venue-positions'] > [data-testid='venue-test'] {
+    position: static;
   }
 }
 

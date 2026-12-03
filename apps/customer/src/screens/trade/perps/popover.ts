@@ -2,8 +2,7 @@ import { useId, useRef } from 'react';
 import { useEventListener } from '../../../shared/outside';
 
 /**
- * A top bar popover's id and key: Escape closes it wherever focus is, and puts focus back on the key when it was inside
- * (#12293).
+ * A top bar popover's id and key: Escape closes it wherever focus is, and puts focus back on the key when it was inside.
  */
 export function usePopover(open: boolean, close: () => void) {
   const id = useId();
