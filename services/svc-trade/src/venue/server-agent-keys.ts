@@ -618,8 +618,8 @@ export class ServerAgentKeys {
 
   /**
    * Returns the signer for a server-initiated action, or `null` if our signing has been stopped or expired.
-   * For `cancel_order` cleanup during freeze/stop, `allowStoppedForCancel` permits deriving the stopped key (or
-   * pre-migration generation 0) so resting orders placed by it can still be cancelled on the venue before wallet revoke.
+   * For `cancel_order` cleanup during freeze/stop, `allowStoppedForCancel` prefers the active key listed live on the
+   * venue, else the most recent stopped key still listed live on the venue, never a `pending_renewal` or unlisted key.
    */
   async signingKeyFor(
     scope: ServerAgentKeyScope,
@@ -628,7 +628,7 @@ export class ServerAgentKeys {
     const o = scope.owner.toLowerCase();
     const normalized: ServerAgentKeyScope = { ...scope, owner: o };
     let all = await this.deps.store.list(normalized);
-    if (!opts.allowStoppedForCancel && opts.venue && (all.length === 0 || all.some((r) => r.status === 'pending_renewal'))) {
+    if (opts.venue && (all.length === 0 || all.some((r) => r.status === 'pending_renewal'))) {
       await this.statusOnVenue({
         userId: scope.userId,
         kind: scope.kind,
@@ -638,13 +638,22 @@ export class ServerAgentKeys {
       all = await this.deps.store.list(normalized);
     }
     if (opts.allowStoppedForCancel) {
+      const nowMs = this.deps.now().getTime();
+      const agents = opts.venue ? (await opts.venue.agents({ venueId: scope.venueId, owner: o, subAccount: null })).value : null;
+      const usable = (r: ServerAgentKey): boolean =>
+        r.status !== 'pending_renewal' && (agents === null || isListedLive(agents, r.agentAddress, nowMs) !== null);
       const wantAddr = opts.agentAddress?.toLowerCase();
-      const target = wantAddr ? (all.find((r) => r.agentAddress === wantAddr) ?? null) : (all.at(-1) ?? null);
+      const target = wantAddr
+        ? (all.find((r) => r.agentAddress === wantAddr && usable(r)) ?? null)
+        : (all.find((r) => r.status === 'active' && usable(r)) ??
+          [...all].reverse().find((r) => r.status === 'stopped' && usable(r)) ??
+          null);
       if (target)
         return { signer: this.derive({ kind: scope.kind, userId: scope.userId, owner: o, generation: target.generation }), key: target };
       if (all.length === 0) {
         const signer = this.derive({ kind: scope.kind, userId: scope.userId, owner: o, generation: 0 });
-        if (!wantAddr || signer.address.toLowerCase() === wantAddr) {
+        const addr = signer.address.toLowerCase();
+        if ((!wantAddr || addr === wantAddr) && (agents === null || isListedLive(agents, addr, nowMs) !== null)) {
           const at = this.deps.now();
           return {
             signer,
@@ -654,7 +663,7 @@ export class ServerAgentKeys {
               owner: o,
               kind: scope.kind,
               generation: 0,
-              agentAddress: signer.address.toLowerCase(),
+              agentAddress: addr,
               validUntil: new Date(at.getTime() + SERVER_AGENT_TTL_MS),
               status: 'stopped',
               stoppedReason: null,

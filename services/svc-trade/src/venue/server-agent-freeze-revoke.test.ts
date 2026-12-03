@@ -700,4 +700,79 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
     await signAndSend(rev.revoke!);
     expect((await agents()).some((x) => x.address.toLowerCase() === agent0.agentAddress)).toBe(false);
   });
+
+  it('grid bot: stop inside the renewal window cancels resting orders with the live venue key, never the unapproved pending renewal', async () => {
+    const grid = new VenueGrid({
+      door,
+      store: new InMemoryVenueGridStore(),
+      keys,
+      policy: GRID_POLICY,
+      verification: () => ({ mode: 'required', level: 'full' }),
+      keySeed: SEED,
+      liveTier: async () => 'full',
+      freeze,
+      now: () => clock,
+    });
+    const first = await grid.create(
+      person,
+      { clientRequestId: `grid-${id('g')}-ren1`, owner, symbol: sym, lowerPrice: '8', upperPrice: '12', gridCount: 10, investment: '200' },
+      REGION,
+    );
+    const firstNext = first.next;
+    expect(firstNext?.step).toBe('approve_agent');
+    if (!firstNext) throw new Error('expected approve_agent');
+    await grid.submitPermission(person, {
+      botId: first.botId,
+      actionKey: firstNext.actionKey,
+      signature: await signNext(firstNext),
+    });
+    expect((await sim.openOrders(account())).value.filter((o) => o.symbol === sym).length).toBeGreaterThan(0);
+
+    clock = new Date(clock.getTime() + SERVER_AGENT_TTL_MS - SERVER_AGENT_RENEW_BEFORE_MS + 60_000);
+    const insideRenewal = await grid.get(person, first.botId);
+    expect(insideRenewal.venue?.needsRenewal).toBe(true);
+    expect(insideRenewal.next?.step).toBe('approve_agent');
+
+    const stopped = await grid.stop(person, first.botId);
+    expect(stopped.status).toBe('stopped');
+    expect((await sim.openOrders(account())).value.filter((o) => o.symbol === sym)).toEqual([]);
+  });
+
+  it('grid bot: freeze inside the renewal window cancels resting orders with the still-listed stopped key, never the unapproved pending renewal', async () => {
+    const grid = new VenueGrid({
+      door,
+      store: new InMemoryVenueGridStore(),
+      keys,
+      policy: GRID_POLICY,
+      verification: () => ({ mode: 'required', level: 'full' }),
+      keySeed: SEED,
+      liveTier: async () => 'full',
+      freeze,
+      now: () => clock,
+    });
+    const second = await grid.create(
+      person,
+      { clientRequestId: `grid-${id('g')}-ren2`, owner, symbol: sym, lowerPrice: '8', upperPrice: '12', gridCount: 10, investment: '200' },
+      REGION,
+    );
+    const secondNext = second.next;
+    expect(secondNext?.step).toBe('approve_agent');
+    if (!secondNext) throw new Error('expected approve_agent');
+    await grid.submitPermission(person, {
+      botId: second.botId,
+      actionKey: secondNext.actionKey,
+      signature: await signNext(secondNext),
+    });
+    expect((await sim.openOrders(account())).value.filter((o) => o.symbol === sym).length).toBeGreaterThan(0);
+
+    clock = new Date(clock.getTime() + SERVER_AGENT_TTL_MS - SERVER_AGENT_RENEW_BEFORE_MS + 60_000);
+    const secondRenewal = await grid.get(person, second.botId);
+    expect(secondRenewal.venue?.needsRenewal).toBe(true);
+    expect(secondRenewal.next?.step).toBe('approve_agent');
+
+    freeze.frozenUsers.add(USER);
+    await grid.applySelfFreeze(USER);
+    expect((await sim.openOrders(account())).value.filter((o) => o.symbol === sym)).toEqual([]);
+    expect((await grid.get(person, second.botId)).status).toBe('stopped');
+  });
 });
