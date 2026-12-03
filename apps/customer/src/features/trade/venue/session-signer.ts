@@ -120,7 +120,7 @@ export interface SessionStartDeps {
 
 const NOT_CONNECTED: ReadonlySet<string | undefined> = new Set(['trade.wallet_connection_none', 'trade.wallet_connection_expired']);
 
-async function whenConnected<T>(
+export async function whenConnected<T>(
   d: Pick<SessionStartDeps, 'connect' | 'owner'>,
   call: () => Promise<ApiResult<T>>,
 ): Promise<ApiResult<T> | Extract<SessionStartResult, { kind: 'unconnected' }>> {
