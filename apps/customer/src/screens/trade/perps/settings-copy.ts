@@ -26,7 +26,8 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Sound loading': 'Loading',
   'Sound trading': 'Trading',
   'Privacy mode': 'Privacy mode',
-  'Privacy mode note': 'Balances, margin and profit or loss on the desk are hidden.',
+  'Privacy mode note':
+    'Balances, margin, profit or loss, sizes, and entry and order prices on the desk are hidden, and your lines leave the chart.',
   Reset: 'Reset',
   'Kind perpetual': 'Perpetuals',
   'Kind spot': 'Spot',

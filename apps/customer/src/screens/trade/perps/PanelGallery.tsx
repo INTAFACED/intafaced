@@ -2,6 +2,7 @@ import {
   ArrowLeftRight,
   ChartCandlestick,
   ChartLine,
+  ChartSpline,
   ClipboardList,
   History,
   LayoutGridPlus,
@@ -10,6 +11,7 @@ import {
   Rows3,
   ScanSearch,
   ScrollText,
+  TableProperties,
   UserRound,
   type LucideIcon,
 } from 'lucide-react';
@@ -33,6 +35,8 @@ export const PANEL_WORDS = {
   account: { name: 'Account', testId: 'perps-account', icon: UserRound },
   pnl: { name: 'Account pnl', testId: 'perps-pnl', icon: ChartLine },
   'closed-trades': { name: 'Closed trades', testId: 'perps-closed-trades', icon: History },
+  'option-chain': { name: 'Options chain', testId: 'perps-option-chain', icon: TableProperties },
+  'option-payoff': { name: 'Payoff', testId: 'perps-option-payoff', icon: ChartSpline },
 } as const satisfies Record<PerpPanelType, { name: string; testId: string; icon: LucideIcon }>;
 
 const focusOnOpen = (el: HTMLElement | null) => el?.focus({ preventScroll: true });

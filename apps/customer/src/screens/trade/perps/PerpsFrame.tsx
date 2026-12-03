@@ -22,6 +22,7 @@ import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
 import { AccountChip, AccountInfo, HotkeysEntry } from './DeskAccount';
 import { DeskMarkets } from './DeskMarkets';
 import { AccountPnl, ClosedTrades } from './DeskPnl';
+import { OptionChain, OptionPayoff, OptionTicket, useDeskOptions, type DeskOptions } from './DeskOptions';
 import { DeskScanner } from './DeskScanner';
 import { FloatingTicket, useFloatingTicket } from './FloatingTicket';
 import { Panel, type PanelHead } from './Panel';
@@ -58,6 +59,7 @@ import {
   showing,
   startFrom,
   switchTo,
+  tradesOptions,
   treeOf,
   unlink,
   withDesk,
@@ -77,8 +79,8 @@ import {
  * The new perp desk's frame (Desk 1's arrangement, the redesign's chrome): the top bar with the layout tabs, the totals
  * strip, then the shown layout's panels in docked columns (`layouts.ts`). The presets are Trade (markets, the
  * chart over the positions, the order ticket a full-height column), Chart focus (no markets column, a taller chart),
- * Two charts (a second chart in its own link group), Scanner (the market scanner, the chart and the ticket) and
- * P&L (the account's value, P&L and closed trades over the positions). Every border between panels is dragged (or moved with the arrow
+ * Two charts (a second chart in its own link group), Scanner (the market scanner, the chart and the ticket),
+ * P&L (the account's value, P&L and closed trades over the positions) and Options (the options chain, payoff and ticket, DeskOptions.tsx). Every border between panels is dragged (or moved with the arrow
  * keys) a grid step at a time; a double click puts it back where the layout's preset has it. Add panel opens the gallery; a
  * panel is dragged by its name onto another, or moved and removed from its ⋮ menu. Each change is kept with the account, or
  * on this device signed out (`layouts-book.ts`). The frame fills the window below the app's bar, each panel scrolling on its own, so the page itself never
@@ -86,6 +88,7 @@ import {
  */
 export function PerpsFrame(parts: DeskParts) {
   const { t } = perpsCopy.useCopy();
+  const options = useDeskOptions();
   const { t: l } = layoutsCopy.useCopy();
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [alertDialog, setAlertDialog] = useState<AlertDialogState | null>(null);
@@ -124,12 +127,16 @@ export function PerpsFrame(parts: DeskParts) {
   const [gallery, setGallery] = useState(false);
   const [drag, setDrag] = useState<Drag | null>(null);
   const boxOf = usePanelBoxes();
+  const boxKey = (panel: DeskPanel) => (panel.type === 'order-entry' ? panel.type : `${layout.id}:${panel.id}`);
   const layer = useRef<HTMLDivElement | null>(null);
   const bell = useRef<HTMLButtonElement | null>(null);
   const order = desk.panels.find((panel) => panel.type === 'order-entry');
   const ticket = useFloatingTicket(layer, order?.id, () => setDesk(addPanel(desk, 'order-entry', deskMarket)));
-  useImperativeHandle(parts.openTicket, () => ticket.show);
-  const ticketBox = boxOf(order ? `${layout.id}:${order.id}` : 'floating-ticket');
+  useImperativeHandle(parts.openTicket, () => () => {
+    if (tradesOptions(desk)) options.setTicket('perpetual');
+    ticket.show();
+  });
+  const ticketBox = boxOf('order-entry');
   const fit = useCallback((el: HTMLDivElement | null) => {
     layer.current = el;
     return fitToWindow(el);
@@ -147,6 +154,7 @@ export function PerpsFrame(parts: DeskParts) {
   const tree = treeOf(desk);
   const panelProps = {
     parts,
+    options,
     desk,
     deskMarket,
     layer,
@@ -240,7 +248,7 @@ export function PerpsFrame(parts: DeskParts) {
           <Node
             tree={tree}
             root
-            box={(panel) => boxOf(ticket.open && panel === order ? 'ticket-away' : `${layout.id}:${panel.id}`)}
+            box={(panel) => boxOf(ticket.open && panel === order ? 'ticket-away' : boxKey(panel))}
             drag={drag}
             desk={desk}
             setDesk={setDesk}
@@ -249,9 +257,7 @@ export function PerpsFrame(parts: DeskParts) {
           <p role="alert">{t('Layout not drawable')}</p>
         )}
         {tree
-          ? desk.panels.map((panel) =>
-              createPortal(<LayoutPanel {...panelProps} panel={panel} />, boxOf(`${layout.id}:${panel.id}`), `${layout.id}:${panel.id}`),
-            )
+          ? desk.panels.map((panel) => createPortal(<LayoutPanel {...panelProps} panel={panel} />, boxOf(boxKey(panel)), boxKey(panel)))
           : null}
       </div>
     </RoomFrame>
@@ -261,6 +267,7 @@ export function PerpsFrame(parts: DeskParts) {
 /**
  * A box for each panel, which its place in the columns takes in: the panel is drawn once into it, so it keeps what it holds
  * (an order half typed, a chart's drawings) when a panel is added, moved or removed beside it.
+ * The order ticket has one box on every layout, so an order half typed or being signed stays.
  */
 function usePanelBoxes() {
   const [boxes] = useState(() => new Map<string, HTMLDivElement>());
@@ -555,6 +562,7 @@ function PresetArt({ desk }: { desk: DeskWorkspaceV2 }) {
 
 type PanelProps = {
   parts: DeskParts;
+  options: DeskOptions;
   desk: DeskWorkspaceV2;
   deskMarket: DeskLinkContext;
   /** The room's root inside the palette scope, where the menus' lists are drawn so they keep Lime A. */
@@ -663,6 +671,7 @@ const COLOUR_NUMBER: Record<DeskLinkColour, 1 | 2 | 3 | 4> = { green: 1, blue: 2
  */
 function LayoutPanel({
   parts,
+  options,
   desk,
   deskMarket,
   layer,
@@ -772,7 +781,7 @@ function LayoutPanel({
         head={head}
         name={name}
         testId={testId}
-        bookStartsOpen={same.length === 1}
+        bookStartsOpen={same.length === 1 && !tradesOptions(desk)}
         alertKey={
           <Button
             tone="quiet"
@@ -809,6 +818,16 @@ function LayoutPanel({
         <AccountPnl status={parts.status} owner={parts.owner} />
       ) : panel.type === 'closed-trades' ? (
         <ClosedTrades status={parts.status} owner={parts.owner} />
+      ) : panel.type === 'option-chain' ? (
+        <OptionChain
+          options={options}
+          onBase={(base) => {
+            const under = parts.perps.find((m) => m.baseAsset === base);
+            if (under && under.symbol !== shown.symbol) head.choose(under.symbol);
+          }}
+        />
+      ) : panel.type === 'option-payoff' ? (
+        <OptionPayoff options={options} />
       ) : panel.type === 'orders' ? (
         (parts.orders ?? <p className="lt-note">{t('Orders no wallet')}</p>)
       ) : panel.type === 'account' ? (
@@ -822,7 +841,12 @@ function LayoutPanel({
           only={panel.type === 'depth' ? 'book' : 'tape'}
         />
       ) : (
-        parts.ticket
+        <>
+          {tradesOptions(desk) ? <OptionTicket options={options} /> : null}
+          <div className="pd-ticket" hidden={tradesOptions(desk) && options.ticket === 'option'}>
+            {parts.ticket}
+          </div>
+        </>
       )}
     </Panel>
   );

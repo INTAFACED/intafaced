@@ -68,7 +68,7 @@
 /* The top bar: the layout tabs at the start, the market status in the middle, the keys at the end. */
 .pd-bar {
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(0, max-content) minmax(max-content, 1fr) auto;
   align-items: center;
   gap: 0.75rem;
   padding-block: 0.25rem;
@@ -77,6 +77,7 @@
 }
 .pd-status {
   display: inline-flex;
+  justify-self: center;
   align-items: center;
   gap: 0.4rem;
   margin: 0;
@@ -316,12 +317,39 @@
 
 /* The widgets' own cards lie flat in their panel: the panel is the box, so no card sits inside another. */
 .pd-panel-body > .lt-panel,
-.pd-panel-body > .lt-stack > .lt-panel {
+.pd-panel-body > .lt-stack > .lt-panel,
+.pd-ticket > .lt-stack > .lt-panel {
   border-color: transparent;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
   padding-inline: 0;
+}
+
+/* The perpetual ticket's box lays nothing out: the ticket sits in its panel as if the box were not there. */
+.pd-ticket:not([hidden]) {
+  display: contents;
+}
+/* The option ticket lies flat in its panel too. */
+.pd-option-ticket > section {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+/* The phone's Long and Short bring up the perpetual ticket: not while the option ticket is the one shown. */
+.pd:has(.pd-option-ticket) [data-testid='venue-phone-bar'] {
+  display: none;
+}
+/* The options panels keep their tabs whole, and their figures in tight rows so the payoff's line shows with them. */
+.pd-panel[data-type='option-chain'] > .pd-panel-body > * {
+  flex: none;
+}
+.pd :is(.pd-option-ticket, .pd-panel[data-type='option-payoff']) .lt-kv > div {
+  min-block-size: 0;
+  padding-block: 0.25rem;
+}
+.pd-panel[data-type='option-payoff'] svg[role='img'] {
+  block-size: 8rem;
 }
 
 /* The totals strip keeps its figures and the flatten hold on one centred line. */

@@ -1,11 +1,9 @@
 // @vitest-environment happy-dom
-// Privacy mode masks the profit or loss the chart's stop and target lines carry, as it masks every other
-// balance, margin and profit or loss figure on the perp desk; with it off, the lines show the venue's figures. Every
-// figure is TEST.
+// Privacy mode leaves the stop, target and entry lines off the perp desk's chart: a line on a priced axis is its price.
+// With it off, the lines show the venue's figures. Every figure is TEST.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import type { VenueMarket, VenueOrder, VenuePosition } from '../../../features/trade/venue-api';
 import type { ChartOrderHost } from '../../charts/chart-host';
 import { DeskViewProvider } from './desk-view';
@@ -118,11 +116,12 @@ describe('the chart’s stop and target lines under privacy mode', () => {
     expect(line('target')).toContain('+10.00 USDC');
   });
 
-  it('privacy on: the profit or loss on each line is the mask; the price stays', () => {
+  it('privacy on: no line, price or handle is drawn, for the eye or a screen reader; all return when shown (#12734)', () => {
     draw(true);
-    expect(line('stop')).toContain(`Stop 2,850 · ${HIDDEN_MASK}`);
-    expect(line('target')).toContain(`Target 3,200 · ${HIDDEN_MASK}`);
-    expect(line('stop')).not.toContain('USDC');
-    expect(line('target')).not.toContain('USDC');
+    expect(document.querySelector('[data-testid^="exit-line-"]')).toBeNull();
+    expect(document.body.innerHTML).not.toMatch(/2,?850|3,?200|3,?000/);
+    draw(false);
+    expect(line('stop')).toContain('Stop 2,850 · -7.50 USDC');
+    expect(line('target')).toContain('Target 3,200 · +10.00 USDC');
   });
 });

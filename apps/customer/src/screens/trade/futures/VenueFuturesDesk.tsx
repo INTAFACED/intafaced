@@ -120,9 +120,9 @@ export interface DeskParts {
   chartLayersOf: (market: VenueMarket) => DeskParts['chartLayers'];
   ticket: React.ReactNode;
   /**
-   * Set by a frame whose ticket can be taken off the desk: puts it back. Every key that brings the ticket up (the book's
-   * Long and Short, a price on the ladder, the trading keys) calls it first when the ticket is not
-   * drawn, and the ticket is drawn at once, so that key fills it.
+   * Set by a frame whose ticket can be off the desk or hidden: shows it. Every key that brings the ticket up (the book's
+   * Long and Short, a price on the ladder, an empty tab's Trade, the trading keys) calls it first, and the ticket is drawn
+   * at once, so that key fills it.
    */
   openTicket: RefObject<(() => void) | null>;
   /**
@@ -465,7 +465,7 @@ function Contracts({
         // With a wallet, the stop and target are the draggable lines the venue holds (ExitLines), drawn once.
         .filter((line) => !owner || (line.kind !== 'stop' && line.kind !== 'target'))
         .filter((line) => (line.order ? drawsOrderKind(look, orderKindOf(line.order)) : look.openPositions))
-        .map((line) => chartLineOf(line, t, position, look.pnlUnit, hideBalances))
+        .map((line) => chartLineOf(line, t, position, look.pnlUnit))
         .concat(
           restingLines(
             shown.symbol,

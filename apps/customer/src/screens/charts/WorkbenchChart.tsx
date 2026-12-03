@@ -18,7 +18,7 @@ import { axisTime, tickMark } from '../trade/chart/PriceChart';
 import type { ChartApi, ChartHost, ChartLib, ChartSeries } from './chart-host';
 import { viewKeys } from './chart-keys';
 import { DEFAULT_CHART_SETTINGS, type ChartSettings } from './chart-settings';
-import { ChartLookContext, chartLookOptions, highLowOf, mainSeriesLook, ownSnapOf } from './chart-look';
+import { ChartLookContext, chartLookOptions, highLowOf, mainSeriesLook, snapOf } from './chart-look';
 import type { PriceLine } from './price-lines';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 // The chart's own frame (wc-root, wc-stage's floor height): loaded wherever the chart is drawn, not only on /charts.
@@ -213,7 +213,7 @@ export function WorkbenchChart({
   const lookKey = JSON.stringify(look);
   const bars = SERIES_KIND[style] === 'CandlestickSeries' || SERIES_KIND[style] === 'BarSeries' ? 'bars' : 'line';
   const { priceScale, timeScale: timeScaleOn, logScale, gridLines } = settings;
-  const lookOptions = chartLookOptions(look, gridLines, bars);
+  const lookOptions = chartLookOptions(look, gridLines);
   useChartOptionsInPlace(
     stage.chart,
     stage.ready,
@@ -222,7 +222,7 @@ export function WorkbenchChart({
       rightPriceScale: { visible: priceScale, mode: logScale && !percent ? 1 : 0 },
       timeScale: { visible: timeScaleOn, ...(lookOptions.timeScale as Record<string, unknown>) },
     },
-    JSON.stringify([priceScale, timeScaleOn, logScale, gridLines, percent, bars, lookKey]),
+    JSON.stringify([priceScale, timeScaleOn, logScale, gridLines, percent, lookKey]),
   );
   useChartOptionsInPlace(
     stage.main,
@@ -233,7 +233,7 @@ export function WorkbenchChart({
     },
     JSON.stringify([host === null, style, scheme, tickSize, symbol, upColor, percent, language, lookKey]),
   );
-  useCrosshairSnap(host, ownSnapOf(look, bars));
+  useCrosshairSnap(host, snapOf(look, bars));
 
   const extremes = look.highLow ? highLowOf(candles) : null;
   const base = Number(rebase.base);

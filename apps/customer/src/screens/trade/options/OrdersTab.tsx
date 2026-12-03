@@ -11,7 +11,7 @@ import { BLOCK_WORDS, type RoomWriter } from '../rooms/write';
 import { useDeskApi, useRefreshPrivate } from '../desk/data';
 import { CANCEL_BUCKET_ORDER, bucketOf, cancelCounts, type CancelBucket, type CancelRow } from './cancelAll';
 import { optionsCopy } from './copy';
-import { RefusedRegion } from './shared';
+import { RefusedRegion, useFigure } from './shared';
 
 function Section({
   title,
@@ -57,6 +57,8 @@ export function OrdersTab({
   writer: RoomWriter;
 }) {
   const { t } = optionsCopy.useCopy();
+  const figureOf = useFigure();
+  const figure = (text: string, o: Order) => figureOf(text, markets.get(o.symbol)?.paper);
   const api = useDeskApi();
   const refresh = useRefreshPrivate();
   const [cancelling, setCancelling] = useState<Order | null>(null);
@@ -141,10 +143,10 @@ export function OrdersTab({
       key: 'price',
       label: t('Price'),
       align: 'end',
-      cell: (o) => fmtPrice(o.price, markets.get(o.symbol)?.precision.price),
+      cell: (o) => figure(fmtPrice(o.price, markets.get(o.symbol)?.precision.price), o),
     },
-    { key: 'size', label: t('Size'), align: 'end', cell: (o) => fmtAmount(o.amount, { places: 8 }) },
-    { key: 'filled', label: t('Filled'), align: 'end', cell: (o) => fmtAmount(o.filled, { places: 8 }) },
+    { key: 'size', label: t('Size'), align: 'end', cell: (o) => figure(fmtAmount(o.amount, { places: 8 }), o) },
+    { key: 'filled', label: t('Filled'), align: 'end', cell: (o) => figure(fmtAmount(o.filled, { places: 8 }), o) },
     { key: 'state', label: t('State'), cell: stateOf },
     { key: 'created', label: t('Created'), cell: (o) => formatAsOf(o.timestamp) ?? UNKNOWN },
   ];
@@ -235,9 +237,9 @@ export function OrdersTab({
             <p className="lt-hint">
               {t('Cancel order body', {
                 side: cancelling.side === 'buy' ? t('Buy') : t('Sell'),
-                size: fmtAmount(cancelling.remaining, { places: 8 }),
+                size: figure(fmtAmount(cancelling.remaining, { places: 8 }), cancelling),
                 contract: cancelling.symbol,
-                price: fmtPrice(cancelling.price, markets.get(cancelling.symbol)?.precision.price),
+                price: figure(fmtPrice(cancelling.price, markets.get(cancelling.symbol)?.precision.price), cancelling),
               })}
             </p>
             <div className="lt-toolbar">
