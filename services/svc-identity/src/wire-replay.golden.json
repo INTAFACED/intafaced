@@ -233,6 +233,7 @@
     { "path": "kyc.levels.describe", "type": "query", "caller": "scope" },
     { "path": "kyc.listDocuments", "type": "query", "caller": "scope" },
     { "path": "kyc.pending", "type": "query", "caller": "scope" },
+    { "path": "kyc.profile.get", "type": "mutation", "caller": "scope" },
     { "path": "kyc.profile.read", "type": "query", "caller": "scope" },
     { "path": "kyc.profile.saveStep", "type": "mutation", "caller": "scope" },
     { "path": "kyc.profile.start", "type": "mutation", "caller": "scope" },

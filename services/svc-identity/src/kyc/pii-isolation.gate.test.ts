@@ -13,6 +13,7 @@ import { kycRecords } from '../db/schema.js';
 import type { RankService } from '../rank/rank-service.js';
 import { createIdentityRouter } from '../router.js';
 import { KycDocumentStore, MemoryKycDocumentStore } from './document-store.js';
+import { KycProfileDesk } from './profile.js';
 
 const BANNED_KYC_RECORD_COLUMNS = [
   'document_bytes',
@@ -75,6 +76,18 @@ describe('PII isolation gate (kyc_records)', () => {
     expect(sql).toContain('nonce');
     expect(sql).not.toMatch(/\bplaintext\b/);
     expect(sql).not.toMatch(/\bdocument_text\b/);
+  });
+
+  it('per-request profile submissions table keeps ciphertext and nonce, never plaintext PII columns (#6596)', () => {
+    const sql = readFileSync(join(serviceRoot, 'drizzle/20261203020237_kyc_profile_submissions.sql'), 'utf8').toLowerCase();
+    expect(sql).toContain('ciphertext');
+    expect(sql).toContain('nonce');
+    for (const banned of ['legal_name', 'full_name', 'date_of_birth', 'document_number', 'address_line', 'plaintext']) {
+      expect(sql).not.toMatch(new RegExp(`"${banned}"`));
+    }
+    const methods = Object.getOwnPropertyNames(KycProfileDesk.prototype);
+    expect(methods).not.toContain('get');
+    expect(methods).toContain('getSubmissionFor');
   });
 
   it('store surface has no free get(id)/delete(id) — only principal-bound methods', async () => {
