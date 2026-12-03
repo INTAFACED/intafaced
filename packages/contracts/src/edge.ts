@@ -10,6 +10,7 @@ import {
 } from 'node:crypto';
 import { z } from 'zod';
 import { accessClaimsSchema, type Principal } from '@intafaced/auth';
+import { isProductionPosture } from '@intafaced/config';
 import type { Context } from './trpc.js';
 import { inboundRawBodyOf } from './raw-body.js';
 import { verifyServiceHeaders, type ServiceBodyBindMode } from './service-auth.js';
@@ -226,6 +227,7 @@ export interface EdgeContextOptions {
   secret?: string;
   edgePublicKey?: string;
   principalLimits?: EdgePrincipalLimits;
+  allowLegacyHmac?: boolean;
   serviceName: string;
   internalSecret?: string;
   bodyBindMode?: ServiceBodyBindMode;
@@ -280,8 +282,11 @@ export function createEdgeContext(options: EdgeContextOptions): (req: EdgeReques
         'Without one the principal header is caller-controlled and every scope check is decorative (§9).',
     );
   }
+  const dropHmac =
+    options.edgePublicKey !== undefined &&
+    (options.allowLegacyHmac === false || (options.allowLegacyHmac !== true && isProductionPosture(process.env)));
   const trust = {
-    ...(hasSecret ? { hmacSecret: options.secret } : {}),
+    ...(hasSecret && !dropHmac ? { hmacSecret: options.secret } : {}),
     ...(options.edgePublicKey ? { publicKey: options.edgePublicKey, limits: options.principalLimits } : {}),
   };
 

@@ -110,6 +110,9 @@ const routeCosts = parseRouteCosts(env.EDGE_RATE_ROUTE_COSTS);
 const sandboxHosts = parseSandboxHosts(env.EDGE_SANDBOX_HOSTS);
 
 const edgeEd25519 = edgeEd25519Config(env);
+if (!edgeEd25519 && !env.EDGE_PRINCIPAL_SECRET) {
+  throw new Error('svc-edge: set EDGE_PRINCIPAL_PRIVATE_KEY with EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS (or legacy EDGE_PRINCIPAL_SECRET).');
+}
 
 const edgeS2s = edgeS2sFromEnv(env);
 
@@ -180,7 +183,7 @@ registerNetworkAccessGuard(app);
 registerAdminRoutes(
   app,
   admin,
-  env.MATCHING_URL && env.EDGE_PRINCIPAL_SECRET
+  env.MATCHING_URL && (edgeEd25519 || env.EDGE_PRINCIPAL_SECRET)
     ? httpMatchingOperator(env.MATCHING_URL, env.UPSTREAM_TIMEOUT_MS, env.EDGE_PRINCIPAL_SECRET, edgeEd25519)
     : null,
 );

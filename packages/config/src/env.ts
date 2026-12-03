@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { assertProductionPosture } from './production-posture.js';
+import { assertProductionPosture, isProductionPosture } from './production-posture.js';
 import { assertBetaPosture } from './beta-posture.js';
 import { assertNoLocalTestFixtures } from './local-test-guard.js';
 
@@ -49,7 +49,7 @@ export const httpEnvSchema = z.object({
 });
 
 export const edgeEnvSchema = z.object({
-  EDGE_PRINCIPAL_SECRET: z.string().min(32),
+  EDGE_PRINCIPAL_SECRET: z.string().min(32).optional(),
   EDGE_PRINCIPAL_PUBLIC_KEY: z
     .string()
     .regex(/^[A-Za-z0-9_-]{43}$/, 'must be a raw 32-byte Ed25519 public key, base64url')
@@ -59,10 +59,16 @@ export const edgeEnvSchema = z.object({
 });
 
 export function edgeTrustFromEnv(env: {
+  APP_ENV?: string | undefined;
+  NODE_ENV?: string | undefined;
   EDGE_PRINCIPAL_PUBLIC_KEY?: string | undefined;
   EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS?: number | undefined;
   EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS?: number | undefined;
-}): { edgePublicKey?: string; principalLimits?: { maxLifetimeSeconds: number; clockSkewSeconds: number } } {
+}): {
+  edgePublicKey?: string;
+  principalLimits?: { maxLifetimeSeconds: number; clockSkewSeconds: number };
+  allowLegacyHmac?: boolean;
+} {
   if (env.EDGE_PRINCIPAL_PUBLIC_KEY === undefined) return {};
   const { EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: maxLifetimeSeconds, EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS: clockSkewSeconds } = env;
   return {
@@ -70,6 +76,7 @@ export function edgeTrustFromEnv(env: {
     ...(maxLifetimeSeconds !== undefined && clockSkewSeconds !== undefined
       ? { principalLimits: { maxLifetimeSeconds, clockSkewSeconds } }
       : {}),
+    ...(isProductionPosture(env) ? { allowLegacyHmac: false } : {}),
   };
 }
 
@@ -116,12 +123,26 @@ export function loadEnv<T extends z.ZodTypeAny>(schema: T, source: Record<string
   assertBetaPosture(source);
   assertNoLocalTestFixtures(source);
   const result = schema.safeParse(source);
-  if (result.success) return result.data;
+  const shape = 'shape' in schema && typeof schema.shape === 'object' && schema.shape !== null ? schema.shape : undefined;
+  const missingEdgeAuth =
+    shape !== undefined &&
+    'EDGE_PRINCIPAL_SECRET' in shape &&
+    'EDGE_PRINCIPAL_PUBLIC_KEY' in shape &&
+    source.EDGE_PRINCIPAL_SECRET === undefined &&
+    source.EDGE_PRINCIPAL_PUBLIC_KEY === undefined &&
+    !('EDGE_PRINCIPAL_PRIVATE_KEY' in shape && source.EDGE_PRINCIPAL_PRIVATE_KEY !== undefined);
 
-  const issues = result.error.issues.map((i) => {
-    const path = i.path.join('.') || '(root)';
-    return `${path}: ${i.message}`;
-  });
+  if (result.success && !missingEdgeAuth) return result.data;
+
+  const issues = result.success
+    ? []
+    : result.error.issues.map((i) => {
+        const path = i.path.join('.') || '(root)';
+        return `${path}: ${i.message}`;
+      });
+  if (missingEdgeAuth) {
+    issues.unshift('EDGE_PRINCIPAL_SECRET: Invalid input: expected string, received undefined');
+  }
   throw new EnvError(`Invalid environment for ${String(source.SERVICE_NAME ?? 'process')}:\n  - ${issues.join('\n  - ')}`, issues);
 }
 

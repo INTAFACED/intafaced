@@ -212,10 +212,11 @@ pub struct DoorConfig {
 }
 
 pub struct AgentsDoor {
-    secret: String,
+    secret: Option<String>,
     services: ServiceAuth,
     jurisdiction: Jurisdiction,
     dev: bool,
+    prod_posture: bool,
     now: fn() -> Instant,
     requests: RequestIds,
     edge_key: Option<EdgeKey>,
@@ -254,20 +255,39 @@ fn delegated(p: &Principal) -> bool {
 
 impl AgentsDoor {
     pub fn new(config: DoorConfig) -> Result<AgentsDoor, String> {
-        if config.edge_secret.chars().count() < MIN_SECRET_LENGTH {
+        Self::new_with_edge_key(config, None)
+    }
+
+    /// Build the door with an optional Ed25519 public key so it can boot without `EDGE_PRINCIPAL_SECRET`.
+    /// In production posture, once `edge_key` is set, any legacy HMAC secret is dropped.
+    pub fn new_with_edge_key(
+        config: DoorConfig,
+        edge_key: Option<EdgeKey>,
+    ) -> Result<AgentsDoor, String> {
+        let has_secret = !config.edge_secret.is_empty();
+        if (has_secret && config.edge_secret.chars().count() < MIN_SECRET_LENGTH)
+            || (!has_secret && edge_key.is_none())
+        {
             return Err(format!(
                 "svc-agents: EDGE_PRINCIPAL_SECRET must be at least {MIN_SECRET_LENGTH} characters to mount /trpc. \
                  Without it the principal header is caller-controlled and every scope check is decorative (§9)."
             ));
         }
+        let prod_posture = service_kit::posture::is_production_posture(&config.env);
+        let secret = if has_secret && !(edge_key.is_some() && prod_posture) {
+            Some(config.edge_secret)
+        } else {
+            None
+        };
         Ok(AgentsDoor {
-            secret: config.edge_secret,
+            secret,
             services: config.services,
             jurisdiction: Jurisdiction::from_env(&config.env)?,
             dev: config.env.get("NODE_ENV").map(String::as_str) != Some("production"),
+            prod_posture,
             now: config.now,
             requests: RequestIds::new(),
-            edge_key: None,
+            edge_key,
             store: config.store,
             gateway: config.gateway,
             ready: config.ready,
@@ -286,6 +306,9 @@ impl AgentsDoor {
     }
 
     pub fn with_edge_key(mut self, key: EdgeKey) -> AgentsDoor {
+        if self.prod_posture {
+            self.secret = None;
+        }
         self.edge_key = Some(key);
         self
     }
@@ -558,10 +581,10 @@ impl AgentsDoor {
         let region = trpc::header(req, "x-intafaced-region").unwrap_or_else(|| "XX".to_owned());
         let raw_principal = trpc::header(req, "x-intafaced-principal");
         let principal_signature = trpc::header(req, "x-intafaced-principal-sig");
-        let principal = edge::verify_with(
+        let principal = edge::verify_with_opt(
             raw_principal.as_deref(),
             principal_signature.as_deref(),
-            &self.secret,
+            self.secret.as_deref(),
             self.edge_key.as_ref(),
             now,
             &region,

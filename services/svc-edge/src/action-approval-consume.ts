@@ -29,7 +29,7 @@ export const stubApprovalConsumer = (approverId: string): ActionApprovalConsumer
 
 export function createHttpEdgeApprovalConsumer(opts: {
   readonly identityUrl: string;
-  readonly edgeSecret: string;
+  readonly edgeSecret?: string | undefined;
   readonly region: string;
   readonly ed25519?: EdgeEd25519Signing | undefined;
   readonly timeoutMs?: number;
