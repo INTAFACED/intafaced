@@ -10,6 +10,8 @@
  * `readDeskWorkspace` is the one migration: it reads either version as v2 and leaves the stored value as it is, so a
  * stored v1 layout loads unchanged; `legacyDeskOf` gives a v2 workspace back as v1 when today's desk can draw it.
  *
+ * The perp desk's layouts are their own list in the same record (`perps`).
+ *
  * Kept through the identity preferences door (`preferences.get` / `preferences.set`, compare-and-set on `version`) so they
  * follow the person to every device. The owner's limits (layouts per account, how many deleted layouts are kept and for
  * how many days) are checked by identity against its own settings; a blank limit refuses the write that needs it, never a
@@ -377,6 +379,32 @@ export type SavedDeskLayout = z.infer<typeof deskLayoutSchema>;
 export const deletedDeskLayoutSchema = deskLayoutSchema.extend({ deletedAt: at }).strict();
 export type DeletedDeskLayout = z.infer<typeof deletedDeskLayoutSchema>;
 
+/** One of the perp desk's layouts. Its market is its order group's, and each chart's interval and range its panel's settings. */
+export const deskPerpLayoutSchema = z
+  .object({ id, name: z.string().trim().min(1).max(40), desk: deskWorkspaceV2Schema, savedAt: at })
+  .strict();
+export type SavedPerpLayout = z.infer<typeof deskPerpLayoutSchema>;
+
+/** The perp desk's own list (/trade/perps), beside the spot desk's: neither desk reads or names the other's. */
+export const deskPerpsSchema = z
+  .object({
+    layouts: z.array(deskPerpLayoutSchema).max(DESK_LAYOUTS_HARD_MAX),
+    /** The layout a device with none of its own opens on. */
+    active: id.nullable(),
+  })
+  .strict()
+  .refine((perps) => new Set(perps.layouts.map((layout) => layout.id)).size === perps.layouts.length, 'each perp layout id once')
+  .refine(
+    (perps) => new Set(perps.layouts.map((layout) => layout.name.toLowerCase())).size === perps.layouts.length,
+    'each perp layout name once',
+  )
+  .refine((perps) => perps.active === null || perps.layouts.some((layout) => layout.id === perps.active), 'active names a perp layout');
+export type DeskPerpsValue = z.infer<typeof deskPerpsSchema>;
+
+/** The layouts a person has made, on both desks: the perp desk's first ones, its presets, are ours and count for none. */
+export const deskLayoutCount = (value: DeskLayoutsValue): number =>
+  value.layouts.length + Math.max(0, (value.perps?.layouts.length ?? 0) - DESK_PERP_PRESET_IDS.length);
+
 export const deskLayoutsValueSchema = z
   .object({
     layouts: z.array(deskLayoutSchema).max(DESK_LAYOUTS_HARD_MAX),
@@ -388,6 +416,7 @@ export const deskLayoutsValueSchema = z
       .record(id, id)
       .refine((defaults) => Object.keys(defaults).length <= DESK_DEFAULTS_HARD_MAX, 'too many desks')
       .optional(),
+    perps: deskPerpsSchema.optional(),
   })
   .strict()
   .refine((value) => new Set(value.layouts.map((layout) => layout.id)).size === value.layouts.length, 'each layout id once')

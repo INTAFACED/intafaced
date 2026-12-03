@@ -227,7 +227,7 @@ for (const { width, height } of [
     await page.goto('/trade/perps');
     await connectDemoWallet(page, { signedIn: true });
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
-    await page.getByTestId('perps-layout-options').getByRole('button', { name: 'Options', exact: true }).click();
+    await page.getByTestId('perps-layouts').getByRole('button', { name: 'Options', exact: true }).click();
     await page.getByTestId('perps-option-chain').getByText('TEST-BTC-25DEC26-60000-C').click();
     const ticket = page.getByTestId('perps-ticket');
     await ticket.getByLabel('Size in contracts').fill('1');
