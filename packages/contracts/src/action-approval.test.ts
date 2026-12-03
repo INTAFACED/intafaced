@@ -144,6 +144,7 @@ describe('same-person approvals', () => {
       'passkey_rename',
       'passkey_purposes',
       'passkey_second_step',
+      'totp_add',
       'totp_replace',
       'totp_disable',
       'recovery_codes_regenerate',

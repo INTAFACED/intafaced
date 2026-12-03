@@ -73,7 +73,14 @@ import {
 } from './passwords.js';
 import { assertNotSecurityLocked } from './security-lock.js';
 import { assertLeavesAWayIn, lockedSigninMethods, startWalletChallenge, walletSigninAccount, type WalletConfig } from './signin-methods.js';
-import { accountHasSecondFactor, assertMayAddFactor, assertMayRemoveFactor, checkMayAddFactor, type FactorActor } from './factor-gate.js';
+import {
+  accountHasSecondFactor,
+  assertMayAddFactor,
+  assertMayRemoveFactor,
+  checkMayAddFactor,
+  FactorGateRow,
+  type FactorActor,
+} from './factor-gate.js';
 import { confirmEmail, confirmEmailCode, isEmailConfirmed, requestEmailConfirmation } from './email-confirmation.js';
 import {
   confirmSignUp,
@@ -2783,6 +2790,18 @@ export class AuthService {
     });
   }
 
+  /** Whether `userId` already has TOTP or at least one passkey enrolled. */
+  async hasSecondFactor(userId: string): Promise<boolean> {
+    const rows = FactorGateRow.array().parse(await this.sql`SELECT totp_secret, webauthn_creds FROM users WHERE id = ${userId}`);
+    if (!rows[0]) throw new AuthError('User not found', 'auth.not_found');
+    return accountHasSecondFactor(rows[0]);
+  }
+
+  /** Refuses `identity.security_locked` while the account's security lock holds (unlocked pre-check). */
+  async assertNotSecurityLocked(userId: string): Promise<void> {
+    await assertNotSecurityLocked(this.sql, userId);
+  }
+
   async startTotpEnrolment(userId: string, actor: FactorActor): Promise<{ secret: string; uri: string; recoveryCodes: string[] }> {
     if (!this.totpSecretKey) {
       throw new AuthError(
@@ -2795,6 +2814,7 @@ export class AuthService {
     if (!user) throw new AuthError('User not found', 'auth.not_found');
     // Gate first (a refused caller learns nothing about TOTP state), then the
     // already-enrolled conflict. Unlocked: nothing is written here.
+    await assertNotSecurityLocked(this.sql, userId);
     checkMayAddFactor({ totp_secret: user.totp_secret, webauthn_creds: user.webauthn_creds }, actor);
     if (user.totp_secret) throw new AuthError('Two-factor is already enrolled', 'auth.mfa_already_enrolled');
     const secret = generateSecret();
@@ -2852,6 +2872,7 @@ export class AuthService {
     );
     const user = rows[0];
     if (!user) throw new AuthError('User not found', 'auth.not_found');
+    await assertNotSecurityLocked(this.sql, userId);
     checkMayAddFactor(user, actor);
     const existing = asCredentialList(user.webauthn_creds);
     const challenge = generateChallenge();
@@ -3025,6 +3046,7 @@ export class AuthService {
     return transaction(this.sql, async (tx) => {
       const rows = WebauthnCredsRow.array().parse(await tx`SELECT webauthn_creds FROM users WHERE id = ${userId} FOR UPDATE`);
       if (!rows[0]) throw new AuthError('User not found', 'auth.not_found');
+      await assertNotSecurityLocked(tx, userId);
       const creds = asCredentialList(rows[0].webauthn_creds);
       const next = creds.filter((c) => c.credentialId !== target);
       if (next.length === creds.length) return false;

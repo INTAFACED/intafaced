@@ -41033,6 +41033,7 @@
               "identity.step_up.passkey_rename",
               "identity.step_up.passkey_purposes",
               "identity.step_up.passkey_second_step",
+              "identity.step_up.totp_add",
               "identity.step_up.totp_replace",
               "identity.step_up.totp_disable",
               "identity.step_up.recovery_codes_regenerate",
@@ -42144,6 +42145,23 @@
           "code": {
             "type": "string",
             "pattern": "^\\d{6}$"
+          },
+          "clientRequestId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "stepUpApprovalId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": ["secret", "code"]
@@ -42184,7 +42202,30 @@
         "caller": "signedIn"
       },
       "refusals": {},
-      "input": null,
+      "inputOptional": true,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "clientRequestId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "stepUpApprovalId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "output": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -42208,6 +42249,10 @@
       "samples": [
         {
           "verdict": "accept"
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
         }
       ]
     },
@@ -44073,7 +44118,34 @@
         "caller": "signedIn"
       },
       "refusals": {},
-      "input": null,
+      "inputOptional": true,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "clientRequestId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "stepUpApprovalId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "output": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -44187,6 +44259,10 @@
       "samples": [
         {
           "verdict": "accept"
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
         }
       ]
     },
@@ -44244,6 +44320,27 @@
             "additionalProperties": {
               "$ref": "#/$defs/__schema0"
             }
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "clientRequestId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "stepUpApprovalId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": ["id", "rawId", "type", "response"],
@@ -44328,6 +44425,23 @@
           "credentialId": {
             "type": "string",
             "minLength": 1
+          },
+          "clientRequestId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "stepUpApprovalId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": ["credentialId"]

@@ -196,7 +196,7 @@ describe('enrollAnotherPasskey', () => {
             response: { clientDataJSON: clientData(started.challenge), attestationObject: 'a' },
           }),
           challenges,
-          { mfa: true, privileged: false },
+          { mfa: true, privileged: false, stepUpVerified: true },
           ceremony,
         );
         return { started, generateCalls, out, written: sql.written, creds: sql.creds };
@@ -231,7 +231,7 @@ describe('enrollAnotherPasskey', () => {
         response: { clientDataJSON: clientData('lib-challenge'), attestationObject: 'a' },
       }),
       challenges,
-      { mfa: true, privileged: false },
+      { mfa: true, privileged: false, stepUpVerified: true },
       ceremony,
     );
     expect(out).toEqual({ credentialId: 'cred-2' });
@@ -359,7 +359,7 @@ describe('enrollAnotherPasskey', () => {
           response: { clientDataJSON: clientData('lib-challenge'), attestationObject: 'a' },
         }),
         challenges,
-        { mfa: true, privileged: false },
+        { mfa: true, privileged: false, stepUpVerified: true },
         ceremony,
       ),
     ).rejects.toMatchObject({ code: 'auth.webauthn_invalid' });
