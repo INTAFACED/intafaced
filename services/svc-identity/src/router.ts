@@ -134,8 +134,8 @@ import { createAccountClosureRouter } from './closure/closure-router.js';
 import type { AccountClosureService } from './closure/closure-service.js';
 import { createSubAccountFeatureProcedures } from './sub-accounts/sub-account-features-router.js';
 import type { SubAccountFeatureService } from './sub-accounts/sub-account-features.js';
-import { createSubAccountDeleteProcedures, subAccountDeleteToTrpc } from './sub-accounts/sub-account-delete-router.js';
-import { SubAccountDeleteError, type SubAccountDeleteService } from './sub-accounts/sub-account-delete.js';
+import { createSubAccountDeleteProcedures } from './sub-accounts/sub-account-delete-router.js';
+import type { SubAccountDeleteService } from './sub-accounts/sub-account-delete.js';
 import { type SubAccountEditService } from './sub-accounts/sub-account-edit.js';
 import { createSubAccountEditProcedures } from './sub-accounts/sub-account-edit-router.js';
 import { revokeCauseOf } from './auth/revoke-all-api-keys.js';
@@ -217,11 +217,7 @@ import {
   IDENTITY_KYC_PROFILE_SAVE_STEP,
   IDENTITY_KYC_SELFIE_HANDOFF_CHECK,
 } from '@intafaced/contracts/identity-kyc-procedures';
-import {
-  IDENTITY_SUB_ACCOUNTS_CREATE,
-  IDENTITY_SUB_ACCOUNTS_REVOKE,
-  IDENTITY_SUB_ACCOUNTS_LIST,
-} from '@intafaced/contracts/identity-sub-accounts-procedures';
+import { IDENTITY_SUB_ACCOUNTS_CREATE, IDENTITY_SUB_ACCOUNTS_LIST } from '@intafaced/contracts/identity-sub-accounts-procedures';
 import {
   IDENTITY_AFFILIATES_MY_PARTNER_APPLICATION,
   IDENTITY_AFFILIATES_PARTNER_ELIGIBILITY,
@@ -3440,25 +3436,6 @@ export function createIdentityRouter(
           } catch (err) {
             throw toTrpcError(err);
           }
-        },
-        kycProfileRefusal,
-      ),
-
-      /**
-       * Soft-disable. Self-only via principal.userId → parent_user_id.
-       * No ledger posts — balances under this id are untouched.
-       */
-      revoke: mountRecord(
-        IDENTITY_SUB_ACCOUNTS_REVOKE,
-        async ({ ctx, input }) => {
-          // Revoke is the same act as delete, so it carries the same assets and open-orders check, and fails closed.
-          try {
-            if (!options.subAccountDelete) throw new SubAccountDeleteError('identity.sub_account_check_unavailable');
-            await options.subAccountDelete.assertEmpty(ctx.principal.userId, input.subAccountId);
-          } catch (err) {
-            subAccountDeleteToTrpc(err);
-          }
-          return { revoked: await auth.revokeSubAccount(ctx.principal.userId, input.subAccountId) };
         },
         kycProfileRefusal,
       ),

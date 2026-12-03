@@ -13,7 +13,7 @@ import {
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { codedRefusal } from '../record-refusal.js';
 
-export function subAccountDeleteToTrpc(err: unknown): never {
+function subAccountDeleteToTrpc(err: unknown): never {
   if (err instanceof TRPCError) throw err;
   if (err instanceof SubAccountDeleteError) {
     const code =
