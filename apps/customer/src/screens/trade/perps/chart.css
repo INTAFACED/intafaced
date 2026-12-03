@@ -148,7 +148,8 @@
 .lo-root > * {
   pointer-events: auto;
 }
-.lo-root .lo-panel {
+.chart-panel .lo-root .lo-panel {
+  position: fixed;
   max-inline-size: calc(100vw - 1rem);
 }
 /* The interval list is placed by its positioner. */
@@ -367,7 +368,7 @@
   .chart-panel .lo-root {
     position: static;
   }
-  .chart-panel .lo-drawing-menu {
+  .chart-panel .lo-root .lo-drawing-menu {
     position: static;
     inline-size: auto;
     max-block-size: 16rem;
