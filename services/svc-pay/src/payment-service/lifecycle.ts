@@ -632,6 +632,7 @@ export async function capture(
             ledgerTxId: posted?.id ?? null,
             amount: result.amount,
             railRef: result.railRef,
+            ...(bookedFee ? { postedAt: bookedFee.postedAt } : {}),
           });
           span.setAttribute('intafaced.amount', formatAmount(result.amount));
           return view;

@@ -30,6 +30,7 @@ import { readExtendedPublicKey, receivingAddress } from './keys.js';
 import { outsideFundsOf } from './outside-funds.js';
 import { ReceivingWallets } from './wallet.js';
 import { payLedgerOver } from '../ledger-client.js';
+import { composeGuards, type PayGuards } from '../seams/guards.js';
 
 /**
  * J-merchant-04 on the launch money model (OWNER 226): with the custodial layer off, a payer's crypto at hosted checkout
@@ -107,7 +108,12 @@ describe('launch money model: hosted checkout pays the business, our ledger reco
   }, 30_000);
 
   const service = (
-    over: { custodyLayer?: 'on' | 'off'; defaultFeeBps?: number | null; partnerFeeBps?: Readonly<Record<string, number>> } = {},
+    over: {
+      custodyLayer?: 'on' | 'off';
+      defaultFeeBps?: number | null;
+      partnerFeeBps?: Readonly<Record<string, number>>;
+      guards?: PayGuards;
+    } = {},
   ) =>
     new PayService(
       sql,
@@ -117,6 +123,7 @@ describe('launch money model: hosted checkout pays the business, our ledger reco
         custodyLayer: over.custodyLayer ?? 'off',
         defaultFeeBps: over.defaultFeeBps ?? null,
         partnerFeeBps: over.partnerFeeBps ?? { 'bank-transfer-sandbox': PARTNER_FEE_BPS },
+        ...(over.guards ? { guards: over.guards } : {}),
         payoutDestinations: memoryPayoutDestinations(),
         checkoutRails: [
           { railId: 'crypto-native', method: 'crypto' },
@@ -375,7 +382,14 @@ describe('launch money model: hosted checkout pays the business, our ledger reco
   }
 
   it('capture retry after a fee increase completes with the fee already booked', async () => {
-    const pay = service();
+    let intakeAt: Date | undefined;
+    const pay = service({
+      guards: composeGuards({
+        afterPaymentCaptureBooked: async (ctx) => {
+          intakeAt = ctx.at;
+        },
+      }),
+    });
     const m = await pay.createMerchant({ userId: OWNER, pricing: { feeBps: 100 } });
     await setWallet(m.id);
     const { payment, address } = await openAuthorizedWalletPayment(pay, m.id, '100', 'USDT');
@@ -395,6 +409,7 @@ describe('launch money model: hosted checkout pays the business, our ledger reco
 
     await expect(pay.capture(payment.id)).resolves.toMatchObject({ id: payment.id, status: 'captured' });
     expect(posts.length).toBe(postsAfterBook);
+    expect(intakeAt).toEqual(booked.postedAt);
 
     const events = await capturedEvents(payment.id);
     expect(events).toHaveLength(1);
