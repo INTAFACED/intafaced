@@ -227,7 +227,10 @@ test("merge-seal.yml: a first attempt opens the App's check only once it seals n
     /- name: Mint the seal App's token\n {8}id: app-token\n {8}continue-on-error: true\n {8}if: \$\{\{ !cancelled\(\) && \(steps\.now\.outcome != 'success' \|\| steps\.now\.outputs\.now == 'true'\) \}\}\n/,
     'minted when the seal runs now, or when the decision failed and the seal runs at once',
   );
-  assert.match(now, /- name: Open the App's CI merge seal on this head\n {8}continue-on-error: true\n {8}if: \$\{\{ !cancelled\(\) && steps\.app-token\.outcome == 'success' \}\}\n/);
+  assert.match(
+    now,
+    /- name: Open the App's CI merge seal on this head\n {8}continue-on-error: true\n {8}if: \$\{\{ !cancelled\(\) && steps\.app-token\.outcome == 'success' \}\}\n/,
+  );
 });
 
 test('a run made while an older one writes: the older run sets what it wrote to cancelled, never leaving a green newest', async () => {
