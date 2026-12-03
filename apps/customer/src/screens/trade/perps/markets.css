@@ -167,10 +167,10 @@
 
 /* "+ Add" at the foot, a 41px row. */
 .pdm > .pdm-add {
+  display: flex;
   align-self: flex-start;
-  font-weight: 400;
+  align-items: center;
   gap: 0.5rem;
-  padding-inline: 0;
   min-block-size: 2.93rem;
 }
 
