@@ -37,7 +37,7 @@ function regionForPrincipal(region: string | undefined): string {
   if (region) return region;
   return resolveRequestRegion({
     defaultRegion: process.env.DEFAULT_REGION ?? 'XX',
-    trustProxy: process.env.EDGE_TRUST_PROXY !== undefined,
+    trustProxy: false,
     geoHeaderName: process.env.EDGE_GEO_COUNTRY_HEADER,
   }).region;
 }

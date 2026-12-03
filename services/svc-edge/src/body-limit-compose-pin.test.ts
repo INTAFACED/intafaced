@@ -11,8 +11,9 @@
  * 4. Class N
  * 5. Paths: docker-compose.apps.yml (svc-edge block only) + env.ts
  * 6. RED: pin fails if the unique key drops, compose bakes 1048576, env.ts
- *    git-defaults 1048576, EDGE_TRUST_PROXY appears, or EDGE_RATE_LIMIT_* /
- *    DEFAULT_REGION / JWT lines are restamped
+ *    git-defaults 1048576, or EDGE_RATE_LIMIT_* / DEFAULT_REGION / JWT lines
+ *    are restamped (EDGE_TRUST_PROXY is pinned to vendor-shell's fixed IP in
+ *    trust-proxy-compose-pin.test.ts)
  * 7. Collision: rate-limit-compose-flags-pin.test.ts — this pin does not
  *    restamp EDGE_RATE_LIMIT_* / DEFAULT_REGION / JWT secrets
  */
@@ -57,8 +58,8 @@ describe('compose body-limit for svc-edge', () => {
     expect(block).not.toMatch(/EDGE_BODY_LIMIT_BYTES:\s*\$\{EDGE_BODY_LIMIT_BYTES:-1048576\}/);
   });
 
-  it('does not set EDGE_TRUST_PROXY or restamp EDGE_RATE_LIMIT / DEFAULT_REGION / JWT secrets', () => {
-    expect(block).not.toMatch(/EDGE_TRUST_PROXY:/);
+  it('pins EDGE_TRUST_PROXY to vendor-shell and does not restamp EDGE_RATE_LIMIT / DEFAULT_REGION / JWT secrets', () => {
+    expect(block).toMatch(/^\s+EDGE_TRUST_PROXY:\s*\$\{EDGE_TRUST_PROXY:-172\.30\.0\.10\}\s*$/m);
     expect(block.match(RATE_ENABLED)).toHaveLength(1);
     expect(block.match(RATE_MAX)).toHaveLength(1);
     expect(block.match(RATE_WINDOW)).toHaveLength(1);
