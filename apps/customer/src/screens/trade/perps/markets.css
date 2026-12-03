@@ -24,6 +24,7 @@
   min-block-size: 2.43rem;
 }
 .pdm-add svg,
+.pdm-row-keys svg,
 .pdm-search svg {
   inline-size: 1rem;
   block-size: 1rem;
@@ -98,10 +99,11 @@
 .pdm-table .lt-market-rank {
   font-size: 0.786rem;
 }
-/* The redesign's watchlist spacing: an eighth-rem each side of a cell and a half-rem after the coin, so the column holds
-   the rank, the market, the mark, funding and open interest whole with a live venue's figures. */
+/* The redesign's watchlist: the market, its day change in money and percent, the mark and the volume lie whole in the
+   column with a live venue's figures; the rest scroll in from its end. */
 .pdm-table .lt-table-dense :is(th, td) {
-  padding-inline: 0.125rem;
+  padding-inline: 0.25rem;
+  white-space: nowrap;
 }
 .pdm-table .lt-market-name {
   gap: 0.5rem;
@@ -158,10 +160,61 @@
   }
 }
 
-/* On a phone each row is a grid (the kit's phone rule): it grows with a name that wraps, never spilling into the next. */
+/* The keys that move a row of a person's own list or take it off. With a pointer that hovers they lie over that row's
+   end, wherever the table is scrolled to, and take no width of their own; on a touch screen they are the table's last column. */
+.pdm-row-keys {
+  display: inline-flex;
+  border-radius: var(--lit-radius-panel);
+  background: var(--lit-solid-bg-raised);
+}
+@media (hover: hover) and (pointer: fine) {
+  @container room (min-width: 600px) {
+    .pdm-table .lt-table td:has(.pdm-row-keys) {
+      position: sticky;
+      inset-inline-end: 0;
+      inline-size: 0;
+      padding: 0;
+    }
+    /* Its header is said, not drawn. */
+    .pdm-table:has(.pdm-row-keys) .lt-table th:last-child {
+      inline-size: 0;
+      padding: 0;
+      font-size: 0;
+    }
+    .pdm-row-keys {
+      position: absolute;
+      inset-block-start: 50%;
+      inset-inline-end: 0.5rem;
+      transform: translateY(-50%);
+    }
+  }
+}
+
+/* On a phone each row is a grid (the kit's phone rule): it grows with a name that wraps, never spilling into the next. The
+   name and the mark lead; every other figure follows under its label, two to a line; a person's own list's keys end it. */
 @container room (max-width: 599px) {
   .pdm-table .lt-table tbody tr {
     block-size: auto;
+  }
+  .pdm-table .lt-market-table[data-numbered]:not([data-change]) .lt-table tr {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .pdm-table .lt-market-table[data-numbered]:not([data-change]) .lt-table td[data-extra] {
+    display: flex;
+    grid-column: auto;
+    grid-row: auto;
+    white-space: normal;
+  }
+  .pdm-table .lt-market-table[data-numbered]:not([data-change]) .lt-table td:nth-child(5) {
+    display: block;
+    grid-column: 2;
+    grid-row: 1;
+    text-align: end;
+  }
+  .pdm-table .lt-market-table[data-numbered]:not([data-change]) .lt-table td:has(.pdm-row-keys) {
+    display: block;
+    grid-column: 1 / -1;
+    text-align: end;
   }
 }
 
