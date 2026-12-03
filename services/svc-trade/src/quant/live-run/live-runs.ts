@@ -689,6 +689,7 @@ export class LiveRuns {
           marks: look,
           priceMarks: look,
           bounds: this.deps.values.bounds,
+          pending: (account) => this.deps.door.pendingAgentActions(r.userId, account),
           now: this.deps.now,
         }),
         marks,
@@ -1358,8 +1359,10 @@ export class LiveRuns {
         continue;
       }
       const v = await this.deps.door.orderByKey(principal, o.actionKey);
-      if ((v.state === 'accepted' || v.state === 'refused') && v.state !== o.state)
-        await this.deps.store.setOrderState(run.userId, run.runId, o.seq, v.state);
+      if (v.state === 'accepted' || v.state === 'refused') {
+        if (v.venueClientOrderId) this.signers.get(run.agentAddress)?.signer.settle(v.venueClientOrderId);
+        if (v.state !== o.state) await this.deps.store.setOrderState(run.userId, run.runId, o.seq, v.state);
+      }
       read += 1;
     }
     const ordersNow = await this.deps.store.orders(run.userId, run.runId);

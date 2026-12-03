@@ -111,6 +111,16 @@ export interface PreparedActionStore {
     userId: string,
     account: { readonly venueId: string; readonly owner: string; readonly subAccount: string | null },
   ): Promise<ReadonlyMap<string, string>>;
+
+  /**
+   * Signed cap-relevant actions (`place_order`, `amend_order`, `update_leverage`) stored for `userId` on `account`
+   * whose venue answer is not yet definite (`lastOutcome?.definite !== true`). Read before an agent key signs so a
+   * process restart never drops an unsettled signed order or leverage change from the cap check.
+   */
+  unsettledAgentCapActions(
+    userId: string,
+    account: { readonly venueId: string; readonly owner: string; readonly subAccount: string | null },
+  ): Promise<readonly StoredVenueAction[]>;
 }
 
 export interface OwnerSignedAccount {
@@ -453,6 +463,22 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
     for (const row of rows) for (const [id, label] of labelsFromRow(row, account)) if (!out.has(id)) out.set(id, label);
     return out;
   }
+
+  async unsettledAgentCapActions(userId: string, account: { venueId: string; owner: string; subAccount: string | null }) {
+    return [...this.rows.values()]
+      .filter((r) => {
+        if (r.userId !== userId || r.signature === null) return false;
+        if (r.lastOutcome?.definite === true) return false;
+        const p = r.prepared;
+        if (p.intent.kind !== 'place_order' && p.intent.kind !== 'amend_order' && p.intent.kind !== 'update_leverage') return false;
+        return (
+          p.venueId === account.venueId &&
+          sameAddress(p.account.owner, account.owner) &&
+          sameAddress(p.account.subAccount ?? null, account.subAccount)
+        );
+      })
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.businessKey.localeCompare(b.businessKey));
+  }
 }
 
 interface Row {
@@ -691,5 +717,31 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     );
     for (const row of rows.map(fromRow)) for (const [id, label] of labelsFromRow(row, account)) if (!out.has(id)) out.set(id, label);
     return out;
+  }
+
+  async unsettledAgentCapActions(userId: string, account: { venueId: string; owner: string; subAccount: string | null }) {
+    const subMatch =
+      account.subAccount === null
+        ? this.sql`(prepared #>> '{account,subAccount}') IS NULL`
+        : this.sql`lower(prepared #>> '{account,subAccount}') = lower(${account.subAccount})`;
+    const StoredRow = z.object({
+      user_id: z.string(),
+      business_key: z.string(),
+      created_at: z.date(),
+      prepared: z.unknown(),
+      signature: z.unknown(),
+      last_outcome: z.unknown(),
+    });
+    const rows = StoredRow.array().parse(
+      await this.sql`
+      SELECT user_id, business_key, created_at, prepared, signature, last_outcome FROM trade.user_venue_actions
+      WHERE user_id = ${userId} AND venue_id = ${account.venueId} AND signature IS NOT NULL
+        AND (last_outcome IS NULL OR last_outcome->>'definite' IS DISTINCT FROM 'true')
+        AND kind IN ('place_order', 'amend_order', 'update_leverage')
+        AND lower(prepared #>> '{account,owner}') = lower(${account.owner})
+        AND ${subMatch}
+      ORDER BY created_at, business_key`,
+    );
+    return rows.map(fromRow);
   }
 }
