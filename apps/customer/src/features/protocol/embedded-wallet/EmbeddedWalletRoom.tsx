@@ -16,7 +16,7 @@ import { useResource } from '../../../shared/resource';
 import { useSession } from '../../session';
 import { createVenueWalletApi, type VenueConnection } from '../venue-wallet/venue-wallet-api';
 import { venueWalletCopy } from '../venue-wallet/venue-wallet-copy';
-import { venueRefusal } from '../venue-wallet/VenueWalletRoom';
+import { venueRefusal } from '../venue-wallet/connect-wallet';
 import { createEmbeddedWalletApi } from './embedded-wallet-api';
 import { embeddedWalletCopy, type EmbeddedWalletCopyKey } from './embedded-wallet-copy';
 import { noteEmbeddedWalletMade } from './EmbeddedWalletAnnouncer';
