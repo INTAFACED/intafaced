@@ -10,6 +10,10 @@ export type PanelHead = {
   perps: readonly VenueMarket[];
   choose: (symbol: string) => void;
   restore: () => void;
+  /** Whether the layout still holds its preset's panels, so its borders have a place to go back to; absent, yes. */
+  canRestore?: boolean;
+  /** What drags the panel by its name; absent, it stays where it is. */
+  grip?: React.HTMLAttributes<HTMLElement>;
   /** The room's root inside the palette scope, where the menu's list is drawn so it keeps Lime A. */
   layer: React.RefObject<HTMLDivElement | null>;
   /** The panel's link group: its square's number (`none` when in no group) and spoken name; absent, group 1. */
@@ -59,7 +63,9 @@ export function Panel({
           aria-label={head.link?.label ?? t('Link group', { symbol, n: 1 })}
           data-group={head.link?.group ?? '1'}
         />
-        <span className="pd-panel-name">{name}</span>
+        <span className="pd-panel-name" data-grip={head.grip ? '' : undefined} {...head.grip}>
+          {name}
+        </span>
         <MarketSearch head={head} />
         {figures}
         {tools}
@@ -70,7 +76,10 @@ export function Panel({
           triggerLabel={t('Panel menu')}
           label={<EllipsisVertical aria-hidden="true" />}
           container={head.layer}
-          items={[...(head.items ?? []), { key: 'restore', label: t('Put the borders back'), onSelect: head.restore }]}
+          items={[
+            ...(head.items ?? []),
+            { key: 'restore', label: t('Put the borders back'), disabled: head.canRestore === false, onSelect: head.restore },
+          ]}
         />
       </header>
       <div className="pd-panel-body">{children}</div>

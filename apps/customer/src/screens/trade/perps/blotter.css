@@ -113,6 +113,7 @@
    tabs' row rather than on a line of its own, and at a computer's size a row's figures sit on its first line, beside
    the Close key, so at 1440x900 the first position's figures and its Close key show with nothing scrolled (issue
    12302). */
+.pd-panel-body > .pd-blotter,
 .pd-panel-body > .lt-stack > .pd-blotter {
   position: relative;
   padding-block: 0;
@@ -122,6 +123,10 @@
     position: absolute;
     inset-block-start: 0.3125rem;
     inset-inline-end: 0;
+  }
+  /* In a narrow panel the tabs wrap before the mark, never under it. */
+  .pd-blotter > .lit-segmented {
+    padding-inline-end: 4rem;
   }
   .pd-blotter .lt-table-scroll .lt-table-dense td {
     vertical-align: top;

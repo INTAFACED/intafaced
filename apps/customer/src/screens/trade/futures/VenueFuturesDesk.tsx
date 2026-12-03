@@ -1,5 +1,6 @@
 import { ActionLimitWarning } from '../../../features/trade';
-import { useCallback, useContext, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useMemo, useRef, useState, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import { DeskTemplate } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../app/location';
 import { VenueMarketPanel } from '../desk/VenueMarketData';
@@ -116,12 +117,20 @@ export interface DeskParts {
   chartLayersOf: (market: VenueMarket) => DeskParts['chartLayers'];
   ticket: React.ReactNode;
   /**
+   * Set by a frame whose ticket can be taken off the desk: puts it back. Every key that brings the ticket up (the book's
+   * Long and Short, a price on the ladder, the trading keys) calls it first when the ticket is not
+   * drawn, and the ticket is drawn at once, so that key fills it.
+   */
+  openTicket: RefObject<(() => void) | null>;
+  /**
    * What the perp desk's trading keys do: each only fills the ticket and opens its review, puts focus on its size,
    * or starts and lets go of the flatten hold. None sends an order.
    */
   keys: DeskKeys;
   /** The positions, orders and history tabs (Blotter), the routes and the venue account. */
   blotter: React.ReactNode;
+  /** The open orders alone, the same list as the blotter's Orders tab; null with no wallet. */
+  orders: React.ReactNode;
   /** The contract's fixed specs, the gated list, the market's rules and its margin tiers. */
   specs: React.ReactNode;
 }
@@ -329,8 +338,16 @@ function Contracts({
     if (!el || typeof IntersectionObserver === 'undefined') return;
     const watch = new IntersectionObserver((entries) => setTicketShown(entries.some((e) => e.isIntersecting)));
     watch.observe(el);
-    return () => watch.disconnect();
+    return () => {
+      watch.disconnect();
+      ticketRef.current = null;
+      setTicketShown(false);
+    };
   }, []);
+  const openTicket = useRef<(() => void) | null>(null);
+  const needTicket = () => {
+    if (!ticketRef.current) flushSync(() => openTicket.current?.());
+  };
   // J-derivatives-32: every stop and target in dollars after the venue's fee and ours, from the venue's own figures.
   const positionsNow = account.positions.data?.value ?? [];
   const ordersNow = account.openOrders.data?.value ?? [];
@@ -355,6 +372,7 @@ function Contracts({
     h.fill(pending.side, pending.fill);
   }, []);
   const toTicket = (s: 'buy' | 'sell', fill?: TicketFill) => {
+    needTicket();
     setSide(s);
     if (fill) ticketHandle.current?.fill(s, fill);
     if (ticketRef.current) holdInView(ticketRef.current);
@@ -362,11 +380,13 @@ function Contracts({
   const flattenHold = useRef<FlattenHoldHandle | null>(null);
   const keys: DeskKeys = {
     trade: (s, type) => {
+      needTicket();
       setSide(s);
       if (ticketRef.current) holdInView(ticketRef.current);
       ticketHandle.current?.key(s, type);
     },
     focusSize: () => {
+      needTicket();
       if (ticketRef.current) holdInView(ticketRef.current);
       ticketHandle.current?.focusSize();
     },
@@ -375,12 +395,14 @@ function Contracts({
   };
   const toTicketOn = (shown: VenueMarket) => (s: 'buy' | 'sell', fill?: TicketFill) => {
     if (shown.symbol === market.symbol) return toTicket(s, fill);
+    needTicket();
     pendingFill.current = fill ? { side: s, fill } : null;
     setSide(s);
     choose(shown.symbol);
     if (ticketRef.current) holdInView(ticketRef.current);
   };
   const toTicketField = () => {
+    needTicket();
     if (ticketRef.current) holdInView(ticketRef.current);
     ticketRef.current?.querySelector<HTMLElement>('input:not([disabled]), button:not([disabled])')?.focus({ preventScroll: true });
   };
@@ -497,21 +519,20 @@ function Contracts({
       ) : null}
     </div>
   );
+  const blotterProps = (wallet: string) => ({
+    status,
+    market,
+    perps,
+    owner: wallet,
+    account,
+    run,
+    onBreakeven: (symbol: string) => void breakeven.run(symbol),
+    breakevenBusy: breakeven.busy,
+    desk: frame ? { onTrade: toTicketField } : undefined,
+  });
   const blotter = (
     <div className="lt-stack">
-      {owner ? (
-        <Blotter
-          status={status}
-          market={market}
-          perps={perps}
-          owner={owner}
-          account={account}
-          run={run}
-          onBreakeven={(symbol) => void breakeven.run(symbol)}
-          breakevenBusy={breakeven.busy}
-          desk={frame ? { onTrade: toTicketField } : undefined}
-        />
-      ) : null}
+      {owner ? <Blotter {...blotterProps(owner)} /> : null}
       {owner && status.routes ? <PrimaryLeverageRoutes symbol={market.symbol} owner={owner} side={side} run={run} /> : null}
       {owner ? <VenueAccountPanel status={status} owner={owner} /> : null}
       {betaRooms() ? owner ? <BetaMoveWhenTraded account={account} /> : <BetaMoveFromReads /> : null}
@@ -558,8 +579,10 @@ function Contracts({
           chartLayers: layersFor(market),
           chartLayersOf: layersFor,
           ticket,
+          openTicket,
           keys,
           blotter,
+          orders: owner ? <Blotter {...blotterProps(owner)} only="orders" /> : null,
           specs,
         })}
         {phoneBar}

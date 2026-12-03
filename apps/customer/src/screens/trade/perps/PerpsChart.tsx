@@ -390,25 +390,30 @@ export function PerpsChart({
 
 const decimalsOf = (step: string) => step.split('.')[1]?.length ?? 0;
 
-/** The book and trades column: the P&L head, the side keys, the book or the tape, and the zoom keys at its foot. */
-function BookColumn({
+/**
+ * The book and trades column: the P&L head, the side keys, the book or the tape, and the zoom keys at its foot. `only`
+ * draws one of the two in a panel of its own: the ladder keeps the column's head, keys and foot, the trades stand alone.
+ */
+export function BookColumn({
   id,
   market,
   venueName,
   layers,
-  hidden,
+  hidden = false,
+  only,
 }: {
   /** The column's own id, which the panel's toggle names: each panel on the desk makes its own. */
   id: string;
   market: VenueMarket;
   venueName: string;
   layers: DeskParts['chartLayers'];
-  hidden: boolean;
+  hidden?: boolean;
+  only?: 'book' | 'tape';
 }) {
   const { t } = perpsChartCopy.useCopy();
   const venue = useVenueApi();
   const { timeZone } = usePreferences();
-  const [tab, setTab] = useState<'book' | 'tape'>('book');
+  const [tab, setTab] = useState<'book' | 'tape'>(only ?? 'book');
   const [zoom, setZoom] = useState(BOOK_ZOOM.length - 1);
   const symbol = market.symbol;
   const [size, setSize] = useState(market.lotSize);
@@ -446,141 +451,169 @@ function BookColumn({
       return iso;
     }
   };
-  return (
-    <aside className="pdc-book" id={id} aria-label={t('Book and trades')} data-testid="venue-book-tape" hidden={hidden}>
-      <PnlHead market={market} layers={layers} />
-      <div className="pdc-sides" role="group" aria-label={t('Book and trades')} data-testid="perps-book-sides" data-lit-keys="tight">
-        <Button
-          tone="up"
-          size="sm"
-          aria-label={t('Ticket long', { symbol })}
-          data-testid="perps-book-long"
-          onClick={() => layers.toTicket('buy', { size })}
-        >
-          {t('Long')}
-        </Button>
-        <span className="pdc-size" data-testid="perps-book-size" data-lit-keys="stepper">
-          <Button tone="quiet" size="sm" aria-label={t('Less size', { base: market.baseAsset })} onClick={() => stepSize(-1)}>
-            <Minus aria-hidden="true" />
-          </Button>
-          <DecimalInput
-            aria-label={t('Ladder size', { base: market.baseAsset })}
-            value={size}
-            onValueChange={setSize}
-            precision={decimalsOf(market.lotSize)}
-            tick={market.lotSize}
-            min={market.lotSize}
-          />
-          <Button tone="quiet" size="sm" aria-label={t('More size', { base: market.baseAsset })} onClick={() => stepSize(1)}>
-            <Plus aria-hidden="true" />
-          </Button>
-        </span>
-        <Button
-          tone="down"
-          size="sm"
-          aria-label={t('Ticket short', { symbol })}
-          data-testid="perps-book-short"
-          onClick={() => layers.toTicket('sell', { size })}
-        >
-          {t('Short')}
-        </Button>
-      </div>
-      <Tabs
-        id={`${id}-tabs`}
-        items={[
-          { value: 'book', label: t('Order book') },
-          { value: 'tape', label: t('Last trades') },
-        ]}
-        value={tab}
-        onChange={(x) => setTab(x as typeof tab)}
+  const ladder = book.data ? (
+    <BookLadder
+      {...withDepth(asks, bids)}
+      formatPrice={onTick}
+      formatAmount={onLot}
+      spread={spreadText(bids[0]?.price, asks[0]?.price, t)}
+      last={tape.data?.value[0]?.price}
+      lastMarks={{ 'data-testid': 'perps-book-last' }}
+      labels={{
+        caption: t('Order book'),
+        price: t('Price col', { quote: market.quoteAsset }),
+        amount: t('Size col', { base: market.baseAsset }),
+        spread: t('Spread'),
+        last: t('Last trade'),
+        pick: (price) => t('Pick price', { price }),
+      }}
+      onPick={pick}
+      rowMarks={(_, side) => ({ 'data-testid': 'perps-book-row', 'data-side': side })}
+      priceMarks={{ 'data-testid': 'perps-book-price' }}
+      amountMarks={{ 'data-testid': 'perps-book-amount' }}
+    />
+  ) : (
+    <p className="lt-note" role="status">
+      {t('Reading the venue')}
+    </p>
+  );
+  const prints =
+    tape.data && tape.data.value.length === 0 ? (
+      <p className="lt-note">{t('No print')}</p>
+    ) : tape.data ? (
+      <TradeTape
+        prints={tape.data.value.map((print) => ({
+          id: print.tradeId,
+          price: print.price,
+          amount: print.amount,
+          side: print.takerSide ?? null,
+          time: printTime(print.tradedAt),
+        }))}
+        formatPrice={onTick}
+        formatAmount={onLot}
+        labels={{
+          caption: t('Last trades'),
+          time: t('Time'),
+          price: t('Price col', { quote: market.quoteAsset }),
+          amount: t('Size col', { base: market.baseAsset }),
+          side: (side) => (side === 'buy' ? t('Taker buy') : side === 'sell' ? t('Taker sell') : t('Side not published')),
+        }}
+        rowMarks={(print) => ({ 'data-testid': 'perps-tape-row', 'data-side': print.side ?? 'unknown' })}
       />
+    ) : (
+      <p className="lt-note" role="status">
+        {t('Reading the venue')}
+      </p>
+    );
+  return (
+    <aside
+      className="pdc-book"
+      id={id}
+      aria-label={t('Book and trades')}
+      data-testid={only ? `perps-${only}-alone` : 'venue-book-tape'}
+      data-only={only}
+      hidden={hidden}
+    >
+      {only === 'tape' ? null : (
+        <>
+          <PnlHead market={market} layers={layers} />
+          <div className="pdc-sides" role="group" aria-label={t('Book and trades')} data-testid="perps-book-sides" data-lit-keys="tight">
+            <Button
+              tone="up"
+              size="sm"
+              aria-label={t('Ticket long', { symbol })}
+              data-testid="perps-book-long"
+              onClick={() => layers.toTicket('buy', { size })}
+            >
+              {t('Long')}
+            </Button>
+            <span className="pdc-size" data-testid="perps-book-size" data-lit-keys="stepper">
+              <Button tone="quiet" size="sm" aria-label={t('Less size', { base: market.baseAsset })} onClick={() => stepSize(-1)}>
+                <Minus aria-hidden="true" />
+              </Button>
+              <DecimalInput
+                aria-label={t('Ladder size', { base: market.baseAsset })}
+                value={size}
+                onValueChange={setSize}
+                precision={decimalsOf(market.lotSize)}
+                tick={market.lotSize}
+                min={market.lotSize}
+              />
+              <Button tone="quiet" size="sm" aria-label={t('More size', { base: market.baseAsset })} onClick={() => stepSize(1)}>
+                <Plus aria-hidden="true" />
+              </Button>
+            </span>
+            <Button
+              tone="down"
+              size="sm"
+              aria-label={t('Ticket short', { symbol })}
+              data-testid="perps-book-short"
+              onClick={() => layers.toTicket('sell', { size })}
+            >
+              {t('Short')}
+            </Button>
+          </div>
+        </>
+      )}
+      {only ? null : (
+        <Tabs
+          id={`${id}-tabs`}
+          items={[
+            { value: 'book', label: t('Order book') },
+            { value: 'tape', label: t('Last trades') },
+          ]}
+          value={tab}
+          onChange={(x) => setTab(x as typeof tab)}
+        />
+      )}
       <ReadProblem failure={book.failure ?? tape.failure} venueName={venueName} />
-      <TabPanel id={`${id}-tabs`} value="book" current={tab}>
-        {book.data ? (
-          <BookLadder
-            {...withDepth(asks, bids)}
-            formatPrice={onTick}
-            formatAmount={onLot}
-            spread={spreadText(bids[0]?.price, asks[0]?.price, t)}
-            last={tape.data?.value[0]?.price}
-            lastMarks={{ 'data-testid': 'perps-book-last' }}
-            labels={{
-              caption: t('Order book'),
-              price: t('Price col', { quote: market.quoteAsset }),
-              amount: t('Size col', { base: market.baseAsset }),
-              spread: t('Spread'),
-              last: t('Last trade'),
-              pick: (price) => t('Pick price', { price }),
-            }}
-            onPick={pick}
-            rowMarks={(_, side) => ({ 'data-testid': 'perps-book-row', 'data-side': side })}
-            priceMarks={{ 'data-testid': 'perps-book-price' }}
-            amountMarks={{ 'data-testid': 'perps-book-amount' }}
-          />
+      {only ? (
+        tab === 'book' ? (
+          ladder
         ) : (
-          <p className="lt-note" role="status">
-            {t('Reading the venue')}
-          </p>
-        )}
-      </TabPanel>
-      <TabPanel id={`${id}-tabs`} value="tape" current={tab}>
-        {tape.data && tape.data.value.length === 0 ? (
-          <p className="lt-note">{t('No print')}</p>
-        ) : tape.data ? (
-          <TradeTape
-            prints={tape.data.value.map((print) => ({
-              id: print.tradeId,
-              price: print.price,
-              amount: print.amount,
-              side: print.takerSide ?? null,
-              time: printTime(print.tradedAt),
-            }))}
-            formatPrice={onTick}
-            formatAmount={onLot}
-            labels={{
-              caption: t('Last trades'),
-              time: t('Time'),
-              price: t('Price col', { quote: market.quoteAsset }),
-              amount: t('Size col', { base: market.baseAsset }),
-              side: (side) => (side === 'buy' ? t('Taker buy') : side === 'sell' ? t('Taker sell') : t('Side not published')),
-            }}
-            rowMarks={(print) => ({ 'data-testid': 'perps-tape-row', 'data-side': print.side ?? 'unknown' })}
-          />
-        ) : (
-          <p className="lt-note" role="status">
-            {t('Reading the venue')}
-          </p>
-        )}
-      </TabPanel>
-      <div className="pdc-book-foot">
-        <span className="lt-note" data-testid="perps-book-as-of">
-          {book.data ? t('As of', { time: asOf(book.data.asOf) }) : null}
-        </span>
-        <span className="pdc-zoom">
-          <Button
-            tone="quiet"
-            size="sm"
-            aria-label={t('Zoom out')}
-            title={t('Zoom out')}
-            disabled={tab !== 'book' || zoom === BOOK_ZOOM.length - 1}
-            data-testid="perps-book-zoom-out"
-            onClick={() => setZoom((z) => Math.min(BOOK_ZOOM.length - 1, z + 1))}
-          >
-            <ZoomOut aria-hidden="true" />
-          </Button>
-          <Button
-            tone="quiet"
-            size="sm"
-            aria-label={t('Zoom in')}
-            title={t('Zoom in')}
-            disabled={tab !== 'book' || zoom === 0}
-            data-testid="perps-book-zoom-in"
-            onClick={() => setZoom((z) => Math.max(0, z - 1))}
-          >
-            <ZoomIn aria-hidden="true" />
-          </Button>
-        </span>
-      </div>
+          prints
+        )
+      ) : (
+        <>
+          <TabPanel id={`${id}-tabs`} value="book" current={tab}>
+            {ladder}
+          </TabPanel>
+          <TabPanel id={`${id}-tabs`} value="tape" current={tab}>
+            {prints}
+          </TabPanel>
+        </>
+      )}
+      {only === 'tape' ? null : (
+        <div className="pdc-book-foot">
+          <span className="lt-note" data-testid="perps-book-as-of">
+            {book.data ? t('As of', { time: asOf(book.data.asOf) }) : null}
+          </span>
+          <span className="pdc-zoom">
+            <Button
+              tone="quiet"
+              size="sm"
+              aria-label={t('Zoom out')}
+              title={t('Zoom out')}
+              disabled={tab !== 'book' || zoom === BOOK_ZOOM.length - 1}
+              data-testid="perps-book-zoom-out"
+              onClick={() => setZoom((z) => Math.min(BOOK_ZOOM.length - 1, z + 1))}
+            >
+              <ZoomOut aria-hidden="true" />
+            </Button>
+            <Button
+              tone="quiet"
+              size="sm"
+              aria-label={t('Zoom in')}
+              title={t('Zoom in')}
+              disabled={tab !== 'book' || zoom === 0}
+              data-testid="perps-book-zoom-in"
+              onClick={() => setZoom((z) => Math.max(0, z - 1))}
+            >
+              <ZoomIn aria-hidden="true" />
+            </Button>
+          </span>
+        </div>
+      )}
     </aside>
   );
 }
