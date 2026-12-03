@@ -964,11 +964,15 @@ export class VenueProtections {
     const { signer, key: activeKey } = signing;
     let answer: PreparedAnswer;
     try {
-      answer = await this.deps.door.prepare(actor, {
-        owner: row.owner,
-        signer: { role: 'agent', address: activeKey.agentAddress },
-        intent,
-      });
+      answer = await this.deps.door.prepare(
+        actor,
+        {
+          owner: row.owner,
+          signer: { role: 'agent', address: activeKey.agentAddress },
+          intent,
+        },
+        { protectionEngine: true },
+      );
     } catch (err) {
       if (err instanceof AuthError) return this.settle(row, null, `your verification level no longer allows an order (${err.message})`);
       throw err;
@@ -977,11 +981,16 @@ export class VenueProtections {
     let outcome: VenueSubmitOutcome;
     try {
       outcome = (
-        await this.deps.door.submit(actor, answer.actionKey, {
-          digest: answer.prepared.digest,
-          signature,
-          signedBy: activeKey.agentAddress,
-        })
+        await this.deps.door.submit(
+          actor,
+          answer.actionKey,
+          {
+            digest: answer.prepared.digest,
+            signature,
+            signedBy: activeKey.agentAddress,
+          },
+          { protectionEngine: true },
+        )
       ).outcome;
     } catch (err) {
       if (err instanceof VenueRefusalError) return this.settle(row, null, err.refusal.detail);

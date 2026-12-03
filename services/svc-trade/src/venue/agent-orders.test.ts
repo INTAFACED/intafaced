@@ -1103,6 +1103,89 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
     }
     expect((await sim.openOrders(main())).value.length).toBe(mainOrders);
   });
+
+  it('#12651: after a restart, a stored signed order with no definite answer still counts against the cap', async () => {
+    const { keyId, sub } = await connected();
+    // Sub-account holds 350 USDC (150 funded + 200 direct deposit) against a 200 USDC cap.
+    sim.deposit(sub, 'USDC', a('200'), 'deposit:test:agent-orders:12651');
+    const stepUp: StepUpCheck = {
+      async require() {
+        return { stepUpEventId: 'step-up-test', consumedAt: null, replayed: false };
+      },
+    };
+    const order1 = buy('cap-restart-1', '0.0025', '60100'); // 150.25 USDC (crosses ask and fills)
+    const order2 = buy('cap-restart-2', '0.0025', '60100'); // 150.25 USDC
+
+    // 1. First 150.25 USDC order is signed and stored, then the venue send fails before reaching the venue.
+    submitFault = 'lost_before_send';
+    await expect(orders.place(assistant(keyId), order1)).rejects.toMatchObject({ refusal: { code: 'venue_down' } });
+    const stored1 = await door.stored(person, agentOrderKey(keyId, 'cap-restart-1'));
+    expect(stored1?.signature).not.toBeNull();
+    expect(stored1?.lastOutcome).toBeNull();
+
+    // Control without restart: second 150.25 USDC order is refused before signing.
+    const beforeRestart = await refusedAs(orders.place(assistant(keyId), buy('cap-restart-ctrl', '0.0025', '60100')));
+    expect([beforeRestart.code, beforeRestart.status]).toEqual(['agents.order_cap_exceeded', 422]);
+    expect((await door.stored(person, agentOrderKey(keyId, 'cap-restart-ctrl')))?.signature).toBeNull();
+
+    // 2. Restart AgentOrders over the same stores (fresh in-memory signer maps).
+    const restarted = new AgentOrders({
+      door,
+      accounts: accountStore,
+      connections,
+      keys: keys.reader,
+      stepUp,
+      values: VALUES,
+      freeze,
+      now: () => new Date(),
+    });
+
+    // 3. Second 150.25 USDC order must still be refused: the unsettled order leaves less than 50 USDC of room.
+    const afterRestart = await refusedAs(restarted.place(assistant(keyId), order2));
+    expect([afterRestart.code, afterRestart.status]).toEqual(['agents.order_cap_exceeded', 422]);
+    expect((await door.stored(person, agentOrderKey(keyId, 'cap-restart-2')))?.signature).toBeNull();
+
+    // 4. Retrying the first order succeeds and settles it; ~150 USDC is now held in BTC, within the 200 USDC cap.
+    const retried = await restarted.place(assistant(keyId), order1);
+    expect(retried.state).toBe('accepted');
+    expect(retried.replayed).toBe(true);
+    expect((await door.stored(person, agentOrderKey(keyId, 'cap-restart-1')))?.lastOutcome).toMatchObject({
+      definite: true,
+      accepted: true,
+    });
+    // Room left is now ~50 USDC (the 0.0025 BTC holding on the venue): a ~36 USDC order passes, a ~30 USDC order after it refuses.
+    expect((await restarted.place(assistant(keyId), buy('cap-restart-fit', '0.0006', '60100'))).state).toBe('accepted');
+    const over = await refusedAs(restarted.place(assistant(keyId), buy('cap-restart-over', '0.0005', '60100')));
+    expect([over.code, over.status]).toEqual(['agents.order_cap_exceeded', 422]);
+  });
+
+  it('#12651: after a restart, an order with a definite:false outcome also counts against the cap until settled', async () => {
+    const { keyId, sub } = await connected();
+    sim.deposit(sub, 'USDC', a('200'), 'deposit:test:agent-orders:12651-timeout');
+    const stepUp: StepUpCheck = {
+      async require() {
+        return { stepUpEventId: 'step-up-test', consumedAt: null, replayed: false };
+      },
+    };
+    const order1 = buy('cap-timeout-1', '0.0025', '60100');
+    submitFault = 'lost_before_send';
+    await expect(orders.place(assistant(keyId), order1)).rejects.toMatchObject({ refusal: { code: 'venue_down' } });
+    // Simulate a recorded non-definite outcome (e.g., venue submit timed out).
+    await actions.recordOutcome(USER, agentOrderKey(keyId, 'cap-timeout-1'), { definite: false, reason: 'timeout' });
+
+    const restarted = new AgentOrders({
+      door,
+      accounts: accountStore,
+      connections,
+      keys: keys.reader,
+      stepUp,
+      values: VALUES,
+      freeze,
+      now: () => new Date(),
+    });
+    const refused = await refusedAs(restarted.place(assistant(keyId), buy('cap-timeout-2', '0.0025', '60100')));
+    expect([refused.code, refused.status]).toEqual(['agents.order_cap_exceeded', 422]);
+  });
 });
 
 function rawValues() {

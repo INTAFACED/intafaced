@@ -8,6 +8,7 @@ import {
   refuseTestVenueOutsideTest,
   tradesSignedByOf,
   venueClientOrderId,
+  withdrawalAssetOf,
   type PreparedVenueAction,
   isTestVenue,
   needsReadBack,
@@ -354,5 +355,15 @@ describe("who signs a venue's trades (tradesSignedByOf)", () => {
     expect(tradesSignedByOf({ tradesSignedBy: 'owner_wallet' })).toBe('owner_wallet');
     expect(tradesSignedByOf({})).toBe('owner_wallet');
     expect(tradesSignedByOf({ tradesSignedBy: 'agent' as never })).toBe('owner_wallet');
+  });
+});
+
+describe('withdrawalAssetOf', () => {
+  it('returns the venue mapping when declared and non-blank, otherwise the ledger asset itself', () => {
+    expect(withdrawalAssetOf({ withdrawalAssets: { USDC: 'USDC-PERP' } }, 'USDC')).toBe('USDC-PERP');
+    expect(withdrawalAssetOf({ withdrawalAssets: { USDC: 'USDC-PERP' } }, 'ETH')).toBe('ETH');
+    expect(withdrawalAssetOf({}, 'USDC')).toBe('USDC');
+    expect(withdrawalAssetOf({ withdrawalAssets: { USDC: '   ' } }, 'USDC')).toBe('USDC');
+    expect(withdrawalAssetOf({ withdrawalAssets: { USDC: 'USDC-PERP' } }, 'toString')).toBe('toString');
   });
 });

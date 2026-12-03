@@ -1275,6 +1275,30 @@ describe('kyc.capabilities (I-kyc-compliance-07)', () => {
     expect(consumed).toEqual([]);
     expect(stub.calls.filter((c) => c.method === 'deactivateKycCapability')).toHaveLength(0);
   });
+
+  it('kyc.gates.read answers only svc-pay, svc-trade and svc-bank, bound to the requested userId, and refuses unknown users', async () => {
+    for (const service of ['svc-pay', 'svc-trade', 'svc-bank'] as const) {
+      const api = await caller([], { service });
+      expect(await api.kyc.gates.read({ userId: USER })).toEqual({ userId: USER, ...capabilitiesRead });
+    }
+    expect(codeOf(await (await caller([], { service: 'svc-support' })).kyc.gates.read({ userId: USER }).catch((e: unknown) => e))).toBe(
+      'FORBIDDEN',
+    );
+    expect(codeOf(await (await caller(['admin:compliance'])).kyc.gates.read({ userId: USER }).catch((e: unknown) => e))).toBe(
+      'UNAUTHORIZED',
+    );
+    const missing: AuthService = Object.assign(Object.create(stub.auth) as AuthService, {
+      async listKycCapabilities() {
+        throw new AuthError('User not found', 'auth.not_found');
+      },
+    });
+    const api = createIdentityRouter(missing, stub.rank, { kycCapabilityReasons: KYC_REASONS }).createCaller(
+      await ctx([], { service: 'svc-trade' }),
+    );
+    const notFound = await api.kyc.gates.read({ userId: USER }).catch((e: unknown) => e);
+    expect(codeOf(notFound)).toBe('NOT_FOUND');
+    expect((notFound as { cause?: { code?: string } }).cause?.code).toBe('auth.not_found');
+  });
 });
 
 describe('kyc.history and kyc.historyFor', () => {

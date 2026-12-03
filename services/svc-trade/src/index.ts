@@ -258,6 +258,7 @@ import { sqlLeaderDirectory } from './copy/leader-directory.js';
 import { createCopyClosePort } from './copy/copy-close.js';
 import { createFollowerFlattenPort } from './copy/follower-flatten-port.js';
 import { sqlCopiedPositions } from './copy/copied-positions.js';
+import { sqlFollowResultMeta } from './copy/follow-result.js';
 import { VenueCopy, SqlVenueFollowStore, isVenueLeaderFillId, sqlPlacedMirrors } from './copy/venue-copy.js';
 import { parseCopyPlaceMirrorFlag, type PlaceFollowerOrderPort } from './copy/auto-mirror-place.js';
 import { createJobHost } from './futures/job-host.js';
@@ -858,6 +859,7 @@ const venueCopy =
         bindings: new SqlVenueFollowStore(sql),
         copyStore,
         placedMirrors: sqlPlacedMirrors(sql),
+        resultMeta: sqlFollowResultMeta(sql),
         slippageCapBps: env.TRADE_MARKET_SLIPPAGE_CAP_BPS,
         admitCopy: (principal, businessId, payload, parent) =>
           trade.admitAccountOperation(principal, 'copy.mirror', businessId, payload, parent),

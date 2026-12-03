@@ -60,8 +60,10 @@ import {
  * One signer per agent key. Two agent orders checked at once would each see
  * the other's commitment missing, so `CappedAgentSigner` runs one check at a
  * time per account and reserves each signed order's commitment until the
- * caller reports the venue's definite answer (`settle`). The reservation is
- * in memory: the service holding the agent key runs exactly one signer for it.
+ * caller reports the venue's definite answer (`settle`). When a `pending`
+ * reader is supplied, every check also counts every stored signed action on
+ * that account whose venue answer is not yet definite, so a process restart
+ * never drops a signed order that can still land or be resent.
  */
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -562,6 +564,7 @@ export class CappedAgentSigner {
   readonly #marks: AgentCapMarks;
   readonly #bounds: AgentDrainBounds;
   readonly #priceMarks: AgentCapMarks;
+  readonly #pending: ((account: UserVenueAccount) => Promise<AgentCapPending>) | null;
   readonly #now: () => Date;
   /** Signed orders not yet settled, by venue client order id. */
   readonly #orders = new Map<string, PendingAgentOrder[]>();
@@ -580,6 +583,11 @@ export class CappedAgentSigner {
      * account holds; a venue that reports a separate order mark (a perpetual's mark price) passes it here.
      */
     readonly priceMarks?: AgentCapMarks;
+    /**
+     * Stored signed actions on this account whose venue answer is not yet definite. Read on every cap check and
+     * merged with in-memory reservations so a restart never forgets an unsettled signed order or leverage change.
+     */
+    readonly pending?: (account: UserVenueAccount) => Promise<AgentCapPending>;
     readonly now?: () => Date;
   }) {
     this.#signRaw = opts.sign;
@@ -587,6 +595,7 @@ export class CappedAgentSigner {
     this.#marks = opts.marks;
     this.#bounds = opts.bounds;
     this.#priceMarks = opts.priceMarks ?? opts.marks;
+    this.#pending = opts.pending ?? null;
     this.#now = opts.now ?? (() => new Date());
   }
 
@@ -616,18 +625,33 @@ export class CappedAgentSigner {
 
   async #checkAndSign(prepared: PreparedVenueAction, cap: AgentCap) {
     const { account, intent } = prepared;
-    const [markets, balances, openOrders, positions] = await Promise.all([
+    const [markets, balances, openOrders, positions, storedPending] = await Promise.all([
       this.#venue.markets(account),
       this.#venue.balances(account),
       this.#venue.openOrders(account),
       this.#venue.positions(account),
+      this.#pending && intent.kind !== 'cancel_order' && intent.kind !== 'cancel_orders'
+        ? this.#pending(account)
+        : Promise.resolve<AgentCapPending | null>(null),
     ]);
+    const mergedOrders = new Map<string, PendingAgentOrder[]>();
+    const addPending = (src: ReadonlyMap<string, readonly PendingAgentOrder[]>) => {
+      for (const [id, list] of src) {
+        const dst = mergedOrders.get(id) ?? [];
+        dst.push(...list);
+        mergedOrders.set(id, dst);
+      }
+    };
+    addPending(this.#orders);
+    if (storedPending) addPending(storedPending.orders);
+    const mergedLeverage = [...this.#leverage.values(), ...(storedPending?.leverage ?? [])];
+
     const perps = new Set(markets.value.filter((m) => m.kind === 'perpetual').map((m) => m.symbol));
     const symbols = new Set<string>();
     if (intent.kind === 'place_order' || intent.kind === 'amend_order' || intent.kind === 'update_leverage') symbols.add(intent.symbol);
     for (const o of openOrders.value) symbols.add(o.symbol);
     for (const p of positions.value) symbols.add(p.symbol);
-    for (const list of this.#orders.values()) for (const o of list) symbols.add(o.symbol);
+    for (const list of mergedOrders.values()) for (const o of list) symbols.add(o.symbol);
     const levRead = this.#venue.leverage?.bind(this.#venue);
     const levs = new Map<string, number>();
     if (levRead) {
@@ -647,7 +671,7 @@ export class CappedAgentSigner {
       positions: positions.value,
       leverage: (s) => (levs.has(s) ? { known: true, value: levs.get(s)! } : { known: false }),
     };
-    const pending: AgentCapPending = { orders: this.#orders, leverage: [...this.#leverage.values()] };
+    const pending: AgentCapPending = { orders: mergedOrders, leverage: mergedLeverage };
     const check = checkAgentOrderWithinCap(prepared, cap, snapshot, this.#marks, pending, this.#now());
     const restingSide =
       intent.kind === 'amend_order'
