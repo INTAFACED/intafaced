@@ -3080,6 +3080,13 @@ button.lt-tab:focus-visible {
 .lt-table-dense td {
   block-size: calc(var(--lit-row-h) * 0.75);
 }
+/* Stacked on a phone, a cell grows with what wraps inside it (a position's keys), never over the next row. */
+@container room (max-width: 599px) {
+  .lt-table-dense td {
+    block-size: auto;
+    min-block-size: calc(var(--lit-row-h) * 0.75);
+  }
+}
 .lt-table-dense th,
 .lt-table-dense td {
   padding-inline: 0.5rem;
