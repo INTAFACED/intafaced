@@ -195,7 +195,8 @@ export function ToggleChips<T extends string>({ options, value, onChange, label,
 
 export type FieldProps = React.InputHTMLAttributes<HTMLInputElement> & {
   label: string;
-  hint?: string;
+  /** Words under the field, or a key that fills it in (the market's price). */
+  hint?: React.ReactNode;
   error?: string;
   /** A mark inside the box before the text (the @ of a handle). Decorative: the label says what the box holds. */
   before?: React.ReactNode;

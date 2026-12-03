@@ -59,6 +59,7 @@ import {
   SubAccountsListLimitUnsetError,
   WebauthnListLimitUnsetError,
   type AuthService,
+  type KycPendingRecordView,
   type KycRecordView,
 } from './auth/auth-service.js';
 import type { RankService } from './rank/rank-service.js';
@@ -672,6 +673,7 @@ export function toTrpcError(err: unknown): TRPCError {
       // The owner's per-account limit: removing a passkey is what helps.
       return new TRPCError({ code: 'BAD_REQUEST', message, cause: err });
     case 'auth.kyc_not_pending':
+    case 'kyc.screening_held':
       return new TRPCError({ code: 'CONFLICT', message: err.message, cause: err });
     case 'auth.kyc_self_review':
       // Operator refuse: the subject is one of the reviewers. Known, not allowed.
@@ -850,6 +852,14 @@ function presentKyc(record: KycRecordView) {
     reviewedAt: record.reviewedAt?.toISOString() ?? null,
     expiresAt: record.expiresAt?.toISOString() ?? null,
     createdAt: record.createdAt.toISOString(),
+  };
+}
+
+/** Staff-only review queue row (`kyc.pending`): adds `screeningHeld`; never used on customer-facing endpoints. */
+function presentPendingKyc(record: KycPendingRecordView) {
+  return {
+    ...presentKyc(record),
+    screeningHeld: record.screeningHeld,
   };
 }
 
@@ -2598,6 +2608,7 @@ export function createIdentityRouter(
             refuseAgentKycReview(ctx);
             const reviewerId = requireKycReviewer(ctx.principal.userId);
             await refuseOwnKyc(input.recordId, reviewerId, input);
+            await auth.assertKycApprovable?.(input.recordId);
             const parties = await consumePrivileged(reviewerId, input, 'kyc.approve', { recordId: input.recordId });
             return presentKyc(
               await auth.approveKycRecord({
@@ -2683,12 +2694,12 @@ export function createIdentityRouter(
         kycProfileRefusal,
       ),
 
-      /** Compliance reads any person's cases, the same shape the person sees. An unknown user is `auth.not_found`. */
+      /** Compliance reads any person's cases, with staff-only screening hold state. An unknown user is `auth.not_found`. */
       historyFor: mountRecord(
         IDENTITY_KYC_HISTORY_FOR,
         async ({ input }) => {
           try {
-            return { cases: await auth.listKycCases(input.userId, input.limit, options.kycRejectReasons ?? new Map()) };
+            return { cases: await auth.listKycCasesForStaff(input.userId, input.limit, options.kycRejectReasons ?? new Map()) };
           } catch (err) {
             throw toTrpcError(err);
           }
@@ -3089,7 +3100,7 @@ export function createIdentityRouter(
         IDENTITY_KYC_PENDING,
         async ({ input }) => {
           try {
-            return (await auth.listPendingKyc(input.limit)).map(presentKyc);
+            return (await auth.listPendingKyc(input.limit)).map(presentPendingKyc);
           } catch (err) {
             throw toTrpcError(err);
           }

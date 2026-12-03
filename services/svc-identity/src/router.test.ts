@@ -143,8 +143,10 @@ function stubServices(): Stub {
     submitKyc: record('submitKyc', () => kycRecord()),
     listKycRecords: record('listKycRecords', () => [kycRecord()]),
     kycTradingOnly: record('kycTradingOnly', () => false),
-    listPendingKyc: record('listPendingKyc', () => [kycRecord()]),
+    listPendingKyc: record('listPendingKyc', () => [{ ...kycRecord(), screeningHeld: false }]),
     listKycCases: record('listKycCases', () => []),
+    listKycCasesForStaff: record('listKycCasesForStaff', () => []),
+    assertKycApprovable: record('assertKycApprovable', () => undefined),
     assertKycRejectable: record('assertKycRejectable', () => undefined),
     listKycCapabilities: record('listKycCapabilities', () => capabilitiesRead),
     kycAttempts: record('kycAttempts', () => ({ limit: null, denialsInWindow: null, lockedUntil: null })),
@@ -512,6 +514,28 @@ describe('kyc.approve is the operator action that grants custodial access', () =
     stub.fail(new AuthError('KYC record is rejected', 'auth.kyc_not_pending'));
     const api = await caller(['admin:compliance'], { userId: OPERATOR });
     expect(codeOf(await api.kyc.approve({ recordId: RECORD, ...kycDual }).catch((e: unknown) => e))).toBe('CONFLICT');
+  });
+
+  it('refuses kyc.approve with CONFLICT (kyc.screening_held) before spending a four-eyes approval', async () => {
+    const consumed: unknown[] = [];
+    const heldAuth: AuthService = Object.assign(Object.create(stub.auth) as AuthService, {
+      async assertKycApprovable() {
+        throw new AuthError('Held on a sanctions match', 'kyc.screening_held');
+      },
+    });
+    const approvals = {
+      async consume(input: unknown) {
+        consumed.push(input);
+        return { requesterId: OPERATOR, approverId: '44444444-4444-4444-8444-444444444444' };
+      },
+    };
+    const router = createIdentityRouter(heldAuth, stub.rank, { actionApprovals: approvals as never });
+    const api = router.createCaller(await ctx(['admin:compliance'], { userId: OPERATOR }));
+    const err = await api.kyc.approve({ recordId: RECORD, ...kycDual }).catch((e: unknown) => e);
+    expect(codeOf(err)).toBe('CONFLICT');
+    expect((err as { cause?: { code?: string } }).cause?.code).toBe('kyc.screening_held');
+    expect(consumed).toEqual([]);
+    expect(stub.calls.filter((c) => c.method === 'approveKycRecord')).toHaveLength(0);
   });
 
   it('maps an unknown record to NOT_FOUND', async () => {
@@ -1330,12 +1354,13 @@ describe('kyc.history and kyc.historyFor', () => {
     expect(stub.calls.filter((c) => c.method === 'listKycCases').every((c) => c.args[0] === USER)).toBe(true);
   });
 
-  it("keeps any person's cases behind admin:compliance", async () => {
+  it("keeps any person's cases behind admin:compliance and reads the staff view", async () => {
     const user = await caller(['identity:read']);
     expect(codeOf(await user.kyc.historyFor({ userId: OPERATOR, limit: 5 }).catch((e: unknown) => e))).toBe('FORBIDDEN');
     const operator = await caller(['admin:compliance'], { userId: OPERATOR });
     await operator.kyc.historyFor({ userId: USER, limit: 5 });
-    expect(stub.calls.filter((c) => c.method === 'listKycCases').map((c) => c.args[0])).toEqual([USER]);
+    expect(stub.calls.filter((c) => c.method === 'listKycCasesForStaff').map((c) => c.args[0])).toEqual([USER]);
+    expect(stub.calls.filter((c) => c.method === 'listKycCases')).toHaveLength(0);
   });
 
   it('an unknown person is NOT_FOUND', async () => {
