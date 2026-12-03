@@ -195,7 +195,12 @@ function MarketGrid<R extends MarketRow>({
       sortType: 'decimal',
       cell: (r) => (loading ? null : <Pct value={r.change} />),
     });
-  columns.push(...extra);
+  columns.push(
+    ...extra.map((c) => ({
+      ...c,
+      cellMarks: (r: R) => ({ ...c.cellMarks?.(r), 'data-extra': 'true' }),
+    })),
+  );
   if (hasTrend)
     columns.push({
       key: 'trend',
