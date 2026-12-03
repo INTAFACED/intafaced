@@ -41,6 +41,7 @@ function fakeSeries(kind: unknown): Series & Record<string, unknown> {
     dataByIndex: (i: number) => data[i],
     options: () => ({}),
     seriesType: () => 'Candlestick',
+    priceToCoordinate: (price: number) => 100_000 - price,
     applyOptions: (o: Record<string, unknown>) => void s.applied.push(o),
     createPriceLine: (o: { price: number; title: string }) => (s.lines.push(o), o),
     removePriceLine: (o: { price: number; title: string }) => void s.lines.splice(s.lines.indexOf(o), 1),
@@ -149,7 +150,6 @@ describe('the full chart draws the account’s chart look', () => {
   });
 
   it.each([
-    ['snap to the nearest price', { snap: true, snapTo: 'ohlc' }, { crosshair: { mode: 3 } }],
     ['horizontal gridlines only', { gridMode: 'horizontal' }, { grid: { vertLines: { visible: false }, horzLines: { visible: true } } }],
     ['zoom to the right edge', { zoom: 'right' }, { timeScale: { rightBarStaysOnScroll: true } }],
   ] as const)('%s reaches the chart', async (_name, patch, expected) => {
@@ -182,14 +182,43 @@ describe('the full chart draws the account’s chart look', () => {
     expect(main().lines).toEqual([]);
   });
 
-  it('snapping to the high sets the crosshair on the high of the bar under the pointer', async () => {
-    await draw(look({ snap: true, snapTo: 'high' }));
-    const bar = { open: 58000, high: 60100, low: 57900, close: 60030 };
-    for (const move of crosshairMoves) move({ time: 3600, seriesData: new Map([[main(), bar]]) });
-    expect(setCrosshair).toHaveBeenCalledWith(60100, 3600, main());
-    setCrosshair.mockClear();
-    await draw(DEFAULT_CHART_LOOK);
-    for (const move of crosshairMoves) move({ time: 3600, seriesData: new Map([[main(), bar]]) });
-    expect(setCrosshair).not.toHaveBeenCalled();
+  // Prices fall down the screen: the fake series draws price p at y = 100000 - p.
+  it.each([
+    ['open', 58000],
+    ['high', 60100],
+    ['low', 57900],
+    ['close', 60030],
+    ['ohlc', 60030],
+  ] as const)(
+    'snapping to the %s sets the crosshair on the candle, never on a moving average nearer the pointer',
+    async (snapTo, price) => {
+      await draw(look({ snap: true, snapTo }));
+      expect(lastChart()).toMatchObject({ crosshair: { mode: 0 } });
+      const bar = { open: 58000, high: 60100, low: 57900, close: 60030 };
+      const average = { value: 59500 };
+      const over = (paneIndex: number) => ({
+        time: 3600,
+        point: { x: 10, y: 100_000 - 59_500 },
+        paneIndex,
+        seriesData: new Map<unknown, unknown>([
+          [{}, average],
+          [main(), bar],
+        ]),
+      });
+      for (const move of crosshairMoves) move(over(0));
+      expect(setCrosshair.mock.calls).toEqual([[price, 3600, main()]]);
+      setCrosshair.mockClear();
+      for (const move of crosshairMoves) move(over(1));
+      expect(setCrosshair, 'over the volume or an indicator pane it stays free').not.toHaveBeenCalled();
+      await draw(DEFAULT_CHART_LOOK);
+      for (const move of crosshairMoves) move(over(0));
+      expect(setCrosshair).not.toHaveBeenCalled();
+    },
+  );
+
+  it('a line style snaps to its value', async () => {
+    await draw(look({ snap: true, snapTo: 'high' }), 'line');
+    for (const move of crosshairMoves) move({ time: 3600, seriesData: new Map([[main(), { value: 60030 }]]) });
+    expect(setCrosshair.mock.calls).toEqual([[60030, 3600, main()]]);
   });
 });

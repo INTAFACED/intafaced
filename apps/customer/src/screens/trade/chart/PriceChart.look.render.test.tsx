@@ -168,8 +168,9 @@ describe('the desk chart draws the account’s chart look', () => {
   });
 
   it.each([
-    ['snap to the close', { snap: true, snapTo: 'close' }, { crosshair: { mode: 1 } }],
-    ['snap to the nearest price', { snap: true, snapTo: 'ohlc' }, { crosshair: { mode: 3 } }],
+    // The library's own magnet (modes 1 and 3) also snaps to the moving averages, so it stays off.
+    ['snap to the close, without the library magnet,', { snap: true, snapTo: 'close' }, { crosshair: { mode: 0 } }],
+    ['snap to the nearest price, without the library magnet,', { snap: true, snapTo: 'ohlc' }, { crosshair: { mode: 0 } }],
     ['vertical gridlines only', { gridMode: 'vertical' }, { grid: { vertLines: { visible: true }, horzLines: { visible: false } } }],
     ['horizontal gridlines only', { gridMode: 'horizontal' }, { grid: { vertLines: { visible: false }, horzLines: { visible: true } } }],
     ['zoom to the right edge', { zoom: 'right' }, { timeScale: { visible: true, rightBarStaysOnScroll: true } }],
@@ -197,9 +198,9 @@ describe('the desk chart draws the account’s chart look', () => {
     expect(series).toHaveLength(made);
   });
 
-  it('a line chart snaps to its close whatever the target, and gives no candle parts', async () => {
+  it('a line chart leaves the library magnet off too, and gives no candle parts', async () => {
     await draw(look({ snap: true, snapTo: 'high', candleBody: false }), 'line');
-    expect(lastChart()).toMatchObject({ crosshair: { mode: 1 } });
+    expect(lastChart()).toMatchObject({ crosshair: { mode: 0 } });
     expect(main().kind).not.toBe(CANDLES);
     expect(lastMain()).not.toHaveProperty('upColor');
   });
