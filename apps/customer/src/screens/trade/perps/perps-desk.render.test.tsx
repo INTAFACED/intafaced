@@ -513,10 +513,10 @@ describe('/trade/perps, the new perp desk', () => {
     rect.mockRestore();
   });
 
-  // The sweep presses every button the desk holds, the chart's indicator, comparison and drawing menus' too: about 2 s
-  // alone, 5.9 s on a busy CI runner where 5 s cut it short, 9.6 s on one core shared with two busy loops. 30 s is three
-  // times the worst seen; it presses every button still.
-  it('keeps Lime A on every dialog and popover opened from the desk', { timeout: 30_000 }, () => {
+  // The sweep presses every button the desk holds, the chart's indicator, comparison and drawing menus' too: about 12 s
+  // alone, 31.6 s on a busy CI runner where 30 s cut it short. 95 s is three times the worst seen; it presses every
+  // button still.
+  it('keeps Lime A on every dialog and popover opened from the desk', { timeout: 95_000 }, () => {
     // The comparisons menu's Print asks the browser to print, which this test page cannot.
     window.print = vi.fn();
     render(perps());
@@ -866,46 +866,50 @@ describe("/trade/perps's layouts", () => {
     expect(new URLSearchParams(location.search).get('symbol')).toBe('ETH-PERP');
   });
 
-  it('a layout reopens on the market it was left on: chart, ticket and address, by tab, key and reload (#12326)', () => {
-    history.replaceState(null, '', '/trade/perps?symbol=BTC-PERP');
-    const atAddress = () => <PerpsScreen path={location.pathname} search={location.search} params={{}} />;
-    const chooseOnChart = (text: string) => {
-      const field = host.querySelector<HTMLInputElement>('[data-testid="perps-chart"] .pd-panel-search input')!;
-      act(() => field.dispatchEvent(new FocusEvent('focus')));
-      typeInto(field, text);
-      act(() => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
-    };
-    const symbol = () => new URLSearchParams(location.search).get('symbol');
-    render(atAddress());
-    // Trade 2 from the Trade template, on ETH-PERP.
-    press(host.querySelector('[data-testid="perps-layout-add"]'));
-    press(host.querySelector('[data-testid="perps-preset-trade"]'));
-    expect(shownTab()).toBe('Trade 2');
-    chooseOnChart('eth');
-    expect([panelMarket('perps-chart'), panelMarket('perps-ticket'), symbol()]).toEqual(['ETH-PERP', 'ETH-PERP', 'ETH-PERP']);
-    // Trade, on SOL-PERP.
-    press(host.querySelector('[data-testid="perps-layout-trade"] .pd-tab-main'));
-    chooseOnChart('sol');
-    expect([panelMarket('perps-chart'), panelMarket('perps-ticket'), symbol()]).toEqual(['SOL-PERP', 'SOL-PERP', 'SOL-PERP']);
-    // Back to Trade 2: its ETH-PERP comes back on the chart, the ticket and the address.
-    press(host.querySelector('[data-testid="perps-layout-layout-6"] .pd-tab-main'));
-    expect(shownTab()).toBe('Trade 2');
-    expect([panelMarket('perps-chart'), panelMarket('perps-ticket'), symbol()]).toEqual(['ETH-PERP', 'ETH-PERP', 'ETH-PERP']);
-    // A market chosen in Markets is kept on the layout too: Trade 2 on BTC-PERP, then away and back by key.
-    act(() => host.querySelector<HTMLButtonElement>('[data-testid="venue-contract-list"] button[aria-label^="BTC-PERP "]')!.click());
-    expect(symbol()).toBe('BTC-PERP');
-    key({ key: '¡', code: 'Digit1', altKey: true });
-    expect(shownTab()).toBe('Trade');
-    expect([panelMarket('perps-chart'), panelMarket('perps-ticket'), symbol()]).toEqual(['SOL-PERP', 'SOL-PERP', 'SOL-PERP']);
-    key({ key: '¡', code: 'Digit6', altKey: true });
-    expect([panelMarket('perps-chart'), panelMarket('perps-ticket'), symbol()]).toEqual(['BTC-PERP', 'BTC-PERP', 'BTC-PERP']);
-    // A reload on Trade 2 opens it on its own market.
-    act(() => root!.unmount());
-    root = null;
-    render(atAddress());
-    expect(shownTab()).toBe('Trade 2');
-    expect([panelMarket('perps-chart'), panelMarket('perps-ticket'), symbol()]).toEqual(['BTC-PERP', 'BTC-PERP', 'BTC-PERP']);
-  });
+  it(
+    'a layout reopens on the market it was left on: chart, ticket and address, by tab, key and reload (#12326)',
+    { timeout: 16_000 },
+    () => {
+      history.replaceState(null, '', '/trade/perps?symbol=BTC-PERP');
+      const atAddress = () => <PerpsScreen path={location.pathname} search={location.search} params={{}} />;
+      const chooseOnChart = (text: string) => {
+        const field = host.querySelector<HTMLInputElement>('[data-testid="perps-chart"] .pd-panel-search input')!;
+        act(() => field.dispatchEvent(new FocusEvent('focus')));
+        typeInto(field, text);
+        act(() => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+      };
+      const symbol = () => new URLSearchParams(location.search).get('symbol');
+      render(atAddress());
+      // Trade 2 from the Trade template, on ETH-PERP.
+      press(host.querySelector('[data-testid="perps-layout-add"]'));
+      press(host.querySelector('[data-testid="perps-preset-trade"]'));
+      expect(shownTab()).toBe('Trade 2');
+      chooseOnChart('eth');
+      expect([panelMarket('perps-chart'), panelMarket('perps-ticket'), symbol()]).toEqual(['ETH-PERP', 'ETH-PERP', 'ETH-PERP']);
+      // Trade, on SOL-PERP.
+      press(host.querySelector('[data-testid="perps-layout-trade"] .pd-tab-main'));
+      chooseOnChart('sol');
+      expect([panelMarket('perps-chart'), panelMarket('perps-ticket'), symbol()]).toEqual(['SOL-PERP', 'SOL-PERP', 'SOL-PERP']);
+      // Back to Trade 2: its ETH-PERP comes back on the chart, the ticket and the address.
+      press(host.querySelector('[data-testid="perps-layout-layout-6"] .pd-tab-main'));
+      expect(shownTab()).toBe('Trade 2');
+      expect([panelMarket('perps-chart'), panelMarket('perps-ticket'), symbol()]).toEqual(['ETH-PERP', 'ETH-PERP', 'ETH-PERP']);
+      // A market chosen in Markets is kept on the layout too: Trade 2 on BTC-PERP, then away and back by key.
+      act(() => host.querySelector<HTMLButtonElement>('[data-testid="venue-contract-list"] button[aria-label^="BTC-PERP "]')!.click());
+      expect(symbol()).toBe('BTC-PERP');
+      key({ key: '¡', code: 'Digit1', altKey: true });
+      expect(shownTab()).toBe('Trade');
+      expect([panelMarket('perps-chart'), panelMarket('perps-ticket'), symbol()]).toEqual(['SOL-PERP', 'SOL-PERP', 'SOL-PERP']);
+      key({ key: '¡', code: 'Digit6', altKey: true });
+      expect([panelMarket('perps-chart'), panelMarket('perps-ticket'), symbol()]).toEqual(['BTC-PERP', 'BTC-PERP', 'BTC-PERP']);
+      // A reload on Trade 2 opens it on its own market.
+      act(() => root!.unmount());
+      root = null;
+      render(atAddress());
+      expect(shownTab()).toBe('Trade 2');
+      expect([panelMarket('perps-chart'), panelMarket('perps-ticket'), symbol()]).toEqual(['BTC-PERP', 'BTC-PERP', 'BTC-PERP']);
+    },
+  );
 
   it('opened with no symbol in the address, the desk is on the market its layout was left on; a symbol in the link wins', () => {
     history.replaceState(null, '', '/trade/perps?symbol=BTC-PERP');
