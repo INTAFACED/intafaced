@@ -166,6 +166,23 @@
 .pdc-autoscale {
   margin-inline-start: auto;
 }
+/* The market's trading session, with the band's own colour before its words. */
+.pdc-session {
+  color: var(--lit-text-2);
+  font-size: 0.857rem;
+}
+.pdc-session::before {
+  content: '';
+  display: inline-block;
+  inline-size: 0.6rem;
+  block-size: 0.6rem;
+  margin-inline-end: 0.35rem;
+  background: var(--if-fg-2);
+  opacity: 0.5;
+}
+.pdc-session[data-session='open']::before {
+  background: var(--if-lime);
+}
 
 /* The book and trades column, the ladder's look: P&L at its head, the side keys, the book, zoom at its foot. */
 .pdc-book {

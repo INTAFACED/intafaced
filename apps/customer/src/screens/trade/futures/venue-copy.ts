@@ -99,6 +99,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Order kind limit': 'Limit',
   'Order kind stopMarket': 'Stop market',
   'Order kind stopLimit': 'Stop limit',
+  'Order kind takeProfit': 'Take profit',
   'Order kind trailingStop': 'Trailing stop',
   Flatten: 'Flatten everything',
   Flattening: 'Flattening…',
@@ -220,6 +221,10 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Order types': 'Order types',
   Size: 'Size ({asset})',
   'Size column': 'Size',
+  'Size in': 'Size in',
+  'Sized from value': 'Sends {size} {base} at this price, rounded down to the venue’s step of {lot} {base}. The review has the final size.',
+  'Value below minimum': 'Under the venue’s smallest order: {minSize} {base}, which is {minValue} {quote} at this price.',
+  'Nothing sent': 'Nothing was sent.',
   Price: 'Price',
   'Worst price': 'Worst price (slippage limit)',
   'Worst price wrong side buy':
