@@ -19,7 +19,7 @@
  *   (Phase A S-ID / D-S-11 — wire existing doors, do not rebuild).
  */
 import { randomUUID } from 'node:crypto';
-import { recipePosterOver } from '@intafaced/ledger-client/post-recipe';
+import { affiliatePayoutLedgerOver } from './ledger-client.js';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
@@ -283,7 +283,7 @@ async function mountDoors(auth: MemorySubAccountAuth, money: MoneyMountOpts = {}
     // TEST programme depth (RC-campaigns-07): blank refuses every accrual and payout before the rate law.
     programmeDepth: 5,
     ...money,
-    ledger: money.ledger && recipePosterOver(money.ledger),
+    ledger: money.ledger && affiliatePayoutLedgerOver(money.ledger),
   });
   const app = Fastify({ logger: false });
   retainRawBody(app);
