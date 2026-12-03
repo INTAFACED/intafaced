@@ -14,7 +14,7 @@ import {
 type OrgRow = { id: string; name: string; created_by: string };
 type MemberRow = { org_id: string; user_id: string; role: string };
 
-function store(users: string[], orgs: OrgRow[], members: MemberRow[]) {
+function store(users: string[], orgs: OrgRow[], members: MemberRow[], options: { failMemberInsert?: boolean } = {}) {
   let writes = 0;
   const fn = async (strings: TemplateStringsArray, ...values: unknown[]) => {
     const text = strings.join('?').replace(/\s+/g, ' ').toLowerCase();
@@ -28,6 +28,9 @@ function store(users: string[], orgs: OrgRow[], members: MemberRow[]) {
       return [row];
     }
     if (text.includes('insert into organization_members')) {
+      if (options.failMemberInsert) {
+        throw new Error('simulated creator membership insert failure');
+      }
       writes += 1;
       members.push({
         org_id: String(values[0]),
@@ -65,7 +68,20 @@ function store(users: string[], orgs: OrgRow[], members: MemberRow[]) {
     }
     throw new Error(`unexpected sql: ${text}`);
   };
+  const begin = async <T>(modeOrCb: string | ((tx: typeof fn) => Promise<T>), maybeCb?: (tx: typeof fn) => Promise<T>): Promise<T> => {
+    const cb = typeof modeOrCb === 'function' ? modeOrCb : maybeCb!;
+    const orgsSnapshot = orgs.map((o) => ({ ...o }));
+    const membersSnapshot = members.map((m) => ({ ...m }));
+    try {
+      return await cb(fn);
+    } catch (err) {
+      orgs.splice(0, orgs.length, ...orgsSnapshot);
+      members.splice(0, members.length, ...membersSnapshot);
+      throw err;
+    }
+  };
   return Object.assign(fn, {
+    begin,
     get writes() {
       return writes;
     },
@@ -95,6 +111,13 @@ describe('createOrg', () => {
     await expect(createOrg(sql, undefined, 'Desk')).rejects.toMatchObject({ code: 'org.actor_id_required' });
     await expect(createOrg(sql, '   ', 'Desk')).rejects.toMatchObject({ code: 'org.actor_id_required' });
     expect(sql.writes).toBe(0);
+  });
+
+  it('rolls back organization creation if creator membership fails', async () => {
+    const sql = store([A], [], [], { failMemberInsert: true });
+    await expect(createOrg(sql, A, 'Desk Rollback')).rejects.toThrow(/creator membership insert failure/);
+    expect(sql.orgs).toHaveLength(0);
+    expect(sql.members).toHaveLength(0);
   });
 });
 

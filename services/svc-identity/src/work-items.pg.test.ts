@@ -88,7 +88,7 @@ if (!available) {
       expect.objectContaining({ id: `verification:${first.id}`, titleKey: 'identity.verification.pending', severity: 'info' }),
     ]);
 
-    await db.sql`UPDATE kyc_records SET status = 'approved', reviewed_at = now() WHERE id = ${first.id}`;
+    await db.sql`UPDATE kyc_records SET status = 'approved', reviewed_at = now(), reviewed_by = 'op-work-items' WHERE id = ${first.id}`;
     expect((await api.workItems.list()).items).toEqual([]);
 
     // A rejected upgrade does not nag while the basic approval is live; once that lapses, the rejection asks again.
@@ -96,7 +96,7 @@ if (!available) {
     expect((await api.workItems.list()).items).toEqual([
       expect.objectContaining({ id: `verification:${second.id}`, titleKey: 'identity.verification.pending' }),
     ]);
-    await db.sql`UPDATE kyc_records SET status = 'rejected', reviewed_at = now() WHERE id = ${second.id}`;
+    await db.sql`UPDATE kyc_records SET status = 'rejected', reviewed_at = now(), reviewed_by = 'op-work-items' WHERE id = ${second.id}`;
     expect((await api.workItems.list()).items).toEqual([]);
     await db.sql`UPDATE kyc_records SET expires_at = now() - interval '1 minute' WHERE id = ${first.id}`;
     expect((await api.workItems.list()).items).toEqual([
@@ -193,7 +193,7 @@ if (!available) {
   it('names a lapsed approval, and refuses an API key or a sub-account', async () => {
     const me = await signUp();
     const record = await auth.submitKyc({ userId: me, tier: 'basic', jurisdiction: 'DE' });
-    await db.sql`UPDATE kyc_records SET status = 'approved', reviewed_at = now(), expires_at = now() - interval '1 day' WHERE id = ${record.id}`;
+    await db.sql`UPDATE kyc_records SET status = 'approved', reviewed_at = now(), reviewed_by = 'op-work-items', expires_at = now() - interval '1 day' WHERE id = ${record.id}`;
     const [item] = (await (await as(me)).workItems.list()).items;
     expect(item).toMatchObject({ titleKey: 'identity.verification.expired', severity: 'action', dueAt: expect.any(String) });
 

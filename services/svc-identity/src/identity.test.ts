@@ -1488,6 +1488,28 @@ if (!available) {
       expect((await auth.getKycRecord(submitted.id))?.reviewedBy).toBeNull();
     });
 
+    it('refuses a blank or whitespace reviewerId on approve and reject', async () => {
+      const session = await register();
+      const submitted = await auth.submitKyc({ userId: session.userId, tier: 'basic', jurisdiction: 'DE' });
+
+      for (const blank of ['', '   ', '\t\n']) {
+        await expect(auth.approveKycRecord({ recordId: submitted.id, reviewerId: blank, approvalParties: [] })).rejects.toMatchObject({
+          code: 'auth.kyc_reviewer_required',
+        });
+        await expect(
+          auth.rejectKycRecord({
+            recordId: submitted.id,
+            reviewerId: blank,
+            reasonCode: 'document_unreadable',
+            approvalParties: [],
+          }),
+        ).rejects.toMatchObject({ code: 'auth.kyc_reviewer_required' });
+      }
+
+      expect(await auth.kycTier(session.userId)).toBe('none');
+      expect(await auth.getKycRecord(submitted.id)).toMatchObject({ status: 'pending', reviewedBy: null });
+    });
+
     it('refuses a review by anyone whose KYC it is: the reviewer, the named second operator or either approval party', async () => {
       const session = await register();
       const operator = await register();
