@@ -157,15 +157,16 @@ read per chat, `unread` when identity cannot answer). A closed chat takes no mes
 
 Contact channels: the owner-set support email, phone and chat hours. `contactChannels` is public (a
 signed-out visitor reads it) and answers each channel as a value or `null`; nothing is seeded and no address,
-number or hour is built in. `setContactChannels` (`support:ops`, staff lead only, until the `support:admin` scope
-exists) sets one or more from the revision it read, with a reason; `null` clears one. A change is logged
+number or hour is built in. `setContactChannels` (`support:ops`, staff lead plus a second-person identity action
+approval until `support:admin` exists) sets one or more from the revision it read, with a reason; `null` clears one. A change is logged
 append-only in `contact_channel_log` under `support.contact:r<revision>`; the same change replayed returns the
 stored state (it already applied) and a different change from a stale revision refuses `support.contact_revision_stale`.
 
 Macros and signatures (SP-desk-02): `macros` lists the desk's shared macros and `macroApply` fills one from a request
-without writing anything (any agent, `support:ops`). `macroSave` (`support:ops`, staff lead only, until the
-`support:admin` scope exists) is desk configuration, so it uses the same `actor.role !== 'lead'` check and the same
-`support.not_lead` code as `setContactChannels` and `setAttachmentSettings`. A body may use only the closed placeholder
+without writing anything (any agent, `support:ops`). `macroSave` (`support:ops`, staff lead plus a second-person
+identity action approval until `support:admin` exists) is desk configuration, so it uses the same lead check and
+second-person approval as `configureSurvey`, `setContactChannels`, `setAttachmentSettings`, `setHelpCentre`,
+`setHelpCentreTranslation`, `defineRequestField`, `defineRequestForm` and `responseTargetsSave`. A body may use only the closed placeholder
 list `SUPPORT_MACRO_PLACEHOLDERS` in `packages/contracts` (today only `{{ticket.id}}` is filled; a placeholder the desk cannot fill stays as written and
 is named); an unknown one refuses `support.macro_placeholder_unknown` on save. A reply still holding a placeholder
 refuses `support.macro_placeholder_blank` on send. A shortcode below the owner-set minimum refuses

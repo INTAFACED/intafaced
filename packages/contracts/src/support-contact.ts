@@ -96,6 +96,9 @@ export const supportContactSetInputSchema = z
     chatHours: settable('chatHours').optional(),
     expectedRevision: z.number().int().min(0).max(2_147_483_646),
     reason: z.string().trim().min(1).max(SUPPORT_CONTACT_REASON_MAX),
+    /** Dual control: identity-issued second-person approval consumed by svc-support until `support:admin` exists. */
+    approvalId: z.string().max(128).nullish(),
+    operationId: z.string().max(128).nullish(),
   })
   .strict()
   .refine((input) => SUPPORT_CONTACT_SETTINGS.some((setting) => input[setting] !== undefined), {

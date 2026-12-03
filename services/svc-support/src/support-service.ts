@@ -1432,6 +1432,7 @@ export class SupportService implements SupportContract {
     active?: boolean;
     expectedRevision: number;
     reason: string;
+    approval?: { readonly approvedBy: string; readonly approvalId: string };
   }): Promise<ResponseTargetPolicy> {
     const actor = await this.staff.get(input.actorId);
     if (actor?.role !== 'lead') throw new SupportError('only a lead can change response targets', 'support.not_lead');
@@ -1443,6 +1444,7 @@ export class SupportService implements SupportContract {
         by: input.actorId,
         reason: input.reason,
         at: this.now().toISOString(),
+        ...(input.approval ? { approval: input.approval } : {}),
       });
     } catch (err) {
       if (err instanceof ResponseTargetError) throw new SupportError(err.code, err.code);

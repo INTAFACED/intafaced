@@ -421,6 +421,116 @@ fn venue_staking_reward_is_valued_by_venue_prices_and_reconciles() {
 }
 
 #[test]
+fn basis_override_applies_to_venue_lot_when_venue_offers_no_arrivals() {
+    let mut a = account();
+    a.arrivals = None;
+    a.balances = vec![balance("ETH", "0.499"), balance("USDC", "1750")];
+    a.fills = vec![
+        venue_fill(
+            "f0",
+            "BTC",
+            true,
+            "60000",
+            "0.05",
+            "0",
+            "USDC",
+            "2026-11-10T02:00:00.000Z",
+        ),
+        VenueFill {
+            fill_id: "f1".to_owned(),
+            symbol: "ETH-BTC".to_owned(),
+            base: "ETH".to_owned(),
+            quote: "BTC".to_owned(),
+            buy: true,
+            price: "0.05".to_owned(),
+            amount: "1".to_owned(),
+            fee: "0.001".to_owned(),
+            fee_asset: "ETH".to_owned(),
+            filled_at: "2026-11-10T03:00:00.000Z".to_owned(),
+        },
+        venue_fill(
+            "f2",
+            "ETH",
+            false,
+            "3500",
+            "0.5",
+            "0",
+            "USDC",
+            "2026-11-10T04:00:00.000Z",
+        ),
+    ];
+    let (mut d, _) = deps(Some(VenueActivity::Read {
+        test: true,
+        accounts: vec![a],
+    }));
+    d.basis = Some(Arc::new(MemoryBasisStore::new()));
+    let tax = fake::service(d);
+
+    let key = format!("venue:test-venue:{OWNER}");
+    let lot_id = format!("lot:{key}:f1:ETH");
+    let sale_tx = format!("{key}:f2");
+
+    let before = tax.lot_book(USER, None).unwrap().json();
+    let eth_before = list(&before, "lots")
+        .iter()
+        .find(|l| text(l, "id") == some(&lot_id))
+        .unwrap();
+    assert_match(
+        eth_before,
+        &format!(r#"{{"id":"{lot_id}","qty":"0.999","remaining":"0.499","costUsd":null}}"#),
+    );
+    let sale_before = list(&before, "sales")
+        .iter()
+        .find(|s| text(s, "txId") == some(&sale_tx))
+        .unwrap();
+    assert_eq!(text(sale_before, "realizedUsd"), None);
+
+    tax.basis_override_set(
+        USER,
+        &BasisSetInput {
+            lot_id: lot_id.clone(),
+            price_per_unit: "3000".to_owned(),
+            date: "2026-11-10".to_owned(),
+            source_note: "TEST ETH-BTC fill cost".to_owned(),
+            asset_id: None,
+            qty: None,
+        },
+    )
+    .unwrap();
+
+    let priced = tax.lot_book(USER, None).unwrap().json();
+    let eth_priced = list(&priced, "lots")
+        .iter()
+        .find(|l| text(l, "id") == some(&lot_id))
+        .unwrap();
+    assert_match(
+        eth_priced,
+        &format!(r#"{{"id":"{lot_id}","costUsd":"2997","basisSource":"customer-entered"}}"#),
+    );
+    let sale_priced = list(&priced, "sales")
+        .iter()
+        .find(|s| text(s, "txId") == some(&sale_tx))
+        .unwrap();
+    assert_eq!(text(sale_priced, "realizedUsd"), some("250"));
+
+    tax.basis_override_remove(USER, &lot_id).unwrap();
+    let cleared = tax.lot_book(USER, None).unwrap().json();
+    let eth_cleared = list(&cleared, "lots")
+        .iter()
+        .find(|l| text(l, "id") == some(&lot_id))
+        .unwrap();
+    assert_match(
+        eth_cleared,
+        &format!(r#"{{"id":"{lot_id}","costUsd":null}}"#),
+    );
+    let sale_cleared = list(&cleared, "sales")
+        .iter()
+        .find(|s| text(s, "txId") == some(&sale_tx))
+        .unwrap();
+    assert_eq!(text(sale_cleared, "realizedUsd"), None);
+}
+
+#[test]
 fn venue_move_out_of_sub_account_carries_lots_back_to_main_and_reconciles() {
     const SUB: &str = "0x00000000000000000000000000000000000000c5";
     let main_key = format!("venue:test-venue:{OWNER}");

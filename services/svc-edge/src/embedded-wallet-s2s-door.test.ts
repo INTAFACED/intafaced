@@ -53,19 +53,25 @@ async function stack(): Promise<Harness> {
 const REFUSED_S2S_CALLS: ReadonlyArray<{ method: 'GET' | 'POST'; url: string }> = [
   { method: 'POST', url: '/api/protocol/trpc/embeddedWallet.spend' },
   { method: 'POST', url: '/api/protocol/trpc/embeddedWallet.outcome' },
+  { method: 'POST', url: '/api/protocol/trpc/venueWallet.check' },
   { method: 'GET', url: '/api/protocol/trpc/embeddedWallet.spend' },
   { method: 'GET', url: '/api/protocol/trpc/embeddedWallet.outcome' },
+  { method: 'GET', url: '/api/protocol/trpc/venueWallet.check' },
   { method: 'POST', url: '/api/protocol/trpc/embeddedWallet.status,embeddedWallet.spend?batch=1' },
   { method: 'POST', url: '/api/protocol/trpc/embeddedWallet.outcome,embeddedWallet.status?batch=1' },
+  { method: 'POST', url: '/api/protocol/trpc/venueWallet.status,venueWallet.check?batch=1' },
   { method: 'POST', url: '/api/protocol/trpc/EMBEDDEDWALLET.SPEND' },
+  { method: 'POST', url: '/api/protocol/trpc/VENUEWALLET.CHECK' },
   { method: 'POST', url: '/api/protocol/trpc/embeddedWallet.outcome/' },
 ];
 
 const NON_NORMAL_CALLS: ReadonlyArray<{ method: 'GET' | 'POST'; url: string }> = [
   { method: 'POST', url: '/api/protocol/trpc/%65mbeddedWallet.spend' },
   { method: 'POST', url: '/api/protocol/trpc/embeddedWallet%2eoutcome' },
+  { method: 'POST', url: '/api/protocol/trpc/venueWallet%2echeck' },
   { method: 'POST', url: '/api/protocol/trpc/embeddedWallet.status;x=1,embeddedWallet.spend?batch=1' },
   { method: 'POST', url: '/api/protocol/trpc/embeddedWallet.spend;v=1' },
+  { method: 'POST', url: '/api/protocol/trpc/venueWallet.check;v=1' },
 ];
 
 describe('edge refuses person calls to embeddedWallet.spend and embeddedWallet.outcome (#12384)', () => {
@@ -87,15 +93,20 @@ describe('edge refuses person calls to embeddedWallet.spend and embeddedWallet.o
     for (const path of [
       '/trpc/embeddedWallet.spend',
       '/trpc/embeddedWallet.outcome',
+      '/trpc/venueWallet.check',
       '/trpc/%65mbeddedWallet.spend',
       '/trpc/embeddedWallet%2eoutcome',
+      '/trpc/venueWallet%2echeck',
       '/trpc/embeddedWallet.status;x=1,embeddedWallet.spend',
       '/trpc/embeddedWallet.spend;v=1',
+      '/trpc/venueWallet.check;v=1',
     ]) {
       expect(isS2sPath(path), path).toBe(true);
     }
     expect(isS2sPath('/trpc/embeddedWallet.status')).toBe(false);
     expect(isS2sPath('/trpc/embeddedWallet.create')).toBe(false);
+    expect(isS2sPath('/trpc/venueWallet.status')).toBe(false);
+    expect(isS2sPath('/trpc/venueWallet.authorize')).toBe(false);
   });
 
   it('still forwards person-facing embeddedWallet.status and embeddedWallet.create', async () => {

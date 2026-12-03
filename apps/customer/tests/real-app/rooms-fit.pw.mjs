@@ -221,3 +221,40 @@ for (const path of [
     expect(await page.evaluate(offTokenColours, OFF_TOKEN), `${path} paints a colour that is no kit token`).toEqual([]);
   });
 }
+
+test('rooms fit: the account menu Sign out stays clear of the phone bottom dock at 390x844', async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await signIn(page, who);
+  await open(page, '/home');
+  const dock = page.getByRole('navigation', { name: 'Customer doors on phone', exact: true });
+  await expect(dock).toBeVisible();
+  await page.getByRole('button', { name: 'Account menu', exact: true }).click();
+  const signOut = page.getByRole('button', { name: 'Sign out', exact: true });
+  await expect(signOut).toBeVisible();
+  await signOut.scrollIntoViewIfNeeded();
+  const dockBox = await dock.boundingBox();
+  const signOutBox = await signOut.boundingBox();
+  const menuBox = await page.getByTestId('account-summary').locator('xpath=ancestor::div[1]').boundingBox();
+  expect(dockBox, 'phone dock is drawn').not.toBeNull();
+  expect(signOutBox, 'Sign out is drawn').not.toBeNull();
+  expect(menuBox, 'account menu is drawn').not.toBeNull();
+  const hit = await signOut.evaluate((button) => {
+    const b = button.getBoundingClientRect();
+    const target = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+    return {
+      hitsSignOut: target === button || button.contains(target),
+      hitBy: target?.closest('nav')?.getAttribute('aria-label') ?? target?.tagName ?? null,
+    };
+  });
+  const detail = JSON.stringify({
+    menuBottom: Math.round(menuBox.y + menuBox.height),
+    dockTop: Math.round(dockBox.y),
+    signOutBottom: Math.round(signOutBox.y + signOutBox.height),
+    ...hit,
+  });
+  expect(menuBox.y + menuBox.height, `account menu overlaps phone dock: ${detail}`).toBeLessThanOrEqual(dockBox.y);
+  expect(signOutBox.y + signOutBox.height, `Sign out sits under phone dock: ${detail}`).toBeLessThanOrEqual(dockBox.y);
+  expect(hit.hitsSignOut, `Sign out pointer target intercepted: ${detail}`).toBe(true);
+  await signOut.click();
+  await expect(page).toHaveURL((url) => url.pathname === '/');
+});
