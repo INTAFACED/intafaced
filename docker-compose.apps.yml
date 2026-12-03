@@ -1588,6 +1588,8 @@ services:
       AGENTS_TRANSCRIPT_RETENTION_DAYS:
       # The operator fleet registry's page size; unset refuses the registry read.
       AGENTS_REGISTRY_LIST_LIMIT:
+      # Spend hold reconciler's max age in seconds (ops.reconcileSpendHolds); unset refuses agents.spend_hold_max_age_unset.
+      AGENTS_SPEND_HOLD_MAX_AGE_SECONDS:
       # Background test runs of an own agent; unset refuses a new one.
       AGENTS_BACKGROUND_TEST_STEPS:
       AGENTS_BACKGROUND_STEP_MS:
