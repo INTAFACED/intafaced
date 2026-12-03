@@ -85,6 +85,16 @@ export function paymentFeeBpsOf(merchant: Pick<MerchantRecord, 'pricing'>, defau
   return merchant.pricing.feeBps !== undefined ? merchant.pricing.feeBps : publishedDefaultFeeBps(defaultFeeBps);
 }
 
+/**
+ * Who holds a new payment's money under the launch money model. With `custodyLayer` on, every payment is ours
+ * (`platform`). With it off, a rail that receives straight to the business's own wallet (`usesMerchantReceivingWallet`)
+ * gets `merchant_wallet`, and every other rail gets `partner`. Keyed on the rail, never the caller's `method` string.
+ */
+export function paymentCustodyFor(custodyLayer: 'on' | 'off', adapter: Pick<RailAdapter, 'usesMerchantReceivingWallet'>): PaymentCustody {
+  if (custodyLayer === 'on') return 'platform';
+  return adapter.usesMerchantReceivingWallet ? 'merchant_wallet' : 'partner';
+}
+
 export function assertOwnerPageLimit(limit: number | undefined, code: PayErrorCode, cap: number, message: string): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new PayError(message, code);

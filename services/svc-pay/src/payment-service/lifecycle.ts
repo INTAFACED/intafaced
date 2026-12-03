@@ -27,7 +27,7 @@ import { isSandboxRailId } from '../sandbox-key-routing.js';
 import { isRailHealthBlockingCode, railReasonCode, type PaymentIntent, type RailResult } from '../rails/rail-adapter.js';
 import { PayoutAdmissionError, stable } from '../payout-admission.js';
 import { assertNoPayerNameHold, holdOnPayerNames } from '../payer-name/holds.js';
-import { receivingAddressOf } from '../receiving-wallet/wallet.js';
+import { allocateReceivingAddress, receivingAddressOf } from '../receiving-wallet/wallet.js';
 import { withMoneySpan, withRailSpan } from '../tracing.js';
 import type { PayService, PayServiceInternal, PaymentRow, PaymentStatus, PaymentView } from '../payment-service.js';
 import {
@@ -39,6 +39,7 @@ import {
   instrumentFor,
   lockPayment,
   paymentCreationPayload,
+  paymentCustodyFor,
   partnerFeeBpsOf,
   paymentFeeBpsOf,
   railPayload,
@@ -95,7 +96,7 @@ export async function createPayment(
 
   // Resolved now so an unknown or incapable rail fails before a payment row
   // exists, rather than at authorize time with a buyer watching.
-  svc.rails.require(input.railAdapter, 'authorize');
+  const adapter = svc.rails.require(input.railAdapter, 'authorize');
 
   if (input.profileId) {
     const profiles = await svc.sql<Array<{ id: string }>>`
@@ -127,7 +128,11 @@ export async function createPayment(
       // Merchant lock and the guard already ran in admitPaymentOperation.
       const existing = await svc.existingPaymentCreation(tx, input, paymentId);
       if (existing) return existing;
-      const row = await insertPayment(tx, { ...input, id: paymentId, sandbox: input.keyEnv === 'sandbox' });
+      const custody = paymentCustodyFor(svc.custodyLayer, adapter);
+      if (custody === 'merchant_wallet') paymentFeeBpsOf(await svc.getMerchant(input.merchantId, tx), svc.defaultFeeBps);
+      if (custody === 'partner') partnerFeeBpsOf(svc.partnerFeeBps, adapter.id);
+      const row = await insertPayment(tx, { ...input, id: paymentId, sandbox: input.keyEnv === 'sandbox', custody });
+      if (custody === 'merchant_wallet') await allocateReceivingAddress(tx, input.merchantId, row.id);
       return { ...toPayment(row), capturedAmount: 0n, refundedAmount: 0n, customerRef: input.customerRef ?? null };
     },
   );

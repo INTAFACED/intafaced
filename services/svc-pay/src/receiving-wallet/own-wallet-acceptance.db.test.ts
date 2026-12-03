@@ -21,6 +21,7 @@ import { memoryPayoutDestinations } from '../merchant-payout-destination.js';
 import { PayService } from '../payment-service.js';
 import { truncatePayForTest } from '../payment-events-test-reset.js';
 import { BankTransferSandboxAdapter } from '../rails/bank-transfer-sandbox.js';
+import { CardSandboxAdapter } from '../rails/card-sandbox.js';
 import { MemoryChain } from '../rails/chain-port.js';
 import { CryptoNativeAdapter } from '../rails/crypto-native.js';
 import { RailRegistry } from '../rails/registry.js';
@@ -74,6 +75,7 @@ describe('launch money model: hosted checkout pays the business, our ledger reco
   let ledger: MemoryLedger;
   let chain: MemoryChain;
   let bank: BankTransferSandboxAdapter;
+  let card: CardSandboxAdapter;
   let posts: PostRequest[];
 
   beforeAll(async () => {
@@ -99,6 +101,7 @@ describe('launch money model: hosted checkout pays the business, our ledger reco
     };
     chain = new MemoryChain();
     bank = new BankTransferSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
+    card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
   });
 
   afterAll(async () => {
@@ -112,11 +115,11 @@ describe('launch money model: hosted checkout pays the business, our ledger reco
     new PayService(
       sql,
       payLedgerOver(ledger),
-      new RailRegistry([new CryptoNativeAdapter({ chain, secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 }), bank]),
+      new RailRegistry([new CryptoNativeAdapter({ chain, secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 }), bank, card]),
       {
         custodyLayer: over.custodyLayer ?? 'off',
         defaultFeeBps: over.defaultFeeBps ?? null,
-        partnerFeeBps: over.partnerFeeBps ?? { 'bank-transfer-sandbox': PARTNER_FEE_BPS },
+        partnerFeeBps: over.partnerFeeBps ?? { 'bank-transfer-sandbox': PARTNER_FEE_BPS, 'card-sandbox': PARTNER_FEE_BPS },
         payoutDestinations: memoryPayoutDestinations(),
         checkoutRails: [
           { railId: 'crypto-native', method: 'crypto' },
@@ -349,5 +352,203 @@ describe('launch money model: hosted checkout pays the business, our ledger reco
     expect(await sql`SELECT id FROM pay.payments`).toHaveLength(0);
     expect(await sql`SELECT id FROM pay.checkout_sessions`).toHaveLength(0);
     expect(posts).toEqual([]);
+  });
+
+  it("createPayment with the custody layer off uses the merchant's wallet", async () => {
+    const pay = service();
+    const m = await business(pay);
+    await setWallet(m.id);
+
+    const requestId = crypto.randomUUID();
+    const created = await pay.createPayment({
+      requestId,
+      merchantId: m.id,
+      amount: amt('100'),
+      assetId: 'USDT',
+      method: 'crypto',
+      railAdapter: 'crypto-native',
+    });
+
+    const expectedAddress = receivingAddress(readExtendedPublicKey(XPUB), 0);
+    const [paymentRow] = await sql<Array<{ custody: string }>>`SELECT custody FROM pay.payments WHERE id = ${created.id}`;
+    expect(paymentRow?.custody).toBe('merchant_wallet');
+
+    const receiveRows = await sql<Array<{ address: string; child_index: number }>>`
+      SELECT address, child_index FROM pay.merchant_receive_addresses WHERE payment_id = ${created.id}`;
+    expect(receiveRows).toEqual([{ address: expectedAddress, child_index: 0 }]);
+
+    // Idempotent replay of createPayment returns the same payment and allocates no second address.
+    const replayed = await pay.createPayment({
+      requestId,
+      merchantId: m.id,
+      amount: amt('100'),
+      assetId: 'USDT',
+      method: 'crypto',
+      railAdapter: 'crypto-native',
+    });
+    expect(replayed.id).toBe(created.id);
+    expect(await sql`SELECT 1 FROM pay.merchant_receive_addresses`).toHaveLength(1);
+
+    // Before funds arrive, authorize returns the merchant's own receiving address (not a platform-derived one).
+    const pending = await pay.authorize(created.id);
+    expect(pending.status).toBe('created');
+    expect(pending.railRef).toBe(expectedAddress);
+    expect(pending.railRef).not.toBe(await chain.acceptanceAddress(created.id, 'USDT'));
+
+    // Once the payer pays the merchant's address, authorize and capture book only merchantFeeEarn.
+    chain.creditAnother({ address: expectedAddress, assetId: 'USDT', amount: amt('100'), confirmations: 12, txHash: '0xapi1' });
+    const authorized = await pay.authorize(created.id);
+    expect(authorized.status).toBe('authorized');
+    expect(authorized.railRef).toBe(expectedAddress);
+
+    expect((await pay.capture(created.id)).status).toBe('captured');
+    expect((await pay.capture(created.id)).status).toBe('captured');
+    expect(posts.map((p) => p.idempotencyKey)).toEqual([`merchant-fee:earned:pay:${created.id}`]);
+    expect(posts[0]!.reason).toBe('merchant_fee.earned');
+    expect(formatAmount((await ledger.balance(houseFees('pay', 'USDT'))).amount)).toBe('2.5');
+    expect(formatAmount((await ledger.balance(merchantFeeReceivableAccount('pay', m.id, 'USDT'))).amount)).toBe('-2.5');
+    expect(formatAmount((await ledger.balance(merchantClearing(m.id, 'USDT'))).amount)).toBe('0');
+
+    // A second API payment gets the next child index of the same wallet.
+    const second = await pay.createPayment({
+      merchantId: m.id,
+      amount: amt('25'),
+      assetId: 'USDT',
+      method: 'crypto',
+      railAdapter: 'crypto-native',
+    });
+    const [secondAddr] = await sql<Array<{ address: string; child_index: number }>>`
+      SELECT address, child_index FROM pay.merchant_receive_addresses WHERE payment_id = ${second.id}`;
+    expect(secondAddr).toEqual({ address: receivingAddress(readExtendedPublicKey(XPUB), 1), child_index: 1 });
+  });
+
+  it('createPayment keys custody on the rail so non-crypto gets partner and arbitrary method spellings cannot bypass merchant_wallet', async () => {
+    const pay = service();
+    const m = await business(pay);
+    await setWallet(m.id);
+
+    // Non-crypto rail gets partner custody, allocates no merchant wallet address, and books only partnerFeeEarn.
+    const cardPayment = await pay.createPayment({
+      merchantId: m.id,
+      amount: amt('30'),
+      assetId: 'USD',
+      method: 'card',
+      railAdapter: 'card-sandbox',
+      instrument: { kind: 'card', token: 'tok_ok' },
+    });
+    const [cardRow] = await sql<Array<{ custody: string }>>`SELECT custody FROM pay.payments WHERE id = ${cardPayment.id}`;
+    expect(cardRow?.custody).toBe('partner');
+    expect(await sql`SELECT 1 FROM pay.merchant_receive_addresses WHERE payment_id = ${cardPayment.id}`).toHaveLength(0);
+
+    expect((await pay.authorize(cardPayment.id)).status).toBe('authorized');
+    expect((await pay.capture(cardPayment.id)).status).toBe('captured');
+    expect(posts.map((p) => p.idempotencyKey)).toEqual([`partner-fee:earned:card-sandbox:${cardPayment.id}`]);
+    expect(posts[0]!.reason).toBe('partner_fee.earned');
+    expect(formatAmount((await ledger.balance(partnerFeeReceivableAccount('card-sandbox', 'USD'))).amount)).toBe('-0.3');
+    expect(formatAmount((await ledger.balance(merchantClearing(m.id, 'USD'))).amount)).toBe('0');
+
+    // A non-standard method string on crypto-native still gets merchant_wallet (cannot bypass to platform address).
+    const customMethodCrypto = await pay.createPayment({
+      merchantId: m.id,
+      amount: amt('10'),
+      assetId: 'USDT',
+      method: 'usdt',
+      railAdapter: 'crypto-native',
+    });
+    const [cryptoRow] = await sql<Array<{ custody: string }>>`SELECT custody FROM pay.payments WHERE id = ${customMethodCrypto.id}`;
+    expect(cryptoRow?.custody).toBe('merchant_wallet');
+    expect(await sql`SELECT 1 FROM pay.merchant_receive_addresses WHERE payment_id = ${customMethodCrypto.id}`).toHaveLength(1);
+
+    // Calling a partner rail with method: 'crypto' still gets partner custody and allocates no merchant wallet address.
+    const cryptoLabelledCard = await pay.createPayment({
+      merchantId: m.id,
+      amount: amt('10'),
+      assetId: 'USD',
+      method: 'crypto',
+      railAdapter: 'card-sandbox',
+      instrument: { kind: 'card', token: 'tok_ok' },
+    });
+    const [labelledRow] = await sql<Array<{ custody: string }>>`SELECT custody FROM pay.payments WHERE id = ${cryptoLabelledCard.id}`;
+    expect(labelledRow?.custody).toBe('partner');
+    expect(await sql`SELECT 1 FROM pay.merchant_receive_addresses WHERE payment_id = ${cryptoLabelledCard.id}`).toHaveLength(0);
+  });
+
+  it('createPayment with the custody layer off refuses missing wallet or blank fee rate before any payment row exists', async () => {
+    const pay = service({ defaultFeeBps: null });
+    const m = await business(pay);
+
+    // Missing receiving wallet refuses before any row exists.
+    await expect(
+      pay.createPayment({
+        merchantId: m.id,
+        amount: amt('25'),
+        assetId: 'USDT',
+        method: 'crypto',
+        railAdapter: 'crypto-native',
+      }),
+    ).rejects.toMatchObject({ code: 'pay.receiving_wallet_unset' });
+    expect(await sql`SELECT id FROM pay.payments`).toHaveLength(0);
+    expect(await sql`SELECT 1 FROM pay.merchant_receive_addresses`).toHaveLength(0);
+
+    // Blank merchant + default fee refuses before any row or receive address exists.
+    const noFeeMerchant = await business(pay, { blankFee: true });
+    await setWallet(noFeeMerchant.id);
+    await expect(
+      pay.createPayment({
+        merchantId: noFeeMerchant.id,
+        amount: amt('25'),
+        assetId: 'USDT',
+        method: 'crypto',
+        railAdapter: 'crypto-native',
+      }),
+    ).rejects.toMatchObject({ code: 'pay.fee_bps_unset' });
+    expect(await sql`SELECT id FROM pay.payments`).toHaveLength(0);
+    expect(await sql`SELECT 1 FROM pay.merchant_receive_addresses`).toHaveLength(0);
+
+    // Missing partner fee rate refuses before any row exists.
+    const noPartnerFee = service({ partnerFeeBps: {} });
+    await expect(
+      noPartnerFee.createPayment({
+        merchantId: m.id,
+        amount: amt('30'),
+        assetId: 'USD',
+        method: 'card',
+        railAdapter: 'card-sandbox',
+        instrument: { kind: 'card', token: 'tok_ok' },
+      }),
+    ).rejects.toMatchObject({ code: 'pay.partner_fee_rate_unset', detail: { partnerId: 'card-sandbox' } });
+    expect(await sql`SELECT id FROM pay.payments`).toHaveLength(0);
+  });
+
+  it('createPayment with the custody layer on keeps platform custody unchanged', async () => {
+    const pay = service({ custodyLayer: 'on' });
+    const m = await business(pay);
+    const created = await pay.createPayment({
+      merchantId: m.id,
+      amount: amt('25'),
+      assetId: 'USDT',
+      method: 'crypto',
+      railAdapter: 'crypto-native',
+    });
+    const [row] = await sql<Array<{ custody: string }>>`SELECT custody FROM pay.payments WHERE id = ${created.id}`;
+    expect(row?.custody).toBe('platform');
+    expect(await sql`SELECT 1 FROM pay.merchant_receive_addresses`).toHaveLength(0);
+  });
+
+  it('concurrent createPayment calls allocate distinct receiving addresses without racing on child_index', async () => {
+    const pay = service();
+    const m = await business(pay);
+    await setWallet(m.id);
+
+    const [a, b] = await Promise.all([
+      pay.createPayment({ merchantId: m.id, amount: amt('10'), assetId: 'USDT', method: 'crypto', railAdapter: 'crypto-native' }),
+      pay.createPayment({ merchantId: m.id, amount: amt('20'), assetId: 'USDT', method: 'crypto', railAdapter: 'crypto-native' }),
+    ]);
+    const rows = await sql<Array<{ payment_id: string; child_index: number; address: string }>>`
+      SELECT payment_id, child_index, address FROM pay.merchant_receive_addresses ORDER BY child_index ASC`;
+    expect(rows.map((r) => r.child_index)).toEqual([0, 1]);
+    expect(new Set(rows.map((r) => r.payment_id))).toEqual(new Set([a.id, b.id]));
+    expect(rows[0]!.address).toBe(receivingAddress(readExtendedPublicKey(XPUB), 0));
+    expect(rows[1]!.address).toBe(receivingAddress(readExtendedPublicKey(XPUB), 1));
   });
 });
