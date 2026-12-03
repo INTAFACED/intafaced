@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BOOK_ROW } from '../../../../../../tooling/ci/desk-perf/desk-perf.mjs';
 import type { VenueMarket, VenuePosition } from '../../../features/trade/venue-api';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
+import { HIDDEN_MASK } from '@intafaced/ui/lit';
+import { DeskViewProvider } from '../futures/desk-view';
 import { PerpsChart } from './PerpsChart';
 import { DeskSettingsProvider } from './desk-settings';
 import type { VenueMarketsRead } from '../../charts/venue-charts';
@@ -167,18 +169,20 @@ const layers = (patch: Partial<DeskParts['chartLayers']> = {}): DeskParts['chart
   toTicket: vi.fn(),
   ...patch,
 });
-const draw = (l: DeskParts['chartLayers']) =>
+const draw = (l: DeskParts['chartLayers'], hideBalances = false) =>
   act(() =>
     root.render(
       <div data-palette="lime-a">
         <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
-          <PerpsChart
-            market={BTC}
-            test
-            venueName="TEST Venue"
-            layers={l}
-            head={{ market: BTC, perps: [BTC], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
-          />
+          <DeskViewProvider value={{ hideBalances }}>
+            <PerpsChart
+              market={BTC}
+              test
+              venueName="TEST Venue"
+              layers={l}
+              head={{ market: BTC, perps: [BTC], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
+            />
+          </DeskViewProvider>
         </DeskSettingsProvider>
       </div>,
     ),
@@ -480,6 +484,13 @@ describe('the perp chart panel', () => {
     expect(l.toTicket).toHaveBeenNthCalledWith(2, 'sell');
     expect(sent).not.toHaveBeenCalled();
     expect(byId('perps-chart-position').getAttribute('aria-label')).toBe('Long 0.5 BTC, and 2 open orders.');
+  });
+
+  it("privacy mode masks the position's size in the order bar (#12730)", () => {
+    draw(layers(), true);
+    const pill = byId('perps-chart-position');
+    expect(pill.getAttribute('aria-label')).toBe(`Long ${HIDDEN_MASK} BTC, and 2 open orders.`);
+    expect(pill.title).not.toContain('0.5');
   });
 
   it('two chart panels on one desk each point their book toggle and tabs at their own column, with no id repeated', () => {

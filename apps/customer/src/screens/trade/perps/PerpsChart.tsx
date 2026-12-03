@@ -245,6 +245,7 @@ export function PerpsChart({
     VENUE_POLL_MS,
   );
   const engineLines = engineProtectionLines(symbol, protections.data?.protections ?? [], look, ft);
+  const { hideBalances } = useDeskView();
   const chartLines = [...layers.lines, ...layers.orderLines, ...engineLines, ...extremeLines];
   const last = tape.data?.value[0];
   const first = chart?.[0];
@@ -281,7 +282,7 @@ export function PerpsChart({
   const held = layers.position;
   const position = held
     ? t(held.side === 'long' ? 'Position long' : 'Position short', {
-        size: displayAmount(held.size),
+        size: hideBalances ? HIDDEN_MASK : displayAmount(held.size),
         base: market.baseAsset,
         count: orders,
       })

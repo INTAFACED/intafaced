@@ -306,6 +306,21 @@
   .chart-header > .chart-grip {
     display: none;
   }
+  /* Large text: a row that no longer fits goes on to the next line. */
+  .chart-header > .chart-tools,
+  .order-bar,
+  .chart-footer > .timeframe-row,
+  .pdc-pnl-figures > div {
+    flex-wrap: wrap;
+  }
+  .chart-header > .chart-tools {
+    flex: 0 1 auto;
+  }
+  .order-bar {
+    flex: none;
+    block-size: auto;
+    min-block-size: 2rem;
+  }
   .chart-body > .lt-stack-tight {
     min-block-size: 22rem;
   }
