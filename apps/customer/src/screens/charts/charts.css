@@ -779,6 +779,11 @@
 .cw-split-chart {
   min-inline-size: 0;
 }
+/* While a watchlist row is dragged onto the chart, keep the drop zone itself as the hit target so a child loading or
+   remounting under the pointer never detaches the browser's drag target before drop. */
+.cw-split-chart[data-watchlist-drag='true'] * {
+  pointer-events: none;
+}
 /* The watchlist takes the panel grammar beside the chart: the same surface, rim and corner, a dense head. */
 .cw-split > .wl {
   gap: 0.5rem;
