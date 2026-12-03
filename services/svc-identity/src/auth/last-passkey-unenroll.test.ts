@@ -46,6 +46,7 @@ function combinedStore(users: UserRow[], sessions: SessionRow[], keys: KeyRow[])
     }
     if (text.includes('from wallet_identities') || text.includes('from social_identities') || text.includes('from signin_phones'))
       return [];
+    if (text.includes('from account_security_locks')) return [];
     if (text.includes('select') && text.includes('webauthn_creds')) {
       const userId = values[0];
       return users.filter((u) => u.id === userId).map((u) => ({ webauthn_creds: u.webauthn_creds }));

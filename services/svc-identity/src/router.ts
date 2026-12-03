@@ -2310,6 +2310,7 @@ export function createIdentityRouter(
         IDENTITY_TOTP_ENROL,
         async ({ ctx, input }) => {
           try {
+            if (typeof auth.assertTotpSecretKeyConfigured === 'function') auth.assertTotpSecretKeyConfigured();
             const actor = await gateAddFactor({
               hasSecondFactor: () => hasSecondFactorOf(ctx.principal.userId),
               assertUnlocked: () => assertUnlockedOf(ctx.principal.userId),
