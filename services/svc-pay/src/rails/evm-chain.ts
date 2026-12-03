@@ -274,6 +274,83 @@ export class EvmLiveChain implements CryptoChainPort {
     return record;
   }
 
+  /**
+   * Restore a pre-journal open payment that already recorded an acceptance address (`payments.rail_ref`).
+   *
+   * If the journal already holds an assigned row, it must match `recordedAddress` and is re-watched.
+   * If no journal row exists yet and `recordedAddress` matches the source's primary derivation at
+   * `offset = 0` (and passes source verification when supported), it is verifiably original and is
+   * journalled as `assigned` so subsequent `acceptanceAddress` / `CryptoNativeAdapter.authorize` polls
+   * continue seamlessly. Only a real mismatch (such as an older unproven collision walk) is marked
+   * `unavailable` while keeping its watch and collision reservation intact until verified import.
+   */
+  async restoreRecordedDepositAddress(input: {
+    readonly paymentId: string;
+    readonly assetId: string;
+    readonly recordedAddress: string;
+  }): Promise<DepositAddressRecord> {
+    requireAsset(this.assets, input.assetId);
+    if (!isAddress(input.recordedAddress)) {
+      throw new DepositAddressImportError(`invalid recorded deposit address: ${input.recordedAddress}`);
+    }
+    const checksummed = getAddress(input.recordedAddress);
+    const existing = await this.depositAddresses.get(this.options.chainId, input.paymentId, input.assetId);
+    if (existing?.status === 'assigned') {
+      if (existing.address.toLowerCase() !== checksummed.toLowerCase()) {
+        throw new Error(`open payment ${input.paymentId} recorded address ${checksummed} disagrees with journalled ${existing.address}`);
+      }
+      this.rememberEntry({
+        paymentId: existing.paymentId,
+        assetId: existing.assetId,
+        address: existing.address,
+        index: existing.derivationIndex,
+        path: existing.derivationPath,
+      });
+      return existing;
+    }
+    if (existing?.status === 'unavailable') {
+      if (existing.address && existing.address.toLowerCase() !== checksummed.toLowerCase()) {
+        throw new Error(
+          `open payment ${input.paymentId} recorded address ${checksummed} disagrees with unavailable record ${existing.address}`,
+        );
+      }
+      return this.markUnavailableDepositAddress({
+        paymentId: input.paymentId,
+        assetId: input.assetId,
+        address: checksummed,
+      });
+    }
+
+    const primary = this.deriveCandidate(input.paymentId, input.assetId, 0);
+    const primaryMatches =
+      primary.address.toLowerCase() === checksummed.toLowerCase() &&
+      (!this.deposits.verifyAssignment || this.deposits.verifyAssignment(primary));
+    if (primaryMatches) {
+      const imported = await this.depositAddresses.importVerified({
+        chainId: this.options.chainId,
+        paymentId: input.paymentId,
+        assetId: input.assetId,
+        address: primary.address,
+        derivationIndex: primary.index,
+        derivationPath: primary.path,
+      });
+      this.rememberEntry({
+        paymentId: imported.paymentId,
+        assetId: imported.assetId,
+        address: imported.address,
+        index: imported.derivationIndex,
+        path: imported.derivationPath,
+      });
+      return imported;
+    }
+
+    return this.markUnavailableDepositAddress({
+      paymentId: input.paymentId,
+      assetId: input.assetId,
+      address: checksummed,
+    });
+  }
+
   private rememberEntry(entry: AddressBookEntry): void {
     const key = `${entry.paymentId}\0${entry.assetId}`;
     const taken = this.byAddress.get(entry.address.toLowerCase());
