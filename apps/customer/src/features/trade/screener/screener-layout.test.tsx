@@ -21,6 +21,9 @@ vi.mock('../../../data', async (original) => {
       ]),
     useTickers: () => ready({}),
     useSparklines: () => ready({}),
+    useVenueMarketStates: () => ({ status: 'empty' }),
+    useVenueTickers: () => ({ status: 'empty' }),
+    useVenueDays: () => ({ status: 'empty' }),
   };
 });
 vi.mock('../../session', () => ({ useSession: () => ({ userId: null, api: {} }) }));
