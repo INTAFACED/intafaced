@@ -12,6 +12,9 @@ import {
 } from '@intafaced/contracts/desk-layouts-preferences';
 import {
   activeLayout,
+  addPanel,
+  addRefusal,
+  canRemove,
   chooseIn,
   createLayout,
   cycle,
@@ -24,11 +27,16 @@ import {
   marketOf,
   MIN_CELLS,
   moveBorder,
+  movePanel,
+  neighbour,
+  PERP_PANEL_TYPES,
   readLayouts,
+  removePanel,
   renameLayout,
   resetBorder,
   resetBorders,
   sharesOf,
+  startFrom,
   switchTo,
   treeOf,
   unlink,
@@ -102,19 +110,15 @@ describe("the perp desk's presets as docked columns", () => {
     };
     expect(treeOf(pinwheel)).toBeNull();
     expect(drawable(pinwheel)).toBe(false);
-    // A panel type this desk does not draw, or no ticket, is not drawable either.
-    expect(
-      drawable({
-        ...DESK_PERP_PRESETS.trade,
-        panels: DESK_PERP_PRESETS.trade.panels.map((p) => (p.id === 'markets' ? { ...p, type: 'news' } : p)),
-      }),
-    ).toBe(false);
-    expect(
-      drawable({
-        ...DESK_PERP_PRESETS.trade,
-        panels: DESK_PERP_PRESETS.trade.panels.map((p) => (p.id === 'order' ? { ...p, type: 'chart' } : p)),
-      }),
-    ).toBe(false);
+    // A panel type this desk does not draw is not drawable either, nor a desk with neither the ticket nor the positions.
+    const retype = (types: Record<string, string>) => ({
+      ...DESK_PERP_PRESETS.trade,
+      panels: DESK_PERP_PRESETS.trade.panels.map((p) => ({ ...p, type: types[p.id] ?? p.type })),
+    });
+    expect(drawable(retype({ markets: 'news' }))).toBe(false);
+    expect(drawable(retype({ order: 'chart' }))).toBe(true);
+    expect(drawable(retype({ order: 'chart', positions: 'chart' }))).toBe(false);
+    expect(drawable(retype({ markets: 'order-entry' }))).toBe(false);
   });
 });
 
@@ -262,5 +266,93 @@ describe('link groups by panel id', () => {
     expect(marketOf(result.desk, panel(result.desk, 'chart-2'), BTC)).toEqual(SOL);
     expect(unlink(two(), 'order', BTC)).toEqual(two());
     expect(drawable(result.desk)).toBe(true);
+  });
+});
+
+describe('panels added, removed and moved', () => {
+  const trade = () => startFrom('trade', MARKETS);
+  const grids = (desk: ReturnType<typeof trade>) => Object.fromEntries(desk.panels.map((p) => [p.id, p.grid]));
+
+  it("each of Trade's panels, removed and added again, is back where the preset has it, in the order's link group", () => {
+    const desk = trade();
+    for (const { id, type } of desk.panels) {
+      const without = removePanel(desk, id, BTC);
+      expect(
+        without.panels.some((p) => p.id === id),
+        id,
+      ).toBe(false);
+      expect(drawable(without), id).toBe(true);
+      const back = addPanel(without, type as (typeof PERP_PANEL_TYPES)[number], BTC);
+      expect(grids(back), id).toEqual(grids(desk));
+      expect(back.links, id).toEqual(desk.links);
+    }
+  });
+
+  it('every type the gallery offers can be added to a start from scratch; the ones a desk has once are refused a second time', () => {
+    let desk = startFrom('scratch', MARKETS);
+    for (const type of PERP_PANEL_TYPES) {
+      desk = addPanel(desk, type, BTC);
+      expect(
+        desk.panels.some((p) => p.type === type),
+        type,
+      ).toBe(true);
+      expect(drawable(desk), type).toBe(true);
+    }
+    expect(PERP_PANEL_TYPES.filter((type) => addRefusal(desk, type) === 'there')).toEqual([
+      'order-entry',
+      'positions',
+      'orders',
+      'watchlist',
+      'account',
+    ]);
+    expect(addPanel(desk, 'order-entry', BTC)).toBe(desk);
+  });
+
+  it('without the order panel the positions and orders stay: drawn in its place when the desk had none, and never removable', () => {
+    const scratch = startFrom('scratch', MARKETS);
+    const order = panel(scratch, 'order');
+    const left = removePanel(scratch, 'order', BTC);
+    expect(panel(left, 'positions')).toMatchObject({ type: 'positions', grid: order.grid });
+    expect(left.links?.members).toEqual({ chart: 'green', positions: 'green' });
+    expect(drawable(left)).toBe(true);
+    expect(canRemove(left, 'positions')).toBe(false);
+    expect(removePanel(left, 'positions', BTC)).toBe(left);
+    // A market chosen on the chart still moves the desk, and with it the positions.
+    expect(chooseIn(left, 'chart', SOL, BTC).order).toEqual(SOL);
+  });
+
+  it('a panel docks against a side of another, or the two trade places', () => {
+    const desk = trade();
+    const swapped = movePanel(desk, 'markets', 'order', 'swap');
+    expect(panel(swapped, 'markets').grid).toEqual(panel(desk, 'order').grid);
+    expect(panel(swapped, 'order').grid).toEqual(panel(desk, 'markets').grid);
+    const docked = movePanel(desk, 'markets', 'order', 'bottom');
+    expect(shape(treeOf(docked))).toBe('cols@19(rows@16(chart,positions),rows@12(order,markets))');
+    expect(neighbour(desk, 'chart', 'start')?.id).toBe('markets');
+    expect(neighbour(desk, 'chart', 'bottom')?.id).toBe('positions');
+    expect(neighbour(desk, 'order', 'start')?.id).toBe('chart');
+    expect(neighbour(desk, 'order', 'end')).toBeNull();
+  });
+
+  it('any run of adds, removes, moves and resizes keeps a layout the desk can draw and read back', () => {
+    // A fixed sequence (a linear congruential generator), so a failure repeats.
+    let seed = 7;
+    const next = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    for (const from of [...DESK_PERP_PRESET_IDS, 'scratch'] as const) {
+      let desk = startFrom(from, MARKETS);
+      for (let step = 0; step < 400; step += 1) {
+        const any = () => desk.panels[next(desk.panels.length)]!.id;
+        const tree = treeOf(desk);
+        const did = next(4);
+        if (did === 0) desk = addPanel(desk, PERP_PANEL_TYPES[next(PERP_PANEL_TYPES.length)]!, BTC);
+        else if (did === 1) desk = removePanel(desk, any(), BTC);
+        else if (did === 2) desk = movePanel(desk, any(), any(), (['swap', 'start', 'end', 'top', 'bottom'] as const)[next(5)]!);
+        else if (tree?.kind === 'split') desk = moveBorder(desk, tree.path, next(24));
+        if (!drawable(desk)) throw new Error(`${from}, step ${step}: ${JSON.stringify(desk)}`);
+        for (const p of desk.panels) expect(Math.min(p.grid.w, p.grid.h)).toBeGreaterThanOrEqual(MIN_CELLS);
+      }
+      const state = { layouts: [{ id: 'mine', name: 'Mine', desk }], active: 'mine' };
+      expect(readLayouts(JSON.stringify(state), first)).toEqual(state);
+    }
   });
 });

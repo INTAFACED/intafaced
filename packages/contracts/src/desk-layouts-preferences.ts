@@ -120,7 +120,7 @@ export const deskWorkspaceV1Schema = z
 export type DeskWorkspaceV1 = z.infer<typeof deskWorkspaceV1Schema>;
 
 /** The panel types today's screens know. The registry is open: a stored panel of any other well-formed type is kept. */
-export const DESK_PANEL_TYPES = ['chart', 'order-entry', 'positions', 'orders', 'watchlist', 'depth', 'tape', 'news'] as const;
+export const DESK_PANEL_TYPES = ['chart', 'order-entry', 'positions', 'orders', 'watchlist', 'depth', 'tape', 'news', 'account'] as const;
 export type KnownDeskPanelType = (typeof DESK_PANEL_TYPES)[number];
 export const isKnownPanelType = (type: string): type is KnownDeskPanelType => DESK_PANEL_TYPES.some((known) => known === type);
 

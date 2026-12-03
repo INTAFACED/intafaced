@@ -113,6 +113,7 @@
    tabs' row rather than on a line of its own, and at a computer's size a row's figures sit on its first line, beside
    the Close key, so at 1440x900 the first position's figures and its Close key show with nothing scrolled (issue
    12302). */
+.pd-panel-body > .pd-blotter,
 .pd-panel-body > .lt-stack > .pd-blotter {
   position: relative;
   padding-block: 0;
@@ -129,6 +130,16 @@
   /* A two-line header keeps clear of the header row's rule beneath it. */
   .pd-blotter [data-testid='venue-positions'] .lt-table th {
     padding-block: 0.125rem;
+  }
+}
+
+/* A narrow panel's tabs fill their row, so the mark goes back to a line of its own, never over a tab. */
+.pd-blotter {
+  container: blotter / inline-size;
+}
+@container blotter (max-width: 32rem) {
+  .pd-blotter [data-testid='venue-positions'] > [data-testid='venue-test'] {
+    position: static;
   }
 }
 

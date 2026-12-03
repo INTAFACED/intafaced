@@ -29,9 +29,40 @@
 }
 /* A part that is itself split fills its cell, so every panel down the tree takes the height its share gives it. */
 .pd-frame .lt-split-cell > .lt-split,
-.pd-frame .lt-split-cell > .pd-panel {
+.pd-frame .lt-split-cell > .pd-slot {
   flex: 1 1 0;
   min-block-size: 0;
+}
+/* A panel's place, and the box it is drawn in: both the size of the cell. While a panel is dragged over it, the part it
+   would take is lit. */
+.pd-slot {
+  position: relative;
+  min-inline-size: 0;
+}
+.pd-box {
+  block-size: 100%;
+}
+.pd-slot[data-drop]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  border: 1px solid var(--lit-up);
+  background: var(--lit-header-tint);
+  opacity: 0.7;
+  pointer-events: none;
+}
+.pd-slot[data-drop='start']::after {
+  inset-inline-end: 50%;
+}
+.pd-slot[data-drop='end']::after {
+  inset-inline-start: 50%;
+}
+.pd-slot[data-drop='top']::after {
+  inset-block-end: 50%;
+}
+.pd-slot[data-drop='bottom']::after {
+  inset-block-start: 50%;
 }
 
 /* The top bar: the layout tabs at the start, the market status in the middle, the keys at the end. */
@@ -177,6 +208,35 @@
   background: var(--lit-header-tint);
   text-align: start;
 }
+/* The panel gallery hangs from its key at the bar's end: two columns of short cards, an icon under each name. */
+.pd-gallery {
+  inset-inline: auto 0;
+}
+.pd-gallery > .pd-preset {
+  block-size: 5rem;
+  justify-content: flex-start;
+  border: 0;
+}
+/* A panel that can't be added keeps its card, quieter, with the reason under its name. */
+.pd-gallery > .pd-preset:disabled {
+  background: var(--lit-solid-bg);
+}
+.pd-gallery > .pd-preset:disabled .pd-preset-title {
+  color: var(--lit-text-2);
+}
+.pd-gallery-icon {
+  margin: auto;
+  color: var(--lit-up);
+}
+.pd-gallery .pd-gallery-icon {
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+}
+.pd-gallery-note {
+  color: var(--lit-text-2);
+  font-size: 0.857rem;
+  white-space: normal;
+}
 .pd-preset-title {
   color: var(--lit-text-1);
   font-size: 0.857rem;
@@ -250,6 +310,10 @@
 .pd-panel-name {
   color: var(--lit-text-1);
   font-weight: 600;
+}
+.pd-panel-name[data-grip] {
+  cursor: grab;
+  user-select: none;
 }
 /* The header's market search: a short box at the row's end, before the ⋮ key; on a narrow panel or large text the box
    shrinks rather than pushing the row past the screen. Its field is a full 24 px target: 1.75rem, as the desk's root
@@ -390,5 +454,8 @@
     inset-inline-start: 0.5rem;
     max-inline-size: calc(100% - 1rem);
     grid-template-columns: repeat(2, minmax(0, 10rem));
+  }
+  .pd-gallery {
+    inset-inline: auto 0.5rem;
   }
 }
