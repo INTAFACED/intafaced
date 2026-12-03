@@ -1,4 +1,6 @@
 import type { PaidSignatureGate } from './paid-signatures.js';
+import { requiresLiveWalletConnection, type VenueWalletConnectionGate } from './wallet-connection.js';
+import { isExplicitDevOrTest } from '@intafaced/config';
 import { isPublicTestAgentKeySeed } from './agent-key.js';
 import { venueGatedList, type VenueGatedBlocker, type VenueGatedContract } from './venue-gated-list.js';
 import {
@@ -297,6 +299,11 @@ export type UserVenueDoorCode =
   | 'trade.paid_signatures_spent'
   | 'trade.paid_signature_ceiling_unset'
   | 'trade.paid_signatures_unavailable'
+  | 'trade.wallet_sanctioned'
+  | 'trade.wallet_sanctions_unset'
+  | 'trade.wallet_connection_none'
+  | 'trade.wallet_connection_expired'
+  | 'trade.wallet_connection_unavailable'
   | 'trade.demo_unavailable'
   | 'trade.request_expired'
   | 'trade.cancel_all_after_rejected'
@@ -658,6 +665,12 @@ export interface UserVenueDoorDeps {
    * owner's wallet signs is prepared. Absent, nothing is counted.
    */
   readonly paidSignatures?: PaidSignatureGate;
+  /**
+   * Live venue-wallet connection and wallet sanctions check (wallet-connection.ts): asked at `prepare` and again at the
+   * first `submit` for every action except cancelling an existing order, before the venue is asked or anything is
+   * stored. Outside APP_ENV dev/test, an absent gate fails closed.
+   */
+  readonly walletConnection?: VenueWalletConnectionGate;
 }
 
 /**
@@ -2282,6 +2295,21 @@ export class UserVenueDoor {
     return k;
   }
 
+  private async assertWalletConnectionLive(userId: string, owner: string, intent: VenueIntent): Promise<void> {
+    if (!requiresLiveWalletConnection(intent)) return;
+    if (this.deps.walletConnection) {
+      await this.deps.walletConnection.assertLive(userId, owner);
+      return;
+    }
+    if (!isExplicitDevOrTest(this.deps.appEnv)) {
+      throw new UserVenueDoorError(
+        'the wallet connection and sanctions check is not configured (PROTOCOL_URL is unset), so nothing was prepared or sent',
+        'trade.wallet_connection_unavailable',
+        503,
+      );
+    }
+  }
+
   /**
    * A new order that adds exposure is refused while identity holds a trading restriction on the person (a support
    * agent's account freeze, J-support-public-20 #7), and until the person has proved the account's email (J-identity-01
@@ -2419,6 +2447,10 @@ export class UserVenueDoor {
         );
       }
     }
+
+    const ownerAddress = (req.owner ?? '').trim().toLowerCase();
+    if (!ADDRESS_RE.test(ownerAddress)) invalid('owner must be the wallet address of the venue account (0x and 40 hex)');
+    await this.assertWalletConnectionLive(principal.userId, ownerAddress, intent);
 
     // A withdrawal spends identity's step-up first: nothing is read, prepared or stored before it passes.
     if (intent.kind === 'withdraw') {
@@ -2785,8 +2817,9 @@ export class UserVenueDoor {
     signature: VenueSignature,
   ): Promise<Omit<SubmitAnswer, 'replayed'>> {
     let signed = row;
-    // An order never sent yet is checked again: a restriction identity set since it was prepared refuses it, and a stop
-    // or limit approved since then applies to it.
+    // An action never sent yet is checked again: a wallet disconnected or sanctioned since it was prepared refuses it,
+    // a restriction identity set since then refuses it, and a stop or limit approved since then applies to it.
+    if (!row.signature) await this.assertWalletConnectionLive(principal.userId, row.prepared.account.owner, row.prepared.intent);
     if (!row.signature) await this.assertIdentityAdmits(principal.userId, row.prepared.intent);
     if (!row.signature) await eachOrder(row.prepared.intent, (order) => this.admitPlace(row.prepared.venueId, order));
     if (!row.signature) {
