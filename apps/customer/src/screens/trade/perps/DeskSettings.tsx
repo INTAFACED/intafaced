@@ -184,7 +184,6 @@ function DisplayPage() {
         >
           {t('Sound trading')}
         </Checkbox>
-        <p className="lt-note">{t('Sounds note')}</p>
       </fieldset>
       <div className="pds-reset">
         <Button

@@ -5,9 +5,10 @@ import { useVenueMode } from '../../../features/trade/use-venue-mode';
 import { VenueFuturesDesk } from '../futures/VenueFuturesDesk';
 import { DeskViewProvider } from '../futures/desk-view';
 import { usePreferences } from '../../../shared/preferences';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { ChartLookContext, chartLookOf } from '../../charts/chart-look';
 import { DeskSettingsProvider, useDeskSettings } from './desk-settings';
+import { deskSounds } from './desk-sounds';
 import { PerpsFrame } from './PerpsFrame';
 import { perpsCopy } from './copy';
 import './perps.css';
@@ -29,6 +30,7 @@ export default function PerpsScreen({ search }: ScreenProps) {
   const settings = useDeskSettings();
   const kept = settings.record.status === 'ready' ? settings.record.value : null;
   const orders = kept?.orders?.perpetual ?? {};
+  const [events] = useState(() => deskSounds());
   const look = useMemo(() => chartLookOf(kept ?? {}), [kept]);
   return (
     <div
@@ -41,7 +43,7 @@ export default function PerpsScreen({ search }: ScreenProps) {
     >
       <DeskSettingsProvider value={settings}>
         <ChartLookContext.Provider value={look}>
-          <DeskViewProvider value={{ hideBalances, orders, perpDeskTicketBeforeCutover: true }}>
+          <DeskViewProvider value={{ hideBalances, orders, perpDeskTicketBeforeCutover: true, events }}>
             {venue.mode === 'checking' ? (
               <div role="status" aria-busy="true">
                 <Skeleton shape="chart" />

@@ -127,6 +127,7 @@ export const DESK_PANEL_TYPES = [
   'depth',
   'tape',
   'news',
+  'account',
   'pnl',
   'closed-trades',
 ] as const;

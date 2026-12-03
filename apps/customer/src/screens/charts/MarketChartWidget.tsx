@@ -36,6 +36,7 @@ import { intervalLabel, type ChartMode } from './workbench';
 import { WorkbenchChart } from './WorkbenchChart';
 import { useMarkCandles } from './mark-candles';
 import { ChartTrading } from './trading/ChartTrading';
+import { CandleCountdown } from './CandleCountdown';
 import { ChartAlerts } from './alerts/ChartAlerts';
 import { CompareTools } from './CompareTools';
 import { useNow } from '../trade/desk/hooks';
@@ -329,6 +330,14 @@ export const MarketChartWidget = memo(function MarketChartWidget({
               replaying={replay.replay !== null}
               orderButton={settings.orderButton}
             />
+            {replay.replay === null ? (
+              <CandleCountdown
+                host={host}
+                bars={bars}
+                interval={interval}
+                offsetMs={serverClock.status === 'ready' ? serverClock.data : 0}
+              />
+            ) : null}
             <ChartAlerts host={host} market={market} replaying={replay.replay !== null} levels={settings.alertLevels} />
           </>
         )}

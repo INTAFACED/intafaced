@@ -25,12 +25,15 @@ export interface ChartSeries {
   applyOptions(options: Record<string, unknown>): void;
   createPriceLine(options: Record<string, unknown>): unknown;
   removePriceLine(line: unknown): void;
+  priceLines(): ReadonlyArray<{ options(): { price: number; axisLabelVisible: boolean } }>;
   attachPrimitive(primitive: unknown): void;
   detachPrimitive(primitive: unknown): void;
   priceToCoordinate(price: number): number | null;
   coordinateToPrice(y: number): number | null;
   dataByIndex(index: number, mismatchDirection?: number): unknown;
   seriesType(): string;
+  /** The price scale the series is on: its width in pixels, 0 while hidden. */
+  priceScale(): { width(): number };
   getPane(): { paneIndex(): number };
   options(): Record<string, unknown>;
   data(): readonly unknown[];

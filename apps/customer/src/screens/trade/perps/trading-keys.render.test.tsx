@@ -9,7 +9,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { VenueFuturesDesk, type DeskParts } from '../futures/VenueFuturesDesk';
 import { useTradingKeys } from './trading-keys';
-import { DeskViewProvider } from '../futures/desk-view';
+import { DeskViewProvider, type DeskEvents } from '../futures/desk-view';
+import { savePreferences } from '../../../shared/preferences';
+import { deskSounds } from './desk-sounds';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -24,7 +26,7 @@ const { ASOF, mockState, preview, bestPrices, run, held } = vi.hoisted(() => ({
   preview: vi.fn(),
   bestPrices: vi.fn(),
   run: vi.fn(),
-  held: { positions: [] as unknown[] },
+  held: { positions: [] as unknown[], fills: [] as unknown[] },
 }));
 
 // ETH-PERP's book sits far from BTC-PERP's, so a worst price carried over from the other contract shows.
@@ -70,7 +72,7 @@ vi.mock('../../../features/trade/venue/VenueKit', async (original) => {
       balances: empty,
       positions: { ...empty, data: { asOf: ASOF, value: held.positions } },
       openOrders: empty,
-      fills: empty,
+      fills: { ...empty, data: { asOf: ASOF, value: held.fills } },
       reload: vi.fn(),
     }),
     useVenueActions: () => ({ run, resend: vi.fn() }),
@@ -196,15 +198,15 @@ function Frame({ parts }: { parts: DeskParts }) {
   );
 }
 
-function render() {
-  root = createRoot(host);
+function render(events?: DeskEvents) {
+  root ??= createRoot(host);
   const mounted = root;
   // The desk's frame as /trade/perps wires it (PerpsFrame): the trading keys on the window, the totals and the ticket.
   const frame = (p: DeskParts) => <Frame parts={p} />;
   // As /trade/perps draws it (perps/index.tsx): its own desk ticket.
   act(() =>
     mounted.render(
-      <DeskViewProvider value={{ hideBalances: false, orders: {}, perpDeskTicketBeforeCutover: true }}>
+      <DeskViewProvider value={{ hideBalances: false, orders: {}, perpDeskTicketBeforeCutover: true, events }}>
         <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={frame} />
       </DeskViewProvider>,
     ),
@@ -423,5 +425,35 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
     expect(document.activeElement).not.toBe(size());
     await key('KeyF');
     expect(flatten().hasAttribute('data-holding')).toBe(false);
+  });
+});
+
+describe('the perp desk’s sounds hear the desk’s own events', () => {
+  it('plays when the desk is ready, when a fill arrives and when the order is refused, and nothing on the press', async () => {
+    savePreferences({ soundLoading: true, soundTrading: true });
+    const play = vi.fn();
+    const events = deskSounds(play);
+    held.fills = [];
+    render(events);
+    expect(play.mock.calls).toEqual([['ready']]);
+
+    let answer: (result: unknown) => void = () => undefined;
+    run.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await type('0.002');
+    await key('KeyB');
+    await confirm('Open long');
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(play).toHaveBeenCalledTimes(1);
+    await act(async () => answer({ kind: 'refused', code: 'trade.test', message: 'TEST refused', beforeWallet: true }));
+    expect(play.mock.calls).toEqual([['ready'], ['refused']]);
+
+    held.fills = [
+      { fillId: '1', venueClientOrderId: '0xa', symbol: 'BTC-PERP', side: 'buy', price: '1', amount: '1', venueFee: '0', builderFee: '0' },
+    ];
+    render(events);
+    render(events);
+    expect(play.mock.calls).toEqual([['ready'], ['refused'], ['filled']]);
+    held.fills = [];
+    savePreferences({ soundLoading: false, soundTrading: false });
   });
 });

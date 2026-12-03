@@ -6,7 +6,18 @@
 import { createContext, useContext } from 'react';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import type { DeskOrderDefaults } from '@intafaced/contracts/desk-settings-preferences';
-import type { VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
+import type { VenueFill, VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
+import type { ActionResult } from '../../../features/trade/venue/VenueKit';
+
+/** What happens on a desk, told to the desk around it (the perp desk's sounds). */
+export interface DeskEvents {
+  /** The desk is drawn on its markets. */
+  ready(): void;
+  /** The account's fills, each time the venue's record of them is read. */
+  fills(owner: string, fills: readonly VenueFill[]): void;
+  /** What sending an order came to. */
+  answered(answer: ActionResult): void;
+}
 
 export type DeskView = {
   /** Privacy mode: every balance, margin and profit or loss figure on the desk is drawn as a mask. */
@@ -14,6 +25,7 @@ export type DeskView = {
   /** The account's perpetual order defaults; undefined on a desk that offers no choice (the ticket keeps its own). */
   orders?: DeskOrderDefaults;
   perpDeskTicketBeforeCutover?: boolean;
+  events?: DeskEvents;
 };
 
 const DeskViewContext = createContext<DeskView>({ hideBalances: false });

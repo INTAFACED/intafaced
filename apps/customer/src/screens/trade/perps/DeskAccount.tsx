@@ -72,11 +72,7 @@ export function AccountChip({ status, owner }: { status: VenueUp; owner: string 
               <X aria-hidden="true" />
             </Button>
           </header>
-          {owner ? (
-            <Summary status={status} owner={owner} equity={equity} failure={summary.failure} />
-          ) : (
-            <p className="pdx-note">{t('No wallet')}</p>
-          )}
+          <AccountInfo status={status} owner={owner} />
           <ButtonLink tone="quiet" size="sm" href="/uc/account">
             {t('Account settings')}
           </ButtonLink>
@@ -99,6 +95,14 @@ export function useAccountSummary(owner: string | null) {
 export function useAccountHistory(owner: string, range: Range) {
   const venue = useVenueApi();
   return useVenueRead((signal) => venue.accountHistory(owner, range, signal), `perps-account-history:${owner}:${range}`, VENUE_POLL_MS);
+}
+
+/** The venue account's equity, today's change and its value over a range: the chip's panel and the desk's account panel. */
+export function AccountInfo({ status, owner }: { status: VenueUp; owner: string | null }) {
+  const { t } = deskMarketsCopy.useCopy();
+  const summary = useAccountSummary(owner);
+  if (!owner) return <p className="pdx-note">{t('No wallet')}</p>;
+  return <Summary status={status} owner={owner} equity={summary.data?.value ?? null} failure={summary.failure} />;
 }
 
 function Summary({
