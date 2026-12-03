@@ -58,7 +58,7 @@
   white-space: nowrap;
 }
 
-/* The order types: one small segmented row at the end; the types the venue doesn't offer fold under it, quiet. */
+/* The order types: their words at the start, one small row of keys at the end; the types the venue doesn't offer fold under it, quiet. */
 .pd [data-testid='venue-order-types'] {
   display: flex;
   flex-wrap: wrap;
@@ -70,6 +70,11 @@
   flex-basis: 100%;
   justify-content: flex-end;
   font-size: var(--pdt-small);
+}
+.pd [data-testid='venue-order-types'] > .pdt-types-words {
+  margin-inline-end: auto;
+  color: var(--lit-text-2);
+  font-size: var(--pdt-size);
 }
 
 /* Size from my risk: its words at the start, the switch at the end, as every row. */
@@ -101,9 +106,23 @@
   color: var(--lit-text-1);
   font-size: var(--pdt-size);
 }
-/* Figures sit at the end of their box, as prices do in a book. */
+.pd [data-testid='perps-ticket'] .lt-field:has(> select)::after {
+  content: '';
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+  inline-size: 0.5714rem;
+  block-size: 0.3571rem;
+  margin-inline-end: 0.7857rem;
+  background: var(--lit-text-2);
+  clip-path: polygon(0 0, 14% 0, 50% 72%, 86% 0, 100% 0, 50% 100%);
+  pointer-events: none;
+}
+.pd [data-testid='perps-ticket'] .lt-field > select {
+  grid-row: 1;
+}
 .pd [data-testid='perps-ticket'] .lt-field input[inputmode] {
-  text-align: end;
+  text-align: start;
   font-family: var(--lit-font-figure);
   font-variant-numeric: tabular-nums;
 }
@@ -162,10 +181,14 @@
 /* A refusal or error under the foot reads in the down colour, its words plain. */
 .pd [data-testid='venue-ticket'] > .lt-callout-bad {
   margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--lit-down-text);
   font-size: var(--pdt-size);
 }
 
-/* Size and price with their steppers (S13): the box and its up and down keys sit together in the control's place. */
+/* Size and price with their steppers (S13): the box and its + and − keys sit together in the control's place. */
 .pd [data-testid='perps-ticket'] .lt-field > .lt-field-row {
   grid-column: 2;
   flex-wrap: nowrap;
@@ -181,22 +204,31 @@
 .pd [data-testid='perps-ticket'] .lt-field > .lt-field-row > .lt-field-steps {
   flex: none;
   align-self: stretch;
-  flex-direction: column;
+  flex-direction: row-reverse;
   gap: 0;
-  inline-size: 1.6429rem;
-  border-inline-start: 1px solid var(--lit-line);
 }
 .pd [data-testid='perps-ticket'] .lt-field-steps > button {
-  flex: 1;
-  min-block-size: 0;
-  min-inline-size: 0;
-  inline-size: 100%;
+  inline-size: 1.7857rem;
   block-size: auto;
-  padding: 0;
+  border-inline-start: 1px solid var(--lit-line);
+  border-radius: 0;
 }
-/* The best bid and ask under the price's words, small and quiet. */
+/* The kit's steppers draw arrows; the redesign's draw + and −. They sit side by side, not stacked as there: stacked in
+   this box each is 15px tall, under the 24px a press needs (WCAG 2.5.8). */
+.pd [data-testid='perps-ticket'] .lt-field-steps > button > svg {
+  display: none;
+}
+.pd [data-testid='perps-ticket'] .lt-field-steps > button::before {
+  content: '+';
+  font-size: var(--pdt-small);
+  line-height: 1;
+}
+.pd [data-testid='perps-ticket'] .lt-field-steps > button:last-child::before {
+  content: '−';
+}
+/* The best bid and ask under the price's box, small and quiet. */
 .pd [data-testid='perps-ticket'] .lt-field > small {
-  grid-column: 1;
+  grid-column: 2;
   color: var(--lit-text-3);
   font-size: var(--pdt-small);
   font-variant-numeric: tabular-nums;
@@ -214,10 +246,10 @@
   font-size: var(--pdt-small);
 }
 
-/* The foot's keys: Clear, then Review taking the rest of the row. */
+/* The foot's keys: Clear, then Review, at the end of the row. */
 .pd .pdt-keys {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  display: flex;
+  justify-content: flex-end;
   gap: 0.5rem;
 }
 

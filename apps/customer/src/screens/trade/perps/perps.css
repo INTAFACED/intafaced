@@ -186,18 +186,23 @@
   display: grid;
   grid-template-columns: repeat(24, 1fr);
   grid-template-rows: repeat(24, 1fr);
-  gap: 0.15rem;
+  gap: 1px;
+  margin-block: 0.7143rem;
+  margin-inline: 0.2857rem;
+  overflow: hidden;
+  border: 1px solid var(--lit-line);
+  border-radius: 0.2857rem;
+  background: var(--lit-line);
 }
 .pd-preset-art > span {
-  border-radius: 0.1rem;
-  background: var(--lit-grid-line);
+  display: flex;
+  min-inline-size: 0;
+  min-block-size: 0;
+  background: var(--lit-page);
 }
-.pd-preset-art > span[data-type='chart'] {
-  background: var(--lit-up);
-  opacity: 0.55;
-}
-.pd-preset-art > span[data-type='order-entry'] {
-  background: var(--lit-text-3);
+.pd-preset-art svg {
+  inline-size: 100%;
+  block-size: 100%;
 }
 
 /* Rename and delete: the field, then the keys at the end. */

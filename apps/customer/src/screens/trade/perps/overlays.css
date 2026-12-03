@@ -277,7 +277,7 @@
   font-size: 0.9286rem;
   cursor: pointer;
 }
-:where(.pd) .lo-radio {
+.pd input.lo-radio {
   appearance: none;
   -webkit-appearance: none;
   width: 1.1429rem;
@@ -289,10 +289,10 @@
   background: transparent;
   cursor: pointer;
 }
-:where(.pd) .lo-radio:hover {
+.pd input.lo-radio:hover {
   border-color: color-mix(in srgb, var(--lit-text-1) 26%, var(--lit-line-strong));
 }
-:where(.pd) .lo-radio:checked {
+.pd input.lo-radio:checked {
   border-color: var(--lo-text);
   background: radial-gradient(circle, var(--lo-text) 0 0.2286rem, transparent 0.2429rem);
 }
@@ -315,7 +315,7 @@
 :where(.pd) .lo-subchecks .lo-check-row {
   min-height: 1.9286rem;
 }
-:where(.pd) .lo-check {
+.pd input.lo-check {
   appearance: none;
   -webkit-appearance: none;
   width: 1.1429rem;
@@ -327,10 +327,10 @@
   background: var(--lit-solid-bg-raised);
   cursor: pointer;
 }
-:where(.pd) .lo-check:hover {
+.pd input.lo-check:hover {
   border-color: color-mix(in srgb, var(--lit-text-1) 13%, var(--lit-line-strong));
 }
-:where(.pd) .lo-check:checked {
+.pd input.lo-check:checked {
   border-color: color-mix(in srgb, var(--lit-line-strong) 89%, var(--lit-line));
   background: color-mix(in srgb, var(--lit-solid-bg-raised) 43%, var(--lit-solid-bg))
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.4 8.3l3.1 3.1 6.1-6.1' fill='none' stroke='%23e6e7e8' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
@@ -812,6 +812,9 @@
   inline-size: 1.1429rem;
   block-size: 1.1429rem;
 }
+.pd :is(.lo-check, .lo-radio)::before {
+  content: none;
+}
 .pd .lo-ico svg {
   inline-size: 1rem;
   block-size: 1rem;
@@ -861,6 +864,21 @@
   background: var(--lo-surface);
   font-size: 0.9286rem;
 }
+.pd .lt-menu:has([data-testid='perps-menu-settings']) .lo-ico svg {
+  inline-size: 1.1429rem;
+  block-size: 1.1429rem;
+}
+.pd .lt-menu:has([data-testid='perps-menu-settings']) .lt-menu-switch {
+  min-block-size: 0;
+  inline-size: 2.2857rem;
+  block-size: 1.2857rem;
+}
+.pd .lt-menu:has([data-testid='perps-menu-settings']) .lt-menu-switch::after {
+  inset-block-start: 0.2143rem;
+  inset-inline-start: 0.2143rem;
+  inline-size: 0.8571rem;
+  block-size: 0.8571rem;
+}
 
 /* The settings and shortcuts dialogs: the kit's modal as the redesign's. */
 .pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) {
@@ -886,7 +904,8 @@
   border-block-end: 1px solid var(--lit-line);
 }
 .pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) > .lt-sheet-head > button {
-  font-size: 1.5rem;
+  font-size: 1.75rem;
+  font-weight: 300;
 }
 .pd .lo-key {
   font-family: inherit;
@@ -919,6 +938,12 @@
 .pd .lo-settings-part + .lo-settings-part {
   margin-block-start: 1rem;
 }
+.pd .lo-settings-part:first-child > .lo-section-title {
+  margin-block-start: 0;
+}
+.pd .lo-subchecks + .lo-switch-row {
+  margin-block-start: 0.5714rem;
+}
 .pd .lo-switch-row {
   inline-size: 100%;
   text-align: start;
@@ -928,8 +953,11 @@
 }
 .pd .lo-subchecks.is-disabled,
 .pd .lo-radios.is-disabled,
-.pd .lo-switch-row:disabled {
+.pd .lo-switch-row:disabled .lo-switch-track {
   opacity: 0.6;
+}
+.pd .lo-switch-row:disabled {
+  opacity: 1;
 }
 
 /* A choice from a list: its words are in its row, so the kit's own label is for screen readers; a small chevron at its end. */
@@ -951,11 +979,11 @@
 .pd .lo-select-wrap::after {
   content: '';
   position: absolute;
-  inset-inline-end: 0.75rem;
-  inline-size: 0.5rem;
-  block-size: 0.2857rem;
+  inset-inline-end: 0.8571rem;
+  inline-size: 0.5714rem;
+  block-size: 0.3571rem;
   background: var(--lit-text-2);
-  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  clip-path: polygon(0 0, 14% 0, 50% 72%, 86% 0, 100% 0, 50% 100%);
   pointer-events: none;
 }
 
@@ -985,12 +1013,13 @@
   overflow: visible;
 }
 .pd .lo-ticket [data-testid='perps-ticket'] {
-  --pdt-control-w: 10.7143rem;
+  --pdt-control-w: 11.4286rem;
 }
 .pd .lo-ticket [data-testid='perps-ticket'] [data-testid='venue-ticket'] {
+  padding-block-start: 0;
   max-block-size: calc(var(--pdt-room) - 6rem);
 }
-.pd .lo-ticket .xd-ticket-go {
+.pd .lo-ticket [data-testid='perps-ticket'] .xd-ticket-go {
   background: none;
 }
 
@@ -1010,6 +1039,9 @@
   .pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) {
     margin-block-start: 2rem;
     max-block-size: calc(100dvh - 4rem);
+  }
+  .pd .lo-select-wrap {
+    inline-size: 10rem;
   }
   .pd .lo-settings-body {
     flex-direction: column;

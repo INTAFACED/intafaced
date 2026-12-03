@@ -537,7 +537,17 @@ function PresetArt({ desk }: { desk: DeskWorkspaceV2 }) {
             gridColumn: `${panel.grid.x + 1} / span ${panel.grid.w}`,
             gridRow: `${panel.grid.y + 1} / span ${panel.grid.h}`,
           }}
-        />
+        >
+          <svg viewBox="0 0 46 48" preserveAspectRatio="xMidYMid meet">
+            {panel.type === 'chart' ? (
+              <path d="M5 35l6-8 5 4 7-12 6 7 5-5 6 8" fill="none" stroke="var(--lit-up)" strokeWidth="1.4" />
+            ) : panel.type === 'order-entry' ? (
+              <path d="M12 15v20M19 11v28M26 19v12M33 13v24" stroke="var(--lit-down)" strokeOpacity=".55" strokeWidth="2" />
+            ) : (
+              <path d="M16 11v28M23 11v28M30 11v28" stroke="var(--lit-up)" strokeOpacity=".6" strokeWidth="2" />
+            )}
+          </svg>
+        </span>
       ))}
     </span>
   );

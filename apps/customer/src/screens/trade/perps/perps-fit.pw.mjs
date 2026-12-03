@@ -1278,11 +1278,14 @@ test('desk at 1440x900: panels added from the gallery are all drawn, and one dra
   expect(at('perps-depth').x + at('perps-depth').width).toBeLessThanOrEqual(at('perps-chart').x + 1);
   expect(Math.abs(at('perps-depth').y - at('perps-chart').y)).toBeLessThanOrEqual(1);
 
-  // From scratch: the gallery opens by itself and adds every other panel.
+  // From scratch: the gallery opens by itself, and each panel picked closes it, so it opens again for the next.
   await page.getByTestId('perps-layout-add').click();
   await page.getByTestId('perps-preset-scratch').click();
-  for (const type of ['positions', 'watchlist', 'orders', 'tape', 'account']) await page.getByTestId(`perps-gallery-${type}`).click();
-  await page.keyboard.press('Escape');
+  for (const type of ['positions', 'watchlist', 'orders', 'tape', 'account']) {
+    if (type !== 'positions') await page.getByTestId('perps-panel-add').click();
+    await page.getByTestId(`perps-gallery-${type}`).click();
+    await expect(page.getByTestId('perps-gallery')).toHaveCount(0);
+  }
   expect(await boxes()).toHaveLength(7);
   await shot('scratch-all');
 });
