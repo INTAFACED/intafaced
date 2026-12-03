@@ -5,6 +5,7 @@ import { fromUnits, journeyState, toUnits } from './stack.mjs';
 import { confirm, reviewSheet, signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import {
+  connectVenueWallet,
   continueInWallet,
   startVenueSession,
   hyperliquidForThisFile,
@@ -81,6 +82,7 @@ async function desk(page) {
   const { account, walletKey } = run.read();
   const key = venue.key ?? walletKey;
   if (!account || !key) throw new Error(`${J} setup made no account and wallet, so this step has no one to act as`);
+  await connectVenueWallet(account, key);
   const wallet = await openVenueDesk(page, account, `/trade/spot/${SYMBOL}`, key);
   return { wallet, owner: wallet.address.toLowerCase() };
 }
