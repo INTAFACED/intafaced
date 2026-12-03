@@ -1224,6 +1224,7 @@ export type ProtectionView = z.infer<typeof protectionViewSchema>;
 export const protectionCreatedSchema = z.union([
   z.object({ restsOn: z.literal('venue'), actionKey: z.string(), prepared: preparedAnswerSchema.shape.prepared, reused: z.boolean() }),
   z.object({ restsOn: z.literal('engine'), protection: protectionViewSchema }),
+  z.object({ restsOn: z.literal('entry'), id: z.string() }),
 ]);
 export type ProtectionCreated = z.infer<typeof protectionCreatedSchema>;
 

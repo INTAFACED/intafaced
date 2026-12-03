@@ -66,6 +66,7 @@ import { TicketPreview } from './TicketPreview';
 import { VenueAccount as VenueAccountPanel } from './VenueAccount';
 import { BetaMoveQuestion } from '../../../app/BetaMoveQuestion';
 import { betaRooms } from '../../../app/beta-volt';
+import { EntryExits } from './EntryExits';
 import { Ticket, type TicketFill, type TicketHandle } from './VenueTicket';
 import { useDeskView, type DeskEvents } from './desk-view';
 import { Blotter } from './VenueBlotter';
@@ -330,6 +331,7 @@ function Contracts({
   const owner = useOwner();
   const { hideBalances, events } = useDeskView();
   const account = useVenueAccount(owner, { positions: true });
+  const entryExits = owner ? <EntryExits owner={owner} /> : null;
   useWhenSet(events ?? null, (desk) => desk.ready());
   useWhenSet(account.fills.data?.value ?? null, (fills) => owner && events?.fills(owner, fills));
   // A venue whose orders a trading session's key signs (status `tradesSignedBy`): the desk signs with this tab's live key.
@@ -583,7 +585,12 @@ function Contracts({
           perps,
           choose,
           header,
-          alerts,
+          alerts: (
+            <>
+              {alerts}
+              {entryExits}
+            </>
+          ),
           listing,
           owner,
           totals: <VenueRiskRow {...topRow} />,
@@ -609,6 +616,7 @@ function Contracts({
         instrument={
           <div className="lt-stack-tight">
             {head}
+            {entryExits}
             <VenueTopRow {...topRow} />
           </div>
         }

@@ -2804,6 +2804,8 @@ import { DAILY_LOSS_GET, DAILY_LOSS_SET, DAILY_LOSS_OFF } from './trade-daily-lo
 
 import { TRADE_DESK_SNAPSHOT } from './trade-desk-snapshot.js';
 
+import { ENTRY_EXITS_LIST } from './trade-entry-exits-procedures.js';
+
 import { GRID_SUBMIT_PERMISSION, GRID_SET_EXITS, GRID_SET_IDLE_YIELD } from './trade-grid-procedures.js';
 
 import { TRADE_JOURNAL_CLOSED_TRADES, TRADE_JOURNAL_REPLAY } from './trade-journal-procedures.js';
@@ -5770,6 +5772,8 @@ const part_trade_daily_loss_procedures: readonly ProcedureRecord[] = [DAILY_LOSS
 
 const part_trade_desk_snapshot: readonly ProcedureRecord[] = [TRADE_DESK_SNAPSHOT];
 
+const part_trade_entry_exits_procedures: readonly ProcedureRecord[] = [ENTRY_EXITS_LIST];
+
 const part_trade_grid_procedures: readonly ProcedureRecord[] = [GRID_SUBMIT_PERMISSION, GRID_SET_EXITS, GRID_SET_IDLE_YIELD];
 
 const part_trade_journal_procedures: readonly ProcedureRecord[] = [TRADE_JOURNAL_CLOSED_TRADES, TRADE_JOURNAL_REPLAY];
@@ -6204,6 +6208,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_copy_records,
   ...part_trade_daily_loss_procedures,
   ...part_trade_desk_snapshot,
+  ...part_trade_entry_exits_procedures,
   ...part_trade_grid_procedures,
   ...part_trade_journal_procedures,
   ...part_trade_options_procedures,
