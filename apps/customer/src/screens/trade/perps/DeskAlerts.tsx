@@ -3,6 +3,8 @@ import { Pencil, Trash2 } from 'lucide-react';
 import { Button, ButtonLink, Field, Select } from '@intafaced/ui/lit';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import type { Resource } from '../../../shared/resource';
+import { usePreferences } from '../../../shared/preferences';
+import { stamp } from '../../../shared/time';
 import { Failure } from '../../../shared/ui';
 import { useSession } from '../../../features/session/session';
 import type { VenueMarket } from '../../../features/trade/venue-api';
@@ -16,9 +18,10 @@ import {
   type AlertList,
   type PriceAlert,
 } from '../../notifications/notify-api';
+import { isOff } from '../../notifications/use-triggers';
 import { alertSymbolOf as symbolOf, isOpenPriceAlert } from '../../charts/alerts/chart-alerts';
 import { deskAlertsCopy } from './alerts-copy';
-import { useDeskAlerts } from './desk-alerts-read';
+import { conditionOf, firingsOf, useDeskAlerts, useDeskTriggers } from './desk-alerts-read';
 import { CloseKey, OverlayIcon } from './overlay-parts';
 import { usePopover } from './popover';
 import { isPrice, stepPrice } from './price-step';
@@ -31,7 +34,7 @@ import './alerts.css';
 export type AlertDialogState = { mode: 'create'; symbol?: string } | { mode: 'edit'; alert: PriceAlert };
 
 /**
- * The perp desk's alerts: the panel the top bar's bell opens (the person's price alerts, their empty state and Add alert)
+ * The perp desk's alerts: the panel the top bar's bell opens (the alerts that fired, the person's open ones, their empty state and Add alert)
  * and the alert dialog beside it (market, trigger, target price, Cancel and Save), which the chart's alert key opens too.
  * Both are drawn inside the desk, so they keep its palette; every call goes through `notify-api.ts`. An alert made here
  * names the venue's market by its symbol.
@@ -144,6 +147,12 @@ function SignedIn({
       ? { status: 'ready', data: list.data }
       : { status: 'loading' };
   const [notice, setNotice] = useState<string | null>(null);
+  const triggers = useDeskTriggers(api, userId);
+  const [tab, setTab] = useState<HubTab | null>(null);
+  // The panel opens on what fired, else on the open alerts, and a later read never moves the person off a tab.
+  if (tab === null && list.data && (triggers.data || triggers.failure)) {
+    setTab(firingsOf(list.data.items, triggers.data?.items ?? []).length > 0 ? 'activity' : 'manage');
+  }
   const hubRef = useCallback(
     (el: HTMLElement | null) => {
       hub.current = el;
@@ -166,6 +175,7 @@ function SignedIn({
           onSaved={(words) => {
             closeDialog();
             setNotice(words);
+            setTab('manage');
             list.reload();
           }}
         />
@@ -176,6 +186,9 @@ function SignedIn({
           api={api}
           list={resource}
           reload={list.reload}
+          triggers={triggers}
+          tab={tab}
+          setTab={setTab}
           notice={notice}
           setNotice={setNotice}
           add={() => setDialog({ mode: 'create' })}
@@ -187,6 +200,7 @@ function SignedIn({
 }
 
 type ListResource = Resource<AlertList>;
+type HubTab = 'activity' | 'manage';
 
 function HubHead({ add }: { add?: () => void }) {
   const { t } = deskAlertsCopy.useCopy();
@@ -203,12 +217,18 @@ function HubHead({ add }: { add?: () => void }) {
   );
 }
 
-/** The bell's panel: the person's open and paused price alerts, newest first, each with Edit and Delete. */
+/**
+ * The bell's panel, newest first: Activity, each alert that fired; Manage, the person's open and paused price alerts, each
+ * with Edit and Delete.
+ */
 function AlertsPanel({
   hubRef,
   api,
   list,
   reload,
+  triggers,
+  tab,
+  setTab,
   notice,
   setNotice,
   add,
@@ -218,6 +238,10 @@ function AlertsPanel({
   api: ApiClient;
   list: ListResource;
   reload: () => void;
+  triggers: ReturnType<typeof useDeskTriggers>;
+  /** Null until both lists are read. */
+  tab: HubTab | null;
+  setTab: (next: HubTab) => void;
   notice: string | null;
   setNotice: (words: string | null) => void;
   add: () => void;
@@ -226,7 +250,11 @@ function AlertsPanel({
   const { t } = deskAlertsCopy.useCopy();
   const [deleting, setDeleting] = useState<string | null>(null);
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
+  const { timeZone } = usePreferences();
   const rows = list.status === 'ready' ? list.data.items.filter(isOpenPriceAlert) : [];
+  const fired = list.status === 'ready' ? firingsOf(list.data.items, triggers.data?.items ?? []) : [];
+  const unread = triggers.failure && !isOff(triggers.failure) ? triggers.failure : null;
+  const nothing = rows.length === 0 && fired.length === 0 && !unread;
   async function remove(row: PriceAlert) {
     setDeleting(row.id);
     setFailure(null);
@@ -259,7 +287,24 @@ function AlertsPanel({
           {t('Cannot fire', { why: t(canFire.code) })}
         </p>
       ) : null}
-      {list.status === 'loading' ? (
+      {list.status === 'ready' && tab && !nothing ? (
+        <div className="lo-tabs" role="tablist" aria-label={t('Alert tabs')}>
+          {(['activity', 'manage'] as const).map((one) => (
+            <Button
+              key={one}
+              tone="bare"
+              className="lo-tab"
+              role="tab"
+              aria-selected={one === tab}
+              data-testid={`perps-alerts-tab-${one}`}
+              onClick={() => setTab(one)}
+            >
+              {t(one)}
+            </Button>
+          ))}
+        </div>
+      ) : null}
+      {list.status === 'loading' || (list.status === 'ready' && !tab) ? (
         <p className="lo-alerts-empty" role="status" aria-busy="true">
           {t('Loading')}
         </p>
@@ -267,6 +312,31 @@ function AlertsPanel({
         <div className="pda-body">
           <Failure result={list.failure} retry={reload} />
         </div>
+      ) : tab === 'activity' && !nothing ? (
+        <>
+          {unread ? (
+            <div className="pda-body">
+              <Failure result={unread} retry={triggers.reload} />
+            </div>
+          ) : null}
+          {fired.length > 0 ? (
+            <ul className="pda-list" aria-label={t('Activity list')}>
+              {fired.map((one) => (
+                <li key={one.key} className="pda-row" data-testid="perps-alert-fired">
+                  <span className="pda-row-market">{one.symbol}</span>
+                  <span className="pda-row-rule">
+                    {t(`fired ${one.condition}`)} <span className="lt-num">{one.targetPrice}</span>
+                  </span>
+                  <time className="pda-row-time" dateTime={one.firedAt}>
+                    {stamp(one.firedAt, timeZone)}
+                  </time>
+                </li>
+              ))}
+            </ul>
+          ) : unread ? null : (
+            <p className="lo-alerts-empty">{t('None fired')}</p>
+          )}
+        </>
       ) : rows.length === 0 ? (
         <div className="lo-alerts-empty">
           <OverlayIcon name="bell" className="lo-alert-bell" />
@@ -342,36 +412,34 @@ function AlertDialog({
   const start = state.mode === 'create' ? (state.symbol ?? market.symbol) : market.symbol;
   const [symbol, setSymbol] = useState(editing ? symbolOf(editing) : start);
   const [condition, setCondition] = useState<AlertCondition>(editing ? conditionOf(editing) : 'greater_than');
+  const listed = (name: string) => (name === market.symbol ? market : perps.find((m) => m.symbol === name));
   const markOf = (name: string) => {
-    const named = name.trim() === market.symbol ? market : perps.find((m) => m.symbol === name.trim());
-    return named?.mark.known ? named.mark.value : null;
+    const mark = listed(name)?.mark;
+    return mark?.known ? mark.value : null;
   };
   const [price, setPrice] = useState(editing ? editing.targetPrice : (markOf(start) ?? ''));
   const [targetSetByPerson, setTargetSetByPerson] = useState(editing !== null);
   const changePrice = (next: string) => {
     setTargetSetByPerson(true);
     setPrice(next);
-    if (invalid === 'price') setInvalid(null);
+    setInvalid(false);
   };
-  const [invalid, setInvalid] = useState<'market' | 'price' | null>(null);
+  const [invalid, setInvalid] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
-  const named = symbol.trim() === market.symbol ? market : perps.find((m) => m.symbol === symbol.trim());
   const mark = markOf(symbol);
-  const tick = named?.tickSize ?? null;
+  const tick = listed(symbol)?.tickSize ?? null;
   async function save() {
-    const name = symbol.trim();
     const target = price.trim();
-    if (!name) return setInvalid('market');
-    if (!isPrice(target)) return setInvalid('price');
-    setInvalid(null);
+    if (!isPrice(target)) return setInvalid(true);
+    setInvalid(false);
     setFailure(null);
     setBusy(true);
     const result = editing
       ? await updatePriceAlert(api, editing.id, { targetPrice: target, condition }, userId)
       : await createPriceAlert(
           api,
-          { marketId: name, venue: true, condition, direction: directionOfCondition(condition), targetPrice: target },
+          { marketId: symbol, venue: true, condition, direction: directionOfCondition(condition), targetPrice: target },
           userId,
         );
     setBusy(false);
@@ -402,20 +470,19 @@ function AlertDialog({
           void save();
         }}
       >
-        <Field
-          label={t('Market')}
-          value={symbol}
-          readOnly={editing !== null}
-          autoComplete="off"
-          spellCheck={false}
-          onChange={(event) => {
-            const next = event.target.value;
-            setSymbol(next);
-            if (!targetSetByPerson) setPrice(markOf(next) ?? '');
-            if (invalid === 'market') setInvalid(null);
-          }}
-          error={invalid === 'market' ? t('Market required', { symbol: market.symbol }) : undefined}
-        />
+        {editing ? (
+          <Field label={t('Market')} value={symbol} readOnly />
+        ) : (
+          <Select
+            label={t('Market')}
+            value={symbol}
+            options={[...new Set([symbol, market.symbol, ...perps.map((m) => m.symbol)])].sort()}
+            onChange={(next) => {
+              setSymbol(next);
+              if (!targetSetByPerson) setPrice(markOf(next) ?? '');
+            }}
+          />
+        )}
         <Select
           label={t('Trigger')}
           value={condition}
@@ -429,8 +496,26 @@ function AlertDialog({
           autoComplete="off"
           value={price}
           onChange={(event) => changePrice(event.target.value)}
-          hint={mark ? t('Mark', { price: mark }) : t('Mark unknown')}
-          error={invalid === 'price' ? t('Price invalid') : undefined}
+          hint={
+            mark ? (
+              <Button
+                tone="bare"
+                className="pda-mark"
+                title={t('Use mark')}
+                data-testid="perps-alert-mark"
+                onClick={() => {
+                  changePrice(mark);
+                  // The mark is nobody's own figure: the target follows the market again.
+                  setTargetSetByPerson(false);
+                }}
+              >
+                {t('Mark', { price: mark })}
+              </Button>
+            ) : (
+              t('Mark unknown')
+            )
+          }
+          error={invalid ? t('Price invalid') : undefined}
           after={
             tick ? (
               <span className="pda-steps" data-lit-keys="step">
@@ -458,7 +543,7 @@ function AlertDialog({
         {failure ? (
           failure.code === 'alert.venue_market_unlisted' ? (
             <p className="pda-error" role="alert">
-              {t('Unlisted', { symbol: symbol.trim() })}
+              {t('Unlisted', { symbol })}
             </p>
           ) : failure.code === 'notify.venue_markets_unavailable' ? (
             <p className="pda-error" role="alert">
@@ -480,9 +565,6 @@ function AlertDialog({
     </section>
   );
 }
-
-/** A stored alert's condition; one stored before conditions existed is the level its direction names. */
-const conditionOf = (row: PriceAlert): AlertCondition => row.condition ?? (row.direction === 'below' ? 'less_than' : 'greater_than');
 
 /** A panel takes the focus as it opens, so the keyboard is in it and Escape closes it. */
 function focusOnOpen(el: HTMLElement | null) {
