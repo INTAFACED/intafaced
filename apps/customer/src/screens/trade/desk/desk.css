@@ -677,7 +677,7 @@
     left: 0;
     transform-origin: right center;
     transform: scaleX(calc(var(--depth, 0) / 1000));
-    background: color-mix(in srgb, var(--if-down) 12%, transparent);
+    background: var(--if-down-bg);
     pointer-events: none;
   }
   .dk-bk-row[data-side='bid'] .dk-bk-bar {

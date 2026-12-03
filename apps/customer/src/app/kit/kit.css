@@ -518,4 +518,5 @@
 :root .vk-book {
   max-inline-size: 24rem;
   block-size: 34rem;
+  background: var(--lit-page);
 }
