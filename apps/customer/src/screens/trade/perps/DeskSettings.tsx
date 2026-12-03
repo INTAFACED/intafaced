@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { Settings } from 'lucide-react';
 import { Button, Menu } from '@intafaced/ui/lit';
 import { Dialog } from '@intafaced/ui/lit/templates';
 import { DESK_MARKET_KINDS, type DeskMarketKind } from '@intafaced/contracts/desk-settings-preferences';
@@ -19,6 +18,7 @@ import { ChartSettingsPage, type ChartPage } from './DeskChartSettings';
 import { ShortcutsDialog } from './DeskShortcuts';
 import { CheckRow, OverlayIcon, OverlaySelect, ResetKey, SwitchRow } from './overlay-parts';
 import { useSettingsKey, useShortcutsKey } from './trading-keys';
+import { DeskIcon } from './desk-icons';
 import './desk-settings.css';
 
 type Page = 'display' | 'orders' | ChartPage;
@@ -41,10 +41,10 @@ export function DeskSettingsKey({ container }: { container?: React.RefObject<HTM
   return (
     <>
       <Menu
-        label={<Settings aria-hidden="true" />}
+        label={<DeskIcon name="gear" size={18} />}
         triggerLabel={t('Settings key')}
-        tone="quiet"
-        size="sm"
+        tone="bare"
+        className="topbar-icon"
         container={container}
         testId="perps-settings-key"
         items={[

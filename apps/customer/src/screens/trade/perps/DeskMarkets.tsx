@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
-import { Check, ChevronDown, Plus, Search, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Check, Plus, Search, X } from 'lucide-react';
 import { Button, ButtonLink, MarketTable, Popover, PopoverContent, PopoverTrigger, SearchField, ToggleChips } from '@intafaced/ui/lit';
 import type { SortState } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../app/location';
@@ -8,6 +9,7 @@ import { displayAmount } from '../../../shared/money';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { TestMark } from '../../../features/trade/venue/VenueKit';
 import { addSymbol, createList, defaultSectionOf, hasSymbol, symbolsOf, useWatchlists } from '../../../features/watchlists';
+import { DeskIcon } from './desk-icons';
 import { deskMarketsCopy } from './markets-copy';
 import {
   PERPS_LIST,
@@ -38,12 +40,15 @@ export function DeskMarkets({
   perps,
   market,
   choose,
+  keys = null,
 }: {
   status: VenueUp;
   listing: VenueMarket[];
   perps: readonly VenueMarket[];
   market: VenueMarket;
   choose: (symbol: string) => void;
+  /** The place for the search key in the panel's row; absent, it sits beside the list's name. */
+  keys?: HTMLElement | null;
 }) {
   const { t } = deskMarketsCopy.useCopy();
   const { userId } = useSession();
@@ -99,14 +104,23 @@ export function DeskMarkets({
   const onList = (symbol: string) => (addTarget ? hasSymbol(addTarget, symbol) : false);
   const canAdd = userId !== null && lists.status === 'ready';
 
+  const searchKey = (
+    <PopoverTrigger
+      render={<Button tone="bare" className="chrome-btn" />}
+      aria-label={t('Search markets')}
+      title={t('Search markets')}
+      data-testid="perps-market-search-open"
+    >
+      <DeskIcon name="plus" />
+    </PopoverTrigger>
+  );
   return (
     <Popover open={searching} onOpenChange={(open) => setSearching(open)}>
       <div className="pdm" data-testid="perps-watchlist">
         <div className="pdm-head" ref={head}>
           <Button
-            tone="quiet"
-            size="sm"
-            className="pdm-title"
+            tone="bare"
+            className="watchlist-title"
             aria-haspopup="menu"
             aria-expanded={switching}
             aria-label={t('Switch watchlist', { name: shown?.name ?? t('Perpetuals') })}
@@ -114,16 +128,9 @@ export function DeskMarkets({
             data-testid="perps-watchlist-switch"
           >
             <span>{shown?.name ?? t('Perpetuals')}</span>
-            <ChevronDown aria-hidden="true" />
+            <DeskIcon name="chevron" />
           </Button>
-          <PopoverTrigger
-            render={<Button tone="quiet" size="sm" />}
-            aria-label={t('Search markets')}
-            title={t('Search markets')}
-            data-testid="perps-market-search-open"
-          >
-            <Search aria-hidden="true" />
-          </PopoverTrigger>
+          {keys ? createPortal(searchKey, keys) : searchKey}
         </div>
         {switching ? (
           <ListMenu
@@ -201,8 +208,7 @@ export function DeskMarkets({
           </p>
         </div>
         <Button
-          tone="quiet"
-          size="sm"
+          tone="bare"
           className="pdm-add"
           aria-label={t('Add to list', { list: targetName })}
           onClick={() => setSearching(true)}

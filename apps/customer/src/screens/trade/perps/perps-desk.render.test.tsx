@@ -425,19 +425,29 @@ describe('/trade/perps, the new perp desk', () => {
     expect(shownToday.length).toBeGreaterThan(40);
   });
 
-  it('docks markets, chart, the positions under the chart and a full-height ticket, with resizable borders', () => {
+  it('docks the account over the markets, the chart, the recent orders over the positions and the ticket below them, with resizable borders', () => {
     render(perps());
-    for (const id of ['perps-markets', 'perps-chart', 'perps-blotter', 'perps-ticket', 'perps-totals', 'perps-bar'])
+    for (const id of [
+      'perps-account',
+      'perps-markets',
+      'perps-chart',
+      'perps-orders',
+      'perps-blotter',
+      'perps-ticket',
+      'perps-totals',
+      'perps-bar',
+    ])
       expect(host.querySelector(`[data-testid="${id}"]`), id).not.toBeNull();
     expect(host.querySelector('[data-testid="perps-markets"] [data-testid="venue-contract-list"]')).not.toBeNull();
     expect(host.querySelector('[data-testid="perps-blotter"] [data-testid="venue-blotter"]')).not.toBeNull();
     expect(host.querySelector('[data-testid="perps-ticket"] [data-testid="venue-ticket"]')).not.toBeNull();
-    expect(host.querySelector('[data-testid="perps-totals"] .xd-risk-row')).not.toBeNull();
+    expect(host.querySelector('[data-testid="perps-account"] [data-testid="perps-totals"] .xd-risk-row')).not.toBeNull();
     const borders = [...host.querySelectorAll('[role="separator"]')];
     expect(borders.map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Resize Account and Markets',
       'Resize the markets column',
-      'Resize the chart and the positions',
       'Resize the order column',
+      'Resize Recent orders and Positions and orders',
     ]);
     // An arrow key moves a border, a double click puts it back.
     const frame = host.querySelector<HTMLElement>('[data-testid="perps-frame"]')!;
@@ -448,9 +458,13 @@ describe('/trade/perps, the new perp desk', () => {
     expect(frame.style.gridTemplateColumns).toBe(before);
   });
 
-  it('heads each panel with a search field showing its market and a ⋮ menu (#12038)', () => {
+  it('heads each panel that follows a market with a search field showing it, and every panel with a ⋮ menu (#12038)', () => {
     render(perps());
-    const heads = () => [...host.querySelectorAll('[data-testid^="perps-"] > .pd-panel-head')];
+    const all = () => [...host.querySelectorAll('[data-testid^="perps-"] > .pd-panel-head')];
+    expect(all()).toHaveLength(6);
+    for (const head of all()) expect(head.querySelector('button[aria-label="Panel menu"]')).not.toBeNull();
+    // The chart, the recent orders, the positions and the ticket; the account and the markets list follow no one market.
+    const heads = () => all().filter((head) => head.querySelector('.pd-panel-search'));
     expect(heads()).toHaveLength(4);
     for (const head of heads()) {
       const field = head.querySelector<HTMLInputElement>('input[type="text"]');
@@ -462,7 +476,7 @@ describe('/trade/perps, the new perp desk', () => {
       expect(more?.querySelector('svg')).not.toBeNull();
     }
     // A market typed in one panel's field, any case, and chosen with Enter: every linked panel follows it.
-    const field = heads()[1]!.querySelector<HTMLInputElement>('input')!;
+    const field = heads()[0]!.querySelector<HTMLInputElement>('input')!;
     const type = (value: string) =>
       act(() => {
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, value);
@@ -645,7 +659,7 @@ describe('/trade/perps, the new perp desk', () => {
 
 // ---- The layouts: presets as tabs, the person's own layouts kept on the device, and panel link groups --------
 
-const tabs = () => [...host.querySelectorAll<HTMLElement>('[data-testid="perps-layouts"] .pd-tab-main')].map((b) => b.textContent);
+const tabs = () => [...host.querySelectorAll<HTMLElement>('[data-testid="perps-layouts"] .tab-main')].map((b) => b.textContent);
 const shownTab = () => host.querySelector('[data-testid="perps-layouts"] [aria-current="true"]')?.textContent;
 const panelMarket = (testId: string) => host.querySelector<HTMLInputElement>(`[data-testid="${testId}"] .pd-panel-search input`)?.value;
 const press = (el: Element | null | undefined) => {
@@ -673,8 +687,8 @@ describe("/trade/perps's layouts", () => {
     expect(shownTab()).toBe('Trade');
     const panels = () =>
       [...host.querySelectorAll('[data-testid="perps-frame"] section.pd-panel')].map((el) => el.getAttribute('data-testid'));
-    expect(panels()).toEqual(['perps-markets', 'perps-chart', 'perps-blotter', 'perps-ticket']);
-    press(host.querySelector('[data-testid="perps-layout-chart-focus"] .pd-tab-main'));
+    expect(panels()).toEqual(['perps-account', 'perps-markets', 'perps-chart', 'perps-orders', 'perps-blotter', 'perps-ticket']);
+    press(host.querySelector('[data-testid="perps-layout-chart-focus"] .tab-main'));
     expect(shownTab()).toBe('Chart focus');
     expect(panels()).toEqual(['perps-chart', 'perps-blotter', 'perps-ticket']);
     key({ key: 'ArrowRight', code: 'ArrowRight', altKey: true });
@@ -683,7 +697,7 @@ describe("/trade/perps's layouts", () => {
     // The second chart is in its own group, on another market; the first is on the desk's.
     expect(panelMarket('perps-chart')).toBe('BTC-PERP');
     expect(panelMarket('perps-chart-2')).toBe('ETH-PERP');
-    expect(host.querySelector('[data-testid="perps-chart-2"] .pd-link')?.getAttribute('aria-label')).toBe('Link group 2, on ETH-PERP');
+    expect(host.querySelector('[data-testid="perps-chart-2"] .color-chip')?.getAttribute('aria-label')).toBe('Link group 2, on ETH-PERP');
     // Each chart has its own alert control, for the market it shows.
     const alertOf = (testId: string) => {
       const menu = host.querySelector<HTMLButtonElement>(`[data-testid="${testId}"] button[aria-label="Panel menu"]`)!;
@@ -694,7 +708,7 @@ describe("/trade/perps's layouts", () => {
     };
     expect(alertOf('perps-chart')).toBe('Add a price alert on BTC-PERP');
     expect(alertOf('perps-chart-2')).toBe('Add a price alert on ETH-PERP');
-    expect(host.querySelector('[data-testid="perps-ticket"] .pd-link')?.getAttribute('aria-label')).toBe('Link group 1, on BTC-PERP');
+    expect(host.querySelector('[data-testid="perps-ticket"] .color-chip')?.getAttribute('aria-label')).toBe('Link group 1, on BTC-PERP');
     key({ key: 'ArrowRight', code: 'ArrowRight', altKey: true });
     expect(shownTab()).toBe('Scanner');
     expect(panels()).toEqual(['perps-scanner', 'perps-chart', 'perps-ticket']);
@@ -703,7 +717,7 @@ describe("/trade/perps's layouts", () => {
     expect(panels()).toEqual(['perps-pnl', 'perps-closed-trades', 'perps-blotter', 'perps-ticket']);
     // The account's panels follow no market: nothing to search or link in them.
     for (const id of ['perps-pnl', 'perps-closed-trades'])
-      expect(host.querySelectorAll(`[data-testid="${id}"] :is(.pd-link, .pd-panel-search)`), id).toHaveLength(0);
+      expect(host.querySelectorAll(`[data-testid="${id}"] :is(.color-chip, .pd-panel-search)`), id).toHaveLength(0);
     key({ key: 'ArrowRight', code: 'ArrowRight', altKey: true });
     expect(shownTab()).toBe('Options');
     expect(panels()).toEqual(['perps-chart', 'perps-option-payoff', 'perps-option-chain', 'perps-ticket']);
@@ -724,7 +738,7 @@ describe("/trade/perps's layouts", () => {
     const perpTicket = () => host.querySelector('[data-testid="venue-ticket"]');
     const kept = perpTicket();
     expect(kept).not.toBeNull();
-    press(host.querySelector('[data-testid="perps-layout-options"] .pd-tab-main'));
+    press(host.querySelector('[data-testid="perps-layout-options"] .tab-main'));
     expect(perpTicket()).toBe(kept);
     expect(kept!.closest('[hidden]')).not.toBeNull();
     expect(host.querySelector('[data-testid="perps-ticket"] .pd-option-ticket section')).not.toBeNull();
@@ -734,7 +748,7 @@ describe("/trade/perps's layouts", () => {
     expect(kept!.closest('[hidden]')).toBeNull();
     expect(host.querySelector('[data-testid="perps-ticket"] .pd-option-ticket section')).toBeNull();
     // Another layout shows it too, the same ticket still.
-    press(host.querySelector('[data-testid="perps-layout-trade"] .pd-tab-main'));
+    press(host.querySelector('[data-testid="perps-layout-trade"] .tab-main'));
     expect(perpTicket()).toBe(kept);
     expect(kept!.closest('[hidden]')).toBeNull();
   });
@@ -742,7 +756,7 @@ describe("/trade/perps's layouts", () => {
   it("an empty positions tab's Trade brings the hidden perpetual ticket up too", () => {
     mockState.positions = [];
     render(perps());
-    press(host.querySelector('[data-testid="perps-layout-options"] .pd-tab-main'));
+    press(host.querySelector('[data-testid="perps-layout-options"] .tab-main'));
     press(host.querySelector('[data-testid="perps-panel-add"]'));
     press(host.querySelector('[data-testid="perps-gallery-positions"]'));
     expect(host.querySelector('[data-testid="venue-ticket"]')!.closest('[hidden]')).not.toBeNull();
@@ -799,13 +813,12 @@ describe("/trade/perps's layouts", () => {
     expect(tabs()).toEqual(['Trade', 'Chart focus', 'Two charts', 'Scanner', 'P&L', 'Options', 'Two charts 2']);
     expect(shownTab()).toBe('Two charts 2');
     expect(host.querySelector('[data-testid="perps-chart-2"]')).not.toBeNull();
-    // Alt+N opens it too; from scratch: a chart and the order.
+    // Alt+N opens it too; from scratch: only the positions and orders.
     key({ key: 'ñ', code: 'KeyN', altKey: true });
     press(host.querySelector('[data-testid="perps-preset-scratch"]'));
     expect(shownTab()).toBe('New layout');
     expect([...host.querySelectorAll('[data-testid="perps-frame"] section.pd-panel')].map((el) => el.getAttribute('data-testid'))).toEqual([
-      'perps-chart',
-      'perps-ticket',
+      'perps-blotter',
     ]);
     // Rename: another layout's name is refused and nothing changes; a free one is taken.
     pick(host.querySelector('[data-testid="perps-layout-layout-8"] button[aria-haspopup="menu"]'), 'perps-rename-layout-8');
@@ -847,16 +860,16 @@ describe("/trade/perps's layouts", () => {
   it('a border moves a grid step and is kept; a double click puts it back where the preset has it', () => {
     render(perps());
     const frame = () => host.querySelector<HTMLElement>('[data-testid="perps-frame"]')!;
-    expect(frame().style.gridTemplateColumns).toMatch(/^19fr .* 5fr$/);
+    expect(frame().style.gridTemplateColumns).toMatch(/^18fr .* 6fr$/);
     const ticketBorder = host.querySelector<HTMLElement>('[aria-label="Resize the order column"]')!;
     act(() => ticketBorder.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })));
-    expect(frame().style.gridTemplateColumns).toMatch(/^18fr .* 6fr$/);
+    expect(frame().style.gridTemplateColumns).toMatch(/^17fr .* 7fr$/);
     act(() => root!.unmount());
     root = null;
     render(perps());
-    expect(frame().style.gridTemplateColumns).toMatch(/^18fr .* 6fr$/);
+    expect(frame().style.gridTemplateColumns).toMatch(/^17fr .* 7fr$/);
     act(() => host.querySelector('[aria-label="Resize the order column"]')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
-    expect(frame().style.gridTemplateColumns).toMatch(/^19fr .* 5fr$/);
+    expect(frame().style.gridTemplateColumns).toMatch(/^18fr .* 6fr$/);
   });
 
   it("a symbol change reaches only its link group; one that reaches the order's group moves the ticket, which drops what it prepared and prepares again", () => {
@@ -886,7 +899,7 @@ describe("/trade/perps's layouts", () => {
     expect(ticketNode()).not.toBe(before);
     expect(ticketNode()).not.toBeNull();
     expect(mockState.reads).toContain('best:SOL-PERP');
-    expect(host.querySelector('[data-testid="perps-ticket"] .pd-link')?.getAttribute('aria-label')).toBe('Link group 2, on SOL-PERP');
+    expect(host.querySelector('[data-testid="perps-ticket"] .color-chip')?.getAttribute('aria-label')).toBe('Link group 2, on SOL-PERP');
     // A chart in group 1, now alone, changes only itself.
     const first = host.querySelector<HTMLInputElement>('[data-testid="perps-chart"] .pd-panel-search input')!;
     act(() => first.dispatchEvent(new FocusEvent('focus')));
@@ -899,7 +912,7 @@ describe("/trade/perps's layouts", () => {
   it('a market picked in the scanner moves its whole link group: the chart, the ticket and the address (#12705)', () => {
     history.replaceState(null, '', '/trade/perps?symbol=BTC-PERP');
     render(perps());
-    press(host.querySelector('[data-testid="perps-layout-scanner"] .pd-tab-main'));
+    press(host.querySelector('[data-testid="perps-layout-scanner"] .tab-main'));
     expect([panelMarket('perps-chart'), panelMarket('perps-ticket')]).toEqual(['BTC-PERP', 'BTC-PERP']);
     press(host.querySelector('[data-testid="perps-scan"] button[aria-label^="ETH-PERP"]'));
     expect([panelMarket('perps-scanner'), panelMarket('perps-chart'), panelMarket('perps-ticket')]).toEqual([
@@ -928,11 +941,11 @@ describe("/trade/perps's layouts", () => {
     chooseOnChart('eth');
     expect([panelMarket('perps-chart'), panelMarket('perps-ticket'), symbol()]).toEqual(['ETH-PERP', 'ETH-PERP', 'ETH-PERP']);
     // Trade, on SOL-PERP.
-    press(host.querySelector('[data-testid="perps-layout-trade"] .pd-tab-main'));
+    press(host.querySelector('[data-testid="perps-layout-trade"] .tab-main'));
     chooseOnChart('sol');
     expect([panelMarket('perps-chart'), panelMarket('perps-ticket'), symbol()]).toEqual(['SOL-PERP', 'SOL-PERP', 'SOL-PERP']);
     // Back to Trade 2: its ETH-PERP comes back on the chart, the ticket and the address.
-    press(host.querySelector('[data-testid="perps-layout-layout-7"] .pd-tab-main'));
+    press(host.querySelector('[data-testid="perps-layout-layout-7"] .tab-main'));
     expect(shownTab()).toBe('Trade 2');
     expect([panelMarket('perps-chart'), panelMarket('perps-ticket'), symbol()]).toEqual(['ETH-PERP', 'ETH-PERP', 'ETH-PERP']);
     // A market chosen in Markets is kept on the layout too: Trade 2 on BTC-PERP, then away and back by key.
@@ -974,6 +987,7 @@ describe("/trade/perps's layouts", () => {
 describe("/trade/perps's panel gallery", () => {
   const panels = () =>
     [...host.querySelectorAll('[data-testid="perps-frame"] section.pd-panel')].map((el) => el.getAttribute('data-testid'));
+  const TRADE = ['perps-account', 'perps-markets', 'perps-chart', 'perps-orders', 'perps-blotter', 'perps-ticket'];
   const card = (type: string) => host.querySelector<HTMLButtonElement>(`[data-testid="perps-gallery-${type}"]`)!;
   const remove = (testId: string) =>
     pick(host.querySelector(`[data-testid="${testId}"] button[aria-label="Panel menu"]`), `${testId}-remove`);
@@ -985,23 +999,21 @@ describe("/trade/perps's panel gallery", () => {
     const size = ticket!.querySelector<HTMLInputElement>('input')!;
     typeInto(size, '0.25');
     remove('perps-markets');
-    expect(panels()).toEqual(['perps-chart', 'perps-blotter', 'perps-ticket']);
+    expect(panels()).toEqual(['perps-account', 'perps-chart', 'perps-orders', 'perps-blotter', 'perps-ticket']);
     openGallery();
     expect(card('order-entry').disabled).toBe(true);
     expect(card('order-entry').textContent).toContain('On the desk');
     press(card('watchlist'));
-    expect(panels()).toEqual(['perps-markets', 'perps-chart', 'perps-blotter', 'perps-ticket']);
+    expect(panels()).toEqual(TRADE);
     // A card adds its panel and closes the gallery.
     expect(host.querySelector('[data-testid="perps-gallery"]')).toBeNull();
-    for (const type of ['depth', 'tape', 'orders', 'account']) {
+    for (const type of ['depth', 'tape']) {
       openGallery();
       press(card(type));
     }
     openGallery();
     expect(card('watchlist').disabled).toBe(true);
-    for (const id of ['perps-depth', 'perps-tape', 'perps-orders', 'perps-account']) expect(panels()).toContain(id);
-    // The orders panel lists the same resting order as the blotter's Orders tab.
-    expect(host.querySelector('[data-testid="perps-orders"]')?.textContent).toContain('55,000');
+    for (const id of ['perps-depth', 'perps-tape']) expect(panels()).toContain(id);
     expect(host.querySelector('[data-testid="venue-ticket"]')).toBe(ticket);
     expect(size.value).toBe('0.25');
     // Escape inside the gallery closes it and puts focus back on its key.
@@ -1019,14 +1031,31 @@ describe("/trade/perps's panel gallery", () => {
   it('with the order panel removed the open order is still listed, and Long on the book brings the ticket back', () => {
     render(perps());
     remove('perps-ticket');
-    expect(panels()).toEqual(['perps-markets', 'perps-chart', 'perps-blotter']);
+    expect(panels()).toEqual(TRADE.filter((id) => id !== 'perps-ticket'));
     tabTo('Open orders');
     expect(host.querySelector('[data-testid="venue-blotter"]')?.textContent).toContain('55,000');
     press(host.querySelector('[data-testid="perps-book-long"]'));
-    expect(panels()).toEqual(['perps-markets', 'perps-chart', 'perps-blotter', 'perps-ticket']);
+    expect(panels()).toEqual(TRADE);
     // It comes back filled with the ladder's size.
     const values = [...host.querySelectorAll<HTMLInputElement>('[data-testid="venue-ticket"] input')].map((el) => el.value);
     expect(values).toContain('0.01');
+  });
+
+  it('a press outside closes the new-layout chooser and the gallery', () => {
+    render(perps());
+    for (const [opener, box] of [
+      ['perps-layout-add', 'perps-presets'],
+      ['perps-panel-add', 'perps-gallery'],
+    ]) {
+      press(host.querySelector(`[data-testid="${opener}"]`));
+      const shown = () => host.querySelector(`[data-testid="${box}"]`);
+      act(() => shown()!.dispatchEvent(new Event('pointerdown', { bubbles: true, composed: true })));
+      expect(shown(), box).not.toBeNull();
+      act(() =>
+        host.querySelector('[data-testid="perps-chart"]')!.dispatchEvent(new Event('pointerdown', { bubbles: true, composed: true })),
+      );
+      expect(shown(), box).toBeNull();
+    }
   });
 
   it('on a computer, with no Order panel, an order opens the ticket over the desk; it keeps what is typed when closed (#12731)', () => {
@@ -1036,7 +1065,7 @@ describe("/trade/perps's panel gallery", () => {
       remove('perps-ticket');
       const float = () => host.querySelector<HTMLElement>('[data-testid="perps-floating-ticket"]');
       press(host.querySelector('[data-testid="perps-book-long"]'));
-      expect(panels()).toEqual(['perps-markets', 'perps-chart', 'perps-blotter']);
+      expect(panels()).toEqual(TRADE.filter((id) => id !== 'perps-ticket'));
       const size = [...float()!.querySelectorAll<HTMLInputElement>('[data-testid="venue-ticket"] input')].find(
         (el) => el.value === '0.01',
       )!;
@@ -1056,19 +1085,20 @@ describe("/trade/perps's panel gallery", () => {
     }
   });
 
-  it('Start from scratch opens the gallery', () => {
+  it('Start from scratch opens only the positions and orders, and the gallery to add the rest', () => {
     render(perps());
     press(host.querySelector('[data-testid="perps-layout-add"]'));
     press(host.querySelector('[data-testid="perps-preset-scratch"]'));
     expect(host.querySelector('[data-testid="perps-gallery"]')).not.toBeNull();
-    press(card('positions'));
-    expect(panels()).toEqual(['perps-chart', 'perps-blotter', 'perps-ticket']);
+    expect(panels()).toEqual(['perps-blotter']);
+    press(card('chart'));
+    expect(panels()).toContain('perps-chart');
   });
 
   it('a panel moves from its menu, trading places with the one beside it', () => {
     render(perps());
-    pick(host.querySelector('[data-testid="perps-ticket"] button[aria-label="Panel menu"]'), 'perps-ticket-move-start');
-    expect(panels()).toEqual(['perps-markets', 'perps-ticket', 'perps-blotter', 'perps-chart']);
+    pick(host.querySelector('[data-testid="perps-blotter"] button[aria-label="Panel menu"]'), 'perps-blotter-move-top');
+    expect(panels()).toEqual(['perps-account', 'perps-markets', 'perps-chart', 'perps-blotter', 'perps-orders', 'perps-ticket']);
   });
 });
 
@@ -1369,11 +1399,11 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
     expect(orders.querySelector('tr[data-client-order-id="0xabc"] td[data-status="open"]')).not.toBeNull();
     const css = readFileSync(join(process.cwd(), 'src/screens/trade/perps/blotter.css'), 'utf8');
     expect(css).toMatch(
-      /\.pd-blotter td\[data-status='canceled'\] > bdi \{[^}]*border: 1px solid var\(--lit-line-strong\);[^}]*border-radius: 999rem;/,
+      /\.pd-blotter td\[data-status='canceled'\] > bdi \{[^}]*border-radius: 0\.7143rem;[^}]*color: var\(--lit-down-text\);/,
     );
   });
 
-  it('lists a cancelled limit order in History’s recent orders, as an outlined Cancelled chip (#12197)', () => {
+  it('lists a cancelled limit order in History’s recent orders, as a Cancelled chip (#12197)', () => {
     const cancelled = {
       ...mockState.orders[0]!,
       symbol: 'ETH-PERP',
@@ -1701,12 +1731,13 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
     }
   });
 
-  it('keeps the totals strip with the 0.65 s flatten hold at the top', () => {
+  it('keeps the risk totals and the 0.65 s flatten hold on every layout', () => {
     render(perps());
-    const totals = host.querySelector('[data-testid="perps-totals"]')!;
-    expect(totals.querySelector('[data-testid="venue-flatten"]')).not.toBeNull();
-    const frame = host.querySelector('[data-testid="perps-frame"]')!;
-    expect(totals.compareDocumentPosition(frame) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    for (const code of ['Digit1', 'Digit2', 'Digit3', 'Digit4']) {
+      key({ key: '¡', code, altKey: true });
+      expect(host.querySelectorAll('[data-testid="perps-totals"] [data-testid="venue-flatten"]'), code).toHaveLength(1);
+      expect(host.querySelectorAll('[data-testid="perps-totals"] [data-testid="venue-risk-strip"]'), code).toHaveLength(1);
+    }
   });
 
   it('leaves today’s /trade/futures desk as it is: no sort keys, no desk empty state', () => {
@@ -1870,11 +1901,11 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     expect(ticket().querySelector('[role="dialog"]')).toBeNull();
   });
 
-  it('trading hotkeys work on the full desk after closing Hotkeys: Shift+Q focuses size, Shift+S prepares a short limit at the bid, and F holds flatten (#12593)', async () => {
+  it('trading hotkeys work on the full desk after closing the shortcuts: Shift+Q focuses size, Shift+S prepares a short limit at the bid, and F holds flatten (#12593)', async () => {
     mockState.best = { bid: '59999.9', ask: '60000.1' };
     render(perps());
-    // Open Hotkeys → Trading, then close the dialog.
-    act(() => host.querySelector<HTMLButtonElement>('[data-testid="perps-hotkeys"]')!.click());
+    // Open the settings key's Keyboard shortcuts → Trading, then close the dialog.
+    pick(host.querySelector('[data-testid="perps-settings-key"]'), 'perps-menu-shortcuts');
     act(() => document.querySelector<HTMLButtonElement>('[data-testid="perps-shortcuts-tab-trading"]')!.click());
     const shortcuts = document.querySelector<HTMLElement>('[data-testid="perps-shortcuts"]')!;
     expect(shortcuts.textContent).toContain('Edit the size');

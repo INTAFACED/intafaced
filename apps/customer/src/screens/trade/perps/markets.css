@@ -1,6 +1,5 @@
 /*
- * The perp desk's markets column (DeskMarkets.tsx) and its top bar's account chip and Hotkeys entry (DeskAccount.tsx),
- * measured from the redesign's watchlist panel, symbol search and account panel: a 34px head with the list's name, an
+ * The perp desk's markets column (DeskMarkets.tsx), measured from the redesign's watchlist panel and symbol search: a 34px head with the list's name, an
  * 11px header row, 41px rows with a quiet rank, the picked row tinted with a bar at its start, "+ Add" at the foot; the
  * search a 320px panel with 26px chips, 11.5px group titles and 32px rows. Sizes in rem (the desk's 14px root). Every
  * colour is a role token; the desk's root re-values them to Lime A, and colour sits only on figures.
@@ -24,24 +23,14 @@
   gap: 0.25rem;
   min-block-size: 2.43rem;
 }
-.pdm-head svg,
 .pdm-add svg,
-.pdm-search svg,
-.pdx-anchor svg {
+.pdm-search svg {
   inline-size: 1rem;
   block-size: 1rem;
 }
-.pdm-title {
-  gap: 0.4rem;
-}
-.pdm-title > span {
-  color: var(--lit-text-1);
-  font-size: 1.214rem;
-  font-weight: 500;
-  letter-spacing: -0.01em;
-}
-.pdm-title > svg {
-  color: var(--lit-text-3);
+/* The panel's body already keeps the side gutters. */
+.pdm .watchlist-title {
+  margin-inline: 0;
 }
 
 /* The switcher's list, under the head, in place. */
@@ -109,10 +98,10 @@
 .pdm-table .lt-market-rank {
   font-size: 0.786rem;
 }
-/* The redesign's watchlist spacing: a quarter-rem each side of a cell and a half-rem after the coin, so the column holds
+/* The redesign's watchlist spacing: an eighth-rem each side of a cell and a half-rem after the coin, so the column holds
    the rank, the market, the mark, funding and open interest whole with a live venue's figures. */
 .pdm-table .lt-table-dense :is(th, td) {
-  padding-inline: 0.25rem;
+  padding-inline: 0.125rem;
 }
 .pdm-table .lt-market-name {
   gap: 0.5rem;
@@ -128,6 +117,47 @@
   padding-block: 0.25rem;
 }
 
+/* At a computer's width, the redesign's list: one line a market, its header line lower, rules from edge to edge, the TEST
+   mark beside the list's name. */
+@container room (min-width: 1024px) {
+  [data-type='watchlist'] > .widget-chrome {
+    flex-basis: 2.4286rem;
+    height: 2.4286rem;
+  }
+  .pdm-head {
+    min-block-size: 2.1429rem;
+  }
+  .pdm-table {
+    margin-block-start: 1.7143rem;
+    margin-inline: -1rem;
+  }
+  .pdm-table .lt-table-dense :is(th, td):first-child {
+    padding-inline-start: 1rem;
+  }
+  .pdm-table .lt-table-dense :is(th, td):last-child {
+    padding-inline-end: 1rem;
+  }
+  .pdm-table tbody::before {
+    content: '';
+    display: block;
+    block-size: 1.1429rem;
+  }
+  .pdm-table .lt-market-name > :not(.lt-market-text),
+  .pdm-table .lt-market-symbol {
+    display: none;
+  }
+  .pdm-table .lt-market-full {
+    color: var(--lit-text-1);
+    font-weight: 500;
+  }
+  .pdm-test {
+    position: absolute;
+    inset-block-start: 0.4286rem;
+    inset-inline-end: 0;
+    padding: 0;
+  }
+}
+
 /* On a phone each row is a grid (the kit's phone rule): it grows with a name that wraps, never spilling into the next. */
 @container room (max-width: 599px) {
   .pdm-table .lt-table tbody tr {
@@ -136,8 +166,10 @@
 }
 
 /* "+ Add" at the foot, a 41px row. */
-.pdm-add {
+.pdm > .pdm-add {
+  display: flex;
   align-self: flex-start;
+  align-items: center;
   gap: 0.5rem;
   min-block-size: 2.93rem;
 }
@@ -211,89 +243,4 @@
   color: var(--lit-text-3);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* The account chip and its panel, under the top bar at the desk's end (the alerts panel's size and chrome). */
-.pdx-anchor {
-  position: relative;
-  min-inline-size: 0;
-  max-inline-size: 100%;
-}
-/* The equity and its asset: on a narrow phone at large text the chip wraps between them, never past the bar. */
-.pdx-chip {
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  max-inline-size: 100%;
-}
-.pdx-panel {
-  position: absolute;
-  inset-block-start: calc(100% + 0.4rem);
-  inset-inline-end: 0;
-  z-index: 30;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  inline-size: 21rem;
-  padding-block-end: 0.75rem;
-  padding-inline: 0.875rem;
-  border: 1px solid var(--lit-line);
-  border-radius: var(--lit-radius-panel);
-  background: var(--lit-solid-bg-raised);
-  box-shadow: var(--lit-solid-shadow);
-  color: var(--lit-text-1);
-  outline: none;
-}
-.pdx-panel:focus-visible {
-  border-color: var(--lit-focus);
-}
-.pdx-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-block-size: 3rem;
-  border-block-end: 1px solid var(--lit-line);
-}
-.pdx-title {
-  margin: 0;
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-.pdx-body {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-}
-.pdx-label,
-.pdx-note {
-  margin: 0;
-  color: var(--lit-text-2);
-  font-size: 0.857rem;
-}
-.pdx-equity {
-  margin: 0;
-  font-size: var(--lit-type-figure-size);
-  line-height: var(--lit-type-figure-line);
-  font-weight: var(--lit-type-figure-weight);
-}
-.pdx-today {
-  margin: 0;
-  font-size: 0.857rem;
-}
-.pdx-today[data-sign='up'] {
-  color: var(--lit-up-text);
-}
-.pdx-today[data-sign='down'] {
-  color: var(--lit-down-text);
-}
-
-/* A phone, or a narrow window: the account key may sit mid-bar, so its panel hangs from the bar's end edge, under the
-   whole bar, and narrows to fit the window. */
-@container room (max-width: 1023px) {
-  .pdx-anchor {
-    position: static;
-  }
-  .pdx-panel {
-    inset-inline-end: 0.5rem;
-    max-inline-size: calc(100% - 1rem);
-  }
 }

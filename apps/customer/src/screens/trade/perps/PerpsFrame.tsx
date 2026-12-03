@@ -1,6 +1,6 @@
 import { useCallback, useId, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { Bell, LayoutTemplate, Maximize, Minimize, Plus } from 'lucide-react';
+import { Minimize } from 'lucide-react';
 import { Button, Field, Menu, PortalContainer, SplitBorder, SplitCell, SplitGrid } from '@intafaced/ui/lit';
 import { Dialog, RoomFrame } from '@intafaced/ui/lit/templates';
 import {
@@ -14,12 +14,14 @@ import { TestMark } from '../../../features/trade/venue/VenueKit';
 import { useRunning } from '../../../shared/running';
 import { layoutsCopy, refusalKey } from '../desk/saved-layouts-copy';
 import { useSession } from '../../../features/session/session';
-import { useEventListener } from '../../../shared/outside';
+import { barSlot } from '../../../shared/bar-slots';
+import { useEventListener, useMediaQuery } from '../../../shared/outside';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
 import { perpsCopy, presetNames } from './copy';
 import { DeskSettingsKey } from './DeskSettings';
 import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
-import { AccountChip, AccountInfo, HotkeysEntry } from './DeskAccount';
+import { AccountEdit, AccountInfo } from './DeskAccount';
+import { DeskIcon, type DeskIconName } from './desk-icons';
 import { DeskMarkets } from './DeskMarkets';
 import { AccountPnl, ClosedTrades } from './DeskPnl';
 import { OptionChain, OptionPayoff, OptionTicket, useDeskOptions, type DeskOptions } from './DeskOptions';
@@ -34,6 +36,7 @@ import { useTradingKeys } from './trading-keys';
 import {
   activeLayout,
   addPanel,
+  belowOf,
   canRemove,
   chooseIn,
   createLayout,
@@ -76,15 +79,17 @@ import {
 } from './layouts';
 
 /**
- * The new perp desk's frame (Desk 1's arrangement, the redesign's chrome): the top bar with the layout tabs, the totals
- * strip, then the shown layout's panels in docked columns (`layouts.ts`). The presets are Trade (markets, the
- * chart over the positions, the order ticket a full-height column), Chart focus (no markets column, a taller chart),
- * Two charts (a second chart in its own link group), Scanner (the market scanner, the chart and the ticket),
- * P&L (the account's value, P&L and closed trades over the positions) and Options (the options chain, payoff and ticket, DeskOptions.tsx). Every border between panels is dragged (or moved with the arrow
- * keys) a grid step at a time; a double click puts it back where the layout's preset has it. Add panel opens the gallery; a
- * panel is dragged by its name onto another, or moved and removed from its ⋮ menu. Each change is kept with the account, or
- * on this device signed out (`layouts-book.ts`). The frame fills the window below the app's bar, each panel scrolling on its own, so the page itself never
- * scrolls on a computer. On a phone the panels stack in the page.
+ * The perp desk's frame, the redesign's: one slim top bar with the layouts, then the shown layout's panels in docked
+ * columns (`layouts.ts`). The presets are Trade (the account over the markets, a tall chart, the recent orders over the
+ * positions, the order ticket below them), Chart focus, Two charts (a second chart in its own link group), Scanner, P&L and
+ * Options (the chain, payoff and ticket, DeskOptions.tsx).
+ * Every border between panels is dragged (or moved with the arrow keys) a grid step at a time; a double click puts it back
+ * where the layout's preset has it. Add panel opens the gallery; a panel is dragged by its head onto another, or moved and
+ * removed from its ⋮ menu. Each change is kept with the account, or on this device signed out (`layouts-book.ts`).
+ *
+ * On a computer the frame is the whole window: the app's own bar gives way, its links, notifications and account drawn in
+ * this one (`bar-slots.ts`), each panel scrolls on its own and the page never does. On a phone the app's bar stays and the
+ * panels stack in the page.
  */
 export function PerpsFrame(parts: DeskParts) {
   const { t } = perpsCopy.useCopy();
@@ -165,12 +170,8 @@ export function PerpsFrame(parts: DeskParts) {
     openAlert: (symbol: string) => setAlertDialog({ mode: 'create', symbol }),
   };
   return (
-    <RoomFrame
-      template="desk"
-      mode="pro"
-      title={t('Perpetuals')}
-      state={{ kind: 'ready' }}
-      bar={
+    <RoomFrame template="desk" mode="pro" title={t('Perpetuals')} state={{ kind: 'ready' }}>
+      <div className="pd-room rd" ref={fit}>
         <TopBar
           parts={parts}
           alertsOpen={alertsOpen}
@@ -199,9 +200,6 @@ export function PerpsFrame(parts: DeskParts) {
           }
           layer={layer}
         />
-      }
-    >
-      <div className="pd-room" ref={fit}>
         <DeskAlerts
           market={parts.market}
           perps={parts.perps}
@@ -241,13 +239,11 @@ export function PerpsFrame(parts: DeskParts) {
             </Button>
           </p>
         ) : null}
-        <div className="pd-totals" data-testid="perps-totals">
-          {parts.totals}
-        </div>
         {tree ? (
           <Node
             tree={tree}
             root
+            below={belowOf(desk)}
             box={(panel) => boxOf(ticket.open && panel === order ? 'ticket-away' : boxKey(panel))}
             drag={drag}
             desk={desk}
@@ -358,27 +354,28 @@ function LayoutTabs({
   const { id: popover, key: add } = usePopover(adding, () => setAdding(false));
   return (
     <div className="pd-layouts">
-      <nav className="pd-tabs lt-scroll-row" aria-label={t('Layouts')} data-testid="perps-layouts">
+      <nav className="workspace-tabs lt-scroll-row" aria-label={t('Layouts')} data-testid="perps-layouts">
         {state.layouts.map((one, i) => {
           const shown = one.id === state.active;
           return (
-            <div key={one.id} className="pd-tab" data-active={shown || undefined} data-testid={`perps-layout-${one.id}`}>
+            <div key={one.id} className={shown ? 'tab-pill tab-pill--active' : 'tab-pill'} data-testid={`perps-layout-${one.id}`}>
               <Button
-                tone="quiet"
-                size="sm"
-                className="pd-tab-main"
+                tone="bare"
+                className="tab-main"
                 aria-current={shown ? 'true' : undefined}
                 title={i < 8 ? t('Layout key', { n: i + 1 }) : undefined}
                 onClick={() => move((held) => switchTo(held, one.id))}
               >
-                {one.name}
+                <DeskIcon name={LAYOUT_ICON[one.desk.preset ?? ''] ?? 'layout'} />
+                <span>{one.name}</span>
               </Button>
+              <span className="tab-sep" aria-hidden="true" />
               <Menu
-                tone="quiet"
-                size="sm"
+                tone="bare"
+                className="tab-glyph"
                 align="start"
                 triggerLabel={t('Layout menu', { name: one.name })}
-                label={<LayoutTemplate aria-hidden="true" />}
+                label={<DeskIcon name="layout" />}
                 container={layer}
                 items={[
                   { key: 'rename', label: t('Rename layout'), onSelect: () => setRenaming(one), testId: `perps-rename-${one.id}` },
@@ -398,8 +395,8 @@ function LayoutTabs({
       <div className="pd-add">
         <Button
           ref={add}
-          tone="quiet"
-          size="sm"
+          tone="bare"
+          className="plus-btn"
           aria-label={t('New layout key')}
           title={t('New layout key')}
           aria-expanded={adding}
@@ -407,7 +404,7 @@ function LayoutTabs({
           onClick={() => setAdding(!adding)}
           data-testid="perps-layout-add"
         >
-          <Plus aria-hidden="true" />
+          <DeskIcon name="plus" />
         </Button>
         {adding ? (
           <div id={popover} className="lo-panel lo-menu lo-presets" role="dialog" aria-label={t('New layout')} data-testid="perps-presets">
@@ -469,6 +466,14 @@ function LayoutTabs({
     </div>
   );
 }
+
+/** Each preset's icon on its tab; a layout started from scratch has the plain one. */
+const LAYOUT_ICON: Partial<Record<string, DeskIconName>> = {
+  trade: 'grid',
+  'chart-focus': 'market',
+  'two-charts': 'list',
+  scanner: 'scan',
+};
 
 const REFUSAL_WORDS: Record<Exclude<Refusal, 'too-many' | 'last'>, 'Name blank' | 'Name too long' | 'Name taken'> = {
   blank: 'Name blank',
@@ -536,26 +541,28 @@ function ScratchArt() {
 function PresetArt({ desk }: { desk: DeskWorkspaceV2 }) {
   return (
     <span className="pd-preset-art" aria-hidden="true">
-      {desk.panels.map((panel) => (
-        <span
-          key={panel.id}
-          data-type={panel.type}
-          style={{
-            gridColumn: `${panel.grid.x + 1} / span ${panel.grid.w}`,
-            gridRow: `${panel.grid.y + 1} / span ${panel.grid.h}`,
-          }}
-        >
-          <svg viewBox="0 0 46 48" preserveAspectRatio="xMidYMid meet">
-            {panel.type === 'chart' ? (
-              <path d="M5 35l6-8 5 4 7-12 6 7 5-5 6 8" fill="none" stroke="var(--lit-up)" strokeWidth="1.4" />
-            ) : panel.type === 'order-entry' ? (
-              <path d="M12 15v20M19 11v28M26 19v12M33 13v24" stroke="var(--lit-down)" strokeOpacity=".55" strokeWidth="2" />
-            ) : (
-              <path d="M16 11v28M23 11v28M30 11v28" stroke="var(--lit-up)" strokeOpacity=".6" strokeWidth="2" />
-            )}
-          </svg>
-        </span>
-      ))}
+      {desk.panels
+        .filter((panel) => panel !== belowOf(desk))
+        .map((panel) => (
+          <span
+            key={panel.id}
+            data-type={panel.type}
+            style={{
+              gridColumn: `${panel.grid.x + 1} / span ${panel.grid.w}`,
+              gridRow: `${panel.grid.y + 1} / span ${panel.grid.h}`,
+            }}
+          >
+            <svg viewBox="0 0 46 48" preserveAspectRatio="xMidYMid meet">
+              {panel.type === 'chart' ? (
+                <path d="M5 35l6-8 5 4 7-12 6 7 5-5 6 8" fill="none" stroke="var(--lit-up)" strokeWidth="1.4" />
+              ) : panel.type === 'order-entry' ? (
+                <path d="M12 15v20M19 11v28M26 19v12M33 13v24" stroke="var(--lit-down)" strokeOpacity=".55" strokeWidth="2" />
+              ) : (
+                <path d="M16 11v28M23 11v28M30 11v28" stroke="var(--lit-up)" strokeOpacity=".6" strokeWidth="2" />
+              )}
+            </svg>
+          </span>
+        ))}
     </span>
   );
 }
@@ -604,6 +611,7 @@ function dropAt(x: number, y: number, moved: string): Drag['over'] {
 function Node({
   tree,
   root = false,
+  below = null,
   box,
   drag,
   desk,
@@ -611,12 +619,22 @@ function Node({
 }: {
   tree: Tree;
   root?: boolean;
+  /** The panel below the window: this part's last column scrolls down to it. */
+  below?: DeskPanel | null;
   /** The box a panel is drawn in. */
   box: (panel: DeskPanel) => HTMLDivElement;
   drag: Drag | null;
   desk: DeskWorkspaceV2;
   setDesk: (next: DeskWorkspaceV2) => void;
 }) {
+  const part = (inner: Tree) => <Node tree={inner} box={box} drag={drag} desk={desk} setDesk={setDesk} />;
+  if (below && !(tree.kind === 'split' && tree.axis === 'cols'))
+    return (
+      <div className={root ? 'pd-column pd-frame' : 'pd-column'} data-testid={root ? 'perps-frame' : undefined}>
+        <div className="pd-column-window">{part(tree)}</div>
+        <div className="pd-column-window">{part({ kind: 'panel', panel: below })}</div>
+      </div>
+    );
   if (tree.kind === 'panel') {
     const held = box(tree.panel);
     return (
@@ -635,17 +653,18 @@ function Node({
   const cols = tree.axis === 'cols';
   return (
     <SplitGrid
+      hairline
       className={root ? 'pd-frame' : 'pd-split'}
       cols={cols ? shares : [1]}
       rows={cols ? [1] : shares}
       data-testid={root ? 'perps-frame' : undefined}
     >
       <SplitCell col={0} row={0}>
-        <Node tree={tree.a} box={box} drag={drag} desk={desk} setDesk={setDesk} />
+        {part(tree.a)}
       </SplitCell>
       <Border split={tree} desk={desk} setDesk={setDesk} />
       <SplitCell col={cols ? 1 : 0} row={cols ? 0 : 1}>
-        <Node tree={tree.b} box={box} drag={drag} desk={desk} setDesk={setDesk} />
+        <Node tree={tree.b} below={below} box={box} drag={drag} desk={desk} setDesk={setDesk} />
       </SplitCell>
     </SplitGrid>
   );
@@ -653,11 +672,15 @@ function Node({
 
 const wordsOf = (panel: DeskPanel) => PANEL_WORDS[panel.type as PerpPanelType];
 
+/** Beside the positions, whose tabs hold the open orders, the orders panel is the recent ones; alone, the open ones to act on. */
+const isRecent = (desk: DeskWorkspaceV2, panel: DeskPanel) =>
+  panel.type === 'orders' && desk.panels.some((one) => one.type === 'positions');
+
 /** The panel's spoken name: its type's, numbered when the desk has two of that type. */
 function usePanelName(desk: DeskWorkspaceV2, panel: DeskPanel): string {
   const { t } = perpsCopy.useCopy();
   const same = desk.panels.filter((one) => one.type === panel.type);
-  const base = t(wordsOf(panel).name);
+  const base = t(isRecent(desk, panel) ? 'Recent orders' : wordsOf(panel).name);
   return same.length > 1 ? t('Panel numbered', { name: base, n: same.indexOf(panel) + 1 }) : base;
 }
 
@@ -691,6 +714,7 @@ function LayoutPanel({
       setDesk(withSettings(desk, panel.id, settingsOfView(next)));
     },
   ];
+  const [keys, setKeys] = useState<HTMLElement | null>(null);
   const name = usePanelName(desk, panel);
   const shownContext = marketOf(desk, panel, deskMarket);
   const shown = parts.perps.find((m) => m.symbol === shownContext.symbol) ?? parts.market;
@@ -769,6 +793,7 @@ function LayoutPanel({
       onPointerCancel: () => setDrag(null),
     },
   };
+  const totals = panel === totalsHost(desk) ? <div data-testid="perps-totals">{parts.totals}</div> : null;
   if (isChart)
     return (
       <PerpsChart
@@ -794,14 +819,26 @@ function LayoutPanel({
       />
     );
   return (
-    <Panel name={name} head={head} testId={testId} type={panel.type} account={onAccount(panel)}>
+    <Panel
+      name={name}
+      head={head}
+      testId={testId}
+      type={panel.type}
+      account={onAccount(panel)}
+      title={TITLED.includes(panel.type) ? name : undefined}
+      tools={panel.type === 'account' ? <AccountEdit container={layer} /> : panel.type === 'watchlist' ? <span ref={setKeys} /> : undefined}
+    >
       {panel.type === 'watchlist' ? (
-        <>
-          <PortalContainer container={layer}>
-            <DeskMarkets status={parts.status} listing={parts.listing} perps={parts.perps} market={parts.market} choose={parts.choose} />
-          </PortalContainer>
-          {parts.header}
-        </>
+        <PortalContainer container={layer}>
+          <DeskMarkets
+            status={parts.status}
+            listing={parts.listing}
+            perps={parts.perps}
+            market={parts.market}
+            choose={parts.choose}
+            keys={keys}
+          />
+        </PortalContainer>
       ) : panel.type === 'scanner' ? (
         <PortalContainer container={layer}>
           <DeskScanner status={parts.status} perps={parts.perps} market={parts.market} choose={head.choose} />
@@ -809,6 +846,8 @@ function LayoutPanel({
       ) : panel.type === 'positions' ? (
         <>
           {parts.blotter}
+          {totals}
+          {parts.header}
           {parts.specs}
         </>
       ) : panel.type === 'pnl' ? (
@@ -826,9 +865,12 @@ function LayoutPanel({
       ) : panel.type === 'option-payoff' ? (
         <OptionPayoff options={options} />
       ) : panel.type === 'orders' ? (
-        (parts.orders ?? <p className="lt-note">{t('Orders no wallet')}</p>)
+        <>
+          {(isRecent(desk, panel) ? parts.recentOrders : parts.orders) ?? <p className="lt-note">{t('Orders no wallet')}</p>}
+          {totals}
+        </>
       ) : panel.type === 'account' ? (
-        <AccountInfo status={parts.status} owner={parts.owner} />
+        <AccountInfo status={parts.status} owner={parts.owner} figures={totals} />
       ) : panel.type === 'depth' || panel.type === 'tape' ? (
         <BookColumn
           id={bookId}
@@ -843,11 +885,19 @@ function LayoutPanel({
           <div className="pd-ticket" hidden={tradesOptions(desk) && options.ticket === 'option'}>
             {parts.ticket}
           </div>
+          {totals}
         </>
       )}
     </Panel>
   );
 }
+
+/** The panel that holds the risk totals and the flatten hold: the account's, else the first of these the desk has. */
+const totalsHost = (desk: DeskWorkspaceV2) =>
+  ['account', 'positions', 'order-entry', 'orders'].flatMap((type) => desk.panels.filter((panel) => panel.type === type))[0];
+
+/** The panels whose name is drawn as their title; the others' bodies open with a heading of their own. */
+const TITLED: readonly string[] = ['orders', 'scanner', 'order-entry', 'depth', 'tape', 'pnl', 'closed-trades', 'option-payoff'];
 
 const SIDES = [
   ['start', 'Move to start'],
@@ -864,8 +914,10 @@ function useBorderLabel(desk: DeskWorkspaceV2, split: Extract<Tree, { kind: 'spl
   const after = first(split.b, false);
   const nameBefore = usePanelName(desk, before);
   const nameAfter = usePanelName(desk, after);
-  if (split.axis === 'cols' && split.b.kind === 'panel' && after.type === 'order-entry') return t('Ticket border');
-  if (split.axis === 'cols' && split.a.kind === 'panel' && before.type === 'watchlist') return t('Markets border');
+  const only = (tree: Tree, types: readonly string[]): boolean =>
+    tree.kind === 'panel' ? types.includes(tree.panel.type) : only(tree.a, types) && only(tree.b, types);
+  if (split.axis === 'cols' && only(split.b, ['order-entry', 'orders', 'positions'])) return t('Ticket border');
+  if (split.axis === 'cols' && only(split.a, ['account', 'watchlist'])) return t('Markets border');
   if (split.axis === 'rows' && before.type === 'chart' && after.type === 'positions' && split.a.kind === 'panel') return t('Chart border');
   return t('Border between', { before: nameBefore, after: nameAfter });
 }
@@ -922,9 +974,9 @@ function Border({
 }
 
 /**
- * The desk's top bar: the layout tabs, the venue and its network in the middle (the venue's own name, TEST on a test
- * stack), and at the end the Add panel key, the alerts panel's bell, the Hotkeys entry, the settings key (its menu and dialog,
- * DeskSettings.tsx), full screen and the account chip.
+ * The desk's top bar, the redesign's: the logo with the app's links behind it, the layout tabs, the venue and its network
+ * in the middle (the venue's own name, TEST on a test stack), and at the end Add panel, the price alerts, the app's
+ * notifications, the settings (DeskSettings.tsx), full screen and the account.
  */
 function TopBar({
   parts,
@@ -944,6 +996,7 @@ function TopBar({
   layer: React.RefObject<HTMLDivElement | null>;
 }) {
   const { t } = perpsCopy.useCopy();
+  const wide = useMediaQuery('(min-width: 1024px)');
   const full = useSyncExternalStore(onFullscreen, isFullscreen, () => false);
   const toggle = useCallback(() => {
     if (typeof document === 'undefined') return;
@@ -951,18 +1004,21 @@ function TopBar({
     else void document.documentElement.requestFullscreen?.();
   }, []);
   return (
-    <div className="pd-bar" data-testid="perps-bar">
-      {tabs}
-      <p className="pd-status" role="status" aria-label={t('Market status')} data-testid="perps-market-status">
-        <span className="pd-dot" aria-hidden="true" />
-        {t('Venue live', { venue: parts.status.venue.displayName })} <TestMark test={parts.status.test} />
+    <header className="topbar" data-testid="perps-bar">
+      <div className="topbar-left">
+        {wide ? <span className="topbar-place" ref={barSlot.links} /> : null}
+        {tabs}
+      </div>
+      <p className="market-closed" role="status" aria-label={t('Market status')} data-testid="perps-market-status">
+        <DeskIcon name="market" />
+        <span>{t('Venue live', { venue: parts.status.venue.displayName })}</span> <TestMark test={parts.status.test} />
       </p>
-      <div className="pd-keys" data-lit-keys="bar">
+      <div className="topbar-right">
         {gallery}
         <Button
           ref={bell}
-          tone="quiet"
-          size="sm"
+          tone="bare"
+          className="topbar-icon"
           aria-label={t('Alerts')}
           title={t('Alerts')}
           aria-expanded={alertsOpen}
@@ -970,22 +1026,22 @@ function TopBar({
           onClick={toggleAlerts}
           data-testid="perps-alerts-bell"
         >
-          <Bell aria-hidden="true" />
+          <DeskIcon name="bell" size={18} />
         </Button>
-        <HotkeysEntry />
+        {wide ? <span className="topbar-place" ref={barSlot.notices} /> : null}
         <DeskSettingsKey container={layer} />
         <Button
-          tone="quiet"
-          size="sm"
+          tone="bare"
+          className="topbar-icon"
           aria-label={full ? t('Leave full screen') : t('Full screen')}
           title={full ? t('Leave full screen') : t('Full screen')}
           onClick={toggle}
         >
-          {full ? <Minimize aria-hidden="true" /> : <Maximize aria-hidden="true" />}
+          {full ? <Minimize aria-hidden="true" /> : <DeskIcon name="fullscreen" size={18} />}
         </Button>
-        <AccountChip status={parts.status} owner={parts.owner} />
+        {wide ? <span className="topbar-place topbar-account" ref={barSlot.account} /> : null}
       </div>
-    </div>
+    </header>
   );
 }
 

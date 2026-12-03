@@ -58,6 +58,7 @@ export const perpsCopy = defineCopy('trade.perps', {
   'Payoff needs terms': 'This contract is missing terms, so its payoff is not known.',
   'Payoff needs numbers': 'Enter a size and a limit price in the ticket to see the payoff at expiry.',
   Orders: 'Open orders',
+  'Recent orders': 'Recent orders',
   Ladder: 'Ladder',
   Trades: 'Trades',
   Account: 'Account',
