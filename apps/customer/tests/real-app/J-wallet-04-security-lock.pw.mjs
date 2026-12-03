@@ -22,6 +22,7 @@ test(`${J} #7 (identity's half): the security lock turns on at once, stops a pas
   const handle = `sl${Date.now().toString(36)}${randomBytes(2).toString('hex')}`;
   const who = { handle, email: `${handle}@local-test.invalid`, password: `TEST-${randomBytes(9).toString('base64url')}-9a` };
   await signUpInBrowser(page, who);
+  const { secret, step } = await addAuthenticator(page, totp);
 
   await page.goto('/uc/safe');
   const card = page.getByTestId('security__lock');
@@ -45,8 +46,6 @@ test(`${J} #7 (identity's half): the security lock turns on at once, stops a pas
   await expect(password).not.toContainText('Your password was changed');
 
   // Asking to unlock needs a fresh second step; the lock still holds, with an end time identity fixed.
-  const { secret, step } = await addAuthenticator(page, totp);
-  await page.goto('/uc/safe');
   await card.getByRole('button', { name: 'Ask to unlock' }).click();
   const { code } = await nextCode(totp, secret, step);
   await card.getByLabel('6-digit code from your authenticator app').fill(code);
