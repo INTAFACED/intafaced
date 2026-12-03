@@ -25,7 +25,7 @@ import type { ChartHost } from '../../charts/chart-host';
 import { chartsHref } from '../../charts/workbench';
 import { describeFeatureset } from '../../charts/featureset';
 import { useVenueChartMarkets } from '../../charts/venue-charts';
-import { ChartLookContext, highLowOf, ownSnapOf } from '../../charts/chart-look';
+import { ChartLookContext, chartColourToken, highLowOf, ownSnapOf } from '../../charts/chart-look';
 import { CandleCountdown } from '../../charts/CandleCountdown';
 import { useReadClock } from '../../charts/candle-countdown';
 import { useCrosshairSnap } from '../../../shared/crosshair-snap';
@@ -35,6 +35,7 @@ import type { DeskMarket } from '../desk/market';
 import { isChartInterval } from '../desk/chart-setting';
 import { CHART_INTERVALS, type ChartInterval } from '../chart/candles';
 import { PriceChart } from '../chart/PriceChart';
+import { stepOf } from '../chart/chart-data';
 import {
   BOOK_DEPTH,
   CANDLE_LIMIT,
@@ -48,12 +49,16 @@ import {
 import { dayTime, zoneName } from '../desk/time';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
 import { useDeskView } from '../futures/desk-view';
+import { engineProtectionLines } from '../futures/chart-lines';
+import { futuresVenueCopy } from '../futures/venue-copy';
 import { BOOK_ZOOM, CHART_RANGES, RANGE_READ, changeBetween, dayPnl, type ChartRange } from './chart-ranges';
 import { perpsChartCopy } from './chart-copy';
 import { perpsCopy } from './copy';
 import { Panel, type PanelHead } from './Panel';
 import { DeskChartTools, PERP_DESK, type DeskChartMenu } from './DeskChartTools';
 import { useDeskChartSwitches } from './desk-chart-switches';
+import { DeskChartAlerts } from './DeskChartAlerts';
+import { ChartSession } from './ChartSession';
 import './chart.css';
 
 const NO_MARKETS: readonly DeskMarket[] = [];
@@ -201,7 +206,7 @@ export function PerpsChart({
     [t, symbol],
   );
   const look = useContext(ChartLookContext);
-  useCrosshairSnap(host, ownSnapOf(look, 'bars'));
+  useCrosshairSnap(host, ownSnapOf(look, look.mode === 'line' || look.mode === 'area' ? 'line' : 'bars'));
   const extremes = look.highLow && chart ? highLowOf(chart) : null;
   const highLine = extremes?.high;
   const lowLine = extremes?.low;
@@ -215,7 +220,15 @@ export function PerpsChart({
         : [],
     [highLine, lowLine, t],
   );
-  const chartLines = [...layers.lines, ...layers.orderLines, ...extremeLines];
+  const { t: ft } = futuresVenueCopy.useCopy();
+  const { owner } = layers;
+  const protections = useVenueRead(
+    async (signal) => (owner ? venue.protections(owner, signal) : null),
+    `protections:${owner ?? ''}`,
+    VENUE_POLL_MS,
+  );
+  const engineLines = engineProtectionLines(symbol, protections.data?.protections ?? [], look, ft);
+  const chartLines = [...layers.lines, ...layers.orderLines, ...engineLines, ...extremeLines];
   const last = tape.data?.value[0];
   const first = chart?.[0];
   const latest = chart?.[chart.length - 1];
@@ -320,7 +333,8 @@ export function PerpsChart({
               ) : (
                 <PriceChart
                   candles={chart}
-                  mode="candles"
+                  mode={look.mode}
+                  colourToken={chartColourToken(look)}
                   interval={interval}
                   resetKey={`${symbol}:${interval}:${limit}`}
                   tickSize={market.tickSize}
@@ -347,6 +361,7 @@ export function PerpsChart({
               />
             </div>
             {layers.orders?.(chart !== null && chart.length > 0 ? host : null)}
+            <DeskChartAlerts host={chart !== null && chart.length > 0 ? host : null} market={market} levels={switches.alertLevels} />
             <div className="pdc-foot" data-testid="perps-chart-foot" data-lit-segmented="fit">
               <Segmented
                 label={t('Ranges')}
@@ -372,6 +387,9 @@ export function PerpsChart({
                   }))}
                 />
               </span>
+              {market.session.known && host && latest ? (
+                <ChartSession host={host} session={market.session.value} newestMs={latest.t} stepMs={stepOf(interval)} />
+              ) : null}
               <Button
                 tone="quiet"
                 size="sm"

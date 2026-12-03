@@ -7,6 +7,20 @@ import type { AlertMarket } from '../../notifications/use-alerts';
 
 export const ALERTS_PAGE = '/notifications?view=alerts';
 
+/** The market an alert watches: the venue's own symbol (`BTC-PERP`), or one of our markets by its id. */
+export const alertSymbolOf = (alert: Pick<PriceAlert, 'market' | 'marketId'>): string =>
+  alert.market?.kind === 'venue' ? alert.market.symbol : alert.marketId;
+
+/** Set and not yet fired: what a chart draws and the alerts panel lists. */
+export const isOpenPriceAlert = (alert: Pick<PriceAlert, 'kind' | 'status'>): boolean =>
+  alert.kind === 'price' && (alert.status === 'active' || alert.status === 'stopped');
+
+/** The person's open price alerts on a market the venue lists, named by the venue's symbol. */
+export const alertsOnVenueMarket = (alerts: readonly PriceAlert[], symbol: string, userId: string): PriceAlert[] =>
+  alerts.filter(
+    (alert) => alert.userId === userId && isOpenPriceAlert(alert) && alert.market?.kind === 'venue' && alert.market.symbol === symbol,
+  );
+
 export function alertsOnMarket(
   alerts: readonly PriceAlert[],
   markets: readonly AlertMarket[],
@@ -15,11 +29,5 @@ export function alertsOnMarket(
 ): PriceAlert[] {
   const market = markets.find((row) => row.label === symbol);
   if (!market || !userId) return [];
-  return alerts.filter(
-    (alert) =>
-      alert.userId === userId &&
-      alert.kind === 'price' &&
-      alert.marketId === market.id &&
-      (alert.status === 'active' || alert.status === 'stopped'),
-  );
+  return alerts.filter((alert) => alert.userId === userId && isOpenPriceAlert(alert) && alert.marketId === market.id);
 }

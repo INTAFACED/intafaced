@@ -25,7 +25,10 @@ export type DeskMarketKind = (typeof DESK_MARKET_KINDS)[number];
 
 /** The intervals the desk chart offers: the quick row first, then the ones under More. */
 export const DESK_CHART_INTERVALS = ['1m', '5m', '15m', '1h', '4h', '1d', '3m', '30m', '2h', '6h', '12h', '1w'] as const;
-export const DESK_CHART_MODES = ['candles', 'line'] as const;
+export const DESK_CHART_MODES = ['candles', 'bars', 'line', 'area'] as const;
+/** The colours a line, area or bar chart can be drawn in, each one of the app's own; bars also keep their up and down pair. */
+export const DESK_CHART_COLOURS = ['lime', 'white', 'amber', 'pink', 'cyan'] as const;
+export const DESK_CHART_BAR_COLOURS = ['updown', ...DESK_CHART_COLOURS] as const;
 
 /** One market kind's order defaults: the time in force a new order starts on and the unit its size is typed in. */
 export const deskOrderDefaultsSchema = z.object({ timeInForce: timeInForce.optional(), sizeUnit: sizeUnitSchema.optional() }).strict();
@@ -58,13 +61,18 @@ export const DESK_CHART_PNL_UNITS = ['amount', 'percent'] as const;
 export const DESK_CHART_ORDER_KINDS = ['market', 'limit', 'stopMarket', 'stopLimit', 'trailingStop'] as const;
 
 /**
- * The chart's drawing settings beyond the nine switches (the redesign's Chart pages): crosshair snap and its target,
+ * The chart's drawing settings beyond the nine switches (the redesign's Chart pages): the chart type and its colour,
+ * crosshair snap and its target,
  * zoom anchor, gridline directions, high and low markers, the price line, price label and name of the main market, of
  * compared markets and of indicators, the countdown to the next candle, open-order lines by kind, the open position's result unit, stacked labels, and
  * which parts of a candle are drawn (its colours stay the app's own).
  */
 export const deskChartLookSchema = z
   .object({
+    mode: z.enum(DESK_CHART_MODES).optional(),
+    lineColour: z.enum(DESK_CHART_COLOURS).optional(),
+    areaColour: z.enum(DESK_CHART_COLOURS).optional(),
+    barColour: z.enum(DESK_CHART_BAR_COLOURS).optional(),
     zoom: z.enum(DESK_CHART_ZOOM_ANCHORS).optional(),
     snap: z.boolean().optional(),
     snapTo: z.enum(DESK_CHART_SNAP_TARGETS).optional(),
@@ -139,7 +147,7 @@ export const deskDrawingDocSchema = z
 export type DeskDrawingDoc = z.infer<typeof deskDrawingDocSchema>;
 
 /**
- * The chart settings: the nine switches, the drawing settings, the desk chart's interval and mode, and per market the
+ * The chart settings: the nine switches, the drawing settings, the desk chart's interval, and per market the
  * comparisons and the drawings on it (the perp desk's chart, so they follow the person to every device). No setting the
  * chart lacks.
  */
@@ -147,7 +155,6 @@ export const deskChartSettingsSchema = deskChartSwitchesSchema
   .extend(deskChartLookSchema.shape)
   .extend({
     interval: z.enum(DESK_CHART_INTERVALS).optional(),
-    mode: z.enum(DESK_CHART_MODES).optional(),
     compare: z
       .record(marketSymbolSchema, deskComparisonsSchema)
       .refine(

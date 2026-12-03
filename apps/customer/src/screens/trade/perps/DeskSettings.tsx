@@ -17,6 +17,7 @@ import {
 import { perpsSettingsCopy } from './settings-copy';
 import { ChartSettingsPage, type ChartPage } from './DeskChartSettings';
 import { ShortcutsDialog } from './DeskShortcuts';
+import { useSettingsKey } from './trading-keys';
 import './desk-settings.css';
 
 type Page = 'display' | 'orders' | ChartPage;
@@ -34,6 +35,7 @@ export function DeskSettingsKey({ container }: { container?: React.RefObject<HTM
   const { hideBalances } = usePreferences();
   const [open, setOpen] = useState<Page | null>(null);
   const [shortcuts, setShortcuts] = useState(false);
+  useSettingsKey(() => setOpen('display'));
   return (
     <>
       <Menu
@@ -216,7 +218,7 @@ const KINDS: readonly DeskMarketKind[] = [...DESK_MARKET_KINDS].sort((a, b) => N
 
 /**
  * Orders: one block per market kind the venue trades, each with its default time in force and amount type. The
- * perpetual ticket on this desk reads them; spot is placed on the spot desk, so its row is shown and parked.
+ * perpetual ticket on this desk and the spot desk's ticket start from them.
  */
 function OrdersPage({ record }: { record: DeskSettingsRecord }) {
   const { t } = perpsSettingsCopy.useCopy();
@@ -246,33 +248,28 @@ function OrdersPage({ record }: { record: DeskSettingsRecord }) {
   ];
   return (
     <div className="pds-page" data-testid="perps-settings-orders">
-      {KINDS.map((kind) => {
-        const parked = kind === 'spot';
-        return (
-          <section key={kind} className="pds-order" aria-label={t(kind === 'perpetual' ? 'Kind perpetual' : 'Kind spot')} data-kind={kind}>
-            <h3 className="pds-title">{t(kind === 'perpetual' ? 'Kind perpetual' : 'Kind spot')}</h3>
-            <SelectField
-              label={t('Time in force')}
-              value={value.orders?.[kind]?.timeInForce ?? NOT_CHOSEN}
-              options={options}
-              disabled={parked}
-              data-testid={`perps-settings-tif-${kind}`}
-              onChange={(next) =>
-                void write((v) => withOrderDefault(v, kind, { timeInForce: next === NOT_CHOSEN ? undefined : (next as VenueTimeInForce) }))
-              }
-            />
-            <SelectField
-              label={t('Amount type')}
-              value="base"
-              options={[{ value: 'base', label: t('Unit base') }]}
-              disabled
-              onChange={() => undefined}
-              data-testid={`perps-settings-unit-${kind}`}
-            />
-            {parked ? <p className="lt-note">{t('Spot parked')}</p> : null}
-          </section>
-        );
-      })}
+      {KINDS.map((kind) => (
+        <section key={kind} className="pds-order" aria-label={t(kind === 'perpetual' ? 'Kind perpetual' : 'Kind spot')} data-kind={kind}>
+          <h3 className="pds-title">{t(kind === 'perpetual' ? 'Kind perpetual' : 'Kind spot')}</h3>
+          <SelectField
+            label={t('Time in force')}
+            value={value.orders?.[kind]?.timeInForce ?? NOT_CHOSEN}
+            options={options}
+            data-testid={`perps-settings-tif-${kind}`}
+            onChange={(next) =>
+              void write((v) => withOrderDefault(v, kind, { timeInForce: next === NOT_CHOSEN ? undefined : (next as VenueTimeInForce) }))
+            }
+          />
+          <SelectField
+            label={t('Amount type')}
+            value="base"
+            options={[{ value: 'base', label: t('Unit base') }]}
+            disabled
+            onChange={() => undefined}
+            data-testid={`perps-settings-unit-${kind}`}
+          />
+        </section>
+      ))}
       <p className="lt-note">{t('Orders note')}</p>
       {problem ? (
         <p role="alert" className="lt-note" data-testid="perps-settings-orders-problem">

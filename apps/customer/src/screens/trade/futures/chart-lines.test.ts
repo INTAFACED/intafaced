@@ -1,9 +1,11 @@
 // The perp desk chart's lines from the venue account under the chart look: open orders by kind, the position's
 // lines while open positions show, and the open P&L as an amount or a percent of the entry value.
 import { describe, expect, it } from 'vitest';
+import type { ProtectionView } from '@intafaced/contracts/trade-venue-door';
 import type { VenueOrder, VenuePosition } from '../../../features/trade/venue-api';
 import { DEFAULT_CHART_LOOK, type ChartLook } from '../../charts/chart-look';
-import { chartLineOf, openOrderLines } from './chart-lines';
+import { chartLineOf, engineProtectionLines, openOrderLines } from './chart-lines';
+import { exitOf } from './exit-figures';
 import { positionLines } from './risk-strip';
 
 const t = ((key: string, values?: Record<string, string>) => (values ? `${key}:${JSON.stringify(values)}` : key)) as Parameters<
@@ -48,6 +50,7 @@ const EXIT = order({
   side: 'sell',
   type: 'market',
   reduceOnly: true,
+  venueClientOrderId: 'exit-1',
   trigger: { price: '94000', source: 'mark', role: 'stop_loss', state: 'waiting', triggeredAt: null, failure: null },
 });
 
@@ -86,6 +89,50 @@ describe('the desk chart’s open-order lines', () => {
 
   it('without a position, a reduce-only trigger is an order of its own and is drawn', () => {
     expect(openOrderLines('BTC-PERP', undefined, [EXIT], DEFAULT_CHART_LOOK, t).map((line) => line.price)).toEqual(['94000']);
+  });
+});
+
+describe('a held position’s protections', () => {
+  const exit = (price: string, role: 'stop_loss' | 'take_profit') =>
+    order({ ...EXIT, venueClientOrderId: `exit-${price}`, trigger: { ...EXIT.trigger!, price, role } });
+  const trailing = {
+    id: 'p1',
+    kind: 'trailing_stop',
+    role: 'stop_loss',
+    restsOn: 'engine',
+    symbol: 'BTC-PERP',
+    side: 'sell',
+    quantity: '0.5',
+    triggerPrice: null,
+    trailingDistance: '500',
+    currentTrigger: '95500',
+    status: 'armed',
+  } as ProtectionView;
+  const ORDERS = [exit('94000', 'stop_loss'), exit('93000', 'stop_loss'), exit('99000', 'take_profit'), exit('101000', 'take_profit')];
+
+  it('two stops, two targets and a trailing stop are each drawn exactly once: the first of each drags, the rest are lines', () => {
+    const dragged = [exitOf(position(), ORDERS, 'stop_loss'), exitOf(position(), ORDERS, 'take_profit')].map((o) => o!.trigger!.price);
+    const lines = [
+      ...openOrderLines('BTC-PERP', position(), ORDERS, DEFAULT_CHART_LOOK, t),
+      ...engineProtectionLines('BTC-PERP', [trailing], DEFAULT_CHART_LOOK, t),
+    ].map((line) => line.price);
+    expect([...dragged, ...lines].sort()).toEqual(['101000', '93000', '94000', '95500', '99000']);
+    const further = openOrderLines('BTC-PERP', position(), ORDERS, DEFAULT_CHART_LOOK, t);
+    expect(further.map((line) => [line.price, line.tone, line.title?.includes('takeProfit')])).toEqual([
+      ['93000', 'down', false],
+      ['101000', 'up', true],
+    ]);
+  });
+
+  it('a protection that rests on the venue, has ended, is on another market or is a kind turned off draws no second line', () => {
+    const draws = (over: Partial<ProtectionView>, chart = DEFAULT_CHART_LOOK) =>
+      engineProtectionLines('BTC-PERP', [{ ...trailing, ...over }], chart, t).length;
+    expect(draws({})).toBe(1);
+    expect(draws({ restsOn: 'venue' })).toBe(0);
+    expect(draws({ status: 'cancelled' })).toBe(0);
+    expect(draws({ symbol: 'ETH-PERP' })).toBe(0);
+    expect(draws({ currentTrigger: null })).toBe(0);
+    expect(draws({}, look({ orderKinds: { ...DEFAULT_CHART_LOOK.orderKinds, trailingStop: false } }))).toBe(0);
   });
 });
 

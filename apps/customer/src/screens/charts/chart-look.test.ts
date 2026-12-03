@@ -5,6 +5,7 @@ import { DESK_SETTINGS_NAMESPACE, deskSettingsPreferenceSchema } from '@intaface
 import type { Candle } from '../../data/types';
 import {
   DEFAULT_CHART_LOOK,
+  chartColourToken,
   chartLookOf,
   chartLookOptions,
   compareSeriesLook,
@@ -57,6 +58,10 @@ const CASES: Array<{ name: string; patch: Partial<ChartLook>; drawn: (l: ChartLo
     drawn: (l) => chartLookOptions(l, true, 'bars').grid,
     expected: { vertLines: { visible: false }, horzLines: { visible: true } },
   },
+  { name: 'mode', patch: { mode: 'line' }, drawn: (l) => chartColourToken(l), expected: '--if-lime' },
+  { name: 'lineColour', patch: { mode: 'line', lineColour: 'amber' }, drawn: (l) => chartColourToken(l), expected: '--if-ma-1' },
+  { name: 'areaColour', patch: { mode: 'area', areaColour: 'cyan' }, drawn: (l) => chartColourToken(l), expected: '--if-ma-3' },
+  { name: 'barColour', patch: { mode: 'bars', barColour: 'white' }, drawn: (l) => chartColourToken(l), expected: '--if-fg' },
   { name: 'highLow', patch: { highLow: true }, drawn: (l) => l.highLow, expected: true },
   {
     name: 'mainMarkers',

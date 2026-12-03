@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../features/trade/vendor/lightweight-charts.standalone.production.js', () => ({}));
 import { PriceChart } from './PriceChart';
-import { ChartLookContext, DEFAULT_CHART_LOOK, type ChartLook } from '../../charts/chart-look';
+import { ChartLookContext, DEFAULT_CHART_LOOK, chartColourToken, type ChartLook, type DeskChartMode } from '../../charts/chart-look';
 import { inheritedStyle } from '../../../shared/inherited-style.fixtures';
 import type { Candle } from '../../../data/types';
 
@@ -75,7 +75,9 @@ beforeEach(() => {
       remove: () => undefined,
     }),
     CandlestickSeries: CANDLES,
-    LineSeries: {},
+    LineSeries: { line: true },
+    AreaSeries: { area: true },
+    BarSeries: { bars: true },
     HistogramSeries: {},
     createSeriesMarkers: () => ({ setMarkers: () => undefined }),
   };
@@ -93,13 +95,14 @@ afterEach(() => {
 
 const BAR: Candle = { t: 3_600_000, o: '58000', h: '60100', l: '57900', c: '60030', v: '1', filled: false };
 
-async function draw(look: ChartLook, mode: 'candles' | 'line' = 'candles') {
+async function draw(look: ChartLook, mode: DeskChartMode = 'candles') {
   await act(async () =>
     root.render(
       <ChartLookContext.Provider value={look}>
         <PriceChart
           candles={[BAR]}
           mode={mode}
+          colourToken={chartColourToken({ ...look, mode })}
           interval="1h"
           resetKey="BTC-PERP:1h"
           tickSize="0.01"
@@ -133,6 +136,17 @@ const lastMain = () => main().applied[main().applied.length - 1]!;
 const look = (patch: Partial<ChartLook>): ChartLook => ({ ...DEFAULT_CHART_LOOK, ...patch });
 
 describe('the desk chart draws the account’s chart look', () => {
+  it.each([
+    ['line', { lineColour: 'amber' }, { line: true }, { color: 'rgb(9, 9, 9)' }],
+    ['area', { areaColour: 'cyan' }, { area: true }, { lineColor: 'rgb(11, 11, 11)', topColor: 'rgba(11, 11, 11, 0.4)' }],
+    ['bars', {}, { bars: true }, { upColor: UP, downColor: DOWN }],
+    ['bars', { barColour: 'pink' }, { bars: true }, { upColor: 'rgb(10, 10, 10)', downColor: 'rgb(10, 10, 10)' }],
+  ] as const)('draws the %s type with %o', async (mode, patch, kind, colours) => {
+    await draw(look(patch), mode);
+    expect(main().kind).toEqual(kind);
+    expect(lastMain()).toMatchObject(colours);
+  });
+
   it('with the default look, draws as before: a free crosshair, both gridlines, zoom at the pointer, the price line and label', async () => {
     await draw(DEFAULT_CHART_LOOK);
     expect(lastChart()).toMatchObject({
