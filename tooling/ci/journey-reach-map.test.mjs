@@ -826,6 +826,8 @@ test('planted: a screen no journey opened takes none from the registry that load
   const desk = `${SRC}/screens/trade/perps`;
   const real = customerImporters();
   const own = (f) => f.startsWith(`${desk}/`);
+  // /trade/futures opens the desk since #11379; planted here is the desk before it, loaded by the registry alone.
+  const opener = `${SRC}/screens/trade/futures/index.tsx`;
   const every = LOADERS.journeys.map((_, i) => i);
   const [bank] = LOADERS.customer[`${SRC}/features/bank/Cards.tsx`];
   const perps = {
@@ -841,7 +843,11 @@ test('planted: a screen no journey opened takes none from the registry that load
       [`${SRC}/app/screens.ts`]: every,
       [`${SRC}/app/rooms/trade.ts`]: every,
     },
-    importers: Object.fromEntries(Object.entries(real.importers).filter(([f]) => own(f))),
+    importers: Object.fromEntries(
+      Object.entries(real.importers)
+        .filter(([f]) => own(f))
+        .map(([f, by]) => [f, by.filter((one) => one !== opener)]),
+    ),
     screens: [`${desk}/index.tsx`],
   };
   const ask = (path, texts = [], based = [], map = perps) => pathReach(map, path, false, at(texts, { based, map }));
