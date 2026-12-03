@@ -22,6 +22,18 @@
 .pdo .chain-expand [aria-expanded='true'] .icon {
   transform: none;
 }
+/* A narrow column puts TEST on its own line, never cut off. */
+.pdo .pdo-figure {
+  line-height: 1.2;
+  white-space: normal;
+}
+.pdo-ask .chain-ask {
+  block-size: auto;
+  min-block-size: 2rem;
+  padding-inline: 0.4286rem;
+  line-height: 1.1;
+  text-align: center;
+}
 .pdo-ask {
   display: flex;
   justify-content: flex-end;

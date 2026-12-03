@@ -2,6 +2,7 @@ import { startCustodyLayer } from '../local-test-state.mjs';
 import path from 'node:path';
 import { testVenuePerpetuals, userVenueCount, userVenueKind, userVenueSwitchOn } from '../local-test-venue.mjs';
 import { loadProfile } from '../owner-settings.mjs';
+import { testOptionQuotes } from '../seed-options-test-listing.mjs';
 
 /** One labelled TEST value from this service's profile file; a missing one names the file instead of a bare TypeError. */
 function testValue(name) {
@@ -60,6 +61,7 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, P, TEST_FUTURES_LADDER_POLICY
     ...c('svc-trade', PORTS.trade),
     DATABASE_URL: dbUrl('svc_trade', secrets),
     LEDGER_URL: urlOf('ledger'),
+    TRADE_OPTIONS_TEST_QUOTES: testOptionQuotes(), // the paper option contracts' TEST figures
     IDENTITY_URL: urlOf('identity'),
     // With the owner's paid wallet provider or Hyperliquid testnet on (the beta stack), point svc-trade at
     // svc-protocol for the venue-wallet connection + sanctions gate and monthly paid-signature cap.

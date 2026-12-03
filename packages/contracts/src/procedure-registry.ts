@@ -2817,7 +2817,7 @@ import { GRID_SUBMIT_PERMISSION, GRID_SET_EXITS, GRID_SET_IDLE_YIELD } from './t
 
 import { TRADE_JOURNAL_CLOSED_TRADES, TRADE_JOURNAL_REPLAY } from './trade-journal-procedures.js';
 
-import { TRADE_OPTIONS_POLICY } from './trade-options-procedures.js';
+import { TRADE_OPTIONS_POLICY, TRADE_OPTIONS_CATALOGUE } from './trade-options-procedures.js';
 
 import {
   TRADE_OTC_MAKERS_LIST,
@@ -5792,7 +5792,7 @@ const part_trade_grid_procedures: readonly ProcedureRecord[] = [GRID_SUBMIT_PERM
 
 const part_trade_journal_procedures: readonly ProcedureRecord[] = [TRADE_JOURNAL_CLOSED_TRADES, TRADE_JOURNAL_REPLAY];
 
-const part_trade_options_procedures: readonly ProcedureRecord[] = [TRADE_OPTIONS_POLICY];
+const part_trade_options_procedures: readonly ProcedureRecord[] = [TRADE_OPTIONS_POLICY, TRADE_OPTIONS_CATALOGUE];
 
 const part_trade_otc_procedures: readonly ProcedureRecord[] = [
   TRADE_OTC_MAKERS_LIST,
