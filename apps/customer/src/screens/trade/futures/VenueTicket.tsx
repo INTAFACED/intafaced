@@ -26,6 +26,7 @@ import {
   heldTags,
   outcomeText,
   useVenueApi,
+  useWhenConnected,
   word,
   type ActionResult,
   type RunAction,
@@ -138,6 +139,7 @@ export function Ticket({
   const p = venueProtectCopy.useCopy().t;
   const r = venueRiskCopy.useCopy().t;
   const signPrepared = useSignPrepared(owner);
+  const connected = useWhenConnected(owner);
   const exitSigner = useExitSigner(owner);
   const approveAgent = useApproveProtectionAgent(owner);
   const entryExits = useEntryExits(owner);
@@ -635,18 +637,21 @@ export function Ticket({
       if ('refusal' in chosen) {
         return setAttached({ state: 'failed', kind, filled: quantity, set, refusal: chosen.refusal });
       }
-      const created = await venue.createProtection({
-        owner,
-        symbol: entry.symbol,
-        kind,
-        side: entry.side === 'buy' ? 'sell' : 'buy',
-        quantity,
-        triggerPrice: canonical(price),
-        triggerSource: exitSource(market.triggerSources) ?? 'mark',
-        clientOrderId: protectionClientId(Date.now(), counter.current++),
-        attachTo: entry.clientOrderKey,
-        signer: chosen.signer,
-      });
+      const clientOrderId = protectionClientId(Date.now(), counter.current++);
+      const created = await connected(() =>
+        venue.createProtection({
+          owner,
+          symbol: entry.symbol,
+          kind,
+          side: entry.side === 'buy' ? 'sell' : 'buy',
+          quantity,
+          triggerPrice: canonical(price),
+          triggerSource: exitSource(market.triggerSources) ?? 'mark',
+          clientOrderId,
+          attachTo: entry.clientOrderKey,
+          signer: chosen.signer,
+        }),
+      );
       const refused = !created.ok
         ? { message: created.message, code: created.code ?? null }
         : created.data.restsOn === 'venue'

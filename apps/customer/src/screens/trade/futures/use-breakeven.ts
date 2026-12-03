@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { displayAmount } from '../../../shared/money';
-import { outcomeText, useVenueApi } from '../../../features/trade/venue/VenueKit';
+import { outcomeText, useVenueApi, useWhenConnected } from '../../../features/trade/venue/VenueKit';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { exitLinesCopy } from './exit-lines-copy';
 import { refusalOf, useExitSigner, useSignPrepared } from './VenueProtect';
@@ -22,6 +22,7 @@ export function useBreakeven(owner: string, onChanged: () => void) {
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
   const sign = useSignPrepared(owner);
+  const connected = useWhenConnected(owner);
   const exitSigner = useExitSigner(owner);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<BreakevenNote | null>(null);
@@ -39,7 +40,7 @@ export function useBreakeven(owner: string, onChanged: () => void) {
         if ('refusal' in chosen) return setNote({ tone: 'bad', text: chosen.refusal.message, code: chosen.refusal.code });
         const clientOrderId = protectionClientId(Date.now(), counter.current++);
         for (let call = 0; call < MOST_CALLS; call += 1) {
-          const answer = await venue.breakeven({ owner, symbol, clientOrderId, signer: chosen.signer });
+          const answer = await connected(() => venue.breakeven({ owner, symbol, clientOrderId, signer: chosen.signer }));
           if (!answer.ok)
             return setNote({ tone: 'bad', text: t('Breakeven refused', { detail: answer.message }), code: answer.code ?? null });
           for (const step of answer.data.steps) {
@@ -69,7 +70,7 @@ export function useBreakeven(owner: string, onChanged: () => void) {
         onChanged();
       }
     },
-    [exitSigner, venue, owner, sign, t, v, onChanged],
+    [exitSigner, venue, owner, connected, sign, t, v, onChanged],
   );
   return { run, busy, note };
 }

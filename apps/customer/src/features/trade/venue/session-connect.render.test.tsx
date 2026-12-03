@@ -67,6 +67,13 @@ const api = {
       const digest = `0x${'cd'.repeat(32)}`;
       return ok({ actionKey: key, prepared: { ...prepared, digest }, reused: false, signed: false, lastOutcome: null });
     }
+    if (path === '/venue/protections') {
+      world.started.push(options.body);
+      if (!world.connected) return no(world.refusal, 'TEST: connect it first');
+      const signer = { role: 'owner', address: OWNER };
+      const prepared = { venueId: 'test-hl', signer, nonce: '3', venueClientOrderId: '0xexit', typedData, digest: `0x${'cd'.repeat(32)}` };
+      return ok({ restsOn: 'venue', actionKey: 'protection:a', prepared, reused: false });
+    }
     // The connection can also run out between the prepare and the submit.
     if (world.expiresBeforeSubmit) {
       world.expiresBeforeSubmit = false;
@@ -97,6 +104,7 @@ vi.mock('../../session/session', () => ({ useSession: () => ({ userId: 'u-12802'
 import { forgetDeviceSessionKeys } from '../../../shared/device-session-key';
 import { DeskSessionLine, DeskSessionProvider } from './VenueSession';
 import { useVenueActions } from './VenueKit';
+import { ProtectDialog } from '../../../screens/trade/futures/VenueProtect';
 
 const STATUS = {
   enabled: true,
@@ -237,5 +245,55 @@ describe('a wallet whose connection to the account ran out during a trading sess
     });
     expect(world.calls).toEqual(['/venue/prepare', 'venueWallet.challenge']);
     expect(await place()).toMatchObject({ kind: 'outcome', outcome: { accepted: true } });
+  });
+});
+
+describe('a take profit from a wallet whose connection to the account ran out', () => {
+  const market = { symbol: 'ETH-PERP', baseAsset: 'ETH', triggerSources: ['mark'] } as never;
+  const position = { symbol: 'ETH-PERP', side: 'long', size: '0.3' } as never;
+  const CONNECT = ['venueWallet.challenge', 'venueWallet.open'];
+  const button = () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Arm exit order')!;
+  async function arm() {
+    await act(async () => button().click());
+    await vi.waitFor(() => expect(button().disabled).toBe(false));
+  }
+  beforeEach(async () => {
+    const none = () => undefined;
+    const props = { market, position, side: 'long', owner: OWNER, venueName: 'TEST venue', run: vi.fn(), onClose: none } as const;
+    await act(async () => root.render(<ProtectDialog {...props} />));
+    const price = host.querySelector<HTMLInputElement>('input[aria-label="Trigger price"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(price, '3000');
+      price.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    world.calls = [];
+  });
+
+  it.each(['trade.wallet_connection_none', 'trade.wallet_connection_expired'])(
+    '%s: the form asks for the connection signature, then the exit order goes through under the same id',
+    async (refusal) => {
+      world.refusal = refusal;
+      await arm();
+      expect(sign.mock.calls.map(([request]) => request.kind)).toEqual(['message', 'typedData']);
+      expect(sign.mock.calls[0]![0].message).toBe(MESSAGE);
+      expect(world.calls).toEqual(['/venue/protections', ...CONNECT, '/venue/protections', '/venue/submit']);
+      expect(world.started[1]).toEqual(world.started[0]);
+      expect(find('protection-outcome')?.textContent).toBe('Armed on the venue.');
+    },
+  );
+
+  it('run out after the exit order was prepared: it is sent once the wallet is connected, signed once', async () => {
+    Object.assign(world, { connected: true, expiresBeforeSubmit: true });
+    await arm();
+    expect(sign.mock.calls.map(([request]) => request.kind)).toEqual(['typedData', 'message']);
+    expect(world.calls).toEqual(['/venue/protections', '/venue/submit', ...CONNECT, '/venue/submit']);
+    expect(find('protection-outcome')?.textContent).toBe('Armed on the venue.');
+  });
+
+  it('declined: the form says so and nothing is sent', async () => {
+    sign.mockResolvedValue({ status: 'rejected' });
+    await arm();
+    expect(find('protection-refusal')?.textContent).toContain('You declined to connect your wallet to your account.');
+    expect(world.calls).toEqual(['/venue/protections', 'venueWallet.challenge']);
   });
 });
