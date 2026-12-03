@@ -18,7 +18,9 @@ import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Address } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
+import { parseAmount } from '@intafaced/ledger-client';
 import { MemoryBroadcastStore } from './broadcast-store.js';
+import { CryptoNativeAdapter } from './crypto-native.js';
 import {
   DepositAddressCollisionError,
   DepositAddressImportError,
@@ -209,7 +211,73 @@ describe('PostgresDepositAddressStore — durable deposit address identity & rec
     await expect(chainB.acceptanceAddress('pay-no-fallback-2', 'ETH')).rejects.toThrow(DepositAddressCollisionError);
   });
 
-  it('never guesses older process-only walks from a hash: preserves open payment identity, blocks reuse, and upgrades only on verified import', async () => {
+  it('restores a pre-journal open payment whose rail_ref matches primary derivation and authorizes through CryptoNativeAdapter', async () => {
+    const source = TestnetDepositAddresses.fromFixturePhrase(MNEMONIC);
+    const store = new PostgresDepositAddressStore(sqlA);
+    const chain = makeChain(store, source);
+
+    const primary = source.deriveAddress('pay-prejournal-open', 'ETH', 0);
+    expect(await store.get(CHAIN_ID, 'pay-prejournal-open', 'ETH')).toBeNull();
+
+    const log = vi.fn();
+    const restored = await restoreOpenDepositWatches(
+      chain,
+      async () => [{ paymentId: 'pay-prejournal-open', assetId: 'ETH', recordedAddress: primary.address }],
+      log,
+    );
+    expect(restored).toBe(1);
+    expect(log).not.toHaveBeenCalled();
+
+    expect(await store.get(CHAIN_ID, 'pay-prejournal-open', 'ETH')).toEqual({
+      status: 'assigned',
+      origin: 'imported',
+      chainId: CHAIN_ID,
+      paymentId: 'pay-prejournal-open',
+      assetId: 'ETH',
+      address: primary.address,
+      derivationIndex: primary.index,
+      derivationPath: primary.path,
+    });
+
+    const txHash = `0x${'ef'.repeat(32)}` as const;
+    Reflect.set(chain, 'public', {
+      getBlockNumber: async () => 5n,
+      getBlock: async ({ blockNumber }: { blockNumber: bigint }) => ({
+        number: blockNumber,
+        transactions:
+          blockNumber === 1n
+            ? [
+                {
+                  to: primary.address,
+                  from: '0x0000000000000000000000000000000000000001',
+                  value: 10n ** 18n,
+                  hash: txHash,
+                  transactionIndex: 0,
+                },
+              ]
+            : [],
+      }),
+      getLogs: async () => [],
+      getTransactionReceipt: async () => ({ status: 'success', transactionHash: txHash, blockNumber: 1n, logs: [] }),
+    });
+
+    const rail = new CryptoNativeAdapter({
+      chain,
+      secret: 'svc-pay-deposit-restore-authorize-secret-32chars',
+      minConfirmations: 1,
+      toleranceSeconds: 300,
+    });
+    const auth = await rail.authorize({
+      paymentId: 'pay-prejournal-open',
+      merchantId: 'm-1',
+      amount: parseAmount('1'),
+      assetId: 'ETH',
+      method: 'crypto',
+    });
+    expect(auth).toMatchObject({ ok: true, status: 'authorized', railRef: primary.address });
+  });
+
+  it('marks only real mismatches unavailable without guessing, and authorizes after verified import', async () => {
     const source = TestnetDepositAddresses.fromFixturePhrase(MNEMONIC);
     const store = new PostgresDepositAddressStore(sqlA);
     const chain = makeChain(store, source);
@@ -221,7 +289,7 @@ describe('PostgresDepositAddressStore — durable deposit address identity & rec
     const hashDerivedAddress = source.addressFor('pay-legacy-open', 'ETH');
     expect(legacyAddress.toLowerCase()).not.toBe(hashDerivedAddress.toLowerCase());
 
-    // Restore open watch with recordedAddress (payments.rail_ref): preserves open payment identity without guessing index.
+    // Restore open watch with recordedAddress (payments.rail_ref): real mismatch marks unavailable without guessing index.
     const log = vi.fn();
     const restored = await restoreOpenDepositWatches(
       chain,
@@ -247,7 +315,7 @@ describe('PostgresDepositAddressStore — durable deposit address identity & rec
     // Calling acceptanceAddress refuses instead of guessing from a hash.
     await expect(chain.acceptanceAddress('pay-legacy-open', 'ETH')).rejects.toThrow(DepositAddressUnavailableError);
 
-    // Open payment identity is preserved: an inbound transfer to legacyAddress is observed!
+    // Open payment watch is kept alive: an inbound transfer to legacyAddress is observed!
     const txHash = `0x${'cd'.repeat(32)}` as const;
     Reflect.set(chain, 'public', {
       getBlockNumber: async () => 3n,
@@ -259,7 +327,7 @@ describe('PostgresDepositAddressStore — durable deposit address identity & rec
                 {
                   to: legacyAddress,
                   from: '0x0000000000000000000000000000000000000001',
-                  value: 10n ** 16n,
+                  value: 10n ** 18n,
                   hash: txHash,
                   transactionIndex: 0,
                 },
@@ -308,9 +376,42 @@ describe('PostgresDepositAddressStore — durable deposit address identity & rec
       derivationPath: legacyPath,
     });
 
-    // After verified import, acceptanceAddress returns the verified original address across restarts.
+    // After verified import, CryptoNativeAdapter.authorize succeeds on the verified original address across restarts.
     const afterImport = makeChain(new PostgresDepositAddressStore(sqlB!), source);
-    expect(await afterImport.acceptanceAddress('pay-legacy-open', 'ETH')).toBe(legacyAddress);
+    Reflect.set(afterImport, 'public', {
+      getBlockNumber: async () => 5n,
+      getBlock: async ({ blockNumber }: { blockNumber: bigint }) => ({
+        number: blockNumber,
+        transactions:
+          blockNumber === 1n
+            ? [
+                {
+                  to: legacyAddress,
+                  from: '0x0000000000000000000000000000000000000001',
+                  value: 10n ** 18n,
+                  hash: txHash,
+                  transactionIndex: 0,
+                },
+              ]
+            : [],
+      }),
+      getLogs: async () => [],
+      getTransactionReceipt: async () => ({ status: 'success', transactionHash: txHash, blockNumber: 1n, logs: [] }),
+    });
+    const rail = new CryptoNativeAdapter({
+      chain: afterImport,
+      secret: 'svc-pay-deposit-restore-authorize-secret-32chars',
+      minConfirmations: 1,
+      toleranceSeconds: 300,
+    });
+    const auth = await rail.authorize({
+      paymentId: 'pay-legacy-open',
+      merchantId: 'm-1',
+      amount: parseAmount('1'),
+      assetId: 'ETH',
+      method: 'crypto',
+    });
+    expect(auth).toMatchObject({ ok: true, status: 'authorized', railRef: legacyAddress });
 
     // Immutability: assigned row cannot be deleted or modified, and populated downgrade refuses.
     await expect(sqlA`DELETE FROM pay.crypto_deposit_addresses WHERE payment_id = 'pay-legacy-open'`).rejects.toMatchObject({
