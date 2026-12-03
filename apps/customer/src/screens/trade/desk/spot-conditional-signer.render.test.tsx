@@ -17,6 +17,10 @@ import { VenueConditionalOrders } from './VenueConditionalOrders';
 const createSpotOrder = vi.fn();
 const submit = vi.fn();
 const walletSign = vi.fn();
+vi.mock('../../../features/protocol/venue-wallet/connect-wallet', async (original) => ({
+  ...(await original<typeof import('../../../features/protocol/venue-wallet/connect-wallet')>()),
+  useConnectWallet: () => async () => ({ ok: true }),
+}));
 vi.mock('../../../features/trade/venue/VenueKit', async (original) => {
   const real = await original<typeof import('../../../features/trade/venue/VenueKit')>();
   return {

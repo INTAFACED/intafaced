@@ -4,7 +4,6 @@ import { Sheet } from '@intafaced/ui/lit/templates';
 import { uiCopy } from '../../../shared/ui-copy';
 import { parseAmount } from '../../../shared/money';
 import { useReveal } from '../../../shared/reveal';
-import { useWallet } from '../../../features/protocol/wallet/WalletProvider';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import {
   PROTECTION_KINDS,
@@ -30,12 +29,14 @@ import {
   useDeskSigning,
   useExitSignerChoice,
   useVenueApi,
+  useWhenConnected,
   walletCannotSignFor,
   type ExitSigner,
   type ActionResult,
   type RunAction,
 } from '../../../features/trade/venue/VenueKit';
-import { signWithSessionKey } from '../../../features/protocol';
+import { signWithSessionKey, useConnectWallet, useWallet } from '../../../features/protocol';
+import { whenConnected } from '../../../features/trade/venue/session-signer';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { useDeskView } from './desk-view';
 import { venueProtectCopy } from './venue-protect-copy';
@@ -69,6 +70,7 @@ export function useExitSigner(owner: string): () => ExitSigner | { refusal: Refu
 export function useSignPrepared(owner: string) {
   const venue = useVenueApi();
   const wallet = useWallet();
+  const connect = useConnectWallet(wallet.sign);
   const signing = useDeskSigning();
   const { events } = useDeskView();
   const v = venueCopy.useCopy().t;
@@ -95,7 +97,8 @@ export function useSignPrepared(owner: string) {
           return { kind: 'wallet_failed', message: signed.status === 'failed' ? signed.message : '' } as const;
         signature = { digest: p.digest, signature: signed.signature, signedBy: owner };
       }
-      const sent = await venue.submit(answer.actionKey, signature);
+      const sent = await whenConnected({ connect, owner }, () => venue.submit(answer.actionKey, signature));
+      if ('kind' in sent) return { kind: 'wallet_failed', message: sent.detail ?? v('Connect declined') } as const;
       if (!sent.ok) {
         return sent.reason === 'uncertain'
           ? ({ kind: 'unknown', clientOrderId: p.venueClientOrderId, nonce: p.nonce } as const)
@@ -105,7 +108,7 @@ export function useSignPrepared(owner: string) {
       if (!outcome.definite) return { kind: 'unknown', clientOrderId: p.venueClientOrderId, nonce: p.nonce } as const;
       return { kind: 'outcome', outcome, reused: false, clientOrderId: p.venueClientOrderId, nonce: p.nonce } as const;
     },
-    [venue, wallet, owner, signing, v],
+    [venue, wallet, connect, owner, signing, v],
   );
   return useCallback(
     async (prepared: Parameters<typeof sign>[0]) => {
@@ -172,6 +175,7 @@ export function ProtectDialog({
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
   const sign = useSignPrepared(owner);
+  const connected = useWhenConnected(owner);
   const exitSigner = useExitSigner(owner);
   const [kind, setKind] = useState<ProtectionKind>('take_profit');
   const [source, setSource] = useState<ProtectionSource>('mark');
@@ -219,7 +223,7 @@ export function ProtectDialog({
     busy.current = true;
     setSending(true);
     try {
-      const created = await venue.createProtection(request);
+      const created = await connected(() => venue.createProtection(request));
       if (!created.ok) return setRefusal({ message: created.message, code: created.code ?? null });
       if (created.data.restsOn !== 'venue') {
         setOutcome(t('Armed on engine'));
@@ -254,17 +258,20 @@ export function ProtectDialog({
       const cancelled = await run({ kind: 'cancel_order', symbol: p.symbol, clientOrderKey: p.actionKey });
       const notCancelled = refusalOf(cancelled, (r) => outcomeText(v, r));
       if (notCancelled) return { refusal: notCancelled };
-      const created = await venue.createProtection({
-        owner,
-        symbol: p.symbol,
-        kind: p.kind,
-        side: p.side,
-        quantity: canonical(p.quantity),
-        triggerSource: p.triggerSource,
-        triggerPrice: canonical(trigger),
-        clientOrderId: protectionClientId(Date.now(), counter.current++),
-        signer: chosen.signer,
-      });
+      const clientOrderId = protectionClientId(Date.now(), counter.current++);
+      const created = await connected(() =>
+        venue.createProtection({
+          owner,
+          symbol: p.symbol,
+          kind: p.kind,
+          side: p.side,
+          quantity: canonical(p.quantity),
+          triggerSource: p.triggerSource,
+          triggerPrice: canonical(trigger),
+          clientOrderId,
+          signer: chosen.signer,
+        }),
+      );
       if (!created.ok) return { refusal: { message: t('Move unprotected', { detail: created.message }), code: created.code ?? null } };
       if (created.data.restsOn !== 'venue') return { moved: true };
       const placed = refusalOf(await sign(created.data), (r) => outcomeText(v, r));
@@ -481,11 +488,12 @@ export function useApproveProtectionAgent(owner: string): () => Promise<Refusal 
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
   const sign = useSignPrepared(owner);
+  const connected = useWhenConnected(owner);
   return useCallback(async () => {
-    const prepared = await venue.prepareProtectionAgent(owner);
+    const prepared = await connected(() => venue.prepareProtectionAgent(owner));
     if (!prepared.ok) return { message: prepared.message, code: prepared.code ?? null };
     return refusalOf(await sign(prepared.data), (r) => outcomeText(v, r));
-  }, [venue, owner, sign, v]);
+  }, [venue, owner, connected, sign, v]);
 }
 
 /**
