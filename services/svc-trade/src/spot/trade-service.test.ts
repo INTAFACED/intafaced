@@ -4,7 +4,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryEventBus } from '@intafaced/events';
 import { AuthError } from '@intafaced/auth';
 import {
@@ -1778,10 +1778,13 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
         })
         .catch(() => undefined);
 
+      // The engine never held it, so a stack with no engine can cancel it too.
+      const engineCancel = vi.spyOn(matching, 'cancel').mockRejectedValue(new Error('svc-matching is unreachable'));
       const cancelled = await trade.cancelOrder(principalFor(BOB), maker.id);
       expect(cancelled.status).toBe('cancelled');
       expect(cancelled.filledQty).toBe(0n);
       expect(cancelled.holdAmount).toBe(0n);
+      expect(engineCancel).not.toHaveBeenCalled();
 
       await trade.releaseOnCancelEvent(taker.id, '1');
       const takerAfter = await trade.getOrder(principalFor(ALICE, ['trade:read']), taker.id);

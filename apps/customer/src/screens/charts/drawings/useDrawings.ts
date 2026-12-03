@@ -149,6 +149,8 @@ export interface DrawingsOptions {
    * write of each committed change, which answers whether the account stored it. Read once, when the tools mount.
    */
   account?: AccountDrawings;
+  /** Whether a new drawing snaps to the bars' prices, as the desk kept it (read once, when the tools mount), and its keeping. */
+  snap?: KeptSnap;
   newId?: () => string;
 }
 
@@ -156,6 +158,11 @@ export interface DrawingsOptions {
 export interface AccountDrawings {
   doc: DrawingDoc;
   save: (doc: DrawingDoc) => Promise<boolean>;
+}
+
+export interface KeptSnap {
+  on: boolean;
+  keep: (on: boolean) => void;
 }
 
 export interface DrawingsApi {
@@ -283,7 +290,7 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
   const [continuous, setContinuous] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [checked, setChecked] = useState<string[]>([]);
-  const [magnetOn, setMagnetOn] = useState(false);
+  const [magnetOn, setMagnetOn] = useState(options.snap?.on ?? false);
   const [textValue, setTextValue] = useState('Text');
   const [textSize, setTextSize] = useState(SIZE_DEFAULT);
   const [textTone, setTextTone] = useState<Tone>('text');
@@ -499,8 +506,16 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
     setDraft([]);
     if (ok) {
       setSelectedId(drawing.id);
+      setNotice(null);
       if (!latest.current.continuous) setToolState('cursor');
     }
+  };
+
+  const placePoint = (kind: DrawingKind, variant: PatternVariant | undefined, at: Pt) => {
+    const points = [...draftRef.current, at];
+    if (points.length < pointsNeeded(kind, variant)) setDraft(points);
+    else finishPlacement(kind, variant, points);
+    refreshPrimitive();
   };
 
   const handleClick = (x: number, y: number) => {
@@ -539,14 +554,7 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
       showRefusal(at.refused);
       return;
     }
-    const points = [...draftRef.current, at];
-    if (points.length < pointsNeeded(kind.kind, kind.variant)) {
-      setDraft(points);
-      refreshPrimitive();
-      return;
-    }
-    finishPlacement(kind.kind, kind.variant, points);
-    refreshPrimitive();
+    placePoint(kind.kind, kind.variant, at);
   };
 
   // Pointer work on the chart element: dragging a handle or the whole drawing, and brush strokes. Each element and chart
@@ -562,7 +570,8 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
         startDoc: DrawingDoc;
         pane: number;
       }
-    | { mode: 'brush' };
+    | { mode: 'brush' }
+    | { mode: 'place'; start: Pt; pane: number; drawing: boolean };
   type Press = { drag: Drag | null; downAt: { x: number; y: number } | null };
   type Gesture = FollowContext<ChartHost['chart'], Press>;
   const local = (g: Gesture, e: PointerEvent) => {
@@ -586,12 +595,38 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
     refreshPrimitive();
   };
 
+  const dropGesture = (g: Gesture) => {
+    const drag = g.session.drag;
+    g.unfollow();
+    freeze(g, false);
+    g.session.downAt = null;
+    suppressClickRef.current = true;
+    if (drag?.mode === 'brush' || (drag?.mode === 'place' && drag.drawing)) setDraft([]);
+    g.session.drag = null;
+    liveRef.current = null;
+    setLive(null);
+    refreshPrimitive();
+  };
+
   usePointerFollow<ChartHost['chart'], Press>(host?.element, host?.chart, {
     session: () => ({ drag: null, downAt: null }),
     onMove: (e, g) => {
       const d = g.session.drag;
       if (!d) return;
       const { x, y } = local(g, e);
+      if (d.mode === 'place') {
+        const from = g.session.downAt;
+        if (!d.drawing) {
+          if (!from || Math.hypot(e.clientX - from.x, e.clientY - from.y) <= PAN_SLOP_PX) return;
+          d.drawing = true;
+          suppressClickRef.current = true;
+          draftPaneRef.current = d.pane;
+          setDraft([d.start]);
+        }
+        cursorRef.current = { x, y };
+        refreshPrimitive();
+        return;
+      }
       if (d.mode === 'brush') {
         const cap = latest.current.limits.brushPointCap;
         if (cap === null) return;
@@ -645,18 +680,8 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
     },
     // A cancelled gesture (the browser takes a touch for scrolling) ends like a release, but commits nothing: the drag or the
     // stroke is dropped, the chart is unfrozen, and the press is forgotten so no later release places a point.
-    onCancel: (_e, g) => {
-      g.unfollow();
-      freeze(g, false);
-      g.session.downAt = null;
-      suppressClickRef.current = true;
-      if (g.session.drag?.mode === 'brush') draftRef.current = [];
-      g.session.drag = null;
-      liveRef.current = null;
-      setLive(null);
-      refreshPrimitive();
-    },
-    onUp: (_e, g) => {
+    onCancel: (_e, g) => dropGesture(g),
+    onUp: (e, g) => {
       g.unfollow();
       freeze(g, false);
       const drag = g.session.drag;
@@ -665,12 +690,29 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
         finishBrush(g);
         return;
       }
+      if (drag.mode === 'place') {
+        g.session.drag = null;
+        const kind = toolKind(latest.current.tool);
+        if (!drag.drawing || !kind || draftRef.current.length === 0) return;
+        const { x, y } = local(g, e);
+        const at = pointAt(x, y, drag.pane);
+        if (isPointRefusal(at)) {
+          showRefusal(at.refused);
+          setDraft([]);
+          refreshPrimitive();
+        } else placePoint(kind.kind, kind.variant, at);
+        return;
+      }
       const moved = liveRef.current;
       g.session.drag = null;
       if (moved) commitDoc(moved);
       refreshPrimitive();
     },
     onDown: (e, g) => {
+      if (e.isPrimary === false && g.session.drag?.mode === 'place') {
+        dropGesture(g);
+        return;
+      }
       // A press starts a fresh gesture: a click that follows is only a placement if the pointer did not travel.
       suppressClickRef.current = false;
       g.session.downAt = { x: e.clientX, y: e.clientY };
@@ -720,7 +762,17 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
         freeze(g, true);
         refreshPrimitive();
       } else {
-        return;
+        const kind = toolKind(L.tool);
+        if (!kind || pointsNeeded(kind.kind, kind.variant) < 2 || draftRef.current.length > 0) return;
+        const pane = boxFor(y)?.index ?? 0;
+        if (!allowedOnPane(kind.kind, pane)) return;
+        const at = pointAt(x, y, pane);
+        if (isPointRefusal(at)) {
+          showRefusal(at.refused);
+          return;
+        }
+        g.session.drag = { mode: 'place', start: at, pane, drawing: false };
+        freeze(g, true);
       }
       g.follow();
     },
@@ -849,6 +901,7 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
         refreshPrimitive();
       } else {
         setSelectedId(null);
+        if (L.continuous && !e.defaultPrevented) setTool('cursor');
       }
     }
   });
@@ -879,7 +932,10 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
   if (tool === 'eraser') hint = t('Hint eraser');
   else if (tool === 'brush') hint = t('Hint brush');
   else if (kind && kind.kind !== 'brush')
-    hint = draftCount === 0 ? t('Hint first point') : t('Hint next point', { done: String(draftCount), needed: String(needed) });
+    hint =
+      draftCount === 0
+        ? t(needed > 1 ? 'Hint first point or drag' : 'Hint first point')
+        : t('Hint next point', { done: String(draftCount), needed: String(needed) });
 
   return {
     doc,
@@ -940,14 +996,15 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
       }
       patch(id, { levels: cleaned });
     },
+    continuous,
+    setContinuous,
     magnet,
     setMagnet: (on) => {
       if (sensitivity === null) return;
       setMagnetOn(on);
+      options.snap?.keep(on);
     },
     magnetAvailable: sensitivity !== null,
-    continuous,
-    setContinuous,
     checked,
     toggleChecked: (id) => setChecked((now) => (now.includes(id) ? now.filter((x) => x !== id) : [...now, id])),
     groupChecked: () => {

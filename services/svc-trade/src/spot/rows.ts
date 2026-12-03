@@ -51,6 +51,10 @@ export interface MarketRow {
   futures_family?: 'linear' | 'inverse' | null;
   futures_settle_asset?: string | null;
   contract_size?: string | null;
+  /** Absent on reads that do not select them; set together on every options row (`markets_options_terms_ck`). */
+  option_type?: 'call' | 'put' | null;
+  option_strike?: string | null;
+  option_expiry_at?: Date | null;
 }
 
 function testFixtureOf(raw: unknown): Market['testFixture'] {
@@ -84,6 +88,10 @@ function testFixtureOf(raw: unknown): Market['testFixture'] {
 export function toMarket(row: MarketRow): Market {
   const style = row.kind === 'futures' ? (row.futures_contract_style === 'dated' ? 'dated' : 'perpetual') : null;
   const displayName = row.display_name && row.display_name.length > 0 ? row.display_name : undefined;
+  const option =
+    row.option_type && row.option_strike && row.option_expiry_at
+      ? { type: row.option_type, strike: parseAmount(row.option_strike), expiryAt: row.option_expiry_at }
+      : null;
   return {
     id: row.id,
     symbol: row.symbol,
@@ -116,6 +124,7 @@ export function toMarket(row: MarketRow): Market {
     ...(row.futures_family !== undefined ? { futuresFamily: row.futures_family } : {}),
     ...(row.futures_settle_asset !== undefined ? { futuresSettleAsset: row.futures_settle_asset } : {}),
     ...(row.contract_size !== undefined ? { contractSize: row.contract_size === null ? null : parseAmount(row.contract_size) } : {}),
+    ...(option ? { option } : {}),
   };
 }
 

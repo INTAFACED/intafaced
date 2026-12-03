@@ -81,10 +81,37 @@ describe('trade.desk.settings value', () => {
     for (const kind of DESK_MARKET_KINDS) expect(parseDeskSettings({ orders: { [kind]: { sizeUnit: 'base' } } })).toBeTruthy();
   });
 
+  it('keeps the size in dollars, the option time in force, the table sorting, the indicators and the drawing snap', () => {
+    const kept = {
+      orders: { perpetual: { sizeUnit: 'quote' }, option: { timeInForce: 'FOK' } },
+      sorts: { positions: { columnId: 'pnl', direction: 'desc' }, 'watchlist:venue-perpetuals': { columnId: 'funding', direction: 'asc' } },
+      chart: {
+        drawingSnap: true,
+        studies: {
+          studies: [{ id: 'rsi-1', kind: 'rsi', inputs: { period: '14' }, color: 'ma-1', hiddenOn: ['1h'] }],
+          remembered: { sma: { inputs: { period: '20' }, color: 'ma-2' } },
+          legendAlways: true,
+          panes: { onMain: [], collapsed: ['rsi-1'], sizes: { 'rsi-1': 1.5 }, maximised: null },
+        },
+      },
+    };
+    expect(parseDeskSettings(JSON.parse(JSON.stringify(kept)))).toEqual(kept);
+    const study = kept.chart.studies.studies[0];
+    for (const bad of [
+      { orders: { option: { timeInForce: 'ALO' } } },
+      { sorts: { positions: { columnId: 'pnl', direction: 'up' } } },
+      { sorts: Object.fromEntries(Array.from({ length: 101 }, (_, n) => [`t${n}`, { columnId: 'pnl', direction: 'asc' }])) },
+      { chart: { studies: { ...kept.chart.studies, studies: [study, study] } } },
+    ]) {
+      expect(() => parseDeskSettings(bad)).toThrow('identity.preferences_value_invalid');
+    }
+  });
+
   it('refuses an unknown field at every level', () => {
     for (const bad of [
       { theme: 'dark' },
-      { orders: { option: { timeInForce: 'GTC' } } },
+      { orders: { future: { timeInForce: 'GTC' } } },
+      { orders: { option: { sizeUnit: 'base' } } },
       { orders: { perpetual: { leverage: '5' } } },
       { chart: { candleColour: 'red' } },
     ]) {

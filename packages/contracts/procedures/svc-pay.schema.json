@@ -41082,6 +41082,120 @@
         }
       ]
     },
+    "pay.merchantReceivingWallet.cancelPending": {
+      "service": "svc-pay",
+      "module": "pay",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "merchantReceivingWallet.cancelPending",
+      "access": {
+        "caller": "anyScope",
+        "scopes": ["pay:write", "pay:onboard"],
+        "module": "pay",
+        "check": "teamMember"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "wallet": {
+            "type": "object",
+            "properties": {
+              "set": {
+                "type": "boolean"
+              },
+              "family": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": ["evm"]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "extendedPublicKey": {
+                "type": ["string", "null"]
+              },
+              "firstAddress": {
+                "type": ["string", "null"]
+              },
+              "savedAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "version": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "pending": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "family": {
+                        "type": "string",
+                        "enum": ["evm"]
+                      },
+                      "extendedPublicKey": {
+                        "type": "string"
+                      },
+                      "firstAddress": {
+                        "type": "string"
+                      },
+                      "activatesAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                      }
+                    },
+                    "required": ["family", "extendedPublicKey", "firstAddress", "activatesAt"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": ["set", "family", "extendedPublicKey", "firstAddress", "savedAt", "version", "pending"],
+            "additionalProperties": false
+          },
+          "cancelled": {
+            "type": "boolean"
+          }
+        },
+        "required": ["wallet", "cancelled"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {}
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        }
+      ]
+    },
     "pay.merchantReceivingWallet.get": {
       "service": "svc-pay",
       "module": "pay",
@@ -41140,9 +41254,38 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991
+          },
+          "pending": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "family": {
+                    "type": "string",
+                    "enum": ["evm"]
+                  },
+                  "extendedPublicKey": {
+                    "type": "string"
+                  },
+                  "firstAddress": {
+                    "type": "string"
+                  },
+                  "activatesAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  }
+                },
+                "required": ["family", "extendedPublicKey", "firstAddress", "activatesAt"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
-        "required": ["set", "family", "extendedPublicKey", "firstAddress", "savedAt", "version"],
+        "required": ["set", "family", "extendedPublicKey", "firstAddress", "savedAt", "version", "pending"],
         "additionalProperties": false
       },
       "samples": [
@@ -41264,6 +41407,17 @@
           "extendedPublicKey": {
             "type": "string",
             "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
+          },
+          "stepUpApprovalId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": ["requestId", "expectedVersion", "family", "extendedPublicKey"],
@@ -41312,9 +41466,38 @@
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 9007199254740991
+              },
+              "pending": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "family": {
+                        "type": "string",
+                        "enum": ["evm"]
+                      },
+                      "extendedPublicKey": {
+                        "type": "string"
+                      },
+                      "firstAddress": {
+                        "type": "string"
+                      },
+                      "activatesAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                      }
+                    },
+                    "required": ["family", "extendedPublicKey", "firstAddress", "activatesAt"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
-            "required": ["set", "family", "extendedPublicKey", "firstAddress", "savedAt", "version"],
+            "required": ["set", "family", "extendedPublicKey", "firstAddress", "savedAt", "version", "pending"],
             "additionalProperties": false
           },
           "replayed": {

@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { ButtonLink } from '@intafaced/ui/lit';
 import { useResource } from '../../../shared/resource';
 import { useSession } from '../../session';
+import { useConnects } from './connect-wallet';
 import { createVenueWalletApi, type VenueConnection } from './venue-wallet-api';
 import { venueWalletCopy } from './venue-wallet-copy';
 
@@ -62,7 +63,7 @@ export function WalletAccountLink({ address, href }: { address: string; href: st
   const { t } = venueWalletCopy.useCopy();
   const { api, userId } = useSession();
   const venue = useMemo(() => createVenueWalletApi(api), [api]);
-  const { resource } = useResource((signal) => venue.status(signal), `venue-wallet:${userId ?? 'out'}`);
+  const { resource } = useResource((signal) => venue.status(signal), `venue-wallet:${userId ?? 'out'}:${useConnects()}`);
   if (!userId || resource.status === 'loading') return null;
   const link = resource.status === 'failed' ? 'unread' : accountLinkOf(resource.data.connections, address, Date.now());
   return <AccountLinkNote link={link} href={href} t={t} />;

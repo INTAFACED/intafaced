@@ -1,12 +1,12 @@
 import { useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, Plus, Search, X } from 'lucide-react';
 import { Button, ButtonLink, MarketTable, Popover, PopoverContent, PopoverTrigger, SearchField, ToggleChips } from '@intafaced/ui/lit';
-import type { SortState } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../app/location';
 import { useSession } from '../../../features/session/session';
 import { displayAmount } from '../../../shared/money';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { TestMark } from '../../../features/trade/venue/VenueKit';
+import { useTableSort } from '../../../features/trade/venue/table-sort';
 import { addSymbol, createList, defaultSectionOf, hasSymbol, symbolsOf, useWatchlists } from '../../../features/watchlists';
 import { deskMarketsCopy } from './markets-copy';
 import {
@@ -50,7 +50,6 @@ export function DeskMarkets({
   const lists = useWatchlists();
   const [listId, setListId] = useState(PERPS_LIST);
   const [wanted, setWanted] = useState<string | null>(null);
-  const [sort, setSort] = useState<SortState | null>(null);
   const [searching, setSearching] = useState(false);
   const head = useRef<HTMLDivElement>(null);
   const [switching, setSwitching] = useState(false);
@@ -60,6 +59,7 @@ export function DeskMarkets({
 
   const saved = lists.status === 'ready' ? lists.value : [];
   const shown = saved.find((l) => l.id === listId) ?? (wanted ? saved.find((l) => l.name === wanted) : undefined) ?? null;
+  const [sort, setSort] = useTableSort(`watchlist:${shown?.id ?? PERPS_LIST}`);
   const symbols = shown ? symbolsOf(shown) : perps.map((m) => m.symbol);
   const rows = useMemo(() => sortDeskRows(rowsOf(symbols, listing), sort), [symbols, listing, sort]);
   const addTarget = shown ?? saved[0] ?? null;
@@ -133,7 +133,6 @@ export function DeskMarkets({
             onPick={(id) => {
               setListId(id);
               setWanted(null);
-              setSort(null);
               setSwitching(false);
             }}
             close={() => setSwitching(false)}

@@ -75,6 +75,7 @@ const messages = {
   IV: 'IV',
   'No quote feed hint': 'Bid, Ask, IV and Delta show — because no options quote feed is published.',
   'No option contract is listed': 'No option contract is listed',
+  'Live options closed': 'Live options are closed.',
   'Blocker settlement': 'The rule for which asset settles an option is not published.',
   'Blocker fixing': 'The source of the expiry price is not set up.',
   'Blocker terms': 'A contract also needs complete terms (strike, expiry and style) before it can be listed.',

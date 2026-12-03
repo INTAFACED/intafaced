@@ -1,5 +1,5 @@
 import { freshKey, joinLiveSession, keyFor, type HeldKey, type SessionView, type SignResult, type TradingSessionApi } from '../../protocol';
-import type { TypedDataDocument } from '../../protocol';
+import type { TypedDataDocument, WalletConnected } from '../../protocol';
 import type { ApiResult } from '../../../shared/api';
 import { preparedAnswerSchema, walletTypedData, type SubmitAnswer, type VenueIntent } from '../venue-api';
 
@@ -89,6 +89,7 @@ export type SessionStartResult =
   | { readonly kind: 'sent'; readonly answer: 'accepted' | 'refused' | 'unknown'; readonly detail: string | null }
   /** svc-trade refused to prepare or send the approval; nothing was signed, or what was signed was not sent. */
   | { readonly kind: 'refused'; readonly code: string | null; readonly message: string }
+  | { readonly kind: 'unconnected'; readonly detail: string | null }
   | { readonly kind: 'rejected' }
   | { readonly kind: 'wallet_failed'; readonly message: string };
 
@@ -102,6 +103,7 @@ export interface SessionStartDeps {
   ) => Promise<ApiResult<SubmitAnswer>>;
   /** The owner's wallet signs the approval's typed data (a user-signed action, on the network the wallet is on). */
   readonly sign: (typedData: TypedDataDocument) => Promise<SignResult>;
+  readonly connect: (owner: string) => Promise<WalletConnected>;
   readonly userId: string;
   readonly owner: string;
   readonly current: SessionView | null;
@@ -114,6 +116,18 @@ export interface SessionStartDeps {
   readonly make?: () => `0x${string}`;
   /** Asks the person's other tabs for the live key at an address (trading-session.ts `keyFromOtherTab`). */
   readonly join?: (address: string, session: string) => Promise<HeldKey | null>;
+}
+
+const NOT_CONNECTED: ReadonlySet<string | undefined> = new Set(['trade.wallet_connection_none', 'trade.wallet_connection_expired']);
+
+async function whenConnected<T>(
+  d: Pick<SessionStartDeps, 'connect' | 'owner'>,
+  call: () => Promise<ApiResult<T>>,
+): Promise<ApiResult<T> | Extract<SessionStartResult, { kind: 'unconnected' }>> {
+  const answer = await call();
+  if (answer.ok || !NOT_CONNECTED.has(answer.code)) return answer;
+  const connected = await d.connect(d.owner);
+  return connected.ok ? call() : { kind: 'unconnected', detail: connected.detail };
 }
 
 /**
@@ -134,7 +148,8 @@ export async function startSession(d: SessionStartDeps): Promise<SessionStartRes
   const key = use === 'pending' && d.held ? d.held : readBack ? null : freshKey(d.userId, d.store, d.make);
   if (key) d.hold(key);
   const address = key?.address ?? d.current?.agentAddress ?? '';
-  const started = await d.sessions.start(d.owner, address);
+  const started = await whenConnected(d, () => d.sessions.start(d.owner, address));
+  if ('kind' in started) return started;
   if (!started.ok) {
     if (started.code === 'trade.venue_session_key_reused') d.forget();
     return { kind: 'refused', code: started.code ?? null, message: started.message };
@@ -153,7 +168,8 @@ export async function startSession(d: SessionStartDeps): Promise<SessionStartRes
     if (signed.status !== 'signed') return { kind: 'wallet_failed', message: signed.status === 'failed' ? signed.message : '' };
     signature = { digest: p.digest, signature: signed.signature, signedBy: d.owner.toLowerCase() };
   }
-  const sent = await d.submit(answer.actionKey, signature);
+  const sent = await whenConnected(d, () => d.submit(answer.actionKey, signature));
+  if ('kind' in sent) return sent;
   if (!sent.ok) {
     if (sent.reason === 'uncertain') return { kind: 'sent', answer: 'unknown', detail: null };
     return { kind: 'refused', code: sent.code ?? null, message: sent.message };

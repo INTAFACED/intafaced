@@ -3,6 +3,7 @@
 // the base size it names is the one sent, rounded down to the venue's step at the price the order is sent at.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import type { DeskOrderDefaults } from '@intafaced/contracts/desk-settings-preferences';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { VenueFuturesDesk, type DeskParts } from '../futures/VenueFuturesDesk';
@@ -174,9 +175,8 @@ afterEach(() => {
 
 let desk: DeskParts;
 
-function render() {
-  root = createRoot(host);
-  const mounted = root;
+function render(orders: DeskOrderDefaults = {}) {
+  const mounted = (root ??= createRoot(host));
   const frame = (p: DeskParts) => {
     desk = p;
     return p.ticket;
@@ -184,7 +184,7 @@ function render() {
   // As /trade/perps draws it (perps/index.tsx): its own desk ticket.
   act(() =>
     mounted.render(
-      <DeskViewProvider value={{ hideBalances: false, orders: {}, perpDeskTicketBeforeCutover: true }}>
+      <DeskViewProvider value={{ hideBalances: false, orders, perpDeskTicketBeforeCutover: true }}>
         <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={frame} />
       </DeskViewProvider>,
     ),
@@ -282,5 +282,24 @@ describe('the perp ticket’s size typed in the quote currency', () => {
     expect(field('Size (BTC)').value).toBe('0.002');
     expect(preview.mock.calls[0]![1]).toMatchObject({ amount: '0.002', price: '90010' });
     expect(line('order-value').dataset.value).toBe('180.02');
+  });
+});
+
+describe('the unit the account’s order defaults name', () => {
+  const unit = () => host.querySelector<HTMLSelectElement>('[data-testid="perps-ticket-unit"]')!.value;
+
+  it('starts the ticket in dollars, and the person can still switch it', async () => {
+    render({ sizeUnit: 'quote' });
+    expect(unit()).toBe('quote');
+    await sizeIn('base');
+    expect(unit()).toBe('base');
+  });
+
+  it('never changes a size already being typed when the settings arrive after it', async () => {
+    render();
+    await type('Size (BTC)', '0.002');
+    render({ sizeUnit: 'quote' });
+    expect(unit()).toBe('base');
+    expect(field('Size (BTC)').value).toBe('0.002');
   });
 });
