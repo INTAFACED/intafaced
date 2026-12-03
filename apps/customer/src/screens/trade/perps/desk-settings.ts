@@ -100,7 +100,7 @@ export function withoutOrderDefaults(value: DeskSettingsValue): DeskSettingsValu
 }
 
 /** The settings with one table's sorting kept; past the most tables a record holds, the one sorted longest ago is forgotten. */
-export function withTableSort(value: DeskSettingsValue, table: string, sort: DeskTableSort): DeskSettingsValue {
+function withTableSort(value: DeskSettingsValue, table: string, sort: DeskTableSort): DeskSettingsValue {
   const { [table]: _old, ...others } = value.sorts ?? {};
   return { ...value, sorts: Object.fromEntries([...Object.entries(others), [table, sort] as const].slice(-DESK_TABLE_SORTS_MAX)) };
 }
