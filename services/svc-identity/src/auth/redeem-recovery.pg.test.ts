@@ -12,7 +12,6 @@ import { ATTEMPT_POLICY } from './attempt-lockout.js';
 import { RankService } from '../rank/rank-service.js';
 import { totp } from './totp.js';
 import { indexOfVerifiedRecoveryCode } from './passwords.js';
-import { assertOwnLiveSessionLocked, redeemRecoveryCode } from './recovery-redeem.js';
 import { openLiveSessionAfterRecoveryCode } from './redeem-recovery-session.js';
 import { enrollPasskeyAfterRecoveryCode } from './redeem-recovery-enroll.js';
 import { mintApiKeyAfterRecoveryCode } from './redeem-recovery-mint.js';
@@ -301,7 +300,7 @@ if (!available) {
         credentialId: 'cred-frozen',
         publicKey: Buffer.from('pk').toString('base64'),
         counter: 0,
-        enrolledAt: new Date().toISOString(),
+        createdAt: new Date().toISOString(),
       };
       await expect(enrollPasskeyAfterRecoveryCode(db.sql, { userId: a.userId, code: WRONG, cred })).rejects.toMatchObject({
         code: 'auth.account_frozen',
@@ -313,25 +312,19 @@ if (!available) {
       expect(await hashesOf(a.userId)).toHaveLength(10);
     });
 
-    it('a locked session revocation check runs before recovery-code comparison so right and wrong codes answer identically', async () => {
+    it('a revoked session refuses auth.session_revoked identically for a wrong code and a right code without spending the code', async () => {
       const a = await account();
       await db.sql`UPDATE sessions SET revoked = true WHERE id = ${a.sessionId}`;
-      const make = (message: string, code: string) => Object.assign(new Error(message), { code });
-      const runWithCode = (code: string) =>
-        redeemRecoveryCode(
-          db.sql,
-          {
-            userId: a.userId,
-            code,
-            make,
-            beforeCode: async (tx) => {
-              await assertOwnLiveSessionLocked(tx, a.userId, a.sessionId);
-            },
-          },
-          async () => 'ok',
-        );
-      await expect(runWithCode(WRONG)).rejects.toMatchObject({ code: 'auth.session_revoked' });
-      await expect(runWithCode(a.codes[0]!)).rejects.toMatchObject({ code: 'auth.session_revoked' });
+      await expect(
+        openLiveSessionAfterRecoveryCode(db.sql, { userId: a.userId, sessionId: a.sessionId, code: WRONG }),
+      ).rejects.toMatchObject({
+        code: 'auth.session_revoked',
+      });
+      await expect(
+        openLiveSessionAfterRecoveryCode(db.sql, { userId: a.userId, sessionId: a.sessionId, code: a.codes[0]! }),
+      ).rejects.toMatchObject({ code: 'auth.session_revoked' });
+      await expect(mint(a, WRONG)).rejects.toMatchObject({ code: 'auth.session_revoked' });
+      await expect(mint(a, a.codes[0]!)).rejects.toMatchObject({ code: 'auth.session_revoked' });
       expect(await hashesOf(a.userId)).toHaveLength(10);
     });
   });

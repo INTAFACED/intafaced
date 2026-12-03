@@ -597,6 +597,21 @@ if (!available) {
 
         await expect(singleAuth.exchangeApiKey(rotated.key)).rejects.toMatchObject({ code: 'auth.account_frozen' });
 
+        await expect(
+          enrollPasskeyAfterRecoveryCode(singleSql, {
+            userId: registered.userId,
+            code: 'ZZZZZ-ZZZZZ',
+            cred: pk.stored,
+          }),
+        ).rejects.toMatchObject({ code: 'auth.account_frozen' });
+        await expect(
+          enrollPasskeyAfterRecoveryCode(singleSql, {
+            userId: registered.userId,
+            code: replaced.recoveryCodes[2]!,
+            cred: pk.stored,
+          }),
+        ).rejects.toMatchObject({ code: 'auth.account_frozen' });
+
         const liveKeys = await singleSql<
           Array<{ id: string }>
         >`SELECT id FROM api_keys WHERE user_id = ${registered.userId} AND revoked = false`;
