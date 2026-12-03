@@ -302,7 +302,7 @@ describe("a resting entry's stop and target, on a venue that links no exits", ()
     held.approved = false;
     render();
     expect(notice()?.querySelector('[role="alert"]')?.textContent).toBe('BTC-PERP: 0.5 filled with no stop loss.');
-    expect(button(notice()!, 'Approve the agent permission in your wallet')).toBeTruthy();
+    expect(button(notice()!, 'Approve the agent permission in your wallet').disabled).toBe(false);
   });
 
   it('say why one was not set', () => {

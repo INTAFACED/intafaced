@@ -360,6 +360,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     const other = new VenueProtections({
       door,
       store,
+      entryExits: exits,
       keySeed: 'intafaced unit TEST protection seed',
       closeSlippageBps: CLOSE_BPS,
       liveTier,
@@ -530,6 +531,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     const blank = new VenueProtections({
       door,
       store,
+      entryExits: exits,
       keySeed: 'intafaced unit TEST protection seed',
       closeSlippageBps: null,
       liveTier,
@@ -761,6 +763,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     const q = new VenueProtections({
       door: held,
       store: new InMemoryEngineProtectionStore(),
+      entryExits: exits,
       keySeed: 'intafaced unit TEST protection seed #11089',
       closeSlippageBps: CLOSE_BPS,
       liveTier,
