@@ -9,6 +9,7 @@ import {
   DESK_LAYOUT_RESTORE_UNSET,
   NO_DESK_LAYOUT_LIMITS,
   parseDeskLayoutsShape,
+  type DeskLayoutLimits,
   type DeskLayoutsValue,
 } from './desk-layouts.js';
 
@@ -148,7 +149,7 @@ describe('saved desk layouts: the owner limits', () => {
       layouts: Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `P${i}`, desk: freeForm, savedAt: NOW.toISOString() })),
       active: null,
     });
-    const growth = (next: DeskLayoutsValue, stored: DeskLayoutsValue | null, limits = LIMITS) =>
+    const growth = (next: DeskLayoutsValue, stored: DeskLayoutsValue | null, limits: DeskLayoutLimits = LIMITS) =>
       codeOf(() => checkDeskLayoutGrowth(next, stored, limits, NOW));
     expect(growth(value({ perps: perps(3) }), null, NO_DESK_LAYOUT_LIMITS)).toBeNull();
     expect(growth(value({ perps: perps(4) }), null, NO_DESK_LAYOUT_LIMITS)).toBe(DESK_LAYOUT_CAP_UNSET);
