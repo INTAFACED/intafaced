@@ -95,6 +95,20 @@ const VENUE: Record<string, unknown> = {
       timestamp: at,
     },
   })),
+  portfolio: ['perpDay', 'perpAllTime'].map((range, i) => [
+    range,
+    {
+      accountValueHistory: [
+        [1795348800000, '120'],
+        [1795435200000, '125.5'],
+      ],
+      pnlHistory: [
+        [1795348800000, '0'],
+        [1795435200000, i === 0 ? '5.5' : '25.5'],
+      ],
+      vlm: '0',
+    },
+  ]),
   meta: { universe: [] },
   spotMeta: { universe: [], tokens: [] },
 };
@@ -161,6 +175,25 @@ describe("the desk's own-wallet reads", () => {
       perps: [{ asset: 'USDC', free: '100.25', locked: '25.25', total: '125.5' }],
       actions: null,
     });
+  });
+
+  it("the account's value history, every range from one read in this browser and none through the door (#12839)", async () => {
+    const sent = testNetwork();
+    const { api, asked } = door({ ...STATUS, walletReads: NAMED });
+    const venue = venueApi(api);
+    const [day, all] = await Promise.all([venue.accountHistory(OWNER, 'day'), venue.accountHistory(OWNER, 'all')]);
+    expect(asked).toEqual([]);
+    expect(sent.map((s) => s.body)).toEqual([{ type: 'portfolio', user: OWNER.toLowerCase() }]);
+    expect(day.ok && day.data.value).toMatchObject({
+      range: 'day',
+      asset: 'USDC-PERP',
+      accountValue: { known: true, value: [{ value: '120' }, { value: '125.5' }] },
+      pnl: { known: true, value: [{ value: '0' }, { value: '5.5' }] },
+    });
+    expect(all.ok && all.data.value).toMatchObject({ range: 'all', pnl: { known: true, value: [{ value: '0' }, { value: '25.5' }] } });
+    const plain = door(STATUS);
+    await venueApi(plain.api).accountHistory(OWNER, 'day');
+    expect(plain.asked).toEqual(['/venue/account-history']);
   });
 
   it('read through the door for a sub-account, another venue, or a door that names no wallet reads', async () => {

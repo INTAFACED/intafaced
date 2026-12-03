@@ -47,9 +47,10 @@ const SLOW_READS = new Set(['meta', 'spotMeta', 'perpDexs']);
 /**
  * An account's order history (`historicalOrders`, 20 a read and more with its orders): what is live on a desk (its open
  * orders, fills and positions) is read apart, and the account's own order or cancel drops it, so it is kept 45 s. Money's
- * activity polls it every few seconds on each open page; kept 15 s, five testers' pages were 140 a minute.
+ * activity polls it every few seconds on each open page; kept 15 s, five testers' pages were 140 a minute. Its value and
+ * P&L series (`portfolio`) are polled by the desk the same way, and are kept the same way.
  */
-const HISTORY_READS = new Set(['historicalOrders']);
+const HISTORY_READS = new Set(['historicalOrders', 'portfolio']);
 /**
  * An account's reads that change only by its own signed action of another kind than an order or a cancel: its fee
  * rates (`userFees`, by its volume over days), its builder approval (`maxBuilderFee`), its session keys (`extraAgents`)
@@ -434,9 +435,15 @@ export abstract class HyperliquidCore {
     let inFlight = fresh ? undefined : this.reading.get(key);
     if (!inFlight) {
       const epoch = this.epochOf(user, type);
-      const read: Promise<string> = this.readOnce(body, true)
+      let startedMs = now;
+      const send = () => {
+        startedMs = this.clock().getTime();
+        return this.readOnce(body, true);
+      };
+      const live = this.marketStream?.untilLive(body) ?? null;
+      const read: Promise<string> = (live === null ? send() : live.then(send))
         .then((text) => {
-          this.marketStream?.seed(body, text, now);
+          this.marketStream?.seed(body, text, startedMs);
           if (epoch === this.epochOf(user, type)) this.keep(key, { text, user, type });
           return text;
         })
