@@ -98,11 +98,21 @@ export class ReceivingWallets {
   }
 }
 
+const WALLET_UNSET_MESSAGE = 'This business has not set its own receiving wallet, so it cannot take crypto yet. Nothing was started.';
+
+/** Refuses `pay.receiving_wallet_unset` before admission or payment creation when the business has no wallet set. */
+export async function requireReceivingWallet(tx: Queryable, merchantId: string): Promise<void> {
+  if (!(await walletOf(tx, merchantId))) {
+    throw new PayError(WALLET_UNSET_MESSAGE, 'pay.receiving_wallet_unset');
+  }
+}
+
 /**
- * Gives one payment a fresh receiving address of its business's own wallet, in the caller's transaction (the hosted
- * checkout's, which holds the merchant lock, so two payments never race for one index). The next index is one past the
- * highest given out from this key; a payment that already has one gets the same one back. No wallet set refuses
- * `pay.receiving_wallet_unset` before anything is written, so a payer is never shown an address nothing will count.
+ * Gives one payment a fresh receiving address of its business's own wallet, in the caller's transaction (hosted
+ * checkout or `createPayment`). An advisory transaction lock on the extended public key serialises concurrent
+ * allocations so two payments never race for one child index. The next index is one past the highest given out from
+ * this key; a payment that already has one gets the same one back. No wallet set refuses `pay.receiving_wallet_unset`
+ * before anything is written, so a payer is never shown an address nothing will count.
  */
 export async function allocateReceivingAddress(tx: Queryable, merchantId: string, paymentId: string): Promise<string> {
   const [given] = await tx<Array<{ address: string }>>`
@@ -110,11 +120,9 @@ export async function allocateReceivingAddress(tx: Queryable, merchantId: string
   if (given) return given.address;
   const wallet = await walletOf(tx, merchantId);
   if (!wallet) {
-    throw new PayError(
-      'This business has not set its own receiving wallet, so it cannot take crypto yet. Nothing was started.',
-      'pay.receiving_wallet_unset',
-    );
+    throw new PayError(WALLET_UNSET_MESSAGE, 'pay.receiving_wallet_unset');
   }
+  await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`pay.merchant_receive_addresses:${wallet.extended_public_key}`}, 0))`;
   const key = readExtendedPublicKey(wallet.extended_public_key);
   const [next] = await tx<Array<{ next: number }>>`
     SELECT COALESCE(MAX(child_index) + 1, 0)::int AS next

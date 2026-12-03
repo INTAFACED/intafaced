@@ -1,3 +1,5 @@
+import { hasLocalTestMarker } from './app-env.js';
+
 /**
  * SANCTIONS / REGION SCREENING LIST — §24 Lane A, as configuration.
  *
@@ -321,6 +323,7 @@ export type ScreeningMoneyGrade = 'unconfigured' | 'fixture' | 'counsel';
 
 export function screeningLooksLikeFixture(...texts: readonly string[]): boolean {
   return texts.some((text) => {
+    if (hasLocalTestMarker(text)) return true;
     const lower = text.toLowerCase();
     return SCREENING_FIXTURE_MARKERS.some((marker) => lower.includes(marker));
   });
@@ -332,7 +335,7 @@ export function screeningLooksLikeFixture(...texts: readonly string[]): boolean 
  */
 export function screeningMoneyGrade(list: ScreeningList): ScreeningMoneyGrade {
   if (list.declaration === 'unset') return 'unconfigured';
-  if (screeningLooksLikeFixture(list.source, ...list.regions.map((r) => r.reason))) return 'fixture';
+  if (screeningLooksLikeFixture(list.source, ...list.regions.flatMap((r) => [r.source, r.reason]))) return 'fixture';
   return 'counsel';
 }
 

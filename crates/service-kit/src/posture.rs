@@ -586,7 +586,7 @@ mod tests {
 
     #[test]
     fn local_test_fixtures_refuse_outside_explicit_dev_or_test() {
-        let stand_ins: [&[(&str, &str)]; 5] = [
+        let stand_ins: [&[(&str, &str)]; 6] = [
             &[("INTAFACED_SCREENING_FAIL_CLOSED", "off")],
             &[
                 ("INTAFACED_SANCTIONS_REGIONS", "ZZ:local-test-stand-in"),
@@ -595,6 +595,10 @@ mod tests {
             &[
                 ("INTAFACED_SANCTIONS_REGIONS", "KP:reason"),
                 ("INTAFACED_SANCTIONS_LIST_SOURCE", "test-fixture-list"),
+            ],
+            &[
+                ("INTAFACED_SANCTIONS_REGIONS", "KP:reason"),
+                ("INTAFACED_SANCTIONS_LIST_SOURCE", "local-test:sanctions"),
             ],
             &[("INTAFACED_TEST_BUSINESS_BLOCKS", "TEST:AA")],
             &[("LOCAL_TEST_KMS", "1")],

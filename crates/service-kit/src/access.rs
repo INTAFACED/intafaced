@@ -363,7 +363,14 @@ fn unset() -> ScreeningList {
     }
 }
 
+fn has_local_test_marker(text: &str) -> bool {
+    text.trim().to_ascii_lowercase().starts_with("local-test:")
+}
+
 fn looks_like_fixture(text: &str) -> bool {
+    if has_local_test_marker(text) {
+        return true;
+    }
     let lower = text.to_lowercase();
     FIXTURE_MARKERS.iter().any(|marker| lower.contains(marker))
 }
@@ -395,12 +402,21 @@ pub(crate) fn screening_list_stand_in_issues(
                 .to_owned(),
         );
     }
+    let local_test_marked = has_local_test_marker(&list.source)
+        || list
+            .regions
+            .iter()
+            .any(|r| r.reason.as_deref().is_some_and(has_local_test_marker));
     let fixture_marked = looks_like_fixture(&list.source)
         || list
             .regions
             .iter()
             .any(|r| r.reason.as_deref().is_some_and(looks_like_fixture));
-    if fixture_marked {
+    if local_test_marked {
+        issues.push(
+            "the screening list carries a local-test: marker in its source or reasons".to_owned(),
+        );
+    } else if fixture_marked {
         issues.push(
             "the screening list is marked as a placeholder/test fixture in its source or reasons"
                 .to_owned(),
