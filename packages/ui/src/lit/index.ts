@@ -64,6 +64,7 @@ export {
   MarketBoard,
   MarketHero,
   MarketBoardSkeleton,
+  MarketHeroSkeleton,
   Dim,
   ToolbarEnd,
   FootNotes,

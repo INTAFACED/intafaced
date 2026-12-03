@@ -6,11 +6,11 @@ import type { Entry } from './select';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const reads = vi.hoisted(() => ({ days: { status: 'loading' } as unknown }));
+const reads = vi.hoisted(() => ({ days: { status: 'loading' } as unknown, spot: { status: 'empty' } as unknown }));
 vi.mock('../../../features/session/session', () => ({ useSession: () => ({ session: null }) }));
 vi.mock('./deps', async (original) => {
   const real = await original<typeof import('./deps')>();
-  return { ...real, useSparklines: () => ({ status: 'empty' }), useVenueDays: () => reads.days };
+  return { ...real, useSparklines: () => reads.spot, useVenueDays: () => reads.days };
 });
 
 import { Board } from './Board';
@@ -44,6 +44,12 @@ const perp = (base: string, volume: string, orderable = true): Entry => ({
   perp: { maxLeverage: null, funding1h: null, openInterest: null },
 });
 
+const spot = (base: string, volume: string): Entry => {
+  const { market, ticker } = perp(base, volume);
+  const symbol = `${base}-USDC`;
+  return { market: { ...market, symbol }, ticker: { ...ticker!, symbol } };
+};
+
 let host: HTMLDivElement;
 let root: Root;
 const draw = (...entries: Entry[]) => act(() => root.render(<Board entries={entries} mode="pro" />));
@@ -55,6 +61,7 @@ const expectTrade = (base: string) => {
 
 beforeEach(() => {
   reads.days = { status: 'loading' };
+  reads.spot = { status: 'empty' };
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
 });
@@ -88,4 +95,20 @@ it('replaces a market that closes, and stays on the replacement when it opens ag
   expectTrade('ETH');
   draw(perp('BTC', '900'), perp('ETH', '500'));
   expectTrade('ETH');
+});
+
+it('offers no Trade button until the most traded spot market’s day is read, then opens on a market with a day to draw', () => {
+  reads.spot = { status: 'loading' };
+  draw(spot('PURR', '900'), perp('BTC', '500'));
+  expect(host.querySelector('[data-testid="mkt-hero"]')).toBeNull();
+  reads.spot = { status: 'ready', asOf: 1, data: {} };
+  draw(spot('PURR', '900'), perp('BTC', '500'));
+  expectTrade('BTC');
+});
+
+it('keeps a lit chip for its market when four other coins trade more', () => {
+  draw(perp('BTC', '900'));
+  draw(perp('BTC', '1'), perp('ETH', '9'), perp('SOL', '8'), perp('XRP', '7'), perp('DOGE', '6'));
+  expectTrade('BTC');
+  expect(host.querySelector('[data-testid="mkt-hero"] [aria-pressed="true"]')?.textContent).toBe('BTC');
 });
