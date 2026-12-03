@@ -5,6 +5,9 @@
  */
 
 /* The panel: the header over the chart column and the book column, with no padding and its own square edge. */
+.pd-panel.chart-panel {
+  background: var(--bg);
+}
 .chart-panel > .pd-panel-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 15rem;
@@ -92,6 +95,7 @@
   order: 1;
 }
 .ohlc [data-testid='pc-legend'] b {
+  margin-inline-start: 0.214285714rem;
   color: var(--text);
   font-weight: 400;
 }
