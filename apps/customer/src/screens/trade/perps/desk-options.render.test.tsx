@@ -4,7 +4,6 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { RoomWriter } from '../rooms/write';
 import { testChain, testPolicyLive } from '../options/fixtures';
 import { OptionChain, OptionPayoff, OptionTicket, useDeskOptions } from './DeskOptions';
 
@@ -20,16 +19,15 @@ vi.mock('../options/data', () => ({
 vi.mock('../desk/data', () => ({ useDeskApi: () => api, useRefreshPrivate: () => () => undefined }));
 vi.mock('../rooms/write', async (original) => ({
   ...(await original<typeof import('../rooms/write')>()),
-  useRoomWriter: () =>
-    ({
-      busy: false,
-      outcome: { kind: 'idle' },
-      note: { state: 'none' },
-      run: async (intent: { call: () => Promise<unknown> }) => ({ kind: 'done', data: await intent.call() }),
-      resolve: () => undefined,
-      dismiss: () => undefined,
-      signedIn: true,
-    }) as unknown as RoomWriter,
+  useRoomWriter: () => ({
+    busy: false,
+    outcome: { kind: 'idle' },
+    note: { state: 'none' },
+    run: async (intent: { call: () => Promise<unknown> }) => ({ kind: 'done', data: await intent.call() }),
+    resolve: () => undefined,
+    dismiss: () => undefined,
+    signedIn: true,
+  }),
 }));
 
 const onBase = vi.fn();
@@ -95,7 +93,7 @@ describe("the perp desk's Options layout", () => {
     await type('Limit price', '500');
     expect(part('ticket').textContent).toContain('Live option orders are unavailable until settlement rules are published.');
     expect(button('Review order')!.disabled).toBe(true);
-    for (const el of [...part('ticket').querySelectorAll('button')]) await click(el);
+    for (const el of part('ticket').querySelectorAll('button')) await click(el);
     for (const el of part('ticket').querySelectorAll('form'))
       await act(async () => void el.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
     expect(api.preview).not.toHaveBeenCalled();
