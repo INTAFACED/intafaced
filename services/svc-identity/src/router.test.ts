@@ -1664,6 +1664,27 @@ describe('apiKeys.create passes the GRANTING session as the ceiling', () => {
     const [args] = argsOf('createApiKey');
     expect(args!.grantorKid).toBeUndefined();
   });
+
+  it.each([[['trade:write']], [['copy:lead']], [['trade:write', 'copy:lead']], [['copy:follow']]])(
+    'refuses order and copy-trading scopes %j and points callers to developerKeys.create',
+    async (scopes) => {
+      const api = await caller(['identity:write', 'trade:read', 'trade:write', 'copy:lead', 'copy:follow']);
+      const err = await api.apiKeys.create({ name: 'bot', scopes, factorProof }).catch((e: unknown) => e);
+      expect(codeOf(err)).toBe('BAD_REQUEST');
+      expect((err as Error).message).toMatch(/developerKeys\.create.*\[identity\.use_developer_keys_create\]/);
+      expect(argsOf('createApiKey')).toHaveLength(0);
+    },
+  );
+
+  it('refuses a delegate key calling apiKeys.create with copy:lead as FORBIDDEN before the legacy-door check', async () => {
+    const api = await caller(['identity:write', 'copy:lead'], {
+      apiKeyId: '55555555-5555-4555-8555-555555555555',
+    });
+    const err = await api.apiKeys.create({ name: 'nested-lead', scopes: ['copy:lead'] }).catch((e: unknown) => e);
+    expect(codeOf(err)).toBe('FORBIDDEN');
+    expect((err as Error).message).toBe('A delegate cannot grant further');
+    expect(argsOf('createApiKey')).toHaveLength(0);
+  });
 });
 
 describe('apiKeys.exchange turns a key into an edge-usable access token', () => {

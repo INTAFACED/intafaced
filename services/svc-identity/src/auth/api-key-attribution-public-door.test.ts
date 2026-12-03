@@ -335,7 +335,7 @@ describe('API-key attribution public door (PTX-M01-R05)', () => {
         method: 'POST',
         url: '/trpc/attribution.mint',
         headers: signedHeaders(),
-        payload: { name: 'desk', scopes: ['trade:write'], factorProof: { proofId: '88888888-8888-4888-8888-888888888888' } },
+        payload: { name: 'desk', scopes: ['trade:read'], factorProof: { proofId: '88888888-8888-4888-8888-888888888888' } },
       });
       expect(res.statusCode).toBe(200);
       const data = unwrapData(res.json() as WireBody) as {
@@ -351,6 +351,25 @@ describe('API-key attribution public door (PTX-M01-R05)', () => {
       expect(data.attribution.order.apiKeyId).toBe(KEY_ID);
       expect(data.attribution.fill.sessionId).toBe(SESSION);
       expect(data.attribution.ledger.apiKeyId).toBe(KEY_ID);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('mint over the wire refuses order and copy-trading scopes, pointing to developerKeys.create', async () => {
+    const app = await mountDoor(mockAuth());
+    try {
+      for (const scopes of [['trade:write'], ['copy:lead'], ['copy:follow']]) {
+        const res = await app.inject({
+          method: 'POST',
+          url: '/trpc/attribution.mint',
+          headers: signedHeaders(),
+          payload: { name: 'desk', scopes, factorProof: { proofId: '88888888-8888-4888-8888-888888888888' } },
+        });
+        expect(res.statusCode, JSON.stringify(scopes)).toBe(400);
+        const body = res.json() as WireBody;
+        expect(body.error?.message).toMatch(/developerKeys\.create.*\[identity\.use_developer_keys_create\]/);
+      }
     } finally {
       await app.close();
     }
