@@ -1,0 +1,91 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { Entry } from './select';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const reads = vi.hoisted(() => ({ days: { status: 'loading' } as unknown }));
+vi.mock('../../../features/session/session', () => ({ useSession: () => ({ session: null }) }));
+vi.mock('./deps', async (original) => {
+  const real = await original<typeof import('./deps')>();
+  return { ...real, useSparklines: () => ({ status: 'empty' }), useVenueDays: () => reads.days };
+});
+
+import { Board } from './Board';
+
+const perp = (base: string, volume: string, orderable = true): Entry => ({
+  market: {
+    symbol: `${base}-PERP`,
+    base,
+    quote: 'USDC',
+    orderable,
+    tickSize: '0.1',
+    lotSize: '0.001',
+    minAmount: null,
+    listedAt: null,
+  },
+  ticker: {
+    symbol: `${base}-PERP`,
+    last: '100',
+    bid: null,
+    ask: null,
+    open24h: null,
+    high24h: null,
+    low24h: null,
+    change24h: null,
+    changePct24h: '0.01',
+    baseVolume24h: null,
+    quoteVolume24h: volume,
+    windowStart: null,
+    source: 'server',
+  },
+  perp: { maxLeverage: null, funding1h: null, openInterest: null },
+});
+
+let host: HTMLDivElement;
+let root: Root;
+const draw = (...entries: Entry[]) => act(() => root.render(<Board entries={entries} mode="pro" />));
+const trade = () => [...host.querySelectorAll('[data-testid="mkt-hero"] a')].find((a) => a.textContent?.startsWith('Trade'));
+const expectTrade = (base: string) => {
+  expect(trade()?.textContent).toBe(`Trade ${base}-PERP`);
+  expect(trade()?.getAttribute('href')).toContain(`${base}-PERP`);
+};
+
+beforeEach(() => {
+  reads.days = { status: 'loading' };
+  host = document.body.appendChild(document.createElement('div'));
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+});
+
+it('stays on its market when another market’s day line arrives first', () => {
+  draw(perp('BTC', '900'), perp('ETH', '500'));
+  expectTrade('BTC');
+  reads.days = { status: 'ready', asOf: 1, data: { 'ETH-PERP': { closes: ['1', '2'], high: '2', low: '1' } } };
+  draw(perp('BTC', '900'), perp('ETH', '500'));
+  expectTrade('BTC');
+});
+
+it('stays on its market when another becomes the most traded, until the person picks another', () => {
+  draw(perp('BTC', '900'), perp('ETH', '500'));
+  draw(perp('BTC', '900'), perp('ETH', '1000'));
+  expectTrade('BTC');
+  const eth = [...host.querySelectorAll<HTMLButtonElement>('[data-testid="mkt-hero"] button')].find((b) => b.textContent === 'ETH');
+  act(() => eth!.click());
+  expectTrade('ETH');
+  draw(perp('BTC', '2000'), perp('ETH', '1000'));
+  expectTrade('ETH');
+});
+
+it('replaces a market that closes, and stays on the replacement when it opens again', () => {
+  draw(perp('BTC', '900'), perp('ETH', '500'));
+  draw(perp('BTC', '900', false), perp('ETH', '500'));
+  expectTrade('ETH');
+  draw(perp('BTC', '900'), perp('ETH', '500'));
+  expectTrade('ETH');
+});

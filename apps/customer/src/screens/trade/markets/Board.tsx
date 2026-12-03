@@ -50,17 +50,17 @@ export function Board({
   const copy = marketsCopy.useCopy();
   const { t } = copy;
   const signedIn = Boolean(useSession().session);
-  const top = useMemo(() => byVolume(priced(entries)), [entries]);
-  const movers = useMemo(() => topMovers(priced(entries), 6), [entries]);
-  const [chosen, setChosen] = useState<string | null>(null);
+  const open = useMemo(() => priced(entries), [entries]);
+  const top = useMemo(() => byVolume(open), [open]);
+  const movers = useMemo(() => topMovers(open, 6), [open]);
+  const [shown, setShown] = useState<string | null>(null);
+  const picked = open.find((entry) => entry.market.symbol === shown) ?? top[0];
+  if (picked && picked.market.symbol !== shown) setShown(picked.market.symbol);
   const drawn = useMemo(() => {
-    const bySymbol = new Map([...top.slice(0, 4), ...movers].map((entry) => [entry.market.symbol, entry]));
+    const bySymbol = new Map([...(picked ? [picked] : []), ...top.slice(0, 4), ...movers].map((entry) => [entry.market.symbol, entry]));
     return [...bySymbol.values()];
-  }, [top, movers]);
+  }, [picked, top, movers]);
   const { lines, days } = useDayLines(drawn);
-  // First the market the person chose, else the most traded one that has a day to draw.
-  const picked =
-    top.find((entry) => entry.market.symbol === chosen) ?? top.find((entry) => (lines[entry.market.symbol]?.length ?? 0) > 1) ?? top[0];
   if (!picked) return null;
   const hero = withDayRange(picked, days);
 
@@ -88,9 +88,9 @@ export function Board({
           top.length > 1 ? (
             <ToggleChips
               label={t('Show a market')}
-              options={pickChips(top).map((entry) => ({ value: entry.market.symbol, label: entry.market.base }))}
+              options={pickChips(top, hero).map((entry) => ({ value: entry.market.symbol, label: entry.market.base }))}
               value={hero.market.symbol}
-              onChange={(value) => value && setChosen(value)}
+              onChange={(value) => value && setShown(value)}
             />
           ) : undefined
         }
@@ -149,8 +149,11 @@ export function Board({
 }
 
 /** The hero's chips: the four most traded coins, one chip per coin (BTC-PERP, else BTC/USDC). */
-function pickChips(top: readonly Entry[]): Entry[] {
-  return top.filter((entry, i) => top.findIndex((other) => other.market.base === entry.market.base) === i).slice(0, 4);
+function pickChips(top: readonly Entry[], shown: Entry): Entry[] {
+  return top
+    .filter((entry, i) => top.findIndex((other) => other.market.base === entry.market.base) === i)
+    .slice(0, 4)
+    .map((entry) => (entry.market.base === shown.market.base ? shown : entry));
 }
 
 /** The board at its final size while the markets load: the hero panel and a strip of movers, so nothing moves. */
