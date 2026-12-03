@@ -870,7 +870,7 @@ function TopBar({
         <span className="pd-dot" aria-hidden="true" />
         {t('Venue live', { venue: parts.status.venue.displayName })} <TestMark test={parts.status.test} />
       </p>
-      <div className="pd-keys">
+      <div className="pd-keys" data-lit-keys="bar">
         {gallery}
         <Button
           tone="quiet"

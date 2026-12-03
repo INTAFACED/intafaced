@@ -4,6 +4,7 @@ import {
   ChartLine,
   ClipboardList,
   History,
+  LayoutGridPlus,
   LayoutList,
   ListOrdered,
   Rows3,
@@ -64,12 +65,16 @@ export function PanelGallery({
         ref={key}
         tone="secondary"
         size="sm"
+        aria-label={t('Add panel')}
+        title={t('Add panel')}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={() => setOpen(!open)}
+        data-lit-part="icon"
         data-testid="perps-panel-add"
       >
-        {t('Add panel')}
+        <LayoutGridPlus className="pd-panel-add-icon" aria-hidden="true" />
+        <span className="pd-panel-add-label">{t('Add panel')}</span>
       </Button>
       {open ? (
         <div
