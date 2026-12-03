@@ -16,7 +16,7 @@ import type { ServiceAuthMode, ServiceVerifier } from '@intafaced/contracts';
 import { retainRawBody } from '@intafaced/contracts/raw-body';
 import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
 import { formatAmount, parseAmount, sub, type Amount } from '@intafaced/ledger-client';
-import { toCcxtError } from '../ccxt-errors.js';
+import { logMappedUpstreamError, toCcxtError } from '../ccxt-errors.js';
 import { BUYBACK_CALLER, BUYBACK_INVALID } from './buyback-order.js';
 import type { BuybackIocBuyInput, BuybackIocBuyResult } from './trade-service/buyback.js';
 
@@ -103,6 +103,7 @@ export function registerBuybackDoor(app: FastifyInstance, deps: BuybackDoorDeps)
     } catch (err) {
       const mapped = toCcxtError(err);
       if (!mapped) throw err;
+      logMappedUpstreamError(reply.log, err, mapped);
       return reply.code(mapped.status).send({ error: mapped.body.code, code: mapped.body.intafacedCode, message: mapped.body.message });
     }
   });

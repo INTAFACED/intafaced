@@ -15,6 +15,7 @@ const state = vi.hoisted(() => ({
   runs: [] as { kind: string; id: string; symbol: string }[],
   note: { state: 'none' } as { state: 'none' } | { state: 'pending'; pending: { id: string; kind: string; symbol: string } },
   resolved: [] as string[],
+  outcome: { kind: 'idle' } as { kind: string; words?: unknown },
 }));
 
 vi.mock('../rooms/read', async (real) => ({
@@ -35,7 +36,9 @@ vi.mock('../otc/data', () => ({
 vi.mock('../rooms/write', () => ({
   useRoomWriter: () => ({
     busy: false,
-    outcome: { kind: 'idle' },
+    get outcome() {
+      return state.outcome;
+    },
     get note() {
       return state.note;
     },
@@ -95,6 +98,7 @@ beforeEach(() => {
   state.runs = [];
   state.note = { state: 'none' };
   state.resolved = [];
+  state.outcome = { kind: 'idle' };
   state.bounds = { status: 'ready', data: { convert: { minQty: '0.1', maxQty: '5' }, oneClickBuy: null } };
   state.api = {
     otcConvertQuote: vi.fn(async () => ({ ok: true, data: QUOTE })),
@@ -127,6 +131,19 @@ describe('the desk size range on the Convert page (CB-otc-12)', () => {
     await show();
     expect(host.textContent).toContain('BTC/USDT');
     expect(host.textContent).not.toContain('ETH/USDT');
+  });
+});
+
+describe('a desk refusal on the Convert page (#12591)', () => {
+  it('reads in plain words, names what to do, and shows no service code', async () => {
+    const { roomWords } = await import('../rooms/refusals');
+    state.outcome = { kind: 'refused', words: roomWords({ reason: 'error', code: 'trade.otc_stake_gate' }) };
+    await show();
+    const text = host.textContent ?? '';
+    expect(text).toContain('A stake is needed for the quote desk');
+    expect(text).toContain('use the Convert form at the top of Trade > Convert');
+    expect(text).not.toContain('trade.otc_stake_gate');
+    expect(text).not.toMatch(/\btrade\.[a-z_]+/);
   });
 });
 

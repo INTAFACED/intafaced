@@ -1338,6 +1338,7 @@ import {
   IDENTITY_KYC_PROFILE_START,
   IDENTITY_KYC_PROFILE_UPLOAD,
   IDENTITY_KYC_PROFILE_SUBMIT,
+  IDENTITY_KYC_PROFILE_GET,
 } from './identity-kyc-profile-procedures.js';
 
 import { IDENTITY_LEARNER_CARD_LOOKUP } from './identity-learner-card-procedures.js';
@@ -4257,6 +4258,7 @@ const part_identity_kyc_profile_procedures: readonly ProcedureRecord[] = [
   IDENTITY_KYC_PROFILE_START,
   IDENTITY_KYC_PROFILE_UPLOAD,
   IDENTITY_KYC_PROFILE_SUBMIT,
+  IDENTITY_KYC_PROFILE_GET,
 ];
 
 const part_identity_learner_card_procedures: readonly ProcedureRecord[] = [IDENTITY_LEARNER_CARD_LOOKUP];

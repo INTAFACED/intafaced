@@ -80,6 +80,15 @@ describe('undecided token schedule stays blank', () => {
     });
   });
 
+  // The stake read behind every stake gate reads the stake with a blank ladder; only the discount stays unset.
+  it('still reads the stake when the fee schedule is blank, with no discount', async () => {
+    const token = service(BLANK_ROW);
+    const access = await token.stakeAccessOf(USER);
+    expect(access.staked).toBe(0n);
+    expect(access.tier.name).toBe('Base');
+    expect(access.feeDiscountBps).toBeNull();
+  });
+
   it('refuses mintEpoch when the supply is blank', async () => {
     const token = service({
       ...BLANK_ROW,
