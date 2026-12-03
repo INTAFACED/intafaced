@@ -62,7 +62,8 @@ describe('compose region fail-closed pass-through for svc-edge', () => {
     expect(block).not.toMatch(/INTAFACED_REGION_FAIL_CLOSED:.*true/);
   });
 
-  it('does not invent a geo header or screening lists', () => {
+  it('pins EDGE_TRUST_PROXY to vendor-shell and does not invent a geo header or screening lists', () => {
+    expect(block).toMatch(/^\s+EDGE_TRUST_PROXY:\s*\$\{EDGE_TRUST_PROXY:-172\.30\.0\.10\}\s*$/m);
     expect(block).not.toMatch(/EDGE_GEO_COUNTRY_HEADER:/);
     // Operator-provided screening configuration passes through; no list/source is invented.
     const screening = block
