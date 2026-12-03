@@ -12,6 +12,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import type { DeskPanel } from '@intafaced/contracts/desk-layouts-preferences';
 import { BookLadder, Button, ButtonLink, HIDDEN_MASK, Menu, Segmented, StateBlock, TradeTape } from '@intafaced/ui/lit';
 import { DecimalInput, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { dateTimeFormatter, localeTime } from '@intafaced/i18n/display';
@@ -98,6 +99,25 @@ const isChartView = (value: unknown): value is ChartView =>
  */
 export function useChartView(place: string): ChartViewState {
   return useDeviceSetting<ChartView>(VIEW_KEY + place, FIRST_VIEW, isChartView);
+}
+
+/** A chart's view as its layout keeps it, in its panel's settings. */
+export const settingsOfView = ({ range, picked }: ChartView): DeskPanel['settings'] => ({ interval: picked, range });
+
+/** The view a layout keeps for a chart panel, or null when it names none. */
+export function viewOfSettings(settings: DeskPanel['settings']): ChartView | null {
+  const view: unknown = { range: settings.range ?? null, picked: settings.interval };
+  return isChartView(view) ? view : null;
+}
+
+/** What this device shows a chart panel at, as settings; none when nobody picked one here. */
+export function deviceChartSettings(place: string): DeskPanel['settings'] {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(VIEW_KEY + place) ?? 'null');
+    return isChartView(stored) ? settingsOfView(stored) : {};
+  } catch {
+    return {};
+  }
 }
 
 /**

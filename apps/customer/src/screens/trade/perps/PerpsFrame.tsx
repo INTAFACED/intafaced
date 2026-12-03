@@ -1,4 +1,4 @@
-import { useCallback, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Bell, BellPlus, LayoutTemplate, Maximize, Minimize, Plus } from 'lucide-react';
 import { Button, Field, Menu, PortalContainer, SplitBorder, SplitCell, SplitGrid } from '@intafaced/ui/lit';
 import { Dialog, RoomFrame } from '@intafaced/ui/lit/templates';
@@ -10,7 +10,9 @@ import {
   type DeskWorkspaceV2,
 } from '@intafaced/contracts/desk-layouts-preferences';
 import { TestMark } from '../../../features/trade/venue/VenueKit';
-import { useDeviceStored } from '../../../shared/device-stored';
+import { useRunning } from '../../../shared/running';
+import { layoutsCopy, refusalKey } from '../desk/saved-layouts-copy';
+import { useSession } from '../../../features/session/session';
 import { useEventListener } from '../../../shared/outside';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
 import { perpsCopy } from './copy';
@@ -19,7 +21,8 @@ import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
 import { AccountChip, HotkeysEntry } from './DeskAccount';
 import { DeskMarkets } from './DeskMarkets';
 import { Panel, type PanelHead } from './Panel';
-import { PerpsChart, useChartView } from './PerpsChart';
+import { useLayoutsDesk } from './layouts-book';
+import { PerpsChart, settingsOfView, useChartView, viewOfSettings, type ChartViewState } from './PerpsChart';
 import { useTradingKeys } from './trading-keys';
 import {
   activeLayout,
@@ -36,16 +39,17 @@ import {
   MIN_CELLS,
   moveBorder,
   moveTo,
-  readLayouts,
   renameLayout,
   resetBorder,
   resetBorders,
   sharesOf,
+  showing,
   startFrom,
   switchTo,
   treeOf,
   unlink,
   withDesk,
+  withSettings,
   type DeskPerpPresetId,
   type LinkChange,
   type Markets,
@@ -55,23 +59,20 @@ import {
   type Tree,
 } from './layouts';
 
-/** Where this device keeps the perp desk's layouts. */
-export const LAYOUTS_KEY = 'intafaced.trade.perps.layouts';
-
 /**
  * The new perp desk's frame (Desk 1's arrangement, the redesign's chrome): the top bar with the layout tabs, the totals
  * strip, then the shown layout's panels in docked columns (`layouts.ts`). The three presets are Trade (markets, the
  * chart over the positions, the order ticket a full-height column), Chart focus (no markets column, a taller chart) and
  * Two charts (a second chart in its own link group). Every border between panels is dragged (or moved with the arrow
- * keys) a grid step at a time; a double click puts it back where the layout's preset has it. Each change is kept on this
- * device. The frame fills the window below the app's bar, each panel scrolling on its own, so the page itself never
+ * keys) a grid step at a time; a double click puts it back where the layout's preset has it. Each change is kept
+ * with the account, or on this device signed out (`layouts-book.ts`). The frame fills the window below the app's bar, each panel scrolling on its own, so the page itself never
  * scrolls on a computer. On a phone the panels stack in the page.
  */
 export function PerpsFrame(parts: DeskParts) {
   const { t } = perpsCopy.useCopy();
+  const { t: l } = layoutsCopy.useCopy();
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [alertDialog, setAlertDialog] = useState<AlertDialogState | null>(null);
-  const [unkept, setUnkept] = useState(false);
   const deskMarket: DeskLinkContext = { symbol: parts.market.symbol, venue: parts.status.venue.id, kind: 'perpetual' };
   const other = parts.perps.find((m) => m.symbol !== parts.market.symbol) ?? parts.market;
   const markets: Markets = { desk: deskMarket, other: { ...deskMarket, symbol: other.symbol } };
@@ -80,10 +81,20 @@ export function PerpsFrame(parts: DeskParts) {
     'chart-focus': t('Preset chart focus'),
     'two-charts': t('Preset two charts'),
   };
-  const [state, setState] = useDeviceStored<PerpLayouts>(
-    LAYOUTS_KEY,
-    () => readLayouts(kept(LAYOUTS_KEY), () => firstLayouts(presetNames, markets)),
-    () => setUnkept(true),
+  const { book, layouts: held, unkept, problem } = useLayoutsDesk();
+  const [first] = useState(() => book.firstOf(firstLayouts(presetNames, markets)));
+  const state: PerpLayouts = held ?? first;
+  const setState = (next: PerpLayouts | ((held: PerpLayouts) => PerpLayouts)) =>
+    book.change(typeof next === 'function' ? next : () => next, first);
+  const { symbol, venue } = deskMarket;
+  useRunning(
+    useMemo(
+      () => ({
+        start: () => book.change((now) => showing(now, { symbol, venue, kind: 'perpetual' }), first),
+        stop: () => undefined,
+      }),
+      [book, first, symbol, venue],
+    ),
   );
   const layout = activeLayout(state);
   const desk = layout.desk;
@@ -165,6 +176,14 @@ export function PerpsFrame(parts: DeskParts) {
             {t('Layouts not kept')}
           </p>
         ) : null}
+        {problem ? (
+          <p className="pd-unkept" role="status" data-testid="perps-layouts-problem">
+            {problem.kind === 'unread' ? t('Layouts not read') : `${t('Layouts not saved')} ${l(refusalKey(problem.code))}`}{' '}
+            <Button tone="quiet" size="sm" onClick={book.retry}>
+              {t('Try again')}
+            </Button>
+          </p>
+        ) : null}
         <div className="pd-totals" data-testid="perps-totals">
           {parts.totals}
         </div>
@@ -172,15 +191,6 @@ export function PerpsFrame(parts: DeskParts) {
       </div>
     </RoomFrame>
   );
-}
-
-/** What this device keeps under `key`; null when nothing is, or storage can't be read. */
-function kept(key: string): string | null {
-  try {
-    return typeof localStorage === 'undefined' ? null : localStorage.getItem(key);
-  } catch {
-    return null;
-  }
 }
 
 /**
@@ -256,6 +266,7 @@ function LayoutTabs({
   layer: React.RefObject<HTMLDivElement | null>;
 }) {
   const { t } = perpsCopy.useCopy();
+  const { userId } = useSession();
   const [renaming, setRenaming] = useState<PerpLayout | null>(null);
   const [deleting, setDeleting] = useState<PerpLayout | null>(null);
   const popover = useId();
@@ -352,7 +363,7 @@ function LayoutTabs({
       ) : null}
       {deleting ? (
         <Dialog title={t('Delete title', { name: deleting.name })} closeLabel={t('Close')} alert onClose={() => setDeleting(null)}>
-          <p>{t('Delete body')}</p>
+          <p>{t(userId ? 'Delete body account' : 'Delete body')}</p>
           <div className="pd-dialog-keys">
             <Button tone="secondary" onClick={() => setDeleting(null)}>
               {t('Cancel')}
@@ -512,7 +523,14 @@ const COLOUR_NUMBER: Record<DeskLinkColour, 1 | 2 | 3 | 4> = { green: 1, blue: 2
  */
 function LayoutPanel({ parts, desk, deskMarket, layer, setDesk, applyLink, openAlert, panel }: PanelProps & { panel: DeskPanel }) {
   const { t } = perpsCopy.useCopy();
-  const chartView = useChartView(panel.id);
+  const [deviceView, setDeviceView] = useChartView(panel.id);
+  const chartView: ChartViewState = [
+    viewOfSettings(panel.settings) ?? deviceView,
+    (next) => {
+      setDeviceView(next);
+      setDesk(withSettings(desk, panel.id, settingsOfView(next)));
+    },
+  ];
   const name = usePanelName(desk, panel);
   const shownContext = marketOf(desk, panel, deskMarket);
   const shown = parts.perps.find((m) => m.symbol === shownContext.symbol) ?? parts.market;
