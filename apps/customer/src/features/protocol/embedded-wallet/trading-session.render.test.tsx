@@ -170,7 +170,6 @@ describe('TradingSession', () => {
     const asked: unknown[] = [];
     const wallet = { signTypedData: async (_id: string, data: unknown) => (asked.push(data), { ok: false, failure: 'refused' }) };
     const { t } = embeddedWalletCopy.forLocale('en');
-    const settle = () => act(async () => void (await new Promise((done) => setTimeout(done, 50))));
     await act(async () =>
       root.render(
         <TradingSession
@@ -183,10 +182,10 @@ describe('TradingSession', () => {
         />,
       ),
     );
-    await settle();
+    await flush();
     for (const name of ['Start trading session', 'Approve the builder fee']) {
       await act(async () => button(name)!.click());
-      await settle();
+      await flush();
     }
     expect(asked).toEqual([]);
   });
