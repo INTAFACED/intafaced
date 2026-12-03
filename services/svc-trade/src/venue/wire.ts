@@ -27,6 +27,7 @@ import { registerInternalRealised } from './internal-realised.js';
 import { SqlPreparedActionStore } from './prepared-action-store.js';
 import { DailyLossGuard } from './daily-loss-limit.js';
 import { createIdentityTradingRestrictionRead } from './trading-restriction.js';
+import { createIdentityKycGatesRead } from './kyc-gates.js';
 import { SqlDailyLossLimitStore } from './daily-loss-limit-store.js';
 import {
   UserVenueDoor,
@@ -123,6 +124,11 @@ export function wireUserVenue(deps: {
     internalSecret: env.INTERNAL_SERVICE_SECRET,
     s2s: outS2s,
   });
+  const kycGates = createIdentityKycGatesRead({
+    baseUrl: env.IDENTITY_URL,
+    internalSecret: env.INTERNAL_SERVICE_SECRET,
+    s2s: outS2s,
+  });
   const protocolUrl = env.PROTOCOL_URL.trim();
   const walletConnection = protocolUrl
     ? createVenueWalletConnectionGate(protocolUrl, env.INTERNAL_SERVICE_SECRET, { s2s: outS2s })
@@ -146,6 +152,7 @@ export function wireUserVenue(deps: {
         maintenanceBoard,
         dailyLoss,
         tradingRestriction,
+        kycGates,
         ...(protocolUrl ? { paidSignatures: createPaidSignatureGate(protocolUrl, env.INTERNAL_SERVICE_SECRET, { s2s: outS2s }) } : {}),
         ...(walletConnection ? { walletConnection } : {}),
         appEnv: process.env.APP_ENV,

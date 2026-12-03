@@ -234,6 +234,8 @@ export const positionsCopy = defineCopy('trade.positions', {
   atuRefused: 'Not saved: {detail}',
   atuWalletRejected: 'Your wallet didn’t sign the agent permission. Nothing was approved.',
   atuWalletFailed: 'Your wallet couldn’t sign the agent permission. Nothing was approved.',
+  atuSignerNotOnVenueNetwork:
+    'Connect the wallet that owns these positions, on this venue’s network, to sign the agent permission. Nothing was approved.',
   atuSaved: 'Saved.',
   atuNoPosition: 'No isolated position on {symbol} now: nothing is topped up.',
   liquidationButton: 'Liquidation',

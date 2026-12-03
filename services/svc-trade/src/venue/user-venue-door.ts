@@ -84,6 +84,7 @@ import {
   type IdentityOrderGates,
   type TradingRestrictionRead,
 } from './trading-restriction.js';
+import { KycGatesUnavailable, type KycGatesRead } from './kyc-gates.js';
 
 /**
  * THE USER-VENUE DOOR (B1; project-state #1789 item 2): the signed-in customer's own account on a user-signed venue,
@@ -388,7 +389,10 @@ export type UserVenueDoorCode =
   | 'trade.account_restriction_unavailable'
   // The person's email proof (spot/email-proof.ts, J-identity-01 #8): never proved, or unreadable.
   | 'trade.email_proof_required'
-  | 'trade.identity_unavailable';
+  | 'trade.identity_unavailable'
+  | 'trade.capability_inactive'
+  | 'trade.capability_required'
+  | 'trade.kyc_gates_unavailable';
 
 /**
  * The trading session's keys (J-wallet-22 #8, D-venue-09; src/venue/session-key.ts): the owner's `approve_agent` for a
@@ -661,6 +665,11 @@ export interface UserVenueDoorDeps {
    * sent. wire.ts always passes it.
    */
   readonly tradingRestriction?: TradingRestrictionRead;
+  /**
+   * Identity's KYC capability gates (`kyc.gates.read`, I-kyc-compliance-07): checked per new order that adds exposure,
+   * refusing when `trade_crypto` is `inactive` or not `active`, or unreadable (fail closed). wire.ts always passes it.
+   */
+  readonly kycGates?: KycGatesRead;
   /**
    * The monthly ceiling on signatures at the owner's paid wallet provider (paid-signatures.ts): asked before anything the
    * owner's wallet signs is prepared. Absent, nothing is counted.
@@ -2318,38 +2327,70 @@ export class UserVenueDoor {
 
   /**
    * A new order that adds exposure is refused while identity holds a trading restriction on the person (a support
-   * agent's account freeze, J-support-public-20 #7), and until the person has proved the account's email (J-identity-01
-   * #8: "a plain gate saying the email must be proved first"). Both come from one read of identity, made on every call;
-   * while it can't be read, the order is refused too. Nothing is prepared, stored or sent; a cancel and a
-   * reduce-only order still go, so the person's own funds on the venue are untouched and nobody is trapped.
+   * agent's account freeze, J-support-public-20 #7), until the person has proved the account's email (J-identity-01
+   * #8: "a plain gate saying the email must be proved first"), and while `trade_crypto` is not `active` on
+   * `kyc.gates.read` (I-kyc-compliance-07). All checks run per call; while any cannot be read, the order is refused
+   * too. Nothing is prepared, stored or sent; a cancel and a reduce-only order still go, so the person's own funds on
+   * the venue are untouched and nobody is trapped.
    */
   private async assertIdentityAdmits(userId: string, intent: VenueIntent): Promise<IdentityOrderGates | null> {
     const read = this.deps.tradingRestriction;
-    if (!read || !addsExposure(intent)) return null;
-    let gates: IdentityOrderGates;
-    try {
-      gates = await read.read(userId);
-    } catch (err) {
-      if (!(err instanceof TradingRestrictionUnavailable)) throw err;
-      throw new UserVenueDoorError(
-        'your account restriction could not be read just now, so no new order is placed; nothing was signed or sent',
-        'trade.account_restriction_unavailable',
-        503,
-      );
+    const kycGates = this.deps.kycGates;
+    if ((!read && !kycGates) || !addsExposure(intent)) return null;
+    const [gates, caps] = await Promise.all([
+      read
+        ? read.read(userId).catch((err: unknown) => {
+            if (!(err instanceof TradingRestrictionUnavailable)) throw err;
+            throw new UserVenueDoorError(
+              'your account restriction could not be read just now, so no new order is placed; nothing was signed or sent',
+              'trade.account_restriction_unavailable',
+              503,
+            );
+          })
+        : Promise.resolve(null),
+      kycGates
+        ? kycGates.read(userId).catch((err: unknown) => {
+            if (!(err instanceof KycGatesUnavailable)) throw err;
+            throw new UserVenueDoorError(
+              'your trading capability could not be checked just now, so no new order is placed; nothing was signed or sent',
+              'trade.kyc_gates_unavailable',
+              503,
+            );
+          })
+        : Promise.resolve(null),
+    ]);
+    if (gates) {
+      if (gates.restricted) {
+        throw new UserVenueDoorError(
+          'your account is restricted from trading, so no new order is placed; your funds stay in your own wallet and venue account',
+          'trade.account_restricted',
+          403,
+        );
+      }
+      if (gates.emailProof !== 'accepted') {
+        throw new UserVenueDoorError(
+          'prove your email before placing an order; nothing was signed or sent',
+          'trade.email_proof_required',
+          403,
+        );
+      }
     }
-    if (gates.restricted) {
-      throw new UserVenueDoorError(
-        'your account is restricted from trading, so no new order is placed; your funds stay in your own wallet and venue account',
-        'trade.account_restricted',
-        403,
-      );
-    }
-    if (gates.emailProof !== 'accepted') {
-      throw new UserVenueDoorError(
-        'prove your email before placing an order; nothing was signed or sent',
-        'trade.email_proof_required',
-        403,
-      );
+    if (caps) {
+      const tradeCap = caps.capabilities.find((c) => c.capability === 'trade_crypto');
+      if (tradeCap?.state === 'inactive') {
+        throw new UserVenueDoorError(
+          'trading is switched off on your account, so no new order is placed; your funds stay in your own wallet and venue account',
+          'trade.capability_inactive',
+          403,
+        );
+      }
+      if (tradeCap?.state !== 'active') {
+        throw new UserVenueDoorError(
+          'trading is not active on your account yet, so no new order is placed; nothing was signed or sent',
+          'trade.capability_required',
+          403,
+        );
+      }
     }
     return gates;
   }

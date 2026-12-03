@@ -253,6 +253,7 @@ describe("svc-token's discount", () => {
 
   it.each([
     ['a refusal, naming it', 500, { message: 'token_params.fee_discount_schedule is unset' }, 'fee_discount_schedule is unset'],
+    ['a blank ladder (a null discount), naming it', 200, { staked: '1', feeDiscountBps: null }, 'fee_discount_schedule is unset'],
     ['a reply with no discount', 200, { staked: '1' }, 'carried no discount'],
     ['a discount out of range', 200, { feeDiscountBps: 10_000 }, 'carried no discount'],
   ])('fails closed on %s', async (_name, status, body, text) => {

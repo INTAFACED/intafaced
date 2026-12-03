@@ -30,6 +30,7 @@ import {
   useDeskSigning,
   useExitSignerChoice,
   useVenueApi,
+  walletCannotSignFor,
   type ExitSigner,
   type ActionResult,
   type RunAction,
@@ -85,6 +86,7 @@ export function useSignPrepared(owner: string) {
           return { kind: 'refused', code: SESSION_KEY_GONE, message: v('Session key gone'), beforeWallet: true } as const;
         signature = await signWithSessionKey(live, p);
       } else {
+        if (walletCannotSignFor(wallet, owner)) return { kind: 'wallet_failed', message: v('Signer not on venue network') } as const;
         const signed = await wallet.sign({ kind: 'typedData', typedData: walletTypedData(p.typedData) });
         if (signed.status === 'rejected') return { kind: 'rejected' } as const;
         if (signed.status !== 'signed')

@@ -56,11 +56,12 @@ const { useVenueActions, SESSION_NEEDED, SESSION_KEY_GONE } = await import('./Ve
 let host: HTMLDivElement;
 let root: Root;
 let actions: ReturnType<typeof useVenueActions>;
-function Probe({ session }: { session: SessionSigning | null }) {
-  actions = useVenueActions(OWNER, session);
+function Probe({ session, owner }: { session: SessionSigning | null; owner: string | null }) {
+  actions = useVenueActions(owner, session);
   return null;
 }
-const mount = (session: SessionSigning | null) => act(async () => root.render(<Probe session={session} />));
+const mount = (session: SessionSigning | null, owner: string | null = OWNER) =>
+  act(async () => root.render(<Probe session={session} owner={owner} />));
 
 beforeEach(() => {
   host = document.createElement('div');
@@ -124,6 +125,17 @@ describe('the desk signs with a live trading session key', () => {
     await mount({ tradesSignedBy: 'session_key', live: null });
     const result = await act(() => actions.run(order('order:b')));
     expect(result).toMatchObject({ kind: 'refused', code: SESSION_NEEDED, beforeWallet: true });
+    expect(venue.prepare).not.toHaveBeenCalled();
+    expect(wallet.sign).not.toHaveBeenCalled();
+  });
+
+  it('with no wallet on the venue’s network, nothing is prepared or signed, and the outcome says what to do', async () => {
+    await mount(null, null);
+    const result = await act(() => actions.run(order('order:d')));
+    expect(result).toEqual({
+      kind: 'wallet_failed',
+      message: 'Connect the wallet that owns this account, on this venue’s network, then try again. Nothing was signed or sent.',
+    });
     expect(venue.prepare).not.toHaveBeenCalled();
     expect(wallet.sign).not.toHaveBeenCalled();
   });
