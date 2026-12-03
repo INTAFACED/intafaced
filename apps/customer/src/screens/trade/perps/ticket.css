@@ -172,6 +172,10 @@
   align-items: center;
   gap: 0.25rem;
 }
+.pd [data-testid='perps-ticket'] .lt-field > .lt-field-row > :is(input, :has(> input)) {
+  flex: 1 1 0;
+  min-inline-size: 0;
+}
 .pd [data-testid='perps-ticket'] .lt-field > .lt-field-row > .lt-field-steps {
   flex-direction: column;
 }
