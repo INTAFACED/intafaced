@@ -1349,7 +1349,12 @@ import { IDENTITY_LINK_PROVIDER_START } from './identity-link-provider-start-pro
 
 import { IDENTITY_LINK_SIGNIN_METHOD } from './identity-link-signin-method-procedures.js';
 
-import { IDENTITY_LIST_ORGS } from './identity-list-orgs-procedures.js';
+import {
+  IDENTITY_LIST_ORGS,
+  IDENTITY_LIST_ORG_INVITES,
+  IDENTITY_ACCEPT_ORG_INVITE,
+  IDENTITY_DECLINE_ORG_INVITE,
+} from './identity-list-orgs-procedures.js';
 
 import { IDENTITY_LIST_PASSKEYS } from './identity-list-passkeys-procedures.js';
 
@@ -4274,7 +4279,12 @@ const part_identity_link_provider_start_procedures: readonly ProcedureRecord[] =
 
 const part_identity_link_signin_method_procedures: readonly ProcedureRecord[] = [IDENTITY_LINK_SIGNIN_METHOD];
 
-const part_identity_list_orgs_procedures: readonly ProcedureRecord[] = [IDENTITY_LIST_ORGS];
+const part_identity_list_orgs_procedures: readonly ProcedureRecord[] = [
+  IDENTITY_LIST_ORGS,
+  IDENTITY_LIST_ORG_INVITES,
+  IDENTITY_ACCEPT_ORG_INVITE,
+  IDENTITY_DECLINE_ORG_INVITE,
+];
 
 const part_identity_list_passkeys_procedures: readonly ProcedureRecord[] = [IDENTITY_LIST_PASSKEYS];
 
