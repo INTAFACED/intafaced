@@ -20,6 +20,10 @@ const { createProtection, submit, walletSign, reloadProtections, mockProtections
   mockProtections: { list: [] as ProtectionView[] },
 }));
 
+vi.mock('../../../features/protocol/venue-wallet/connect-wallet', async (original) => ({
+  ...(await original<typeof import('../../../features/protocol/venue-wallet/connect-wallet')>()),
+  useConnectWallet: () => async () => ({ ok: true }),
+}));
 vi.mock('../../../features/trade/venue/shared-read', () => ({
   useVenueRead: () => ({
     data: { protections: mockProtections.list },

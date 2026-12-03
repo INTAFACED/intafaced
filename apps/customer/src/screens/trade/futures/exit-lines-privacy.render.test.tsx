@@ -11,6 +11,10 @@ import { ExitLines } from './ExitLines';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+vi.mock('../../../features/protocol/venue-wallet/connect-wallet', async (original) => ({
+  ...(await original<typeof import('../../../features/protocol/venue-wallet/connect-wallet')>()),
+  useConnectWallet: () => async () => ({ ok: true }),
+}));
 vi.mock('../../../features/trade/venue/VenueKit', async (original) => ({
   ...(await original<typeof import('../../../features/trade/venue/VenueKit')>()),
   useVenueApi: () => new Proxy({}, { get: () => async () => ({ ok: false, reason: 'unreachable' }) }),

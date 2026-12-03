@@ -4,6 +4,7 @@ import { EmailProofNotice } from '../../account';
 import { Button, Checkbox, HIDDEN_MASK, Tag } from '@intafaced/ui/lit';
 import { Table, sortRows, type Column, type SortType } from '@intafaced/ui/lit/templates';
 import { useTableSort } from './table-sort';
+import type { ApiResult } from '../../../shared/api';
 import { displayAmount } from '../../../shared/money';
 import { WalletProvider, signWithSessionKey, useConnectWallet, useEmbeddedWalletAddress, useWallet } from '../../protocol';
 import {
@@ -290,6 +291,18 @@ export type ExitSigner = { signer: DeskSigner };
 export function useExitSignerChoice(owner: string): () => ExitSigner | { needs: 'session' } {
   const signing = useDeskSigning();
   return useCallback(() => chooseSigner('place_order', owner, signing), [owner, signing]);
+}
+
+export function useWhenConnected(owner: string): <T>(call: () => Promise<ApiResult<T>>) => Promise<ApiResult<T>> {
+  const connect = useConnectWallet(useWallet().sign);
+  const { t } = venueCopy.useCopy();
+  return useCallback(
+    async (call) => {
+      const answer = await whenConnected({ connect, owner }, call);
+      return 'kind' in answer ? { ok: false, reason: 'aborted', message: answer.detail ?? t('Connect declined') } : answer;
+    },
+    [connect, owner, t],
+  );
 }
 
 /**

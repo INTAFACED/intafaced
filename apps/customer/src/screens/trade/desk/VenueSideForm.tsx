@@ -15,6 +15,7 @@ import {
   keepsDraft,
   useVenueActions,
   useVenueApi,
+  useWhenConnected,
   type ActionResult,
   type VenueAccount,
 } from '../../../features/trade/venue/VenueKit';
@@ -146,6 +147,7 @@ export function VenueSideForm({
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
   const sign = useSignPrepared(owner ?? '');
+  const connected = useWhenConnected(owner ?? '');
   const entrySigner = useExitSigner(owner ?? '');
   // Good till date: the order rests on the venue good till cancelled, and our engine cancels it at the expiry.
   const gtd = type === 'limit' && tif === 'GTD';
@@ -420,18 +422,20 @@ export function VenueSideForm({
       sending.current = false;
       return setReviewProblem(chosen.refusal.message);
     }
-    const created = await venue.createSpotOrder({
-      signer: chosen.signer,
-      owner,
-      symbol: order.symbol,
-      kind: 'gtd',
-      side: order.side,
-      quantity: order.amount,
-      entryPrice: order.price,
-      entryTif: 'GTC',
-      expireAt,
-      clientOrderId: gtdClientId(order.clientOrderKey),
-    });
+    const created = await connected(() =>
+      venue.createSpotOrder({
+        signer: chosen.signer,
+        owner,
+        symbol: order.symbol,
+        kind: 'gtd',
+        side: order.side,
+        quantity: order.amount,
+        entryPrice: order.price,
+        entryTif: 'GTC',
+        expireAt,
+        clientOrderId: gtdClientId(order.clientOrderKey),
+      }),
+    );
     if (!created.ok || created.data.restsOn !== 'engine' || !created.data.entry) {
       sending.current = false;
       return setReviewProblem(t('Not placeable', { detail: created.ok ? t('Expiry past') : created.message }));
