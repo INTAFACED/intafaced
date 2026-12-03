@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hashTypedData, keccak256, recoverTypedDataAddress, toHex } from 'viem';
-import { decimalAtLeast } from './TradingSession';
+import { decimalAtLeast, matchesOwnerActionTypedData } from './TradingSession';
 import { testProviderClient } from './provider-client';
 import { forgetDeviceSessionKeys } from '../../../shared/device-session-key';
 import {
@@ -11,7 +11,6 @@ import {
   keepKey,
   keepUncertainOrder,
   keyFor,
-  matchesOwnerActionTypedData,
   orderKey,
   readUncertainOrder,
   signWithSessionKey,

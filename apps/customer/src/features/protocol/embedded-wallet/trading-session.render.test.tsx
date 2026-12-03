@@ -298,7 +298,7 @@ describe('TradingSession', () => {
     expect(asked).toEqual([]);
     expect(submits).toEqual([]);
     expect(heldKey('u1')).toBeNull();
-    expect(host.querySelector('[data-session-said]')?.textContent).toContain('did not match');
+    expect(host.querySelector('[data-session-said]')?.textContent).toContain('Nothing was made, signed or sent');
 
     // Approve the builder fee refuses a higher fee (1% instead of 0.01%) and refuses a foreign builder address.
     await act(async () => button('Approve the builder fee')!.click());
@@ -337,7 +337,7 @@ describe('TradingSession', () => {
     expect(asked).toEqual([]);
     expect(submits).toEqual([]);
     expect(heldKey('u1')?.address).toBe(liveKey.address);
-    expect(host.querySelector('[data-session-said]')?.textContent).toContain('did not match');
+    expect(host.querySelector('[data-session-said]')?.textContent).toContain('Nothing was made, signed or sent');
 
     // Matching Hyperliquid typed data for End (keyless stand-in), Builder fee (our builder + 0.01%), and Start (this tab's key) DO sign.
     const endNonce = '1762646400000';
