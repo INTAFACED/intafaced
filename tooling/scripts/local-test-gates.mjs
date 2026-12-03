@@ -340,6 +340,12 @@ export function openableMarkets(markets) {
   );
 }
 
+/** Markets that get a TEST lifecycle publication: every openable book, and the paper options, which have no book. */
+export function lifecycleMarkets(markets) {
+  const open = new Set(openableMarkets(markets));
+  return markets.filter((m) => open.has(m) || (m.option === true && m.paper === true && m.active));
+}
+
 /** Accounts that still need a `full` record: `have` maps userId -> Set of approved tiers. */
 export function needsFullTier(users, approved) {
   return users.filter((u) => !(approved.get(u.id) ?? new Set()).has('full') && !(approved.get(u.id) ?? new Set()).has('institutional'));
@@ -1143,7 +1149,7 @@ export async function listMarkets(ctx) {
 }
 
 export async function publishLifecycles(ctx) {
-  const markets = openableMarkets(await listMarkets(ctx));
+  const markets = lifecycleMarkets(await listMarkets(ctx));
   const out = [];
   for (const m of markets) {
     const latest = await signedTrade(ctx, 'GET', `/internal/market-lifecycle/${encodeURIComponent(m.id)}`);
@@ -2747,6 +2753,24 @@ export async function seedSpotTestListings(ctx) {
   }
 }
 
+/** List the TEST paper option contracts (`TEST_OPTION_LISTINGS`) once each, through the repo's own seed tool. */
+export async function seedOptionTestListings(ctx) {
+  const { createRequire } = await import('node:module');
+  const postgres = createRequire(path.join(REPO, 'services', 'svc-trade', 'package.json'))('postgres');
+  const { TEST_OPTION_LISTINGS, localTestDatabaseUrl, insertOptionTestListing } = await import('./seed-options-test-listing.mjs');
+  const databaseUrl = localTestDatabaseUrl(localDbUrl(ctx));
+  assertActiveLocalStack({ stateDir: ctx.paths.stateDir });
+  const sql = postgres(databaseUrl, { max: 1, onnotice: () => {} });
+  try {
+    for (const listing of TEST_OPTION_LISTINGS) {
+      const row = await insertOptionTestListing(sql, listing);
+      ctx.log(`TEST paper option ${row.symbol} listed as ${row.id} (${MARKERS.label})`);
+    }
+  } finally {
+    await sql.end();
+  }
+}
+
 /** Publish the TEST business verification requirements (`TEST_KYB_ENTITY_TYPES`) and upload rules once, as svc-pay's own role. */
 export async function seedPayKybRequirements(ctx) {
   const { createRequire } = await import('node:module');
@@ -3607,6 +3631,7 @@ async function main() {
       // The TEST perpetual and TEST spot markets are listed first, so the lifecycle, book and limit steps below include it.
       await seedFuturesListing(ctx);
       await seedSpotTestListings(ctx);
+      await seedOptionTestListings(ctx);
       await seedPayKybRequirements(ctx);
       await publishFuturesTerms(ctx);
       for (const r of await publishLifecycles(ctx)) say(`  lifecycle ${r.symbol.padEnd(10)} ${r.status}`);

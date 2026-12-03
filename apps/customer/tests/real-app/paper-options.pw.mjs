@@ -1,0 +1,32 @@
+// World: none
+import { test, expect } from './journey.mjs';
+import { signUp, verify } from './desk.mjs';
+
+// intafaced#12722: the test stacks list TEST paper option contracts, so a tester can review, place and cancel a paper
+// order. No hold is taken, and live options stay closed with their reason.
+
+test('a tester places a paper option order and cancels it', async ({ page }) => {
+  test.setTimeout(180_000);
+  const who = await signUp(page, 'opt');
+  await verify(page, who);
+  await page.goto('/trade/options');
+  await expect(page.getByText('Live options are closed.')).toBeVisible();
+
+  const contract = page.getByRole('row').filter({ hasText: 'TEST-BTC-55000-C' });
+  await expect(contract).toContainText('Paper');
+  await expect(contract).toContainText('Open');
+  await contract.click();
+
+  const ticket = page.getByRole('region', { name: 'Order ticket', exact: true });
+  await ticket.getByLabel('Size in contracts').fill('1');
+  await ticket.getByLabel('Limit price').fill('1200');
+  await ticket.getByRole('button', { name: 'Review order', exact: true }).click();
+  await expect(ticket).toContainText('TEST 1,200');
+  await ticket.getByRole('button', { name: 'Place order', exact: true }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Place order', exact: true }).click();
+
+  await page.getByRole('tab', { name: 'Orders', exact: true }).click();
+  await page.getByRole('button', { name: 'Cancel the order for TEST-BTC-55000-C', exact: true }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel order', exact: true }).click();
+  await expect(page.getByRole('row').filter({ hasText: 'TEST-BTC-55000-C' })).toContainText('Cancelled');
+});

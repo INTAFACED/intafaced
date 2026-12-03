@@ -1,0 +1,63 @@
+/**
+ * Local TEST option contracts, paper only. Not production config, and not a launch listing.
+ *
+ * `local-test-gates.mjs apply` lists these so a tester can review and place a paper option order (#12722). A paper order
+ * takes no hold, posts nothing to the ledger and never reaches the matching engine (svc-trade `placePaperOrderIsolated`).
+ * The rows are `paper`, not `test`: the beta's stack hides the journeys' `test` fixtures, and these are for its testers.
+ * The owner's settlement values stay blank, so live options stay refused: each row carries its own labelled TEST fixing,
+ * which prices nothing. The database name must look local or test, and NODE_ENV production refuses.
+ */
+import { SeedRefusal } from './seed-futures-test-listing.mjs';
+
+export { localTestDatabaseUrl } from './seed-spot-test-listing.mjs';
+
+const DAY_MS = 86_400_000;
+
+const contract = (baseAsset, strike, optionType, expiresInDays) =>
+  Object.freeze({
+    symbol: `TEST-${baseAsset}-${strike}-${optionType === 'call' ? 'C' : 'P'}`,
+    baseAsset,
+    quoteAsset: 'USDC',
+    displayName: `TEST paper ${optionType} on ${baseAsset} at ${strike}`,
+    optionType,
+    strike,
+    /** Days from the seed to the expiry, so a contract is open on every run. */
+    expiresInDays,
+  });
+
+export const TEST_OPTION_LISTINGS = Object.freeze([
+  contract('BTC', '55000', 'call', 30),
+  contract('BTC', '55000', 'put', 30),
+  contract('BTC', '65000', 'call', 30),
+  contract('BTC', '65000', 'put', 30),
+  contract('ETH', '2000', 'call', 90),
+  contract('ETH', '2000', 'put', 90),
+]);
+
+/** 08:00 UTC, the hour option venues expire at, `days` after `now`. */
+function testOptionExpiry(days, now = new Date()) {
+  const at = new Date(now.getTime() + days * DAY_MS);
+  at.setUTCHours(8, 0, 0, 0);
+  return at;
+}
+
+export async function insertOptionTestListing(sql, l) {
+  const rows = await sql`
+    INSERT INTO trade.markets (
+      symbol, base_asset, quote_asset, kind, tick_size, lot_size, min_qty, min_notional,
+      maker_bps, taker_bps, status, display_name, listed_at, paper, contract_size,
+      option_type, option_style, option_strike, option_expiry_at, settlement_fixing
+    ) VALUES (
+      ${l.symbol}, ${l.baseAsset}, ${l.quoteAsset}, 'options', '0.5'::numeric, '0.1'::numeric,
+      '0.1'::numeric, '0.05'::numeric, 0, 0, 'active', ${l.displayName}, now(), true, '1'::numeric,
+      ${l.optionType}, 'european', ${l.strike}::numeric, ${testOptionExpiry(l.expiresInDays)}, 'TEST paper: no price source'
+    )
+    ON CONFLICT (symbol) DO UPDATE SET
+      option_expiry_at = EXCLUDED.option_expiry_at,
+      updated_at = now()
+    WHERE trade.markets.kind = 'options' AND trade.markets.paper = true
+    RETURNING id, symbol
+  `;
+  if (!rows[0]) throw new SeedRefusal(`refusing: ${l.symbol} already exists and is not a paper option. It was not overwritten.`);
+  return rows[0];
+}
