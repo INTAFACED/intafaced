@@ -53,6 +53,7 @@ function assertRowCompatibleWithExisting(incoming: CommissionRow, existingRows: 
   const incomingFee = parseComparableAmount(incoming.feeAmount, 'feeAmount', incoming.feeEventId);
   const incomingRate = parseComparableAmount(incoming.rate, 'rate', incoming.feeEventId);
   const incomingCommission = parseComparableAmount(incoming.commissionAmount, 'commissionAmount', incoming.feeEventId);
+  const hasExistingHop = existingRows.some((x) => x.hop === incoming.hop);
 
   for (const existing of existingRows) {
     if (
@@ -74,7 +75,7 @@ function assertRowCompatibleWithExisting(incoming: CommissionRow, existingRows: 
           `Conflicting durable accrual terms for fee event ${incoming.feeEventId} at hop ${incoming.hop} — refusing changed rate/commission`,
         );
       }
-    } else if (existing.beneficiaryId === incoming.beneficiaryId) {
+    } else if (!hasExistingHop && existing.beneficiaryId === incoming.beneficiaryId) {
       throw new AccrualConflictError(
         `Conflicting durable accrual for fee event ${incoming.feeEventId}: beneficiary ${incoming.beneficiaryId} already recorded at hop ${existing.hop}`,
       );
