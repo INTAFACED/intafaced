@@ -1918,7 +1918,7 @@ fn judge_reports(
     let only_asset = text(set, "assetId");
     let mut sides: Vec<Json> = Vec::new();
     let mut each: Vec<Evidence> = Vec::new();
-    let mut reported_ledger: Totals = Vec::new();
+    let mut reported_rows: Vec<Evidence> = Vec::new();
     let mut expected: Totals = Vec::new();
     let mut not_reported = false;
     let mut unset = false;
@@ -1961,17 +1961,6 @@ fn judge_reports(
                 ("not_reported".to_owned(), unset_rows(&ledger, tolerance)?)
             }
             ReportRead::Reported { as_of, balances } => {
-                for (asset, amount) in &ledger {
-                    match reported_ledger.iter_mut().find(|(a, _)| a == asset) {
-                        Some((_, slot)) => {
-                            *slot = slot.checked_add(*amount).ok_or_else(|| {
-                                "a reconciliation figure does not fit the ledger's arithmetic"
-                                    .to_owned()
-                            })?;
-                        }
-                        None => reported_ledger.push((asset.clone(), *amount)),
-                    }
-                }
                 let mut figures: Totals = Vec::new();
                 for (asset, amount) in &balances {
                     if only_asset.as_ref().is_none_or(|o| o == asset) {
@@ -1992,6 +1981,7 @@ fn judge_reports(
                     }
                 }
                 let rows = judge::equal_assets(&ledger, &figures, tolerance, false, false)?;
+                reported_rows.extend(rows.iter().cloned());
                 (as_of, rows)
             }
         };
@@ -2010,14 +2000,13 @@ fn judge_reports(
     if unset || not_reported {
         // A proven break on any reporting side fails ahead of an unset or not-reported sibling.
         if judge::fold_assets(&each, true)? == Status::Fail {
-            let assets = judge::equal_assets(&reported_ledger, &expected, tolerance, false, false)?;
             return Ok(Verdict {
                 reports: Some(sides),
                 ..verdict(
                     Status::Fail,
                     "outside",
                     "",
-                    assets,
+                    reported_rows,
                     "snapshot",
                     sources_seen,
                 )
@@ -2711,6 +2700,26 @@ mod tests {
             assert_eq!(sides.len(), 2);
             assert_eq!(text(&sides[1], "asOf").as_deref(), Some(expected_as_of));
         }
+
+        // Duplicate asset rows from the sole reporting side must keep its evaluated break in top-level assets.
+        let dup_sources = FakeReportSources {
+            venue: ReportRead::Reported {
+                as_of: as_of.clone(),
+                balances: vec![
+                    ("USDC".to_owned(), "-800".to_owned()),
+                    ("USDC".to_owned(), "-200".to_owned()),
+                ],
+            },
+            partner: ReportRead::Unset,
+        };
+        let dup = judge_reports(&set, &book, &totals, at_ms, &dup_sources, Some(&tol)).unwrap();
+        assert_eq!(dup.status, Status::Fail);
+        assert_eq!(dup.assets.len(), 1);
+        assert_eq!(dup.assets[0].expected, Some(parse_amount("-200").unwrap()));
+        assert_eq!(
+            dup.assets[0].difference,
+            Some(parse_amount("-800").unwrap())
+        );
 
         // Symmetry: partner has a proven break while venue is Unset or NotReported.
         for (label, venue_read) in [

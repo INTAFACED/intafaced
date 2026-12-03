@@ -2658,30 +2658,18 @@ fn a_reports_control_fails_on_a_proven_venue_break_or_omitted_asset_even_when_pa
         .unwrap();
     let id = st(&defined, "id");
 
-    #[derive(Clone)]
-    struct ReportBody {
-        venue_balances: String,
-        partner_reported: bool,
-    }
-    let state = Arc::new(Mutex::new(ReportBody {
-        venue_balances: r#"[{"assetId":"USDC","amount":"-200"},{"assetId":"BTC","amount":"-1"}]"#
-            .to_owned(),
-        partner_reported: false,
-    }));
+    let venue_balances = Arc::new(Mutex::new(
+        r#"[{"assetId":"USDC","amount":"-200"},{"assetId":"BTC","amount":"-1"}]"#.to_owned(),
+    ));
     let base = {
-        let state = state.clone();
+        let venue_balances = venue_balances.clone();
         serve(move |req| {
-            let s = state.lock().unwrap().clone();
             let reporter = req.query("reporter").unwrap_or_default();
             let place = req.query("place").unwrap_or_default();
             let body = if reporter == "venue" {
+                let balances = venue_balances.lock().unwrap().clone();
                 format!(
-                    r#"{{"source":"report","reporter":"{reporter}","place":"{place}","asOf":"2026-01-01T00:00:00.000Z","balances":{}}}"#,
-                    s.venue_balances
-                )
-            } else if s.partner_reported {
-                format!(
-                    r#"{{"source":"report","reporter":"{reporter}","place":"{place}","asOf":"2026-01-01T00:00:00.000Z","balances":[{{"assetId":"USDC","amount":"-500"}}]}}"#
+                    r#"{{"source":"report","reporter":"{reporter}","place":"{place}","asOf":"2026-01-01T00:00:00.000Z","balances":{balances}}}"#
                 )
             } else {
                 format!(
@@ -2721,7 +2709,7 @@ fn a_reports_control_fails_on_a_proven_venue_break_or_omitted_asset_even_when_pa
     }
 
     // Venue matches USDC (-1000) and omits BTC: FAIL with missing: outside even when partner is unset or not reported.
-    state.lock().unwrap().venue_balances = r#"[{"assetId":"USDC","amount":"-1000"}]"#.to_owned();
+    *venue_balances.lock().unwrap() = r#"[{"assetId":"USDC","amount":"-1000"}]"#.to_owned();
     for (sources, partner_as_of) in [(&venue_only, "unset"), (&both, "not_reported")] {
         let omitted = run(sources);
         assert_match(
@@ -2737,7 +2725,7 @@ fn a_reports_control_fails_on_a_proven_venue_break_or_omitted_asset_even_when_pa
     }
 
     // When venue matches both assets, an unset or not-reported partner still makes the run UNSET.
-    state.lock().unwrap().venue_balances =
+    *venue_balances.lock().unwrap() =
         r#"[{"assetId":"USDC","amount":"-1000"},{"assetId":"BTC","amount":"-1"}]"#.to_owned();
     let partner_unset = run(&venue_only);
     assert_match(
