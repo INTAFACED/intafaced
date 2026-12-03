@@ -202,7 +202,7 @@ test('desk at 1440x900: the ladder keeps its size stepper between Long and Short
 });
 
 // Each of the presets, switched from its layout tab: every panel it names is drawn, inside the window, beside its
-// neighbours with none on another's cells (Trade's order ticket waits below the window, where its column scrolls to it), and a picture of it is kept for the review (PERPS_FIT_SHOTS, when set).
+// neighbours with none on another's cells (where the order ticket waits below the window, its column scrolls to it), and a picture of it is kept for the review (PERPS_FIT_SHOTS, when set).
 const PRESETS = [
   {
     tab: 'Trade',
@@ -211,9 +211,13 @@ const PRESETS = [
   },
   { tab: 'Chart focus', panels: ['perps-chart', 'perps-blotter', 'perps-ticket'] },
   { tab: 'Two charts', panels: ['perps-chart', 'perps-chart-2', 'perps-blotter', 'perps-ticket'] },
-  { tab: 'Scanner', panels: ['perps-scanner', 'perps-chart', 'perps-ticket'] },
+  { tab: 'Scanner', panels: ['perps-asset', 'perps-scanner', 'perps-chart', 'perps-ticket'], below: ['perps-ticket'] },
   { tab: 'P&L', panels: ['perps-pnl', 'perps-closed-trades', 'perps-blotter', 'perps-ticket'] },
-  { tab: 'Options', panels: ['perps-chart', 'perps-option-payoff', 'perps-option-chain', 'perps-ticket'] },
+  {
+    tab: 'Options',
+    panels: ['perps-account', 'perps-markets', 'perps-chart', 'perps-option-chain', 'perps-orders', 'perps-blotter', 'perps-ticket'],
+    below: ['perps-ticket'],
+  },
 ];
 
 /** The account's value and P&L over each range and its closed trades, which the demo world leaves out (TEST figures). */
@@ -389,13 +393,13 @@ const OPTIONS_POLICY = {
   paperEngine: true,
 };
 
-// The Options layout with paper (TEST) contracts listed: the contract picked is in the ticket and its payoff, its figures
-// say TEST, and its payoff line shows whole beside the chart.
+// The Options layout with paper (TEST) contracts listed: the contract picked opens the ticket over the desk, whole in the
+// window, its figures say TEST, and Simulated returns draws its result at expiry inside the chain's panel.
 for (const { width, height } of [
   { width: 1440, height: 900 },
   { width: 390, height: 844 },
 ])
-  test(`desk at ${width}x${height}: the Options layout shows a paper contract, its ticket and its payoff`, async ({ page }) => {
+  test(`desk at ${width}x${height}: the Options layout shows a paper contract, its ticket and its returns`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await prepareDemoPage(page, {
       signedIn: true,
@@ -408,19 +412,29 @@ for (const { width, height } of [
     await connectDemoWallet(page, { signedIn: true });
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
     await page.getByTestId('perps-layouts').getByRole('button', { name: 'Options', exact: true }).click();
-    await page.getByTestId('perps-option-chain').getByText('TEST-BTC-25DEC26-60000-C').click();
-    const ticket = page.getByTestId('perps-ticket');
+    const chain = page.getByTestId('perps-option-chain');
+    const shot = (name) =>
+      process.env.PERPS_FIT_SHOTS ? page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/${name}-${width}.png` }) : undefined;
+    await shot('options-chain');
+    await chain.locator('[data-symbol="TEST-BTC-25DEC26-60000-C"]').getByRole('button', { name: 'Order ticket for' }).click();
+    const ticket = page.getByTestId('perps-option-ticket');
     await ticket.getByLabel('Size in contracts').fill('1');
     await ticket.getByLabel('Limit price').fill('500');
-    const payoff = page.getByTestId('perps-option-payoff');
-    await expect(payoff.getByText('60,500 TEST')).toBeVisible();
-    const line = await payoff.getByRole('img', { name: 'Line chart of the result at expiry' }).boundingBox();
-    const panel = await payoff.boundingBox();
-    if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/options-contract-${width}.png` });
-    expect(line.y + line.height).toBeLessThanOrEqual(panel.y + panel.height + 0.5);
+    await shot('option-ticket');
+    const box = await ticket.boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(width + 0.5);
+    expect(box.y + box.height).toBeLessThanOrEqual(height + 0.5);
     await expect(ticket.getByRole('button', { name: 'Review order' })).toBeEnabled();
     // Long and Short at a phone's foot fill the perpetual ticket: not while the option ticket is shown.
     await expect(page.getByTestId('venue-phone-bar')).toBeHidden();
+    await ticket.getByRole('button', { name: 'Close the option ticket' }).click();
+    await page.getByRole('button', { name: 'Simulated returns', exact: true }).click();
+    await expect(chain.getByText('60,500 TEST')).toBeVisible();
+    const line = await chain.getByRole('img', { name: 'Line chart of the result at expiry' }).boundingBox();
+    const panel = await chain.boundingBox();
+    await shot('option-returns');
+    expect(line.y + line.height).toBeLessThanOrEqual(panel.y + panel.height + 0.5);
   });
 
 // On a phone the positions stack as cards, and the headers they hide must still leave a sort key a finger can

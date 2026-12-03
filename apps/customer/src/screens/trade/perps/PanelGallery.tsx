@@ -3,6 +3,7 @@ import {
   ChartCandlestick,
   ChartLine,
   ChartSpline,
+  CircleDollarSign,
   ClipboardList,
   History,
   LayoutList,
@@ -26,6 +27,7 @@ import { usePopover } from './popover';
 export const PANEL_WORDS = {
   watchlist: { name: 'Markets', testId: 'perps-markets', icon: LayoutList },
   scanner: { name: 'Scanner', testId: 'perps-scanner', icon: ScanSearch },
+  asset: { name: 'Asset', testId: 'perps-asset', icon: CircleDollarSign },
   chart: { name: 'Chart', testId: 'perps-chart', icon: ChartCandlestick },
   positions: { name: 'Positions and orders', testId: 'perps-blotter', icon: ClipboardList },
   orders: { name: 'Orders', testId: 'perps-orders', icon: ListOrdered },

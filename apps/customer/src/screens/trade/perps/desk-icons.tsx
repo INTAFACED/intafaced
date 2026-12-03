@@ -173,6 +173,48 @@ const SHAPES = {
       </>
     ),
   },
+  filter: {
+    box: '0 0 16 16',
+    shape: <path d="M2 3.6h12M4.3 8h7.4M6.6 12.4h2.8" fill="none" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />,
+  },
+  clipboard: {
+    box: '0 0 24 24',
+    shape: (
+      <>
+        <rect x="5" y="4" width="14" height="18" rx="2.4" fill="none" stroke="currentColor" strokeWidth="1.6" />
+        <path d="M9 4V2.8h6V4M9 9.5h6M9 13.5h6M9 17.5h4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      </>
+    ),
+  },
+  sortUp: {
+    box: '0 0 16 16',
+    shape: (
+      <path
+        d="M8 13V3.4M4.3 7.1 8 3.4l3.7 3.7"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    ),
+  },
+  drag: {
+    box: '0 0 16 16',
+    shape: (
+      <path
+        d="M5.6 4.4h.01M10.4 4.4h.01M5.6 8h.01M10.4 8h.01M5.6 11.6h.01M10.4 11.6h.01"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+      />
+    ),
+  },
+  close: {
+    box: '0 0 16 16',
+    shape: <path d="m3.4 3.4 9.2 9.2M12.6 3.4 3.4 12.6" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />,
+  },
   person: {
     box: '0 0 16 16',
     shape: (

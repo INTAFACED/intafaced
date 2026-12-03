@@ -711,7 +711,7 @@ describe("/trade/perps's layouts", () => {
     expect(host.querySelector('[data-testid="perps-ticket"] .color-chip')?.getAttribute('aria-label')).toBe('Link group 1, on BTC-PERP');
     key({ key: 'ArrowRight', code: 'ArrowRight', altKey: true });
     expect(shownTab()).toBe('Scanner');
-    expect(panels()).toEqual(['perps-scanner', 'perps-chart', 'perps-ticket']);
+    expect(panels()).toEqual(['perps-asset', 'perps-scanner', 'perps-chart', 'perps-ticket']);
     key({ key: 'ArrowRight', code: 'ArrowRight', altKey: true });
     expect(shownTab()).toBe('P&L');
     expect(panels()).toEqual(['perps-pnl', 'perps-closed-trades', 'perps-blotter', 'perps-ticket']);
@@ -720,7 +720,15 @@ describe("/trade/perps's layouts", () => {
       expect(host.querySelectorAll(`[data-testid="${id}"] :is(.color-chip, .pd-panel-search)`), id).toHaveLength(0);
     key({ key: 'ArrowRight', code: 'ArrowRight', altKey: true });
     expect(shownTab()).toBe('Options');
-    expect(panels()).toEqual(['perps-chart', 'perps-option-payoff', 'perps-option-chain', 'perps-ticket']);
+    expect(panels()).toEqual([
+      'perps-account',
+      'perps-markets',
+      'perps-chart',
+      'perps-option-chain',
+      'perps-orders',
+      'perps-blotter',
+      'perps-ticket',
+    ]);
     key({ key: 'ArrowRight', code: 'ArrowRight', altKey: true });
     expect(shownTab()).toBe('Trade');
     key({ key: '¡', code: 'Digit3', altKey: true });
@@ -733,36 +741,16 @@ describe("/trade/perps's layouts", () => {
     expect(shownTab()).toBe('Chart focus');
   });
 
-  it('keeps the perpetual ticket mounted behind the option ticket; a trading key or the switch brings it up', () => {
+  it('keeps the same perpetual ticket in view on the Options layout: the option ticket opens over the desk', () => {
     render(perps());
     const perpTicket = () => host.querySelector('[data-testid="venue-ticket"]');
     const kept = perpTicket();
     expect(kept).not.toBeNull();
     press(host.querySelector('[data-testid="perps-layout-options"] .tab-main'));
     expect(perpTicket()).toBe(kept);
-    expect(kept!.closest('[hidden]')).not.toBeNull();
-    expect(host.querySelector('[data-testid="perps-ticket"] .pd-option-ticket section')).not.toBeNull();
-    // B fills the perpetual ticket: it is shown first, never filled out of sight.
-    key({ key: 'b', code: 'KeyB' });
-    expect(perpTicket()).toBe(kept);
     expect(kept!.closest('[hidden]')).toBeNull();
-    expect(host.querySelector('[data-testid="perps-ticket"] .pd-option-ticket section')).toBeNull();
-    // Another layout shows it too, the same ticket still.
     press(host.querySelector('[data-testid="perps-layout-trade"] .tab-main'));
     expect(perpTicket()).toBe(kept);
-    expect(kept!.closest('[hidden]')).toBeNull();
-  });
-
-  it("an empty positions tab's Trade brings the hidden perpetual ticket up too", () => {
-    mockState.positions = [];
-    render(perps());
-    press(host.querySelector('[data-testid="perps-layout-options"] .tab-main'));
-    press(host.querySelector('[data-testid="perps-panel-add"]'));
-    press(host.querySelector('[data-testid="perps-gallery-positions"]'));
-    expect(host.querySelector('[data-testid="venue-ticket"]')!.closest('[hidden]')).not.toBeNull();
-    press(host.querySelector('[data-testid="perps-empty-trade-positions"]'));
-    expect(host.querySelector('[data-testid="venue-ticket"]')!.closest('[hidden]')).toBeNull();
-    expect(document.activeElement?.closest('[data-testid="venue-ticket"], .pd-ticket')).not.toBeNull();
   });
 
   it('Escape closes the new-layout popover wherever focus is: on + after a click, or nowhere after Alt+N (#12293)', () => {
@@ -914,8 +902,9 @@ describe("/trade/perps's layouts", () => {
     render(perps());
     press(host.querySelector('[data-testid="perps-layout-scanner"] .tab-main'));
     expect([panelMarket('perps-chart'), panelMarket('perps-ticket')]).toEqual(['BTC-PERP', 'BTC-PERP']);
+    press([...host.querySelectorAll('[data-testid="perps-scan"] button')].find((b) => b.textContent === 'Top gainers'));
     press(host.querySelector('[data-testid="perps-scan"] button[aria-label^="ETH-PERP"]'));
-    expect([panelMarket('perps-scanner'), panelMarket('perps-chart'), panelMarket('perps-ticket')]).toEqual([
+    expect([panelMarket('perps-asset'), panelMarket('perps-chart'), panelMarket('perps-ticket')]).toEqual([
       'ETH-PERP',
       'ETH-PERP',
       'ETH-PERP',

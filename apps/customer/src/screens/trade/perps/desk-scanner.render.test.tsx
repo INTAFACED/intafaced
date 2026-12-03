@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The perp desk's market scanner, driven as a person does: a start in one press, a filter added, the screen saved with its
+// The perp desk's market scanner, driven as a person does: no scan until a start is picked in one press, a filter added, the screen saved with its
 // market kind and order, and reopened as it was. Every row is worked from the one bulk read and the desk's listing.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -103,6 +103,9 @@ const fill = (name: string, value: string) => {
 };
 
 it('orders every perpetual by one press, a market with no figure last', async () => {
+  expect(host.textContent).toContain('Start a scan from the filter menu');
+  expect(rows()).toEqual([]);
+  await press('Top gainers');
   expect(rows()).toEqual(['SOL', 'BTC', 'ETH', 'NEW']);
   await press('Top losers');
   expect(rows()).toEqual(['ETH', 'BTC', 'SOL', 'NEW']);
@@ -121,7 +124,7 @@ it('adds a filter and saves the screen; it reopens on the same markets, filter a
   fill('Volume 24h above', '2000000');
   await press('Apply');
   expect(rows()).toEqual(['ETH', 'BTC']);
-  await press('Saved screens');
+  await press('Untitled scan');
   fill('Screen name', 'Paid to short');
   await press('Save screen');
   const [saved] = state.screens as SavedScreen[];
@@ -133,8 +136,8 @@ it('adds a filter and saves the screen; it reopens on the same markets, filter a
 
   act(() => root.unmount());
   mount();
-  expect(rows()).toEqual(['SOL', 'BTC', 'ETH', 'NEW']);
-  await press('Saved screens');
+  expect(rows()).toEqual([]);
+  await press('Untitled scan');
   const select = [...document.querySelectorAll('select')].find((el) => [...el.options].some((o) => o.text === 'Paid to short'))!;
   act(() => {
     select.value = saved!.id;
@@ -142,4 +145,11 @@ it('adds a filter and saves the screen; it reopens on the same markets, filter a
   });
   expect(rows()).toEqual(['ETH', 'BTC']);
   expect(button('Top funding')?.getAttribute('aria-pressed')).toBe('true');
+});
+
+it('a second press on a start clears the scan', async () => {
+  await press('Top volume');
+  expect(rows()).toEqual(['BTC', 'ETH', 'SOL', 'NEW']);
+  await press('Top volume');
+  expect(rows()).toEqual([]);
 });

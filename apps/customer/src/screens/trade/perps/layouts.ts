@@ -45,6 +45,7 @@ export const PERP_PANEL_TYPES = [
   'orders',
   'watchlist',
   'scanner',
+  'asset',
   'depth',
   'tape',
   'account',
@@ -60,6 +61,7 @@ const ACCOUNT_SET: readonly string[] = ['account', 'pnl', 'closed-trades'];
 const ORDER_SET: readonly string[] = [
   'watchlist',
   'scanner',
+  'asset',
   'positions',
   'orders',
   'order-entry',
@@ -376,8 +378,8 @@ export function resetBorders(desk: DeskWorkspaceV2): DeskWorkspaceV2 {
 
 /** Whether a panel shows the whole account, so no market is chosen or linked in it. */
 export const onAccount = (panel: DeskPanel) => ACCOUNT_SET.includes(panel.type);
-/** Whether a layout trades options: it shows the options chain, so its order panel opens on the option ticket. */
-export const tradesOptions = (desk: DeskWorkspaceV2): boolean => has(desk, 'option-chain');
+/** Whether a layout's chart opens without its order book: the options chain and the scanner need the chart's whole width. */
+export const leavesBookShut = (desk: DeskWorkspaceV2): boolean => has(desk, 'option-chain') || has(desk, 'scanner');
 
 const isOrderSet = (panel: DeskPanel) => ORDER_SET.includes(panel.type);
 /** The panel whose group is the order's: the ticket, else the positions (a desk always has one of them). */

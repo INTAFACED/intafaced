@@ -51,8 +51,7 @@
 }
 
 /* The panel's head already names it Order: the ticket's own heading stays for screen readers only. */
-.pd [data-testid='venue-ticket'] > .lt-panel-title,
-.pd .pd-option-ticket > section > h2 {
+.pd [data-testid='venue-ticket'] > .lt-panel-title {
   position: absolute;
   inline-size: 0.0625rem;
   block-size: 0.0625rem;

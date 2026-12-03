@@ -23,7 +23,7 @@ export {
   type VenueMarketStates,
   type VenueTickersRead,
 } from './venue-market-states';
-export { useVenueDays, venueDaysSource, type VenueDay } from './venue-day';
+export { useVenueDays, useVenueYear, venueDaysSource, type VenueDay } from './venue-day';
 export {
   everyMarket,
   listedCount,

@@ -24,7 +24,8 @@ import { AccountEdit, AccountInfo } from './DeskAccount';
 import { DeskIcon, type DeskIconName } from './desk-icons';
 import { DeskMarkets } from './DeskMarkets';
 import { AccountPnl, ClosedTrades } from './DeskPnl';
-import { OptionChain, OptionPayoff, OptionTicket, useDeskOptions, type DeskOptions } from './DeskOptions';
+import { DeskAsset } from './DeskAsset';
+import { OptionChain, OptionPayoff, useDeskOptions, type DeskOptions } from './DeskOptions';
 import { DeskScanner } from './DeskScanner';
 import { FloatingTicket, useFloatingTicket } from './FloatingTicket';
 import { Panel, type PanelHead } from './Panel';
@@ -62,7 +63,7 @@ import {
   showing,
   startFrom,
   switchTo,
-  tradesOptions,
+  leavesBookShut,
   treeOf,
   unlink,
   withDesk,
@@ -138,7 +139,6 @@ export function PerpsFrame(parts: DeskParts) {
   const order = desk.panels.find((panel) => panel.type === 'order-entry');
   const ticket = useFloatingTicket(layer, order?.id, () => setDesk(addPanel(desk, 'order-entry', deskMarket)));
   useImperativeHandle(parts.openTicket, () => () => {
-    if (tradesOptions(desk)) options.setTicket('perpetual');
     ticket.show();
   });
   const ticketBox = boxOf('order-entry');
@@ -714,11 +714,12 @@ function LayoutPanel({
       setDesk(withSettings(desk, panel.id, settingsOfView(next)));
     },
   ];
+  const [bar, setBar] = useState<HTMLElement | null>(null);
   const [keys, setKeys] = useState<HTMLElement | null>(null);
   const name = usePanelName(desk, panel);
   const shownContext = marketOf(desk, panel, deskMarket);
   const shown = parts.perps.find((m) => m.symbol === shownContext.symbol) ?? parts.market;
-  const onDesk = shown.symbol === parts.market.symbol;
+  const layers = shown.symbol === parts.market.symbol ? parts.chartLayers : parts.chartLayersOf(shown);
   const colour = desk.links?.members[panel.id];
   const isChart = panel.type === 'chart';
   const same = desk.panels.filter((one) => one.type === panel.type);
@@ -803,11 +804,11 @@ function LayoutPanel({
         test={parts.status.test}
         venueId={parts.status.venue.id}
         venueName={parts.status.venue.displayName}
-        layers={onDesk ? parts.chartLayers : parts.chartLayersOf(shown)}
+        layers={layers}
         head={head}
         name={name}
         testId={testId}
-        bookStartsOpen={same.length === 1 && !tradesOptions(desk)}
+        bookStartsOpen={same.length === 1 && !leavesBookShut(desk)}
         alertItems={[
           {
             key: 'alert',
@@ -826,7 +827,14 @@ function LayoutPanel({
       type={panel.type}
       account={onAccount(panel)}
       title={TITLED.includes(panel.type) ? name : undefined}
-      tools={panel.type === 'account' ? <AccountEdit container={layer} /> : panel.type === 'watchlist' ? <span ref={setKeys} /> : undefined}
+      figures={panel.type === 'option-chain' ? <span ref={setBar} /> : undefined}
+      tools={
+        panel.type === 'account' ? (
+          <AccountEdit container={layer} />
+        ) : panel.type === 'watchlist' || panel.type === 'scanner' || panel.type === 'option-chain' ? (
+          <span ref={setKeys} />
+        ) : undefined
+      }
     >
       {panel.type === 'watchlist' ? (
         <PortalContainer container={layer}>
@@ -843,8 +851,10 @@ function LayoutPanel({
         </PortalContainer>
       ) : panel.type === 'scanner' ? (
         <PortalContainer container={layer}>
-          <DeskScanner status={parts.status} perps={parts.perps} market={parts.market} choose={head.choose} />
+          <DeskScanner status={parts.status} perps={parts.perps} market={parts.market} choose={head.choose} keys={keys} />
         </PortalContainer>
+      ) : panel.type === 'asset' ? (
+        <DeskAsset test={parts.status.test} market={shown} toTicket={layers.toTicket} />
       ) : panel.type === 'positions' ? (
         <>
           {parts.blotter}
@@ -859,10 +869,14 @@ function LayoutPanel({
       ) : panel.type === 'option-chain' ? (
         <OptionChain
           options={options}
-          onBase={(base) => {
-            const under = parts.perps.find((m) => m.baseAsset === base);
-            if (under && under.symbol !== shown.symbol) head.choose(under.symbol);
+          under={shown}
+          choose={(base) => {
+            const next = parts.perps.find((m) => m.baseAsset === base);
+            if (next) head.choose(next.symbol);
           }}
+          bar={bar}
+          keys={keys}
+          layer={layer}
         />
       ) : panel.type === 'option-payoff' ? (
         <OptionPayoff options={options} />
@@ -878,15 +892,12 @@ function LayoutPanel({
           id={bookId}
           market={shown}
           venueName={parts.status.venue.displayName}
-          layers={onDesk ? parts.chartLayers : parts.chartLayersOf(shown)}
+          layers={layers}
           only={panel.type === 'depth' ? 'book' : 'tape'}
         />
       ) : (
         <>
-          {tradesOptions(desk) ? <OptionTicket options={options} /> : null}
-          <div className="pd-ticket" hidden={tradesOptions(desk) && options.ticket === 'option'}>
-            {parts.ticket}
-          </div>
+          {parts.ticket}
           {totals}
         </>
       )}
@@ -899,7 +910,7 @@ const totalsHost = (desk: DeskWorkspaceV2) =>
   ['account', 'positions', 'order-entry', 'orders'].flatMap((type) => desk.panels.filter((panel) => panel.type === type))[0];
 
 /** The panels whose name is drawn as their title; the others' bodies open with a heading of their own. */
-const TITLED: readonly string[] = ['orders', 'scanner', 'order-entry', 'depth', 'tape', 'pnl', 'closed-trades', 'option-payoff'];
+const TITLED: readonly string[] = ['orders', 'order-entry', 'depth', 'tape', 'pnl', 'closed-trades', 'option-payoff'];
 
 const SIDES = [
   ['start', 'Move to start'],
