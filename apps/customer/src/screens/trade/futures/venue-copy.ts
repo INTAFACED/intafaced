@@ -257,6 +257,8 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Close sent': 'Close of {amount} {asset}: {outcome}',
   'Closed positions': 'Closed positions',
   'Recent orders': 'Recent orders',
+  'Avg fill price': 'Avg fill price',
+  Limit: 'Limit',
   'Closed fees': 'Venue fees {venue}; our builder fees {builder}',
   Settlements: 'Settled by the venue',
   'Settlement market': 'Market',
