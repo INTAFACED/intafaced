@@ -359,9 +359,17 @@
   gap: 0.5rem;
   margin-inline: 0.75rem;
   padding: 0.5rem;
-  border: 1px solid var(--lit-line);
-  border-radius: var(--lit-radius-tile);
-  background: var(--lit-solid-bg-raised);
+  border: 1px solid transparent;
+}
+/* The bar's surface runs down behind the dock, so what scrolls under it never shows between the two. */
+.xd-phone-bar::before {
+  content: '';
+  position: absolute;
+  inset-block: 0 calc(-1 * (var(--lit-dock-h, 0rem) + env(safe-area-inset-bottom, 0rem) + 0.5rem));
+  inset-inline: calc(-0.75rem - 1px);
+  z-index: -1;
+  border-block-start: 1px solid var(--lit-line);
+  background: var(--lit-page);
 }
 @media (min-width: 64rem) {
   .xd-phone-bar {
