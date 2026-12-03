@@ -186,7 +186,6 @@ export function createRoomApi(api: ApiClient) {
     rfqAccept: (quoteId: string, assertedPrice: string) => api.call(TRADE_RFQ_ACCEPT, { quoteId, assertedPrice }),
     rfqExpire: (quoteId: string) => api.call(TRADE_RFQ_EXPIRE, { quoteId }),
     otcSettle: (quoteId: string) => api.call(TRADE_OTC_SETTLE, { quoteId }),
-    /** The options listed on one asset, with the figures each has; the service's most a page. */
     optionsCatalogue: (underlying: string, signal?: AbortSignal) =>
       api.call(TRADE_OPTIONS_CATALOGUE, { underlying, limit: 500 }, { signal }),
     optionsPolicy: (signal?: AbortSignal) => callAs(api, TRADE_OPTIONS_POLICY, undefined, optionsPolicySchema, { signal }),

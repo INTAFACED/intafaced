@@ -17,7 +17,7 @@ import { BLANK_ENTRY } from '../options/Ticket';
 import type { ListedMarket, OptionQuote, OptionsPolicy } from '../rooms/api';
 import { useNow } from '../rooms/read';
 import { Refusal, WriteNotice } from '../rooms/RoomNotices';
-import { fmtAmount, UNKNOWN, type Loadable } from '../rooms/ui';
+import { fmtAmount, type Loadable } from '../rooms/ui';
 import { useRoomWriter } from '../rooms/write';
 import { perpsCopy } from './copy';
 import { DeskIcon } from './desk-icons';
