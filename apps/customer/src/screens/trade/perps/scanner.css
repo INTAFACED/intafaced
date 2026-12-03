@@ -15,8 +15,8 @@
   padding: 0;
   gap: 0;
 }
-.pd-own .lit-bare,
-.pdo-layer .lit-bare {
+.pd-own :is(.scan-trade-row, .scan-tabs, .scan-chips, .lo-chain-seg, .chain-cell-ask),
+.pdo-layer :is(.lo-seg, .lo-ticket-actions) {
   text-align: center;
 }
 .pd-own .scan-body {

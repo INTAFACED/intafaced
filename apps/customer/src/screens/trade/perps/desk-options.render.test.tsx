@@ -151,6 +151,7 @@ describe("the perp desk's Options layout", () => {
     expect(strikes()).toEqual(['80,000 TEST', '70,000 TEST', '65,000', '61,000', '60,000 TEST', 'TEST-BTC-NOTERMS-C']);
     await click(host.querySelector('[aria-label="Sort by strike"]'));
     expect(strikes()).toEqual(['60,000 TEST', '61,000', '65,000', '70,000 TEST', '80,000 TEST', 'TEST-BTC-NOTERMS-C']);
+    await click(host.querySelector('[aria-label="Side, type and expiry"]'));
     await click(button('Put', part('chain')));
     expect(strikes()).toEqual(['60,000 TEST', '61,000', '70,000 TEST', 'TEST-BTC-NOTERMS-C']);
     const expiry = part('chain').querySelector('select')!;

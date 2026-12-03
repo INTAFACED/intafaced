@@ -196,14 +196,12 @@ export function useOptionTicket({ market, hasContracts = true, policy, writer, e
     setPostOnly,
     figure,
     expiresText,
-    /** Why an order can't be reviewed now, in words; null when it can. */
     block: words,
     failure,
     review: review && reviewCost ? review : null,
     reviewing,
     startReview,
     rows,
-    /** The premium of what is typed, with no fee: known before a review. */
     premium: cost(null)?.premium ?? null,
     direction: cost(null)?.direction ?? null,
     paperNothingHeld,
