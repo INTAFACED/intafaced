@@ -9,7 +9,7 @@ import type { WatchlistsValue } from '@intafaced/contracts/watchlists-preference
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { TableSortsProvider } from '../../../features/trade/venue/table-sort';
 import { DeskMarkets } from './DeskMarkets';
-import { tableSortsOf, type DeskSettingsValue } from './desk-settings';
+import { tableSortsOf, type DeskSettingsRecord, type DeskSettingsValue } from './desk-settings';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import { DeskViewProvider } from '../futures/desk-view';
 import { AccountInfo, todayChange } from './DeskAccount';
@@ -245,16 +245,14 @@ describe('the watchlist', () => {
 
   it('forgets the account’s kept sort on that third press, so a reload keeps the list’s own order', () => {
     let kept: DeskSettingsValue = {};
-    const settings = {
-      record: { status: 'ready' as const, value: kept },
-      change: async (next: (value: DeskSettingsValue) => DeskSettingsValue) => {
+    const settings: DeskSettingsRecord = {
+      record: { status: 'ready', value: kept },
+      change: async (next) => {
         kept = next(kept);
-        return { ok: true as const };
+        return { ok: true };
       },
     };
-    render(
-      <TableSortsProvider value={tableSortsOf(settings as unknown as Parameters<typeof tableSortsOf>[0])}>{column()}</TableSortsProvider>,
-    );
+    render(<TableSortsProvider value={tableSortsOf(settings)}>{column()}</TableSortsProvider>);
     const press = () => click(button('Sort by Open interest'));
     press();
     press();
