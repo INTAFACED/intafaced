@@ -78,12 +78,12 @@ export const activityItemSchema = z.object({
 });
 export const subMerchantSchema = z.object({
   id: z.string(),
-  userId: z.string(),
+  userId: z.string().nullable(),
   parentMerchantId: z.string().nullable(),
   mode: z.enum(['gateway', 'psp', 'payfac']),
-  status,
-  kybStatus: kyb,
-  settlingParty: z.string(),
+  status: status.nullable(),
+  kybStatus: kyb.nullable(),
+  settlingParty: z.string().nullable(),
   feeBps: z.number().nullable(),
   depth: z.number(),
   createdAt: timestamp,
