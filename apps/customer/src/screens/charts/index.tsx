@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ScreenProps } from '../../app/screen-types';
+import { useEventListener } from '../../shared/outside';
 import { useDeviceSetting } from '../../features/trade/hooks';
 import { useSession } from '../../features/session/session';
 import type { ChartInterval } from '../trade/chart/candles';
@@ -171,6 +172,12 @@ function Page({
     | { name: string; count: number; placed: number; keptFor: string | null; kept: number; nonce: number }
     | { refused: TemplateRefusal; nonce: number };
   const [applied, setApplied] = useState<Applied | null>(null);
+  const [draggingSymbol, setDraggingSymbol] = useState(false);
+  const dragWindow = draggingSymbol && typeof window !== 'undefined' ? window : null;
+  const stopSymbolDrag = useCallback(() => setDraggingSymbol(false), []);
+  useEventListener(dragWindow, 'dragend', stopSymbolDrag);
+  useEventListener(dragWindow, 'drop', stopSymbolDrag);
+  useEventListener(dragWindow, 'pointerdown', stopSymbolDrag);
   const studiesKey = storeKey(userId, id);
   const drawingKey = drawingsKey(userId, id, market.symbol);
   const currentChart = useCallback(
@@ -252,15 +259,29 @@ function Page({
           {t('Interval not offered body', { current: intervalLabel(setting.interval) })}
         </div>
       )}
-      <div className="cw-split">
+      <div
+        className="cw-split"
+        onDragStart={(event) => {
+          if (event.dataTransfer.types.includes(WATCHLIST_DRAG_TYPE)) setDraggingSymbol(true);
+        }}
+        onDragEnd={() => setDraggingSymbol(false)}
+      >
         {/* A watchlist row dragged here opens its market on this chart, at the interval the workbench already has. */}
         <div
           data-testid="cw-split-chart"
           className="cw-split-chart"
+          data-watchlist-drag={draggingSymbol ? 'true' : undefined}
+          onDragEnter={(event) => {
+            if (event.dataTransfer.types.includes(WATCHLIST_DRAG_TYPE)) {
+              event.preventDefault();
+              setDraggingSymbol(true);
+            }
+          }}
           onDragOver={(event) => {
             if (event.dataTransfer.types.includes(WATCHLIST_DRAG_TYPE)) event.preventDefault();
           }}
           onDrop={(event) => {
+            setDraggingSymbol(false);
             const symbol = event.dataTransfer.getData(WATCHLIST_DRAG_TYPE);
             if (!symbol) return;
             event.preventDefault();
