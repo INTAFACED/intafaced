@@ -271,6 +271,23 @@ describe('the perp desk alerts panel', () => {
     expect(q('[data-testid="perps-alerts"]')).toBeNull();
   });
 
+  it('Escape closes the panel after a delete took the focused key away (#12731)', async () => {
+    answers['notify.alerts'] = () => trpc({ items: [row()], evaluation: LIVE });
+    answers['notify.deleteAlert'] = () => trpc({ deleted: true });
+    act(() => root.render(<Desk />));
+    await settle();
+    const remove = host.querySelector<HTMLButtonElement>('[data-testid="perps-alert-row"] button[aria-label^="Delete"]')!;
+    answers['notify.alerts'] = () => trpc({ items: [], evaluation: LIVE });
+    act(() => {
+      remove.focus();
+      remove.click();
+    });
+    await settle();
+    expect(q('[data-testid="perps-alert-row"]')).toBeNull();
+    act(() => void document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+    expect(q('[data-testid="perps-alerts"]')).toBeNull();
+  });
+
   it('says when no alert can fire', async () => {
     answers['notify.alerts'] = () =>
       trpc({ items: [], evaluation: { markSource: 'dark', canFire: false, code: 'alert.price_unavailable' } });
@@ -326,7 +343,9 @@ describe('the trigger field', () => {
     // "Crosses down through target price", the longest, is 192px at the dialog's 14px Manrope (measured in Chromium,
     // 1 Dec): 12rem, plus the select's start padding (0.75rem) and the indicator's room (1.75rem).
     const longest = 12 + 0.75 + 1.75;
-    const dialog = rem(block('.pda-dialog', css.indexOf('/* The dialog: 25rem')), 'inline-size')[0]!;
+    const overlays = readFileSync(join(process.cwd(), 'src/screens/trade/perps/overlays.css'), 'utf8');
+    const modal = overlays.slice(overlays.indexOf('.lo-alert-modal {'));
+    const dialog = rem(modal.slice(0, modal.indexOf('}')), 'width')[0]!;
     const [, inlineStart, inlineEnd] = [0, ...rem(block('.pda-form'), 'padding-inline')];
     // The trigger is the older kit's select field; the kit's own fields take the same row from data-lit-fields='beside'.
     const field = block('.pda-form .lt-field');
