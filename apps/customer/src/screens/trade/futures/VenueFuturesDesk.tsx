@@ -464,7 +464,7 @@ function Contracts({
         // With a wallet, the stop and target are the draggable lines the venue holds (ExitLines), drawn once.
         .filter((line) => !owner || (line.kind !== 'stop' && line.kind !== 'target'))
         .filter((line) => (line.order ? drawsOrderKind(look, orderKindOf(line.order)) : look.openPositions))
-        .map((line) => chartLineOf(line, t, position, look.pnlUnit, hideBalances))
+        .map((line) => chartLineOf(line, t, position, look.pnlUnit))
         .concat(
           restingLines(
             shown.symbol,

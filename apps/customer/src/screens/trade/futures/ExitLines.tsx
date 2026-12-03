@@ -15,7 +15,7 @@
  */
 import { useContext, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { Button, ChartMark, ChartOverlay, HIDDEN_MASK } from '@intafaced/ui/lit';
+import { Button, ChartMark, ChartOverlay } from '@intafaced/ui/lit';
 import { displayAmount } from '../../../shared/money';
 import { useChartOverlay, useChartPricesInView } from '../../../shared/chart-overlay';
 import { chartValue } from '../../../shared/chart-value';
@@ -51,8 +51,7 @@ const deviceStore = (): Storage | null => {
 };
 
 /** A signed dollar figure: "+193.29 USDC", "−206.71 USDC"; "not known" without the venue's figures. */
-function money(t: T, value: string | null, quote: string, hidden: boolean): string {
-  if (hidden) return HIDDEN_MASK;
+function money(t: T, value: string | null, quote: string): string {
   if (value === null) return t('Not known');
   return `${value.startsWith('-') ? '' : '+'}${displayAmount(value, 2)} ${quote}`;
 }
@@ -136,11 +135,11 @@ export function ExitLines({
     shownTarget?.trigger?.price,
     liquidation,
   ]) {
-    if (price) inView.push(price);
+    if (price && !hideBalances) inView.push(price);
   }
   useChartPricesInView(host, inView.map(chartValue), inView.join(','));
 
-  if (!host || !position) return null;
+  if (!host || !position || hideBalances) return null;
   const pane = pricePane(host);
   const stage = host.element.parentElement;
   const yOf = (price: string | null | undefined) => {
@@ -264,7 +263,7 @@ export function ExitLines({
     const f = figures(at);
     const words = t(kind === 'stop' ? 'Stop line' : 'Target line', {
       price: displayAmount(at),
-      result: money(t, f.net, market.quoteAsset, hideBalances),
+      result: money(t, f.net, market.quoteAsset),
       r: f.r === null ? t('R not known') : t('R value', { r: f.r }),
     });
     return (
@@ -357,7 +356,7 @@ export function ExitLines({
                 {...(stop ? {} : handlers('entry'))}
               >
                 {drag?.kind === 'entry' && dragged
-                  ? `${t('New stop line', { price: displayAmount(dragged), result: money(t, entryFigures?.net ?? null, market.quoteAsset, hideBalances) })} · ${t('Not sent')}`
+                  ? `${t('New stop line', { price: displayAmount(dragged), result: money(t, entryFigures?.net ?? null, market.quoteAsset) })} · ${t('Not sent')}`
                   : t('Entry line', { price: displayAmount(position.entryPrice) })}
               </ChartMark>
             )}
