@@ -2,10 +2,10 @@ import { z } from 'zod';
 import { defineProcedure, NO_INPUT, type Refusals } from './procedure.js';
 
 /**
- * svc-agents `ops.reconcileSpendHolds` (AG-spend-01, #6044): operator door that releases spend holds older than the
- * owner-configured `AGENTS_SPEND_HOLD_MAX_AGE_SECONDS` whose usage was never recorded, along with their think claims.
- * Requires `admin:write` on an interactive personal session with two-factor authentication (`mfa`). A blank owner age
- * refuses `agents.spend_hold_max_age_unset` with no default.
+ * svc-agents `ops.reconcileSpendHolds`: operator door that releases spend holds older than the owner-configured
+ * `AGENTS_SPEND_HOLD_MAX_AGE_SECONDS` whose usage was never recorded, along with their think claims. Requires
+ * `admin:write` on an interactive personal session with two-factor authentication (`mfa`). A blank owner age refuses
+ * `agents.spend_hold_max_age_unset` with no default.
  */
 const base = { service: 'svc-agents', module: 'agents', transport: 'trpc' } as const;
 
