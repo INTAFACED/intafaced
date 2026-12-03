@@ -16,9 +16,11 @@ export interface VenueWalletConnectionGate {
 
 const TIMEOUT_MS = 5_000;
 
-/** Cancelling an existing order stays allowed so a disconnected or listed wallet can still pull resting orders. */
-export function requiresLiveWalletConnection(intent: VenueIntent): boolean {
-  return intent.kind !== 'cancel_order' && intent.kind !== 'cancel_orders';
+/** Protective actions (cancels, agent revocations, and engine-sent reduce-only stops) pass so positions and keys are never stranded. */
+export function requiresLiveWalletConnection(intent: VenueIntent, opts?: { readonly protectionEngine?: boolean }): boolean {
+  if (intent.kind === 'cancel_order' || intent.kind === 'cancel_orders' || intent.kind === 'revoke_agent') return false;
+  if (opts?.protectionEngine && intent.kind === 'place_order' && intent.reduceOnly === true) return false;
+  return true;
 }
 
 const unavailable = (

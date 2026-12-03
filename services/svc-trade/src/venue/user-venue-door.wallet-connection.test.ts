@@ -4,13 +4,16 @@ import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
-import { parseAmount } from '@intafaced/ledger-client/money';
+import { parseAmount, ZERO } from '@intafaced/ledger-client/money';
 import type { PlaceUserOrderIntent, PreparedVenueAction, VenueSignature } from '@intafaced/venue-contracts';
 import { seedTestVenue, startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
+import { MemoryFreezeRead } from '../quant/live-run/ports.js';
 import { HttpUserVenue } from './http-user-venue.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
+import { InMemoryEngineProtectionStore } from './protection-store.js';
+import { VenueProtections } from './protections.js';
 import { UserVenueDoor, UserVenueDoorError } from './user-venue-door.js';
 
 /**
@@ -170,11 +173,11 @@ describe('UserVenueDoor requires a live, unsanctioned venue-wallet connection (#
       appEnv: 'test',
       store,
       stepUp: noStepUp,
-      builder: null,
+      builder: { address: '0x00000000000000000000000000000000000000b3', feeBps: a('1') },
       now: () => new Date(),
-      listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC'])),
+      listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'ETH-PERP'])),
       ordersPageMax: 50,
-      slippageCapBps: null,
+      slippageCapBps: 50,
       closeSlippageBps: 1000,
       walletConnection: gate,
     };
@@ -320,5 +323,123 @@ describe('UserVenueDoor requires a live, unsanctioned venue-wallet connection (#
     const cancelled = await d.submit(principal, cancel.actionKey, await signWith(liveKey, cancel.prepared));
     expect(cancelled.outcome).toMatchObject({ definite: true, accepted: true });
     expect(await openOnVenue(LIVE)).toBe(resting - 1);
+  });
+
+  it('keeps revoke_agent allowed after the wallet connection lapses, is disconnected, or is sanctioned', async () => {
+    const gate = new MemoryWalletConnectionGate();
+    gate.connect(USER, LIVE);
+    const d = door(gate);
+    const agentAddress = '0x00000000000000000000000000000000000000cc';
+
+    const approve = await d.prepare(principal, {
+      owner: LIVE,
+      signer: { role: 'owner', address: LIVE },
+      intent: { kind: 'approve_agent', agentAddress, agentName: 'trading-session', validUntil: null },
+      actionKey: `approve-agent:${LIVE}:${agentAddress}`,
+    });
+    const approved = await d.submit(principal, approve.actionKey, await signWith(liveKey, approve.prepared));
+    expect(approved.outcome).toMatchObject({ definite: true, accepted: true });
+
+    gate.expired.add(`${USER}:${LIVE}`);
+    gate.disconnect(USER, LIVE);
+    gate.sanctioned.add(LIVE);
+
+    const revoke = await d.prepare(principal, {
+      owner: LIVE,
+      signer: { role: 'owner', address: LIVE },
+      intent: { kind: 'revoke_agent', agentAddress },
+      actionKey: `revoke-agent:${LIVE}:${agentAddress}`,
+    });
+    const revoked = await d.submit(principal, revoke.actionKey, await signWith(liveKey, revoke.prepared));
+    expect(revoked.outcome).toMatchObject({ definite: true, accepted: true });
+  });
+
+  it('fires a triggered engine stop-loss after the customer wallet connection lapses, while exposure-adding orders stay refused', async () => {
+    const gate = new MemoryWalletConnectionGate();
+    gate.connect(USER, LIVE);
+    const d = door(gate);
+    const protStore = new InMemoryEngineProtectionStore();
+    const protections = new VenueProtections({
+      door: d,
+      store: protStore,
+      keySeed: 'intafaced unit TEST protection seed 12624',
+      closeSlippageBps: 1000,
+      liveTier: async () => 'basic',
+      freeze: new MemoryFreezeRead(),
+      now: () => new Date(),
+    });
+
+    sim.setMark('ETH-PERP', a('3000'));
+    sim.setIndex('ETH-PERP', a('3000'));
+
+    const feeApproval = await d.prepare(principal, {
+      owner: LIVE,
+      signer: { role: 'owner', address: LIVE },
+      intent: { kind: 'approve_builder_fee', builder: '0x00000000000000000000000000000000000000b3', maxFeeBps: a('5') },
+      actionKey: `builder:${LIVE}:eth-perp-stop`,
+    });
+    await d.submit(principal, feeApproval.actionKey, await signWith(liveKey, feeApproval.prepared));
+
+    const lev = await d.prepare(principal, {
+      owner: LIVE,
+      signer: { role: 'owner', address: LIVE },
+      intent: { kind: 'update_leverage', symbol: 'ETH-PERP', leverageBps: 50_000, marginMode: 'isolated' },
+      actionKey: `leverage:${LIVE}:eth-perp-stop`,
+    });
+    await d.submit(principal, lev.actionKey, await signWith(liveKey, lev.prepared));
+
+    const open = await d.prepare(principal, {
+      owner: LIVE,
+      signer: { role: 'owner', address: LIVE },
+      intent: {
+        kind: 'place_order',
+        symbol: 'ETH-PERP',
+        side: 'buy',
+        type: 'market',
+        amount: a('1'),
+        price: a('3010'),
+        timeInForce: 'IOC',
+        reduceOnly: false,
+        builderFee: null,
+        clientOrderKey: `order:${LIVE}:eth-perp:open1`,
+      },
+    });
+    const opened = await d.submit(principal, open.actionKey, await signWith(liveKey, open.prepared));
+    expect(opened.outcome).toMatchObject({ definite: true, accepted: true });
+
+    const agentPrep = await protections.prepareAgent(principal, LIVE);
+    await d.submit(principal, agentPrep.actionKey, await signWith(liveKey, agentPrep.prepared));
+
+    const armed = await protections.create(
+      principal,
+      {
+        owner: LIVE,
+        symbol: 'ETH-PERP',
+        kind: 'stop_market',
+        side: 'sell',
+        quantity: '1',
+        triggerPrice: '2900',
+        triggerSource: 'index',
+        clientOrderId: 'stop-lapsed-1',
+      },
+      'DE',
+    );
+    expect(armed.restsOn).toBe('engine');
+
+    gate.expired.add(`${USER}:${LIVE}`);
+
+    await expect(
+      d.prepare(principal, { owner: LIVE, signer: { role: 'owner', address: LIVE }, intent: order(keyed(LIVE)) }),
+    ).rejects.toMatchObject({ code: 'trade.wallet_connection_expired', status: 412 });
+
+    sim.setMark('ETH-PERP', a('2800'));
+    sim.setIndex('ETH-PERP', a('2890'));
+    await protections.tick();
+
+    const [row] = [...protStore.rows.values()];
+    expect(row?.status).toBe('fired');
+    const positions = (await sim.positions({ venueId: sim.venue.id, owner: LIVE, subAccount: null })).value;
+    const ethPos = positions.find((p) => p.symbol === 'ETH-PERP');
+    expect(ethPos?.size ?? ZERO).toBe(ZERO);
   });
 });

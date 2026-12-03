@@ -46,7 +46,7 @@ const order = (clientOrderKey: string): PlaceUserOrderIntent =>
   }) as PlaceUserOrderIntent;
 
 describe('requiresLiveWalletConnection', () => {
-  it('exempts only cancelling existing orders', () => {
+  it('exempts protective actions (cancels, revoke_agent, and engine-sent reduce-only stops) and gates exposure-adding orders', () => {
     expect(requiresLiveWalletConnection({ kind: 'cancel_order', symbol: 'BTC-USDC', clientOrderKey: 'k' })).toBe(false);
     expect(
       requiresLiveWalletConnection({
@@ -54,6 +54,16 @@ describe('requiresLiveWalletConnection', () => {
         orders: [{ symbol: 'BTC-USDC', venueClientOrderId: '0x' + '11'.repeat(16) }],
       }),
     ).toBe(false);
+    expect(
+      requiresLiveWalletConnection({
+        kind: 'revoke_agent',
+        agentAddress: '0x00000000000000000000000000000000000000aa',
+      }),
+    ).toBe(false);
+    const reduceOnlyOrder = { ...order('order:stop:1'), reduceOnly: true };
+    expect(requiresLiveWalletConnection(reduceOnlyOrder, { protectionEngine: true })).toBe(false);
+    expect(requiresLiveWalletConnection(reduceOnlyOrder)).toBe(true);
+    expect(requiresLiveWalletConnection(order('order:open:1'), { protectionEngine: true })).toBe(true);
     expect(requiresLiveWalletConnection(order('order:1'))).toBe(true);
     expect(
       requiresLiveWalletConnection({
