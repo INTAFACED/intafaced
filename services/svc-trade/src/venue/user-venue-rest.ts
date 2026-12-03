@@ -174,12 +174,6 @@ export interface UserVenueRestDeps {
   sellQuotes?: VenueSellQuotes | null;
   /** Convert on the customer's own venue account (J-cex-spot-11); absent, its routes refuse `trade.venue_convert_unwired`. */
   converts?: VenueConverts | null;
-  /**
-   * True when `principal` is an API key connected to an agent account (J-agents-21 #9; agent-orders.ts `confined`). Such
-   * a key trades its agent account through the assistant's own route and nothing else: every other venue route refuses it
-   * 403 `auth.scope_denied` (no move, withdraw or read of another account). Absent: no key is confined.
-   */
-  agentKeyConfined?: (principal: Principal) => Promise<boolean>;
   /** The people on the venue desk now: each admitted call marks its person, so the balance watch reads their accounts each tick. */
   deskUsers?: { touch(userId: string): void } | null;
   /** The statement export on the venue's own records (J-cex-spot-07 #5); absent, its routes answer 503 `trade.statements_unmounted`. */
@@ -202,37 +196,6 @@ export interface UserVenueRestDeps {
 
 /** An acknowledgement of a version the venue no longer publishes (J-derivatives-07 #5): it is not stored. */
 export const VENUE_ADL_VERSION_STALE = 'trade.venue_adl_version_stale' as const;
-
-/** The refusal a connected agent key gets on any venue route but the assistant's own (J-agents-21 #9). */
-export const AGENT_KEY_CONFINED_CODE = 'auth.scope_denied' as const;
-
-/**
- * Refuse a connected agent key here, answering 403 `auth.scope_denied`; true when it was refused. Nothing is read or
- * prepared first, so the call changes nothing. A failed check refuses too (`trade.agent_key_check_unavailable`, 503).
- */
-export async function refusedAgentKey(reply: FastifyReply, principal: Principal, deps: Pick<UserVenueRestDeps, 'agentKeyConfined'>) {
-  if (!deps.agentKeyConfined || !principal.kid) return false;
-  let confined: boolean;
-  try {
-    confined = await deps.agentKeyConfined(principal);
-  } catch {
-    reply.header('retry-after', '1');
-    void reply.code(503).send({
-      code: 'ExchangeNotAvailable',
-      message: 'whether this key is an agent account key could not be read just now; nothing was done',
-      intafacedCode: 'trade.agent_key_check_unavailable',
-    });
-    return true;
-  }
-  if (!confined) return false;
-  void reply.code(403).send({
-    code: 'PermissionDenied',
-    message:
-      "this key is your assistant's: it trades its agent account and can't move money, withdraw, or read or act on any other account",
-    intafacedCode: AGENT_KEY_CONFINED_CODE,
-  });
-  return true;
-}
 
 type Query = {
   owner?: string;
@@ -394,7 +357,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
   async function admit(req: FastifyRequest, reply: FastifyReply, scope: Scope): Promise<Principal | null> {
     const principal = deps.requirePrincipal(req, reply);
     if (!principal) return null;
-    if (await refusedAgentKey(reply, principal, deps)) return null;
     try {
       requireScope(principal, scope);
     } catch (error) {
