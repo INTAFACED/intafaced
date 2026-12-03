@@ -9,7 +9,22 @@ import { accountControlInputSchema, accountControlResultSchema, accountControlSt
 export type FounderAuthority = (ctx: Context) => Promise<string>;
 export type PendingIdentityIntentDrain = (tx: Queryable, merchantId: string) => Promise<void>;
 const MAX_UNAUTHORIZED_REFUSALS_PER_MERCHANT = 10;
-const DenialCountsRow = z.object({ total: z.number().int(), for_actor: z.number().int() });
+const MerchantOwnerRow = z.object({ user_id: z.string() });
+const DenialCountsRow = z.object({ non_owner_total: z.number().int(), for_actor: z.number().int() });
+function isStorableJsonText(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code === 0) return false;
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = i + 1 < value.length ? value.charCodeAt(i + 1) : 0;
+      if (next < 0xdc00 || next > 0xdfff) return false;
+      i++;
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      return false;
+    }
+  }
+  return true;
+}
 export class MerchantControlError extends Error {
   constructor(readonly code: string) {
     super(code);
@@ -107,6 +122,7 @@ export class MerchantAccountControls {
       target: parsed.target.area === 'merchant' ? { ...parsed.target, merchantId: parsed.target.merchantId.toLowerCase() } : parsed.target,
     };
     if (input.target.area !== 'merchant') throw new MerchantControlError('target.not_found');
+    if (!isStorableJsonText(input.reason)) throw new MerchantControlError('invalid.reason');
     const merchantId = input.target.merchantId;
     let actor: string | null = ctx.principal?.userId.toLowerCase() ?? null;
     let denial: Extract<AccountControlResult, { outcome: 'refused' }>['code'] | null = null;
@@ -137,12 +153,14 @@ export class MerchantAccountControls {
         this.sql,
         async (tx) => {
           await tx`SELECT pg_advisory_xact_lock(hashtextextended('pay.control.denial:' || ${merchantId}, 0))`;
-          const exists = await tx`SELECT 1 FROM pay.merchants WHERE id = ${merchantId}`;
-          if (!exists[0]) return;
+          const merchantRows = MerchantOwnerRow.array().parse(await tx`SELECT user_id FROM pay.merchants WHERE id = ${merchantId}`);
+          const ownerId = merchantRows[0]?.user_id.toLowerCase();
+          if (!ownerId) return;
+          const isOwner = actor !== null && actor === ownerId;
           const counts = DenialCountsRow.array().parse(
             await tx`
               SELECT
-                count(*)::int AS total,
+                count(*) FILTER (WHERE actor_user_id IS DISTINCT FROM ${ownerId}::uuid)::int AS non_owner_total,
                 count(*) FILTER (WHERE actor_user_id IS NOT DISTINCT FROM ${actor}::uuid)::int AS for_actor
               FROM pay.account_control_audit
               WHERE merchant_id = ${merchantId}
@@ -153,7 +171,8 @@ export class MerchantAccountControls {
                 ) IS TRUE`,
           );
           const row = counts[0];
-          if ((row?.for_actor ?? 0) >= 1 || (row?.total ?? 0) >= MAX_UNAUTHORIZED_REFUSALS_PER_MERCHANT) return;
+          if ((row?.for_actor ?? 0) >= 1) return;
+          if (!isOwner && (row?.non_owner_total ?? 0) >= MAX_UNAUTHORIZED_REFUSALS_PER_MERCHANT) return;
           await tx`INSERT INTO pay.account_control_audit(id,request_id,actor_user_id,merchant_id,fingerprint,result) VALUES(${result.auditId},${input.requestId},${actor},${merchantId},${fingerprint},${tx.json(result)})`;
         },
         { isolation: 'read committed' },

@@ -407,9 +407,25 @@ describe('merchant founder controls real PostgreSQL', () => {
     });
     expect(await db.sql`SELECT count(*)::int AS n FROM pay.account_control_audit WHERE merchant_id=${ghostId}`).toEqual([{ n: 0 }]);
 
-    // Total unauthorized rows for the merchant are strictly capped (10) plus the 1 founder row.
+    // Total unauthorized rows for the merchant are strictly capped (10 non-owner + 1 owner slot) plus the 1 founder row.
+    const ownerId = String((await db.sql`SELECT user_id FROM pay.merchants WHERE id=${id}`)[0]!.user_id);
+    const ownerRefusal = await controls.change(context(ownerId), command(id));
+    expect(ownerRefusal).toMatchObject({ outcome: 'refused', code: 'operator.denied', current: null });
+    const historyAfterOwner = await controls.history(context(), { target, limit: 50 });
+    expect(historyAfterOwner).toContainEqual(ownerRefusal);
+
     const auditRows = await db.sql`SELECT result FROM pay.account_control_audit WHERE merchant_id=${id}`;
-    expect(auditRows.length).toBeLessThanOrEqual(11);
+    expect(auditRows.length).toBeLessThanOrEqual(12);
+
+    // Non-JSONB-storable reasons (NUL byte or lone surrogate) fail identically before any target lookup.
+    for (const badReason of ['abc\u0000def', 'abc\uD800def']) {
+      await expect(controls.change(context(randomUUID()), { ...command(id), reason: badReason })).rejects.toMatchObject({
+        code: 'invalid.reason',
+      });
+      await expect(controls.change(context(randomUUID()), { ...command(ghostId), reason: badReason })).rejects.toMatchObject({
+        code: 'invalid.reason',
+      });
+    }
 
     // Even with a tight limit (limit: 1 or 5), the founder action is never pushed out by unauthorized refusals.
     const tiny = await controls.history(context(), { target, limit: 1 });
