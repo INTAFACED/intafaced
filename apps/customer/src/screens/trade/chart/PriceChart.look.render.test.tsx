@@ -138,7 +138,7 @@ const look = (patch: Partial<ChartLook>): ChartLook => ({ ...DEFAULT_CHART_LOOK,
 describe('the desk chart draws the account’s chart look', () => {
   it.each([
     ['line', { lineColour: 'amber' }, { line: true }, { color: 'rgb(9, 9, 9)' }],
-    ['area', { areaColour: 'cyan' }, { area: true }, { lineColor: 'rgb(11, 11, 11)', topColor: 'rgba(11, 11, 11, 0.25)' }],
+    ['area', { areaColour: 'cyan' }, { area: true }, { lineColor: 'rgb(11, 11, 11)', topColor: 'rgba(11, 11, 11, 0.4)' }],
     ['bars', {}, { bars: true }, { upColor: UP, downColor: DOWN }],
     ['bars', { barColour: 'pink' }, { bars: true }, { upColor: 'rgb(10, 10, 10)', downColor: 'rgb(10, 10, 10)' }],
   ] as const)('draws the %s type with %o', async (mode, patch, kind, colours) => {

@@ -18,6 +18,9 @@ type T = ReturnType<typeof futuresVenueCopy.useCopy>['t'];
 /** Orders that are live on the venue: resting, part filled, or a trigger waiting for its price. */
 const LIVE_ORDER = new Set(['open', 'partially_filled']);
 
+/** An exit's colour, whichever side closes the position: a target up, a stop down, as the lines that drag. */
+const exitTone = (role: string): ChartOrderLine['tone'] => (role === 'take_profit' ? 'up' : role === 'stop_loss' ? 'down' : undefined);
+
 /**
  * The person's open trigger orders on this market as lines, each at its trigger and named with its kind, side and what
  * is left of it; only the kinds the chart's look shows. A resting order with no trigger is drawn by `restingLines`, and
@@ -44,8 +47,9 @@ export function openOrderLines(
       {
         price,
         side: order.side,
+        tone: order.reduceOnly ? exitTone(order.trigger.role) : undefined,
         title: t('Line order', {
-          kind: t(`Order kind ${kind}`),
+          kind: t(order.reduceOnly && order.trigger.role === 'take_profit' ? 'Order kind takeProfit' : `Order kind ${kind}`),
           side: t(order.side === 'buy' ? 'Line buy' : 'Line sell'),
           size: displayAmount(order.remaining),
         }),
@@ -72,8 +76,9 @@ export function engineProtectionLines(symbol: string, protections: readonly Prot
       {
         price,
         side: one.side,
+        tone: exitTone(one.role),
         title: t('Line order', {
-          kind: t(`Order kind ${kind}`),
+          kind: t(one.role === 'take_profit' ? 'Order kind takeProfit' : `Order kind ${kind}`),
           side: t(one.side === 'buy' ? 'Line buy' : 'Line sell'),
           size: displayAmount(one.quantity),
         }),

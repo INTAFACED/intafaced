@@ -117,6 +117,11 @@ describe('a held position’s protections', () => {
       ...engineProtectionLines('BTC-PERP', [trailing], DEFAULT_CHART_LOOK, t),
     ].map((line) => line.price);
     expect([...dragged, ...lines].sort()).toEqual(['101000', '93000', '94000', '95500', '99000']);
+    const further = openOrderLines('BTC-PERP', position(), ORDERS, DEFAULT_CHART_LOOK, t);
+    expect(further.map((line) => [line.price, line.tone, line.title?.includes('takeProfit')])).toEqual([
+      ['93000', 'down', false],
+      ['101000', 'up', true],
+    ]);
   });
 
   it('a protection that rests on the venue, has ended, is on another market or is a kind turned off draws no second line', () => {

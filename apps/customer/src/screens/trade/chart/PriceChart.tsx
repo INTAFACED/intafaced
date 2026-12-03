@@ -88,7 +88,7 @@ const closesOnly = (mode: DeskChartMode) => mode === 'line' || mode === 'area';
 
 /** The same colour, mostly see-through: an area's fill under its line. */
 const faded = (colour: string) =>
-  colour.startsWith('#') ? `${colour.slice(0, 7)}40` : colour.replace(/^rgba?\(([^,]+,[^,]+,[^,)]+).*\)$/, 'rgba($1, 0.25)');
+  colour.startsWith('#') ? `${colour.slice(0, 7)}66` : colour.replace(/^rgba?\(([^,]+,[^,]+,[^,)]+).*\)$/, 'rgba($1, 0.4)');
 
 /** The main series' colours for a chart type, in `own` (a colour picked for it) or the app's. */
 function seriesColours(mode: DeskChartMode, c: Colors, own: string | null): Record<string, unknown> {
