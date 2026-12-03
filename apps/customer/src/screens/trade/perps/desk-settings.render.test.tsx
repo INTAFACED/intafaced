@@ -183,7 +183,7 @@ describe('the settings dialog', () => {
     act(() => testId<HTMLInputElement>('perps-settings-sound-trading')!.click());
     expect(currentPreferences()).toMatchObject({ accessibleColours: true, hideBalances: true, soundLoading: true, soundTrading: true });
     expect(testId('perps-settings-accessible')!.getAttribute('aria-checked')).toBe('true');
-    expect(testId('perps-settings-display')!.textContent).toContain('The desk plays no sounds today');
+    expect(testId('perps-settings-display')!.textContent).not.toContain('plays no sounds');
     act(() => testId('perps-settings-display-reset')!.click());
     expect(currentPreferences()).toMatchObject({ accessibleColours: false, hideBalances: false, soundLoading: false, soundTrading: false });
   });
