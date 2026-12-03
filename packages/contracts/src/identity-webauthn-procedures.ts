@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
-import { authenticationOptions, registrationOptions, sessionOutput } from './identity-call-schemas.js';
+import { defineProcedure } from './procedure.js';
+import { approvalId, authenticationOptions, registrationOptions, requestId, sessionOutput } from './identity-call-schemas.js';
 import { jsonValueSchema } from './procedure-strict-schema.js';
 
 // Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
@@ -19,7 +19,11 @@ export const IDENTITY_WEBAUTHN_REMOVE = defineProcedure({
   path: 'webauthn.remove',
   access: { caller: 'signedIn' },
   refusals: {},
-  input: z.object({ credentialId: z.string().min(1) }),
+  input: z.object({
+    credentialId: z.string().min(1),
+    clientRequestId: requestId.optional(),
+    stepUpApprovalId: approvalId,
+  }),
   output: z.object({ removed: z.boolean() }),
   samples: [
     { verdict: 'accept', input: { credentialId: 'placeholder' } },
@@ -92,9 +96,15 @@ export const IDENTITY_WEBAUTHN_REGISTER_OPTIONS = defineProcedure({
   path: 'webauthn.registerOptions',
   access: { caller: 'signedIn' },
   refusals: {},
-  input: NO_INPUT,
+  input: z
+    .object({
+      label: z.string().max(256).optional(),
+      clientRequestId: requestId.optional(),
+      stepUpApprovalId: approvalId,
+    })
+    .optional(),
   output: registrationOptions,
-  samples: [{ verdict: 'accept' }],
+  samples: [{ verdict: 'accept' }, { verdict: 'refuse', input: 42 }],
 });
 
 /** Limit required — omit never dumps credentials. */
@@ -136,6 +146,9 @@ export const IDENTITY_WEBAUTHN_REGISTER_VERIFY = defineProcedure({
       transports: z.array(z.string()).optional(),
     }),
     clientExtensionResults: z.record(z.string(), jsonValueSchema).optional(),
+    label: z.string().max(256).optional(),
+    clientRequestId: requestId.optional(),
+    stepUpApprovalId: approvalId,
   }),
   output: z.object({ credentialId: z.string() }),
   samples: [

@@ -48,7 +48,7 @@ function barrier(n: number) {
   };
 }
 
-const mfaActor: FactorActor = { mfa: true, privileged: false };
+const mfaActor: FactorActor = { mfa: true, privileged: false, stepUpVerified: true };
 const passwordOnly: FactorActor = { mfa: false, privileged: false };
 
 const rp = { rpId: 'intafaced.com', rpName: 'INTAFACED', origin: 'https://app.intafaced.com' };
@@ -197,7 +197,7 @@ if (!available) {
       expect(outcomes.filter((o) => o.status === 'fulfilled')).toHaveLength(1);
       const refused = outcomes.filter((o): o is PromiseRejectedResult => o.status === 'rejected');
       expect(refused).toHaveLength(1);
-      expect(refused[0]!.reason).toMatchObject({ code: 'auth.mfa_required' });
+      expect(refused[0]!.reason).toMatchObject({ code: 'identity.step_up_required' });
       expect(await credsOf(userId)).toHaveLength(1);
     });
 

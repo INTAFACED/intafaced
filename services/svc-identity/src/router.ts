@@ -45,7 +45,8 @@ declare module '@intafaced/contracts' {
   }
 }
 import { assertEdgeSignedRequest, requestSignAls, requestSignWireSchema } from './auth/api-key-request-sign.js';
-import { factorActor, factorGateTrpcError } from './auth/factor-gate.js';
+import { factorActor, factorGateTrpcError, gateAddFactor, gateRemoveFactor } from './auth/factor-gate.js';
+import type { SecurityStepUp } from './auth/security-step-up.js';
 import {
   AuthError,
   assertDelegateCannotGrant,
@@ -1118,6 +1119,8 @@ export function createIdentityRouter(
     subAccountEdit?: SubAccountEditService;
     /** Anti-phishing code (`profile.antiPhishing.*`). Absent: both doors refuse `identity.anti_phishing_unavailable`. */
     antiPhishing?: import('./profile/anti-phishing.js').AntiPhishingService;
+    /** Action-bound customer step-up guard for adding/removing factors on an account that already has one. */
+    securityStepUp?: SecurityStepUp;
   },
 ) {
   const webauthnEnabled = options.webauthnEnabled !== false;
@@ -1152,6 +1155,11 @@ export function createIdentityRouter(
   const founderInvites = options.founderEnrolment?.invites;
   const founderNow = options.founderEnrolment?.now ?? (() => new Date());
   const privilegedUserIds = options.privilegedUserIds ?? [];
+  const securityStepUp = options.securityStepUp;
+  const hasSecondFactorOf = (userId: string) =>
+    typeof auth.hasSecondFactor === 'function' ? auth.hasSecondFactor(userId) : Promise.resolve(false);
+  const assertUnlockedOf = (userId: string) =>
+    typeof auth.assertNotSecurityLocked === 'function' ? auth.assertNotSecurityLocked(userId) : Promise.resolve();
   const toFactorError = (err: unknown): TRPCError => factorGateTrpcError(err) ?? toTrpcError(err);
   const referral = options.referral;
   const share = options.share;
@@ -2316,9 +2324,22 @@ export function createIdentityRouter(
     totp: router({
       enrol: mountRecord(
         IDENTITY_TOTP_ENROL,
-        async ({ ctx }) => {
+        async ({ ctx, input }) => {
           try {
-            return await auth.startTotpEnrolment(ctx.principal.userId, factorActor(ctx.principal, privilegedUserIds));
+            if (typeof auth.assertTotpSecretKeyConfigured === 'function') auth.assertTotpSecretKeyConfigured();
+            const actor = await gateAddFactor({
+              hasSecondFactor: () => hasSecondFactorOf(ctx.principal.userId),
+              assertUnlocked: () => assertUnlockedOf(ctx.principal.userId),
+              actor: factorActor(ctx.principal, privilegedUserIds),
+              principal: ctx.principal,
+              stepUp: securityStepUp,
+              mode: 'assertHeld',
+              scope: 'identity.step_up.totp_add',
+              fields: { clientRequestId: input?.clientRequestId ?? '' },
+              clientRequestId: input?.clientRequestId,
+              stepUpApprovalId: input?.stepUpApprovalId,
+            });
+            return await auth.startTotpEnrolment(ctx.principal.userId, actor);
           } catch (err) {
             throw toFactorError(err);
           }
@@ -2330,7 +2351,19 @@ export function createIdentityRouter(
         IDENTITY_TOTP_CONFIRM,
         async ({ ctx, input }) => {
           try {
-            await auth.confirmTotpEnrolment(ctx.principal.userId, factorActor(ctx.principal, privilegedUserIds), input.secret, input.code);
+            const actor = await gateAddFactor({
+              hasSecondFactor: () => hasSecondFactorOf(ctx.principal.userId),
+              assertUnlocked: () => assertUnlockedOf(ctx.principal.userId),
+              actor: factorActor(ctx.principal, privilegedUserIds),
+              principal: ctx.principal,
+              stepUp: securityStepUp,
+              mode: 'require',
+              scope: 'identity.step_up.totp_add',
+              fields: { clientRequestId: input.clientRequestId ?? '' },
+              clientRequestId: input.clientRequestId,
+              stepUpApprovalId: input.stepUpApprovalId,
+            });
+            await auth.confirmTotpEnrolment(ctx.principal.userId, actor, input.secret, input.code);
             return { ok: true as const };
           } catch (err) {
             throw toFactorError(err);
@@ -2350,10 +2383,22 @@ export function createIdentityRouter(
     webauthn: router({
       registerOptions: mountRecord(
         IDENTITY_WEBAUTHN_REGISTER_OPTIONS,
-        async ({ ctx }) => {
+        async ({ ctx, input }) => {
           if (!webauthnEnabled) throw new TRPCError({ code: 'FORBIDDEN', message: 'WebAuthn is disabled' });
           try {
-            return await auth.startWebauthnRegistration(ctx.principal.userId, factorActor(ctx.principal, privilegedUserIds));
+            const actor = await gateAddFactor({
+              hasSecondFactor: () => hasSecondFactorOf(ctx.principal.userId),
+              assertUnlocked: () => assertUnlockedOf(ctx.principal.userId),
+              actor: factorActor(ctx.principal, privilegedUserIds),
+              principal: ctx.principal,
+              stepUp: securityStepUp,
+              mode: 'assertHeld',
+              scope: 'identity.step_up.passkey_add',
+              fields: { label: input?.label ?? '', clientRequestId: input?.clientRequestId ?? '' },
+              clientRequestId: input?.clientRequestId,
+              stepUpApprovalId: input?.stepUpApprovalId,
+            });
+            return await auth.startWebauthnRegistration(ctx.principal.userId, actor);
           } catch (err) {
             throw toFactorError(err);
           }
@@ -2366,7 +2411,19 @@ export function createIdentityRouter(
         async ({ ctx, input }) => {
           if (!webauthnEnabled) throw new TRPCError({ code: 'FORBIDDEN', message: 'WebAuthn is disabled' });
           try {
-            return await auth.confirmWebauthnRegistration(ctx.principal.userId, factorActor(ctx.principal, privilegedUserIds), input);
+            const actor = await gateAddFactor({
+              hasSecondFactor: () => hasSecondFactorOf(ctx.principal.userId),
+              assertUnlocked: () => assertUnlockedOf(ctx.principal.userId),
+              actor: factorActor(ctx.principal, privilegedUserIds),
+              principal: ctx.principal,
+              stepUp: securityStepUp,
+              mode: 'require',
+              scope: 'identity.step_up.passkey_add',
+              fields: { label: input.label ?? '', clientRequestId: input.clientRequestId ?? '' },
+              clientRequestId: input.clientRequestId,
+              stepUpApprovalId: input.stepUpApprovalId,
+            });
+            return await auth.confirmWebauthnRegistration(ctx.principal.userId, actor, input);
           } catch (err) {
             throw toFactorError(err);
           }
@@ -2427,11 +2484,16 @@ export function createIdentityRouter(
         async ({ ctx, input }) => {
           if (!webauthnEnabled) throw new TRPCError({ code: 'FORBIDDEN', message: 'WebAuthn is disabled' });
           try {
-            const removed = await auth.removeWebauthnCredential(
-              ctx.principal.userId,
-              factorActor(ctx.principal, privilegedUserIds),
-              input.credentialId,
-            );
+            const actor = await gateRemoveFactor({
+              assertUnlocked: () => assertUnlockedOf(ctx.principal.userId),
+              actor: factorActor(ctx.principal, privilegedUserIds),
+              principal: ctx.principal,
+              stepUp: securityStepUp,
+              credentialId: input.credentialId,
+              clientRequestId: input.clientRequestId,
+              stepUpApprovalId: input.stepUpApprovalId,
+            });
+            const removed = await auth.removeWebauthnCredential(ctx.principal.userId, actor, input.credentialId);
             return { removed };
           } catch (err) {
             throw toFactorError(err);

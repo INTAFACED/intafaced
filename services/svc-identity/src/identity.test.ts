@@ -62,7 +62,7 @@ const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced
 /** A fresh register/login-by-password session: `mfa` false. */
 const PASSWORD_SESSION = { mfa: false, privileged: false } as const;
 /** A session that passed a second factor (or holds a fresh step-up token). */
-const MFA_SESSION = { mfa: true, privileged: false } as const;
+const MFA_SESSION = { mfa: true, privileged: false, stepUpVerified: true } as const;
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', 'drizzle');
