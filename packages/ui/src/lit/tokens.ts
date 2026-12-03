@@ -163,11 +163,9 @@ const litBase: RoleMap = {
   'fill-shadow':
     'inset 0 1px 0 rgba(255, 255, 255, 0.36), 0 3px 0 0 var(--lit-accent-fill-2), 0 0 14px color-mix(in srgb, var(--lit-accent) 40%, transparent), 0 0 40px color-mix(in srgb, var(--lit-accent) 16%, transparent)',
   'corner-glow': 'color-mix(in srgb, var(--lit-accent) 30%, transparent)',
-  // Volt draws no glow along a desk's top and no tint on a panel head; Lime A (below) does.
   'top-glow': 'transparent',
   'header-tint': 'var(--lit-solid-bg)',
   'grid-line': 'var(--lit-line)',
-  // The four link-group hues the owner picked with Lime A (29 Nov); no Volt room draws a link group yet.
   'link-1': '#A6D94E',
   'link-2': '#D99BFF',
   'link-3': '#F2C14E',
@@ -555,7 +553,6 @@ export const limeA: Partial<RoleMap> = {
   'object-spark-fg': '#0E1206',
   'control-bg': '#07080C',
   'refusal-bg': '#0F1117',
-  // Near ink, never the ink the accent family reads: a refusal wears no brand colour (lit.test.ts).
   'refusal-fg': '#E6E8EE',
   'top-glow': '#1C2410',
   'header-tint': '#171B10',
@@ -711,7 +708,7 @@ export function renderLitCss(): string {
 ${decl({ ...roleVars(flat), ...typeVars(true) })}
 }
 
-/* Volt, dark: the look. */
+/* The look: Volt's material in Lime A, dark. */
 ${L} {
 ${decl({ ...roleVars(lit), ...typeVars(false) })}
 }

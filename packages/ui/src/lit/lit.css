@@ -137,7 +137,7 @@
   --lit-type-micro-tracking: 0;
 }
 
-/* Volt, dark: the look. */
+/* The look: Volt's material in Lime A, dark. */
 :root:where([data-look='lit']) {
   --lit-page: #07080c;
   --lit-page-2: #07080c;
