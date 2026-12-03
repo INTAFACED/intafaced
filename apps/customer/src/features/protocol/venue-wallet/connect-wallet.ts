@@ -3,7 +3,6 @@ import type { Refusal } from '@intafaced/ui/lit/templates';
 import type { ApiResult } from '../../../shared/api';
 import { useSession } from '../../session';
 import type { SignRequest, SignResult } from '../wallet/eip1193';
-import { useWallet } from '../wallet/WalletProvider';
 import { createVenueWalletApi, type VenueConnection, type VenueWalletApi } from './venue-wallet-api';
 import { venueWalletCopy, type VenueWalletCopyKey } from './venue-wallet-copy';
 
@@ -101,10 +100,9 @@ export async function connectWallet(
 
 export type WalletConnected = { ok: true } | { ok: false; detail: string | null };
 
-export function useConnectWallet(): (address: string) => Promise<WalletConnected> {
+export function useConnectWallet(sign: (request: SignRequest) => Promise<SignResult>): (address: string) => Promise<WalletConnected> {
   const { t } = venueWalletCopy.useCopy();
   const { api } = useSession();
-  const { sign } = useWallet();
   const venue = useMemo(() => createVenueWalletApi(api), [api]);
   return useCallback(
     async (address) => {

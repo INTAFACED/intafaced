@@ -19,8 +19,8 @@ vi.mock('../../../shared/preferences', async (original) => {
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
 vi.mock('../../../data/hooks', () => ({ useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }) }));
-vi.mock('../../protocol/wallet/WalletProvider', async (original) => ({
-  ...(await original<typeof import('../../protocol/wallet/WalletProvider')>()),
+vi.mock('../../protocol', async (original) => ({
+  ...(await original<typeof import('../../protocol')>()),
   useWallet: () => ({ status: 'connected', address: OWNER, guard: null, sign }),
 }));
 

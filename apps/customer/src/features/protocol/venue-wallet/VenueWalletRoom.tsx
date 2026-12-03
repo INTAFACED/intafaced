@@ -31,7 +31,7 @@ import {
   type VenueStatus,
   type VenueWithdrawal,
 } from './venue-account-api';
-import { venueWalletCopy, type VenueWalletCopyKey } from './venue-wallet-copy';
+import { venueWalletCopy } from './venue-wallet-copy';
 import { ProfitLock, type ProfitLockSign } from './ProfitLock';
 import { sleep as pause } from '@intafaced/contracts/sleep';
 import { localeDateTime } from '@intafaced/i18n/display';

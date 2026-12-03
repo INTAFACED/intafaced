@@ -85,7 +85,7 @@ export function VenueSessionPanel({ session, owner, status }: { session: DeskSes
   const { t } = venueCopy.useCopy();
   const { timeZone } = usePreferences();
   const wallet = useWallet();
-  const connect = useConnectWallet();
+  const connect = useConnectWallet(wallet.sign);
   const venue = useVenueApi();
   const [said, setSaid] = useState<{ tone: 'status' | 'alert'; text: string } | null>(null);
   const [unconnected, setUnconnected] = useState(false);
