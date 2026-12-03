@@ -14,7 +14,7 @@ import { privateWrite } from '../route-inventory.js';
 export { CREATE_PROMO_PATH };
 
 export interface PromoRestDeps {
-  edgeSecret: string;
+  edgeSecret?: string | undefined;
   edgeTrust?: EdgeTrust;
   serviceName: string;
   /** Owner sockets from boot env. Blank refuses. */

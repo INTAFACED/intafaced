@@ -114,7 +114,7 @@ export interface SpotOrderPreviewWire {
 }
 
 export interface SpotOrderPreviewRestDeps {
-  edgeSecret: string;
+  edgeSecret?: string | undefined;
   edgeTrust?: EdgeTrust;
   serviceName: string;
   now(): Date;

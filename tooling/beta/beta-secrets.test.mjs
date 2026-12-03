@@ -40,7 +40,6 @@ function refusalsOfPlannedSecrets(envs) {
 test('the dry run lists every secret the beta services read at boot, by name, with no value', () => {
   for (const n of [
     'EDGE_PRINCIPAL_PRIVATE_KEY',
-    'EDGE_PRINCIPAL_SECRET',
     'INTERNAL_SERVICE_SECRET',
     'JWT_ACCESS_SECRET',
     'API_KEY_SIGNING_ENC_KEY',
@@ -86,8 +85,10 @@ test("the boot check passes on generated values: staging's posture refuses none 
   const edge = envs.find((e) => e.name === 'edge').env;
   const identity = envs.find((e) => e.name === 'identity').env;
   assert.equal(edge.EDGE_PRINCIPAL_PRIVATE_KEY, values.get('EDGE_PRINCIPAL_PRIVATE_KEY'));
+  assert.equal(edge.EDGE_PRINCIPAL_SECRET, undefined);
   assert.equal(edge.EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS, '30');
   assert.equal(identity.EDGE_PRINCIPAL_PUBLIC_KEY, edgePrincipalPublicKeyFromPrivate(values.get('EDGE_PRINCIPAL_PRIVATE_KEY')));
+  assert.equal(identity.EDGE_PRINCIPAL_SECRET, undefined);
   assert.equal(identity.EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS, '30');
   assert.equal(identity.EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS, '5');
   assert.equal(edge.IDENTITY_OWNERSHIP_SECRET, values.get('IDENTITY_EDGE_AUTHORITY_SECRET'));

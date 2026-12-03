@@ -18,7 +18,7 @@ export interface CollateralFigures {
 }
 
 export interface CollateralRestDeps {
-  edgeSecret: string;
+  edgeSecret?: string | undefined;
   edgeTrust?: EdgeTrust;
   serviceName: string;
   /** The assets futures margin is posted in: the settle asset of every listed futures market. */

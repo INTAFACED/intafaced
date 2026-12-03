@@ -328,8 +328,21 @@ pub fn verify_with(
     now: Instant,
     region: &str,
 ) -> Option<Principal> {
+    verify_with_opt(raw, signature, Some(secret), edge_key, now, region)
+}
+
+/// `verifyForwardedPrincipal` with an optional shared secret and optional edge public key.
+/// With `secret: None` only `ed25519:` principals signed by `edge_key` are accepted.
+pub fn verify_with_opt(
+    raw: Option<&str>,
+    signature: Option<&str>,
+    secret: Option<&str>,
+    edge_key: Option<&EdgeKey>,
+    now: Instant,
+    region: &str,
+) -> Option<Principal> {
     let signature = signature.filter(|s| !s.is_empty())?;
-    verify_reason(raw, Some(signature), Some(secret), edge_key, now, region).ok()
+    verify_reason(raw, Some(signature), secret, edge_key, now, region).ok()
 }
 
 /// Why `verifyForwardedPrincipal` believed no principal: its `rejected`.
@@ -451,5 +464,23 @@ mod tests {
             verify(Some(&null_tier), Some(&sig2), SECRET, now, "DE").is_none(),
             "a null field is not absent"
         );
+    }
+
+    #[test]
+    fn public_key_only_receiver_refuses_bare_hex_hmac_with_no_iat() {
+        let now = Instant(1_795_046_400_000);
+        let sig = sign(RAW, SECRET, "DE").unwrap();
+        let key = EdgeKey {
+            public_key: [7u8; 32],
+            limits: Limits {
+                max_lifetime_seconds: 30,
+                clock_skew_seconds: 5,
+            },
+        };
+        assert_eq!(
+            verify_reason(Some(RAW), Some(&sig), None, Some(&key), now, "DE"),
+            Err(Rejected::BadSignature)
+        );
+        assert!(verify_with_opt(Some(RAW), Some(&sig), None, Some(&key), now, "DE").is_none());
     }
 }

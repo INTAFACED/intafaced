@@ -15,9 +15,9 @@ import {
 /** The installed Fastify tRPC adapter retains JSON as the exact raw string and
  * replaces the normal JSON parser. Never reconstruct bytes from a parsed object. */
 export function createGuestIngressContext(config: {
-  edgeSecret: string;
-  /** Optional edge public key and limits (`edgeTrustFromEnv`): verify the edge's public-key signature as well. */
-  edgeTrust?: Pick<EdgeContextOptions, 'edgePublicKey' | 'principalLimits'>;
+  edgeSecret?: string | undefined;
+  /** Optional edge public key and limits (`edgeTrustFromEnv`): verify the edge's public-key signature. */
+  edgeTrust?: Pick<EdgeContextOptions, 'edgePublicKey' | 'principalLimits' | 'allowLegacyHmac'>;
   opsSecret?: string;
   /**
    * svc-support's own pairwise secret for the guest verification door (ADR 2026-10-22 §3.5). Each pairwise secret names

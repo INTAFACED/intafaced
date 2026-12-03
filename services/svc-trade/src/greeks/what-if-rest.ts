@@ -15,7 +15,7 @@ import { privateWrite } from '../route-inventory.js';
 export { GREEKS_WHAT_IF_PATH };
 
 export interface GreeksWhatIfRestDeps {
-  edgeSecret: string;
+  edgeSecret?: string | undefined;
   edgeTrust?: EdgeTrust;
   serviceName: string;
   /** Injected in tests. Production uses createGreeksAdapter() (env-linked). */

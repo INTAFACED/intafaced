@@ -50,7 +50,7 @@ export interface PlaceOutcomeOrderInput {
 }
 
 export interface OutcomesRestDeps {
-  edgeSecret: string;
+  edgeSecret?: string | undefined;
   edgeTrust?: EdgeTrust;
   serviceName: string;
   internalSecret: string;

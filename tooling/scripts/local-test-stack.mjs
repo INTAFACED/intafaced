@@ -387,7 +387,6 @@ const SECRET_NAMES = [
   'pgAdmin',
   'pgService',
   'jwt',
-  'edgePrincipal',
   'internal',
   'tradeAdmission',
   'payAdmission',
@@ -1710,9 +1709,8 @@ function commonEnv(secrets, name, port) {
     DATABASE_POOL_MAX: '4',
     NATS_URL: `nats://${HOST}:${PORTS.nats}`,
     NATS_STREAM_PREFIX: STREAM_PREFIX,
-    EDGE_PRINCIPAL_SECRET: secrets.edgePrincipal,
-    // Asymmetric principal verification (receivers verify with the edge's public key; svc-edge overrides with its
-    // private key and drops the public-key-only fields). LOCAL TEST limits, never owner decisions.
+    // Asymmetric principal verification (receivers verify with the edge's public key and receive no shared HMAC
+    // secret; svc-edge overrides with its private key and drops the public-key-only fields). LOCAL TEST limits.
     EDGE_PRINCIPAL_PUBLIC_KEY: edgePrincipalPublicKeyFromPrivate(secrets.edgePrincipalPrivateKey),
     EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: '30',
     EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS: '5',

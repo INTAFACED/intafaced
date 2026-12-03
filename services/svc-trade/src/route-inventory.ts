@@ -45,7 +45,7 @@ const isApiV1 = (url: string) => url === '/api/v1' || url.startsWith('/api/v1/')
 export const methodScope = (method: string): Scope => (method === 'GET' ? 'trade:read' : 'trade:write');
 
 export interface RouteInventoryDeps {
-  edgeSecret: string;
+  edgeSecret?: string | undefined;
   edgeTrust?: EdgeTrust;
   serviceName: string;
 }

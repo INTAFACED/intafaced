@@ -153,8 +153,5 @@ pub fn s2s(f: &mut Fields<'_>) -> S2sEnv {
     'The lot export over ledger reads.',
   );
   const real = render();
-  assert.match(
-    real,
-    /\| `svc-tax` \(Rust, `crates\/svc-tax`\) \| .+ \| 4020 \| compose network only \| `EDGE_PRINCIPAL_SECRET`, `INTERNAL_SERVICE_SECRET` \|/,
-  );
+  assert.match(real, /\| `svc-tax` \(Rust, `crates\/svc-tax`\) \| .+ \| 4020 \| compose network only \| `INTERNAL_SERVICE_SECRET` \|/);
 });

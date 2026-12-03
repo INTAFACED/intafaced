@@ -1,6 +1,7 @@
 import type { EdgeContextOptions } from '@intafaced/contracts';
+import { isProductionPosture } from '@intafaced/config';
 
-type EdgeTrust = Pick<EdgeContextOptions, 'edgePublicKey' | 'principalLimits'>;
+type EdgeTrust = Pick<EdgeContextOptions, 'edgePublicKey' | 'principalLimits' | 'allowLegacyHmac'>;
 
 const wholeSeconds = (raw: string | undefined): number | undefined => {
   const trimmed = raw?.trim() ?? '';
@@ -11,6 +12,7 @@ const wholeSeconds = (raw: string | undefined): number | undefined => {
  * The edge public key and principal limits from the environment, for `createEdgeContext`.
  * Empty when `EDGE_PRINCIPAL_PUBLIC_KEY` is unset. With a key and a missing or unparsable limit the
  * limit is left out, so `createEdgeContext` refuses with its typed error instead of this inventing one.
+ * In production posture, also sets `allowLegacyHmac: false` so HMAC fallback is disabled.
  */
 export function edgeTrustFromProcessEnv(env: Record<string, string | undefined>): EdgeTrust {
   const edgePublicKey = env.EDGE_PRINCIPAL_PUBLIC_KEY?.trim();
@@ -22,5 +24,6 @@ export function edgeTrustFromProcessEnv(env: Record<string, string | undefined>)
     ...(maxLifetimeSeconds !== undefined && clockSkewSeconds !== undefined
       ? { principalLimits: { maxLifetimeSeconds, clockSkewSeconds } }
       : {}),
+    ...(isProductionPosture(env) ? { allowLegacyHmac: false } : {}),
   };
 }

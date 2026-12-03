@@ -15,7 +15,7 @@ import { privateWrite } from '../route-inventory.js';
 export { QUANT_LIVE_DEPLOY_PATH };
 
 export interface QuantLiveDeployRestDeps {
-  edgeSecret: string;
+  edgeSecret?: string | undefined;
   edgeTrust?: EdgeTrust;
   serviceName: string;
   /** Owner eligibility pin from boot env. Blank refuses. */

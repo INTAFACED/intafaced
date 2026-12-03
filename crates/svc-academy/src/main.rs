@@ -175,23 +175,27 @@ fn door(
     let settings = Settings(env.json.clone());
     // As `index.ts`, which parses both ambassador pay laws at load: a malformed one stops the boot.
     check_laws(&settings).map_err(|r| format!("{} [{}]", r.message, r.code))?;
-    let door = AcademyDoor::new(DoorConfig {
-        edge_secret: str_of("EDGE_PRINCIPAL_SECRET"),
-        env: env.raw.clone(),
-        store: Store::Pool(Pool::new(&str_of("DATABASE_URL"), pool_max)),
-        ports,
-        settings,
-        now: system_now,
-    })?;
-    Ok(match env.str("EDGE_PRINCIPAL_PUBLIC_KEY") {
-        None => door,
-        Some(key) => door.with_edge_key(EdgeKey::from_env(
+    let edge_key = match env.str("EDGE_PRINCIPAL_PUBLIC_KEY") {
+        None => None,
+        Some(key) => Some(EdgeKey::from_env(
             &str_of("SERVICE_NAME"),
             key,
             env.int("EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS"),
             env.int("EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS"),
         )?),
-    })
+    };
+    let door = AcademyDoor::new_with_edge_key(
+        DoorConfig {
+            edge_secret: str_of("EDGE_PRINCIPAL_SECRET"),
+            env: env.raw.clone(),
+            store: Store::Pool(Pool::new(&str_of("DATABASE_URL"), pool_max)),
+            ports,
+            settings,
+            now: system_now,
+        },
+        edge_key,
+    )?;
+    Ok(door)
 }
 
 /// `SELECT 1 FROM academy.rooms LIMIT 1` at boot: a database without the academy schema stops the start.

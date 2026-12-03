@@ -92,8 +92,8 @@ export interface ExchangeResult {
 
 export interface ExchangeOptions {
   tokens: TokenConfig;
-  /** Shared with every mounted service. Signs the principal we forward. */
-  edgeSecret: string;
+  /** Legacy shared secret with mounted services. Optional once `ed25519` is set. */
+  edgeSecret?: string | undefined;
   /**
    * When set, the forwarded principal is signed with this Ed25519 key (and carries `iat` and a short expiry) instead of
    * the shared secret. Unset keeps the shared-secret form until every receiver verifies with the public key.

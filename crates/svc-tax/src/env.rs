@@ -22,7 +22,7 @@ pub struct TaxEnv {
     pub otel_enabled: bool,
     pub http_host: String,
     pub http_port: i64,
-    pub edge_secret: String,
+    pub edge_secret: Option<String>,
     pub edge_public_key: Option<String>,
     pub edge_max_lifetime_seconds: Option<i64>,
     pub edge_clock_skew_seconds: Option<i64>,
