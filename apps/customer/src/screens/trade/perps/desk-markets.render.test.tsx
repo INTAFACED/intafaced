@@ -2,7 +2,7 @@
 // The perp desk's markets column (the watchlist: switcher, numbered rows, sorting, the picked row, + Add; the market
 // search with its chips and groups) and the account panel (equity, today's change, the value over a range), each
 // driven as a person does, against the venue's own figures.
-import { act } from 'react';
+import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WatchlistsValue } from '@intafaced/contracts/watchlists-preferences';
@@ -21,6 +21,8 @@ const state = vi.hoisted(() => ({
   commits: [] as unknown[],
   commitOutcome: { ok: true } as { ok: true } | { ok: false; code: string },
   navigated: [] as string[],
+  layoutList: undefined as string | undefined,
+  tickers: {} as Record<string, unknown>,
   polled: {} as Record<string, unknown>,
   polledFailure: {} as Record<string, unknown>,
 }));
@@ -45,6 +47,10 @@ vi.mock('../../../features/watchlists', async (original) => {
     }),
   };
 });
+vi.mock('../../../data', async (original) => ({
+  ...(await original<typeof import('../../../data')>()),
+  useVenueTickers: () => ({ status: 'ready', asOf: 0, data: { value: state.tickers } }),
+}));
 vi.mock('../../../features/trade/venue/shared-read', () => ({
   useVenueRead: (_load: unknown, key: string) => ({
     data: state.polled[key] ?? null,
@@ -99,6 +105,8 @@ beforeEach(() => {
   state.commits = [];
   state.commitOutcome = { ok: true };
   state.navigated = [];
+  state.layoutList = undefined;
+  state.tickers = {};
   state.polled = {};
   state.polledFailure = {};
   localStorage.clear();
@@ -118,9 +126,26 @@ function render(node: React.ReactElement) {
   const mounted = root;
   act(() => mounted.render(node));
 }
-const column = (selected = BTC) => (
-  <DeskMarkets status={STATUS} listing={LISTING} perps={PERPS} market={selected} choose={(s) => chosen.push(s)} />
-);
+/** The column as the desk's frame holds it: the list it shows is the layout's, kept where a reload finds it. */
+function Column({ selected }: { selected: VenueMarket }) {
+  const [list, setList] = useState<string | undefined>(state.layoutList);
+  const showList = (id: string) => {
+    state.layoutList = id;
+    setList(id);
+  };
+  return (
+    <DeskMarkets
+      status={STATUS}
+      listing={LISTING}
+      perps={PERPS}
+      market={selected}
+      choose={(s) => chosen.push(s)}
+      list={list}
+      showList={showList}
+    />
+  );
+}
+const column = (selected = BTC) => <Column selected={selected} />;
 // The page, not the column's host: the market search is the kit's popover, drawn in a portal over the workspace.
 const $ = <T extends Element = HTMLElement>(css: string) => document.body.querySelector<T>(css);
 const $$ = (css: string) => [...document.body.querySelectorAll<HTMLElement>(css)];
@@ -130,6 +155,7 @@ const click = (el: Element | null | undefined) => {
   act(() => (el as HTMLElement).click());
 };
 const rowIds = () => $$('[role="grid"] tbody tr[data-symbol]').map((r) => r.dataset.symbol);
+const cell = (symbol: string, label: string) => $(`tr[data-symbol="${symbol}"] td[data-label="${label}"]`)?.textContent;
 async function flush() {
   await act(async () => {
     await Promise.resolve();
@@ -158,9 +184,9 @@ describe('the watchlist', () => {
     expect(picked.textContent).toContain('97,000.5');
     expect(picked.textContent).toContain('0.00125%');
     expect($('tr[data-symbol="ETH-PERP"]')!.textContent).toContain('-0.002%');
-    // Open interest grouped as the Mark column is, never the venue's raw decimal.
-    expect($('tr[data-symbol="ETH-PERP"]')!.textContent).toContain('1,000');
-    expect($('tr[data-symbol="ETH-PERP"]')!.textContent).not.toContain('1000');
+    // Open interest is its value at the mark (1000 ETH at 3,100; 10 BTC at 97,000.5), so two markets compare.
+    expect(cell('ETH-PERP', 'Open interest')).toBe('3.1M');
+    expect(cell('BTC-PERP', 'Open interest')).toBe('970.0K');
     expect($$('[data-testid="venue-contract-list"] [data-testid="venue-test"]')).toHaveLength(1);
     // The title says which list this is.
     expect($('[data-testid="perps-watchlist-switch"]')?.textContent).toBe('Perpetuals');
@@ -203,6 +229,115 @@ describe('the watchlist', () => {
     expect($$('th[aria-sort]').every((th) => th.getAttribute('aria-sort') === 'none')).toBe(true);
   });
 
+  it('gives the list’s own order back on a header’s third press', () => {
+    render(column());
+    const press = () => click(button('Sort by Open interest'));
+    press();
+    expect(rowIds()).toEqual(['ETH-PERP', 'BTC-PERP']);
+    press();
+    expect(rowIds()).toEqual(['BTC-PERP', 'ETH-PERP']);
+    press();
+    expect(rowIds()).toEqual(['BTC-PERP', 'ETH-PERP']);
+    expect($$('th[aria-sort]').every((th) => th.getAttribute('aria-sort') === 'none')).toBe(true);
+  });
+
+  it('shows each market’s day, signed, and a missing figure as missing', () => {
+    state.tickers = {
+      'BTC-PERP': { symbol: 'BTC-PERP', last: null, mark: '97000.5', change: '-3813.5', changePct: '-0.0378', quoteVolume: '1250000000' },
+      'ETH-PERP': { symbol: 'ETH-PERP', last: null, mark: '3100', change: '12.5', changePct: '0.004', quoteVolume: null },
+    };
+    render(column());
+    expect($$('thead th').map((th) => th.textContent)).toEqual([
+      '#',
+      'Market',
+      'Change',
+      'Chg %',
+      'Mark',
+      'Volume',
+      'Avg volume',
+      'Bid',
+      'Ask',
+      '52-week range',
+      'Funding',
+      'Open interest',
+    ]);
+    expect(['Change', 'Chg %', 'Mark', 'Volume'].map((c) => cell('BTC-PERP', c))).toEqual(['−3,813.5', '−3.78%', '97,000.5', '1.3B']);
+    expect(['Change', 'Chg %', 'Mark', 'Volume'].map((c) => cell('ETH-PERP', c))).toEqual(['+12.5', '+0.40%', '3,100', '—']);
+    expect(['Avg volume', 'Bid', 'Ask', '52-week range'].map((c) => cell('ETH-PERP', c))).toEqual(['—', '—', '—', '—']);
+  });
+
+  it('reads bid, ask, average volume and the 52-week range for the rows on screen only', () => {
+    const watched = new Map<Element, (entries: { isIntersecting: boolean }[]) => void>();
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(private readonly told: (entries: { isIntersecting: boolean }[]) => void) {}
+        observe = (el: Element) => void watched.set(el, this.told);
+        disconnect = () => undefined;
+      },
+    );
+    for (const [symbol, bid] of [
+      ['BTC-PERP', '97000'],
+      ['ETH-PERP', '3099'],
+    ]) {
+      state.polled[`best:${symbol}`] = { value: { symbol, bid, ask: null } };
+      state.polled[`venue-year:${symbol}`] = {
+        asOf: '2026-12-03T09:00:00Z',
+        value: [{ openAt: '2026-12-02T00:00:00Z', openPrice: '9', highPrice: '1200', lowPrice: '8', closePrice: '10', baseVolume: '500' }],
+      };
+    }
+    render(column());
+    act(() => {
+      for (const [el, told] of watched) if (el.closest('tr[data-symbol="BTC-PERP"]')) told([{ isIntersecting: true }]);
+    });
+    const figures = (symbol: string) => ['Avg volume', 'Bid', 'Ask', '52-week range'].map((c) => cell(symbol, c));
+    expect(figures('BTC-PERP')).toEqual(['5.0K', '97,000', '—', '8 – 1,200']);
+    expect(figures('ETH-PERP')).toEqual(['—', '—', '—', '—']);
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps a removal and a reorder, and the list on screen, after a reload', async () => {
+    state.lists = [
+      {
+        id: 'mine',
+        name: 'Majors',
+        flag: null,
+        sections: [{ id: 'main', title: 'Main', collapsed: false, symbols: ['ETH-PERP', 'PURR-USDC', 'BTC-PERP'] }],
+      },
+    ] satisfies WatchlistsValue;
+    render(column());
+    // The venue's own list is nobody's to edit.
+    expect(button('Remove ETH-PERP from Perpetuals')).toBeUndefined();
+    click($('[data-testid="perps-watchlist-switch"]'));
+    click([...host.querySelectorAll('[role="menuitemradio"]')][1]);
+    expect((button('Move ETH-PERP up') as HTMLButtonElement).disabled).toBe(true);
+    click(button('Remove PURR-USDC from Majors'));
+    await flush();
+    act(() => root!.render(column()));
+    click(button('Move BTC-PERP up'));
+    await flush();
+
+    // A reload: everything on the page is gone; what the account and the layout stored is read back.
+    const gone = root!;
+    act(() => gone.unmount());
+    state.lists = JSON.parse(JSON.stringify(state.lists));
+    render(column());
+    expect($('[data-testid="perps-watchlist-switch"]')?.textContent).toBe('Majors');
+    expect(rowIds()).toEqual(['BTC-PERP', 'ETH-PERP']);
+    // Sorted, the rows have no places to move between.
+    click(button('Mark'));
+    expect((button('Move ETH-PERP up') as HTMLButtonElement).disabled).toBe(true);
+    expect(chosen).toEqual([]);
+  });
+
+  it('while the person’s own list is still being read, shows no other list’s rows', () => {
+    state.layoutList = 'mine';
+    state.status = 'loading';
+    render(column());
+    expect(rowIds()).toEqual([]);
+    expect($('[role="grid"], table')?.getAttribute('aria-busy')).toBe('true');
+  });
+
   it('on a phone, where the headers step aside, a Sort group of its own sorts by market, mark, funding or open interest (#12251)', () => {
     render(column());
     // The group sits outside the table, so hiding the header row on a phone leaves it standing.
@@ -210,10 +345,10 @@ describe('the watchlist', () => {
     expect(group).not.toBeNull();
     expect(group.closest('table')).toBeNull();
     const keys = () => [...group.querySelectorAll<HTMLButtonElement>('button')];
-    expect(keys().map((k) => k.textContent)).toEqual(['Market', 'Mark', 'Funding', 'Open interest']);
+    expect(keys().map((k) => k.textContent)).toEqual(['Market', 'Change', 'Chg %', 'Mark', 'Volume', 'Funding', 'Open interest']);
     expect(keys().every((k) => k.getAttribute('aria-pressed') === 'false')).toBe(true);
     const key = (name: string) => keys().find((k) => k.textContent === name)!;
-    // Open interest: highest first (ETH 1000 over BTC 10), the key pressed and saying which way, the header agreeing.
+    // Open interest: highest value first (ETH 3.1M over BTC 970K), the key pressed and saying which way, the header agreeing.
     click(key('Open interest'));
     expect(rowIds()).toEqual(['ETH-PERP', 'BTC-PERP']);
     expect(key('Open interest').getAttribute('aria-pressed')).toBe('true');
@@ -345,6 +480,22 @@ describe('the market search', () => {
     expect(search().querySelector('[role="status"]')?.textContent).toBe('No market on TEST Venue matches “doge”.');
     click(button('Clear search'));
     expect(groupSymbols('Popular')).toHaveLength(3);
+  });
+
+  it('lists the spot pairs under Spot before anything is typed, though none has open interest', () => {
+    render(
+      <DeskMarkets
+        status={STATUS}
+        listing={[BTC, market('PURR-USDC', 'spot', { mark: '0.2' }), market('HYPE-USDC', 'spot')]}
+        perps={PERPS}
+        market={BTC}
+        choose={() => undefined}
+        showList={() => undefined}
+      />,
+    );
+    open();
+    click([...search().querySelectorAll('[aria-label="Filter markets"] button')][2]);
+    expect(groupSymbols('Markets')).toEqual(['PURR-USDC', 'HYPE-USDC']);
   });
 
   it('opens a perpetual here and a spot pair on its own desk', () => {

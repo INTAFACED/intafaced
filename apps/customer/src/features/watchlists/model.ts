@@ -79,6 +79,20 @@ export function removeSymbol(lists: WatchlistsValue, listId: string, symbol: str
   }));
 }
 
+/**
+ * Moves a symbol one place up or down the list as `symbolsOf` shows it: it trades places with its neighbour, across a
+ * section's edge too, so every section keeps its size. At the list's end nothing moves.
+ */
+export function moveSymbol(lists: WatchlistsValue, listId: string, symbol: string, by: 1 | -1): WatchlistsValue {
+  return mapList(lists, listId, (list) => {
+    const all = symbolsOf(list);
+    const other = all.includes(symbol) ? all[all.indexOf(symbol) + by] : undefined;
+    if (other === undefined) return list;
+    const swapped = (item: string) => (item === symbol ? other : item === other ? symbol : item);
+    return { ...list, sections: list.sections.map((section) => ({ ...section, symbols: section.symbols.map(swapped) })) };
+  });
+}
+
 export function addSection(lists: WatchlistsValue, listId: string, title: string): WatchlistsValue {
   return mapList(lists, listId, (list) => {
     const taken = new Set(list.sections.map((section) => section.id));

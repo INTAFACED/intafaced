@@ -3,8 +3,11 @@
  * search panel's groups (Recent and Popular, filtered by All, Perps or Spot), and the markets this browser picked last.
  * Every figure stays a decimal string: sorting compares scaled bigints (the kit's `sortRows`), never floats.
  */
+import { mul } from '@intafaced/money-math';
 import { sortRows, type SortState } from '@intafaced/ui/lit/templates';
 import type { MarketRow } from '@intafaced/ui/lit';
+import type { TickerRow } from '../../../data';
+import type { VenueCandle } from '@intafaced/contracts/trade-venue-door';
 import type { VenueMarket } from '../../../features/trade/venue-api';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
 import { percentOf } from '../futures/venue-risk-logic';
@@ -19,17 +22,25 @@ export interface DeskRow extends MarketRow {
   /** A perpetual this desk trades: a pick opens it here. A spot pair opens its own desk; an unlisted one, nothing. */
   kind: 'perpetual' | 'spot' | 'unlisted';
   mark: string | null;
+  /** The price's move over the last 24 hours, signed, in money and as a ratio; null where the venue publishes none. */
+  dayChange: string | null;
+  dayChangePct: string | null;
+  /** The value traded over the last 24 hours; null where the venue publishes none. */
+  dayVolume: string | null;
   /** The funding rate per interval as a percent (`0.0013`), signed; null where the venue publishes none. */
   fundingPct: string | null;
-  /** Open interest in the base asset; null where the venue publishes none. */
+  /** Open interest by value (its size at the mark), so one market compares with another; null where either is unknown. */
   openInterest: string | null;
 }
 
-export function rowOf(symbol: string, listing: readonly VenueMarket[]): DeskRow {
+export type Tickers = Readonly<Record<string, TickerRow>>;
+
+export function rowOf(symbol: string, listing: readonly VenueMarket[], tickers: Tickers = {}): DeskRow {
   const market = listing.find((m) => m.symbol === symbol) ?? null;
   const mark = market?.mark.known ? market.mark.value : null;
   const fundingPct = market?.funding.known ? percentOf(market.funding.value.rate) : null;
-  const openInterest = market?.openInterest?.known ? market.openInterest.value.size : null;
+  const openInterest = market ? openInterestValue(market) : null;
+  const ticker = market ? tickers[symbol] : undefined;
   return {
     id: symbol,
     symbol: market?.baseAsset ?? symbol,
@@ -39,8 +50,11 @@ export function rowOf(symbol: string, listing: readonly VenueMarket[]): DeskRow 
     market,
     kind: market ? market.kind : 'unlisted',
     mark,
+    dayChange: ticker?.change24h ?? null,
+    dayChangePct: ticker?.changePct24h ?? null,
+    dayVolume: ticker?.quoteVolume24h ?? null,
     fundingPct,
-    openInterest,
+    openInterest: openInterest === null ? null : formatAmount(openInterest),
   };
 }
 
@@ -53,14 +67,17 @@ export function hourlyFunding(market: VenueMarket): string | null {
 }
 
 /** The rows of one list, in its saved order (the built-in list: the venue's perpetuals in the venue's order). */
-export function rowsOf(symbols: readonly string[], listing: readonly VenueMarket[]): DeskRow[] {
-  return symbols.map((symbol) => rowOf(symbol, listing));
+export function rowsOf(symbols: readonly string[], listing: readonly VenueMarket[], tickers: Tickers = {}): DeskRow[] {
+  return symbols.map((symbol) => rowOf(symbol, listing, tickers));
 }
 
 /** The sortable columns: the market by its symbol, the figures by their exact values. */
 const SORTABLE = [
   { id: 'market', sortType: 'text' as const, sortValue: (r: DeskRow) => r.id },
+  { id: 'dayChange', sortType: 'decimal' as const, sortValue: (r: DeskRow) => r.dayChange },
+  { id: 'dayChangePct', sortType: 'decimal' as const, sortValue: (r: DeskRow) => r.dayChangePct },
   { id: 'price', sortType: 'decimal' as const, sortValue: (r: DeskRow) => r.mark },
+  { id: 'dayVolume', sortType: 'decimal' as const, sortValue: (r: DeskRow) => r.dayVolume },
   { id: 'funding', sortType: 'decimal' as const, sortValue: (r: DeskRow) => r.fundingPct },
   { id: 'openInterest', sortType: 'decimal' as const, sortValue: (r: DeskRow) => r.openInterest },
 ];
@@ -68,6 +85,49 @@ const SORTABLE = [
 /** The rows in the sort asked for; with none, the list's own order. An unknown figure stays last both ways. */
 export function sortDeskRows(rows: readonly DeskRow[], sort: SortState | null): DeskRow[] {
   return sortRows(rows, SORTABLE, sort);
+}
+
+/**
+ * The sort after a press on a column's header, given the one in force and the one the kit asks for next: the first press
+ * sorts, the second turns it round, and the third (the kit asking for the first way again) gives the list's own order back.
+ */
+export function pressedSort(current: SortState | null, asked: SortState): SortState | null {
+  const first = asked.columnId === 'market' ? 'asc' : 'desc';
+  return current?.columnId === asked.columnId && asked.direction === first ? null : asked;
+}
+
+const DAY_MS = 86_400_000;
+const AVERAGE_DAYS = 30;
+
+/** What a market's daily candles say: the average day's traded value, and the lowest and highest price of 52 weeks. */
+export interface DailyFigures {
+  averageVolume: string | null;
+  low: string | null;
+  high: string | null;
+}
+
+/**
+ * The average covers the last 30 whole days (fewer for a newer market), each day's volume valued at its close; today, still
+ * running, is left out, and a day with no trade (the venue sends no candle for it) counts as none traded. The range covers
+ * every candle given, today's too.
+ */
+export function dailyFigures(candles: readonly VenueCandle[], asOf: string): DailyFigures {
+  const first = candles[0];
+  if (!first) return { averageVolume: null, low: null, high: null };
+  const today = Math.floor(Date.parse(asOf) / DAY_MS) * DAY_MS;
+  const since = Math.max(today - AVERAGE_DAYS * DAY_MS, Date.parse(first.openAt));
+  const days = Math.floor((today - since) / DAY_MS);
+  let traded = 0n;
+  let low = parseAmount(first.lowPrice);
+  let high = parseAmount(first.highPrice);
+  for (const c of candles) {
+    const at = Date.parse(c.openAt);
+    if (at >= since && at < today) traded += mul(parseAmount(c.baseVolume), parseAmount(c.closePrice));
+    const [l, h] = [parseAmount(c.lowPrice), parseAmount(c.highPrice)];
+    if (l < low) low = l;
+    if (h > high) high = h;
+  }
+  return { averageVolume: days > 0 ? formatAmount(traded / BigInt(days)) : null, low: formatAmount(low), high: formatAmount(high) };
 }
 
 export type SearchFilter = 'all' | 'perpetual' | 'spot';
@@ -82,17 +142,17 @@ export interface SearchHit {
 export interface SearchGroups {
   recent: SearchHit[];
   popular: SearchHit[];
-  /** With a query: every listed market it matches, the venue's order. */
+  /** In the venue's order: with a query, every listed market it matches; with none, every market when none is Popular. */
   matches: SearchHit[];
 }
 
-export const hitOf = (m: VenueMarket): SearchHit => ({ symbol: m.symbol, base: m.baseAsset, kind: m.kind });
+const hitOf = (m: VenueMarket): SearchHit => ({ symbol: m.symbol, base: m.baseAsset, kind: m.kind });
 const POPULAR = 8;
 
 /**
  * What the search panel shows. With no query: the markets picked here lately (Recent), then the venue's markets with the
  * most open interest by value (Popular, the venue's own size times its own mark; a market missing either is left out,
- * never ranked as zero). With a query: every listed market whose symbol or base contains it, any case. The filter keeps
+ * never ranked as zero), or, where none has any (spot pairs), every market in the venue's order. With a query: every listed market whose symbol or base contains it, any case. The filter keeps
  * perpetuals or spot pairs only.
  */
 export function searchGroups(
@@ -119,13 +179,17 @@ export function searchGroups(
     return value === null ? [] : [{ m, value }];
   });
   valued.sort((a, b) => (a.value === b.value ? 0 : a.value > b.value ? -1 : 1));
-  return { recent: recentHits, popular: valued.slice(0, POPULAR).map((v) => hitOf(v.m)), matches: [] };
+  return {
+    recent: recentHits,
+    popular: valued.slice(0, POPULAR).map((v) => hitOf(v.m)),
+    matches: valued.length === 0 ? kept.map(hitOf) : [],
+  };
 }
 
-/** Open interest by value, exact (scaled bigint at the square of the money scale; compared, never shown). */
+/** Open interest by value: the venue's own size at its own mark; null where either is unknown. */
 function openInterestValue(m: VenueMarket): bigint | null {
   if (!m.openInterest?.known || !m.mark.known) return null;
-  return parseAmount(m.openInterest.value.size) * parseAmount(m.mark.value);
+  return mul(parseAmount(m.openInterest.value.size), parseAmount(m.mark.value));
 }
 
 const RECENT_KEY = 'intafaced.customer.perps.recent.v1';
