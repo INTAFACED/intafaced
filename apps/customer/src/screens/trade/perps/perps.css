@@ -118,10 +118,10 @@
       margin-inline-start: -2.5rem;
       align-self: stretch;
       pointer-events: none;
-      background: linear-gradient(to right, transparent, var(--lit-page)); /* look-drift-allow: LTR end of the strip */
+      background: linear-gradient(to right, transparent, var(--panel)); /* look-drift-allow: LTR end of the strip */
     }
     [dir='rtl'] .workspace-tabs::after {
-      background: linear-gradient(to left, transparent, var(--lit-page)); /* look-drift-allow: RTL end of the strip */
+      background: linear-gradient(to left, transparent, var(--panel)); /* look-drift-allow: RTL end of the strip */
     }
   }
 }
