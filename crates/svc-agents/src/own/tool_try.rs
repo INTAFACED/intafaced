@@ -117,7 +117,7 @@ pub fn run_error(e: RunError) -> TrpcError {
             TrpcError::caused(code, d.error.code, d.error.code)
         }
         RunError::Trpc(t) => t,
-        RunError::Store(_) | RunError::Other(_) => {
+        RunError::Store(_) | RunError::Other(_) | RunError::DefiniteRefusal(_) => {
             TrpcError::plain("INTERNAL_SERVER_ERROR", "agents.error.engine_unavailable")
         }
     }
@@ -283,6 +283,7 @@ pub fn decide_and_run(
             tool: &call.tool,
             approved: Some(true),
             idempotency_key: None,
+            request_digest: None,
         },
         || match desk.comment_ticket(&comment, c.forwarded) {
             DeskComment::Missing => Err(DoorRefusal("ticket_missing".to_owned())),
@@ -540,6 +541,7 @@ pub fn tool_try(c: &Call<'_>, input: &TryInput<'_>) -> Result<Json, OwnError> {
             tool,
             approved: None,
             idempotency_key: None,
+            request_digest: None,
         },
         || {
             desk::kb_search(

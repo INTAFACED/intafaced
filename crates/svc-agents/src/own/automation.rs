@@ -580,7 +580,7 @@ fn store_error(e: RunError) -> OwnError {
         RunError::Store(s) => OwnError::Thrown(s.message),
         RunError::Agent(d) | RunError::MeteredReplay(d) => OwnError::Thrown(d.error.message),
         RunError::Trpc(t) => OwnError::Trpc(t),
-        RunError::Other(m) => OwnError::Thrown(m),
+        RunError::DefiniteRefusal(m) | RunError::Other(m) => OwnError::Thrown(m),
         RunError::Refused { refusal, .. } => OwnError::Thrown(refusal.code),
     }
 }

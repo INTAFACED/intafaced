@@ -247,21 +247,65 @@ pub fn record(
 
 /// `claimRequest`: the unique insert is the claim on `(session, request id)` before the provider is called.
 pub fn claim_request(pool: &Pool, session_id: &str, request_id: &str) -> Result<bool, MeterError> {
+    claim_request_with_digest(pool, session_id, request_id, None)
+}
+
+/// `claimRequest` bound to the canonical digest of the request payload.
+pub fn claim_request_with_digest(
+    pool: &Pool,
+    session_id: &str,
+    request_id: &str,
+    request_digest: Option<&str>,
+) -> Result<bool, MeterError> {
     Ok(db::with_client(pool, |c| {
-        Ok(!c.query(
-            "INSERT INTO agents.think_claims (session_id, request_id) VALUES ($1::text::uuid, $2::text)
-             ON CONFLICT (session_id, request_id) DO NOTHING RETURNING request_id",
-            &[&session_id, &request_id],
-        )?
-        .is_empty())
+        Ok(!c
+            .query(
+                "INSERT INTO agents.think_claims (session_id, request_id, request_digest, outcome_state)
+                 VALUES ($1::text::uuid, $2::text, $3::text, 'claimed')
+                 ON CONFLICT (session_id, request_id) DO NOTHING RETURNING request_id",
+                &[&session_id, &request_id, &request_digest],
+            )?
+            .is_empty())
     })?)
 }
 
-/// `releaseClaim`: the provider never returned a completion.
+/// Marks a claimed request as having an unknown upstream outcome (e.g. lost ACK / transport failure): preserved so a
+/// retry refuses instead of calling the provider twice.
+pub fn mark_claim_unknown(
+    pool: &Pool,
+    session_id: &str,
+    request_id: &str,
+) -> Result<(), MeterError> {
+    Ok(db::with_client(pool, |c| {
+        c.execute(
+            "UPDATE agents.think_claims SET outcome_state = 'unknown'
+              WHERE session_id = $1::text::uuid AND request_id = $2::text AND outcome_state = 'claimed'",
+            &[&session_id, &request_id],
+        )?;
+        Ok(())
+    })?)
+}
+
+/// Marks a claimed request completed inside the caller's metering commit transaction.
+pub fn complete_claim_in(
+    tx: &mut impl GenericClient,
+    session_id: &str,
+    request_id: &str,
+) -> Result<(), MeterError> {
+    tx.execute(
+        "UPDATE agents.think_claims SET outcome_state = 'completed'
+          WHERE session_id = $1::text::uuid AND request_id = $2::text",
+        &[&session_id, &request_id],
+    )?;
+    Ok(())
+}
+
+/// `releaseClaim`: the provider established refusal before executing; never deletes an `unknown` or `completed` claim.
 pub fn release_claim(pool: &Pool, session_id: &str, request_id: &str) -> Result<(), MeterError> {
     Ok(db::with_client(pool, |c| {
         c.execute(
-            "DELETE FROM agents.think_claims WHERE session_id = $1::text::uuid AND request_id = $2::text",
+            "DELETE FROM agents.think_claims
+              WHERE session_id = $1::text::uuid AND request_id = $2::text AND outcome_state = 'claimed'",
             &[&session_id, &request_id],
         )?;
         Ok(())
