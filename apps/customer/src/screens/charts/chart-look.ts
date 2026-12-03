@@ -168,7 +168,7 @@ export function chartLookOptions(look: ChartLook, gridLines: boolean, series: 'b
 }
 
 /** The app's role token behind each colour a chart type can be drawn in. */
-export const CHART_COLOUR_TOKEN: Readonly<Record<ChartColour, string>> = {
+const CHART_COLOUR_TOKEN: Readonly<Record<ChartColour, string>> = {
   lime: '--if-lime',
   white: '--if-fg',
   amber: '--if-ma-1',
