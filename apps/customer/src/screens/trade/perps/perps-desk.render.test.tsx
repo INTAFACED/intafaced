@@ -1250,11 +1250,11 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
     expect(orders.querySelector('tr[data-client-order-id="0xabc"] td[data-status="open"]')).not.toBeNull();
     const css = readFileSync(join(process.cwd(), 'src/screens/trade/perps/blotter.css'), 'utf8');
     expect(css).toMatch(
-      /\.pd-blotter td\[data-status='canceled'\] > bdi \{[^}]*border: 1px solid var\(--lit-line-strong\);[^}]*border-radius: 999rem;/,
+      /\.pd-blotter td\[data-status='canceled'\] > bdi \{[^}]*border-radius: 0\.7143rem;[^}]*color: var\(--lit-down-text\);/,
     );
   });
 
-  it('lists a cancelled limit order in History’s recent orders, as an outlined Cancelled chip (#12197)', () => {
+  it('lists a cancelled limit order in History’s recent orders, as a Cancelled chip (#12197)', () => {
     const cancelled = {
       ...mockState.orders[0]!,
       symbol: 'ETH-PERP',

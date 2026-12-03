@@ -117,6 +117,46 @@
   padding-block: 0.25rem;
 }
 
+/* At a computer's width, the redesign's list: one line a market, its header line lower, rules from edge to edge, the TEST
+   mark beside the list's name. */
+@container room (min-width: 1024px) {
+  [data-type='watchlist'] > .widget-chrome {
+    flex-basis: 2.4286rem;
+    height: 2.4286rem;
+  }
+  .pdm-head {
+    min-block-size: 2.1429rem;
+  }
+  .pdm-table {
+    margin-block-start: 1.7143rem;
+    margin-inline: -1rem;
+  }
+  .pdm-table .lt-table-dense :is(th, td):first-child {
+    padding-inline-start: 1rem;
+  }
+  .pdm-table .lt-table-dense :is(th, td):last-child {
+    padding-inline-end: 1rem;
+  }
+  .pdm-table tbody::before {
+    content: '';
+    display: block;
+    block-size: 1.1429rem;
+  }
+  .pdm-table :is(.lit-asset, .lt-market-symbol) {
+    display: none;
+  }
+  .pdm-table .lt-market-full {
+    color: var(--lit-text-1);
+    font-weight: 500;
+  }
+  .pdm-test {
+    position: absolute;
+    inset-block-start: 0.4286rem;
+    inset-inline-end: 0;
+    padding: 0;
+  }
+}
+
 /* On a phone each row is a grid (the kit's phone rule): it grows with a name that wraps, never spilling into the next. */
 @container room (max-width: 599px) {
   .pdm-table .lt-table tbody tr {
@@ -125,8 +165,9 @@
 }
 
 /* "+ Add" at the foot, a 41px row. */
-.pdm-add {
+.pdm > .pdm-add.lit-button {
   align-self: flex-start;
+  font-weight: 400;
   gap: 0.5rem;
   padding-inline: 0;
   min-block-size: 2.93rem;

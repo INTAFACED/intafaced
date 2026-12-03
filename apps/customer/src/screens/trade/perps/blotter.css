@@ -1,14 +1,15 @@
 /*
  * The new perp desk's positions, orders and history tabs (the redesign's tables in Lime A):
  * the tabs as the panel's title, the chosen one large, sortable headers with their arrow, sides in the up and down
- * colours, a cancelled order as an outlined chip, and an empty list as one icon, one sentence and one small key.
+ * colours, a cancelled order as a filled chip, and an empty list as one icon, one sentence and one small key.
  * Every colour is a role token; the desk's root re-values them to Lime A.
  */
 
 /* Headers: small, quiet words; a sortable one is a key with its arrow, the sorted one in the first text colour. */
 .pd-blotter .lt-table thead th {
+  border-block-end-color: var(--lit-line);
   color: var(--lit-text-3);
-  font-size: var(--lit-type-micro-size);
+  font-size: 0.7857rem;
   white-space: nowrap;
 }
 .pd-blotter .lt-table thead th[aria-sort='ascending'] .lt-sort,
@@ -67,17 +68,15 @@
   color: var(--lit-down-text);
 }
 
-/* A cancelled order: an outlined chip in the quiet text colour (colour stays for prices and sides); every other status
-   stays plain words. */
+/* A cancelled order is the redesign's filled chip; every other status stays plain words. */
 .pd-blotter td[data-status='canceled'] > bdi {
   display: inline-block;
-  padding-block: 0.05rem;
-  padding-inline: 0.5rem;
-  border: 1px solid var(--lit-line-strong);
-  border-radius: 999rem;
-  color: var(--lit-text-2);
-  font-size: var(--lit-type-micro-size);
-  line-height: var(--lit-type-micro-line);
+  padding: 1px 0.5714rem;
+  border-radius: 0.7143rem;
+  background: color-mix(in srgb, var(--lit-down) 18%, var(--lit-solid-bg));
+  color: var(--lit-down-text);
+  font-size: 0.7857rem;
+  line-height: 1.2143rem;
 }
 
 /* A position's row actions wrap inside their cell, so on a phone's stacked rows none runs past the edge. */
@@ -109,6 +108,7 @@
   .pd-blotter .lt-table-scroll .lt-table tbody td {
     block-size: auto;
     padding-block: 0;
+    font-size: 0.8929rem;
     vertical-align: middle;
   }
   .pd-blotter .lt-table-scroll .lt-table tbody tr {
@@ -148,6 +148,39 @@
   }
 }
 
+/* At a computer's width the tables run from one edge of their panel to the other, and what the venue says about the
+   accounts starts below the positions' own panel. */
+@container room (min-width: 1024px) {
+  .pd-blotter .lt-table-scroll {
+    margin-inline: -1rem;
+    max-inline-size: none;
+  }
+  .pd-blotter .lt-table-scroll .lt-table :is(th, td):first-child {
+    padding-inline-start: 1rem;
+  }
+  .pd-blotter [data-testid='venue-positions'] .lt-table :is(thead, tbody) tr {
+    grid-template-columns: 6.5rem 3.5rem 4.5rem 5.5rem 5.5rem 7.5rem 5.5rem 7rem 7rem;
+  }
+  .pd-blotter [data-testid='venue-positions'] .lt-table tbody td[data-cell='actions'] {
+    inline-size: calc(100cqi + 2rem);
+    padding-inline: 1rem;
+  }
+  [data-type='positions'] > .pd-panel-body {
+    container: positions / size;
+  }
+  [data-type='positions'] .pd-blotter {
+    min-block-size: 100cqb;
+  }
+}
+@container blotter (max-width: 32rem) {
+  [data-type='positions'] .pd-blotter > .lit-segmented {
+    padding-block-start: 1.5714rem;
+  }
+  .pd-blotter [data-testid='venue-positions'] .lt-table thead tr {
+    grid-auto-rows: 2.1429rem;
+  }
+}
+
 /* A panel wide enough for a position's figures and its keys holds both on one row, and its TEST mark beside its title, so
    a short panel under a chart shows the first position whole. */
 @container blotter (min-width: 32rem) {
@@ -159,7 +192,7 @@
 }
 @container blotter (min-width: 75rem) {
   .pd-blotter [data-testid='venue-positions'] .lt-table :is(thead, tbody) tr {
-    grid-template-columns: 5rem 3.2rem 4rem 5.2rem 5.2rem 6.5rem 5.2rem 6rem 6.5rem auto;
+    grid-template-columns: 6rem 3.2rem 4rem 5.2rem 5.2rem 6.5rem 5.2rem 6rem 6.5rem auto;
   }
   .pd-blotter [data-testid='venue-positions'] .lt-table tbody td[data-cell='actions'] {
     grid-column: auto;

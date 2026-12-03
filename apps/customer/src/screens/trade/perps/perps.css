@@ -273,6 +273,9 @@
   inline-size: 9rem;
   border-color: var(--border);
 }
+.pd-panel-search [data-part='before'] {
+  display: flex;
+}
 .pd-panel-search svg {
   flex: none;
   inline-size: 1rem;

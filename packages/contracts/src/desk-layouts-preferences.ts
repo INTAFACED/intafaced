@@ -321,8 +321,8 @@ export const DESK_PERP_PRESETS: Record<DeskPerpPresetId, DeskWorkspaceV2> = {
     columns: DESK_GRID_COLUMNS,
     preset: 'trade',
     panels: [
-      { id: 'account', type: 'account', settings: {}, grid: { x: 0, y: 0, w: 6, h: 9 } },
-      { id: 'markets', type: 'watchlist', settings: {}, grid: { x: 0, y: 9, w: 6, h: 15 } },
+      { id: 'account', type: 'account', settings: {}, grid: { x: 0, y: 0, w: 6, h: 10 } },
+      { id: 'markets', type: 'watchlist', settings: {}, grid: { x: 0, y: 10, w: 6, h: 14 } },
       { id: 'chart', type: 'chart', settings: {}, grid: { x: 6, y: 0, w: 12, h: 24 } },
       { id: 'orders', type: 'orders', settings: {}, grid: { x: 18, y: 0, w: 6, h: 11 } },
       { id: 'positions', type: 'positions', settings: {}, grid: { x: 18, y: 11, w: 6, h: 13 } },

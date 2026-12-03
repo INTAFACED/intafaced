@@ -329,7 +329,22 @@
 }
 :where(.rd) .topbar-account {
   display: flex;
-  margin-inline-start: 1rem;
+  margin-inline-start: 4.2857rem;
+}
+:where(.rd) .topbar .topbar-account svg {
+  inline-size: 1.4286rem;
+  block-size: 1.4286rem;
+  fill: currentColor;
+}
+/* Something unread is the redesign's dot; the count is in the key's name. */
+:where(.rd) .topbar .tb-badge {
+  inset: auto 0.5714rem 0.5rem auto;
+  min-width: 0;
+  width: 0.3571rem;
+  height: 0.3571rem;
+  padding: 0;
+  background: var(--green);
+  font-size: 0;
 }
 :where(.rd) .topbar .topbar-account .tb-icon-button {
   inline-size: 2.2857rem;
@@ -352,6 +367,9 @@
   user-select: none;
 }
 :where(.rd) .color-chip[data-group='1'] {
+  --chip: var(--lit-link-3);
+}
+:where(.rd) .color-chip[data-group='3'] {
   --chip: var(--lit-link-1);
 }
 :where(.rd) .color-chip[data-group='2'] {
@@ -428,6 +446,9 @@
 :where(.rd) .xd-risk dd {
   white-space: normal;
   text-align: end;
+}
+:where(.rd) .xd-risk {
+  padding-block: 0;
 }
 :where(.rd) .xd-flatten {
   justify-items: start;

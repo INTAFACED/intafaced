@@ -57,7 +57,7 @@ const ok = <T>(value: T | string): T => {
   return value;
 };
 
-/** The tree as text: `cols@18(cols@6(rows@9(account,markets),chart),rows@11(orders,positions))`. */
+/** The tree as text: `cols@18(cols@6(rows@10(account,markets),chart),rows@11(orders,positions))`. */
 function shape(tree: Tree | null): string {
   if (!tree) return 'none';
   if (tree.kind === 'panel') return tree.panel.id;
@@ -68,7 +68,7 @@ const panel = (desk: (typeof DESK_PERP_PRESETS)['trade'], id: string) => desk.pa
 
 describe("the perp desk's presets as docked columns", () => {
   it('each preset is a tree of borders that run the whole length of what they divide', () => {
-    expect(shape(treeOf(DESK_PERP_PRESETS.trade))).toBe('cols@18(cols@6(rows@9(account,markets),chart),rows@11(orders,positions))');
+    expect(shape(treeOf(DESK_PERP_PRESETS.trade))).toBe('cols@18(cols@6(rows@10(account,markets),chart),rows@11(orders,positions))');
     // The ticket waits below the window, where the last column scrolls to it.
     expect(belowOf(DESK_PERP_PRESETS.trade)?.id).toBe('order');
     for (const id of ['chart-focus', 'two-charts', 'scanner'] as const) expect(belowOf(DESK_PERP_PRESETS[id])).toBeNull();
