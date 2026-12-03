@@ -653,6 +653,29 @@ export const cryptoBroadcasts = pay.table('crypto_broadcasts', {
 });
 
 /**
+ * Durable EVM acceptance deposit address journal. Records original
+ * (chain_id, payment_id, asset_id, address, derivation_index, derivation_path)
+ * identity for derived or verified imported assignments, and reserves unverifiable
+ * legacy assignments as unavailable without guessing an index from a hash.
+ */
+export const cryptoDepositAddresses = pay.table(
+  'crypto_deposit_addresses',
+  {
+    chainId: integer('chain_id').notNull(),
+    paymentId: text('payment_id').notNull(),
+    assetId: text('asset_id').notNull(),
+    address: text('address'),
+    derivationIndex: text('derivation_index'),
+    derivationPath: text('derivation_path'),
+    status: text('status').notNull(),
+    origin: text('origin').notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [primaryKey({ name: 'crypto_deposit_addresses_pkey', columns: [t.chainId, t.paymentId, t.assetId] })],
+);
+
+/**
  * Inbound chain-watcher cursor (Class M). Not money — last seen
  * (block, tx hash, log index) so a crash that re-drains the same
  * finalization does not POST a second credit.
