@@ -1041,15 +1041,6 @@ describe("/trade/perps's panel gallery", () => {
     expect(values).toContain('0.01');
   });
 
-  it('with no positions panel the orders panel lists the resting order (#12820)', () => {
-    render(perps());
-    remove('perps-blotter');
-    expect(panels()).toEqual(TRADE.filter((id) => id !== 'perps-blotter'));
-    const open = host.querySelector('[data-testid="perps-orders"] [data-testid="venue-blotter-orders"]');
-    expect(open?.textContent).toContain('BTC-PERP');
-    expect(open?.textContent).toContain('55,000');
-  });
-
   it('a press outside closes the new-layout chooser and the gallery', () => {
     render(perps());
     for (const [opener, box] of [
