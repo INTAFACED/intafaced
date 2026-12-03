@@ -1,5 +1,5 @@
 import { useCallback, useId, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { createPortal, flushSync } from 'react-dom';
+import { createPortal } from 'react-dom';
 import { Bell, BellPlus, LayoutTemplate, Maximize, Minimize, Plus } from 'lucide-react';
 import { Button, Field, Menu, PortalContainer, SplitBorder, SplitCell, SplitGrid } from '@intafaced/ui/lit';
 import { Dialog, RoomFrame } from '@intafaced/ui/lit/templates';
@@ -82,14 +82,14 @@ import {
  * on this device signed out (`layouts-book.ts`). The frame fills the window below the app's bar, each panel scrolling on its own, so the page itself never
  * scrolls on a computer. On a phone the panels stack in the page.
  */
-export function PerpsFrame(given: DeskParts) {
+export function PerpsFrame(parts: DeskParts) {
   const { t } = perpsCopy.useCopy();
   const options = useDeskOptions();
   const { t: l } = layoutsCopy.useCopy();
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [alertDialog, setAlertDialog] = useState<AlertDialogState | null>(null);
-  const deskMarket: DeskLinkContext = { symbol: given.market.symbol, venue: given.status.venue.id, kind: 'perpetual' };
-  const other = given.perps.find((m) => m.symbol !== given.market.symbol) ?? given.market;
+  const deskMarket: DeskLinkContext = { symbol: parts.market.symbol, venue: parts.status.venue.id, kind: 'perpetual' };
+  const other = parts.perps.find((m) => m.symbol !== parts.market.symbol) ?? parts.market;
   const markets: Markets = { desk: deskMarket, other: { ...deskMarket, symbol: other.symbol } };
   const names = presetNames(t);
   const { book, layouts: held, unkept, problem } = useLayoutsDesk();
@@ -109,7 +109,6 @@ export function PerpsFrame(given: DeskParts) {
   );
   const layout = activeLayout(state);
   const desk = layout.desk;
-  const parts = tradesOptions(desk) ? showingTicket(given, () => flushSync(() => options.setTicket('perpetual'))) : given;
   const setDesk = (next: DeskWorkspaceV2) => setState((held) => withDesk(held, next));
   const applyLink = (change: LinkChange) => {
     setDesk(change.desk);
@@ -125,7 +124,10 @@ export function PerpsFrame(given: DeskParts) {
   const [drag, setDrag] = useState<Drag | null>(null);
   const boxOf = usePanelBoxes();
   const boxKey = (panel: DeskPanel) => (panel.type === 'order-entry' ? panel.type : `${layout.id}:${panel.id}`);
-  useImperativeHandle(parts.openTicket, () => () => setDesk(addPanel(desk, 'order-entry', deskMarket)));
+  useImperativeHandle(parts.openTicket, () => () => {
+    if (tradesOptions(desk)) options.setTicket('perpetual');
+    if (!desk.panels.some((panel) => panel.type === 'order-entry')) setDesk(addPanel(desk, 'order-entry', deskMarket));
+  });
   const layer = useRef<HTMLDivElement | null>(null);
   const fit = useCallback((el: HTMLDivElement | null) => {
     layer.current = el;
@@ -227,27 +229,6 @@ export function PerpsFrame(given: DeskParts) {
       </div>
     </RoomFrame>
   );
-}
-
-/**
- * The desk's parts on a layout that trades options, where the perpetual ticket waits mounted behind the option ticket.
- * Anything that fills it (a chart's Long and Short, a price in its book, a trading key) brings it up first, so no order is
- * prepared out of sight.
- */
-function showingTicket(parts: DeskParts, show: () => void): DeskParts {
-  const after =
-    <A extends unknown[]>(act: (...args: A) => void) =>
-    (...args: A) => {
-      show();
-      act(...args);
-    };
-  const over = (layers: DeskParts['chartLayers']) => ({ ...layers, toTicket: after(layers.toTicket) });
-  return {
-    ...parts,
-    chartLayers: over(parts.chartLayers),
-    chartLayersOf: (market) => over(parts.chartLayersOf(market)),
-    keys: { ...parts.keys, trade: after(parts.keys.trade), focusSize: after(parts.keys.focusSize) },
-  };
 }
 
 /**

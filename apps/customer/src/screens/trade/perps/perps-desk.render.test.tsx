@@ -730,6 +730,18 @@ describe("/trade/perps's layouts", () => {
     expect(kept!.closest('[hidden]')).toBeNull();
   });
 
+  it("an empty positions tab's Trade brings the hidden perpetual ticket up too", () => {
+    mockState.positions = [];
+    render(perps());
+    press(host.querySelector('[data-testid="perps-layout-options"] .pd-tab-main'));
+    press(host.querySelector('[data-testid="perps-panel-add"]'));
+    press(host.querySelector('[data-testid="perps-gallery-positions"]'));
+    expect(host.querySelector('[data-testid="venue-ticket"]')!.closest('[hidden]')).not.toBeNull();
+    press(host.querySelector('[data-testid="perps-empty-trade-positions"]'));
+    expect(host.querySelector('[data-testid="venue-ticket"]')!.closest('[hidden]')).toBeNull();
+    expect(document.activeElement?.closest('[data-testid="venue-ticket"], .pd-ticket')).not.toBeNull();
+  });
+
   it('Escape closes the new-layout popover wherever focus is: on + after a click, or nowhere after Alt+N (#12293)', () => {
     render(perps());
     const add = host.querySelector<HTMLButtonElement>('[data-testid="perps-layout-add"]')!;
