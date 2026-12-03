@@ -2,6 +2,7 @@ import {
   ArrowLeftRight,
   ChartCandlestick,
   ClipboardList,
+  LayoutGridPlus,
   LayoutList,
   ListOrdered,
   Rows3,
@@ -58,12 +59,16 @@ export function PanelGallery({
         ref={key}
         tone="secondary"
         size="sm"
+        className="pd-panel-add"
+        aria-label={t('Add panel')}
+        title={t('Add panel')}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={() => setOpen(!open)}
         data-testid="perps-panel-add"
       >
-        {t('Add panel')}
+        <LayoutGridPlus className="pd-panel-add-icon" aria-hidden="true" />
+        <span className="pd-panel-add-label">{t('Add panel')}</span>
       </Button>
       {open ? (
         <div

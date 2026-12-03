@@ -105,6 +105,10 @@
   inline-size: 1.15rem;
   block-size: 1.15rem;
 }
+/* On a computer Add panel shows its words; on a phone it draws as its icon alone with its spoken name kept. */
+.pd-panel-add-icon {
+  display: none;
+}
 
 /* The layout tabs (S10): a lit pill for the shown layout, its menu key after a hairline; + opens the new-layout popover.
    The tabs scroll sideways in their own strip; + stays outside it, since a scrolling box clips both ways and would hide
@@ -444,6 +448,18 @@
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
+  }
+  /* Add panel draws as its icon alone and the bar's icon keys tighten to squares so all keys and the account chip
+     share one row at 390 wide. */
+  .pd-panel-add-icon {
+    display: block;
+  }
+  .pd-panel-add-label {
+    display: none;
+  }
+  .pd-keys > .lit-button[data-size='sm'],
+  .pd-keys > .pd-add > .pd-panel-add[data-size='sm'] {
+    padding-inline: 0.35rem;
   }
   /* + may sit at the bar's end edge here, so the new-layout chooser opens from the bar's start edge, under the whole
      bar, and narrows its two columns to fit the window. */
