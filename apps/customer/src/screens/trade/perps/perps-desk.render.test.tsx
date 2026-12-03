@@ -1326,4 +1326,54 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     expect(button('Limit')!.getAttribute('aria-pressed')).toBe('true');
     expect(ticket().querySelector('[role="dialog"]')).toBeNull();
   });
+
+  it('trading hotkeys work on the full desk after closing Hotkeys: Shift+Q focuses size, Shift+S prepares a short limit at the bid, and F holds flatten (#12593)', async () => {
+    mockState.best = { bid: '59999.9', ask: '60000.1' };
+    render(perps());
+    // Open Hotkeys → Trading, then close the dialog.
+    act(() => host.querySelector<HTMLButtonElement>('[data-testid="perps-hotkeys"]')!.click());
+    act(() => document.querySelector<HTMLButtonElement>('[data-testid="perps-shortcuts-tab-trading"]')!.click());
+    const shortcuts = document.querySelector<HTMLElement>('[data-testid="perps-shortcuts"]')!;
+    expect(shortcuts.textContent).toContain('Edit the size');
+    act(() => shortcuts.querySelector<HTMLButtonElement>('button[aria-label="Close keyboard shortcuts"]')!.click());
+    expect(document.querySelector('[data-testid="perps-shortcuts"]')).toBeNull();
+    // Click a blank part of the desk (focus on body): the hidden chart tool flyouts must not block trading keys.
+    (document.activeElement as HTMLElement | null)?.blur?.();
+
+    const pressKey = (code: string, opts: { shift?: boolean; up?: boolean } = {}) =>
+      act(async () => {
+        document.body.dispatchEvent(
+          new KeyboardEvent(opts.up ? 'keyup' : 'keydown', {
+            code,
+            key: code.slice(3).toLowerCase(),
+            shiftKey: opts.shift ?? false,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      });
+
+    await pressKey('KeyQ', { shift: true });
+    expect(document.activeElement).toBe(box('perps-ticket-size'));
+    box('perps-ticket-size').blur();
+
+    await pressKey('KeyS', { shift: true });
+    expect(button('Review short')).toBeDefined();
+    expect(button('Limit')!.getAttribute('aria-pressed')).toBe('true');
+    expect(box('perps-ticket-price').value).toBe('59999.9');
+
+    const flatten = host.querySelector<HTMLButtonElement>('[data-testid="venue-flatten"] button')!;
+    await pressKey('KeyF');
+    expect(flatten.getAttribute('data-holding')).toBe('true');
+    await pressKey('KeyF', { up: true });
+    expect(flatten.hasAttribute('data-holding')).toBe(false);
+
+    // An actually open chart flyout still blocks trading keys until closed.
+    act(() => host.querySelector<HTMLButtonElement>('[data-testid="perps-chart-studies"]')!.click());
+    expect(host.querySelector<HTMLElement>('[data-testid="perps-fly-studies"]')!.hidden).toBe(false);
+    await pressKey('KeyQ', { shift: true });
+    expect(document.activeElement).not.toBe(box('perps-ticket-size'));
+    await pressKey('KeyF');
+    expect(flatten.hasAttribute('data-holding')).toBe(false);
+  });
 });

@@ -53,9 +53,17 @@ const typing = (target: EventTarget | null) =>
 
 const DIALOG = 'dialog[open], [role="dialog"], [role="alertdialog"]';
 
-const dialogOpen = (target: EventTarget | null, doc: Document | null) =>
-  (typeof Element !== 'undefined' && target instanceof Element && target.closest(DIALOG) !== null) ||
-  (doc !== null && doc.querySelector(DIALOG) !== null);
+/** A dialog node that is open and shown on screen (never a closed <dialog> or a hidden/inert wrapper kept mounted). */
+const isShownDialog = (el: Element) =>
+  !(el.tagName === 'DIALOG' && !el.hasAttribute('open')) && el.closest('[hidden], [aria-hidden="true"], [inert]') === null;
+
+const dialogOpen = (target: EventTarget | null, doc: Document | null) => {
+  const hit = typeof Element !== 'undefined' && target instanceof Element ? target.closest(DIALOG) : null;
+  if (hit !== null && isShownDialog(hit)) return true;
+  if (doc === null) return false;
+  for (const node of doc.querySelectorAll(DIALOG)) if (isShownDialog(node)) return true;
+  return false;
+};
 
 /** The trading keys on this window, while the desk is on screen; leaving the window lets go of the flatten hold. */
 export function useTradingKeys(keys: DeskKeys): void {
