@@ -341,7 +341,7 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
       const running = inFlight.current.get(key);
       if (running) return running;
       const job = (async (): Promise<ActionResult> => {
-        if (!owner) return { kind: 'wallet_failed', message: '' };
+        if (!owner) return { kind: 'wallet_failed', message: t('Signer not on venue network') };
         const choice = chooseSigner(intent.kind, owner, sessionNow.current, signers.current.get(key));
         if ('needs' in choice) return { kind: 'refused', code: SESSION_NEEDED, message: t('Session needed'), beforeWallet: true };
         const signer = choice.signer;
