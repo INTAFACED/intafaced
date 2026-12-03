@@ -90,7 +90,7 @@ export function accountHasSecondFactor(row: { totp_secret: string | null; webaut
   return Boolean(row.totp_secret) || (Array.isArray(row.webauthn_creds) && row.webauthn_creds.length > 0);
 }
 
-export function refuseDelegated(actor: FactorActor): void {
+function refuseDelegated(actor: FactorActor): void {
   if (actor.delegated) {
     throw new AuthError('Sign in yourself to change two-factor settings; an API key or sub-account cannot', 'auth.mfa_required');
   }
