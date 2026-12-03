@@ -1530,3 +1530,60 @@ fn a_late_failed_post_does_not_overwrite_an_already_posted_purchase() {
     assert_eq!(s(&view, "purchase.state").as_deref(), Some("posted"));
     assert_eq!(*at(&view, "purchase.failure"), Json::Null);
 }
+
+/// An older, unrecorded transfer mined before the purchase opened (`row.from_block`) is refused and leaves the
+/// purchase unpaid; after reopening (keeping the same `from_block`), a payment mined at `from_block` still counts.
+#[test]
+fn a_transfer_mined_before_the_purchase_opened_is_refused_and_leaves_the_purchase_unpaid() {
+    let w = world!();
+    w.course();
+    let p = w.purchases();
+    // Chain head starts at 100, so `from_block` is 100.
+    p.buy(L, "perps-101", WALLET, now()).unwrap();
+    assert_eq!(
+        w.db.texts("SELECT from_block::text FROM academy.course_purchases"),
+        vec!["100"]
+    );
+
+    // A matching transfer from block 50 (before `from_block`) must fail with a typed refusal and grant nothing.
+    w.chain
+        .set_tx(&pay_hash(), 50, &[(WALLET, RECEIVER, 2_500_000)]);
+    let older = p.submit_payment(L, &key(), &pay_hash(), now()).unwrap();
+    assert_eq!(s(&older, "purchase.state").as_deref(), Some("failed"));
+    assert_eq!(
+        s(&older, "purchase.failure").as_deref(),
+        Some("payment_mismatch")
+    );
+    assert_eq!(*at(&older, "purchase.grant"), Json::Null);
+    assert!(w.ledger.calls().is_empty());
+    assert!(w.grants().is_empty());
+
+    // Reopening keeps `from_block = 100`; block 99 (`from_block - 1`) is still refused.
+    p.buy(L, "perps-101", WALLET, now()).unwrap();
+    w.chain
+        .set_tx(&other_hash(), 99, &[(WALLET, RECEIVER, 2_500_000)]);
+    let just_before = p.submit_payment(L, &key(), &other_hash(), now()).unwrap();
+    assert_eq!(s(&just_before, "purchase.state").as_deref(), Some("failed"));
+    assert_eq!(
+        s(&just_before, "purchase.failure").as_deref(),
+        Some("payment_mismatch")
+    );
+    assert_eq!(*at(&just_before, "purchase.grant"), Json::Null);
+    assert!(w.ledger.calls().is_empty());
+    assert!(w.grants().is_empty());
+
+    // Reopening again and submitting a transfer mined at `from_block` (100) confirms and posts once.
+    p.buy(L, "perps-101", WALLET, now()).unwrap();
+    let at_open_hash = hash('d');
+    w.chain
+        .set_tx(&at_open_hash, 100, &[(WALLET, RECEIVER, 2_500_000)]);
+    w.chain.advance(1);
+    let posted = p.submit_payment(L, &key(), &at_open_hash, now()).unwrap();
+    assert_eq!(s(&posted, "purchase.state").as_deref(), Some("posted"));
+    assert_eq!(s(&posted, "purchase.grant").as_deref(), Some("granted"));
+    assert_eq!(w.ledger.calls(), vec![key()]);
+    assert_eq!(
+        w.grants(),
+        vec![("granted".to_owned(), "purchase".to_owned())]
+    );
+}
