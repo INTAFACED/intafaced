@@ -264,6 +264,43 @@ export async function openVenueDesk(page, who, path, privateKey) {
 }
 
 /**
+ * Live only, once per worker before any write: the new perp desk opened with the wallet, every watchlist cell brought on
+ * screen, and left until it has asked the venue nothing new for 12 seconds, so the recording holds what every replay of
+ * that desk asks. The account's value and order history are asked for outright: a closed panel reads neither.
+ */
+export function recordPerpDesk(test, venue, run, path) {
+  if (venue.kind !== 'hl-testnet') return;
+  test.beforeAll(async ({ browser }) => {
+    test.setTimeout(240_000);
+    const { account } = run.read();
+    const me = await api(account);
+    doorOk(await me.get(`/api/v1/venue/account-history?owner=${venue.trader}&range=day`));
+    doorOk(await me.get(`/api/v1/venue/orders/history?owner=${venue.trader}`));
+    const page = await browser.newPage();
+    try {
+      const asked = new Set();
+      let newest = Date.now();
+      page.on('request', (r) => {
+        const { pathname, search } = new URL(r.url());
+        const read = `${pathname}${search.replace(/\d{10,}/g, '')}`;
+        if (!pathname.startsWith('/api/v1/venue/') || asked.has(read)) return;
+        asked.add(read);
+        newest = Date.now();
+      });
+      await openVenueDesk(page, account, path, venue.key);
+      const cells = page.getByTestId('venue-contract-list').locator('tbody tr[data-symbol] td');
+      await expect(cells.first()).toBeVisible({ timeout: 30_000 });
+      for (const cell of await cells.all()) await cell.scrollIntoViewIfNeeded();
+      await expect
+        .poll(() => Date.now() - newest, { timeout: 90_000, message: 'the desk has asked the venue everything it asks' })
+        .toBeGreaterThan(12_000);
+    } finally {
+      await page.close();
+    }
+  });
+}
+
+/**
  * The trading session a session-key venue needs before any order, from the desk's own panel, signed once by the wallet;
  * nothing when this tab's session is already live. The line is waited for first, so a session not yet read is never
  * taken for one that needs a start.
