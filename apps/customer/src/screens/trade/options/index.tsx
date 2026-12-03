@@ -12,6 +12,7 @@ import { PositionsTab } from './PositionsTab';
 import { RulesTab } from './RulesTab';
 import { SettlementTab } from './SettlementTab';
 import { StrategyTab } from './StrategyTab';
+import { keptSettings, useDeskSettings } from '../perps/desk-settings';
 import { Ticket } from './Ticket';
 import { useCheckStatus } from './check';
 import { optionsCopy } from './copy';
@@ -26,6 +27,7 @@ export default function Screen(_props: ScreenProps) {
   const policy = useOptionsPolicy();
   const markets = useOptionMarkets();
   const writer = useRoomWriter();
+  const { record } = useDeskSettings();
   const [tab, setTab] = useState<TabId>('chain');
   const [symbol, setSymbol] = useState<string | null>(null);
   const [greeksLinked, setGreeksLinked] = useState<boolean | null>(null);
@@ -92,7 +94,13 @@ export default function Screen(_props: ScreenProps) {
               <RulesTab />
             </TabPanel>
           </div>
-          <Ticket market={selected} hasContracts={list === null || list.length > 0} policy={policy} writer={writer} />
+          <Ticket
+            market={selected}
+            hasContracts={list === null || list.length > 0}
+            policy={policy}
+            writer={writer}
+            startTif={keptSettings(record).orders?.option?.timeInForce}
+          />
         </div>
       </div>
     </RoomFrame>

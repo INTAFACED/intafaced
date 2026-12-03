@@ -1,10 +1,11 @@
 /**
- * The perp desk chart's switches, and per market its comparisons and drawings, kept in the account's desk settings
+ * The perp desk chart's switches, its indicators and drawing snap, and per market its comparisons and drawings, kept in the account's desk settings
  * record (`trade.desk.settings`, beside the order defaults) so they follow the person to every device. The desk reads
  * the record once (`useDeskSettingsRecord`); these give and set one part of it, every other field kept as read.
  */
-import type { DeskDrawingDoc, DeskSettingsValue } from '@intafaced/contracts/desk-settings-preferences';
+import type { DeskDrawingDoc, DeskSettingsValue, DeskStudies } from '@intafaced/contracts/desk-settings-preferences';
 import { EMPTY_DOC, parseDoc, type DrawingDoc } from '../../charts/drawings/model';
+import { isStudyStore, type StudyStore } from '../../charts/studies/model';
 import { CHART_SETTING_KEYS, DEFAULT_CHART_SETTINGS, type ChartSettings } from '../../charts/chart-settings';
 
 /** The markets compared on this market's desk chart, in the order they were added. */
@@ -29,6 +30,24 @@ export function withDrawings(value: DeskSettingsValue, symbol: string, doc: Draw
   const drawings = empty ? others : { ...others, [symbol]: doc as DeskDrawingDoc };
   return { ...value, chart: { ...value.chart, drawings } };
 }
+
+/** The indicators on the desk's charts: the account's, else this device's (carried over until the account keeps some). */
+export function studiesOf(value: DeskSettingsValue, device: StudyStore): StudyStore {
+  const kept: unknown = value.chart?.studies;
+  return isStudyStore(kept) ? kept : device;
+}
+
+/** The record with the desk's indicators set; the chart's other fields kept. */
+export const withStudies = (value: DeskSettingsValue, studies: StudyStore): DeskSettingsValue => ({
+  ...value,
+  chart: { ...value.chart, studies: studies as DeskStudies },
+});
+
+/** The record with the drawing tools' "Snap to data" set. */
+export const withDrawingSnap = (value: DeskSettingsValue, drawingSnap: boolean): DeskSettingsValue => ({
+  ...value,
+  chart: { ...value.chart, drawingSnap },
+});
 
 /**
  * The chart's nine switches as the desk draws them: the account's choice for each, else this device's (carried over on

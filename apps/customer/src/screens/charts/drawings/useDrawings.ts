@@ -149,6 +149,8 @@ export interface DrawingsOptions {
    * write of each committed change, which answers whether the account stored it. Read once, when the tools mount.
    */
   account?: AccountDrawings;
+  /** Whether a new drawing snaps to the bars' prices, as the desk kept it (read once, when the tools mount), and its keeping. */
+  snap?: KeptSnap;
   newId?: () => string;
 }
 
@@ -156,6 +158,11 @@ export interface DrawingsOptions {
 export interface AccountDrawings {
   doc: DrawingDoc;
   save: (doc: DrawingDoc) => Promise<boolean>;
+}
+
+export interface KeptSnap {
+  on: boolean;
+  keep: (on: boolean) => void;
 }
 
 export interface DrawingsApi {
@@ -283,7 +290,7 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
   const [continuous, setContinuous] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [checked, setChecked] = useState<string[]>([]);
-  const [magnetOn, setMagnetOn] = useState(false);
+  const [magnetOn, setMagnetOn] = useState(options.snap?.on ?? false);
   const [textValue, setTextValue] = useState('Text');
   const [textSize, setTextSize] = useState(SIZE_DEFAULT);
   const [textTone, setTextTone] = useState<Tone>('text');
@@ -995,6 +1002,7 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
     setMagnet: (on) => {
       if (sensitivity === null) return;
       setMagnetOn(on);
+      options.snap?.keep(on);
     },
     magnetAvailable: sensitivity !== null,
     checked,
