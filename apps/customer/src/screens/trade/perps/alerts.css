@@ -1,90 +1,25 @@
 /*
- * The perp desk's alerts panel and alert dialog (DeskAlerts.tsx), measured from the redesign's alerts hub and alert
- * modal: the panel 21rem wide under the top bar at the desk's end, the dialog 25rem wide beside it. Every colour is a
- * role token; the desk's root re-values them to Lime A.
+ * The perp desk's alerts (DeskAlerts.tsx): the layer its panel and dialog hang in, the list's rows and the dialog's
+ * fields. The panel, the dialog and their keys are the redesign's (overlays.css). Every colour is a role token.
  */
 
-/* The layer both float in: at the desk's end, just under the top bar, over the panels. */
+/* The layer both float in: under the bell, over the panels. */
 .pda {
   position: absolute;
-  inset-block-start: 0.25rem;
-  inset-inline-end: 0.5rem;
-  z-index: 20;
+  inset-block-start: 0;
+  inset-inline-end: var(--pda-end, 0.5rem);
+  z-index: 30;
   display: flex;
   align-items: flex-start;
   gap: 0.5rem;
   pointer-events: none;
 }
-.pda > * {
-  pointer-events: auto;
+.pda > .lo-panel {
+  position: relative;
 }
-
-.pda-hub,
-.pda-dialog {
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--lit-line);
-  border-radius: var(--lit-radius-panel);
-  background: var(--lit-solid-bg-raised);
-  box-shadow: var(--lit-solid-shadow);
-  color: var(--lit-text-1);
-  outline: none;
-}
-.pda-hub:focus-visible,
-.pda-dialog:focus-visible {
-  border-color: var(--lit-focus);
-}
-
-/* The panel: a 3rem head, then the list or its empty state. */
-.pda-hub {
-  inline-size: 21rem;
-  block-size: 30rem;
-  max-block-size: calc(100dvh - 7rem);
-}
-.pda-hub-head,
-.pda-dialog-head {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  flex: 0 0 3rem;
-  padding-inline: 0.875rem 0.5rem;
-  border-block-end: 1px solid var(--lit-line);
-}
-.pda-title {
-  margin: 0;
-  margin-inline-end: auto;
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-.pda-hub-head svg,
-.pda-dialog-head svg,
 .pda-row-keys svg {
   inline-size: 0.875rem;
   block-size: 0.875rem;
-}
-
-.pda-empty {
-  flex: 1;
-  min-block-size: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1rem;
-  margin: 0;
-  padding-inline: 2.125rem;
-  text-align: center;
-  color: var(--lit-text-2);
-  font-size: 0.78rem;
-  line-height: 1.45;
-}
-.pda-empty p {
-  margin: 0;
-}
-.pda-bell {
-  inline-size: 1.625rem;
-  block-size: 1.625rem;
-  color: var(--lit-text-1);
 }
 .pda-body {
   padding: 0.875rem;
@@ -149,24 +84,12 @@
   font-size: 0.7rem;
 }
 
-/* The dialog: 25rem, beside the panel when the panel is open, else at the desk's end on its own. */
-.pda-dialog {
-  inline-size: 25rem;
-  max-inline-size: calc(100vw - 1.25rem);
-}
-.pda-dialog-head {
-  flex-basis: 3.375rem;
-  padding-inline-start: 1.375rem;
-}
-.pda-dialog .pda-title {
-  font-size: 0.97rem;
-}
 .pda-form {
   display: flex;
   flex-direction: column;
-  gap: 0.875rem;
-  padding-block: 0.875rem 1rem;
-  padding-inline: 1.375rem 1.25rem;
+  gap: 1rem;
+  padding-block: 0.1429rem 0;
+  padding-inline: 1.5714rem 1.4286rem;
 }
 
 /* Each field one row: its words in a 5rem column ("Target price", the longest, is 4.2rem), its control filling the rest.
@@ -213,18 +136,9 @@
   border-inline-start: 1px solid var(--lit-line);
 }
 
-.pda-note {
-  margin: 0;
-  color: var(--lit-text-2);
-  font-size: 0.78rem;
-  line-height: 1.4;
-}
-.pda-foot {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.5rem;
-  padding-block-start: 0.875rem;
-  border-block-start: 1px solid var(--lit-line);
+/* The foot's keys line up with the fields. */
+.pda-form .lo-alert-foot {
+  padding-inline: 0;
 }
 
 /* A phone, or a narrow window: the panel and the dialog take the width, one over the other. */
@@ -233,8 +147,7 @@
     inset-inline: 0.5rem;
     flex-direction: column;
   }
-  .pda-hub,
-  .pda-dialog {
+  .pda > .lo-panel {
     inline-size: 100%;
   }
   /* Each field stacks, its words above its control, so the select takes the dialog's whole width. */
@@ -246,7 +159,7 @@
     grid-column: 1;
     grid-row: 2;
   }
-  .pda-hub {
+  .pda > .lo-alerts {
     block-size: auto;
     min-block-size: 16rem;
   }

@@ -15,9 +15,9 @@ import {
 } from 'lucide-react';
 import { Button } from '@intafaced/ui/lit';
 import type { DeskWorkspaceV2 } from '@intafaced/contracts/desk-layouts-preferences';
-import { useEventListener } from '../../../shared/outside';
 import { perpsCopy } from './copy';
 import { addRefusal, PERP_PANEL_TYPES, type PerpPanelType } from './layouts';
+import { PANEL_THUMBS } from './panel-thumbs';
 import { usePopover } from './popover';
 
 /** Each panel type's spoken name, its test id on the desk, and its icon in the gallery. */
@@ -39,7 +39,7 @@ const focusOnOpen = (el: HTMLElement | null) => el?.focus({ preventScroll: true 
 
 /**
  * The top bar's Add panel key and the gallery it opens: a card per panel this desk draws. A card adds its panel at once
- * and the gallery stays open for the next; one that is on the desk already, or has no room, says so and can't be pressed.
+ * and the gallery closes; one that is on the desk already, or has no room, says so and can't be pressed.
  */
 export function PanelGallery({
   desk,
@@ -54,11 +54,6 @@ export function PanelGallery({
 }) {
   const { t } = perpsCopy.useCopy();
   const { id, key } = usePopover(open, () => setOpen(false));
-  useEventListener<PointerEvent>(typeof document === 'undefined' || !open ? null : document, 'pointerdown', (e) => {
-    const box = document.getElementById(id);
-    const path = e.composedPath();
-    if (!(box && path.includes(box)) && !(key.current && path.includes(key.current))) setOpen(false);
-  });
   return (
     <div className="pd-add">
       <Button
@@ -79,7 +74,7 @@ export function PanelGallery({
       {open ? (
         <div
           id={id}
-          className="pd-presets pd-gallery"
+          className="lo-panel lo-menu lo-widgets"
           role="dialog"
           aria-label={t('Add panel')}
           tabIndex={-1}
@@ -92,18 +87,20 @@ export function PanelGallery({
             return (
               <Button
                 key={type}
-                tone="quiet"
-                className="pd-preset"
+                tone="bare"
+                className="lo-widget-card"
                 disabled={refusal !== null}
-                onClick={() => add(type)}
+                onClick={() => {
+                  setOpen(false);
+                  add(type);
+                }}
                 data-testid={`perps-gallery-${type}`}
               >
-                <span className="pd-preset-title">{t(name)}</span>
-                {refusal ? (
-                  <span className="pd-gallery-note">{t(refusal === 'there' ? 'On the desk' : 'No room')}</span>
-                ) : (
-                  <Icon className="pd-gallery-icon" aria-hidden="true" />
-                )}
+                <span className="lo-widget-title">{t(name)}</span>
+                {refusal ? <span className="lo-menu-sub">{t(refusal === 'there' ? 'On the desk' : 'No room')}</span> : null}
+                <span className="lo-thumb" aria-hidden="true">
+                  {PANEL_THUMBS[type] ?? <Icon />}
+                </span>
               </Button>
             );
           })}

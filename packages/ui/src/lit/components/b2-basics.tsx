@@ -499,6 +499,7 @@ export function Dialog({
   onClose,
   closeLabel,
   alert = false,
+  pressOutside = false,
   children,
   'data-testid': testId,
 }: {
@@ -507,6 +508,8 @@ export function Dialog({
   closeLabel: string;
   /** A confirmation before a step that cannot be undone: role `alertdialog`. */
   alert?: boolean;
+  /** A press beside the dialog closes it: only where closing loses nothing. */
+  pressOutside?: boolean;
   children: React.ReactNode;
   'data-testid'?: string;
 }) {
@@ -530,6 +533,13 @@ export function Dialog({
       onCancel={(event) => {
         event.preventDefault();
         onClose();
+      }}
+      onPointerDown={(event) => {
+        // The space beside a modal dialog belongs to the dialog element itself.
+        if (!pressOutside || event.target !== event.currentTarget) return;
+        const box = event.currentTarget.getBoundingClientRect();
+        const { clientX: x, clientY: y } = event;
+        if (x < box.left || x > box.right || y < box.top || y > box.bottom) onClose();
       }}
     >
       <header className="lt-sheet-head">
@@ -717,7 +727,8 @@ export function ListSelect({
   const onKeyDown = (event: React.KeyboardEvent) => {
     const step = selectKey(event.key, open);
     if (step === null) return;
-    if (step !== 'close') event.preventDefault();
+    // Escape closes the list alone, not the dialog it is in; Tab still moves on.
+    if (step !== 'close' || event.key === 'Escape') event.preventDefault();
     if (step === 'open') show();
     else if (step === 'close') setOpen(false);
     else if (step === 'pick') pick(active);

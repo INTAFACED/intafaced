@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { Bell, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { Pencil, Trash2 } from 'lucide-react';
 import { Button, ButtonLink, Field, Select } from '@intafaced/ui/lit';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import type { Resource } from '../../../shared/resource';
@@ -19,6 +19,8 @@ import {
 import { alertSymbolOf as symbolOf, isOpenPriceAlert } from '../../charts/alerts/chart-alerts';
 import { deskAlertsCopy } from './alerts-copy';
 import { useDeskAlerts } from './desk-alerts-read';
+import { CloseKey, OverlayIcon } from './overlay-parts';
+import { usePopover } from './popover';
 import { isPrice, stepPrice } from './price-step';
 import './alerts.css';
 
@@ -41,6 +43,7 @@ export function DeskAlerts({
   closePanel,
   dialog,
   setDialog,
+  bell,
 }: {
   market: VenueMarket;
   /** The venue's listed perps, so an alert named on another of them shows that market's mark and tick. */
@@ -49,11 +52,28 @@ export function DeskAlerts({
   closePanel: () => void;
   dialog: AlertDialogState | null;
   setDialog: (next: AlertDialogState | null) => void;
+  /** The top bar's key the panel hangs from. */
+  bell?: React.RefObject<HTMLButtonElement | null>;
 }) {
   const { api, userId } = useSession();
+  const hub = useRef<HTMLElement | null>(null);
+  // Escape or a press outside closes the dialog first, then the panel.
+  const closeDialog = () => {
+    setDialog(null);
+    hub.current?.focus({ preventScroll: true });
+  };
+  const { id, key } = usePopover(panel || dialog !== null, dialog ? closeDialog : closePanel, '[data-testid="perps-alerts-bell"]');
   if (!panel && !dialog) return null;
   return (
-    <div className="pda" data-testid="perps-alerts-layer">
+    <div
+      id={id}
+      className="pda"
+      data-testid="perps-alerts-layer"
+      ref={(el) => {
+        key.current = bell?.current ?? null;
+        hangFrom(el, key.current);
+      }}
+    >
       {userId ? (
         <SignedIn
           api={api}
@@ -64,35 +84,31 @@ export function DeskAlerts({
           closePanel={closePanel}
           dialog={dialog}
           setDialog={setDialog}
+          closeDialog={closeDialog}
+          hub={hub}
         />
       ) : (
-        <SignedOut
-          close={() => {
-            closePanel();
-            setDialog(null);
-          }}
-        />
+        <SignedOut />
       )}
     </div>
   );
 }
 
-function SignedOut({ close }: { close: () => void }) {
+function SignedOut() {
   const { t } = deskAlertsCopy.useCopy();
   const here = typeof location === 'undefined' ? '/trade/perps' : location.pathname + location.search;
   return (
     <section
-      className="pda-hub"
+      className="lo-panel lo-menu lo-alerts"
       role="dialog"
       aria-label={t('Alerts')}
       data-testid="perps-alerts"
       ref={focusOnOpen}
-      onKeyDown={escape(close)}
       tabIndex={-1}
     >
-      <HubHead close={close} />
-      <div className="pda-empty">
-        <Bell aria-hidden="true" className="pda-bell" />
+      <HubHead />
+      <div className="lo-alerts-empty">
+        <OverlayIcon name="bell" className="lo-alert-bell" />
         <p>{t('Signed out')}</p>
         <ButtonLink size="sm" href={`/login?redirect=${encodeURIComponent(here)}`}>
           {t('Sign in')}
@@ -111,6 +127,8 @@ function SignedIn({
   closePanel,
   dialog,
   setDialog,
+  closeDialog,
+  hub,
 }: {
   api: ApiClient;
   userId: string;
@@ -120,6 +138,8 @@ function SignedIn({
   closePanel: () => void;
   dialog: AlertDialogState | null;
   setDialog: (next: AlertDialogState | null) => void;
+  closeDialog: () => void;
+  hub: React.RefObject<HTMLElement | null>;
 }) {
   const list = useDeskAlerts(api, userId);
   const resource: ListResource = list.failure
@@ -128,15 +148,13 @@ function SignedIn({
       ? { status: 'ready', data: list.data }
       : { status: 'loading' };
   const [notice, setNotice] = useState<string | null>(null);
-  const hub = useRef<HTMLElement | null>(null);
-  const hubRef = useCallback((el: HTMLElement | null) => {
-    hub.current = el;
-    focusOnOpen(el);
-  }, []);
-  const closeDialogBackToHub = () => {
-    setDialog(null);
-    hub.current?.focus({ preventScroll: true });
-  };
+  const hubRef = useCallback(
+    (el: HTMLElement | null) => {
+      hub.current = el;
+      focusOnOpen(el);
+    },
+    [hub],
+  );
   return (
     <>
       {dialog ? (
@@ -148,9 +166,9 @@ function SignedIn({
           perps={perps}
           state={dialog}
           beside={panel}
-          onClose={closeDialogBackToHub}
+          onClose={closeDialog}
           onSaved={(words) => {
-            closeDialogBackToHub();
+            closeDialog();
             setNotice(words);
             list.reload();
           }}
@@ -164,7 +182,6 @@ function SignedIn({
           reload={list.reload}
           notice={notice}
           setNotice={setNotice}
-          close={closePanel}
           add={() => setDialog({ mode: 'create' })}
           edit={(alert) => setDialog({ mode: 'edit', alert })}
         />
@@ -175,20 +192,17 @@ function SignedIn({
 
 type ListResource = Resource<AlertList>;
 
-function HubHead({ close, add }: { close: () => void; add?: () => void }) {
+function HubHead({ add }: { add?: () => void }) {
   const { t } = deskAlertsCopy.useCopy();
   return (
-    <header className="pda-hub-head">
-      <h2 className="pda-title">{t('Alerts')}</h2>
+    <header className="lo-alerts-head">
+      <h2 className="lo-alerts-title">{t('Alerts')}</h2>
       {add ? (
-        <Button tone="quiet" size="sm" onClick={add} data-testid="perps-alerts-new">
-          <Plus aria-hidden="true" />
+        <Button tone="bare" className="lo-alerts-new" onClick={add} data-testid="perps-alerts-new">
+          <OverlayIcon name="plus" className="lo-plus-tiny" />
           {t('Add new')}
         </Button>
       ) : null}
-      <Button tone="quiet" size="sm" aria-label={t('Close alerts')} title={t('Close alerts')} onClick={close}>
-        <X aria-hidden="true" />
-      </Button>
     </header>
   );
 }
@@ -201,7 +215,6 @@ function AlertsPanel({
   reload,
   notice,
   setNotice,
-  close,
   add,
   edit,
 }: {
@@ -211,7 +224,6 @@ function AlertsPanel({
   reload: () => void;
   notice: string | null;
   setNotice: (words: string | null) => void;
-  close: () => void;
   add: () => void;
   edit: (alert: PriceAlert) => void;
 }) {
@@ -232,15 +244,14 @@ function AlertsPanel({
   const canFire = list.status === 'ready' ? list.data.evaluation : null;
   return (
     <section
-      className="pda-hub"
+      className="lo-panel lo-menu lo-alerts"
       role="dialog"
       aria-label={t('Alerts')}
       data-testid="perps-alerts"
       ref={hubRef}
-      onKeyDown={escape(close)}
       tabIndex={-1}
     >
-      <HubHead close={close} add={list.status === 'ready' ? add : undefined} />
+      <HubHead add={list.status === 'ready' ? add : undefined} />
       {notice ? (
         <p className="pda-notice" role="status">
           {notice}
@@ -253,7 +264,7 @@ function AlertsPanel({
         </p>
       ) : null}
       {list.status === 'loading' ? (
-        <p className="pda-empty" role="status" aria-busy="true">
+        <p className="lo-alerts-empty" role="status" aria-busy="true">
           {t('Loading')}
         </p>
       ) : list.status === 'failed' ? (
@@ -261,10 +272,10 @@ function AlertsPanel({
           <Failure result={list.failure} retry={reload} />
         </div>
       ) : rows.length === 0 ? (
-        <div className="pda-empty">
-          <Bell aria-hidden="true" className="pda-bell" />
+        <div className="lo-alerts-empty">
+          <OverlayIcon name="bell" className="lo-alert-bell" />
           <p>{t('Empty')}</p>
-          <Button size="sm" onClick={add} data-testid="perps-alerts-add">
+          <Button tone="bare" className="lo-btn" onClick={add} data-testid="perps-alerts-add">
             {t('Add alert')}
           </Button>
         </div>
@@ -374,20 +385,17 @@ function AlertDialog({
   const title = t(editing ? 'Edit price alert' : 'Add price alert');
   return (
     <section
-      className="pda-dialog"
+      className="lo-panel lo-alert-modal"
       data-beside={beside || undefined}
       role="dialog"
       aria-label={title}
       data-testid="perps-alert-dialog"
       ref={focusOnOpen}
-      onKeyDown={escape(onClose)}
       tabIndex={-1}
     >
-      <header className="pda-dialog-head">
-        <h2 className="pda-title">{title}</h2>
-        <Button tone="quiet" size="sm" aria-label={t('Close dialog')} title={t('Close dialog')} onClick={onClose}>
-          <X aria-hidden="true" />
-        </Button>
+      <header className="lo-alert-head">
+        <h2 className="lo-alert-title">{title}</h2>
+        <CloseKey label={t('Close dialog')} onClick={onClose} />
       </header>
       <form
         className="pda-form"
@@ -450,7 +458,7 @@ function AlertDialog({
             ) : undefined
           }
         />
-        <p className="pda-note">{t(editing?.frequency === 'every_crossing' ? 'Fires each crossing' : 'Fires once')}</p>
+        <p className="lo-alert-note">{t(editing?.frequency === 'every_crossing' ? 'Fires each crossing' : 'Fires once')}</p>
         {failure ? (
           failure.code === 'alert.venue_market_unlisted' ? (
             <p className="pda-error" role="alert">
@@ -464,9 +472,11 @@ function AlertDialog({
             <Failure result={failure} />
           )
         ) : null}
-        <footer className="pda-foot">
-          <Button onClick={onClose}>{t('Cancel')}</Button>
-          <Button tone="primary" type="submit" busy={busy} data-testid="perps-alert-save">
+        <footer className="lo-alert-foot">
+          <Button tone="bare" className="lo-btn lo-alert-cancel" onClick={onClose}>
+            {t('Cancel')}
+          </Button>
+          <Button tone="bare" className="lo-btn lo-alert-save" type="submit" busy={busy} data-testid="perps-alert-save">
             {t('Save alert')}
           </Button>
         </footer>
@@ -475,7 +485,6 @@ function AlertDialog({
   );
 }
 
-/** The market a stored alert names: the venue's symbol, or one of ours by its id. */
 /** A stored alert's condition; one stored before conditions existed is the level its direction names. */
 const conditionOf = (row: PriceAlert): AlertCondition => row.condition ?? (row.direction === 'below' ? 'less_than' : 'greater_than');
 
@@ -483,8 +492,12 @@ const conditionOf = (row: PriceAlert): AlertCondition => row.condition ?? (row.d
 function focusOnOpen(el: HTMLElement | null) {
   el?.focus({ preventScroll: true });
 }
-const escape = (close: () => void) => (event: React.KeyboardEvent) => {
-  if (event.key !== 'Escape') return;
-  event.stopPropagation();
-  close();
-};
+
+/** The panel hangs from its key: its end edge just past the key's, wherever the bar puts it. */
+function hangFrom(layer: HTMLElement | null, key: HTMLElement | null) {
+  const room = layer?.offsetParent?.getBoundingClientRect();
+  const at = key?.getBoundingClientRect();
+  if (!layer || !room || !at) return;
+  const end = getComputedStyle(layer).direction === 'rtl' ? at.left - room.left : room.right - at.right;
+  layer.style.setProperty('--pda-end', `${Math.max(8, end - 4)}px`);
+}
