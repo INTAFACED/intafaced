@@ -79,10 +79,25 @@ if [ -f "$TOP/tooling/scripts/pre-push-ci-running.mjs" ]; then
   (CDPATH= cd -- "$TOP" && node tooling/scripts/pre-push-ci-running.mjs $(awk '{print $4}' "$PUSHED")) </dev/null > "$CI_NOTE" 2>/dev/null &
   NOTE_PID=$!
 fi
+# Another notice: what CI's Test-diff guard will fail until the pull request's description names it. CI reads the
+# description live, so the line added now, or in the description the first push opens with, spends no push (#9040 and
+# #9080, project-state#3953). Check 7 (a test that failed on an earlier head) reads GitHub and stays CI's.
+GUARD_NOTE=$(mktemp)
+if [ -f "$TOP/tooling/ci/test-diff-guard.mjs" ]; then
+  (
+    CDPATH= cd -- "$TOP" || exit 0
+    branch=$(awk '$2 != "0000000000000000000000000000000000000000" { sub("^refs/heads/", "", $3); print $3; exit }' "$PUSHED")
+    body=$(gh api "repos/{owner}/{repo}/pulls?state=open&head={owner}:$branch" --jq '.[0].body // ""' 2>/dev/null)
+    out=$(PR_BODY="$body" GITHUB_BASE_REF=main GITHUB_REPOSITORY=here PR_HEAD_REPO=here node tooling/ci/test-diff-guard.mjs 2>&1) ||
+      { echo "pre-push: CI's Test-diff guard will fail this push unless the pull request's description says why. Write the line now (a notice, the push goes on):"; echo "$out" | sed -n '/FAILED/,$p'; }
+  ) </dev/null > "$GUARD_NOTE" 2>/dev/null &
+  GUARD_PID=$!
+fi
 ci_note() {
   [ -n "${NOTE_PID:-}" ] && wait "$NOTE_PID"
-  cat "$CI_NOTE"
-  rm -f "$CI_NOTE"
+  [ -n "${GUARD_PID:-}" ] && wait "$GUARD_PID"
+  cat "$CI_NOTE" "$GUARD_NOTE"
+  rm -f "$CI_NOTE" "$GUARD_NOTE"
 }
 
 # A push that brings nothing of its own skips every check below: main's commits were judged by main's CI, and a clean
