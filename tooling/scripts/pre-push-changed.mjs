@@ -13,7 +13,7 @@
  *   recorded calls, ui tokens, ops-desk catalog: the one test file, after the turbo-cached build its
  *                       package's tests need                                       the Tests job
  *   render record       render.compare.tsx, only on the parts the change most likely redraws (at most MAX_PARTS)
- *   tooling tests       each changed tooling test file, and each changed tooling/**\/x.mjs's own x.test.mjs  the tooling-tests gate
+ *   tooling tests       each changed tooling test file, each changed tooling/**\/x.mjs's own x.test.mjs and its folder's  the tooling-tests gate
  *   bug test            a fix/<n> push for a `bug` issue that adds or changes no test file (file names only), unless every
  *                       file is a generated list its own check proves (bug-test-base.mjs GENERATED_LISTS)  Bug test on the base
  * The last two are #11485: over 24 hours to 29 Nov, 19 PR runs failed the tooling-tests gate and 8 failed the bug test
@@ -174,7 +174,7 @@ export function plan({ changed, present, formatExts, registries, has, base, need
 
 /**
  * The tooling tests a push runs before it goes: each changed `tooling/**\/*.test.mjs`, and each changed (or deleted)
- * `tooling/**\/x.mjs`'s own `x.test.mjs`, when it is there. The tooling-tests gate runs them all on CI (tooling-tests.mjs);
+ * `tooling/**\/x.mjs`'s own `x.test.mjs` and its folder's (`dir/x.mjs`: `dir.test.mjs`), when they are there. The tooling-tests gate runs them all on CI (tooling-tests.mjs);
  * those that read a build (its NEEDS_BUILD) stay in CI's build job, and the caller leaves out those marked to run alone
  * (they take the checkout's index lock or fetch into its .git, beside the hook's own fetch).
  */
@@ -182,8 +182,8 @@ export function toolingTestsOf(changed, has, needsBuild = {}) {
   const out = new Set();
   for (const f of changed) {
     if (!/^tooling\/.*\.mjs$/.test(f) || /(?:^|\/)(?:node_modules|dist|\.turbo)\//.test(f)) continue;
-    const t = f.endsWith('.test.mjs') ? f : f.replace(/\.mjs$/, '.test.mjs');
-    if (has(t) && !(t in needsBuild)) out.add(t);
+    const own = f.endsWith('.test.mjs') ? [f] : [f.replace(/\.mjs$/, '.test.mjs'), `${dirname(f)}.test.mjs`];
+    for (const t of own) if (has(t) && !(t in needsBuild)) out.add(t);
   }
   return [...out].sort();
 }
