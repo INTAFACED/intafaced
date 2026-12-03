@@ -652,6 +652,26 @@ export const organizationMembers = identity.table(
   (t) => [uniqueIndex('organization_members_pk').on(t.orgId, t.userId), index('organization_members_user_idx').on(t.userId)],
 );
 
+/** Pending organization seat invitations; a seat moves to `organization_members` only when the invitee accepts it. */
+export const organizationMemberInvites = identity.table(
+  'organization_member_invites',
+  {
+    orgId: uuid('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    role: text('role').notNull(),
+    invitedBy: uuid('invited_by')
+      .notNull()
+      .references(() => users.id),
+    secondApproverId: uuid('second_approver_id').references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('organization_member_invites_pk').on(t.orgId, t.userId), index('organization_member_invites_user_idx').on(t.userId)],
+);
+
 /** Which product tier an account is on (J-ops-console-04 #11); the tiers themselves are the IDENTITY_ACCOUNT_TIERS owner setting. */
 export const accountTierAssignments = identity.table('account_tier_assignments', {
   userId: uuid('user_id')
@@ -791,6 +811,7 @@ export const schema = {
   waitlistEntries,
   organizations,
   organizationMembers,
+  organizationMemberInvites,
   actionApprovals,
   actionApprovalVotes,
 };

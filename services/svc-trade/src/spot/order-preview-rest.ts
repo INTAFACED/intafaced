@@ -5,7 +5,7 @@ import type { EdgeRequest } from '@intafaced/contracts';
 import { createEdgeContext } from '@intafaced/contracts/edge';
 import { formatAmount, mul, mulBps, parseAmount, type Amount } from '@intafaced/ledger-client';
 import type { MarketAction } from '@intafaced/exchange-contract';
-import type { MarketLifecyclePort } from '../market-lifecycle.js';
+import { isPaperOption, type MarketLifecyclePort } from '../market-lifecycle.js';
 import {
   assertMarketOpen,
   assertOutsideOpeningWindow,
@@ -533,8 +533,9 @@ export function registerSpotOrderPreviewRest(app: FastifyInstance, deps: SpotOrd
     // A market sell's best bid: its fee is figured there, the most its proceeds can be (it fills at the bid or lower).
     let sellBid: Amount | null = null;
     const needsBestAsk =
-      (orderType === 'market' && side === 'buy') ||
-      (orderType === 'limit' && side === 'buy' && (tif === 'GTC' || tif === 'GTD') && limitPrice !== null);
+      !isPaperOption(market) &&
+      ((orderType === 'market' && side === 'buy') ||
+        (orderType === 'limit' && side === 'buy' && (tif === 'GTC' || tif === 'GTD') && limitPrice !== null));
     const bestAsk = needsBestAsk && deps.bestAsk ? await deps.bestAsk(market.id) : null;
     if (orderType === 'market' && side === 'buy') {
       try {

@@ -58,8 +58,10 @@ describe('the verification approval request', () => {
 });
 
 describe('the verification case row', () => {
-  it('holds the form unless the case waits and names a verification', () => {
+  it('holds the form unless the case waits and names a verification, and holds when screeningHeld is true', () => {
     expect(kycApproveHold(RECORD, 'submitted')).toBeNull();
+    expect(kycApproveHold(RECORD, 'submitted', false)).toBeNull();
+    expect(kycApproveHold(RECORD, 'submitted', true)).toContain('sanctions match');
     expect(kycApproveHold(RECORD, 'approved')).toContain('This one is approved');
     expect(kycApproveHold(null, 'submitted')).toContain('names no verification id');
   });
@@ -70,11 +72,25 @@ describe('the verification case row', () => {
         { key: 'recordId', label: 'Verification id', kind: 'text', detail: true, value: RECORD },
         { key: 'state', label: 'State', kind: 'text', detail: false, value: 'submitted' },
         { key: 'tier', label: 'Level', kind: 'text', detail: false, value: 'full' },
+        { key: 'screeningHeld', label: 'Held on screening match', kind: 'bool', detail: false, value: false },
       ],
     };
     const html = renderToStaticMarkup(<KycApprove row={row} userId={ctx.session.userId} onChanged={() => {}} />);
     expect(html).toContain('data-testid="kyc-approve"');
     expect(html).toContain('at level full');
+  });
+  it('holds approval on the desk when the case is held on a screening match', () => {
+    const row: Row = {
+      id: 'case-2',
+      cells: [
+        { key: 'recordId', label: 'Verification id', kind: 'text', detail: true, value: RECORD },
+        { key: 'state', label: 'State', kind: 'text', detail: false, value: 'submitted' },
+        { key: 'tier', label: 'Level', kind: 'text', detail: false, value: 'basic' },
+        { key: 'screeningHeld', label: 'Held on screening match', kind: 'bool', detail: false, value: true },
+      ],
+    };
+    const html = renderToStaticMarkup(<KycApprove row={row} userId={ctx.session.userId} onChanged={() => {}} />);
+    expect(html).toContain('sanctions match');
   });
 });
 

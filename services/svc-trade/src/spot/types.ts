@@ -133,8 +133,10 @@ export interface Market {
   readonly futuresFamily?: 'linear' | 'inverse' | null;
   /** Asset a futures market settles in. Null on non-futures. Never defaulted to anything but the quote asset. */
   readonly futuresSettleAsset?: string | null;
-  /** Futures contract multiplier as recorded on the row. Null when the market never recorded one. */
+  /** Contract multiplier as recorded on the row (futures and options). Null when the market never recorded one. */
   readonly contractSize?: Amount | null;
+  /** An options market's contract terms. Absent on every other kind, and on reads that did not select them. */
+  readonly option?: { readonly type: 'call' | 'put'; readonly strike: Amount; readonly expiryAt: Date };
 }
 
 /** One amend or replace of an order, as listed by GET /api/v1/orders/:id/amendments. */

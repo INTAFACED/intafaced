@@ -5,6 +5,7 @@ import { AuthError, assertDelegateCannotGrant, type AuthService } from './auth/a
 import { optionalFactorProof, guardedApiKeyAction } from './auth/api-key-fresh-factor.js';
 import { ATTRIBUTION_MISSING, AttributionError, attributedSurfaces, requireAttribution } from './auth/four-eyes.js';
 import { assertEdgeSignedRequest, requestSignAls, requestSignWireSchema } from './auth/api-key-request-sign.js';
+import { assertNotOrderKeyOnLegacyDoor } from './auth/api-key-signs-by-default.js';
 import { userCopy } from './user-copy.js';
 
 const stampView = z.object({
@@ -110,6 +111,7 @@ export function createApiKeyAttributionRouter(auth: AuthService) {
         .mutation(async ({ ctx, input }) => {
           try {
             assertDelegateCannotGrant(ctx.principal.kid);
+            assertNotOrderKeyOnLegacyDoor(input.scopes);
             return await guardedApiKeyAction(
               auth,
               ctx.principal,
