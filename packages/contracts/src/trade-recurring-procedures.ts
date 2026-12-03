@@ -86,13 +86,18 @@ export const recurringRuleSchema = z.object({
     owner: z.string(),
     agentAddress: z.string(),
     agentName: z.string(),
+    validUntil: z.string().nullable().optional(),
+    renewBefore: z.string().nullable().optional(),
+    needsRenewal: z.boolean().optional(),
   }),
   /**
-   * The recurring-buy agent permission the person's wallet is asked to sign, while the rule is signing: only in their own
-   * signed-in session; an API key never gets it, since no key may grant authority over the venue account.
+   * The recurring-buy agent permission action the person's wallet is asked to sign (`approve_agent` while signing or
+   * renewing before expiry, or `revoke_agent` once the last live recurring buy ends): only in their own signed-in
+   * session; an API key never gets it, since no key may grant authority over the venue account.
    */
   next: z
     .object({
+      step: z.enum(['approve_agent', 'revoke_agent']).optional(),
       actionKey: z.string(),
       digest: z.string(),
       typedData: z.object({

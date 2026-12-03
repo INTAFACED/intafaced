@@ -1232,8 +1232,19 @@ export const protectionAgentSchema = z.object({
   agentName: z.string(),
   approved: z.boolean(),
   validUntil: z.string().nullable(),
+  renewBefore: z.string().nullable().optional(),
+  needsRenewal: z.boolean().optional(),
+  activeUses: z.number().int().nonnegative().optional(),
+  revokePending: z.boolean().optional(),
 });
 export type ProtectionAgent = z.infer<typeof protectionAgentSchema>;
+
+export const agentRevokeAnswerSchema = z.object({
+  revoked: z.literal(true),
+  agentAddress: z.string().nullable(),
+  revoke: preparedAnswerSchema.nullable(),
+});
+export type AgentRevokeAnswer = z.infer<typeof agentRevokeAnswerSchema>;
 
 /**
  * `POST /api/v1/venue/protections/breakeven` (svc-trade src/venue/protections.ts `breakeven`): the fee-adjusted

@@ -36,6 +36,7 @@ export interface EngineProtectionStore {
   createOnce(p: EngineProtection): Promise<EngineProtection>;
   get(userId: string, id: string): Promise<EngineProtection | null>;
   listForOwner(userId: string, owner: string): Promise<readonly EngineProtection[]>;
+  listForUser(userId: string): Promise<readonly EngineProtection[]>;
   /** Every protection still armed or firing, oldest first (the engine's work). */
   live(): Promise<readonly EngineProtection[]>;
   /** A trailing stop's new best price, while it is armed. */
@@ -66,6 +67,9 @@ export class InMemoryEngineProtectionStore implements EngineProtectionStore {
   }
   async listForOwner(userId: string, owner: string) {
     return [...this.rows.values()].filter((r) => r.userId === userId && r.owner === owner);
+  }
+  async listForUser(userId: string) {
+    return [...this.rows.values()].filter((r) => r.userId === userId);
   }
   async live() {
     return [...this.rows.values()].filter((r) => r.status === 'armed' || r.status === 'firing');
@@ -171,6 +175,12 @@ export class SqlEngineProtectionStore implements EngineProtectionStore {
   async listForOwner(userId: string, owner: string) {
     const rows = await this.sql<Row[]>`
       SELECT * FROM trade.user_venue_engine_protections WHERE user_id = ${userId} AND owner = ${owner} ORDER BY created_at, id`;
+    return rows.map(fromRow);
+  }
+
+  async listForUser(userId: string) {
+    const rows = await this.sql<Row[]>`
+      SELECT * FROM trade.user_venue_engine_protections WHERE user_id = ${userId} ORDER BY created_at, id`;
     return rows.map(fromRow);
   }
 

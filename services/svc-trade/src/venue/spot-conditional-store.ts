@@ -59,6 +59,7 @@ export interface SpotConditionalStore {
   createOnce(row: SpotConditional): Promise<SpotConditional>;
   get(userId: string, id: string): Promise<SpotConditional | null>;
   listForOwner(userId: string, owner: string): Promise<readonly SpotConditional[]>;
+  listForUser(userId: string): Promise<readonly SpotConditional[]>;
   /** Every order still live, oldest first (the engine's work). */
   live(): Promise<readonly SpotConditional[]>;
   /**
@@ -83,6 +84,9 @@ export class InMemorySpotConditionalStore implements SpotConditionalStore {
   }
   async listForOwner(userId: string, owner: string) {
     return [...this.rows.values()].filter((r) => r.userId === userId && r.owner === owner);
+  }
+  async listForUser(userId: string) {
+    return [...this.rows.values()].filter((r) => r.userId === userId);
   }
   async live() {
     return [...this.rows.values()].filter((r) => LIVE_SPOT_STATUSES.includes(r.status));
@@ -194,6 +198,12 @@ export class SqlSpotConditionalStore implements SpotConditionalStore {
   async listForOwner(userId: string, owner: string) {
     const rows = await this.sql<Row[]>`
       SELECT * FROM trade.user_venue_spot_conditionals WHERE user_id = ${userId} AND owner = ${owner} ORDER BY created_at, id`;
+    return rows.map(fromRow);
+  }
+
+  async listForUser(userId: string) {
+    const rows = await this.sql<Row[]>`
+      SELECT * FROM trade.user_venue_spot_conditionals WHERE user_id = ${userId} ORDER BY created_at, id`;
     return rows.map(fromRow);
   }
 

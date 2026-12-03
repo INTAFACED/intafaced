@@ -55,11 +55,13 @@ const OTHER_ROUTES = [
   { method: 'POST', url: '/api/v1/venue/protections/breakeven', payload: { owner: OWNER } },
   { method: 'POST', url: '/api/v1/venue/protections/move', payload: { owner: OWNER } },
   { method: 'POST', url: '/api/v1/venue/protection-agent/prepare', payload: { owner: OWNER } },
+  { method: 'POST', url: '/api/v1/venue/protection-agent/revoke', payload: { owner: OWNER } },
   // Conditional spot orders (J-cex-spot-08): the list, a new one, a cancel and the approval of the spot-order key.
   { method: 'GET', url: `/api/v1/venue/spot-orders?owner=${OWNER}` },
   { method: 'POST', url: '/api/v1/venue/spot-orders', payload: { owner: OWNER } },
   { method: 'DELETE', url: `/api/v1/venue/spot-orders/${ACCOUNT}` },
   { method: 'POST', url: '/api/v1/venue/spot-agent/prepare', payload: { owner: OWNER } },
+  { method: 'POST', url: '/api/v1/venue/spot-agent/revoke', payload: { owner: OWNER } },
 ] as const;
 
 describe('a connected agent key on the venue routes (J-agents-21 #9)', () => {

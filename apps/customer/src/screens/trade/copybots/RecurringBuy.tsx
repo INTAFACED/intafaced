@@ -512,12 +512,32 @@ function RecurringManage({ ruleId, onClose }: { ruleId: string; onClose: () => v
   const [rule, setRule] = useState<RecurringRule | null>(null);
   const read = useResource((signal) => api.recurringGet(ruleId, signal), `recurring-get:${ruleId}`);
   const shown = rule ?? (read.resource.status === 'ready' ? read.resource.data : null);
+  const wallet = useWallet();
+  const owner = useOwner();
   const [amount, setAmount] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const ended = shown ? shown.status === 'terminated' || shown.status === 'completed' : true;
+  const isRevoke = shown?.next?.step === 'revoke_agent';
+  const isRenew = !isRevoke && shown?.venue.needsRenewal === true;
+
+  async function permitRule(target: RecurringRule): Promise<ApiResult<RecurringRule>> {
+    const next = target.next;
+    if (!next || !owner) return { ok: true, data: target };
+    const parsed = preparedAnswerSchema.shape.prepared.shape.typedData.safeParse(next.typedData);
+    if (!parsed.success) return failed('trade.recurring_wallet_failed');
+    const signed = await wallet.sign({ kind: 'typedData', typedData: walletTypedData(parsed.data) });
+    if (signed.status !== 'signed') {
+      return failed(signed.status === 'rejected' ? 'trade.recurring_wallet_rejected' : 'trade.recurring_wallet_failed');
+    }
+    return api.recurringSubmitPermission({
+      ruleId: target.ruleId,
+      actionKey: next.actionKey,
+      signature: { digest: next.digest, signature: signed.signature, signedBy: owner },
+    });
+  }
 
   async function run(f: () => Promise<ApiResult<RecurringRule>>, done: (r: RecurringRule) => string) {
     setBusy(true);
@@ -547,9 +567,37 @@ function RecurringManage({ ruleId, onClose }: { ruleId: string; onClose: () => v
               },
               { label: t('Trades on'), value: t('Your {venue} account {owner}', { venue: shown.venue.name, owner: shown.venue.owner }) },
               { label: t('Agent permission'), value: `${shown.venue.agentName} ${shown.venue.agentAddress}` },
+              ...(shown.venue.validUntil ? [{ label: t('Permission expires'), value: shown.venue.validUntil }] : []),
             ]}
           />
           <TestMark test={shown.venue.test} />
+          {shown.next ? (
+            <div className="lt-actions">
+              <InfoNote>
+                {isRevoke
+                  ? t('Our server stopped signing. Revoke the old agent permission on the venue with your wallet.')
+                  : isRenew
+                    ? t('Your agent permission expires soon. Sign the new one before it ends so the bot keeps running.')
+                    : t('Nothing is placed until your wallet signs the agent permission.')}
+              </InfoNote>
+              <Button
+                tone="primary"
+                disabled={busy || !owner}
+                onClick={() =>
+                  void run(
+                    () => permitRule(shown),
+                    () => t('Agent permission updated.'),
+                  )
+                }
+              >
+                {isRevoke
+                  ? t('Revoke the agent permission on the venue')
+                  : isRenew
+                    ? t('Renew the agent permission')
+                    : t('Sign the agent permission')}
+              </Button>
+            </div>
+          ) : null}
           {shown.status === 'suspended_insufficient_funds' ? (
             <InfoNote tone="warn">
               {t('Suspended: your venue account had less than {amount} {asset} free. It resumes by itself once the funds arrive.', {

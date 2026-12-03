@@ -11,6 +11,7 @@ import { InMemoryAutoTopUpStore } from './auto-top-up-store.js';
 import { AutoTopUpError, VenueAutoTopUp, autoTopUpChangeKey } from './auto-top-up.js';
 import { HttpUserVenue } from './http-user-venue.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
+import { InMemoryServerAgentKeyStore } from './server-agent-keys.js';
 import { UserVenueDoor } from './user-venue-door.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
@@ -44,6 +45,7 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
   let door: UserVenueDoor;
   let actions: InMemoryPreparedActionStore;
   let store: InMemoryAutoTopUpStore;
+  let keys: InMemoryServerAgentKeyStore;
   let freeze: MemoryFreezeRead;
   let engine: VenueAutoTopUp;
   let n = 0;
@@ -54,7 +56,7 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
   let owner: string;
   let person: Principal;
 
-  const newEngine = () => new VenueAutoTopUp({ door, store, keySeed: SEED, freeze, now: () => new Date() });
+  const newEngine = () => new VenueAutoTopUp({ door, store, keys, keySeed: SEED, freeze, now: () => new Date() });
 
   beforeEach(async () => {
     sim.setMark(ETH, a('3000'));
@@ -73,6 +75,7 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
       now: () => new Date(),
     } as never);
     store = new InMemoryAutoTopUpStore();
+    keys = new InMemoryServerAgentKeyStore();
     freeze = new MemoryFreezeRead();
     engine = newEngine();
     const tag = id('person');
@@ -334,19 +337,27 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
     expect(store.permissions.size).toBe(0);
   });
 
-  it('turned off, it sends nothing; turned on again, its cap counts afresh and its keys never repeat', async () => {
+  it('turned off, it stops signing and offers revoke; turned on again, it uses a new key, its cap counts afresh and its keys never repeat', async () => {
     await isolatedLong();
     const start = await position();
     const level = sub(start.withResult, a('20'));
-    await turnOn({ level, each: '10', cap: '10', permissionCap: '100' });
+    const initial = await turnOn({ level, each: '10', cap: '10', permissionCap: '100' });
+    const firstAgent = initial.permission!.agentAddress;
     await marginTo(sub(level, a('1')));
     expect(await engine.tick()).toEqual({ sent: 1 });
     await engine.tick();
-    await engine.off(person, owner, ETH);
+    const turnedOff = await engine.off(person, owner, ETH);
+    expect(turnedOff.next?.step).toBe('revoke_agent');
     await marginTo(sub(level, a('1')));
     expect(await engine.tick()).toEqual({ sent: 0 });
     const on = await engine.set(person, { owner, symbol: ETH, triggerLevel: formatAmount(level), amountEach: '10', cap: '10' });
     expect(on.setting).toMatchObject({ on: true, added: '0', room: '10' });
+    expect(on.permission!.agentAddress).not.toBe(firstAgent);
+    expect(on.permission!.approved).toBe(false);
+    expect(on.next?.step).toBe('approve_agent');
+    // Nothing is sent until the new key is signed by the wallet.
+    expect(await engine.tick()).toEqual({ sent: 0 });
+    await engine.submitPermission(person, { owner, symbol: ETH, actionKey: on.next!.actionKey, signature: await signed(on.next!) });
     expect(await engine.tick()).toEqual({ sent: 1 });
     expect(store.rows.map((r) => r.changeKey)).toEqual([`margin:${owner}:eth-perp:auto:1`, `margin:${owner}:eth-perp:auto:2`]);
     expect((await position()).margin).toBe(add(start.margin, a('20')));

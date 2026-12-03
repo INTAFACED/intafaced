@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
-import { keccak256, toHex, type TypedDataDefinition } from 'viem';
-import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
+import type { TypedDataDefinition } from 'viem';
+import type { PrivateKeyAccount } from 'viem/accounts';
 import { add, compare, formatAmount, isNegative, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { Principal } from '@intafaced/auth';
 import { autoTopUpViewSchema } from '@intafaced/contracts/trade-auto-top-up-procedures';
@@ -17,7 +17,15 @@ import {
 import type { AccountFreezeRead } from '../quant/live-run/ports.js';
 import type { AutoTopUpAdd, AutoTopUpPermission, AutoTopUpSetting, AutoTopUpStore } from './auto-top-up-store.js';
 import { engineActor } from './protections.js';
-import type { UserVenueDoor } from './user-venue-door.js';
+import { freezePrincipal } from './self-freeze.js';
+import {
+  InMemoryServerAgentKeyStore,
+  ServerAgentKeys,
+  serverAgentApprovalKey,
+  type ServerAgentKeyStore,
+  type ServerAgentVenueStatus,
+} from './server-agent-keys.js';
+import { isInteractive, type UserVenueDoor } from './user-venue-door.js';
 
 /**
  * AUTO TOP-UP OF AN ISOLATED POSITION'S MARGIN ON THE PERSON'S OWN VENUE ACCOUNT (J-derivatives-06 #4; D-margin-04).
@@ -40,7 +48,7 @@ import type { UserVenueDoor } from './user-venue-door.js';
 
 const AUTO_TOP_UP_AGENT_NAME = 'auto-top-up';
 /** The auto top-up agent permission's business key on one venue account. */
-const autoTopUpAgentKey = (owner: string, agentAddress: string) => `auto-top-up-agent:${owner.toLowerCase()}:${agentAddress.toLowerCase()}`;
+const autoTopUpAgentKey = (owner: string, agentAddress: string) => serverAgentApprovalKey('auto-top-up', owner, agentAddress);
 /** The business key of one top-up: the account, the market and the top-up's sequence, never a random id. */
 export const autoTopUpChangeKey = (owner: string, symbol: string, sequence: number) =>
   `margin:${owner.toLowerCase()}:${symbol.toLowerCase()}:auto:${sequence}`;
@@ -73,6 +81,7 @@ const NEXT_TYPED_DATA = autoTopUpViewSchema.shape.next.unwrap().shape.typedData;
 export interface AutoTopUpDeps {
   readonly door: UserVenueDoor;
   readonly store: AutoTopUpStore;
+  readonly keys?: ServerAgentKeyStore;
   /** `TRADE_AGENT_KEY_SEED`: the owner's secret the auto top-up key derives from. Blank refuses every auto top-up. */
   readonly keySeed: string;
   /** The person's own account freeze (J-wallet-13), read before each top-up is sent. Null, or a read that fails, sends nothing. */
@@ -112,20 +121,29 @@ const log = (msg: string, fields: Record<string, unknown>) =>
 export class VenueAutoTopUp {
   /** Settings this process is driving now, so two passes never act on one position at once in this process. */
   private readonly driving = new Set<string>();
+  private readonly keys: ServerAgentKeys;
 
-  constructor(private readonly deps: AutoTopUpDeps) {}
+  constructor(private readonly deps: AutoTopUpDeps) {
+    this.keys = new ServerAgentKeys({
+      store: deps.keys ?? new InMemoryServerAgentKeyStore(),
+      keySeed: deps.keySeed,
+      now: deps.now,
+    });
+  }
 
-  /** The venue agent key INTAFACED holds for one person's auto top-up on one venue account. Derived, never stored. */
-  agentKey(userId: string, owner: string): PrivateKeyAccount {
+  private requireSeed(): void {
     if (this.deps.keySeed.trim() === '') {
       throw new AutoTopUpError(
         'No key seed is set for the auto top-up agent key (owner value blank), so auto top-up does not run',
         'trade.auto_top_up_agent_key_unset',
       );
     }
-    return privateKeyToAccount(
-      keccak256(toHex(`intafaced auto top-up key\u0000${this.deps.keySeed}\u0000${userId}\u0000${owner.toLowerCase()}`)),
-    );
+  }
+
+  /** The venue agent key INTAFACED holds for one person's auto top-up on one venue account and generation. Derived, never stored. */
+  agentKey(userId: string, owner: string, generation = 0): PrivateKeyAccount {
+    this.requireSeed();
+    return this.keys.derive('auto-top-up', userId, owner, generation);
   }
 
   private async read(owner: string, symbol: string) {
@@ -140,11 +158,6 @@ export class VenueAutoTopUp {
     return { account, venue, asset };
   }
 
-  private async permitted(venue: UserVenue, account: UserVenueAccount, agentAddress: string): Promise<boolean> {
-    const listed = (await venue.agents(account)).value.find((a) => a.address.toLowerCase() === agentAddress);
-    return !!listed && (listed.validUntil === null || listed.validUntil.getTime() > this.deps.now().getTime());
-  }
-
   async get(principal: Principal, owner: string, symbol: string): Promise<AutoTopUpView> {
     const { account, venue, asset } = await this.read(owner, symbol);
     return this.view(principal, { venue, account, asset }, symbol);
@@ -156,6 +169,9 @@ export class VenueAutoTopUp {
    */
   async set(principal: Principal, input: AutoTopUpSetInput): Promise<AutoTopUpView> {
     const { account, venue, asset } = await this.read(input.owner, input.symbol);
+    if (this.deps.freeze && (await this.deps.freeze.frozen(principal.userId))) {
+      throw new AutoTopUpError('Your account is frozen, so auto top-up cannot be turned on', 'trade.auto_top_up_not_asked');
+    }
     const triggerLevel = amountField(input.triggerLevel, 'Margin level');
     const amountEach = amountField(input.amountEach, 'Amount each top-up');
     const cap = amountField(input.cap, 'Cap');
@@ -173,7 +189,14 @@ export class VenueAutoTopUp {
         'trade.auto_top_up_no_position',
       );
     }
-    const agent = this.agentKey(principal.userId, account.owner).address.toLowerCase();
+    this.requireSeed();
+    const key = await this.keys.ensureActive(
+      principal.userId,
+      account.venueId,
+      account.owner,
+      'auto-top-up',
+      venue.venue.agentValidityMaxMs,
+    );
     const at = this.deps.now();
     let permission = await this.deps.store.permission(principal.userId, account.venueId, account.owner);
     const askedCap = typeof input.permissionCap === 'string' && input.permissionCap.trim() !== '' ? input.permissionCap : null;
@@ -183,7 +206,7 @@ export class VenueAutoTopUp {
         userId: principal.userId,
         venueId: account.venueId,
         owner: account.owner,
-        agentAddress: agent,
+        agentAddress: key.agentAddress,
         asset,
         cap: permissionCap,
         createdAt: at,
@@ -194,6 +217,9 @@ export class VenueAutoTopUp {
         'trade.auto_top_up_field_invalid',
         'Agent permission cap',
       );
+    } else if (permission.agentAddress !== key.agentAddress) {
+      await this.deps.store.rotatePermissionAgent(principal.userId, account.venueId, account.owner, key.agentAddress);
+      permission = { ...permission, agentAddress: key.agentAddress };
     }
     await this.deps.store.save({
       id: randomUUID(),
@@ -209,22 +235,39 @@ export class VenueAutoTopUp {
     return this.view(principal, { venue, account, asset }, input.symbol);
   }
 
-  /** The wallet's signature of the auto top-up permission, sent once under its key. */
+  /** The wallet's signature of an auto top-up agent action (approve, renewal or revoke), sent once under its key. */
   async submitPermission(
     principal: Principal,
     input: { owner: string; symbol: string; actionKey: string; signature: { digest: string; signature: string; signedBy: string } },
   ): Promise<AutoTopUpView> {
     const { account, venue, asset } = await this.read(input.owner, input.symbol);
     const permission = await this.deps.store.permission(principal.userId, account.venueId, account.owner);
-    if (!permission || input.actionKey !== autoTopUpAgentKey(account.owner, permission.agentAddress)) {
+    const classified = await this.keys.classifyActionKey(principal.userId, account.venueId, account.owner, 'auto-top-up', input.actionKey);
+    const legacy = permission !== null && input.actionKey === autoTopUpAgentKey(account.owner, permission.agentAddress);
+    if (classified === null && !legacy) {
       throw new AutoTopUpError(
         `${JSON.stringify(input.actionKey)} is not this account's auto top-up permission`,
         'trade.auto_top_up_not_asked',
       );
     }
+    const step = classified?.step ?? 'approve_agent';
+    if (step === 'revoke_agent') {
+      const answer = await this.deps.door.submit(principal, input.actionKey, input.signature);
+      if (answer.outcome.definite && !answer.outcome.accepted) {
+        throw new AutoTopUpError(`The venue refused the agent revoke: ${answer.outcome.refusal.detail}`, 'trade.auto_top_up_not_asked');
+      }
+      return this.view(principal, { venue, account, asset }, input.symbol);
+    }
+    if (this.deps.freeze && (await this.deps.freeze.frozen(principal.userId))) {
+      throw new AutoTopUpError('Your account is frozen, so no agent permission is sent', 'trade.auto_top_up_not_asked');
+    }
     const answer = await this.deps.door.submit(principal, input.actionKey, input.signature);
     if (answer.outcome.definite && !answer.outcome.accepted) {
       throw new AutoTopUpError(`The venue refused the agent permission: ${answer.outcome.refusal.detail}`, 'trade.auto_top_up_not_asked');
+    }
+    const status = await this.keys.statusOnVenue(principal.userId, 'auto-top-up', venue, account);
+    if (status.active && permission && permission.agentAddress !== status.active.agentAddress) {
+      await this.deps.store.rotatePermissionAgent(principal.userId, account.venueId, account.owner, status.active.agentAddress);
     }
     return this.view(principal, { venue, account, asset }, input.symbol);
   }
@@ -233,7 +276,41 @@ export class VenueAutoTopUp {
     const { account, venue, asset } = await this.read(owner, symbol);
     const setting = await this.deps.store.setting({ userId: principal.userId, venueId: account.venueId, owner: account.owner, symbol });
     if (setting?.enabled) await this.deps.store.turnOff(setting.id, this.deps.now());
+    const stillEnabled = (await this.deps.store.listForUser(principal.userId)).some(
+      (s) => s.venueId === account.venueId && s.owner.toLowerCase() === account.owner.toLowerCase() && s.enabled,
+    );
+    if (!stillEnabled && this.deps.keySeed.trim() !== '') {
+      await this.keys.stopKey(principal.userId, account.venueId, account.owner, 'auto-top-up', 'last_use_ended');
+    }
     return this.view(principal, { venue, account, asset }, symbol);
+  }
+
+  /**
+   * Account freeze (self, support or staff): turns off every auto top-up setting of the user, settles any unsigned
+   * `sending` top-up as refused so nothing resumes on lift, stops our server-side signing of the auto top-up key at once,
+   * and prepares `revoke_agent` for the wallet.
+   */
+  async applySelfFreeze(userId: string): Promise<void> {
+    const at = this.deps.now();
+    const settings = await this.deps.store.listForUser(userId);
+    const permissions = await this.deps.store.permissionsForUser(userId);
+    const extraOwners = [
+      ...settings.map((s) => ({ venueId: s.venueId, owner: s.owner })),
+      ...permissions.map((p) => ({ venueId: p.venueId, owner: p.owner })),
+    ];
+    const actor = engineActor(userId, 'none');
+    for (const s of settings) {
+      if (s.enabled) await this.deps.store.turnOff(s.id, at);
+      for (const a of (await this.deps.store.adds(s.id)).filter((x) => x.state === 'sending')) {
+        const stored = await this.deps.door.stored(actor, a.changeKey);
+        if (!stored || stored.signature === null) {
+          await this.deps.store.settle({ settingId: a.settingId, sequence: a.sequence, state: 'refused', refusal: 'account_frozen', at });
+        }
+      }
+    }
+    if (this.deps.keySeed.trim() !== '') {
+      await this.keys.freezeUser(this.deps.door, freezePrincipal(userId, 'none'), userId, 'auto-top-up', extraOwners);
+    }
   }
 
   // ── the engine ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -278,9 +355,13 @@ export class VenueAutoTopUp {
       return 0;
     }
     if (!s.armed) return 0;
-    // The agent key signs nothing the venue does not list approved, and nothing for a frozen account: the crossing stays
-    // unclaimed, and is judged again on the next pass.
-    if (!(await this.permitted(venue, account, permission.agentAddress))) return 0;
+    // The agent key signs nothing the venue does not list approved, nothing whose server key was stopped, and nothing for
+    // a frozen account: the crossing stays unclaimed.
+    const keyStatus = await this.keys.statusOnVenue(s.userId, 'auto-top-up', venue, account);
+    if (!keyStatus.approved || !keyStatus.active) return 0;
+    if (permission.agentAddress !== keyStatus.active.agentAddress) {
+      await this.deps.store.rotatePermissionAgent(s.userId, s.venueId, s.owner, keyStatus.active.agentAddress);
+    }
     if (!this.deps.freeze) throw new Error('the account freeze cannot be read here, so our engine sends no top-up');
     if (await this.deps.freeze.frozen(s.userId)) return 0;
     const claimed = await this.deps.store.claim({
@@ -296,15 +377,24 @@ export class VenueAutoTopUp {
 
   /** One top-up: prepared (or the stored one read back), signed by the auto top-up key, and sent once. */
   private async send(row: AutoTopUpAdd): Promise<void> {
-    const signer = this.agentKey(row.userId, row.owner);
-    const address = signer.address.toLowerCase();
-    if (address !== row.agentAddress) throw new Error(`top-up ${row.changeKey} was claimed for another agent key; nothing is signed`);
-    if (!this.deps.freeze) throw new Error('the account freeze cannot be read here, so our engine sends no top-up');
-    if (await this.deps.freeze.frozen(row.userId)) return; // left sending: sent once the freeze is lifted
-    const actor = engineActor(row.userId, 'none');
+    this.requireSeed();
     const settle = async (state: 'added' | 'refused', refusal: string | null) => {
       await this.deps.store.settle({ settingId: row.settingId, sequence: row.sequence, state, refusal, at: this.deps.now() });
     };
+    if (!this.deps.freeze) throw new Error('the account freeze cannot be read here, so our engine sends no top-up');
+    if (await this.deps.freeze.frozen(row.userId)) {
+      await settle('refused', 'account_frozen');
+      return;
+    }
+    const venue = await this.deps.door.venue();
+    const signing = await this.keys.signingKeyFor(row.userId, row.venueId, row.owner, 'auto-top-up', { venue });
+    if (!signing) {
+      await settle('refused', 'agent_key_stopped');
+      return;
+    }
+    const { signer, key: activeKey } = signing;
+    const address = activeKey.agentAddress;
+    const actor = engineActor(row.userId, 'none');
     let answer: Awaited<ReturnType<UserVenueDoor['prepare']>>;
     try {
       answer = await this.deps.door.prepare(actor, {
@@ -353,11 +443,22 @@ export class VenueAutoTopUp {
     symbol: string,
   ): Promise<AutoTopUpView> {
     const { venue, account, asset } = at;
-    const [positions, permission, setting] = await Promise.all([
+    const [positions, storedPermission, setting, allSettings] = await Promise.all([
       venue.positions(account),
       this.deps.store.permission(principal.userId, account.venueId, account.owner),
       this.deps.store.setting({ userId: principal.userId, venueId: account.venueId, owner: account.owner, symbol }),
+      this.deps.store.listForUser(principal.userId),
     ]);
+    const keyStatus =
+      this.deps.keySeed.trim() !== '' ? await this.keys.statusOnVenue(principal.userId, 'auto-top-up', venue, account) : null;
+    let permission = storedPermission;
+    if (permission && keyStatus?.active && permission.agentAddress !== keyStatus.active.agentAddress) {
+      await this.deps.store.rotatePermissionAgent(principal.userId, account.venueId, account.owner, keyStatus.active.agentAddress);
+      permission = { ...permission, agentAddress: keyStatus.active.agentAddress };
+    }
+    const hasEnabled = allSettings.some(
+      (s) => s.venueId === account.venueId && s.owner.toLowerCase() === account.owner.toLowerCase() && s.enabled,
+    );
     const position = positions.value.find((p) => isOpenIsolated(p, symbol)) ?? null;
     const adds = setting ? await this.deps.store.adds(setting.id) : [];
     return {
@@ -373,7 +474,7 @@ export class VenueAutoTopUp {
             asOf: positions.asOf.toISOString(),
           }
         : null,
-      permission: permission ? await this.permissionView(venue, account, permission) : null,
+      permission: permission && keyStatus ? await this.permissionView(permission, keyStatus) : null,
       setting: setting ? this.settingView(setting, adds) : null,
       topUps: adds.map((a) => ({
         sequence: a.sequence,
@@ -384,19 +485,23 @@ export class VenueAutoTopUp {
         refusal: a.refusal,
         at: a.createdAt.toISOString(),
       })),
-      next: permission ? await this.next(principal, { venue, account }, permission) : null,
+      next: permission && keyStatus ? await this.next(principal, { venue, account }, keyStatus, hasEnabled) : null,
     };
   }
 
-  private async permissionView(venue: UserVenue, account: UserVenueAccount, permission: AutoTopUpPermission) {
+  private async permissionView(permission: AutoTopUpPermission, keyStatus: ServerAgentVenueStatus) {
     const used = await this.deps.store.used(permission);
     return {
-      agentAddress: permission.agentAddress,
+      agentAddress: keyStatus.active?.agentAddress ?? permission.agentAddress,
       agentName: AUTO_TOP_UP_AGENT_NAME,
-      approved: await this.permitted(venue, account, permission.agentAddress),
+      approved: keyStatus.approved && keyStatus.active !== null,
       cap: formatAmount(permission.cap),
       used: formatAmount(used),
       room: formatAmount(floorZero(sub(permission.cap, used))),
+      validUntil: keyStatus.validUntil?.toISOString() ?? null,
+      renewBefore: keyStatus.renewBefore?.toISOString() ?? null,
+      needsRenewal: keyStatus.needsRenewal,
+      revokePending: keyStatus.active === null && keyStatus.pendingRevoke !== null,
     };
   }
 
@@ -416,24 +521,35 @@ export class VenueAutoTopUp {
     };
   }
 
-  /** The permission for the wallet to sign while the venue does not list it: the same stored approval each time. */
+  /** Approval (initial or renewal) when auto top-up is enabled, or revoke once all uses stopped while still listed on venue. */
   private async next(
     principal: Principal,
     at: { venue: UserVenue; account: UserVenueAccount },
-    permission: AutoTopUpPermission,
+    keyStatus: ServerAgentVenueStatus,
+    hasEnabled: boolean,
   ): Promise<AutoTopUpNext | null> {
+    if (!isInteractive(principal)) return null;
     const { venue, account } = at;
-    if (await this.permitted(venue, account, permission.agentAddress)) return null;
-    const answer = await this.deps.door.prepare(principal, {
-      owner: account.owner,
-      signer: { role: 'owner', address: account.owner },
-      intent: { kind: 'approve_agent', agentAddress: permission.agentAddress, agentName: AUTO_TOP_UP_AGENT_NAME, validUntil: null },
-      actionKey: autoTopUpAgentKey(account.owner, permission.agentAddress),
-    });
-    return {
-      actionKey: answer.actionKey,
-      digest: answer.prepared.digest,
-      typedData: NEXT_TYPED_DATA.parse(encodeVenueWire(answer.prepared.typedData)),
-    };
+    if (hasEnabled && (!keyStatus.approved || keyStatus.needsRenewal)) {
+      const { answer } = await this.keys.prepareApproval(this.deps.door, principal, 'auto-top-up', account.owner);
+      return {
+        step: 'approve_agent',
+        actionKey: answer.actionKey,
+        digest: answer.prepared.digest,
+        typedData: NEXT_TYPED_DATA.parse(encodeVenueWire(answer.prepared.typedData)),
+      };
+    }
+    if (!hasEnabled && keyStatus.active === null && keyStatus.pendingRevoke) {
+      const rev = await this.keys.prepareRevokeIfListed(this.deps.door, principal, 'auto-top-up', venue, account);
+      if (rev) {
+        return {
+          step: 'revoke_agent',
+          actionKey: rev.answer.actionKey,
+          digest: rev.answer.prepared.digest,
+          typedData: NEXT_TYPED_DATA.parse(encodeVenueWire(rev.answer.prepared.typedData)),
+        };
+      }
+    }
+    return null;
   }
 }

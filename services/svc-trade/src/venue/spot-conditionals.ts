@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { keccak256, toHex, type TypedDataDefinition } from 'viem';
-import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
+import type { TypedDataDefinition } from 'viem';
+import type { PrivateKeyAccount } from 'viem/accounts';
 import { add, compare, div, formatAmount, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { AuthError, type Principal } from '@intafaced/auth';
 import { JurisdictionError } from '@intafaced/contracts/trpc';
@@ -15,6 +15,8 @@ import {
 import type { AccountFreezeRead } from '../quant/live-run/ports.js';
 import { assertPlaceEligible } from '../spot/place-eligibility.js';
 import { engineActor } from './protections.js';
+import { freezePrincipal } from './self-freeze.js';
+import { InMemoryServerAgentKeyStore, ServerAgentKeys, type ServerAgentKeyStore } from './server-agent-keys.js';
 import type { SpotConditional, SpotConditionalKind, SpotConditionalStatus, SpotConditionalStore } from './spot-conditional-store.js';
 import {
   assertTradingLevel,
@@ -213,6 +215,11 @@ export interface SpotFeeLeg {
 export interface SpotConditionalsDeps {
   readonly door: UserVenueDoor;
   readonly store: SpotConditionalStore;
+  readonly keys?: ServerAgentKeyStore;
+  /** Live venue TWAP count sharing the spot-orders key on `(userId, owner)`, for `agent().activeUses`. */
+  readonly activeAlgoCount?: (userId: string, owner: string) => Promise<number>;
+  /** Cancels live venue TWAPs sharing the spot-orders key on `(userId, owner)` when the key is revoked. */
+  readonly cancelAlgosForOwner?: (userId: string, owner: string, reason: string) => Promise<void>;
   /** `TRADE_AGENT_KEY_SEED`: the owner's secret the spot-order key derives from. Blank refuses every engine order. */
   readonly keySeed: string;
   /** The person's level from identity before each order our engine sends; null, or a read that fails, sends nothing. */
@@ -421,10 +428,17 @@ const sameTerms = (row: SpotConditional, p: Parsed, symbol: string) =>
   (row.expireAt?.getTime() ?? null) === (p.expireAt?.getTime() ?? null);
 
 export class VenueSpotConditionals {
-  constructor(private readonly deps: SpotConditionalsDeps) {}
+  private readonly keys: ServerAgentKeys;
 
-  /** The venue agent key INTAFACED holds for one person's spot orders on one venue account. Derived, never stored. */
-  spotKey(userId: string, owner: string): PrivateKeyAccount {
+  constructor(private readonly deps: SpotConditionalsDeps) {
+    this.keys = new ServerAgentKeys({
+      store: deps.keys ?? new InMemoryServerAgentKeyStore(),
+      keySeed: deps.keySeed,
+      now: deps.now,
+    });
+  }
+
+  private requireSeed(): void {
     if (this.deps.keySeed.trim() === '') {
       throw new SpotConditionalError(
         'trade.spot_agent_key_unset',
@@ -432,33 +446,149 @@ export class VenueSpotConditionals {
         503,
       );
     }
-    return privateKeyToAccount(
-      keccak256(toHex(`intafaced spot order key\u0000${this.deps.keySeed}\u0000${userId}\u0000${owner.toLowerCase()}`)),
-    );
+  }
+
+  /** The venue agent key INTAFACED holds for one person's spot orders on one venue account and generation. Derived, never stored. */
+  spotKey(userId: string, owner: string, generation = 0): PrivateKeyAccount {
+    this.requireSeed();
+    return this.keys.derive('spot-orders', userId, owner, generation);
   }
 
   /** Whether the person's venue account has approved the spot-order key, as the venue lists its agents now. */
   async agent(principal: Principal, owner: string) {
+    this.requireSeed();
     const account = await this.deps.door.account(owner);
-    const address = this.spotKey(principal.userId, account.owner).address.toLowerCase();
     const venue = await this.deps.door.venue();
-    const listed = (await venue.agents(account)).value.find((a) => a.address.toLowerCase() === address) ?? null;
-    const live = listed !== null && (listed.validUntil === null || listed.validUntil.getTime() > this.deps.now().getTime());
-    return { agentAddress: address, agentName: SPOT_AGENT_NAME, approved: live, validUntil: listed?.validUntil ?? null };
+    const status = await this.keys.statusOnVenue(principal.userId, 'spot-orders', venue, account);
+    const liveCond = (await this.deps.store.listForOwner(principal.userId, account.owner)).filter((r) =>
+      ['entry', 'placing', 'open', 'armed', 'firing', 'cancelling'].includes(r.status),
+    ).length;
+    const liveAlgo = this.deps.activeAlgoCount ? await this.deps.activeAlgoCount(principal.userId, account.owner) : 0;
+    const nextGen = status.active
+      ? status.active.generation
+      : await this.keys.nextGeneration(principal.userId, account.venueId, account.owner, 'spot-orders');
+    const address = status.active?.agentAddress ?? this.spotKey(principal.userId, account.owner, nextGen).address.toLowerCase();
+    return {
+      agentAddress: address,
+      agentName: SPOT_AGENT_NAME,
+      approved: status.approved && status.active !== null,
+      validUntil: status.validUntil,
+      renewBefore: status.renewBefore,
+      needsRenewal: status.needsRenewal,
+      activeUses: liveCond + liveAlgo,
+      revokePending: status.active === null && status.pendingRevoke !== null,
+    };
   }
 
-  /** The person's wallet approves the spot-order key on their venue account: the agent permission our engine needs. */
+  /** The person's wallet approves (or renews) the spot-order key on their venue account: the agent permission our engine needs. */
   async prepareAgent(principal: Principal, owner: string): Promise<PreparedAnswer> {
+    this.requireSeed();
+    if (this.deps.freeze && (await this.deps.freeze.frozen(principal.userId))) {
+      throw new SpotConditionalError(
+        'trade.spot_agent_unapproved',
+        'your account is frozen, so no spot-order agent permission is prepared',
+        409,
+      );
+    }
+    const { answer } = await this.keys.prepareApproval(this.deps.door, principal, 'spot-orders', owner, { retryRefused: true });
+    return answer;
+  }
+
+  /**
+   * Stops our server-side signing of the spot-orders key at once, cancels every live spot conditional and venue TWAP on
+   * `owner` (cancelling resting orders on the venue), and returns a prepared `revoke_agent` if still live on the venue.
+   */
+  async revokeAgent(
+    principal: Principal,
+    owner: string,
+  ): Promise<{
+    readonly revoked: true;
+    readonly agentAddress: string | null;
+    readonly revoke: PreparedAnswer | null;
+  }> {
+    this.requireSeed();
     const account = await this.deps.door.account(owner);
-    const address = this.spotKey(principal.userId, account.owner).address.toLowerCase();
-    // A try the venue refused is tried again under a new key; an accepted one is never sent twice.
-    const actionKey = await this.deps.door.fixedAgentApprovalKey(principal, address, `spot-agent:${account.owner}:${address}`);
-    return this.deps.door.prepare(principal, {
-      owner: account.owner,
-      signer: { role: 'owner', address: account.owner },
-      intent: { kind: 'approve_agent', agentAddress: address, agentName: SPOT_AGENT_NAME, validUntil: null },
-      actionKey,
-    });
+    const venue = await this.deps.door.venue();
+    const stopped = await this.keys.stopKey(principal.userId, account.venueId, account.owner, 'spot-orders', 'user_revoke');
+    if (this.deps.cancelAlgosForOwner) {
+      await this.deps.cancelAlgosForOwner(principal.userId, account.owner, 'agent_revoked');
+    }
+    const rows = await this.deps.store.listForOwner(principal.userId, account.owner);
+    await this.cancelRowsForStop(rows, 'agent_revoked');
+    const rev = await this.keys.prepareRevokeIfListed(this.deps.door, principal, 'spot-orders', venue, account);
+    return {
+      revoked: true,
+      agentAddress: rev?.key.agentAddress ?? stopped.at(-1)?.agentAddress ?? null,
+      revoke: rev?.answer ?? null,
+    };
+  }
+
+  /** Stops the spot-orders key for a user across `extraOwners` and prepares `revoke_agent` (also called by venue-algo on freeze). */
+  async freezeOwners(userId: string, extraOwners: readonly { readonly venueId: string; readonly owner: string }[]): Promise<void> {
+    if (this.deps.keySeed.trim() === '') return;
+    await this.keys.freezeUser(this.deps.door, freezePrincipal(userId, 'none'), userId, 'spot-orders', extraOwners);
+  }
+
+  /**
+   * Account freeze (self, support or staff): stops our server-side signing of the spot-orders key immediately, cancels
+   * every live spot conditional and its resting venue orders (entry, take profit, close, or resting fired stop-limit),
+   * and prepares `revoke_agent` for the wallet. Throws if any cancel is still pending so event delivery retries.
+   */
+  async applySelfFreeze(userId: string): Promise<void> {
+    const rows = await this.deps.store.listForUser(userId);
+    if (this.deps.keySeed.trim() !== '') {
+      const seen = new Set<string>();
+      for (const r of rows) {
+        const k = `${r.venueId}\u0000${r.owner.toLowerCase()}`;
+        if (seen.has(k)) continue;
+        seen.add(k);
+        await this.keys.stopKey(userId, r.venueId, r.owner, 'spot-orders', 'account_frozen');
+      }
+    }
+    const pending = await this.cancelRowsForStop(rows, 'account_frozen');
+    await this.freezeOwners(
+      userId,
+      rows.map((r) => ({ venueId: r.venueId, owner: r.owner })),
+    );
+    if (pending.length > 0) {
+      throw new Error(`spot conditional freeze cancel pending for orders: ${pending.join(', ')}`);
+    }
+  }
+
+  /** Cancels a set of spot conditionals and their resting venue orders; returns ids whose venue cancel is still pending. */
+  private async cancelRowsForStop(rows: readonly SpotConditional[], reason: string): Promise<string[]> {
+    const at = this.deps.now();
+    const pending: string[] = [];
+    for (const row of rows) {
+      if (row.status === 'armed') {
+        await this.deps.store.move(row.id, 'armed', 'cancelled', at, { cancelReason: reason });
+        continue;
+      }
+      if (row.status === 'open' || row.status === 'placing' || row.status === 'entry' || row.status === 'firing') {
+        await this.deps.store.move(row.id, row.status, 'cancelling', at, { cancelReason: reason });
+        const latest = await this.deps.store.get(row.userId, row.id);
+        if (latest && latest.status === 'cancelling') {
+          await this.finishCancel(latest);
+          const after = await this.deps.store.get(row.userId, row.id);
+          if (after && after.status === 'cancelling') pending.push(row.id);
+        }
+        continue;
+      }
+      if (row.status === 'cancelling') {
+        await this.finishCancel(row);
+        const after = await this.deps.store.get(row.userId, row.id);
+        if (after && after.status === 'cancelling') pending.push(row.id);
+        continue;
+      }
+      if (row.status === 'fired' && row.kind === 'stop_limit') {
+        const sent = await this.orderOf(row, spotKeys.fire(row));
+        if (sent?.state === 'accepted' && sent.order && !FINAL.has(sent.order.status)) {
+          const done = await this.cancelOnVenue(row, spotKeys.fire(row));
+          if (!done) pending.push(row.id);
+        }
+      }
+    }
+    return pending;
   }
 
   private async spotMarket(owner: string, symbol: string) {
@@ -531,6 +661,9 @@ export class VenueSpotConditionals {
 
     // Everything else runs on our engine: the orders it sends later are new orders, judged here as the door judges them.
     assertTradingLevel(principal, 'place_order');
+    if (this.deps.freeze && (await this.deps.freeze.frozen(principal.userId))) {
+      throw new SpotConditionalError('trade.spot_agent_unapproved', 'your account is frozen, so no conditional order can be placed', 409);
+    }
     const agent = await this.agent(principal, account.owner);
     if (!agent.approved) {
       throw new SpotConditionalError(
@@ -994,10 +1127,11 @@ export class VenueSpotConditionals {
     row: Pick<SpotConditional, 'userId' | 'owner' | 'region'>,
     intent: PlaceUserOrderIntent | { kind: 'cancel_order'; symbol: string; clientOrderKey: string },
   ): Promise<{ kind: 'done'; order: UserVenueOrder | null } | { kind: 'refused'; detail: string } | { kind: 'pending' }> {
-    if (!this.deps.liveTier) throw new Error('the verification level cannot be read here, so our engine sends no order');
-    if (!this.deps.freeze) throw new Error('the account freeze cannot be read here, so our engine sends no order');
-    const tier = await this.deps.liveTier(row.userId);
+    let tier: Principal['tier'] = 'none';
     if (intent.kind === 'place_order') {
+      if (!this.deps.liveTier) throw new Error('the verification level cannot be read here, so our engine sends no order');
+      if (!this.deps.freeze) throw new Error('the account freeze cannot be read here, so our engine sends no order');
+      tier = await this.deps.liveTier(row.userId);
       if (await this.deps.freeze.frozen(row.userId))
         return { kind: 'refused', detail: 'your account is frozen, so our engine sent no order' };
       try {
@@ -1011,7 +1145,22 @@ export class VenueSpotConditionals {
       }
     }
     const actor = engineActor(row.userId, tier);
-    const signer = this.spotKey(row.userId, row.owner);
+    this.requireSeed();
+    const venue = await this.deps.door.venue();
+    const signing = await this.keys.signingKeyFor(row.userId, venue.venue.id, row.owner, 'spot-orders', {
+      venue,
+      allowStoppedForCancel: intent.kind === 'cancel_order',
+    });
+    if (!signing) {
+      return {
+        kind: 'refused',
+        detail:
+          intent.kind === 'cancel_order'
+            ? 'no spot-order agent key is available to cancel this order'
+            : 'your spot-order agent permission has been stopped or expired, so our engine sent no order',
+      };
+    }
+    const { signer, key: activeKey } = signing;
     // An action already stored under its key is sent as it was stored (a stop-market's worst price is read once, when it
     // was first prepared): never a second, different action under the same key.
     const key = intent.kind === 'cancel_order' ? `cancel:${intent.clientOrderKey}` : intent.clientOrderKey;
@@ -1022,7 +1171,7 @@ export class VenueSpotConditionals {
         ? { actionKey: stored.businessKey, prepared: stored.prepared, signed: stored.signature !== null, lastOutcome: stored.lastOutcome }
         : await this.deps.door.prepare(actor, {
             owner: row.owner,
-            signer: { role: 'agent', address: signer.address.toLowerCase() },
+            signer: { role: 'agent', address: activeKey.agentAddress },
             intent:
               intent.kind === 'place_order' && intent.type === 'market' && intent.price === ZERO
                 ? { ...intent, price: await this.deps.door.marketWorstPrice(intent.symbol, intent.side) }
@@ -1042,7 +1191,7 @@ export class VenueSpotConditionals {
         await this.deps.door.submit(actor, answer.actionKey, {
           digest: answer.prepared.digest,
           signature,
-          signedBy: signer.address.toLowerCase(),
+          signedBy: activeKey.agentAddress,
         })
       ).outcome;
     } catch (err) {
