@@ -41,7 +41,7 @@
   "v2Digests": [
     {
       "label": "empty meta genesis",
-      "key": "deposit:test:v2-empty",
+      "idempotencyKey": "deposit:test:v2-empty",
       "module": "ledger",
       "reason": "deposit.credited",
       "meta": {},
@@ -50,7 +50,7 @@
     },
     {
       "label": "nested and array-index keys",
-      "key": "deposit:test:v2-nested",
+      "idempotencyKey": "deposit:test:v2-nested",
       "module": "ledger",
       "reason": "deposit \"quoted\"\n",
       "meta": { "2": "two", "10": "ten", "z": 1, "a": { "b": true, "a": [null, 2, { "y": "ok", "x": 0 }] } },
@@ -59,7 +59,7 @@
     },
     {
       "label": "chained onto v2 previous hash",
-      "key": "market.purchase:p-v2-chain",
+      "idempotencyKey": "market.purchase:p-v2-chain",
       "module": "market",
       "reason": "market.purchase",
       "meta": { "purchaseId": "p-v2-chain", "listingId": "l-1", "commissionBps": 500 },

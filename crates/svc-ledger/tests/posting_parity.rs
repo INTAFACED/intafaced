@@ -253,7 +253,7 @@ fn version_2_digests_match_typescript_byte_for_byte() {
         let got = chain::hash_tx_v2(
             &HashTxV2 {
                 id: TX_ID,
-                idempotency_key: &text("key"),
+                idempotency_key: &text("idempotencyKey"),
                 module: &text("module"),
                 reason: &text("reason"),
                 meta: c.get("meta").unwrap(),

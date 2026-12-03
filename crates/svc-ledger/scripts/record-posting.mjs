@@ -330,10 +330,17 @@ const v2DigestEntries = [
   { id: '2', txId: TX_ID, accountId: accountId(1), assetId: 'USDT', direction: 'debit', amount: lc.parseAmount('10.25'), balanceAfter: 0n },
 ];
 const v2Digests = [
-  { label: 'empty meta genesis', key: 'deposit:test:v2-empty', module: 'ledger', reason: 'deposit.credited', meta: {}, previous: null },
+  {
+    label: 'empty meta genesis',
+    idempotencyKey: 'deposit:test:v2-empty',
+    module: 'ledger',
+    reason: 'deposit.credited',
+    meta: {},
+    previous: null,
+  },
   {
     label: 'nested and array-index keys',
-    key: 'deposit:test:v2-nested',
+    idempotencyKey: 'deposit:test:v2-nested',
     module: 'ledger',
     reason: 'deposit "quoted"\n',
     meta: { z: 1, a: { b: true, a: [null, 2, { y: 'ok', x: 0 }] }, 10: 'ten', 2: 'two' },
@@ -341,7 +348,7 @@ const v2Digests = [
   },
   {
     label: 'chained onto v2 previous hash',
-    key: 'market.purchase:p-v2-chain',
+    idempotencyKey: 'market.purchase:p-v2-chain',
     module: 'market',
     reason: 'market.purchase',
     meta: { purchaseId: 'p-v2-chain', listingId: 'l-1', commissionBps: 500 },
@@ -352,7 +359,7 @@ const v2Digests = [
   hash: lc.hashTxV2(
     {
       id: TX_ID,
-      idempotencyKey: v.key,
+      idempotencyKey: v.idempotencyKey,
       module: v.module,
       reason: v.reason,
       meta: v.meta,
