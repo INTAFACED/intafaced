@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { authoredRefusal, type ApiClient, type ApiResult } from '../../shared/api';
 import { walletReader, type WalletRead, type WalletReader } from './venue/wallet-reads';
+import { ENTRY_EXITS_LIST } from '@intafaced/contracts/trade-entry-exits-procedures';
 import { VENUE_ORDER_LABELS_LIST } from '@intafaced/contracts/trade-venue-order-labels-procedures';
 import { decimalSchema, formatAmount, parseAmount } from '../../shared/money';
 import type { TypedDataDocument } from '../protocol';
@@ -606,6 +607,7 @@ export function venueApi(api: ApiClient) {
     },
     /** The person's protections: the venue's trigger orders our door sent and our engine's stops (J-derivatives-03). */
     protections: (owner: string, signal?: AbortSignal) => read('/protections', protectionListSchema, { owner }, signal),
+    entryExits: (owner: string, signal?: AbortSignal) => api.call(ENTRY_EXITS_LIST, { owner }, { signal }),
     createProtection: (input: ProtectionRequest) => write('/protections', protectionCreatedSchema, input),
     cancelProtection: (id: string) => api.rest(`/venue/protections/${encodeURIComponent(id)}`, protectionViewSchema, { method: 'DELETE' }),
     protectionAgent: (owner: string, signal?: AbortSignal) => read('/protection-agent', protectionAgentSchema, { owner }, signal),

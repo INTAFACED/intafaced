@@ -8,6 +8,7 @@ import type { AccountFreezeRead } from '../quant/live-run/ports.js';
 import { assertPlaceEligible } from '../spot/place-eligibility.js';
 import {
   VenueRefusalError,
+  type PreparedVenueAction,
   type PlaceUserOrderIntent,
   type UserVenueAccount,
   type UserVenueMarket,
@@ -18,10 +19,11 @@ import {
 } from '@intafaced/venue-contracts';
 import { feeAdjustedBreakeven } from './breakeven.js';
 import { closeTolerancePrice, requireCloseSlippageBps } from './close-slippage.js';
+import type { VenueEntryExits } from './entry-exits.js';
 import type { EngineProtection, EngineProtectionStore } from './protection-store.js';
+import { venueBoundPrice } from './venue-price.js';
 import { freezePrincipal } from './self-freeze.js';
 import { InMemoryServerAgentKeyStore, ServerAgentKeys, type ServerAgentKeyStore } from './server-agent-keys.js';
-import { venueBoundPrice } from './venue-price.js';
 import {
   assertTradingLevel,
   type PreparedAnswer,
@@ -39,7 +41,8 @@ import { agentSignerOf, orderSigner } from './request-signer.js';
  * triggers on), signed by the person's own wallet; the venue fires it once and closes the position there. A kind the
  * venue lacks (a trailing stop, or a stop judged on the venue's index price) runs on our engine under the person's agent
  * permission: the person's wallet approves, on the venue, an agent key INTAFACED derives for their protections, and that
- * key signs one reduce-only market order, and nothing else, when the trigger is crossed. A stop never opens or enlarges a
+ * key signs reduce-only orders and nothing else: the market order of a stop whose trigger is crossed, and the trigger orders
+ * of an entry's own stop and target on what it filled (entry-exits.ts). A stop never opens or enlarges a
  * position: every order here is reduce-only, and the venue refuses one that would.
  *
  * Crash points (whose funds are stranded?): none. Before the wallet signs, nothing exists on the venue. An engine stop is
@@ -146,7 +149,9 @@ export interface ProtectionView {
 
 export type ProtectionCreated =
   | { readonly restsOn: 'venue'; readonly actionKey: string; readonly prepared: PreparedAnswer['prepared']; readonly reused: boolean }
-  | { readonly restsOn: 'engine'; readonly protection: ProtectionView };
+  | { readonly restsOn: 'engine'; readonly protection: ProtectionView }
+  /** Held for an entry that still rests (entry-exits.ts): our engine sets it on each part as it fills. */
+  | { readonly restsOn: 'entry'; readonly id: string };
 
 /** One press of "move my stop to breakeven": the position's own figures, and the stop to rest there. */
 export interface BreakevenRequest {
@@ -224,6 +229,8 @@ const BREAKEVEN_FILLS_DAYS = 90;
 export interface ProtectionsDeps {
   readonly door: UserVenueDoor;
   readonly store: EngineProtectionStore;
+  /** Holds the exits of an entry that still rests, on a venue that links none. */
+  readonly entryExits: Pick<VenueEntryExits, 'save'>;
   readonly keys?: ServerAgentKeyStore;
   /** `TRADE_AGENT_KEY_SEED`: the owner's secret the protection key derives from. Blank refuses every engine stop. */
   readonly keySeed: string;
@@ -263,6 +270,12 @@ function positive(v: unknown, field: string): Amount {
 
 const sourceWords = (s: ProtectionSource) => (s === 'mark' ? 'mark price' : s === 'last' ? 'last traded price' : 'index price');
 
+/** What identity says of the person before our engine sends any order for them. Null, or a read that fails, sends nothing. */
+export interface EngineGates {
+  readonly liveTier: ((userId: string) => Promise<Principal['tier']>) | null;
+  readonly freeze: AccountFreezeRead | null;
+}
+
 /**
  * A principal for the engine acting on one person's own venue account: their user id, trading scopes only, and their
  * level exactly as identity answered it for this order, never one made up here. A read by key takes `none`.
@@ -276,6 +289,55 @@ export function engineActor(userId: string, tier: Principal['tier']): Principal 
     mfa: false,
     expiresAt: new Date(Date.now() + 60_000),
   } as unknown as Principal;
+}
+
+/**
+ * Whether our engine may send an order for this person now: their own freeze, and trading from the region the order was
+ * armed in, judged on the level identity holds now, as a signed-in order is. A read that fails throws, so nothing is sent.
+ */
+export async function admitEngineOrder(
+  gates: EngineGates,
+  row: { readonly userId: string; readonly region: string },
+): Promise<{ readonly actor: Principal } | { readonly refusal: string }> {
+  if (!gates.liveTier) throw new Error('the verification level cannot be read here, so our engine sends no order');
+  if (!gates.freeze) throw new Error('the account freeze cannot be read here, so our engine sends no order');
+  const tier = await gates.liveTier(row.userId);
+  if (await gates.freeze.frozen(row.userId))
+    return { refusal: 'your account is frozen, so our engine sent no order and nothing was closed' };
+  try {
+    assertPlaceEligible({ tier, region: row.region });
+  } catch (err) {
+    if (err instanceof AuthError) return { refusal: `your verification level no longer allows an order (${err.message})` };
+    if (err instanceof JurisdictionError)
+      return { refusal: `trading is no longer allowed for this account (${err.message}), so nothing was sent` };
+    throw err;
+  }
+  return { actor: engineActor(row.userId, tier) };
+}
+
+/**
+ * A fired market exit's worst price, from its trigger: the owner's close tolerance past it (TRADE_CLOSE_SLIPPAGE_BPS,
+ * close-slippage.ts), the one the desk's Close uses too, a sell's below and a buy's above, on the venue's price rule
+ * (`venueBoundPrice`). Blank refuses `trade.close_slippage_unset`.
+ */
+export function stopWorstPrice(
+  side: 'buy' | 'sell',
+  stop: { readonly from: Amount; readonly tick: Amount; readonly closeSlippageBps: number | null },
+): Amount {
+  return venueBoundPrice(side, {
+    moved: closeTolerancePrice(side, stop.from, stop.closeSlippageBps),
+    reference: stop.from,
+    tick: stop.tick,
+  });
+}
+
+/** Whether an entry still rests on the venue, so it may fill further. */
+export const restsStill = (order: UserVenueOrder) => order.status === 'open' || order.status === 'partially_filled';
+
+/** The protection key's signature over a prepared action, as the door takes it. */
+export async function signForEngine(signer: PrivateKeyAccount, prepared: PreparedVenueAction) {
+  const signature = await signer.signTypedData(prepared.typedData as TypedDataDefinition);
+  return { digest: prepared.digest, signature, signedBy: signer.address.toLowerCase() };
 }
 
 export class VenueProtections {
@@ -299,14 +361,8 @@ export class VenueProtections {
     }
   }
 
-  /**
-   * A fired market exit's worst price, from its trigger: the owner's close tolerance past it (TRADE_CLOSE_SLIPPAGE_BPS,
-   * close-slippage.ts), the one the desk's Close uses too, a sell's below and a buy's above, on the market's tick. Blank
-   * refuses `trade.close_slippage_unset`.
-   */
   private worstPrice(side: 'buy' | 'sell', from: Amount, tick: Amount): Amount {
-    // On the venue's price rule, toward the market and still beyond `from` (`venueBoundPrice`).
-    return venueBoundPrice(side, { moved: closeTolerancePrice(side, from, this.deps.closeSlippageBps), reference: from, tick });
+    return stopWorstPrice(side, { from, tick, closeSlippageBps: this.deps.closeSlippageBps });
   }
 
   /** The venue agent key INTAFACED holds for one person's protections on one venue account and generation. Derived, never stored. */
@@ -463,12 +519,43 @@ export class VenueProtections {
     const market = (await venue.markets(account)).value.find((m) => m.symbol === symbol);
     if (!market || market.kind !== 'perpetual') bad(`${symbol} is not a perpetual on ${venue.venue.displayName}`);
 
-    // An exit attached to an entry on a venue that links none (`attachedExits` absent, as on Hyperliquid's adapter) is
-    // sent only once the entry has filled, as a plain reduce-only trigger on that fill and the position it opened: never
-    // on an entry that filled nothing.
     let parentKey = attachTo;
     if (attachTo && market.attachedExits !== true) {
       const entry = (await venue.orderByClientId(account, venueClientOrderId(venue.venue.id, attachTo))).value;
+      if (
+        entry &&
+        entry.symbol === symbol &&
+        !entry.reduceOnly &&
+        restsStill(entry) &&
+        compare(quantity, entry.filled) > 0 &&
+        triggerPrice !== null &&
+        (kind === 'take_profit' || kind === 'stop_loss')
+      ) {
+        if (entry.side === side) bad('an exit is on the other side of its entry');
+        if (source === 'index' || !(market.triggerSources ?? []).includes(source)) {
+          throw new ProtectionError(
+            'trade.trigger_source_unset',
+            `${venue.venue.displayName} judges no ${kind.replace('_', ' ')} on the ${sourceWords(source)} for ${symbol}`,
+            400,
+          );
+        }
+        this.requireSeed();
+        assertTradingLevel(principal, 'place_order');
+        const held = await this.deps.entryExits.save({
+          userId: principal.userId,
+          venueId: account.venueId,
+          owner: account.owner,
+          clientKey: clientOrderId,
+          entryKey: attachTo,
+          symbol,
+          kind,
+          side,
+          triggerPrice,
+          triggerSource: source,
+          region,
+        });
+        return { restsOn: 'entry', id: held.id };
+      }
       if (!entry || entry.symbol !== symbol || entry.reduceOnly || compare(entry.filled, ZERO) <= 0) {
         throw new ProtectionError(
           'trade.attached_entry_unfilled',
@@ -958,24 +1045,9 @@ export class VenueProtections {
       clientOrderKey: key,
       builderFee: null,
     };
-    // The person's level now, from identity: a read that fails sends nothing and leaves the stop claimed, sent on a later
-    // pass under the same key; a level below trading is refused by the door, and the stop fails in its words.
-    if (!this.deps.liveTier) throw new Error('the verification level cannot be read here, so our engine sends no order');
-    if (!this.deps.freeze) throw new Error('the account freeze cannot be read here, so our engine sends no order');
-    const tier = await this.deps.liveTier(row.userId);
-    // The person's own freeze, read now: a frozen account gets no order from our engine, and the stop fails saying so.
-    if (await this.deps.freeze.frozen(row.userId))
-      return this.settle(row, null, 'your account is frozen, so our engine sent no order and nothing was closed');
-    // Trading from the region it was armed in, judged again on the level identity holds now, as a signed-in order is.
-    try {
-      assertPlaceEligible({ tier, region: row.region });
-    } catch (err) {
-      if (err instanceof AuthError) return this.settle(row, null, `your verification level no longer allows an order (${err.message})`);
-      if (err instanceof JurisdictionError)
-        return this.settle(row, null, `trading is no longer allowed for this account (${err.message}), so nothing was sent`);
-      throw err;
-    }
-    const actor = engineActor(row.userId, tier);
+    const admitted = await admitEngineOrder(this.deps, row);
+    if ('refusal' in admitted) return this.settle(row, null, admitted.refusal);
+    const { actor } = admitted;
     this.requireSeed();
     const signing = await this.keys.signingKeyFor(
       { userId: row.userId, venueId: row.venueId, owner: row.owner, kind: 'protections' },
@@ -1000,21 +1072,10 @@ export class VenueProtections {
       if (err instanceof AuthError) return this.settle(row, null, `your verification level no longer allows an order (${err.message})`);
       throw err;
     }
-    const signature = await signer.signTypedData(answer.prepared.typedData as TypedDataDefinition);
+    const signature = await signForEngine(signer, answer.prepared);
     let outcome: VenueSubmitOutcome;
     try {
-      outcome = (
-        await this.deps.door.submit(
-          actor,
-          answer.actionKey,
-          {
-            digest: answer.prepared.digest,
-            signature,
-            signedBy: activeKey.agentAddress,
-          },
-          { protectionEngine: true },
-        )
-      ).outcome;
+      outcome = (await this.deps.door.submit(actor, answer.actionKey, signature, { protectionEngine: true })).outcome;
     } catch (err) {
       if (err instanceof VenueRefusalError) return this.settle(row, null, err.refusal.detail);
       throw err;

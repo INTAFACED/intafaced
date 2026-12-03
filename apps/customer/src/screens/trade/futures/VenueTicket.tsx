@@ -36,9 +36,9 @@ import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
 import { slippageLimit } from '../desk/venue-desk';
 import { useReveal } from '../../../shared/reveal';
-import { useBackoffPoll } from '../../../shared/backoff-poll';
 import { RoutedReview } from './VenueRoutes';
-import { refusalOf, useExitSigner, useSignPrepared } from './VenueProtect';
+import { refusalOf, useApproveProtectionAgent, useExitSigner, useSignPrepared } from './VenueProtect';
+import { useEntryExits } from './EntryExits';
 import { venueProtectCopy } from './venue-protect-copy';
 import { NotOfferedChips } from '../desk/VenueOrderOptions';
 import { ticketSummary } from './ticket-summary';
@@ -51,7 +51,7 @@ import { DailyLossConfirm, DeskDailyLoss, DailyLossRefused } from '../../../feat
 import { advisoryReached, counted, useDailyLoss } from '../../../features/trade/risk/daily-loss-source';
 import { venueRiskCopy } from './venue-risk-copy';
 import { bpsToPercent, clampToBand, planSplitOrders, projectedVenueTier, roomLeft, takenAssets } from './venue-risk-logic';
-import { canonical, exitSource, exitWrongSide, exitsDue, protectionClientId } from './venue-protect-logic';
+import { canonical, exitSource, exitWrongSide, protectionClientId } from './venue-protect-logic';
 import type { RoutePreview } from '../../../features/trade/venue-api';
 import type { VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
 
@@ -131,11 +131,12 @@ export function Ticket({
   const [reduceOnly, setReduceOnly] = useState(false);
   const [label, setLabel] = useState('');
   const [attached, setAttached] = useState<Attached | null>(null);
-  const [awaiting, setAwaiting] = useState<{ entry: OrderIntent; legs: ExitLeg[]; entryCloid: string; covered: string } | null>(null);
   const p = venueProtectCopy.useCopy().t;
   const r = venueRiskCopy.useCopy().t;
   const signPrepared = useSignPrepared(owner);
   const exitSigner = useExitSigner(owner);
+  const approveAgent = useApproveProtectionAgent(owner);
+  const entryExits = useEntryExits(owner);
   const best = useVenueRead((signal) => venue.bestPrices(market.symbol, signal), `best:${market.symbol}`, VENUE_POLL_MS);
   const leverageSet = useVenueRead(
     (signal) => venue.leverage(owner, market.symbol, signal),
@@ -564,7 +565,7 @@ export function Ticket({
     if (answer.kind === 'outcome' && answer.outcome.accepted) {
       const order = answer.outcome.order;
       const rests = order?.status === 'open' || order?.status === 'partially_filled';
-      await attach(review.intent, exitLegs(), order?.filled ?? '0', order?.venueClientOrderId ?? answer.clientOrderId, undefined, rests);
+      await attach(review.intent, exitLegs(), order?.filled ?? '0', order?.venueClientOrderId ?? answer.clientOrderId, rests);
     }
   }
 
@@ -579,31 +580,24 @@ export function Ticket({
   /**
    * The ticket's take profit and stop loss, attached to the entry (J-derivatives-03 #4): each on the other side, and each a
    * trigger order the person signs. An entry that filled and rests no more is protected on the size it filled. One that
-   * still rests (`rests`), filled in part or not at all, is sent its exits at once on its whole size, linked to it, where
-   * the venue links exits to an entry and arms them on what it fills; where the venue links none (svc-trade refuses
-   * `trade.attached_entry_unfilled`, or `trade.protection_above_entry_fill` once a part filled, before anything is
-   * signed), the desk sets them on what has filled and reads the entry while it rests, even with the review closed, and
-   * sets them on each later part as it fills (`awaiting`), or none when it filled nothing. `total` is what the entry has
-   * filled in all, when `filledRaw` is only the part filled since the last read. Answers whether every leg was set or
-   * linked.
+   * still rests (`rests`), filled in part or not at all, is sent its exits at once on its whole size, linked to it: the
+   * venue arms them on what it fills, or, where it links none, svc-trade holds them and its engine sets them on each part
+   * as it fills (`waiting`), under the agent permission, asked for here when it is missing. Nothing of it lives on this page.
    */
-  async function attach(entry: OrderIntent, legs: ExitLeg[], filledRaw: string, entryCloid: string | null, total?: string, rests = false) {
-    if (entry.reduceOnly || legs.length === 0) return true;
+  async function attach(entry: OrderIntent, legs: ExitLeg[], filledRaw: string, entryCloid: string | null, rests: boolean) {
+    if (entry.reduceOnly || legs.length === 0) return;
     const filled = canonical(filledRaw);
     const resting = parseAmount(filled) <= 0n;
-    if (resting && entryCloid === null) {
-      setAttached({ state: 'nothing' });
-      return true;
-    }
+    if (resting && entryCloid === null) return setAttached({ state: 'nothing' });
     const linking = entryCloid !== null && (resting || rests);
     const quantity = linking ? canonical(entry.amount) : filled;
     setAttached({ state: 'working' });
     const set: Array<'take_profit' | 'stop_loss'> = [];
+    let held = false;
     for (const [kind, price] of legs) {
       const chosen = exitSigner();
       if ('refusal' in chosen) {
-        setAttached({ state: 'failed', kind, filled: quantity, set, refusal: chosen.refusal });
-        return false;
+        return setAttached({ state: 'failed', kind, filled: quantity, set, refusal: chosen.refusal });
       }
       const created = await venue.createProtection({
         owner,
@@ -617,56 +611,23 @@ export function Ticket({
         attachTo: entry.clientOrderKey,
         signer: chosen.signer,
       });
-      if (resting && set.length === 0 && entryCloid !== null && !created.ok && created.code === 'trade.attached_entry_unfilled') {
-        setAwaiting({ entry, legs, entryCloid, covered: '0' });
-        setAttached({ state: 'waiting' });
-        return true;
-      }
-      if (linking && !resting && set.length === 0 && !created.ok && created.code === 'trade.protection_above_entry_fill') {
-        if (await attach(entry, legs, filled, null)) {
-          setAwaiting({ entry, legs, entryCloid: entryCloid as string, covered: filled });
-          return true;
-        }
-        setAttached(sayLaterFillsUnprotected({ covered: '0', total: filled }));
-        return false;
-      }
       const refused = !created.ok
         ? { message: created.message, code: created.code ?? null }
         : created.data.restsOn === 'venue'
           ? refusalOf(await signPrepared(created.data), (r) => outcomeText(v, r))
           : null;
       if (refused) {
-        setAttached({ state: 'failed', kind, filled: quantity, set, refusal: refused });
-        return false;
+        return setAttached({ state: 'failed', kind, filled: quantity, set, refusal: refused });
       }
+      held ||= created.ok && created.data.restsOn === 'entry';
       set.push(kind);
     }
-    setAttached(linking ? { state: 'linked', set } : { state: 'done', filled: total ?? filled, set });
-    return true;
+    if (!held) return setAttached(linking ? { state: 'linked', set } : { state: 'done', filled, set });
+    setAttached({ state: 'waiting' });
+    entryExits.reload();
+    const agent = await venue.protectionAgent(owner);
+    if (agent.ok && !agent.data.approved) await approveAgent();
   }
-
-  useBackoffPoll(
-    awaiting ? `exits-await:${owner}:${awaiting.entryCloid}` : null,
-    async (signal) => {
-      if (!awaiting) return;
-      const read = await venue.orderByClientId(owner, awaiting.entryCloid, signal);
-      const order = read.ok ? read.data.value : null;
-      if (signal.aborted || !order) return;
-      const due = exitsDue(order, awaiting.covered);
-      if (due.size === null) {
-        if (due.resting) return;
-        setAwaiting(null);
-        if (parseAmount(awaiting.covered) <= 0n) setAttached({ state: 'nothing' });
-        return;
-      }
-      const total = canonical(order.filled);
-      setAwaiting(due.resting ? { ...awaiting, covered: total } : null);
-      if (await attach(awaiting.entry, awaiting.legs, due.size, null, total)) return;
-      setAwaiting(null);
-      if (due.resting) setAttached(sayLaterFillsUnprotected({ covered: canonical(awaiting.covered), total }));
-    },
-    () => VENUE_POLL_MS,
-  );
 
   const perp = review?.preview.value.perpetual ?? null;
   const commit = review ? commitBreakdown(review.preview.value) : null;
@@ -1119,7 +1080,7 @@ export function Ticket({
           onClose={() => {
             setReview(null);
             setResult(null);
-            if (!awaiting) setAttached(null);
+            setAttached(null);
             setTierAccepted(false);
             setLossAccepted(false);
             setTicked(new Set());
@@ -1306,15 +1267,7 @@ type Attached =
       filled: string;
       set: Array<'take_profit' | 'stop_loss'>;
       refusal: { message: string; code: string | null };
-      /** The entry still rests and the desk stopped setting exits on its parts: later fills get none. `covered` is what
-       *  both exits cover of the `total` it has filled. */
-      laterUnprotected?: { covered: string; total: string };
     };
-
-/** A part refused ends the reading of a resting entry: any later fill gets no exits, and the failed line says so. */
-function sayLaterFillsUnprotected(protectedSoFar: { covered: string; total: string }) {
-  return (now: Attached | null): Attached | null => (now?.state === 'failed' ? { ...now, laterUnprotected: protectedSoFar } : now);
-}
 
 /** What became of the take profit and stop loss attached to an entry order. */
 function AttachedLine({ attached }: { attached: Attached }) {
@@ -1343,7 +1296,6 @@ function AttachedLine({ attached }: { attached: Attached }) {
         {attached.set.length > 0 ? <p>{setWords(attached.set, attached.filled)}</p> : null}
         <p>{t('Attach failed', { kind: t(`kind_${attached.kind}`).toLowerCase(), detail: attached.refusal.message })}</p>
         {attached.refusal.code ? <p className="lt-quiet">{t('Code', { code: attached.refusal.code })}</p> : null}
-        {attached.laterUnprotected ? <p data-testid="venue-attached-stopped">{t('Attach stopped', attached.laterUnprotected)}</p> : null}
       </div>
     );
   }

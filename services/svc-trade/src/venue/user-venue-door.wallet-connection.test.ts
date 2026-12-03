@@ -361,6 +361,7 @@ describe('UserVenueDoor requires a live, unsanctioned venue-wallet connection (#
     const protStore = new InMemoryEngineProtectionStore();
     const protections = new VenueProtections({
       door: d,
+      entryExits: { save: () => Promise.reject(new Error('no entry exit is saved here')) },
       store: protStore,
       keySeed: 'intafaced unit TEST protection seed 12624',
       closeSlippageBps: 1000,

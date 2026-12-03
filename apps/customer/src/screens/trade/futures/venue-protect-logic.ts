@@ -93,18 +93,6 @@ export function canonical(value: string): string {
   }
 }
 
-/**
- * What a read of a resting entry asks of the desk on a venue that links no exits: the size filled since the part already
- * protected (`size`, null when nothing more filled), and whether the entry still rests, so the desk keeps reading it.
- */
-export function exitsDue(order: { status: string; filled: string }, covered: string): { size: string | null; resting: boolean } {
-  const more = parseAmount(canonical(order.filled)) - parseAmount(canonical(covered));
-  return {
-    size: more > 0n ? formatAmount(more) : null,
-    resting: order.status === 'open' || order.status === 'partially_filled',
-  };
-}
-
 /** A protection's own id for one arm press: letters, digits and dashes, unique per press. */
 export function protectionClientId(now: number, counter: number): string {
   return `p-${now.toString(36)}${counter.toString(36)}`;

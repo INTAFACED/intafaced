@@ -93,6 +93,7 @@ import { TEST_VENUE_FIGURE_STALE_AFTER_MS, TestVenueSimulator, type SimMarketCon
  *        /test/set-mark {symbol,price}   the mark moves; a trigger order it crosses fires
  *        /test/set-index {symbol,price}                   a perpetual's TEST index (oracle) price, as the venue publishes it
  *        /test/market-triggers {symbol,sources}           the prices a perpetual's trigger orders may be judged on ([]: none)
+ *        /test/attached-exits {symbol,on}                 whether the venue links an exit to its entry on that market
  *        /test/pull-ladder {symbol,side: 'bid'|'ask'}     the TEST makers cancel that side of the market's seeded ladder
  *        /test/ladder-mid {symbol,price}               the TEST makers rest that market's seeded ladder again around price (its mid)
  *        /test/builder-claim {builder}                     the builder claims every unclaimed builder fee into its own account
@@ -1310,6 +1311,10 @@ async function route(
       sim.setTriggerSources(str(body, 'symbol'), sources as ('mark' | 'last')[]);
       return { ok: true, label: 'TEST' };
     }
+    case '/test/attached-exits':
+      if (typeof body.on !== 'boolean') throw new VenueWireError('on is true or false');
+      sim.setAttachedExits(str(body, 'symbol'), body.on);
+      return { ok: true, label: 'TEST' };
     case '/test/fee-tier-update':
       return { ...sim.updateFeeTier(str(body, 'owner')), label: 'TEST' };
     case '/test/market-fees': {
