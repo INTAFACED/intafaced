@@ -201,6 +201,7 @@ import {
   IDENTITY_KYC_SUBMIT,
   IDENTITY_KYC_ATTEMPTS_READ,
   IDENTITY_KYC_CAPABILITIES_GET,
+  IDENTITY_KYC_GATES_READ,
   IDENTITY_KYC_HISTORY,
   IDENTITY_KYC_PROOF_OF_ADDRESS_READ,
   IDENTITY_KYC_PROOF_OF_ADDRESS_SUBMIT,
@@ -2948,6 +2949,21 @@ export function createIdentityRouter(
             }
           },
           kycProfileRefusal,
+        ),
+      }),
+
+      gates: router({
+        read: mountRecord(
+          IDENTITY_KYC_GATES_READ,
+          async ({ input }) => {
+            try {
+              const result = await auth.listKycCapabilities(input.userId, options.kycCapabilityReasons ?? new Map());
+              return { userId: input.userId.toLowerCase(), ...result };
+            } catch (err) {
+              throw toTrpcError(err);
+            }
+          },
+          codedRefusal,
         ),
       }),
 

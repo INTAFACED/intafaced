@@ -227,6 +227,7 @@
     { "path": "kyc.capabilities.getFor", "type": "query", "caller": "scope" },
     { "path": "kyc.capabilities.set", "type": "mutation", "caller": "scope" },
     { "path": "kyc.documentTypes.read", "type": "query", "caller": "scope" },
+    { "path": "kyc.gates.read", "type": "query", "caller": "service" },
     { "path": "kyc.getDocument", "type": "mutation", "caller": "scope" },
     { "path": "kyc.history", "type": "query", "caller": "scope" },
     { "path": "kyc.historyFor", "type": "query", "caller": "scope" },

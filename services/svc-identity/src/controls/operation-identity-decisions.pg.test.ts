@@ -501,4 +501,18 @@ describe.runIf(Boolean(url))('durable identity operation decisions', () => {
     await expect(db.sql`UPDATE operation_identity_decisions SET decision=decision`).rejects.toThrow('immutable');
     await expect(db.sql`DELETE FROM operation_identity_decisions`).rejects.toThrow('immutable');
   });
+
+  it('cancels fresh svc-trade operations with trade.capability_inactive when trade_crypto is inactive, while reduce-only stops stay open', async () => {
+    await db.sql`
+      INSERT INTO kyc_capabilities (user_id, capability, state, decided_by, reason_code)
+      VALUES (${target.principal!.userId}, 'trade_crypto', 'inactive', 'reviewer', 'compliance_hold')`;
+    expect(await decisions.decide(grant(intent()), 'svc-trade')).toMatchObject({
+      status: 'cancelled',
+      code: 'trade.capability_inactive',
+    });
+    const reduceOnly = intent({
+      authority: { kind: 'standing_instruction', instructionId: randomUUID(), ownerService: 'svc-trade' },
+    });
+    expect(await decisions.decide(grant(reduceOnly), 'svc-trade')).toMatchObject({ status: 'granted' });
+  });
 });
