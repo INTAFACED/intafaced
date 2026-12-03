@@ -79,7 +79,7 @@ export const DEFAULT_CHART_LOOK: ChartLook = {
   compareName: true,
   studyMarkers: false,
   studyLastLine: false,
-  studyLastLabel: false,
+  studyLastLabel: true,
   openOrders: true,
   orderKinds: { market: true, limit: true, stopMarket: true, stopLimit: true, trailingStop: true },
   openPositions: true,
@@ -130,37 +130,23 @@ export function withoutChartLook(value: DeskSettingsValue, keys: readonly (keyof
 /** What every chart that knows no account reads: the default. The perp desk and the workbench provide the account's. */
 export const ChartLookContext = createContext<ChartLook>(DEFAULT_CHART_LOOK);
 
-/** The library's crosshair modes: 0 free, 1 snapped to the close, 3 snapped to the nearest of the bar's four prices. */
-const FREE = 0;
-const MAGNET_CLOSE = 1;
-const MAGNET_OHLC = 3;
-
 /**
- * The crosshair mode the library draws. Snapping to the open, the high or the low is done by the chart itself
- * (`useCrosshairSnap`): the library is left free and the crosshair is set on the bar's price after each move. A line
- * series has only its close, so every target snaps to it there.
+ * Which price of the main series' bar the crosshair is set on (`useCrosshairSnap`), or null when nothing snaps. A line
+ * series has only its value, so every target snaps to it there.
  */
-export function crosshairModeOf(look: ChartLook, series: 'bars' | 'line'): number {
-  if (!look.snap) return FREE;
-  if (series === 'line') return MAGNET_CLOSE;
-  if (look.snapTo === 'close') return MAGNET_CLOSE;
-  if (look.snapTo === 'ohlc') return MAGNET_OHLC;
-  return FREE;
-}
-
-/** The bar price the chart sets the crosshair on itself, or null when the library snaps (or nothing snaps). */
-export function ownSnapOf(look: ChartLook, series: 'bars' | 'line'): 'open' | 'high' | 'low' | null {
-  if (!look.snap || series === 'line') return null;
-  return look.snapTo === 'open' || look.snapTo === 'high' || look.snapTo === 'low' ? look.snapTo : null;
+export function snapOf(look: ChartLook, series: 'bars' | 'line'): SnapTarget | 'value' | null {
+  if (!look.snap) return null;
+  return series === 'line' ? 'value' : look.snapTo;
 }
 
 /**
- * The chart's options for these settings, applied in place: the crosshair, the gridlines by direction (only while the
- * chart's gridlines switch is on) and what a zoom keeps in place.
+ * The chart's options for these settings, applied in place: the gridlines by direction (only while the chart's gridlines
+ * switch is on) and what a zoom keeps in place. The library's crosshair stays free: its own magnet snaps to every line
+ * drawn on the price scale, a moving average as much as the candle.
  */
-export function chartLookOptions(look: ChartLook, gridLines: boolean, series: 'bars' | 'line'): Record<string, unknown> {
+export function chartLookOptions(look: ChartLook, gridLines: boolean): Record<string, unknown> {
   return {
-    crosshair: { mode: crosshairModeOf(look, series) },
+    crosshair: { mode: 0 },
     grid: {
       vertLines: { visible: gridLines && look.gridMode !== 'horizontal' },
       horzLines: { visible: gridLines && look.gridMode !== 'vertical' },
