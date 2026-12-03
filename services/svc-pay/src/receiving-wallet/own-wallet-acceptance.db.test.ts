@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
+import type { IdentityOperationDecisionPort } from '@intafaced/contracts';
 import {
   MemoryLedger,
   formatAmount,
@@ -110,7 +111,12 @@ describe('launch money model: hosted checkout pays the business, our ledger reco
   }, 30_000);
 
   const service = (
-    over: { custodyLayer?: 'on' | 'off'; defaultFeeBps?: number | null; partnerFeeBps?: Readonly<Record<string, number>> } = {},
+    over: {
+      custodyLayer?: 'on' | 'off';
+      defaultFeeBps?: number | null;
+      partnerFeeBps?: Readonly<Record<string, number>>;
+      identityOperationAdmission?: IdentityOperationDecisionPort;
+    } = {},
   ) =>
     new PayService(
       sql,
@@ -120,6 +126,7 @@ describe('launch money model: hosted checkout pays the business, our ledger reco
         custodyLayer: over.custodyLayer ?? 'off',
         defaultFeeBps: over.defaultFeeBps ?? null,
         partnerFeeBps: over.partnerFeeBps ?? { 'bank-transfer-sandbox': PARTNER_FEE_BPS, 'card-sandbox': PARTNER_FEE_BPS },
+        identityOperationAdmission: over.identityOperationAdmission,
         payoutDestinations: memoryPayoutDestinations(),
         checkoutRails: [
           { railId: 'crypto-native', method: 'crypto' },
@@ -550,5 +557,42 @@ describe('launch money model: hosted checkout pays the business, our ledger reco
     expect(new Set(rows.map((r) => r.payment_id))).toEqual(new Set([a.id, b.id]));
     expect(rows[0]!.address).toBe(receivingAddress(readExtendedPublicKey(XPUB), 0));
     expect(rows[1]!.address).toBe(receivingAddress(readExtendedPublicKey(XPUB), 1));
+  });
+
+  it('createPayment with identity admission refuses missing wallet or fee before granting admission, so a later frozen retry cannot reuse a grant', async () => {
+    let allow = true;
+    let decisions = 0;
+    const identity: IdentityOperationDecisionPort = {
+      decide: async ({ intent }) => {
+        decisions += 1;
+        return allow
+          ? { status: 'granted', intent, grantId: crypto.randomUUID(), identityVersion: '0', decidedAt: new Date().toISOString() }
+          : { status: 'cancelled', intent, code: 'auth.account_frozen', decidedAt: new Date().toISOString() };
+      },
+    };
+    const pay = service({ identityOperationAdmission: identity });
+    const m = await business(pay);
+    const requestId = crypto.randomUUID();
+    const input = {
+      requestId,
+      merchantId: m.id,
+      amount: amt('50'),
+      assetId: 'USDT',
+      method: 'crypto',
+      railAdapter: 'crypto-native',
+    };
+
+    await expect(pay.createPayment(input)).rejects.toMatchObject({ code: 'pay.receiving_wallet_unset' });
+    expect(decisions).toBe(0);
+    expect(await sql`SELECT business_id FROM pay.payment_admissions`).toHaveLength(0);
+    expect(await sql`SELECT id FROM pay.payments`).toHaveLength(0);
+
+    // Account is frozen in identity before the wallet is configured; retrying the same requestId must ask identity fresh and be denied.
+    await setWallet(m.id);
+    allow = false;
+    await expect(pay.createPayment(input)).rejects.toMatchObject({ code: 'pay.identity_admission_denied' });
+    expect(decisions).toBe(1);
+    expect(await sql`SELECT id FROM pay.payments`).toHaveLength(0);
+    expect(await sql`SELECT 1 FROM pay.merchant_receive_addresses`).toHaveLength(0);
   });
 });

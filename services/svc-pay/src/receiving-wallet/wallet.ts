@@ -98,6 +98,15 @@ export class ReceivingWallets {
   }
 }
 
+const WALLET_UNSET_MESSAGE = 'This business has not set its own receiving wallet, so it cannot take crypto yet. Nothing was started.';
+
+/** Refuses `pay.receiving_wallet_unset` before admission or payment creation when the business has no wallet set. */
+export async function requireReceivingWallet(tx: Queryable, merchantId: string): Promise<void> {
+  if (!(await walletOf(tx, merchantId))) {
+    throw new PayError(WALLET_UNSET_MESSAGE, 'pay.receiving_wallet_unset');
+  }
+}
+
 /**
  * Gives one payment a fresh receiving address of its business's own wallet, in the caller's transaction (hosted
  * checkout or `createPayment`). An advisory transaction lock on the extended public key serialises concurrent
@@ -111,10 +120,7 @@ export async function allocateReceivingAddress(tx: Queryable, merchantId: string
   if (given) return given.address;
   const wallet = await walletOf(tx, merchantId);
   if (!wallet) {
-    throw new PayError(
-      'This business has not set its own receiving wallet, so it cannot take crypto yet. Nothing was started.',
-      'pay.receiving_wallet_unset',
-    );
+    throw new PayError(WALLET_UNSET_MESSAGE, 'pay.receiving_wallet_unset');
   }
   await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`pay.merchant_receive_addresses:${wallet.extended_public_key}`}, 0))`;
   const key = readExtendedPublicKey(wallet.extended_public_key);
