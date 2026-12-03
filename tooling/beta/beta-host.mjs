@@ -651,13 +651,13 @@ export const readListeners = (pid) => {
   });
   return tables.flatMap(listeningSockets).filter((l) => inodes.has(l.inode));
 };
-function getText(url) {
+function getText(url, { refusals = false } = {}) {
   return new Promise((resolve) => {
     const req = http.get(url, { timeout: 10_000 }, (res) => {
       let body = '';
       res.setEncoding('utf8');
       res.on('data', (c) => (body += c));
-      res.on('end', () => resolve(res.statusCode === 200 ? body : null));
+      res.on('end', () => resolve(res.statusCode === 200 || refusals ? body : null));
     });
     req.on('error', () => resolve(null));
     req.on('timeout', () => req.destroy());
@@ -709,12 +709,13 @@ export function venueReadied(text) {
   // (#12396): sign-up, wallet and money need no venue price, so the beta stays up with a notice.
   if (!read || typeof read !== 'object') return { ok: false, answered: false, why: "the venue's prices did not answer" };
   const rows = typeof read.value === 'object' && read.value ? Object.values(read.value) : null;
-  // Only svc-trade's own refusal (a `trade.` code) is the stack serving; any other error (the edge, sign-in) is not.
-  const code = read.code ?? read.intafacedCode ?? null;
+  // Only svc-trade's own refusal (a `trade.` code) is the stack serving; any other error (the edge, sign-in) is not, nor is
+  // a stack whose venue door is off. svc-trade's own code is `intafacedCode`; `code` beside it is the ccxt name (#12700).
+  const code = read.intafacedCode ?? read.code ?? null;
   if (!rows)
     return {
       ok: false,
-      answered: String(code ?? '').startsWith('trade.'),
+      answered: String(code ?? '').startsWith('trade.') && code !== 'trade.user_venue_off',
       why: `the venue's prices did not answer (${code ?? 'no value'})`,
     };
   const priced = rows.filter((t) => Number.isFinite(Number.parseFloat(t?.last)));
@@ -723,8 +724,8 @@ export function venueReadied(text) {
     : { ok: false, answered: true, why: `none of the venue's ${rows.length} markets has a price yet` };
 }
 
-async function readiedNow(link, custody = BETA_CUSTODY) {
-  if (custody === 'off') return venueReadied(await getText(`${link}api/v1/venue/tickers`));
+export async function readiedNow(link, custody = BETA_CUSTODY) {
+  if (custody === 'off') return venueReadied(await getText(`${link}api/v1/venue/tickers`, { refusals: true }));
   const [markets, tickers] = await Promise.all([getText(`${link}api/v1/markets?limit=500`), getText(`${link}api/v1/tickers?limit=500`)]);
   return readied({ markets, tickers });
 }
