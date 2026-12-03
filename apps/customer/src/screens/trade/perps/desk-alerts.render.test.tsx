@@ -314,7 +314,7 @@ describe('the perp desk alerts panel', () => {
     await settle();
     expect(host.querySelectorAll('[data-testid="perps-alert-row"]')).toHaveLength(2);
     act(() => byText('Activity')!.click());
-    expect(q('[data-testid="perps-alerts"]')!.textContent).toContain('None of your alerts has fired yet.');
+    expect(q('[data-testid="perps-alerts"]')!.textContent).toContain('None of your alerts has fired.');
 
     // It fires: the list is the first to say so, before the log is read again.
     answers['notify.alerts'] = () => trpc({ items: [fired, open], evaluation: LIVE });

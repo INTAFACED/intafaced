@@ -17,7 +17,7 @@ export const deskAlertsCopy = defineCopy('trade.perps.alerts', {
   activity: 'Activity',
   manage: 'Manage',
   'Activity list': 'Alerts that fired',
-  'None fired': 'None of your alerts has fired yet.',
+  'None fired': 'None of your alerts has fired.',
   'fired greater_than': 'Rose above',
   'fired less_than': 'Fell below',
   'fired crossing_up': 'Crossed up through',

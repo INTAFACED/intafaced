@@ -149,7 +149,6 @@ function SignedIn({
   const [notice, setNotice] = useState<string | null>(null);
   const triggers = useDeskTriggers(api, userId);
   const [tab, setTab] = useState<HubTab | null>(null);
-  // The panel opens on what fired, else on the open alerts, and a later read never moves the person off a tab.
   if (tab === null && list.data && (triggers.data || triggers.failure)) {
     setTab(firingsOf(list.data.items, triggers.data?.items ?? []).length > 0 ? 'activity' : 'manage');
   }
@@ -239,7 +238,7 @@ function AlertsPanel({
   list: ListResource;
   reload: () => void;
   triggers: ReturnType<typeof useDeskTriggers>;
-  /** Null until both lists are read. */
+  /** Null until both lists are read; then what fired, else the open alerts, and no later read moves it. */
   tab: HubTab | null;
   setTab: (next: HubTab) => void;
   notice: string | null;
@@ -505,7 +504,6 @@ function AlertDialog({
                 data-testid="perps-alert-mark"
                 onClick={() => {
                   changePrice(mark);
-                  // The mark is nobody's own figure: the target follows the market again.
                   setTargetSetByPerson(false);
                 }}
               >
