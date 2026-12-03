@@ -16,11 +16,12 @@ import { layoutsCopy, refusalKey } from '../desk/saved-layouts-copy';
 import { useSession } from '../../../features/session/session';
 import { useEventListener } from '../../../shared/outside';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
-import { perpsCopy } from './copy';
+import { perpsCopy, presetNames } from './copy';
 import { DeskSettingsKey } from './DeskSettings';
 import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
 import { AccountChip, AccountInfo, HotkeysEntry } from './DeskAccount';
 import { DeskMarkets } from './DeskMarkets';
+import { AccountPnl, ClosedTrades } from './DeskPnl';
 import { DeskScanner } from './DeskScanner';
 import { Panel, type PanelHead } from './Panel';
 import { PANEL_WORDS, PanelGallery } from './PanelGallery';
@@ -46,6 +47,7 @@ import {
   moveBorder,
   movePanel,
   moveTo,
+  onAccount,
   neighbour,
   removePanel,
   renameLayout,
@@ -74,7 +76,8 @@ import {
  * The new perp desk's frame (Desk 1's arrangement, the redesign's chrome): the top bar with the layout tabs, the totals
  * strip, then the shown layout's panels in docked columns (`layouts.ts`). The presets are Trade (markets, the
  * chart over the positions, the order ticket a full-height column), Chart focus (no markets column, a taller chart),
- * Two charts (a second chart in its own link group) and Scanner (the market scanner, the chart and the ticket). Every border between panels is dragged (or moved with the arrow
+ * Two charts (a second chart in its own link group), Scanner (the market scanner, the chart and the ticket) and
+ * P&L (the account's value, P&L and closed trades over the positions). Every border between panels is dragged (or moved with the arrow
  * keys) a grid step at a time; a double click puts it back where the layout's preset has it. Add panel opens the gallery; a
  * panel is dragged by its name onto another, or moved and removed from its ⋮ menu. Each change is kept with the account, or
  * on this device signed out (`layouts-book.ts`). The frame fills the window below the app's bar, each panel scrolling on its own, so the page itself never
@@ -88,14 +91,9 @@ export function PerpsFrame(parts: DeskParts) {
   const deskMarket: DeskLinkContext = { symbol: parts.market.symbol, venue: parts.status.venue.id, kind: 'perpetual' };
   const other = parts.perps.find((m) => m.symbol !== parts.market.symbol) ?? parts.market;
   const markets: Markets = { desk: deskMarket, other: { ...deskMarket, symbol: other.symbol } };
-  const presetNames: Record<DeskPerpPresetId, string> = {
-    trade: t('Preset trade'),
-    'chart-focus': t('Preset chart focus'),
-    'two-charts': t('Preset two charts'),
-    scanner: t('Preset scanner'),
-  };
+  const names = presetNames(t);
   const { book, layouts: held, unkept, problem } = useLayoutsDesk();
-  const [first] = useState(() => book.firstOf(firstLayouts(presetNames, markets)));
+  const [first] = useState(() => book.firstOf(firstLayouts(names, markets)));
   const state: PerpLayouts = held ?? first;
   const setState = (next: PerpLayouts | ((held: PerpLayouts) => PerpLayouts)) =>
     book.change(typeof next === 'function' ? next : () => next, first);
@@ -134,7 +132,7 @@ export function PerpsFrame(parts: DeskParts) {
   const create = (from: DeskPerpPresetId | 'scratch') => {
     setAdding(false);
     move((held) => {
-      const next = createLayout(held, from, from === 'scratch' ? t('New layout') : presetNames[from], markets);
+      const next = createLayout(held, from, from === 'scratch' ? t('New layout') : names[from], markets);
       return typeof next === 'string' ? held : next;
     });
     if (from === 'scratch') setGallery(true);
@@ -172,7 +170,7 @@ export function PerpsFrame(parts: DeskParts) {
               adding={adding}
               setAdding={setAdding}
               create={create}
-              names={presetNames}
+              names={names}
               markets={markets}
               layer={layer}
             />
@@ -679,7 +677,7 @@ function LayoutPanel({
     link: colour
       ? { group: String(COLOUR_NUMBER[colour]), label: t('Link group', { symbol: shown.symbol, n: COLOUR_NUMBER[colour] }) }
       : { group: 'none', label: t('Not linked', { symbol: shown.symbol }) },
-    items: [...linkItems, ...unlinkItem, ...moveItems, removeItem],
+    items: [...(onAccount(panel) ? [] : [...linkItems, ...unlinkItem]), ...moveItems, removeItem],
     grip: {
       title: t('Drag panel'),
       onPointerDown: (e) => {
@@ -726,7 +724,7 @@ function LayoutPanel({
       />
     );
   return (
-    <Panel name={name} head={head} testId={testId} type={panel.type}>
+    <Panel name={name} head={head} testId={testId} type={panel.type} account={onAccount(panel)}>
       {panel.type === 'watchlist' ? (
         <>
           <PortalContainer container={layer}>
@@ -743,6 +741,10 @@ function LayoutPanel({
           {parts.blotter}
           {parts.specs}
         </>
+      ) : panel.type === 'pnl' ? (
+        <AccountPnl status={parts.status} owner={parts.owner} />
+      ) : panel.type === 'closed-trades' ? (
+        <ClosedTrades status={parts.status} owner={parts.owner} />
       ) : panel.type === 'orders' ? (
         (parts.orders ?? <p className="lt-note">{t('Orders no wallet')}</p>)
       ) : panel.type === 'account' ? (
