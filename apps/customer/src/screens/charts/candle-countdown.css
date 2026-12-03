@@ -3,12 +3,10 @@
   position: absolute;
   z-index: 2;
   inset-inline-end: 0;
-  block-size: 1rem;
   overflow: hidden;
   background: var(--lit-solid-bg-raised);
   color: var(--lit-text-1);
   font-size: var(--lit-type-micro-size);
-  line-height: 1rem;
   text-align: center;
   white-space: nowrap;
   pointer-events: none;

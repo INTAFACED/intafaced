@@ -1,12 +1,14 @@
 /**
  * The countdown to the next candle, under the main market's price label on the price scale (the chart look's `countdown`,
  * off by default). It is an element of its own over the chart: its clock redraws it alone, never the chart, and asks for
- * nothing. The chart's own paint places it, so it moves with the label on a pan, a zoom and a new price.
+ * nothing. The chart's own paint places it, so it moves with the label on a pan, a zoom and a new price. A blank label of its own in the library's stack keeps the
+ * other prices on the scale clear of it.
  */
 import { useContext, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Candle } from '../../data/types';
 import { useSeriesPrimitive, type AttachableSeries } from '../../shared/chart-drawing';
+import { boxColours } from '../../shared/box-colours';
 import { useNow } from '../../shared/outside';
 import type { ChartInterval } from '../trade/chart/candles';
 import { stepOf } from '../trade/chart/chart-data';
@@ -14,14 +16,20 @@ import { countdownText, secondsToClose } from './candle-countdown';
 import type { ChartApi, ChartSeries } from './chart-host';
 import { ChartLookContext, showsCountdown } from './chart-look';
 import { chartsCopy } from './copy';
+import { stackLabels } from './label-stack';
 import { pricePane, type PricePaneHost } from './trading/ChartTrading';
 import './candle-countdown.css';
+
+type LabelledSeries = Pick<ChartSeries, 'dataByIndex' | 'priceToCoordinate' | 'options' | 'priceLines'>;
 
 /** The parts of the chart's host the countdown reads. */
 export interface CountdownHost {
   element: HTMLElement;
-  chart: PricePaneHost['chart'] & { timeScale(): Pick<ReturnType<ChartApi['timeScale']>, 'getVisibleLogicalRange'> };
-  main: PricePaneHost['main'] & AttachableSeries & Pick<ChartSeries, 'priceScale' | 'dataByIndex' | 'priceToCoordinate'>;
+  chart: {
+    panes(): ReadonlyArray<{ paneIndex(): number; getHeight(): number; getSeries(): readonly LabelledSeries[] }>;
+    timeScale(): Pick<ReturnType<ChartApi['timeScale']>, 'getVisibleLogicalRange'>;
+  };
+  main: PricePaneHost['main'] & AttachableSeries & LabelledSeries & Pick<ChartSeries, 'priceScale'>;
 }
 
 interface CountdownProps {
@@ -40,22 +48,44 @@ export function CandleCountdown({ host, bars, interval, offsetMs }: CountdownPro
   ) : null;
 }
 
-/** Half the height of the library's price label at the chart's 12px type, and the countdown's own height. */
-const LABEL_HALF_PX = 9;
-const OWN_PX = 16;
+/** The library's price label at the chart's 12px type: the type and 2.5px above and below it. */
+const LABEL_PX = 17;
+/** Just under the price label's own place, so the two are stacked one under the other. */
+const UNDER_PX = 0.01;
 
-/** The price label's place: the last bar in view's price, which is the one the library labels. Null when it draws none. */
+/** The place of the last bar in view's price, which is the one the library labels; null with none. */
+function lastPlace(host: CountdownHost, series: LabelledSeries): number | null {
+  const range = host.chart.timeScale().getVisibleLogicalRange();
+  const bar = range ? (series.dataByIndex(Math.ceil(range.to), -1) as { close?: number; value?: number } | null) : null;
+  const price = bar?.close ?? bar?.value;
+  return price === undefined ? null : series.priceToCoordinate(price);
+}
+
+/** Where the countdown's own label is drawn among the price scale's; null when the chart draws no price label. */
 function labelPlace(host: CountdownHost): { top: number; width: number } | null {
   const width = host.main.priceScale().width();
-  const range = host.chart.timeScale().getVisibleLogicalRange();
-  if (width === 0 || !range) return null;
-  const bar = host.main.dataByIndex(Math.ceil(range.to), -1) as { close?: number; value?: number } | null;
-  const price = bar?.close ?? bar?.value;
-  const y = price === undefined ? null : host.main.priceToCoordinate(price);
   const pane = pricePane(host);
-  if (y === null || y < 0 || y > pane.height) return null;
-  const below = y + LABEL_HALF_PX;
-  return { top: pane.top + (below + OWN_PX <= pane.height ? below : y - LABEL_HALF_PX - OWN_PX), width };
+  const price = lastPlace(host, host.main);
+  if (width === 0 || price === null || price < 0 || price > pane.height) return null;
+  const own = { at: price + UNDER_PX, y: 0 };
+  const drawn =
+    host.chart
+      .panes()
+      .find((one) => one.paneIndex() === pane.index)
+      ?.getSeries() ?? [];
+  const labels = [own];
+  for (const series of drawn.filter((one) => one.options().visible !== false)) {
+    const last = series.options().lastValueVisible ? lastPlace(host, series) : null;
+    if (last !== null) labels.push({ at: last, y: 0 });
+    for (const line of series.priceLines()) {
+      const { axisLabelVisible, price: at } = line.options();
+      const y = axisLabelVisible ? series.priceToCoordinate(at) : null;
+      if (y !== null) labels.push({ at: y, y: 0 });
+    }
+  }
+  const centre = (drawn[0] ? lastPlace(host, drawn[0]) : null) ?? 0;
+  stackLabels(labels, { height: pane.height, labelHeight: LABEL_PX, centre });
+  return { top: pane.top + own.y - LABEL_PX / 2, width };
 }
 
 function Countdown({ host, openMs, stepMs, offsetMs }: { host: CountdownHost; openMs: number; stepMs: number; offsetMs: number }) {
@@ -70,12 +100,26 @@ function Countdown({ host, openMs, stepMs, offsetMs }: { host: CountdownHost; op
     if (!at) return;
     el.style.insetBlockStart = `${at.top}px`;
     el.style.inlineSize = `${at.width}px`;
+    el.style.blockSize = `${LABEL_PX}px`;
+    el.style.lineHeight = `${LABEL_PX}px`;
   };
-  const latest = useRef(place);
-  latest.current = place;
+  const latest = useRef({ place, host });
+  latest.current = { place, host };
   const [primitive] = useState(() => {
-    const view = { zOrder: () => 'top', renderer: () => ({ draw: () => latest.current() }) };
-    return { bind: () => undefined, updateAllViews: () => undefined, paneViews: () => [view] };
+    const blank = boxColours(host.element)('--if-bg');
+    const price = () => lastPlace(latest.current.host, latest.current.host.main);
+    const views = [{ zOrder: () => 'top', renderer: () => ({ draw: () => latest.current.place() }) }];
+    const slots = [
+      {
+        coordinate: () => (price() ?? 0) + UNDER_PX,
+        text: () => '00:00:00',
+        textColor: () => blank,
+        backColor: () => blank,
+        visible: () => price() !== null,
+        tickVisible: () => false,
+      },
+    ];
+    return { bind: () => undefined, updateAllViews: () => undefined, paneViews: () => views, priceAxisViews: () => slots };
   });
   useSeriesPrimitive(host.main, null, primitive, { paint: place, scene: host });
   const stage = host.element.parentElement;

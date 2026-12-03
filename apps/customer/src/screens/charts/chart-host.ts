@@ -25,6 +25,7 @@ export interface ChartSeries {
   applyOptions(options: Record<string, unknown>): void;
   createPriceLine(options: Record<string, unknown>): unknown;
   removePriceLine(line: unknown): void;
+  priceLines(): ReadonlyArray<{ options(): { price: number; axisLabelVisible: boolean } }>;
   attachPrimitive(primitive: unknown): void;
   detachPrimitive(primitive: unknown): void;
   priceToCoordinate(price: number): number | null;

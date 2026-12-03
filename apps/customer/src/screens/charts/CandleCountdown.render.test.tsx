@@ -23,6 +23,7 @@ let attached: Painted[];
 let calls: number;
 let y: number | null;
 let scaleWidth: number;
+let orders: number[];
 let chartHost: CountdownHost;
 
 beforeEach(() => {
@@ -31,6 +32,7 @@ beforeEach(() => {
   calls = 0;
   y = 100;
   scaleWidth = 64;
+  orders = [];
   box = document.createElement('div');
   const stage = document.createElement('div');
   const element = document.createElement('div');
@@ -42,7 +44,7 @@ beforeEach(() => {
   chartHost = {
     element,
     chart: {
-      panes: () => counted(() => [{ paneIndex: () => 0, getHeight: () => 300 }]),
+      panes: () => counted(() => [{ paneIndex: () => 0, getHeight: () => 300, getSeries: () => [chartHost.main] }]),
       timeScale: () => counted(() => ({ getVisibleLogicalRange: () => ({ from: 0, to: 5.5 }) })),
     },
     main: {
@@ -50,7 +52,9 @@ beforeEach(() => {
       detachPrimitive: (p) => counted(() => void attached.splice(attached.indexOf(p as Painted), 1)),
       priceScale: () => ({ width: () => scaleWidth }),
       dataByIndex: () => ({ close: 60_000 }),
-      priceToCoordinate: () => y,
+      priceToCoordinate: (price) => (price === 60_000 ? y : price),
+      options: () => ({ visible: true, lastValueVisible: true }),
+      priceLines: () => orders.map((price) => ({ options: () => ({ price, axisLabelVisible: true }) })),
       getPane: () => ({ paneIndex: () => 0 }),
     },
   };
@@ -89,18 +93,18 @@ describe('the countdown under the price label', () => {
     expect(shown()!.textContent).toBe('04:32');
     expect(shown()!.getAttribute('aria-label')).toBe('Candle closes in 04:32');
     expect(shown()!.hidden).toBe(false);
-    expect(shown()!.style.insetBlockStart).toBe('109px');
+    expect(shown()!.style.insetBlockStart).toBe('108.5px');
     expect(shown()!.style.inlineSize).toBe('64px');
     draw({});
     expect(shown()).toBeNull();
     expect(attached).toHaveLength(0);
   });
 
-  it('moves with the chart’s own paint, above the label at the pane’s foot, and hides with the label', () => {
+  it('moves with the chart’s own paint, stays inside the pane at its foot, and hides with the label', () => {
     draw({ countdown: true });
     y = 290;
     paint();
-    expect(shown()!.style.insetBlockStart).toBe('265px');
+    expect(shown()!.style.insetBlockStart).toBe('283px');
     y = 320;
     paint();
     expect(shown()!.hidden).toBe(true);
@@ -108,6 +112,12 @@ describe('the countdown under the price label', () => {
     scaleWidth = 0;
     paint();
     expect(shown()!.hidden).toBe(true);
+  });
+
+  it('keeps its place under the price label with an order’s price there too, which the chart’s stack moves below it', () => {
+    orders = [105, 95];
+    draw({ countdown: true });
+    expect(shown()!.style.insetBlockStart).toBe('108.5px');
   });
 
   it('its clock redraws it alone: ten seconds on, the chart has had no call', () => {
