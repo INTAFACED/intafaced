@@ -371,6 +371,7 @@ for (const { width, height } of [
       process.env.PERPS_FIT_SHOTS ? page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/${name}-${width}.png` }) : undefined;
     const contract = chain.locator('[data-symbol="TEST-BTC-25DEC26-60000-C"]');
     await expect(contract.getByRole('button', { name: /at 1,890 TEST$/ })).toBeVisible();
+    await contract.scrollIntoViewIfNeeded();
     await shot('options-chain');
     // Every figure is whole, its TEST label included.
     const cells = await contract.getByRole('cell').evaluateAll((all) => all.map((el) => [el.textContent, el.scrollWidth - el.clientWidth]));
