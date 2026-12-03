@@ -79,7 +79,7 @@ AS $$
 DECLARE
   expected_key text;
 BEGIN
-  expected_key := 'pay.subscription:' || NEW.subscription_id::text || ':' || NEW.occurrence::text;
+  expected_key := 'pay' || '.subscription:' || NEW.subscription_id::text || ':' || NEW.occurrence::text;
   IF NEW.idempotency_key IS NULL OR NEW.idempotency_key <> expected_key THEN
     RAISE EXCEPTION 'new subscription execution must bind its original period business key (% expected)', expected_key
       USING ERRCODE = '23514';

@@ -516,7 +516,7 @@ export class SubscriptionService {
           ) VALUES (
             ${mandate.merchantId}, ${idempotencyKey}, ${fingerprint}
           )
-          ON CONFLICT (merchant_id, idempotency_key) DO NOTHING
+          ON CONFLICT DO NOTHING
           RETURNING idempotency_key
         `;
         if (claimed.length === 0) {

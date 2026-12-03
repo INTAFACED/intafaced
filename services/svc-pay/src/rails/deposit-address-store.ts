@@ -389,55 +389,44 @@ export class PostgresDepositAddressStore implements DepositAddressStore {
 
   async claim(input: ClaimDepositAddressInput): Promise<ClaimDepositAddressResult> {
     const { address, path } = validateAssignedFields(input);
-    try {
-      const inserted = DepositAddressRowSchema.array().parse(
-        await this.sql`
-          INSERT INTO pay.crypto_deposit_addresses (
-            chain_id, payment_id, asset_id, address, derivation_index, derivation_path, status, origin
-          ) VALUES (
-            ${input.chainId}, ${input.paymentId}, ${input.assetId},
-            ${address}, ${input.derivationIndex.toString()}::bigint, ${path},
-            'assigned', 'derived'
-          )
-          ON CONFLICT (chain_id, payment_id, asset_id) DO NOTHING
-          RETURNING chain_id, payment_id, asset_id, address, derivation_index::text, derivation_path, status, origin
-        `,
-      );
-      if (inserted[0]) {
-        const rec = rowToRecord(inserted[0]);
-        if (rec.status === 'assigned') return { kind: 'assigned', record: rec };
-        return { kind: 'unavailable', record: rec };
-      }
-    } catch (err) {
-      if (parsePgError(err).code === '23505') {
-        const existing = await this.get(input.chainId, input.paymentId, input.assetId);
-        if (existing) {
-          return existing.status === 'assigned' ? { kind: 'assigned', record: existing } : { kind: 'unavailable', record: existing };
-        }
-        const byAddr = await this.getByAddress(input.chainId, address);
-        if (byAddr) {
-          return { kind: 'address_taken', owner: { paymentId: byAddr.paymentId, assetId: byAddr.assetId } };
-        }
-        const byPath = OwnerRowSchema.array().parse(
-          await this.sql`
-            SELECT payment_id, asset_id
-              FROM pay.crypto_deposit_addresses
-             WHERE chain_id = ${input.chainId} AND derivation_path = ${path}
-          `,
-        );
-        if (byPath[0]) {
-          return { kind: 'address_taken', owner: { paymentId: byPath[0].payment_id, assetId: byPath[0].asset_id } };
-        }
-        return { kind: 'address_taken', owner: { paymentId: 'unknown', assetId: input.assetId } };
-      }
-      throw err;
+    const inserted = DepositAddressRowSchema.array().parse(
+      await this.sql`
+        INSERT INTO pay.crypto_deposit_addresses (
+          chain_id, payment_id, asset_id, address, derivation_index, derivation_path, status, origin
+        ) VALUES (
+          ${input.chainId}, ${input.paymentId}, ${input.assetId},
+          ${address}, ${input.derivationIndex.toString()}::bigint, ${path},
+          'assigned', 'derived'
+        )
+        ON CONFLICT DO NOTHING
+        RETURNING chain_id, payment_id, asset_id, address, derivation_index::text, derivation_path, status, origin
+      `,
+    );
+    if (inserted[0]) {
+      const rec = rowToRecord(inserted[0]);
+      if (rec.status === 'assigned') return { kind: 'assigned', record: rec };
+      return { kind: 'unavailable', record: rec };
     }
 
     const existing = await this.get(input.chainId, input.paymentId, input.assetId);
-    if (!existing) {
-      throw new Error(`deposit address claim for ${input.paymentId}/${input.assetId} neither inserted nor found existing row`);
+    if (existing) {
+      return existing.status === 'assigned' ? { kind: 'assigned', record: existing } : { kind: 'unavailable', record: existing };
     }
-    return existing.status === 'assigned' ? { kind: 'assigned', record: existing } : { kind: 'unavailable', record: existing };
+    const byAddr = await this.getByAddress(input.chainId, address);
+    if (byAddr) {
+      return { kind: 'address_taken', owner: { paymentId: byAddr.paymentId, assetId: byAddr.assetId } };
+    }
+    const byPath = OwnerRowSchema.array().parse(
+      await this.sql`
+        SELECT payment_id, asset_id
+          FROM pay.crypto_deposit_addresses
+         WHERE chain_id = ${input.chainId} AND derivation_path = ${path}
+      `,
+    );
+    if (byPath[0]) {
+      return { kind: 'address_taken', owner: { paymentId: byPath[0].payment_id, assetId: byPath[0].asset_id } };
+    }
+    return { kind: 'address_taken', owner: { paymentId: 'unknown', assetId: input.assetId } };
   }
 
   async importVerified(input: ImportVerifiedDepositAddressInput): Promise<AssignedDepositAddressRecord> {
@@ -452,7 +441,7 @@ export class PostgresDepositAddressStore implements DepositAddressStore {
             ${address}, ${input.derivationIndex.toString()}::bigint, ${path},
             'assigned', 'imported'
           )
-          ON CONFLICT (chain_id, payment_id, asset_id) DO NOTHING
+          ON CONFLICT DO NOTHING
           RETURNING chain_id, payment_id, asset_id, address, derivation_index::text, derivation_path, status, origin
         `,
       );
@@ -515,7 +504,7 @@ export class PostgresDepositAddressStore implements DepositAddressStore {
             ${address}, NULL, NULL,
             'unavailable', 'unverifiable'
           )
-          ON CONFLICT (chain_id, payment_id, asset_id) DO NOTHING
+          ON CONFLICT DO NOTHING
           RETURNING chain_id, payment_id, asset_id, address, derivation_index::text, derivation_path, status, origin
         `,
       );

@@ -299,10 +299,15 @@ describe('an execution amount cannot exceed the mandate amount or ceiling', () =
     }
 
     async function insertExecution(subscriptionId: string, occurrence: number, amount: string): Promise<StoredExecution> {
+      const idempotencyKey = `pay.subscription:${subscriptionId}:${occurrence}`;
       return one(
         await db<StoredExecution[]>`
-          INSERT INTO subscription_executions (subscription_id, occurrence, amount)
-          VALUES (${subscriptionId}, ${occurrence}, ${amount}::numeric)
+          INSERT INTO subscription_executions (
+            subscription_id, occurrence, amount, idempotency_key, attempted_at, last_attempt_at
+          )
+          VALUES (
+            ${subscriptionId}, ${occurrence}, ${amount}::numeric, ${idempotencyKey}, ${NEXT_RUN_AT}, ${NEXT_RUN_AT}
+          )
           RETURNING id, subscription_id, (amount = ${amount}::numeric) AS amount_ok
         `,
         'execution',
