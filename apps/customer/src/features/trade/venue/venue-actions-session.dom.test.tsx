@@ -134,7 +134,7 @@ describe('the desk signs with a live trading session key', () => {
     const result = await act(() => actions.run(order('order:d')));
     expect(result).toEqual({
       kind: 'wallet_failed',
-      message: 'Connect your wallet on this venue’s network first (Switch network, above). Nothing was signed or sent.',
+      message: 'Connect the wallet that owns this account, on this venue’s network, then try again. Nothing was signed or sent.',
     });
     expect(venue.prepare).not.toHaveBeenCalled();
     expect(wallet.sign).not.toHaveBeenCalled();

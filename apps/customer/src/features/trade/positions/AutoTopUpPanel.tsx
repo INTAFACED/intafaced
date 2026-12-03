@@ -14,6 +14,7 @@ import { usePolled, useWallet } from '../../protocol';
 import { Waiting } from '../../more';
 import { preparedAnswerSchema, walletTypedData } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
+import { walletCannotSignFor } from '../venue/VenueKit';
 import { AsOfLine, TestMark } from '../venue/volt/VoltVenue';
 import { positionsCopy } from './positions-copy';
 
@@ -54,6 +55,10 @@ export function AutoTopUpPanel({ owner, symbol, venueName }: { owner: string; sy
     const typed = preparedAnswerSchema.shape.prepared.shape.typedData.safeParse(next.typedData);
     if (!typed.success) {
       setSaid({ tone: 'refused', text: t('atuWalletFailed') });
+      return null;
+    }
+    if (walletCannotSignFor(wallet, owner)) {
+      setSaid({ tone: 'refused', text: t('atuSignerNotOnVenueNetwork') });
       return null;
     }
     const signed = await wallet.sign({ kind: 'typedData', typedData: walletTypedData(typed.data) });
