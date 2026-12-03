@@ -23,7 +23,7 @@ export interface KycCapabilityGuardDeps {
   readonly mode?: KycGatesMode;
 }
 
-export function requiredTransferCapability(assetId: string): KycCapability {
+function requiredTransferCapability(assetId: string): KycCapability {
   return fiat(assetId) !== undefined ? 'transfer_fiat' : 'transfer_crypto';
 }
 
