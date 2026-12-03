@@ -499,6 +499,7 @@ export function Dialog({
   onClose,
   closeLabel,
   alert = false,
+  pressOutside = false,
   children,
   'data-testid': testId,
 }: {
@@ -507,6 +508,8 @@ export function Dialog({
   closeLabel: string;
   /** A confirmation before a step that cannot be undone: role `alertdialog`. */
   alert?: boolean;
+  /** A press beside the dialog closes it: only where closing loses nothing. */
+  pressOutside?: boolean;
   children: React.ReactNode;
   'data-testid'?: string;
 }) {
@@ -530,6 +533,12 @@ export function Dialog({
       onCancel={(event) => {
         event.preventDefault();
         onClose();
+      }}
+      onPointerDown={(event) => {
+        if (!pressOutside || event.target !== event.currentTarget) return;
+        const box = event.currentTarget.getBoundingClientRect();
+        const { clientX: x, clientY: y } = event;
+        if (x < box.left || x > box.right || y < box.top || y > box.bottom) onClose();
       }}
     >
       <header className="lt-sheet-head">

@@ -1048,6 +1048,66 @@ test('desk at 1440x900: the order ticket shows Clear and Review long at its visi
   }
 });
 
+// An order the venue refuses twice over, a price outside its band and a size above its largest order: with both refusals
+// and the split offer showing, the ticket's fields keep a usable height and take a click, so the price can be moved to the
+// band's edge and the order reviewed again (issue 12756).
+for (const [width, height] of [
+  [1280, 800],
+  [1440, 900],
+]) {
+  test(`desk at ${width}x${height}: a refused order keeps its fields and Review within reach to correct it`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await prepareDemoPage(page, {
+      signedIn: true,
+      node: node.url,
+      refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+    });
+    // The wallet signs each order, so Review is open without a trading session.
+    await page.route(/\/api\/v1\/venue\/status(\?|$)/, (route) => {
+      const r = route.request();
+      const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn: true, now: DEMO_NOW });
+      if (!answer) return route.fallback();
+      return route.fulfill({ status: answer.status, json: { ...answer.json, tradesSignedBy: 'owner_wallet' } });
+    });
+    await page.route(/\/api\/v1\/venue\/markets(\?|$)/, (route) => {
+      const r = route.request();
+      const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn: true, now: DEMO_NOW });
+      if (!answer) return route.fallback();
+      const width = { widthBps: '500', usualWidthBps: '500', widened: false, reason: null };
+      const band = { ...width, bandReference: '60000', bandLow: '57000', bandHigh: '63000' };
+      const value = answer.json.value.map((m) =>
+        m.symbol === 'BTC-PERP' ? { ...m, priceBand: { known: true, value: band }, maxOrderQty: '1', maxOrderNotional: null } : m,
+      );
+      return route.fulfill({ status: answer.status, json: { ...answer.json, value } });
+    });
+    await page.goto('/trade/perps');
+    await connectDemoWallet(page, { signedIn: true });
+    await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+
+    const ticket = page.getByTestId('perps-ticket');
+    await ticket.getByRole('group', { name: 'Order types' }).getByRole('button', { name: 'Limit', exact: true }).click();
+    await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill('50000');
+    await ticket.getByRole('textbox', { name: /^Size/ }).fill('2');
+    const review = ticket.getByRole('button', { name: 'Review long' });
+    await expect(review).toBeInViewport({ ratio: 0.95 });
+    await review.click({ timeout: 5_000 });
+    const bandRefusal = ticket.locator('[data-code="trade.venue.price_outside_venue_band"]');
+    // Both refusals come into view by themselves.
+    await expect(bandRefusal).toBeInViewport({ ratio: 0.95 });
+    await expect(ticket.locator('[data-code="trade.venue.order_above_venue_max"]')).toBeInViewport({ ratio: 0.95 });
+    await expect(ticket.getByTestId('venue-split-offer')).toBeVisible();
+
+    // Room for three rows of the ticket at least: a field, its words and the next one.
+    const fields = await ticket.locator('.pdt-fields').boundingBox();
+    expect(fields.height, 'the fields keep a usable height under the refusals').toBeGreaterThanOrEqual(9 * 16);
+    await ticket.getByRole('switch', { name: 'Move a price outside the band to its edge' }).click({ timeout: 5_000 });
+    await expect(bandRefusal).toHaveCount(0);
+    await review.click({ timeout: 5_000 });
+    await expect(ticket.getByTestId('venue-price-moved')).toContainText('57000');
+    await expect(ticket.getByTestId('venue-split-offer').getByRole('button')).toBeEnabled();
+  });
+}
+
 // On a 390x844 phone (issue 12596): sorting Markets by Funding reorders the list, and each phone row still draws its
 // Funding and Open interest figures inside the window with their column labels, never hidden behind the phone cutoff.
 test('desk at 390x844: phone market rows show Funding and Open interest figures whole after sorting by Funding', async ({ page }) => {
@@ -1353,11 +1413,14 @@ test('desk at 1440x900: panels added from the gallery are all drawn, and one dra
   expect(at('perps-depth').x + at('perps-depth').width).toBeLessThanOrEqual(at('perps-chart').x + 1);
   expect(Math.abs(at('perps-depth').y - at('perps-chart').y)).toBeLessThanOrEqual(1);
 
-  // From scratch: the gallery opens by itself and adds every other panel.
+  // From scratch: the gallery opens by itself, and each panel picked closes it, so it opens again for the next.
   await page.getByTestId('perps-layout-add').click();
   await page.getByTestId('perps-preset-scratch').click();
-  for (const type of ['positions', 'watchlist', 'orders', 'tape', 'account']) await page.getByTestId(`perps-gallery-${type}`).click();
-  await page.keyboard.press('Escape');
+  for (const type of ['positions', 'watchlist', 'orders', 'tape', 'account']) {
+    if (type !== 'positions') await page.getByTestId('perps-panel-add').click();
+    await page.getByTestId(`perps-gallery-${type}`).click();
+    await expect(page.getByTestId('perps-gallery')).toHaveCount(0);
+  }
   expect(await boxes()).toHaveLength(7);
   await shot('scratch-all');
 });

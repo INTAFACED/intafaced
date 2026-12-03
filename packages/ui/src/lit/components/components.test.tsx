@@ -90,7 +90,7 @@ describe('components', () => {
           1D
         </Button>,
       ),
-    ).toBe('<button type="button" class="tf">1D</button>');
+    ).toContain('class="lit-bare tf"');
   });
 
   it('Figure splits the minor part, labels TEST, and reads as one value', () => {

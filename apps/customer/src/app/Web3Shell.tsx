@@ -70,7 +70,7 @@ function Web3Frame({ path, children }: { path: string; children: ReactNode }) {
             <a href="#main" className="skip-link">
               {t('skip')}
             </a>
-            <header data-testid="tb" className="tb web3-bar">
+            <header data-testid="tb" className="tb web3-bar" data-obscures="top">
               <a className="tb-brand" href="/home" aria-label={t('shellHome')}>
                 <BrandBar />
               </a>

@@ -1,9 +1,9 @@
 // World: book, gates, restart, stack
 import { test, expect } from './journey.mjs';
-import { journeyState } from './stack.mjs';
+import { api, journeyState } from './stack.mjs';
 import { signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
-import { hyperliquidForThisFile, openVenueDesk, venueInfo, venueRecord } from './venue.mjs';
+import { doorOk, hyperliquidForThisFile, openVenueDesk, venueInfo, venueRecord } from './venue.mjs';
 
 // J-derivatives-01 #5 and #7 on Hyperliquid's own test network: the steps every figure of which the test network
 // serves to any wallet, funded or not. The daily run on main (.github/workflows/hl-venue-daily.yml) runs this file live
@@ -44,6 +44,16 @@ test.beforeAll(async ({ browser }) => {
   } finally {
     await page.close();
   }
+});
+
+/**
+ * Live only: the new desk's day P&L reads the account's history, so each live run asks for it once, before any write,
+ * and its recording holds the answer every replay serves. Each worker writes the recording afresh, so each one asks.
+ */
+test.beforeAll(async () => {
+  if (venue.kind !== 'hl-testnet') return;
+  const me = await api(run.read().account);
+  doorOk(await me.get(`/api/v1/venue/account-history?owner=${venue.trader}&range=day`));
 });
 
 /** The desk on BTC-PERP with the wallet connected, and the contract as the venue's own record lists it. */

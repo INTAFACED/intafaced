@@ -7,7 +7,6 @@ export const deskAlertsCopy = defineCopy('trade.perps.alerts', {
   'Add alert': 'Add alert',
   'Add price alert': 'Add price alert',
   'Edit price alert': 'Edit price alert',
-  'Close alerts': 'Close alerts',
   'Close dialog': 'Close',
   Empty: 'Pick a price on any market and hear from us when it is reached.',
   'Signed out': 'Sign in to set price alerts on the venue’s markets.',
