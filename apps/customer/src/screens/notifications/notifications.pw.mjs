@@ -139,7 +139,7 @@ async function mock(page, options = {}) {
 }
 
 /** The kit's record row in Simple, `--lit-row-h` (packages/ui/src/lit/lit.css): every row, and every ghost row standing in for one. */
-const ROW_H = 60;
+const ROW_H = 41;
 /** A fill's link opens Activity's Trades on that coin and on that very fill. */
 const fillHref = (item) => `/money/activity?tab=trades&asset=BTC&fill=${item.params.fillId}`;
 const title = (page) => page.getByRole('heading', { level: 1 });

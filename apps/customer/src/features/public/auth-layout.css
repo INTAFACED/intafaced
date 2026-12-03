@@ -53,6 +53,13 @@
   padding-block: 0;
 }
 
+/* On a phone the ways to continue stack, so each keeps its words on one line. */
+@container lt-page (max-width: 40rem) {
+  .lt-page-grid[data-stage][data-template] .lt-auth-panel .lt-tile-row[data-min='narrow'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* ---- the rail ---- */
 @container lt-page (min-width: 64rem) {
   .lt-page-grid[data-stage][data-template] {
