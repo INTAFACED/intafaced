@@ -181,6 +181,12 @@
 .pdc-book[hidden] {
   display: none;
 }
+/* A ladder or trades panel: the column fills its panel, which is its frame. */
+.pdc-book[data-only] {
+  flex: 1;
+  padding: 0;
+  border: 0;
+}
 .pdc-pnl {
   display: flex;
   flex-direction: column;

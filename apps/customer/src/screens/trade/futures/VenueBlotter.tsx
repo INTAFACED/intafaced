@@ -134,6 +134,7 @@ export function Blotter({
   onBreakeven,
   breakevenBusy,
   desk,
+  only,
 }: {
   status: VenueUp;
   market: VenueMarket;
@@ -146,10 +147,12 @@ export function Blotter({
   onBreakeven: (symbol: string) => void;
   breakevenBusy: boolean;
   desk?: BlotterDesk;
+  /** One list alone, with no tabs (the perp desk's orders panel). */
+  only?: 'orders';
 }) {
   const { t } = futuresVenueCopy.useCopy();
   const s = spotVenueCopy.useCopy().t;
-  const [tab, setTab] = useState<'positions' | 'orders' | 'history' | 'funding' | 'calculator'>('positions');
+  const [tab, setTab] = useState<'positions' | 'orders' | 'history' | 'funding' | 'calculator'>(only ?? 'positions');
   const keysHeld = useMemo(() => heldKeys(owner), [owner]);
   const tags = useMemo(() => heldTags(owner), [owner]);
   const open = account.openOrders.data?.value ?? [];
@@ -166,21 +169,23 @@ export function Blotter({
   return (
     <section
       className={desk ? 'lt-panel pd-blotter' : 'lt-panel'}
-      data-testid="venue-blotter"
+      data-testid={only ? `venue-blotter-${only}` : 'venue-blotter'}
       data-lit-segmented={desk ? 'tabs' : undefined}
     >
-      <Segmented
-        options={[
-          { value: 'positions', label: t('Positions') },
-          { value: 'orders', label: t('Orders') },
-          { value: 'history', label: t('History') },
-          { value: 'funding', label: t('Funding') },
-          { value: 'calculator', label: t('Calculator') },
-        ]}
-        value={tab}
-        onChange={(x) => setTab(x as typeof tab)}
-        label={t('Positions')}
-      />
+      {only ? null : (
+        <Segmented
+          options={[
+            { value: 'positions', label: t('Positions') },
+            { value: 'orders', label: t('Orders') },
+            { value: 'history', label: t('History') },
+            { value: 'funding', label: t('Funding') },
+            { value: 'calculator', label: t('Calculator') },
+          ]}
+          value={tab}
+          onChange={(x) => setTab(x as typeof tab)}
+          label={t('Positions')}
+        />
+      )}
       {tab === 'funding' ? <VenueFunding market={market} owner={owner} venueName={status.venue.displayName} test={status.test} /> : null}
       {tab === 'calculator' ? (
         <VenueCalculatorWithFees
