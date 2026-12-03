@@ -718,6 +718,12 @@
   line-height: var(--lit-type-label-line);
 }
 
+/* A tag inside the words keeps clear of the words after it and the line under it. */
+.lt-empty-body > .lit-tag {
+  margin-block-end: 0.25rem;
+  margin-inline-end: 0.25rem;
+}
+
 /* A room's first state (FirstState): centred in a dashed well, with what the room is for and one action, so an
    empty room reads as ready to use rather than unfinished. */
 .lt-empty[data-first] {
