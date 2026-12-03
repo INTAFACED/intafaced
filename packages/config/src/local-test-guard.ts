@@ -1,6 +1,13 @@
-import { isBetaPostureEnv, isExplicitDevOrTest, isUserAssignedRegionCode } from './app-env.js';
+import { BETA_POSTURE_ENV, isBetaPostureEnv, isExplicitDevOrTest, isUserAssignedRegionCode } from './app-env.js';
 import { SCREENING_FAIL_CLOSED_ENV, TEST_BUSINESS_BLOCKS_ENV, screeningFailClosedIsExplicitlyOff } from './jurisdiction.js';
-import { envScreeningList, screeningLooksLikeFixture, type ScreeningList } from './screening.js';
+import {
+  SANCTIONS_REGIONS_ENV,
+  SANCTIONS_SOURCE_ENV,
+  UNSIGNED_SANCTIONS_ROWS_ENV,
+  envScreeningList,
+  screeningLooksLikeFixture,
+  type ScreeningList,
+} from './screening.js';
 
 /**
  * Boot guard: local-test stand-ins refuse to run outside an explicit dev/test
@@ -31,10 +38,27 @@ import { envScreeningList, screeningLooksLikeFixture, type ScreeningList } from 
 
 type RawEnv = Record<string, unknown>;
 
-function stringEnv(env: RawEnv): Record<string, string | undefined> {
+function readString(env: RawEnv, key: string): string | undefined {
+  const value = env[key];
+  return typeof value === 'string' ? value : undefined;
+}
+
+const GUARD_KEYS = [
+  'APP_ENV',
+  BETA_POSTURE_ENV,
+  SCREENING_FAIL_CLOSED_ENV,
+  SANCTIONS_REGIONS_ENV,
+  SANCTIONS_SOURCE_ENV,
+  UNSIGNED_SANCTIONS_ROWS_ENV,
+  TEST_BUSINESS_BLOCKS_ENV,
+  'LOCAL_TEST_KMS',
+] as const;
+
+function guardEnv(env: RawEnv): Record<string, string | undefined> {
   const out: Record<string, string | undefined> = {};
-  for (const [k, v] of Object.entries(env)) {
-    if (typeof v === 'string') out[k] = v;
+  for (const key of GUARD_KEYS) {
+    const value = readString(env, key);
+    if (value !== undefined) out[key] = value;
   }
   return out;
 }
@@ -76,8 +100,8 @@ export class LocalTestFixtureError extends Error {
 
 /** Every stand-in found in `env`. Always empty for an explicit dev/test process. */
 export function localTestFixtureIssues(env: RawEnv = process.env): string[] {
-  const raw = stringEnv(env);
-  if (isExplicitDevOrTest(raw.APP_ENV)) return [];
+  if (isExplicitDevOrTest(readString(env, 'APP_ENV'))) return [];
+  const raw = guardEnv(env);
   const issues: string[] = [];
   if (screeningFailClosedIsExplicitlyOff(raw)) {
     issues.push(`${SCREENING_FAIL_CLOSED_ENV} is set to an explicit off value (screening would let unscreened regions through)`);

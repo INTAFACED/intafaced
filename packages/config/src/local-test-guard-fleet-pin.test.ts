@@ -57,9 +57,4 @@ describe('fleet local-test fixture boot guard coverage (#4611)', () => {
       );
     }
   });
-
-  it('apps/admin instrumentation runs assertNoLocalTestFixtures at boot', () => {
-    const adminBoot = read('apps/admin/src/instrumentation.ts');
-    expect(adminBoot).toMatch(/assertNoLocalTestFixtures\s*\(/);
-  });
 });

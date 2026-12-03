@@ -218,6 +218,7 @@ describe('wireUserVenue wires walletConnection from PROTOCOL_URL and fails close
   const ENV_KEYS = [
     'APP_ENV',
     'NODE_ENV',
+    'INTAFACED_SCREENING_FAIL_CLOSED',
     'DATABASE_URL',
     'PGPASSWORD',
     'INTERNAL_SERVICE_SECRET',
@@ -254,6 +255,7 @@ describe('wireUserVenue wires walletConnection from PROTOCOL_URL and fails close
       }
     }
     process.env.APP_ENV = opts.appEnv;
+    delete process.env.INTAFACED_SCREENING_FAIL_CLOSED;
     process.env.NODE_ENV = 'test';
     process.env.DATABASE_URL = 'postgres://svc_trade@127.0.0.1:5432/svc_trade_test';
     process.env.PGPASSWORD = 'unit-pass-not-a-secret-0123456789';
