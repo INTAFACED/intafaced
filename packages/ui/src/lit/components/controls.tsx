@@ -25,6 +25,8 @@ export interface MenuItemSpec {
   hint?: React.ReactNode;
   /** An on/off item (role menuitemcheckbox) drawn with a switch at its end; the menu stays open when it is flipped. */
   checked?: boolean;
+  /** One of a set, of which one is in force (role menuitemradio): whether this is the one. Choosing it closes the menu. */
+  chosen?: boolean;
 }
 
 function itemBody(item: MenuItemSpec) {
@@ -58,6 +60,7 @@ export function Menu({
   className,
   container,
   testId,
+  look,
 }: {
   label: React.ReactNode;
   /** The trigger's spoken name, when it differs from its words. */
@@ -78,6 +81,8 @@ export function Menu({
    */
   container?: React.RefObject<HTMLElement | null>;
   testId?: string;
+  /** The classes a screen that takes the owner's redesign draws the list and its items with, in place of the kit's look. */
+  look?: { list: string; item: string };
 }) {
   const scoped = usePortalContainer();
   return (
@@ -98,7 +103,7 @@ export function Menu({
       </MenuPrimitive.Trigger>
       <MenuPrimitive.Portal container={container ?? scoped}>
         <MenuPrimitive.Positioner side="bottom" sideOffset={8} align={align} className="lt-menu-layer">
-          <MenuPrimitive.Popup className="lt-menu">
+          <MenuPrimitive.Popup className={look?.list ?? 'lt-menu'}>
             {note ? (
               <p className="lt-note" role="note">
                 {note}
@@ -119,7 +124,8 @@ export function Menu({
               ) : (
                 <MenuPrimitive.Item
                   key={item.key}
-                  className="lt-menu-item"
+                  className={look?.item ?? 'lt-menu-item'}
+                  {...(item.chosen === undefined ? {} : { role: 'menuitemradio', 'aria-checked': item.chosen })}
                   disabled={item.disabled}
                   onClick={() => item.onSelect()}
                   data-testid={item.testId}

@@ -4,7 +4,7 @@
  * owner's compare cap: a blank cap refuses every add. Snapshot is a PNG of the chart at its size; the link names the
  * market, interval and style only; a public page is refused because no publishing store exists.
  */
-import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Candle } from '../../data/types';
 import { usePreferences } from '../../shared/preferences';
 import { useChartCandles, type ChartInterval } from '../trade/chart/candles';
@@ -95,6 +95,14 @@ function CompareLine({
   return null;
 }
 
+/** A compared market as a menu lists it: its name, how its line went, in words when it drew none, and its removal. */
+export interface ComparedMarket {
+  symbol: string;
+  problem: string | null;
+  removeLabel: string;
+  remove: () => void;
+}
+
 export function CompareTools({
   host,
   market,
@@ -106,6 +114,7 @@ export function CompareTools({
   onPercent,
   compared,
   onCompared,
+  menu,
 }: {
   host: ChartHost | null;
   market: DeskMarket;
@@ -120,6 +129,11 @@ export function CompareTools({
   /** The compared markets, when the caller keeps them (the perp desk keeps them with the account); else kept here. */
   compared?: readonly string[];
   onCompared?: (next: string[]) => void;
+  /** The perp desk's Comparisons menu: its own rows in place of the picker; the share keys show while sharing. */
+  menu?: {
+    sharing: boolean;
+    rows: (compared: readonly ComparedMarket[], others: readonly DeskMarket[], add: (symbol: string) => void) => ReactNode;
+  };
 }) {
   const { t } = chartsCopy.useCopy();
   const { timeZone } = usePreferences();
@@ -157,8 +171,7 @@ export function CompareTools({
     host.chart.applyOptions({ leftPriceScale: { visible: !percent && added.length > 0, mode: 0 } });
   }, [host, percent, added.length]);
 
-  const add = () => {
-    const symbol = pick || others[0]?.symbol;
+  const add = (symbol: string | undefined) => {
     if (!symbol) return;
     if (!cap.ok) {
       setNote({
@@ -208,6 +221,72 @@ export function CompareTools({
     download(`${fileStem(market.symbol, interval)}.csv`, URL.createObjectURL(new Blob([csv], { type: 'text/csv' })), true);
   };
 
+  const remove = (symbol: string) => setAdded((now) => now.filter((s) => s !== symbol));
+  const lines = host
+    ? added.map((symbol, i) => (
+        <CompareLine
+          key={`${symbol}:${COMPARE_TOKENS[i % COMPARE_TOKENS.length]!}`}
+          host={host}
+          symbol={symbol}
+          interval={interval}
+          token={COMPARE_TOKENS[i % COMPARE_TOKENS.length]!}
+          percent={percent}
+          onReport={onReport}
+        />
+      ))
+    : null;
+  const share = (
+    <span className="cw-compare-actions">
+      <button type="button" className="cw-option" onClick={snapshot} disabled={!host}>
+        {t('Snapshot')}
+      </button>
+      <button type="button" className="cw-option" onClick={() => void copyLink()}>
+        {t('Copy link')}
+      </button>
+      <button type="button" className="cw-option" onClick={() => window.print()}>
+        {t('Print')}
+      </button>
+      <button
+        type="button"
+        className="cw-option"
+        onClick={exportBars}
+        disabled={bars.length === 0}
+        title={bars.length === 0 ? t('Export no bars') : undefined}
+      >
+        {t('Export bars')}
+      </button>
+      <button type="button" className="cw-option" onClick={() => setNote({ code: PUBLISH_UNAVAILABLE, text: t('Publish refused') })}>
+        {t('Public page')}
+      </button>
+    </span>
+  );
+  const refusal = note && (
+    <p className="cw-note" role="status" data-testid="compare-note" data-code={note.code}>
+      {note.text}
+    </p>
+  );
+  if (menu)
+    return (
+      <div role="group" aria-label={t('Compare and share')}>
+        {menu.rows(
+          added.map((symbol) => {
+            const state = states[symbol]?.state;
+            return {
+              symbol,
+              problem: state === 'empty' ? t('Compare no candles') : state === 'error' ? t('Compare error') : null,
+              removeLabel: t('Remove {symbol}', { symbol }),
+              remove: () => remove(symbol),
+            };
+          }),
+          others,
+          add,
+        )}
+        {lines}
+        <div hidden={!menu.sharing}>{share}</div>
+        {refusal}
+      </div>
+    );
+
   return (
     <div className="cw-bar cw-bar--options cw-compare" role="group" aria-label={t('Compare and share')}>
       <label className="cw-select cw-select--inline">
@@ -220,7 +299,7 @@ export function CompareTools({
           ))}
         </select>
       </label>
-      <button type="button" className="cw-option" onClick={add} disabled={others.length === 0}>
+      <button type="button" className="cw-option" onClick={() => add(pick || others[0]?.symbol)} disabled={others.length === 0}>
         {t('Add to chart')}
       </button>
       {onPercent && (
@@ -231,7 +310,7 @@ export function CompareTools({
       )}
       {added.length > 0 && (
         <ul className="cw-compare-list" aria-label={t('Compared markets')}>
-          {added.map((symbol, i) => (
+          {added.map((symbol) => (
             <li
               key={symbol}
               data-state={states[symbol]?.state ?? 'loading'}
@@ -241,56 +320,16 @@ export function CompareTools({
               <span>{symbol}</span>
               {states[symbol]?.state === 'empty' && <span>{t('Compare no candles')}</span>}
               {states[symbol]?.state === 'error' && <span>{t('Compare error')}</span>}
-              <button
-                type="button"
-                onClick={() => setAdded((now) => now.filter((s) => s !== symbol))}
-                aria-label={t('Remove {symbol}', { symbol })}
-              >
+              <button type="button" onClick={() => remove(symbol)} aria-label={t('Remove {symbol}', { symbol })}>
                 {t('Remove')}
               </button>
-              {host && (
-                <CompareLine
-                  key={`${symbol}:${COMPARE_TOKENS[i % COMPARE_TOKENS.length]!}`}
-                  host={host}
-                  symbol={symbol}
-                  interval={interval}
-                  token={COMPARE_TOKENS[i % COMPARE_TOKENS.length]!}
-                  percent={percent}
-                  onReport={onReport}
-                />
-              )}
             </li>
           ))}
         </ul>
       )}
-      <span className="cw-compare-actions">
-        <button type="button" className="cw-option" onClick={snapshot} disabled={!host}>
-          {t('Snapshot')}
-        </button>
-        <button type="button" className="cw-option" onClick={() => void copyLink()}>
-          {t('Copy link')}
-        </button>
-        <button type="button" className="cw-option" onClick={() => window.print()}>
-          {t('Print')}
-        </button>
-        <button
-          type="button"
-          className="cw-option"
-          onClick={exportBars}
-          disabled={bars.length === 0}
-          title={bars.length === 0 ? t('Export no bars') : undefined}
-        >
-          {t('Export bars')}
-        </button>
-        <button type="button" className="cw-option" onClick={() => setNote({ code: PUBLISH_UNAVAILABLE, text: t('Publish refused') })}>
-          {t('Public page')}
-        </button>
-      </span>
-      {note && (
-        <p className="cw-note" role="status" data-testid="compare-note" data-code={note.code}>
-          {note.text}
-        </p>
-      )}
+      {lines}
+      {share}
+      {refusal}
     </div>
   );
 }

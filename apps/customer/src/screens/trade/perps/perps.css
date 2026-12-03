@@ -15,6 +15,7 @@
    --pd-top and --pd-below); each panel scrolls alone. */
 .pd-room {
   position: relative;
+  overflow: visible;
   display: flex;
   flex-direction: column;
   block-size: calc(100dvh - var(--pd-top, 0rem) - var(--pd-below, 0rem));
@@ -189,7 +190,7 @@
 }
 /* The row's market search: the redesign's magnifier, opening into a field when it has focus. On the chart the field is
    the market's name itself. */
-.pd-panel-search {
+.pd-panel-head:where(:not(.chart-header)) > .pd-panel-search {
   flex: 0 1 auto;
   min-inline-size: 0;
   margin-inline-start: 2.4286rem;
@@ -312,7 +313,7 @@
   [data-type='order-entry'] > .pd-panel-body {
     padding-inline: 0.5rem;
   }
-  .pd-panel-head {
+  .pd-panel-head:where(:not(.chart-header)) {
     flex: none;
     height: auto;
     flex-wrap: wrap;
