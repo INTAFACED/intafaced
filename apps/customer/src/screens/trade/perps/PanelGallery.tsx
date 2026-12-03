@@ -1,7 +1,9 @@
 import {
   ArrowLeftRight,
   ChartCandlestick,
+  ChartLine,
   ClipboardList,
+  History,
   LayoutGridPlus,
   LayoutList,
   ListOrdered,
@@ -29,6 +31,8 @@ export const PANEL_WORDS = {
   depth: { name: 'Ladder', testId: 'perps-depth', icon: Rows3 },
   tape: { name: 'Trades', testId: 'perps-tape', icon: ScrollText },
   account: { name: 'Account', testId: 'perps-account', icon: UserRound },
+  pnl: { name: 'Account pnl', testId: 'perps-pnl', icon: ChartLine },
+  'closed-trades': { name: 'Closed trades', testId: 'perps-closed-trades', icon: History },
 } as const satisfies Record<PerpPanelType, { name: string; testId: string; icon: LucideIcon }>;
 
 const focusOnOpen = (el: HTMLElement | null) => el?.focus({ preventScroll: true });

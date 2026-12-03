@@ -31,6 +31,7 @@ export function Panel({
   head,
   testId,
   type,
+  account = false,
   figures,
   tools,
   children,
@@ -40,6 +41,8 @@ export function Panel({
   testId: string;
   /** The layout's panel type (`chart`, `watchlist` ...), for the styles every panel of a type shares. */
   type?: string;
+  /** A panel on the whole account: no market to search or link. */
+  account?: boolean;
   /** Figures right after the market's search field (the chart's last price and change). */
   figures?: React.ReactNode;
   /** Keys after the market's search field (the chart's alert key). */
@@ -57,16 +60,18 @@ export function Panel({
       data-lit-ticket={type === 'order-entry' ? 'dense' : undefined}
     >
       <header className="pd-panel-head" data-lit-keys="head">
-        <span
-          className="pd-link"
-          role="img"
-          aria-label={head.link?.label ?? t('Link group', { symbol, n: 1 })}
-          data-group={head.link?.group ?? '1'}
-        />
-        <span className="pd-panel-name" data-grip={head.grip ? '' : undefined} {...head.grip}>
+        {account ? null : (
+          <span
+            className="pd-link"
+            role="img"
+            aria-label={head.link?.label ?? t('Link group', { symbol, n: 1 })}
+            data-group={head.link?.group ?? '1'}
+          />
+        )}
+        <span className="pd-panel-name" data-account={account || undefined} data-grip={head.grip ? '' : undefined} {...head.grip}>
           {name}
         </span>
-        <MarketSearch head={head} />
+        {account ? null : <MarketSearch head={head} />}
         {figures}
         {tools}
         <Menu
