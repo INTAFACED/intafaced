@@ -811,66 +811,67 @@ function VenueSource({
                   {displayAmount(row.free)}
                 </td>
                 <td data-cell="locked" data-label={t('Locked')} title={t('Locked note')} data-align="end" className="lt-num">
-                  {displayAmount(row.locked)}
-                  {row.split ? (
-                    // Each part of the lock as the venue names it; a part at zero stays for assistive tech, off the face.
-                    <ul data-testid="source-venue-split" className="lt-hint money-where__cell-notes">
-                      <li
-                        data-part="in-orders"
-                        data-amount={row.split.inOrders}
-                        className={nonZero(row.split.inOrders) ? undefined : 'lt-sr'}
-                      >
-                        {t('In orders', { amount: displayAmount(row.split.inOrders) })}
-                      </li>
-                      <li
-                        data-part="collateral"
-                        data-amount={row.split.collateral}
-                        className={nonZero(row.split.collateral) ? undefined : 'lt-sr'}
-                      >
-                        {t('Collateral', { amount: displayAmount(row.split.collateral) })}
-                      </li>
-                      <li data-part="stake" data-amount={row.split.stake} className={nonZero(row.split.stake) ? undefined : 'lt-sr'}>
-                        {t('Stake', { amount: displayAmount(row.split.stake) })}
-                      </li>
-                      {row.split.delegated !== undefined ? (
+                  <div>
+                    {displayAmount(row.locked)}
+                    {row.split ? (
+                      <ul data-testid="source-venue-split" className="lt-hint money-where__cell-notes">
                         <li
-                          data-part="delegated"
-                          data-amount={row.split.delegated}
-                          className={nonZero(row.split.delegated) ? undefined : 'lt-sr'}
+                          data-part="in-orders"
+                          data-amount={row.split.inOrders}
+                          className={nonZero(row.split.inOrders) ? undefined : 'lt-sr'}
                         >
-                          {t('Delegated', { amount: displayAmount(row.split.delegated) })}
+                          {t('In orders', { amount: displayAmount(row.split.inOrders) })}
                         </li>
-                      ) : null}
-                      {row.split.unstaking !== undefined ? (
                         <li
-                          data-part="unstaking"
-                          data-amount={row.split.unstaking}
-                          className={nonZero(row.split.unstaking) ? undefined : 'lt-sr'}
+                          data-part="collateral"
+                          data-amount={row.split.collateral}
+                          className={nonZero(row.split.collateral) ? undefined : 'lt-sr'}
                         >
-                          {t('Unstaking', { amount: displayAmount(row.split.unstaking) })}
+                          {t('Collateral', { amount: displayAmount(row.split.collateral) })}
                         </li>
-                      ) : null}
-                    </ul>
-                  ) : nonZero(row.locked) ? (
-                    <p data-testid="source-venue-split-unknown" className="lt-hint">
-                      {t('Split not reported')}
-                    </p>
-                  ) : null}
-                  {row.orders.length > 0 ? (
-                    <ul data-testid="source-venue-locks" className="lt-hint money-where__cell-notes">
-                      {row.orders.map((order) => (
-                        <li key={order.id} data-order={order.id} title={order.id}>
-                          {t('Order lock', {
-                            id: shortOrderId(order.id),
-                            side: t(order.side),
-                            symbol: order.symbol,
-                            amount: displayAmount(order.locked),
-                            asset: row.asset,
-                          })}
+                        <li data-part="stake" data-amount={row.split.stake} className={nonZero(row.split.stake) ? undefined : 'lt-sr'}>
+                          {t('Stake', { amount: displayAmount(row.split.stake) })}
                         </li>
-                      ))}
-                    </ul>
-                  ) : null}
+                        {row.split.delegated !== undefined ? (
+                          <li
+                            data-part="delegated"
+                            data-amount={row.split.delegated}
+                            className={nonZero(row.split.delegated) ? undefined : 'lt-sr'}
+                          >
+                            {t('Delegated', { amount: displayAmount(row.split.delegated) })}
+                          </li>
+                        ) : null}
+                        {row.split.unstaking !== undefined ? (
+                          <li
+                            data-part="unstaking"
+                            data-amount={row.split.unstaking}
+                            className={nonZero(row.split.unstaking) ? undefined : 'lt-sr'}
+                          >
+                            {t('Unstaking', { amount: displayAmount(row.split.unstaking) })}
+                          </li>
+                        ) : null}
+                      </ul>
+                    ) : nonZero(row.locked) ? (
+                      <p data-testid="source-venue-split-unknown" className="lt-hint">
+                        {t('Split not reported')}
+                      </p>
+                    ) : null}
+                    {row.orders.length > 0 ? (
+                      <ul data-testid="source-venue-locks" className="lt-hint money-where__cell-notes">
+                        {row.orders.map((order) => (
+                          <li key={order.id} data-order={order.id} title={order.id}>
+                            {t('Order lock', {
+                              id: shortOrderId(order.id),
+                              side: t(order.side),
+                              symbol: order.symbol,
+                              amount: displayAmount(order.locked),
+                              asset: row.asset,
+                            })}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </div>
                 </td>
                 <td data-cell="total" data-label={t('Total')} className="lt-sr">
                   {displayAmount(row.total)}

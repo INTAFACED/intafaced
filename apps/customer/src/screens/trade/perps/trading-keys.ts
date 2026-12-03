@@ -12,10 +12,22 @@ export type TradingKey = { kind: 'trade'; side: 'buy' | 'sell'; type: 'market' |
 
 type KeyEvent = Pick<KeyboardEvent, 'code' | 'shiftKey' | 'altKey' | 'ctrlKey' | 'metaKey' | 'repeat' | 'defaultPrevented' | 'target'>;
 
+/** Whether the desk's single keys are off for this press: typing, a dialog open, a modifier held, or already handled. */
+const keysOff = (e: KeyEvent, doc: Document | null) =>
+  e.defaultPrevented || e.repeat || e.altKey || e.ctrlKey || e.metaKey || typing(e.target) || dialogOpen(e.target, doc);
+
+/** The desk's Settings key: the comma, as the app's own settings shortcut is on most desktops (with no modifier here). */
+export function useSettingsKey(open: () => void): void {
+  useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (e) => {
+    if (e.key !== ',' || keysOff(e, document)) return;
+    e.preventDefault();
+    open();
+  });
+}
+
 /** The trading key this press is, or null when it is none or keys are off (typing, a dialog open, a modifier held). */
 function tradingKeyOf(e: KeyEvent, doc: Document | null = typeof document === 'undefined' ? null : document): TradingKey | null {
-  if (e.defaultPrevented || e.repeat || e.altKey || e.ctrlKey || e.metaKey) return null;
-  if (typing(e.target) || dialogOpen(e.target, doc)) return null;
+  if (keysOff(e, doc)) return null;
   switch (e.code) {
     case 'KeyB':
       return { kind: 'trade', side: 'buy', type: e.shiftKey ? 'limit' : 'market' };
@@ -53,9 +65,17 @@ const typing = (target: EventTarget | null) =>
 
 const DIALOG = 'dialog[open], [role="dialog"], [role="alertdialog"]';
 
-const dialogOpen = (target: EventTarget | null, doc: Document | null) =>
-  (typeof Element !== 'undefined' && target instanceof Element && target.closest(DIALOG) !== null) ||
-  (doc !== null && doc.querySelector(DIALOG) !== null);
+/** A dialog node that is open and shown on screen (never a closed <dialog> or a hidden/inert wrapper kept mounted). */
+const isShownDialog = (el: Element) =>
+  !(el.tagName === 'DIALOG' && !el.hasAttribute('open')) && el.closest('[hidden], [aria-hidden="true"], [inert]') === null;
+
+const dialogOpen = (target: EventTarget | null, doc: Document | null) => {
+  const hit = typeof Element !== 'undefined' && target instanceof Element ? target.closest(DIALOG) : null;
+  if (hit !== null && isShownDialog(hit)) return true;
+  if (doc === null) return false;
+  for (const node of doc.querySelectorAll(DIALOG)) if (isShownDialog(node)) return true;
+  return false;
+};
 
 /** The trading keys on this window, while the desk is on screen; leaving the window lets go of the flatten hold. */
 export function useTradingKeys(keys: DeskKeys): void {

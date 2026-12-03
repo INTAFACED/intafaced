@@ -84,17 +84,17 @@ export async function getNetPosition(
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (err) {
-    throw new MatchingUnavailableError(`svc-matching ${path} is unreachable: ${(err as Error).message}`);
+    throw new MatchingUnavailableError(`svc-matching ${path} is unreachable`, undefined, (err as Error).message);
   }
   if (!response.ok) {
     const detail = await response.text().catch(() => '');
-    throw new MatchingUnavailableError(`svc-matching ${path} failed (${response.status}): ${detail}`);
+    throw new MatchingUnavailableError(`svc-matching ${path} failed (${response.status})`, undefined, detail || undefined);
   }
   let body: { qty?: unknown };
   try {
     body = (await response.json()) as { qty?: unknown };
   } catch (err) {
-    throw new MatchingUnavailableError(`svc-matching ${path} returned a body that is not JSON: ${(err as Error).message}`);
+    throw new MatchingUnavailableError(`svc-matching ${path} returned a body that is not JSON`, undefined, (err as Error).message);
   }
   if (typeof body.qty !== 'string') throw new MatchingUnavailableError(`svc-matching ${path} returned no position qty`);
   try {
@@ -130,11 +130,11 @@ export async function postClosePosition(
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (err) {
-    throw new MatchingUnavailableError(`svc-matching ${path} is unreachable: ${(err as Error).message}`);
+    throw new MatchingUnavailableError(`svc-matching ${path} is unreachable`, undefined, (err as Error).message);
   }
   if (!response.ok) {
     const detail = await response.text().catch(() => '');
-    throw new MatchingUnavailableError(`svc-matching ${path} failed (${response.status}): ${detail}`);
+    throw new MatchingUnavailableError(`svc-matching ${path} failed (${response.status})`, undefined, detail || undefined);
   }
   return (await response.json()) as EngineSubmitResult;
 }

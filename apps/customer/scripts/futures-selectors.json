@@ -10,6 +10,7 @@
     "apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs",
     "apps/customer/tests/real-app/J-derivatives-02-custodial.pw.mjs",
     "apps/customer/tests/real-app/J-derivatives-02-venue.pw.mjs",
+    "apps/customer/tests/real-app/J-derivatives-03-entry-exits.pw.mjs",
     "apps/customer/tests/real-app/J-derivatives-03-hl-venue.pw.mjs",
     "apps/customer/tests/real-app/J-derivatives-03.pw.mjs",
     "apps/customer/tests/real-app/J-derivatives-04-custodial.pw.mjs",
@@ -231,6 +232,12 @@
       "name": "/^BTC-PERP · /",
       "from": ["project-state:tooling/beta/ready.mjs", "project-state:tooling/beta/tester.mjs"]
     },
+    {
+      "kind": "role",
+      "role": "button",
+      "name": "/^BTC-PERP/",
+      "from": ["apps/customer/tests/real-app/J-derivatives-03-entry-exits.pw.mjs"]
+    },
     { "kind": "role", "role": "button", "name": "/^Buy /", "from": ["project-state:tooling/beta/tester.mjs"] },
     { "kind": "role", "role": "button", "name": "/^Confirm and close \\d+/", "from": ["project-state:tooling/beta/tester.mjs"] },
     { "kind": "role", "role": "button", "name": "/^Connect INTAFACED wallet/", "from": ["project-state:tooling/beta/tester.mjs"] },
@@ -272,6 +279,7 @@
       "from": [
         "apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-02-venue.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-03-entry-exits.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03-hl-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs",
@@ -315,6 +323,7 @@
       "name": "Back",
       "from": [
         "apps/customer/tests/real-app/J-derivatives-02-venue.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-03-entry-exits.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03-hl-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs",
@@ -390,6 +399,7 @@
     },
     { "kind": "role", "role": "button", "name": "Change amount", "from": ["apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs"] },
     { "kind": "role", "role": "button", "name": "Change leverage", "from": ["apps/customer/tests/real-app/J-derivatives-05.pw.mjs"] },
+    { "kind": "role", "role": "button", "name": "Change your answer", "from": ["project-state:tooling/beta/ready.mjs"] },
     { "kind": "role", "role": "button", "name": "Checklist settings", "from": ["apps/customer/tests/real-app/J-derivatives-34.pw.mjs"] },
     {
       "kind": "role",
@@ -536,6 +546,7 @@
       "role": "button",
       "name": "Exit orders ETH-PERP",
       "from": [
+        "apps/customer/tests/real-app/J-derivatives-03-entry-exits.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03-hl-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs",
@@ -574,6 +585,7 @@
         "apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-02-custodial.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-02-venue.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-03-entry-exits.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-04-custodial.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs",
@@ -592,6 +604,7 @@
       "from": [
         "apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-02-venue.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-03-entry-exits.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03-hl-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-27.pw.mjs",
@@ -679,6 +692,7 @@
       "name": "Move the stop on XEXA-PERP to breakeven",
       "from": ["apps/customer/tests/real-app/J-derivatives-32.pw.mjs"]
     },
+    { "kind": "role", "role": "button", "name": "Not yet", "from": ["project-state:tooling/beta/ready.mjs"] },
     { "kind": "role", "role": "button", "name": "Open", "from": ["apps/customer/tests/real-app/J-portfolio-19.pw.mjs"] },
     { "kind": "role", "role": "button", "name": "Open ${side}", "from": ["apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs"] },
     { "kind": "role", "role": "button", "name": "Open a sub-account", "from": ["apps/customer/tests/real-app/J-derivatives-05.pw.mjs"] },
@@ -697,6 +711,7 @@
         "apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-02-custodial.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-02-venue.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-03-entry-exits.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03-hl-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-04-custodial.pw.mjs",
@@ -800,6 +815,7 @@
       "from": [
         "apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-02-venue.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-03-entry-exits.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03-hl-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-27.pw.mjs",
@@ -855,6 +871,7 @@
       "name": "Save risk levels",
       "from": ["apps/customer/tests/real-app/J-derivatives-06-venue.pw.mjs"]
     },
+    { "kind": "role", "role": "button", "name": "Send answer", "from": ["project-state:tooling/beta/ready.mjs"] },
     {
       "kind": "role",
       "role": "button",
@@ -901,6 +918,7 @@
       "name": "Sign this leverage setting",
       "from": [
         "apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-03-entry-exits.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03-hl-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-27.pw.mjs",
@@ -1114,6 +1132,7 @@
       "role": "dialog",
       "name": "Exit orders for ETH-PERP",
       "from": [
+        "apps/customer/tests/real-app/J-derivatives-03-entry-exits.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03-hl-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs",
@@ -1190,6 +1209,7 @@
         "apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-02-custodial.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-02-venue.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-03-entry-exits.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03-hl-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs",
@@ -1198,7 +1218,8 @@
         "apps/customer/tests/real-app/J-derivatives-32.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-34.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-35.pw.mjs",
-        "apps/customer/tests/real-app/J-portfolio-18.pw.mjs"
+        "apps/customer/tests/real-app/J-portfolio-18.pw.mjs",
+        "project-state:tooling/beta/ready.mjs"
       ]
     },
     { "kind": "role", "role": "heading", "name": "/^PURR-USDC spot/", "from": ["project-state:tooling/beta/tester.mjs"] },
@@ -1582,6 +1603,7 @@
       "name": "Leverage (times)",
       "from": [
         "apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-03-entry-exits.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03-hl-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-27.pw.mjs",
@@ -1637,6 +1659,7 @@
       "from": [
         "apps/customer/tests/real-app/J-charts-desk-14.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-02-venue.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-03-entry-exits.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-27.pw.mjs",
@@ -1683,6 +1706,7 @@
       "role": "textbox",
       "name": "Size (ETH)",
       "from": [
+        "apps/customer/tests/real-app/J-derivatives-03-entry-exits.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03-hl-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-34.pw.mjs",
@@ -1710,6 +1734,7 @@
       "role": "textbox",
       "name": "Stop loss (optional)",
       "from": [
+        "apps/customer/tests/real-app/J-derivatives-03-entry-exits.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-34.pw.mjs",
         "project-state:tooling/beta/tester.mjs"
@@ -1720,7 +1745,11 @@
       "kind": "role",
       "role": "textbox",
       "name": "Take profit (optional)",
-      "from": ["apps/customer/tests/real-app/J-derivatives-03.pw.mjs", "project-state:tooling/beta/tester.mjs"]
+      "from": [
+        "apps/customer/tests/real-app/J-derivatives-03-entry-exits.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-03.pw.mjs",
+        "project-state:tooling/beta/tester.mjs"
+      ]
     },
     {
       "kind": "role",
@@ -1785,6 +1814,8 @@
     { "kind": "testid", "name": "auto-top-up", "from": ["apps/customer/tests/real-app/J-derivatives-06-venue.pw.mjs"] },
     { "kind": "testid", "name": "auto-top-up-said", "from": ["apps/customer/tests/real-app/J-derivatives-06-venue.pw.mjs"] },
     { "kind": "testid", "name": "auto-top-ups", "from": ["apps/customer/tests/real-app/J-derivatives-06-venue.pw.mjs"] },
+    { "kind": "testid", "name": "beta-move-done", "from": ["project-state:tooling/beta/ready.mjs"] },
+    { "kind": "testid", "name": "beta-move-question", "from": ["project-state:tooling/beta/ready.mjs"] },
     { "kind": "testid", "name": "breakeven-note", "from": ["apps/customer/tests/real-app/J-derivatives-32.pw.mjs"] },
     { "kind": "testid", "name": "buying-power", "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs"] },
     { "kind": "testid", "name": "chart-axis-plus", "from": ["apps/customer/tests/real-app/J-charts-desk-15.pw.mjs"] },
@@ -1824,6 +1855,7 @@
       "name": "dk-form",
       "from": ["apps/customer/tests/real-app/J-charts-desk-14.pw.mjs", "apps/customer/tests/real-app/J-derivatives-29.pw.mjs"]
     },
+    { "kind": "testid", "name": "entry-exits", "from": ["apps/customer/tests/real-app/J-derivatives-03-entry-exits.pw.mjs"] },
     { "kind": "testid", "name": "equity-chart", "from": ["apps/customer/tests/real-app/J-portfolio-19.pw.mjs"] },
     { "kind": "testid", "name": "equity-end-made", "from": ["apps/customer/tests/real-app/J-portfolio-19.pw.mjs"] },
     { "kind": "testid", "name": "equity-end-rules", "from": ["apps/customer/tests/real-app/J-portfolio-19.pw.mjs"] },
@@ -2169,7 +2201,11 @@
     {
       "kind": "testid",
       "name": "venue-attached",
-      "from": ["apps/customer/tests/real-app/J-derivatives-03.pw.mjs", "apps/customer/tests/real-app/J-derivatives-34.pw.mjs"]
+      "from": [
+        "apps/customer/tests/real-app/J-derivatives-03-entry-exits.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-03.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-34.pw.mjs"
+      ]
     },
     { "kind": "testid", "name": "venue-balances", "from": ["apps/customer/tests/real-app/venue.mjs"] },
     {
@@ -2230,6 +2266,7 @@
         "apps/customer/tests/real-app/J-derivatives-01-hl-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-02-venue.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-03-entry-exits.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-08.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-27.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-32.pw.mjs",
@@ -2243,6 +2280,7 @@
       "from": [
         "apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-02-venue.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-03-entry-exits.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03-hl-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs",
@@ -2294,6 +2332,7 @@
         "apps/customer/tests/real-app/J-charts-desk-15.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-02-venue.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-03-entry-exits.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-28.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-29.pw.mjs",
         "apps/customer/tests/real-app/venue.mjs"
@@ -2325,6 +2364,7 @@
       "from": [
         "apps/customer/tests/real-app/J-derivatives-01-hl-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-03-entry-exits.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03-hl-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-27.pw.mjs",
@@ -2399,6 +2439,7 @@
       "from": [
         "apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-02-venue.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-03-entry-exits.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03-hl-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs",
@@ -2418,6 +2459,7 @@
       "name": "venue-positions",
       "from": [
         "apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-03-entry-exits.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03-hl-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs",
@@ -2444,6 +2486,7 @@
       "from": [
         "apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-02-venue.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-03-entry-exits.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03-hl-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs",
@@ -2520,6 +2563,7 @@
       "from": [
         "apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-02-venue.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-03-entry-exits.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03-hl-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs",
@@ -2542,6 +2586,7 @@
         "apps/customer/tests/real-app/J-charts-desk-14.pw.mjs",
         "apps/customer/tests/real-app/J-charts-desk-20.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-02-venue.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-03-entry-exits.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-05.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-25.pw.mjs",

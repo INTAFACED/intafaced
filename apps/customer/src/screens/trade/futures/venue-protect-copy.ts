@@ -42,6 +42,10 @@ export const venueProtectCopy = defineCopy('trade.futures.venue.protect', {
   'Agent note': 'Our engine sends the closing order with an agent key you approve on the venue. It can only trade, never withdraw.',
   'Agent approve': 'Approve the agent permission in your wallet',
   'Agent approved': 'Approved on the venue.',
+  'Agent expires': 'Expires {at}.',
+  'Agent renew': 'Renew the agent permission in your wallet',
+  'Agent revoke': 'Revoke the agent permission',
+  'Agent revoked': 'Revoked on the venue.',
   'Agent checking': 'Reading the venue’s agents…',
   'Listed title': 'Exit orders on this position',
   'Listed empty': 'No exit order on this position.',
@@ -82,11 +86,14 @@ export const venueProtectCopy = defineCopy('trade.futures.venue.protect', {
   'Linked take profit': 'Take profit attached to this order: the venue arms it on what it fills',
   'Linked stop loss': 'Stop loss attached to this order: the venue arms it on what it fills',
   'Attach waiting':
-    'This order rests unfilled. Keep this desk open: as each part fills, the take profit and stop loss are set on that part, signed in your wallet.',
+    'This order still rests. As each part fills, our engine sets the take profit and stop loss on that part, under your agent permission, even with this page closed.',
   'Attach nothing filled': 'This order filled nothing, so no take profit or stop loss was set.',
   'Attach failed': 'The {kind} was not set: {detail}',
-  'Attach stopped':
-    'This order still rests, and the desk has stopped setting the take profit and stop loss: any part that fills from now on gets none. Protected so far: {covered} of the {total} filled. Set them on the position with its exit orders.',
+  'Entry exits': 'Stops and targets on resting orders',
+  'Entry exit waits': '{symbol}: {kind} at {price} is set as the order fills.',
+  'Entry exit unprotected': '{symbol}: {unprotected} filled with no {kind}.',
+  'Entry exit failed': '{symbol}: the {kind} at {price} was not set: {detail}. Set it with the position’s exit orders.',
+  'Entry exits unapproved': 'Our engine can’t set these until you approve the agent permission in your wallet.',
   // One-tap reverse.
   'Reverse plan': 'Close {size} {base} {side}, then open {size} {base} {opposite}',
   'Reverse note': 'This venue takes one order per signature: you sign the close, then the open.',

@@ -46,7 +46,7 @@ describe('Pay redesign boundary', () => {
     );
     expect(out).toContain('for="test-amount"');
     expect(out).toContain('aria-invalid="true"');
-    expect(out).toContain('aria-describedby="limits test-amount-help"');
+    expect(out).toContain('aria-describedby="limits test-amount-error"');
     expect(out).toContain('required=""');
   });
   it('retains table semantics and a keyboard reachable overflow region', () => {

@@ -353,4 +353,78 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
       await counted.end();
     }
   });
+
+  it('#12651: unsettledAgentCapActions returns only signed, non-definite cap actions for the exact account', async () => {
+    const store = new SqlPreparedActionStore(db!.sql);
+    const u = '44444444-4444-4444-8444-4444444444d1';
+    const otherUser = '44444444-4444-4444-8444-4444444444d2';
+    const subA = '0x00000000000000000000000000000000000000aa';
+    const subB = '0x00000000000000000000000000000000000000bb';
+    const at = new Date('2026-12-03T00:00:00.000Z');
+    const action = (
+      nonce: string,
+      subAccount: string | null,
+      intent: PreparedVenueAction['intent'] = prepared(nonce, '60000').intent,
+    ): PreparedVenueAction => ({
+      ...prepared(nonce, '60000'),
+      account: { venueId: 'test-venue-sim', owner: OWNER, subAccount },
+      intent,
+    });
+    const sig = (nonce: string) => ({ digest: `0xdigest${nonce}`, signature: '0xsig', signedBy: OWNER });
+
+    // Included: signed place_order with null lastOutcome on subA.
+    await store.insertOnce(u, 'agent:12651:null', action('801', subA), at);
+    await store.signOnce(u, 'agent:12651:null', sig('801'), at);
+    // Included: signed place_order with definite:false outcome on subA.
+    await store.insertOnce(u, 'agent:12651:timeout', action('802', subA), new Date(at.getTime() + 1000));
+    await store.signOnce(u, 'agent:12651:timeout', sig('802'), new Date(at.getTime() + 1000));
+    await store.recordOutcome(u, 'agent:12651:timeout', { definite: false, reason: 'timeout' }, new Date(at.getTime() + 1000));
+    // Included: signed update_leverage with null lastOutcome on subA.
+    await store.insertOnce(
+      u,
+      'agent:12651:lev',
+      action('803', subA, { kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: 10_000, marginMode: 'isolated' }),
+      new Date(at.getTime() + 2000),
+    );
+    await store.signOnce(u, 'agent:12651:lev', sig('803'), new Date(at.getTime() + 2000));
+
+    // Excluded: unsigned place_order on subA.
+    await store.insertOnce(u, 'agent:12651:unsigned', action('804', subA), at);
+    // Excluded: definite accepted and definite refused on subA.
+    await store.insertOnce(u, 'agent:12651:accepted', action('805', subA), at);
+    await store.signOnce(u, 'agent:12651:accepted', sig('805'), at);
+    await store.recordOutcome(u, 'agent:12651:accepted', { definite: true, accepted: true, venueRef: 'v1', order: null, asOf: at }, at);
+    await store.insertOnce(u, 'agent:12651:refused', action('806', subA), at);
+    await store.signOnce(u, 'agent:12651:refused', sig('806'), at);
+    await store.recordOutcome(
+      u,
+      'agent:12651:refused',
+      { definite: true, accepted: false, refusal: { venueId: 'test-venue-sim', code: 'venue_rejected', detail: 'x' }, asOf: at },
+      at,
+    );
+    // Excluded: cancel_order on subA.
+    await store.insertOnce(
+      u,
+      'agent:12651:cancel',
+      action('807', subA, { kind: 'cancel_order', symbol: 'BTC-USDC', clientOrderKey: 'k' }),
+      at,
+    );
+    await store.signOnce(u, 'agent:12651:cancel', sig('807'), at);
+    // Excluded: different sub-account, main account, different user.
+    await store.insertOnce(u, 'agent:12651:subB', action('808', subB), at);
+    await store.signOnce(u, 'agent:12651:subB', sig('808'), at);
+    await store.insertOnce(u, 'agent:12651:main', action('809', null), at);
+    await store.signOnce(u, 'agent:12651:main', sig('809'), at);
+    await store.insertOnce(otherUser, 'agent:12651:other', action('810', subA), at);
+    await store.signOnce(otherUser, 'agent:12651:other', sig('810'), at);
+
+    const rows = await store.unsettledAgentCapActions(u, {
+      venueId: 'test-venue-sim',
+      owner: OWNER.toUpperCase(),
+      subAccount: subA.toUpperCase(),
+    });
+    expect(rows.map((r) => r.businessKey)).toEqual(['agent:12651:null', 'agent:12651:timeout', 'agent:12651:lev']);
+    const mainRows = await store.unsettledAgentCapActions(u, { venueId: 'test-venue-sim', owner: OWNER, subAccount: null });
+    expect(mainRows.map((r) => r.businessKey)).toEqual(['agent:12651:main']);
+  });
 });

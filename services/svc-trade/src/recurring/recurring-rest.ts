@@ -22,7 +22,7 @@ import { z } from 'zod';
 import { requireScope, type Principal, type Scope } from '@intafaced/auth';
 import { TRPCError } from '@intafaced/contracts/trpc';
 import { RECURRING_FREQUENCIES } from '@intafaced/contracts/trade-recurring-procedures';
-import { toCcxtError } from '../ccxt-errors.js';
+import { logMappedUpstreamError, toCcxtError } from '../ccxt-errors.js';
 import { privateRead, privateWrite } from '../route-inventory.js';
 import { RecurringError, type RecurringBuys, type RecurringView } from './recurring-buys.js';
 import { recurringTrpcError } from './router.js';
@@ -74,7 +74,10 @@ function presentRecurringRuns(view: RecurringView) {
 function refuse(reply: FastifyReply, error: unknown) {
   if (!(error instanceof RecurringError)) {
     const shared = toCcxtError(error);
-    if (shared) return reply.code(shared.status).send(shared.body);
+    if (shared) {
+      logMappedUpstreamError(reply.log, error, shared);
+      return reply.code(shared.status).send(shared.body);
+    }
   }
   const mapped = recurringTrpcError(error);
   if (!(mapped instanceof TRPCError)) throw error;

@@ -462,7 +462,7 @@ if (!available) {
         WHERE id = ${who.userId}`;
       await expect(unenrollPasskey(db.sql, who.userId, 'Y3JlZC1h')).rejects.toMatchObject({ code: 'identity.last_signin_method' });
       await expect(
-        auth.removeWebauthnCredential(who.userId, { delegated: false, privileged: false, mfa: true }, 'Y3JlZC1h'),
+        auth.removeWebauthnCredential(who.userId, { delegated: false, privileged: false, mfa: true, stepUpVerified: true }, 'Y3JlZC1h'),
       ).rejects.toMatchObject({ code: 'identity.last_signin_method' });
       await linkWallet(who);
       await expect(unenrollPasskey(db.sql, who.userId, 'Y3JlZC1h')).resolves.toMatchObject({ remaining: 0 });

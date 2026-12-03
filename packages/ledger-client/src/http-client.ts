@@ -215,6 +215,9 @@ const txByIdWire = z.discriminatedUnion('found', [
     postedAt: z.string(),
     module: z.string(),
     reason: z.string(),
+    // Carried by svc-ledger's txById door (verified against ledger_posted_keys.posted_meta);
+    // optional only so an older server during a rolling deploy still parses.
+    meta: z.record(z.string(), z.unknown()).optional(),
     entries: z
       .array(
         z.object({
@@ -274,15 +277,18 @@ export function parseLedgerPostAck(request: PostRequest, raw: unknown): LedgerTx
   if (!postedAt) throw new Error(LEDGER_ACK_INVALID_MESSAGE);
   let entries: PostedEntry[];
   try {
-    entries = (ack.entries ?? []).map((e) => ({
-      id: e.id,
-      txId: e.txId,
-      accountId: e.accountId,
-      assetId: e.assetId,
-      direction: e.direction,
-      amount: parseAmount(e.amount),
-      balanceAfter: parseAmount(e.balanceAfter),
-    }));
+    entries = (ack.entries ?? []).map((e) => {
+      if (e.txId !== ack.txId) throw new Error('entry txId mismatch');
+      return {
+        id: e.id,
+        txId: e.txId,
+        accountId: e.accountId,
+        assetId: e.assetId,
+        direction: e.direction,
+        amount: parseAmount(e.amount),
+        balanceAfter: parseAmount(e.balanceAfter),
+      };
+    });
   } catch {
     throw new Error(LEDGER_ACK_INVALID_MESSAGE);
   }
@@ -359,7 +365,7 @@ export function createHttpLedgerClient(options: HttpLedgerOptions): LedgerClient
       idempotencyKey: result.idempotencyKey,
       module: result.module,
       reason: result.reason,
-      meta: {},
+      meta: result.meta ?? {},
       postedAt,
       hash: result.hash,
       previousHash: null,
@@ -404,14 +410,25 @@ export function createHttpLedgerClient(options: HttpLedgerOptions): LedgerClient
       const parsed = txByKeyWire.safeParse(await call<unknown>('/trpc/txByKey', { idempotencyKey }));
       if (!parsed.success) throw lookupError('/trpc/txByKey', parsed.error.issues[0]?.message ?? 'invalid');
       if (!parsed.data.found) return null;
-      const tx = await getTx(parsed.data.txId);
+      const byKey = parsed.data;
+      const tx = await getTx(byKey.txId);
       if (!tx) {
-        throw new Error(`svc-ledger inconsistent: txByKey found ${parsed.data.txId} for the key but txById did not`);
+        throw new Error(`svc-ledger inconsistent: txByKey found ${byKey.txId} for the key but txById did not`);
       }
       if (tx.idempotencyKey !== idempotencyKey) {
-        throw new Error(
-          `svc-ledger inconsistent: txByKey found ${parsed.data.txId} for the key but txById says it was booked under another key`,
-        );
+        throw new Error(`svc-ledger inconsistent: txByKey found ${byKey.txId} for the key but txById says it was booked under another key`);
+      }
+      if (tx.hash !== byKey.hash) {
+        throw new Error(`svc-ledger inconsistent: txByKey and txById disagreed on hash for ${byKey.txId}`);
+      }
+      if (tx.module !== byKey.module) {
+        throw new Error(`svc-ledger inconsistent: txByKey and txById disagreed on module for ${byKey.txId}`);
+      }
+      if (tx.reason !== byKey.reason) {
+        throw new Error(`svc-ledger inconsistent: txByKey and txById disagreed on reason for ${byKey.txId}`);
+      }
+      if (tx.postedAt.toISOString() !== byKey.postedAt) {
+        throw new Error(`svc-ledger inconsistent: txByKey and txById disagreed on postedAt for ${byKey.txId}`);
       }
       return tx;
     },

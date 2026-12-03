@@ -61,9 +61,11 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, P, TEST_FUTURES_LADDER_POLICY
     DATABASE_URL: dbUrl('svc_trade', secrets),
     LEDGER_URL: urlOf('ledger'),
     IDENTITY_URL: urlOf('identity'),
-    // With the owner's paid wallet provider on, every owner-signed prepare first spends one of the month's signatures at
-    // svc-protocol (#11567).
-    ...(process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET === 'turnkey' ? { PROTOCOL_URL: urlOf('protocol') } : {}),
+    // With the owner's paid wallet provider or Hyperliquid testnet on (the beta stack), point svc-trade at
+    // svc-protocol for the venue-wallet connection + sanctions gate and monthly paid-signature cap.
+    ...(process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET === 'turnkey' || userVenueKind(process.env.LOCAL_STACK_USER_VENUE) === 'hl-testnet'
+      ? { PROTOCOL_URL: urlOf('protocol') }
+      : {}),
     BANK_URL: urlOf('bank'), // the partner's cash leg of a cash convert, asked as the person (J-cex-spot-11 #11)
     AGENTS_URL: urlOf('agents'), // the own agent's gate before its allowance or order (J-agents-08 #4 #6)
     CAMPAIGNS_URL: urlOf('campaigns'), // a person's fee-saver coupon on our builder fee (J-campaigns-09 #2 #3)
@@ -388,10 +390,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, P, TEST_FUTURES_LADDER_POLICY
                 TRADE_BUILDER_FEE_POSTER_ACCOUNTS_PER_MINUTE: '3',
                 TRADE_BUILDER_FEE_RECON_ACCOUNTS_PER_MINUTE: '2',
                 TRADE_BUILDER_FEE_RECON_INTERVAL_MS: '3600000',
-                // On the beta, history capture and materializer run once a minute instead of the journey stack's
-                // 2 s / 5 s cadence (#12448): keeps live book/print history without churning /trades, /book and Postgres.
-                TRADE_HISTORY_JOBS_INTERVAL_MS: '60000',
-                ...(process.env.LOCAL_STACK_TRADE_HISTORY_BOOK_INTERVAL === 'off' ? {} : { TRADE_HISTORY_BOOK_INTERVAL_MS: '60000' }),
               }
             : {}),
           // Collect (J-derivatives-17, J-campaigns-03): every 2 seconds the TEST venue's own claim record is read and each
@@ -408,15 +406,19 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, P, TEST_FUTURES_LADDER_POLICY
           TRADE_OWN_FUNDS_WALLET: testValue('TRADE_OWN_FUNDS_WALLET'),
           TRADE_BUILDER_KEY_SEED: testValue('TRADE_BUILDER_KEY_SEED'),
           // On the test network those seconds were the box's weight with no desk open (#11041): the sweep's one balance read
-          // 20 times a minute, the mode check 30 and the claim read 60. There each runs once a minute; the TEST venue keeps
-          // its seconds, so a journey sees a sweep, a mode alert and a claim inside its run. A replay of the test network
+          // 20 times a minute, the mode check 30 and the claim read 60. History capture and dataset builds also run once a
+          // minute there instead of the journey stack's 5 s / 2 s cadence (#12448). The TEST venue keeps its seconds, so a
+          // journey sees a sweep, a mode alert, a claim and history files inside its run. A replay of the test network
           // (`hl-recorded`) runs on the live run's minute too: at the TEST venue's seconds it read our builder account's
-          // balance, which the live run never asked within its files, so every replayed file failed on the unrecorded read.
+          // balance (#11238) and PURR/USDC book/trades (#12626), which the live run never asked within its files, so replayed
+          // files failed on those unrecorded reads.
           ...(['hl-testnet', 'hl-recorded'].includes(userVenueKind(process.env.LOCAL_STACK_USER_VENUE))
             ? {
                 TRADE_OWN_FUNDS_SWEEP_INTERVAL_MS: '60000',
                 TRADE_BUILDER_MODE_CHECK_INTERVAL_MS: '60000',
                 TRADE_BUILDER_FEE_COLLECT_INTERVAL_MS: '60000',
+                TRADE_HISTORY_JOBS_INTERVAL_MS: '60000',
+                ...(process.env.LOCAL_STACK_TRADE_HISTORY_BOOK_INTERVAL === 'off' ? {} : { TRADE_HISTORY_BOOK_INTERVAL_MS: '60000' }),
               }
             : {}),
         }

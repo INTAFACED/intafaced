@@ -211,10 +211,12 @@ describe('one payment and one ledger transaction can settle only one execution',
     expect(closingDown).not.toContain('"pay"');
 
     async function insertExecution(q: postgres.Sql | postgres.TransactionSql, input: ExecutionInput): Promise<StoredExecution> {
+      const idempotencyKey = `pay.subscription:${input.subscriptionId}:${input.occurrence}`;
       return one(
         await q<StoredExecution[]>`
           INSERT INTO subscription_executions (
-            subscription_id, occurrence, amount, status, payment_id, ledger_tx_id, settled_at
+            subscription_id, occurrence, amount, status, payment_id, ledger_tx_id,
+            idempotency_key, attempted_at, last_attempt_at, settled_at
           ) VALUES (
             ${input.subscriptionId},
             ${input.occurrence},
@@ -222,6 +224,9 @@ describe('one payment and one ledger transaction can settle only one execution',
             'settled',
             ${input.paymentId},
             ${input.ledgerTxId},
+            ${idempotencyKey},
+            ${SETTLED_AT},
+            ${SETTLED_AT},
             ${SETTLED_AT}
           )
           RETURNING

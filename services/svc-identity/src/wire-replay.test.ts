@@ -261,6 +261,7 @@ export function createReplayIdentityRouter() {
     );
   return mergeRouters(
     createIdentityRouter(auth, rank, {
+      securityStepUp,
       registrationOpen: env.REGISTRATION_OPEN,
       extraControlsMin: env.IDENTITY_EXTRA_CONTROLS_MIN,
       handleLookupLimiter: new PgHandleLookupLimiter(sql),
@@ -413,9 +414,10 @@ export function createReplayIdentityRouter() {
       { rpId: env.WEBAUTHN_RP_ID, rpName: env.WEBAUTHN_RP_NAME, origin: env.WEBAUTHN_ORIGIN },
       founderPair ?? [],
       { maxPerAccount: env.PASSKEY_MAX_PER_ACCOUNT },
+      securityStepUp,
     ),
     createVerifyPasskeyRouter(sql, { rpId: env.WEBAUTHN_RP_ID, rpName: env.WEBAUTHN_RP_NAME, origin: env.WEBAUTHN_ORIGIN }),
-    createUnenrollPasskeyRouter(sql),
+    createUnenrollPasskeyRouter(sql, securityStepUp),
     createTotpLifecycleRouter(
       new TotpLifecycle({ sql, key: parseTotpSecretKey(env.IDENTITY_TOTP_SECRET_KEY), pending: new SqlPendingTotpEnrolmentStore(sql) }),
       securityStepUp,

@@ -163,8 +163,8 @@
     },
     "TRADE_OTC_CONVERT_BOUNDS": {
       "service": "trade",
-      "value": "{\"convert\": {\"minQty\": \"0.1\", \"maxQty\": \"5\"}}",
-      "note": "TEST size range for a conversion at the desk price: 0.1 to 5 BTC, so J-copy-bots-otc-24 #9 converts 0.2 inside it, and blank it refuses trade.convert_bounds_not_set. One-click buy is left out, so it reads not set."
+      "value": "{\"convert\": {\"minQty\": \"0.001\", \"maxQty\": \"5\"}}",
+      "note": "TEST size range for a conversion at the desk price: 0.001 to 5 BTC, so a TEST account with about 1000 USDT can use it (0.001 BTC is about 65 USDT at the TEST mid; #12591) and J-copy-bots-otc-24 #9 converts 0.2 inside it, and blank it refuses trade.convert_bounds_not_set. One-click buy is left out, so it reads not set."
     },
     "TRADE_OTC_MIDS": {
       "service": "trade",

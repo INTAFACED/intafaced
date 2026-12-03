@@ -2106,13 +2106,13 @@ a.lt-mover:hover {
     grid-row: 1;
     text-align: end;
   }
-  .lt-market-table .lt-table td:nth-child(3) {
+  .lt-market-table .lt-table td:nth-child(3):not([data-extra]) {
     grid-column: 2;
     grid-row: 2;
     text-align: end;
     font-size: var(--lit-type-label-size);
   }
-  .lt-market-table .lt-table td:nth-child(n + 4) {
+  .lt-market-table .lt-table td:nth-child(n + 4):not([data-extra]) {
     display: none;
   }
   .lt-market-table .lt-market-name {
@@ -2142,18 +2142,19 @@ a.lt-mover:hover {
   .lt-market-table .lt-table td:nth-child(1) {
     grid-row: 1;
   }
-  .lt-market-table .lt-table td:nth-child(3) {
+  .lt-market-table .lt-table td:nth-child(3):not([data-extra]) {
     grid-column: 3;
     grid-row: 1;
   }
 }
 
 /* A numbered table on a phone: the rank steps aside with the other extras, and the name, price and change (when the
-   table has one) take the places above, one cell later. */
+   table has one) take the places above, one cell later. Extra figure columns (`data-extra`, such as Funding and Open
+   interest) stay visible as labelled lines beneath the market's headline, so every sortable column reads on a phone. */
 @container room (max-width: 599px) {
   .lt-market-table[data-numbered] .lt-table td:nth-child(1),
-  .lt-market-table[data-numbered] .lt-table td:nth-child(n + 5),
-  .lt-market-table[data-numbered]:not([data-change]) .lt-table td:nth-child(4) {
+  .lt-market-table[data-numbered] .lt-table td:nth-child(n + 5):not([data-extra]),
+  .lt-market-table[data-numbered]:not([data-change]) .lt-table td:nth-child(4):not([data-extra]) {
     display: none;
   }
   .lt-market-table[data-numbered] .lt-table td:nth-child(2) {
@@ -2162,6 +2163,9 @@ a.lt-mover:hover {
     overflow: hidden;
     text-align: start;
     font-size: inherit;
+  }
+  .lt-market-table[data-numbered]:not([data-change]) .lt-table td:nth-child(2) {
+    grid-row: 1;
   }
   .lt-market-table[data-numbered] .lt-table td:nth-child(3) {
     grid-column: 2;
@@ -2182,6 +2186,23 @@ a.lt-mover:hover {
     grid-row: 2;
     text-align: end;
     font-size: var(--lit-type-label-size);
+  }
+  .lt-market-table .lt-table td[data-extra] {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.25rem 0.75rem;
+    grid-column: 1 / -1;
+    block-size: auto;
+    padding-block-start: 0.25rem;
+    text-align: end;
+    font-size: var(--lit-type-label-size);
+  }
+  .lt-market-table .lt-table td[data-extra]::before {
+    content: attr(data-label);
+    color: var(--lit-text-2);
+    text-align: start;
   }
 }
 @container room (min-width: 22rem) and (max-width: 599px) {
@@ -3344,6 +3365,15 @@ a.lit-button {
 [data-lit-keys='head'] .lit-button[data-size='sm']:has(> svg:only-child) {
   min-inline-size: 1.75rem;
   padding-inline: 0;
+}
+/* Icon keys in a narrow desk bar (a phone): tighten horizontal padding to their 32px minimum so every icon key and an
+   adjacent chip share one row while desktop keeps its wider padding. A key that folds to its icon on a phone marks
+   `data-lit-part='icon'`. */
+@container room (max-width: 1023px) {
+  [data-lit-keys='bar'] > .lit-button[data-size='sm']:has(> svg:only-child),
+  [data-lit-keys='bar'] .lit-button[data-size='sm'][data-lit-part='icon'] {
+    padding-inline: 0.35rem;
+  }
 }
 /* A row of choices too long for its panel folds onto a second row, and a long word breaks inside its own key. */
 [data-lit-segmented='fold'] .lit-segmented {

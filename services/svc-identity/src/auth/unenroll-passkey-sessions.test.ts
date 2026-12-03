@@ -95,6 +95,7 @@ function combinedStore(users: UserRow[], sessions: SessionRow[]) {
       factorNotices.push(values);
       return [];
     }
+    if (text.includes('from account_security_locks')) return [];
     throw new Error(`unexpected sql: ${text}`);
   };
   return Object.assign(fn, {

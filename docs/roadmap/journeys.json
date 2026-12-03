@@ -2656,6 +2656,44 @@
     "parkedUntil": "after launch (post-Order-1, project-state #4248)"
   },
   {
+    "id": "J-charts-desk-24",
+    "title": "I arrange the futures desk from a gallery of panels, use its ready-made layouts, and find them on another device",
+    "module": "charts-desk",
+    "persona": "pro-trader",
+    "tier": "core",
+    "order": 1,
+    "steps": [
+      { "n": 1, "slices": [], "noSlice": true },
+      { "n": 2, "slices": [], "noSlice": true },
+      { "n": 3, "slices": [], "noSlice": true },
+      { "n": 4, "slices": [], "noSlice": true },
+      { "n": 5, "slices": [], "noSlice": true },
+      { "n": 6, "slices": [], "noSlice": true },
+      { "n": 7, "slices": [], "noSlice": true }
+    ],
+    "parked": true,
+    "parkedUntil": "the new futures desk opens to testers (intafaced #11379)"
+  },
+  {
+    "id": "J-charts-desk-25",
+    "title": "I trade from the futures desk's chart: every stop and target drawn, my alerts, a candle countdown, size in dollars and sounds",
+    "module": "charts-desk",
+    "persona": "pro-trader",
+    "tier": "core",
+    "order": 1,
+    "steps": [
+      { "n": 1, "slices": [], "noSlice": true },
+      { "n": 2, "slices": [], "noSlice": true },
+      { "n": 3, "slices": [], "noSlice": true },
+      { "n": 4, "slices": [], "noSlice": true },
+      { "n": 5, "slices": [], "noSlice": true },
+      { "n": 6, "slices": [], "noSlice": true },
+      { "n": 7, "slices": [], "noSlice": true }
+    ],
+    "parked": true,
+    "parkedUntil": "the new futures desk opens to testers (intafaced #11379)"
+  },
+  {
     "id": "J-copy-bots-otc-01",
     "title": "Follow a lead trader with a fixed amount and see my first copied trade",
     "module": "copy-bots-otc",

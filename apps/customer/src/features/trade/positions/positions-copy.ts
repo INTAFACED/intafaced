@@ -168,6 +168,9 @@ export const positionsCopy = defineCopy('trade.positions', {
   atuSave: 'Save auto top-up',
   atuTurnOff: 'Turn off auto top-up',
   atuApprove: 'Approve the agent permission in your wallet',
+  atuRenew: 'Renew the agent permission in your wallet',
+  atuRevoke: 'Revoke the agent permission on the venue',
+  atuPermissionExpires: 'Permission expires',
   atuStateOff: 'Off.',
   atuStateWatching: 'On: watching for the margin to fall to {level}.',
   atuStateWaiting: 'On: topped up for this fall; the next top-up waits for the margin to rise above {level} and fall to it again.',
@@ -234,6 +237,8 @@ export const positionsCopy = defineCopy('trade.positions', {
   atuRefused: 'Not saved: {detail}',
   atuWalletRejected: 'Your wallet didn’t sign the agent permission. Nothing was approved.',
   atuWalletFailed: 'Your wallet couldn’t sign the agent permission. Nothing was approved.',
+  atuSignerNotOnVenueNetwork:
+    'Connect the wallet that owns these positions, on this venue’s network, to sign the agent permission. Nothing was approved.',
   atuSaved: 'Saved.',
   atuNoPosition: 'No isolated position on {symbol} now: nothing is topped up.',
   liquidationButton: 'Liquidation',

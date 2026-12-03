@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { authoredRefusal, type ApiClient, type ApiResult } from '../../shared/api';
 import { walletReader, type WalletRead, type WalletReader } from './venue/wallet-reads';
+import { ENTRY_EXITS_LIST } from '@intafaced/contracts/trade-entry-exits-procedures';
 import { VENUE_ORDER_LABELS_LIST } from '@intafaced/contracts/trade-venue-order-labels-procedures';
 import { decimalSchema, formatAmount, parseAmount } from '../../shared/money';
 import type { TypedDataDocument } from '../protocol';
@@ -62,6 +63,7 @@ import {
   protectionViewSchema,
   protectionCreatedSchema,
   protectionAgentSchema,
+  agentRevokeAnswerSchema,
   type ProtectionRequest,
   type SpotOrderKind,
   spotConditionalSchema,
@@ -605,10 +607,12 @@ export function venueApi(api: ApiClient) {
     },
     /** The person's protections: the venue's trigger orders our door sent and our engine's stops (J-derivatives-03). */
     protections: (owner: string, signal?: AbortSignal) => read('/protections', protectionListSchema, { owner }, signal),
+    entryExits: (owner: string, signal?: AbortSignal) => api.call(ENTRY_EXITS_LIST, { owner }, { signal }),
     createProtection: (input: ProtectionRequest) => write('/protections', protectionCreatedSchema, input),
     cancelProtection: (id: string) => api.rest(`/venue/protections/${encodeURIComponent(id)}`, protectionViewSchema, { method: 'DELETE' }),
     protectionAgent: (owner: string, signal?: AbortSignal) => read('/protection-agent', protectionAgentSchema, { owner }, signal),
     prepareProtectionAgent: (owner: string) => write('/protection-agent/prepare', preparedAnswerSchema, { owner }),
+    revokeProtectionAgent: (owner: string) => write('/protection-agent/revoke', agentRevokeAnswerSchema, { owner }),
     /** The stop moved to the position's fee-adjusted breakeven: the actions to sign, in order (J-derivatives-32 #5 #6). */
     breakeven: (input: BreakevenRequest) => write('/protections/breakeven', breakevenAnswerSchema, input),
     /** A dragged stop or target line: the one action that moves that venue order in place (J-derivatives-32 #3 #4). */
@@ -622,6 +626,7 @@ export function venueApi(api: ApiClient) {
     cancelSpotOrder: (id: string) => api.rest(`/venue/spot-orders/${encodeURIComponent(id)}`, spotConditionalSchema, { method: 'DELETE' }),
     spotAgent: (owner: string, signal?: AbortSignal) => read('/spot-agent', protectionAgentSchema, { owner }, signal),
     prepareSpotAgent: (owner: string) => write('/spot-agent/prepare', preparedAnswerSchema, { owner }),
+    revokeSpotAgent: (owner: string) => write('/spot-agent/revoke', agentRevokeAnswerSchema, { owner }),
   };
 }
 export type VenueApi = ReturnType<typeof venueApi>;

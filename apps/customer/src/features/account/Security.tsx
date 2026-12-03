@@ -52,7 +52,8 @@ import { nativeRegistration, registrationFor, registrationPayload } from './secu
 import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { VerifyEmail } from './VerifyEmail';
-import { StepUpSheet } from '../money';
+import { SecurityStepUpSheet, type FactorStepUpApproval } from './SecurityStepUpSheet';
+import type { StepUpBegin } from './security-step-up';
 import {
   IDENTITY_WEBAUTHN_REMOVE,
   IDENTITY_WEBAUTHN_REGISTER_OPTIONS,
@@ -74,8 +75,8 @@ type Original = {
   credential?: Passkey;
   limit: number;
   requestId: string;
-  /** The five-minute token from "Confirm it's you" (`auth.stepUp`), for this one change only. Never persisted. */
-  bearer?: string;
+  /** Single-use action-bound approval from "Confirm it's you" (`stepUp.begin/complete`), in memory only. */
+  stepUp?: FactorStepUpApproval;
 };
 type Setup = {
   original: Original;
@@ -207,11 +208,8 @@ export function Security() {
     setupFocus.current = null;
     if (!waiting.moved && same(visibleSetup.original)) setupHeading.current?.focus();
   });
-  /** The call options for this change: its abort signal, and the step-up token when the person just confirmed it is them. */
-  const sending = (intent: Original, signal?: AbortSignal) => ({
-    ...(signal ? { signal } : {}),
-    ...(intent.bearer ? { bearer: intent.bearer } : {}),
-  });
+  /** The call options for this change: its abort signal. */
+  const sending = (_intent: Original, signal?: AbortSignal) => (signal ? { signal } : {});
   const blocked = (kind: SecurityKind) => !userId || busy || familyBlocked(journal, securityFamily(kind));
   function open(kind: SecurityKind, credential?: Passkey) {
     if (!userId || blocked(kind) || running.current || !api.canWrite()) return;
@@ -324,7 +322,7 @@ export function Security() {
     const options = await callAs(
       intent.client,
       IDENTITY_WEBAUTHN_REGISTER_OPTIONS,
-      undefined,
+      intent.stepUp ? { label: '', ...intent.stepUp } : undefined,
       registrationFor(intent.owner),
       sending(intent, abort.signal),
     );
@@ -352,7 +350,7 @@ export function Security() {
     const answer = await callAs(
       intent.client,
       IDENTITY_WEBAUTHN_REGISTER_VERIFY,
-      payload,
+      intent.stepUp ? { ...payload, label: '', ...intent.stepUp } : payload,
       passkeyRegisteredSchema.refine((value) => value.credentialId === payload!.rawId),
       sending(intent, abort.signal),
     );
@@ -389,7 +387,7 @@ export function Security() {
     if (!save(intent, record)) return;
     const answer = await intent.client.call(
       IDENTITY_WEBAUTHN_REMOVE,
-      { credentialId: intent.credential.credentialId },
+      { credentialId: intent.credential.credentialId, ...intent.stepUp },
       sending(intent, abort.signal),
     );
     if (!same(intent)) {
@@ -406,7 +404,7 @@ export function Security() {
     setSetup(null);
     setCode('');
     setShowKey(false);
-    const answer = await intent.client.call(IDENTITY_TOTP_ENROL, undefined, sending(intent));
+    const answer = await intent.client.call(IDENTITY_TOTP_ENROL, intent.stepUp ?? undefined, sending(intent));
     if (!same(intent)) {
       settleOriginalRefusal(record, answer);
       return;
@@ -449,7 +447,7 @@ export function Security() {
       const answer = await callAs(
         intent.client,
         IDENTITY_TOTP_CONFIRM,
-        { secret: prepared.data.secret, code: entered },
+        { secret: prepared.data.secret, code: entered, ...intent.stepUp },
         totpConfirmedSchema,
         // A wrong code is this form's answer, not the end of the sign-in.
         { ...sending(intent), keepSessionFor: ['auth.mfa_invalid'] },
@@ -519,20 +517,45 @@ export function Security() {
           ? startSetup(intent)
           : logoutAll(intent);
   }
+  /** Builds the action-bound step-up request for the change the factor gate refused. */
+  function stepUpRequestFor(refused: Response, clientRequestId: string): StepUpBegin {
+    const kind = stepUpKind(refused.record?.kind);
+    if (kind === 'remove') {
+      const credentialId = refused.original.credential?.credentialId ?? '';
+      return {
+        scope: 'identity.step_up.passkey_remove',
+        purpose: 'account.passkey.remove',
+        target: credentialId,
+        fields: { credentialId, clientRequestId },
+      };
+    }
+    if (kind === 'setup') {
+      return {
+        scope: 'identity.step_up.totp_add',
+        purpose: 'account.totp.add',
+        target: clientRequestId,
+        fields: { clientRequestId },
+      };
+    }
+    return {
+      scope: 'identity.step_up.passkey_add',
+      purpose: 'account.passkey.add',
+      target: clientRequestId,
+      fields: { label: '', clientRequestId },
+    };
+  }
   /**
-   * Sends the change the factor gate refused once more, with the step-up token as that call's own bearer. The token is
+   * Sends the change the factor gate refused once more, carrying the single-use action-bound approval. The approval is
    * never persisted; it stays in memory with this one intent (and a setup it starts, for that setup's confirmation), and
-   * a later change asks again. The change's own answer
-   * shows on the page, as any other answer does. A refused authenticator confirmation is not resent: its code has likely
-   * expired, so that refusal offers signing in again instead.
+   * a later change asks again.
    */
-  async function afterStepUp(refused: Response, token: string): Promise<ApiResult<null>> {
+  async function afterStepUp(refused: Response, approval: FactorStepUpApproval): Promise<ApiResult<null>> {
     const kind = stepUpKind(refused.record?.kind);
     if (!kind || !userId || running.current || !sameActor(refused.original)) {
       return { ok: false, reason: 'invalid_response', message: t('stepUpChanged') };
     }
     setStepUp(null);
-    const intent: Original = { ...refused.original, kind, requestId: crypto.randomUUID(), bearer: token };
+    const intent: Original = { ...refused.original, kind, requestId: crypto.randomUUID(), stepUp: approval };
     original.current = intent;
     await coordinated(intent, () => dispatch(intent));
     return { ok: true, data: null };
@@ -882,11 +905,10 @@ export function Security() {
                 )
               ) : (
                 <div lang="und">
-                  {currentResponse.answer.code === 'auth.mfa_required' &&
+                  {(currentResponse.answer.code === 'identity.step_up_required' || currentResponse.answer.code === 'auth.mfa_required') &&
                   currentResponse.record &&
                   isPreEffectRefusal(currentResponse.record.kind, currentResponse.answer) ? (
-                    // The factor gate refused before any change: this session has not passed a second factor. Confirming it is
-                    // them here sends the same change once more; signing in again with the code or a passkey also works.
+                    // The factor gate refused before any change: confirm it is you with a fresh action-bound step-up.
                     <div data-testid="failure" className="lt-refusal" role="status">
                       <h3 className="lt-refusal-title">{secondFactor.title}</h3>
                       {stepUpKind(currentResponse.record?.kind) ? (
@@ -916,9 +938,11 @@ export function Security() {
                 </div>
               ))}
             {stepUp && sameActor(stepUp.original) && (
-              <StepUpSheet
+              <SecurityStepUpSheet
                 why={t('stepUpWhy')}
-                run={(token) => afterStepUp(stepUp, token)}
+                requestId={stepUp.original.requestId}
+                buildRequest={(id) => stepUpRequestFor(stepUp, id)}
+                run={(approval) => afterStepUp(stepUp, approval)}
                 onDone={() => setStepUp(null)}
                 onCancel={() => setStepUp(null)}
               />

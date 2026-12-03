@@ -87,16 +87,17 @@ let respond: (path: string, body: unknown) => { status: number; body: unknown };
 
 function ackFor(body: unknown, extra: Record<string, unknown> = {}) {
   const { request } = postRecipeRequest(body as PostRecipeCall);
+  const txId = typeof extra.txId === 'string' ? extra.txId : 'tx-1';
   return {
-    txId: 'tx-1',
+    txId,
     hash: 'h1',
     postedAt: '2026-07-27T12:00:00.000Z',
     idempotencyKey: request.idempotencyKey,
     module: request.module,
     reason: request.reason,
     entries: [
-      { id: '1', txId: 'tx-1', accountId: 'a-1', assetId: ASSET, direction: 'credit', amount: '1', balanceAfter: '0' },
-      { id: '2', txId: 'tx-1', accountId: 'a-2', assetId: ASSET, direction: 'debit', amount: '1', balanceAfter: '1' },
+      { id: '1', txId, accountId: 'a-1', assetId: ASSET, direction: 'credit', amount: '1', balanceAfter: '0' },
+      { id: '2', txId, accountId: 'a-2', assetId: ASSET, direction: 'debit', amount: '1', balanceAfter: '1' },
     ],
     ...extra,
   };

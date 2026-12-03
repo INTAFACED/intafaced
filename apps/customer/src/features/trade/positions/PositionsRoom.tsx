@@ -30,6 +30,7 @@ import {
   WalletBar,
   keepsDraft,
   useOwner,
+  useTradingAddress,
   useVenueActions,
   useVenueApi,
   type ActionResult,
@@ -119,7 +120,7 @@ export function PositionsRoom({ path }: { path: string }) {
 
 function Owned({ children }: { children: (owner: string) => ReactNode }) {
   const { t } = positionsCopy.useCopy();
-  const owner = useOwner();
+  const owner = useTradingAddress();
   if (!owner) return <p className="lt-hint">{t('connectFirst')}</p>;
   return <>{children(owner)}</>;
 }
@@ -171,8 +172,9 @@ function Room({ owner, status, path }: { owner: string; status: VenueUp; path: s
   const since = useRef(new Date(Date.now() - FILLS_WINDOW_MS).toISOString()).current;
   // A venue whose orders a trading session's key signs (status `tradesSignedBy`): a close, a cancel and a stop here are
   // signed by this tab's live key, as on the desk; the room offers the same Start where none is on.
-  const session = useDeskSession(owner, status);
-  const { run } = useVenueActions(owner, session.signing);
+  const signerOnVenueNetwork = useOwner();
+  const session = useDeskSession(signerOnVenueNetwork, status);
+  const { run } = useVenueActions(signerOnVenueNetwork, session.signing);
   const ids = venues.map((v) => v.id).join(',');
   const reads = usePolled<VenueRead[]>(
     async (signal) => {

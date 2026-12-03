@@ -1,6 +1,6 @@
 /**
- * The desk's keyboard shortcuts, in groups: the keys that work today, each where it works. The trading keys are
- * `trading-keys.ts`. Opened from the settings
+ * The desk's keyboard shortcuts, in groups: the keys that work today, each where it works. The trading keys and
+ * the Settings key are `trading-keys.ts`. Opened from the settings
  * menu and from the top bar's Hotkeys entry. The full chart's view keys are `chart-keys.ts`; the drawing keys are the
  * drawing tools' own (`charts/drawings/useDrawings.ts`).
  */
@@ -46,7 +46,13 @@ const SHORTCUTS: Record<Tab, readonly Group[]> = {
         { what: 'Key new layout', ways: [[ALT, 'N']] },
       ],
     },
-    { title: 'Section menus', keys: [{ what: 'Key close', ways: [['Esc']] }] },
+    {
+      title: 'Section menus',
+      keys: [
+        { what: 'Key settings', ways: [[',']] },
+        { what: 'Key close', ways: [['Esc']] },
+      ],
+    },
   ],
   trading: [
     {

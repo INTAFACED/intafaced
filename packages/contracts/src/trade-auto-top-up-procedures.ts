@@ -45,12 +45,16 @@ export const autoTopUpViewSchema = z.object({
     .object({
       agentAddress: z.string(),
       agentName: z.string(),
-      /** Whether the venue lists the agent key approved now. Our engine signs nothing until it does. */
+      /** Whether the venue lists the active agent key approved now. Our engine signs nothing until it does. */
       approved: z.boolean(),
       cap: decimal,
       /** What every top-up under it added, or is adding, on every position. */
       used: decimal,
       room: decimal,
+      validUntil: z.string().nullable().optional(),
+      renewBefore: z.string().nullable().optional(),
+      needsRenewal: z.boolean().optional(),
+      revokePending: z.boolean().optional(),
     })
     .nullable(),
   /** The position's setting, or `null` when auto top-up was never turned on for it. */
@@ -81,9 +85,10 @@ export const autoTopUpViewSchema = z.object({
       at: z.string(),
     }),
   ),
-  /** The agent permission the person's wallet is asked to sign, while the venue does not list it. */
+  /** The agent permission action the person's wallet is asked to sign (approve, renew before expiry, or revoke). */
   next: z
     .object({
+      step: z.enum(['approve_agent', 'revoke_agent']).optional(),
       actionKey: z.string(),
       digest: z.string(),
       typedData: z.object({

@@ -68,6 +68,7 @@ function fakeSql(approvalRows: readonly MockApprovalRow[] = []): Sql {
 const ENV_KEYS = [
   'APP_ENV',
   'INTAFACED_BETA_POSTURE',
+  'INTAFACED_SCREENING_FAIL_CLOSED',
   'NODE_ENV',
   'DATABASE_URL',
   'PGPASSWORD',
@@ -120,6 +121,7 @@ describe('svc-trade boot refusal of the public TEST agent key seed off the simul
   }) {
     saveEnv();
     process.env.APP_ENV = opts.appEnv ?? 'dev';
+    delete process.env.INTAFACED_SCREENING_FAIL_CLOSED;
     if (opts.betaPosture !== undefined) process.env.INTAFACED_BETA_POSTURE = opts.betaPosture;
     else delete process.env.INTAFACED_BETA_POSTURE;
     process.env.NODE_ENV = 'test';

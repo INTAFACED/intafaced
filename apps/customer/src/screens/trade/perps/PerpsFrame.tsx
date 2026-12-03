@@ -1,4 +1,5 @@
-import { useCallback, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useId, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 import { Bell, BellPlus, LayoutTemplate, Maximize, Minimize, Plus } from 'lucide-react';
 import { Button, Field, Menu, PortalContainer, SplitBorder, SplitCell, SplitGrid } from '@intafaced/ui/lit';
 import { Dialog, RoomFrame } from '@intafaced/ui/lit/templates';
@@ -10,19 +11,28 @@ import {
   type DeskWorkspaceV2,
 } from '@intafaced/contracts/desk-layouts-preferences';
 import { TestMark } from '../../../features/trade/venue/VenueKit';
-import { useDeviceStored } from '../../../shared/device-stored';
+import { useRunning } from '../../../shared/running';
+import { layoutsCopy, refusalKey } from '../desk/saved-layouts-copy';
+import { useSession } from '../../../features/session/session';
 import { useEventListener } from '../../../shared/outside';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
-import { perpsCopy } from './copy';
+import { perpsCopy, presetNames } from './copy';
 import { DeskSettingsKey } from './DeskSettings';
 import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
-import { AccountChip, HotkeysEntry } from './DeskAccount';
+import { AccountChip, AccountInfo, HotkeysEntry } from './DeskAccount';
 import { DeskMarkets } from './DeskMarkets';
+import { AccountPnl, ClosedTrades } from './DeskPnl';
+import { DeskScanner } from './DeskScanner';
 import { Panel, type PanelHead } from './Panel';
-import { PerpsChart, useChartView } from './PerpsChart';
+import { PANEL_WORDS, PanelGallery } from './PanelGallery';
+import { useLayoutsDesk } from './layouts-book';
+import { BookColumn, PerpsChart, settingsOfView, useChartView, viewOfSettings, type ChartViewState } from './PerpsChart';
+import { usePopover } from './popover';
 import { useTradingKeys } from './trading-keys';
 import {
   activeLayout,
+  addPanel,
+  canRemove,
   chooseIn,
   createLayout,
   cycle,
@@ -35,55 +45,67 @@ import {
   marketOf,
   MIN_CELLS,
   moveBorder,
+  movePanel,
   moveTo,
-  readLayouts,
+  onAccount,
+  neighbour,
+  removePanel,
   renameLayout,
   resetBorder,
   resetBorders,
   sharesOf,
+  showing,
   startFrom,
   switchTo,
   treeOf,
   unlink,
   withDesk,
+  withSettings,
   type DeskPerpPresetId,
   type LinkChange,
   type Markets,
   type PerpLayout,
   type PerpLayouts,
+  type PerpPanelType,
+  type Place,
   type Refusal,
   type Tree,
 } from './layouts';
 
-/** Where this device keeps the perp desk's layouts. */
-export const LAYOUTS_KEY = 'intafaced.trade.perps.layouts';
-
 /**
  * The new perp desk's frame (Desk 1's arrangement, the redesign's chrome): the top bar with the layout tabs, the totals
- * strip, then the shown layout's panels in docked columns (`layouts.ts`). The three presets are Trade (markets, the
- * chart over the positions, the order ticket a full-height column), Chart focus (no markets column, a taller chart) and
- * Two charts (a second chart in its own link group). Every border between panels is dragged (or moved with the arrow
- * keys) a grid step at a time; a double click puts it back where the layout's preset has it. Each change is kept on this
- * device. The frame fills the window below the app's bar, each panel scrolling on its own, so the page itself never
+ * strip, then the shown layout's panels in docked columns (`layouts.ts`). The presets are Trade (markets, the
+ * chart over the positions, the order ticket a full-height column), Chart focus (no markets column, a taller chart),
+ * Two charts (a second chart in its own link group), Scanner (the market scanner, the chart and the ticket) and
+ * P&L (the account's value, P&L and closed trades over the positions). Every border between panels is dragged (or moved with the arrow
+ * keys) a grid step at a time; a double click puts it back where the layout's preset has it. Add panel opens the gallery; a
+ * panel is dragged by its name onto another, or moved and removed from its ⋮ menu. Each change is kept with the account, or
+ * on this device signed out (`layouts-book.ts`). The frame fills the window below the app's bar, each panel scrolling on its own, so the page itself never
  * scrolls on a computer. On a phone the panels stack in the page.
  */
 export function PerpsFrame(parts: DeskParts) {
   const { t } = perpsCopy.useCopy();
+  const { t: l } = layoutsCopy.useCopy();
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [alertDialog, setAlertDialog] = useState<AlertDialogState | null>(null);
-  const [unkept, setUnkept] = useState(false);
   const deskMarket: DeskLinkContext = { symbol: parts.market.symbol, venue: parts.status.venue.id, kind: 'perpetual' };
   const other = parts.perps.find((m) => m.symbol !== parts.market.symbol) ?? parts.market;
   const markets: Markets = { desk: deskMarket, other: { ...deskMarket, symbol: other.symbol } };
-  const presetNames: Record<DeskPerpPresetId, string> = {
-    trade: t('Preset trade'),
-    'chart-focus': t('Preset chart focus'),
-    'two-charts': t('Preset two charts'),
-  };
-  const [state, setState] = useDeviceStored<PerpLayouts>(
-    LAYOUTS_KEY,
-    () => readLayouts(kept(LAYOUTS_KEY), () => firstLayouts(presetNames, markets)),
-    () => setUnkept(true),
+  const names = presetNames(t);
+  const { book, layouts: held, unkept, problem } = useLayoutsDesk();
+  const [first] = useState(() => book.firstOf(firstLayouts(names, markets)));
+  const state: PerpLayouts = held ?? first;
+  const setState = (next: PerpLayouts | ((held: PerpLayouts) => PerpLayouts)) =>
+    book.change(typeof next === 'function' ? next : () => next, first);
+  const { symbol, venue } = deskMarket;
+  useRunning(
+    useMemo(
+      () => ({
+        start: () => book.change((now) => showing(now, { symbol, venue, kind: 'perpetual' }), first),
+        stop: () => undefined,
+      }),
+      [book, first, symbol, venue],
+    ),
   );
   const layout = activeLayout(state);
   const desk = layout.desk;
@@ -98,6 +120,10 @@ export function PerpsFrame(parts: DeskParts) {
     if (order && parts.perps.some((m) => m.symbol === order.symbol)) parts.choose(order.symbol);
   };
   const [adding, setAdding] = useState(false);
+  const [gallery, setGallery] = useState(false);
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const boxOf = usePanelBoxes();
+  useImperativeHandle(parts.openTicket, () => () => setDesk(addPanel(desk, 'order-entry', deskMarket)));
   const layer = useRef<HTMLDivElement | null>(null);
   const fit = useCallback((el: HTMLDivElement | null) => {
     layer.current = el;
@@ -106,9 +132,10 @@ export function PerpsFrame(parts: DeskParts) {
   const create = (from: DeskPerpPresetId | 'scratch') => {
     setAdding(false);
     move((held) => {
-      const next = createLayout(held, from, from === 'scratch' ? t('New layout') : presetNames[from], markets);
+      const next = createLayout(held, from, from === 'scratch' ? t('New layout') : names[from], markets);
       return typeof next === 'string' ? held : next;
     });
+    if (from === 'scratch') setGallery(true);
   };
   useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (e) => layoutKey(e, move, setAdding));
   useTradingKeys(parts.keys);
@@ -120,6 +147,8 @@ export function PerpsFrame(parts: DeskParts) {
     layer,
     setDesk,
     applyLink,
+    drag,
+    setDrag,
     openAlert: (symbol: string) => setAlertDialog({ mode: 'create', symbol }),
   };
   return (
@@ -141,9 +170,17 @@ export function PerpsFrame(parts: DeskParts) {
               adding={adding}
               setAdding={setAdding}
               create={create}
-              names={presetNames}
+              names={names}
               markets={markets}
               layer={layer}
+            />
+          }
+          gallery={
+            <PanelGallery
+              desk={desk}
+              open={gallery}
+              setOpen={setGallery}
+              add={(type: PerpPanelType) => setDesk(addPanel(desk, type, deskMarket))}
             />
           }
           layer={layer}
@@ -165,22 +202,44 @@ export function PerpsFrame(parts: DeskParts) {
             {t('Layouts not kept')}
           </p>
         ) : null}
+        {problem ? (
+          <p className="pd-unkept" role="status" data-testid="perps-layouts-problem">
+            {problem.kind === 'unread' ? t('Layouts not read') : `${t('Layouts not saved')} ${l(refusalKey(problem.code))}`}{' '}
+            <Button tone="quiet" size="sm" onClick={book.retry}>
+              {t('Try again')}
+            </Button>
+          </p>
+        ) : null}
         <div className="pd-totals" data-testid="perps-totals">
           {parts.totals}
         </div>
-        {tree ? <Node tree={tree} root panel={panelProps} desk={desk} setDesk={setDesk} /> : <p role="alert">{t('Layout not drawable')}</p>}
+        {tree ? (
+          <Node tree={tree} root box={(panel) => boxOf(`${layout.id}:${panel.id}`)} drag={drag} desk={desk} setDesk={setDesk} />
+        ) : (
+          <p role="alert">{t('Layout not drawable')}</p>
+        )}
+        {tree
+          ? desk.panels.map((panel) =>
+              createPortal(<LayoutPanel {...panelProps} panel={panel} />, boxOf(`${layout.id}:${panel.id}`), `${layout.id}:${panel.id}`),
+            )
+          : null}
       </div>
     </RoomFrame>
   );
 }
 
-/** What this device keeps under `key`; null when nothing is, or storage can't be read. */
-function kept(key: string): string | null {
-  try {
-    return typeof localStorage === 'undefined' ? null : localStorage.getItem(key);
-  } catch {
-    return null;
-  }
+/**
+ * A box for each panel, which its place in the columns takes in: the panel is drawn once into it, so it keeps what it holds
+ * (an order half typed, a chart's drawings) when a panel is added, moved or removed beside it.
+ */
+function usePanelBoxes() {
+  const [boxes] = useState(() => new Map<string, HTMLDivElement>());
+  return (key: string) => {
+    const box = boxes.get(key) ?? document.createElement('div');
+    box.className = 'pd-box';
+    boxes.set(key, box);
+    return box;
+  };
 }
 
 /**
@@ -231,7 +290,7 @@ function fitToWindow(el: HTMLDivElement | null) {
 
 /**
  * The layout tabs at the start of the top bar (S10): one per layout, the shown one lit, each with its own menu (rename,
- * delete); then + opens the new-layout popover: start from scratch, or from one of the three presets. + sits after the
+ * delete); then + opens the new-layout popover: start from scratch, or from one of the presets. + sits after the
  * tabs, outside their scrolling strip, so the popover it opens is drawn whole over the desk instead of clipped by it.
  */
 function LayoutTabs({
@@ -256,18 +315,10 @@ function LayoutTabs({
   layer: React.RefObject<HTMLDivElement | null>;
 }) {
   const { t } = perpsCopy.useCopy();
+  const { userId } = useSession();
   const [renaming, setRenaming] = useState<PerpLayout | null>(null);
   const [deleting, setDeleting] = useState<PerpLayout | null>(null);
-  const popover = useId();
-  const add = useRef<HTMLButtonElement | null>(null);
-  useEventListener<KeyboardEvent>(typeof window === 'undefined' || !adding ? null : window, 'keydown', (e) => {
-    if (e.key !== 'Escape' || e.defaultPrevented) return;
-    e.preventDefault();
-    const box = document.getElementById(popover);
-    const inside = box !== null && e.composedPath().includes(box);
-    setAdding(false);
-    if (inside) add.current?.focus();
-  });
+  const { id: popover, key: add } = usePopover(adding, () => setAdding(false));
   return (
     <div className="pd-layouts">
       <nav className="pd-tabs lt-scroll-row" aria-label={t('Layouts')} data-testid="perps-layouts">
@@ -352,7 +403,7 @@ function LayoutTabs({
       ) : null}
       {deleting ? (
         <Dialog title={t('Delete title', { name: deleting.name })} closeLabel={t('Close')} alert onClose={() => setDeleting(null)}>
-          <p>{t('Delete body')}</p>
+          <p>{t(userId ? 'Delete body account' : 'Delete body')}</p>
           <div className="pd-dialog-keys">
             <Button tone="secondary" onClick={() => setDeleting(null)}>
               {t('Cancel')}
@@ -446,25 +497,68 @@ type PanelProps = {
   layer: React.RefObject<HTMLDivElement | null>;
   setDesk: (next: DeskWorkspaceV2) => void;
   applyLink: (change: LinkChange) => void;
+  drag: Drag | null;
+  setDrag: (next: Drag | null) => void;
   /** Opens the alert dialog on the market of the chart whose alert control was pressed. */
   openAlert: (symbol: string) => void;
 };
 
-/** One part of the tree: a panel, or two parts with the border between them. */
+/** A panel held by its name: the panel it is over, and where on it it would land. */
+type Drag = { id: string; over: { id: string; to: Place } | null };
+
+/** Where a point lands on the panel under it: against a side when it is near one, else in the panel's place. */
+function dropAt(x: number, y: number, moved: string): Drag['over'] {
+  const slot = document
+    .elementsFromPoint(x, y)
+    .map((el) => el.closest<HTMLElement>('.pd-slot'))
+    .find((el) => el !== null);
+  const id = slot?.dataset.panel;
+  if (!slot || !id || id === moved) return null;
+  const box = slot.getBoundingClientRect();
+  const across = (x - box.left) / box.width;
+  const down = (y - box.top) / box.height;
+  const near = getComputedStyle(slot).direction === 'rtl' ? 1 - across : across;
+  const sides = [
+    ['start', near],
+    ['end', 1 - near],
+    ['top', down],
+    ['bottom', 1 - down],
+  ] as const;
+  const [side, gap] = sides.reduce((least, one) => (one[1] < least[1] ? one : least));
+  return { id, to: gap < 0.25 ? side : 'swap' };
+}
+
+/** One part of the tree: a panel's place, or two parts with the border between them. */
 function Node({
   tree,
   root = false,
-  panel,
+  box,
+  drag,
   desk,
   setDesk,
 }: {
   tree: Tree;
   root?: boolean;
-  panel: PanelProps;
+  /** The box a panel is drawn in. */
+  box: (panel: DeskPanel) => HTMLDivElement;
+  drag: Drag | null;
   desk: DeskWorkspaceV2;
   setDesk: (next: DeskWorkspaceV2) => void;
 }) {
-  if (tree.kind === 'panel') return <LayoutPanel {...panel} panel={tree.panel} />;
+  if (tree.kind === 'panel') {
+    const held = box(tree.panel);
+    return (
+      <div
+        className={root ? 'pd-slot pd-frame' : 'pd-slot'}
+        data-testid={root ? 'perps-frame' : undefined}
+        data-panel={tree.panel.id}
+        data-drop={drag?.over?.id === tree.panel.id ? drag.over.to : undefined}
+        ref={(el) => {
+          if (el && held.parentNode !== el) el.replaceChildren(held);
+        }}
+      />
+    );
+  }
   const shares = sharesOf(tree);
   const cols = tree.axis === 'cols';
   return (
@@ -475,24 +569,17 @@ function Node({
       data-testid={root ? 'perps-frame' : undefined}
     >
       <SplitCell col={0} row={0}>
-        <Node tree={tree.a} panel={panel} desk={desk} setDesk={setDesk} />
+        <Node tree={tree.a} box={box} drag={drag} desk={desk} setDesk={setDesk} />
       </SplitCell>
       <Border split={tree} desk={desk} setDesk={setDesk} />
       <SplitCell col={cols ? 1 : 0} row={cols ? 0 : 1}>
-        <Node tree={tree.b} panel={panel} desk={desk} setDesk={setDesk} />
+        <Node tree={tree.b} box={box} drag={drag} desk={desk} setDesk={setDesk} />
       </SplitCell>
     </SplitGrid>
   );
 }
 
-const PANEL_WORDS = {
-  watchlist: { name: 'Markets', testId: 'perps-markets' },
-  chart: { name: 'Chart', testId: 'perps-chart' },
-  positions: { name: 'Positions and orders', testId: 'perps-blotter' },
-  'order-entry': { name: 'Order', testId: 'perps-ticket' },
-} as const;
-
-const wordsOf = (panel: DeskPanel) => PANEL_WORDS[panel.type as keyof typeof PANEL_WORDS];
+const wordsOf = (panel: DeskPanel) => PANEL_WORDS[panel.type as PerpPanelType];
 
 /** The panel's spoken name: its type's, numbered when the desk has two of that type. */
 function usePanelName(desk: DeskWorkspaceV2, panel: DeskPanel): string {
@@ -510,17 +597,36 @@ const COLOUR_NUMBER: Record<DeskLinkColour, 1 | 2 | 3 | 4> = { green: 1, blue: 2
  * name, a search field on the market it shows (a market chosen there travels through its link group), and a ⋮ menu that
  * joins a group, unlinks a chart and puts the borders back.
  */
-function LayoutPanel({ parts, desk, deskMarket, layer, setDesk, applyLink, openAlert, panel }: PanelProps & { panel: DeskPanel }) {
+function LayoutPanel({
+  parts,
+  desk,
+  deskMarket,
+  layer,
+  setDesk,
+  applyLink,
+  drag,
+  setDrag,
+  openAlert,
+  panel,
+}: PanelProps & { panel: DeskPanel }) {
   const { t } = perpsCopy.useCopy();
-  const chartView = useChartView(panel.id);
+  const [deviceView, setDeviceView] = useChartView(panel.id);
+  const chartView: ChartViewState = [
+    viewOfSettings(panel.settings) ?? deviceView,
+    (next) => {
+      setDeviceView(next);
+      setDesk(withSettings(desk, panel.id, settingsOfView(next)));
+    },
+  ];
   const name = usePanelName(desk, panel);
   const shownContext = marketOf(desk, panel, deskMarket);
   const shown = parts.perps.find((m) => m.symbol === shownContext.symbol) ?? parts.market;
   const onDesk = shown.symbol === parts.market.symbol;
   const colour = desk.links?.members[panel.id];
   const isChart = panel.type === 'chart';
-  const charts = desk.panels.filter((one) => one.type === 'chart');
-  const testId = isChart && charts[0] !== panel ? `perps-${panel.id}` : wordsOf(panel).testId;
+  const same = desk.panels.filter((one) => one.type === panel.type);
+  const testId = same[0] !== panel ? `perps-${panel.id}` : wordsOf(panel).testId;
+  const bookId = useId();
   const linkItems = DESK_LINK_COLOURS.map((each) => ({
     key: `link-${each}`,
     label: t(each === colour ? 'Link group in use' : 'Link group join', { n: COLOUR_NUMBER[each] }),
@@ -528,8 +634,9 @@ function LayoutPanel({ parts, desk, deskMarket, layer, setDesk, applyLink, openA
     onSelect: () => applyLink(joinColour(desk, panel.id, each, deskMarket)),
     testId: `${testId}-link-${each}`,
   }));
+  const free = isChart || panel.type === 'depth' || panel.type === 'tape';
   const unlinkItem =
-    isChart && colour !== undefined
+    free && colour !== undefined
       ? [
           {
             key: 'unlink',
@@ -539,16 +646,54 @@ function LayoutPanel({ parts, desk, deskMarket, layer, setDesk, applyLink, openA
           },
         ]
       : [];
+  const moveItems = SIDES.flatMap(([side, word]) => {
+    const next = neighbour(desk, panel.id, side);
+    return next
+      ? [
+          {
+            key: `move-${side}`,
+            label: t(word),
+            onSelect: () => setDesk(movePanel(desk, panel.id, next.id, 'swap')),
+            testId: `${testId}-move-${side}`,
+          },
+        ]
+      : [];
+  });
+  const removable = canRemove(desk, panel.id);
+  const removeItem = {
+    key: 'remove',
+    label: t(removable ? 'Remove panel' : 'Remove panel kept'),
+    disabled: !removable,
+    onSelect: () => setDesk(removePanel(desk, panel.id, deskMarket)),
+    testId: `${testId}-remove`,
+  };
   const head: PanelHead = {
     market: shown,
     perps: parts.perps,
     choose: (symbol) => applyLink(chooseIn(desk, panel.id, { ...deskMarket, symbol }, deskMarket)),
     restore: () => setDesk(resetBorders(desk)),
+    canRestore: resetBorders(desk) !== desk,
     layer,
     link: colour
       ? { group: String(COLOUR_NUMBER[colour]), label: t('Link group', { symbol: shown.symbol, n: COLOUR_NUMBER[colour] }) }
       : { group: 'none', label: t('Not linked', { symbol: shown.symbol }) },
-    items: [...linkItems, ...unlinkItem],
+    items: [...(onAccount(panel) ? [] : [...linkItems, ...unlinkItem]), ...moveItems, removeItem],
+    grip: {
+      title: t('Drag panel'),
+      onPointerDown: (e) => {
+        if (e.pointerType === 'touch' || e.button !== 0) return;
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+        setDrag({ id: panel.id, over: null });
+      },
+      onPointerMove: (e) => {
+        if (drag?.id === panel.id) setDrag({ id: panel.id, over: dropAt(e.clientX, e.clientY, panel.id) });
+      },
+      onPointerUp: () => {
+        if (drag?.id === panel.id && drag.over) setDesk(movePanel(desk, panel.id, drag.over.id, drag.over.to));
+        setDrag(null);
+      },
+      onPointerCancel: () => setDrag(null),
+    },
   };
   if (isChart)
     return (
@@ -557,12 +702,13 @@ function LayoutPanel({ parts, desk, deskMarket, layer, setDesk, applyLink, openA
         view={chartView}
         market={shown}
         test={parts.status.test}
+        venueId={parts.status.venue.id}
         venueName={parts.status.venue.displayName}
         layers={onDesk ? parts.chartLayers : parts.chartLayersOf(shown)}
         head={head}
         name={name}
         testId={testId}
-        bookStartsOpen={charts.length === 1}
+        bookStartsOpen={same.length === 1}
         alertKey={
           <Button
             tone="quiet"
@@ -578,7 +724,7 @@ function LayoutPanel({ parts, desk, deskMarket, layer, setDesk, applyLink, openA
       />
     );
   return (
-    <Panel name={name} head={head} testId={testId} type={panel.type}>
+    <Panel name={name} head={head} testId={testId} type={panel.type} account={onAccount(panel)}>
       {panel.type === 'watchlist' ? (
         <>
           <PortalContainer container={layer}>
@@ -586,17 +732,44 @@ function LayoutPanel({ parts, desk, deskMarket, layer, setDesk, applyLink, openA
           </PortalContainer>
           {parts.header}
         </>
+      ) : panel.type === 'scanner' ? (
+        <PortalContainer container={layer}>
+          <DeskScanner status={parts.status} perps={parts.perps} market={parts.market} choose={head.choose} />
+        </PortalContainer>
       ) : panel.type === 'positions' ? (
         <>
           {parts.blotter}
           {parts.specs}
         </>
+      ) : panel.type === 'pnl' ? (
+        <AccountPnl status={parts.status} owner={parts.owner} />
+      ) : panel.type === 'closed-trades' ? (
+        <ClosedTrades status={parts.status} owner={parts.owner} />
+      ) : panel.type === 'orders' ? (
+        (parts.orders ?? <p className="lt-note">{t('Orders no wallet')}</p>)
+      ) : panel.type === 'account' ? (
+        <AccountInfo status={parts.status} owner={parts.owner} />
+      ) : panel.type === 'depth' || panel.type === 'tape' ? (
+        <BookColumn
+          id={bookId}
+          market={shown}
+          venueName={parts.status.venue.displayName}
+          layers={onDesk ? parts.chartLayers : parts.chartLayersOf(shown)}
+          only={panel.type === 'depth' ? 'book' : 'tape'}
+        />
       ) : (
         parts.ticket
       )}
     </Panel>
   );
 }
+
+const SIDES = [
+  ['start', 'Move to start'],
+  ['end', 'Move to end'],
+  ['top', 'Move up'],
+  ['bottom', 'Move down'],
+] as const;
 
 /** The border's spoken name: the order column, the markets column, the chart over the positions, else its two panels'. */
 function useBorderLabel(desk: DeskWorkspaceV2, split: Extract<Tree, { kind: 'split' }>): string {
@@ -665,7 +838,7 @@ function Border({
 
 /**
  * The desk's top bar: the layout tabs, the venue and its network in the middle (the venue's own name, TEST on a test
- * stack), and at the end the alerts panel's bell, the Hotkeys entry, the settings key (its menu and dialog,
+ * stack), and at the end the Add panel key, the alerts panel's bell, the Hotkeys entry, the settings key (its menu and dialog,
  * DeskSettings.tsx), full screen and the account chip.
  */
 function TopBar({
@@ -673,12 +846,14 @@ function TopBar({
   alertsOpen,
   toggleAlerts,
   tabs,
+  gallery,
   layer,
 }: {
   parts: DeskParts;
   alertsOpen: boolean;
   toggleAlerts: () => void;
   tabs: React.ReactNode;
+  gallery: React.ReactNode;
   layer: React.RefObject<HTMLDivElement | null>;
 }) {
   const { t } = perpsCopy.useCopy();
@@ -695,7 +870,8 @@ function TopBar({
         <span className="pd-dot" aria-hidden="true" />
         {t('Venue live', { venue: parts.status.venue.displayName })} <TestMark test={parts.status.test} />
       </p>
-      <div className="pd-keys">
+      <div className="pd-keys" data-lit-keys="bar">
+        {gallery}
         <Button
           tone="quiet"
           size="sm"

@@ -3,7 +3,9 @@
  * internal deposits read. index.ts calls `wireUserVenue` once and `startAtBoot` where the door used to connect, so a
  * journey that adds to the door edits this file, not the service's wiring file.
  */
+import { isExplicitDevOrTest } from '@intafaced/config';
 import { createPaidSignatureGate } from './paid-signatures.js';
+import { createUnconfiguredWalletConnectionGate, createVenueWalletConnectionGate } from './wallet-connection.js';
 import { createCashLegClient } from '../convert/cash-leg-client.js';
 import type { FastifyInstance } from 'fastify';
 import type { Sql } from 'postgres';
@@ -25,6 +27,7 @@ import { registerInternalRealised } from './internal-realised.js';
 import { SqlPreparedActionStore } from './prepared-action-store.js';
 import { DailyLossGuard } from './daily-loss-limit.js';
 import { createIdentityTradingRestrictionRead } from './trading-restriction.js';
+import { createIdentityKycGatesRead } from './kyc-gates.js';
 import { SqlDailyLossLimitStore } from './daily-loss-limit-store.js';
 import {
   UserVenueDoor,
@@ -121,6 +124,17 @@ export function wireUserVenue(deps: {
     internalSecret: env.INTERNAL_SERVICE_SECRET,
     s2s: outS2s,
   });
+  const kycGates = createIdentityKycGatesRead({
+    baseUrl: env.IDENTITY_URL,
+    internalSecret: env.INTERNAL_SERVICE_SECRET,
+    s2s: outS2s,
+  });
+  const protocolUrl = env.PROTOCOL_URL.trim();
+  const walletConnection = protocolUrl
+    ? createVenueWalletConnectionGate(protocolUrl, env.INTERNAL_SERVICE_SECRET, { s2s: outS2s })
+    : isExplicitDevOrTest(process.env.APP_ENV)
+      ? undefined
+      : createUnconfiguredWalletConnectionGate();
   const signerRecovery = userVenueUrls.length > 0 ? signerRecoveryThreads(SIGNER_RECOVERY_THREADS) : null;
   const userVenueDoors = userVenueUrls.map(
     (url, i) =>
@@ -138,9 +152,9 @@ export function wireUserVenue(deps: {
         maintenanceBoard,
         dailyLoss,
         tradingRestriction,
-        ...(env.PROTOCOL_URL
-          ? { paidSignatures: createPaidSignatureGate(env.PROTOCOL_URL, env.INTERNAL_SERVICE_SECRET, { s2s: outS2s }) }
-          : {}),
+        kycGates,
+        ...(protocolUrl ? { paidSignatures: createPaidSignatureGate(protocolUrl, env.INTERNAL_SERVICE_SECRET, { s2s: outS2s }) } : {}),
+        ...(walletConnection ? { walletConnection } : {}),
         appEnv: process.env.APP_ENV,
         betaPosture: process.env.INTAFACED_BETA_POSTURE,
         agentKeySeed: env.TRADE_AGENT_KEY_SEED,

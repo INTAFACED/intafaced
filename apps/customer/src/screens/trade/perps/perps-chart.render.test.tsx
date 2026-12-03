@@ -10,6 +10,7 @@ import type { VenueMarket, VenuePosition } from '../../../features/trade/venue-a
 import type { DeskParts } from '../futures/VenueFuturesDesk';
 import { PerpsChart } from './PerpsChart';
 import { DeskSettingsProvider } from './desk-settings';
+import type { VenueMarketsRead } from '../../charts/venue-charts';
 import { FEATURESETS, describeFeatureset } from '../../charts/featureset';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -77,16 +78,24 @@ vi.mock('../../../features/trade/venue/shared-read', () => ({
     return { data: value === undefined ? null : { asOf: AS_OF, value }, failure: null, reload: vi.fn() };
   },
 }));
+let chartMarketsRead: VenueMarketsRead;
+let ownerReads: Array<{ symbol: string | null; enabled: boolean }>;
 // The chart workbench's own reads (the venue's chart listing, the owner's chart counts) answer nothing here: the panel's
 // menus mount with them unread, as on a slow network.
 vi.mock('../../charts/venue-charts', async (original) => ({
   ...(await original<typeof import('../../charts/venue-charts')>()),
-  useVenueChartMarkets: () => ({ status: 'off' }),
+  useVenueChartMarkets: () => chartMarketsRead,
 }));
 vi.mock('../../charts/owner-values', async (original) => ({
   ...(await original<typeof import('../../charts/owner-values')>()),
-  useChartOwnerValues: () => ({ status: 'loading' }),
-  useChartOwnerCounts: () => ({ status: 'loading' }),
+  useChartOwnerValues: (symbol: string, enabled = true) => {
+    ownerReads.push({ symbol, enabled });
+    return { status: 'loading' };
+  },
+  useChartOwnerCounts: (enabled = true) => {
+    ownerReads.push({ symbol: null, enabled });
+    return { status: 'loading' };
+  },
 }));
 vi.mock('../../../features/session/session', () => ({ useSession: () => ({ api: {}, userId: null }) }));
 vi.mock('../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
@@ -116,6 +125,8 @@ beforeEach(() => {
   localStorage.clear();
   asked = [];
   failing = new Set();
+  chartMarketsRead = { status: 'off' };
+  ownerReads = [];
   sent.mockReset();
   reads = {
     'venue-candles:BTC-PERP': [candle(1, '58000', '58500'), candle(2, '58500', '59000'), candle(3, '59000', '60030')],
@@ -337,7 +348,7 @@ describe('the perp chart panel', () => {
 
   it("draws the chart workbench's indicators, drawings and templates: the desk's featureset reads them on, the spot desk's stays off", () => {
     draw(layers());
-    expect(byId('venue-market').dataset.featureset).toBe('styles=candles studies=on drawings=on templates=on');
+    expect(byId('venue-market').dataset.featureset).toBe('styles=candles,bars,line,area studies=on drawings=on templates=on');
     expect(describeFeatureset(FEATURESETS['spot-desk'])).toBe('styles=candles,line studies=off drawings=off templates=off');
   });
 
@@ -348,13 +359,21 @@ describe('the perp chart panel', () => {
       ['perps-chart-compare', 'perps-fly-compare', 'Comparisons'],
       ['perps-chart-drawings', 'perps-fly-drawings', 'Drawing tools'],
     ] as const;
-    for (const [, fly] of menus) expect(byId(fly).hidden).toBe(true);
+    for (const [, fly] of menus) {
+      expect(byId(fly).hidden).toBe(true);
+      expect(byId(fly).getAttribute('role')).toBeNull();
+    }
     for (const [key, fly, title] of menus) {
       press(byId(key));
       expect(byId(key).getAttribute('aria-expanded')).toBe('true');
       expect(byId(fly).hidden).toBe(false);
+      expect(byId(fly).getAttribute('role')).toBe('dialog');
       expect(byId(fly).querySelector('h2')!.textContent).toBe(title);
-      for (const [, other] of menus) if (other !== fly) expect(byId(other).hidden).toBe(true);
+      for (const [, other] of menus)
+        if (other !== fly) {
+          expect(byId(other).hidden).toBe(true);
+          expect(byId(other).getAttribute('role')).toBeNull();
+        }
     }
     // Each menu holds the workbench's own part, not a copy: its studies bar, its compare tools, its drawing toolbar.
     expect(byId('perps-fly-studies').querySelector('[data-testid="study-legend"]')).not.toBeNull();
@@ -444,5 +463,36 @@ describe('the perp chart panel', () => {
     // The measure (tooling/ci/desk-perf/desk-perf.mjs) is ready only once a row it names is in the perp desk.
     draw(layers());
     expect(host.querySelectorAll(`[data-testid="${BOOK_ROW}"]`).length).toBe(20);
+  });
+
+  it('keeps the chart source on the venue before chart-markets load, so a listed perp never queries engine owner values (#12599)', () => {
+    const XEXB: VenueMarket = { ...BTC, symbol: 'XEXB-PERP', baseAsset: 'XEXB' };
+    reads['venue-candles:XEXB-PERP'] = reads['venue-candles:BTC-PERP'];
+    reads['venue-tape:XEXB-PERP'] = [{ tradeId: 't1', symbol: 'XEXB-PERP', price: '100', amount: '1', takerSide: 'buy', tradedAt: AS_OF }];
+    reads['venue-book:XEXB-PERP'] = reads['venue-book:BTC-PERP'];
+    for (const next of [{ status: 'loading' }, { status: 'off' }, { status: 'error', retry: vi.fn() }] as const) {
+      ownerReads = [];
+      chartMarketsRead = next;
+      act(() =>
+        root.render(
+          <div data-palette="lime-a">
+            <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
+              <PerpsChart
+                market={XEXB}
+                test
+                venueId="test-venue"
+                venueName="TEST Venue"
+                layers={layers()}
+                head={{ market: XEXB, perps: [XEXB], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
+                alertKey={null}
+              />
+            </DeskSettingsProvider>
+          </div>,
+        ),
+      );
+      const enabled = ownerReads.filter((read) => read.enabled);
+      expect(enabled.length).toBeGreaterThan(0);
+      expect(enabled.filter((read) => read.symbol !== null)).toEqual([]);
+    }
   });
 });

@@ -1,0 +1,16 @@
+/* The countdown to the next candle, on the price scale under the price label; its place and width come from the chart. */
+.candle-countdown {
+  position: absolute;
+  z-index: 2;
+  inset-inline-end: 0;
+  overflow: hidden;
+  background: var(--lit-solid-bg-raised);
+  color: var(--lit-text-1);
+  font-size: var(--lit-type-micro-size);
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.candle-countdown[hidden] {
+  display: none;
+}

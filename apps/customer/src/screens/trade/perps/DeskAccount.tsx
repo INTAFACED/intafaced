@@ -11,12 +11,12 @@ import { useBalance } from '../futures/desk-view';
 import { deskMarketsCopy } from './markets-copy';
 import { ShortcutsDialog } from './DeskShortcuts';
 
-type Range = 'day' | 'week' | 'month' | 'all';
+export type Range = 'day' | 'week' | 'month' | 'all';
 /** A venue that publishes no account history: the chart says so in its empty line, not as a read problem. */
-const NOT_OFFERED = 'trade.venue.not_offered';
-const RANGES: readonly Range[] = ['day', 'week', 'month', 'all'];
-const RANGE_WORD = { day: 'Range day', week: 'Range week', month: 'Range month', all: 'Range all' } as const;
-const RANGE_NAME = { day: 'Range day name', week: 'Range week name', month: 'Range month name', all: 'Range all name' } as const;
+export const NOT_OFFERED = 'trade.venue.not_offered';
+export const RANGES: readonly Range[] = ['day', 'week', 'month', 'all'];
+export const RANGE_WORD = { day: 'Range day', week: 'Range week', month: 'Range month', all: 'Range all' } as const;
+export const RANGE_NAME = { day: 'Range day name', week: 'Range week name', month: 'Range month name', all: 'Range all name' } as const;
 
 /**
  * The top bar's account chip: with a wallet, the venue account's equity on the chip, which opens the account summary in
@@ -27,13 +27,8 @@ const RANGE_NAME = { day: 'Range day name', week: 'Range week name', month: 'Ran
  */
 export function AccountChip({ status, owner }: { status: VenueUp; owner: string | null }) {
   const { t } = deskMarketsCopy.useCopy();
-  const venue = useVenueApi();
   const [open, setOpen] = useState(false);
-  const summary = useVenueRead(
-    (signal) => (owner ? venue.accountSummary(owner, signal) : Promise.resolve(null)),
-    `perps-account-summary:${owner ?? ''}`,
-    VENUE_POLL_MS,
-  );
+  const summary = useAccountSummary(owner);
   const equity = summary.data?.value ?? null;
   const shown = useBalance();
   return (
@@ -77,11 +72,7 @@ export function AccountChip({ status, owner }: { status: VenueUp; owner: string 
               <X aria-hidden="true" />
             </Button>
           </header>
-          {owner ? (
-            <Summary status={status} owner={owner} equity={equity} failure={summary.failure} />
-          ) : (
-            <p className="pdx-note">{t('No wallet')}</p>
-          )}
+          <AccountInfo status={status} owner={owner} />
           <ButtonLink tone="quiet" size="sm" href="/uc/account">
             {t('Account settings')}
           </ButtonLink>
@@ -89,6 +80,29 @@ export function AccountChip({ status, owner }: { status: VenueUp; owner: string 
       ) : null}
     </div>
   );
+}
+
+export function useAccountSummary(owner: string | null) {
+  const venue = useVenueApi();
+  return useVenueRead(
+    (signal) => (owner ? venue.accountSummary(owner, signal) : Promise.resolve(null)),
+    `perps-account-summary:${owner ?? ''}`,
+    VENUE_POLL_MS,
+  );
+}
+
+/** The account's value and P&L over a range, one read however many panels show it. */
+export function useAccountHistory(owner: string, range: Range) {
+  const venue = useVenueApi();
+  return useVenueRead((signal) => venue.accountHistory(owner, range, signal), `perps-account-history:${owner}:${range}`, VENUE_POLL_MS);
+}
+
+/** The venue account's equity, today's change and its value over a range: the chip's panel and the desk's account panel. */
+export function AccountInfo({ status, owner }: { status: VenueUp; owner: string | null }) {
+  const { t } = deskMarketsCopy.useCopy();
+  const summary = useAccountSummary(owner);
+  if (!owner) return <p className="pdx-note">{t('No wallet')}</p>;
+  return <Summary status={status} owner={owner} equity={summary.data?.value ?? null} failure={summary.failure} />;
 }
 
 function Summary({
@@ -103,15 +117,10 @@ function Summary({
   failure: { message: string; code?: string } | null;
 }) {
   const { t } = deskMarketsCopy.useCopy();
-  const venue = useVenueApi();
   const shown = useBalance();
   const [range, setRange] = useState<Range>('day');
-  const day = useVenueRead((signal) => venue.accountHistory(owner, 'day', signal), `perps-account-history:${owner}:day`, VENUE_POLL_MS);
-  const ranged = useVenueRead(
-    (signal) => venue.accountHistory(owner, range, signal),
-    `perps-account-history:${owner}:${range}`,
-    VENUE_POLL_MS,
-  );
+  const day = useAccountHistory(owner, 'day');
+  const ranged = useAccountHistory(owner, range);
   const today = todayChange(day.data?.value.pnl ?? null);
   const history = ranged.data?.value ?? null;
   const points: TimePoint[] = history?.accountValue.known ? history.accountValue.value.map((p) => ({ at: p.at, value: p.value })) : [];
@@ -157,7 +166,7 @@ export function todayChange(pnl: { known: true; value: readonly { value: string 
   return displayAmount(subtractDecimals(pnl.value[pnl.value.length - 1]!.value, pnl.value[0]!.value));
 }
 
-function timeText(iso: string): string {
+export function timeText(iso: string): string {
   try {
     return dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short' }, 'en-GB').format(new Date(iso));
   } catch {

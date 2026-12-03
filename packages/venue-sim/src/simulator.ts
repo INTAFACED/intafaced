@@ -1179,6 +1179,17 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   }
 
   /**
+   * TEST control: whether the venue links an exit to its entry on this market. Off, it takes none attached, as Hyperliquid's
+   * adapter.
+   */
+  setAttachedExits(symbol: string, on: boolean): void {
+    this.market(symbol);
+    if (on) this.linksNoExits.delete(symbol);
+    else this.linksNoExits.add(symbol);
+  }
+  private readonly linksNoExits = new Set<string>();
+
+  /**
    * TEST control: the most leverage the venue now allows on a perpetual (bps; a deployer raising or lowering its cap).
    * A held leverage setting stays as it was; an opening order at a setting above the new cap refuses `leverage_above_cap`.
    */
@@ -1628,7 +1639,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         priceBand: this.priceBandOf(m),
         maxOpenOrders: this.marketState.get(m.symbol)!.maxOpenOrders,
         // The simulator links an exit to its entry (simulator.ts `placeTrigger`: it arms on what the entry filled).
-        attachedExits: true,
+        attachedExits: !this.linksNoExits.has(m.symbol),
         builderFeeCapBps: m.builderFeeCapBps ?? { known: false },
         listedBy: published(m.listedBy),
         oracleRule: published(m.oracleRule),
@@ -5270,6 +5281,8 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     if (!spot && !setting) return refused('leverage_not_set', `no leverage is set on ${market.symbol} for this account`);
     let parent: OrderState | null = null;
     if (!spot && intent.parentClientOrderKey) {
+      if (this.linksNoExits.has(market.symbol))
+        return refused('not_offered', 'an order attached to an entry is not offered on this market');
       parent = state.orders.get(venueClientOrderId(this.venue.id, intent.parentClientOrderKey)) ?? null;
       if (!parent || parent.order.symbol !== market.symbol || parent.order.reduceOnly)
         return refused('venue_rejected', 'the entry order this protection is attached to is not an opening order on this account');

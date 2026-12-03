@@ -302,6 +302,12 @@ pub fn start(
         None => {
             let hold = d.transfers.lock.read(ask.user_id)?;
             assert_holds_open(&hold, "a withdrawal")?;
+            crate::kyc_gates::assert_capability_active(
+                d.transfers.kyc_gates.as_deref(),
+                ask.user_id,
+                "transfer_crypto",
+                "a withdrawal",
+            )?;
             quote(d, ask)?
         }
     };

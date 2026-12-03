@@ -1,5 +1,5 @@
 import type { Sql } from 'postgres';
-import { describe, expect, it, beforeEach } from 'vitest';
+import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { partial } from '@intafaced/service-kit/testing';
 import { INTERACTIVE_ONLY_SCOPES, SESSION_SCOPES, assertKeyScopesAllowed, issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts';
@@ -599,6 +599,50 @@ describe('a caller can tell the failures apart', () => {
     }
   });
 
+  it('declares identity-admission and refund-id refusals on PAY_PAYMENT_* records under strict refusal checking', async () => {
+    const admissionCases = [
+      ['pay.identity_admission_conflict', 'CONFLICT'],
+      ['pay.identity_admission_denied', 'FORBIDDEN'],
+      ['pay.identity_admission_unavailable', 'PRECONDITION_FAILED'],
+    ] as const;
+    const refundCases = [
+      ...admissionCases,
+      ['pay.refund_id_conflict', 'CONFLICT'],
+      ['pay.refund_id_spent', 'CONFLICT'],
+      ['pay.refund_id_required', 'BAD_REQUEST'],
+      ['pay.invalid_refund_id', 'BAD_REQUEST'],
+    ] as const;
+
+    vi.stubEnv('PROCEDURE_REFUSALS_STRICT', '1');
+    try {
+      const writer = await caller(['pay:write']);
+      for (const [code, expectedStatus] of admissionCases) {
+        stub.fail(new PayError('admission', code));
+        const createErr = await writer.payment
+          .create({ merchantId: MERCHANT, amount: '1', assetId: 'USDT', method: 'card', railAdapter: 'card-sandbox' })
+          .catch((e: unknown) => e);
+        expect(await codeOf(createErr), `payment.create ${code}`).toBe(expectedStatus);
+
+        stub.fail(new PayError('admission', code));
+        const authErr = await writer.payment.authorize({ paymentId: PAYMENT }).catch((e: unknown) => e);
+        expect(await codeOf(authErr), `payment.authorize ${code}`).toBe(expectedStatus);
+
+        stub.fail(new PayError('admission', code));
+        const captureErr = await writer.payment.capture({ paymentId: PAYMENT }).catch((e: unknown) => e);
+        expect(await codeOf(captureErr), `payment.capture ${code}`).toBe(expectedStatus);
+      }
+
+      const refunder = await caller(['pay:refund']);
+      for (const [code, expectedStatus] of refundCases) {
+        stub.fail(new PayError('refund', code));
+        const refundErr = await refunder.payment.refund({ paymentId: PAYMENT, amount: '1', refundId: 'r-test-1' }).catch((e: unknown) => e);
+        expect(await codeOf(refundErr), `payment.refund ${code}`).toBe(expectedStatus);
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('maps an unavailable rail to BAD_REQUEST and keeps the rail code for the operator', async () => {
     stub.fail(new PayError('Acquirer unavailable', 'pay.rail_failed', { failureCode: 'acquirer.unavailable' }));
     const api = await caller(['pay:write']);
@@ -645,13 +689,24 @@ describe('a caller can tell the failures apart', () => {
     expect(stub.calls.filter((c) => c.method === 'refund')).toHaveLength(0);
   });
 
-  it('passes the caller refundId to the service verbatim, so a retry is the same refund', async () => {
+  it('passes the caller refundId and credential authority to the service verbatim, so a retry is the same refund', async () => {
     const api = await caller(['pay:refund']);
     await api.payment.refund({ paymentId: PAYMENT, amount: '1', refundId: 'biz-refund-9' });
     await api.payment.refund({ paymentId: PAYMENT, amount: '1', refundId: 'biz-refund-9' });
     const calls = stub.calls.filter((c) => c.method === 'refund');
     expect(calls).toHaveLength(2);
-    for (const c of calls) expect(c.args[2]).toEqual({ refundId: 'biz-refund-9' });
+    for (const c of calls) {
+      expect(c.args[2]).toEqual({
+        refundId: 'biz-refund-9',
+        identityAuthority: {
+          kind: 'credential',
+          subject: {
+            userId: USER,
+            credential: { kind: 'session', sessionId: '77777777-7777-4777-8777-777777777777' },
+          },
+        },
+      });
+    }
   });
 
   it('lets a non-PayError through untranslated rather than mislabelling it', async () => {

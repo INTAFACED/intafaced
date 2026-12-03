@@ -89,7 +89,19 @@ function store(users: string[], orgs: OrgRow[], members: MemberRow[]) {
     }
     throw new Error(`unexpected sql: ${text}`);
   };
-  return fn as Parameters<typeof createOrg>[0];
+  const begin = async <T>(modeOrCb: string | ((tx: typeof fn) => Promise<T>), maybeCb?: (tx: typeof fn) => Promise<T>): Promise<T> => {
+    const cb = typeof modeOrCb === 'function' ? modeOrCb : maybeCb!;
+    const orgsSnapshot = orgs.map((o) => ({ ...o }));
+    const membersSnapshot = members.map((m) => ({ ...m }));
+    try {
+      return await cb(fn);
+    } catch (err) {
+      orgs.splice(0, orgs.length, ...orgsSnapshot);
+      members.splice(0, members.length, ...membersSnapshot);
+      throw err;
+    }
+  };
+  return Object.assign(fn, { begin }) as Parameters<typeof createOrg>[0];
 }
 
 const codeOf = (err: unknown) => (err as { code?: string }).code;

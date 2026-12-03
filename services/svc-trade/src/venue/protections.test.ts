@@ -1,5 +1,5 @@
 import type http from 'node:http';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
@@ -18,6 +18,9 @@ import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { MemoryFreezeRead } from '../quant/live-run/ports.js';
 import { InMemoryEngineProtectionStore } from './protection-store.js';
 import { ENGINE_LABEL, ProtectionError, VENUE_LABEL, VenueProtections } from './protections.js';
+import { InMemoryEntryExitStore } from './entry-exit-store.js';
+import { VenueEntryExits } from './entry-exits.js';
+import { InMemoryServerAgentKeyStore, ServerAgentKeys } from './server-agent-keys.js';
 import { UserVenueDoor } from './user-venue-door.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
@@ -80,6 +83,10 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
   let door: UserVenueDoor;
   let store: InMemoryEngineProtectionStore;
   let p: VenueProtections;
+  let exits: VenueEntryExits;
+  let exitStore: InMemoryEntryExitStore;
+  /** How far the engine's clock runs ahead, to pass the time it waits between reads of one entry. */
+  let ahead = 0;
   let n = 0;
   const id = (tag: string) => `${tag}-${(n += 1)}`;
   /** What identity answers for the person's level now: a level, or a read that fails. */
@@ -112,7 +119,25 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     } as never);
   }
 
+  /** Protections and the exits of resting entries on the door now, sharing one key store, as index.ts wires them. */
+  function build(keySeed = 'intafaced unit TEST protection seed') {
+    const keys = new InMemoryServerAgentKeyStore();
+    const now = () => new Date(Date.now() + ahead);
+    exitStore = new InMemoryEntryExitStore();
+    exits = new VenueEntryExits({
+      door,
+      store: exitStore,
+      keys: new ServerAgentKeys({ store: keys, keySeed, now }),
+      closeSlippageBps: CLOSE_BPS,
+      liveTier,
+      freeze,
+      now,
+    });
+    p = new VenueProtections({ door, store, entryExits: exits, keys, keySeed, closeSlippageBps: CLOSE_BPS, liveTier, freeze, now });
+  }
+
   beforeEach(async () => {
+    ahead = 0;
     sim.setMark(ETH, a('3000'));
     sim.setIndex(ETH, a('3000'));
     await seedTestVenue(sim);
@@ -120,15 +145,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     identity = 'basic';
     freeze = new MemoryFreezeRead();
     store = new InMemoryEngineProtectionStore();
-    p = new VenueProtections({
-      door,
-      store,
-      keySeed: 'intafaced unit TEST protection seed',
-      closeSlippageBps: CLOSE_BPS,
-      liveTier,
-      freeze,
-      now: () => new Date(),
-    });
+    build();
   });
 
   /** A TEST long of `size` ETH on the person's venue account: funded, 5x, our builder fee approved, bought at market. */
@@ -343,6 +360,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     const other = new VenueProtections({
       door,
       store,
+      entryExits: exits,
       keySeed: 'intafaced unit TEST protection seed',
       closeSlippageBps: CLOSE_BPS,
       liveTier,
@@ -513,6 +531,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     const blank = new VenueProtections({
       door,
       store,
+      entryExits: exits,
       keySeed: 'intafaced unit TEST protection seed',
       closeSlippageBps: null,
       liveTier,
@@ -744,6 +763,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     const q = new VenueProtections({
       door: held,
       store: new InMemoryEngineProtectionStore(),
+      entryExits: exits,
       keySeed: 'intafaced unit TEST protection seed #11089',
       closeSlippageBps: CLOSE_BPS,
       liveTier,
@@ -821,17 +841,9 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     });
   }
 
-  function onVenueLikeHyperliquid() {
+  function onVenueLikeHyperliquid(keySeed?: string) {
     door = doorOn(likeHyperliquid);
-    p = new VenueProtections({
-      door,
-      store,
-      keySeed: 'intafaced unit TEST protection seed',
-      closeSlippageBps: CLOSE_BPS,
-      liveTier,
-      freeze,
-      now: () => new Date(),
-    });
+    build(keySeed);
   }
 
   it("J-derivatives-03 #4 on a venue that links no exit to an entry (#11255): the ticket's take profit and stop loss, attached once the entry filled, rest as reduce-only triggers on the filled size", async () => {
@@ -855,7 +867,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     ]);
   });
 
-  it('J-derivatives-03 #4 on a venue that links no exit to an entry: an exit attached to an entry that filled nothing, or larger than its fill, is refused, nothing prepared', async () => {
+  it('J-derivatives-03 #4 on a venue that links no exit to an entry: an exit attached to an entry the venue does not have, or larger than what a finished entry filled, is refused, nothing prepared', async () => {
     onVenueLikeHyperliquid();
     await flat();
     await long('0.5');
@@ -864,32 +876,249 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       p.create(person, base({ kind: 'stop_loss', triggerPrice: '2850', quantity: '0.3', attachTo: filled }), REGION),
     );
     expect(over.code).toBe('trade.protection_above_entry_fill');
-    // A resting limit entry that has filled nothing: its exit would arm on nothing.
-    const resting = `order:${owner}:${id('rest')}`;
-    const placed = await door.prepare(person, {
-      owner,
-      signer: { role: 'owner', address: owner },
-      intent: {
-        kind: 'place_order',
-        symbol: ETH,
-        side: 'buy',
-        type: 'limit',
-        amount: a('0.5'),
-        price: a('2500'),
-        timeInForce: 'GTC',
-        reduceOnly: false,
-        clientOrderKey: resting,
-        builderFee: null,
-      },
-    });
-    expect((await send(placed)).outcome).toMatchObject({ accepted: true, order: { status: 'open' } });
-    const none = await refused(
-      p.create(person, base({ kind: 'take_profit', triggerPrice: '3200', quantity: '0.5', attachTo: resting }), REGION),
-    );
-    expect(none.code).toBe('trade.attached_entry_unfilled');
     const unknown = await refused(
       p.create(person, base({ kind: 'take_profit', triggerPrice: '3200', quantity: '0.5', attachTo: `order:${owner}:never-sent` }), REGION),
     );
     expect(unknown.code).toBe('trade.attached_entry_unfilled');
+  });
+
+  // The wait for the fill is the engine's, so no page, market or tab has to stay open for the stop to be set.
+  describe('an entry that still rests, on a venue that links no exits to it', () => {
+    const other = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade protections seller'))).address.toLowerCase();
+
+    /** A resting limit long of 0.8 at 3000, inside the book, with the stop and target the ticket saves with it. */
+    async function restWithExits() {
+      const entry = `order:${owner}:${id('rest')}`;
+      resting = entry;
+      const placed = await door.prepare(person, {
+        owner,
+        signer: { role: 'owner', address: owner },
+        intent: {
+          kind: 'place_order',
+          symbol: ETH,
+          side: 'buy',
+          type: 'limit',
+          amount: a('0.8'),
+          price: a('3000'),
+          timeInForce: 'GTC',
+          reduceOnly: false,
+          clientOrderKey: entry,
+          builderFee: null,
+        },
+      });
+      expect((await send(placed)).outcome).toMatchObject({ accepted: true, order: { status: 'open' } });
+      for (const [kind, triggerPrice] of [
+        ['stop_loss', '2850'],
+        ['take_profit', '3200'],
+      ] as const)
+        expect(await p.create(person, base({ kind, triggerPrice, quantity: '0.8', attachTo: entry }), REGION)).toMatchObject({
+          restsOn: 'entry',
+        });
+      return entry;
+    }
+
+    /** Another TEST wallet sells `size` into the resting entry. */
+    async function fill(size: string) {
+      const account = { ...(await door.account(owner)), owner: other };
+      const signer = { role: 'owner' as const, address: other };
+      const sold = sim.testApplyUnsigned(account, signer, {
+        kind: 'place_order',
+        symbol: ETH,
+        side: 'sell',
+        type: 'limit',
+        amount: a(size),
+        price: a('3000'),
+        timeInForce: 'IOC',
+        reduceOnly: false,
+        clientOrderKey: `order:${other}:${id('sell')}`,
+        builderFee: null,
+      });
+      expect(sold).toMatchObject({ accepted: true, order: { status: 'filled' } });
+    }
+
+    async function pass() {
+      ahead += 60_000;
+      await exits.tick();
+    }
+    const armed = async () =>
+      (await p.list(person, owner))
+        .filter((v) => v.status === 'armed')
+        .map((v) => [v.kind, v.triggerPrice, v.quantity])
+        .sort();
+    const approve = async () => send(await p.prepareAgent(person, owner));
+
+    let resting = '';
+    beforeEach(async () => {
+      // A key of its own: the venue never approves one again that an earlier test replaced.
+      onVenueLikeHyperliquid(id('intafaced unit TEST entry exits seed'));
+      await flat();
+      const account = { ...(await door.account(owner)), owner: other };
+      sim.deposit(account, 'USDC', a('100000'), `chain:protections:${id('d')}`);
+      sim.testApplyUnsigned(
+        account,
+        { role: 'owner', address: other },
+        { kind: 'update_leverage', symbol: ETH, leverageBps: 50_000, marginMode: 'isolated' },
+      );
+      // Leaves the account funded, at 5x, with our builder fee approved.
+      await long('0.1');
+      await flat();
+    });
+    afterEach(async () => {
+      sim.testApplyUnsigned(
+        await door.account(owner),
+        { role: 'owner', address: owner },
+        { kind: 'cancel_order', symbol: ETH, clientOrderKey: resting },
+      );
+      await flat();
+    });
+
+    it('sets both on the 0.5 that fills with no page open, then on the 0.3 that fills after, and never twice', async () => {
+      await restWithExits();
+      await approve();
+      await pass();
+      expect(await armed()).toEqual([]);
+
+      await fill('0.5');
+      await pass();
+      const first = [
+        ['stop_loss', '2850', '0.5'],
+        ['take_profit', '3200', '0.5'],
+      ];
+      expect(await armed()).toEqual(first);
+      await pass();
+      expect(await armed()).toEqual(first);
+
+      await fill('0.3');
+      await pass();
+      await pass();
+      expect(await armed()).toEqual([
+        ['stop_loss', '2850', '0.3'],
+        ['stop_loss', '2850', '0.5'],
+        ['take_profit', '3200', '0.3'],
+        ['take_profit', '3200', '0.5'],
+      ]);
+      expect([...exitStore.rows.values()].map((r) => r.status)).toEqual(['set', 'set']);
+      expect((await exits.list(person, owner)).exits).toEqual([]);
+    });
+
+    it('says what filled with no stop until the person approves the key, then sets it', async () => {
+      await restWithExits();
+      await fill('0.5');
+      await pass();
+      expect(await armed()).toEqual([]);
+      expect((await exits.list(person, owner)).exits).toMatchObject([
+        { kind: 'stop_loss', status: 'waiting', unprotected: '0.5' },
+        { kind: 'take_profit', status: 'waiting', unprotected: '0.5' },
+      ]);
+      await approve();
+      await pass();
+      expect((await armed()).map(([, , size]) => size)).toEqual(['0.5', '0.5']);
+      expect((await exits.list(person, owner)).exits.map((e) => e.unprotected)).toEqual(['0', '0']);
+    });
+
+    it('a worker that stops after sending a part, before it recorded anything, does not send that part again', async () => {
+      await restWithExits();
+      await approve();
+      await fill('0.5');
+      const crash = vi.spyOn(exitStore, 'setUnprotected').mockImplementation(async (_id, amount) => {
+        if (amount === 0n) throw new Error('TEST: the worker stopped here');
+      });
+      await pass();
+      await pass();
+      crash.mockRestore();
+      await pass();
+      expect((await armed()).map(([kind, , size]) => [kind, size])).toEqual([
+        ['stop_loss', '0.5'],
+        ['take_profit', '0.5'],
+      ]);
+    });
+
+    it('a price already past the stop when the entry fills is said in words, and no order is sent', async () => {
+      await restWithExits();
+      await approve();
+      await fill('0.5');
+      sim.setMark(ETH, a('2840'));
+      await pass();
+      expect((await exits.list(person, owner)).exits.find((e) => e.kind === 'stop_loss')).toMatchObject({
+        status: 'failed',
+        unprotected: '0.5',
+        failure: 'the mark price (2840) had already passed 2850 when the order filled',
+      });
+    });
+
+    it('an entry cancelled after a part filled keeps the exits on that part and gets no more', async () => {
+      const entry = await restWithExits();
+      await approve();
+      await fill('0.5');
+      await pass();
+      sim.testApplyUnsigned(
+        await door.account(owner),
+        { role: 'owner', address: owner },
+        { kind: 'cancel_order', symbol: ETH, clientOrderKey: entry },
+      );
+      await pass();
+      await pass();
+      expect((await armed()).map(([kind, , size]) => [kind, size])).toEqual([
+        ['stop_loss', '0.5'],
+        ['take_profit', '0.5'],
+      ]);
+      expect([...exitStore.rows.values()].map((r) => r.status)).toEqual(['set', 'set']);
+    });
+
+    it("a first fill below the venue's smallest order waits for the next one, then one order covers both", async () => {
+      await restWithExits();
+      await approve();
+      await fill('0.01');
+      sim.setMarketLimits(ETH, { minOrderNotional: a('100') });
+      try {
+        await pass();
+        expect(await armed()).toEqual([]);
+        expect((await exits.list(person, owner)).exits.map((e) => [e.status, e.unprotected])).toEqual([
+          ['waiting', '0.01'],
+          ['waiting', '0.01'],
+        ]);
+        await fill('0.5');
+        await pass();
+        expect((await armed()).map(([, , size]) => size)).toEqual(['0.51', '0.51']);
+      } finally {
+        sim.setMarketLimits(ETH, { minOrderNotional: null });
+      }
+    });
+
+    it('a later part the venue refuses keeps the first part covered and says what has no stop, in its words', async () => {
+      await restWithExits();
+      await approve();
+      await fill('0.5');
+      await pass();
+      await fill('0.2');
+      sim.setMarketLimits(ETH, { minOrderNotional: a('100000') });
+      try {
+        sim.testApplyUnsigned(
+          await door.account(owner),
+          { role: 'owner', address: owner },
+          { kind: 'cancel_order', symbol: ETH, clientOrderKey: resting },
+        );
+        await pass();
+      } finally {
+        sim.setMarketLimits(ETH, { minOrderNotional: null });
+      }
+      expect((await armed()).map(([, , size]) => size)).toEqual(['0.5', '0.5']);
+      const shown = (await exits.list(person, owner)).exits;
+      expect(shown.map((e) => [e.status, e.unprotected])).toEqual([
+        ['failed', '0.2'],
+        ['failed', '0.2'],
+      ]);
+      expect(shown[0]?.failure).toContain('smallest order');
+    });
+
+    it('a frozen account gets no order from our engine', async () => {
+      await restWithExits();
+      await approve();
+      await fill('0.5');
+      freeze.frozenUsers.add(USER);
+      await pass();
+      expect(await armed()).toEqual([]);
+      expect((await exits.list(person, owner)).exits.map((e) => e.status)).toEqual(['failed', 'failed']);
+    });
   });
 });

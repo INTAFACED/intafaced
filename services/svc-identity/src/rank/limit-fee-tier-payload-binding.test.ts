@@ -34,11 +34,16 @@ function makeSql(rows: PerkRow[]) {
   };
   const sql = fn as typeof fn & {
     json: (v: unknown) => unknown;
+    begin: <T>(optionsOrFn: unknown, fn?: (tx: unknown) => Promise<T>) => Promise<T>;
     writes: number;
     rows: PerkRow[];
     loadTiers(): Promise<void>;
   };
   sql.json = (v: unknown) => v;
+  sql.begin = async <T>(optionsOrFn: unknown, cb?: (tx: unknown) => Promise<T>): Promise<T> => {
+    const run = typeof optionsOrFn === 'function' ? (optionsOrFn as (tx: unknown) => Promise<T>) : cb!;
+    return run(sql);
+  };
   sql.rows = rows;
   sql.loadTiers = async () => {};
   Object.defineProperty(sql, 'writes', { get: () => writes });

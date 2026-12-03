@@ -382,6 +382,7 @@ export class VenueProfitLocks {
       };
     }
     const week = await this.week(lock, at);
+    const from = countsFrom(lock, week);
     const setting = {
       target: formatAmount(lock.target),
       share: formatAmount(lock.share),
@@ -406,7 +407,7 @@ export class VenueProfitLocks {
         ...head,
         lockId: lock.id,
         setting,
-        week: { from: week.toISOString(), readable: false, profit: null, asOf: null, lastReadAt: last?.lastReadAt?.toISOString() ?? null },
+        week: { from: from.toISOString(), readable: false, profit: null, asOf: null, lastReadAt: last?.lastReadAt?.toISOString() ?? null },
         offer: null,
         withdrawal: null,
       };
@@ -422,7 +423,7 @@ export class VenueProfitLocks {
       lockId: lock.id,
       setting,
       week: {
-        from: week.toISOString(),
+        from: from.toISOString(),
         readable: true,
         profit: formatAmount(read.profit),
         asOf: read.asOf.toISOString(),

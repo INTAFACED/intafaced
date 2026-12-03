@@ -511,6 +511,7 @@ export function createProtocolRouter(deps: ProtocolRouterDeps) {
     ? {
         ...venueWalletDeps,
         spend: (input: Parameters<typeof spendPaidSignature>[1]) => spendPaidSignature(paidSignatureDeps(embeddedWalletDeps), input),
+        embedded: embeddedWalletDeps.store,
       }
     : venueWalletDeps;
 

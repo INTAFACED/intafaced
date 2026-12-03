@@ -125,13 +125,94 @@ test('desk at 1440x900: the ladder keeps its size stepper between Long and Short
   expect(lastText).toBe(newest);
 });
 
-// Each of the three presets, switched from its layout tab: every panel it names is drawn, inside the window, beside its
+// Each of the presets, switched from its layout tab: every panel it names is drawn, inside the window, beside its
 // neighbours with none on another's cells, and a picture of it is kept for the review (PERPS_FIT_SHOTS, when set).
 const PRESETS = [
   { tab: 'Trade', panels: ['perps-markets', 'perps-chart', 'perps-blotter', 'perps-ticket'] },
   { tab: 'Chart focus', panels: ['perps-chart', 'perps-blotter', 'perps-ticket'] },
   { tab: 'Two charts', panels: ['perps-chart', 'perps-chart-2', 'perps-blotter', 'perps-ticket'] },
+  { tab: 'Scanner', panels: ['perps-scanner', 'perps-chart', 'perps-ticket'] },
+  { tab: 'P&L', panels: ['perps-pnl', 'perps-closed-trades', 'perps-blotter', 'perps-ticket'] },
 ];
+
+/** The account's value and P&L over each range and its closed trades, which the demo world leaves out (TEST figures). */
+async function publishAccount(page) {
+  const at = (hours) => new Date(DEMO_NOW - hours * 3_600_000).toISOString();
+  const line = (values) => ({ known: true, value: values.map((value, i) => ({ at: at((values.length - i) * 2), value })) });
+  await page.route(/\/api\/v1\/venue\/account-history/, (route) =>
+    route.fulfill({
+      json: {
+        venueId: 'test-venue',
+        asOf: at(0),
+        value: {
+          range: new URL(route.request().url()).searchParams.get('range'),
+          asset: 'USDC',
+          accountValue: line(['17510.2', '17624.9', '17580.4', '17702.15', '17688.3', '17811.65']),
+          pnl: line(['0', '114.7', '70.2', '191.95', '178.1', '301.45']),
+        },
+      },
+    }),
+  );
+  const closed = [
+    ['BTC-PERP', 'long', '212.4'],
+    ['ETH-PERP', 'short', '-86.15'],
+    ['BTC-PERP', 'short', null],
+    ['ETH-PERP', 'long', '1175.2'],
+  ].map(([symbol, side, netPnl], i) => ({
+    tradeId: `t${i}`,
+    symbol,
+    side,
+    openedAt: at(9 + i * 20),
+    closedAt: at(4 + i * 20),
+    storedAt: at(0),
+    source: 'venue',
+    entryPrice: '60000',
+    exitPrice: '60100',
+    size: '0.5',
+    feeAsset: 'USDC',
+    realisedPnl: netPnl,
+    netPnl,
+    venueFees: '0',
+    builderFees: '0',
+    funding: '0',
+    fundingPayments: 0,
+    plannedStop: null,
+    plannedTarget: null,
+    fills: [true, false].map((opening) => ({
+      fillId: `f${i}${opening}`,
+      filledAt: at(4 + i * 20),
+      side: opening ? 'buy' : 'sell',
+      price: '60000',
+      amount: '0.5',
+      venueFee: '0',
+      builderFee: '0',
+      feeAsset: 'USDC',
+      opening,
+      split: false,
+    })),
+    risk: null,
+    rMultiple: null,
+    rMissing: 'no_stop_when_opened',
+    fillIds: [],
+    excursion: { interval: '1m', complete: false, mae: null, mfe: null },
+    disciplined: { exit: 'no_plan', exitPrice: null, netPnl: null },
+    rules: { verdict: netPnl === null ? 'incomplete' : 'no_stop', netPnl, oneR: null, widenedStop: null, dailyLoss: null },
+  }));
+  const totals = { count: 4, netPnl: '1301.45', netUnknown: 1, disciplinedCount: 0 };
+  const none = { actualNetPnlOfDisciplined: '0', disciplinedNetPnl: '0', rulesNetPnl: '0' };
+  await page.route(/journal\.closedTrades/, (route) => {
+    const data = {
+      venue: { id: 'test-venue', name: 'TEST Venue', test: true },
+      owner: '0x1',
+      subAccount: null,
+      since: at(2000),
+      asOf: at(0),
+      trades: closed,
+      totals: { ...totals, ...none },
+    };
+    return route.fulfill({ json: { result: { data } } });
+  });
+}
 
 test('desk at 1440x900: each preset draws its panels inside the window, none on another, every chart with a whole plot', async ({
   page,
@@ -142,6 +223,7 @@ test('desk at 1440x900: each preset draws its panels inside the window, none on 
     node: node.url,
     refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
   });
+  await publishAccount(page);
   await page.goto('/trade/perps');
   await connectDemoWallet(page, { signedIn: true });
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
@@ -169,6 +251,24 @@ test('desk at 1440x900: each preset draws its panels inside the window, none on 
         const down = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
         expect(across > 1 && down > 1, `${a.id} on ${b.id}`).toBe(false);
       }
+    if (preset.tab === 'P&L') {
+      // The whole account at a glance: both lines drawn inside their panel with nothing scrolled, every closed trade's
+      // result seen, and the chip's day equal to the panel's.
+      const panel = await page.getByTestId('perps-pnl').boundingBox();
+      for (const id of ['perps-pnl-value-line', 'perps-pnl-line']) {
+        const line = await page.getByTestId(id).boundingBox();
+        expect(line?.height ?? 0, id).toBeGreaterThan(100);
+        expect(line.y + line.height, id).toBeLessThanOrEqual(panel.y + panel.height + 0.5);
+      }
+      await expect(page.getByTestId('perps-pnl-change')).toHaveText('+301.45 USDC');
+      const trades = page.getByTestId('perps-closed-trades');
+      const box = await trades.boundingBox();
+      await expect(trades.locator('[data-cell="net"]')).toHaveText(['+212.40 USDC', '-86.15 USDC', 'Not reported', '+1,175.20 USDC']);
+      for (const cell of await trades.locator('[data-cell="net"]').all()) {
+        const net = await cell.boundingBox();
+        expect(net.x + net.width).toBeLessThanOrEqual(box.x + box.width + 0.5);
+      }
+    }
     // Every chart in the preset draws a plot at least the kit's short canvas high.
     for (const id of preset.panels.filter((one) => one.startsWith('perps-chart'))) {
       const plot = await page.getByTestId(id).getByTestId('pc-host').boundingBox();
@@ -230,7 +330,7 @@ const MORE_PERPS = ['XSTK', 'XSTD', 'XRSK', 'XLIQ', 'XFND', 'XBIL', 'XCRS', 'XTG
 }));
 
 /** The demo world's markets answer with each perpetual's live figures filled in, and the simulator's perpetuals after them. */
-async function publishLiveFigures(page) {
+async function publishLiveFigures(page, overrides = {}) {
   await page.route(/\/api\/v1\/venue\/markets(\?|$)/, (route) => {
     const r = route.request();
     const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn: true, now: DEMO_NOW });
@@ -239,7 +339,8 @@ async function publishLiveFigures(page) {
     const template = listed.find((m) => m.symbol === 'ETH-PERP');
     const extra = template ? MORE_PERPS.map((m) => ({ ...template, symbol: m.symbol, baseAsset: m.baseAsset })) : [];
     const markets = [...listed, ...extra].map((m) => {
-      const live = MORE_PERPS.find((p) => p.symbol === m.symbol) ?? LIVE_FIGURES[m.symbol];
+      const base = MORE_PERPS.find((p) => p.symbol === m.symbol) ?? LIVE_FIGURES[m.symbol];
+      const live = base && overrides[m.symbol] ? { ...base, ...overrides[m.symbol] } : (overrides[m.symbol] ?? base);
       if (!live) return m;
       return {
         ...m,
@@ -420,7 +521,14 @@ for (const { width, height } of [
     await expect(add).toHaveAttribute('aria-expanded', 'true');
     const chooser = page.getByRole('dialog', { name: 'New layout' });
     await expect(chooser).toBeVisible();
-    const options = ['perps-preset-scratch', 'perps-preset-trade', 'perps-preset-chart-focus', 'perps-preset-two-charts'];
+    const options = [
+      'perps-preset-scratch',
+      'perps-preset-trade',
+      'perps-preset-chart-focus',
+      'perps-preset-two-charts',
+      'perps-preset-scanner',
+      'perps-preset-pnl',
+    ];
     const seen = await page.evaluate((ids) => {
       return ids.map((id) => {
         const el = document.querySelector(`[data-testid="${id}"]`);
@@ -864,4 +972,382 @@ test('desk at 1440x900: the order ticket shows Clear and Review long at its visi
     );
     expect(key.own, `${key.name} is the one thing drawn at its centre: ${JSON.stringify(fit)}`).toBe(true);
   }
+});
+
+// On a 390x844 phone (issue 12596): sorting Markets by Funding reorders the list, and each phone row still draws its
+// Funding and Open interest figures inside the window with their column labels, never hidden behind the phone cutoff.
+test('desk at 390x844: phone market rows show Funding and Open interest figures whole after sorting by Funding', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await publishLiveFigures(page, { 'XSTD-PERP': { openInterest: '0' } });
+  await page.goto('/trade/perps');
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+
+  const markets = page.getByTestId('venue-contract-list');
+  const sorts = markets.getByRole('group', { name: 'Sort the list' });
+  await expect(sorts.getByRole('button', { name: 'Funding', exact: true })).toBeVisible();
+  await sorts.getByRole('button', { name: 'Funding', exact: true }).click();
+  await expect(sorts.getByRole('button', { name: 'Funding', exact: true })).toHaveAttribute('aria-pressed', 'true');
+
+  // Highest funding first: BTC-PERP (+0.00125%) ahead of ETH-PERP (-0.00125%).
+  const symbols = await markets.locator('tbody tr[data-symbol]').evaluateAll((rows) => rows.map((r) => r.getAttribute('data-symbol')));
+  expect(symbols.indexOf('BTC-PERP')).toBeGreaterThanOrEqual(0);
+  expect(symbols.indexOf('ETH-PERP')).toBeGreaterThan(symbols.indexOf('BTC-PERP'));
+
+  for (const [symbol, expected] of [
+    ['BTC-PERP', { Funding: '0.00125%', 'Open interest': '28,412.53' }],
+    ['XSTD-PERP', { Funding: '0.00125%', 'Open interest': '0' }],
+  ]) {
+    const row = markets.locator(`tbody tr[data-symbol="${symbol}"]`);
+    await row.scrollIntoViewIfNeeded();
+    for (const [label, value] of Object.entries(expected)) {
+      const cell = row.locator(`td[data-label="${label}"]`);
+      await expect(cell, `${symbol} ${label} is visible on a phone`).toBeVisible();
+      await expect(cell).toHaveText(value);
+      const seen = await cell.evaluate((td) => {
+        const r = td.getBoundingClientRect();
+        const before = getComputedStyle(td, '::before').content;
+        return {
+          width: r.width,
+          height: r.height,
+          left: r.left,
+          right: r.right,
+          clipped: td.scrollWidth > td.clientWidth + 1,
+          before,
+        };
+      });
+      expect(seen.width, `${symbol} ${label} has width: ${JSON.stringify(seen)}`).toBeGreaterThan(20);
+      expect(seen.height, `${symbol} ${label} has height: ${JSON.stringify(seen)}`).toBeGreaterThan(10);
+      expect(seen.left, `${symbol} ${label} starts in view: ${JSON.stringify(seen)}`).toBeGreaterThanOrEqual(-0.5);
+      expect(seen.right, `${symbol} ${label} ends in view: ${JSON.stringify(seen)}`).toBeLessThanOrEqual(390.5);
+      expect(seen.clipped, `${symbol} ${label} is not clipped: ${JSON.stringify(seen)}`).toBe(false);
+      expect(seen.before, `${symbol} ${label} carries its label`).toBe(`"${label}"`);
+    }
+    // Visible cells in the row do not overlap one another.
+    const overlaps = await row.evaluate((tr) => {
+      const cells = [...tr.querySelectorAll('td')]
+        .filter((td) => getComputedStyle(td).display !== 'none')
+        .map((td) => ({ label: td.getAttribute('data-label'), box: td.getBoundingClientRect() }));
+      const hit = [];
+      for (let i = 0; i < cells.length; i += 1) {
+        for (let j = i + 1; j < cells.length; j += 1) {
+          const a = cells[i].box;
+          const b = cells[j].box;
+          const across = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+          const down = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+          if (across > 1 && down > 1) hit.push(`${cells[i].label} × ${cells[j].label}`);
+        }
+      }
+      return hit;
+    });
+    expect(overlaps, `${symbol} phone row cells drawn apart`).toEqual([]);
+  }
+  if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/markets-phone-390.png` });
+});
+
+/** Answer the perp desk's account-settings reads and writes in memory so chart drawings can commit on the demo world. */
+async function routeDeskSettings(page) {
+  let version = 0;
+  let value = null;
+  await page.route(/\/api\/identity\/trpc\/preferences\.(get|set)(\?|$)/, (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith('/preferences.get')) {
+      const input = JSON.parse(url.searchParams.get('input') ?? '{}');
+      if (input.namespace !== 'trade.desk.settings') return route.fallback();
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ result: { data: { namespace: 'trade.desk.settings', version, value } } }),
+      });
+    }
+    const body = JSON.parse(route.request().postData() ?? '{}');
+    if (body.namespace !== 'trade.desk.settings') return route.fallback();
+    version += 1;
+    value = body.value ?? null;
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        result: { data: { namespace: 'trade.desk.settings', version, value, outcome: 'stored' } },
+      }),
+    });
+  });
+}
+
+// On a 390x844 phone, opening Drawing tools and picking Horizontal line leaves the price plot open for drawing:
+// the drawing palette does not cover the plot, a real pointer click in the middle of the plot places the line, and
+// Undo turns enabled.
+test('desk at 390x844: the drawing palette leaves the price plot uncovered so tapping its middle places a line and enables Undo', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await routeDeskSettings(page);
+
+  await page.goto('/trade/perps');
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+
+  const chart = page.getByTestId('perps-chart');
+  const plot = chart.getByTestId('pc-host');
+  await expect(plot.locator('canvas').first()).toBeAttached();
+
+  await chart.getByTestId('perps-chart-drawings').click();
+  const fly = chart.getByTestId('perps-fly-drawings');
+  await expect(fly).toBeVisible();
+
+  const horizontal = fly.getByRole('button', { name: 'Horizontal line', exact: true });
+  await horizontal.click();
+  await expect(horizontal).toHaveAttribute('aria-pressed', 'true');
+  const undo = fly.getByRole('button', { name: 'Undo', exact: true });
+  await expect(undo).toBeDisabled();
+
+  // Bring the price plot into view so a real tap lands where a person taps it while the palette stays open.
+  await plot.scrollIntoViewIfNeeded();
+  const sample = await chart.evaluate((panel) => {
+    const host = panel.querySelector('[data-testid="pc-host"]');
+    const palette = panel.querySelector('[data-testid="perps-fly-drawings"]');
+    const r = host.getBoundingClientRect();
+    const p = palette.getBoundingClientRect();
+    let intercepted = 0;
+    const total = 20;
+    for (let row = 0; row < 4; row++) {
+      for (let col = 0; col < 5; col++) {
+        const x = r.left + r.width * (0.12 + col * 0.17);
+        const y = r.top + r.height * (0.15 + row * 0.22);
+        const hit = document.elementFromPoint(x, y);
+        if (hit && palette.contains(hit)) intercepted += 1;
+      }
+    }
+    const midX = r.left + r.width * 0.5;
+    const midY = r.top + r.height * 0.5;
+    const midHit = document.elementFromPoint(midX, midY);
+    return {
+      intercepted,
+      total,
+      midX,
+      midY,
+      midInPlot: !!midHit && host.contains(midHit),
+      midInPalette: !!midHit && palette.contains(midHit),
+      plot: { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height },
+      palette: { left: p.left, top: p.top, right: p.right, bottom: p.bottom, width: p.width, height: p.height },
+    };
+  });
+  expect(sample.intercepted, `palette intercepted plot points: ${JSON.stringify(sample)}`).toBe(0);
+  expect(sample.midInPalette, `palette covers the middle of the plot: ${JSON.stringify(sample)}`).toBe(false);
+  expect(sample.midInPlot, `plot middle is hittable: ${JSON.stringify(sample)}`).toBe(true);
+
+  await page.mouse.click(sample.midX, sample.midY);
+  await expect(fly).toBeVisible();
+  await expect(undo).toBeEnabled();
+  await expect(fly.getByRole('button', { name: /^Horizontal line \d+$/ })).toBeVisible();
+  const drawn = await plot.evaluate((el) => el.readDrawnLines?.().length ?? 0);
+  expect(drawn).toBe(1);
+  if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/draw-palette-390.png` });
+});
+
+// At 1440x900 in the Trade layout, the drawing flyover stays a slim rail along the plot's end edge so the middle of
+// the price plot stays open for drawing while the palette is open.
+test('desk at 1440x900: the drawing flyover sits along the plot edge and leaves the middle open for drawing', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await routeDeskSettings(page);
+
+  await page.goto('/trade/perps');
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+
+  const chart = page.getByTestId('perps-chart');
+  const plot = chart.getByTestId('pc-host');
+  await expect(plot.locator('canvas').first()).toBeAttached();
+
+  await chart.getByTestId('perps-chart-drawings').click();
+  const fly = chart.getByTestId('perps-fly-drawings');
+  await expect(fly).toBeVisible();
+
+  const horizontal = fly.getByRole('button', { name: 'Horizontal line', exact: true });
+  await horizontal.click();
+  await expect(horizontal).toHaveAttribute('aria-pressed', 'true');
+  const undo = fly.getByRole('button', { name: 'Undo', exact: true });
+  await expect(undo).toBeDisabled();
+
+  const fit = await chart.evaluate((panel) => {
+    const host = panel.querySelector('[data-testid="pc-host"]');
+    const palette = panel.querySelector('[data-testid="perps-fly-drawings"]');
+    const body = palette.querySelector('.pdc-fly-body');
+    const r = host.getBoundingClientRect();
+    const p = palette.getBoundingClientRect();
+    const midX = r.left + r.width * 0.5;
+    const midY = r.top + r.height * 0.5;
+    const midHit = document.elementFromPoint(midX, midY);
+    return {
+      midX,
+      midY,
+      midInPlot: !!midHit && host.contains(midHit),
+      midInPalette: !!midHit && palette.contains(midHit),
+      overflowX: body.scrollWidth - body.clientWidth,
+      plotWidth: r.width,
+      paletteWidth: p.width,
+    };
+  });
+  expect(fit.midInPalette, `desktop palette covers plot middle: ${JSON.stringify(fit)}`).toBe(false);
+  expect(fit.midInPlot, `desktop plot middle is hittable: ${JSON.stringify(fit)}`).toBe(true);
+  expect(fit.overflowX, `desktop palette overflows horizontally: ${JSON.stringify(fit)}`).toBeLessThanOrEqual(1);
+
+  await page.mouse.click(fit.midX, fit.midY);
+  await expect(fly).toBeVisible();
+  await expect(undo).toBeEnabled();
+  const drawn = await plot.evaluate((el) => el.readDrawnLines?.().length ?? 0);
+  expect(drawn).toBe(1);
+  if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/draw-palette-1440.png` });
+});
+
+// The panel gallery: every panel it adds is drawn inside the window with none on another, and a panel dragged by its name
+// onto another's side docks there.
+test('desk at 1440x900: panels added from the gallery are all drawn, and one dragged by its name docks where it is dropped', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await page.goto('/trade/perps');
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+  const shot = (name) =>
+    process.env.PERPS_FIT_SHOTS ? page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/${name}-1440.png` }) : undefined;
+  /** Every panel's box, each inside the window and none on another. */
+  const boxes = async () => {
+    const all = await page
+      .getByTestId('perps-frame')
+      .locator('section.pd-panel')
+      .evaluateAll((els) =>
+        els.map((el) => {
+          const { x, y, width, height } = el.getBoundingClientRect();
+          return { id: el.getAttribute('data-testid'), x, y, width, height };
+        }),
+      );
+    for (const a of all) {
+      expect(a.x + a.width, a.id).toBeLessThanOrEqual(1440 + 0.5);
+      expect(a.y + a.height, a.id).toBeLessThanOrEqual(900 + 0.5);
+      expect(Math.min(a.width, a.height), a.id).toBeGreaterThan(60);
+      for (const b of all) {
+        if (a === b) continue;
+        const across = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+        const down = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+        expect(across > 1 && down > 1, `${a.id} on ${b.id}`).toBe(false);
+      }
+    }
+    return all;
+  };
+  await page.getByTestId('perps-panel-add').click();
+  await expect(page.getByTestId('perps-gallery')).toBeVisible();
+  await shot('gallery');
+  await page.getByTestId('perps-gallery-depth').click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('perps-depth').getByTestId('perps-book-row').first()).toBeVisible();
+  await shot('trade-ladder');
+  await boxes();
+
+  // The ladder, dragged by its name to the start side of the chart.
+  const name = await page.getByTestId('perps-depth').locator('.pd-panel-name').boundingBox();
+  const chart = await page.getByTestId('perps-chart').boundingBox();
+  await page.mouse.move(name.x + name.width / 2, name.y + name.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(chart.x + 30, chart.y + chart.height / 2, { steps: 5 });
+  await expect(page.locator('.pd-slot[data-drop="start"]')).toHaveCount(1);
+  await shot('drag');
+  await page.mouse.up();
+  const after = await boxes();
+  const at = (id) => after.find((one) => one.id === id);
+  expect(at('perps-depth').x + at('perps-depth').width).toBeLessThanOrEqual(at('perps-chart').x + 1);
+  expect(Math.abs(at('perps-depth').y - at('perps-chart').y)).toBeLessThanOrEqual(1);
+
+  // From scratch: the gallery opens by itself and adds every other panel.
+  await page.getByTestId('perps-layout-add').click();
+  await page.getByTestId('perps-preset-scratch').click();
+  for (const type of ['positions', 'watchlist', 'orders', 'tape', 'account']) await page.getByTestId(`perps-gallery-${type}`).click();
+  await page.keyboard.press('Escape');
+  expect(await boxes()).toHaveLength(7);
+  await shot('scratch-all');
+});
+
+// On a 390x844 phone (issue 12724): the top bar's keys (Add panel, alerts, hotkeys, settings, full screen) and the
+// account chip share one row inside the window with none overlapping another, and Add panel keeps its spoken name.
+test('desk at 390x844: Add panel and the account chip share one row in the top bar', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await page.goto('/trade/perps');
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+
+  const add = page.getByTestId('perps-panel-add');
+  const chip = page.getByTestId('perps-account-chip');
+  await expect(add).toBeVisible();
+  await expect(add).toHaveAccessibleName('Add panel');
+  await expect(chip).toContainText('USDC');
+  if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/bar-phone-390.png` });
+
+  const row = await page.getByTestId('perps-bar').evaluate((bar) => {
+    const keys = bar.querySelector('.pd-keys');
+    const box = (el) => {
+      const r = el.getBoundingClientRect();
+      return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
+    };
+    const items = [...keys.querySelectorAll('button')].map((el) => ({
+      id: el.getAttribute('data-testid') ?? el.getAttribute('aria-label') ?? el.textContent.trim(),
+      ...box(el),
+    }));
+    return {
+      bar: box(bar),
+      add: box(bar.querySelector('[data-testid="perps-panel-add"]')),
+      chip: box(bar.querySelector('[data-testid="perps-account-chip"]')),
+      items,
+    };
+  });
+
+  const middle = (b) => (b.top + b.bottom) / 2;
+  expect(row.items.length, `expected top-bar keys: ${JSON.stringify(row)}`).toBeGreaterThanOrEqual(6);
+  expect(row.add.width, `Add panel keeps a tappable width: ${JSON.stringify(row.add)}`).toBeGreaterThanOrEqual(24);
+  expect(row.add.height, `Add panel keeps a tappable height: ${JSON.stringify(row.add)}`).toBeGreaterThanOrEqual(24);
+  for (const item of row.items) {
+    expect(Math.abs(middle(item) - middle(row.add)), `${item.id} on the same row as Add panel: ${JSON.stringify(row)}`).toBeLessThanOrEqual(
+      4,
+    );
+    expect(item.left, `${item.id} starts inside the window: ${JSON.stringify(row)}`).toBeGreaterThanOrEqual(-0.5);
+    expect(item.right, `${item.id} ends inside the window: ${JSON.stringify(row)}`).toBeLessThanOrEqual(390.5);
+  }
+  expect(Math.abs(middle(row.chip) - middle(row.add)), `account chip on Add panel row: ${JSON.stringify(row)}`).toBeLessThanOrEqual(4);
+  for (let i = 1; i < row.items.length; i += 1) {
+    expect(row.items[i].left, `${row.items[i].id} starts after ${row.items[i - 1].id}: ${JSON.stringify(row)}`).toBeGreaterThanOrEqual(
+      row.items[i - 1].right - 0.5,
+    );
+  }
+
+  await add.click();
+  const gallery = page.getByTestId('perps-gallery');
+  await expect(gallery).toBeVisible();
+  const galleryBox = await gallery.boundingBox();
+  expect(galleryBox, 'panel gallery has a box').not.toBeNull();
+  expect(galleryBox.x, `panel gallery starts inside the window: ${JSON.stringify(galleryBox)}`).toBeGreaterThanOrEqual(-0.5);
+  expect(galleryBox.x + galleryBox.width, `panel gallery ends inside the window: ${JSON.stringify(galleryBox)}`).toBeLessThanOrEqual(390.5);
 });

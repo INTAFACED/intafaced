@@ -82,7 +82,7 @@ test.beforeAll(async ({ browser }) => {
   await verifiedBusiness(page, who, merchantId);
   await forgetSession(page);
   await signInWithCode(page, who, '/uc/safe');
-  await addPasskey(page);
+  await addPasskey(page, who);
   const code = await nextCode(totp, who.secret, who.step);
   who.step = code.step;
   me = await api(who, { totpCode: code.code });
@@ -433,8 +433,8 @@ test(`${J} #7 the API explorer with a live key builds a write: a typed refusal; 
     await verifiedBusiness(sbPage, sbWho, merchantId);
     await forgetSession(sbPage);
     await signInWithCode(sbPage, sbWho, '/uc/safe');
+    await addPasskey(sbPage, sbWho);
     delete sbWho.totp;
-    await addPasskey(sbPage);
     await sbPage.goto('/developers/sandbox');
     await sbPage.getByRole('textbox', { name: 'Sandbox name' }).fill('explorer');
     await sbPage.getByRole('button', { name: 'Create sandbox' }).click();

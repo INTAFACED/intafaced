@@ -22,6 +22,7 @@ import {
 import { isExplicitDevOrTest } from '@intafaced/config';
 import { assertPlaceEligible } from '../../spot/place-eligibility.js';
 import { agentAddressFor, agentKeyFor } from '../../venue/agent-key.js';
+import { agentValidUntil } from '../../venue/server-agent-keys.js';
 import type { UserVenueDoor } from '../../venue/user-venue-door.js';
 import { AccountFreezeUnavailable, StrategySourceUnavailable, type AccountFreezeRead, type StrategySource } from './ports.js';
 import type { HaltView, StrategyHaltRead } from './halts.js';
@@ -568,14 +569,20 @@ export class LiveRuns {
           this.workers.add(this.id(r));
         }
       } else {
+        const approveKey = liveApproveKey(r.strategyId, r.runId);
+        const stored = await this.deps.door.stored(principal, approveKey);
+        const validUntil =
+          stored?.prepared.intent.kind === 'approve_agent' && stored.prepared.intent.validUntil !== null
+            ? stored.prepared.intent.validUntil
+            : agentValidUntil(r.createdAt, venue.venue.agentValidityMaxMs);
         const answer = await this.deps.door.prepare(
           principal,
           {
             owner: r.owner,
             subAccount: r.subAccount,
             signer: { role: 'owner', address: r.owner },
-            intent: { kind: 'approve_agent', agentAddress: r.agentAddress, agentName: `algo-${r.runId.slice(0, 8)}`, validUntil: null },
-            actionKey: liveApproveKey(r.strategyId, r.runId),
+            intent: { kind: 'approve_agent', agentAddress: r.agentAddress, agentName: `algo-${r.runId.slice(0, 8)}`, validUntil },
+            actionKey: approveKey,
           },
           { liveRun: true },
         );
@@ -689,6 +696,7 @@ export class LiveRuns {
           marks: look,
           priceMarks: look,
           bounds: this.deps.values.bounds,
+          pending: (account) => this.deps.door.pendingAgentActions(r.userId, account),
           now: this.deps.now,
         }),
         marks,
@@ -1358,8 +1366,10 @@ export class LiveRuns {
         continue;
       }
       const v = await this.deps.door.orderByKey(principal, o.actionKey);
-      if ((v.state === 'accepted' || v.state === 'refused') && v.state !== o.state)
-        await this.deps.store.setOrderState(run.userId, run.runId, o.seq, v.state);
+      if (v.state === 'accepted' || v.state === 'refused') {
+        if (v.venueClientOrderId) this.signers.get(run.agentAddress)?.signer.settle(v.venueClientOrderId);
+        if (v.state !== o.state) await this.deps.store.setOrderState(run.userId, run.runId, o.seq, v.state);
+      }
       read += 1;
     }
     const ordersNow = await this.deps.store.orders(run.userId, run.runId);

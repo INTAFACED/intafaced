@@ -1,4 +1,5 @@
 import type { Sql } from 'postgres';
+import { z } from 'zod';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client/money';
 
 /**
@@ -36,6 +37,7 @@ export interface EngineProtectionStore {
   createOnce(p: EngineProtection): Promise<EngineProtection>;
   get(userId: string, id: string): Promise<EngineProtection | null>;
   listForOwner(userId: string, owner: string): Promise<readonly EngineProtection[]>;
+  listForUser(userId: string): Promise<readonly EngineProtection[]>;
   /** Every protection still armed or firing, oldest first (the engine's work). */
   live(): Promise<readonly EngineProtection[]>;
   /** A trailing stop's new best price, while it is armed. */
@@ -67,6 +69,9 @@ export class InMemoryEngineProtectionStore implements EngineProtectionStore {
   async listForOwner(userId: string, owner: string) {
     return [...this.rows.values()].filter((r) => r.userId === userId && r.owner === owner);
   }
+  async listForUser(userId: string) {
+    return [...this.rows.values()].filter((r) => r.userId === userId);
+  }
   async live() {
     return [...this.rows.values()].filter((r) => r.status === 'armed' || r.status === 'firing');
   }
@@ -94,28 +99,30 @@ export class InMemoryEngineProtectionStore implements EngineProtectionStore {
   }
 }
 
-type Row = {
-  id: string;
-  user_id: string;
-  venue_id: string;
-  owner: string;
-  client_key: string;
-  symbol: string;
-  kind: EngineProtection['kind'];
-  side: EngineProtection['side'];
-  quantity: string;
-  trigger_source: EngineProtection['triggerSource'];
-  trigger_price: string | null;
-  trailing_distance: string | null;
-  best_price: string | null;
-  agent_address: string;
-  region: string;
-  status: EngineProtectionStatus;
-  failure: string | null;
-  cancel_reason: string | null;
-  fired_at: Date | null;
-  created_at: Date;
-};
+const when = z.union([z.date(), z.string()]).transform((v) => (v instanceof Date ? v : new Date(v)));
+const ProtectionRow = z.object({
+  id: z.string(),
+  user_id: z.string(),
+  venue_id: z.string(),
+  owner: z.string(),
+  client_key: z.string(),
+  symbol: z.string(),
+  kind: z.enum(['stop_market', 'trailing_stop']),
+  side: z.enum(['buy', 'sell']),
+  quantity: z.string(),
+  trigger_source: z.enum(['mark', 'index']),
+  trigger_price: z.string().nullable(),
+  trailing_distance: z.string().nullable(),
+  best_price: z.string().nullable(),
+  agent_address: z.string(),
+  region: z.string(),
+  status: z.enum(['armed', 'firing', 'fired', 'failed', 'cancelled']),
+  failure: z.string().nullable(),
+  cancel_reason: z.string().nullable(),
+  fired_at: when.nullable(),
+  created_at: when,
+});
+type Row = z.infer<typeof ProtectionRow>;
 
 const amountOrNull = (v: string | null) => (v === null ? null : parseAmount(v));
 
@@ -171,6 +178,13 @@ export class SqlEngineProtectionStore implements EngineProtectionStore {
   async listForOwner(userId: string, owner: string) {
     const rows = await this.sql<Row[]>`
       SELECT * FROM trade.user_venue_engine_protections WHERE user_id = ${userId} AND owner = ${owner} ORDER BY created_at, id`;
+    return rows.map(fromRow);
+  }
+
+  async listForUser(userId: string) {
+    const rows = ProtectionRow.array().parse(
+      await this.sql`SELECT * FROM trade.user_venue_engine_protections WHERE user_id = ${userId} ORDER BY created_at, id`,
+    );
     return rows.map(fromRow);
   }
 

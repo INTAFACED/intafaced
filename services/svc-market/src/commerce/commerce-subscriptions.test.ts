@@ -514,11 +514,8 @@ describe('Stage C3 listing subscriptions', () => {
       }),
     );
 
-    // Same factory index.ts passes into CommerceService. Its getTxByKey throws.
+    // Same factory index.ts passes into CommerceService. With /trpc/txByKey returning 404 below, getTxByKey throws.
     const http = createLedgerClient('http://ledger.test', 'internal-secret-internal-secret-32');
-    await expect(http.getTxByKey(`market.purchase:${randomUUID()}`)).rejects.toThrow(
-      'getTxByKey is not exposed over the internal ledger API',
-    );
 
     const posts: string[] = [];
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -541,6 +538,7 @@ describe('Stage C3 listing subscriptions', () => {
     });
 
     try {
+      await expect(http.getTxByKey(`market.purchase:${randomUUID()}`)).rejects.toThrow(/\/trpc\/txByKey failed \(404\)/);
       const open = new CommerceService(sql, vendors, http, {
         commissionBps: 500,
         now: () => new Date(clock.getTime()),

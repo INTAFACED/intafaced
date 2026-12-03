@@ -13,26 +13,17 @@ The upstream files use `cn-*` placeholder classes that are filled in by shadcn's
 We kept the part structure and props and wrote the styling ourselves from `src/theme/tokens.ts`
 (UI-SPEC section 2). Each file carries the required source header.
 
-| Our file                                      | Upstream file                      | What changed                                                              |
-| --------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------- |
-| `components/tabs.tsx`                         | `tabs.tsx`                         | Tokens; sliding underline via `Tabs.Indicator`; lime tone for the top bar |
-| `components/toggle-group.tsx`                 | `toggle-group.tsx`                 | Single-choice string API; chip and range-pill looks                       |
-| `components/menu.tsx`                         | `dropdown-menu.tsx`                | Renamed; submenus left out; dark panel menu                               |
-| `components/popover.tsx`                      | `popover.tsx`                      | Tokens; menu motion                                                       |
-| `components/tooltip.tsx`                      | `tooltip.tsx`                      | Tokens; opens on hover and focus                                          |
-| `components/dialog.tsx`                       | `dialog.tsx`                       | Tokens; scrim; fade and scale                                             |
-| `components/alert-dialog.tsx`                 | `alert-dialog.tsx`                 | Tokens; no close icon                                                     |
-| `components/select.tsx`                       | `select.tsx`                       | Tokens; 32 and 40 px triggers                                             |
-| `components/navigation-menu.tsx`              | `navigation-menu.tsx`              | Top-bar triggers; 56 px icon + title + description cards                  |
-| `components/autocomplete.tsx`                 | `combobox.tsx`                     | Rebuilt on Base UI Autocomplete for the header search                     |
-| `components/checkbox.tsx`, `switch.tsx`       | `checkbox.tsx`, `switch.tsx`       | Tokens; lime when on                                                      |
-| `components/collapsible.tsx`, `accordion.tsx` | `collapsible.tsx`, `accordion.tsx` | Tokens; 150 ms height animation                                           |
-| `components/button.tsx`                       | `button.tsx`                       | Our variants (primary, secondary, ghost, buy, sell) and sizes (28 to 56)  |
+| Our file                                | Upstream file                | What changed                                                              |
+| --------------------------------------- | ---------------------------- | ------------------------------------------------------------------------- |
+| `components/tabs.tsx`                   | `tabs.tsx`                   | Tokens; sliding underline via `Tabs.Indicator`; lime tone for the top bar |
+| `components/dialog.tsx`                 | `dialog.tsx`                 | Tokens; scrim; fade and scale                                             |
+| `components/alert-dialog.tsx`           | `alert-dialog.tsx`           | Tokens; no close icon                                                     |
+| `components/select.tsx`                 | `select.tsx`                 | Tokens; 32 and 40 px triggers                                             |
+| `components/checkbox.tsx`, `switch.tsx` | `checkbox.tsx`, `switch.tsx` | Tokens; lime when on                                                      |
+| `components/button.tsx`                 | `button.tsx`                 | Our variants (primary, secondary, ghost, buy, sell) and sizes (28 to 56)  |
 
 Written by us, not copied (structure only from the library docs):
-`components/toast.tsx` (Base UI 1.8.0 Toast docs, MIT; shadcn's Base UI flavour has no toast, it uses Sonner),
-`segmented.tsx`, `skeleton.tsx`, `numbers.tsx`, `hero-number.tsx`, `sparkline.tsx`, `coin-icon.tsx`,
-`status-tag.tsx`, `state-block.tsx`, `amount-input.tsx` and its logic.
+`components/segmented.tsx`, `skeleton.tsx`, `numbers.tsx`, `status-tag.tsx`, `state-block.tsx` and `amount-input-logic.ts`.
 
 Not used (COMPONENT-PLAN 3.1 rule 4): anything from `cosscom/ui` (Origin UI, AGPL-3.0), React Bits, any paid "Pro" tier.
 
@@ -73,7 +64,6 @@ sha256; licence **SIL OFL 1.1**, no Reserved Font Name; copied 2026-11-23.
 | Package                               | Version      | Licence                            | Use                                          |
 | ------------------------------------- | ------------ | ---------------------------------- | -------------------------------------------- |
 | `@base-ui/react`                      | 1.8.0        | MIT                                | Headless parts for every overlay and control |
-| `@number-flow/react`                  | 0.6.2        | MIT                                | `HeroNumber` only                            |
 | `lucide-react`                        | 1.48.0       | ISC (some icons MIT, from Feather) | Icons, each imported by name                 |
 | `class-variance-authority`            | 0.7.1        | Apache-2.0                         | Variant classes                              |
 | `clsx`, `tailwind-merge`              | 2.1.1, 3.7.0 | MIT                                | Class merging                                |

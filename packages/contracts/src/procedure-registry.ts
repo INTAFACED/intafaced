@@ -361,6 +361,8 @@ import {
   AGENTS_OPS_LOG_EXPORT,
 } from './agents-ops-log-procedures.js';
 
+import { AGENTS_OPS_RECONCILE_SPEND_HOLDS } from './agents-ops-procedures.js';
+
 import {
   AGENTS_OWN_POLICY_GET,
   AGENTS_OWN_ACCESS_GET,
@@ -1315,6 +1317,7 @@ import {
   IDENTITY_KYC_SUBMIT,
   IDENTITY_KYC_ATTEMPTS_READ,
   IDENTITY_KYC_CAPABILITIES_GET,
+  IDENTITY_KYC_GATES_READ,
   IDENTITY_KYC_HISTORY,
   IDENTITY_KYC_LEVELS_DESCRIBE,
   IDENTITY_KYC_PROOF_OF_ADDRESS_READ,
@@ -1337,6 +1340,7 @@ import {
   IDENTITY_KYC_PROFILE_START,
   IDENTITY_KYC_PROFILE_UPLOAD,
   IDENTITY_KYC_PROFILE_SUBMIT,
+  IDENTITY_KYC_PROFILE_GET,
 } from './identity-kyc-profile-procedures.js';
 
 import { IDENTITY_LEARNER_CARD_LOOKUP } from './identity-learner-card-procedures.js';
@@ -1447,7 +1451,6 @@ import { IDENTITY_STEP_UP_BEGIN, IDENTITY_STEP_UP_COMPLETE } from './identity-st
 
 import {
   IDENTITY_SUB_ACCOUNTS_CREATE,
-  IDENTITY_SUB_ACCOUNTS_REVOKE,
   IDENTITY_SUB_ACCOUNTS_DELETE_CHECK,
   IDENTITY_SUB_ACCOUNTS_DELETE,
   IDENTITY_SUB_ACCOUNTS_GET_FEATURES,
@@ -2357,6 +2360,7 @@ import {
   PROTOCOL_VENUE_WALLET_STATUS,
   PROTOCOL_VENUE_WALLET_DISCONNECT,
   PROTOCOL_VENUE_WALLET_AUTHORIZE,
+  PROTOCOL_VENUE_WALLET_CHECK,
   PROTOCOL_EMBEDDED_WALLET_STATUS,
   PROTOCOL_EMBEDDED_WALLET_CREATE,
   PROTOCOL_EMBEDDED_WALLET_OUTCOME,
@@ -2800,6 +2804,8 @@ import { DAILY_LOSS_GET, DAILY_LOSS_SET, DAILY_LOSS_OFF } from './trade-daily-lo
 
 import { TRADE_DESK_SNAPSHOT } from './trade-desk-snapshot.js';
 
+import { ENTRY_EXITS_LIST } from './trade-entry-exits-procedures.js';
+
 import { GRID_SUBMIT_PERMISSION, GRID_SET_EXITS, GRID_SET_IDLE_YIELD } from './trade-grid-procedures.js';
 
 import { TRADE_JOURNAL_CLOSED_TRADES, TRADE_JOURNAL_REPLAY } from './trade-journal-procedures.js';
@@ -3203,6 +3209,8 @@ const part_agents_ops_log_procedures: readonly ProcedureRecord[] = [
   AGENTS_OPS_LOG_ACTIONS,
   AGENTS_OPS_LOG_EXPORT,
 ];
+
+const part_agents_ops_procedures: readonly ProcedureRecord[] = [AGENTS_OPS_RECONCILE_SPEND_HOLDS];
 
 const part_agents_own_procedures: readonly ProcedureRecord[] = [
   AGENTS_OWN_POLICY_GET,
@@ -4233,6 +4241,7 @@ const part_identity_kyc_procedures: readonly ProcedureRecord[] = [
   IDENTITY_KYC_SUBMIT,
   IDENTITY_KYC_ATTEMPTS_READ,
   IDENTITY_KYC_CAPABILITIES_GET,
+  IDENTITY_KYC_GATES_READ,
   IDENTITY_KYC_HISTORY,
   IDENTITY_KYC_LEVELS_DESCRIBE,
   IDENTITY_KYC_PROOF_OF_ADDRESS_READ,
@@ -4255,6 +4264,7 @@ const part_identity_kyc_profile_procedures: readonly ProcedureRecord[] = [
   IDENTITY_KYC_PROFILE_START,
   IDENTITY_KYC_PROFILE_UPLOAD,
   IDENTITY_KYC_PROFILE_SUBMIT,
+  IDENTITY_KYC_PROFILE_GET,
 ];
 
 const part_identity_learner_card_procedures: readonly ProcedureRecord[] = [IDENTITY_LEARNER_CARD_LOOKUP];
@@ -4369,7 +4379,6 @@ const part_identity_step_up_procedures: readonly ProcedureRecord[] = [IDENTITY_S
 
 const part_identity_sub_accounts_procedures: readonly ProcedureRecord[] = [
   IDENTITY_SUB_ACCOUNTS_CREATE,
-  IDENTITY_SUB_ACCOUNTS_REVOKE,
   IDENTITY_SUB_ACCOUNTS_DELETE_CHECK,
   IDENTITY_SUB_ACCOUNTS_DELETE,
   IDENTITY_SUB_ACCOUNTS_GET_FEATURES,
@@ -5314,6 +5323,7 @@ const part_protocol_wallet_procedures: readonly ProcedureRecord[] = [
   PROTOCOL_VENUE_WALLET_STATUS,
   PROTOCOL_VENUE_WALLET_DISCONNECT,
   PROTOCOL_VENUE_WALLET_AUTHORIZE,
+  PROTOCOL_VENUE_WALLET_CHECK,
   PROTOCOL_EMBEDDED_WALLET_STATUS,
   PROTOCOL_EMBEDDED_WALLET_CREATE,
   PROTOCOL_EMBEDDED_WALLET_OUTCOME,
@@ -5762,6 +5772,8 @@ const part_trade_daily_loss_procedures: readonly ProcedureRecord[] = [DAILY_LOSS
 
 const part_trade_desk_snapshot: readonly ProcedureRecord[] = [TRADE_DESK_SNAPSHOT];
 
+const part_trade_entry_exits_procedures: readonly ProcedureRecord[] = [ENTRY_EXITS_LIST];
+
 const part_trade_grid_procedures: readonly ProcedureRecord[] = [GRID_SUBMIT_PERMISSION, GRID_SET_EXITS, GRID_SET_IDLE_YIELD];
 
 const part_trade_journal_procedures: readonly ProcedureRecord[] = [TRADE_JOURNAL_CLOSED_TRADES, TRADE_JOURNAL_REPLAY];
@@ -5896,6 +5908,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_agents_navigator_procedures,
   ...part_agents_ops_alerts_procedures,
   ...part_agents_ops_log_procedures,
+  ...part_agents_ops_procedures,
   ...part_agents_own_procedures,
   ...part_agents_routes_procedures,
   ...part_agents_run_procedures,
@@ -6195,6 +6208,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_copy_records,
   ...part_trade_daily_loss_procedures,
   ...part_trade_desk_snapshot,
+  ...part_trade_entry_exits_procedures,
   ...part_trade_grid_procedures,
   ...part_trade_journal_procedures,
   ...part_trade_options_procedures,

@@ -37,6 +37,7 @@ import {
   invalidOrder,
   notSupported,
   permissionDenied,
+  logMappedUpstreamError,
   toCcxtError,
   type CcxtErrorResponse,
 } from './ccxt-errors.js';
@@ -1416,6 +1417,7 @@ function sendDomainError(reply: FastifyReply, err: unknown): FastifyReply | null
   }
   const mapped = toCcxtError(err);
   if (!mapped) return null;
+  logMappedUpstreamError(reply.log, err, mapped);
   return sendCcxt(reply, mapped);
 }
 
@@ -1467,13 +1469,10 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
   attachConvertExportRoute(app, deps.convertExport, requirePrincipal);
   attachConvertRestRoutes(app, deps.convert, { requirePrincipal, requireTradeJurisdiction });
   attachCopyExportRoute(app, deps.copyExport, requirePrincipal);
-  const algoAgentKeyConfined = (orders: AgentOrders | null) => (orders ? (p: Principal) => orders.confined(p) : undefined);
   attachAlgoRestRoutes(app, deps.algo, {
     requirePrincipal,
     requireTradeJurisdiction,
     venueAlgo: deps.venueAlgo ?? null,
-    // An API key connected to an agent account trades only through the assistant's own route (J-agents-21 #9).
-    agentKeyConfined: algoAgentKeyConfined(deps.agentOrders ?? null),
     regionOf: (req) => contextFrom(req).region,
   });
   attachRfqExportRoute(app, deps.rfqExport, requirePrincipal);
@@ -1510,9 +1509,7 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     requireTradeJurisdiction: (req, reply, principal) => requireTradeJurisdiction(req, reply, principal, tradeTier(principal)),
     regionOf: (req) => contextFrom(req).region,
   });
-  // An API key connected to an agent account (J-agents-21 #9) calls the assistant's order route and no other venue route.
   const agentOrders = deps.agentOrders ?? null;
-  const agentKeyConfined = agentOrders ? (p: Principal) => agentOrders.confined(p) : undefined;
   attachUserVenueRoutes(app, deps.userVenue ?? null, {
     requirePrincipal,
     // The venue holds the person's own funds, not ours: the trading checks' clear (`trd`) opens it, as the owner
@@ -1532,37 +1529,33 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     marginSamples: deps.venueMarginSamples ?? null,
     venueAdlAcks: deps.venueAdlAcks ?? null,
     builderFeesOf: deps.venueBuilderFees ?? null,
-    agentKeyConfined,
   });
   attachAgentAccountRoutes(
     app,
     deps.agentAccounts ?? null,
-    { requirePrincipal, requireTradeJurisdiction, agentKeyConfined },
+    { requirePrincipal, requireTradeJurisdiction },
     agentOrders,
     deps.agentActivity ?? null,
   );
   attachOwnAgentTradingRoutes(
     app,
     deps.ownAgentTrading ?? null,
-    { requirePrincipal, requireTradeJurisdiction, agentKeyConfined },
+    { requirePrincipal, requireTradeJurisdiction },
     deps.ownAgentRebalance ?? null,
   );
   attachLiveRunRoutes(app, deps.liveRuns ?? null, {
     requirePrincipal,
     requireTradeJurisdiction,
-    agentKeyConfined,
     regionOf: (req) => contextFrom(req).region,
   });
   attachProtectionRoutes(app, deps.venueProtections ?? null, {
     requirePrincipal,
     requireTradeJurisdiction,
-    agentKeyConfined,
     regionOf: (req) => contextFrom(req).region,
   });
   attachSpotConditionalRoutes(app, deps.venueSpotConditionals ?? null, {
     requirePrincipal,
     requireTradeJurisdiction,
-    agentKeyConfined,
     regionOf: (req) => contextFrom(req).region,
   });
 
@@ -2800,6 +2793,7 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
         input = withFeeCurrency(mapCreateOrderBody(parsed.data), await feeCurrencyFor(deps, parsed.data, rawItem));
       } catch (err) {
         const mapped = toCcxtError(err);
+        if (mapped) logMappedUpstreamError(reply.log, err, mapped);
         if (mapped?.body.intafacedCode === SETTLEMENT_PENDING) {
           // The engine may have acted: never report it as refused.
           results.push({ ...base, status: 'unknown', error: mapped.body });
@@ -2844,6 +2838,7 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
         }
       } catch (err) {
         const mapped = toCcxtError(err);
+        if (mapped) logMappedUpstreamError(reply.log, err, mapped);
         if (mapped?.body.intafacedCode === SETTLEMENT_PENDING) {
           // The engine may have acted: never report it as refused.
           results.push({ ...base, status: 'unknown', error: mapped.body });
@@ -2966,6 +2961,7 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
       } catch (err) {
         const mapped = toCcxtError(err);
         if (mapped) {
+          logMappedUpstreamError(reply.log, err, mapped);
           results.push({ ...base, status: 'REFUSED', error: mapped.body });
         } else {
           results.push(batchAmendUnknownItem(base));
@@ -3069,6 +3065,7 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
         }
       } catch (err) {
         const mapped = toCcxtError(err);
+        if (mapped) logMappedUpstreamError(reply.log, err, mapped);
         if (mapped?.body.intafacedCode === SETTLEMENT_PENDING) {
           // The engine may have acted: never report it as refused.
           results.push({ ...base, status: 'unknown', error: mapped.body });

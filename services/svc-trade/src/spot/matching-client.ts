@@ -450,12 +450,16 @@ export interface EngineL3Queue {
 export const TRADE_QUEUE_UNAVAILABLE = 'trade.queue_unavailable' as const;
 
 export class MatchingUnavailableError extends Error {
+  readonly upstreamDetail?: string;
+
   constructor(
     message: string,
     readonly code = 'trade.matching_unavailable',
+    upstreamDetail?: string,
   ) {
     super(message);
     this.name = 'MatchingUnavailableError';
+    if (upstreamDetail !== undefined) this.upstreamDetail = upstreamDetail;
   }
 }
 
@@ -531,12 +535,12 @@ export function createMatchingClient(
     try {
       response = await send(`${url}${path}`, init);
     } catch (err) {
-      throw new MatchingUnavailableError(`svc-matching ${path} is unreachable: ${(err as Error).message}`);
+      throw new MatchingUnavailableError(`svc-matching ${path} is unreachable`, undefined, (err as Error).message);
     }
 
     if (!response.ok) {
       const detail = await response.text().catch(() => '');
-      throw new MatchingUnavailableError(`svc-matching ${path} failed (${response.status}): ${detail}`);
+      throw new MatchingUnavailableError(`svc-matching ${path} failed (${response.status})`, undefined, detail || undefined);
     }
 
     return (await response.json()) as T;
@@ -559,7 +563,7 @@ export function createMatchingClient(
       try {
         response = await send(`${url}${path}`, { method: 'DELETE', headers: authHeaders('DELETE', path) });
       } catch (err) {
-        throw new MatchingUnavailableError(`svc-matching ${path} is unreachable: ${(err as Error).message}`);
+        throw new MatchingUnavailableError(`svc-matching ${path} is unreachable`, undefined, (err as Error).message);
       }
 
       // 404 means the order is not live in the book — it already filled, or it
@@ -569,7 +573,8 @@ export function createMatchingClient(
         return { cancelled: false, orderId, sequence: null, cancellation: null };
       }
       if (!response.ok) {
-        throw new MatchingUnavailableError(`svc-matching ${path} failed (${response.status})`);
+        const detail = await response.text().catch(() => '');
+        throw new MatchingUnavailableError(`svc-matching ${path} failed (${response.status})`, undefined, detail || undefined);
       }
 
       return (await response.json()) as EngineCancelResult;
@@ -588,7 +593,7 @@ export function createMatchingClient(
           body: payload,
         });
       } catch (err) {
-        throw new MatchingUnavailableError(`svc-matching ${path} is unreachable: ${(err as Error).message}`);
+        throw new MatchingUnavailableError(`svc-matching ${path} is unreachable`, undefined, (err as Error).message);
       }
 
       if (response.status === 400) {
@@ -601,7 +606,7 @@ export function createMatchingClient(
       }
       if (!response.ok) {
         const detail = await response.text().catch(() => '');
-        throw new MatchingUnavailableError(`svc-matching ${path} failed (${response.status}): ${detail}`);
+        throw new MatchingUnavailableError(`svc-matching ${path} failed (${response.status})`, undefined, detail || undefined);
       }
 
       const body = (await response.json()) as EngineMassCancelResult;
@@ -624,7 +629,7 @@ export function createMatchingClient(
           body: payload,
         });
       } catch (err) {
-        throw new MatchingUnavailableError(`svc-matching ${path} is unreachable: ${(err as Error).message}`);
+        throw new MatchingUnavailableError(`svc-matching ${path} is unreachable`, undefined, (err as Error).message);
       }
 
       // 404 = not live. That is an answer, not an outage. The caller must NOT
@@ -645,7 +650,7 @@ export function createMatchingClient(
       }
       if (!response.ok) {
         const detail = await response.text().catch(() => '');
-        throw new MatchingUnavailableError(`svc-matching ${path} failed (${response.status}): ${detail}`);
+        throw new MatchingUnavailableError(`svc-matching ${path} failed (${response.status})`, undefined, detail || undefined);
       }
 
       return (await response.json()) as EngineAmendResult;
@@ -666,20 +671,20 @@ export function createMatchingClient(
       try {
         response = await send(`${url}${path}`, { method: 'GET', headers: authHeaders('GET', path) });
       } catch (err) {
-        throw new MatchingUnavailableError(`svc-matching ${path} is unreachable: ${(err as Error).message}`);
+        throw new MatchingUnavailableError(`svc-matching ${path} is unreachable`, undefined, (err as Error).message);
       }
 
       if (response.status === 404) throw new MatchingNoBookError(marketId);
 
       if (!response.ok) {
         const detail = await response.text().catch(() => '');
-        throw new MatchingUnavailableError(`svc-matching ${path} failed (${response.status}): ${detail}`);
+        throw new MatchingUnavailableError(`svc-matching ${path} failed (${response.status})`, undefined, detail || undefined);
       }
 
       try {
         return (await response.json()) as EngineDepth;
       } catch (err) {
-        throw new MatchingUnavailableError(`svc-matching ${path} returned a body that is not JSON: ${(err as Error).message}`);
+        throw new MatchingUnavailableError(`svc-matching ${path} returned a body that is not JSON`, undefined, (err as Error).message);
       }
     },
 
@@ -690,27 +695,33 @@ export function createMatchingClient(
       try {
         response = await send(`${url}${path}`, { method: 'GET', headers: authHeaders('GET', path) });
       } catch (err) {
-        throw new MatchingUnavailableError(`svc-matching ${path} is unreachable: ${(err as Error).message}`, TRADE_QUEUE_UNAVAILABLE);
+        throw new MatchingUnavailableError(`svc-matching ${path} is unreachable`, TRADE_QUEUE_UNAVAILABLE, (err as Error).message);
       }
       if (response.status === 404) throw new MatchingNoBookError(marketId);
       if (!response.ok) {
         const detail = await response.text().catch(() => '');
-        throw new MatchingUnavailableError(`svc-matching ${path} failed (${response.status}): ${detail}`, TRADE_QUEUE_UNAVAILABLE);
+        throw new MatchingUnavailableError(
+          `svc-matching ${path} failed (${response.status})`,
+          TRADE_QUEUE_UNAVAILABLE,
+          detail || undefined,
+        );
       }
       let body: Partial<EngineL3Queue> & { accepted?: boolean; rejected?: { code?: string } };
       try {
         body = (await response.json()) as typeof body;
       } catch (err) {
         throw new MatchingUnavailableError(
-          `svc-matching ${path} returned a body that is not JSON: ${(err as Error).message}`,
+          `svc-matching ${path} returned a body that is not JSON`,
           TRADE_QUEUE_UNAVAILABLE,
+          (err as Error).message,
         );
       }
       // Matching refused the native queue (no L3 hitch): never fall back to the L2 ladder.
       if (body.accepted === false || body.level !== 'L3' || !Array.isArray(body.bids) || !Array.isArray(body.asks)) {
         throw new MatchingUnavailableError(
-          `svc-matching ${path} did not answer the native L3 queue (${body.rejected?.code ?? 'no level'})`,
+          `svc-matching ${path} did not answer the native L3 queue`,
           TRADE_QUEUE_UNAVAILABLE,
+          body.rejected?.code ?? 'no level',
         );
       }
       if (typeof body.sequence !== 'number') {
@@ -730,13 +741,13 @@ export function createMatchingClient(
       try {
         response = await send(`${url}${path}`, { method: 'GET', headers: authHeaders('GET', path) });
       } catch (err) {
-        throw new MatchingUnavailableError(`svc-matching ${path} is unreachable: ${(err as Error).message}`);
+        throw new MatchingUnavailableError(`svc-matching ${path} is unreachable`, undefined, (err as Error).message);
       }
 
       if (response.status === 404) throw new MatchingNoBookError(marketId);
       if (!response.ok) {
         const detail = await response.text().catch(() => '');
-        throw new MatchingUnavailableError(`svc-matching ${path} failed (${response.status}): ${detail}`);
+        throw new MatchingUnavailableError(`svc-matching ${path} failed (${response.status})`, undefined, detail || undefined);
       }
 
       const listed = (await response.json()) as EngineLiveOrders;

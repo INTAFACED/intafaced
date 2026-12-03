@@ -222,12 +222,12 @@ export const RAIL_MODES = ['live', 'sandbox', 'absent'] as const;
 
 export const subMerchantView = z.object({
   id: z.string().guid(),
-  userId: z.string(),
+  userId: z.string().nullable(),
   parentMerchantId: z.string().guid().nullable(),
   mode: z.enum(['gateway', 'psp', 'payfac']),
-  status: z.enum(['pending', 'active', 'suspended', 'closed']),
-  kybStatus: z.enum(['none', 'pending', 'approved', 'rejected']),
-  settlingParty: z.string(),
+  status: z.enum(['pending', 'active', 'suspended', 'closed']).nullable(),
+  kybStatus: z.enum(['none', 'pending', 'approved', 'rejected']).nullable(),
+  settlingParty: z.string().nullable(),
   /**
    * Nullable, and NOT defaulted to zero. A sub-merchant onboarded by some other
    * path may carry no `feeBps`, and rendering that as `0` would tell an operator

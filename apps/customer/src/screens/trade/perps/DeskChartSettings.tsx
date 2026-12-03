@@ -25,8 +25,20 @@ type LookPatch = Parameters<Chart['setLook']>[0];
 /** What each page's Reset puts back: its switches and its drawing settings. */
 const PAGE_KEYS: Record<ChartPage, { switches: readonly ChartSwitch[]; look: readonly (keyof ChartLook)[] }> = {
   'chart-display': {
-    switches: ['gridLines'],
-    look: ['zoom', 'snap', 'snapTo', 'gridMode', 'candleBody', 'candleBorder', 'candleWick'],
+    switches: ['gridLines', 'alertLevels'],
+    look: [
+      'mode',
+      'lineColour',
+      'areaColour',
+      'barColour',
+      'zoom',
+      'snap',
+      'snapTo',
+      'gridMode',
+      'candleBody',
+      'candleBorder',
+      'candleWick',
+    ],
   },
   'chart-price': {
     switches: ['priceScale', 'logScale'],
@@ -36,6 +48,7 @@ const PAGE_KEYS: Record<ChartPage, { switches: readonly ChartSwitch[]; look: rea
       'mainPriceLine',
       'mainPriceLabel',
       'mainName',
+      'countdown',
       'compareMarkers',
       'comparePriceLine',
       'comparePriceLabel',
@@ -49,6 +62,15 @@ const PAGE_KEYS: Record<ChartPage, { switches: readonly ChartSwitch[]; look: rea
   'chart-trading': { switches: [], look: ['openOrders', 'orderKinds', 'openPositions', 'pnlUnit', 'stackLabels'] },
 };
 
+const MODE_LABELS = { candles: 'Type candles', bars: 'Type bars', line: 'Type line', area: 'Type area' } as const;
+const COLOUR_LABELS = {
+  lime: 'Colour lime',
+  white: 'Colour white',
+  amber: 'Colour amber',
+  pink: 'Colour pink',
+  cyan: 'Colour cyan',
+} as const;
+const BAR_COLOUR_LABELS = { updown: 'Colour updown', ...COLOUR_LABELS } as const;
 const SNAP_LABELS = { open: 'Snap open', close: 'Snap close', ohlc: 'Snap ohlc', high: 'Snap high', low: 'Snap low' } as const;
 const GRID_LABELS = { both: 'Grid both', vertical: 'Grid vertical', horizontal: 'Grid horizontal' } as const;
 const ZOOM_LABELS = { right: 'Zoom right', cursor: 'Zoom cursor' } as const;
@@ -152,7 +174,15 @@ function lookPatch(id: LookSwitch, on: boolean): LookPatch {
 }
 
 /** A drawing setting that is on or off, as a switch heading its group. */
-function LookSwitchRow({ t, chart, look, id, label, note }: Parts & { id: LookSwitch; label: Key; note?: Key }) {
+function LookSwitchRow({
+  t,
+  chart,
+  look,
+  id,
+  label,
+  note,
+  off = false,
+}: Parts & { id: LookSwitch; label: Key; note?: Key; off?: boolean }) {
   return (
     <div className="pds-row">
       <div className="pds-row-words">
@@ -162,6 +192,7 @@ function LookSwitchRow({ t, chart, look, id, label, note }: Parts & { id: LookSw
       <Switch
         label={t(label)}
         checked={chart.look[id]}
+        disabled={off}
         onChange={(next) => look(lookPatch(id, next))}
         data-testid={`perps-settings-chart-${id}`}
       />
@@ -233,8 +264,37 @@ function Choice<V extends string>({
 
 function DisplayPage(parts: Parts) {
   const { t, chart, look } = parts;
+  const colour = { t, legend: 'Chart colour' } as const;
   return (
     <>
+      <div className="pcs-section">
+        <Choice t={t} name="mode" legend="Chart type" value={chart.look.mode} labels={MODE_LABELS} onPick={(mode) => look({ mode })} />
+        {chart.look.mode === 'line' ? (
+          <Choice
+            {...colour}
+            name="lineColour"
+            value={chart.look.lineColour}
+            labels={COLOUR_LABELS}
+            onPick={(lineColour) => look({ lineColour })}
+          />
+        ) : chart.look.mode === 'area' ? (
+          <Choice
+            {...colour}
+            name="areaColour"
+            value={chart.look.areaColour}
+            labels={COLOUR_LABELS}
+            onPick={(areaColour) => look({ areaColour })}
+          />
+        ) : chart.look.mode === 'bars' ? (
+          <Choice
+            {...colour}
+            name="barColour"
+            value={chart.look.barColour}
+            labels={BAR_COLOUR_LABELS}
+            onPick={(barColour) => look({ barColour })}
+          />
+        ) : null}
+      </div>
       <div className="pcs-section">
         <Choice t={t} name="zoom" legend="Zoom" value={chart.look.zoom} labels={ZOOM_LABELS} onPick={(zoom) => look({ zoom })} />
       </div>
@@ -276,7 +336,7 @@ function DisplayPage(parts: Parts) {
         <p className="lt-note">{t('Candles note')}</p>
       </fieldset>
       <div className="pcs-section">
-        <SwitchRow {...parts} id="alertLevels" label="Show alerts" note="Show alerts note" drawn={false} />
+        <SwitchRow {...parts} id="alertLevels" label="Show alerts" note="Show alerts note" />
       </div>
     </>
   );
@@ -310,6 +370,7 @@ function PricePage(parts: Parts) {
             { id: 'mainName', label: 'Name on label' },
           ]}
         />
+        <LookSwitchRow {...parts} id="countdown" label="Countdown" note="Countdown note" off={!mainMarkers || !chart.look.mainPriceLabel} />
         <LookSwitchRow {...parts} id="compareMarkers" label="Compared markets" />
         <Checks
           {...parts}

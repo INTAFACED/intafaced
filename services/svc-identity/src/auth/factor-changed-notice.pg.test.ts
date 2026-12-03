@@ -74,7 +74,7 @@ if (!available) {
   );
   auth.useLogger({ warn: () => undefined });
   const lifecycle = () => new TotpLifecycle({ sql: db.sql, key: totpKey, pending: new MemoryPendingTotpEnrolmentStore() });
-  const actor = { mfa: true, privileged: false };
+  const actor = { mfa: true, privileged: false, stepUpVerified: true };
 
   let n = 0;
   /** A TEST account with a password and, unless told otherwise, a proved address. */

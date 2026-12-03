@@ -10,6 +10,10 @@ export type PanelHead = {
   perps: readonly VenueMarket[];
   choose: (symbol: string) => void;
   restore: () => void;
+  /** Whether the layout still holds its preset's panels, so its borders have a place to go back to; absent, yes. */
+  canRestore?: boolean;
+  /** What drags the panel by its name; absent, it stays where it is. */
+  grip?: React.HTMLAttributes<HTMLElement>;
   /** The room's root inside the palette scope, where the menu's list is drawn so it keeps Lime A. */
   layer: React.RefObject<HTMLDivElement | null>;
   /** The panel's link group: its square's number (`none` when in no group) and spoken name; absent, group 1. */
@@ -27,6 +31,7 @@ export function Panel({
   head,
   testId,
   type,
+  account = false,
   figures,
   tools,
   children,
@@ -36,6 +41,8 @@ export function Panel({
   testId: string;
   /** The layout's panel type (`chart`, `watchlist` ...), for the styles every panel of a type shares. */
   type?: string;
+  /** A panel on the whole account: no market to search or link. */
+  account?: boolean;
   /** Figures right after the market's search field (the chart's last price and change). */
   figures?: React.ReactNode;
   /** Keys after the market's search field (the chart's alert key). */
@@ -53,14 +60,18 @@ export function Panel({
       data-lit-ticket={type === 'order-entry' ? 'dense' : undefined}
     >
       <header className="pd-panel-head" data-lit-keys="head">
-        <span
-          className="pd-link"
-          role="img"
-          aria-label={head.link?.label ?? t('Link group', { symbol, n: 1 })}
-          data-group={head.link?.group ?? '1'}
-        />
-        <span className="pd-panel-name">{name}</span>
-        <MarketSearch head={head} />
+        {account ? null : (
+          <span
+            className="pd-link"
+            role="img"
+            aria-label={head.link?.label ?? t('Link group', { symbol, n: 1 })}
+            data-group={head.link?.group ?? '1'}
+          />
+        )}
+        <span className="pd-panel-name" data-account={account || undefined} data-grip={head.grip ? '' : undefined} {...head.grip}>
+          {name}
+        </span>
+        {account ? null : <MarketSearch head={head} />}
         {figures}
         {tools}
         <Menu
@@ -70,7 +81,10 @@ export function Panel({
           triggerLabel={t('Panel menu')}
           label={<EllipsisVertical aria-hidden="true" />}
           container={head.layer}
-          items={[...(head.items ?? []), { key: 'restore', label: t('Put the borders back'), onSelect: head.restore }]}
+          items={[
+            ...(head.items ?? []),
+            { key: 'restore', label: t('Put the borders back'), disabled: head.canRestore === false, onSelect: head.restore },
+          ]}
         />
       </header>
       <div className="pd-panel-body">{children}</div>

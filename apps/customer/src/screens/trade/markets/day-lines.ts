@@ -7,6 +7,7 @@ export interface DayLines {
   lines: Record<string, Decimal[]>;
   /** A perpetual's 24h high and low from the venue's own candles (its ticker carries none), by symbol. */
   days: Record<string, VenueDay>;
+  spotLoading: boolean;
 }
 
 const NONE: Record<string, never> = {};
@@ -22,7 +23,7 @@ export function useDayLines(entries: readonly Entry[]): DayLines {
     const days = venue.status === 'ready' ? venue.data : NONE;
     const lines: Record<string, Decimal[]> = { ...spotLines };
     for (const [symbol, day] of Object.entries(days)) lines[symbol] = day.closes;
-    return { lines, days };
+    return { lines, days, spotLoading: spot.status === 'loading' };
   }, [spot, venue]);
 }
 

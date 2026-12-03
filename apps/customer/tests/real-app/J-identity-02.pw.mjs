@@ -708,7 +708,7 @@ test.describe('passkeys', () => {
     await page.fill('input[name=identifier]', who.handle);
     await page.getByRole('button', { name: 'Use a passkey', exact: true }).click();
     await expect(page).not.toHaveURL(/\/login/);
-    let { secret, step } = await addAuthenticator(page, totp);
+    let { secret, step } = await addAuthenticator(page, totp, { passkey: true });
 
     /** The page's own auth.login answer to one password sign-in: its status and typed code. */
     const signIn = async (on) => {

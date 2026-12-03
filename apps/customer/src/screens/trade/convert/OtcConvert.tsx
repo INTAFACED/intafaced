@@ -39,13 +39,7 @@ function OtcRefusal({ words, onRetry }: { words: Words; onRetry?: () => void }) 
   const { t } = convertCopy.useCopy();
   if (words.verify) return <VerifyFirstNote />;
   return (
-    <KitState
-      kind="refused"
-      title={words.title}
-      body={words.body}
-      code={words.code ?? undefined}
-      action={onRetry ? { label: t('Retry'), onClick: onRetry } : undefined}
-    />
+    <KitState kind="refused" title={words.title} body={words.body} action={onRetry ? { label: t('Retry'), onClick: onRetry } : undefined} />
   );
 }
 

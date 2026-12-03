@@ -2175,6 +2175,7 @@ impl World {
                 tool,
                 approved,
                 idempotency_key: key,
+                request_digest: None,
             },
             execute,
         )

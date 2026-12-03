@@ -1,5 +1,6 @@
 import { ActionLimitWarning } from '../../../features/trade';
-import { useCallback, useContext, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useMemo, useRef, useState, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import { DeskTemplate } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../app/location';
 import { VenueMarketPanel } from '../desk/VenueMarketData';
@@ -9,6 +10,7 @@ import { Button } from '@intafaced/ui/lit';
 import { parseAmount } from '../../../shared/money';
 import type { VenueMode } from '../../../features/trade/use-venue-mode';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
+import { useWhenSet } from '../../../shared/outside';
 import { holdInView } from '../../../shared/hold-in-view';
 import type { FlattenHoldHandle } from './VenueFlatten';
 import {
@@ -18,6 +20,7 @@ import {
   leverageBpsOf,
   leverageTimes,
   type VenueGatedContract,
+  type VenueIntent,
   type VenueMarginMode,
   type VenueMarket,
   type VenuePosition,
@@ -38,11 +41,13 @@ import {
   keepsDraft,
   useAsOfText,
   useOwner,
+  useTradingAddress,
   useVenueAccount,
   useVenueActions,
   useVenueApi,
   type ActionResult,
   type RunAction,
+  type VenueAccount,
 } from '../../../features/trade/venue/VenueKit';
 import { VenueSessionPanel, useDeskSession } from '../../../features/trade/venue/VenueSession';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
@@ -61,8 +66,9 @@ import { TicketPreview } from './TicketPreview';
 import { VenueAccount as VenueAccountPanel } from './VenueAccount';
 import { BetaMoveQuestion } from '../../../app/BetaMoveQuestion';
 import { betaRooms } from '../../../app/beta-volt';
+import { EntryExits } from './EntryExits';
 import { Ticket, type TicketFill, type TicketHandle } from './VenueTicket';
-import { useDeskView } from './desk-view';
+import { useDeskView, type DeskEvents } from './desk-view';
 import { Blotter } from './VenueBlotter';
 import { VenueRiskRow, VenueTopRow } from './VenueTopRow';
 import { ContractStrip, MarketRules } from './VenueContractRules';
@@ -114,12 +120,20 @@ export interface DeskParts {
   chartLayersOf: (market: VenueMarket) => DeskParts['chartLayers'];
   ticket: React.ReactNode;
   /**
+   * Set by a frame whose ticket can be taken off the desk: puts it back. Every key that brings the ticket up (the book's
+   * Long and Short, a price on the ladder, the trading keys) calls it first when the ticket is not
+   * drawn, and the ticket is drawn at once, so that key fills it.
+   */
+  openTicket: RefObject<(() => void) | null>;
+  /**
    * What the perp desk's trading keys do: each only fills the ticket and opens its review, puts focus on its size,
    * or starts and lets go of the flatten hold. None sends an order.
    */
   keys: DeskKeys;
   /** The positions, orders and history tabs (Blotter), the routes and the venue account. */
   blotter: React.ReactNode;
+  /** The open orders alone, the same list as the blotter's Orders tab; null with no wallet. */
+  orders: React.ReactNode;
   /** The contract's fixed specs, the gated list, the market's rules and its margin tiers. */
   specs: React.ReactNode;
 }
@@ -268,6 +282,12 @@ function GatedList({ status }: { status: VenueUp }) {
   );
 }
 
+/** Tells the desk what an order came to; any other action's answer is its own panel's alone. */
+function tellAnswer(events: DeskEvents | undefined, intent: VenueIntent, answer: Promise<ActionResult>): Promise<ActionResult> {
+  if (events && (intent.kind === 'place_order' || intent.kind === 'place_orders')) void answer.then(events.answered, () => undefined);
+  return answer;
+}
+
 /**
  * The perps desk (desk A, the owner's pick): the contract and its figures across the
  * top, the venue's chart beside its book and tape, the ticket down the right in its own scroll, the positions and orders
@@ -309,11 +329,16 @@ function Contracts({
   };
   const market = perps.find((m) => m.symbol === chosen) ?? perps[0]!;
   const owner = useOwner();
-  const { hideBalances } = useDeskView();
+  const { hideBalances, events } = useDeskView();
   const account = useVenueAccount(owner, { positions: true });
+  const entryExits = owner ? <EntryExits owner={owner} /> : null;
+  useWhenSet(events ?? null, (desk) => desk.ready());
+  useWhenSet(account.fills.data?.value ?? null, (fills) => owner && events?.fills(owner, fills));
   // A venue whose orders a trading session's key signs (status `tradesSignedBy`): the desk signs with this tab's live key.
   const session = useDeskSession(owner, status);
-  const { run, resend } = useVenueActions(owner, session.signing);
+  const actions = useVenueActions(owner, session.signing);
+  const run: RunAction = (intent, opts) => tellAnswer(events, intent, actions.run(intent, opts));
+  const resend: typeof actions.resend = (intent, opts) => tellAnswer(events, intent, actions.resend(intent, opts));
   // A venue a session key signs, with no live session in this tab: nothing can be sent until one starts.
   const needsSession = session.on && session.signing.live === null;
   const flattenKeys = useMemo(() => (owner ? heldKeys(owner) : null), [owner]);
@@ -327,8 +352,16 @@ function Contracts({
     if (!el || typeof IntersectionObserver === 'undefined') return;
     const watch = new IntersectionObserver((entries) => setTicketShown(entries.some((e) => e.isIntersecting)));
     watch.observe(el);
-    return () => watch.disconnect();
+    return () => {
+      watch.disconnect();
+      ticketRef.current = null;
+      setTicketShown(false);
+    };
   }, []);
+  const openTicket = useRef<(() => void) | null>(null);
+  const needTicket = () => {
+    if (!ticketRef.current) flushSync(() => openTicket.current?.());
+  };
   // J-derivatives-32: every stop and target in dollars after the venue's fee and ours, from the venue's own figures.
   const positionsNow = account.positions.data?.value ?? [];
   const ordersNow = account.openOrders.data?.value ?? [];
@@ -353,6 +386,7 @@ function Contracts({
     h.fill(pending.side, pending.fill);
   }, []);
   const toTicket = (s: 'buy' | 'sell', fill?: TicketFill) => {
+    needTicket();
     setSide(s);
     if (fill) ticketHandle.current?.fill(s, fill);
     if (ticketRef.current) holdInView(ticketRef.current);
@@ -360,11 +394,13 @@ function Contracts({
   const flattenHold = useRef<FlattenHoldHandle | null>(null);
   const keys: DeskKeys = {
     trade: (s, type) => {
+      needTicket();
       setSide(s);
       if (ticketRef.current) holdInView(ticketRef.current);
       ticketHandle.current?.key(s, type);
     },
     focusSize: () => {
+      needTicket();
       if (ticketRef.current) holdInView(ticketRef.current);
       ticketHandle.current?.focusSize();
     },
@@ -373,12 +409,14 @@ function Contracts({
   };
   const toTicketOn = (shown: VenueMarket) => (s: 'buy' | 'sell', fill?: TicketFill) => {
     if (shown.symbol === market.symbol) return toTicket(s, fill);
+    needTicket();
     pendingFill.current = fill ? { side: s, fill } : null;
     setSide(s);
     choose(shown.symbol);
     if (ticketRef.current) holdInView(ticketRef.current);
   };
   const toTicketField = () => {
+    needTicket();
     if (ticketRef.current) holdInView(ticketRef.current);
     ticketRef.current?.querySelector<HTMLElement>('input:not([disabled]), button:not([disabled])')?.focus({ preventScroll: true });
   };
@@ -495,24 +533,23 @@ function Contracts({
       ) : null}
     </div>
   );
+  const blotterProps = (wallet: string) => ({
+    status,
+    market,
+    perps,
+    owner: wallet,
+    account,
+    run,
+    onBreakeven: (symbol: string) => void breakeven.run(symbol),
+    breakevenBusy: breakeven.busy,
+    desk: frame ? { onTrade: toTicketField } : undefined,
+  });
   const blotter = (
     <div className="lt-stack">
-      {owner ? (
-        <Blotter
-          status={status}
-          market={market}
-          perps={perps}
-          owner={owner}
-          account={account}
-          run={run}
-          onBreakeven={(symbol) => void breakeven.run(symbol)}
-          breakevenBusy={breakeven.busy}
-          desk={frame ? { onTrade: toTicketField } : undefined}
-        />
-      ) : null}
+      {owner ? <Blotter {...blotterProps(owner)} /> : null}
       {owner && status.routes ? <PrimaryLeverageRoutes symbol={market.symbol} owner={owner} side={side} run={run} /> : null}
       {owner ? <VenueAccountPanel status={status} owner={owner} /> : null}
-      {owner && betaRooms() && (ordersNow.length > 0 || positionsNow.length > 0 || fillsNow.length > 0) ? <BetaMoveQuestion /> : null}
+      {betaRooms() ? owner ? <BetaMoveWhenTraded account={account} /> : <BetaMoveFromReads /> : null}
     </div>
   );
   const specs = (
@@ -548,7 +585,12 @@ function Contracts({
           perps,
           choose,
           header,
-          alerts,
+          alerts: (
+            <>
+              {alerts}
+              {entryExits}
+            </>
+          ),
           listing,
           owner,
           totals: <VenueRiskRow {...topRow} />,
@@ -556,8 +598,10 @@ function Contracts({
           chartLayers: layersFor(market),
           chartLayersOf: layersFor,
           ticket,
+          openTicket,
           keys,
           blotter,
+          orders: owner ? <Blotter {...blotterProps(owner)} only="orders" /> : null,
           specs,
         })}
         {phoneBar}
@@ -572,6 +616,7 @@ function Contracts({
         instrument={
           <div className="lt-stack-tight">
             {head}
+            {entryExits}
             <VenueTopRow {...topRow} />
           </div>
         }
@@ -587,6 +632,24 @@ function Contracts({
       {phoneBar}
     </DeskSigningContext.Provider>
   );
+}
+
+/**
+ * The beta's closing question, once the trading wallet has an order, a position or a fill on the venue. Reading and
+ * answering it signs nothing, so it is asked whichever network the wallet is on: with no wallet on the venue's
+ * network, the trading wallet's own read-only reads decide.
+ */
+function BetaMoveWhenTraded({ account }: { account: Pick<VenueAccount, 'openOrders' | 'positions' | 'fills'> }) {
+  const traded =
+    (account.openOrders.data?.value.length ?? 0) > 0 ||
+    (account.positions.data?.value.length ?? 0) > 0 ||
+    (account.fills.data?.value.length ?? 0) > 0;
+  return traded ? <BetaMoveQuestion /> : null;
+}
+
+function BetaMoveFromReads() {
+  const account = useVenueAccount(useTradingAddress(), { positions: true });
+  return <BetaMoveWhenTraded account={account} />;
 }
 
 /** The venues strip, with the leverage the person set on the primary venue for "set here" on the others (J-derivatives-28). */

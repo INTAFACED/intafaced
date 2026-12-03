@@ -30,7 +30,7 @@ async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> 
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
   if (envUrl) return { url: envUrl, stop: async () => undefined };
   const container = await testPostgres('postgres:16-alpine')
-    .withDatabase('pay_webhook_attempts')
+    .withDatabase('pay_webhook_attempts_test')
     .withUsername('intafaced')
     .withPassword('intafaced')
     .start();
@@ -244,5 +244,63 @@ describe('merchant webhook attempts on Postgres (J-developer-10)', () => {
         INSERT INTO pay.merchant_webhook_attempts (delivery_id, merchant_id, attempt_no, started_at, finished_at, outcome, resend_request_id)
         VALUES (${row!.id}, ${merchantId}, 9, now(), now(), 'delivered', ${requestId})`,
     ).rejects.toThrow(/merchant_webhook_attempts_resend_uq/);
+  });
+
+  it('stops delivering later items in a batch after a 410 disables the endpoint, and recovers after a lost finishAttempt ack', async () => {
+    await sql`UPDATE pay.merchant_webhook_endpoints SET status = 'disabled'`;
+    const goneId = await endpoint(['payment.captured']);
+    const posts: PinnedPostRequest[] = [];
+    const goneSvc = worker([410, 200], posts);
+    await goneSvc.enqueue({ type: 'payment.captured', payment: payment() });
+    await goneSvc.enqueue({ type: 'payment.captured', payment: payment() });
+    const gonePass = await goneSvc.processDue(25);
+    expect(gonePass).toEqual({ delivered: 0, failed: 1, unknown: 0, disabled: 1 });
+    expect(posts).toHaveLength(1);
+
+    await sql`UPDATE pay.merchant_webhook_endpoints SET status = 'disabled'`;
+    const activeId = await endpoint(['payment.captured']);
+    const store = new PostgresMerchantWebhookStore(sql);
+    let failFinishOnce = true;
+    const baseFinish = store.finishAttempt.bind(store);
+    store.finishAttempt = async (deliveryId, result) => {
+      if (failFinishOnce) {
+        failFinishOnce = false;
+        throw new Error('pg ack lost');
+      }
+      return baseFinish(deliveryId, result);
+    };
+    const ackPosts: PinnedPostRequest[] = [];
+    const ackSvc = new MerchantWebhookService(store, {
+      now,
+      transport: async (req) => {
+        ackPosts.push(req);
+        return { status: 200 };
+      },
+      resolver,
+      retryScheduleSeconds: [5],
+      maxAttempts: 1,
+      disableAfterFailures: 1,
+    });
+    await ackSvc.enqueue({ type: 'payment.captured', payment: payment() });
+    const [before] = await sql<Array<{ id: string; event_id: string }>>`
+      SELECT id, event_id FROM pay.merchant_webhook_deliveries WHERE endpoint_id = ${activeId}`;
+
+    await expect(ackSvc.processDue(25)).rejects.toThrow('pg ack lost');
+    const [mid] = await sql<Array<{ status: string; attempts: number }>>`
+      SELECT status, attempts FROM pay.merchant_webhook_deliveries WHERE id = ${before!.id}`;
+    expect(mid).toEqual({ status: 'pending', attempts: 0 });
+    const [epMid] = await sql<Array<{ status: string }>>`
+      SELECT status FROM pay.merchant_webhook_endpoints WHERE id = ${activeId}`;
+    expect(epMid?.status).toBe('active');
+
+    at += WEBHOOK_CLAIM_LEASE_MS;
+    expect(await ackSvc.processDue(25)).toEqual({ delivered: 1, failed: 0, unknown: 0, disabled: 0 });
+    expect(ackPosts).toHaveLength(2);
+    expect(ackPosts[1]!.body).toBe(ackPosts[0]!.body);
+    expect(ackPosts[1]!.headers['x-intafaced-event-id']).toBe(before!.event_id);
+    const [after] = await sql<Array<{ status: string; attempts: number }>>`
+      SELECT status, attempts FROM pay.merchant_webhook_deliveries WHERE id = ${before!.id}`;
+    expect(after).toEqual({ status: 'delivered', attempts: 1 });
+    expect(goneId).not.toBe(activeId);
   });
 });

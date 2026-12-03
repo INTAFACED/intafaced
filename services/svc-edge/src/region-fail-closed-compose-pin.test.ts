@@ -12,8 +12,9 @@
  * 4. Class N
  * 5. Paths: docker-compose.apps.yml (svc-edge block only)
  * 6. RED: pin fails if the unique key drops, is duplicated, gets a true
- *    default, or EDGE_TRUST_PROXY / EDGE_GEO_COUNTRY_HEADER / sanctions list
- *    appear
+ *    default, or EDGE_GEO_COUNTRY_HEADER / sanctions list appear
+ *    (EDGE_TRUST_PROXY is pinned to vendor-shell's fixed IP in
+ *    trust-proxy-compose-pin.test.ts)
  * 7. Collision: jwt-ttl-kill-state / rate-limit / body-limit compose pins —
  *    this pin does not restamp DEFAULT_REGION, JWT_*, EDGE_RATE_LIMIT_*,
  *    EDGE_KILL_STATE_PATH, EDGE_BODY_LIMIT_BYTES, UPSTREAM_TIMEOUT_MS,
@@ -61,8 +62,8 @@ describe('compose region fail-closed pass-through for svc-edge', () => {
     expect(block).not.toMatch(/INTAFACED_REGION_FAIL_CLOSED:.*true/);
   });
 
-  it('does not invent trust-proxy, geo header, or screening lists', () => {
-    expect(block).not.toMatch(/EDGE_TRUST_PROXY:/);
+  it('pins EDGE_TRUST_PROXY to vendor-shell and does not invent a geo header or screening lists', () => {
+    expect(block).toMatch(/^\s+EDGE_TRUST_PROXY:\s*\$\{EDGE_TRUST_PROXY:-172\.30\.0\.10\}\s*$/m);
     expect(block).not.toMatch(/EDGE_GEO_COUNTRY_HEADER:/);
     // Operator-provided screening configuration passes through; no list/source is invented.
     const screening = block

@@ -653,6 +653,14 @@ const messages = {
   'Sign in to see your signals.': 'Sign in to see your signals.',
   'Sign in to set up a bot.': 'Sign in to set up a bot.',
   'Sign the agent permission': 'Sign the agent permission',
+  'Permission expires': 'Permission expires',
+  'Renew the agent permission': 'Renew the agent permission',
+  'Revoke the agent permission on the venue': 'Revoke the agent permission on the venue',
+  'Your agent permission is nearing its end date. Sign the new one before it ends so the bot keeps running.':
+    'Your agent permission is nearing its end date. Sign the new one before it ends so the bot keeps running.',
+  'Our server stopped signing. Revoke the old agent permission on the venue with your wallet.':
+    'Our server stopped signing. Revoke the old agent permission on the venue with your wallet.',
+  'Agent permission updated.': 'Agent permission updated.',
   Signal: 'Signal',
   'Signal earnings': 'Signal earnings',
   'Signal leaders': 'Signal leaders',

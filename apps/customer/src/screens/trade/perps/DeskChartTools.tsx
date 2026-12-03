@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useContext, useState } from 'react';
 import { Button, PortalContainer } from '@intafaced/ui/lit';
 import { X } from 'lucide-react';
 import type { Candle } from '../../../data/types';
@@ -13,6 +13,8 @@ import { StudiesBar } from '../../charts/studies/StudiesBar';
 import { storeKey } from '../../charts/studies/model';
 import { TemplatesMenu } from '../../charts/TemplatesMenu';
 import { planTemplate, readStudies, type ChartTemplate, type TemplateRefusal } from '../../charts/templates';
+import { ChartLookContext, withChartLook } from '../../charts/chart-look';
+import { DESK_CHART_MODES } from '@intafaced/contracts/desk-settings-preferences';
 import { templatesCopy } from '../../charts/templates-copy';
 import type { ChartInterval } from '../chart/candles';
 import type { DeskMarket } from '../desk/market';
@@ -64,6 +66,7 @@ export function DeskChartTools({
   const { userId } = useSession();
   const symbol = market.symbol;
   const { record, change } = useDeskSettingsRecord();
+  const { mode } = useContext(ChartLookContext);
   const owner = useChartOwnerCounts();
   const drawingCap = ownerValue(owner, 'drawingCap');
   const brushCap = ownerValue(owner, 'brushPointCap');
@@ -103,9 +106,13 @@ export function DeskChartTools({
     } catch {
       return setApplied({ refused: 'Not drawable' });
     }
-    if (plan.placing) {
-      const doc = plan.placing.doc;
-      const written = await change((value) => withDrawings(value, symbol, doc));
+    const doc = plan.placing?.doc;
+    const drawn = DESK_CHART_MODES.find((one) => one === plan.style.mode) ?? mode;
+    if (doc || drawn !== mode) {
+      const written = await change((value) => {
+        const styled = drawn === mode ? value : withChartLook(value, { mode: drawn });
+        return doc ? withDrawings(styled, symbol, doc) : styled;
+      });
       if (!written.ok) return setApplied({ refused: 'Not saved' });
     }
     setNonce((n) => n + 1);
@@ -129,17 +136,20 @@ export function DeskChartTools({
       </Button>
     </header>
   );
-  const fly = (menu: DeskChartMenu) => ({
-    id: `${idPrefix}-${menu}`,
-    className: 'pdc-fly',
-    role: 'dialog',
-    'aria-labelledby': `${idPrefix}-${menu}-title`,
-    'data-testid': `perps-fly-${menu}`,
-    hidden: open !== menu,
-    onKeyDown: (event: React.KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    },
-  });
+  const fly = (menu: DeskChartMenu) => {
+    const shown = open === menu;
+    return {
+      id: `${idPrefix}-${menu}`,
+      className: 'pdc-fly',
+      role: shown ? 'dialog' : undefined,
+      'aria-labelledby': shown ? `${idPrefix}-${menu}-title` : undefined,
+      'data-testid': `perps-fly-${menu}`,
+      hidden: !shown,
+      onKeyDown: (event: React.KeyboardEvent) => {
+        if (event.key === 'Escape') onClose();
+      },
+    };
+  };
 
   return (
     <PortalContainer container={layer}>
@@ -151,7 +161,7 @@ export function DeskChartTools({
             <TemplatesMenu
               current={() => ({
                 studies: readStudies(studiesKey),
-                style: 'candles',
+                style: mode,
                 scheme: 'standard',
                 drawings: kept ? { symbol, doc: drawingsOf(kept, symbol) } : undefined,
               })}
@@ -196,7 +206,7 @@ export function DeskChartTools({
             market={market}
             markets={markets}
             interval={interval}
-            style="candles"
+            style={mode}
             bars={bars}
             percent={false}
             compared={kept ? comparisonsOf(kept, symbol) : undefined}

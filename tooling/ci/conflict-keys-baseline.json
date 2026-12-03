@@ -443,6 +443,14 @@
       "why": "id is a fresh randomUUID() per call (venue/agent-desk.ts:185)."
     },
     {
+      "file": "services/svc-trade/src/venue/entry-exit-store.ts",
+      "table": "user_venue_entry_exits",
+      "target": "(user_id, client_key)",
+      "constraint": "user_venue_entry_exits_pkey",
+      "verdict": "safe",
+      "why": "id is a fresh randomUUID() per call (venue/entry-exits.ts save), the only createOnce caller."
+    },
+    {
       "file": "services/svc-trade/src/venue/protection-store.ts",
       "table": "user_venue_engine_protections",
       "target": "(user_id, client_key)",
