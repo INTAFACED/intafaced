@@ -348,7 +348,7 @@ describe('the perp chart panel', () => {
 
   it("draws the chart workbench's indicators, drawings and templates: the desk's featureset reads them on, the spot desk's stays off", () => {
     draw(layers());
-    expect(byId('venue-market').dataset.featureset).toBe('styles=candles studies=on drawings=on templates=on');
+    expect(byId('venue-market').dataset.featureset).toBe('styles=candles,bars,line,area studies=on drawings=on templates=on');
     expect(describeFeatureset(FEATURESETS['spot-desk'])).toBe('styles=candles,line studies=off drawings=off templates=off');
   });
 

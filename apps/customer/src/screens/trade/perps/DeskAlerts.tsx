@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { Bell, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { Button, ButtonLink, Field, Select } from '@intafaced/ui/lit';
 import type { ApiClient, ApiResult } from '../../../shared/api';
-import { useResource, type Resource } from '../../../shared/resource';
+import type { Resource } from '../../../shared/resource';
 import { Failure } from '../../../shared/ui';
 import { useSession } from '../../../features/session/session';
 import type { VenueMarket } from '../../../features/trade/venue-api';
@@ -11,13 +11,14 @@ import {
   createPriceAlert,
   deletePriceAlert,
   directionOfCondition,
-  listAlerts,
   updatePriceAlert,
   type AlertCondition,
   type AlertList,
   type PriceAlert,
 } from '../../notifications/notify-api';
+import { alertSymbolOf as symbolOf, isOpenPriceAlert } from '../../charts/alerts/chart-alerts';
 import { deskAlertsCopy } from './alerts-copy';
+import { useDeskAlerts } from './desk-alerts-read';
 import { isPrice, stepPrice } from './price-step';
 import './alerts.css';
 
@@ -120,7 +121,12 @@ function SignedIn({
   dialog: AlertDialogState | null;
   setDialog: (next: AlertDialogState | null) => void;
 }) {
-  const list = useResource((signal) => listAlerts(api, signal), `desk-alerts:${userId}`);
+  const list = useDeskAlerts(api, userId);
+  const resource: ListResource = list.failure
+    ? { status: 'failed', failure: list.failure }
+    : list.data
+      ? { status: 'ready', data: list.data }
+      : { status: 'loading' };
   const [notice, setNotice] = useState<string | null>(null);
   const hub = useRef<HTMLElement | null>(null);
   const hubRef = useCallback((el: HTMLElement | null) => {
@@ -154,7 +160,7 @@ function SignedIn({
         <AlertsPanel
           hubRef={hubRef}
           api={api}
-          list={list.resource}
+          list={resource}
           reload={list.reload}
           notice={notice}
           setNotice={setNotice}
@@ -212,10 +218,7 @@ function AlertsPanel({
   const { t } = deskAlertsCopy.useCopy();
   const [deleting, setDeleting] = useState<string | null>(null);
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
-  const rows =
-    list.status === 'ready'
-      ? list.data.items.filter((row) => row.kind === 'price' && (row.status === 'active' || row.status === 'stopped'))
-      : [];
+  const rows = list.status === 'ready' ? list.data.items.filter(isOpenPriceAlert) : [];
   async function remove(row: PriceAlert) {
     setDeleting(row.id);
     setFailure(null);
@@ -473,7 +476,6 @@ function AlertDialog({
 }
 
 /** The market a stored alert names: the venue's symbol, or one of ours by its id. */
-const symbolOf = (row: PriceAlert) => (row.market?.kind === 'venue' ? row.market.symbol : row.marketId);
 /** A stored alert's condition; one stored before conditions existed is the level its direction names. */
 const conditionOf = (row: PriceAlert): AlertCondition => row.condition ?? (row.direction === 'below' ? 'less_than' : 'greater_than');
 

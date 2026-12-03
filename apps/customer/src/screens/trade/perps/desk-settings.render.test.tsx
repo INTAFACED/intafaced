@@ -124,6 +124,7 @@ describe('the perp desk’s settings menu', () => {
       ['Show the previous or next layout', 'Option or Alt ← Option or Alt →'],
       ['Jump to layout 1 to 8', 'Option or Alt 1–8'],
       ['Create a new layout', 'Option or Alt N'],
+      ['Open Settings', ','],
       ['Close a menu or dialog', 'Esc'],
     ]);
     // The trading keys, under Trading.
@@ -143,6 +144,24 @@ describe('the perp desk’s settings menu', () => {
     ]);
     act(() => q<HTMLButtonElement>('[aria-label="Close keyboard shortcuts"]')!.click());
     expect(testId('perps-shortcuts')).toBeNull();
+  });
+
+  it('the comma opens Settings, but not while typing, with a modifier held or with a dialog already open', () => {
+    draw();
+    const field = document.createElement('input');
+    host.append(field);
+    const press = (target: Element, init: KeyboardEventInit = {}) =>
+      act(() => void target.dispatchEvent(new KeyboardEvent('keydown', { key: ',', bubbles: true, cancelable: true, ...init })));
+    press(field);
+    press(document.body, { metaKey: true });
+    expect(testId('perps-settings')).toBeNull();
+    openMenu();
+    act(() => testId('perps-menu-shortcuts')!.click());
+    press(document.body);
+    expect(testId('perps-settings')).toBeNull();
+    act(() => q<HTMLButtonElement>('[aria-label="Close keyboard shortcuts"]')!.click());
+    press(document.body);
+    expect(testId('perps-settings')).not.toBeNull();
   });
 
   it('Privacy mode turns on hiding balances, and shows it on', () => {
@@ -292,13 +311,35 @@ describe('the settings dialog’s Chart pages', () => {
     expect(held.chart).toMatchObject({ timeScale: false, showChange: true, showTime: false });
   });
 
-  it('shows a switch the desk’s chart does not draw off, with why, and writes nothing from it', () => {
-    held = { chart: { alertLevels: true, showName: true, orderButton: true } };
+  it('Show alerts is on until turned off, and the choice is kept with the account', () => {
     draw();
     openChart('display');
-    expect(sw('alertLevels').disabled).toBe(true);
-    expect(sw('alertLevels').getAttribute('aria-checked')).toBe('false');
-    expect(testId('perps-settings-chart-display')!.textContent).toContain('draws no alert levels;');
+    expect(sw('alertLevels').getAttribute('aria-checked')).toBe('true');
+    act(() => sw('alertLevels').click());
+    expect(held.chart?.alertLevels).toBe(false);
+  });
+
+  it('Display: the chart type is picked, then its own colour', () => {
+    draw();
+    openChart('display');
+    expect(testId('perps-settings-chart-lineColour')).toBeNull();
+    for (const [mode, field, colour] of [
+      ['line', 'lineColour', 'amber'],
+      ['area', 'areaColour', 'cyan'],
+      ['bars', 'barColour', 'pink'],
+    ] as const) {
+      pick(`mode-${mode}`);
+      draw();
+      pick(`${field}-${colour}`);
+      expect(held.chart).toMatchObject({ mode, [field]: colour });
+      draw();
+    }
+  });
+
+  it('shows a switch the desk’s chart does not draw off, with why, and writes nothing from it', () => {
+    held = { chart: { showName: true, orderButton: true } };
+    draw();
+    openChart('display');
     act(() => testId('perps-settings-tab-chart-price')!.click());
     expect(sw('showName').disabled).toBe(true);
     act(() => testId('perps-settings-tab-chart-trading')!.click());

@@ -99,6 +99,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Order kind limit': 'Limit',
   'Order kind stopMarket': 'Stop market',
   'Order kind stopLimit': 'Stop limit',
+  'Order kind takeProfit': 'Take profit',
   'Order kind trailingStop': 'Trailing stop',
   Flatten: 'Flatten everything',
   Flattening: 'Flattening…',

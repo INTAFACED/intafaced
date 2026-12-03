@@ -10,6 +10,9 @@
  *   edit is on its way and a drop during a bar replay send nothing.
  * - Alerts are created and managed on the alerts page; the chart shows their levels and moves them, nothing else.
  * - The person's chart setting can take the levels off the chart (Chart settings, Alerts); the list under it stays.
+ *
+ * `ChartAlerts` is the full chart's, on our own markets; the perp desk draws `AlertLevels` with the venue market's alerts
+ * (`DeskChartAlerts`), which its alerts panel lists.
  */
 import { useEffect, useMemo, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { chartValue } from '../../../shared/chart-value';
@@ -53,16 +56,9 @@ export function ChartAlerts({
   /** The person's chart setting: the alert levels drawn on the chart. Off, the alerts stay listed under it. */
   levels?: boolean;
 }) {
-  const { t } = chartsCopy.useCopy();
-  const { api, userId } = useSession();
+  const { userId } = useSession();
   const alerts = useAlerts();
   const markets = useAlertMarkets();
-  const [drag, setDrag] = useState<{ id: string; y: number; from: number } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<Note | null>(null);
-  const [, setFrame] = useState(0);
-  const signedIn = userId !== null;
-
   const shown = useMemo(
     () =>
       alerts.state.status === 'ready' && markets.status === 'ready'
@@ -70,6 +66,36 @@ export function ChartAlerts({
         : [],
     [alerts.state, markets, market.symbol, userId],
   );
+  return <AlertLevels host={host} market={market} shown={shown} reload={alerts.reload} replaying={replaying} levels={levels} listed />;
+}
+
+/** The alerts in `shown` as levels on the chart, each dragged to move it; `listed` also names them under the chart. */
+export function AlertLevels({
+  host,
+  market,
+  shown,
+  reload,
+  replaying = false,
+  levels,
+  listed,
+}: {
+  host: ChartHost | null;
+  market: Pick<DeskMarket, 'quote' | 'tickSize'>;
+  shown: readonly PriceAlert[];
+  /** Reads the alerts again, after one was moved. */
+  reload: () => void;
+  replaying?: boolean;
+  levels: boolean;
+  listed: boolean;
+}) {
+  const { t } = chartsCopy.useCopy();
+  const { api, userId } = useSession();
+  const [drag, setDrag] = useState<{ id: string; y: number; from: number } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<Note | null>(null);
+  const [, setFrame] = useState(0);
+  const signedIn = userId !== null;
+
   const words = (alert: PriceAlert) =>
     t('Chart alert level', {
       condition: t(CONDITION_KEY[alert.condition ?? 'greater_than']),
@@ -137,7 +163,7 @@ export function ChartAlerts({
     } finally {
       setBusy(false);
       // Read again either way: the line shows what the service holds, never the pointer's guess.
-      alerts.reload();
+      reload();
     }
   };
 
@@ -206,6 +232,18 @@ export function ChartAlerts({
         )
       : null;
 
+  const said = note ? (
+    <p className={listed ? 'cw-note' : 'lt-note'} role="status" data-testid="chart-alerts-note" data-tone={note.tone}>
+      {note.text}
+    </p>
+  ) : null;
+  if (!listed)
+    return (
+      <>
+        {overlay}
+        {said}
+      </>
+    );
   return (
     <div className="lt-toolbar" data-testid="chart-alerts">
       {overlay}
@@ -225,11 +263,7 @@ export function ChartAlerts({
       <a className="cw-link" href={ALERTS_PAGE}>
         {t('Chart alerts manage')}
       </a>
-      {note ? (
-        <p className="cw-note" role="status" data-testid="chart-alerts-note" data-tone={note.tone}>
-          {note.text}
-        </p>
-      ) : null}
+      {said}
     </div>
   );
 }

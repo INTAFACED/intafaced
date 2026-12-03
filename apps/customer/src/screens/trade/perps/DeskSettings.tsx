@@ -17,6 +17,7 @@ import {
 import { perpsSettingsCopy } from './settings-copy';
 import { ChartSettingsPage, type ChartPage } from './DeskChartSettings';
 import { ShortcutsDialog } from './DeskShortcuts';
+import { useSettingsKey } from './trading-keys';
 import './desk-settings.css';
 
 type Page = 'display' | 'orders' | ChartPage;
@@ -34,6 +35,7 @@ export function DeskSettingsKey({ container }: { container?: React.RefObject<HTM
   const { hideBalances } = usePreferences();
   const [open, setOpen] = useState<Page | null>(null);
   const [shortcuts, setShortcuts] = useState(false);
+  useSettingsKey(() => setOpen('display'));
   return (
     <>
       <Menu
