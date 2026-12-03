@@ -14,6 +14,7 @@ import { useWallet } from '../wallet/WalletProvider';
 import { APP_CHAIN_ID, type ChainGuard, type TypedDataDocument } from '../wallet/eip1193';
 import { networkLabel } from '../blockers';
 import { transferCalldata } from '../wallet/transfer';
+import { codeOf, connectWallet, venueRefusal, type Failed } from './connect-wallet';
 import { createVenueWalletApi, type VenueConnection } from './venue-wallet-api';
 import {
   canonicalAmount,
@@ -63,64 +64,6 @@ const FOLLOW_MS = 120_000;
 const FOLLOW_EVERY_MS = 1_500;
 
 type T = ReturnType<typeof venueWalletCopy.useCopy>['t'];
-type Failed = Extract<ApiResult<unknown>, { ok: false }>;
-
-/** The service's code: the code that leads the message (`protocol.x: …`), or the error's own code. */
-function codeOf(failure: Failed): string | undefined {
-  return failure.code ?? /^([a-z_]+\.[a-z_.]+):/.exec(failure.message ?? '')?.[1];
-}
-
-/** A refusal in the room's own words. The region's reason is the owner's text on the per-country switch. */
-export function venueRefusal(failure: Failed, t: T): Refusal {
-  const code = codeOf(failure);
-  const reference = code ?? failure.reason;
-  const said = (title: VenueWalletCopyKey, body: VenueWalletCopyKey): Refusal => ({
-    variant: 'refused',
-    title: t(title as 'sanctionedTitle'),
-    body: t(body as 'sanctionedBody'),
-    reference,
-  });
-  switch (code) {
-    case 'protocol.wallet_sanctioned':
-      return said('sanctionedTitle', 'sanctionedBody');
-    case 'protocol.wallet_sanctions_unset':
-      return said('sanctionsUnsetTitle', 'sanctionsUnsetBody');
-    case 'denied.region_blocked':
-      return { variant: 'refused', title: t('regionTitle'), body: t('regionBody', { reason: failure.message ?? code }), reference };
-    case 'protocol.wallet_session_unset':
-    case 'protocol.wallet_session_origin_unlisted':
-    case 'protocol.venue_connection_ttl_unset':
-      return said('unsetTitle', 'unsetBody');
-    case 'protocol.wallet_signature_not_owner':
-      return said('signatureTitle', 'signatureBody');
-    case 'protocol.wallet_challenge_invalid':
-    case 'protocol.venue_challenge_used':
-      return said('staleTitle', 'staleBody');
-    case 'protocol.venue_connection_expired':
-      return said('expiredRefusedTitle', 'expiredRefusedBody');
-    case 'protocol.venue_connection_none':
-      return said('noneTitle', 'noneBody');
-    case 'trade.user_venue_off':
-      return said('venueTitle', 'venueBody');
-    case 'trade.venue.venue_down':
-      return said('venueDownTitle', 'venueDownBody');
-    case 'trade.venue.signature_mismatch':
-      return said('signatureTitle', 'signatureBody');
-    case 'trade.venue.insufficient_balance':
-      return said('insufficientTitle', 'insufficientBody');
-    case 'identity.step_up_required':
-    case 'identity.step_up_unavailable':
-      return said('stepUpRefusedTitle', 'stepUpRefusedBody');
-    default:
-      if (code?.startsWith('trade.venue.')) return said('withdrawRefusedTitle', 'withdrawRefusedBody');
-      return {
-        variant: failure.reason === 'unreachable' || failure.reason === 'uncertain' ? 'unreachable' : 'refused',
-        title: t('otherTitle'),
-        body: t('otherBody'),
-        reference,
-      };
-  }
-}
 
 /** A 0x address of 20 bytes. */
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
@@ -345,30 +288,22 @@ export function VenueWalletRoom() {
   const connect = () =>
     once(async () => {
       if (!address) return;
-      const challenge = await venue.challenge({ address, origin: window.location.origin });
-      if (!challenge.ok) {
-        setRefusal(venueRefusal(challenge, t));
-        return;
-      }
-      setMessage(challenge.data.message);
-      const signed = await wallet.sign({ kind: 'message', message: challenge.data.message });
-      if (signed.status !== 'signed') {
+      const result = await connectWallet(venue, address, wallet.sign, setMessage);
+      if (result.status !== 'connected') {
         setMessage(null);
-        setRefusal({
-          variant: 'refused',
-          title: t(signed.status === 'rejected' ? 'rejectedTitle' : 'walletFailedTitle'),
-          body: t(signed.status === 'rejected' ? 'rejectedBody' : 'walletFailedBody'),
-          reference: signed.status === 'failed' ? signed.reason : 'rejected',
-        });
+        setRefusal(
+          result.status === 'refused'
+            ? venueRefusal(result.failure, t)
+            : {
+                variant: 'refused',
+                title: t(result.status === 'rejected' ? 'rejectedTitle' : 'walletFailedTitle'),
+                body: t(result.status === 'rejected' ? 'rejectedBody' : 'walletFailedBody'),
+                reference: result.status === 'failed' ? result.reason : 'rejected',
+              },
+        );
         return;
       }
-      const result = await venue.open({ challenge: challenge.data.challenge, signature: signed.signature });
-      if (!result.ok) {
-        setMessage(null);
-        setRefusal(venueRefusal(result, t));
-        return;
-      }
-      setOpened(result.data);
+      setOpened(result.connection);
       setMessage(null);
       setClock(Date.now());
     });
