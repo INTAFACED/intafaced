@@ -7,7 +7,9 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WatchlistsValue } from '@intafaced/contracts/watchlists-preferences';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
+import { TableSortsProvider } from '../../../features/trade/venue/table-sort';
 import { DeskMarkets } from './DeskMarkets';
+import { tableSortsOf, type DeskSettingsValue } from './desk-settings';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import { DeskViewProvider } from '../futures/desk-view';
 import { AccountInfo, todayChange } from './DeskAccount';
@@ -239,6 +241,26 @@ describe('the watchlist', () => {
     press();
     expect(rowIds()).toEqual(['BTC-PERP', 'ETH-PERP']);
     expect($$('th[aria-sort]').every((th) => th.getAttribute('aria-sort') === 'none')).toBe(true);
+  });
+
+  it('forgets the account’s kept sort on that third press, so a reload keeps the list’s own order', () => {
+    let kept: DeskSettingsValue = {};
+    const settings = {
+      record: { status: 'ready' as const, value: kept },
+      change: async (next: (value: DeskSettingsValue) => DeskSettingsValue) => {
+        kept = next(kept);
+        return { ok: true as const };
+      },
+    };
+    render(
+      <TableSortsProvider value={tableSortsOf(settings as unknown as Parameters<typeof tableSortsOf>[0])}>{column()}</TableSortsProvider>,
+    );
+    const press = () => click(button('Sort by Open interest'));
+    press();
+    press();
+    expect(kept.sorts).toEqual({ 'watchlist:venue-perpetuals': { columnId: 'openInterest', direction: 'asc' } });
+    press();
+    expect(kept.sorts).toEqual({});
   });
 
   it('shows each market’s day, signed, and a missing figure as missing', () => {

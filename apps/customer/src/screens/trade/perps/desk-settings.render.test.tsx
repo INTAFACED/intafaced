@@ -228,7 +228,7 @@ describe('the settings dialog', () => {
     openSettings();
     act(() => testId('perps-settings-tab-orders')!.click());
     const kinds = [...host.querySelectorAll('[data-testid="perps-settings-orders"] section')].map((s) => s.getAttribute('aria-label'));
-    expect(kinds).toEqual(['Perpetuals', 'Spot']);
+    expect(kinds).toEqual(['Perpetuals', 'Spot', 'Options']);
     const perp = testId<HTMLSelectElement>('perps-settings-tif-perpetual')!;
     expect(perp.value).toBe('');
     expect([...perp.options].map((o) => o.textContent)).toEqual([
@@ -253,7 +253,7 @@ describe('the settings dialog', () => {
     expect(held).toEqual({ chart: { mode: 'line' } });
   });
 
-  it('Orders: a refused write says so and keeps the saved choice; signed out, it asks for a sign-in', async () => {
+  it('Orders: a refused write says so and keeps the saved choice; signed out, it says they stay on this device', async () => {
     change = vi.fn<DeskSettingsRecord['change']>(async () => ({ ok: false, code: 'identity.preferences_unavailable' }));
     draw();
     openSettings();
@@ -265,7 +265,9 @@ describe('the settings dialog', () => {
     );
     expect(held).toEqual({});
     draw('signed-out');
-    expect(testId('perps-settings-orders-signed-out')!.textContent).toBe('Sign in to keep order defaults with your account.');
+    expect(testId('perps-settings-orders-signed-out')!.textContent).toBe(
+      'Kept on this device. Sign in to keep order defaults with your account.',
+    );
   });
 });
 

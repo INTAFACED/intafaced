@@ -121,7 +121,8 @@ export function Ticket({
   const [routed, setRouted] = useState<{ intent: OrderIntent; route: RoutePreview; worth: string | null } | null>(null);
   const [type, setType] = useState<'limit' | 'market'>(market.orderTypes.includes('market') ? 'market' : 'limit');
   const [typedSize, setSize] = useState('');
-  const [unit, setUnit] = useState<'base' | 'quote'>('base');
+  const [chosenUnit, setUnit] = useState<'base' | 'quote' | null>(null);
+  const unit = chosenUnit ?? (view.orders?.sizeUnit === 'quote' ? 'quote' : 'base');
   const [typedValue, setTypedValue] = useState('');
   const [fromRisk, setFromRisk] = useState(false);
   const [risk, setRisk] = useState('');
@@ -779,6 +780,7 @@ export function Ticket({
             stepLabels={{ up: t('Size up'), down: t('Size down') }}
             data-testid="perps-ticket-size"
             onValueChange={(next) => {
+              setUnit('quote');
               setTypedValue(next);
               clearChecks();
             }}
@@ -795,6 +797,7 @@ export function Ticket({
             stepLabels={{ up: t('Size up'), down: t('Size down') }}
             data-testid="perps-ticket-size"
             onValueChange={(next) => {
+              setUnit('base');
               setSize(next);
               clearChecks();
             }}

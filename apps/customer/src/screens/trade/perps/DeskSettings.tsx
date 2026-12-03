@@ -1,12 +1,19 @@
 import { useState } from 'react';
 import { Button, Menu } from '@intafaced/ui/lit';
 import { Dialog } from '@intafaced/ui/lit/templates';
-import { DESK_MARKET_KINDS, type DeskMarketKind } from '@intafaced/contracts/desk-settings-preferences';
+import {
+  DESK_MARKET_KINDS,
+  OPTION_TIMES_IN_FORCE,
+  type DeskMarketKind,
+  type OptionTimeInForce,
+} from '@intafaced/contracts/desk-settings-preferences';
 import { timeInForce, type VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
 import { navigate } from '../../../app/location';
 import { savePreferences, usePreferences } from '../../../shared/preferences';
+import { optionsCopy } from '../options/copy';
 import { futuresVenueCopy } from '../futures/venue-copy';
 import {
+  keptSettings,
   useDeskSettingsRecord,
   withOrderDefault,
   withoutOrderDefaults,
@@ -211,17 +218,20 @@ function DisplayPage() {
   );
 }
 
+const OPTION_TIF_WORDS = { GTC: 'Good till cancelled', IOC: 'Fill now or cancel', FOK: 'Fill all or cancel' } as const;
 const NOT_CHOSEN = '';
 /** Every market kind the venue trades, the desk's own first. */
 const KINDS: readonly DeskMarketKind[] = [...DESK_MARKET_KINDS].sort((a, b) => Number(b === 'perpetual') - Number(a === 'perpetual'));
 
 /**
- * Orders: one block per market kind the venue trades, each with its default time in force and amount type. The
- * perpetual ticket on this desk and the spot desk's ticket start from them.
+ * Orders: one block per market kind the venue trades, each with its default time in force and amount type, then options
+ * with theirs. The tickets on this desk, the spot desk's and the options room's start from them. Only the perpetual ticket
+ * takes its size in dollars. Signed out, they are kept on this device.
  */
 function OrdersPage({ record }: { record: DeskSettingsRecord }) {
   const { t } = perpsSettingsCopy.useCopy();
   const tif = futuresVenueCopy.useCopy().t;
+  const option = optionsCopy.useCopy().t;
   const [problem, setProblem] = useState<string | null>(null);
   const write = async (update: (value: DeskSettingsValue) => DeskSettingsValue) => {
     setProblem(null);
@@ -229,7 +239,6 @@ function OrdersPage({ record }: { record: DeskSettingsRecord }) {
     if (!done.ok) setProblem(t('Not saved', { code: done.code }));
   };
   const { record: held } = record;
-  if (held.status === 'signed-out') return <p data-testid="perps-settings-orders-signed-out">{t('Signed out')}</p>;
   if (held.status === 'loading') return <p role="status">{t('Loading')}</p>;
   if (held.status === 'failed')
     return (
@@ -240,7 +249,7 @@ function OrdersPage({ record }: { record: DeskSettingsRecord }) {
         </Button>
       </div>
     );
-  const value = held.value;
+  const value = keptSettings(held);
   const options = [
     { value: NOT_CHOSEN, label: t('Not chosen') },
     ...timeInForce.options.map((one) => ({ value: one, label: tif(`tif_${one}`) })),
@@ -270,16 +279,38 @@ function OrdersPage({ record }: { record: DeskSettingsRecord }) {
               <div className="lo-order-label">{t('Amount type')}</div>
               <OverlaySelect
                 label={`${t('Amount type')}, ${name}`}
-                value="base"
-                options={[{ value: 'base', label: t('Unit base') }]}
-                disabled
+                value={kind === 'perpetual' && value.orders?.perpetual?.sizeUnit === 'quote' ? 'quote' : 'base'}
+                options={[
+                  { value: 'base', label: t('Unit base') },
+                  ...(kind === 'perpetual' ? [{ value: 'quote', label: t('Unit quote') }] : []),
+                ]}
+                disabled={kind !== 'perpetual'}
                 testId={`perps-settings-unit-${kind}`}
+                onChange={(next) => void write((v) => withOrderDefault(v, kind, { sizeUnit: next === 'quote' ? 'quote' : 'base' }))}
               />
             </div>
           </section>
         );
       })}
+      <section className="lo-order-section" aria-label={t('Kind option')} data-kind="option">
+        <h3 className="lo-order-title">{t('Kind option')}</h3>
+        <div className="lo-order-row">
+          <div className="lo-order-label">{t('Time in force')}</div>
+          <OverlaySelect
+            label={`${t('Time in force')}, ${t('Kind option')}`}
+            value={value.orders?.option?.timeInForce ?? 'GTC'}
+            options={OPTION_TIMES_IN_FORCE.map((one) => ({ value: one, label: option(OPTION_TIF_WORDS[one]) }))}
+            testId="perps-settings-tif-option"
+            onChange={(next) => void write((v) => withOrderDefault(v, 'option', { timeInForce: next as OptionTimeInForce }))}
+          />
+        </div>
+      </section>
       <p className="lo-disclosure">{t('Orders note')}</p>
+      {held.status === 'signed-out' ? (
+        <p className="lo-disclosure" data-testid="perps-settings-orders-signed-out">
+          {t('Signed out')}
+        </p>
+      ) : null}
       {problem ? (
         <p role="alert" className="lo-disclosure" data-testid="perps-settings-orders-problem">
           {problem}

@@ -14,6 +14,7 @@ import { WriteNotice } from '../rooms/RoomNotices';
 import type { Loadable } from '../rooms/ui';
 import { useRoomWriter } from '../rooms/write';
 import { perpsCopy } from './copy';
+import { keptSettings, useDeskSettingsRecord } from './desk-settings';
 
 /**
  * The desk's Options layout: the options room's own chain, orders, ticket and payoff (screens/trade/options) as panels.
@@ -115,6 +116,7 @@ function ContractTicket({ options }: { options: DeskOptions }) {
   const policy = useOptionsPolicy();
   const { market, list } = useContract(options.contract);
   const writer = useRoomWriter();
+  const { record } = useDeskSettingsRecord();
   const { check, note } = useCheckStatus(writer, options.contract);
   return (
     <div className="pd-option-ticket">
@@ -130,6 +132,7 @@ function ContractTicket({ options }: { options: DeskOptions }) {
         policy={paperOnly(policy)}
         writer={writer}
         entry={options.entry}
+        startTif={keptSettings(record).orders?.option?.timeInForce}
       />
     </div>
   );
