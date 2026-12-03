@@ -1,186 +1,213 @@
 /*
- * The perp desk's chart panel (PerpsChart), in the redesign's chrome: the market's figures and the chart's tools in the
- * panel's head, the candles filling the panel with their OHLC readout over the plot's top, the ranges, interval and
- * auto-scale in a foot, and the book and trades column beside it. Every colour is a role token (Lime A, from the
- * desk's root); sides are logical.
+ * The perp desk's chart panel (PerpsChart). Its header, order bar, footer and menus are the redesign's own styles
+ * (`redesign/`, taken as they are); here is only what they have no part for: our chart inside them, the link square, the
+ * book and trades column, and a phone. Every colour is a role token (Lime A, from the desk's root); sides are logical.
  */
 
-/* The chart fills its panel: no padding round the plot, the book column flush at its end. */
-[data-type='chart'] > .pd-panel-body {
+/* The panel: the header over the chart column and the book column, with no padding and its own square edge. */
+.pd-panel.chart-panel {
+  background: var(--bg);
+}
+.chart-panel > .pd-panel-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 15rem;
+  gap: 0;
   padding: 0;
   overflow: hidden;
 }
-.pdc {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 15rem;
-  block-size: 100%;
-  min-block-size: 0;
-}
-.pdc[data-book='closed'] {
+.chart-panel > .pd-panel-body[data-book='closed'] {
   grid-template-columns: minmax(0, 1fr);
 }
-
-/* The head: the last price and the change beside the market, the tools pushed to its end. */
-/* The head wraps rather than run past a narrow panel: large text on a phone puts the tools on a second row. */
-[data-type='chart'] > .pd-panel-head {
-  flex: none;
-  flex-wrap: wrap;
-  height: auto;
-  min-height: 2.5714rem;
-}
-[data-type='chart'] .pdc-figures {
-  flex: 0 1 auto;
-  max-inline-size: 100%;
-}
-.pdc-figures {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.2rem 0.6rem;
-  min-inline-size: 0;
-}
-.pdc-price {
-  color: var(--lit-text-1);
-  font-size: 1rem;
-}
-.pdc-change {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 0.3rem;
-  min-inline-size: 0;
-  font-size: 0.857rem;
-}
-.pdc-since {
-  color: var(--lit-text-2);
-  overflow-wrap: anywhere;
-}
-[data-type='chart'] .pdc-tools {
-  flex: 0 1 auto;
-  max-inline-size: 100%;
-}
-/* A chart panel wide enough for its head on one row (the Trade layout's chart at 1440) keeps it there: the
-   change's "since" ends in an ellipsis, rather than the toolbar wrapping
-   onto a second row and taking height from the candles. A narrower panel (Two charts) still wraps. */
-[data-type='chart'] {
-  container: pd-chart / inline-size;
-}
-@container pd-chart (min-width: 36rem) {
-  [data-type='chart'] > .pd-panel-head {
-    flex-wrap: nowrap;
-  }
-  [data-type='chart'] .pd-panel-search {
-    flex-shrink: 0;
-  }
-  [data-type='chart'] .pdc-figures,
-  [data-type='chart'] .pdc-change {
-    flex-wrap: nowrap;
-  }
-  [data-type='chart'] .pdc-figures > *,
-  [data-type='chart'] .pdc-tools {
-    flex-shrink: 0;
-  }
-  [data-type='chart'] .pdc-change {
-    flex-shrink: 1;
-    overflow: hidden;
-  }
-  [data-type='chart'] .pdc-since {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    min-inline-size: 0;
-  }
-}
-.pdc-tools {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.05rem;
-  margin-inline-start: auto;
-}
-.pdc-tools svg,
-.pdc-zoom svg,
-.pdc-autoscale svg {
-  inline-size: 1rem;
-  block-size: 1rem;
-}
-
-/* The chart's market search shows its market, as the redesign's bold name. */
-[data-type='chart'] .pd-panel-search {
-  margin-inline-start: 0.7143rem;
-}
-.pd [data-type='chart'] .pd-panel-search [data-part='box'] {
-  inline-size: 8.5714rem;
-}
-.pd [data-type='chart'] .pd-panel-search [data-part='box'] input {
-  padding: 0;
-  color: var(--text);
-  font-size: 1rem;
-  font-weight: 700;
-}
-
-/* The chart column: the plot takes what the exit lines' notes and the foot leave. */
 .pdc-main {
   display: flex;
   flex-direction: column;
   min-inline-size: 0;
   min-block-size: 0;
 }
-.pdc-body {
-  position: relative;
+
+/* The header: one slim row of 40, and the market is a field in the redesign's symbol, as wide as its name. */
+.chart-header {
+  flex-basis: 2.857142857rem;
+  block-size: 2.857142857rem;
+}
+.chart-header > * {
+  flex: none;
+}
+.chart-header > .pd-panel-search {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.chart-header .chart-symbol {
+  field-sizing: content;
+  min-inline-size: 3rem;
+  max-inline-size: 9rem;
+  block-size: 1.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+}
+.chart-header .search-item[aria-selected='true'] {
+  background: var(--hover);
+}
+/* The change gives way first: its "since" ends in an ellipsis rather than push a tool past the panel. */
+.chart-header > .chart-change {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.chart-change[data-direction='down'] {
+  color: var(--lit-down-text);
+}
+.chart-change[data-direction='flat'] {
+  color: var(--muted);
+}
+.chart-change[data-direction='down'] .triangle {
+  fill: currentColor;
+  transform: rotate(180deg);
+}
+.chart-since {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+}
+/* The header's empty stretch drags the panel. */
+.chart-header > .chart-grip {
+  flex: 1 1 0;
+  align-self: stretch;
+  min-inline-size: 0.5rem;
+}
+
+.order-bar > :not(.ohlc) {
+  flex: none;
+}
+/* The readout is one line: a figure with no room for all of it goes on to a second line, which is not shown. */
+.order-bar > .ohlc {
   flex: 1;
-  min-block-size: 14rem;
+  align-items: flex-start;
+  block-size: 1.5rem;
+  margin-inline-start: 0;
+}
+/* The candle's readout in the order bar, in the redesign's letters and figures. */
+.ohlc [data-testid='pc-legend'] {
+  flex-wrap: wrap;
+  gap: 0 0.714285714rem;
+  line-height: 1.5rem;
+  color: var(--muted);
+  font-size: inherit;
+}
+/* The candle's time comes after its figures. */
+.ohlc [data-testid='pc-legend'] > span:not([data-testid]) {
+  order: 1;
+}
+.ohlc [data-testid='pc-legend'] b {
+  margin-inline-start: 0.214285714rem;
+  color: var(--text);
+  font-weight: 400;
+}
+
+.chart-footer .tf {
+  text-transform: uppercase;
+}
+
+/* The link to the full chart sits in the space the redesign leaves before the interval. */
+.chart-footer > .position-pill {
+  flex: none;
+  inline-size: 1.571428571rem;
+  block-size: 1.571428571rem;
+  margin-inline: -0.857142857rem;
+}
+.chart-footer > .position-pill + .interval {
+  margin-inline-start: 0;
+}
+
+/* Our chart fills the redesign's chart body. */
+.chart-body {
+  isolation: isolate;
   display: flex;
   flex-direction: column;
 }
-.pdc-body > .lt-stack-tight {
+.chart-body > .lt-stack-tight {
   flex: 1;
   display: flex;
   flex-direction: column;
   min-block-size: 0;
 }
-.pdc-body .lt-canvas {
+.chart-body .lt-canvas {
   flex: 1;
   min-block-size: 12rem;
-}
-/* The OHLC readout, small and quiet at the plot's top start, colour only on the change. */
-.pdc-body [data-testid='pc-legend'] {
-  flex-wrap: wrap;
-  gap: 0.6rem;
-  padding-block: 0.25rem;
-  padding-inline: 0.75rem;
-  color: var(--lit-text-1);
-  font-size: 0.8rem;
-}
-.pdc-body [data-testid='pc-legend'] b {
-  font-weight: 400;
 }
 .pdc-main > [data-testid='exit-lines'] {
   padding-inline: 0.75rem;
 }
 
-/* The foot: ranges, then the interval, auto-scale at the end. */
-.pdc-foot {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.5rem 1.25rem;
-  /* Clear space under the ranges and the interval key, so they stay apart from the drag border below the chart (24 px
-     target spacing, WCAG 2.5.8). */
-  padding-block: 0.35rem 0.75rem;
-  padding-inline: 0.75rem;
-  border-block-start: 1px solid var(--lit-grid-line);
+/* The menus' own layer also holds the lists opened from them, which take presses. */
+.lo-root > * {
+  pointer-events: auto;
 }
-.pdc-interval {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  color: var(--lit-text-3);
-  font-size: 0.857rem;
+.chart-panel .lo-root .lo-panel {
+  position: fixed;
+  max-inline-size: calc(100vw - 1rem);
 }
-.pdc-autoscale {
-  margin-inline-start: auto;
+/* The interval list is placed by its positioner. */
+.lo-root .cc-interval-menu {
+  position: static;
 }
+.cc-interval-option[data-highlighted] {
+  background: var(--hover);
+}
+/* The workbench's studies bar is the menu's own rows here, not a band with its own rule and spacing. */
+.lo-flyover .st {
+  display: block;
+  padding: 0;
+  border: 0;
+}
+.lo-drawing-menu {
+  max-block-size: calc(100vh - 8rem);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.lo-draw-row[aria-expanded='true'] .lo-draw-chev {
+  transform: rotate(90deg);
+}
+.lo-draw-row[aria-pressed='true'] .lo-draw-label {
+  color: var(--lit-up-text);
+}
+.lo-draw-row[aria-pressed='true'] .lo-draw-label::after {
+  content: '✓' / '';
+  margin-inline-start: 0.571428571rem;
+}
+.lo-root .cc-interval-option[aria-checked='true']::after {
+  content: '✓' / '';
+}
+.lo-draw-row:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.pdc-draw-tool {
+  padding-inline-start: 2.857142857rem;
+}
+.pdc-fly-more,
+.lo-flyover .st-managed,
+.lo-flyover .cw-compare-actions {
+  margin: 0;
+  padding: 0.5rem 1.142857143rem;
+}
+.lo-drawing-menu .dw-layer {
+  block-size: auto;
+  overflow: visible;
+  border-block-start: 1px solid var(--lit-line);
+  background: transparent;
+  padding: 0.5rem;
+}
+.lo-drawing-menu .dw-layer input,
+.lo-drawing-menu .dw-layer select {
+  max-inline-size: 100%;
+}
+
 /* The market's trading session, with the band's own colour before its words. */
 .pdc-session {
   color: var(--lit-text-2);
@@ -277,6 +304,10 @@
   padding-block-start: 0.25rem;
   border-block-start: 1px solid var(--lit-grid-line);
 }
+.pdc-zoom svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
 .pdc-zoom {
   display: inline-flex;
   gap: 0.1rem;
@@ -284,98 +315,64 @@
 
 /* A phone, or a narrow window: the book column goes under the chart, and the plot keeps a readable height. */
 @container room (max-width: 1023px) {
-  .pdc {
+  .chart-panel,
+  .chart-panel > .pd-panel-body {
     display: flex;
     flex-direction: column;
+    overflow: visible;
+    block-size: auto;
   }
-  .pdc-body {
+  .chart-header {
+    flex: none;
+    flex-wrap: wrap;
+    block-size: auto;
+    min-block-size: 3rem;
+  }
+  .chart-header > .chart-grip {
+    display: none;
+  }
+  /* Large text: a row that no longer fits goes on to the next line. */
+  .chart-header > .chart-tools,
+  .order-bar,
+  .chart-footer > .timeframe-row,
+  .pdc-pnl-figures > div {
+    flex-wrap: wrap;
+  }
+  .chart-header > .chart-tools {
+    flex: 0 1 auto;
+  }
+  .order-bar {
+    flex: none;
+    block-size: auto;
+    min-block-size: 2rem;
+  }
+  /* The readout has its own row, with every figure. */
+  .order-bar > .ohlc {
+    flex: 1 0 100%;
+    block-size: auto;
+  }
+  .chart-body > .lt-stack-tight {
     min-block-size: 22rem;
+  }
+  .chart-footer {
+    flex: none;
+    flex-wrap: wrap;
+    block-size: auto;
+    padding: 0.571428571rem 1rem;
+  }
+  .chart-footer > .position-pill {
+    margin-inline: 0;
   }
   .pdc-book {
     border-inline-start: 0;
     border-block-start: 1px solid var(--lit-grid-line);
     overflow: visible;
   }
-}
-
-/*
- * The chart's menus (indicators, comparisons, drawing tools), opened from the head's keys: a raised panel over the
- * plot's end, below the head, as the redesign's flyovers. Each stays mounted while closed (`hidden`), so what it draws
- * stays on the chart.
- */
-.pdc-body {
-  isolation: isolate;
-}
-.pdc-fly {
-  position: absolute;
-  inset-block-start: 0.25rem;
-  inset-inline-end: 0.25rem;
-  z-index: 3;
-  display: flex;
-  flex-direction: column;
-  inline-size: min(22rem, calc(100% - 0.5rem));
-  max-block-size: calc(100% - 0.5rem);
-  color: var(--lit-text-1);
-  background: var(--lit-solid-bg-raised);
-  border: 1px solid var(--lit-line);
-  border-radius: var(--lit-radius-panel);
-  box-shadow: var(--lit-solid-shadow);
-}
-.pdc-fly[hidden] {
-  display: none;
-}
-.pdc-fly-head {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  min-block-size: 3rem;
-  padding-inline: 1rem 0.5rem;
-  border-block-end: 1px solid var(--lit-line);
-}
-.pdc-fly-title {
-  margin: 0;
-  margin-inline-end: auto;
-  font-size: 0.9375rem;
-  font-weight: 600;
-}
-.pdc-fly-head svg {
-  inline-size: 1rem;
-  block-size: 1rem;
-}
-.pdc-fly-note {
-  margin: 0;
-  padding: 0.5rem 1rem;
-}
-.pdc-fly-body {
-  flex: 1;
-  min-block-size: 0;
-  overflow-y: auto;
-  padding: 0.375rem 0.5rem;
-  scrollbar-width: thin;
-}
-/*
- * The drawing flyover stays a slim rail along the plot's end edge on desktop so the plot remains open for drawing,
- * and docks below the plot in flow on narrow screens so it intercepts none of the phone chart.
- */
-.pdc-fly[data-testid='perps-fly-drawings'] {
-  inline-size: min(13rem, calc(100% - 0.5rem));
-}
-.pdc-fly[data-testid='perps-fly-drawings'] .dw-layer {
-  block-size: auto;
-  overflow: visible;
-  border-block-start: 0;
-  background: transparent;
-  padding: 0.25rem;
-}
-.pdc-fly[data-testid='perps-fly-drawings'] .dw-layer input,
-.pdc-fly[data-testid='perps-fly-drawings'] .dw-layer select {
-  max-inline-size: 100%;
-}
-@container room (max-width: 1023px) {
-  .pdc-body > .lt-stack-tight {
-    min-block-size: 22rem;
+  /* The drawing menu docks under the plot, so it covers none of it. */
+  .chart-panel .lo-root {
+    position: static;
   }
-  .pdc-fly[data-testid='perps-fly-drawings'] {
+  .chart-panel .lo-root .lo-drawing-menu {
     position: static;
     inline-size: auto;
     max-block-size: 16rem;
