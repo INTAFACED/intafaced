@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { baseEnvSchema, edgeEnvSchema, httpEnvSchema, loadEnv, otelEnvSchema, s2sEnvSchema } from '@intafaced/config';
 import { sandboxHostsValid } from './gateway-plane.js';
+import { edgeTrustProxyValid } from './trust-proxy.js';
 
 /**
  * svc-edge environment.
@@ -225,7 +226,7 @@ const schema = baseEnvSchema
       }),
 
       /**
-       * Who may set `X-Forwarded-For`, passed straight to Fastify's `trustProxy`.
+       * Who may set `X-Forwarded-For` and trusted geo headers (`trust-proxy.ts`).
        *
        * UNSET IS THE SAFE DEFAULT AND THE USELESS ONE, and both halves matter.
        * Trusting the header unconditionally lets any caller forge their own
@@ -238,10 +239,17 @@ const schema = baseEnvSchema
        * clever default: state the proxy, or be told at boot what you actually
        * got (`rateLimitSummary`).
        *
-       * Accepts what Fastify accepts — `true`, a hop count, an IP, or a
-       * comma-separated CIDR list.
+       * Accepts comma-separated IPv4/IPv6 addresses or CIDRs only (prefix >= 1).
+       * Blank or whitespace stays unset (`undefined`). Rejects `"true"`, `"false"`,
+       * and hop counts like `"1"` (which cannot validate the immediate peer).
        */
-      EDGE_TRUST_PROXY: z.string().optional(),
+      EDGE_TRUST_PROXY: z
+        .string()
+        .optional()
+        .transform((v) => (v === undefined || v.trim() === '' ? undefined : v.trim()))
+        .refine(edgeTrustProxyValid, {
+          message: 'EDGE_TRUST_PROXY takes comma-separated IPv4/IPv6 addresses or CIDRs only (no "true" or hop count)',
+        }),
 
       /**
        * Trusted geo country header name (mechanism half of socket.geo-region-resolution).

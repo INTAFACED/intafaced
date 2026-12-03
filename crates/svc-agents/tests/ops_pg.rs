@@ -1550,3 +1550,375 @@ fn fleet_gives_an_ownerless_agent_an_owner_and_never_takes_one_from_its_owner() 
         "agents.fleet_owner_present"
     );
 }
+
+// ---------------------------------------------------------------------------
+// ops.reconcileSpendHolds (#6044, AG-spend-01)
+// ---------------------------------------------------------------------------
+
+fn sign_principal(
+    user: &str,
+    scopes: &[&str],
+    mfa: bool,
+    kid: Option<&str>,
+    sub_account: Option<&str>,
+    region: &str,
+) -> Vec<(String, String)> {
+    let mut fields = vec![
+        ("sub", Json::str(user)),
+        ("userId", Json::str(user)),
+        ("sid", Json::str(SID)),
+        (
+            "scopes",
+            Json::Array(scopes.iter().map(|s| Json::str(*s)).collect()),
+        ),
+        ("tier", Json::str("none")),
+        ("mfa", Json::Bool(mfa)),
+        ("expiresAt", Json::str("2099-01-01T00:00:00.000Z")),
+    ];
+    if let Some(k) = kid {
+        fields.push(("kid", Json::str(k)));
+    }
+    if let Some(sub) = sub_account {
+        fields.push(("sub_account", Json::str(sub)));
+    }
+    let raw = Json::Object(fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect()).compact();
+    let sig = edge::sign(&raw, SECRET, region).unwrap();
+    vec![
+        ("x-intafaced-principal".to_owned(), raw),
+        ("x-intafaced-principal-sig".to_owned(), sig),
+        ("x-intafaced-region".to_owned(), region.to_owned()),
+    ]
+}
+
+fn post_reconcile(door: &AgentsDoor, headers: &[(String, String)], body: &str) -> (u16, Json) {
+    let mut h = headers.to_vec();
+    h.push(("content-type".to_owned(), "application/json".to_owned()));
+    let res = door.handle(&Request {
+        method: "POST",
+        url: "/trpc/ops.reconcileSpendHolds",
+        headers: &h,
+        body,
+    });
+    (
+        res.status,
+        service_kit::json::parse(&res.body).unwrap_or(Json::Null),
+    )
+}
+
+fn error_code(answer: &(u16, Json)) -> String {
+    let e = answer.1.get("error").unwrap();
+    let d = e.get("data").unwrap();
+    for c in [
+        d.get("cause").and_then(|c| c.get("code")),
+        d.get("intafacedCode"),
+    ] {
+        if let Some(Json::String(s)) = c {
+            return s.clone();
+        }
+    }
+    panic!("no error code in {}", answer.1.compact());
+}
+
+fn seed_spend_holds(w: &World, session: &str) {
+    w.exec(&format!(
+        "INSERT INTO agents.agent_definitions (agent_id, version, guardrail, enabled, name)
+         VALUES ('navigator', 1, '{GUARDRAIL}'::jsonb, true, 'Navigator')
+         ON CONFLICT (agent_id) DO NOTHING;
+         INSERT INTO agents.agent_sessions (id, agent_id, guardrail_version, user_id, guardrail)
+         VALUES ('{session}', 'navigator', 1, '{CUSTOMER}', '{GUARDRAIL}'::jsonb);
+         INSERT INTO agents.spend_reservations
+           (user_id, reservation_key, session_id, asset_id, amount, status, created_at, updated_at)
+         VALUES
+           ('{CUSTOMER}', 'stale-crashed', '{session}', 'FEE', 1, 'held',
+            '2026-10-23T10:00:00Z'::timestamptz, '2026-10-23T10:00:00Z'::timestamptz),
+           ('{CUSTOMER}', 'fresh-in-flight', '{session}', 'FEE', 1, 'held',
+            '2026-10-23T11:59:30Z'::timestamptz, '2026-10-23T11:59:30Z'::timestamptz),
+           ('{CUSTOMER}', 'stale-with-usage', '{session}', 'FEE', 1, 'held',
+            '2026-10-23T10:00:00Z'::timestamptz, '2026-10-23T10:00:00Z'::timestamptz);
+         INSERT INTO agents.think_claims (session_id, request_id)
+         VALUES ('{session}', 'stale-crashed'), ('{session}', 'fresh-in-flight'), ('{session}', 'stale-with-usage');
+         INSERT INTO agents.usage_windows (session_id, window_id)
+         VALUES ('{session}', 'w-reconcile');
+         INSERT INTO agents.usage_records
+           (session_id, window_id, request_id, task, provider_id, model,
+            input_tokens, output_tokens, input_price_per_million, output_price_per_million)
+         VALUES
+           ('{session}', 'w-reconcile', 'stale-with-usage', 'plan', 'primary', 'reasoning-lg', 1, 1, 1, 1);"
+    ));
+}
+
+fn hold_statuses(w: &World) -> Vec<(String, String)> {
+    w.db.client()
+        .query(
+            "SELECT reservation_key, status FROM agents.spend_reservations WHERE user_id = $1::text ORDER BY reservation_key",
+            &[&CUSTOMER],
+        )
+        .unwrap()
+        .iter()
+        .map(|r| (r.get(0), r.get(1)))
+        .collect()
+}
+
+fn claim_keys(w: &World, session: &str) -> Vec<String> {
+    w.db.client()
+        .query(
+            "SELECT request_id FROM agents.think_claims WHERE session_id = $1::text::uuid ORDER BY request_id",
+            &[&session],
+        )
+        .unwrap()
+        .iter()
+        .map(|r| r.get(0))
+        .collect()
+}
+
+fn reconcile_now() -> service_kit::time::Instant {
+    // 2026-10-23T12:00:00.000Z
+    service_kit::time::Instant(1_792_756_800_000)
+}
+
+fn reconcile_door(
+    store: svc_agents::db::Store,
+    bus: &FakeBus,
+    max_age: Option<&str>,
+    blocked_region: Option<&str>,
+    service_secret: Option<&str>,
+) -> AgentsDoor {
+    let mut env: BTreeMap<String, String> = [
+        ("APP_ENV", "test"),
+        ("NODE_ENV", "test"),
+        ("INTAFACED_SCREENING_FAIL_CLOSED", "off"),
+        ("INTAFACED_UNSIGNED_SANCTIONS_ROWS", "off"),
+    ]
+    .iter()
+    .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+    .collect();
+    if let Some(region) = blocked_region {
+        env.insert("INTAFACED_SANCTIONS_REGIONS".to_owned(), region.to_owned());
+    }
+    let ops = Ops {
+        spend_hold_max_age_seconds: max_age.map(str::to_owned),
+        ..Ops::unwired()
+    };
+    let services = match service_secret {
+        Some(s) => ServiceAuth {
+            secret: Some(s.to_owned()),
+            keys: None,
+        },
+        None => ServiceAuth::unwired(),
+    };
+    AgentsDoor::new(DoorConfig {
+        edge_secret: SECRET.to_owned(),
+        services,
+        env,
+        now: reconcile_now,
+        store,
+        gateway: GatewaySlice::unwired("FEE"),
+        ready: ReadyInput::unwired(),
+        metering: metering(bus),
+        runtime: Runtime::unwired(),
+        ops,
+        background: svc_agents::background::Settings::default(),
+        advisors: svc_agents::advisors::Advisors::unwired(),
+        team: svc_agents::team::Team::unwired(),
+        own: svc_agents::own::Own::unwired(),
+    })
+    .unwrap()
+}
+
+/// #6044: `ops.reconcileSpendHolds` enforces admin:write, interactive personal session, MFA, jurisdiction, and
+/// owner-configured max age (blank refuses with no default; caller body cannot supply maxAge).
+#[test]
+fn ops_reconcile_spend_holds_enforces_admin_mfa_and_blank_owner_age() {
+    let w = world_or_skip!();
+    let session = "77777777-7777-4777-8777-777777777771";
+    seed_spend_holds(&w, session);
+
+    let s2s_secret = "agents-reconcile-s2s-secret-32-chars!!";
+    let door = reconcile_door(
+        w.db.store(),
+        &w.bus,
+        Some("3600"),
+        Some("KP"),
+        Some(s2s_secret),
+    );
+    let initial = vec![
+        ("fresh-in-flight".to_owned(), "held".to_owned()),
+        ("stale-crashed".to_owned(), "held".to_owned()),
+        ("stale-with-usage".to_owned(), "held".to_owned()),
+    ];
+
+    // 1. Anonymous caller -> 401 UNAUTHORIZED
+    let anon = post_reconcile(&door, &[], "");
+    assert_eq!(anon.0, 401);
+    assert_eq!(refused(&anon).1, "UNAUTHORIZED");
+
+    // 2. Customer with agents:execute + MFA -> 403 scope.denied
+    let customer = sign_principal(
+        CUSTOMER,
+        &["agents:read", "agents:execute"],
+        true,
+        None,
+        None,
+        "DE",
+    );
+    let ans = post_reconcile(&door, &customer, "");
+    assert_eq!(ans.0, 403);
+    assert_eq!(error_code(&ans), "scope.denied");
+
+    // 3. Operator with admin:read only + MFA -> 403 scope.denied
+    let reader = sign_principal(FOUNDER_A, &["admin:read"], true, None, None, "DE");
+    let ans = post_reconcile(&door, &reader, "");
+    assert_eq!(ans.0, 403);
+    assert_eq!(error_code(&ans), "scope.denied");
+
+    // 4. Operator with admin:write + MFA on an API key -> 403 scope.interactive_only
+    let api_key = sign_principal(FOUNDER_A, &["admin:write"], true, Some("key-1"), None, "DE");
+    let ans = post_reconcile(&door, &api_key, "");
+    assert_eq!(ans.0, 403);
+    assert_eq!(error_code(&ans), "scope.interactive_only");
+
+    // 5. Operator with admin:write + MFA on a sub-account -> 403 person session required
+    let sub = sign_principal(
+        FOUNDER_A,
+        &["admin:write"],
+        true,
+        None,
+        Some("88888888-8888-4888-8888-888888888888"),
+        "DE",
+    );
+    let ans = post_reconcile(&door, &sub, "");
+    assert_eq!(ans.0, 403);
+    assert_eq!(refused(&ans).0, "A signed-in user session is required");
+
+    // 6. Service calling with operator principal (person: true) -> 403 person session required
+    let mut svc_headers = sign_principal(FOUNDER_A, &["admin:write"], true, None, None, "DE");
+    svc_headers.extend(
+        service_kit::s2s::legacy_headers(
+            "svc-ops",
+            s2s_secret,
+            "",
+            reconcile_now().0.div_euclid(1000),
+        )
+        .unwrap(),
+    );
+    let ans = post_reconcile(&door, &svc_headers, "");
+    assert_eq!(ans.0, 403);
+    assert_eq!(refused(&ans).0, "A signed-in user session is required");
+
+    // 7. Operator with admin:write WITHOUT second factor (mfa: false) -> 401 mfa.required
+    let no_mfa = sign_principal(FOUNDER_A, &["admin:write"], false, None, None, "DE");
+    let ans = post_reconcile(&door, &no_mfa, "");
+    assert_eq!(ans.0, 401);
+    assert_eq!(refused(&ans).1, "UNAUTHORIZED");
+    assert_eq!(error_code(&ans), "mfa.required");
+
+    // 8. Operator with admin:write + MFA in a blocked region -> 403 denied.region_blocked
+    let blocked = sign_principal(FOUNDER_A, &["admin:write"], true, None, None, "KP");
+    let ans = post_reconcile(&door, &blocked, "");
+    assert_eq!(ans.0, 403);
+    assert_eq!(error_code(&ans), "denied.region_blocked");
+
+    // None of the refused calls touched any hold.
+    assert_eq!(hold_statuses(&w), initial);
+
+    // 9. Blank owner config (None or whitespace) refuses agents.spend_hold_max_age_unset (412),
+    //    even if caller tries to pass maxAge in the body.
+    let operator_mfa = sign_principal(FOUNDER_A, &["admin:write"], true, None, None, "DE");
+    for cfg in [None, Some(""), Some("   ")] {
+        let blank_door = reconcile_door(w.db.store(), &w.bus, cfg, None, None);
+        let ans = post_reconcile(
+            &blank_door,
+            &operator_mfa,
+            r#"{"maxAge":"0","maxAgeSeconds":"0"}"#,
+        );
+        assert_eq!(ans.0, 412, "cfg={cfg:?}: {}", ans.1.compact());
+        assert_eq!(
+            refused(&ans),
+            (
+                "agents.refused.spend_hold_max_age_unset".to_owned(),
+                "PRECONDITION_FAILED".to_owned()
+            )
+        );
+        assert_eq!(error_code(&ans), "agents.spend_hold_max_age_unset");
+    }
+
+    // 10. Invalid owner config refuses agents.spend_limit_invalid (400)
+    let bad_door = reconcile_door(w.db.store(), &w.bus, Some("-10"), None, None);
+    let ans = post_reconcile(&bad_door, &operator_mfa, "");
+    assert_eq!(ans.0, 400);
+    assert_eq!(error_code(&ans), "agents.spend_limit_invalid");
+
+    // 11. Database down refuses 503 agents.capability_unavailable
+    let down_door = reconcile_door(
+        svc_agents::db::Store::Down("no db".to_owned()),
+        &w.bus,
+        Some("3600"),
+        None,
+        None,
+    );
+    let ans = post_reconcile(&down_door, &operator_mfa, "");
+    assert_eq!(ans.0, 503);
+    assert_eq!(
+        refused(&ans),
+        (
+            "agents.capability_unavailable".to_owned(),
+            "SERVICE_UNAVAILABLE".to_owned()
+        )
+    );
+
+    // Every hold is still untouched after every refusal.
+    assert_eq!(hold_statuses(&w), initial);
+}
+
+/// #6044: `ops.reconcileSpendHolds` releases only stale holds with no recorded usage (along with their think claims),
+/// keeps fresh holds and holds with usage records, is idempotent on repeat, and treats explicit "0" as a real age.
+#[test]
+fn ops_reconcile_spend_holds_releases_stale_holds_and_claims_and_honors_zero_age() {
+    let w = world_or_skip!();
+    let session = "77777777-7777-4777-8777-777777777772";
+    seed_spend_holds(&w, session);
+
+    let operator_mfa = sign_principal(FOUNDER_A, &["admin:write"], true, None, None, "DE");
+    let door = reconcile_door(w.db.store(), &w.bus, Some("3600"), None, None);
+
+    // First call releases only stale-crashed (older than 3600s, no usage record) and deletes its think claim.
+    let first = data(&post_reconcile(&door, &operator_mfa, ""));
+    assert_eq!(int(&first, "released"), 1);
+    assert_eq!(text(&first, "maxAgeSeconds"), "3600");
+    assert_eq!(text(&first, "reconciledAt"), "2026-10-23T12:00:00.000Z");
+
+    assert_eq!(
+        hold_statuses(&w),
+        vec![
+            ("fresh-in-flight".to_owned(), "held".to_owned()),
+            ("stale-crashed".to_owned(), "released".to_owned()),
+            ("stale-with-usage".to_owned(), "held".to_owned()),
+        ]
+    );
+    assert_eq!(
+        claim_keys(&w, session),
+        vec!["fresh-in-flight".to_owned(), "stale-with-usage".to_owned()]
+    );
+
+    // Second call is idempotent: nothing left older than 3600s without usage.
+    let second = data(&post_reconcile(&door, &operator_mfa, ""));
+    assert_eq!(int(&second, "released"), 0);
+    assert_eq!(text(&second, "maxAgeSeconds"), "3600");
+
+    // Explicit owner age "0" is a real value (never treated as blank): releases fresh-in-flight (30s old),
+    // while stale-with-usage still stays held because its usage record exists.
+    let zero_door = reconcile_door(w.db.store(), &w.bus, Some("0"), None, None);
+    let zero = data(&post_reconcile(&zero_door, &operator_mfa, ""));
+    assert_eq!(int(&zero, "released"), 1);
+    assert_eq!(text(&zero, "maxAgeSeconds"), "0");
+
+    assert_eq!(
+        hold_statuses(&w),
+        vec![
+            ("fresh-in-flight".to_owned(), "released".to_owned()),
+            ("stale-crashed".to_owned(), "released".to_owned()),
+            ("stale-with-usage".to_owned(), "held".to_owned()),
+        ]
+    );
+    assert_eq!(claim_keys(&w, session), vec!["stale-with-usage".to_owned()]);
+}

@@ -241,3 +241,32 @@ fn the_operator_log_owner_values_pass_through_blank() {
         );
     }
 }
+
+/// #6044: the spend-hold reconciler's max age is blank-is-unset in env.rs, passed key-only once, and blank in
+/// `.env.example` (no default age).
+#[test]
+fn the_spend_hold_max_age_owner_value_passes_through_blank() {
+    let b = block("svc-agents");
+    let env = live(ENV_RS);
+    let main = live(MAIN_RS);
+    let key = "AGENTS_SPEND_HOLD_MAX_AGE_SECONDS";
+    assert!(
+        env.contains("\"AGENTS_SPEND_HOLD_MAX_AGE_SECONDS\""),
+        "env.rs declares {key}"
+    );
+    assert!(
+        main.contains("env.str(\"AGENTS_SPEND_HOLD_MAX_AGE_SECONDS\")"),
+        "main.rs wires {key} into Ops::from_env"
+    );
+    assert_eq!(assignments(&b, key), 1, "{key} is set once");
+    assert_eq!(count(&b, &format!("{key}:")), 1, "{key} is passed key-only");
+    let lines: Vec<&str> = ENV_EXAMPLE
+        .lines()
+        .filter(|l| l.trim_start_matches("# ").starts_with(&format!("{key}=")))
+        .collect();
+    assert_eq!(
+        lines,
+        [format!("# {key}=")],
+        "{key} is blank in .env.example"
+    );
+}
