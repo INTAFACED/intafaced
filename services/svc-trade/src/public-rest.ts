@@ -575,7 +575,7 @@ export function presentCcxtMarket(
     pairHalt: flags.pairHalt ?? null,
     taker: flags.feeRates ? bpsToRate(flags.feeRates.takerBps) : (null as string | null),
     maker: flags.feeRates ? bpsToRate(flags.feeRates.makerBps) : (null as string | null),
-    contractSize: !isSpot && market.contractSize != null ? formatAmount(market.contractSize) : (null as string | null),
+    contractSize: (isFutures || market.option) && market.contractSize != null ? formatAmount(market.contractSize) : (null as string | null),
     expiry: listedExpiry ? listedExpiry.getTime() : (null as number | null),
     expiryDatetime: listedExpiry ? listedExpiry.toISOString() : (null as string | null),
     strike: market.option ? formatAmount(market.option.strike) : (null as string | null),
