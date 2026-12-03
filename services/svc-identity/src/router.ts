@@ -20,6 +20,7 @@ import { KycPoaError, type KycPoaDesk } from './kyc/proof-of-address.js';
 import { KycSelfieError, type KycSelfieDesk } from './kyc/selfie.js';
 import {
   IDENTITY_KYC_DOCUMENT_TYPES_READ,
+  IDENTITY_KYC_PROFILE_GET,
   IDENTITY_KYC_PROFILE_READ,
   IDENTITY_KYC_PROFILE_START,
   IDENTITY_KYC_PROFILE_SUBMIT,
@@ -397,6 +398,10 @@ export function toTrpcError(err: unknown): TRPCError {
       case 'kyc.document_types_unset':
       case 'kyc.upload_caps_unset':
         return new TRPCError({ code: 'PRECONDITION_FAILED', message: err.message, cause: err });
+      case 'kyc.profile_not_found':
+        return new TRPCError({ code: 'NOT_FOUND', message: err.message, cause: err });
+      case 'kyc.profile_reader_missing':
+        return new TRPCError({ code: 'FORBIDDEN', message: err.message, cause: err });
       case 'kyc.profile_version':
       case 'kyc.profile_sent':
       case 'kyc.profile_request_open':
@@ -850,6 +855,8 @@ function presentDocMeta(meta: StoredDocumentMeta) {
 const KYC_DOC_REVIEWS_UNWIRED = 'kyc_doc.reviews_unwired';
 /** A document read run by anyone but the operator who asked for it. */
 const KYC_DOC_READER_NOT_REQUESTER = 'kyc_doc.reader_not_requester';
+/** A submitted profile read run by anyone but the operator who asked for it. */
+const KYC_PROFILE_READER_NOT_REQUESTER = 'kyc_profile.reader_not_requester';
 
 /** No registry configured is the same as no provider registered. */
 function socialOrNone(social: SocialSignin | undefined): SocialSignin {
@@ -1260,6 +1267,13 @@ export function createIdentityRouter(
     return new TRPCError({
       code: 'FORBIDDEN',
       message: `Only the operator who asked to open this document can open it [${KYC_DOC_READER_NOT_REQUESTER}]`,
+    });
+  }
+
+  function profileReaderNotRequester(): TRPCError {
+    return new TRPCError({
+      code: 'FORBIDDEN',
+      message: `Only the operator who asked to open this profile can open it [${KYC_PROFILE_READER_NOT_REQUESTER}]`,
     });
   }
 
@@ -2858,6 +2872,29 @@ export function createIdentityRouter(
           async ({ ctx, input }) => {
             try {
               return await requireKycProfile().submit(ctx.principal.userId, input.version);
+            } catch (err) {
+              throw toTrpcError(err);
+            }
+          },
+          kycProfileRefusal,
+        ),
+        get: mountRecord(
+          IDENTITY_KYC_PROFILE_GET,
+          async ({ ctx, input }) => {
+            try {
+              requireMfa(ctx.principal);
+              const desk = requireKycProfile();
+              desk.assertConfigured();
+              const reader = ctx.principal.userId;
+              const approvalId = input.approvalId?.trim();
+              const parties = approvalId ? await options.actionApprovals?.partiesOf?.(approvalId) : null;
+              if (parties && parties.requesterId !== reader) throw profileReaderNotRequester();
+              const consumed = await consumePrivileged(reader, input, 'kyc.profile.get', { recordId: input.recordId });
+              if (consumed.requesterId !== reader) throw profileReaderNotRequester();
+              return await desk.getSubmissionFor(input.recordId, {
+                kind: 'compliance',
+                operatorId: reader,
+              });
             } catch (err) {
               throw toTrpcError(err);
             }
