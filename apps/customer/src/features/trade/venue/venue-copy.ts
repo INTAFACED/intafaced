@@ -26,6 +26,7 @@ export const venueCopy = defineCopy('trade.venue', {
   'Wrong network': 'Your wallet is on network {observed}; this venue signs on {configured}.',
   Disconnect: 'Disconnect',
   'Connect first': 'Connect your wallet to see your venue account and trade.',
+  'Connect declined': 'You declined to connect your wallet to your account. Nothing was sent to the venue.',
   'Signer not on venue network':
     'Connect the wallet that owns this account, on this venue’s network, then try again. Nothing was signed or sent.',
 
