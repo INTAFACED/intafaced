@@ -24,13 +24,14 @@ import { templatesCopy } from '../../charts/templates-copy';
 import type { ChartInterval } from '../chart/candles';
 import type { DeskMarket } from '../desk/market';
 import { perpsChartCopy } from './chart-copy';
-import { comparisonsOf, drawingsOf, withComparisons, withDrawings } from './desk-chart-record';
-import { useDeskSettingsRecord } from './desk-settings';
+import { comparisonsOf, drawingsOf, withComparisons, withDrawings, withDrawingSnap, withStudies } from './desk-chart-record';
+import { keptSettings, useDeskSettingsRecord } from './desk-settings';
+import { useDeskStudies } from './desk-studies';
 import { RdMark } from './redesign/icons';
 
 /** The perp desk's chart parts: the workbench's studies, drawings and templates, on candles (charts-desk-embed-feed-ops-018). */
 export const PERP_DESK = FEATURESETS['perp-desk'];
-/** The key the desk's studies are kept under on this device, beside the workbenches' own. */
+/** The key the desk's studies are kept under on this device (signed out), beside the workbenches' own. */
 const STUDIES_AT = 'perp-desk';
 
 export type DeskChartMenu = 'drawings' | 'studies' | 'compare';
@@ -94,6 +95,7 @@ export function DeskChartTools({
   const [compareNote, setCompareNote] = useState<string | null>(null);
   const studiesKey = storeKey(userId, STUDIES_AT);
   const kept = record.status === 'ready' ? record.value : null;
+  const { account: studies, refused: studiesRefused } = useDeskStudies(studiesKey);
 
   const saveDrawings = useCallback(
     async (doc: Parameters<typeof withDrawings>[2]) => (await change((value) => withDrawings(value, symbol, doc))).ok,
@@ -105,29 +107,22 @@ export function DeskChartTools({
   };
 
   const applyTemplate = async (template: ChartTemplate) => {
-    if (!kept) return setApplied({ refused: 'Not saved' });
+    if (!kept || !studies) return setApplied({ refused: 'Not saved' });
     const plan = planTemplate(template, {
       features: PERP_DESK,
-      studies: readStudies(studiesKey),
+      studies: studies.store,
       symbol,
       drawings: drawingsOf(kept, symbol),
       drawingCap: limits.drawingCap,
     });
     if ('refused' in plan) return setApplied({ refused: plan.refused });
-    try {
-      localStorage.setItem(studiesKey, JSON.stringify(plan.studies));
-    } catch {
-      return setApplied({ refused: 'Not drawable' });
-    }
     const doc = plan.placing?.doc;
     const drawn = DESK_CHART_MODES.find((one) => one === plan.style.mode) ?? mode;
-    if (doc || drawn !== mode) {
-      const written = await change((value) => {
-        const styled = drawn === mode ? value : withChartLook(value, { mode: drawn });
-        return doc ? withDrawings(styled, symbol, doc) : styled;
-      });
-      if (!written.ok) return setApplied({ refused: 'Not saved' });
-    }
+    const written = await change((value) => {
+      const styled = withStudies(drawn === mode ? value : withChartLook(value, { mode: drawn }), plan.studies);
+      return doc ? withDrawings(styled, symbol, doc) : styled;
+    });
+    if (!written.ok) return setApplied({ refused: 'Not saved' });
     setNonce((n) => n + 1);
     setApplied({ name: template.name, count: plan.count, placed: plan.placing?.placed ?? 0, keptFor: plan.keptFor, kept: plan.kept });
   };
@@ -193,6 +188,7 @@ export function DeskChartTools({
                 interval={interval}
                 bars={bars}
                 workbench={STUDIES_AT}
+                account={studies}
                 menu={{
                   managing,
                   rows: (studies, add) => (
@@ -215,7 +211,7 @@ export function DeskChartTools({
               <div className="pdc-fly-more" hidden={!managing}>
                 <TemplatesMenu
                   current={() => ({
-                    studies: readStudies(studiesKey),
+                    studies: studies?.store ?? readStudies(studiesKey),
                     style: mode,
                     scheme: 'standard',
                     drawings: kept ? { symbol, doc: drawingsOf(kept, symbol) } : undefined,
@@ -223,6 +219,11 @@ export function DeskChartTools({
                   onApply={(template) => void applyTemplate(template)}
                 />
               </div>
+            ) : null}
+            {studiesRefused ? (
+              <p role="status" className="lt-note pdc-fly-more" data-testid="perps-studies-not-saved">
+                {t('Indicators not saved', { code: studiesRefused })}
+              </p>
             ) : null}
             {applied ? (
               <p
@@ -298,6 +299,10 @@ export function DeskChartTools({
                 tickSize={market.tickSize}
                 limits={limits}
                 account={kept ? { doc: drawingsOf(kept, symbol), save: saveDrawings } : undefined}
+                snap={{
+                  on: keptSettings(record).chart?.drawingSnap ?? false,
+                  keep: (on) => void change((value) => withDrawingSnap(value, on)),
+                }}
               >
                 {(api) => <DrawingRows api={api} />}
               </DrawingsLayer>

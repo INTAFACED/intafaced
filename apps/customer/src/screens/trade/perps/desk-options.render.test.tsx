@@ -5,6 +5,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { testChain, testPolicyLive } from '../options/fixtures';
+import { DeskSettingsProvider, type DeskSettingsValue } from './desk-settings';
 import { OptionChain, OptionPayoff, OptionTicket, useDeskOptions } from './DeskOptions';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -31,10 +32,10 @@ vi.mock('../rooms/write', async (original) => ({
 }));
 
 const onBase = vi.fn();
-function Desk() {
+function Desk({ kept = {} }: { kept?: DeskSettingsValue }) {
   const options = useDeskOptions();
   return (
-    <>
+    <DeskSettingsProvider value={{ record: { status: 'ready', value: kept }, change: vi.fn() }}>
       <div data-testid="chain">
         <OptionChain options={options} onBase={onBase} />
       </div>
@@ -44,7 +45,7 @@ function Desk() {
       <div data-testid="ticket">
         <OptionTicket options={options} />
       </div>
-    </>
+    </DeskSettingsProvider>
   );
 }
 
@@ -98,6 +99,15 @@ describe("the perp desk's Options layout", () => {
       await act(async () => void el.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
     expect(api.preview).not.toHaveBeenCalled();
     expect(api.place).not.toHaveBeenCalled();
+  });
+
+  it('an option order starts on the time in force the account keeps for options', async () => {
+    act(() => root.render(<Desk kept={{ orders: { option: { timeInForce: 'IOC' } } }} />));
+    await click(row('TEST-BTC-25DEC26-60000-C'));
+    await type('Size in contracts', '1');
+    await type('Limit price', '500');
+    await click(button('Review order'));
+    expect(api.preview).toHaveBeenCalledWith(expect.objectContaining({ timeInForce: 'IOC', postOnly: false }));
   });
 
   it('a paper contract: every figure says TEST, its payoff follows the ticket, and its order is reviewed and placed', async () => {

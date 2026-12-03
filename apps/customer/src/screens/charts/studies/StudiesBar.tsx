@@ -64,11 +64,19 @@ export interface StudiesBarProps {
   group?: StudyGroupLink;
   /** The object tree's indicator slot (the main chart only): every study is listed there with its actions. */
   treeSlot?: HTMLElement | null;
+  /** Kept with the account instead of on this device (the perp desk): the studies as it holds them, and a change to them. */
+  account?: AccountStudies;
   /** The perp desk's Indicators menu: its own rows in place of the bar's keys; the values and panes show while managing. */
   menu?: {
     managing: boolean;
     rows: (studies: ReadonlyArray<{ id: string; name: string; open: () => void }>, add: () => void) => ReactNode;
   };
+}
+
+export interface AccountStudies {
+  store: StudyStore;
+  /** The same function on every render. */
+  change: (update: (now: StudyStore) => StudyStore) => void;
 }
 
 export interface StudyGroupLink {
@@ -323,12 +331,15 @@ export function StudiesBar({
   replaying = false,
   group,
   treeSlot = null,
+  account,
   menu,
 }: StudiesBarProps) {
   const words = useWords();
   const { t, word } = words;
   const { userId } = useSession();
-  const [store, setStore] = useDeviceSetting<StudyStore>(storeKey(userId, workbench), FRESH_STORE, isStudyStore);
+  const [deviceStore, setDeviceStore] = useDeviceSetting<StudyStore>(storeKey(userId, workbench), FRESH_STORE, isStudyStore);
+  const store = account?.store ?? deviceStore;
+  const setStore = account?.change ?? setDeviceStore;
   const [adding, setAdding] = useState(false);
   // A group command is applied once per chart. The grid keeps the nonce each chart has applied, so a chart whose studies
   // bar mounts after the command fired still applies it, and a remount does not add it again.
@@ -526,7 +537,10 @@ export function StudiesBar({
           <input
             type="checkbox"
             checked={store.legendAlways}
-            onChange={(event) => setStore((now) => ({ ...now, legendAlways: event.target.checked }))}
+            onChange={(event) => {
+              const legendAlways = event.target.checked;
+              setStore((now) => ({ ...now, legendAlways }));
+            }}
           />
           <span>{t('Legend always shown')}</span>
         </label>

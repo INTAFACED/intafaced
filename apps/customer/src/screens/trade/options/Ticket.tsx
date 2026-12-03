@@ -10,12 +10,12 @@ import type { RoomWriter } from '../rooms/write';
 import { draftSchema, type Draft, type Preview } from '../../../features/trade/trade-api';
 import { useDeskApi, useRefreshPrivate } from '../desk/data';
 import { placesOf } from '../desk/text';
+import type { OptionTimeInForce } from '@intafaced/contracts/desk-settings-preferences';
 import { optionsCopy } from './copy';
 import { isComplete, isOpen } from './ChainTab';
 import { ticketBlock, ticketCost, timeLeft, type Side } from './model';
 import { kvRows, PickField, useFigure } from './shared';
 
-type Tif = 'GTC' | 'IOC' | 'FOK';
 /** What the person typed for the contract; a room that draws its payoff from the same numbers holds it (`entry`). */
 export interface TicketEntry {
   side: Side;
@@ -34,12 +34,15 @@ export function Ticket({
   policy,
   writer,
   entry,
+  startTif = 'GTC',
 }: {
   market: ListedMarket | null;
   hasContracts?: boolean;
   policy: Loadable<OptionsPolicy>;
   writer: RoomWriter;
   entry?: readonly [TicketEntry, Dispatch<SetStateAction<TicketEntry>>];
+  /** The time in force an order starts on: the one the account's order defaults name. */
+  startTif?: OptionTimeInForce;
 }) {
   const { t } = optionsCopy.useCopy();
   const postOnlyId = useId();
@@ -53,7 +56,8 @@ export function Ticket({
   const setSide = (next: Side) => setEntry((held) => ({ ...held, side: next }));
   const setSize = (next: string) => setEntry((held) => ({ ...held, size: next }));
   const setPrice = (next: string) => setEntry((held) => ({ ...held, price: next }));
-  const [tif, setTif] = useState<Tif>('GTC');
+  const [chosenTif, setTif] = useState<OptionTimeInForce | null>(null);
+  const tif = chosenTif ?? startTif;
   const [postOnly, setPostOnly] = useState(false);
   const [review, setReview] = useState<Review | null>(null);
   const [reviewing, setReviewing] = useState(false);
@@ -234,7 +238,7 @@ export function Ticket({
         unit={quote || undefined}
         disabled={!market}
       />
-      <PickField<Tif>
+      <PickField<OptionTimeInForce>
         label={t('Time in force')}
         size="sm"
         value={tif}
