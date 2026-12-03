@@ -1,5 +1,5 @@
 /*
- * What the desk adds to the redesign's options chain and ticket (redesign/layouts.css, redesign/overlays.css): the panel's
+ * What the desk adds to the redesign's options chain and ticket (redesign-panels.css): the panel's
  * own place for them, and the kit's list and buttons inside their rows.
  */
 .pdo-views {
@@ -96,13 +96,13 @@
   position: absolute;
   z-index: auto;
 }
-.pdo-layer .lo-option-ticket {
+.pd .pdo-layer .lo-option-ticket {
   position: absolute;
   inset-block-start: 9.1429rem;
   inset-inline-start: calc(25% - 12.1429rem);
   max-block-size: calc(100% - 10rem);
 }
-.pdo-layer .lo-option-ticket[data-side='buy'] {
+.pd .pdo-layer .lo-option-ticket[data-side='buy'] {
   border-inline-start-color: var(--lit-up);
 }
 .pdo-layer .lo-ticket-top {
@@ -152,7 +152,7 @@
   .pdo-layer.rd {
     position: fixed;
   }
-  .pdo-layer .lo-option-ticket {
+  .pd .pdo-layer .lo-option-ticket {
     inset-block: auto 6rem;
     inset-inline: 0;
     inline-size: auto;

@@ -28,7 +28,7 @@ import { useWatchlists } from '../../../features/watchlists';
 import { DeskIcon } from './desk-icons';
 import { hourlyFunding } from './markets-logic';
 import { scannerCopy } from './scanner-copy';
-import './redesign/layouts.css';
+import './redesign-panels.css';
 import './scanner.css';
 
 const EVERY_PERPETUAL: ScreenFilters = { ...BLANK_FILTERS, kind: 'perpetual' };

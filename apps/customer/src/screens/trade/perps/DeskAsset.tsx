@@ -9,7 +9,7 @@ import { assetCopy } from './asset-copy';
 import { averageSwing, averageVolume, largestMoves, rangeOf, spanOf, type PriceRange } from './asset-figures';
 import { DeskIcon } from './desk-icons';
 import { hourlyFunding } from './markets-logic';
-import './redesign/layouts.css';
+import './redesign-panels.css';
 import './scanner.css';
 
 const TABS = ['Summary', 'Volatility', 'Contract'] as const;

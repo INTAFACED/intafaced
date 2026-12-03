@@ -23,8 +23,7 @@ import { perpsCopy } from './copy';
 import { DeskIcon } from './desk-icons';
 import { OptionTicket, useContractName } from './OptionTicket';
 import { deskOptionsCopy } from './options-copy';
-import './redesign/layouts.css';
-import './redesign/overlays.css';
+import './redesign-panels.css';
 import './options.css';
 
 /**
