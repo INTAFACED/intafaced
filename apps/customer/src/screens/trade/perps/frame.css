@@ -386,6 +386,9 @@
 :where(.rd) .account-change {
   margin-block-end: 0;
 }
+:where(.rd) .account-balance {
+  white-space: normal;
+}
 :where(.rd) .account-change[data-sign='down'] {
   --green: var(--lit-down-text);
 }

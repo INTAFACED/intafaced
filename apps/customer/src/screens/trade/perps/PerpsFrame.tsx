@@ -81,7 +81,8 @@ import {
 /**
  * The perp desk's frame, the redesign's: one slim top bar with the layouts, then the shown layout's panels in docked
  * columns (`layouts.ts`). The presets are Trade (the account over the markets, a tall chart, the recent orders over the
- * positions, the order ticket below them), Chart focus, Two charts (a second chart in its own link group), Scanner and P&L.
+ * positions, the order ticket below them), Chart focus, Two charts (a second chart in its own link group), Scanner, P&L and
+ * Options (the chain, payoff and ticket, DeskOptions.tsx).
  * Every border between panels is dragged (or moved with the arrow keys) a grid step at a time; a double click puts it back
  * where the layout's preset has it. Add panel opens the gallery; a panel is dragged by its head onto another, or moved and
  * removed from its ⋮ menu. Each change is kept with the account, or on this device signed out (`layouts-book.ts`).
@@ -845,7 +846,7 @@ const totalsHost = (desk: DeskWorkspaceV2) =>
   ['account', 'positions', 'order-entry', 'orders'].flatMap((type) => desk.panels.filter((panel) => panel.type === type))[0];
 
 /** The panels whose name is drawn as their title; the others' bodies open with a heading of their own. */
-const TITLED: readonly string[] = ['orders', 'order-entry', 'depth', 'tape', 'pnl', 'closed-trades'];
+const TITLED: readonly string[] = ['orders', 'order-entry', 'depth', 'tape', 'pnl', 'closed-trades', 'option-payoff'];
 
 const SIDES = [
   ['start', 'Move to start'],

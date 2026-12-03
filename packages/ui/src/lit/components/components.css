@@ -3478,7 +3478,8 @@ a.lit-button {
   font-size: 0.7857rem;
   font-weight: 500;
 }
-[data-lit-segmented='title'] > .lit-segmented > button[aria-pressed='true'] {
+[data-lit-segmented='title'] > .lit-segmented > button[aria-pressed='true'],
+[data-lit-segmented='title'] > .lit-segmented > button[aria-pressed='true']:hover:not(:disabled) {
   color: var(--lit-text-1);
   font-size: 1.2143rem;
   letter-spacing: -0.0071rem;
@@ -3585,7 +3586,7 @@ a.lit-button {
 /* The order types the venue doesn't offer, folded under the offered ones: small and quiet. `[data-not-offered]` keeps
    this at (0,4,0), above the desk's own quiet chip rule, as the room rule it replaces was. */
 [data-lit-ticket='dense'] [data-lit-part='types'] > * > .lit-button[data-not-offered] {
-  min-block-size: 0;
+  min-block-size: 1.7143rem;
   padding-inline: 0.25rem;
   font-size: 0.82rem;
 }

@@ -295,6 +295,9 @@
   padding: 0;
   gap: 0;
 }
+[data-type='account'] > .pd-panel-body > .lt-note {
+  padding-inline: 1rem;
+}
 /* A panel's own TEST mark, small enough to sit between its title and its figures. */
 .pd-room [data-testid='venue-test'] {
   padding: 0 0.4286rem;
@@ -349,6 +352,9 @@
   .pd-panel-body > * + * {
     margin-block-start: 0.5rem;
   }
+  [data-type='order-entry'] > .pd-panel-body {
+    padding-inline: 0.5rem;
+  }
   .pd-panel-head {
     flex: none;
     height: auto;
@@ -372,8 +378,12 @@
     margin-inline-start: 0;
   }
   :where(.rd) .market-closed {
+    height: auto;
+    min-height: 2.5714rem;
+    flex-wrap: wrap;
     padding: 0;
     background: none;
+    white-space: normal;
   }
   :where(.rd) .topbar-right {
     gap: 0;
