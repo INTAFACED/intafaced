@@ -17,7 +17,7 @@ import { cn } from './cn.js';
  */
 
 /** Left to right and isolated, after any props so a caller cannot undo it; `data-ltr` is the kit's marker for such values. */
-export const LTR = { dir: 'ltr', 'data-ltr': '' } as const;
+const LTR = { dir: 'ltr', 'data-ltr': '' } as const;
 
 export const UNKNOWN = '—';
 export const HIDDEN_MASK = '••••';
