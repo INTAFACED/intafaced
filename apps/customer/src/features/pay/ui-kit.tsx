@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Field as LitField, PageColumn, PageGrid, type FieldProps } from '@intafaced/ui/lit';
+import { Field as LitField, PageColumn, PageGrid, StateBlock, type FieldProps } from '@intafaced/ui/lit';
 
 /**
  * Pay screens' thin adapters over the lit kit (`@intafaced/ui/lit`).
@@ -45,18 +45,12 @@ export function Field(props: FieldProps) {
   return <LitField {...props} />;
 }
 
-/**
- * Empty panel with a caller-owned action (including router links). The lit `StateBlock` takes its action as a label and
- * an href, so this draws the same empty state (`lt-state`) with the caller's action inside it, centred under the words.
- */
+/** Empty panel with a caller-owned action (including router links). */
 export function EmptyState({ title, children, action }: { title: ReactNode; children?: ReactNode; action?: ReactNode }) {
   return (
-    <div data-slot="empty-state">
-      <div data-slot="state-block" data-kind="empty" className="lt-state">
-        <h3 className="lt-state-title">{title}</h3>
-        {children ? <p className="lt-state-body">{children}</p> : null}
-        {action}
-      </div>
+    <div data-slot="empty-state" className="lt-stack">
+      <StateBlock kind="empty" title={title} body={children} />
+      {action ? <div className="lt-actions justify-center">{action}</div> : null}
     </div>
   );
 }

@@ -12,4 +12,5 @@ export const ticketPreviewCopy = defineCopy('trade.futures.venue.preview', {
   'Next step wallet': 'To place it, connect your wallet: it signs each order.',
   'Make wallet go': 'Make a wallet to trade',
   'Connect go': 'Use {name} to trade',
+  'Switch go': 'Switch your wallet to the venue’s network to trade',
 });

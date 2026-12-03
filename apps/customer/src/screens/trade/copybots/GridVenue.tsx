@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Button, KeyValue } from '@intafaced/ui';
+import { Button } from '@intafaced/ui/lit';
 import { add, dec, str } from '../../../data/decimal';
 import { displayAmount } from '../../../shared/money';
 import { useResource } from '../../../shared/resource';
@@ -10,6 +10,7 @@ import type { ApiResult } from '../../../shared/api';
 import type { createRoomApi, GridBot, GridRequest } from './api';
 import { roomCopy } from './copy';
 import type { Failure } from './guard';
+import { KeyValue } from './kit';
 import { InfoNote, RefusalNote } from './parts';
 
 /**
@@ -174,7 +175,7 @@ export function VenueGridFacts({ bot, api, onDone }: { bot: GridBot; api: RoomAp
       {bot.status === 'signing' ? (
         <div className="lt-actions">
           <InfoNote>{t('Nothing is placed until your wallet signs the agent permission.')}</InfoNote>
-          <Button onClick={() => void signNow()} disabled={!owner || busy}>
+          <Button tone="primary" onClick={() => void signNow()} disabled={!owner || busy}>
             {t('Sign the agent permission')}
           </Button>
         </div>
@@ -215,7 +216,7 @@ export function VenueGridWithdraw({ bot, api }: { bot: GridBot; api: RoomApi }) 
     <section aria-label={t('Withdraw')}>
       <InfoNote>{t('You withdraw from the venue with your own wallet. The bot’s agent permission can’t withdraw.')}</InfoNote>
       <div className="lt-actions">
-        <Button variant="secondary" onClick={() => void ask()} disabled={busy}>
+        <Button onClick={() => void ask()} disabled={busy}>
           {t('Withdraw through the bot')}
         </Button>
       </div>

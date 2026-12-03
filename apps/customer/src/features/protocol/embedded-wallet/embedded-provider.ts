@@ -80,6 +80,8 @@ export interface EmbeddedProviderOptions {
   authorised?: boolean;
   /** Called when the page connects it, so a later room's restore finds it connected. */
   onAuthorised?: () => void;
+  /** Called when a room switches it to another chain, so a reload in the same tab starts it there, as an extension wallet keeps its own. */
+  onChain?: (chainId: number) => void;
 }
 
 type Listener = (...args: unknown[]) => void;
@@ -142,6 +144,7 @@ export function embeddedProvider(options: EmbeddedProviderOptions): Eip1193Provi
         if (asked === null || asked <= 0) throw new ProviderRpcError(INVALID_PARAMS, 'Name the chain to switch to as a hex chain id.');
         if (asked !== chainId) {
           chainId = asked;
+          options.onChain?.(chainId);
           emit('chainChanged', toHexChainId(chainId));
         }
         return null;

@@ -351,3 +351,9 @@
     width: min(100%, calc(100vw - 2 * var(--if-gutter)));
   }
 }
+
+/* A follow's dialog holds its copied orders, positions and skips: wide tables, so it takes the wide dialog. Unlayered, so it
+   wins over the kit's dialog width. */
+.lt-dialog:has(> .lt-sheet-body > .cb-follow) {
+  inline-size: min(100vw - 1rem, 80rem);
+}

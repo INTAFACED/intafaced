@@ -557,6 +557,7 @@ function LayoutPanel({ parts, desk, deskMarket, layer, setDesk, applyLink, openA
         view={chartView}
         market={shown}
         test={parts.status.test}
+        venueId={parts.status.venue.id}
         venueName={parts.status.venue.displayName}
         layers={onDesk ? parts.chartLayers : parts.chartLayersOf(shown)}
         head={head}
