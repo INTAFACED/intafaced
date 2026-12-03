@@ -117,6 +117,7 @@ export const identityOperationDecisionSchema = z
           'auth.credential_denied',
           'auth.sub_account_denied',
           'trade.account_restricted',
+          'trade.capability_inactive',
           'identity.account_frozen_self',
         ]),
       })
@@ -127,7 +128,9 @@ export const identityOperationDecisionSchema = z
   .superRefine((decision, ctx) => {
     if (
       decision.status === 'cancelled' &&
-      (decision.code === 'trade.account_restricted' || decision.code === 'identity.account_frozen_self') &&
+      (decision.code === 'trade.account_restricted' ||
+        decision.code === 'trade.capability_inactive' ||
+        decision.code === 'identity.account_frozen_self') &&
       decision.intent.operation.service !== 'svc-trade'
     )
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['code'], message: 'A trading restriction cancels only svc-trade operations' });

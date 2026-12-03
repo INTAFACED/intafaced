@@ -26,6 +26,7 @@ import { createRegistryReader } from './registries/read-api.js';
 import { JetStreamEventBus } from '@intafaced/events';
 import { createIdentityLimitOverrideClient } from './limits/identity-override.js';
 import { createIdentityKycTierClient } from './limits/identity-tier.js';
+import { createIdentityKycGatesClient } from './limits/identity-kyc-gates.js';
 import { PAY_WITHDRAWAL_LIMITS_ENV, loadWithdrawalLimitMode } from './limits/config.js';
 import { createWithdrawalEligibility, ledgerNegativeBalanceSource } from './withdrawals/eligibility.js';
 import { PurchaseHoldService } from './withdrawals/purchase-holds/service.js';
@@ -370,6 +371,9 @@ if (process.env[PAY_WITHDRAWAL_LIMITS_ENV]?.trim()) {
 const kycTierSource = env.IDENTITY_URL
   ? createIdentityKycTierClient({ baseUrl: env.IDENTITY_URL, internalSecret: env.INTERNAL_SERVICE_SECRET, s2s: s2sKey })
   : undefined;
+const kycGatesSource = env.IDENTITY_URL
+  ? createIdentityKycGatesClient({ baseUrl: env.IDENTITY_URL, internalSecret: env.INTERNAL_SERVICE_SECRET, s2s: s2sKey })
+  : undefined;
 // A founder's override for one customer and asset (J-ops-console-04 #12) comes from the same identity service, per request.
 const limitOverrideSource = env.IDENTITY_URL
   ? createIdentityLimitOverrideClient({ baseUrl: env.IDENTITY_URL, internalSecret: env.INTERNAL_SERVICE_SECRET, s2s: s2sKey })
@@ -387,6 +391,8 @@ const payGuards = buildPayGuards({
   sql,
   ledger,
   kycTierOf: kycTierSource,
+  kycGatesOf: kycGatesSource,
+  kycGatesMode: 'required',
   limitOverrideOf: limitOverrideSource,
   limitSource,
   custodyPolicyMode: loadCustodyPolicyMode(process.env),
