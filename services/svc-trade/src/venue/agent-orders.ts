@@ -64,8 +64,9 @@ import { AGENT_ORDER_PREFIX, orderOriginOf, UserVenueDoorError, type UserVenueDo
  * fill on the person's own sub-account, which their wallet controls.
  *
  * One signer per agent key, in this process (agent-cap.ts: "the service holding the agent key runs exactly one signer for
- * it"); its reservations for signed orders with no definite answer are in memory, and the venue's own record of resting
- * orders is read on every check.
+ * it"); every cap check reads both in-memory reservations and every stored signed order or leverage change on the
+ * sub-account without a definite venue answer (`door.pendingAgentActions`), alongside the venue's own record of resting
+ * orders, so a restart never forgets an unsettled signed order.
  */
 
 /** The scopes an assistant's key may hold, and the one it must: trading, never moving funds or settings. */
@@ -650,6 +651,7 @@ export class AgentOrders {
         marks: look(holding),
         priceMarks: look(priced),
         bounds: this.deps.values.bounds,
+        pending: (account) => this.deps.door.pendingAgentActions(a.userId, account),
         now: this.deps.now,
       });
       this.signers.set(a.agentAddress, s);

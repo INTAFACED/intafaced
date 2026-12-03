@@ -364,6 +364,7 @@ export interface CopyServiceOptions {
 export interface VenueFollowsPort {
   bind(followerId: string, followId: string, accountId: string, quoteAsset: string, at: Date): Promise<void>;
   copiedOrders(followId: string, followerId: string): Promise<CopyPosition[] | null>;
+  followResult(follow: CopyFollow, now: Date): Promise<FollowResult | null>;
 }
 
 type FollowRef = { followId: string };
@@ -1686,6 +1687,9 @@ export class CopyService {
         throw new CopyError('sessionLoss must not be negative', 'trade.copy_envelope_invalid');
       }
       if (sessionLoss >= gated.envelope.maxLoss) {
+        if (followRelationshipState(follow) === 'ACTIVE') {
+          await store.saveFollow(applyCopyPause(follow));
+        }
         throw new CopyError(
           `Session loss ${formatAmount(sessionLoss)} exceeds follower loss cap ${formatAmount(gated.envelope.maxLoss)}`,
           'trade.copy_cap_exceeded',
@@ -1865,14 +1869,23 @@ export class CopyService {
     };
   }
 
-  private async currentResultFigure(follow: CopyFollow): Promise<{ figure: Amount | null; missing: string | null }> {
-    if (this.readResultFigure) return this.readResultFigure(follow);
-    if (!this.sql) return { figure: null, missing: 'followResult' };
-    const result = await readFollowResult(this.sql, follow, {
+  private async readFollowResultFor(follow: CopyFollow): Promise<FollowResult | null> {
+    if (this.venueFollows) {
+      const onVenue = await this.venueFollows.followResult(follow, this.now());
+      if (onVenue) return onVenue;
+    }
+    if (!this.sql) return null;
+    return readFollowResult(this.sql, follow, {
       lookupFollowerFillFee: this.lookupFollowerFillFee,
       lookupMark: this.lookupMark,
       now: this.now(),
     });
+  }
+
+  private async currentResultFigure(follow: CopyFollow): Promise<{ figure: Amount | null; missing: string | null }> {
+    if (this.readResultFigure) return this.readResultFigure(follow);
+    const result = await this.readFollowResultFor(follow);
+    if (!result) return { figure: null, missing: 'followResult' };
     const figured = followResultFigure(result);
     return {
       figure: figured.figure === null ? null : parseAmount(figured.figure),
@@ -2134,13 +2147,11 @@ export class CopyService {
   /** Caller's own follow. Another account's id is not found. */
   async result(principal: Principal, followId: string): Promise<FollowResult> {
     requireScope(principal, 'trade:read');
-    if (!this.sql) throw new CopyError('copy result is not mounted', 'trade.copy_unavailable');
+    if (!this.sql && !this.venueFollows) throw new CopyError('copy result is not mounted', 'trade.copy_unavailable');
     const follow = await this.requireOwnedFollow(this.store, principal, followId);
-    return readFollowResult(this.sql, follow, {
-      lookupFollowerFillFee: this.lookupFollowerFillFee,
-      lookupMark: this.lookupMark,
-      now: this.now(),
-    });
+    const result = await this.readFollowResultFor(follow);
+    if (!result) throw new CopyError('copy result is not mounted', 'trade.copy_unavailable');
+    return result;
   }
 
   /** Oldest first. Window and limit are required; a blank limit is refused. */

@@ -56,6 +56,8 @@ import {
   protocolVenueWalletAuthorizeInputSchema,
   protocolVenueWalletChallengeInputSchema,
   protocolVenueWalletChallengeOutputSchema,
+  protocolVenueWalletCheckInputSchema,
+  protocolVenueWalletCheckOutputSchema,
   protocolVenueWalletConnectionSchema,
   protocolVenueWalletDisconnectedOutputSchema,
   protocolVenueWalletOpenInputSchema,
@@ -608,6 +610,27 @@ export const PROTOCOL_VENUE_WALLET_AUTHORIZE = defineProcedure({
   ],
 });
 
+/**
+ * svc-protocol `venueWallet.check`: svc-trade asks it as an authenticated service before preparing or first-submitting
+ * a signed venue action on `address`. Refuses any wallet on the sanctions list (or while the list is blank), or any
+ * wallet that has no live venue-wallet connection (and is not the person's own recorded embedded wallet).
+ */
+export const PROTOCOL_VENUE_WALLET_CHECK = defineProcedure({
+  ...serviceBase,
+  name: 'protocol.venueWallet.check',
+  kind: 'mutation',
+  path: 'venueWallet.check',
+  access: SIGNATURE_PREPARE_SERVICES,
+  refusals: join(VENUE_SANCTIONS, refuse('PRECONDITION_FAILED', 'protocol.venue_connection_none', 'protocol.venue_connection_expired')),
+  input: protocolVenueWalletCheckInputSchema,
+  output: protocolVenueWalletCheckOutputSchema,
+  samples: [
+    { verdict: 'accept', input: { userId: ID, address: ADDRESS } },
+    { verdict: 'refuse', input: { userId: 'not-a-uuid', address: ADDRESS } },
+    { verdict: 'refuse', input: { userId: ID, address: '0x12' } },
+  ],
+});
+
 // ── embeddedWallet (`embeddedWalletTrpcError`) ───────────────────────────────────────────────────────────────────
 
 export const PROTOCOL_EMBEDDED_WALLET_STATUS = defineProcedure({
@@ -719,6 +742,7 @@ export const PROTOCOL_WALLET_PROCEDURES = [
   PROTOCOL_VENUE_WALLET_STATUS,
   PROTOCOL_VENUE_WALLET_DISCONNECT,
   PROTOCOL_VENUE_WALLET_AUTHORIZE,
+  PROTOCOL_VENUE_WALLET_CHECK,
   PROTOCOL_EMBEDDED_WALLET_STATUS,
   PROTOCOL_EMBEDDED_WALLET_CREATE,
   PROTOCOL_EMBEDDED_WALLET_OUTCOME,
