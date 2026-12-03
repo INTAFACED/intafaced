@@ -179,7 +179,8 @@ async function webauthn() {
 /**
  * A TEST passkey saved on `session`'s account through identity's own doors, standing in for a device: a P-256 key
  * held here, attestation "none", for the stack's relying party (localhost) and the customer app's localhost origin. A
- * passkey, unlike an authenticator app, leaves password sign-in as it was, so api() sessions keep working.
+ * passkey, unlike an authenticator app, leaves password sign-in as it was. A first passkey ends the
+ * account's other sessions: sign in again for them.
  */
 export async function testPasskey(session) {
   const w = await webauthn();
