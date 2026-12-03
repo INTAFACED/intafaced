@@ -72,6 +72,8 @@ export interface MarketTableProps<R extends MarketRow = MarketRow> {
   mode?: 'simple' | 'pro';
   /** Rows numbered from 1 in the order shown, under this header (a watchlist's rank column). */
   numbered?: string;
+  /** Figure columns between the market and its price (a watchlist's day change, before the price). */
+  lead?: readonly Column<R>[];
   /** More figure columns after the change (a perpetual's funding, its open interest). */
   columns?: readonly Column<R>[];
   /**
@@ -111,15 +113,17 @@ export function MarketName({ symbol, name }: { symbol: string; name?: string }) 
 }
 
 export function MarketTable<R extends MarketRow = MarketRow>(props: MarketTableProps<R>) {
-  const { rows, loadingRows, columns: extra = [] } = props;
+  const { rows, loadingRows, columns: extra = [], lead = [] } = props;
   if (loadingRows !== undefined && loadingRows > 0 && rows.length === 0) {
     const placeholders = Array.from({ length: loadingRows }, (_, i) => PLACEHOLDER(i));
-    const blank: Column<MarketRow>[] = extra.map((c) => ({ key: c.key, label: c.label, align: c.align, cell: () => null }));
+    const blank = (columns: readonly Column<R>[]): Column<MarketRow>[] =>
+      columns.map((c) => ({ key: c.key, label: c.label, align: c.align, cell: () => null }));
     return (
       <MarketGrid<MarketRow>
         {...props}
         rows={placeholders}
-        extra={blank}
+        lead={blank(lead)}
+        extra={blank(extra)}
         loading
         action={props.action ? () => null : undefined}
         rowMarks={undefined}
@@ -127,7 +131,7 @@ export function MarketTable<R extends MarketRow = MarketRow>(props: MarketTableP
       />
     );
   }
-  return <MarketGrid<R> {...props} extra={extra} loading={false} />;
+  return <MarketGrid<R> {...props} lead={lead} extra={extra} loading={false} />;
 }
 
 function MarketGrid<R extends MarketRow>({
@@ -139,6 +143,7 @@ function MarketGrid<R extends MarketRow>({
   rowMarks,
   mode,
   numbered,
+  lead,
   extra,
   loading,
   sort,
@@ -148,7 +153,8 @@ function MarketGrid<R extends MarketRow>({
   pickLabel,
   dense,
   scroll,
-}: Omit<MarketTableProps<R>, 'columns' | 'pickLabel' | 'action' | 'rowMarks'> & {
+}: Omit<MarketTableProps<R>, 'columns' | 'lead' | 'pickLabel' | 'action' | 'rowMarks'> & {
+  lead: readonly Column<R>[];
   extra: readonly Column<R>[];
   loading: boolean;
   pickLabel?: (row: R) => string;
@@ -158,6 +164,7 @@ function MarketGrid<R extends MarketRow>({
   const hasTrend = labels.trend !== undefined && (loading || rows.some((r) => (r.trend?.length ?? 0) > 1));
   const hasVolume = labels.volume !== undefined && (loading || rows.some((r) => r.volume != null));
   const rank = new Map(rows.map((r, i) => [r.id, i + 1]));
+  const marked = (c: Column<R>): Column<R> => ({ ...c, cellMarks: (r: R) => ({ ...c.cellMarks?.(r), 'data-extra': 'true' }) });
   const columns: Column<R>[] = [];
   if (numbered !== undefined)
     columns.push({
@@ -185,6 +192,7 @@ function MarketGrid<R extends MarketRow>({
           <MarketName symbol={r.symbol} name={r.name} />
         ),
     },
+    ...lead.map(marked),
     { key: 'price', label: labels.price, align: 'end', sortType: 'decimal', cell: (r) => (loading ? null : <Price value={r.price} />) },
   );
   if (labels.change !== undefined)
@@ -195,12 +203,7 @@ function MarketGrid<R extends MarketRow>({
       sortType: 'decimal',
       cell: (r) => (loading ? null : <Pct value={r.change} />),
     });
-  columns.push(
-    ...extra.map((c) => ({
-      ...c,
-      cellMarks: (r: R) => ({ ...c.cellMarks?.(r), 'data-extra': 'true' }),
-    })),
-  );
+  columns.push(...extra.map(marked));
   if (hasTrend)
     columns.push({
       key: 'trend',
