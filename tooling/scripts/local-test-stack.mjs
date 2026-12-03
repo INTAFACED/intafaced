@@ -384,9 +384,27 @@ const SECRET_NAMES = [
   'tradeAgentKeySeed',
 ];
 
-export const LOCAL_TEST_SECRET_SLOTS = [...SECRET_NAMES, 'adminSession'];
+export const LOCAL_TEST_SECRET_SLOTS = [...SECRET_NAMES, 'adminSession', 'edgePrincipalPrivateKey'];
+
+export function edgePrincipalPublicKeyFromPrivate(privateKey) {
+  const priv = crypto.createPrivateKey({ key: Buffer.from(privateKey, 'base64url'), format: 'der', type: 'pkcs8' });
+  if (priv.asymmetricKeyType !== 'ed25519') throw new Error('EDGE_PRINCIPAL_PRIVATE_KEY must be an Ed25519 key');
+  return crypto.createPublicKey(priv).export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64url');
+}
+
+function isValidEd25519PrivateKey(value) {
+  if (typeof value !== 'string' || value.length < 40) return false;
+  try {
+    return edgePrincipalPublicKeyFromPrivate(value).length === 43;
+  } catch {
+    return false;
+  }
+}
 
 export function mintLocalTestSecret(slot) {
+  if (slot === 'edgePrincipalPrivateKey') {
+    return crypto.generateKeyPairSync('ed25519').privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64url');
+  }
   return crypto.randomBytes(32).toString(slot === 'adminSession' ? 'base64url' : 'hex');
 }
 
@@ -406,6 +424,10 @@ export function loadOrCreateSecrets() {
   }
   if (!/^[A-Za-z0-9_-]{43}$/.test(s.adminSession ?? '')) {
     s.adminSession = mintLocalTestSecret('adminSession');
+    changed = true;
+  }
+  if (!isValidEd25519PrivateKey(s.edgePrincipalPrivateKey)) {
+    s.edgePrincipalPrivateKey = mintLocalTestSecret('edgePrincipalPrivateKey');
     changed = true;
   }
   s.s2sKeys ??= {};
@@ -1333,6 +1355,7 @@ const notifyNoticesWanted = () => (notifyNoticesOff() ? 'off' : 'on');
 
 export const PLAN_SECRETS = {
   ...Object.fromEntries(SECRET_NAMES.map((n) => [n, 'x'.repeat(64)])),
+  edgePrincipalPrivateKey: mintLocalTestSecret('edgePrincipalPrivateKey'),
   s2sKeys: Object.fromEntries(S2S_SERVICES.map((svc) => [svc, { kid: `${svc}.local`, x: 'x'.repeat(43), key: 'x' }])),
 };
 
@@ -1373,6 +1396,11 @@ function commonEnv(secrets, name, port) {
     NATS_URL: `nats://${HOST}:${PORTS.nats}`,
     NATS_STREAM_PREFIX: STREAM_PREFIX,
     EDGE_PRINCIPAL_SECRET: secrets.edgePrincipal,
+    // Asymmetric principal verification (receivers verify with the edge's public key; svc-edge overrides with its
+    // private key and drops the public-key-only fields). LOCAL TEST limits, never owner decisions.
+    EDGE_PRINCIPAL_PUBLIC_KEY: edgePrincipalPublicKeyFromPrivate(secrets.edgePrincipalPrivateKey),
+    EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: '30',
+    EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS: '5',
     INTERNAL_SERVICE_SECRET: secrets.internal,
     ...s2sEnv(secrets, name),
     INTERNAL_SERVICE_BODY_BIND: 'accept-both',
