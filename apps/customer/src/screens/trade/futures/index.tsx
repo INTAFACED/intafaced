@@ -49,7 +49,7 @@ import {
 import { deskCopy } from './desk-copy';
 import { isPlaneOff } from './refusals';
 import { useVenueMode } from '../../../features/trade/use-venue-mode';
-import { VenueFuturesDesk } from './VenueFuturesDesk';
+import PerpsScreen from '../perps';
 import { PublicVenueDesk } from './PublicVenueDesk';
 import { useVenueMarketStates } from '../../../data/venue-market-states';
 import { RegionNote } from './notes';
@@ -70,7 +70,7 @@ export default function FuturesScreen(props: ScreenProps) {
       </div>
     );
   }
-  if (venue.mode === 'on') return <VenueFuturesDesk mode={venue} symbol={new URLSearchParams(props.search).get('symbol')} />;
+  if (venue.mode === 'on') return <PerpsScreen {...props} />;
   return <OffFuturesScreen {...props} />;
 }
 
