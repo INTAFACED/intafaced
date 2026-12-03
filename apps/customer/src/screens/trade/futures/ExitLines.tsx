@@ -20,7 +20,7 @@ import { displayAmount } from '../../../shared/money';
 import { useChartOverlay, useChartPricesInView } from '../../../shared/chart-overlay';
 import { chartValue } from '../../../shared/chart-value';
 import type { VenueMarket, VenueOrder, VenuePosition } from '../../../features/trade/venue-api';
-import { outcomeText, useVenueApi } from '../../../features/trade/venue/VenueKit';
+import { outcomeText, useVenueApi, useWhenConnected } from '../../../features/trade/venue/VenueKit';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import type { ChartOrderHost } from '../../charts/chart-host';
 import { snapToTick } from '../../charts/trading/chart-orders';
@@ -89,6 +89,7 @@ export function ExitLines({
   const { hideBalances } = useDeskView();
   const venue = useVenueApi();
   const sign = useSignPrepared(owner);
+  const connected = useWhenConnected(owner);
   const exitSigner = useExitSigner(owner);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [note, setNote] = useState<Note | null>(null);
@@ -176,13 +177,15 @@ export function ExitLines({
     void work(async () => {
       const chosen = exitSigner();
       if ('refusal' in chosen) return setNote({ tone: 'bad', text: chosen.refusal.message, code: chosen.refusal.code });
-      const asked = await venue.moveTrigger({
-        owner,
-        symbol: market.symbol,
-        venueClientOrderId: order.venueClientOrderId!,
-        triggerPrice: to,
-        signer: chosen.signer,
-      });
+      const asked = await connected(() =>
+        venue.moveTrigger({
+          owner,
+          symbol: market.symbol,
+          venueClientOrderId: order.venueClientOrderId!,
+          triggerPrice: to,
+          signer: chosen.signer,
+        }),
+      );
       if (!asked.ok) return setNote({ tone: 'bad', text: t('Not moved', { detail: asked.message }), code: asked.code ?? null });
       const result = await sign(asked.data);
       const refused = refusalOf(result, (r) => outcomeText(v, r));
@@ -197,17 +200,20 @@ export function ExitLines({
     void work(async () => {
       const chosen = exitSigner();
       if ('refusal' in chosen) return setNote({ tone: 'bad', text: chosen.refusal.message, code: chosen.refusal.code });
-      const created = await venue.createProtection({
-        owner,
-        symbol: market.symbol,
-        kind: 'stop_loss',
-        side: closingSide(position.side),
-        quantity: position.size,
-        triggerPrice: at,
-        triggerSource: 'mark',
-        clientOrderId: protectionClientId(Date.now(), counter.current++),
-        signer: chosen.signer,
-      });
+      const clientOrderId = protectionClientId(Date.now(), counter.current++);
+      const created = await connected(() =>
+        venue.createProtection({
+          owner,
+          symbol: market.symbol,
+          kind: 'stop_loss',
+          side: closingSide(position.side),
+          quantity: position.size,
+          triggerPrice: at,
+          triggerSource: 'mark',
+          clientOrderId,
+          signer: chosen.signer,
+        }),
+      );
       if (!created.ok) return setNote({ tone: 'bad', text: t('Not moved', { detail: created.message }), code: created.code ?? null });
       if (created.data.restsOn !== 'venue') return setNote({ tone: 'bad', text: t('Stop not on venue') });
       const result = await sign(created.data);

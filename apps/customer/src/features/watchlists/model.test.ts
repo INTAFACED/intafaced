@@ -7,6 +7,7 @@ import {
   createList,
   hasSymbol,
   listedSymbol,
+  moveSymbol,
   nextSort,
   quoteState,
   removeSymbol,
@@ -191,5 +192,19 @@ describe('the device view', () => {
     store.data['intafaced.customer.watchlists.view.v1:u1'] = '{"sort":{"column":"nope","direction":"asc"},"widths":{"last":9999}}';
     expect(readWatchlistView('u1', store)).toEqual({ sort: null, widths: {} });
     expect(readWatchlistView('u1', null)).toEqual(DEFAULT_VIEW);
+  });
+});
+
+describe('moving a symbol', () => {
+  const section = (id: string, symbols: string[]) => ({ id, title: id, collapsed: false, symbols });
+  const lists: WatchlistsValue = [{ id: 'mine', name: 'Mine', flag: null, sections: [section('a', ['A', 'B']), section('b', ['C'])] }];
+  const order = (value: WatchlistsValue) => value[0]!.sections.map((one) => one.symbols);
+
+  it('trades places with its neighbour, across a section’s edge too, and stops at the ends', () => {
+    expect(order(moveSymbol(lists, 'mine', 'B', -1))).toEqual([['B', 'A'], ['C']]);
+    expect(order(moveSymbol(lists, 'mine', 'B', 1))).toEqual([['A', 'C'], ['B']]);
+    expect(order(moveSymbol(lists, 'mine', 'A', -1))).toEqual([['A', 'B'], ['C']]);
+    expect(order(moveSymbol(lists, 'mine', 'C', 1))).toEqual([['A', 'B'], ['C']]);
+    expect(order(moveSymbol(lists, 'mine', 'GONE', 1))).toEqual([['A', 'B'], ['C']]);
   });
 });

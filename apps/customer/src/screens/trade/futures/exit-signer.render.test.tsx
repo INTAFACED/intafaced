@@ -15,6 +15,10 @@ import { useExitSigner, useSignPrepared } from './VenueProtect';
 const submit = vi.fn();
 const walletSign = vi.fn();
 const walletState: { address?: string; guard?: { ok: boolean } } = {};
+vi.mock('../../../features/protocol/venue-wallet/connect-wallet', async (original) => ({
+  ...(await original<typeof import('../../../features/protocol/venue-wallet/connect-wallet')>()),
+  useConnectWallet: () => async () => ({ ok: true }),
+}));
 vi.mock('../../../features/trade/venue/VenueKit', async (original) => {
   const real = await original<typeof import('../../../features/trade/venue/VenueKit')>();
   return { ...real, useVenueApi: () => ({ submit }) };

@@ -7,7 +7,7 @@ import { refusalOf, useExitSigner, useSignPrepared } from '../../../screens/trad
 import { compareDecimal } from '../../../data/decimal';
 import { draftId, keys, type ProtectionView, type VenueMarket, type VenuePosition, type VenueUp } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
-import { outcomeText, useVenueApi, type RunAction } from '../venue/VenueKit';
+import { outcomeText, useVenueApi, useWhenConnected, type RunAction } from '../venue/VenueKit';
 import { venueCopy } from '../venue/venue-copy';
 import { Known } from '../venue/volt/VoltVenue';
 import { marginRatio, preLiquidationStop } from './positions-math';
@@ -101,6 +101,7 @@ export function PreLiquidationStopPanel({
   const v = venueCopy.useCopy().t;
   const api = useVenueApi();
   const sign = useSignPrepared(owner);
+  const connected = useWhenConnected(owner);
   const exitSigner = useExitSigner(owner);
   const [level, setLevel] = useState('');
   const [said, setSaid] = useState<{ tone: 'ok' | 'refused'; text: string } | null>(null);
@@ -152,17 +153,20 @@ export function PreLiquidationStopPanel({
       // The stop is an order resting on the venue: signed by the room's trading session key where the venue needs one.
       const chosen = exitSigner();
       if ('refusal' in chosen) return setSaid({ tone: 'refused', text: chosen.refusal.message });
-      const created = await api.createProtection({
-        signer: chosen.signer,
-        owner,
-        symbol: position.symbol,
-        kind: 'stop_loss',
-        side: closingSide(position.side),
-        quantity: position.size,
-        triggerPrice: at.trigger,
-        triggerSource: 'mark',
-        clientOrderId: idOf(bpsOf(typed)!, press.current.id),
-      });
+      const clientOrderId = idOf(bpsOf(typed)!, press.current.id);
+      const created = await connected(() =>
+        api.createProtection({
+          signer: chosen.signer,
+          owner,
+          symbol: position.symbol,
+          kind: 'stop_loss',
+          side: closingSide(position.side),
+          quantity: position.size,
+          triggerPrice: at.trigger,
+          triggerSource: 'mark',
+          clientOrderId,
+        }),
+      );
       if (!created.ok) return setSaid({ tone: 'refused', text: created.message });
       if (created.data.restsOn !== 'venue') return setSaid({ tone: 'refused', text: t('plsWhy_noMark', words) });
       const answer = await sign(created.data);

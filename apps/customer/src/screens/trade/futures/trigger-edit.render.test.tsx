@@ -18,6 +18,10 @@ const run: RunAction = (intent) => {
   sent.push(intent);
   return Promise.resolve({ kind: 'unknown', clientOrderId: null, nonce: '1' });
 };
+vi.mock('../../../features/protocol/venue-wallet/connect-wallet', async (original) => ({
+  ...(await original<typeof import('../../../features/protocol/venue-wallet/connect-wallet')>()),
+  useConnectWallet: () => async () => ({ ok: true }),
+}));
 vi.mock('../../../features/trade/venue/VenueKit', async (original) => {
   const real = await original<typeof import('../../../features/trade/venue/VenueKit')>();
   return {

@@ -45,6 +45,7 @@ export function Panel({
   type,
   title,
   account = false,
+  figures,
   tools,
   children,
 }: {
@@ -57,6 +58,8 @@ export function Panel({
   title?: string;
   /** A panel on the whole account: no market to search or link. */
   account?: boolean;
+  /** What sits right after the market's search field. */
+  figures?: React.ReactNode;
   /** The panel's own keys, before the ⋮ menu. */
   tools?: React.ReactNode;
   children: React.ReactNode;
@@ -90,7 +93,8 @@ export function Panel({
             data-group={head.link?.group ?? '1'}
           />
         )}
-        {account || type === 'watchlist' ? null : <MarketSearch head={head} />}
+        {account || type === 'watchlist' || type === 'scanner' ? null : <MarketSearch head={head} />}
+        {figures}
         <span className="chrome-actions">
           {tools}
           <Menu

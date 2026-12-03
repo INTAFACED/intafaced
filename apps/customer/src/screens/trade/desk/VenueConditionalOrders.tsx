@@ -10,7 +10,7 @@ import {
   type SpotLegView,
   type VenueMarket,
 } from '../../../features/trade/venue-api';
-import { VENUE_POLL_MS, heldKeys, outcomeText, useVenueApi } from '../../../features/trade/venue/VenueKit';
+import { VENUE_POLL_MS, heldKeys, outcomeText, useVenueApi, useWhenConnected } from '../../../features/trade/venue/VenueKit';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { refusalOf, useExitSigner, useSignPrepared, type Refusal } from '../futures/VenueProtect';
 import { canonical } from '../futures/venue-protect-logic';
@@ -66,6 +66,7 @@ function ConditionalForm({ market, owner, venueName }: { market: VenueMarket; ow
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
   const sign = useSignPrepared(owner);
+  const connected = useWhenConnected(owner);
   const personSigner = useExitSigner(owner);
   const [kind, setKind] = useState<SpotConditionalKind>('stop_limit');
   const [side, setSide] = useState<'buy' | 'sell'>('sell');
@@ -151,7 +152,7 @@ function ConditionalForm({ market, owner, venueName }: { market: VenueMarket; ow
     }
     busy.current = true;
     try {
-      const created = await venue.createSpotOrder(req);
+      const created = await connected(() => venue.createSpotOrder(req));
       if (!created.ok) return setRefusal({ message: created.message, code: created.code ?? null });
       const made = created.data;
       if (made.restsOn === 'venue') {
@@ -310,6 +311,7 @@ export function AgentPermission({ owner }: { owner: string }) {
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
   const sign = useSignPrepared(owner);
+  const connected = useWhenConnected(owner);
   const agent = useVenueRead((signal) => venue.spotAgent(owner, signal), `spot-agent:${owner}`, VENUE_POLL_MS);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [accepted, setAccepted] = useState(false);
@@ -322,7 +324,7 @@ export function AgentPermission({ owner }: { owner: string }) {
     setRefusal(null);
     setRevokedNote(false);
     try {
-      const prepared = await venue.prepareSpotAgent(owner);
+      const prepared = await connected(() => venue.prepareSpotAgent(owner));
       if (!prepared.ok) return setRefusal({ message: prepared.message, code: prepared.code ?? null });
       const answer = await sign(prepared.data);
       const refused = refusalOf(answer, (r) => outcomeText(v, r));

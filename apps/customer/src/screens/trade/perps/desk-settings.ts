@@ -99,10 +99,11 @@ export function withoutOrderDefaults(value: DeskSettingsValue): DeskSettingsValu
   return rest;
 }
 
-/** The settings with one table's sorting kept; past the most tables a record holds, the one sorted longest ago is forgotten. */
-function withTableSort(value: DeskSettingsValue, table: string, sort: DeskTableSort): DeskSettingsValue {
+/** The settings with one table's sorting kept (null: forgotten); past the most tables a record holds, the one sorted longest ago is forgotten. */
+function withTableSort(value: DeskSettingsValue, table: string, sort: DeskTableSort | null): DeskSettingsValue {
   const { [table]: _old, ...others } = value.sorts ?? {};
-  return { ...value, sorts: Object.fromEntries([...Object.entries(others), [table, sort] as const].slice(-DESK_TABLE_SORTS_MAX)) };
+  const sorts = sort ? [...Object.entries(others), [table, sort] as const] : Object.entries(others);
+  return { ...value, sorts: Object.fromEntries(sorts.slice(-DESK_TABLE_SORTS_MAX)) };
 }
 
 export type DeskSettingsRecord = ReturnType<typeof useDeskSettings>;

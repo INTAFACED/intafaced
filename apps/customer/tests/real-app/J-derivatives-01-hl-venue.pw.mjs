@@ -47,13 +47,14 @@ test.beforeAll(async ({ browser }) => {
 });
 
 /**
- * Live only: the new desk's day P&L reads the account's history, so each live run asks for it once, before any write,
- * and its recording holds the answer every replay serves. Each worker writes the recording afresh, so each one asks.
+ * Live only: the new desk reads the account's value and order history, so each live run asks for both once, before any write,
+ * and its recording holds the answers every replay serves. Each worker writes the recording afresh, so each one asks.
  */
 test.beforeAll(async () => {
   if (venue.kind !== 'hl-testnet') return;
   const me = await api(run.read().account);
   doorOk(await me.get(`/api/v1/venue/account-history?owner=${venue.trader}&range=day`));
+  doorOk(await me.get(`/api/v1/venue/orders/history?owner=${venue.trader}`));
 });
 
 /** The desk on BTC-PERP with the wallet connected, and the contract as the venue's own record lists it. */

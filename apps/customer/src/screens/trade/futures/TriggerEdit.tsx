@@ -3,7 +3,7 @@ import { Button } from '@intafaced/ui/lit';
 import { DecimalInput, Sheet } from '@intafaced/ui/lit/templates';
 import { displayAmount } from '../../../shared/money';
 import type { VenueMarket, VenueOrder, VenueUp } from '../../../features/trade/venue-api';
-import { outcomeText, useVenueApi, word } from '../../../features/trade/venue/VenueKit';
+import { outcomeText, useVenueApi, useWhenConnected, word } from '../../../features/trade/venue/VenueKit';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { placesOf } from '../desk/text';
 import { exitLinesCopy } from './exit-lines-copy';
@@ -37,6 +37,7 @@ export function TriggerEdit({
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
   const sign = useSignPrepared(owner);
+  const connected = useWhenConnected(owner);
   const exitSigner = useExitSigner(owner);
   const [price, setPrice] = useState(order.trigger.price);
   const [note, setNote] = useState<Note | null>(null);
@@ -55,13 +56,15 @@ export function TriggerEdit({
     try {
       const chosen = exitSigner();
       if ('refusal' in chosen) return setNote({ tone: 'bad', text: chosen.refusal.message, code: chosen.refusal.code });
-      const asked = await venue.moveTrigger({
-        owner,
-        symbol: order.symbol,
-        venueClientOrderId: order.venueClientOrderId!,
-        triggerPrice: to,
-        signer: chosen.signer,
-      });
+      const asked = await connected(() =>
+        venue.moveTrigger({
+          owner,
+          symbol: order.symbol,
+          venueClientOrderId: order.venueClientOrderId!,
+          triggerPrice: to,
+          signer: chosen.signer,
+        }),
+      );
       if (!asked.ok) return setNote({ tone: 'bad', text: t('Not moved', { detail: asked.message }), code: asked.code ?? null });
       const refused = refusalOf(await sign(asked.data), (r) => outcomeText(v, r));
       setNote(

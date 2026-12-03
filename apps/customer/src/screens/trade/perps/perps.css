@@ -211,6 +211,15 @@
   min-block-size: 1.7143rem;
   inline-size: 100%;
 }
+/* The asset panel and the options chain name their market beside the search key. */
+.pd :is([data-type='asset'], [data-type='option-chain']) .pd-panel-search [data-part='box'] {
+  inline-size: 8.5714rem;
+}
+.pd :is([data-type='asset'], [data-type='option-chain']) .pd-panel-search [data-part='box'] input {
+  padding: 0;
+  color: var(--text);
+  font-weight: 600;
+}
 .pd .pd-panel-search:focus-within [data-part='box'] {
   inline-size: 9rem;
   border-color: var(--border);
@@ -249,8 +258,7 @@
 
 /* The widgets' own cards lie flat in their panel: the panel is the box, so no card sits inside another. */
 .pd-panel-body > .lt-panel,
-.pd-panel-body > .lt-stack > .lt-panel,
-.pd-ticket > .lt-stack > .lt-panel {
+.pd-panel-body > .lt-stack > .lt-panel {
   border-color: transparent;
   border-radius: 0;
   background: transparent;
@@ -258,25 +266,8 @@
   padding-inline: 0;
 }
 
-/* The perpetual ticket's box lays nothing out: the ticket sits in its panel as if the box were not there. */
-.pd-ticket:not([hidden]) {
-  display: contents;
-}
-/* The option ticket lies flat in its panel too. */
-.pd-option-ticket > section {
-  padding: 0;
-  border: 0;
-  background: transparent;
-}
-/* The phone's Long and Short bring up the perpetual ticket: not while the option ticket is the one shown. */
-.pd:has(.pd-option-ticket) [data-testid='venue-phone-bar'] {
-  display: none;
-}
-/* The options panels keep their tabs whole, and their figures in tight rows so the payoff's line shows with them. */
-.pd-panel[data-type='option-chain'] > .pd-panel-body > * {
-  flex: none;
-}
-.pd :is(.pd-option-ticket, .pd-panel[data-type='option-payoff']) .lt-kv > div {
+/* A contract's result keeps its figures in tight rows, so its line shows with them. */
+.pd-panel:is([data-type='option-payoff'], [data-type='option-chain']) .lt-kv > div {
   min-block-size: 0;
   padding-block: 0.25rem;
 }

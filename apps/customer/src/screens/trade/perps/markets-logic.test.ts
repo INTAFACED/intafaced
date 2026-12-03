@@ -2,7 +2,7 @@
 // search's Recent and Popular groups and its filters, and the recent picks kept in this browser.
 import { describe, expect, it } from 'vitest';
 import type { VenueMarket } from '../../../features/trade/venue-api';
-import { readRecent, rememberRecent, rowOf, rowsOf, searchGroups, sortDeskRows } from './markets-logic';
+import { dailyFigures, pressedSort, readRecent, rememberRecent, rowOf, rowsOf, searchGroups, sortDeskRows } from './markets-logic';
 
 function market(symbol: string, kind: 'perpetual' | 'spot', fig: { mark?: string; rate?: string; oi?: string } = {}): VenueMarket {
   return {
@@ -32,8 +32,10 @@ describe('rows', () => {
     // 0.0000125 per interval is 0.00125%: scaled bigint, no float.
     expect(btc.fundingPct).toBe('0.00125');
     expect(rowOf('ETH-PERP', LISTING).fundingPct).toBe('-0.002');
-    expect(btc.openInterest).toBe('10');
+    // Open interest by value: 10 BTC at 97,000.5.
+    expect(btc.openInterest).toBe('970005');
     expect(rowOf('SOL-PERP', LISTING)).toMatchObject({ fundingPct: null, openInterest: null });
+    expect(btc).toMatchObject({ dayChange: null, dayChangePct: null, dayVolume: null });
     expect(rowOf('PURR-USDC', LISTING).kind).toBe('spot');
   });
 
@@ -53,6 +55,65 @@ describe('rows', () => {
       'SOL-PERP',
     ]);
     expect(sortDeskRows(rows, { columnId: 'market', direction: 'desc' }).map((r) => r.id)).toEqual(['SOL-PERP', 'ETH-PERP', 'BTC-PERP']);
+  });
+});
+
+describe('the sort', () => {
+  it('ranks open interest by value: fewer bitcoin, worth more, above more ether', () => {
+    const listing = [
+      market('ETH-PERP', 'perpetual', { mark: '3000', oi: '612345.8' }),
+      market('BTC-PERP', 'perpetual', { mark: '97000', oi: '28412.53' }),
+    ];
+    const rows = rowsOf(['ETH-PERP', 'BTC-PERP'], listing);
+    expect(sortDeskRows(rows, { columnId: 'openInterest', direction: 'desc' }).map((r) => r.id)).toEqual(['BTC-PERP', 'ETH-PERP']);
+  });
+
+  it('goes first way, other way, then the list’s own order; another column starts again', () => {
+    const [down, up] = [
+      { columnId: 'price', direction: 'desc' as const },
+      { columnId: 'price', direction: 'asc' as const },
+    ];
+    expect(pressedSort(null, down)).toEqual(down);
+    expect(pressedSort(down, up)).toEqual(up);
+    expect(pressedSort(up, down)).toBeNull();
+    const name = { columnId: 'market', direction: 'asc' as const };
+    expect(pressedSort(up, name)).toEqual(name);
+    expect(pressedSort({ ...name, direction: 'desc' }, name)).toBeNull();
+  });
+});
+
+describe('daily candles', () => {
+  const day = (openAt: string, low: string, high: string, close: string, baseVolume: string) => ({
+    openAt: `${openAt}T00:00:00Z`,
+    openPrice: close,
+    highPrice: high,
+    lowPrice: low,
+    closePrice: close,
+    baseVolume,
+  });
+
+  it('averages whole days by value, a day with no trade as none, and takes the range from every candle', () => {
+    const candles = [
+      day('2026-11-30', '90', '110', '100', '3'), // 300
+      // 1 December: no trade, no candle.
+      day('2026-12-02', '80', '120', '100', '6'), // 600
+      day('2026-12-03', '70', '95', '90', '1000'), // still running
+    ];
+    expect(dailyFigures(candles, '2026-12-03T09:00:00Z')).toEqual({ averageVolume: '300', low: '70', high: '120' });
+  });
+
+  it('counts only the last 30 whole days', () => {
+    const candles = [day('2026-01-01', '1', '2', '1', '9000000'), day('2026-12-02', '1', '2', '1', '30')];
+    expect(dailyFigures(candles, '2026-12-03T09:00:00Z').averageVolume).toBe('1');
+  });
+
+  it('has no average on a market’s first day, and nothing with no candle', () => {
+    expect(dailyFigures([day('2026-12-03', '1', '2', '1', '5')], '2026-12-03T09:00:00Z')).toEqual({
+      averageVolume: null,
+      low: '1',
+      high: '2',
+    });
+    expect(dailyFigures([], '2026-12-03T09:00:00Z')).toEqual({ averageVolume: null, low: null, high: null });
   });
 });
 
