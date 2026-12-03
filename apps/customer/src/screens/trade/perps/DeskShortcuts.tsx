@@ -36,10 +36,7 @@ const SHORTCUTS: Record<Tab, readonly Group[]> = {
       keys: [
         {
           what: 'Key cycle layout',
-          ways: [
-            [ALT, '←'],
-            [ALT, '→'],
-          ],
+          ways: [[ALT, '←'], ['→']],
         },
         { what: 'Key jump layout', ways: [[ALT, '1–8']] },
         { what: 'Key new layout', ways: [[ALT, 'N']] },

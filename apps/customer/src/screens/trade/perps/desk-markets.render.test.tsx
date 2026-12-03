@@ -507,9 +507,9 @@ describe('the Hotkeys entry', () => {
     const dialog = $('[data-testid="perps-shortcuts"]')!;
     expect(dialog.textContent).toContain('Keyboard shortcuts');
     expect([...dialog.querySelectorAll('dt')].map((d) => d.textContent)).toEqual([
-      'Show the previous or next layout',
-      'Jump to layout 1 to 8',
-      'Create a new layout',
+      'Switch layout',
+      'Jump to layout',
+      'New layout',
       'Search',
       'Open Settings',
       'Open or close these shortcuts',

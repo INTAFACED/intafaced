@@ -111,9 +111,9 @@ describe('the perp desk’s settings menu', () => {
         [...row.querySelectorAll('kbd')].map((k) => k.textContent).join(' '),
       ]),
     ).toEqual([
-      ['Show the previous or next layout', 'Option or Alt ← Option or Alt →'],
-      ['Jump to layout 1 to 8', 'Option or Alt 1–8'],
-      ['Create a new layout', 'Option or Alt N'],
+      ['Switch layout', 'Option or Alt ← →'],
+      ['Jump to layout', 'Option or Alt 1–8'],
+      ['New layout', 'Option or Alt N'],
       ['Search', '/'],
       ['Open Settings', ','],
       ['Open or close these shortcuts', 'Ctrl or ⌘ /'],

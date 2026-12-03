@@ -172,8 +172,27 @@
   align-items: center;
   gap: 0.25rem;
 }
+.pd [data-testid='perps-ticket'] .lt-field > .lt-field-row:has(> .lt-field-steps) {
+  gap: 0;
+  overflow: hidden;
+  border-radius: var(--pdt-radius);
+  background: var(--lit-solid-bg-raised);
+}
 .pd [data-testid='perps-ticket'] .lt-field > .lt-field-row > .lt-field-steps {
+  flex: none;
+  align-self: stretch;
   flex-direction: column;
+  gap: 0;
+  inline-size: 1.6429rem;
+  border-inline-start: 1px solid var(--lit-line);
+}
+.pd [data-testid='perps-ticket'] .lt-field-steps > button {
+  flex: 1;
+  min-block-size: 0;
+  min-inline-size: 0;
+  inline-size: 100%;
+  block-size: auto;
+  padding: 0;
 }
 /* The best bid and ask under the price's words, small and quiet. */
 .pd [data-testid='perps-ticket'] .lt-field > small {

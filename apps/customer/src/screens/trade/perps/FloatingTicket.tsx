@@ -79,7 +79,7 @@ export function FloatingTicket({
       data-testid="perps-floating-ticket"
       tabIndex={-1}
       ref={focusOnOpen}
-      style={{ insetInlineStart: float.spot.start, insetBlockStart: float.spot.top }}
+      style={{ insetInlineStart: float.spot.start, insetBlockStart: float.spot.top, ['--pdt-top' as string]: `${float.spot.top}px` }}
     >
       <div
         className="lo-ticket-top"

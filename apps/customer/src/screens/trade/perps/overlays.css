@@ -801,6 +801,17 @@
   position: absolute;
   z-index: 30;
 }
+/* The kit's controls inside take the redesign's height. */
+.pd :is(.lo-panel, .lo-settings-body) {
+  --lit-control-h: 2.2857rem;
+}
+.pd .lo-check,
+.pd .lo-radio {
+  min-inline-size: 0;
+  min-block-size: 0;
+  inline-size: 1.1429rem;
+  block-size: 1.1429rem;
+}
 .pd .lo-ico svg {
   inline-size: 1rem;
   block-size: 1rem;
@@ -814,11 +825,19 @@
 .pd .lo-presets {
   inset-block-start: calc(100% + 0.4rem);
   inset-inline-start: 0;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.pd .lo-preset-card {
+  inline-size: auto;
 }
 .pd .lo-widgets {
   inset-block-start: calc(100% + 0.4rem);
-  inset-inline-end: 0;
+  inset-inline-start: -0.5rem;
+}
+.pd .lo-thumb svg {
+  inline-size: 100%;
+  block-size: 100%;
 }
 .pd .lo-widget-card:disabled {
   color: var(--lit-text-3);
@@ -829,7 +848,7 @@
 }
 .pd .lo-thumb > svg.lucide {
   inline-size: 1.75rem;
-  margin: auto;
+  margin-inline: auto;
   color: var(--lit-up);
 }
 
@@ -846,7 +865,7 @@
 /* The settings and shortcuts dialogs: the kit's modal as the redesign's. */
 .pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) {
   inline-size: min(100vw - 1rem, 37.4286rem);
-  margin-block-start: min(10.7143rem, 10dvh);
+  margin-block-start: 10.7143rem;
   max-block-size: calc(100dvh - 14.2857rem);
   padding: 0;
   overflow: hidden;
@@ -865,6 +884,12 @@
   block-size: 3.4286rem;
   padding-inline: 1.1429rem 0.7143rem;
   border-block-end: 1px solid var(--lit-line);
+}
+.pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) > .lt-sheet-head > button {
+  font-size: 1.5rem;
+}
+.pd .lo-key {
+  font-family: inherit;
 }
 .pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) .lt-sheet-title {
   font-size: 1rem;
@@ -898,6 +923,9 @@
   inline-size: 100%;
   text-align: start;
 }
+.pd .lo-row-label > .lo-order-sublabel {
+  display: block;
+}
 .pd .lo-subchecks.is-disabled,
 .pd .lo-radios.is-disabled,
 .pd .lo-switch-row:disabled {
@@ -905,6 +933,13 @@
 }
 
 /* A choice from a list: its words are in its row, so the kit's own label is for screen readers; a small chevron at its end. */
+.pd .lo-select-wrap {
+  flex-direction: row;
+  inline-size: 11.7143rem;
+}
+.pd .lo-select-wrap > select:disabled {
+  opacity: 1;
+}
 .pd .lo-select-wrap > span {
   position: absolute;
   inline-size: 0.0625rem;
@@ -926,7 +961,9 @@
 
 /* The order ticket over the desk: the Order panel without its head, as tall as its order. */
 .pd .lo-ticket {
+  --pdt-room: calc(100dvh - var(--pd-top, 0rem) - var(--pdt-top) - 0.5rem);
   z-index: 25;
+  max-block-size: var(--pdt-room);
 }
 .pd .lo-ticket-top {
   cursor: grab;
@@ -947,8 +984,11 @@
   padding: 0;
   overflow: visible;
 }
-.pd .lo-ticket [data-testid='venue-ticket'] {
-  max-block-size: none;
+.pd .lo-ticket [data-testid='perps-ticket'] {
+  --pdt-control-w: 10.7143rem;
+}
+.pd .lo-ticket [data-testid='perps-ticket'] [data-testid='venue-ticket'] {
+  max-block-size: calc(var(--pdt-room) - 6rem);
 }
 .pd .lo-ticket .xd-ticket-go {
   background: none;
@@ -961,11 +1001,16 @@
     max-inline-size: calc(100% - 1rem);
   }
   .pd .lo-widgets {
-    inset-inline-end: 0.5rem;
+    inset-inline: auto 0.5rem;
+    max-block-size: calc(100dvh - 22rem);
     max-inline-size: calc(100% - 1rem);
   }
 }
 @media (max-width: 40rem) {
+  .pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) {
+    margin-block-start: 2rem;
+    max-block-size: calc(100dvh - 4rem);
+  }
   .pd .lo-settings-body {
     flex-direction: column;
   }

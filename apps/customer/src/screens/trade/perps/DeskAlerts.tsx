@@ -496,4 +496,5 @@ function hangFrom(layer: HTMLElement | null, key: HTMLElement | null) {
   if (!layer || !room || !at) return;
   const end = getComputedStyle(layer).direction === 'rtl' ? at.left - room.left : room.right - at.right;
   layer.style.setProperty('--pda-end', `${Math.max(8, end - 4)}px`);
+  layer.style.setProperty('--pda-top', `${at.bottom - room.top + 6}px`);
 }
