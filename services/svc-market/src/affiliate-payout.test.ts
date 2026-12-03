@@ -16,6 +16,7 @@ import {
   fireAffiliatePayout,
   NoopAffiliatePayout,
 } from './affiliate-payout.js';
+import { marketLedgerOver } from './ledger-client.js';
 
 const VENDOR = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const SECRET = 'test-internal-service-secret-32ch!!';
@@ -98,7 +99,7 @@ async function purchaseHarness() {
   });
   const ledger = new MemoryLedger();
   const calls: string[] = [];
-  const commerce = new CommerceService(db.sql, vendors, ledger, {
+  const commerce = new CommerceService(db.sql, vendors, marketLedgerOver(ledger), {
     commissionBps: 500,
     affiliateAccrue: {
       accrueMarketFee: async (leg: AffiliateMarketFeeLeg) => {

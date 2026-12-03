@@ -61,6 +61,11 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, P, TEST_FUTURES_LADDER_POLICY
     DATABASE_URL: dbUrl('svc_trade', secrets),
     LEDGER_URL: urlOf('ledger'),
     IDENTITY_URL: urlOf('identity'),
+    // With the owner's paid wallet provider or Hyperliquid testnet on (the beta stack), point svc-trade at
+    // svc-protocol for the venue-wallet connection + sanctions gate and monthly paid-signature cap.
+    ...(process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET === 'turnkey' || userVenueKind(process.env.LOCAL_STACK_USER_VENUE) === 'hl-testnet'
+      ? { PROTOCOL_URL: urlOf('protocol') }
+      : {}),
     BANK_URL: urlOf('bank'), // the partner's cash leg of a cash convert, asked as the person (J-cex-spot-11 #11)
     AGENTS_URL: urlOf('agents'), // the own agent's gate before its allowance or order (J-agents-08 #4 #6)
     CAMPAIGNS_URL: urlOf('campaigns'), // a person's fee-saver coupon on our builder fee (J-campaigns-09 #2 #3)
@@ -94,6 +99,9 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, P, TEST_FUTURES_LADDER_POLICY
     // env.ts TRADE_MARKET_SPREAD_LIMIT_BPS): 100 bps, wide of the TEST venue's ladder. `LOCAL_STACK_TRADE_SPREAD_LIMIT=off`
     // on a restart leaves it blank, so J-cex-spot-03 #2 sees a market order refused "protection not set".
     TRADE_MARKET_SPREAD_LIMIT_BPS: process.env.LOCAL_STACK_TRADE_SPREAD_LIMIT === 'off' ? '' : '100',
+    // LOCAL TEST, not an owner decision: the largest order the desk sends without its review (services/svc-trade/src/env.ts
+    // TRADE_INSTANT_ORDER_MAX_QUOTE), 10,000 in the quote asset, above the desk's instant journeys' orders.
+    TRADE_INSTANT_ORDER_MAX_QUOTE: '10000',
     // LOCAL TEST: the close tolerance a stop's market exit and a reduce-only close cross by (services/svc-trade/src/env.ts
     // TRADE_CLOSE_SLIPPAGE_BPS): 1000 bps, 10%. `LOCAL_STACK_TRADE_CLOSE_SLIPPAGE=off` on a restart leaves it blank, so every
     // such close is refused by name (trade.close_slippage_unset).
@@ -129,6 +137,8 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, P, TEST_FUTURES_LADDER_POLICY
     // seconds, as retail exchanges publish them (OKX accepts 10 to 120). Without them arming refuses
     // trade.cancel_all_after_unset. The sweep runs every second here so a journey does not wait on the 5 s default.
     TRADE_CANCEL_ALL_AFTER_TIMEOUTS_SEC: '10,30,60,120',
+    // TEST margin-use levels (tooling/profiles/test-owner-values/trade.json): every linked venue account's in-app warning.
+    TRADE_MARGIN_USE_WARN_LEVELS: testValue('TRADE_MARGIN_USE_WARN_LEVELS'),
     TRADE_CANCEL_ALL_AFTER_SWEEP_INTERVAL_MS: '1000',
     // LOCAL TEST, not an owner decision: how often the fee tier snapshot job looks for a due snapshot. It runs a
     // snapshot only when the schedule in force has a tier programme with a snapshot time (spot/fee-tier-jobs.ts), so
@@ -141,6 +151,7 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, P, TEST_FUTURES_LADDER_POLICY
       process.env.LOCAL_STACK_TRADE_HISTORY_BOOK_INTERVAL === 'off' ? '' : testValue('TRADE_HISTORY_BOOK_INTERVAL_MS'),
     TRADE_HISTORY_JOBS_INTERVAL_MS: '2000',
     TRADE_VIP_PROOF_KEY: secrets.tradeVipProofKey,
+    TRADE_AGENT_KEY_SEED: secrets.tradeAgentKeySeed,
     // LOCAL TEST, not an owner decision (option B, 2026-10-13). Fee schedule reference: OKX's public
     // regular-user spot tier, maker 8 bps, taker 10 bps, no maker rebate (makerRebateBps omitted).
     // Without it trade refuses every order with 400 trade.fee_schedule_blank
@@ -242,6 +253,10 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, P, TEST_FUTURES_LADDER_POLICY
     // blank, so J-copy-bots-otc-14 #7 sees that refusal.
     TRADE_BOTS_WITHDRAW_DAILY_CAP:
       process.env.LOCAL_STACK_TRADE_BOTS_WITHDRAW_CAP === 'blank' ? '' : testValue('TRADE_BOTS_WITHDRAW_DAILY_CAP'),
+    // LOCAL TEST, not an owner decision: the cap on what one recurring buy may invest in all once topped up by API (owner
+    // setting trade.recurring_topup_cap). Blank refuses every top-up (trade.recurring_topup_cap_unset, recurring/policy.ts);
+    // production stays blank until the owner sets it.
+    TRADE_RECURRING_TOPUP_CAP: testValue('TRADE_RECURRING_TOPUP_CAP'),
     // LOCAL TEST, not an owner decision: the window the operator module counts quotes in. Blank refuses the metrics read
     // (trade.ops_metrics_window_not_set, admin/copy-bots-otc.ts), which a unit test keeps proving.
     // `LOCAL_STACK_TRADE_OPS_METRICS_WINDOW=off` on a start or restart leaves it blank, so J-copy-bots-otc-13 #1 sees
@@ -326,13 +341,12 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, P, TEST_FUTURES_LADDER_POLICY
           TRADE_USER_VENUE_BUILDER_ADDRESS: testValue('TRADE_USER_VENUE_BUILDER_ADDRESS'),
           TRADE_USER_VENUE_BUILDER_FEE_BPS:
             process.env.LOCAL_STACK_USER_VENUE_BUILDER_FEE === 'off' ? '' : testValue('TRADE_USER_VENUE_BUILDER_FEE_BPS'),
-          // J-agents-21's agent account on the TEST venue: the labelled LOCAL TEST ceiling, funding asset, agent key seed
-          // and drain bounds. `LOCAL_STACK_AGENT_ACCOUNT_CEILING=off` leaves the ceiling blank for one restart, so a create
-          // refuses agents.account_ceiling_unset (J-agents-21 #1).
+          // J-agents-21's agent account on the TEST venue: the labelled LOCAL TEST ceiling, funding asset and drain bounds
+          // (TRADE_AGENT_KEY_SEED is minted per host above, never the public TEST phrase). `LOCAL_STACK_AGENT_ACCOUNT_CEILING=off`
+          // leaves the ceiling blank for one restart, so a create refuses agents.account_ceiling_unset (J-agents-21 #1).
           TRADE_AGENT_ACCOUNT_CEILING:
             process.env.LOCAL_STACK_AGENT_ACCOUNT_CEILING === 'off' ? '' : testValue('TRADE_AGENT_ACCOUNT_CEILING'),
           TRADE_AGENT_ACCOUNT_ASSET: testValue('TRADE_AGENT_ACCOUNT_ASSET'),
-          TRADE_AGENT_KEY_SEED: testValue('TRADE_AGENT_KEY_SEED'),
           // J-derivatives-03: our engine judges the venue-lacking protections (a trailing stop, a stop on the index) each second.
           TRADE_PROTECTION_ENGINE_INTERVAL_MS: '1000',
           // J-cex-spot-15 #9's balance watch reads two balances per watched account on each pass. Hyperliquid's test network
@@ -392,15 +406,19 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, P, TEST_FUTURES_LADDER_POLICY
           TRADE_OWN_FUNDS_WALLET: testValue('TRADE_OWN_FUNDS_WALLET'),
           TRADE_BUILDER_KEY_SEED: testValue('TRADE_BUILDER_KEY_SEED'),
           // On the test network those seconds were the box's weight with no desk open (#11041): the sweep's one balance read
-          // 20 times a minute, the mode check 30 and the claim read 60. There each runs once a minute; the TEST venue keeps
-          // its seconds, so a journey sees a sweep, a mode alert and a claim inside its run. A replay of the test network
+          // 20 times a minute, the mode check 30 and the claim read 60. History capture and dataset builds also run once a
+          // minute there instead of the journey stack's 5 s / 2 s cadence (#12448). The TEST venue keeps its seconds, so a
+          // journey sees a sweep, a mode alert, a claim and history files inside its run. A replay of the test network
           // (`hl-recorded`) runs on the live run's minute too: at the TEST venue's seconds it read our builder account's
-          // balance, which the live run never asked within its files, so every replayed file failed on the unrecorded read.
+          // balance (#11238) and PURR/USDC book/trades (#12626), which the live run never asked within its files, so replayed
+          // files failed on those unrecorded reads.
           ...(['hl-testnet', 'hl-recorded'].includes(userVenueKind(process.env.LOCAL_STACK_USER_VENUE))
             ? {
                 TRADE_OWN_FUNDS_SWEEP_INTERVAL_MS: '60000',
                 TRADE_BUILDER_MODE_CHECK_INTERVAL_MS: '60000',
                 TRADE_BUILDER_FEE_COLLECT_INTERVAL_MS: '60000',
+                TRADE_HISTORY_JOBS_INTERVAL_MS: '60000',
+                ...(process.env.LOCAL_STACK_TRADE_HISTORY_BOOK_INTERVAL === 'off' ? {} : { TRADE_HISTORY_BOOK_INTERVAL_MS: '60000' }),
               }
             : {}),
         }

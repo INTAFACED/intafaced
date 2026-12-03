@@ -7718,8 +7718,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
           }
         },
         "required": ["token", "reason"]
@@ -7949,8 +7948,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
           }
         },
         "required": ["reportId", "kind", "reason"]
@@ -8267,13 +8265,11 @@
           },
           "tag": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 60
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,58}\\S)\\s*$"
           },
           "reason": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
           }
         },
         "required": ["address", "tag", "reason"]
@@ -8397,8 +8393,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
           }
         },
         "required": ["checklistId", "reason"]
@@ -8666,14 +8661,13 @@
         "properties": {
           "pool": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 120
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
           },
           "legalEntity": {
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 200
+                "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
               },
               {
                 "type": "null"
@@ -8717,7 +8711,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 200
+                "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
               },
               {
                 "type": "null"
@@ -9143,8 +9137,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
           }
         },
         "required": ["token", "tier", "reason"]
@@ -9433,8 +9426,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
           }
         },
         "required": ["token", "reason"]
@@ -10489,22 +10481,23 @@
     },
     "protocol.embeddedWallet.outcome": {
       "service": "svc-protocol",
-      "module": "protocol",
       "transport": "trpc",
       "kind": "mutation",
       "path": "embeddedWallet.outcome",
       "access": {
-        "caller": "scope",
-        "scope": "protocol:read",
-        "module": "protocol",
-        "plane": "protocol",
-        "person": true
+        "caller": "service",
+        "callers": ["svc-trade"]
       },
       "refusals": {},
       "input": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
           "outcome": {
             "type": "string",
             "enum": ["signed", "quota", "refused", "down"]
@@ -10522,7 +10515,7 @@
             ]
           }
         },
-        "required": ["outcome", "status"]
+        "required": ["userId", "outcome", "status"]
       },
       "output": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -10539,6 +10532,7 @@
         {
           "verdict": "accept",
           "input": {
+            "userId": "00000000-0000-4000-8000-000000000001",
             "outcome": "quota",
             "status": 429
           }
@@ -10546,6 +10540,7 @@
         {
           "verdict": "accept",
           "input": {
+            "userId": "00000000-0000-4000-8000-000000000001",
             "outcome": "down",
             "status": null
           }
@@ -10553,6 +10548,15 @@
         {
           "verdict": "refuse",
           "input": {
+            "userId": "not-a-uuid",
+            "outcome": "quota",
+            "status": 429
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "userId": "00000000-0000-4000-8000-000000000001",
             "outcome": "busy",
             "status": 429
           }
@@ -10560,8 +10564,89 @@
         {
           "verdict": "refuse",
           "input": {
+            "userId": "00000000-0000-4000-8000-000000000001",
             "outcome": "signed",
             "status": 42
+          }
+        }
+      ]
+    },
+    "protocol.embeddedWallet.spend": {
+      "service": "svc-protocol",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "embeddedWallet.spend",
+      "access": {
+        "caller": "service",
+        "callers": ["svc-trade"]
+      },
+      "refusals": {
+        "wallet.paid_signatures_spent": "TOO_MANY_REQUESTS",
+        "wallet.paid_signature_ceiling_unset": "PRECONDITION_FAILED"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "address": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$"
+          },
+          "actionKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        },
+        "required": ["userId", "address", "actionKey"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "counted": {
+            "type": "boolean"
+          }
+        },
+        "required": ["counted"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "userId": "00000000-0000-4000-8000-000000000001",
+            "address": "0x00000000000000000000000000000000000a11ce",
+            "actionKey": "venue:owner:approve-agent:1"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "userId": "not-a-uuid",
+            "address": "0x00000000000000000000000000000000000a11ce",
+            "actionKey": "venue:owner:approve-agent:1"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "userId": "00000000-0000-4000-8000-000000000001",
+            "address": "0x12",
+            "actionKey": "venue:owner:approve-agent:1"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "userId": "00000000-0000-4000-8000-000000000001",
+            "address": "0x00000000000000000000000000000000000a11ce",
+            "actionKey": ""
           }
         }
       ]
@@ -13955,7 +14040,7 @@
           },
           "amount": {
             "type": "string",
-            "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$"
+            "pattern": "^\\s*(?:(0|[1-9][0-9]*)(\\.[0-9]{1,18})?)\\s*$"
           }
         },
         "required": ["account", "side", "amount"],
@@ -14107,7 +14192,7 @@
           },
           "amount": {
             "type": "string",
-            "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$"
+            "pattern": "^\\s*(?:(0|[1-9][0-9]*)(\\.[0-9]{1,18})?)\\s*$"
           }
         },
         "required": ["account", "side", "amount"],
@@ -14381,7 +14466,9 @@
         "protocol.wallet_sanctioned": "FORBIDDEN",
         "protocol.wallet_session_unset": "PRECONDITION_FAILED",
         "protocol.venue_connection_ttl_unset": "PRECONDITION_FAILED",
-        "protocol.wallet_session_origin_unlisted": "BAD_REQUEST"
+        "protocol.wallet_session_origin_unlisted": "BAD_REQUEST",
+        "wallet.paid_signatures_spent": "TOO_MANY_REQUESTS",
+        "wallet.paid_signature_ceiling_unset": "PRECONDITION_FAILED"
       },
       "input": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -14428,6 +14515,79 @@
           "input": {
             "address": "0x12",
             "origin": "https://example.com"
+          }
+        }
+      ]
+    },
+    "protocol.venueWallet.check": {
+      "service": "svc-protocol",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "venueWallet.check",
+      "access": {
+        "caller": "service",
+        "callers": ["svc-trade"]
+      },
+      "refusals": {
+        "protocol.wallet_sanctions_unset": "PRECONDITION_FAILED",
+        "protocol.wallet_sanctioned": "FORBIDDEN",
+        "protocol.venue_connection_none": "PRECONDITION_FAILED",
+        "protocol.venue_connection_expired": "PRECONDITION_FAILED"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "address": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$"
+          }
+        },
+        "required": ["userId", "address"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "live": {
+            "type": "boolean",
+            "const": true
+          },
+          "expiresAt": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["address", "live", "expiresAt"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "userId": "00000000-0000-4000-8000-000000000001",
+            "address": "0x00000000000000000000000000000000000a11ce"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "userId": "not-a-uuid",
+            "address": "0x00000000000000000000000000000000000a11ce"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "userId": "00000000-0000-4000-8000-000000000001",
+            "address": "0x12"
           }
         }
       ]

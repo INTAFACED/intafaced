@@ -1,5 +1,6 @@
 // volt-room: /appeal
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { useMounted } from '../../shared/outside';
 import { Button, Field, TextArea } from '@intafaced/ui/lit';
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
 import type { Refusal, RoomState } from '@intafaced/ui/lit/templates';
@@ -36,13 +37,7 @@ export function AppealSignedOut() {
   const [failed, setFailed] = useState<Failed | null>(null);
   // One key per appeal being written: a retry after a lost answer is the same appeal.
   const requestKey = useRef<string>(crypto.randomUUID());
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted();
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

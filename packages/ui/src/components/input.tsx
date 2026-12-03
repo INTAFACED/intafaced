@@ -12,7 +12,7 @@
 import * as React from 'react';
 import { CircleAlert } from 'lucide-react';
 import { Input as InputPrimitive } from '@base-ui/react/input';
-import { cn } from './cn.js';
+import { cn, fieldBox } from './cn.js';
 import { controlHeight, controlPadX, controlText, DEFAULT_DENSITY, type Density } from './density.js';
 import { useFieldContext } from './field.js';
 import type { DecimalSeparator } from './amount-input-logic.js';
@@ -238,12 +238,12 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(function Inp
       data-readonly={readOnly ? '' : undefined}
       data-loading={loading ? '' : undefined}
       className={cn(
-        'flex w-full min-w-0 items-center gap-2 rounded-sm border bg-field text-fg',
-        'transition-colors duration-(--if-t-fast) ease-if',
+        'flex w-full min-w-0 items-center gap-2 text-fg',
+        fieldBox,
         controlHeight[density],
         controlText[density],
         controlPadX[density],
-        invalid ? 'border-error' : 'border-transparent',
+        invalid && 'border-error has-[input:focus]:border-error',
         !disabled && !readOnly && 'hover:bg-raised',
         readOnly && !disabled && 'bg-panel',
         'has-[input:focus-visible]:outline-solid has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus',

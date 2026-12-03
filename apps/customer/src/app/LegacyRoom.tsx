@@ -3,7 +3,7 @@ import { RoomLoading } from './RoomLoading';
 import { appCopy } from './app-copy';
 
 const TradeRoutes = lazy(() => import('../features/trade/TradeRoutes').then((module) => ({ default: module.TradeRoutes })));
-const PayRoutes = lazy(() => import('../features/pay').then((module) => ({ default: module.PayRoutes })));
+const PayRoutes = lazy(() => import('../features/pay/PayRoutes').then((module) => ({ default: module.PayRoutes })));
 const MoneyRoutes = lazy(() => import('../features/money/MoneyRoutes').then((module) => ({ default: module.MoneyRoutes })));
 export const preloadAccountRoutes = () => import('../features/account/AccountRoutes').then((module) => ({ default: module.AccountRoutes }));
 const AccountRoutes = lazy(preloadAccountRoutes);

@@ -89,6 +89,11 @@ export class FeeRebateService {
     return this.unit === null ? 0n : (raw / this.unit) * this.unit;
   }
 
+  /** What is left of a coupon's face, rounded down to the paying token's decimals: a rest finer than the token can never be paid. */
+  payableOf(rest: bigint): bigint {
+    return this.unit === null || rest <= 0n ? 0n : (rest / this.unit) * this.unit;
+  }
+
   /** One pass: every holder of a live fee rebate coupon has their fills read and each new eligible one accrued once. */
   async tick(): Promise<void> {
     if (!this.fills || !this.saga || this.unit === null) return;
@@ -171,16 +176,15 @@ export class FeeRebateService {
 
   private async accrueOn(tx: Queryable, v: Candidate, { accountId, venueId, fill, filledAt }: FillOf): Promise<string | null> {
     const prefix = `voucher:${v.id}:`;
-    // What the coupon has paid or holds for payment, read under its lock, as a cash voucher's redemptions are summed.
     const [usage] = UsageRow.array().parse(
       await tx`
-      SELECT COALESCE(sum(amount) FILTER (WHERE state NOT IN ('failed', 'forfeited', 'withheld', 'cancelled')), 0)::text AS used,
+      SELECT COALESCE(sum(amount) FILTER (WHERE state NOT IN ('failed', 'forfeited', 'withheld')), 0)::text AS used,
         count(*)::int AS n
       FROM campaigns.reward_intents
       WHERE campaign_id = ${v.campaign_id} AND account_id = ${accountId} AND left(period, ${prefix.length}) = ${prefix}`,
     );
     if (!usage) return null;
-    const left = parseAmount(v.face_amount) - parseAmount(usage.used);
+    const left = this.payableOf(parseAmount(v.face_amount) - parseAmount(usage.used));
     if (left <= 0n) return null;
     const rebate = this.rebateOf(fill.builderFee, v.fee_rebate_bps);
     const amount = rebate < left ? rebate : left;

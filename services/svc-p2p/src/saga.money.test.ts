@@ -19,7 +19,7 @@ import { describeMoneyDoor, type MoneyDoorScenario } from '@intafaced/ledger-cli
 import { P2pService } from './p2p-service.js';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
-import { createLedgerClient } from './ledger-client.js';
+import { createLedgerClient, p2pLedgerOver } from './ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', 'drizzle');
@@ -104,7 +104,7 @@ const releaseEscrow: MoneyDoorScenario = {
       instrumentId: '66666666-6666-4666-8666-666666666666',
     });
     await ledger.post(recipes.deposit({ userId: SELLER, assetId: 'USDT', amount: amt('1000'), rail: 'test', railRef: 'saga-p2p-fund' }));
-    const direct = serviceOver(ledger);
+    const direct = serviceOver(p2pLedgerOver(ledger));
     const offer = await direct.createOffer({
       makerId: SELLER,
       side: 'sell',

@@ -327,7 +327,8 @@ function keyList(keys) {
 function roomKeys(app, p) {
   const room = roomFor(app.rooms, p);
   if (!room) return 'No room row in `apps/customer/src/app/rooms/` names it by a fixed path (a computed row), so its keys were not read.';
-  if (!room.screen) return `Its room (\`${room.path}\`) has no screen under \`apps/customer/src/screens/\`, so its keys are not mapped.`;
+  if (!room.screen)
+    return `Its room (\`${room.path}\`) has no screen under \`apps/customer/src/features/<id>/screen/\` or \`apps/customer/src/screens/\`, so its keys are not mapped.`;
   const keys = app.screenKeys(room.screen);
   return keys.length ? `Keys its screen binds: ${keyList(keys)}.` : 'Its screen binds no key by name.';
 }
@@ -1193,6 +1194,12 @@ async function stop(io) {
 
 const CUSTOMER_SRC = path.join(CHECKOUT, 'apps', 'customer', 'src');
 
+/** A redesigned screen's entry: features/<id>/screen/index.tsx (tooling/shape/feature-folders.mjs), else the desk's screens/<id>/. */
+export const screenIndex = (src, id) => {
+  const moved = path.join(src, 'features', id, 'screen', 'index.tsx');
+  return fs.existsSync(moved) ? moved : path.join(src, 'screens', id, 'index.tsx');
+};
+
 /**
  * What the map reads from the app's own source: its rooms, the keys each redesigned screen's code binds (its static
  * import closure), the keys the shell binds on every page, and the stack's TEST stand-ins.
@@ -1221,7 +1228,7 @@ export function appFacts(src = CUSTOMER_SRC, doc = path.join(CHECKOUT, 'docs', '
       if (!screens.has(id))
         screens.set(
           id,
-          keysFrom(path.join(src, 'screens', id, 'index.tsx')).filter((k) => !shellAt.has(k.at)),
+          keysFrom(screenIndex(src, id)).filter((k) => !shellAt.has(k.at)),
         );
       return screens.get(id);
     },

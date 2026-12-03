@@ -263,7 +263,7 @@ still spends an identity four-eyes approval (`notify.notice.publish`) and the ap
 - Reminders: a sweep every 15 seconds reads the published windows with offsets that have not started (soonest first,
   at most 500), makes the missing `notify.maintenance_reminders` rows of each in one insert, keyed (window, offset), and
   sends each due one while the window is still scheduled: one email per active subscriber it concerns, keyed
-  `<window>:reminder:<offset>:<subscriber>:email`, so a reminder sent again after a crash reaches no one twice. An offset
+  `<window>:reminder:<offset>:<subscriber>:r<revision>:email`, so a reminder sent again after a crash reaches no one twice. An offset
   whose time had already passed when the window was published is marked `published_late` and never sent. A reminder some
   subscriber did not get (failed, or waiting with no sender) stays unsent and is tried again when its two-minute lease
   runs out, until the window starts. A window that started, completed or was cancelled first marks its due reminder
@@ -333,7 +333,7 @@ that, and confirming again is the same one active subscriber), may add a webhook
   `.local` and `.internal` names, and names that do not resolve are refused (`status.webhook_target_refused`), when it is
   saved and again at send time; redirects are not followed.
 - A published incident or maintenance notice fans out to the active subscribers it concerns (a notice naming no
-  component goes to all). Each send writes `notify.status_deliveries` first, keyed `<notice>:<subscriber>:<channel>`, so a
+  component goes to all). Each send writes `notify.status_deliveries` first, keyed `<notice>:<subscriber>:r<revision>:<channel>`, so a
   second fan-out never sends again once accepted, and takes the row for a two-minute lease before sending (migration
   0030), so two fan-outs racing on one notice cannot both send it.
 - Mail transport: the email gateway with `NOTIFY_PUBLIC_ORIGIN` for the links; with either missing, nothing is attempted
@@ -346,7 +346,8 @@ that, and confirming again is the same one active subscriber), may add a webhook
     gateway, the LOCAL TEST outbox, or none with `vendor.email`; SMS and push are `vendor.sms` and `vendor.push`).
   - `deliveries` (`noticeId`) is one published notice's rows, one per subscriber and channel (the first 500, with `more`
     when there are others). `resend` tries that notice's pending and failed rows once more, for subscribers still
-    active: accepted and refused rows are left, no row is doubled, and no one who subscribed since is sent it
+    active in the subscription the row was made for: accepted and refused rows are left, no row is doubled, and no one who
+    subscribed since, nor an address that left and subscribed again since, is sent it
     (`status.notice_unknown` for a notice that is not published).
   - `import` (`source`, 1 to 500 addresses) adds addresses as unconfirmed with their source; a duplicate in the list, in
     any letter case, is one record, and a known address is left as it is (no confirmation, its hourly budget untouched).
@@ -526,6 +527,7 @@ _None._
 | `intafaced.ledger.freeze.updated`                  | `notify-ledger-freeze-updated`           | One audience-all inbox notice when the posting freeze is set or cleared                                                                                                                                                      |
 | `intafaced.trade.venue_delisting.created`          | `notify-venue-delisting`                 | One audience-all dated inbox notice when a venue market delisting is scheduled, once per notice key                                                                                                                          |
 | `intafaced.trade.venue_risk_alert.crossed`         | `notify-venue-risk-alert`                | One inbox row for the person per margin alert, margin call or liquidation alert on a venue position, once per alert key, sent out of app                                                                                     |
+| `intafaced.trade.venue_margin_use.crossed`         | `notify-venue-margin-use`                | One inbox row for the person per crossing of a margin-use level on a linked venue account, on by default, once per alert key, sent out of app                                                                                |
 | `intafaced.trade.venue_profit_lock.crossed`        | `notify-venue-profit-lock`               | One inbox row for the person when their weekly Profit lock reaches its target, once per offer key (one per week)                                                                                                             |
 | `intafaced.core-ops.reconciliation_alert.opened`   | `notify-recon-alert-opened`              | One reconciliation alert feed row when an alert is opened, once per business key; no inbox row                                                                                                                               |
 | `intafaced.core-ops.reconciliation_alert.updated`  | `notify-recon-alert-updated`             | One reconciliation alert feed row when an alert is acknowledged, snoozed, unsnoozed or reopened, once per business key; no inbox row                                                                                         |
@@ -627,8 +629,10 @@ Both are owner configuration that changes what leaves the platform, so each chan
 is appended behind a two-person approval (the same identity approval the notice
 board uses; a missing approval consumer refuses `notify.approval_unavailable`, the
 same person refuses `notify.approval_same_operator`, a spent id
-`notify.approval_spent`). `channelSettingProposal` and `templateProposal` return
-the hash, target and version the second person's approval has to carry.
+`notify.approval_spent`, and so does an approval made for a different action).
+`channelSettingProposal`, `templateProposal` and `contactPolicyProposal` return
+the `actionType` (`notify.config`), hash, target and version the second person's
+approval has to carry.
 
 - `notify.channelSettings` (`admin:read`) lists email, push and SMS with
   `configured` (read from the environment; no credential is ever returned or

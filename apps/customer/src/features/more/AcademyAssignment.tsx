@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { type AcademyAnswerMode, type AcademyAssignmentView, type AcademySubmissionState } from '@intafaced/contracts/academy-courses';
 import { Button } from '@intafaced/ui/lit';
 import { FileField, TextAreaField } from '@intafaced/ui/lit/templates';
 import type { ApiResult } from '../../shared/api';
 import { usePreferences } from '../../shared/preferences';
 import { useResource } from '../../shared/resource';
+import { useKept } from '../../shared/kept';
 import { useApi } from '../session';
 import { academyCodeOf, academyRefusalText } from './academy-flows';
 import { academyLmsCopy as copy } from './academy-lms-copy';
@@ -16,6 +17,7 @@ import { ACADEMY_UPLOAD_ASSIGNMENT_FILE } from '@intafaced/contracts/academy-upl
 import { ACADEMY_ASSIGNMENT } from '@intafaced/contracts/academy-assignment-procedures';
 import { ACADEMY_SUBMIT_ASSIGNMENT } from '@intafaced/contracts/academy-submit-assignment-procedures';
 import { ACADEMY_MARK_FEEDBACK_READ } from '@intafaced/contracts/academy-mark-feedback-read-procedures';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 type Failure = Extract<ApiResult<never>, { ok: false }>;
 type T = (typeof copy)['t'];
@@ -42,7 +44,7 @@ export function byteSize(bytes: number): string {
 
 const when = (iso: string, language: string) => {
   try {
-    return new Intl.DateTimeFormat(language, { dateStyle: 'long', timeStyle: 'short' }).format(new Date(iso));
+    return dateTimeFormatter({ dateStyle: 'long', timeStyle: 'short' }, language).format(new Date(iso));
   } catch {
     return iso;
   }
@@ -249,13 +251,12 @@ export function AcademyAssignment({ slug, itemId }: { slug: string; itemId: stri
   // After a lost reply the next press resends the same version, so a hand-in that did land is answered, not repeated.
   const [retryVersion, setRetryVersion] = useState<number | null>(null);
   // A re-read after a hand-in keeps the page (and what is typed in it) on screen until the new read lands.
-  const [last, setLast] = useState<AcademyAssignmentView | null>(null);
+  const [marked, setMarked] = useState<AcademyAssignmentView | null>(null);
   const [marking, setMarking] = useState(false);
   const [readRefused, setReadRefused] = useState<Failure | null>(null);
   const ready = view.resource.status === 'ready' ? view.resource.data : null;
-  useEffect(() => {
-    if (ready) setLast(ready);
-  }, [ready]);
+  if (ready && marked) setMarked(null);
+  const last = useKept(ready ?? marked);
 
   const wrongAddress = !GUID.test(itemId) || (ready !== null && ready.courseSlug !== slug);
   if (view.resource.status === 'failed' || wrongAddress) {
@@ -320,7 +321,7 @@ export function AcademyAssignment({ slug, itemId }: { slug: string; itemId: stri
     setReadRefused(null);
     const marked = await api.call(ACADEMY_MARK_FEEDBACK_READ, { itemId, version, n });
     setMarking(false);
-    if (marked.ok) setLast(marked.data);
+    if (marked.ok) setMarked(marked.data);
     else if (marked.reason !== 'uncertain') setReadRefused(marked);
     view.reload();
   };

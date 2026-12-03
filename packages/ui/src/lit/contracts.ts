@@ -39,7 +39,7 @@ export const modes = ['simple', 'pro'] as const;
 export type Mode = (typeof modes)[number];
 
 /**
- * Image roles (`field`, `glass-bg`, `primary-bg`, `secondary-bg`, `key-bg`, `key-lit-bg`, `object-bg`, `object-spark-bg`) hold a colour in the
+ * Image roles (`field`, `glass-bg`, `primary-bg`, `secondary-bg`, `object-bg`, `object-spark-bg`) hold a colour in the
  * flat skin and a gradient in the lit skin, so they are only ever used with the `background` shorthand. Every
  * other colour role is a plain colour in every skin. Shadow roles are `box-shadow` values.
  *
@@ -77,6 +77,7 @@ export const roles = {
   down: 'Losses: chart lines and fills',
   'up-text': 'Gains as text; meets 4.5:1',
   'down-text': 'Losses as text; meets 4.5:1',
+  'on-market': "Label on an up or down fill (a desk's Buy and Sell); meets 4.5:1 on both fills and on their hover",
 
   // Surfaces. Content-layer panels are solid; glass is only for the nav and sheet layers (plan v2 budgets).
   'solid-bg': 'Content-layer panel: opaque, money sits here',
@@ -107,10 +108,6 @@ export const roles = {
   'secondary-bg': 'Secondary button (dark pill)',
   'secondary-fg': 'Text on the secondary button',
   'secondary-shadow': 'Shadow stack of the secondary button',
-  'key-bg': 'Action key (Add, Send, Buy...) at rest',
-  'key-shadow': 'Shadow stack of an action key',
-  'key-lit-bg': 'The one key that is the light',
-  'key-lit-shadow': 'Glow and wall of the lit key',
 
   // The money object (a card, a stack, a coin): the account drawn as a thing you hold, in both schemes.
   'object-bg': 'The money object face. Image role: use with the `background` shorthand only',
@@ -172,6 +169,7 @@ export const roles = {
   'gap-item': 'Between items in a list or grid',
   'pad-panel': 'Inside a panel',
   'row-h': 'List and table row height',
+  'table-head-h': "A data table's header row (the redesign's 30 px, 1 Dec)",
   'control-h': 'Control height',
 
   // Fixed bars, so focus scroll-padding and sticky offsets can read them
@@ -301,7 +299,6 @@ export const containerWidths = { compact: 600, expanded: 1024 } as const;
 export const components = {
   Surface: 'A panel. material solid | raised | corner on the content layer; glass only with layer nav | sheet',
   Button: 'tone primary (metal, one per view) | secondary (dark pill) | quiet',
-  ActionKey: 'Icon key with caption (Add, Send, Buy); `lit` for the one key that is the light',
   Switch: 'Glass disc knob toggle',
   Segmented: 'Ranges, Buy/Sell, Simple/Pro: a named group of pressed buttons, one pressed, the arrow keys moving focus between them',
   ToggleChips:
@@ -310,22 +307,19 @@ export const components = {
   SelectField: 'A labelled native list to pick from, in the field look',
   TextField: 'A labelled box of several lines, with hint and typed error, in the field look',
   Choice: 'A tick or round choice with its words on one row',
+  Select: "The browser's own select in the kit's field, its words above it naming it",
+  TextArea: "The browser's own box of several lines in the kit's field, with its words and a hint under it",
+  Radio: 'A round button with its words beside it; the buttons of one choice share a name inside a fieldset',
   Figure: 'A money figure from a decimal string (never a number), with TEST and stale marks',
   Change: 'Up or down change as text, with sign and arrow, never colour alone',
   FinePrint: 'Mono micro text for codes and scales (never legal text)',
   Tag: 'Chamfered tag',
-  Brackets: 'HUD corner brackets around a figure or chart',
-  Scale: 'Tick scale',
-  Holdings: 'Holdings list: the text equivalent of the sphere, always present',
   LegalSlot: 'Renders a legal slot from the registry',
-  RiskMoment: 'First-buy warning overlay, equal-weight choices',
   Gate: "The gated state: the gate card in the flow at the top, then the room's layout, inert, with names and disabled controls readable and withheld bodies (data-withheld) kept blank",
   RefusalBox: 'Refused or parked, naming the blocker',
   EmptyState: 'Empty with one next step',
-  Dock: 'Phone navigation: floating pill, five doors, always fully visible',
   Rail: 'Computer navigation: five doors on the slab',
   Logo: 'Mark, wordmark or lockup, drawn by the brand set from the kit files in packages/ui/brand',
-  Stage: 'Host for a 3D object (from ./fx), with poster first and a flat tier; never on confirm or review',
   EqualChoice: '(B2) Two or more choices of equal weight: cooling-off, payee check, scam stop',
   Table:
     '(B2) Table with a phone row form (rows become stacked cards under compact); sortable headers (aria-sort), row and cell data marks, and window virtualisation for long lists',
@@ -341,7 +335,7 @@ export const components = {
   RoomBar:
     "(B2) A room's own bar (an asset's name, price and sections), drawn first by the frame and staying under the top bar's measured bottom edge as the page scrolls",
   Disclosure: '(B2) Sections that fold: a heading button each, the open body a region named by it',
-  Checkbox: '(B2) A tick with its words on one row',
+  Checkbox: 'A tick with its words on one row, the one tick box of the kit',
   LineChart: '(B2) Price or value over time',
   AreaChart: '(B2) Value over time with a lit fill',
   Sparkline: '(B2) A small trend line for a card or a row, named for a screen reader; nothing from fewer than two points',
@@ -397,6 +391,7 @@ export const components = {
   MarketBoard: "A markets screen's board: its panels in a column on the page, the region it fills drawing no panel",
   MarketHero:
     'One market large: chips to pick it, mark and name, the price at the big-figure size, its move, one action, six figures, its day as a soft chart beside them',
+  MarketHeroSkeleton: 'The hero at its final size while its market is chosen',
   MarketBoardSkeleton: 'The board at its final size while the markets load: the hero and a row of mover tiles',
   Dim: 'Quieter words inside a hero or a board head',
   ToolbarEnd: "A toolbar's end slot (a search), a whole row on a phone",

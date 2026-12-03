@@ -693,6 +693,18 @@ describe('svc-market listing eligibility', () => {
       expect(sawStake).toBe(true);
       await expect(racing.publicProfile(vendorId)).resolves.toMatchObject({ id: vendorId });
     });
+
+    it('entitledListingRefs returns empty when vendor status leaves approved during entitlementOf even if slots remain open', async () => {
+      const vendorId = await listedVendor(VENDOR_USER, 1);
+      const racing = new VendorService(
+        sql,
+        stakeThatMoves(async () => {
+          await sql`UPDATE market.vendors SET status = 'suspended'::market.vendor_status WHERE id = ${vendorId}`;
+        }),
+      );
+
+      await expect(racing.entitledListingRefs(vendorId)).resolves.toEqual(new Set());
+    });
   });
 
   /**

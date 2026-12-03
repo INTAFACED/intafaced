@@ -521,7 +521,7 @@ test(`${J} #5 sets a pre-liquidation stop: a close order at the maintenance leve
       timeout: 20_000,
     });
     expect(signatures(wallet)).toBe(asked + 3);
-    expect(await triggersOn(s.owner)).toEqual([]);
+    await expect.poll(async () => await triggersOn(s.owner), { timeout: 15_000 }).toEqual([]);
     await expect(row.getByTestId('pre-liquidation-stop')).toHaveCount(0, { timeout: 20_000 });
     await expect(current).toContainText('No pre-liquidation stop set.');
     await ledgerUntouched(s);

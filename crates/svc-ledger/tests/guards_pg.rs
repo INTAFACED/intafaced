@@ -202,6 +202,7 @@ fn deposit(store: &Store, p: &Posting, user: &str, amount: &str, rail_ref: &str)
         Some(&Caller::Legacy(Some("svc-wallet".to_owned()))),
         "dual",
         &body,
+        None,
     )
     .unwrap();
     match ack.get("txId") {

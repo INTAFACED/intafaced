@@ -1,0 +1,11 @@
+/*
+ * Accessible colours: a loss is drawn in the palette's violet instead of red, so a gain (lime) and a loss differ for a
+ * person who cannot tell red from green. Re-valued on the desk root, where the palette is declared, so every widget
+ * inside (and the desk's dialogs, drawn in place) takes it. The volume bars are the same pair, dimmed.
+ */
+.pd[data-accessible-colours='on'] {
+  --lit-down: var(--lit-link-2);
+  --lit-down-text: var(--lit-link-2);
+  --if-vol-up: color-mix(in srgb, var(--if-up) 45%, var(--lit-page));
+  --if-vol-down: color-mix(in srgb, var(--if-down) 45%, var(--lit-page));
+}

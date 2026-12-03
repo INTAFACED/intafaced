@@ -284,6 +284,9 @@ export function measure({ maxText }) {
     }
     return false;
   };
+  // Text on an inactive control (a disabled button, input, select or textarea, or aria-disabled) has no contrast
+  // requirement (WCAG 1.4.3, "Incidental"), and axe's color-contrast skips it the same way.
+  const INACTIVE = 'button:disabled, input:disabled, select:disabled, textarea:disabled, [aria-disabled="true"]';
   const texts = [];
   let probe = 0;
   for (const el of document.querySelectorAll('body *')) {
@@ -334,6 +337,7 @@ export function measure({ maxText }) {
       fontWeight: Number(c.fontWeight) || 400,
       fontFamily: c.fontFamily,
       rects,
+      inactive: Boolean(el.closest(INACTIVE)),
     });
   }
 
@@ -425,13 +429,36 @@ async function settle(page) {
  * bottom padding keeps clear at a real screen's height, so the bar's own grey is measured as the text's background
  * (/trade/spot's "Market" at 1.05:1, /charts' note at 1.07:1, 22 Nov). `fits` is false when it still grows after
  * `tries` resizes, `settled` when the layout never stopped moving.
+ *
+ * A page that reads the same height past every viewport it is given (a shell at least as tall as the viewport, under a
+ * header: the console's trade desk, `min-height: calc(100vh - 64px)` below ~295 px) has no height that holds; each
+ * resize grew it again, to 900 + 6 × 231 = 2286 px, two thirds empty (#11446). Its rows end at H whatever the
+ * viewport, so at the floor less that excess it reads max(H, floor): it is shot at that height, the shell's empty
+ * excess below the shot.
  */
 export async function fitToPage(page, { tries = 6 } = {}) {
   const { width, height: floor } = page.viewportSize();
-  const want = async () => Math.min(Math.max(floor, await page.evaluate(() => Math.ceil(document.documentElement.scrollHeight))), 12_000);
+  const scrollHeight = () => page.evaluate(() => Math.ceil(document.documentElement.scrollHeight));
+  const want = async () => Math.min(Math.max(floor, await scrollHeight()), 12_000);
   let settled = false;
   let regrown = false;
+  let excess = null;
   for (let i = 0; i < tries; i++) {
+    const height = page.viewportSize().height;
+    const over = (await scrollHeight()) - height;
+    if (i > 0 && over > 0 && over === excess) {
+      // Grown by just what the viewport grew: sized by the viewport, with no height of its own to hold to.
+      await page.setViewportSize({ width, height: Math.max(1, floor - over) });
+      settled = await settle(page);
+      if (!settled) break;
+      const own = await want();
+      await page.setViewportSize({ width, height: own });
+      settled = await settle(page);
+      // The shell's empty excess may be left out; anything drawn below it (a footer after a min-height: 100vh main)
+      // sits below every viewport, so the shot never holds it (#11849).
+      return { settled, fits: settled && !(await page.evaluate(drawnBelow)) };
+    }
+    excess = over;
     const full = await want();
     if (i > 0 && full === page.viewportSize().height) {
       if (regrown || full === floor) return { settled, fits: true };
@@ -451,6 +478,65 @@ export async function fitToPage(page, { tries = 6 } = {}) {
     if (!settled) break;
   }
   return { settled, fits: (await want()) === page.viewportSize().height };
+}
+
+/**
+ * Whether anything is drawn below the viewport's bottom edge: words, a replaced element or control, or a box with no
+ * element inside it that paints a background, border or shadow. A shell that only reaches below (its min-height in
+ * vh) draws nothing there of its own; what an ancestor's overflow clips is not drawn. Runs in the browser.
+ */
+export function drawnBelow() {
+  const edge = innerHeight + 0.5;
+  const clipped = (el) => {
+    for (let a = el.parentElement; a && a !== document.documentElement; a = a.parentElement) {
+      const s = getComputedStyle(a);
+      if (s.overflowY !== 'visible' && a.getBoundingClientRect().bottom <= edge) return true;
+    }
+    return false;
+  };
+  const shown = (el) => {
+    const s = getComputedStyle(el);
+    return s.visibility !== 'hidden' && Number(s.opacity) > 0;
+  };
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+    if (!t.data.trim() || !t.parentElement) continue;
+    const range = document.createRange();
+    range.selectNodeContents(t);
+    if ([...range.getClientRects()].some((r) => r.width > 0 && r.bottom > edge) && shown(t.parentElement) && !clipped(t.parentElement))
+      return true;
+  }
+  const replaced = new Set([
+    'IMG',
+    'SVG',
+    'CANVAS',
+    'VIDEO',
+    'IFRAME',
+    'INPUT',
+    'SELECT',
+    'TEXTAREA',
+    'BUTTON',
+    'PICTURE',
+    'OBJECT',
+    'EMBED',
+  ]);
+  for (const el of document.body.querySelectorAll('*')) {
+    const r = el.getBoundingClientRect();
+    if (!(r.width > 0 && r.height > 0 && r.bottom > edge)) continue;
+    const s = getComputedStyle(el);
+    if (s.position === 'fixed') continue;
+    const paints =
+      replaced.has(el.tagName.toUpperCase()) ||
+      (el.childElementCount === 0 &&
+        (s.backgroundColor !== 'rgba(0, 0, 0, 0)' ||
+          s.backgroundImage !== 'none' ||
+          s.boxShadow !== 'none' ||
+          ['Top', 'Bottom', 'Left', 'Right'].some(
+            (side) => parseFloat(s[`border${side}Width`]) > 0 && s[`border${side}Style`] !== 'none',
+          )));
+    if (paints && shown(el) && !clipped(el)) return true;
+  }
+  return false;
 }
 
 /**
@@ -603,6 +689,7 @@ export function contrastFindings(texts, blank, offset = { x: 0, y: 0 }) {
     return worst;
   };
   for (const t of texts) {
+    if (t.inactive) continue;
     const w = worstOf(t);
     const min = policy.minimumFor(t);
     const [r0] = t.rects;
@@ -654,7 +741,10 @@ async function check(context, origin, target, vpName, opts) {
     if (target.scope) await page.addStyleTag({ content: 'header.sticky{display:none !important}' });
     const fit = target.scope ? { settled: await settle(page), fits: true } : await fitToPage(page);
     if (!fit.settled) row.notes.push('layout still moving after 6 s');
-    if (!fit.fits) row.notes.push('page still taller than its viewport after 6 resizes (content sized in vh)');
+    if (!fit.fits)
+      row.notes.push(
+        'page not whole in the shot: still taller than its viewport after 6 resizes (content sized in vh), or drawn below a viewport-tall shell',
+      );
 
     // The shots and the measurement back to back, so the boxes are where the pictures draw them.
     const shotOpts = { animations: 'disabled', caret: 'hide', timeout: 30_000 };
@@ -1031,6 +1121,7 @@ function importsLit(folder) {
       execFileSync('git', ['grep', '-l', '-E', "from '@intafaced/ui/lit|from '@intafaced/ui/src/lit", '--', folder], {
         cwd: ROOT,
         encoding: 'utf8',
+        maxBuffer: 256 * 1024 * 1024,
       }).trim().length > 0
     );
   } catch {
@@ -1299,7 +1390,8 @@ async function prMain(opts) {
     if (!existsSync(join(dir, 'index.html'))) throw new Error(`no Customer build for the ${side} side in ${dir}`);
   // X^'s build, on main-bisect's revert (look-pr.yml): read only once revertParent has proven it is X^'s.
   if (opts.parent) sides.parent = opts.parent;
-  const git = (args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const git = (args) =>
+    execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
   if (!existsSync(join(ROOT, I18N_FIXTURES)))
     throw new Error(`no @intafaced/i18n build for the 130% copy pass (${I18N_FIXTURES}): pnpm --filter @intafaced/i18n build`);
   const [k, n] = opts.shard;
@@ -1671,7 +1763,7 @@ async function selfTest() {
     'a kit change blocks on a failing new-look room too: the kit draws it',
   );
   eq(
-    policy.verdict({ failing: statusRow, changed: ['apps/customer/src/screens/home/x.tsx'], today: '2026-12-01' }).mode,
+    policy.verdict({ failing: statusRow, changed: ['apps/customer/src/features/home/screen/x.tsx'], today: '2026-12-01' }).mode,
     'report',
     'an unmigrated room never blocks',
   );

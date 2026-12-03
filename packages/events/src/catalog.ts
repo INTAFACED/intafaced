@@ -294,6 +294,28 @@ export const supportAccountFrozen = defineEvent(
 );
 
 /**
+ * A founder froze a customer's account on the console's Account controls (J-ops-console-04 #1, OPS-accounts-desk-02).
+ * Published by svc-identity from the freeze's own row (`staff_account_freezes`, keyed by the control's audit id) after
+ * the freeze commits, at least once, with the business key `identity.staff_account_freeze.frozen:<freezeId>`. The
+ * freeze itself ended every session and API key in its transaction; each service that keeps a permission for an agent
+ * to act for the customer revokes it on this event and stops their scheduled agent orders, as on the owner's own freeze.
+ * A revoked permission stays revoked after the four-eyes lift: the customer grants it again. Consumers are idempotent by
+ * `freezeId`. Moves no money: the customer's own wallet and venue funds are never touched.
+ */
+export const staffAccountFrozen = defineEvent(
+  'identity',
+  'staff_account_freeze',
+  'frozen',
+  1,
+  z.object({
+    userId: userIdSchema,
+    freezeId: z.string().guid(),
+    since: z.string().datetime({ offset: true }),
+  }),
+  "Staff froze a customer's account on the console: every agent permission kept for them is revoked and their scheduled agent orders stop (J-ops-console-04 #1).",
+);
+
+/**
  * A staff record changed (OPS-admin-access-03). `created`: an invite one person was approved for; `updated`: status,
  * roles or permissions changed; `deleted`: the staff record was removed. svc-identity publishes it from an outbox row
  * in the same transaction as the change, at least once, with the business key
@@ -439,8 +461,8 @@ export const ledgerReconciliationFailed = defineEvent(
   z.object({
     accountId: z.string().guid(),
     assetId: assetIdSchema,
-    snapshotBalance: amountSchema,
-    replayBalance: amountSchema,
+    snapshotBalance: signedAmountSchema,
+    replayBalance: signedAmountSchema,
     drift: signedAmountSchema,
     module: z.string(),
   }),
@@ -1632,6 +1654,36 @@ export const venueRiskAlerted = defineEvent(
 );
 
 /**
+ * A linked venue account's margin use crossed one of the owner's margin-use levels: the warning that is on for
+ * every account a person's own wallet signed for, cross and isolated alike, with nothing to turn on. One crossing, with
+ * the venue's figures at it. No funds move and nothing is sent to the venue.
+ */
+export const venueMarginUseWarned = defineEvent(
+  'trade',
+  'venue_margin_use',
+  'crossed',
+  1,
+  z.object({
+    /** The business key the one notice is filed under: `margin-use:<user>:<venue>:<owner>:<sub-account or ->:<level>:<crossing>`. */
+    alertKey: z.string().min(1).max(256),
+    userId: userIdSchema,
+    owner: z.string().min(1).max(64),
+    subAccount: z.string().min(1).max(64).nullable(),
+    /** Decimal strings, never numbers: the level in percent, and the venue's margin use in percent at the crossing. */
+    level: z.string().regex(/^\d{1,40}(\.\d{1,18})?$/),
+    marginUse: z.string().regex(/^\d{1,40}(\.\d{1,18})?$/),
+    /** The venue's used margin and the account's value (equity), in `asset`. */
+    marginUsed: z.string().regex(/^-?\d{1,40}(\.\d{1,18})?$/),
+    accountValue: z.string().regex(/^-?\d{1,40}(\.\d{1,18})?$/),
+    asset: z.string().min(1).max(32),
+    /** True on a TEST venue: the notice says TEST. */
+    test: z.boolean(),
+    raisedAt: z.string().datetime({ offset: true }),
+  }),
+  'One crossing of an owner margin-use level on a linked venue account, on by default. svc-trade publishes before it records the crossing, republishing until it is recorded; consumers dedupe on (alertKey), so the person gets one warning per crossing.',
+);
+
+/**
  * The person's weekly Profit lock on their own venue account reached its target (J-wallet-26 #2): the week's realised
  * profit as the venue reports it, the share to lock and the cold wallet it would go to. Nothing moves: the withdrawal is
  * the person's own, signed later in their wallet, or never.
@@ -2359,6 +2411,7 @@ export const EVENT_CATALOG = {
   deathNoticeConfirmed,
   selfFreezeApplied,
   supportAccountFrozen,
+  staffAccountFrozen,
   staffCreated,
   staffUpdated,
   staffDeleted,
@@ -2442,6 +2495,7 @@ export const EVENT_CATALOG = {
   recurringBuySuspended,
   venueDelistingScheduled,
   venueRiskAlerted,
+  venueMarginUseWarned,
   venueProfitLockReady,
   projectionUpdated,
 } as const;

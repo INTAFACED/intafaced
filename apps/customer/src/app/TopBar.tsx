@@ -1,9 +1,11 @@
-import { Suspense, lazy, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useId, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
-import { SegmentedControl, Tooltip, TooltipContent, TooltipTrigger, BrandBar } from '@intafaced/ui';
+import { BrandBar, Segmented, Tooltip, TooltipContent, TooltipTrigger } from '@intafaced/ui/lit';
 import { useSession } from '../features/session/session';
 import { usePreferences, savePreferences } from '../shared/preferences';
-import { proCopy } from '../screens/home/pro-copy';
+import { useEventListener, useTimeout } from '../shared/outside';
+import { useBannerOffset } from '../shared/banner-offset';
+import { proCopy } from '../features/home/screen/pro-copy';
 import { BellPopover } from '../screens/notifications/BellPopover';
 import { currentReturnLocation } from './location';
 import { defaultDeskPair, doorLabel, markMenuSpotNavigation, safeReturnTo, type Door } from './navigation';
@@ -28,37 +30,13 @@ export const preloadMerchantChrome = () => import('../features/pay/portal/chrome
 const MerchantTopBar = lazy(preloadMerchantChrome);
 const GroupedMenu = lazy(() => import('../features/pay/portal/home-layout/Navigation').then((m) => ({ default: m.GroupedMenu })));
 
-/** Sets `--if-banner-offset` to the TEST banner's height (28 px; deployment/test-banner.mjs), or 0 when there is no banner, and marks the banner as covering the top edge. */
-export function useBannerOffset() {
-  useEffect(() => {
-    const apply = () => {
-      const banner = document.getElementById('local-test-stack-banner');
-      // The fixed banner covers the top edge too, so the Lit look's focus padding counts it (a11y trackObscuringBars).
-      if (banner && !banner.hasAttribute('data-obscures')) banner.setAttribute('data-obscures', 'top');
-      document.documentElement.style.setProperty(
-        '--if-banner-offset',
-        banner ? `${Math.round(banner.getBoundingClientRect().height)}px` : '0px',
-      );
-    };
-    apply();
-    const observer = new MutationObserver(apply);
-    observer.observe(document.body, { childList: true });
-    return () => observer.disconnect();
-  }, []);
-}
-
 /** Closes a popup on Escape, an outside press and focus leaving it. */
 function usePopup() {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const outside = (event: PointerEvent) => {
-      if (event.target instanceof Node && !ref.current?.contains(event.target)) setOpen(false);
-    };
-    document.addEventListener('pointerdown', outside);
-    return () => document.removeEventListener('pointerdown', outside);
-  }, [open]);
+  useEventListener<PointerEvent>(open ? document : null, 'pointerdown', (event) => {
+    if (event.target instanceof Node && !ref.current?.contains(event.target)) setOpen(false);
+  });
   return { open, setOpen, ref };
 }
 
@@ -94,21 +72,25 @@ function NavTab({ tab, current, language }: { tab: TabSpec; current: Door | unde
   const [open, setOpen] = useState(false);
   const wrapper = useRef<HTMLLIElement>(null);
   const link = useRef<HTMLAnchorElement>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [hiding, setHiding] = useState<number | null>(null);
   const menuId = useId();
   const groupedPay =
     tab.door === 'Pay' &&
     groups.some((g) => g.items.some(([href]) => location.pathname === href || location.pathname.startsWith(href + '/')));
   const hasMenu = Boolean(groupedPay) || tab.items.length > 0;
   const show = () => {
-    clearTimeout(timer.current);
+    setHiding(null);
     if (hasMenu) setOpen(true);
   };
-  const hideSoon = () => {
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setOpen(false), 140);
-  };
-  useEffect(() => () => clearTimeout(timer.current), []);
+  const hideSoon = () => setHiding((count) => (count ?? 0) + 1);
+  useTimeout(
+    () => {
+      setHiding(null);
+      setOpen(false);
+    },
+    hiding === null ? null : 140,
+    hiding,
+  );
   return (
     <li
       ref={wrapper}
@@ -231,12 +213,11 @@ function ModeControl() {
   const { t: tp } = proCopy.useCopy();
   const { layoutMode } = usePreferences();
   return (
-    <SegmentedControl
-      size={28}
-      aria-label={tp('Switch name')}
+    <Segmented
+      label={tp('Switch name')}
       value={layoutMode}
-      onValueChange={(value) => savePreferences({ layoutMode: value === 'pro' ? 'pro' : 'simple' })}
-      items={[
+      onChange={(value) => savePreferences({ layoutMode: value })}
+      options={[
         { value: 'simple', label: t('Simple') },
         { value: 'pro', label: t('Pro') },
       ]}

@@ -1,5 +1,5 @@
 import { useMemo, type ReactNode } from 'react';
-import { HideBalancesProvider, ToastProvider, TooltipProvider, BrandBar } from '@intafaced/ui';
+import { HideBalancesProvider, ToastProvider, TooltipProvider, BrandBar } from '@intafaced/ui/lit';
 import { isServiceNotConnected, networkLabel } from '../features/protocol/blockers';
 import { createProtocolApi } from '../features/protocol/api';
 import { protocolCopy } from '../features/protocol/copy';
@@ -65,12 +65,12 @@ function Web3Frame({ path, children }: { path: string; children: ReactNode }) {
   return (
     <HideBalancesProvider hidden={false}>
       <TooltipProvider>
-        <ToastProvider>
+        <ToastProvider closeLabel={shell('Dismiss')}>
           <div className="if-app web3-app" data-shell="web3">
             <a href="#main" className="skip-link">
               {t('skip')}
             </a>
-            <header data-testid="tb" className="tb web3-bar">
+            <header data-testid="tb" className="tb web3-bar" data-obscures="top">
               <a className="tb-brand" href="/home" aria-label={t('shellHome')}>
                 <BrandBar />
               </a>

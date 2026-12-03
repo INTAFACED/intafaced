@@ -63,13 +63,13 @@ test('judged: journey tests and the shared code they run on; not: product code, 
     'tooling/profiles/test-owner-values/fees.json',
     'apps/customer/src/app/path-match.ts',
     'apps/customer/src/app/feature-registry.ts',
-    'apps/customer/src/screens/money/money.fixtures.mjs',
+    'apps/customer/src/features/money/screen/money.fixtures.mjs',
   ])
     assert.match(judgeReason([f]) ?? '', /^journey test or shared test code: /, f);
   for (const f of [
     'docs/x.md',
     'services/svc-bank/src/a.ts',
-    'apps/customer/src/screens/home/index.tsx',
+    'apps/customer/src/features/home/screen/index.tsx',
     'tooling/scripts/local-test-world.test.mjs',
     'tooling/scripts/journey-world.test.mjs',
   ])

@@ -35,9 +35,6 @@ export const focusRing =
  */
 export const popupSurface = 'bg-panel text-fg font-ui text-base border border-line-popup shadow-menu antialiased';
 
-/** Tooltips sit one step lighter, on `raised`, with 4 px corners (T3-C), so small help text separates from black. */
-export const tooltipSurface = 'bg-raised text-fg font-ui text-xs shadow-menu antialiased';
-
 /**
  * Fade plus scale 0.98 to 1 over the menu duration (COMPONENT-PLAN 3.7).
  * Driven by Base UI's data-starting-style / data-ending-style; the duration is
@@ -49,3 +46,22 @@ export const popupMotion =
 /** Menu-like row: 40 px, `r-sm`, hover and keyboard highlight on `hover`. */
 export const itemRow =
   'relative flex min-h-10 w-full cursor-default select-none items-center gap-2 rounded-sm px-3 text-base outline-none data-highlighted:bg-hover data-disabled:pointer-events-none data-disabled:opacity-40';
+
+/**
+ * The redesign's control corner: 6 px on a field, a select, a segmented track (r-xs + r-2xs, so it follows the tokens).
+ * Buttons and checkboxes take `rounded-xs` (4 px); chips stay pills.
+ */
+export const controlRadius = 'rounded-[calc(var(--if-r-xs)+var(--if-r-2xs))]';
+
+/**
+ * The redesign's field box: `field` fill behind a 1 px hairline that is clear at rest, lifts to `raised` on hover and
+ * draws `line-stronger` while the control inside holds focus (the keyboard ring still comes from `focusRing`).
+ */
+export const fieldBox = cn(
+  controlRadius,
+  'border border-transparent bg-field transition-[background-color,border-color] duration-(--if-t-fast) ease-if',
+  'has-[input:focus]:border-line-stronger',
+);
+
+/** A dialog fades in place: its own centring transform stays untouched. */
+export const dialogMotion = 'transition-opacity duration-(--if-t-fast) ease-if data-starting-style:opacity-0 data-ending-style:opacity-0';

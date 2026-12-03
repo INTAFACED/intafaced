@@ -18,10 +18,12 @@ use super::{TeamFail, TeamTx, team_error};
 use crate::db;
 use crate::gateway::providers::{ChatMessage, Role};
 use crate::metering::pricing::{ModelPrice, UsageGroup, window_cost};
+use crate::own::test_runs::AGENT_DISABLED;
 use crate::runtime::funds::is_uuid;
 use crate::runtime::guardrails::{Guardrail, SessionState, evaluate_tool_call};
 use crate::runtime::holds::read_own_caps;
 use crate::runtime::{self, Rt, ThinkInput};
+use crate::self_freeze::{OWNER_FREEZE_UNREAD, OWNER_FROZEN_SELF, Reading};
 
 /// `TEAM_RUN_KEY_PREFIX` (`team/hold.ts`): a team session's holds carry it; only the team run route makes them.
 pub const TEAM_RUN_KEY_PREFIX: &str = "team:";
@@ -140,12 +142,30 @@ impl TeamRuns<'_> {
         })
     }
 
+    /// `assertOwnAgentOn` and `assertNotSelfFrozen`, as `own.session.open` asks them: new work of a quarantined agent,
+    /// or of one whose kind is off, refuses `agents.agent.disabled`; an owner's own freeze, or one that cannot be read,
+    /// refuses as frozen.
+    fn assert_may_run(&self, user_id: &str, agent_id: &str) -> Result<(), TeamFail> {
+        let switch = db::with_client(self.pool(), |c| {
+            crate::ops::fleet::own_agent_switch(c, agent_id)
+        })?;
+        if switch != "active" {
+            return Err(TeamFail::Own(AGENT_DISABLED));
+        }
+        match self.x.rt.self_freeze.as_deref().map(|f| f.read(user_id)) {
+            Some(Ok(Reading::Open)) => Ok(()),
+            Some(Ok(Reading::Frozen { .. })) => Err(TeamFail::Own(OWNER_FROZEN_SELF)),
+            None | Some(Err(_)) => Err(TeamFail::Own(OWNER_FREEZE_UNREAD)),
+        }
+    }
+
     /// `open`: a run session of one of the member's own agents on the business pool. Needs the runner role. Refused,
     /// with no session made, until the agent's own caps are set: nothing runs uncapped.
     pub fn open(&self, user_id: &str, business_id: &str, agent_id: &str) -> Result<Json, TeamFail> {
         let team = self.team(user_id, business_id)?;
         require_role(self.pool(), &team, user_id, "runner")?;
         let agent = self.own(user_id, agent_id)?;
+        self.assert_may_run(user_id, &agent.id)?;
         let caps = db::with_client(self.pool(), |c| read_own_caps(c, user_id, &agent.id))?;
         if caps.is_none() {
             return Err(TeamFail::Own("agents.spend.cap_unset"));
@@ -195,6 +215,7 @@ impl TeamRuns<'_> {
         };
         let own_agent_id: String = row.try_get(0)?;
         let agent = self.own(user_id, &own_agent_id)?;
+        self.assert_may_run(user_id, &agent.id)?;
         let messages = [ChatMessage {
             role: Role::User,
             content: ask.to_owned(),

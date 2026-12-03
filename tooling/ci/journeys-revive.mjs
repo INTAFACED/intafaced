@@ -51,7 +51,8 @@
  */
 import { runJobs } from './run-jobs.mjs';
 import { downloadReport, isMainRun, JOURNEYS_FILE } from './journey-verdict.mjs';
-import { JOURNEY_TEST, journeyOf } from './journey-seal.mjs';
+import { AUTO_REVERT_BRANCH, JOURNEY_TEST, journeyOf } from './journey-seal.mjs';
+import { REBASE_QUERY } from './journeys-revert.mjs';
 import { budgetSpentUntil, refusalDetail } from './refusal.mjs';
 import { githubFetch, githubToken } from './github-fetch.mjs';
 
@@ -363,7 +364,7 @@ export function heldOnly({ repo, pr, run, jobs, rows, main, changed = null }) {
  * re-run can't do this: it keeps its old merge commit, which still holds the break, and a run made before a change to
  * CI fails on main's newer guard (fix-01's read of 13 Nov 2026, 01:10 UTC). Bounded: the update gives the pull request a
  * new head, whose run is newer than main's run, so it is acted on at most once per main recovery. `io` adds to prTick's:
- * openPulls(), updateBranch(pr) -> { ok, status }. A refused request (403, 429) throws and stops the pass.
+ * openPulls(), updateBranch(pr) and rebaseBranch(pr) -> { ok, status }. A refused request (403, 429) throws and stops the pass.
  */
 export async function heldTick({ repo, now, io }) {
   const out = [];
@@ -405,6 +406,16 @@ export async function heldTick({ repo, now, io }) {
     const now2 = await io.pull(pr.number);
     if (now2?.mergeable === false) {
       out.push(`#${pr.number}: run ${run.run_number} ${why}; it conflicts with main, so GitHub can't update it: its builder merges main`);
+      continue;
+    }
+    // main-bisect's revert is rebased, never given a merge commit: its proofs need its one `git revert` commit
+    // (exact-revert.mjs autoRevert, journey-seal.mjs autoRevertOrigin), and a merge of main made test-diff-guard judge
+    // intafaced #11548 as new code (issue #11559).
+    if (AUTO_REVERT_BRANCH.test(String(pr.head?.ref ?? ''))) {
+      const r = await io.rebaseBranch(pr);
+      out.push(
+        `#${pr.number}: run ${run.run_number} ${why}; ${r.ok ? 'rebased onto main, still its one revert commit, a fresh head' : notUpdated(r)}`,
+      );
       continue;
     }
     const r = await io.updateBranch(pr);
@@ -517,6 +528,14 @@ export function githubIo(repo, { writeToken } = {}) {
       const token = writeToken ? await writeToken() : githubToken();
       const r = await gh('PUT', `/repos/${repo}/pulls/${pr.number}/update-branch`, { expected_head_sha: pr.head.sha }, false, token);
       return { ok: r.status === 0 || (r.status >= 200 && r.status < 300), status: r.status, message: r.json?.message };
+    },
+    // main-bisect's revert rebased onto main (heldTick), on the head it was read at, as updateBranch checks it.
+    rebaseBranch: async (pr) => {
+      const token = writeToken ? await writeToken() : githubToken();
+      const variables = { id: pr.node_id, oid: pr.head.sha };
+      const r = await gh('POST', '/graphql', { query: REBASE_QUERY, variables }, false, token);
+      const ok = r.status === 0 || Boolean(r.json?.data?.updatePullRequestBranch?.pullRequest?.headRefOid);
+      return { ok, status: ok || r.status !== 200 ? r.status : 422, message: r.json?.errors?.[0]?.message ?? r.json?.message };
     },
     // The journeys (of `ids`) whose test files on main at `mainSha` were changed by a commit `head` doesn't hold.
     testsChangedSince: async (head, mainSha, ids) => {

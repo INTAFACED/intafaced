@@ -3,7 +3,7 @@ import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
 import { Button, Select } from '@intafaced/ui/lit';
 import { DataTable, Failure, Field, Panel, Read } from './agent-room/parts';
-import { useVenueMode, venueApi, VenueFrame, WalletBar, useOwner } from '../trade';
+import { useVenueMode, venueApi, VenueFrame, WalletBar, useTradingAddress } from '../trade';
 import { agentAccessCopy } from './agent-access-copy';
 import type { Failed } from './AgentGuardrails';
 import {
@@ -27,6 +27,7 @@ import {
   AGENTS_OWN_POLICY_REQUIRE,
 } from '@intafaced/contracts/agents-own-procedures';
 import { callAs, type AppProcedure } from '../../shared/api';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 /**
  * An own agent's Access page (AG-spend-02, J-agents-08 #1 #2): the person's allow and deny rules by action and account,
@@ -97,7 +98,7 @@ function AccountAccessGrant({ agent, venueId }: { agent: OwnAgent; venueId: stri
   const api = useApi();
   const { t } = agentAccessCopy.useCopy();
   const venue = useMemo(() => venueApi(api), [api]);
-  const owner = useOwner();
+  const owner = useTradingAddress();
   const subs = useResource(
     (signal) => (owner ? venue.subAccounts(owner, signal) : Promise.resolve({ ok: true as const, data: null })),
     `venue-subs:${owner ?? 'none'}`,
@@ -188,7 +189,7 @@ function AccountAccessGrant({ agent, venueId }: { agent: OwnAgent; venueId: stri
             <tr key={g.id}>
               <td>{g.name}</td>
               <td data-testid="access-ends">
-                <time dateTime={g.endsAt}>{new Date(g.endsAt).toLocaleString()}</time>
+                <time dateTime={g.endsAt}>{localeDateTime(new Date(g.endsAt))}</time>
               </td>
             </tr>
           ))}

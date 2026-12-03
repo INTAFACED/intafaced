@@ -10,8 +10,8 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
 import type { WatchlistsValue } from '@intafaced/contracts/watchlists-preferences';
-import { Dialog, DialogContent, DialogTitle } from '@intafaced/ui';
-import { fmtAmount, fmtPct, fmtPrice, refusalCopy, useMarkets, useTickers, type MarketRow, type TickerRow } from '../../data';
+import { Dialog } from '@intafaced/ui/lit/templates';
+import { everyMarket, fmtAmount, fmtPct, fmtPrice, refusalCopy, useMarketCatalogue, type MarketRow, type TickerRow } from '../../data';
 import { compareDecimal } from '../../data/decimal';
 import { navigate } from '../../app/location';
 import { useSession } from '../session';
@@ -142,33 +142,30 @@ function Details({ row, onClose }: { row: WatchRow; onClose: () => void }) {
   const { ticker, market } = row;
   const or = (value: string | null | undefined) => value ?? t('not served');
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
-        <DialogTitle>{t('Details title', { symbol: row.symbol })}</DialogTitle>
-        <h3 className="wl-sub">{t('Statistics')}</h3>
-        <dl className="wl-stats" aria-label={t('Statistics')}>
-          <DetailRow label={t('Stat last')} value={or(ticker?.last)} />
-          <DetailRow label={t('Stat bid')} value={or(ticker?.bid)} />
-          <DetailRow label={t('Stat ask')} value={or(ticker?.ask)} />
-          <DetailRow label={t('Stat open')} value={or(ticker?.open24h)} />
-          <DetailRow label={t('Stat high')} value={or(ticker?.high24h)} />
-          <DetailRow label={t('Stat low')} value={or(ticker?.low24h)} />
-          <DetailRow label={t('Stat change')} value={ticker?.changePct24h ? fmtPct(ticker.changePct24h) : t('not served')} />
-          <DetailRow label={t('Stat base volume')} value={or(ticker?.baseVolume24h)} />
-          <DetailRow label={t('Stat quote volume')} value={or(ticker?.quoteVolume24h)} />
-          <DetailRow label={t('Stat open interest')} value={t('Not served on spot')} />
-        </dl>
-        <h3 className="wl-sub">{t('Market rules')}</h3>
-        <dl className="wl-stats" aria-label={t('Market rules')}>
-          <DetailRow label={t('Rule price step')} value={market?.tickSize ?? t('not served')} />
-          <DetailRow label={t('Rule amount step')} value={market?.lotSize ?? t('not served')} />
-          <DetailRow label={t('Rule minimum amount')} value={market?.minAmount ?? t('not served')} />
-          <DetailRow
-            label={t('Rule trading')}
-            value={market ? (market.orderable ? t('Trading open') : t('Trading closed')) : t('not served')}
-          />
-        </dl>
-      </DialogContent>
+    <Dialog title={t('Details title', { symbol: row.symbol })} closeLabel={t('Close')} onClose={onClose}>
+      <h3 className="wl-sub">{t('Statistics')}</h3>
+      <dl className="wl-stats" aria-label={t('Statistics')}>
+        <DetailRow label={t('Stat last')} value={or(ticker?.last)} />
+        <DetailRow label={t('Stat bid')} value={or(ticker?.bid)} />
+        <DetailRow label={t('Stat ask')} value={or(ticker?.ask)} />
+        <DetailRow label={t('Stat open')} value={or(ticker?.open24h)} />
+        <DetailRow label={t('Stat high')} value={or(ticker?.high24h)} />
+        <DetailRow label={t('Stat low')} value={or(ticker?.low24h)} />
+        <DetailRow label={t('Stat change')} value={ticker?.changePct24h ? fmtPct(ticker.changePct24h) : t('not served')} />
+        <DetailRow label={t('Stat base volume')} value={or(ticker?.baseVolume24h)} />
+        <DetailRow label={t('Stat quote volume')} value={or(ticker?.quoteVolume24h)} />
+        <DetailRow label={t('Stat open interest')} value={t('Not served on spot')} />
+      </dl>
+      <h3 className="wl-sub">{t('Market rules')}</h3>
+      <dl className="wl-stats" aria-label={t('Market rules')}>
+        <DetailRow label={t('Rule price step')} value={market?.tickSize ?? t('not served')} />
+        <DetailRow label={t('Rule amount step')} value={market?.lotSize ?? t('not served')} />
+        <DetailRow label={t('Rule minimum amount')} value={market?.minAmount ?? t('not served')} />
+        <DetailRow
+          label={t('Rule trading')}
+          value={market ? (market.orderable ? t('Trading open') : t('Trading closed')) : t('not served')}
+        />
+      </dl>
     </Dialog>
   );
 }
@@ -186,8 +183,9 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
   const { t } = watchlistsCopy.useCopy();
   const { userId } = useSession();
   const store = useWatchlists();
-  const markets = useMarkets({ includeClosed: true });
-  const tickers = useTickers({ intervalMs: 5000 });
+  const catalogue = useMarketCatalogue({ intervalMs: 5000 });
+  const markets = useMemo(() => everyMarket(catalogue), [catalogue]);
+  const tickers = catalogue.tickers;
   const listing: MarketRow[] = markets.status === 'ready' ? markets.data : [];
   const tickerMap = tickers.status === 'ready' ? tickers.data : undefined;
   const ticks = useTicks(tickerMap);

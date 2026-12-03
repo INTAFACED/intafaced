@@ -396,6 +396,7 @@ fn complete(ctx: &Ctx<'_>, x: &Rt<'_>, user: &str) -> Result<Json, RunError> {
     )]
     let max_output_tokens = number(input.get("maxOutputTokens")).map(|n| n as i64);
     let fee = x.m.fee_asset_id.as_str();
+    let request_digest = runtime::think_request_digest(task, system, &messages, max_output_tokens);
     let (result, run) = runs::run_recorded(
         x.pool,
         &runs::RunInput {
@@ -405,6 +406,7 @@ fn complete(ctx: &Ctx<'_>, x: &Rt<'_>, user: &str) -> Result<Json, RunError> {
             request_id,
             task,
             asset_id: fee,
+            request_digest: Some(&request_digest),
             provenance_of: research
                 .is_some()
                 .then_some(&provenance_of as &dyn Fn(&str) -> Json),

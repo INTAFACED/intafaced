@@ -63,6 +63,26 @@ describe('watchlist alerts', () => {
     expect(await r.alerts.list('u1')).toHaveLength(2);
   });
 
+  it('a list holding venue markets still watches its other markets, now and on each sweep', async () => {
+    const r = rig({ lists: [{ id: 'majors', name: 'TEST majors', symbols: ['BTC-PERP', 'BTC/USDT', 'xyz:TSLA-PERP', 'ETH/USDT'] }] });
+    const made = await create(r);
+    expect(made.alerts.map((a) => a.marketId)).toEqual(['m-btc', 'm-eth']);
+    r.setLists([{ id: 'majors', name: 'TEST majors', symbols: ['BTC-PERP', 'BTC/USDT', 'xyz:TSLA-PERP', 'ETH/USDT', 'IFC/USDT'] }]);
+    await runAlertSweepPass(
+      r.alerts,
+      {
+        onComplete: () => undefined,
+        onError: (err) => {
+          throw err;
+        },
+      },
+      r.rules,
+    );
+    expect((await r.alerts.list('u1')).map((a) => a.marketId).sort()).toEqual(['m-btc', 'm-eth', 'm-ifc']);
+    const [rule] = await r.rules.list('u1');
+    expect(rule).toMatchObject({ markets: ['m-btc', 'm-eth', 'm-ifc'], lastSyncCode: null });
+  });
+
   it('picks up a market added to the list on the next sweep, once', async () => {
     const r = rig();
     await create(r);

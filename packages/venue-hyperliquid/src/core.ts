@@ -220,6 +220,8 @@ export interface HyperliquidTestnetOptions {
     | {
         readonly connect: (url: string) => MarketStreamSocket;
         readonly every?: (ms: number, tick: () => void) => () => void;
+        readonly after?: (ms: number, run: () => void) => () => void;
+        readonly reconnectMs?: number;
       };
   /**
    * Told once a minute what this instance spent at the venue the minute before (`VenueWeightMinute`), at its first
@@ -349,6 +351,8 @@ export abstract class HyperliquidCore {
    * destination in the signed bytes the venue ran under that nonce.
    */
   protected readonly withdrawalDestinations = new Map<string, string>();
+  /** Monotonic book sequence per symbol, shared by `book()` and `watchBook()`. */
+  private readonly bookSequences = new Map<string, { lastTimeMs: number; sequence: number; digest: string; dropped: boolean }>();
   /** The wallet's chain: every user-signed action is signed under it (`walletChainId`). */
   readonly chainId: number;
 
@@ -371,6 +375,7 @@ export abstract class HyperliquidCore {
       // Hyperliquid publishes no cap on cancels in one action, only their weight (1, plus 1 per 40); this adapter declares
       // ours: up to 20, which weighs 1.
       cancelsPerAction: HL_CANCELS_PER_ACTION,
+      withdrawalAssets: { [PERP_QUOTE]: PERP_COLLATERAL_ASSET },
     };
     refuseTestVenueOutsideTest(this.venue, options.appEnv, options.betaPosture);
     this.fetchImpl = options.fetch ?? (globalThis.fetch as unknown as FetchLike);
@@ -389,7 +394,14 @@ export abstract class HyperliquidCore {
             url: `${this.baseUrl.replace(/^https:/, 'wss:')}/ws`,
             clock: this.clock,
             warn: (message) => this.warn(message),
-            ...(stream === true ? {} : { connect: stream.connect, ...(stream.every ? { every: stream.every } : {}) }),
+            ...(stream === true
+              ? {}
+              : {
+                  connect: stream.connect,
+                  ...(stream.every ? { every: stream.every } : {}),
+                  ...(stream.after ? { after: stream.after } : {}),
+                  ...(stream.reconnectMs !== undefined ? { reconnectMs: stream.reconnectMs } : {}),
+                }),
           })
         : null;
     this.onWeightMinute = options.onWeightMinute ?? null;
@@ -485,6 +497,46 @@ export abstract class HyperliquidCore {
   /** Closes the market stream's socket, if one is open (`marketStream`). */
   closeMarketStream(): void {
     this.marketStream?.close();
+  }
+
+  /** Marks a watched market's book as interrupted so the next snapshot after recovery advances the sequence. */
+  protected markBookDropped(symbol: string): void {
+    const prev = this.bookSequences.get(symbol);
+    if (prev) prev.dropped = true;
+  }
+
+  /**
+   * Monotonic sequence for one market's `l2Book`, derived from the venue's `time` (epoch ms): strictly rising on every
+   * book change or recovery after a drop, unchanged on an identical same-millisecond snapshot, and refused when `time`
+   * goes backwards or is not a safe non-negative integer.
+   */
+  protected nextBookSequence(
+    symbol: string,
+    timeMs: number,
+    digest: string,
+  ): { readonly ok: true; readonly sequence: number; readonly changed: boolean } | { readonly ok: false; readonly reason: string } {
+    if (!Number.isSafeInteger(timeMs) || timeMs < 0) {
+      return { ok: false, reason: `${symbol}: venue book carries no integer time` };
+    }
+    const prev = this.bookSequences.get(symbol);
+    if (!prev) {
+      this.bookSequences.set(symbol, { lastTimeMs: timeMs, sequence: timeMs, digest, dropped: false });
+      return { ok: true, sequence: timeMs, changed: true };
+    }
+    if (timeMs < prev.lastTimeMs) {
+      return { ok: false, reason: `${symbol}: venue book time went backwards (${timeMs} < ${prev.lastTimeMs})` };
+    }
+    if (timeMs === prev.lastTimeMs) {
+      if (digest === prev.digest && !prev.dropped) {
+        return { ok: true, sequence: prev.sequence, changed: false };
+      }
+      const sequence = prev.sequence + 1;
+      this.bookSequences.set(symbol, { lastTimeMs: timeMs, sequence, digest, dropped: false });
+      return { ok: true, sequence, changed: true };
+    }
+    const sequence = Math.max(prev.sequence + 1, timeMs);
+    this.bookSequences.set(symbol, { lastTimeMs: timeMs, sequence, digest, dropped: false });
+    return { ok: true, sequence, changed: true };
   }
 
   /** Counts one read the market stream answered, weighing nothing. */

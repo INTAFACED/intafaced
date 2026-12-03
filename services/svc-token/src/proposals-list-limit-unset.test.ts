@@ -3,13 +3,14 @@ import { partial } from '@intafaced/service-kit/testing';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { MemoryEventBus } from '@intafaced/events';
-import { MemoryLedger, type LedgerClient } from '@intafaced/ledger-client';
+import { MemoryLedger, type MemoryLedgerBook } from '@intafaced/ledger-client';
 import { DEFAULT_BUYBACK_PARAMS } from './economics/buyback.js';
 import { DEFAULT_EMISSION_PARAMS } from './economics/emission.js';
 import { createTokenRouter } from './router.js';
 import { recordingSql } from './sql-recorder.testkit.js';
 import { TokenError, TokenService, assertProposalListLimit } from './token-service.js';
 import { userCopy } from './user-copy.js';
+import { tokenLedgerOver } from './ledger-client.js';
 
 /**
  * listProposals page size is refuse-closed when unset.
@@ -42,8 +43,8 @@ function reader() {
   });
 }
 
-function service(sql: ReturnType<typeof recordingSql>['sql'], ledger: LedgerClient = new MemoryLedger()) {
-  return new TokenService(sql, ledger, new MemoryEventBus('svc-token'), {
+function service(sql: ReturnType<typeof recordingSql>['sql'], ledger: MemoryLedgerBook = new MemoryLedger()) {
+  return new TokenService(sql, tokenLedgerOver(ledger), new MemoryEventBus('svc-token'), {
     assetId: 'IFC',
     emission: DEFAULT_EMISSION_PARAMS,
     buyback: DEFAULT_BUYBACK_PARAMS,

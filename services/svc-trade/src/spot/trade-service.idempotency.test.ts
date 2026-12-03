@@ -26,6 +26,7 @@ import { looksLikeAnonymousCustomerFill, recoverMatchingAccountId } from '../mm/
 import { PUBLISHED_TEST_FEE_SCHEDULE, READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor, restsInFull } from './testing.js';
 import { parseFeeScheduleJson, UNPUBLISHED_FEE_SCHEDULE } from './fee-schedule.js';
 import { decideMarketAction, type MarketLifecyclePort } from '../market-lifecycle.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 /**
  * svc-trade money paths (§5.2).
@@ -200,7 +201,7 @@ describe('svc-trade trade-service.idempotency (H8a PG-hard)', () => {
     bus = new MemoryEventBus('svc-trade');
     matching = new StubMatching();
     perks = new StubPerks();
-    trade = new TradeService(sql, ledger, matching, perks, bus, {
+    trade = new TradeService(sql, tradeLedgerOver(ledger), matching, perks, bus, {
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,
       marketSlippageCapBps: 150,
@@ -486,7 +487,7 @@ describe('svc-trade trade-service.idempotency (H8a PG-hard)', () => {
   describe('owner fee schedule on place/fill', () => {
     it('unpublished schedule refuses place — never listing-row 10/20 and never a hold', async () => {
       await fund(ALICE, 'USDT', '1000');
-      const closed = new TradeService(sql, ledger, matching, perks, bus, {
+      const closed = new TradeService(sql, tradeLedgerOver(ledger), matching, perks, bus, {
         marketLifecycle: READY_MARKET_LIFECYCLE,
         spotEnabled: true,
         feeSchedule: UNPUBLISHED_FEE_SCHEDULE,
@@ -510,7 +511,7 @@ describe('svc-trade trade-service.idempotency (H8a PG-hard)', () => {
       const schedule = parseFeeScheduleJson(
         JSON.stringify({ published: true, version: 'place-not-listing', makerBps: '1', takerBps: '5' }),
       );
-      trade = new TradeService(sql, ledger, matching, perks, bus, {
+      trade = new TradeService(sql, tradeLedgerOver(ledger), matching, perks, bus, {
         marketLifecycle: READY_MARKET_LIFECYCLE,
         spotEnabled: true,
         marketSlippageCapBps: 150,
@@ -554,7 +555,7 @@ describe('svc-trade trade-service.idempotency (H8a PG-hard)', () => {
   describe('rank fee discount', () => {
     beforeEach(() => {
       // Venue-wide owner schedule — listing-row 100/200 is not the rate.
-      trade = new TradeService(sql, ledger, matching, perks, bus, {
+      trade = new TradeService(sql, tradeLedgerOver(ledger), matching, perks, bus, {
         marketLifecycle: READY_MARKET_LIFECYCLE,
         spotEnabled: true,
         marketSlippageCapBps: 150,

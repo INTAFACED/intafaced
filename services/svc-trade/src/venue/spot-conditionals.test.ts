@@ -662,6 +662,43 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
       expect(store.rows.get(row.id)!.status).toBe('expired');
     });
 
+    it('under lagged cancel visibility (#12581), expiry still releases the lock immediately and orderByClientId settles on its own next poll', async () => {
+      await approveAgent();
+      const g = timed();
+      const before = await balance('USDC');
+      const expireAt = new Date(clock + 60_000).toISOString();
+      const made = await g.create(person, req({ kind: 'gtd', side: 'buy', entryPrice: '98', expireAt }), REGION);
+      if (made.restsOn !== 'engine' || !made.entry) throw new Error('expected the person’s own order to sign');
+      expect((await signAndSend(made.entry)).outcome).toMatchObject({ accepted: true });
+      const row = store.rows.get(made.conditional.id)!;
+      const key = spotKeys.leg(row, 'entry');
+      const openHere = async () => (await sim.openOrders(account())).value.filter((o) => o.symbol === SYM);
+      const [resting] = await openHere();
+      expect(resting?.venueClientOrderId).toBeTruthy();
+
+      const prevLag = sim.switches.cancelVisibleNextPoll;
+      sim.switches.cancelVisibleNextPoll = true;
+      try {
+        clock += 61_000;
+        await g.tick();
+        expect(store.rows.get(row.id)).toMatchObject({ status: 'expired', cancelReason: 'expired' });
+        expect((await balance('USDC')).locked).toBe(before.locked);
+        expect((await balance('USDC')).free).toBe(before.free);
+        // openOrders lags by one poll; clearing it does not clear orderByClientId's own independent lag.
+        expect(await openHere()).toHaveLength(1);
+        expect(await openHere()).toHaveLength(0);
+        expect((await order(key))?.status).toBe('open');
+        expect(await order(key)).toMatchObject({ status: 'canceled', filled: a('0') });
+        const [listed] = (await g.list(person, owner)).filter((x) => x.id === row.id);
+        expect(listed).toMatchObject({ status: 'expired', expireAt });
+        expect(listed!.legs.map((l) => [l.role, l.status, l.signedBy])).toEqual([['entry', 'cancelled', 'wallet']]);
+        await g.tick();
+        expect(store.rows.get(row.id)!.status).toBe('expired');
+      } finally {
+        sim.switches.cancelVisibleNextPoll = prevLag;
+      }
+    });
+
     it('one the venue fills before its expiry ends filled, and nothing is cancelled', async () => {
       await approveAgent();
       const g = timed();

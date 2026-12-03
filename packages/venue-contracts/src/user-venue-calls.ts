@@ -13,8 +13,11 @@ import type { UserVenue, UserVenueSubAccountReads } from './user-venue.js';
 type Calls = UserVenue & UserVenueSubAccountReads;
 type Fn = (...args: never[]) => unknown;
 
-/** The name of every call the HTTP client reads with: each method of `UserVenue` and its sub-account reads, less `submit`. */
-export type UserVenueReadName = Exclude<{ [K in keyof Calls]-?: NonNullable<Calls[K]> extends Fn ? K : never }[keyof Calls], 'submit'>;
+/** The name of every call the HTTP client reads with: each method of `UserVenue` and its sub-account reads, less `submit` and `watchBook` (a push, not a read: http-user-venue.ts). */
+export type UserVenueReadName = Exclude<
+  { [K in keyof Calls]-?: NonNullable<Calls[K]> extends Fn ? K : never }[keyof Calls],
+  'submit' | 'watchBook'
+>;
 
 /** One argument name for each of the method's parameters. */
 type ArgNames<F> = F extends (...args: infer P) => unknown ? { readonly [I in keyof P]: string } : never;
@@ -57,6 +60,7 @@ export const USER_VENUE_READS = {
   leverageChange: { path: '/leverage-change', args: ['account', 'symbol', 'leverageBps', 'marginMode'] },
   isolatedMargin: { path: '/isolated-margin', args: ['account', 'symbol'] },
   accountSummary: { path: '/account-summary', args: ['account'] },
+  accountHistory: { path: '/account-history', args: ['account', 'range'] },
   accountMode: { path: '/account-mode', args: ['account'] },
   positionMode: { path: '/position-mode', args: ['account', 'symbol'] },
   vaults: { path: '/vaults', args: [] },

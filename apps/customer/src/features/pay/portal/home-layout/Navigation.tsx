@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react';
-import { Accordion, AccordionItem, AccordionPanel, AccordionTrigger } from '@intafaced/ui';
+import { useCallback } from 'react';
+import { Disclosure } from '@intafaced/ui/lit/templates';
 import { useOptionalMerchantAccess } from '../access/MerchantAccess';
 import { layoutCopy as c } from './copy';
 
@@ -46,20 +46,17 @@ export function GroupedMenu({ here, close }: { here: string; close?: () => void 
   const current = currentItem(here)?.item;
   return (
     <nav className="plo-grouped" aria-label={t('portalNav')}>
-      <Accordion>
-        {visible.map((group) => (
-          <AccordionItem key={group.label} value={group.label}>
-            <AccordionTrigger>{t(group.label)}</AccordionTrigger>
-            <AccordionPanel>
-              {group.items.map((item) => (
-                <a href={item[0]} key={item[0]} aria-current={current && current[0] === item[0] ? 'page' : undefined} onClick={close}>
-                  {t(item[1])}
-                </a>
-              ))}
-            </AccordionPanel>
-          </AccordionItem>
-        ))}
-      </Accordion>
+      <Disclosure
+        items={visible.map((group) => ({
+          value: group.label,
+          title: t(group.label),
+          body: group.items.map((item) => (
+            <a href={item[0]} key={item[0]} aria-current={current && current[0] === item[0] ? 'page' : undefined} onClick={close}>
+              {t(item[1])}
+            </a>
+          )),
+        }))}
+      />
     </nav>
   );
 }
@@ -69,12 +66,14 @@ export function LayoutNavigation({ here }: { here: string }) {
   const lone = visible.length === 1 && visible[0] === noBusinessGroup;
   const active = lone ? noBusinessGroup : activeGroup(here);
   const current = lone ? undefined : currentItem(here)?.item;
-  const nav = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    nav.current?.querySelectorAll('[aria-current]').forEach((el) => {
-      el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    });
-  }, [here]);
+  const nav = useCallback(
+    (node: HTMLDivElement | null) => {
+      node?.querySelectorAll('[aria-current]').forEach((el) => {
+        el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      });
+    },
+    [here],
+  );
   const shown = visible.find((g) => g.label === active.label) ?? { ...active, items: active.items.filter(([href]) => !isHiddenPath(href)) };
   return (
     <div ref={nav} className="plo-navigation">

@@ -1,3 +1,7 @@
+import type { PaidSignatureGate } from './paid-signatures.js';
+import { requiresLiveWalletConnection, type VenueWalletConnectionGate } from './wallet-connection.js';
+import { isExplicitDevOrTest } from '@intafaced/config';
+import { isPublicTestAgentKeySeed } from './agent-key.js';
 import { venueGatedList, type VenueGatedBlocker, type VenueGatedContract } from './venue-gated-list.js';
 import {
   VENUE_ELIGIBILITY_LEVEL_UNSET,
@@ -6,13 +10,15 @@ import {
   type VenueEligibilityLevel,
 } from './venue-eligibility.js';
 import { createHash } from 'node:crypto';
-import { hashTypedData, recoverTypedDataAddress, type Hex, type TypedDataDefinition } from 'viem';
+import { hashTypedData, type Hex, type TypedDataDefinition } from 'viem';
+import { recoverInThread, type RecoverSigner } from './signer-recovery.js';
 import { add, compare, div, formatAmount, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { AuthError, isApiKeyPrincipal, requireTradeTier, TIER_ORDER, tradeTier, type Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
 import { upcomingMaintenanceFor } from '@intafaced/contracts/market-maintenance';
 import type { VenueTickerRow } from '@intafaced/contracts/trade-venue-door';
 import { venueBoundPrice } from './venue-price.js';
+import { perpFactsOf } from './perp-facts.js';
 import {
   annualisedFundingRate,
   OWNER_ONLY_INTENTS,
@@ -28,6 +34,8 @@ import {
   type ReplaceUserOrderIntent,
   type CancelUserOrdersIntent,
   type ScheduleCancelIntent,
+  type AgentCapPending,
+  type PendingAgentOrder,
   venueClientOrderId,
   ordersTakenTogether,
   cancelsTakenTogether,
@@ -43,6 +51,9 @@ import {
   type VenuePerpetualPrice,
   type VenueIntent,
   type VenueRefusal,
+  type VenueBook,
+  type AsOf,
+  type VenueBookListener,
   type VenueSignature,
   type VenueSigner,
   type VenueSubmitOutcome,
@@ -69,8 +80,13 @@ import { AMEND_KEY_PREFIX, amendTrail, type VenueAmendment } from './venue-order
 import type { FeeSaverSource } from './fee-saver-client.js';
 import type { VenueWalletReads } from './http-user-venue.js';
 import type { DailyLossGuard, DailyLossWarning } from './daily-loss-limit.js';
-import { TradingRestrictionUnavailable, addsExposure, type TradingRestrictionRead } from './trading-restriction.js';
-import type { EmailProofSource } from '../spot/email-proof.js';
+import {
+  TradingRestrictionUnavailable,
+  addsExposure,
+  type IdentityOrderGates,
+  type TradingRestrictionRead,
+} from './trading-restriction.js';
+import { KycGatesUnavailable, type KycGatesRead } from './kyc-gates.js';
 
 /**
  * THE USER-VENUE DOOR (B1; project-state #1789 item 2): the signed-in customer's own account on a user-signed venue,
@@ -101,12 +117,17 @@ import type { EmailProofSource } from '../spot/email-proof.js';
  */
 export function assertInteractive(principal: Principal, kind: VenueIntent['kind']): void {
   if (!OWNER_ONLY_INTENTS.has(kind)) return;
-  if (isApiKeyPrincipal(principal) || principal.sub_account) {
+  if (!isInteractive(principal)) {
     throw new AuthError(
       `a venue ${kind} needs the person's own signed-in session and cannot be made from an API key or a sub-account`,
       'scope.interactive_only',
     );
   }
+}
+
+/** The person's own signed-in session: neither an API key nor a sub-account token, so it may grant authority. */
+export function isInteractive(principal: Principal): boolean {
+  return !isApiKeyPrincipal(principal) && !principal.sub_account;
 }
 
 /**
@@ -185,6 +206,7 @@ export interface DoorCaller {
   readonly liveRun?: boolean;
   /** Set only by Convert (src/venue/venue-convert.ts): its orders are stored under `convert:` keys. */
   readonly convert?: boolean;
+  readonly protectionEngine?: boolean;
   /** Optional ISO-8601 caller deadline (J-cex-spot-04 #7), enforced on first submit before any venue call or lock. */
   readonly requestDeadline?: string | null;
 }
@@ -262,8 +284,30 @@ const BUSINESS_KEY_RE = /^[a-z][a-z0-9.-]*:.+$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
 
+/** One venue book watch and everyone reading it (`watchPublicBook`). */
+interface BookWatch {
+  stop: () => void;
+  readonly listeners: Set<VenueBookListener>;
+  last: { readonly book: AsOf<VenueBook> } | { readonly refusal: VenueRefusal } | null;
+}
+
 export type UserVenueDoorCode =
+  | 'trade.instant_cap_unset'
+  | 'trade.instant_cap_invalid'
+  | 'trade.instant_over_cap'
+  | 'trade.slippage_invalid'
+  | 'trade.slippage_above_cap'
   | 'trade.user_venue_off'
+  /** The venue sends its book only when read, so no reader can be pushed it. Not `not_offered`: it has a book. */
+  | 'trade.venue_book_not_pushed'
+  | 'trade.paid_signatures_spent'
+  | 'trade.paid_signature_ceiling_unset'
+  | 'trade.paid_signatures_unavailable'
+  | 'trade.wallet_sanctioned'
+  | 'trade.wallet_sanctions_unset'
+  | 'trade.wallet_connection_none'
+  | 'trade.wallet_connection_expired'
+  | 'trade.wallet_connection_unavailable'
   | 'trade.demo_unavailable'
   | 'trade.request_expired'
   | 'trade.cancel_all_after_rejected'
@@ -275,6 +319,7 @@ export type UserVenueDoorCode =
   | 'trade.venue_order_amount_raise'
   // J-derivatives-04 #6: a whole-position take profit and stop loss rest, and another whole close was asked for.
   | 'trade.venue_whole_close_taken'
+  | 'trade.equity_licence_unset'
   | 'trade.venue_account_mode_unknown'
   | 'trade.venue_action_key_invalid'
   | 'idempotency.conflict'
@@ -300,6 +345,7 @@ export type UserVenueDoorCode =
   | 'trade.venue_session_pending'
   | 'trade.venue_session_none'
   | 'trade.venue_session_unavailable'
+  | 'trade.public_agent_key_seed'
   | 'trade.venue_session_superseded'
   | 'trade.venue_session_signed_out'
   | 'trade.venue_own_key_misused'
@@ -340,12 +386,16 @@ export type UserVenueDoorCode =
   // The person's own daily loss limit (daily-loss-limit.ts): reached with blocking on, or unreadable while blocking.
   | 'trade.daily_loss_limit_reached'
   | 'trade.daily_loss_unreadable'
-  // Identity's trading restriction (trading-restriction.ts, J-support-public-20 #7): held, or unreadable.
+  // Identity's trading restriction (trading-restriction.ts, J-support-public-20 #7) and self-freeze: held, self-frozen, or unreadable.
   | 'trade.account_restricted'
+  | 'trade.account_frozen_self'
   | 'trade.account_restriction_unavailable'
   // The person's email proof (spot/email-proof.ts, J-identity-01 #8): never proved, or unreadable.
   | 'trade.email_proof_required'
-  | 'trade.identity_unavailable';
+  | 'trade.identity_unavailable'
+  | 'trade.capability_inactive'
+  | 'trade.capability_required'
+  | 'trade.kyc_gates_unavailable';
 
 /**
  * The trading session's keys (J-wallet-22 #8, D-venue-09; src/venue/session-key.ts): the owner's `approve_agent` for a
@@ -544,6 +594,7 @@ export interface UserVenueDoorDeps {
   readonly appEnv: string | undefined;
   /** The RAW `process.env.INTAFACED_BETA_POSTURE`: `test-networks` beside APP_ENV `staging` also lets a TEST venue run (the beta posture). */
   readonly betaPosture?: string;
+  readonly agentKeySeed?: string;
   readonly store: PreparedActionStore;
   readonly stepUp: StepUpCheck;
   readonly builder: BuilderFeeValue | null;
@@ -565,6 +616,12 @@ export interface UserVenueDoorDeps {
    */
   readonly spreadLimitBps?: number | null;
   /**
+   * The owner's largest instant order (TRADE_INSTANT_ORDER_MAX_QUOTE), as a value in the market's quote asset, or
+   * null/absent when blank: an order sent without its review (`PrepareRequest.instant`) worth more refuses
+   * `trade.instant_over_cap`; blank refuses every instant order `trade.instant_cap_unset`. A reviewed order is untouched.
+   */
+  readonly instantOrderMaxQuote?: Amount | null;
+  /**
    * The owner's close tolerance in basis points (TRADE_CLOSE_SLIPPAGE_BPS, close-slippage.ts), or null/absent when blank.
    * `status` publishes it for the desk's closes; blank refuses a perpetual's reduce-only market or IOC order
    * `trade.close_slippage_unset`, on preview and on prepare. Never a default.
@@ -573,6 +630,8 @@ export interface UserVenueDoorDeps {
   /** The builder-fee book of the fee schedule version in force at `at` (null: none, the boot `builder` fee applies). */
   readonly builderFeesAt?: (at: Date) => Promise<BuilderFeeBook | null>;
   readonly now: () => Date;
+  /** Who a signature over a digest recovers to, lowercase; throws on bytes that recover to no one. Default: this thread. */
+  readonly recoverSigner?: RecoverSigner;
   /** Pause this long before sending again (an approval the venue refused while it removes an ended agent). Default: a timer. */
   readonly wait?: (ms: number) => Promise<void>;
   /** Our listings, routing states and largest routed orders (J-cex-spot-16). */
@@ -604,15 +663,27 @@ export interface UserVenueDoorDeps {
    */
   readonly dailyLoss?: DailyLossGuard;
   /**
-   * Identity's trading restriction (J-support-public-20 #7), read per new order that adds exposure, before the venue is
-   * asked to prepare it and again before an order never sent is sent. wire.ts always passes it.
+   * Identity's trading restriction (J-support-public-20 #7) and email proof (RC-identity-01, J-identity-01 #8), one read
+   * per new order that adds exposure, before the venue is asked to prepare it and again before an order never sent is
+   * sent. wire.ts always passes it.
    */
   readonly tradingRestriction?: TradingRestrictionRead;
   /**
-   * Identity's email proof (RC-identity-01, J-identity-01 #8): a new order that adds exposure waits until the person has
-   * proved they own the account's email, read per order the same way as the trading restriction. wire.ts always passes it.
+   * Identity's KYC capability gates (`kyc.gates.read`, I-kyc-compliance-07): checked per new order that adds exposure,
+   * refusing when `trade_crypto` is `inactive` or not `active`, or unreadable (fail closed). wire.ts always passes it.
    */
-  readonly emailProof?: EmailProofSource;
+  readonly kycGates?: KycGatesRead;
+  /**
+   * The monthly ceiling on signatures at the owner's paid wallet provider (paid-signatures.ts): asked before anything the
+   * owner's wallet signs is prepared. Absent, nothing is counted.
+   */
+  readonly paidSignatures?: PaidSignatureGate;
+  /**
+   * Live venue-wallet connection and wallet sanctions check (wallet-connection.ts): asked at `prepare` and again at the
+   * first `submit` for every non-protective action (exempting cancels, `revoke_agent`, and engine-sent reduce-only
+   * stops), before the venue is asked or anything is stored. Outside APP_ENV dev/test, an absent gate fails closed.
+   */
+  readonly walletConnection?: VenueWalletConnectionGate;
 }
 
 /**
@@ -710,6 +781,18 @@ export interface PrepareRequest {
    * known, answers its stored action, as without it: it is never sent again by this.
    */
   readonly retryRefused?: boolean;
+  /**
+   * True when the desk sends this order at once, with instant placement on and no review: it is held to the largest
+   * instant order (`UserVenueDoorDeps.instantOrderMaxQuote`, or the trader's own lower `instantMaxQuote`).
+   */
+  readonly instant?: boolean | null;
+  /** The trader's own largest instant order, a positive decimal in the quote asset; it lowers the owner value, never raises it. */
+  readonly instantMaxQuote?: string | null;
+  /**
+   * The trader's own slippage for a market order, in whole bps from 1 to the owner's cap: the worst price is bounded by
+   * it instead of the owner's cap. Above the cap refuses `trade.slippage_above_cap`. Absent: the owner's cap.
+   */
+  readonly slippageBps?: number | null;
 }
 
 export interface PreparedAnswer {
@@ -768,6 +851,82 @@ const positive = (v: unknown): boolean => typeof v === 'bigint' && v > 0n;
  * An order intent's own fields, checked before any listing, venue or store read: a malformed one is this door's typed
  * `trade.venue_request_invalid`, never an error thrown deeper in.
  */
+/**
+ * The slippage a market order is bounded by: the owner's cap, or the trader's own tighter one. Never looser than the
+ * owner's cap, and never a value that is not a whole number of bps of at least 1.
+ */
+function traderSlippageBps(ownerCapBps: number, traderBps: number | null | undefined): number {
+  if (traderBps === undefined || traderBps === null) return ownerCapBps;
+  if (typeof traderBps !== 'number' || !Number.isInteger(traderBps) || traderBps < 1) {
+    throw new UserVenueDoorError(
+      'your slippage is a whole number of basis points, at least 1; nothing was prepared',
+      'trade.slippage_invalid',
+      400,
+    );
+  }
+  if (traderBps > ownerCapBps) {
+    throw new UserVenueDoorError(
+      `your slippage of ${traderBps} bps is above the owner's cap of ${ownerCapBps} bps; nothing was prepared`,
+      'trade.slippage_above_cap',
+      422,
+    );
+  }
+  return traderBps;
+}
+
+/**
+ * An order sent without its review is held to the largest instant order: the owner value, lowered by the trader's own
+ * cap. Its value is its amount at its price (a market order's worst price), in the quote asset. Blank owner value
+ * refuses every instant order; a reviewed order is never held to it.
+ */
+function assertInstantOrderCap(
+  intent: PlaceUserOrderIntent,
+  ownerMaxQuote: Amount | null | undefined,
+  traderMaxQuote: string | null | undefined,
+): void {
+  if (ownerMaxQuote === undefined || ownerMaxQuote === null) {
+    throw new UserVenueDoorError(
+      'the largest instant order is not set by the owner, so no order is sent without its review; review the order to place it',
+      'trade.instant_cap_unset',
+      503,
+    );
+  }
+  let cap = ownerMaxQuote;
+  if (traderMaxQuote !== undefined && traderMaxQuote !== null) {
+    let own: Amount;
+    try {
+      own = parseAmount(traderMaxQuote);
+    } catch {
+      own = ZERO;
+    }
+    if (compare(own, ZERO) <= 0) {
+      throw new UserVenueDoorError(
+        'your largest instant order is a positive amount; nothing was prepared',
+        'trade.instant_cap_invalid',
+        400,
+      );
+    }
+    if (compare(own, cap) < 0) cap = own;
+  }
+  const value = mul(intent.amount, intent.price, 'ceil');
+  if (compare(value, cap) > 0) {
+    throw new UserVenueDoorError(
+      `this order is worth ${formatAmount(value)}, above the largest instant order of ${formatAmount(cap)}; review it to place it. Nothing was prepared`,
+      'trade.instant_over_cap',
+      422,
+    );
+  }
+}
+
+/** TRADE_INSTANT_ORDER_MAX_QUOTE at start-up: blank is null (every instant order refuses); anything but a positive decimal stops the boot. */
+export function parseInstantOrderMaxQuote(raw: string | null | undefined): Amount | null {
+  const text = (raw ?? '').trim();
+  if (text === '') return null;
+  const value = parseAmount(text);
+  if (compare(value, ZERO) <= 0) throw new Error('TRADE_INSTANT_ORDER_MAX_QUOTE must be a positive decimal, or blank');
+  return value;
+}
+
 function assertPlaceIntent(intent: PlaceUserOrderIntent): void {
   const i = intent as unknown as Record<string, unknown>;
   if (typeof i.symbol !== 'string' || !/^\S{1,64}$/.test(i.symbol)) invalid('symbol must be a venue market symbol');
@@ -890,12 +1049,16 @@ function sameJson(a: unknown, b: unknown): boolean {
  * prepared digest and the bytes must recover to the prepared signer. Bad bytes are refused and never stored, so the key
  * can still complete with a good signature.
  */
-async function assertSignatureRecovers(prepared: PreparedVenueAction, signature: VenueSignature): Promise<void> {
+async function assertSignatureRecovers(
+  prepared: PreparedVenueAction,
+  signature: VenueSignature,
+  recoverSigner: RecoverSigner,
+): Promise<void> {
   let recovered: string | null = null;
   try {
-    const typed = prepared.typedData as TypedDataDefinition;
-    if (hashTypedData(typed).toLowerCase() === prepared.digest.toLowerCase()) {
-      recovered = (await recoverTypedDataAddress({ ...typed, signature: signature.signature as Hex })).toLowerCase();
+    const digest = hashTypedData(prepared.typedData as TypedDataDefinition);
+    if (digest.toLowerCase() === prepared.digest.toLowerCase()) {
+      recovered = await recoverSigner(digest, signature.signature as Hex);
     }
   } catch {
     recovered = null;
@@ -940,11 +1103,18 @@ export class UserVenueDoor {
     return { store: this.deps.store, now: this.deps.now };
   }
 
-  /** The connected venue, checked against APP_ENV. A failed connect is retried on the next call. */
+  /** The connected venue, checked against APP_ENV and the agent key seed. A failed connect is retried on the next call. */
   async venue(): Promise<ConnectedUserVenue> {
     if (!this.venuePromise) {
       this.venuePromise = this.deps.connect().then((v) => {
         refuseTestVenueOutsideTest(v.venue, this.deps.appEnv, this.deps.betaPosture);
+        if (isPublicTestAgentKeySeed(this.deps.agentKeySeed) && v.venue.proofLevel !== 'simulator') {
+          throw new UserVenueDoorError(
+            `${v.venue.displayName} (${v.venue.id}, proof level ${v.venue.proofLevel}) refuses the public TEST TRADE_AGENT_KEY_SEED; mint a per-host secret seed`,
+            'trade.public_agent_key_seed',
+            500,
+          );
+        }
         this.connectedVenueId = v.venue.id;
         return v;
       });
@@ -960,8 +1130,9 @@ export class UserVenueDoor {
     try {
       venue = await this.venue();
     } catch (err) {
-      const refusal = err instanceof VenueRefusalError ? err.refusal : null;
-      return { enabled: true, available: false, refusal: refusal ?? { code: 'venue_down', detail: (err as Error).message } };
+      if (err instanceof VenueRefusalError) return { enabled: true, available: false, refusal: err.refusal };
+      if (err instanceof UserVenueDoorError) return { enabled: true, available: false, refusal: { code: err.code, detail: err.message } };
+      return { enabled: true, available: false, refusal: { code: 'venue_down', detail: (err as Error).message } };
     }
     const test = isTestVenue(venue.venue);
     return {
@@ -1149,7 +1320,7 @@ export class UserVenueDoor {
    * not touched. On perpetuals, a blank slippage cap refuses market opens (`!reduceOnly`, J-derivatives-02 #5) while
    * reduce-only closes always pass and, with a cap published, the futures ticket's typed worst price goes to the venue.
    */
-  private async assertMarketProtection(venue: UserVenue, intent: PlaceUserOrderIntent): Promise<void> {
+  private async assertMarketProtection(venue: UserVenue, intent: PlaceUserOrderIntent, traderBps?: number | null): Promise<void> {
     // A reduce-only close that takes the book now (a market order, or an IOC limit at a close's worst price) on a
     // perpetual is priced by the owner's close tolerance (close-slippage.ts): blank refuses before anything is prepared.
     const takesNow = intent.type === 'market' || intent.timeInForce === 'IOC';
@@ -1162,7 +1333,7 @@ export class UserVenueDoor {
       if (!intent.reduceOnly) requireMarketSlippageCapBps(this.deps.slippageCapBps);
       return;
     }
-    const cap = requireMarketSlippageCapBps(this.deps.slippageCapBps);
+    const cap = traderSlippageBps(requireMarketSlippageCapBps(this.deps.slippageCapBps), traderBps);
     const spreadLimit = requireMarketSpreadLimitBps(this.deps.spreadLimitBps);
     if (typeof intent.price !== 'bigint') invalid('a market order carries its worst price as a decimal string');
     const best = venue.bestPrices ? (await venue.bestPrices(intent.symbol)).value : null;
@@ -1387,7 +1558,9 @@ export class UserVenueDoor {
           openingWindowEndsAt: m.openingWindowEndsAt ?? null,
           zone: m.zone ?? null,
           zoneOrderCap: m.zoneOrderCap ?? null,
+          assetClass: m.assetClass ?? null,
           ...(m.upcomingMaintenance ? { upcomingMaintenance: m.upcomingMaintenance } : {}),
+          ...(m.kind === 'perpetual' ? perpFactsOf(m) : {}),
         })),
         test,
         ...(test ? { label: 'TEST' } : {}),
@@ -1692,6 +1865,60 @@ export class UserVenueDoor {
     return { ...(await venue.book(symbol, depth)), test: isTestVenue(venue.venue) };
   }
 
+  /** One venue book watch per market and depth, shared by every stream reader of it. */
+  private readonly bookWatches = new Map<string, BookWatch>();
+
+  /**
+   * The public depth book pushed as it moves: what `publicBook` answers, now and on each change, with no reader
+   * polling. Refuses as `publicBook` does before anything is heard (an unlisted market, `not_offered` for a venue with no
+   * push). Every reader of one market and depth shares one watch on the venue; it stops when the last one leaves.
+   */
+  async watchPublicBook(
+    rawSymbol: string,
+    depth: number,
+    listener: { readonly onBook: (book: AsOf<VenueBook> & { test: boolean }) => void; readonly onRefusal: (r: VenueRefusal) => void },
+  ): Promise<() => void> {
+    const { venue, symbol } = await this.resolveListedSymbol(rawSymbol);
+    if (!venue.book) throw new VenueRefusalError({ venueId: venue.venue.id, code: 'not_offered', detail: 'this venue publishes no book' });
+    if (!venue.watchBook)
+      throw new UserVenueDoorError(
+        `${venue.venue.displayName} publishes its book only when read, not as it moves`,
+        'trade.venue_book_not_pushed',
+        501,
+      );
+    const test = isTestVenue(venue.venue);
+    const own: VenueBookListener = { onBook: (book) => listener.onBook({ ...book, test }), onRefusal: listener.onRefusal };
+    const key = `${venue.venue.id}:${symbol}:${depth}`;
+    let watch = this.bookWatches.get(key);
+    if (!watch) {
+      const listeners = new Set<VenueBookListener>();
+      const fresh: BookWatch = { stop: () => {}, listeners, last: null };
+      this.bookWatches.set(key, fresh);
+      fresh.stop = venue.watchBook(symbol, depth, {
+        onBook: (book) => {
+          fresh.last = { book };
+          for (const l of listeners) l.onBook(book);
+        },
+        onRefusal: (refusal) => {
+          fresh.last = { refusal };
+          for (const l of listeners) l.onRefusal(refusal);
+        },
+      });
+      watch = fresh;
+    } else if (watch.last) {
+      if ('book' in watch.last) own.onBook(watch.last.book);
+      else own.onRefusal(watch.last.refusal);
+    }
+    watch.listeners.add(own);
+    const held = watch;
+    return () => {
+      held.listeners.delete(own);
+      if (held.listeners.size > 0 || this.bookWatches.get(key) !== held) return;
+      this.bookWatches.delete(key);
+      held.stop();
+    };
+  }
+
   /**
    * Public venue tickers (J-cex-spot-14 #8): every listed spot market's from the venue's own book and 24h prints, and
    * every listed perpetual's from the venue's own published prices, read once for all of them (`perpetualPrices`). A
@@ -1806,15 +2033,49 @@ export class UserVenueDoor {
     return { ...stats, venueId: read.venueId, asOf: read.asOf, test: isTestVenue(venue.venue) };
   }
 
+  private async cachedMarkets(venue: UserVenue, nowMs: number): Promise<Map<string, UserVenueMarket>> {
+    if (this.marketList && nowMs - this.marketList.at < MARKET_KINDS_TTL_MS) return this.marketList.markets;
+    const markets = new Map((await venue.markets(null)).value.map((m) => [m.symbol, m] as const));
+    this.marketList = { at: nowMs, markets };
+    return markets;
+  }
+
+  /**
+   * Symbols of spot markets we list on this venue (for background history capture), using the 1-minute market cache
+   * instead of re-fetching the full `/markets` payload on every tick.
+   */
+  async listedSpotSymbols(): Promise<{ venueId: string; symbols: string[] }> {
+    const venue = await this.venue();
+    const now = this.deps.now();
+    const [shown, markets] = await Promise.all([this.deps.listings.shown(venue.venue.id, now), this.cachedMarkets(venue, now.getTime())]);
+    const symbols: string[] = [];
+    for (const [symbol, m] of markets) {
+      if (m.kind === 'spot' && shown.has(symbol)) symbols.push(symbol);
+    }
+    return { venueId: venue.venue.id, symbols };
+  }
+
   /** Resolve a venue symbol (accepting `BTC-USDC` or slash `BTC/USDC`) against our listed markets, else `not_offered`. */
   private async resolveListedSymbol(rawSymbol: string) {
     const venue = await this.venue();
-    const listed = (await this.markets()).value;
-    const exact = listed.find((m) => m.symbol === rawSymbol);
-    if (exact) return { venue, symbol: exact.symbol };
+    const shown = await this.deps.listings.shown(venue.venue.id, this.deps.now());
     const dashed = rawSymbol.replace('/', '-');
-    const match = listed.find((m) => m.symbol === dashed);
-    if (match) return { venue, symbol: match.symbol };
+    const candidates = shown.has(rawSymbol)
+      ? dashed !== rawSymbol && shown.has(dashed)
+        ? [rawSymbol, dashed]
+        : [rawSymbol]
+      : shown.has(dashed)
+        ? [dashed]
+        : [];
+    for (const candidate of candidates) {
+      try {
+        const match = await this.market(venue, candidate);
+        return { venue, symbol: match.symbol };
+      } catch (err) {
+        if (err instanceof VenueRefusalError && err.refusal.code === 'unknown_market') continue;
+        throw err;
+      }
+    }
     throw new VenueRefusalError({
       venueId: venue.venue.id,
       code: 'not_offered',
@@ -1829,6 +2090,14 @@ export class UserVenueDoor {
 
   /** A new order our listing, routing state, dates or largest order refuse, as this door's typed refusal. */
   private async admitPlace(venueId: string, intent: PlaceUserOrderIntent): Promise<void> {
+    const venue = await this.venue();
+    if (venue.venue.id === venueId && (await this.market(venue, intent.symbol)).assetClass === 'equity') {
+      throw new UserVenueDoorError(
+        `${intent.symbol} is a tokenized equity: not available, licence not named; nothing was prepared, signed or held`,
+        'trade.equity_licence_unset',
+        422,
+      );
+    }
     try {
       await this.deps.listings.admitPlace(venueId, intent, this.deps.now());
     } catch (err) {
@@ -1881,10 +2150,11 @@ export class UserVenueDoor {
     intent: PlaceUserOrderIntent,
     orderKey: string,
     mode: 'quote' | 'take' | 'read',
+    preReadRankBps?: number,
   ): Promise<{ intent: PlaceUserOrderIntent; discount: BuilderFeeDiscount }> {
     const d = this.deps.feeDiscounts;
     if (!d || !intent.builderFee) return { intent, discount: null };
-    const rank = await d.rankBps(principal.userId).catch(() => null);
+    const rank = preReadRankBps !== undefined ? preReadRankBps : await d.rankBps(principal.userId).catch(() => null);
     if (rank === null) d.skipped?.('rank', principal.userId, orderKey);
     const rankBps = rank ?? 0;
     let coupon = null as Awaited<ReturnType<FeeSaverSource['ask']>>;
@@ -2038,60 +2308,111 @@ export class UserVenueDoor {
     return k;
   }
 
-  /**
-   * A new order that adds exposure is refused while identity holds a trading restriction on the person (a support
-   * agent's account freeze, J-support-public-20 #7), and while the restriction can't be read. Nothing is prepared, stored
-   * or sent; the person's own funds on the venue are untouched.
-   */
-  private async assertNotRestricted(userId: string, intent: VenueIntent): Promise<void> {
-    const read = this.deps.tradingRestriction;
-    if (!read || !addsExposure(intent)) return;
-    let restricted: boolean;
-    try {
-      restricted = await read.restricted(userId);
-    } catch (err) {
-      if (!(err instanceof TradingRestrictionUnavailable)) throw err;
-      throw new UserVenueDoorError(
-        'your account restriction could not be read just now, so no new order is placed; nothing was signed or sent',
-        'trade.account_restriction_unavailable',
-        503,
-      );
+  private async assertWalletConnectionLive(req: {
+    userId: string;
+    owner: string;
+    intent: VenueIntent;
+    caller?: DoorCaller;
+  }): Promise<void> {
+    if (!requiresLiveWalletConnection(req.intent, req.caller)) return;
+    if (this.deps.walletConnection) {
+      await this.deps.walletConnection.assertLive(req.userId, req.owner);
+      return;
     }
-    if (restricted) {
+    if (!isExplicitDevOrTest(this.deps.appEnv)) {
       throw new UserVenueDoorError(
-        'your account is restricted from trading, so no new order is placed; your funds stay in your own wallet and venue account',
-        'trade.account_restricted',
-        403,
+        'the wallet connection and sanctions check is not configured (PROTOCOL_URL is unset), so nothing was prepared or sent',
+        'trade.wallet_connection_unavailable',
+        503,
       );
     }
   }
 
   /**
-   * A new order that adds exposure waits until the person has proved the account's email (J-identity-01 #8: "a plain gate
-   * saying the email must be proved first"), and while the proof can't be read. Nothing is prepared, stored or sent; a
-   * cancel and a reduce-only order still go, so nobody is trapped in a position.
+   * A new order that adds exposure is refused while identity holds a trading restriction on the person (a support
+   * agent's account freeze, J-support-public-20 #7), while the person holds their own open self-freeze
+   * (`trade.account_frozen_self`), until the person has proved the account's email (J-identity-01
+   * #8: "a plain gate saying the email must be proved first"), and while `trade_crypto` is not `active` on
+   * `kyc.gates.read` (I-kyc-compliance-07). An `approve_agent` grant is also refused while the person holds an open
+   * self-freeze (`trade.account_frozen_self`, J-wallet-13: "no agent permission or API key can be given"). All checks
+   * run per call; while any cannot be read, the action is refused too. Nothing is prepared, stored or sent; cancels,
+   * `revoke_agent`, withdrawals and reduce-only orders still go, so the person's own funds on the venue are untouched
+   * and nobody is trapped.
    */
-  private async assertEmailProved(userId: string, intent: VenueIntent): Promise<void> {
-    const source = this.deps.emailProof;
-    if (!source || !addsExposure(intent)) return;
-    let proof: Awaited<ReturnType<EmailProofSource['get']>>;
-    try {
-      proof = await source.get(userId);
-    } catch (err) {
-      if (!(err instanceof TradeError)) throw err;
-      throw new UserVenueDoorError(
-        'your email proof could not be read just now, so no new order is placed; nothing was signed or sent',
-        'trade.identity_unavailable',
-        503,
-      );
+  private async assertIdentityAdmits(userId: string, intent: VenueIntent): Promise<IdentityOrderGates | null> {
+    const read = this.deps.tradingRestriction;
+    const kycGates = this.deps.kycGates;
+    const isOrder = addsExposure(intent);
+    const isAgentGrant = intent.kind === 'approve_agent';
+    if (!isOrder && !isAgentGrant) return null;
+    if (!read && (!isOrder || !kycGates)) return null;
+    const [gates, caps] = await Promise.all([
+      read
+        ? read.read(userId).catch((err: unknown) => {
+            if (!(err instanceof TradingRestrictionUnavailable)) throw err;
+            throw new UserVenueDoorError(
+              isAgentGrant
+                ? 'your account freeze status could not be read just now, so no agent permission is given; nothing was signed or sent'
+                : 'your account restriction could not be read just now, so no new order is placed; nothing was signed or sent',
+              'trade.account_restriction_unavailable',
+              503,
+            );
+          })
+        : Promise.resolve(null),
+      isOrder && kycGates
+        ? kycGates.read(userId).catch((err: unknown) => {
+            if (!(err instanceof KycGatesUnavailable)) throw err;
+            throw new UserVenueDoorError(
+              'your trading capability could not be checked just now, so no new order is placed; nothing was signed or sent',
+              'trade.kyc_gates_unavailable',
+              503,
+            );
+          })
+        : Promise.resolve(null),
+    ]);
+    if (gates) {
+      if (isOrder && gates.restricted) {
+        throw new UserVenueDoorError(
+          'your account is restricted from trading, so no new order is placed; your funds stay in your own wallet and venue account',
+          'trade.account_restricted',
+          403,
+        );
+      }
+      if (gates.selfFrozen) {
+        throw new UserVenueDoorError(
+          isAgentGrant
+            ? 'you froze this account, so no agent permission can be given; your funds stay in your own wallet and venue account, which only your wallet controls'
+            : 'you froze this account, so no new order is placed; your funds stay in your own wallet and venue account, which only your wallet controls',
+          'trade.account_frozen_self',
+          423,
+        );
+      }
+      if (isOrder && gates.emailProof !== 'accepted') {
+        throw new UserVenueDoorError(
+          'prove your email before placing an order; nothing was signed or sent',
+          'trade.email_proof_required',
+          403,
+        );
+      }
     }
-    if (proof !== 'accepted') {
-      throw new UserVenueDoorError(
-        'prove your email before placing an order; nothing was signed or sent',
-        'trade.email_proof_required',
-        403,
-      );
+    if (isOrder && caps) {
+      const tradeCap = caps.capabilities.find((c) => c.capability === 'trade_crypto');
+      if (tradeCap?.state === 'inactive') {
+        throw new UserVenueDoorError(
+          'trading is switched off on your account, so no new order is placed; your funds stay in your own wallet and venue account',
+          'trade.capability_inactive',
+          403,
+        );
+      }
+      if (tradeCap?.state !== 'active') {
+        throw new UserVenueDoorError(
+          'trading is not active on your account yet, so no new order is placed; nothing was signed or sent',
+          'trade.capability_required',
+          403,
+        );
+      }
     }
+    return gates;
   }
 
   async prepare(principal: Principal, req: PrepareRequest, opts: PrepareOptions = {}): Promise<PreparedAnswer> {
@@ -2118,6 +2439,9 @@ export class UserVenueDoor {
     assertTradingLevel(principal, intent.kind);
     assertOwnWalletWithdrawal(principal, req.owner, intent);
     if (intent.kind === 'place_order') assertPlaceIntent(intent);
+    if (req.instant === true && intent.kind === 'place_order') {
+      assertInstantOrderCap(intent, this.deps.instantOrderMaxQuote, req.instantMaxQuote);
+    }
     if (intent.kind === 'place_orders') assertTogetherIntent(intent, req.signer);
     if (intent.kind === 'amend_order' || intent.kind === 'replace_order') assertChangeIntent(intent);
     if (intent.kind === 'cancel_orders') assertCancelsIntent(intent);
@@ -2191,6 +2515,10 @@ export class UserVenueDoor {
       }
     }
 
+    const ownerAddress = (req.owner ?? '').trim().toLowerCase();
+    if (!ADDRESS_RE.test(ownerAddress)) invalid('owner must be the wallet address of the venue account (0x and 40 hex)');
+    await this.assertWalletConnectionLive({ userId: principal.userId, owner: ownerAddress, intent, caller });
+
     // A withdrawal spends identity's step-up first: nothing is read, prepared or stored before it passes.
     if (intent.kind === 'withdraw') {
       const requestId = `venue.withdraw:${key}`;
@@ -2253,6 +2581,9 @@ export class UserVenueDoor {
     if (finalIntent.kind === 'schedule_cancel')
       finalIntent = this.scheduleCancelIntent(venue, finalIntent, existing?.prepared.intent ?? null);
     if (existing) {
+      if (existing.signature === null && finalIntent.kind === 'approve_agent') {
+        await this.assertIdentityAdmits(principal.userId, finalIntent);
+      }
       // A stored order is repriced with the coupon use it already took, never a new one.
       finalIntent = await eachOrder(
         finalIntent,
@@ -2268,8 +2599,7 @@ export class UserVenueDoor {
     if (finalIntent.kind === 'move_position') await this.assertOwnSubAccount(principal, venue, account, finalIntent.subAccount);
     if (finalIntent.kind === 'amend_order' || finalIntent.kind === 'replace_order') await this.assertNoRaise(venue, account, finalIntent);
     await this.assertOneWholeClose(venue, account, finalIntent);
-    await this.assertNotRestricted(principal.userId, finalIntent);
-    await this.assertEmailProved(principal.userId, finalIntent);
+    const identityGates = await this.assertIdentityAdmits(principal.userId, finalIntent);
     finalIntent = await eachOrder(finalIntent, (order) => this.admitPlace(venue.venue.id, order));
     // The person's own daily loss limit, on a fresh opening order of theirs. An agent account's orders keep its own
     // daily-loss cap on its own sub-account (agent-orders.ts #18). Refused here, before the venue prepares anything.
@@ -2287,14 +2617,17 @@ export class UserVenueDoor {
     // A new market order is bounded before the venue is asked to prepare it. A stored one was bounded when it was
     // prepared, and its retry returns those same bytes, so a moved book never changes the intent sent for a key.
     // Unpublished venue rules are left to the venue without defaulting (J-cex-spot-04 #6).
-    if (!opts.ownWorstPrice) finalIntent = await eachOrder(finalIntent, (order) => this.assertMarketProtection(venue, order));
+    if (!opts.ownWorstPrice)
+      finalIntent = await eachOrder(finalIntent, (order) => this.assertMarketProtection(venue, order, req.slippageBps));
     // Only an order every check admitted takes a coupon. It keeps the builder fee it is signed with: a coupon used up
     // later never reprices it (J-campaigns-09 #3).
     finalIntent = await eachOrder(
       finalIntent,
-      async (order) => (await this.withFeeDiscount(principal, order, order.clientOrderKey, 'take')).intent,
+      async (order) =>
+        (await this.withFeeDiscount(principal, order, order.clientOrderKey, 'take', identityGates?.rankFeeDiscountBps)).intent,
     );
 
+    if (signer.role === 'owner') await this.deps.paidSignatures?.spend(principal, signer.address, key);
     const prepared = await venue.prepare(account, signer, finalIntent);
     const stored = await this.deps.store.insertOnce(principal.userId, key, prepared, this.deps.now());
     // A concurrent prepare of the same key may have won the insert: the stored action is the one.
@@ -2430,6 +2763,51 @@ export class UserVenueDoor {
   }
 
   /**
+   * Stored signed orders and leverage changes on `account` with no definite venue answer yet, in the shape
+   * `CappedAgentSigner` holds against the cap. Read before an agent key signs so a process restart never drops
+   * an unsettled signed action that can still land or be resent.
+   */
+  async pendingAgentActions(userId: string, account: UserVenueAccount): Promise<AgentCapPending> {
+    const rows = await this.deps.store.unsettledAgentCapActions(userId, account);
+    const orders = new Map<string, PendingAgentOrder[]>();
+    const leverage: { readonly symbol: string; readonly leverageBps: number }[] = [];
+    for (const row of rows) {
+      const p = row.prepared;
+      const intent = p.intent;
+      if (intent.kind === 'update_leverage') {
+        leverage.push({ symbol: intent.symbol, leverageBps: intent.leverageBps });
+        continue;
+      }
+      if (intent.kind === 'place_order') {
+        const key = p.venueClientOrderId ?? p.nonce;
+        const list = orders.get(key) ?? [];
+        list.push({
+          symbol: intent.symbol,
+          side: intent.side,
+          reduceOnly: intent.reduceOnly,
+          notional: mul(intent.amount, intent.price, 'ceil'),
+        });
+        orders.set(key, list);
+        continue;
+      }
+      if (intent.kind === 'amend_order') {
+        const key = p.venueClientOrderId ?? intent.venueClientOrderId;
+        const placed = await this.deps.store.placedOrder(userId, intent.venueClientOrderId);
+        const orig = placed?.prepared.intent.kind === 'place_order' ? placed.prepared.intent : null;
+        const list = orders.get(key) ?? [];
+        list.push({
+          symbol: intent.symbol,
+          side: orig?.side ?? 'buy',
+          reduceOnly: orig?.reduceOnly ?? false,
+          notional: mul(intent.amount, intent.price, 'ceil'),
+        });
+        orders.set(key, list);
+      }
+    }
+    return { orders, leverage };
+  }
+
+  /**
    * A trading session's key signs only in the sign-in that started it (J-wallet-22 #8: the key "ends at its expiry, when
    * you end the session, or when you sign out"). A sign-out cannot revoke it at the venue without the owner's wallet, so
    * the door ends it here: an agent key approved under `session-key:<user>:<venue>:<fam>.<n>` is refused for any other
@@ -2530,7 +2908,18 @@ export class UserVenueDoor {
       );
     }
     try {
-      return { ...(await this.send(principal, key, row, signature)), replayed: false };
+      const current = await this.deps.store.find(principal.userId, key);
+      if (!current) {
+        throw new UserVenueDoorError(
+          `no prepared action under ${JSON.stringify(key)}: prepare it first`,
+          'trade.venue_action_unknown',
+          404,
+        );
+      }
+      if (current.signature !== null && current.lastOutcome?.definite === true) {
+        return { actionKey: key, outcome: current.lastOutcome, readBack: null, replayed: true };
+      }
+      return { ...(await this.send(principal, { key, row: current, signature, caller })), replayed: false };
     } finally {
       await this.deps.store.releaseSend(principal.userId, key);
     }
@@ -2538,19 +2927,25 @@ export class UserVenueDoor {
 
   private async send(
     principal: Principal,
-    key: string,
-    row: StoredVenueAction,
-    signature: VenueSignature,
+    req: { key: string; row: StoredVenueAction; signature: VenueSignature; caller?: DoorCaller },
   ): Promise<Omit<SubmitAnswer, 'replayed'>> {
+    const { key, row, signature, caller } = req;
     let signed = row;
-    // An order never sent yet is checked again: a restriction identity set since it was prepared refuses it, and a stop
-    // or limit approved since then applies to it.
-    if (!row.signature) await this.assertNotRestricted(principal.userId, row.prepared.intent);
-    if (!row.signature) await this.assertEmailProved(principal.userId, row.prepared.intent);
+    // An action never sent yet is checked again: a wallet disconnected or sanctioned since it was prepared refuses it,
+    // a restriction identity set since then refuses it, and a stop or limit approved since then applies to it.
+    if (!row.signature) {
+      await this.assertWalletConnectionLive({
+        userId: principal.userId,
+        owner: row.prepared.account.owner,
+        intent: row.prepared.intent,
+        caller,
+      });
+    }
+    if (!row.signature) await this.assertIdentityAdmits(principal.userId, row.prepared.intent);
     if (!row.signature) await eachOrder(row.prepared.intent, (order) => this.admitPlace(row.prepared.venueId, order));
     if (!row.signature) {
       assertSignatureMatches(row.prepared, signature);
-      await assertSignatureRecovers(row.prepared, signature);
+      await assertSignatureRecovers(row.prepared, signature, this.deps.recoverSigner ?? recoverInThread);
       signed = await this.deps.store.signOnce(principal.userId, key, signature, this.deps.now());
     }
     const p = signed.prepared;

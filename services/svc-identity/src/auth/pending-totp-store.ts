@@ -1,3 +1,4 @@
+import type { Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
 
 /**
@@ -23,8 +24,10 @@ export interface PendingTotpEnrolmentStore {
   /**
    * Single-use take only when secret_hash matches and row is unexpired.
    * Wrong secret leaves the row so a legitimate confirm still works.
+   * Pass `executor` (the caller's open transaction) so the delete commits or
+   * rolls back atomically with the caller and never borrows a second pool slot.
    */
-  takeIfSecretHash(userId: string, secretHash: string): Promise<PendingTotpEntry | null>;
+  takeIfSecretHash(userId: string, secretHash: string, executor?: Queryable): Promise<PendingTotpEntry | null>;
 }
 
 /**
@@ -96,9 +99,10 @@ export class SqlPendingTotpEnrolmentStore implements PendingTotpEnrolmentStore {
     `;
   }
 
-  async takeIfSecretHash(userId: string, secretHash: string): Promise<PendingTotpEntry | null> {
-    await this.prune();
-    const rows = await this.sql<Array<{ recovery_code_hashes: unknown; expires_at: Date }>>`
+  async takeIfSecretHash(userId: string, secretHash: string, executor?: Queryable): Promise<PendingTotpEntry | null> {
+    const q = executor ?? this.sql;
+    await this.prune(q);
+    const rows = await q<Array<{ recovery_code_hashes: unknown; expires_at: Date }>>`
       DELETE FROM totp_pending_enrolments
        WHERE user_id = ${userId}
          AND secret_hash = ${secretHash}
@@ -114,8 +118,8 @@ export class SqlPendingTotpEnrolmentStore implements PendingTotpEnrolmentStore {
     };
   }
 
-  private async prune(): Promise<void> {
-    await this.sql`DELETE FROM totp_pending_enrolments WHERE expires_at < now()`;
+  private async prune(q: Queryable = this.sql): Promise<void> {
+    await q`DELETE FROM totp_pending_enrolments WHERE expires_at < now()`;
   }
 }
 

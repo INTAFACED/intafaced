@@ -8,13 +8,16 @@ import {
   kycSelfieReadSchema,
   kycSelfieSchema,
   kycSelfieSubmitInputSchema,
+  kycSelfieHandoffCheckInputSchema,
+  kycSelfieHandoffCheckSchema,
 } from './identity-kyc-selfie.js';
 import { kycPoaReadInputSchema, kycPoaReadSchema, kycPoaSubmissionSchema, kycPoaSubmitInputSchema } from './identity-kyc-poa.js';
-import { kycCapabilitiesOutputSchema, kycCapabilitySchema } from './identity-kyc-capabilities.js';
+import { kycCapabilitiesOutputSchema, kycCapabilitySchema, kycGatesOutputSchema } from './identity-kyc-capabilities.js';
 import { kycAttemptsSchema } from './identity-kyc-attempts.js';
 import { kycLevelsDescribeOutputSchema } from './identity-kyc-levels.js';
 import { kycTradingChecksResultSchema, kycTradingChecksRunInputSchema, kycTradingChecksSchema } from './identity-kyc-trading-checks.js';
 import { kycRecordOutput, submittableTier } from './identity-call-schemas.js';
+import { kycProfileSaveStepInputSchema, kycProfileDraftExactSchema } from './identity-kyc-profile.js';
 
 // Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
 /** svc-identity `kyc.*`, one record per call: svc-identity mounts each (`mountRecord`) and every app caller calls it by its record. */
@@ -268,6 +271,26 @@ export const IDENTITY_KYC_CAPABILITIES_GET = defineProcedure({
 });
 
 /**
+ * Service-to-service read of one person's KYC capabilities and their states (I-kyc-compliance-07). Money services
+ * (`svc-pay`, `svc-trade`, `svc-bank`) read it per action and refuse when the required capability is not `active`.
+ * An unknown user is `auth.not_found`.
+ */
+export const IDENTITY_KYC_GATES_READ = defineProcedure({
+  ...base,
+  name: 'identity.kyc.gates.read',
+  kind: 'query',
+  path: 'kyc.gates.read',
+  access: { caller: 'service', callers: ['svc-pay', 'svc-trade', 'svc-bank'] },
+  refusals: { 'auth.not_found': 'NOT_FOUND' },
+  input: z.object({ userId: z.string().guid() }),
+  output: kycGatesOutputSchema,
+  samples: [
+    { verdict: 'accept', input: { userId: '11111111-1111-4111-8111-111111111111' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+/**
  * The caller's own verification cases, newest first, with each one's history and, for a reject, the owner's reason
  * and fix guidance (I-kyc-compliance-01). No `userId` input: nobody reads another person's cases through this.
  */
@@ -482,6 +505,37 @@ export const IDENTITY_KYC_STATUS = defineProcedure({
   }),
   samples: [
     { verdict: 'accept', input: { limit: 1 } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const IDENTITY_KYC_PROFILE_SAVE_STEP = defineProcedure({
+  ...base,
+  name: 'identity.kyc.profile.saveStep',
+  kind: 'mutation',
+  path: 'kyc.profile.saveStep',
+  access: { caller: 'scope', scope: 'identity:write' },
+  refusals: {},
+  input: kycProfileSaveStepInputSchema,
+  output: kycProfileDraftExactSchema,
+  outputChecks: { kyc_profile_draft_exact_holds: { at: 'output', says: 'not a valid date of birth' } },
+  samples: [
+    { verdict: 'accept', input: { step: 'residence', version: 1, fields: {} } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const IDENTITY_KYC_SELFIE_HANDOFF_CHECK = defineProcedure({
+  ...base,
+  name: 'identity.kyc.selfie.handoff.check',
+  kind: 'query',
+  path: 'kyc.selfie.handoff.check',
+  access: { caller: 'scope', scope: 'identity:read' },
+  refusals: {},
+  input: kycSelfieHandoffCheckInputSchema,
+  output: kycSelfieHandoffCheckSchema,
+  samples: [
+    { verdict: 'accept', input: { token: 'placeholderxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' } },
     { verdict: 'refuse', input: 42 },
   ],
 });

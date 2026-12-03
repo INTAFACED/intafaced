@@ -1,12 +1,29 @@
-import { useEffect, useId, useRef, type ReactNode, type ButtonHTMLAttributes, type InputHTMLAttributes } from 'react';
-import { BrandIris, Panel } from '@intafaced/ui';
-import { DateOrInput } from '@intafaced/ui/lit';
+import { useEffect, useId, useRef, type ReactNode, type ButtonHTMLAttributes, type HTMLAttributes, type InputHTMLAttributes } from 'react';
+import { BrandIris, DateOrInput, PanelHead } from '@intafaced/ui/lit';
 import { isServiceNotConnected, isVerifyFirst, type ApiResult } from './api';
 import { VerifyFirstNote } from './verify-first';
 import { uiCopy, uiMessage } from './ui-copy';
 import { refusalCopy } from '../data/refusals';
 import { canTryAgain, failureRawCode } from './failure-words';
-export { Panel };
+/**
+ * A titled panel in the lit kit: a section with its heading (level 2) and its tools on one line, then its body. `live`
+ * marks a streaming panel (`data-live`), as the older kit's panel did.
+ */
+export function Panel({
+  title,
+  actions,
+  live = false,
+  children,
+  className,
+  ...rest
+}: Omit<HTMLAttributes<HTMLElement>, 'title'> & { title?: ReactNode; actions?: ReactNode; live?: boolean; children: ReactNode }) {
+  return (
+    <section {...rest} className={className ? `lt-panel ${className}` : 'lt-panel'} data-live={live}>
+      {title ? <PanelHead title={title} aside={actions} /> : actions ? <div className="lt-panel-head">{actions}</div> : null}
+      {children}
+    </section>
+  );
+}
 export { canTryAgain };
 
 export function Button({

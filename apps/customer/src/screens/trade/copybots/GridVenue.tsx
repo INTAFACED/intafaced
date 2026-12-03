@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Button, KeyValue } from '@intafaced/ui';
+import { Button } from '@intafaced/ui/lit';
 import { add, dec, str } from '../../../data/decimal';
 import { displayAmount } from '../../../shared/money';
 import { useResource } from '../../../shared/resource';
@@ -10,6 +10,7 @@ import type { ApiResult } from '../../../shared/api';
 import type { createRoomApi, GridBot, GridRequest } from './api';
 import { roomCopy } from './copy';
 import type { Failure } from './guard';
+import { KeyValue } from './kit';
 import { InfoNote, RefusalNote } from './parts';
 
 /**
@@ -162,20 +163,33 @@ export function VenueGridFacts({ bot, api, onDone }: { bot: GridBot; api: RoomAp
     setFailure(null);
     onDone();
   };
+  const isRevoke = bot.next?.step === 'revoke_agent';
+  const isRenew = !isRevoke && venue.needsRenewal === true;
   return (
     <>
       <KeyValue
         items={[
           { label: t('Trades on'), value: t('Your {venue} account {owner}', { venue: venue.name, owner: venue.owner }) },
           { label: t('Agent permission'), value: `${venue.agentName} ${venue.agentAddress}` },
+          ...(venue.validUntil ? [{ label: t('Permission expires'), value: venue.validUntil }] : []),
         ]}
       />
       <TestMark test={venue.test} />
-      {bot.status === 'signing' ? (
+      {bot.next ? (
         <div className="lt-actions">
-          <InfoNote>{t('Nothing is placed until your wallet signs the agent permission.')}</InfoNote>
-          <Button onClick={() => void signNow()} disabled={!owner || busy}>
-            {t('Sign the agent permission')}
+          <InfoNote>
+            {isRevoke
+              ? t('Our server stopped signing. Revoke the old agent permission on the venue with your wallet.')
+              : isRenew
+                ? t('Your agent permission is nearing its end date. Sign the new one before it ends so the bot keeps running.')
+                : t('Nothing is placed until your wallet signs the agent permission.')}
+          </InfoNote>
+          <Button tone="primary" onClick={() => void signNow()} disabled={!owner || busy}>
+            {isRevoke
+              ? t('Revoke the agent permission on the venue')
+              : isRenew
+                ? t('Renew the agent permission')
+                : t('Sign the agent permission')}
           </Button>
         </div>
       ) : null}
@@ -215,7 +229,7 @@ export function VenueGridWithdraw({ bot, api }: { bot: GridBot; api: RoomApi }) 
     <section aria-label={t('Withdraw')}>
       <InfoNote>{t('You withdraw from the venue with your own wallet. The bot’s agent permission can’t withdraw.')}</InfoNote>
       <div className="lt-actions">
-        <Button variant="secondary" onClick={() => void ask()} disabled={busy}>
+        <Button onClick={() => void ask()} disabled={busy}>
           {t('Withdraw through the bot')}
         </Button>
       </div>

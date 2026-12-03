@@ -1164,6 +1164,14 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     summary: 'Your equity, free collateral, used margin, maintenance and margin ratio as the venue reports them',
   },
   {
+    name: 'venueAccountHistory',
+    method: 'GET',
+    path: '/api/v1/venue/account-history',
+    product: 'accounts',
+
+    summary: 'Your venue account’s value and P&L over a day, week, month or all time, as the venue reports them',
+  },
+  {
     name: 'venueAccountMode',
     method: 'GET',
     path: '/api/v1/venue/account-mode',
@@ -1398,6 +1406,14 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     product: 'accounts',
 
     summary: 'Public order book and sequence for a listed venue market, signed in or out',
+  },
+  {
+    name: 'venuePublicBookStream',
+    method: 'GET',
+    path: '/api/v1/venue/public-book/stream',
+    product: 'accounts',
+
+    summary: 'The same public order book pushed as it moves, as server-sent events, signed in or out',
   },
   {
     name: 'venueTickers',
@@ -1770,7 +1786,16 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     path: '/api/v1/venue/protection-agent/prepare',
     product: 'accounts',
 
-    summary: 'The unsigned approval of that agent key, for your wallet to sign and send through /api/v1/venue/submit',
+    summary: 'The unsigned approval (or renewal) of that agent key, for your wallet to sign and send through /api/v1/venue/submit',
+  },
+  {
+    name: 'venueProtectionAgentRevoke',
+    method: 'POST',
+    path: '/api/v1/venue/protection-agent/revoke',
+    product: 'accounts',
+
+    summary:
+      'Stops our engine from signing with the protection agent key, cancels armed engine stops, and prepares the venue revoke for your wallet',
   },
   {
     name: 'venueSpotOrders',
@@ -1829,7 +1854,17 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     path: '/api/v1/venue/spot-agent/prepare',
     product: 'accounts',
 
-    summary: 'The unsigned approval of the spot-order agent key, for your wallet to sign and send through /api/v1/venue/submit',
+    summary:
+      'The unsigned approval (or renewal) of the spot-order agent key, for your wallet to sign and send through /api/v1/venue/submit',
+  },
+  {
+    name: 'venueSpotAgentRevoke',
+    method: 'POST',
+    path: '/api/v1/venue/spot-agent/revoke',
+    product: 'accounts',
+
+    summary:
+      'Stops our engine from signing with the spot-order agent key, cancels live spot conditionals and TWAPs, and prepares the venue revoke for your wallet',
   },
   {
     name: 'liveRuns',
@@ -2162,6 +2197,64 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
 
     summary:
       'Refused for every key (403 trade.api_withdraw_not_allowed): no API key or bot can withdraw; you withdraw from the venue with your own wallet, and nothing moves',
+  },
+  {
+    name: 'fetchRecurringBuys',
+    method: 'GET',
+    path: '/api/v1/recurring',
+    product: 'spot',
+
+    summary: 'This account’s recurring buys, newest first',
+  },
+  {
+    name: 'fetchRecurringBuy',
+    method: 'GET',
+    path: '/api/v1/recurring/:id',
+    product: 'spot',
+
+    summary: 'One recurring buy, with its basket, runs and result',
+  },
+  {
+    name: 'fetchRecurringBuyRuns',
+    method: 'GET',
+    path: '/api/v1/recurring/:id/runs',
+    product: 'spot',
+
+    summary: 'A recurring buy’s runs in order, each with its status and venue orders',
+  },
+  {
+    name: 'createRecurringBuy',
+    method: 'POST',
+    path: '/api/v1/recurring',
+    product: 'spot',
+
+    summary:
+      'Save a recurring buy of a basket on your own venue account; the same clientId returns the same rule. It buys once you approve its agent permission in your own signed-in session',
+  },
+  {
+    name: 'amendRecurringBuy',
+    method: 'PATCH',
+    path: '/api/v1/recurring/:id',
+    product: 'spot',
+
+    summary: 'Change what the next runs spend and the most to invest; runs already made keep their amount',
+  },
+  {
+    name: 'topUpRecurringBuy',
+    method: 'POST',
+    path: '/api/v1/recurring/:id/top-up',
+    product: 'spot',
+
+    summary:
+      'Raise what a recurring buy may invest in all, once per clientId; past the cap refused (trade.recurring_topup_cap), and nothing moves',
+  },
+  {
+    name: 'stopRecurringBuy',
+    method: 'POST',
+    path: '/api/v1/recurring/:id/stop',
+    product: 'spot',
+
+    summary: 'End a recurring buy; what it bought is sold back to the quote once',
   },
   {
     name: 'fetchAlgoOrders',

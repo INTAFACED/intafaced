@@ -39,7 +39,7 @@ import {
   recipes,
   userAvailable,
   futuresLossSink,
-  type LedgerClient,
+  type MemoryLedgerBook,
 } from '@intafaced/ledger-client';
 import { MemoryEventBus } from '@intafaced/events';
 import type { VenueBookSnapshot } from '@intafaced/venue-contracts';
@@ -49,6 +49,7 @@ import { markSourceFromVenuePublicBook, markSourcePrefer } from './mark-from-ven
 import type { EngineDepth } from '../spot/matching-client.js';
 import { formatAccountRef, profitSourceFromConfig, recipeProfitFundingAccount } from './profit-source.js';
 import { TEST_MAX_LEVERAGE_AMOUNT } from './initial-margin.test-harness.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 /**
  * A PER-RUN DATABASE, created and dropped by this suite — the same posture as
@@ -118,7 +119,7 @@ const POT_LOSER = '99999999-9999-4999-8999-999999999999';
  * margin lock and realised loss.
  */
 async function fundClearingPot(
-  ledger: Pick<LedgerClient, 'post'>,
+  ledger: Pick<MemoryLedgerBook, 'post'>,
   input: { loserUserId: string; assetId: string; amount: bigint; seedId: string },
 ): Promise<void> {
   const positionId = `loser-${input.seedId}`;
@@ -196,7 +197,7 @@ describe('D-S-07: the venue mid is not size-blind', () => {
    * one. A test that wants a different exit price moves the VENUE BOOK.
    */
   function onVenue(readBook: () => Promise<VenueBookSnapshot>) {
-    return new PositionService(sql, ledger, {
+    return new PositionService(sql, tradeLedgerOver(ledger), {
       marks: markSourceFromVenuePublicBook({
         adapter: { snapshotBook: async () => readBook() },
         resolveSymbol: () => 'BTC/USDT',
@@ -380,7 +381,7 @@ describe('D-S-07: the venue mid is not size-blind', () => {
     await fundProfitSource('10000');
     let depth: EngineDepth = { bids: [['1999', '10']], asks: [['2001', '10']], sequence: 1 };
     let venue = venueSnap([['1999', '10']], [['2001', '10']]);
-    const svc = new PositionService(sql, ledger, {
+    const svc = new PositionService(sql, tradeLedgerOver(ledger), {
       marks: markSourcePrefer(
         markSourceFromVenuePublicBook({
           adapter: { snapshotBook: async () => venue },

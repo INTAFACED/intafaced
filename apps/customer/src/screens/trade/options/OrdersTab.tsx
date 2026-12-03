@@ -1,33 +1,17 @@
 import { useState } from 'react';
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  Badge,
-  Button,
-  EmptyState,
-  Table,
-  dec,
-  fmtAmount,
-  fmtPrice,
-  formatAsOf,
-  type Loadable,
-  type TableColumn,
-} from '../rooms/ui';
+import { Button, EmptyState, StateBlock, Tag, formatAsOf } from '@intafaced/ui/lit';
+import { Dialog, Table, type Column } from '@intafaced/ui/lit/templates';
+import { UNKNOWN, dec, fmtAmount, fmtPrice, type Loadable } from '../rooms/ui';
 import type { Order } from '../../../features/trade/trade-api';
 import type { ListedMarket } from '../rooms/api';
-import { Freshness } from '../rooms/RoomNotices';
+import { Freshness, Refusal } from '../rooms/RoomNotices';
 import { asOfOf, useNow } from '../rooms/read';
 import { roomWords } from '../rooms/refusals';
 import { BLOCK_WORDS, type RoomWriter } from '../rooms/write';
 import { useDeskApi, useRefreshPrivate } from '../desk/data';
 import { CANCEL_BUCKET_ORDER, bucketOf, cancelCounts, type CancelBucket, type CancelRow } from './cancelAll';
 import { optionsCopy } from './copy';
-import { RefusedRegion } from './shared';
+import { RefusedRegion, useFigure } from './shared';
 
 function Section({
   title,
@@ -39,7 +23,7 @@ function Section({
   title: string;
   load: Loadable<Order[]>;
   rows: Order[];
-  columns: TableColumn<Order>[];
+  columns: Column<Order>[];
   emptyText: string;
 }) {
   const now = useNow(15_000);
@@ -50,19 +34,13 @@ function Section({
         <h3 className="m-0 text-md font-medium text-fg">{title}</h3>
         <Freshness asOf={asOfOf(load)} now={now} />
       </div>
-      <Table
-        label={title}
-        density="dense"
-        columns={columns}
-        rows={rows}
-        getRowId={(o) => o.id}
-        status={load.status === 'loading' || load.status === 'empty' ? 'loading' : load.status === 'error' ? 'error' : 'ready'}
-        onRetry={load.status === 'error' ? load.retry : undefined}
-        errorState={<EmptyState variant="refused" title={title} reason={emptyText} />}
-        emptyState={<EmptyState title={emptyText} />}
-        minWidth={columns.reduce((sum, column) => sum + (typeof column.width === 'number' ? column.width : 0), 0)}
-        maxHeight={320}
-      />
+      {load.status === 'loading' || load.status === 'empty' ? (
+        <StateBlock kind="loading" rows={3} />
+      ) : load.status === 'error' ? (
+        <Refusal words={{ title, body: emptyText }} onRetry={load.retry} size="inline" />
+      ) : (
+        <Table caption={title} dense scroll columns={columns} rows={rows} rowKey={(o) => o.id} empty={<EmptyState title={emptyText} />} />
+      )}
     </section>
   );
 }
@@ -79,6 +57,8 @@ export function OrdersTab({
   writer: RoomWriter;
 }) {
   const { t } = optionsCopy.useCopy();
+  const figureOf = useFigure();
+  const figure = (text: string, o: Order) => figureOf(text, markets.get(o.symbol)?.paper);
   const api = useDeskApi();
   const refresh = useRefreshPrivate();
   const [cancelling, setCancelling] = useState<Order | null>(null);
@@ -144,63 +124,48 @@ export function OrdersTab({
   }
 
   const stateOf = (o: Order) => {
-    if (o.recoveryRequired) return <Badge tone="warn">{t('Needs recovery')}</Badge>;
-    if (o.status === 'open')
-      return <Badge tone="lime">{dec(o.filled) !== null && o.filled !== '0' ? t('Partly filled') : t('Open')}</Badge>;
+    if (o.recoveryRequired) return <Tag tone="warn">{t('Needs recovery')}</Tag>;
+    if (o.status === 'open') return <Tag tone="accent">{dec(o.filled) !== null && o.filled !== '0' ? t('Partly filled') : t('Open')}</Tag>;
     const word = { closed: t('Filled'), canceled: t('Cancelled'), expired: t('Expired'), rejected: t('Rejected') }[o.status];
-    return <Badge>{word ?? o.status}</Badge>;
+    return <Tag tone="neutral">{word ?? o.status}</Tag>;
   };
 
-  const base: TableColumn<Order>[] = [
+  const base: Column<Order>[] = [
     {
-      id: 'symbol',
-      header: t('Contract'),
-      width: 200,
-      pin: 'start',
-      value: (o) => o.symbol,
+      key: 'symbol',
+      label: t('Contract'),
+      ltr: true,
       cell: (o) => <span className="font-mono">{o.symbol}</span>,
     },
-    { id: 'side', header: t('Side'), width: 52, cell: (o) => (o.side === 'buy' ? t('Buy') : t('Sell')) },
-    { id: 'type', header: t('Type'), width: 60, cell: () => t('Limit') },
+    { key: 'side', label: t('Side'), cell: (o) => (o.side === 'buy' ? t('Buy') : t('Sell')) },
+    { key: 'type', label: t('Type'), cell: () => t('Limit') },
     {
-      id: 'price',
-      header: t('Price'),
-      width: 90,
-      numeric: true,
-      value: (o) => o.price,
-      cell: (o) => fmtPrice(o.price, markets.get(o.symbol)?.precision.price),
+      key: 'price',
+      label: t('Price'),
+      align: 'end',
+      cell: (o) => figure(fmtPrice(o.price, markets.get(o.symbol)?.precision.price), o),
     },
-    { id: 'size', header: t('Size'), width: 80, numeric: true, value: (o) => o.amount, cell: (o) => fmtAmount(o.amount, { places: 8 }) },
-    {
-      id: 'filled',
-      header: t('Filled'),
-      width: 80,
-      numeric: true,
-      value: (o) => o.filled,
-      cell: (o) => fmtAmount(o.filled, { places: 8 }),
-    },
-    { id: 'state', header: t('State'), width: 126, cell: stateOf },
-    { id: 'created', header: t('Created'), width: 110, cell: (o) => formatAsOf(o.timestamp) },
+    { key: 'size', label: t('Size'), align: 'end', cell: (o) => figure(fmtAmount(o.amount, { places: 8 }), o) },
+    { key: 'filled', label: t('Filled'), align: 'end', cell: (o) => figure(fmtAmount(o.filled, { places: 8 }), o) },
+    { key: 'state', label: t('State'), cell: stateOf },
+    { key: 'created', label: t('Created'), cell: (o) => formatAsOf(o.timestamp) ?? UNKNOWN },
   ];
-  const openColumns: TableColumn<Order>[] = [
+  const openColumns: Column<Order>[] = [
     ...base,
     {
-      id: 'actions',
-      header: t('Actions'),
-      headerLabel: t('Actions'),
-      width: 230,
+      key: 'actions',
+      label: t('Actions'),
       align: 'end',
       cell: (o) => (
         <span className="inline-flex items-center gap-2">
           {rowNote[o.id] ? <span className="lt-hint">{rowNote[o.id]}</span> : null}
           {o.recoveryRequired ? (
-            <Button variant="secondary" size={28} loading={checking === o.id} onClick={() => void checkRow(o)}>
+            <Button size="sm" busy={checking === o.id} onClick={() => void checkRow(o)}>
               {t('Check status')}
             </Button>
           ) : null}
           <Button
-            variant="secondary"
-            size={28}
+            size="sm"
             disabled={writer.busy}
             aria-label={t('Cancel order label', { contract: o.symbol })}
             onClick={() => setCancelling(o)}
@@ -218,7 +183,7 @@ export function OrdersTab({
     <div className="flex flex-col gap-5">
       {open.status === 'ready' && open.data.length > 1 ? (
         <div className="flex justify-end">
-          <Button variant="secondary" size={28} disabled={writer.busy} onClick={() => setCancellingAll(true)}>
+          <Button size="sm" disabled={writer.busy} onClick={() => setCancellingAll(true)}>
             {t('Cancel all orders')}
           </Button>
         </div>
@@ -260,52 +225,45 @@ export function OrdersTab({
       ) : null}
       <Section title={t('Open orders')} load={open} rows={rowsOf(open)} columns={openColumns} emptyText={t('No open option orders')} />
       <Section title={t('Order history')} load={closed} rows={rowsOf(closed)} columns={base} emptyText={t('No closed option orders')} />
-      <AlertDialog open={cancelling !== null} onOpenChange={(next) => !next && setCancelling(null)}>
-        <AlertDialogContent>
+      {cancelling ? (
+        <Dialog alert title={t('Cancel this order')} closeLabel={t('Close')} onClose={() => setCancelling(null)}>
           <form
+            className="lt-stack"
             onSubmit={(event) => {
               event.preventDefault();
-              if (cancelling) void cancel(cancelling);
+              void cancel(cancelling);
             }}
           >
-            <AlertDialogHeader>
-              <AlertDialogTitle>{t('Cancel this order')}</AlertDialogTitle>
-              <AlertDialogDescription>
-                {cancelling
-                  ? t('Cancel order body', {
-                      side: cancelling.side === 'buy' ? t('Buy') : t('Sell'),
-                      size: fmtAmount(cancelling.remaining, { places: 8 }),
-                      contract: cancelling.symbol,
-                      price: fmtPrice(cancelling.price, markets.get(cancelling.symbol)?.precision.price),
-                    })
-                  : ''}
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogClose render={<Button variant="secondary" size={40} type="button" />}>{t('Keep order')}</AlertDialogClose>
-              <Button type="submit" size={40} variant="primary" autoFocus>
+            <p className="lt-hint">
+              {t('Cancel order body', {
+                side: cancelling.side === 'buy' ? t('Buy') : t('Sell'),
+                size: figure(fmtAmount(cancelling.remaining, { places: 8 }), cancelling),
+                contract: cancelling.symbol,
+                price: figure(fmtPrice(cancelling.price, markets.get(cancelling.symbol)?.precision.price), cancelling),
+              })}
+            </p>
+            <div className="lt-toolbar">
+              <Button onClick={() => setCancelling(null)}>{t('Keep order')}</Button>
+              <Button type="submit" tone="primary" autoFocus>
                 {t('Cancel order')}
               </Button>
-            </AlertDialogFooter>
+            </div>
           </form>
-        </AlertDialogContent>
-      </AlertDialog>
-      <AlertDialog open={cancellingAll} onOpenChange={(next) => !next && setCancellingAll(false)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('Cancel all title')}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t('Cancel all body', { count: String(open.status === 'ready' ? open.data.length : 0) })}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="secondary" size={40} type="button" />}>{t('Keep order')}</AlertDialogClose>
-            <Button size={40} variant="primary" onClick={() => void cancelAll()}>
-              {t('Cancel all go', { count: String(open.status === 'ready' ? open.data.length : 0) })}
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        </Dialog>
+      ) : null}
+      {cancellingAll ? (
+        <Dialog alert title={t('Cancel all title')} closeLabel={t('Close')} onClose={() => setCancellingAll(false)}>
+          <div className="lt-stack">
+            <p className="lt-hint">{t('Cancel all body', { count: String(open.status === 'ready' ? open.data.length : 0) })}</p>
+            <div className="lt-toolbar">
+              <Button onClick={() => setCancellingAll(false)}>{t('Keep order')}</Button>
+              <Button tone="primary" autoFocus onClick={() => void cancelAll()}>
+                {t('Cancel all go', { count: String(open.status === 'ready' ? open.data.length : 0) })}
+              </Button>
+            </div>
+          </div>
+        </Dialog>
+      ) : null}
     </div>
   );
 }

@@ -97,6 +97,16 @@ export const GATES = [
       '(incl. `.vue`) and Java `src/main/resources`, so partner names cannot hide in a shell or resource catalogue.',
   },
   {
+    id: 'fabricated-money',
+    script: 'tooling/ci/fabricated-money-scan.mjs',
+    doctrine: 'AGENTS.md floor 8 — no fabricated balances, prices, P&L or increments on customer surfaces (#4571)',
+    why:
+      'refuses unlabelled literal money values in rendered JSX markup and data fixtures, production imports of test ' +
+      'fixtures or mocks, invented increment defaults (tickSize, lotSize, etc.) and money-times-money JSX arithmetic ' +
+      'across apps/customer/src and apps/invitation/src. Labelled TEST/DEMO preview surfaces are allowed only while ' +
+      'their visible TEST/DEMO markup stays present; refuses when either surface is missing or empty.',
+  },
+  {
     id: 'custody',
     script: 'tooling/ci/custody-scan.mjs',
     doctrine: '§16.10',
@@ -130,7 +140,7 @@ export const GATES = [
     why:
       'an INSERT … ON CONFLICT (<columns>) absorbs a clash only on the key those columns name; when its table has another ' +
       'unique key, two inserts at once make the loser raise 23505 (svc-academy #8378, svc-pay #8526). Reads every ' +
-      "service's unique keys from its migrations and fails a new insert that leaves one unabsorbed; the inserts on main " +
+      "service's and Rust crate's unique keys from its migrations and fails a new insert that leaves one unabsorbed; the inserts on main " +
       'when it landed are listed with their verdicts in tooling/ci/conflict-keys-baseline.json, which only shrinks. Under a second, no network.',
   },
   {
@@ -338,12 +348,16 @@ export const NOT_GATES = {
     "which customer-app paths the hosted beta hides, by the beta build's own rule (beta-volt.ts betaHides over beta-screens.json, the rooms Order 1's steps showed); journey-verdict.mjs runs it on a journeys run's recorded screens to name the steps not proven on the beta (notOnBeta). Not a doctrine gate: it judges nothing on its own and needs a run's screens; its tests are in journey-verdict.test.mjs.",
   'journey-verdict.mjs':
     "the Real-app journeys run's verdict against docs/runbooks/journey-baseline.json, run by the Real-app journeys job of real-app-journeys.yml on a finished run's merged report. Not a doctrine gate: it needs a run's report, its baseline's named run and the pass history since, so a laptop verify has no input. Its tests are journey-verdict.test.mjs, run in the `changes` job of ci.yml.",
+  'look-base.mjs':
+    "not a gate: the look gate's base on a pull request (look-pr.yml `Build (before)`, #12150): the Customer app built at main's tip, or while that does not build, the newest of main's last 64 first-parent commits that does (searched out 1, 2, 4… back, then halved), with a notice naming it. A head that does not build still fails `Build (after)`. Its tests are look-base.test.mjs.",
   'look-paths.mjs':
     "not a gate: the paths that draw a Customer room or kit part (reachesLook), read by ci-affected.mjs, review-marker.mjs and journey-touch.mjs. It changes no pass or fail by itself. Its tests are ci-affected.test.mjs's reachesLook cases.",
   'ci-affected.mjs':
     'path classifier for named CI test shards and the merge-seal aggregator. Invoked from ci.yml `changes` / `merge-seal` jobs. Not a doctrine gate: a laptop verify has no GitHub event payload, and reddening verify over missing GITHUB_OUTPUT is how a classifier gets deleted. Its tests are ci-affected.test.mjs.',
+  'rust-scope.mjs':
+    "not a gate: the cargo arguments ci.yml's `Rust (<part>)` and `Rust a year ahead (<part>)` jobs build and test with (#12185): the crates a change touched (ci-affected.mjs rustScope) and every crate that depends on them, read from `cargo metadata`, else the whole workspace, and each part's share of them (PARTS). A laptop verify has no change to scope. Its tests are rust-scope.test.mjs.",
   'bug-test-base.mjs':
-    "runs from ci.yml's `Bug test on the base` job on a pull request that closes a `bug` issue: puts the change's non-test files back to main and runs its changed tests there (#11267). Not a doctrine gate: it needs the pull request's merge commit, its issue and the test databases, so a laptop verify has no input. bug-test-base.test.mjs runs it on a throwaway repository.",
+    "runs from ci.yml's `Bug test on the base` job, main's copy, on every pull request: names the `bug` issue it fixes (`--which`), and for one puts the change's non-test files back to main and runs its changed tests there (#11267). Not a doctrine gate: it needs the pull request's merge commit, its issue and the test databases, so a laptop verify has no input. bug-test-base.test.mjs runs it on a throwaway repository.",
   'bug-test-base-reporter.mjs':
     'the node:test reporter bug-test-base.mjs runs a test file with. It asserts nothing by itself; bug-test-base.test.mjs runs through it.',
   'bisect-main.mjs':
@@ -395,7 +409,7 @@ export const NOT_GATES = {
   'review-marker.mjs':
     "merge-seal step: for a gate-file or look-baseline change, needs the `CI review` job (ci-review.yml, a pull_request_target run of the default branch's copy) to have passed its `Verdict` step on the PR's exact head, read from the Actions API; a FAIL on that head stands, and no comment or status counts. Needs a GitHub token and a head sha, so a laptop verify cannot run it; review-marker.test.mjs and ci-review.test.mjs check the verdict reader and which changes need the review.",
   'ci-jobs-seal.mjs':
-    'merge-seal step: CI’s jobs on the pull request’s exact head (ci.yml’s Affected tests, Doctrine gates, Format, Typecheck & build, every Tests shard, Rust and the Look gate when the change needs them, and any other job that ran red), read through the Actions API, held to `sealNeeded` with the default branch classifying the changed files (`classify`). It fails when main changed a lint rule, a ceiling or the gate list (`RULE_PATHS`) after CI’s run on the head took main’s rules, so a change green before a new rule merges only once CI has judged it by that rule (project-state#3326). It runs in merge-seal.yml on pull_request_target, so the seal is the default branch’s whatever a pull request changes (R3 C3 piece 2). Needs a GitHub token and a head, so a laptop verify has no input; `ci-jobs-seal.test.mjs` holds its planted cases.',
+    'merge-seal step: CI’s jobs on the pull request’s exact head (ci.yml’s Affected tests, Doctrine gates, Format, Typecheck & build, every Tests shard, Rust and the Look gate when the change needs them, and any other job that ran red), read through the Actions API, held to `sealNeeded` with the default branch classifying the changed files (`classify`). It fails when main changed a lint rule, a ceiling, the gate list or a script a gate runs (`watchedRules`, read from this list and ci.yml’s “rules from main” steps; main’s history read through git) after CI’s run on the head took main’s rules, so a change green before a new rule merges only once CI has judged it by that rule (project-state#3326). It runs in merge-seal.yml on pull_request_target, so the seal is the default branch’s whatever a pull request changes (R3 C3 piece 2). Needs a GitHub token and a head, so a laptop verify has no input; `ci-jobs-seal.test.mjs` holds its planted cases.',
   'hl-venue-daily.mjs':
     'not a gate: lists the venue files the daily Hyperliquid run takes live on main (.github/workflows/hl-venue-daily.yml); it checks no change. Its tests are hl-venue-daily.test.mjs.',
   'open-flaky.mjs':
@@ -410,10 +424,14 @@ export const NOT_GATES = {
     "not a gate: it finds, at run time from the tree judged (the pull request's head), which tooling files a journeys run or a unit-test job can reach; journey-touch.mjs, journey-seal.mjs, ci-affected.mjs and ci-jobs-seal.mjs import it, so a change no journey reaches runs no journeys and only its readers' unit tests, and a scan that can't run keeps today's rules. Its tests are `tooling/ci/tooling-reach.test.mjs`, a tooling test the `tooling-tests` gate runs.",
   'journey-reach-map.mjs':
     "the touched-journeys map (R3 C4): `build` reads the `journey-reach` records of main's newest whole full Real-app journeys runs (gh run download) into tooling/ci/journey-reach-map.json, and refuses (a full map) with fewer than 3; journey-touch.mjs and the seal read it so product code runs only the journeys recorded reaching it, else the full suite (shared setup, scripts, admin-app paths, packages it can't map, event subscribers, a stale, missing or switched-off map; REACH_MAP_MODE = 'full' turns it off). A merge-seal input, not a gate of its own; `tooling/ci/journey-reach-map.test.mjs` holds its planted cases. Its `verify` (rebuild from main's runs up to the newest run the map names, compared byte for byte) runs in the Doctrine gates job of ci.yml when a pull request changes the map, with main's copy and the job's read-only token, NOT here: it needs NETWORK and a token. `.github/workflows/journey-reach-map.yml` builds the map in CI and keeps it as an artifact.",
+  'workflow-writes.mjs':
+    "merge-seal step, the seal job's last, and .githooks/pre-push: no workflow may write commit statuses or checks unless it runs main's copy alone and main's copy already holds the grant. The seal reads the pull request's changed workflow files at its head through the API (a laptop verify has no pull request), and pre-push reads each pushed tip; a Doctrine gate would run the pull request's own copy, which the pull request could change. `tooling/ci/workflow-writes.test.mjs` holds its planted cases.",
   'judge-repair.mjs':
     "merge-seal step, the seal job's first: a pull request that changes only the CI review's or the seal's own code (JUDGE_FILES) passes when every other workflow's newest run on its exact head is green and the CI review PASSed it with no FAIL standing for its code (any attempt of any review run on this head or on a head with the same tree); anything else, or any error, passes nothing and the seal's other steps judge it. Needs a GitHub token and a pull request, so a laptop verify has no input; `tooling/ci/judge-repair.test.mjs` holds its planted cases.",
   'factory-switch.mjs':
     "merge-seal step and sweep: the factory switch, the one-line file FACTORY on the branch factory-switch, read through the contents API; only `run` passes, and anything else or an unreadable answer fails the seal closed (also read by journey-seal.mjs). `--sweep` runs from factory-sweep.yml on that branch and re-runs the open pull requests' seals on a flip. Needs a GitHub token, so a laptop verify cannot run it; `tooling/ci/factory-switch.test.mjs` checks the verdict, the read and the sweep.",
+  'seal-app-check.mjs':
+    "merge-seal steps, not a gate: the seal's verdict posted again by its own GitHub App as the check run `CI merge seal` (--open in the now and seal jobs, --close in the publish job), written only by the newest seal run on the head. Needs the App's token, which only the merge-seal environment on main mints, and a pull request, so a laptop verify has no input; `tooling/ci/seal-app-check.test.mjs` holds its cases and the workflow's shape.",
   'app-token.mjs':
     "not a gate: the factory App's installation tokens (its JWT, and a token narrowed to exactly the permissions asked for), imported by journeys-revert.mjs and journeys-revive.mjs; `tooling/ci/app-token.test.mjs` checks it.",
   'dod-gate.mjs':
@@ -501,7 +519,8 @@ export function gatesToRun(gates, changed) {
  * say (no origin/main, not a repo), so the caller runs everything rather than guessing a diff is product-only.
  */
 export function changedSinceMain(cwd = ROOT, base = 'origin/main') {
-  const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  const git = (...args) =>
+    execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
   try {
     const mergeBase = git('merge-base', 'HEAD', base).trim();
     const tracked = git('diff', '--name-only', '--no-renames', mergeBase);

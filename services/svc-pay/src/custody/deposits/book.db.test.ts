@@ -1,7 +1,8 @@
+import { payLedgerOver } from '../../ledger-client.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MemoryLedger, parseAmount, recipes, stampPostAttempts, userAvailable, type LedgerClient } from '@intafaced/ledger-client';
+import { MemoryLedger, parseAmount, recipes, stampPostAttempts, userAvailable, type MemoryLedgerBook } from '@intafaced/ledger-client';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -318,11 +319,11 @@ describe('custody deposit record (real Postgres)', () => {
     let failReverse = false;
     // How many attempts the HTTP client stamps on a failed post (`stampPostAttempts`); 2 is a post it retried.
     let postAttempts = 1;
-    const counted = (): LedgerClient =>
+    const counted = (): MemoryLedgerBook =>
       new Proxy(ledger, {
         get(target, prop) {
           if (prop === 'post') {
-            return async (request: Parameters<LedgerClient['post']>[0]) => {
+            return async (request: Parameters<MemoryLedger['post']>[0]) => {
               try {
                 return await target.post(request);
               } catch (err) {
@@ -338,7 +339,7 @@ describe('custody deposit record (real Postgres)', () => {
     const engines = () =>
       new UserMoneyService(
         db.sql,
-        counted(),
+        payLedgerOver(counted()),
         new RailRegistry([
           new CryptoNativeAdapter({ chain: new MemoryChain(), secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 }),
         ]),

@@ -1,16 +1,18 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEventListener } from '../../../../shared/outside';
 import { ArrowLeft, Bell, Building2, ChevronsUpDown, CircleHelp, Menu, Search } from 'lucide-react';
 import {
-  Button,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-  DialogTrigger,
-  StatusTag,
   BrandBar,
+  Button,
+  ButtonLink,
+  Popover,
+  PopoverClose,
+  PopoverContent,
+  PopoverTitle,
+  PopoverTrigger,
+  StatusTag,
   type StatusKind,
-} from '@intafaced/ui';
+} from '@intafaced/ui/lit';
 import { navigate } from '../../../../app/location';
 import { useSharedAccess } from '../access/shared-access';
 import { useVisibleGroups } from '../home-layout/Navigation';
@@ -49,8 +51,8 @@ function BusinessSwitcher() {
   const name = (access?.status === 'ready' && (access.displayName ?? access.legalName)) || t('yourBusiness');
   const [open, setOpen] = useState(false);
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger className="pfo-business" aria-label={t('switchAccount')}>
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger className="pfo-business" aria-label={t('switchAccount')}>
         <span className="pfo-business-tile" aria-hidden="true">
           <Building2 size={16} />
         </span>
@@ -59,10 +61,10 @@ function BusinessSwitcher() {
           {status.label && <StatusTag status={status.kind} label={status.label} />}
         </span>
         <ChevronsUpDown size={14} aria-hidden="true" className="pfo-business-chevron" />
-      </DialogTrigger>
-      <DialogContent>
-        <DialogTitle>{t('yourAccounts')}</DialogTitle>
-        <DialogDescription>{t('chooseWhere')}</DialogDescription>
+      </PopoverTrigger>
+      <PopoverContent side="bottom" align="start" size="wide" positionMethod="fixed">
+        <PopoverTitle>{t('yourAccounts')}</PopoverTitle>
+        <p className="lt-description">{t('chooseWhere')}</p>
         <div className="pfo-accounts">
           <a href="/pay/merchant" onClick={() => setOpen(false)}>
             {name}
@@ -73,8 +75,8 @@ function BusinessSwitcher() {
             <span>{t('personalHome')}</span>
           </a>
         </div>
-      </DialogContent>
-    </Dialog>
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -108,13 +110,14 @@ function PhoneMenu({ here }: { here: string }) {
   const title = (access?.status === 'ready' && (access.displayName ?? access.legalName)) || t('yourBusiness');
   const [open, setOpen] = useState(false);
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger className="pfo-menu-button" aria-label={t('openMenu')}>
+    <Popover open={open} onOpenChange={setOpen} modal>
+      <PopoverTrigger className="pfo-menu-button" aria-label={t('openMenu')}>
         <Menu size={20} aria-hidden="true" />
-      </DialogTrigger>
-      <DialogContent className="pfo-drawer" closeLabel={t('closeMenu')}>
-        <DialogTitle className="pfo-drawer-title">{title}</DialogTitle>
-        <DialogDescription className="lt-sr">{t('businessNavigation')}</DialogDescription>
+      </PopoverTrigger>
+      <PopoverContent side="bottom" align="start" size="wide" positionMethod="fixed" className="pfo-drawer">
+        <PopoverTitle>{title}</PopoverTitle>
+        <p className="lt-sr">{t('businessNavigation')}</p>
+        <PopoverClose render={<Button tone="quiet" size="sm" />}>{t('closeMenu')}</PopoverClose>
         <a href="/home" className="pfo-drawer-back">
           <ArrowLeft size={14} aria-hidden="true" />
           {t('backToPersonal')}
@@ -124,8 +127,8 @@ function PhoneMenu({ here }: { here: string }) {
           <CircleHelp size={14} aria-hidden="true" />
           {t('helpSupport')}
         </a>
-      </DialogContent>
-    </Dialog>
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -140,17 +143,14 @@ function PortalSearch() {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const returnTo = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-        event.preventDefault();
-        returnTo.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-        setOpen((value) => !value);
-      }
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, []);
+  const field = useRef<HTMLInputElement>(null);
+  useEventListener<KeyboardEvent>(typeof document === 'undefined' ? null : document, 'keydown', (event) => {
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+      event.preventDefault();
+      returnTo.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      setOpen((value) => !value);
+    }
+  });
   const pages = useMemo(
     () => groups.flatMap((group) => group.items.map(([href, label]) => ({ href, label: tl(label), group: tl(group.label) }))),
     [groups, tl],
@@ -171,8 +171,8 @@ function PortalSearch() {
     navigate(href);
   }
   return (
-    <Dialog open={open} onOpenChange={change}>
-      <DialogTrigger
+    <Popover open={open} onOpenChange={change}>
+      <PopoverTrigger
         className="pfo-search-button"
         aria-label={t('searchLabel')}
         title={t('searchHint')}
@@ -183,10 +183,10 @@ function PortalSearch() {
         <Search size={16} aria-hidden="true" />
         <span>{t('searchPages')}</span>
         <kbd aria-hidden="true">⌘K</kbd>
-      </DialogTrigger>
-      <DialogContent className="pfo-searchbox" closeLabel={t('closeMenu')}>
-        <DialogTitle className="lt-sr">{t('searchLabel')}</DialogTitle>
-        <DialogDescription className="lt-sr">{t('searchHint')}</DialogDescription>
+      </PopoverTrigger>
+      <PopoverContent side="bottom" align="end" size="wide" positionMethod="fixed" className="pfo-searchbox" initialFocus={field}>
+        <PopoverTitle className="lt-sr">{t('searchLabel')}</PopoverTitle>
+        <p className="lt-sr">{t('searchHint')}</p>
         <form
           role="search"
           onSubmit={(event) => {
@@ -196,7 +196,7 @@ function PortalSearch() {
           }}
         >
           <input
-            autoFocus
+            ref={field}
             type="search"
             aria-label={t('searchLabel')}
             placeholder={t('searchPlaceholder')}
@@ -223,8 +223,8 @@ function PortalSearch() {
           ))}
           {!payment && matches.length === 0 && <li className="pfo-results-empty">{t('searchNothing')}</li>}
         </ul>
-      </DialogContent>
-    </Dialog>
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -246,12 +246,12 @@ export function MerchantTopBar({ path, account }: { path: string; account: React
           <ArrowLeft size={14} aria-hidden="true" />
           <span>{t('backToPersonal')}</span>
         </a>
-        <Button variant="ghost" size={32} nativeButton={false} role="link" render={<a href={SUPPORT_HREF} />} aria-label={t('helpSupport')}>
+        <ButtonLink tone="quiet" size="sm" href={SUPPORT_HREF} aria-label={t('helpSupport')}>
           <CircleHelp size={18} aria-hidden="true" />
-        </Button>
-        <Button variant="ghost" size={32} nativeButton={false} render={<a href="/pay/notifications" />} aria-label={t('notifications')}>
+        </ButtonLink>
+        <ButtonLink tone="quiet" size="sm" href="/pay/notifications" aria-label={t('notifications')}>
           <Bell size={18} aria-hidden="true" />
-        </Button>
+        </ButtonLink>
         {account}
       </div>
     </header>

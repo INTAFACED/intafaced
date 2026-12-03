@@ -531,8 +531,7 @@
         "properties": {
           "question": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 2000
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
           },
           "lessonSlug": {
             "type": "string",
@@ -2243,8 +2242,7 @@
           },
           "text": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 200000
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,199998}\\S)\\s*$"
           }
         },
         "required": ["sessionId", "requestId", "text"]
@@ -3070,6 +3068,53 @@
         }
       ]
     },
+    "agents.ops.reconcileSpendHolds": {
+      "service": "svc-agents",
+      "module": "agents",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "ops.reconcileSpendHolds",
+      "access": {
+        "caller": "scope",
+        "scope": "admin:write",
+        "module": "agents",
+        "person": true,
+        "check": "requireMfa"
+      },
+      "refusals": {
+        "agents.spend_hold_max_age_unset": "PRECONDITION_FAILED",
+        "agents.spend_limit_invalid": "BAD_REQUEST",
+        "agents.capability_unavailable": "SERVICE_UNAVAILABLE"
+      },
+      "input": null,
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "released": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "maxAgeSeconds": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reconciledAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": ["released", "maxAgeSeconds", "reconciledAt"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept"
+        }
+      ]
+    },
     "agents.opsAlerts.checkRule": {
       "service": "svc-agents",
       "module": "agents",
@@ -3149,8 +3194,7 @@
         "properties": {
           "name": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 80
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
           },
           "measure": {
             "type": "string",
@@ -3167,8 +3211,7 @@
           },
           "agentId": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 120
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
           }
         },
         "required": ["name", "measure", "windowMinutes"]
@@ -16070,8 +16113,7 @@
           },
           "text": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 20000
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,19998}\\S)\\s*$"
           }
         },
         "required": ["runId", "text"],
@@ -16888,8 +16930,7 @@
           },
           "ask": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 20000
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,19998}\\S)\\s*$"
           },
           "steps": {
             "type": "integer",
@@ -18631,8 +18672,7 @@
           },
           "memberUserId": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 128
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,126}\\S)\\s*$"
           },
           "role": {
             "type": "string",
@@ -18745,8 +18785,7 @@
               "properties": {
                 "memberUserId": {
                   "type": "string",
-                  "minLength": 1,
-                  "maxLength": 128
+                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,126}\\S)\\s*$"
                 },
                 "amount": {
                   "anyOf": [
@@ -18898,8 +18937,7 @@
             "type": "array",
             "items": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 128
+              "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,126}\\S)\\s*$"
             }
           },
           "seq": {

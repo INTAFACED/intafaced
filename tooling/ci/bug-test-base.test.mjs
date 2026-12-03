@@ -12,11 +12,14 @@ import {
   bugCandidates,
   bugOf,
   buildFilter,
+  generatedProof,
   importProblems,
   isTestPath,
   judgeNode,
   judgeVitest,
   kindOf,
+  linkedCandidates,
+  linkQuery,
   verdict,
   vitestConfigs,
 } from './bug-test-base.mjs';
@@ -28,6 +31,18 @@ test('the bug a pull request fixes: its closing words, then its claim branch, on
   assert.deepEqual(bugCandidates({ body: 'Fixed INTAFACED/intafaced#7', headRef: 't3/x' }), [7]);
   assert.deepEqual(bugCandidates({ body: 'see #5, part of #6', headRef: 'fix/ps-4100' }), []);
   assert.deepEqual(bugCandidates({ body: null, headRef: 'fix/11267' }), [11267]);
+});
+
+test('a claim branch with words after its number names the bug: fix/<n>-<words> and fix/<n>/<words>', () => {
+  // #12437 (fix/12398-edge), #12403 (fix/12339-notes) and #12443 (fix/12374-oco-expiry) had no closing line, and the job
+  // skipped them.
+  assert.deepEqual(bugCandidates({ body: '', headRef: 'fix/12398-edge' }), [12398]);
+  assert.deepEqual(bugCandidates({ body: 'See #1.', headRef: 'fix/12374-oco-expiry' }), [12374]);
+  assert.deepEqual(bugCandidates({ body: null, headRef: 'fix/12339/notes' }), [12339]);
+  assert.deepEqual(bugCandidates({ body: 'Fixes #12398', headRef: 'fix/12398-edge' }), [12398]);
+  // Not a claim branch: a weed's, a number run into words, or the number elsewhere in the name.
+  for (const headRef of ['fix/ps-4100', 'fix/ps-4100-x', 'fix/12398edge', 'fix/x-12398', 'refix/12398-a', 'fix/12398_a'])
+    assert.deepEqual(bugCandidates({ body: '', headRef }), [], headRef);
 });
 
 test('which candidate is a bug; one that cannot be read, refused or unreachable, is checked as a bug', async () => {
@@ -64,6 +79,50 @@ test('which candidate is a bug; one that cannot be read, refused or unreachable,
   ]);
 });
 
+test("GitHub's closing links: the pull request's own, then those of a pull request it names (#12479's shape)", async () => {
+  // #12479 on fix/12469-funding-shortfalls-and-holds, no closing line: #12469 is the pull request it followed, which
+  // closed bug #12405. Its bug test was skipped.
+  const named = bugCandidates({ body: 'Follow-up to #12469 (`3c3da29814`).', headRef: 'fix/12469-funding-shortfalls-and-holds' });
+  assert.deepEqual(named, [12469]);
+  const data = {
+    repository: {
+      self: { closingIssuesReferences: { nodes: [] } },
+      n12469: { closingIssuesReferences: { nodes: [{ number: 12405 }] } },
+    },
+  };
+  const linked = linkedCandidates(data, named);
+  assert.deepEqual(linked, [12405]);
+  const issues = { 12469: { labels: [{ name: 'bug' }], pull_request: {} }, 12405: { labels: [{ name: 'bug' }] } };
+  const read = async (n) => ({ ok: true, status: 200, json: async () => issues[n] });
+  assert.equal(await bugOf([...named, ...linked], read), '12405');
+  // A Development link alone, which neither body nor branch shows; an issue (not a pull request) named has no links;
+  // a number GitHub answered nothing for is passed over; each issue once.
+  assert.deepEqual(
+    linkedCandidates(
+      {
+        repository: {
+          self: { closingIssuesReferences: { nodes: [{ number: 7 }, { number: 8 }] } },
+          n7: {},
+          n9: null,
+          n10: { closingIssuesReferences: { nodes: [{ number: 8 }, { number: 11 }] } },
+        },
+      },
+      [7, 9, 10],
+    ),
+    [7, 8, 11],
+  );
+  assert.deepEqual(linkedCandidates(undefined, [1]), []);
+});
+
+test("the query asks for the pull request's closing issues and each named pull request's", () => {
+  const q = linkQuery('INTAFACED/intafaced', 12479, [12469]);
+  assert.match(q, /repository\(owner: "INTAFACED", name: "intafaced"\)/);
+  assert.match(q, /self: pullRequest\(number: 12479\) \{ closingIssuesReferences\(first: 20\) \{ nodes \{ number \} \} \}/);
+  assert.match(q, /n12469: issueOrPullRequest\(number: 12469\) \{ \.\.\. on PullRequest \{ closingIssuesReferences/);
+  // Run by hand, with no pull request in the event: only the named ones.
+  assert.doesNotMatch(linkQuery('o/r', undefined, [3]), /self:/);
+});
+
 test('test paths stay at the head; everything else goes back to the base', () => {
   for (const p of [
     'packages/a/src/x.test.ts',
@@ -72,6 +131,7 @@ test('test paths stay at the head; everything else goes back to the base', () =>
     'apps/customer/tests/real-app/J-bank-01.pw.mjs',
     'crates/svc-tax/tests/it.rs',
     'services/svc-protocol/test/forge/X.t.sol',
+    'services/svc-fix/src/test/java/io/intafaced/fix/FixAcceptorSessionTest.java',
     'packages/a/src/__snapshots__/x.test.ts.snap',
     'tooling/ci/fixtures/case.json',
   ])
@@ -96,6 +156,12 @@ test('how each test runs here, and the kinds named as a gap', () => {
   assert.match(kindOf('crates/a/tests/it.rs', '', {}).gap, /Rust/);
   assert.match(kindOf('services/svc-protocol/test/forge/X.t.sol', '', {}).gap, /forge test.*CI's forge job runs it on the head/);
   assert.equal(kindOf('services/svc-protocol/contracts/X.sol', '', {}), null);
+  // #7232: a JUnit test is a test, named as a gap; Java code outside src/test/java is not.
+  assert.match(
+    kindOf('services/svc-fix/src/test/java/io/intafaced/fix/FixAcceptorSessionTest.java', '', {}).gap,
+    /Java test.*Maven on the head/,
+  );
+  assert.equal(kindOf('packages/sbe-codec/src/main/java/io/intafaced/sbe/SbeCodec.java', '', {}), null);
   assert.match(kindOf('apps/invitation/a.test.js', '', { scripts: { test: 'node a.golden.js' } }).gap, /neither vitest nor node:test/);
   assert.equal(kindOf('tooling/ci/fixtures/case.json', '', {}), null);
   assert.deepEqual(vitestConfigs('node ../../tooling/vitest/run-all.mjs vite.config.ts vitest.render.config.ts'), [
@@ -138,6 +204,38 @@ test("vitest: only a test's own expect failing counts; a missing module, a TypeE
   assert.equal(judgeVitest(vitestFile, [{ testResults: [{ ...caught.testResults[0], name: `${vitestFile}x` }] }]).state, 'no-tests');
 });
 
+// Vitest's own words for a failed `rejects`/`resolves` matcher (vitest 4.1.12, #11484): the stack is the one
+// `__VITEST_REJECTS__`/`__VITEST_RESOLVES__` made, so its first line says `Error:` whatever the matcher threw.
+const asyncFail = (line, frame) =>
+  `${line}\n    at _Assertion.${frame} (file:///n/@vitest/expect/dist/index.js:1747:17)\n    at a.test.ts:3:9`;
+
+test("vitest: a failed rejects or resolves matcher is the test's own check; a promise that rejects where it should resolve is not", () => {
+  const one = (msg) =>
+    judgeVitest(vitestFile, [report({ assertionResults: [{ fullName: 'r', status: 'failed', failureMessages: [msg] }] })]);
+  const rejects = asyncFail(
+    "Error: expected TradeError: A venue file is not corrected { code: 'a' } to match object { code: 'b' }",
+    '__VITEST_REJECTS__',
+  );
+  assert.deepEqual(one(rejects), {
+    state: 'caught',
+    why: "r: Error: expected TradeError: A venue file is not corrected { code: 'a' } to match object { code: 'b' }",
+  });
+  assert.equal(one(asyncFail("Error: expected [Function] to throw error including 'y' but got 'x'", '__VITEST_REJECTS__')).state, 'caught');
+  assert.equal(one(asyncFail('Error: promise resolved "1" instead of rejecting', '__VITEST_REJECTS__')).state, 'caught');
+  assert.equal(one(asyncFail('Error: expected 1 to be 2 // Object.is equality', '__VITEST_RESOLVES__')).state, 'caught');
+  // The code under test threw where the test awaited a value: judged as a thrown error is, not as the check.
+  assert.equal(
+    one(asyncFail('Error: promise rejected "TypeError: b is not a function" instead of resolving', '__VITEST_RESOLVES__')).state,
+    'other-error',
+  );
+  // A plain Error, or a bad use of rejects, is not the check: only `Error:` with the matcher's own frame first counts.
+  assert.equal(one('Error: boom\n    at a.test.ts:3:9\n    at _Assertion.__VITEST_REJECTS__ (x.js:1:1)').state, 'other-error');
+  assert.equal(
+    one(asyncFail("TypeError: You must provide a Promise to expect() when using .rejects, not 'number'.", '__VITEST_REJECTS__')).state,
+    'other-error',
+  );
+});
+
 test('node:test: an assertion counts; a file that fails to load, a thrown error and a describe failing with its test do not', () => {
   const f = '/r/tooling/ci/a.test.mjs';
   const assertion = {
@@ -155,6 +253,45 @@ test('node:test: an assertion counts; a file that fails to load, a thrown error 
   assert.deepEqual(judgeNode(f, [thrown, suite]), { state: 'other-error', why: 't: TypeError: no' });
   assert.equal(judgeNode(f, [{ passed: true, name: 's', file: f, skipped: true, error: null }]).state, 'no-tests');
   assert.equal(judgeNode(f, [{ passed: true, name: 'p', file: f, skipped: false, error: null }]).state, 'passes');
+});
+
+test("node:test, through the reporter: a failed assert.equal whose actual holds functions is the test's own check (#11944)", () => {
+  // node cannot carry such an error across from the test's process: its cause arrives with no name, code or message.
+  const dir = mkdtempSync(join(tmpdir(), 'bug-test-reporter-'));
+  try {
+    const file = join(dir, 'fn.test.mjs');
+    const out = join(dir, 'out.jsonl');
+    writeFileSync(
+      file,
+      [
+        "import test from 'node:test';",
+        "import assert from 'node:assert/strict';",
+        "test('plugins', () => { assert.equal({ plugins: [{ postcssPlugin: 'tailwindcss', run() {} }] }, undefined); });",
+        '',
+      ].join('\n'),
+    );
+    const reporter = fileURLToPath(new URL('./bug-test-base-reporter.mjs', import.meta.url));
+    const env = { ...process.env };
+    delete env.NODE_TEST_CONTEXT;
+    const run = spawnSync(process.execPath, ['--test', `--test-reporter=${reporter}`, `--test-reporter-destination=${out}`, file], {
+      encoding: 'utf8',
+      env,
+    });
+    assert.doesNotMatch(run.stderr, /TypeError/, run.stderr);
+    const lines = readFileSync(out, 'utf8')
+      .trim()
+      .split('\n')
+      .map((l) => JSON.parse(l));
+    const failed = lines.find((l) => l.name === 'plugins');
+    assert.deepEqual(failed.error, {
+      name: 'AssertionError',
+      code: 'ERR_ASSERTION',
+      message: 'Expected values to be strictly equal:',
+    });
+    assert.equal(judgeNode(file, lines).state, 'caught');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("the compiler's import errors in the test file only, leaving type-only imports and other files out", () => {
@@ -211,6 +348,42 @@ test('the verdict: a fix whose every changed file is a test passes with a notice
     },
   ]);
   assert.equal(verdict({ issue: 9, testOnly: true, results: [] }).ok, false);
+});
+
+// #11985: the Journey words workflow files a `bug` when docs/roadmap falls behind the words; its fix is the regenerated list.
+test('a change of generated lists alone is proven by their own check; any other file, or an added or deleted list, is not', () => {
+  const J = 'docs/roadmap/journeys.json';
+  const S = 'docs/roadmap/slices.json';
+  const [check] = generatedProof([{ status: 'M', path: J }]);
+  assert.match(check, /roadmap\.mjs --check.*Journey words workflow/);
+  assert.deepEqual(
+    generatedProof([
+      { status: 'M', path: J },
+      { status: 'M', path: S },
+    ]),
+    [check],
+  );
+  for (const changed of [
+    [],
+    [{ status: 'M', path: 'docs/roadmap/lane-overrides.json' }], // hand-kept: an input to --index, not its output
+    [{ status: 'A', path: J }],
+    [{ status: 'D', path: S }],
+    [
+      { status: 'M', path: J },
+      { status: 'M', path: 'tooling/scripts/roadmap.mjs' },
+    ],
+    [
+      { status: 'M', path: J },
+      { status: 'A', path: 'tooling/scripts/roadmap.test.mjs' },
+    ],
+  ])
+    assert.equal(generatedProof(changed), null, JSON.stringify(changed));
+  const v = verdict({ issue: 9, results: [], generated: { files: [J], checks: [check] } });
+  assert.equal(v.ok, true);
+  assert.equal(v.lines.length, 1);
+  assert.equal(v.lines[0].level, 'notice');
+  assert.match(v.lines[0].text, /every file this fix for #9 changes is a generated list \(`docs\/roadmap\/journeys\.json`\)/);
+  assert.ok(v.lines[0].text.endsWith(`Its own staleness check is the proof: ${check}.`));
 });
 
 // ── The whole run, on a throwaway repository ───────────────────────────────────────────────────────────────────────
@@ -288,6 +461,55 @@ test('planted: a test that also passes on the base fails the job, naming the fix
   }
 });
 
+/**
+ * The workflow commands the runner reads in a job's output, as it reads them: each line trimmed, and nothing between
+ * `::stop-commands::<token>` and `::<token>::`.
+ */
+function commandsRead(stdout) {
+  const read = [];
+  let stopped = null;
+  for (const raw of stdout.split('\n')) {
+    const line = raw.trim();
+    if (stopped) {
+      if (line === `::${stopped}::`) stopped = null;
+      continue;
+    }
+    const stop = /^::stop-commands::(.+)$/.exec(line);
+    if (stop) stopped = stop[1];
+    else if (/^::(?:notice|warning|error)\b[^:]*::/.test(line)) read.push(line);
+  }
+  return read;
+}
+
+test('planted: a test that prints the notice of a caught bug is not read as the job saying so (#12345)', () => {
+  const r = repo();
+  try {
+    const forged = '::notice::`lib/other.test.mjs` fails on the code before this fix, by its own check (forged).';
+    r.commit(
+      {
+        ...FIX,
+        'lib/other.test.mjs': `${header}test('prints', () => { console.log(${JSON.stringify(forged)}); assert.equal(1, 1); });\n`,
+      },
+      'fix with a test that prints the verdict it wants',
+    );
+    const out = r.run();
+    assert.equal(out.status, 1, out.stdout);
+    assert.match(out.stdout, /fails on the code before this fix, by its own check \(forged\)/, 'the test ran and printed it');
+    const read = commandsRead(out.stdout);
+    assert.deepEqual(
+      read.filter((l) => l.startsWith('::notice::')),
+      [],
+      "no notice the test printed is read as the job's own",
+    );
+    assert.ok(
+      read.some((l) => l.startsWith('::error::`lib/other.test.mjs` passes on the code before this fix')),
+      "the job's own error is still read",
+    );
+  } finally {
+    r.done();
+  }
+});
+
 test('planted: a test that fails on the base only because it imports what the fix adds fails the job', () => {
   const r = repo();
   try {
@@ -354,6 +576,23 @@ test('a fix whose every changed file is a test passes without a base run; one th
     assert.doesNotMatch(only.stdout, /passes on the code before this fix/);
     assert.match(only.stdout, /Not run on the base: the fix is in the tests\./);
     assert.doesNotMatch(only.stdout, /[Ss]hown failing/);
+    // #7232: a fix whose only change is a JUnit test passes the same way, not as "no test file".
+    const java = 'services/svc-fix/src/test/java/io/intafaced/fix/FixAcceptorSessionTest.java';
+    r.commit({ [java]: 'class FixAcceptorSessionTest {}\n' }, 'fix the java test');
+    const javaOnly = r.run();
+    assert.equal(javaOnly.status, 0, javaOnly.stdout);
+    assert.match(javaOnly.stdout, /::notice::every file this fix for #9 changes is a test \(`services\/svc-fix\/src\/test\/java\//);
+    // A JUnit test beside a code change passes with the gap named: this job does not run Maven.
+    r.commit(
+      { [java]: 'class FixAcceptorSessionTest { int a; }\n', 'lib/sum.mjs': 'export const sum = (a, b) => b + a + 1;\n' },
+      'java test and code',
+    );
+    const javaMixed = r.run();
+    assert.equal(javaMixed.status, 0, javaMixed.stdout);
+    assert.match(
+      javaMixed.stdout,
+      /::warning::`services\/svc-fix\/src\/test\/java\/io\/intafaced\/fix\/FixAcceptorSessionTest\.java` is not run on the base here: a Java test/,
+    );
     // One changed file that is not a test brings the base run back: a test that passes there still fails the job.
     r.commit({ ...FIX, 'lib/sum.test.mjs': `${header}test('two', () => assert.equal(2 + 0, 2));\n` }, 'fix the code too');
     const mixed = r.run();
@@ -378,4 +617,35 @@ test("the base build selects what the tests import: an app's dependencies, a pac
   assert.ok(!app.includes('@intafaced/customer'), 'the app itself is not built: its tests run from source');
   const pkg = scope(buildFilter('@intafaced/i18n', false));
   assert.ok(pkg.includes('@intafaced/i18n'), `the package's build leaves out the package: ${pkg.join(', ')}`);
+});
+
+test('a fix that only regenerates the journey list passes naming its check; the list with an untested code change still fails', () => {
+  const r = repo();
+  try {
+    const list = { 'docs/roadmap/journeys.json': '[]\n', 'docs/roadmap/slices.json': '[]\n' };
+    r.commit(list, 'the list');
+    r.commit({ 'docs/roadmap/journeys.json': '[{"id":"J-x-01"}]\n' }, 'the list follows the words');
+    const regen = r.run();
+    assert.equal(regen.status, 0, regen.stdout);
+    assert.match(
+      regen.stdout,
+      /::notice::every file this fix for #9 changes is a generated list \(`docs\/roadmap\/journeys\.json`\).*roadmap\.mjs --check/,
+    );
+    assert.match(regen.stdout, /Not run on the base: the fix is a generated list, proven by its own check\./);
+    assert.doesNotMatch(regen.stdout, /::error::/);
+    // The list and a code change with no test: the bug test is back at full strength.
+    r.commit({ 'docs/roadmap/slices.json': '[{"id":"X-01"}]\n', ...FIX }, 'the list and code');
+    const mixed = r.run();
+    assert.equal(mixed.status, 1, mixed.stdout);
+    assert.match(mixed.stdout, /::error::this fix for #9 adds or changes no test file/);
+    assert.doesNotMatch(mixed.stdout, /generated list/);
+    // The hand-kept overrides are no generated list.
+    r.commit({ 'docs/roadmap/lane-overrides.json': '{}\n' }, 'overrides');
+    const overrides = r.run();
+    assert.equal(overrides.status, 1, overrides.stdout);
+    assert.match(overrides.stdout, /adds or changes no test file/);
+    assert.equal(r.git('status', '--porcelain'), '');
+  } finally {
+    r.done();
+  }
 });

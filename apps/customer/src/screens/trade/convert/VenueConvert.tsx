@@ -51,6 +51,8 @@ import { DepositDialog } from '../desk/VenueAccountPanel';
 import { convertCopy } from './copy';
 import { venueConvertCopy } from './venue-convert-copy';
 import { OTC_DESK_ID } from './OtcConvert';
+import { FundLine, needsFunding } from './fund-line';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 type T = ReturnType<typeof venueConvertCopy.useCopy>['t'];
 const POLL_MS = 5_000;
@@ -65,7 +67,7 @@ function useTimeText(): (iso: string) => string {
   return useCallback(
     (iso: string) => {
       try {
-        return new Intl.DateTimeFormat('en-GB', { timeZone, dateStyle: 'medium', timeStyle: 'medium' }).format(new Date(iso));
+        return dateTimeFormatter({ timeZone, dateStyle: 'medium', timeStyle: 'medium' }, 'en-GB').format(new Date(iso));
       } catch {
         return iso;
       }
@@ -504,6 +506,7 @@ function VenueCard({
         </div>
       </div>
 
+      {!short && needsFunding(free, cashLeg !== null) ? <FundLine asset={from} onDeposit={() => setDeposit(true)} /> : null}
       {cashLeg ? (
         <div className="lt-callout" role="note" data-testid="cvt-linked" data-cash={cashLeg.asset} data-via={cashLeg.via}>
           <p>

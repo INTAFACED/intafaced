@@ -37,6 +37,24 @@ describe('BookLadder', () => {
     expect(html.match(/data-side="ask"/g)).toHaveLength(2);
     expect(html.match(/data-side="bid"/g)).toHaveLength(2);
   });
+  it('draws the last trade highlighted between the best ask and the best bid, and none when it is not given', () => {
+    const withLast = renderToStaticMarkup(
+      <BookLadder
+        asks={[{ price: '100.5', amount: '1' }]}
+        bids={[{ price: '100', amount: '2' }]}
+        formatPrice={id}
+        formatAmount={id}
+        labels={{ ...labels, last: 'Last trade' }}
+        last="100.25"
+        lastMarks={{ 'data-testid': 'last' }}
+      />,
+    );
+    const at = withLast.indexOf('data-testid="last">100.25<');
+    expect(at).toBeGreaterThan(withLast.indexOf('>100.5<'));
+    expect(at).toBeLessThan(withLast.indexOf('>100<'));
+    expect(withLast).toContain('Last trade');
+    expect(html).not.toContain('lt-book-last');
+  });
 });
 
 describe('TradeTape', () => {

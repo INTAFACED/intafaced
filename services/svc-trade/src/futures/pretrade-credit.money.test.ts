@@ -39,6 +39,7 @@ import { bootTrade } from '../__tests__/entry.js';
 import { envReadsDuring, loadsRefusing, recordingBase as recordingLayerBase } from './testing/module-fence.js';
 import { runEveryFuturesJobOnce } from './testing/futures-jobs-run.js';
 import { signedTradeCaller } from './testing/router-caller.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 // The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
 const LayeredTradeService = layeredTradeService(withPreTradeCreditPlace);
@@ -395,13 +396,13 @@ describe('svc-trade pretrade-credit (H8a PG-hard)', () => {
       matching = new StubMatching();
       perks = new StubPerks();
       marks = memoryMarkBook();
-      trade = new LayeredTradeService(sql, ledger, matching, perks, bus, {
+      trade = new LayeredTradeService(sql, tradeLedgerOver(ledger), matching, perks, bus, {
         marketLifecycle: READY_MARKET_LIFECYCLE,
         spotEnabled: true,
         marketSlippageCapBps: 150,
         feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
       });
-      positions = new LayeredPositionService(sql, ledger, {
+      positions = new LayeredPositionService(sql, tradeLedgerOver(ledger), {
         marks: marks.source(),
         profitSource: profitSourceFromConfig(PROFIT_SOURCE),
         maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,
@@ -508,13 +509,13 @@ describe('svc-trade pretrade-credit (H8a PG-hard)', () => {
     });
 
     it('the bare services (no layer) read the limits only through pretrade-limits.ts and refuse only with its answer', async () => {
-      const bareTrade = new TradeService(sql, ledger, matching, perks, bus, {
+      const bareTrade = new TradeService(sql, tradeLedgerOver(ledger), matching, perks, bus, {
         marketLifecycle: READY_MARKET_LIFECYCLE,
         spotEnabled: true,
         marketSlippageCapBps: 150,
         feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
       });
-      const barePositions = new PositionService(sql, ledger, {
+      const barePositions = new PositionService(sql, tradeLedgerOver(ledger), {
         marks: marks.source(),
         profitSource: profitSourceFromConfig(PROFIT_SOURCE),
         maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,

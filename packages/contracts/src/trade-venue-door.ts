@@ -226,6 +226,7 @@ export const venueMarketSchema = z.object({
   openingWindowEndsAt: isoTime.nullable().optional(),
   zone: z.enum(['higher_risk']).nullable().optional(),
   zoneOrderCap: decimalSchema.nullable().optional(),
+  assetClass: z.enum(['crypto', 'equity']).nullable().optional(),
   upcomingMaintenance: venueUpcomingMaintenanceSchema.optional(),
 });
 export type VenueMarket = z.infer<typeof venueMarketSchema>;
@@ -379,6 +380,22 @@ export const venueChartCandlesReadSchema = venueCandlesReadSchema.extend({
   depth: z.number().int().positive(),
 });
 export type VenueChartCandlesRead = z.infer<typeof venueChartCandlesReadSchema>;
+
+/**
+ * `/venue/price-history`: a perpetual's mark or index as the venue published it since a time, oldest first, public like
+ * the chart (J-charts-desk-01 #6 charts the mark from it). `series: null` with the venue's `reason` when it publishes none.
+ */
+export const venuePriceSampleSchema = z.object({ sampledAt: isoTime, price: decimalSchema });
+export const venuePriceHistoryReadSchema = z.object({
+  venueId: z.string(),
+  asOf: isoTime,
+  symbol: z.string(),
+  kind: z.enum(['mark', 'index']),
+  series: z.array(venuePriceSampleSchema).nullable(),
+  reason: z.string().nullable(),
+  test: z.boolean(),
+});
+export type VenuePriceHistoryRead = z.infer<typeof venuePriceHistoryReadSchema>;
 
 export const venueBalanceSchema = z.object({
   asset: z.string(),
@@ -608,6 +625,25 @@ export const venueAccountSummarySchema = z.object({
   buyingPower: decimalSchema.optional(),
 });
 export type VenueAccountSummary = z.infer<typeof venueAccountSummarySchema>;
+
+/** The ranges a venue account's value and P&L are read over. */
+export const venueHistoryRangeSchema = z.enum(['day', 'week', 'month', 'all']);
+export type VenueHistoryRange = z.infer<typeof venueHistoryRangeSchema>;
+
+/** One point of a venue account's series: its time and the venue's own figure then, in the history's asset. */
+export const venueHistoryPointSchema = z.object({ at: isoTime, value: signedDecimalSchema });
+
+/**
+ * The account's value and its P&L over one range, oldest point first, each series the venue's own or not published
+ * (`known: false`, never a zero): the perp desk's account chip and day P&L.
+ */
+export const venueAccountHistorySchema = z.object({
+  range: venueHistoryRangeSchema,
+  asset: z.string(),
+  accountValue: maybeKnown(z.array(venueHistoryPointSchema)),
+  pnl: maybeKnown(z.array(venueHistoryPointSchema)),
+});
+export type VenueAccountHistory = z.infer<typeof venueAccountHistorySchema>;
 
 /**
  * The account's mode as the venue reports it (J-derivatives-29): `null` where it does not report it; in standard mode
@@ -870,6 +906,7 @@ export const venueMarketStateSchema = z.object({
   openingWindowEndsAt: isoTime.nullable().optional(),
   zone: z.enum(['higher_risk']).nullable().optional(),
   zoneOrderCap: decimalSchema.nullable().optional(),
+  assetClass: z.enum(['crypto', 'equity']).nullable().optional(),
   upcomingMaintenance: venueUpcomingMaintenanceSchema.optional(),
   /**
    * A perpetual's facts as the venue publishes them, each absent (or null) until a read carries it; the markets list then
@@ -1187,6 +1224,7 @@ export type ProtectionView = z.infer<typeof protectionViewSchema>;
 export const protectionCreatedSchema = z.union([
   z.object({ restsOn: z.literal('venue'), actionKey: z.string(), prepared: preparedAnswerSchema.shape.prepared, reused: z.boolean() }),
   z.object({ restsOn: z.literal('engine'), protection: protectionViewSchema }),
+  z.object({ restsOn: z.literal('entry'), id: z.string() }),
 ]);
 export type ProtectionCreated = z.infer<typeof protectionCreatedSchema>;
 
@@ -1195,8 +1233,19 @@ export const protectionAgentSchema = z.object({
   agentName: z.string(),
   approved: z.boolean(),
   validUntil: z.string().nullable(),
+  renewBefore: z.string().nullable().optional(),
+  needsRenewal: z.boolean().optional(),
+  activeUses: z.number().int().nonnegative().optional(),
+  revokePending: z.boolean().optional(),
 });
 export type ProtectionAgent = z.infer<typeof protectionAgentSchema>;
+
+export const agentRevokeAnswerSchema = z.object({
+  revoked: z.literal(true),
+  agentAddress: z.string().nullable(),
+  revoke: preparedAnswerSchema.nullable(),
+});
+export type AgentRevokeAnswer = z.infer<typeof agentRevokeAnswerSchema>;
 
 /**
  * `POST /api/v1/venue/protections/breakeven` (svc-trade src/venue/protections.ts `breakeven`): the fee-adjusted

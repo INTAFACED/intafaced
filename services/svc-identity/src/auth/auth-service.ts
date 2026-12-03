@@ -66,14 +66,23 @@ import {
   generateApiKey,
   generateToken,
   hashPassword,
+  hashRecoveryCode,
   hashToken,
+  indexOfVerifiedRecoveryCode,
   needsRehash,
   verifyPassword,
   WeakPasswordError,
 } from './passwords.js';
 import { assertNotSecurityLocked } from './security-lock.js';
 import { assertLeavesAWayIn, lockedSigninMethods, startWalletChallenge, walletSigninAccount, type WalletConfig } from './signin-methods.js';
-import { accountHasSecondFactor, assertMayAddFactor, assertMayRemoveFactor, checkMayAddFactor, type FactorActor } from './factor-gate.js';
+import {
+  accountHasSecondFactor,
+  assertMayAddFactor,
+  assertMayRemoveFactor,
+  checkMayAddFactor,
+  FactorGateRow,
+  type FactorActor,
+} from './factor-gate.js';
 import { confirmEmail, confirmEmailCode, isEmailConfirmed, requestEmailConfirmation } from './email-confirmation.js';
 import {
   confirmSignUp,
@@ -224,6 +233,7 @@ export class AuthError extends Error {
       | 'auth.kyc_not_pending'
       | 'auth.kyc_self_review'
       | 'auth.kyc_agent_refused'
+      | 'auth.kyc_reviewer_required'
       | 'auth.mfa_not_enrolled'
       | 'identity.passkey_limit'
       | 'auth.webauthn_invalid'
@@ -426,6 +436,15 @@ export function assertOperatorKycReview(input: { service?: string | null; kid?: 
   }
 }
 
+/** A KYC decision names a non-blank reviewing operator; never write a blank reviewed_by. */
+export function requireKycReviewer(reviewerId: string | null | undefined): string {
+  const trimmed = typeof reviewerId === 'string' ? reviewerId.trim() : '';
+  if (trimmed === '') {
+    throw new AuthError('KYC review requires a named operator reviewer', 'auth.kyc_reviewer_required');
+  }
+  return trimmed;
+}
+
 /**
  * Nobody decides their own verification: not the operator who records the decision, not the second operator named on
  * the wire, and neither the proposer nor the approver of the four-eyes approval it consumes. Otherwise two people can
@@ -489,7 +508,6 @@ const IdRow = z.object({ id: z.string() });
 const UserIdRow = z.object({ user_id: z.string() });
 const StatusRow = z.object({ status: UserStatus });
 const IdStatusRow = z.object({ id: z.string(), status: UserStatus });
-const RevokedRow = z.object({ revoked: z.boolean() });
 const HashRow = z.object({ hash: z.string() });
 const PinnedRow = z.object({ pinned: z.boolean() });
 const IntCountRow = z.object({ n: z.number() });
@@ -551,9 +569,19 @@ const SelfFreezeRow = z.object({ reason: z.enum(SELF_FREEZE_REASONS), since: z.d
 const SessionTierRow = z.object({ tier: KycTierValue, reviewed_by: z.string().nullable() });
 const OwnershipRow = z.object({ id: z.string(), user_id: z.string(), revoked: z.boolean() });
 const LiveSessionRow = OwnershipRow.extend({ expires_at: z.date() });
+const LiveSessionWithUserRow = LiveSessionRow.extend({ user_status: UserStatus });
+const LiveApiKeyRow = OwnershipRow.extend({
+  expires_at: z.date().nullable(),
+  account_id: z.string().nullable(),
+  user_status: UserStatus,
+  sub_account_id: z.string().nullable(),
+  sub_account_owner: z.string().nullable(),
+  sub_account_revoked: z.boolean().nullable(),
+});
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SessionClaimsRow = z.object({ family_id: z.string(), trusted_device_id: z.string().nullable() });
 const NewSessionRow = z.object({ id: z.string(), family_id: z.string() });
-const SessionChainRow = z.object({ id: z.string(), successor_id: z.string().nullable() });
+const SessionFamilyRow = z.object({ id: z.string(), user_id: z.string(), family_id: z.string() });
 const GraceSuccessorRow = z.object({
   id: z.string(),
   user_id: z.string(),
@@ -791,6 +819,7 @@ export class AuthService {
   private passwordResetMaxAttempts: number | undefined;
   private passwordResetRequestMax: number | undefined;
   private passwordResetRequestWindowSeconds: number | undefined;
+  private passwordResetSourceRequestMax: number | undefined;
   private flowSubjectKey: string | undefined;
   private resetNotifyUnknown = false;
   /** Starts the mail relay after a recovery request commits. Off the response path; unset in tests that drain by hand. */
@@ -814,6 +843,7 @@ export class AuthService {
   private emailConfirmTtlSeconds: number | undefined;
   private emailConfirmRateMax: number | undefined;
   private emailConfirmRateWindowSeconds: number | undefined;
+  private emailConfirmSourceRateMax: number | undefined;
   private emailConfirmResendSeconds: number | undefined;
   private emailConfirmCodeMaxAttempts: number | undefined;
   private emailConfirmSubjectKey: string | undefined;
@@ -942,12 +972,14 @@ export class AuthService {
     readonly maxAttempts?: number | undefined;
     readonly requestMax?: number | undefined;
     readonly requestWindowSeconds?: number | undefined;
+    readonly sourceRequestMax?: number | undefined;
     readonly subjectKey?: string | undefined;
     readonly notifyUnknown?: boolean | undefined;
   }): void {
     this.passwordResetMaxAttempts = policy.maxAttempts;
     this.passwordResetRequestMax = policy.requestMax;
     this.passwordResetRequestWindowSeconds = policy.requestWindowSeconds;
+    this.passwordResetSourceRequestMax = policy.sourceRequestMax;
     this.flowSubjectKey = policy.subjectKey;
     this.resetNotifyUnknown = policy.notifyUnknown === true;
   }
@@ -989,6 +1021,8 @@ export class AuthService {
     ttlSeconds: number | undefined;
     rateMax: number | undefined;
     rateWindowSeconds: number | undefined;
+    /** Confirmation mails per caller IP inside the rate window; blank refuses. */
+    sourceRateMax: number | undefined;
     /** Seconds before another confirmation mail; blank refuses. */
     resendSeconds: number | undefined;
     /** Wrong codes allowed per account inside the rate window; blank refuses. */
@@ -1000,6 +1034,7 @@ export class AuthService {
     this.emailConfirmTtlSeconds = input.ttlSeconds;
     this.emailConfirmRateMax = input.rateMax;
     this.emailConfirmRateWindowSeconds = input.rateWindowSeconds;
+    this.emailConfirmSourceRateMax = input.sourceRateMax;
     this.emailConfirmResendSeconds = input.resendSeconds;
     this.emailConfirmCodeMaxAttempts = input.codeMaxAttempts;
     this.emailConfirmSubjectKey = input.subjectKey;
@@ -1035,7 +1070,7 @@ export class AuthService {
   }
 
   /** Sign-up step 1b: a new code once the resend interval has passed. */
-  async signUpResend(input: { flowId: string }): Promise<SignUpAccepted> {
+  async signUpResend(input: { flowId: string; sourceIp?: string | undefined }): Promise<SignUpAccepted> {
     return resendSignUp(this.signUpDeps(), input);
   }
 
@@ -1257,13 +1292,13 @@ export class AuthService {
   }
 
   /** Code sign-in step 1: the same answer for every name; an active account is mailed a code. */
-  async loginCodeRequest(input: { identifier: string }): Promise<LoginCodeAccepted> {
+  async loginCodeRequest(input: { identifier: string; sourceIp?: string | undefined }): Promise<LoginCodeAccepted> {
     this.assertCountryListSet();
     return requestLoginCode(this.loginCodeDeps(), input);
   }
 
   /** Code sign-in step 1b: a new code once the resend interval has passed; the old one stops working. */
-  async loginCodeResend(input: { flowId: string }): Promise<LoginCodeAccepted> {
+  async loginCodeResend(input: { flowId: string; sourceIp?: string | undefined }): Promise<LoginCodeAccepted> {
     return resendLoginCode(this.loginCodeDeps(), input);
   }
 
@@ -1303,6 +1338,7 @@ export class AuthService {
       ttlSeconds: this.emailConfirmTtlSeconds,
       rateMax: this.emailConfirmRateMax,
       rateWindowSeconds: this.emailConfirmRateWindowSeconds,
+      sourceRateMax: this.emailConfirmSourceRateMax,
       resendSeconds: this.emailConfirmResendSeconds,
       codeMaxAttempts: this.emailConfirmCodeMaxAttempts,
       subjectKey: this.emailConfirmSubjectKey,
@@ -1464,6 +1500,7 @@ export class AuthService {
       maxAttempts: this.passwordResetMaxAttempts,
       requestMax: this.passwordResetRequestMax,
       requestWindowSeconds: this.passwordResetRequestWindowSeconds,
+      sourceRequestMax: this.passwordResetSourceRequestMax,
       subjectKey: this.flowSubjectKey,
       notifyUnknown: this.resetNotifyUnknown,
       now: this.passwordResetNow,
@@ -1520,28 +1557,39 @@ export class AuthService {
       assertPasswordNotBreached(input.password);
     });
     const passwordHash = await hashPassword(input.password);
-    const userId = await transaction(this.sql, (tx) => this.insertNewUser(tx, input, passwordHash));
+    const userId = await transaction(this.sql, (tx) => this.insertNewUser(tx, input, passwordHash), { isolation: 'read committed' });
     return this.finishRegistration(userId, input);
   }
 
   /** The user, profile and rank rows of a new account, inside the caller's transaction. */
   private async insertNewUser(tx: Queryable, input: RegisterInput, passwordHash: string): Promise<string> {
-    // A handle someone gave up in a change is never handed out again (PP-send-request-03); the claim lock is shared with
-    // a handle change, so the check below sees settled rows.
-    await lockHandleClaim(tx, input.handle);
+    const handleLower = input.handle.toLowerCase();
+    const emailLower = input.email.toLowerCase();
+    const claimKeys = [...new Set([handleLower, emailLower])].sort();
+    for (const key of claimKeys) await lockHandleClaim(tx, key);
     if (await handleRetiredByOther(tx, input.handle, null)) throw new AuthError('That handle is taken', 'auth.handle_taken');
     const clash = HandleEmailRow.array().parse(
-      await tx`SELECT handle, email FROM users WHERE handle = ${input.handle} OR email = ${input.email}`,
+      await tx`SELECT handle, email FROM users WHERE handle = ${input.handle} OR email = ${input.email} OR handle = ${input.email} OR email = ${input.handle}`,
     );
     for (const row of clash) {
-      if (row.handle.toLowerCase() === input.handle.toLowerCase()) {
+      if (row.handle.toLowerCase() === handleLower || row.email.toLowerCase() === handleLower) {
         throw new AuthError('That handle is taken', 'auth.handle_taken');
       }
       throw new AuthError('An account with that email already exists', 'auth.email_taken');
     }
-    const inserted = IdRow.array().parse(
-      await tx`INSERT INTO users (handle, email, password_hash) VALUES (${input.handle}, ${input.email}, ${passwordHash}) RETURNING id`,
-    );
+    let inserted: Array<{ id: string }>;
+    try {
+      inserted = IdRow.array().parse(
+        await tx`INSERT INTO users (handle, email, password_hash) VALUES (${input.handle}, ${input.email}, ${passwordHash}) RETURNING id`,
+      );
+    } catch (err) {
+      if (isUniqueViolation(err) && /users_email/.test(uniqueConstraintName(err))) {
+        throw new AuthError('An account with that email already exists', 'auth.email_taken');
+      }
+      if (isUniqueViolation(err) && /users_handle/.test(uniqueConstraintName(err)))
+        throw new AuthError('That handle is taken', 'auth.handle_taken');
+      throw err;
+    }
     const id = inserted[0]!.id;
     await tx`INSERT INTO profiles (user_id, display_name, region) VALUES (${id}, ${input.handle}, ${input.region ?? null})`;
     await tx`INSERT INTO rank_state (user_id) VALUES (${id})`;
@@ -1797,7 +1845,7 @@ export class AuthService {
       WHERE handle = ${input.identifier} OR email = ${input.identifier}
          OR id = (SELECT user_id FROM signin_phones WHERE phone = ${signinPhone(input.identifier)})`,
     );
-    const user = rows[0];
+    const user = rows.length === 1 ? rows[0] : undefined;
     // Reserve the password guess BEFORE verifying it (see attempt-lockout.ts). Unknown
     // identifiers have no row and keep answering `invalid_credentials`. A locked
     // account still pays the password-hash cost (against the dummy hash) so timing
@@ -2064,112 +2112,119 @@ export class AuthService {
           ageSeconds: number;
         }
       | { kind: 'rotated'; previousSessionId: string; tokens: SessionTokens };
-    const result = await transaction<RefreshOutcome>(this.sql, async (tx) => {
-      const rows = RefreshRow.array().parse(
-        await tx`SELECT s.id, s.user_id, s.revoked, s.mfa, s.expires_at, u.status AS user_status, s.rotated_at, s.successor_id, s.successor_refresh, s.device, s.family_id, s.ip, s.user_agent, s.trusted_device_id, u.idle_signout_seconds, floor(extract(epoch FROM now() - coalesce(s.active_at, s.last_used_at, s.created_at)))::int AS idle_for, coalesce(s.active_at, s.last_used_at, s.created_at) AS active_since FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.refresh_hash = ${hash} FOR UPDATE OF s, u`,
-      );
-      const session = rows[0];
-      if (!session) throw new AuthError('Session not found', 'auth.session_invalid');
-      if (session.revoked) {
-        // disable-user freezes the account and leaves sessions live, so the
-        // successor of a rotation inside the grace window is still usable.
-        // Refuse before any token is minted, and revoke that successor here.
-        if (session.user_status !== 'active') {
-          if (session.successor_id) {
-            await tx`UPDATE sessions SET revoked = true WHERE id = ${session.successor_id}`;
+    const result = await transaction<RefreshOutcome>(
+      this.sql,
+      async (tx) => {
+        const [owner] = UserIdRow.array().parse(await tx`SELECT user_id FROM sessions WHERE refresh_hash = ${hash} LIMIT 1`);
+        if (!owner) throw new AuthError('Session not found', 'auth.session_invalid');
+        await tx`SELECT id FROM users WHERE id = ${owner.user_id} FOR UPDATE`;
+        const rows = RefreshRow.array().parse(
+          await tx`SELECT s.id, s.user_id, s.revoked, s.mfa, s.expires_at, u.status AS user_status, s.rotated_at, s.successor_id, s.successor_refresh, s.device, s.family_id, s.ip, s.user_agent, s.trusted_device_id, u.idle_signout_seconds, floor(extract(epoch FROM now() - coalesce(s.active_at, s.last_used_at, s.created_at)))::int AS idle_for, coalesce(s.active_at, s.last_used_at, s.created_at) AS active_since FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.refresh_hash = ${hash} FOR UPDATE OF s, u`,
+        );
+        const session = rows[0];
+        if (!session) throw new AuthError('Session not found', 'auth.session_invalid');
+        if (session.revoked) {
+          // disable-user freezes the account and leaves sessions live, so the
+          // successor of a rotation inside the grace window is still usable.
+          // Refuse before any token is minted, and revoke that successor here.
+          if (session.user_status !== 'active') {
+            if (session.successor_id) {
+              await tx`UPDATE sessions SET revoked = true WHERE id = ${session.successor_id}`;
+            }
+            return { kind: 'frozen', userId: session.user_id, sessionId: session.id, status: session.user_status };
           }
+          const grace = await this.graceTokens(tx, session, session.user_id === peekedUserId ? peekedScopes : null);
+          if (grace) return { kind: 'grace', tokens: grace };
+          const recovered = await this.recoverTokens(tx, session, session.user_id === peekedUserId ? peekedScopes : null, options.device);
+          // A lost reply recovered after the device sat idle past its limit: that sign-in ends, as a refresh would.
+          if (recovered === 'idle') return { kind: 'idle', sessionId: session.successor_id ?? session.id };
+          if (recovered) {
+            return {
+              kind: 'recovered',
+              tokens: recovered.tokens,
+              userId: session.user_id,
+              predecessorId: session.id,
+              successorId: recovered.tokens.sessionId,
+              ageSeconds: recovered.ageSeconds,
+            };
+          }
+          // A rotation stamps the predecessor. Presenting that token again,
+          // outside the grace window and outside a published recovery window,
+          // is reuse and burns every live session. Logout and other explicit
+          // revokes leave no stamp: the token is dead, and saying so must not
+          // sign the person out elsewhere.
+          if (!session.rotated_at && !session.successor_id) {
+            throw new AuthError('Session not found', 'auth.session_invalid');
+          }
+          return { kind: 'reuse', userId: session.user_id, sessionId: session.id };
+        }
+        if (session.expires_at.getTime() < Date.now()) {
+          await tx`UPDATE sessions SET revoked = true WHERE id = ${session.id}`;
+          return { kind: 'expired', sessionId: session.id };
+        }
+        if (session.user_status !== 'active') {
+          await tx`UPDATE sessions SET revoked = true WHERE id = ${session.id}`;
           return { kind: 'frozen', userId: session.user_id, sessionId: session.id, status: session.user_status };
         }
-        const grace = await this.graceTokens(tx, session, session.user_id === peekedUserId ? peekedScopes : null);
-        if (grace) return { kind: 'grace', tokens: grace };
-        const recovered = await this.recoverTokens(tx, session, session.user_id === peekedUserId ? peekedScopes : null, options.device);
-        // A lost reply recovered after the device sat idle past its limit: that sign-in ends, as a refresh would.
-        if (recovered === 'idle') return { kind: 'idle', sessionId: session.successor_id ?? session.id };
-        if (recovered) {
-          return {
-            kind: 'recovered',
-            tokens: recovered.tokens,
+        // Idle sign-out (I-signin-sessions-06): the shorter of the owner's and the person's own, measured by the database
+        // clock from this sign-in's last refresh. Past it, this sign-in ends and the person signs in again.
+        const idleLimit = this.idleLimitFor(session.idle_signout_seconds);
+        if (idleLimit !== null && session.idle_for > idleLimit) {
+          await tx`UPDATE sessions SET revoked = true WHERE id = ${session.id}`;
+          return { kind: 'idle', sessionId: session.id };
+        }
+        const rotatedAt = new Date();
+        await tx`UPDATE sessions SET revoked = true, last_used_at = now(), rotated_at = ${rotatedAt} WHERE id = ${session.id}`;
+        // The row that still holds a sealed copy of THIS session's refresh token
+        // is no longer pointing at the tip. Drop that copy in the same transaction,
+        // scoped to the user so it uses sessions_user_idx.
+        await clearPredecessorSeal(tx, session.user_id, session.id);
+        const nextToken = generateToken(48);
+        // Absolute lifetime of the family (I-signin-sessions-06, ENGINE X-8): a rotation never extends the expiry the
+        // family's first login was given, so refreshing cannot keep a family alive forever. The owner's own absolute
+        // lifetime setting is not published, so the refresh TTL measured from the first login is the bound.
+        const expiresAt = new Date(Math.min(Date.now() + this.tokens.refreshTtlSeconds * 1000, session.expires_at.getTime()));
+        // The successor stays on the predecessor's trusted device (I-signin-sessions-07).
+        const nextSession = IdRow.array().parse(
+          await tx`INSERT INTO sessions (user_id, family_id, refresh_hash, device, ip, user_agent, mfa, expires_at, trusted_device_id, active_at) VALUES (${session.user_id}, ${session.family_id}, ${hashToken(nextToken)}, ${options.device ?? session.device}, ${options.ip ?? currentRequestIp() ?? session.ip}, ${currentUserAgent() ?? session.user_agent}, ${session.mfa}, ${expiresAt}, ${session.trusted_device_id}, ${options.idle === true ? session.active_since : null}) RETURNING id`,
+        );
+        const sessionId = nextSession[0]!.id;
+        await tx`UPDATE sessions SET successor_id = ${sessionId}, successor_refresh = ${sealRefreshToken(this.tokens.secret, nextToken)} WHERE id = ${session.id}`;
+        const { tier, tradingCleared } = await this.sessionTier(session.user_id, tx);
+        // Pay was resolved before the row lock. Do not call svc-pay again inside this transaction.
+        const payScopes = session.user_id === peekedUserId && peekedScopes ? peekedScopes : this.defaultScopes();
+        const decided = await this.founderScopesOn(payScopes, session.user_id, session.mfa, tx, {});
+        await this.recordFounderScopeGrant(tx, session.user_id, sessionId, decided.founder, decided.granted);
+        const scopes = decided.scopes;
+        const { token: accessToken, expiresAt: accessExpiresAt } = await issueAccessToken(
+          {
             userId: session.user_id,
-            predecessorId: session.id,
-            successorId: recovered.tokens.sessionId,
-            ageSeconds: recovered.ageSeconds,
-          };
-        }
-        // A rotation stamps the predecessor. Presenting that token again,
-        // outside the grace window and outside a published recovery window,
-        // is reuse and burns every live session. Logout and other explicit
-        // revokes leave no stamp: the token is dead, and saying so must not
-        // sign the person out elsewhere.
-        if (!session.rotated_at && !session.successor_id) {
-          throw new AuthError('Session not found', 'auth.session_invalid');
-        }
-        return { kind: 'reuse', userId: session.user_id, sessionId: session.id };
-      }
-      if (session.expires_at.getTime() < Date.now()) {
-        await tx`UPDATE sessions SET revoked = true WHERE id = ${session.id}`;
-        return { kind: 'expired', sessionId: session.id };
-      }
-      if (session.user_status !== 'active') {
-        await tx`UPDATE sessions SET revoked = true WHERE id = ${session.id}`;
-        return { kind: 'frozen', userId: session.user_id, sessionId: session.id, status: session.user_status };
-      }
-      // Idle sign-out (I-signin-sessions-06): the shorter of the owner's and the person's own, measured by the database
-      // clock from this sign-in's last refresh. Past it, this sign-in ends and the person signs in again.
-      const idleLimit = this.idleLimitFor(session.idle_signout_seconds);
-      if (idleLimit !== null && session.idle_for > idleLimit) {
-        await tx`UPDATE sessions SET revoked = true WHERE id = ${session.id}`;
-        return { kind: 'idle', sessionId: session.id };
-      }
-      const rotatedAt = new Date();
-      await tx`UPDATE sessions SET revoked = true, last_used_at = now(), rotated_at = ${rotatedAt} WHERE id = ${session.id}`;
-      // The row that still holds a sealed copy of THIS session's refresh token
-      // is no longer pointing at the tip. Drop that copy in the same transaction,
-      // scoped to the user so it uses sessions_user_idx.
-      await clearPredecessorSeal(tx, session.user_id, session.id);
-      const nextToken = generateToken(48);
-      // Absolute lifetime of the family (I-signin-sessions-06, ENGINE X-8): a rotation never extends the expiry the
-      // family's first login was given, so refreshing cannot keep a family alive forever. The owner's own absolute
-      // lifetime setting is not published, so the refresh TTL measured from the first login is the bound.
-      const expiresAt = new Date(Math.min(Date.now() + this.tokens.refreshTtlSeconds * 1000, session.expires_at.getTime()));
-      // The successor stays on the predecessor's trusted device (I-signin-sessions-07).
-      const nextSession = IdRow.array().parse(
-        await tx`INSERT INTO sessions (user_id, family_id, refresh_hash, device, ip, user_agent, mfa, expires_at, trusted_device_id, active_at) VALUES (${session.user_id}, ${session.family_id}, ${hashToken(nextToken)}, ${options.device ?? session.device}, ${options.ip ?? currentRequestIp() ?? session.ip}, ${currentUserAgent() ?? session.user_agent}, ${session.mfa}, ${expiresAt}, ${session.trusted_device_id}, ${options.idle === true ? session.active_since : null}) RETURNING id`,
-      );
-      const sessionId = nextSession[0]!.id;
-      await tx`UPDATE sessions SET successor_id = ${sessionId}, successor_refresh = ${sealRefreshToken(this.tokens.secret, nextToken)} WHERE id = ${session.id}`;
-      const { tier, tradingCleared } = await this.sessionTier(session.user_id, tx);
-      // Pay was resolved before the row lock. Do not call svc-pay again inside this transaction.
-      const payScopes = session.user_id === peekedUserId && peekedScopes ? peekedScopes : this.defaultScopes();
-      const decided = await this.founderScopesOn(payScopes, session.user_id, session.mfa, tx, {});
-      await this.recordFounderScopeGrant(tx, session.user_id, sessionId, decided.founder, decided.granted);
-      const scopes = decided.scopes;
-      const { token: accessToken, expiresAt: accessExpiresAt } = await issueAccessToken(
-        {
-          userId: session.user_id,
-          sessionId,
-          scopes,
-          tier,
-          tradingCleared,
-          mfa: session.mfa,
-          familyId: session.family_id,
-          trustedDeviceId: session.trusted_device_id,
-          ...decided.staff,
-        },
-        this.tokens,
-      );
-      return {
-        kind: 'rotated',
-        previousSessionId: session.id,
-        tokens: {
-          accessToken,
-          refreshToken: nextToken,
-          expiresAt: accessExpiresAt,
-          sessionId,
-          userId: session.user_id,
-          mfaRequired: false,
-        },
-      };
-    });
+            sessionId,
+            scopes,
+            tier,
+            tradingCleared,
+            mfa: session.mfa,
+            familyId: session.family_id,
+            trustedDeviceId: session.trusted_device_id,
+            ...decided.staff,
+          },
+          this.tokens,
+        );
+        return {
+          kind: 'rotated',
+          previousSessionId: session.id,
+          tokens: {
+            accessToken,
+            refreshToken: nextToken,
+            expiresAt: accessExpiresAt,
+            sessionId,
+            userId: session.user_id,
+            mfaRequired: false,
+          },
+        };
+      },
+      { isolation: 'read committed' },
+    );
     if (result.kind === 'grace') return result.tokens;
     if (result.kind === 'recovered') {
       this.log.warn(
@@ -2371,27 +2426,48 @@ export class AuthService {
     return true;
   }
 
-  async logout(refreshToken: string): Promise<void> {
-    const hash = hashToken(refreshToken);
-    const rows = SessionChainRow.array().parse(
-      await this.sql`
-      SELECT id, successor_id FROM sessions WHERE refresh_hash = ${hash} LIMIT 1
+  private async revokeSessionFamily(root: { id: string; user_id: string; family_id: string }, tx: Queryable): Promise<string[]> {
+    const revoked = IdRow.array().parse(
+      await tx`
+      UPDATE sessions SET revoked = true
+      WHERE user_id = ${root.user_id} AND family_id = ${root.family_id} AND revoked = false
+      RETURNING id
     `,
     );
-    const root = rows[0];
-    if (!root) return;
-    await this.sql`
-      WITH RECURSIVE chain AS (
-        SELECT id, successor_id FROM sessions WHERE id = ${root.id}
-        UNION ALL
-        SELECT s.id, s.successor_id FROM sessions s
-        INNER JOIN chain c ON s.id = c.successor_id
-        WHERE c.successor_id IS NOT NULL
-      )
-      UPDATE sessions SET revoked = true WHERE id IN (SELECT id FROM chain)
-    `;
-    await syncNavigatorSessionClosed(this.sql, root.id);
-    if (root.successor_id) await syncNavigatorSessionClosed(this.sql, root.successor_id);
+    return [...new Set([root.id, ...revoked.map((row) => row.id)])];
+  }
+
+  async logout(refreshToken: string): Promise<void> {
+    const hash = hashToken(refreshToken);
+    const closed = await transaction(this.sql, async (tx) => {
+      const rows = SessionFamilyRow.array().parse(
+        await tx`
+        SELECT id, user_id, family_id FROM sessions WHERE refresh_hash = ${hash} LIMIT 1 FOR UPDATE
+      `,
+      );
+      const root = rows[0];
+      if (!root) return [];
+      return this.revokeSessionFamily(root, tx);
+    });
+    for (const id of closed) {
+      await syncNavigatorSessionClosed(this.sql, id);
+    }
+  }
+
+  async logoutSession(userId: string, sessionId: string): Promise<void> {
+    const closed = await transaction(this.sql, async (tx) => {
+      const rows = SessionFamilyRow.array().parse(
+        await tx`
+        SELECT id, user_id, family_id FROM sessions WHERE id = ${sessionId} AND user_id = ${userId} LIMIT 1 FOR UPDATE
+      `,
+      );
+      const root = rows[0];
+      if (!root) return [];
+      return this.revokeSessionFamily(root, tx);
+    });
+    for (const id of closed) {
+      await syncNavigatorSessionClosed(this.sql, id);
+    }
   }
 
   async logoutAll(userId: string): Promise<number> {
@@ -2504,7 +2580,7 @@ export class AuthService {
    * Signed-out reset, step 1. Same answer for every address. No session, no hash change.
    * The one-time code goes to the mail port only.
    */
-  async requestPasswordReset(input: { email: string }): Promise<{ accepted: true }> {
+  async requestPasswordReset(input: { email: string; sourceIp?: string | undefined }): Promise<{ accepted: true }> {
     return requestPasswordReset(this.resetDeps(), input);
   }
 
@@ -2514,12 +2590,12 @@ export class AuthService {
   }
 
   /** Same shape as `requestPasswordReset`: the username goes to a known address, a notice (if on) to any other. */
-  async requestHandleRecovery(input: { email: string }): Promise<{ accepted: true }> {
+  async requestHandleRecovery(input: { email: string; sourceIp?: string | undefined }): Promise<{ accepted: true }> {
     return requestHandleRecovery(this.resetDeps(), input);
   }
 
   /** Signed-in. Mails a one-time link to this account's own address. Never returns the token. */
-  async requestEmailConfirmation(input: { userId: string }): Promise<{ accepted: true }> {
+  async requestEmailConfirmation(input: { userId: string; sourceIp?: string | undefined }): Promise<{ accepted: true }> {
     return requestEmailConfirmation(this.emailConfirmDeps(), input);
   }
 
@@ -2686,25 +2762,34 @@ export class AuthService {
   }
 
   async getSessionOwnership(sessionId: string): Promise<{ id: string; userId: string; revoked: boolean } | null> {
-    const rows = OwnershipRow.array().parse(await this.sql`SELECT id, user_id, revoked FROM sessions WHERE id = ${sessionId} LIMIT 1`);
+    if (!UUID_RE.test(sessionId)) return null;
+    const rows = LiveSessionRow.array().parse(
+      await this.sql`SELECT id, user_id, revoked, expires_at FROM sessions WHERE id = ${sessionId} LIMIT 1`,
+    );
     const row = rows[0];
     if (!row) return null;
-    return { id: row.id, userId: row.user_id, revoked: row.revoked };
+    return { id: row.id, userId: row.user_id, revoked: row.revoked || row.expires_at.getTime() <= Date.now() };
   }
 
   async assertSessionLive(sessionId: string): Promise<{ id: string; userId: string }> {
     const id = typeof sessionId === 'string' ? sessionId.trim() : '';
-    if (!id) {
+    if (!id || !UUID_RE.test(id)) {
       throw new AuthError('Session not found', 'auth.session_denied');
     }
-    const rows = LiveSessionRow.array().parse(
-      await this.sql`SELECT id, user_id, revoked, expires_at FROM sessions WHERE id = ${id} LIMIT 1`,
+    const rows = LiveSessionWithUserRow.array().parse(
+      await this.sql`
+        SELECT s.id, s.user_id, s.revoked, s.expires_at, u.status AS user_status
+          FROM sessions s
+          JOIN users u ON u.id = s.user_id
+         WHERE s.id = ${id}
+         LIMIT 1
+      `,
     );
     const row = rows[0];
     if (!row) {
       throw new AuthError('Session not found', 'auth.session_denied');
     }
-    if (row.revoked || row.expires_at.getTime() < Date.now()) {
+    if (row.revoked || row.expires_at.getTime() <= Date.now() || row.user_status !== 'active') {
       throw new AuthError('Session is revoked', 'auth.session_revoked');
     }
     return { id: row.id, userId: row.user_id };
@@ -2712,16 +2797,21 @@ export class AuthService {
 
   /** Spend one recovery code under the row lock. Answers how many are left after it, or null when the code is not one. */
   private async tryRedeemRecoveryCode(userId: string, code: string): Promise<number | null> {
-    const hash = hashToken(code.trim());
-    return transaction(this.sql, async (tx) => {
-      const rows = RecoveryHashesRow.array().parse(await tx`SELECT recovery_code_hashes FROM users WHERE id = ${userId} FOR UPDATE`);
-      const hashes = asStringList(rows[0]?.recovery_code_hashes);
-      const idx = hashes.indexOf(hash);
-      if (idx < 0) return null;
-      const next = hashes.slice(0, idx).concat(hashes.slice(idx + 1));
-      await tx`UPDATE users SET recovery_code_hashes = ${tx.json(next as never)}, updated_at = now() WHERE id = ${userId}`;
-      return next.length;
-    });
+    const trimmed = code.trim();
+    if (!trimmed) return null;
+    return transaction(
+      this.sql,
+      async (tx) => {
+        const rows = RecoveryHashesRow.array().parse(await tx`SELECT recovery_code_hashes FROM users WHERE id = ${userId} FOR UPDATE`);
+        const hashes = asStringList(rows[0]?.recovery_code_hashes);
+        const idx = await indexOfVerifiedRecoveryCode(hashes, trimmed);
+        if (idx < 0) return null;
+        const next = hashes.slice(0, idx).concat(hashes.slice(idx + 1));
+        await tx`UPDATE users SET recovery_code_hashes = ${tx.json(next as never)}, updated_at = now() WHERE id = ${userId}`;
+        return next.length;
+      },
+      { isolation: 'read committed' },
+    );
   }
 
   private async consumeTotpCode(userId: string, secret: string, code: string, at?: Date): Promise<void> {
@@ -2743,27 +2833,41 @@ export class AuthService {
     });
   }
 
-  async startTotpEnrolment(userId: string, actor: FactorActor): Promise<{ secret: string; uri: string; recoveryCodes: string[] }> {
+  /** Whether `userId` already has TOTP or at least one passkey enrolled. */
+  async hasSecondFactor(userId: string): Promise<boolean> {
+    const rows = FactorGateRow.array().parse(await this.sql`SELECT totp_secret, webauthn_creds FROM users WHERE id = ${userId}`);
+    if (!rows[0]) throw new AuthError('User not found', 'auth.not_found');
+    return accountHasSecondFactor(rows[0]);
+  }
+
+  /** Refuses `identity.security_locked` while the account's security lock holds (unlocked pre-check). */
+  async assertNotSecurityLocked(userId: string): Promise<void> {
+    await assertNotSecurityLocked(this.sql, userId);
+  }
+
+  assertTotpSecretKeyConfigured(): void {
     if (!this.totpSecretKey) {
       throw new AuthError(
         'IDENTITY_TOTP_SECRET_KEY is not set to a 32-byte key (base64 or hex) — cannot enrol TOTP',
         'auth.totp_key_missing',
       );
     }
+  }
+
+  async startTotpEnrolment(userId: string, actor: FactorActor): Promise<{ secret: string; uri: string; recoveryCodes: string[] }> {
+    this.assertTotpSecretKeyConfigured();
     const rows = TotpEnrolUserRow.array().parse(await this.sql`SELECT email, totp_secret, webauthn_creds FROM users WHERE id = ${userId}`);
     const user = rows[0];
     if (!user) throw new AuthError('User not found', 'auth.not_found');
     // Gate first (a refused caller learns nothing about TOTP state), then the
     // already-enrolled conflict. Unlocked: nothing is written here.
+    await assertNotSecurityLocked(this.sql, userId);
     checkMayAddFactor({ totp_secret: user.totp_secret, webauthn_creds: user.webauthn_creds }, actor);
     if (user.totp_secret) throw new AuthError('Two-factor is already enrolled', 'auth.mfa_already_enrolled');
     const secret = generateSecret();
     const recoveryCodes = generateRecoveryCodes();
-    await this.pendingTotp.put(
-      userId,
-      hashToken(secret),
-      recoveryCodes.map((c) => hashToken(c)),
-    );
+    const recoveryHashes = await Promise.all(recoveryCodes.map((c) => hashRecoveryCode(c)));
+    await this.pendingTotp.put(userId, hashToken(secret), recoveryHashes);
     return { secret, uri: totpUri(secret, user.email), recoveryCodes };
   }
 
@@ -2779,24 +2883,36 @@ export class AuthService {
     // Same transaction, same row lock as the write: "has no factor" cannot change
     // between the check and the UPDATE (a parallel first-factor enrolment waits).
     const sealed = encryptTotpSecret(this.totpSecretKey, secret);
-    await transaction(this.sql, async (tx) => {
-      await assertMayAddFactor(tx, userId, actor, true);
-      const pending = await this.pendingTotp.takeIfSecretHash(userId, hashToken(secret));
-      if (!pending) {
-        throw new AuthError('TOTP enrolment session expired or secret mismatch — start enrolment again', 'auth.mfa_invalid');
-      }
-      const turnedOn =
-        await tx`UPDATE users SET totp_secret = ${sealed}, totp_enrolled_at = now(), totp_last_step = ${matched.toString()}, recovery_code_hashes = ${tx.json(pending.recoveryHashes as never)}, updated_at = now() WHERE id = ${userId} AND totp_secret IS NULL RETURNING id`;
-      if (turnedOn.length > 0) await queueFactorChangedNotice(tx, { userId, change: 'totp_added', now: this.passwordResetNow() });
-      // Sessions opened before the second factor existed carry `mfa: false` and
-      // refresh copies that onto every rotation, so one stolen before enrolment
-      // would outlive it. The enrolling door names its own session; every other
-      // open session of the account is revoked. A caller with no session context
-      // (internal tooling, fixtures) names none and revokes nothing.
-      if (actor.sessionId) {
-        await tx`UPDATE sessions SET revoked = true WHERE user_id = ${userId} AND revoked = false AND id <> ${actor.sessionId}`;
-      }
-    });
+    const revokedIds = await transaction(
+      this.sql,
+      async (tx) => {
+        await assertMayAddFactor(tx, userId, actor, true);
+        const pending = await this.pendingTotp.takeIfSecretHash(userId, hashToken(secret), tx);
+        if (!pending) {
+          throw new AuthError('TOTP enrolment session expired or secret mismatch — start enrolment again', 'auth.mfa_invalid');
+        }
+        const turnedOn =
+          await tx`UPDATE users SET totp_secret = ${sealed}, totp_enrolled_at = now(), totp_last_step = ${matched.toString()}, recovery_code_hashes = ${tx.json(pending.recoveryHashes as never)}, updated_at = now() WHERE id = ${userId} AND totp_secret IS NULL RETURNING id`;
+        if (turnedOn.length === 0) {
+          throw new AuthError('Two-factor is already enrolled', 'auth.mfa_already_enrolled');
+        }
+        await queueFactorChangedNotice(tx, { userId, change: 'totp_added', now: this.passwordResetNow() });
+        // Sessions opened before the second factor existed carry `mfa: false` and
+        // refresh copies that onto every rotation, so one stolen before enrolment
+        // would outlive it. The enrolling door names its own session; every other
+        // open session of the account is revoked. A caller with no session context
+        // (internal tooling, fixtures) names none and revokes nothing.
+        if (actor.sessionId) {
+          const revoked = IdRow.array().parse(
+            await tx`UPDATE sessions SET revoked = true WHERE user_id = ${userId} AND revoked = false AND id <> ${actor.sessionId} RETURNING id`,
+          );
+          return revoked.map((r) => r.id);
+        }
+        return [];
+      },
+      { isolation: 'read committed' },
+    );
+    for (const id of revokedIds) await syncNavigatorSessionClosed(this.sql, id);
     await this.rank.awardXp({
       userId,
       sourceModule: 'identity',
@@ -2812,6 +2928,7 @@ export class AuthService {
     );
     const user = rows[0];
     if (!user) throw new AuthError('User not found', 'auth.not_found');
+    await assertNotSecurityLocked(this.sql, userId);
     checkMayAddFactor(user, actor);
     const existing = asCredentialList(user.webauthn_creds);
     const challenge = generateChallenge();
@@ -2878,7 +2995,7 @@ export class AuthService {
     const rows = PasskeyUserRow.array().parse(
       await this.sql`SELECT id, status, webauthn_creds FROM users WHERE handle = ${identifier} OR email = ${identifier}`,
     );
-    const user = rows[0];
+    const user = rows.length === 1 ? rows[0] : undefined;
     const challenge = generateChallenge();
     // Passkeys bound to sign-in are the only ones offered when any is (passkey-purposes.ts).
     const creds = user && user.status === 'active' ? credentialsFor(asCredentialList(user.webauthn_creds), 'signin') : [];
@@ -2895,12 +3012,12 @@ export class AuthService {
   async confirmWebauthnAuthentication(
     identifier: string,
     response: AuthenticationResponseJSON,
-    options: { device?: string; ip?: string } = {},
+    options: { device?: string; ip?: string; deviceKey?: string | null } = {},
   ): Promise<SessionTokens> {
     const rows = PasskeyUserRow.array().parse(
       await this.sql`SELECT id, status, webauthn_creds FROM users WHERE handle = ${identifier} OR email = ${identifier}`,
     );
-    const user = rows[0];
+    const user = rows.length === 1 ? rows[0] : undefined;
     const refuse = (): never => {
       throw new AuthError('Invalid credentials', 'auth.invalid_credentials');
     };
@@ -2911,7 +3028,14 @@ export class AuthService {
     const held = await this.challenges.take(clientChallenge, 'authentication');
     if (!held || held.userId !== user.id) return refuse();
     await this.verifyAssertionAndAdvanceCounter(user.id, held.challenge, response, refuse, 'signin');
-    return this.issueSession(user.id, { device: options.device, ip: options.ip, mfa: true });
+    const device = await this.gateDevice(user.id, true, options.deviceKey);
+    const session = await this.issueSession(user.id, {
+      device: options.device,
+      ip: options.ip,
+      mfa: true,
+      trustedDeviceId: device.trustedDeviceId,
+    });
+    return device.deviceKey ? { ...session, deviceKey: device.deviceKey } : session;
   }
 
   /**
@@ -2978,6 +3102,7 @@ export class AuthService {
     return transaction(this.sql, async (tx) => {
       const rows = WebauthnCredsRow.array().parse(await tx`SELECT webauthn_creds FROM users WHERE id = ${userId} FOR UPDATE`);
       if (!rows[0]) throw new AuthError('User not found', 'auth.not_found');
+      await assertNotSecurityLocked(tx, userId);
       const creds = asCredentialList(rows[0].webauthn_creds);
       const next = creds.filter((c) => c.credentialId !== target);
       if (next.length === creds.length) return false;
@@ -3118,9 +3243,13 @@ export class AuthService {
     if (!user) throw new AuthError('Account not found', 'auth.not_found');
     if (user.status !== 'active') throw new AuthError(`Account is ${user.status}`, 'auth.account_frozen');
     if (verified.accountId) {
-      // A portfolio-scoped key lives only as long as its sub-account: a revoked (deleted) sub-account's key is dead.
-      const bound = RevokedRow.array().parse(await this.sql`SELECT revoked FROM sub_accounts WHERE id = ${verified.accountId}`);
-      if (!bound[0] || bound[0].revoked) throw new AuthError('API key is revoked', 'auth.api_key_revoked');
+      // A portfolio-scoped key lives only as long as its owned sub-account: a revoked, missing or foreign sub-account's key is dead.
+      const bound = SubAccountOwnershipRow.array().parse(
+        await this.sql`SELECT id, parent_user_id, revoked FROM sub_accounts WHERE id = ${verified.accountId}`,
+      );
+      if (!bound[0] || bound[0].revoked || bound[0].parent_user_id !== verified.userId) {
+        throw new AuthError('API key is revoked', 'auth.api_key_revoked');
+      }
     }
     const { tier, tradingCleared } = await this.sessionTier(verified.userId);
     const { token: accessToken, expiresAt } = await issueAccessToken(
@@ -3170,17 +3299,32 @@ export class AuthService {
 
   async assertApiKeyLive(keyId: string): Promise<{ id: string; userId: string }> {
     const id = typeof keyId === 'string' ? keyId.trim() : '';
-    if (!id) {
+    if (!id || !UUID_RE.test(id)) {
       throw new AuthError('API key not found', 'auth.api_key_denied');
     }
-    const row = await this.getApiKeyOwnership(id);
+    const rows = LiveApiKeyRow.array().parse(
+      await this.sql`
+        SELECT k.id, k.user_id, k.revoked, k.expires_at, k.account_id,
+               u.status AS user_status,
+               s.id AS sub_account_id, s.parent_user_id AS sub_account_owner, s.revoked AS sub_account_revoked
+          FROM api_keys k
+          JOIN users u ON u.id = k.user_id
+          LEFT JOIN sub_accounts s ON s.id = k.account_id
+         WHERE k.id = ${id}
+         LIMIT 1
+      `,
+    );
+    const row = rows[0];
     if (!row) {
       throw new AuthError('API key not found', 'auth.api_key_denied');
     }
-    if (row.revoked) {
+    const expired = row.expires_at !== null && row.expires_at.getTime() <= Date.now();
+    const boundSubInvalid =
+      row.account_id !== null && (!row.sub_account_id || row.sub_account_owner !== row.user_id || row.sub_account_revoked === true);
+    if (row.revoked || expired || row.user_status !== 'active' || boundSubInvalid) {
       throw new AuthError('API key is revoked', 'auth.api_key_revoked');
     }
-    return { id: row.id, userId: row.userId };
+    return { id: row.id, userId: row.user_id };
   }
 
   async listApiKeys(userId: string, limit: number) {
@@ -3515,7 +3659,17 @@ export class AuthService {
       const heldTier = levels
         .filter((r) => r.status === 'approved')
         .reduce<KycTier>((best, r) => (TIER_ORDER[r.tier] > TIER_ORDER[best] ? r.tier : best), 'none');
-      await markRequested(tx, this.kycCapabilities, { userId: record.userId, tier: record.tier, heldTier, caseId, at: record.createdAt });
+      // A live trading clear keeps its trading capabilities active while the bank's request is reviewed.
+      const tradingCleared = existing.some((r) => r.status === 'approved' && r.reviewed_by === TRADING_CHECKS_REVIEWER);
+      const alsoHeld = tradingCleared ? TRADING_CAPABILITIES : [];
+      await markRequested(tx, this.kycCapabilities, {
+        userId: record.userId,
+        tier: record.tier,
+        heldTier,
+        caseId,
+        at: record.createdAt,
+        alsoHeld,
+      });
       return record;
     });
   }
@@ -3617,25 +3771,26 @@ export class AuthService {
     approvalParties: readonly string[];
   }): Promise<KycRecordView> {
     assertOperatorKycReview({ service: input.service, kid: input.kid });
+    const reviewerId = requireKycReviewer(input.reviewerId);
     const outcome = await transaction(this.sql, async (tx) => {
       const rows = KycRow.array().parse(
         await tx`SELECT id, user_id, tier, jurisdiction, provider_ref, status, reviewed_by, reviewed_at, expires_at, created_at FROM kyc_records WHERE id = ${input.recordId} FOR UPDATE`,
       );
       const row = rows[0];
       if (!row) throw new AuthError('KYC record not found', 'auth.not_found');
-      assertNotOwnKyc(row.user_id, [input.reviewerId, input.confirmActorId, ...input.approvalParties]);
+      assertNotOwnKyc(row.user_id, [reviewerId, input.confirmActorId, ...input.approvalParties]);
       if (row.status === 'approved') return { record: toKycRecord(row), granted: false };
       if (row.status !== 'pending') {
         throw new AuthError(`KYC record is ${row.status}; only a pending record can be approved`, 'auth.kyc_not_pending');
       }
       const updated = KycRow.array().parse(
-        await tx`UPDATE kyc_records SET status = 'approved', reviewed_at = now(), reviewed_by = ${input.reviewerId}, expires_at = ${input.expiresAt ?? null} WHERE id = ${row.id} RETURNING id, user_id, tier, jurisdiction, provider_ref, status, reviewed_by, reviewed_at, expires_at, created_at`,
+        await tx`UPDATE kyc_records SET status = 'approved', reviewed_at = now(), reviewed_by = ${reviewerId}, expires_at = ${input.expiresAt ?? null} WHERE id = ${row.id} RETURNING id, user_id, tier, jurisdiction, provider_ref, status, reviewed_by, reviewed_at, expires_at, created_at`,
       );
       const record = toKycRecord(updated[0]!);
       const at = record.reviewedAt ?? new Date();
-      const caseId = await approveKycCase(tx, toKycRecord(row), { by: input.reviewerId, at });
+      const caseId = await approveKycCase(tx, toKycRecord(row), { by: reviewerId, at });
       // The capabilities the owner maps to this level become active with the approval, never after it.
-      await grantOnApproval(tx, this.kycCapabilities, { userId: record.userId, tier: record.tier, caseId, by: input.reviewerId, at });
+      await grantOnApproval(tx, this.kycCapabilities, { userId: record.userId, tier: record.tier, caseId, by: reviewerId, at });
       return { record, granted: true };
     });
     if (outcome.granted) await this.announceKycApproval(outcome.record);
@@ -3660,15 +3815,16 @@ export class AuthService {
     approvalParties: readonly string[];
   }): Promise<KycRecordView> {
     assertOperatorKycReview({ service: input.service, kid: input.kid });
+    const reviewerId = requireKycReviewer(input.reviewerId);
     return transaction(this.sql, async (tx) => {
       const rows = KycRow.array().parse(
         await tx`SELECT id, user_id, tier, jurisdiction, provider_ref, status, reviewed_by, reviewed_at, expires_at, created_at FROM kyc_records WHERE id = ${input.recordId} FOR UPDATE`,
       );
       const row = rows[0];
       if (!row) throw new AuthError('KYC record not found', 'auth.not_found');
-      assertNotOwnKyc(row.user_id, [input.reviewerId, input.confirmActorId, ...input.approvalParties]);
+      assertNotOwnKyc(row.user_id, [reviewerId, input.confirmActorId, ...input.approvalParties]);
       const decision = {
-        by: input.reviewerId,
+        by: reviewerId,
         reasonCode: input.reasonCode,
         customerNote: input.customerNote?.trim() || null,
         noteVisible: input.noteVisible ?? false,
@@ -3683,12 +3839,12 @@ export class AuthService {
         throw new AuthError(`KYC record is ${row.status}; only a pending record can be rejected`, 'auth.kyc_not_pending');
       }
       const updated = KycRow.array().parse(
-        await tx`UPDATE kyc_records SET status = 'rejected', reviewed_at = now(), reviewed_by = ${input.reviewerId} WHERE id = ${row.id} RETURNING id, user_id, tier, jurisdiction, provider_ref, status, reviewed_by, reviewed_at, expires_at, created_at`,
+        await tx`UPDATE kyc_records SET status = 'rejected', reviewed_at = now(), reviewed_by = ${reviewerId} WHERE id = ${row.id} RETURNING id, user_id, tier, jurisdiction, provider_ref, status, reviewed_by, reviewed_at, expires_at, created_at`,
       );
       const record = toKycRecord(updated[0]!);
       const at = record.reviewedAt ?? new Date();
       const caseId = await rejectKycCase(tx, toKycRecord(row), { ...decision, at });
-      await releaseOnReject(tx, this.kycCapabilities, { userId: record.userId, tier: record.tier, caseId, by: input.reviewerId, at });
+      await releaseOnReject(tx, this.kycCapabilities, { userId: record.userId, tier: record.tier, caseId, by: reviewerId, at });
       return record;
     });
   }

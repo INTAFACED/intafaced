@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { parseAmount } from '../../../shared/money';
-import { usePolled } from '../../../features/protocol/wallet/use-polled';
+import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import {
   SPOT_CONDITIONAL_KINDS,
   type SpotConditionalKind,
@@ -10,13 +10,14 @@ import {
   type SpotLegView,
   type VenueMarket,
 } from '../../../features/trade/venue-api';
-import { VENUE_POLL_MS, outcomeText, useVenueApi } from '../../../features/trade/venue/VenueKit';
+import { VENUE_POLL_MS, heldKeys, outcomeText, useVenueApi } from '../../../features/trade/venue/VenueKit';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { refusalOf, useExitSigner, useSignPrepared, type Refusal } from '../futures/VenueProtect';
 import { canonical } from '../futures/venue-protect-logic';
 import { Button } from '@intafaced/ui/lit';
 import { spotConditionalCopy } from './spot-conditional-copy';
 import { ENTRY_KINDS, SPOT_FIELDS, legsOutOfOrder, optionalField, spotClientId, type SpotField } from './spot-conditional-logic';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 type CT = ReturnType<typeof spotConditionalCopy.useCopy>['t'];
 
@@ -78,7 +79,7 @@ function ConditionalForm({ market, owner, venueName }: { market: VenueMarket; ow
   const counter = useRef(0);
   // One client id per drafted order: a second press of Place is the same order, never a second one.
   const [clientId, setClientId] = useState(() => spotClientId(Date.now(), 0));
-  const list = usePolled((signal) => venue.spotOrders(owner, signal), `spot-orders:${owner}`, VENUE_POLL_MS);
+  const list = useVenueRead((signal) => venue.spotOrders(owner, signal), `spot-orders:${owner}`, VENUE_POLL_MS);
   const mine = (list.data?.orders ?? []).filter((o) => o.symbol === market.symbol);
   const engine = (market.triggerSources ?? []).includes('last') && (kind === 'stop_limit' || kind === 'stop_market') ? 'venue' : 'engine';
   const shown = SPOT_FIELDS[kind];
@@ -157,6 +158,7 @@ function ConditionalForm({ market, owner, venueName }: { market: VenueMarket; ow
         const answer = await sign(made);
         const refused = refusalOf(answer, (r) => outcomeText(v, r));
         if (refused) return setRefusal(refused);
+        if (made.prepared.venueClientOrderId) heldKeys(owner).set(made.prepared.venueClientOrderId, made.actionKey);
         return setOutcome(t('Placed venue'));
       }
       if (made.entry && !made.entry.signed) {
@@ -308,15 +310,17 @@ export function AgentPermission({ owner }: { owner: string }) {
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
   const sign = useSignPrepared(owner);
-  const agent = usePolled((signal) => venue.spotAgent(owner, signal), `spot-agent:${owner}`, VENUE_POLL_MS);
+  const agent = useVenueRead((signal) => venue.spotAgent(owner, signal), `spot-agent:${owner}`, VENUE_POLL_MS);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [accepted, setAccepted] = useState(false);
+  const [revokedNote, setRevokedNote] = useState(false);
   const busy = useRef(false);
 
   async function approve() {
     if (busy.current) return;
     busy.current = true;
     setRefusal(null);
+    setRevokedNote(false);
     try {
       const prepared = await venue.prepareSpotAgent(owner);
       if (!prepared.ok) return setRefusal({ message: prepared.message, code: prepared.code ?? null });
@@ -330,22 +334,65 @@ export function AgentPermission({ owner }: { owner: string }) {
     }
   }
 
+  async function revoke() {
+    if (busy.current) return;
+    busy.current = true;
+    setRefusal(null);
+    try {
+      const res = await venue.revokeSpotAgent(owner);
+      if (!res.ok) return setRefusal({ message: res.message, code: res.code ?? null });
+      setAccepted(false);
+      if (res.data.revoke) {
+        const answer = await sign(res.data.revoke);
+        const refused = refusalOf(answer, (r) => outcomeText(v, r));
+        if (refused) return setRefusal(refused);
+      }
+      setRevokedNote(true);
+    } finally {
+      busy.current = false;
+      agent.reload();
+    }
+  }
+
   const approved = agent.data?.approved === true || accepted;
+  const needsRenewal = agent.data?.needsRenewal === true;
+  const revokePending = agent.data?.revokePending === true;
   return (
     <section className="lt-stack" aria-label={t('Agent permission')} data-testid="spot-agent">
       <h3 className="lt-label">{t('Agent permission')}</h3>
       <p>{t('Agent note')}</p>
       {approved ? (
-        <p role="status">{t('Agent approved')}</p>
+        <>
+          <p role="status">{t('Agent approved')}</p>
+          {agent.data?.validUntil ? <p className="lt-note">{t('Agent expires', { at: agent.data.validUntil })}</p> : null}
+          <div className="lt-actions">
+            {needsRenewal ? (
+              <Button tone="primary" onClick={() => void approve()}>
+                {t('Agent renew')}
+              </Button>
+            ) : null}
+            <Button tone="secondary" onClick={() => void revoke()}>
+              {t('Agent revoke')}
+            </Button>
+          </div>
+        </>
       ) : agent.failure ? (
         <RefusalAlert refusal={{ message: agent.failure.message, code: agent.failure.code ?? null }} />
       ) : agent.data ? (
-        <Button tone="primary" onClick={() => void approve()}>
-          {t('Agent approve')}
-        </Button>
+        <div className="lt-actions">
+          <Button tone="primary" onClick={() => void approve()}>
+            {t('Agent approve')}
+          </Button>
+          {revokePending ? (
+            <Button tone="secondary" onClick={() => void revoke()}>
+              {t('Agent revoke')}
+            </Button>
+          ) : null}
+        </div>
       ) : (
         <p className="lt-note">{t('Agent checking')}</p>
       )}
+      {revokedNote && !approved ? <p role="status">{t('Agent revoked')}</p> : null}
       <RefusalAlert refusal={refusal} />
     </section>
   );
@@ -472,7 +519,7 @@ function PendingRow({ order: o, onChanged }: { order: SpotConditionalView; onCha
           {o.expireAt ? (
             <span data-expire-at={o.expireAt}>
               {' · '}
-              {t(o.status === 'expired' ? 'Expired at' : 'Expires at', { at: new Date(o.expireAt).toLocaleString() })}
+              {t(o.status === 'expired' ? 'Expired at' : 'Expires at', { at: localeDateTime(new Date(o.expireAt)) })}
             </span>
           ) : null}
         </span>

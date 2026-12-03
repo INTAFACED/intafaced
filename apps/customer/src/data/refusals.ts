@@ -127,6 +127,10 @@ const FIXED: Readonly<Partial<Record<RefusalKind, Words>>> = {
     title: 'That order is over the zone cap',
     body: 'An order in the higher-risk zone may be worth at most the cap shown on the market. Lower the amount or the price. Nothing was held.',
   },
+  equityLicenceUnset: {
+    title: 'Not available: licence not named',
+    body: 'This market is a tokenized equity, and no order is taken on one until its licence is named. Nothing was held.',
+  },
   optionUnsupported: { title: "That option isn't offered", body: "This order option isn't offered on spot orders. Nothing was held." },
   requestExpired: {
     title: 'That request expired',

@@ -41,7 +41,7 @@ const follow = {
   maxNotionalPerOrder: '100',
   maxAggregateExposure: '1000',
   maxLoss: '50',
-  expiresAt: '2026-12-01T00:00:00.000Z',
+  expiresAt: '2099-12-01T00:00:00.000Z',
 };
 const fill = (fillId: string) => ({ fillId, marketId: 'BTC-USDT', side: 'buy' as const, qty: '0.001', notional: '10', sessionLoss: '0' });
 

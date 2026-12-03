@@ -12,7 +12,7 @@ import {
   formatAmount,
   merchantClearing,
   merchantProceeds,
-  type LedgerClient,
+  type MemoryLedgerBook,
   type PostRequest,
 } from '@intafaced/ledger-client';
 import { PayService } from './payment-service.js';
@@ -21,6 +21,7 @@ import { MemoryRestIdempotencyStore, type RestIdempotencyStore } from './rest-id
 import { RailRegistry } from './rails/registry.js';
 import { CardSandboxAdapter, type CardSandboxOptions } from './rails/card-sandbox.js';
 import type { RailAdapter } from './rails/rail-adapter.js';
+import { payLedgerOver } from './ledger-client.js';
 
 /**
  * Test double with a live identity. The mock books stay in CardSandboxAdapter,
@@ -32,11 +33,14 @@ function httpMoneyAcquirer(options: CardSandboxOptions): RailAdapter {
   return {
     id: 'card-acquirer',
     capabilities: inner.capabilities,
+    refundIsIdempotentByRefundId: inner.refundIsIdempotentByRefundId,
     mode: 'live',
     health: () => inner.health(),
     authorize: (payment) => inner.authorize(payment),
     capture: (ref) => inner.capture(ref),
-    refund: (ref, amount) => inner.refund(ref, amount),
+    refund: (ref, amount, opts) => inner.refund(ref, amount, opts),
+    refundIdempotencyKey: (railRef, refundId) => inner.refundIdempotencyKey(railRef, refundId),
+    queryRefund: (idempotencyKey) => inner.queryRefund(idempotencyKey),
     payout: (instruction) => inner.payout(instruction),
     payoutIdempotencyKey: (instruction) => inner.payoutIdempotencyKey(instruction),
     queryPayout: (idempotencyKey) => inner.queryPayout(idempotencyKey),
@@ -210,7 +214,7 @@ describe('svc-pay public REST money paths PG-hard', { timeout: 30_000 }, () => {
   let ledger: MemoryLedger;
   /** Every idempotency key the ledger was ever asked to post under. */
   let postedKeys: string[];
-  let recording: LedgerClient;
+  let recording: MemoryLedgerBook;
   let pay: PayService;
   let app: FastifyInstance | undefined;
 
@@ -235,7 +239,14 @@ describe('svc-pay public REST money paths PG-hard', { timeout: 30_000 }, () => {
       getTx: (txId) => ledger.getTx(txId),
       getTxByKey: (key) => ledger.getTxByKey(key),
     };
-    pay = new PayService(db.sql, recording, new RailRegistry([httpMoneyAcquirer({ secret: RAIL_SECRET, toleranceSeconds: 300 })]));
+    pay = new PayService(
+      db.sql,
+      payLedgerOver(recording),
+      new RailRegistry([
+        httpMoneyAcquirer({ secret: RAIL_SECRET, toleranceSeconds: 300 }),
+        new CardSandboxAdapter({ secret: RAIL_SECRET, toleranceSeconds: 300 }),
+      ]),
+    );
   });
 
   afterAll(async () => {
@@ -609,6 +620,126 @@ describe('svc-pay public REST money paths PG-hard', { timeout: 30_000 }, () => {
 
       expect(res.json().clearing).toBe(await clearingOf(m.id));
       expect(res.json().available).toBe(await proceedsOf(m.id));
+    });
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // 6 · HTTP CREATE REPLAY RECOVERY AND LIVE/SANDBOX IDENTITY ISOLATION
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  describe('HTTP payment create recovery and live/sandbox identity isolation', () => {
+    async function paymentCount(merchantId: string): Promise<number> {
+      const [row] = await db!.sql<{ n: number }[]>`SELECT count(*)::int AS n FROM pay.payments WHERE merchant_id = ${merchantId}`;
+      return row?.n ?? 0;
+    }
+
+    it('interrupted journal put after a committed create does not fake 200 or no-effect, and retry recovers the same payment', async () => {
+      const inner = new MemoryRestIdempotencyStore();
+      let failNextPut = true;
+      const interrupting: RestIdempotencyStore = {
+        claim: (ownerId, key, fp) => inner.claim(ownerId, key, fp),
+        put: async (ownerId, key, record, token) => {
+          if (failNextPut) {
+            failNextPut = false;
+            throw new Error('journal persistence interrupted');
+          }
+          return inner.put(ownerId, key, record, token);
+        },
+        abandon: (ownerId, key, token) => inner.abandon(ownerId, key, token),
+      };
+      const http = await build(interrupting);
+      const m = await merchant();
+      const payload = {
+        merchantId: m.id,
+        amount: '42.5',
+        assetId: ASSET,
+        method: 'card',
+        railAdapter: 'card-acquirer',
+        instrument: { kind: 'card', token: 'tok_ok' },
+      };
+      const headers = { ...signed(), 'idempotency-key': `create:interrupt:${m.id}` };
+
+      const first = await http.inject({ method: 'POST', url: '/v1/payments', headers, payload });
+      expect(first.statusCode, first.payload).toBe(500);
+      expect(first.payload).not.toContain('NOTHING WAS ATTEMPTED');
+      expect(await paymentCount(m.id)).toBe(1);
+
+      const [committed] = await db!.sql<{ id: string }[]>`SELECT id FROM pay.payments WHERE merchant_id = ${m.id}`;
+      expect(committed?.id).toBeTruthy();
+
+      // Same key with changed intent after interrupted journal persistence must refuse without a second create.
+      const changed = await http.inject({
+        method: 'POST',
+        url: '/v1/payments',
+        headers,
+        payload: { ...payload, amount: '99' },
+      });
+      expect(changed.statusCode, changed.payload).toBe(409);
+      expect(changed.json().error.code).toBe('pay.identity_admission_conflict');
+      expect(await paymentCount(m.id)).toBe(1);
+
+      // Fresh journal (simulating no settled 409 cached for the failed attempt) + retry with the original body recovers the exact payment.
+      const recoveredApp = await build(new MemoryRestIdempotencyStore());
+      const second = await recoveredApp.inject({ method: 'POST', url: '/v1/payments', headers, payload });
+      expect(second.statusCode, second.payload).toBe(200);
+      expect(second.json().id).toBe(committed!.id);
+      expect(second.json().mode).toBe('live');
+      expect(await paymentCount(m.id)).toBe(1);
+    });
+
+    it('keeps live and sandbox identities distinct when the same user reuses an Idempotency-Key', async () => {
+      const sharedJournal = new MemoryRestIdempotencyStore();
+      const http = await build(sharedJournal);
+      const m = await merchant();
+      const payload = {
+        merchantId: m.id,
+        amount: '25',
+        assetId: ASSET,
+        method: 'card',
+        railAdapter: 'card-acquirer',
+        instrument: { kind: 'card', token: 'tok_ok' },
+      };
+      const liveHeaders = (key: string) => ({
+        ...signed(principal({ key_env: 'live', kid: 'k-live' })),
+        'idempotency-key': key,
+      });
+      const sandboxHeaders = (key: string) => ({
+        ...signed(principal({ key_env: 'sandbox', kid: 'k-sandbox' })),
+        'idempotency-key': key,
+      });
+
+      // Sandbox first, then live with the exact same key and body.
+      const sb1 = await http.inject({ method: 'POST', url: '/v1/payments', headers: sandboxHeaders('shared:1'), payload });
+      expect(sb1.statusCode, sb1.payload).toBe(200);
+      expect(sb1.json().mode).toBe('sandbox');
+      expect(sb1.json().railAdapter).toBe('card-sandbox');
+
+      const live1 = await http.inject({ method: 'POST', url: '/v1/payments', headers: liveHeaders('shared:1'), payload });
+      expect(live1.statusCode, live1.payload).toBe(200);
+      expect(live1.json().mode).toBe('live');
+      expect(live1.json().railAdapter).toBe('card-acquirer');
+      expect(live1.json().id).not.toBe(sb1.json().id);
+
+      // Reverse order: live first, then sandbox with the exact same key and body must never leak the live payment.
+      const live2 = await http.inject({ method: 'POST', url: '/v1/payments', headers: liveHeaders('shared:2'), payload });
+      expect(live2.statusCode, live2.payload).toBe(200);
+      expect(live2.json().mode).toBe('live');
+
+      const sb2 = await http.inject({ method: 'POST', url: '/v1/payments', headers: sandboxHeaders('shared:2'), payload });
+      expect(sb2.statusCode, sb2.payload).toBe(200);
+      expect(sb2.json().mode).toBe('sandbox');
+      expect(sb2.json().railAdapter).toBe('card-sandbox');
+      expect(sb2.json().id).not.toBe(live2.json().id);
+
+      // Even with the HTTP journal lost, retrying both recovers their own distinct payments without collision.
+      const fresh = await build(new MemoryRestIdempotencyStore());
+      const live2Retry = await fresh.inject({ method: 'POST', url: '/v1/payments', headers: liveHeaders('shared:2'), payload });
+      const sb2Retry = await fresh.inject({ method: 'POST', url: '/v1/payments', headers: sandboxHeaders('shared:2'), payload });
+      expect(live2Retry.statusCode, live2Retry.payload).toBe(200);
+      expect(sb2Retry.statusCode, sb2Retry.payload).toBe(200);
+      expect(live2Retry.json().id).toBe(live2.json().id);
+      expect(sb2Retry.json().id).toBe(sb2.json().id);
+      expect(await paymentCount(m.id)).toBe(4);
     });
   });
 });

@@ -24,11 +24,11 @@
 //! - `skipped`: another run holds the lock. Nothing is read or written.
 
 use postgres::{Client, GenericClient, IsolationLevel, NoTls};
-use service_kit::json::Json;
+use service_kit::json::{self, Json};
 use service_kit::money::{Amount, format_amount, format_difference, parse_amount};
 use service_kit::time::Instant;
 
-use crate::chain::{HashEntry, HashTx, hash_tx};
+use crate::chain::{HashEntry, HashTx, HashTxV2, HashVersion, hash_tx, hash_tx_v2, hash_version};
 use crate::db::{Store, StoreError, transaction, with_client};
 use crate::freeze::{self, Command, FREEZE_ATTRIBUTED};
 use crate::status::RECONCILE_ACTOR;
@@ -435,8 +435,10 @@ pub fn reconcile_balances(c: &mut impl GenericClient) -> Result<Balances, ProofE
 struct TxRow {
     id: String,
     seq: String,
+    idempotency_key: String,
     module: String,
     reason: String,
+    meta_text: String,
     /// `new Date(posted_at)` in milliseconds; none for an instant that is not finite.
     posted_at_ms: Option<i64>,
     hash: String,
@@ -454,6 +456,10 @@ pub struct ChainWalk<'a> {
     previous: Option<String>,
     last_id: Option<String>,
     after_seq: String,
+    /// With `as_of`, the first `seq` posted after it (`i64::MAX` when none), read once with the first page: the walk
+    /// takes the sequence prefix before it, as the restore watermark does, so a post whose clock ran behind its
+    /// predecessor's never splits the prefix (#10098).
+    first_after: Option<String>,
     length: i64,
     page: Option<Vec<TxRow>>,
 }
@@ -467,27 +473,44 @@ impl<'a> ChainWalk<'a> {
             previous: None,
             last_id: None,
             after_seq: "0".to_owned(),
+            first_after: None,
             length: 0,
             page: None,
         }
     }
 
     fn fetch(&mut self, c: &mut impl GenericClient) -> Result<(), ProofError> {
+        // `posted_at` is the posting process's clock, which may run backwards between two posts; `seq` is the commit
+        // order. So `as_of` picks a sequence prefix, never a set of rows by their own clocks.
         let rows = c.query(
-            "SELECT t.id::text, t.seq::text, t.module, t.reason,
+            "WITH cut AS (
+               SELECT CASE WHEN $2::text IS NULL THEN NULL
+                           ELSE COALESCE($4::text::bigint,
+                                         (SELECT MIN(seq) FROM ledger.ledger_tx WHERE posted_at > $2::text::timestamptz),
+                                         9223372036854775807)
+                      END AS first_after
+             )
+             SELECT t.id::text, t.seq::text, t.module, t.reason,
                     CASE WHEN isfinite(t.posted_at) THEN floor(extract(epoch FROM t.posted_at) * 1000)::bigint END,
                     t.hash, t.previous_hash,
                     (k.idempotency_key IS NOT DISTINCT FROM t.idempotency_key
                      AND k.posted_hash IS NOT DISTINCT FROM t.hash
-                     AND k.posted_meta IS NOT DISTINCT FROM t.meta)
+                     AND k.posted_meta IS NOT DISTINCT FROM t.meta),
+                    cut.first_after::text,
+                    t.idempotency_key,
+                    t.meta::text
                FROM ledger.ledger_tx t
+              CROSS JOIN cut
                LEFT JOIN ledger.ledger_posted_keys k ON k.tx_id = t.id
               WHERE t.seq > $1::text::bigint
-                AND ($2::text IS NULL OR t.posted_at <= $2::text::timestamptz)
+                AND (cut.first_after IS NULL OR t.seq < cut.first_after)
               ORDER BY t.seq ASC
               LIMIT $3",
-            &[&self.after_seq, &self.as_of, &self.batch],
+            &[&self.after_seq, &self.as_of, &self.batch, &self.first_after],
         )?;
+        if let Some(r) = rows.first() {
+            self.first_after = r.try_get(8)?;
+        }
         let mut page = Vec::with_capacity(rows.len());
         for r in &rows {
             page.push(TxRow {
@@ -499,6 +522,8 @@ impl<'a> ChainWalk<'a> {
                 hash: r.try_get(5)?,
                 previous_hash: r.try_get(6)?,
                 claim_matches: r.try_get::<_, Option<bool>>(7)?.unwrap_or(false),
+                idempotency_key: r.try_get(9)?,
+                meta_text: r.try_get(10)?,
             });
         }
         self.page = Some(page);
@@ -565,16 +590,33 @@ impl<'a> ChainWalk<'a> {
                 if !readable || !tx.claim_matches {
                     return Ok(self.broken(&tx.id));
                 }
-                let recomputed = hash_tx(
-                    &HashTx {
-                        id: &tx.id,
-                        module: &tx.module,
-                        reason: &tx.reason,
-                        posted_at_ms: tx.posted_at_ms.unwrap_or_default(),
-                        entries: &parsed,
-                    },
-                    self.previous.as_deref(),
-                );
+                let recomputed = match hash_version(&tx.hash) {
+                    Some(HashVersion::V1) => hash_tx(
+                        &HashTx {
+                            id: &tx.id,
+                            module: &tx.module,
+                            reason: &tx.reason,
+                            posted_at_ms: tx.posted_at_ms.unwrap_or_default(),
+                            entries: &parsed,
+                        },
+                        self.previous.as_deref(),
+                    ),
+                    Some(HashVersion::V2) => json::parse(&tx.meta_text).ok().and_then(|meta| {
+                        hash_tx_v2(
+                            &HashTxV2 {
+                                id: &tx.id,
+                                idempotency_key: &tx.idempotency_key,
+                                module: &tx.module,
+                                reason: &tx.reason,
+                                meta: &meta,
+                                posted_at_ms: tx.posted_at_ms.unwrap_or_default(),
+                                entries: &parsed,
+                            },
+                            self.previous.as_deref(),
+                        )
+                    }),
+                    None => None,
+                };
                 if recomputed.as_deref() != Some(tx.hash.as_str())
                     || tx.previous_hash != self.previous
                 {

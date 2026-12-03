@@ -1,88 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useKept } from '../../shared/kept';
 import { z } from 'zod';
 import type { ApiResult } from '../../shared/api';
-import { decimalSchema } from '../../shared/money';
 import { useResource } from '../../shared/resource';
 import { Button, DataTable, Field } from '../../shared/ui';
-import { venueBalanceSchema, venueFillSchema, venueOrderSchema, venuePositionSchema } from '../trade';
 import { Read, Select } from '../more';
 import { useApi } from '../session';
 import { liveRunCopy } from './live-run-copy';
+import { runSchema, detailSchema, manualSchema, liquidateSchema } from '@intafaced/contracts/customer-quant-liverun';
+export { listSchema } from '@intafaced/contracts/customer-quant-liverun';
 
-// hand-declared-ok: svc-trade's live-run answers (src/quant/live-run/rest.ts) have no browser-safe schema in @intafaced/contracts; the venue rows reuse trade/venue-api's.
-
-/**
- * A live strategy run (J-algo-dev-07): its state, its safeguards (restarts, the strategy state kept or dropped, why it
- * ended), Stop and Liquidate with what each does, a manual order under the run's next sequence number, the sub-account
- * as the venue reports it, the run's own orders and its log. Every decision shown is svc-trade's or the venue's; the page
- * works none out. A press carries its number, so a press after a lost reply is the same press.
- */
-
-const iso = z.string();
-const runSchema = z.object({
-  runId: z.string(),
-  strategyId: z.string(),
-  strategyVersion: z.number(),
-  strategyName: z.string(),
-  subAccount: z.string(),
-  asset: z.string(),
-  cap: decimalSchema,
-  plan: z.array(z.object({ side: z.enum(['buy', 'sell']), symbol: z.string(), qty: z.string() })),
-  state: z.enum(['signing', 'running', 'unknown', 'stopped', 'flat', 'ended', 'abandoned']),
-  endReason: z.enum(['user_stop', 'liquidated', 'attempts_exhausted', 'account_frozen']).nullable(),
-  permission: z.enum(['signing', 'active', 'revoked']),
-  liveControl: z.boolean(),
-  nextSeq: z.number(),
-  stopSeq: z.number().nullable(),
-  health: z.object({
-    restarts: z.number(),
-    restartAttempts: z.number(),
-    statePolicy: z.enum(['keep', 'drop']),
-    strategyTicks: z.number(),
-    heartbeatAt: iso.nullable(),
-    heartbeatMs: z.number().nullable(),
-  }),
-  createdAt: iso,
-  startedAt: iso.nullable(),
-  test: z.boolean(),
-  /** The risk desk's halt standing on the strategy (J-algo-dev-11): no new order; Liquidate still passes. */
-  halt: z
-    .object({ reason: z.string(), scope: z.enum(['one', 'all']), haltedAt: iso })
-    .nullable()
-    .optional(),
-});
-const orderSchema = z.object({
-  seq: z.number(),
-  actionKey: z.string(),
-  kind: z.enum(['strategy', 'manual', 'liquidate']),
-  symbol: z.string(),
-  side: z.enum(['buy', 'sell']),
-  type: z.enum(['market', 'limit']),
-  size: decimalSchema,
-  price: decimalSchema,
-  reduceOnly: z.boolean(),
-  state: z.enum(['admitted', 'accepted', 'refused', 'unknown']),
-  order: venueOrderSchema.nullable().optional(),
-});
-const detailSchema = runSchema.extend({
-  orders: z.array(orderSchema),
-  venue: z
-    .object({
-      asOf: iso,
-      balances: z.array(venueBalanceSchema),
-      positions: z.array(venuePositionSchema),
-      openOrders: z.array(venueOrderSchema),
-      fills: z.array(venueFillSchema),
-    })
-    .nullable(),
-  venueError: z.string().nullable(),
-  log: z.array(z.object({ n: z.number(), at: iso, kind: z.string(), detail: z.string() })),
-});
 type Detail = z.infer<typeof detailSchema>;
-/** The list `/quant/live` reads (live-runs/LiveRunsRoom.tsx). */
-export const listSchema = z.object({ runs: z.array(runSchema) });
-const manualSchema = z.object({ run: runSchema, order: orderSchema });
-const liquidateSchema = z.object({ run: runSchema, orders: z.array(orderSchema) });
 
 const BASE = '/quant/live-runs';
 /** The live-runs path, for the list room (live-runs/LiveRunsRoom.tsx). */
@@ -131,11 +59,8 @@ export function LiveRun({ runId }: { runId: string }) {
   const reload = () => setRevision((n) => n + 1);
   // After an action the run is read again; until that answer comes, the room keeps showing the run as last read, so the
   // controls stay mounted and their note ("Stopped…", "Order under sequence…") stays on screen.
-  const [shown, setShown] = useState<Detail | null>(null);
-  const ready = detail.resource.status === 'ready' ? detail.resource.data : null;
-  useEffect(() => {
-    if (ready) setShown(ready);
-  }, [ready]);
+  const ready: Detail | null = detail.resource.status === 'ready' ? detail.resource.data : null;
+  const shown = useKept(ready);
   const current = ready ?? (detail.resource.status === 'loading' ? shown : null);
   return (
     <section aria-label={t('roomTitle')} data-testid="live-run">

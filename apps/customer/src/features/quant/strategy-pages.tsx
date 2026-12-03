@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { ApiClient, ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
 import { Button } from '@intafaced/ui/lit';
@@ -28,10 +28,14 @@ export function useStrategyPages<T>(name: string, read: StrategyPageRead<T>, rel
   const [later, setLater] = useState<{ rows: T[]; cursor: string | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failed | null>(null);
-  useEffect(() => {
+  const answer: unknown =
+    first.resource.status === 'ready' ? first.resource.data : first.resource.status === 'failed' ? first.resource.failure : 'loading';
+  const [firstSeen, setFirstSeen] = useState(answer);
+  if (answer !== firstSeen) {
+    setFirstSeen(answer);
     setLater(null);
     setFailure(null);
-  }, [first.resource]);
+  }
   async function more(cursor: string) {
     setBusy(true);
     setFailure(null);

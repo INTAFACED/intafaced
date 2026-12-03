@@ -14,6 +14,7 @@ import { PayService } from '../payment-service.js';
 import { CardSandboxAdapter } from '../rails/card-sandbox.js';
 import { RailRegistry } from '../rails/registry.js';
 import { PostgresDisputeCaseStore } from './dispute-case-store.js';
+import { payLedgerOver } from '../ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', 'drizzle');
@@ -77,7 +78,7 @@ describe('Postgres dispute cases survive a new store', () => {
   }
 
   function payFor(store: PostgresDisputeCaseStore, adapter = rail(), ledger = new MemoryLedger()) {
-    return new PayService(sql, ledger, new RailRegistry([adapter]), { disputeCases: store });
+    return new PayService(sql, payLedgerOver(ledger), new RailRegistry([adapter]), { disputeCases: store });
   }
 
   /** The row is inserted captured. Production capture would have credited clearing; these cases do too. */

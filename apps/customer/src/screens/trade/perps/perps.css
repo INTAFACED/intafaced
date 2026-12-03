@@ -1,0 +1,431 @@
+/*
+ * The new perp desk (/trade/perps): Desk 1's docked columns with the redesign's flat panels. Every colour is a role
+ * token; the root's data-palette='lime-a' re-values them to Lime A for everything inside, dialogs included (the kit's
+ * dialogs are native <dialog> elements drawn in place, so they keep the scope).
+ */
+
+/* The frame fills the window below where it starts, less the space the page keeps under it (PerpsFrame's fitToWindow sets
+   --pd-top and --pd-below); each panel scrolls alone. */
+.pd-room {
+  position: relative;
+  background: var(--lit-page);
+  color: var(--lit-text-1);
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  block-size: calc(100dvh - var(--pd-top, 0rem) - var(--pd-below, 0rem));
+  min-block-size: 36rem;
+}
+.pd-frame {
+  flex: 1;
+  min-block-size: 0;
+}
+.pd-frame .lt-split,
+.pd-frame .lt-split-cell {
+  min-block-size: 0;
+}
+.pd-frame .lt-split-cell {
+  overflow: hidden;
+}
+/* A part that is itself split fills its cell, so every panel down the tree takes the height its share gives it. */
+.pd-frame .lt-split-cell > .lt-split,
+.pd-frame .lt-split-cell > .pd-slot {
+  flex: 1 1 0;
+  min-block-size: 0;
+}
+/* A panel's place, and the box it is drawn in: both the size of the cell. While a panel is dragged over it, the part it
+   would take is lit. */
+.pd-slot {
+  position: relative;
+  min-inline-size: 0;
+}
+.pd-box {
+  block-size: 100%;
+}
+.pd-slot[data-drop]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  border: 1px solid var(--lit-up);
+  background: var(--lit-header-tint);
+  opacity: 0.7;
+  pointer-events: none;
+}
+.pd-slot[data-drop='start']::after {
+  inset-inline-end: 50%;
+}
+.pd-slot[data-drop='end']::after {
+  inset-inline-start: 50%;
+}
+.pd-slot[data-drop='top']::after {
+  inset-block-end: 50%;
+}
+.pd-slot[data-drop='bottom']::after {
+  inset-block-start: 50%;
+}
+
+/* The top bar: the layout tabs at the start, the market status in the middle, the keys at the end. */
+.pd-bar {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(max-content, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding-block: 0.25rem;
+  padding-inline: 0.5rem;
+  border-block-end: 1px solid var(--lit-line);
+}
+.pd-status {
+  display: inline-flex;
+  justify-self: center;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  padding-block: 0.2rem;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--lit-line);
+  border-radius: 999rem;
+  background: var(--lit-solid-bg);
+  color: var(--lit-text-2);
+  font-size: 0.857rem;
+}
+.pd-dot {
+  inline-size: 0.45rem;
+  block-size: 0.45rem;
+  border-radius: 50%;
+  background: var(--lit-up);
+}
+.pd-keys {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.25rem;
+  min-inline-size: 0;
+}
+.pd-keys svg {
+  inline-size: 1.15rem;
+  block-size: 1.15rem;
+}
+/* On a computer Add panel shows its words; on a phone it draws as its icon alone with its spoken name kept. */
+.pd-panel-add-icon {
+  display: none;
+}
+
+/* The layout tabs (S10): a lit pill for the shown layout, its menu key after a hairline; + opens the new-layout popover.
+   The tabs scroll sideways in their own strip; + stays outside it, since a scrolling box clips both ways and would hide
+   the popover. */
+.pd-layouts {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-inline-size: 0;
+}
+.pd-tabs {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-inline-size: 0;
+  overflow-x: auto;
+}
+/* A strip longer than its room shows that it continues: a shade over its far end while there is more (the kit's .lt-tabs
+   shade), drawn without an animation so reduced motion keeps it. Elsewhere lt-scroll-row's fade stands in. */
+@supports (container-type: scroll-state) {
+  .pd-tabs.lt-scroll-row,
+  [dir='rtl'] .pd-tabs.lt-scroll-row {
+    container-type: scroll-state;
+    animation: none;
+  }
+  @container scroll-state(scrollable: inline-end) {
+    .pd-tabs::after {
+      content: '';
+      flex: none;
+      position: sticky;
+      inset-inline-end: 0;
+      inline-size: 2.5rem;
+      margin-inline-start: -2.5rem;
+      align-self: stretch;
+      pointer-events: none;
+      background: linear-gradient(to right, transparent, var(--lit-page)); /* look-drift-allow: LTR end of the strip */
+    }
+    [dir='rtl'] .pd-tabs::after {
+      background: linear-gradient(to left, transparent, var(--lit-page)); /* look-drift-allow: RTL end of the strip */
+    }
+  }
+}
+.pd-tab {
+  display: flex;
+  align-items: center;
+  flex: none;
+  border-radius: 0.5rem;
+  color: var(--lit-text-2);
+}
+.pd-tab[data-active] {
+  background: var(--lit-header-tint);
+  color: var(--lit-text-1);
+}
+.pd-tab[data-active] > .pd-tab-main {
+  color: var(--lit-text-1);
+  font-weight: 600;
+}
+.pd-tab > .pd-tab-main + * {
+  border-inline-start: 1px solid var(--lit-line);
+  border-radius: 0;
+}
+.pd-tab svg,
+.pd-add > button svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+.pd-add {
+  position: relative;
+  flex: none;
+}
+/* A layout's panels drawn from its own grid: 24 columns by 24 rows. */
+.pd-preset-art {
+  flex: 1;
+  min-block-size: 0;
+  display: grid;
+  grid-template-columns: repeat(24, 1fr);
+  grid-template-rows: repeat(24, 1fr);
+  gap: 1px;
+  margin-block: 0.7143rem;
+  margin-inline: 0.2857rem;
+  overflow: hidden;
+  border: 1px solid var(--lit-line);
+  border-radius: 0.2857rem;
+  background: var(--lit-line);
+}
+.pd-preset-art > span {
+  display: flex;
+  min-inline-size: 0;
+  min-block-size: 0;
+  background: var(--lit-page);
+}
+.pd-preset-art svg {
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+/* Rename and delete: the field, then the keys at the end. */
+.pd-rename {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.pd-dialog-keys {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-block-start: 0.75rem;
+}
+.pd-unkept {
+  margin: 0;
+  color: var(--lit-warn-text);
+  font-size: 0.857rem;
+}
+
+/* The totals strip under the bar. */
+.pd-totals {
+  padding-block: 0.25rem;
+  padding-inline: 0.5rem;
+}
+
+/* A flat panel: no rounded card, a thin header row, tight gutters, its body scrolling on its own. */
+.pd-panel {
+  display: flex;
+  flex-direction: column;
+  block-size: 100%;
+  min-block-size: 0;
+  background: var(--lit-solid-bg);
+  border: 1px solid var(--lit-grid-line);
+}
+.pd-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-block-size: 2rem;
+  padding-inline: 0.6rem;
+  border-block-end: 1px solid var(--lit-grid-line);
+  background: var(--lit-header-tint);
+  color: var(--lit-text-2);
+  font-size: 0.857rem;
+}
+.pd-panel-name {
+  color: var(--lit-text-1);
+  font-weight: 600;
+}
+.pd-panel-name[data-grip] {
+  cursor: grab;
+  user-select: none;
+}
+/* The header's market search: a short box at the row's end, before the ⋮ key; on a narrow panel or large text the box
+   shrinks rather than pushing the row past the screen. Its field is a full 24 px target: 1.75rem, as the desk's root
+   text is 14 px. */
+.pd-panel-head {
+  padding-block: 0.15rem;
+}
+.pd-panel-head > :not(.pd-panel-search) {
+  flex: none;
+}
+.pd-panel-search {
+  margin-inline-start: auto;
+  flex: 0 1 9rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.pd .pd-panel-search [data-part='box'] {
+  min-block-size: 1.75rem;
+  padding-inline: 0.4rem 0.25rem;
+  gap: 0.3rem;
+}
+.pd .pd-panel-search [data-part='box'] input {
+  min-block-size: 1.75rem;
+  inline-size: 100%;
+}
+.pd-panel-search svg {
+  inline-size: 0.85rem;
+  block-size: 0.85rem;
+}
+.pd-link {
+  inline-size: 0.7rem;
+  block-size: 0.7rem;
+  border-radius: 0.15rem;
+  background: var(--lit-link-1);
+}
+.pd-link[data-group='2'] {
+  background: var(--lit-link-2);
+}
+.pd-link[data-group='3'] {
+  background: var(--lit-link-3);
+}
+.pd-link[data-group='4'] {
+  background: var(--lit-link-4);
+}
+.pd-link[data-group='none'] {
+  background: transparent;
+  border: 1px solid var(--lit-text-3);
+}
+.pd-panel-body {
+  flex: 1;
+  min-block-size: 0;
+  overflow: auto;
+  padding: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+/* The widgets' own cards lie flat in their panel: the panel is the box, so no card sits inside another. */
+.pd-panel-body > .lt-panel,
+.pd-panel-body > .lt-stack > .lt-panel,
+.pd-ticket > .lt-stack > .lt-panel {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  padding-inline: 0;
+}
+
+/* The perpetual ticket's box lays nothing out: the ticket sits in its panel as if the box were not there. */
+.pd-ticket:not([hidden]) {
+  display: contents;
+}
+/* The option ticket lies flat in its panel too. */
+.pd-option-ticket > section {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+/* The phone's Long and Short bring up the perpetual ticket: not while the option ticket is the one shown. */
+.pd:has(.pd-option-ticket) [data-testid='venue-phone-bar'] {
+  display: none;
+}
+/* The options panels keep their tabs whole, and their figures in tight rows so the payoff's line shows with them. */
+.pd-panel[data-type='option-chain'] > .pd-panel-body > * {
+  flex: none;
+}
+.pd :is(.pd-option-ticket, .pd-panel[data-type='option-payoff']) .lt-kv > div {
+  min-block-size: 0;
+  padding-block: 0.25rem;
+}
+.pd-panel[data-type='option-payoff'] svg[role='img'] {
+  block-size: 8rem;
+}
+
+/* The totals strip keeps its figures and the flatten hold on one centred line. */
+.pd-totals .xd-risk-row {
+  align-items: center;
+}
+
+/* Docked, the totals strip stays one line. The chart panel fills its own height (chart.css). */
+@container room (min-width: 1024px) {
+  /* The totals strip stays one line: the flatten hold's words sit before its key, not stacked under it. */
+  .pd-totals .xd-risk-row {
+    flex-wrap: nowrap;
+  }
+  .pd-totals .xd-flatten {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.25rem 0.75rem;
+    flex: 0 1 36rem;
+    max-inline-size: 36rem;
+  }
+  .pd-totals .xd-flatten > .xd-risk-note {
+    flex: 1 1 0;
+    order: -1;
+    text-align: end;
+  }
+  .pd-totals .xd-flatten > ol.xd-risk-note {
+    flex-basis: 100%;
+    order: 1;
+  }
+}
+
+/* A phone, or a narrow window: the panels stack and the page scrolls. */
+@container room (max-width: 1023px) {
+  .pd-room {
+    block-size: auto;
+  }
+  .pd-frame,
+  .pd-split {
+    display: flex !important;
+    flex-direction: column;
+  }
+  .pd-frame .lt-split-border {
+    display: none;
+  }
+  /* Stacked, each panel shows all it holds and the page scrolls: a wide table scrolls in its own box, as on today's desk. */
+  .pd-frame .lt-split-cell,
+  .pd-panel-body {
+    display: block;
+    overflow: visible;
+  }
+  .pd-panel-body > * + * {
+    margin-block-start: 0.5rem;
+  }
+  .pd-panel-head {
+    flex-wrap: wrap;
+    row-gap: 0.25rem;
+  }
+  .pd-bar {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  /* Add panel draws as its icon alone on a phone (the kit's `data-lit-keys='bar'` tightens the bar's icon keys so all
+     keys and the account chip share one row at 390 wide). */
+  .pd-panel-add-icon {
+    display: block;
+  }
+  .pd-panel-add-label {
+    display: none;
+  }
+  /* + may sit at the bar's end edge here, so the new-layout chooser opens from the bar's start edge, under the whole
+     bar, and narrows its two columns to fit the window. */
+  .pd-add {
+    position: static;
+  }
+}

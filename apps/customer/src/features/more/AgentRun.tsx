@@ -1,5 +1,5 @@
 // volt-room: /agents/runs/:runId
-import { useEffect, useState } from 'react';
+import { useRef, useState } from 'react';
 import { type SessionRun } from '@intafaced/contracts/agents-runs';
 import { Button } from '@intafaced/ui/lit';
 import {
@@ -12,6 +12,9 @@ import {
   TextField,
 } from '@intafaced/ui/lit/templates';
 import { useApi } from '../session';
+import { useBackoffPoll } from '../../shared/backoff-poll';
+import { useResource } from '../../shared/resource';
+import { useMounted } from '../../shared/outside';
 import { serviceOffCopy } from '../../shared/service-off';
 import { displayAmount } from '../../shared/money';
 import { channelStatus } from '../../screens/notifications/notify-api';
@@ -54,38 +57,31 @@ export function AgentRunPage({ runId }: { runId: string }) {
   const [repeated, setRepeated] = useState(false);
   const [more, setMore] = useState('');
   const [busy, setBusy] = useState(false);
-  const [channelOff, setChannelOff] = useState<'vendor.email' | 'vendor.sms' | 'vendor.push' | null>(null);
 
   const live = run === null || !ENDED.includes(run.state);
-  useEffect(() => {
-    if (!live) return;
-    const controller = new AbortController();
-    const read = () =>
-      void api.call(AGENTS_RUN_BACKGROUND_GET, { runId }, { signal: controller.signal }).then((res) => {
-        if (controller.signal.aborted) return;
-        if (res.ok) return setRun(res.data);
-        if (res.message === 'agents.run_not_found' || res.code === 'NOT_FOUND') setMissing(true);
-      });
-    read();
-    const timer = setInterval(read, POLL_MS);
-    return () => {
-      controller.abort();
-      clearInterval(timer);
-    };
-  }, [api, runId, live]);
+  const shown = useMounted(true);
+  const polling = useRef(runId);
+  polling.current = runId;
+  useBackoffPoll(
+    live ? `agent-run:${runId}` : null,
+    async (signal) => {
+      const asked = runId;
+      const res = await api.call(AGENTS_RUN_BACKGROUND_GET, { runId: asked }, { signal });
+      if (!shown.current || polling.current !== asked) return;
+      if (res.ok) return setRun(res.data);
+      if (res.message === 'agents.run_not_found' || res.code === 'NOT_FOUND') setMissing(true);
+    },
+    () => POLL_MS,
+  );
 
   // The channel the person asked to be told on, when it has no vendor: named as switched off, the inbox row stands.
   const notice = run?.notice ?? 'inapp';
-  useEffect(() => {
-    if (notice === 'inapp') return;
-    const controller = new AbortController();
-    void channelStatus(api, controller.signal).then((res) => {
-      if (!res.ok || controller.signal.aborted) return;
-      const row = res.data.find((c) => c.channel === notice);
-      setChannelOff(row && !row.configured ? (`vendor.${notice}` as const) : null);
-    });
-    return () => controller.abort();
-  }, [api, notice]);
+  const channels = useResource(
+    (signal) => (notice === 'inapp' ? Promise.resolve({ ok: true as const, data: [] }) : channelStatus(api, signal)),
+    `agent-run-channels:${notice}`,
+  );
+  const channel = channels.resource.status === 'ready' ? channels.resource.data.find((c) => c.channel === notice) : undefined;
+  const channelOff = channel && !channel.configured && notice !== 'inapp' ? (`vendor.${notice}` as const) : null;
 
   if (missing) {
     return (

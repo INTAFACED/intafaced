@@ -10,7 +10,9 @@
 import type { Queryable } from '@intafaced/db';
 import { MerchantStoredFeeError, normalizeStoredFeeBps } from '../starter-fee.js';
 import { randomUUID } from 'node:crypto';
-import { formatAmount, InsufficientFundsError, LedgerError, parseAmount, recipes, type Amount } from '@intafaced/ledger-client';
+import { formatAmount, InsufficientFundsError, LedgerError, parseAmount, type Amount } from '@intafaced/ledger-client';
+import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
+import { withdrawWire } from '../ledger-receipt.js';
 import { railBlockingReason, railReasonCode, type PaymentIntent, type RailAdapter, type RailResult } from '../rails/rail-adapter.js';
 import { type SettlementLedgerPlan } from '../settlement-ledger.js';
 import { ListQueryError, parseListFilters, type ListFilters } from '../list-page.js';
@@ -81,6 +83,16 @@ export function partnerFeeBpsOf(rates: Readonly<Record<string, number>>, partner
  */
 export function paymentFeeBpsOf(merchant: Pick<MerchantRecord, 'pricing'>, defaultFeeBps: number | null | undefined): number {
   return merchant.pricing.feeBps !== undefined ? merchant.pricing.feeBps : publishedDefaultFeeBps(defaultFeeBps);
+}
+
+/**
+ * Who holds a new payment's money under the launch money model. With `custodyLayer` on, every payment is ours
+ * (`platform`). With it off, a rail that receives straight to the business's own wallet (`usesMerchantReceivingWallet`)
+ * gets `merchant_wallet`, and every other rail gets `partner`. Keyed on the rail, never the caller's `method` string.
+ */
+export function paymentCustodyFor(custodyLayer: 'on' | 'off', adapter: Pick<RailAdapter, 'usesMerchantReceivingWallet'>): PaymentCustody {
+  if (custodyLayer === 'on') return 'platform';
+  return adapter.usesMerchantReceivingWallet ? 'merchant_wallet' : 'partner';
 }
 
 export function assertOwnerPageLimit(limit: number | undefined, code: PayErrorCode, cap: number, message: string): number {
@@ -167,13 +179,15 @@ export function legacyUserPayoutPlan(
   withdrawalId: string,
   destinationKind: SettlementLedgerPlan['destinationKind'],
 ): SettlementLedgerPlan {
-  const withdrawal = { userId, assetId, amount, rail: railId, withdrawalId };
+  const withdrawal = withdrawWire({ userId, assetId, amount, rail: railId, withdrawalId });
+  const hold: PostRecipeCall = { recipe: 'withdrawHold', input: withdrawal };
   return {
     withdrawalId,
     destinationKind,
-    hold: recipes.withdrawHold(withdrawal),
-    settle: recipes.withdrawSettle(withdrawal),
-    reverse: recipes.withdrawReverse(withdrawal),
+    holdKey: postRecipeRequest(hold).request.idempotencyKey,
+    hold,
+    settle: { recipe: 'withdrawSettle', input: withdrawal },
+    reverse: { recipe: 'withdrawReverse', input: withdrawal },
   };
 }
 
@@ -354,15 +368,24 @@ export function readIncludedAmount(raw: string | null): { amount: Amount | null;
   }
 }
 
-export async function totalsFor(sql: Queryable, paymentId: string): Promise<{ captured: Amount; refunded: Amount }> {
-  const rows = await sql<Array<{ captured: string; refunded: string }>>`
+/** Captured and refunded sums, and the customer reference the `created` event stored (null when none was given). */
+export async function totalsFor(
+  sql: Queryable,
+  paymentId: string,
+): Promise<{ captured: Amount; refunded: Amount; customerRef: string | null }> {
+  const rows = await sql<Array<{ captured: string; refunded: string; customer_ref: string | null }>>`
     SELECT
       COALESCE(SUM(CASE WHEN event = 'captured' THEN (payload->>'amount')::numeric END), 0) AS captured,
-      COALESCE(SUM(CASE WHEN event = 'refunded' THEN (payload->>'amount')::numeric END), 0) AS refunded
+      COALESCE(SUM(CASE WHEN event = 'refunded' THEN (payload->>'amount')::numeric END), 0) AS refunded,
+      MAX(CASE WHEN event = 'created' THEN payload->>'customerRef' END) AS customer_ref
       FROM pay.payment_events WHERE payment_id = ${paymentId}
   `;
   const row = rows[0];
-  return { captured: parseAmount(row?.captured ?? '0'), refunded: parseAmount(row?.refunded ?? '0') };
+  return {
+    captured: parseAmount(row?.captured ?? '0'),
+    refunded: parseAmount(row?.refunded ?? '0'),
+    customerRef: row?.customer_ref ?? null,
+  };
 }
 
 export async function countEvents(sql: Queryable, paymentId: string, event: string): Promise<number> {
@@ -448,7 +471,20 @@ function waitingDepth(raw: Record<string, unknown> | undefined): Record<string, 
   return depth ? { confirmations: depth.seen, required: depth.required } : {};
 }
 
+function capturedTxHashesFrom(result: RailResult): readonly string[] | undefined {
+  if (!result.ok || result.status !== 'captured' || !result.raw) return undefined;
+  const many = result.raw.txHashes;
+  if (Array.isArray(many)) {
+    const valid = many.filter((h): h is string => typeof h === 'string' && h.length > 0);
+    if (valid.length > 0) return valid;
+  }
+  const single = result.raw.txHash;
+  if (typeof single === 'string' && single.length > 0) return [single];
+  return undefined;
+}
+
 export function railPayload(result: RailResult): Record<string, unknown> {
+  const txHashes = capturedTxHashesFrom(result);
   return {
     ok: result.ok,
     status: result.status,
@@ -470,6 +506,7 @@ export function railPayload(result: RailResult): Record<string, unknown> {
       : {}),
     // Waiting for confirmations (J-merchant-05 #4), kept only on a pending result: the count the merchant reads while it waits.
     ...(result.status === 'pending' ? waitingDepth(result.raw) : {}),
+    ...(txHashes ? { txHashes } : {}),
   };
 }
 

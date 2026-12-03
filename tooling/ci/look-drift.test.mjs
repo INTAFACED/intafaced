@@ -127,8 +127,8 @@ test('judgeFile: scope, changed lines and what is not judged', () => {
   eq(f('packages/ui/src/lit/components/key.css', '.k { margin-left: var(--lit-gap); }'), 1, 'a lit component may not use physical sides');
   eq(f('packages/ui/src/lit/components/key.css', '.k { color: #fff; }'), 1, 'a lit component may not use raw colours');
   eq(f('packages/ui/src/lit/components/key.tsx', `<i className="border-l" />`), 1, 'a lit component may not use a Tailwind physical side');
-  eq(f('apps/customer/src/screens/home/home.test.tsx', `expect(x).toBe('#fff')`), 0, 'tests not judged');
-  eq(f('apps/customer/src/screens/home/home.fixtures.mjs', `const c = '#fff';`), 0, 'fixtures not judged');
+  eq(f('apps/customer/src/features/home/screen/home.test.tsx', `expect(x).toBe('#fff')`), 0, 'tests not judged');
+  eq(f('apps/customer/src/shared/wire.fixtures.mjs', `const c = '#fff';`), 0, 'fixtures not judged');
   eq(f('services/svc-bank/src/x.ts', `const c = '#fff';`), 0, 'out of scope');
   eq(
     f('apps/customer/src/x.css', '@media (max-width: 600px) {\n  a { padding: 4px; }\n}\nb { padding: 4px; }'),
@@ -186,10 +186,10 @@ test('judgeFile: scope, changed lines and what is not judged', () => {
 
 test('judgeFile and blockSides: migrated rooms', () => {
   const eq = counter();
-  const rooms = new Set(['apps/customer/src/screens/home']);
+  const rooms = new Set(['apps/customer/src/features/home']);
   const b = (path, text) => judgeFile(path, text, null, rooms).findings.map((x) => x.rule);
-  eq(b('apps/customer/src/screens/home/home.css', '.h { margin-top: 0; }'), ['top or bottom side'], 'a migrated room');
-  eq(b('apps/customer/src/screens/money/money.css', '.m { margin-top: 0; }'), [], 'a room not migrated');
+  eq(b('apps/customer/src/features/home/screen/home.css', '.h { margin-top: 0; }'), ['top or bottom side'], 'a migrated room');
+  eq(b('apps/customer/src/features/money/screen/money.css', '.m { margin-top: 0; }'), [], 'a room not migrated');
   eq(b('packages/ui/src/lit/components/key.css', '.k { padding-bottom: 0; }'), ['top or bottom side'], 'the lit kit');
   eq(
     b('apps/customer/src/app/App.tsx', "import { X } from '@intafaced/ui/lit';\nconst s = { marginTop: 4 };"),
@@ -198,4 +198,46 @@ test('judgeFile and blockSides: migrated rooms', () => {
   );
   eq(blockSides('apps/customer/src/app/App.tsx', rooms), false, 'the app shell is not a room');
   assert.equal(eq.count, 5, 'every case ran');
+});
+
+test('judgeFile: rule 5, a room never restyles a kit part (issue 12064)', () => {
+  const eq = counter();
+  const r = (path, text) => judgeFile(path, text).findings.map((x) => x.rule);
+  eq(
+    r('apps/customer/src/screens/trade/perps/ticket.css', '.pd .lit-button {\n  border-radius: 0;\n}'),
+    ['kit part restyled'],
+    'a room selector naming .lit-button fails',
+  );
+  eq(
+    r('apps/customer/src/x.css', '.pd .lit-segmented button { flex: 1 1 auto; }'),
+    ['kit part restyled'],
+    'on one line with its declarations',
+  );
+  eq(
+    r('apps/customer/src/x.css', '.a .lit-field-control,\n.a .lt-field {\n  display: grid;\n}'),
+    ['kit part restyled'],
+    'a selector list line names it',
+  );
+  eq(r('apps/customer/src/x.css', '.x :is(.lt-button, .lit-button) {\n  white-space: nowrap;\n}'), ['kit part restyled'], 'inside :is()');
+  eq(
+    r('apps/customer/src/x.css', '@media (min-width: 64rem) {\n  .pd .lit-button[data-tone] { color: var(--lit-text-1); }\n}'),
+    ['kit part restyled'],
+    'inside a query',
+  );
+  eq(r('apps/customer/src/x.css', '.pd {\n  --lit-radius: 0;\n}'), [], "a room setting the kit's tokens on its own wrapper passes");
+  eq(r('apps/customer/src/x.css', '.pd .lt-button { gap: 0.5rem; }'), [], 'an older lt- class is not the lit kit');
+  eq(r('apps/customer/src/x.css', '.pd-panel { background: var(--lit-solid-bg); }'), [], 'a lit token in a value is not a class');
+  eq(r('apps/customer/src/x.css', '/* was .pd .lit-button { } */\n.pd { gap: 0; }'), [], 'a comment is not a selector');
+  eq(
+    r('packages/ui/src/lit/components/components.css', "[data-lit-keys='row'] .lit-button {\n  white-space: nowrap;\n}"),
+    [],
+    'a kit file naming .lit-button passes',
+  );
+  eq(
+    r('packages/ui/src/lit/templates/templates.css', '.lit-room .lit-button { gap: 0.5rem; }'),
+    [],
+    'a template file naming .lit-button passes',
+  );
+  eq(r('apps/customer/src/x.tsx', `<div className="pd lit-button" />`), [], 'a class name in TSX is not a CSS selector');
+  assert.equal(eq.count, 12, 'every case ran');
 });

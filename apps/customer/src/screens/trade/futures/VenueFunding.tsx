@@ -1,8 +1,9 @@
 import { useMemo } from 'react';
 import { formatAmount, parseAmount } from '../../../shared/money';
-import { usePolled } from '../../../features/protocol/wallet/use-polled';
+import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import type { VenueFundingPayment, VenueMarket } from '../../../features/trade/venue-api';
 import { TestMark, VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
+import { useBalance, useDeskView } from './desk-view';
 import { countdown } from './ContractStrip';
 import { intervalText } from './venue-funding-logic';
 import { percentOf } from './venue-risk-logic';
@@ -21,7 +22,7 @@ export function VenueFunding({ market, owner, venueName, test }: { market: Venue
   const { t } = venueFundingCopy.useCopy();
   const venue = useVenueApi();
   const since = useMemo(() => new Date(Date.now() - FUNDING_WINDOW_MS).toISOString(), []);
-  const read = usePolled((signal) => venue.fundingPayments(owner, since, signal), `funding:${owner}`, VENUE_POLL_MS);
+  const read = useVenueRead((signal) => venue.fundingPayments(owner, since, signal), `funding:${owner}`, VENUE_POLL_MS);
   const payments = read.data?.value ?? null;
   return (
     <div className="lt-stack" data-testid="venue-funding-tab">
@@ -118,6 +119,8 @@ const unsigned = (amount: string) => (amount.startsWith('-') ? amount.slice(1) :
 
 function Payments({ payments }: { payments: readonly VenueFundingPayment[] }) {
   const { t } = venueFundingCopy.useCopy();
+  const shown = useBalance();
+  const { hideBalances } = useDeskView();
   return (
     <div className="lt-table-scroll" tabIndex={0} role="region" aria-label={t('Payments title')}>
       <table className="lt-table lt-table-dense">
@@ -134,13 +137,19 @@ function Payments({ payments }: { payments: readonly VenueFundingPayment[] }) {
         </thead>
         <tbody>
           {[...payments].reverse().map((p) => (
-            <tr key={p.paymentId} data-payment={p.paymentId} data-symbol={p.symbol} data-period={p.periodAt} data-amount={p.amount}>
+            <tr
+              key={p.paymentId}
+              data-payment={p.paymentId}
+              data-symbol={p.symbol}
+              data-period={p.periodAt}
+              data-amount={hideBalances ? undefined : p.amount}
+            >
               <td>{p.symbol}</td>
               <td data-cell="period">
                 <time dateTime={p.periodAt}>{p.periodAt}</time>
               </td>
               <td className="lt-num" data-cell="position">
-                {t('Position value', { side: t(`side_${p.side}`), size: p.size })}
+                {t('Position value', { side: t(`side_${p.side}`), size: shown(p.size) })}
               </td>
               <td className="lt-num" data-cell="mark">
                 {p.markPrice}
@@ -150,7 +159,7 @@ function Payments({ payments }: { payments: readonly VenueFundingPayment[] }) {
               </td>
               <td data-cell="direction">{parseAmount(p.amount) < 0n ? t('paid') : t('received')}</td>
               <td className="lt-num" data-cell="amount">
-                {t('Amount value', { amount: unsigned(p.amount), asset: p.asset })}
+                {t('Amount value', { amount: shown(unsigned(p.amount)), asset: p.asset })}
               </td>
             </tr>
           ))}
@@ -163,6 +172,8 @@ function Payments({ payments }: { payments: readonly VenueFundingPayment[] }) {
 /** The payments grouped by position (contract and side), each period on its own line, with each position's sum and the total by asset. */
 function Statement({ payments, venueName, test }: { payments: readonly VenueFundingPayment[]; venueName: string; test: boolean }) {
   const { t } = venueFundingCopy.useCopy();
+  const shown = useBalance();
+  const { hideBalances } = useDeskView();
   const positions = new Map<string, VenueFundingPayment[]>();
   for (const p of payments) {
     const key = `${p.symbol}:${p.side}`;
@@ -201,14 +212,14 @@ function Statement({ payments, venueName, test }: { payments: readonly VenueFund
                       <time dateTime={r.periodAt}>{r.periodAt}</time>
                     </td>
                     <td className="lt-num" data-cell="amount">
-                      {t('Amount value', { amount: r.amount, asset: r.asset })}
+                      {t('Amount value', { amount: shown(r.amount), asset: r.asset })}
                     </td>
                   </tr>
                 ))}
                 <tr data-position-total={key}>
                   <th scope="row">{t('Statement position total')}</th>
                   <td className="lt-num" data-cell="amount">
-                    {t('Amount value', { amount: formatAmount(sum), asset: first.asset })}
+                    {t('Amount value', { amount: shown(formatAmount(sum)), asset: first.asset })}
                   </td>
                 </tr>
               </tbody>
@@ -220,8 +231,13 @@ function Statement({ payments, venueName, test }: { payments: readonly VenueFund
         {[...totals.entries()].map(([asset, total]) => (
           <div key={asset}>
             <dt>{t('Statement total')}</dt>
-            <dd className="lt-num" data-testid="venue-funding-total" data-asset={asset} data-value={formatAmount(total)}>
-              {t('Amount value', { amount: formatAmount(total), asset })}
+            <dd
+              className="lt-num"
+              data-testid="venue-funding-total"
+              data-asset={asset}
+              data-value={hideBalances ? undefined : formatAmount(total)}
+            >
+              {t('Amount value', { amount: shown(formatAmount(total)), asset })}
             </dd>
           </div>
         ))}

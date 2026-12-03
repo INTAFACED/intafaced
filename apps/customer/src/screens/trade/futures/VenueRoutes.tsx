@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { navigate } from '../../../app/location';
 import { Button } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { uiCopy } from '../../../shared/ui-copy';
 import { displayAmount, parseAmount } from '../../../shared/money';
-import { usePolled } from '../../../features/protocol/wallet/use-polled';
+import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import {
   draftId,
   keys,
@@ -58,7 +58,7 @@ function useHealthText() {
 
 export function useMarketVenues(owner: string, symbol: string, side: 'buy' | 'sell') {
   const venue = useVenueApi();
-  return usePolled((signal) => venue.marketVenues(symbol, owner, side, signal), `routes:${owner}:${symbol}:${side}`, VENUE_POLL_MS);
+  return useVenueRead((signal) => venue.marketVenues(symbol, owner, side, signal), `routes:${owner}:${symbol}:${side}`, VENUE_POLL_MS);
 }
 
 /** The venues strip of one market (J-derivatives-28 #1, #4). */
@@ -228,7 +228,7 @@ function VenueLeverage({
 }) {
   const { t } = futuresRoutesCopy.useCopy();
   const venue = useVenueApi();
-  const set = usePolled((signal) => venue.leverage(owner, symbol, signal, venueId), `lev:${venueId}:${owner}:${symbol}`, VENUE_POLL_MS);
+  const set = useVenueRead((signal) => venue.leverage(owner, symbol, signal, venueId), `lev:${venueId}:${owner}:${symbol}`, VENUE_POLL_MS);
   const [result, setResult] = useState<ActionResult | null>(null);
   const now = set.data?.value ?? null;
   const same = now && leverage && now.leverageBps === leverage.leverageBps && now.marginMode === leverage.marginMode;
@@ -339,6 +339,7 @@ export function RoutedReview({
   title,
   route,
   intent,
+  size,
   status,
   owner,
   run,
@@ -351,6 +352,7 @@ export function RoutedReview({
   title: string;
   route: RoutePreview;
   intent: OrderIntent;
+  size?: ReactNode;
   status: VenueUp;
   owner: string;
   run: RunAction;
@@ -366,7 +368,7 @@ export function RoutedReview({
   const chosen = route.chosen;
   const p = chosen?.preview.value ?? null;
   const carries = p ? !(p.builderFee.known && /^0(\.0+)?$/.test(p.builderFee.value.amount)) : false;
-  const approval = usePolled(
+  const approval = useVenueRead(
     (signal) => (chosen && carries ? venue.builderFeeApproval(owner, signal, chosen.venueId) : Promise.resolve(null)),
     `route-approval:${chosen?.venueId ?? ''}:${owner}`,
     VENUE_POLL_MS,
@@ -472,6 +474,7 @@ export function RoutedReview({
                   {chosen.displayName}
                 </dd>
               </div>
+              {size}
               <div>
                 <dt>{t('Expected fill')}</dt>
                 <dd className="lt-num" data-line="route-fill">

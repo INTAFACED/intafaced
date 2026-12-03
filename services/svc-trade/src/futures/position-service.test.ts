@@ -1,4 +1,5 @@
 import { PositionService } from '../controls/test-admission.js';
+import { recipePosterOver } from '@intafaced/ledger-client/post-recipe';
 /**
  * Position open/close against real trade schema + MemoryLedger.
  * H8a PG-hard: never skip-green when Postgres is down.
@@ -21,7 +22,7 @@ import {
   userAvailable,
   futuresLossSink,
   InsufficientFundsError,
-  type LedgerClient,
+  type MemoryLedgerBook,
 } from '@intafaced/ledger-client';
 import { MemoryEventBus } from '@intafaced/events';
 import { FuturesError } from './position-service.js';
@@ -35,7 +36,8 @@ import { sqlAcceptedMarkStore } from './accepted-mark.js';
 import type { EngineDepth } from '../spot/matching-client.js';
 import { formatAccountRef, profitSourceFromConfig, recipeProfitFundingAccount } from './profit-source.js';
 import { TEST_MAX_LEVERAGE_AMOUNT } from './initial-margin.test-harness.js';
-import { CLEARING_POT_SHORT, listPayoutsForUser, pendingPayoutTotals, runPayoutTick } from './futures-payouts.js';
+import { CLEARING_POT_SHORT, listPayoutsForUser, payOrOweProfit, pendingPayoutTotals, runPayoutTick } from './futures-payouts.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 /**
  * A PER-RUN DATABASE, created and dropped by this suite.
@@ -104,7 +106,7 @@ const POT_LOSER = '99999999-9999-4999-8999-999999999999';
  * margin lock and realised loss.
  */
 async function fundClearingPot(
-  ledger: Pick<LedgerClient, 'post'>,
+  ledger: Pick<MemoryLedgerBook, 'post'>,
   input: { loserUserId: string; assetId: string; amount: bigint; seedId: string },
 ): Promise<void> {
   const positionId = `loser-${input.seedId}`;
@@ -174,7 +176,7 @@ describe('svc-trade position-service (H8a PG-hard)', () => {
   const PROFIT_SOURCE = formatAccountRef(recipeProfitFundingAccount('USDT'));
 
   function build() {
-    return new PositionService(sql, ledger, {
+    return new PositionService(sql, tradeLedgerOver(ledger), {
       marks: marks.source(),
       profitSource: profitSourceFromConfig(PROFIT_SOURCE),
       maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,
@@ -823,23 +825,70 @@ describe('svc-trade position-service (H8a PG-hard)', () => {
 
     // Still short: the tick leaves it owed and posts nothing.
     await fundProfitSource('999');
-    expect(await runPayoutTick({ sql, ledger })).toMatchObject({ paid: [], errored: [] });
+    expect(await runPayoutTick({ sql, ledger: tradeLedgerOver(ledger) })).toMatchObject({ paid: [], errored: [] });
     expect((await ledger.balance(userAvailable(ALICE, 'USDT'))).amount).toBe(afterClose);
 
     await fundProfitSource('1');
     const [row] = await listPayoutsForUser(sql, ALICE);
     const posts = vi.spyOn(ledger, 'post');
-    expect(await runPayoutTick({ sql, ledger })).toEqual({ paid: [row!.profitId], stillPending: [], errored: [] });
+    expect(await runPayoutTick({ sql, ledger: tradeLedgerOver(ledger) })).toEqual({ paid: [row!.profitId], stillPending: [], errored: [] });
     expect((await ledger.balance(userAvailable(ALICE, 'USDT'))).amount - afterClose).toBe(amt('1000'));
     expect(formatAmount((await ledger.balance(profitPot())).amount)).toBe('0');
 
     // A second tick finds nothing, and the posting is the close's own profit key.
-    expect(await runPayoutTick({ sql, ledger })).toEqual({ paid: [], stillPending: [], errored: [] });
+    expect(await runPayoutTick({ sql, ledger: tradeLedgerOver(ledger) })).toEqual({ paid: [], stillPending: [], errored: [] });
     const profitPosts = posts.mock.calls.map(([req]) => req).filter((req) => req.reason === 'futures.profit.realized');
     expect(profitPosts).toHaveLength(1);
     expect(profitPosts[0]!.idempotencyKey).toBe(`futures.profit:${row!.profitId}`);
     expect((await listPayoutsForUser(sql, ALICE))[0]).toMatchObject({ state: 'paid', refusalCode: null });
     expect(await pendingPayoutTotals(sql)).toEqual([]);
+  });
+
+  it('a concurrent runPayoutTick skips a payout whose payOrOweProfit post is already in flight', async () => {
+    feed('50000');
+    const pos = await positions.open({
+      clientOpenId: 't-open-payout-race',
+      userId: ALICE,
+      symbol: 'BTC/USDT-PERP',
+      side: 'long',
+      size: amt('1'),
+      leverage: amt('10'),
+    });
+    await fundProfitSource('500');
+    let profitPosts = 0;
+    let tickResult: Awaited<ReturnType<typeof runPayoutTick>> | null = null;
+    const racingClient: MemoryLedgerBook = {
+      ...ledger,
+      balance: (ref) => ledger.balance(ref),
+      balances: (t, id) => ledger.balances(t, id),
+      getTx: (id) => ledger.getTx(id),
+      getTxByKey: (k) => ledger.getTxByKey(k),
+      post: async (req) => {
+        if (req.reason === 'futures.profit.realized') {
+          profitPosts += 1;
+          if (profitPosts === 1) {
+            tickResult = await runPayoutTick({ sql, ledger: racingLedger });
+          }
+        }
+        return ledger.post(req);
+      },
+    };
+    const racingLedger = tradeLedgerOver(racingClient);
+
+    const state = await payOrOweProfit({
+      tx: sql,
+      ledger: racingLedger,
+      profitId: `race:${pos.id!}`,
+      positionId: pos.id!,
+      userId: ALICE,
+      assetId: 'USDT',
+      amount: amt('500'),
+    });
+    expect(state).toBe('paid');
+    expect(tickResult).toEqual({ paid: [], stillPending: [], errored: [] });
+    expect(profitPosts).toBe(1);
+    expect(await pendingPayoutTotals(sql)).toEqual([]);
+    expect((await listPayoutsForUser(sql, ALICE))[0]).toMatchObject({ state: 'paid', amount: '500' });
   });
 
   /**
@@ -853,7 +902,7 @@ describe('svc-trade position-service (H8a PG-hard)', () => {
     const flaky = new Proxy(ledger, {
       get(target, prop, receiver) {
         if (prop === 'post') {
-          return async (req: Parameters<LedgerClient['post']>[0]) => {
+          return async (req: Parameters<MemoryLedgerBook['post']>[0]) => {
             if (req.reason === 'futures.margin.release' && failRelease) {
               failRelease = false;
               throw new Error('ledger timeout after commit');
@@ -865,7 +914,7 @@ describe('svc-trade position-service (H8a PG-hard)', () => {
         return typeof value === 'function' ? value.bind(target) : value;
       },
     });
-    const service = new PositionService(sql, flaky, {
+    const service = new PositionService(sql, tradeLedgerOver(flaky), {
       marks: marks.source(),
       profitSource: profitSourceFromConfig(PROFIT_SOURCE),
       maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,
@@ -903,7 +952,7 @@ describe('svc-trade position-service (H8a PG-hard)', () => {
     const racing = new Proxy(ledger, {
       get(target, prop, receiver) {
         if (prop === 'post') {
-          return async (req: Parameters<LedgerClient['post']>[0]) => {
+          return async (req: Parameters<MemoryLedgerBook['post']>[0]) => {
             if (req.reason === 'futures.profit.realized') {
               throw new InsufficientFundsError(formatAccountRef(profitPot()), 'USDT', '1000', '0');
             }
@@ -914,7 +963,7 @@ describe('svc-trade position-service (H8a PG-hard)', () => {
         return typeof value === 'function' ? value.bind(target) : value;
       },
     });
-    const service = new PositionService(sql, racing, {
+    const service = new PositionService(sql, tradeLedgerOver(racing), {
       marks: marks.source(),
       profitSource: profitSourceFromConfig(PROFIT_SOURCE),
       maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,
@@ -936,7 +985,7 @@ describe('svc-trade position-service (H8a PG-hard)', () => {
     expect((await listPayoutsForUser(sql, ALICE))[0]).toMatchObject({ state: 'pending', refusalCode: CLEARING_POT_SHORT });
 
     // The real ledger pays it on the next tick.
-    expect((await runPayoutTick({ sql, ledger })).paid).toHaveLength(1);
+    expect((await runPayoutTick({ sql, ledger: tradeLedgerOver(ledger) })).paid).toHaveLength(1);
     expect(formatAmount((await ledger.balance(profitPot())).amount)).toBe('0');
   });
 
@@ -1126,7 +1175,7 @@ describe('svc-trade position-service (H8a PG-hard)', () => {
    * are what "futures is disabled" means, stated in balances.
    */
   function withoutProfitSource() {
-    return new PositionService(sql, ledger, {
+    return new PositionService(sql, tradeLedgerOver(ledger), {
       marks: marks.source(),
       profitSource: null,
       bus,
@@ -1153,7 +1202,7 @@ describe('svc-trade position-service (H8a PG-hard)', () => {
   });
 
   function withoutMaxLeverage() {
-    return new PositionService(sql, ledger, {
+    return new PositionService(sql, tradeLedgerOver(ledger), {
       marks: marks.source(),
       profitSource: profitSourceFromConfig(PROFIT_SOURCE),
       bus,
@@ -1383,7 +1432,7 @@ describe('svc-trade position-service (H8a PG-hard)', () => {
 
   /** A service priced off the MATCHING BOOK — the production depth mark path. */
   function onDepth(readDepth: () => Promise<EngineDepth | null>) {
-    return new PositionService(sql, ledger, {
+    return new PositionService(sql, tradeLedgerOver(ledger), {
       marks: markSourceFromDepth(async () => {
         const book = await readDepth();
         if (!book) return null;
@@ -1507,7 +1556,7 @@ describe('svc-trade position-service (H8a PG-hard)', () => {
       closer: sqlPositionCloser(sql, null),
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks: sqlAcceptedMarkStore(sql),
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       now: () => NOW,
       ladder: {
         depth: {
@@ -1608,7 +1657,7 @@ describe('svc-trade position-service (H8a PG-hard)', () => {
         closer: sqlPositionCloser(sql, null),
         attempts: memoryLiquidationAttemptStore(),
         acceptedMarks,
-        ledger,
+        ledger: tradeLedgerOver(ledger),
         now: () => NOW,
         ladder: {
           depth: {
@@ -1650,7 +1699,7 @@ describe('svc-trade position-service (H8a PG-hard)', () => {
       closer: sqlPositionCloser(sql, null),
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks,
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       now: () => NOW,
     });
 
@@ -1699,7 +1748,7 @@ describe('svc-trade position-service (H8a PG-hard)', () => {
         periods: sqlFundingPeriodStore(sql),
         margins: sqlFundingMarginApplier(sql),
         maxAbsRate: '1', // test fixture only — not product law (D2)
-        ledger,
+        ledger: recipePosterOver(ledger),
         now: () => NOW,
       },
       MARKET,
@@ -1839,7 +1888,7 @@ describe('svc-trade position-service (H8a PG-hard)', () => {
       leverage: amt('10'),
     });
     let crashOnce = true;
-    const crashing = new PositionService(sql, ledger, {
+    const crashing = new PositionService(sql, tradeLedgerOver(ledger), {
       marks: marks.source(),
       profitSource: profitSourceFromConfig(PROFIT_SOURCE),
       maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,
@@ -2029,7 +2078,7 @@ describe('svc-trade position-service (H8a PG-hard)', () => {
       leverage: amt('10'),
     });
     let crashOnce = true;
-    const crashing = new PositionService(sql, ledger, {
+    const crashing = new PositionService(sql, tradeLedgerOver(ledger), {
       marks: marks.source(),
       profitSource: profitSourceFromConfig(PROFIT_SOURCE),
       maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,
@@ -2216,7 +2265,7 @@ describe('svc-trade position-service (H8a PG-hard)', () => {
       clientAdjustmentId: 'reduce-setup-add',
     });
     let crashOnce = true;
-    const crashing = new PositionService(sql, ledger, {
+    const crashing = new PositionService(sql, tradeLedgerOver(ledger), {
       marks: marks.source(),
       profitSource: profitSourceFromConfig(PROFIT_SOURCE),
       maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { recipePosterOver } from '@intafaced/ledger-client/post-recipe';
 import { fixedFundingRateSource, isRateFresh, memoryFundingRateBook, periodIdFor, preferFundingRateSource } from './funding-rate-source.js';
 
 /** Test-only magnitude bound — NOT product law (D2). */
@@ -187,12 +188,12 @@ describe('integration: rate book → funding tick', () => {
         periods: memoryFundingPeriodStore(),
         margins: memoryFundingMarginApplier(),
         maxAbsRate: FIXTURE_FUNDING_MAX_ABS,
-        ledger: {
+        ledger: recipePosterOver({
           async post(req) {
             posts.push(req);
             return { id: 'x', idempotencyKey: req.idempotencyKey } as never;
           },
-        },
+        }),
         now: () => new Date(1_000_000),
       },
       'm1',
@@ -226,12 +227,12 @@ describe('integration: rate book → funding tick', () => {
         periods: memoryFundingPeriodStore(),
         margins: memoryFundingMarginApplier(),
         maxAbsRate: FIXTURE_FUNDING_MAX_ABS,
-        ledger: {
+        ledger: recipePosterOver({
           async post(req) {
             posts.push(req);
             return { id: 'x', idempotencyKey: req.idempotencyKey } as never;
           },
-        },
+        }),
         now: () => new Date(1_000_000),
       },
       'm1',

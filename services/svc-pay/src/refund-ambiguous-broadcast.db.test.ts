@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { formatAmount, MemoryLedger, merchantClearing, parseAmount as amt, type LedgerClient } from '@intafaced/ledger-client';
+import { formatAmount, MemoryLedger, merchantClearing, parseAmount as amt, type MemoryLedgerBook } from '@intafaced/ledger-client';
 import { PayService, type PaymentView } from './payment-service.js';
 import { installPayoutDestinationShim } from './payout-destination.testkit.js';
 import { truncatePayForTest } from './payment-events-test-reset.js';
@@ -16,6 +16,7 @@ import { BankPayoutAbsentAdapter } from './rails/bank-payout.js';
 import { MemoryChain } from './rails/chain-port.js';
 import { railFailure } from './rails/rail-adapter.js';
 import { REFERENCE_RAIL_ROUTING_PROFILES } from './routing/decide.js';
+import { payLedgerOver } from './ledger-client.js';
 
 /**
  * An ambiguous chain failure on a refund is uncertainty, never a refusal.
@@ -84,7 +85,7 @@ describe('refund with an ambiguous chain failure', { timeout: 30_000 }, () => {
       crypto,
       new BankPayoutAbsentAdapter(),
     ]);
-    pay = new PayService(sql, ledger as LedgerClient, rails, {
+    pay = new PayService(sql, payLedgerOver(ledger as MemoryLedgerBook), rails, {
       payoutDestinations: memoryPayoutDestinations(),
       checkoutRiskBand: 'low',
       routingProfiles: REFERENCE_RAIL_ROUTING_PROFILES.map((p) =>

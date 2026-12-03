@@ -1,10 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { CellValueView } from '@/components/ops-desk';
 import { searchTerm } from '@/lib/account-search/search';
 import type { ReadOutcome, ReadSpec, Row } from '@/lib/ops-desk/types';
+import { useResource } from '@/lib/hooks/use-resource';
 import './desk.css';
 
 type Answer = { readonly spec: ReadSpec; readonly outcome: ReadOutcome };
@@ -67,15 +68,14 @@ export function AccountSearch({ initialQuery = null }: { initialQuery?: string |
   }
 
   const opened = useRef(false);
-  useEffect(() => {
+  useResource(async () => {
     if (opened.current || initialQuery === null) return;
     opened.current = true;
     const parsed = searchTerm(initialQuery);
     if ('error' in parsed) return setProblem({ title: 'Search not run', message: parsed.error, code: null });
     setTerm(initialQuery.trim());
     void run(initialQuery.trim(), null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on opening
-  }, []);
+  }, 'account-search:opening');
 
   return (
     <section className="adm-callout dk-stack" data-tone="info" aria-labelledby="h-account-search" data-testid="account-search">
@@ -98,7 +98,14 @@ export function AccountSearch({ initialQuery = null }: { initialQuery?: string |
       >
         <label>
           Handle or email
-          <input name="account-search" value={query} onChange={(e) => setQuery(e.target.value)} autoComplete="off" spellCheck={false} />
+          <input
+            className="adm-input"
+            name="account-search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            autoComplete="off"
+            spellCheck={false}
+          />
         </label>
         <button type="submit" className="adm-btn" data-tone="primary" disabled={busy}>
           Search

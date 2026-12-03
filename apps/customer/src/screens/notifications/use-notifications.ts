@@ -23,6 +23,7 @@ import {
   type Notification,
 } from './notify-api';
 import type { NotifyMarket } from './notify-view';
+import { marketRow } from '@intafaced/contracts/customer-screens-notifications-use-notifications';
 
 /**
  * The poller adds up to 20% to a source's first wait, so a 50 s interval means the count is read again every 50 to 60 s: a fill shows on the
@@ -31,10 +32,6 @@ import type { NotifyMarket } from './notify-view';
 export const UNREAD_INTERVAL_MS = 50_000;
 const MARKETS_INTERVAL_MS = 300_000;
 const POLICY_INTERVAL_MS = 300_000;
-
-const marketRow = z
-  .object({ id: z.string(), base: z.string(), quote: z.string(), spot: z.boolean().optional(), paper: z.boolean().optional() })
-  .passthrough();
 
 /** The signed-in person's unread count, polled every 60 s; `null` until the first answer (and if the service can't be reached). */
 export function useUnreadCount(): number | null {

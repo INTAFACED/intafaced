@@ -8,13 +8,14 @@
  * Each check runs only when the push changes what it reads, runs CI's own command or test, and a refusal names the
  * command that fixes it:
  *   format              prettier --check on the changed files                      `pnpm format:check`
- *   dead-code           knip, cached in node_modules/.cache/knip                    the dead-code gate (Doctrine gates)
+ *   dead-code           knip on the workspaces the push changes (dead-code.mjs --changed)  the dead-code gate (Doctrine gates)
  *   procedure registry  each package's procedure-registry.mjs --check              procedure-registry.test.ts
  *   recorded calls, ui tokens, ops-desk catalog: the one test file, after the turbo-cached build its
  *                       package's tests need                                       the Tests job
  *   render record       render.compare.tsx, only on the parts the change most likely redraws (at most MAX_PARTS)
  *   tooling tests       each changed tooling test file, and each changed tooling/**\/x.mjs's own x.test.mjs  the tooling-tests gate
- *   bug test            a fix/<n> push for a `bug` issue that adds or changes no test file (file names only)  Bug test on the base
+ *   bug test            a fix/<n> push for a `bug` issue that adds or changes no test file (file names only), unless every
+ *                       file is a generated list its own check proves (bug-test-base.mjs GENERATED_LISTS)  Bug test on the base
  * The last two are #11485: over 24 hours to 29 Nov, 19 PR runs failed the tooling-tests gate and 8 failed the bug test
  * for want of a test file, each a CI round for what is known here in seconds.
  * The lint ratchet, the wire replay, the journey-file scans and the size count stay in the hook itself. No typecheck and
@@ -75,7 +76,7 @@ const under = (files, re) => files.some((f) => re.test(f));
  * The checks this push's changed files call for, each with what it runs and the command that fixes it. Pure: the
  * caller gives the files (all changed, and those still present) and what the repo holds.
  */
-export function plan({ changed, present, formatExts, registries, has, needsBuild = {}, runsAlone = () => false }) {
+export function plan({ changed, present, formatExts, registries, has, base, needsBuild = {}, runsAlone = () => false }) {
   const checks = [];
   const fmt = new RegExp(`\\.(?:${formatExts.join('|')})$`);
   const toFormat = present.filter((f) => fmt.test(f));
@@ -92,8 +93,8 @@ export function plan({ changed, present, formatExts, registries, has, needsBuild
   )
     checks.push({
       id: 'dead-code',
-      cmd: ['node', 'tooling/ci/dead-code.mjs', '--cache'],
-      fix: 'delete each file or export named above, or drop its `export` (its line says which); check again: node tooling/ci/dead-code.mjs',
+      cmd: ['node', 'tooling/ci/dead-code.mjs', '--changed', ...(base ? ['--base', base] : [])],
+      fix: 'delete each file or export named above, or drop its `export` (its line says which); check again: node tooling/ci/dead-code.mjs --changed',
     });
   for (const r of registries)
     if (has('node_modules/.bin/prettier') && changed.some((f) => f.startsWith(`${r.dir}/src/`)))
@@ -126,10 +127,10 @@ export function plan({ changed, present, formatExts, registries, has, needsBuild
         'make each call named above with api.call(RECORD, input) from its record, not by its module and path strings',
       ),
     );
-  // The hex scan reads packages/ui's components and the Customer app's screens and shell; the rest reads packages/ui's theme.
+  // The hex scan reads packages/ui's components and the Customer app's screens (features/<id>/screen/ and the desk's) and shell; the rest reads packages/ui's theme.
   if (
     tests &&
-    under(changed, /^(?:packages\/ui\/src\/|apps\/customer\/src\/(?:screens|app)\/)/) &&
+    under(changed, /^(?:packages\/ui\/src\/|apps\/customer\/src\/(?:screens|app|features\/[^/]+\/screen)\/)/) &&
     has('packages/ui/src/theme/tokens.test.ts')
   )
     checks.push(
@@ -190,9 +191,11 @@ export function toolingTestsOf(changed, has, needsBuild = {}) {
 /**
  * The refusal CI's Bug test on the base gives before it runs anything (bug-test-base.mjs `verdict`): a fix for a `bug`
  * issue whose change adds or changes no test file. `changedStatus` is git's `--name-status` against the base; a path is a
- * test as that job reads it (`isTestPath`, and `kindOf` not null: a test, a journey, a Rust or a forge test). Null: nothing to refuse.
+ * test as that job reads it (`isTestPath`, and `kindOf` not null: a test, a journey, a Rust, a forge or a Java test). Null: nothing to refuse.
+ * A change whose every file is a generated list (that job's `generatedProof`, #11985) is proven by the list's own check: not refused.
  */
-export function bugTestRefusal({ issue, changedStatus, isTestPath, kindOf }) {
+export function bugTestRefusal({ issue, changedStatus, isTestPath, kindOf, generatedProof = () => null }) {
+  if (generatedProof(changedStatus)) return null;
   const tests = changedStatus.filter((c) => c.status !== 'D' && isTestPath(c.path) && kindOf(c.path, '', {}) !== null);
   if (tests.length) return null;
   return `this fix for #${issue} adds or changes no test file: CI's Bug test on the base fails it with "this fix for #${issue} adds or changes no test file, so nothing shows it catches the bug".`;
@@ -376,8 +379,9 @@ const ghIssue = (repo) => (n) =>
   );
 
 /**
- * The bug test's check, ready-refused, or null: a `fix/<n>` branch whose change holds no test file, for an issue that is
- * a `bug` (or can't be read: CI's Bug test then runs too, bug-test-base.mjs bugOf). No GitHub call when a test is there.
+ * The bug test's check, ready-refused, or null: a `fix/<n>` (or `fix/<n>-<words>`) branch whose change holds no test
+ * file, for an issue that is a `bug` (or can't be read: CI's Bug test then runs too, bug-test-base.mjs bugOf). No GitHub
+ * call when a test is there.
  */
 async function bugCheck({ git, has, changedStatus, branches }) {
   if (!has('tooling/ci/bug-test-base.mjs')) return null;
@@ -391,7 +395,13 @@ async function bugCheck({ git, has, changedStatus, branches }) {
   const base = await import('../ci/bug-test-base.mjs');
   const candidates = [...new Set(names.flatMap((b) => base.bugCandidates({ headRef: b })))];
   if (!candidates.length) return null;
-  const seen = bugTestRefusal({ issue: candidates[0], changedStatus, isTestPath: base.isTestPath, kindOf: base.kindOf });
+  const seen = bugTestRefusal({
+    issue: candidates[0],
+    changedStatus,
+    isTestPath: base.isTestPath,
+    kindOf: base.kindOf,
+    generatedProof: base.generatedProof,
+  });
   if (!seen) return null;
   const issue = await base.bugOf(candidates, ghIssue(repoOf(git)), (line) =>
     console.log(`changed-file checks: bug test: ${line} (as CI's Bug test on the base does)`),
@@ -399,7 +409,13 @@ async function bugCheck({ git, has, changedStatus, branches }) {
   if (!issue) return null;
   return {
     id: 'bug test',
-    refused: bugTestRefusal({ issue, changedStatus, isTestPath: base.isTestPath, kindOf: base.kindOf }),
+    refused: bugTestRefusal({
+      issue,
+      changedStatus,
+      isTestPath: base.isTestPath,
+      kindOf: base.kindOf,
+      generatedProof: base.generatedProof,
+    }),
     fix: `add the test that fails on the code before this fix, beside the code it checks (a *.test.* file, a journey or a Rust test), in this push; the Bug test on the base runs it there. Check again: node tooling/scripts/pre-push-changed.mjs`,
   };
 }
@@ -441,6 +457,7 @@ async function main() {
     formatExts: has('package.json') ? formatExtensions(readJson('package.json').scripts?.['format:check']) : [],
     registries: registriesOf(packages.map((d) => ({ dir: `packages/${d}`, json: readJson(`packages/${d}/package.json`) }))),
     has,
+    base,
     needsBuild: toolingGate?.NEEDS_BUILD ?? {},
     runsAlone: (f) => Boolean(toolingGate?.runsAlone(readFileSync(join(ROOT, f), 'utf8'))),
   });

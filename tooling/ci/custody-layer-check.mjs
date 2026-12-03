@@ -40,11 +40,19 @@ function* walk(dir) {
 
 /**
  * The customer-balance recipes a source text posts. Returns a sorted list of recipe names, `*` for a dynamic call.
- * Pure: takes the file's text, so the test can plant one.
+ * Pure: takes the file's text, so the test can plant one. A file that imports the postRecipe door
+ * (`@intafaced/ledger-client/post-recipe`) or calls `postRecipe(` posts each recipe it names in a call
+ * `{ recipe: '<name>', input }`, however the call reaches the door (svc-trade's spot holds pass it through
+ * `withCallAttribution`); any file posts the recipe it names in a `postRecipe({ recipe: '<name>'` call, whatever type
+ * its client is held as (svc-token's `TokenLedger`).
  */
 export function customerRecipeCalls(text, customerRecipes) {
   const found = new Set();
   const customer = new Set(customerRecipes);
+  if (/from\s*['"]@intafaced\/ledger-client\/post-recipe['"]/.test(text) || /\bpostRecipe\s*\(/.test(text)) {
+    for (const m of text.matchAll(/\{\s*recipe:\s*['"]([A-Za-z0-9_]+)['"]/g)) if (customer.has(m[1])) found.add(m[1]);
+  }
+  for (const m of text.matchAll(/\bpostRecipe\(\s*\{\s*recipe:\s*['"]([A-Za-z0-9_]+)['"]/g)) if (customer.has(m[1])) found.add(m[1]);
 
   // recipes.name( — and the same through an import alias of `recipes` (`import { recipes as r }`).
   const recipeObjects = new Set(['recipes']);

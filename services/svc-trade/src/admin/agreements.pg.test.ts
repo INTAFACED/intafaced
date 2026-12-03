@@ -16,6 +16,7 @@ import {
   positionCollateralAccount,
   recipes,
   type LedgerClient,
+  type MemoryLedgerBook,
   type PostRequest,
 } from '@intafaced/ledger-client';
 import { AuthError } from '@intafaced/auth';
@@ -31,6 +32,7 @@ import type { TradingAdmissionPort } from '../controls/trading-controls.js';
 import { MemoryApprovalBook, payloadHash } from './common.js';
 import { TradeOpsAdmin } from './service.js';
 import { tradeOpsAdminRouter } from './router.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -640,9 +642,9 @@ describe('risk agreements, margin terms and derivatives eligibility (D-account-0
 
     function positions(
       gate?: Parameters<typeof derivativesAccessGate>[0] | ((s: never) => Promise<void>),
-      extra: { ledger?: LedgerClient; accountAdmission?: TradingAdmissionPort } = {},
+      extra: { ledger?: MemoryLedgerBook; accountAdmission?: TradingAdmissionPort } = {},
     ) {
-      return new PositionService(db.sql, extra.ledger ?? new MemoryLedger(), {
+      return new PositionService(db.sql, tradeLedgerOver(extra.ledger ?? new MemoryLedger()), {
         marks: MARKS.source(),
         profitSource,
         maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,
@@ -720,7 +722,7 @@ describe('risk agreements, margin terms and derivatives eligibility (D-account-0
         },
         balance: (ref: Parameters<LedgerClient['balance']>[0]) => memory.balance(ref),
         balances: (...args: Parameters<LedgerClient['balances']>) => memory.balances(...args),
-      } as LedgerClient;
+      } as MemoryLedgerBook;
       const admitted = new Map<string, { payload: unknown; admission: CommittedOperationAdmission; grantId: string }>();
       const accountAdmission: TradingAdmissionPort = {
         async admit(principal, kind, businessId, payload) {

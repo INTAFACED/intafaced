@@ -44,6 +44,8 @@ const desk = async (page) => {
   const wallet = await openVenueDesk(page, s.account, DESK, s.walletKey);
   return { ...s, wallet, owner: wallet.address };
 };
+/** The desk's contracts: each is a button named `<symbol> · <venue>`, beside whatever else the list holds (its sort). */
+const contracts = (page) => page.getByTestId('venue-contract-list').getByRole('button', { name: / · / });
 const line = (sheet, name) => sheet.locator(`[data-line="${name}"]`);
 const since = () => new Date(Date.now() - 3_600_000).toISOString();
 
@@ -82,7 +84,7 @@ test(`${J} #1 opens /trade/futures: the full desk with the contracts the venue l
   expect(symbols).toContain('BTC-PERP');
   expect(new Set(symbols).size).toBe(symbols.length);
   const list = page.getByTestId('venue-contract-list');
-  await expect(list.getByRole('button')).toHaveCount(markets.length);
+  await expect(contracts(page)).toHaveCount(markets.length);
   for (const m of markets) await expect(list.getByRole('button', { name: `${m.symbol} · ${displayName}` })).toBeVisible();
   await expect(list.getByTestId('venue-test').first()).toHaveText('TEST');
   for (const part of ['venue-contract-strip', 'venue-wallet', 'venue-balances', 'venue-margin', 'venue-ticket', 'venue-blotter'])
@@ -165,7 +167,7 @@ test(`${J} #2 opens the gated list: each contract marked open or blocked for thi
     const p = panelOf(on);
     const listed =
       symbols ??
-      (await on.getByTestId('venue-contract-list').getByRole('button').allInnerTexts()).map((b) => b.split('\n')[0].split(' · ')[0].trim());
+      (await contracts(on).evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')))).map((name) => name.split(' · ')[0]);
     expect(body.value.map((c) => c.symbol).sort(), 'the gated list names every contract the desk offers, and no other').toEqual(
       [...listed].sort(),
     );
@@ -408,7 +410,10 @@ test(`${J} #6 types a TEST size and leverage and presses Review: initial margin,
   expect(await text('venue-fee')).toBe(`${p.venueFee.value.amount} ${p.venueFee.value.asset}`);
   expect(await text('builder-fee')).toBe(`${p.builderFee.value.amount} ${p.builderFee.value.asset}`);
   expect(await text('liquidation')).toBe(p.perpetual.liquidationPrice.known ? p.perpetual.liquidationPrice.value : 'not known');
-  const total = toUnits(p.perpetual.initialMargin.value) + toUnits(p.venueFee.value.amount) + toUnits(p.builderFee.value.amount);
+  expect(await text('lock')).toBe(`${p.lock.amount} ${p.lock.asset}`);
+  const marginAndFees = toUnits(p.perpetual.initialMargin.value) + toUnits(p.venueFee.value.amount) + toUnits(p.builderFee.value.amount);
+  const lock = toUnits(p.lock.amount);
+  const total = lock > marginAndFees ? lock : marginAndFees;
   const [shownTotal, settle] = (await text('total')).split(' ');
   expect(sameDecimal(shownTotal, fromUnits(total)) && settle === 'USDC').toBe(true);
   await expect(line(sheet, 'leverage')).toHaveText('10x, Isolated');

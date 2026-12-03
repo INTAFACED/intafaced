@@ -46,6 +46,15 @@ export async function readOwnVenueActivity(deps: {
   const accounts = [];
   for (const { owner, subAccount } of listed) {
     const account = { venueId, owner, subAccount };
+    const readArrivals = async () => {
+      if (!venue.arrivals) return null;
+      try {
+        return await venue.arrivals(account);
+      } catch (err) {
+        if (err instanceof VenueRefusalError && err.refusal.code === 'not_offered') return null;
+        throw err;
+      }
+    };
     const readStaking = async () => {
       if (subAccount !== null || !venue.stakingAccount) return null;
       try {
@@ -59,7 +68,7 @@ export async function readOwnVenueActivity(deps: {
       venue.balances(account),
       venue.fills(account, BEGINNING),
       // The coins credited from outside (J-portfolio-02 #6), when the venue's adapter reads them.
-      venue.arrivals ? venue.arrivals(account) : Promise.resolve(null),
+      readArrivals(),
       // Staking rewards credited into the main account (J-portfolio-04 #3), when the venue reports staking.
       readStaking(),
     ]);

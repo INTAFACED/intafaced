@@ -142,8 +142,9 @@ test('pathKind: what needs the full run, what touches only its own journey file,
     ]).files,
     ['J-cex-spot-04-hl-venue.pw.mjs', 'J-derivatives-01-hl-venue.pw.mjs'],
   );
-  // A look sweep holds no journey steps, so no report's `ran` lists it: a files verdict could never seal it.
+  // A look sweep holds no journey steps: full, and a pull request's bounded set runs it too (pullPick `sweep`).
   assert.equal(pathKind('apps/customer/tests/real-app/look-sweep-390.pw.mjs').kind, 'full');
+  assert.equal(pathKind('apps/customer/tests/real-app/look-sweep-390.pw.mjs').sweep, 'look-sweep-390.pw.mjs');
   assert.equal(pathKind('apps/customer/tests/real-app/registry-blockers.pw.mjs').kind, 'full');
 });
 
@@ -180,7 +181,11 @@ test('journeyTouch: the most demanding path decides; a removed journey file runs
 });
 
 test('every SHARED_SETUP path is full, and RUN_FILE never takes a shared helper', () => {
-  for (const f of execFileSync('git', ['ls-files', 'apps/customer/tests/real-app', 'tooling/scripts'], { cwd: ROOT, encoding: 'utf8' })
+  for (const f of execFileSync('git', ['ls-files', 'apps/customer/tests/real-app', 'tooling/scripts'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
+  })
     .split('\n')
     .filter(Boolean)) {
     if (isSharedSetup(f)) assert.equal(pathKind(f).kind, 'full', f);
@@ -196,7 +201,7 @@ test('every SHARED_SETUP path is full, and RUN_FILE never takes a shared helper'
  */
 function journeysRunSurface() {
   const ls = (...p) =>
-    execFileSync('git', ['ls-files', ...p], { cwd: ROOT, encoding: 'utf8' })
+    execFileSync('git', ['ls-files', ...p], { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
       .split('\n')
       .filter(Boolean);
   const wf = readFileSync(join(ROOT, JOURNEYS_WORKFLOW), 'utf8');
@@ -951,7 +956,7 @@ test('STACK_HELPERS holds every helper that code outside the journey files names
   const dir = 'apps/customer/tests/real-app';
   const helpers = readdirSync(join(ROOT, dir)).filter((f) => f.endsWith('.mjs') && !f.endsWith('.pw.mjs'));
   assert.ok(helpers.includes('venue-reads.mjs') && helpers.includes('journey.mjs'), 'sanity');
-  const outside = execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' })
+  const outside = execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
     .split('\n')
     .filter(Boolean)
     // What runs: not docs, Markdown, unit tests, the reach map's data, or a CI check outside the journeys run.
@@ -1352,7 +1357,10 @@ test('root Markdown runs no journeys because nothing the journeys run executes r
   // journey files, followed through their relative imports. If any of them reads a root Markdown file (a read call
   // and the file's name on one line of code, not a comment), a change to that file could break a journey, and the rule
   // that root Markdown runs none would be wrong. A name in a message or a path list is not a read.
-  const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8' }).split('\n').filter(Boolean);
+  const git = (...a) =>
+    execFileSync('git', a, { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
+      .split('\n')
+      .filter(Boolean);
   const rootMd = git('ls-files').filter((f) => /^[^/]+\.md$/.test(f));
   assert.ok(rootMd.includes('AGENTS.md') && rootMd.includes('README.md'), 'the root Markdown files are listed');
   const WORKFLOW = '.github/workflows/real-app-journeys.yml';
@@ -1385,7 +1393,10 @@ test('DOCS_READ holds every doc the journeys run, the stack or a service names b
   // What the journeys run executes or the stack serves: its workflow and actions, the scripts it runs and the journey files
   // (followed through their relative imports), and every non-test source under apps/, services/ and packages/. A doc
   // named in code (not a comment), as a path or as a call's 'docs' argument (join(…, 'docs', '<folder>', …)), must be in DOCS_READ.
-  const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8' }).split('\n').filter(Boolean);
+  const git = (...a) =>
+    execFileSync('git', a, { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
+      .split('\n')
+      .filter(Boolean);
   const WORKFLOW = '.github/workflows/real-app-journeys.yml';
   const workflow = readFileSync(join(ROOT, WORKFLOW), 'utf8');
   const scripts = [...workflow.matchAll(/\b((?:tooling|apps|services|packages)\/[\w./-]+\.(?:mjs|cjs|js|ts))\b/g)].map((m) => m[1]);
@@ -1985,6 +1996,32 @@ test('pullPick: the bounded set never asks for a journey file main added after t
   assert.ok(pullPick(removes, journeyTouch(removes), { atHead: () => false, reach }).files.includes(added));
 });
 
+// PR #12006 changed only rooms-fit.pw.mjs, a run file with no journey steps; its run 46572535901 ran the CANARY and the
+// always-run list and never the file, so its new assertions first ran on main.
+test('pullPick: a changed run file with no journey steps (a look sweep) runs itself besides the bounded set (#12006)', async () => {
+  const { targetFiles, journeyFiles } = await import('../scripts/journey-shards.mjs');
+  const sweep = 'apps/customer/tests/real-app/rooms-fit.pw.mjs';
+  const touch = journeyTouch([sweep]);
+  assert.equal(touch.mode, 'full', 'what it reaches: still every journey, so main judges the rest');
+  const pick = pullPick([sweep], touch, { reach: boundReach });
+  assert.equal(pick.mode, 'files');
+  assert.deepEqual(pick.files, [...new Set([...CANARY, 'J-agents-12.pw.mjs', 'J-new-01.pw.mjs', 'rooms-fit.pw.mjs'])].sort());
+  assert.match(pick.bounded, /the 1 run file\(s\) with no journey steps it changes \(rooms-fit\.pw\.mjs\)/);
+  assert.deepEqual(pick.mainJudges, [sweep]);
+  // Beside a journey file and a script: both still run, nothing narrowed.
+  const both = [sweep, 'apps/customer/tests/real-app/J-bank-13.pw.mjs', 'tooling/scripts/local-test-market.mjs'];
+  const wide = pullPick(both, journeyTouch(both), { reach: boundReach });
+  for (const f of ['rooms-fit.pw.mjs', 'J-bank-13.pw.mjs', 'J-agents-12.pw.mjs', ...CANARY]) assert.ok(wide.files.includes(f), f);
+  // A sweep the head removed runs nothing.
+  assert.ok(!pullPick([sweep], touch, { atHead: () => false, reach: boundReach }).files.includes('rooms-fit.pw.mjs'));
+  // The Plan step plans it on this checkout's real folder (the shard's file names), never throws.
+  const dir = 'apps/customer/tests/real-app';
+  const onDisk = journeyFiles(dir);
+  const real = pullPick([sweep], touch, { reach: { ...boundReach, journeyFiles: new Set(onDisk.filter((f) => f.startsWith('J-'))) } });
+  assert.ok(real.files.includes('rooms-fit.pw.mjs'));
+  assert.deepEqual(targetFiles(real.files.join(' '), onDisk), real.files);
+});
+
 test('pullPick: a pick past PR_MAX_FILES runs the bounded set, and keeps the journeys it names', () => {
   assert.equal(PR_MAX_FILES, 100);
   const many = Array.from({ length: PR_MAX_FILES + 1 }, (_, i) => `J-many-${String(i).padStart(3, '0')}.pw.mjs`);
@@ -2060,6 +2097,7 @@ test("the lint config, the lint plugins and the agents' files run no journeys; a
     {
       cwd: ROOT,
       encoding: 'utf8',
+      maxBuffer: 256 * 1024 * 1024,
     },
   )
     .split('\n')

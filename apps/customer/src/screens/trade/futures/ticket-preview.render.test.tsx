@@ -15,6 +15,8 @@ const world = vi.hoisted(() => ({
   owner: null as string | null,
   wallets: [] as { info: { uuid: string; name: string } }[],
   connect: vi.fn(),
+  switchNetwork: vi.fn(),
+  wrongNetwork: false,
 }));
 
 // The daily loss limit's read (J-derivatives-35) needs a session, which this desk has none of: the limit reads as off.
@@ -22,8 +24,8 @@ vi.mock('../../../features/trade/risk/daily-loss-source', async (original) => ({
   ...(await original<typeof import('../../../features/trade/risk/daily-loss-source')>()),
   useDailyLoss: () => ({ status: 'empty' }),
 }));
-vi.mock('../../../features/protocol/wallet/use-polled', () => ({
-  usePolled: (_fn: unknown, key: string) => {
+vi.mock('../../../features/trade/venue/shared-read', () => ({
+  useVenueRead: (_fn: unknown, key: string) => {
     if (key === 'venue-markets') return { data: { asOf: '2026-11-27T00:00:00Z', value: world.markets }, failure: null, reload: vi.fn() };
     if (key.startsWith('best:'))
       return {
@@ -39,7 +41,19 @@ vi.mock('../../../features/protocol', async (original) => {
   const real = await original<typeof import('../../../features/protocol')>();
   return {
     ...real,
-    useWallet: () => ({ status: 'disconnected', address: null, wallets: world.wallets, connect: world.connect, problem: null }),
+    useWallet: () =>
+      world.wrongNetwork
+        ? {
+            status: 'connected',
+            address: '0x1111111111111111111111111111111111111111',
+            chainId: 84532,
+            guard: { ok: false, code: 'chain_mismatch', configured: 421614, observed: 84532 },
+            wallets: world.wallets,
+            connect: world.connect,
+            switchNetwork: world.switchNetwork,
+            problem: null,
+          }
+        : { status: 'disconnected', address: null, wallets: world.wallets, connect: world.connect, problem: null },
   };
 });
 
@@ -117,6 +131,8 @@ beforeEach(() => {
   world.wallets = [];
   world.owner = null;
   world.connect.mockReset();
+  world.switchNetwork.mockReset();
+  world.wrongNetwork = false;
 });
 
 afterEach(() => {
@@ -143,6 +159,108 @@ function type(label: string, value: string) {
     input!.dispatchEvent(new Event('input', { bubbles: true }));
   });
 }
+
+// The perp desk's frame: the ticket, and the ladder's keys (screens/trade/perps/PerpsChart) as two plain buttons.
+function renderFramed() {
+  root = createRoot(host);
+  const mounted = root;
+  act(() =>
+    mounted.render(
+      <VenueFuturesDesk
+        mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}
+        symbol="BTC-PERP"
+        frame={(parts) => (
+          <>
+            {parts.ticket}
+            <button
+              type="button"
+              data-testid="ladder-ask"
+              onClick={() => parts.chartLayers.toTicket('buy', { size: '0.006', price: '60010' })}
+            />
+            <button type="button" data-testid="ladder-short" onClick={() => parts.chartLayers.toTicket('sell', { size: '0.006' })} />
+            <button type="button" data-testid="key-buy-limit" onClick={() => parts.keys.trade('buy', 'limit')} />
+            <button type="button" data-testid="key-sell-market" onClick={() => parts.keys.trade('sell', 'market')} />
+            <button type="button" data-testid="key-size" onClick={() => parts.keys.focusSize()} />
+          </>
+        )}
+      />,
+    ),
+  );
+}
+
+const previewInput = (label: string) =>
+  host.querySelector<HTMLInputElement>(`[data-testid="venue-ticket-preview"] input[aria-label="${label}"]`);
+
+describe('the ladder feeds the order form before any wallet (#12311)', () => {
+  it('a price click carries its price and the ladder size into the form, as a limit there', () => {
+    renderFramed();
+    act(() => host.querySelector<HTMLButtonElement>('[data-testid="ladder-ask"]')!.click());
+    expect(previewInput('Size (BTC)')?.value).toBe('0.006');
+    expect(previewInput('Price')?.value).toBe('60010');
+    // 0.006 BTC at 60,010: 360.06 USDC; under the best ask of 62,620 it rests, so the 1.5 bps maker rate: 0.054009.
+    const summary = host.querySelector('[data-testid="venue-ticket-preview-summary"]')!.textContent;
+    expect(summary).toContain('360.06');
+    expect(summary).toContain('0.054009');
+  });
+
+  it('a picked price cleared from its field is a market order again, at the best ask', () => {
+    renderFramed();
+    act(() => host.querySelector<HTMLButtonElement>('[data-testid="ladder-ask"]')!.click());
+    type('Price', '');
+    // 0.006 BTC at the best ask of 62,620: 375.72 USDC, at the 4.5 bps taker rate.
+    expect(host.querySelector('[data-testid="venue-ticket-preview-summary"]')!.textContent).toContain('375.72');
+  });
+
+  it('Short carries the ladder size and the side, and no price', () => {
+    renderFramed();
+    act(() => host.querySelector<HTMLButtonElement>('[data-testid="ladder-short"]')!.click());
+    expect(previewInput('Size (BTC)')?.value).toBe('0.006');
+    expect(previewInput('Price')).toBeNull();
+    const pressed = [...host.querySelectorAll('[data-testid="venue-ticket-preview"] [aria-pressed="true"]')];
+    expect(pressed.map((x) => x.textContent)).toEqual(['Short']);
+  });
+
+  it('on a market the venue takes no limit on, the price click says why it was not carried', () => {
+    world.markets = [{ ...BTC, orderTypes: ['market'] }];
+    renderFramed();
+    act(() => host.querySelector<HTMLButtonElement>('[data-testid="ladder-ask"]')!.click());
+    expect(previewInput('Size (BTC)')?.value).toBe('0.006');
+    expect(previewInput('Price')).toBeNull();
+    expect(host.querySelector('[data-testid="venue-ticket-preview"] [role="alert"]')?.textContent).toContain('60010');
+  });
+});
+
+describe("the desk's trading keys reach the order form before any wallet", () => {
+  const click = (id: string) => act(() => host.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!.click());
+
+  it('a limit buy key puts Long and a limit at the best ask; a market sell key puts Short and no price', () => {
+    renderFramed();
+    click('key-buy-limit');
+    expect(previewInput('Price')?.value).toBe('62620');
+    const pressed = () =>
+      [...host.querySelectorAll('[data-testid="venue-ticket-preview"] [aria-pressed="true"]')].map((x) => x.textContent);
+    expect(pressed()).toEqual(['Long']);
+    click('key-sell-market');
+    expect(previewInput('Price')).toBeNull();
+    expect(pressed()).toEqual(['Short']);
+  });
+
+  it('on a market the venue takes no limit on, the limit key says so and carries no price', () => {
+    world.markets = [{ ...BTC, orderTypes: ['market'] }];
+    renderFramed();
+    click('key-buy-limit');
+    expect(previewInput('Price')).toBeNull();
+    expect(host.querySelector('[data-testid="venue-ticket-preview"] [role="alert"]')?.textContent).toContain(
+      'takes no Limit orders on BTC-PERP',
+    );
+  });
+
+  it('the size key puts focus on the size field', () => {
+    renderFramed();
+    click('key-size');
+    expect(document.activeElement).toBe(previewInput('Size (BTC)'));
+  });
+});
 
 describe('the futures order form before any wallet or session', () => {
   it('shows size, leverage, the order value, margin and fee at the venue rates, and one action: make a wallet', () => {
@@ -175,6 +293,17 @@ describe('the futures order form before any wallet or session', () => {
     expect(go?.textContent).toContain('INTAFACED wallet');
     act(() => go!.click());
     expect(world.connect).toHaveBeenCalledWith(world.wallets[0]);
+  });
+
+  it('a wallet connected on another network than the venue’s is switched, never connected again', () => {
+    world.wallets = [{ info: { uuid: 'w1', name: 'INTAFACED wallet (TEST)' } }];
+    world.wrongNetwork = true;
+    render();
+    const go = host.querySelector<HTMLButtonElement>('[data-testid="venue-ticket-preview-go"]');
+    expect(go?.textContent).toBe('Switch your wallet to the venue’s network to trade');
+    act(() => go!.click());
+    expect(world.switchNetwork).toHaveBeenCalledTimes(1);
+    expect(world.connect).not.toHaveBeenCalled();
   });
 
   it('leverage above the venue maximum is refused in words, and the summary waits', () => {

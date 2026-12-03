@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { MemoryEventBus } from '@intafaced/events';
-import { subscribeSelfFreeze, subscribeSupportAccountFreeze, type SelfFreezeConsumers } from './self-freeze-events.js';
+import {
+  subscribeSelfFreeze,
+  subscribeStaffAccountFreeze,
+  subscribeSupportAccountFreeze,
+  type SelfFreezeConsumers,
+} from './self-freeze-events.js';
 
 // J-wallet-13 #1 at svc-trade's edge: identity's `selfFreezeApplied` reaches each of the three places svc-trade keeps an
 // agent permission (live runs, agent accounts and their assistant, own-agent allowances), once per freeze. Each part's
@@ -27,9 +32,27 @@ function recorder(failOnce: keyof SelfFreezeConsumers | null = null) {
     liveRuns: part('liveRuns'),
     agentOrders: part('agentOrders'),
     ownAgentTrading: part('ownAgentTrading'),
+    recurringBuys: part('recurringBuys'),
+    venueGrid: part('venueGrid'),
+    venueAutoTopUp: part('venueAutoTopUp'),
+    venueProtections: part('venueProtections'),
+    venueSpotConditionals: part('venueSpotConditionals'),
+    venueAlgo: part('venueAlgo'),
   };
   return { consumers, calls };
 }
+
+const ALL_NAMES = [
+  'liveRuns',
+  'agentOrders',
+  'ownAgentTrading',
+  'recurringBuys',
+  'venueGrid',
+  'venueAutoTopUp',
+  'venueProtections',
+  'venueSpotConditionals',
+  'venueAlgo',
+] as const;
 
 describe("the owner's own freeze event in svc-trade (J-wallet-13 #1)", () => {
   it('revokes in every part for the frozen person, and a second delivery of the same freeze is one revoke', async () => {
@@ -39,25 +62,21 @@ describe("the owner's own freeze event in svc-trade (J-wallet-13 #1)", () => {
     const payload = { userId: USER, freezeId: FREEZE, since: '2026-11-18T06:00:00.000Z' };
     await bus.publish('selfFreezeApplied', payload, { idempotencyKey: key(FREEZE) });
     await bus.publish('selfFreezeApplied', payload, { idempotencyKey: key(FREEZE) });
-    expect(calls).toEqual([
-      ['liveRuns', USER],
-      ['agentOrders', USER],
-      ['ownAgentTrading', USER],
-    ]);
+    expect(calls).toEqual(ALL_NAMES.map((n) => [n, USER]));
   });
 
   it('a part that fails leaves the event unfinished: every part still ran, and the redelivery finishes it', async () => {
     const bus = new MemoryEventBus('svc-identity');
-    const { consumers, calls } = recorder('agentOrders');
+    const { consumers, calls } = recorder('venueGrid');
     await subscribeSelfFreeze(bus, consumers);
     const payload = { userId: USER, freezeId: FREEZE, since: '2026-11-18T06:00:00.000Z' };
     await expect(bus.publish('selfFreezeApplied', payload, { idempotencyKey: key(FREEZE) })).rejects.toThrow(/delivered again/);
-    expect(calls.map(([name]) => name)).toEqual(['liveRuns', 'agentOrders', 'ownAgentTrading']);
+    expect(calls.map(([name]) => name)).toEqual([...ALL_NAMES]);
     await bus.publish('selfFreezeApplied', payload, { idempotencyKey: key(FREEZE) });
-    expect(calls).toHaveLength(6);
+    expect(calls).toHaveLength(ALL_NAMES.length * 2);
     // Done now: a third delivery changes nothing.
     await bus.publish('selfFreezeApplied', payload, { idempotencyKey: key(FREEZE) });
-    expect(calls).toHaveLength(6);
+    expect(calls).toHaveLength(ALL_NAMES.length * 2);
   });
 
   it('a deployment with the user-venue door off has no part to revoke and takes the event', async () => {
@@ -82,10 +101,19 @@ describe("a support agent's account freeze event in svc-trade (J-support-public-
     const supportKey = `identity.support_account_freeze.frozen:${FREEZE}`;
     await bus.publish('supportAccountFrozen', payload, { idempotencyKey: supportKey });
     await bus.publish('supportAccountFrozen', payload, { idempotencyKey: supportKey });
-    expect(calls).toEqual([
-      ['liveRuns', USER],
-      ['agentOrders', USER],
-      ['ownAgentTrading', USER],
-    ]);
+    expect(calls).toEqual(ALL_NAMES.map((n) => [n, USER]));
+  });
+});
+
+describe("a founder's account freeze event in svc-trade (J-ops-console-04 #1)", () => {
+  it('revokes in every part for the frozen customer, once per freeze', async () => {
+    const bus = new MemoryEventBus('svc-identity');
+    const { consumers, calls } = recorder();
+    await subscribeStaffAccountFreeze(bus, consumers);
+    const payload = { userId: USER, freezeId: FREEZE, since: '2026-11-29T16:00:00.000Z' };
+    const staffKey = `identity.staff_account_freeze.frozen:${FREEZE}`;
+    await bus.publish('staffAccountFrozen', payload, { idempotencyKey: staffKey });
+    await bus.publish('staffAccountFrozen', payload, { idempotencyKey: staffKey });
+    expect(calls).toEqual(ALL_NAMES.map((n) => [n, USER]));
   });
 });

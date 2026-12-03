@@ -89,6 +89,7 @@ const FACTS = [
   ['Ne l’enregistrez pas encore une deuxième fois.', 'French of the allowed “Do not save it again yet”'],
   ['Tu n’as pas encore de worker', 'French: an empty worker list'],
   ['Do not save it again yet.', 'an instruction while a duplicate check runs'],
+  ["notYet: 'Not yet',", 'the beta’s closing question, “Would you move your trading here?”: a tester’s own answer, not a promise'],
   ['Bot policy: not yet published', 'a journey step’s own words: the owner’s policy has no text, and the page shows it once it has'],
 ];
 const withoutFacts = (line) => FACTS.reduce((rest, [phrase]) => rest.split(phrase).join(' '), line);
@@ -287,7 +288,8 @@ const noHandSchema = {
 // ---------------------------------------------------------------------------------------------------------------------
 // garden/no-screen-literal: screen files take their words from a copy catalogue (Text, t() or defineCopy)
 // (was apps/customer/src/shared/no-new-screen-literals.test.ts, which judged only the files a branch added).
-const SCREENS = 'apps/customer/src/screens/';
+// A screen's folder: features/<id>/screen/ (tooling/shape/feature-folders.mjs moved them there), or the desk's screens/<id>/.
+const SCREEN_FILE = /^apps\/customer\/src\/(?:screens\/|features\/[^/]+\/screen\/)/u;
 const LITERAL_EXEMPT = /literal-text-ok:[ \t]*\S[^\n]{8,}/u;
 const INLINE_TEXT = /(?<![=-])>([^<>{}=;()?:&|]{1,400})<(?=\/|[A-Za-z])/gu;
 const STRING_CHILD = /(?<=>)\s*\{\s*(['"`])([^'"`\n]{1,300})\1\s*\}/gu;
@@ -299,7 +301,7 @@ const WORD = /\p{L}{2,}/u;
 
 /** The typed-in words a screen file renders outside a catalogue, as [line, text], or none. */
 export function screenLiterals(path, text) {
-  if (!path || !path.startsWith(SCREENS) || !path.endsWith('.tsx') || /\.test\.tsx$|\.spec\.tsx$|__fixtures__\//u.test(path)) return [];
+  if (!path || !SCREEN_FILE.test(path) || !path.endsWith('.tsx') || /\.test\.tsx$|\.spec\.tsx$|__fixtures__\//u.test(path)) return [];
   if (LITERAL_EXEMPT.test(text)) return [];
   const code = stripComments(text);
   const starts = [0];
@@ -336,7 +338,7 @@ const noScreenLiteral = {
   meta: { type: 'problem', docs: { description: 'Screens take their words from a copy catalogue.' } },
   create(context) {
     const path = repoPath(context);
-    if (!path || !path.startsWith(SCREENS)) return {};
+    if (!path || !SCREEN_FILE.test(path)) return {};
     return {
       Program() {
         // Comment stripping keeps line breaks only for block comments that hold none; line numbers are read from the stripped
@@ -364,7 +366,7 @@ const noScreenLiteral = {
 // garden/own-gap-wording: in the shell, Home, notifications, public and Web3 copy, our own missing back end is never
 // "not connected" (was apps/customer/src/shared/own-gap-wording.test.ts; its list of known lines is now a suppression with
 // its reason on each line, so a reworded line leaves an unused suppression behind).
-const OWN_GAP_FOLDERS = ['app/', 'screens/home/', 'screens/notifications/', 'features/public/', 'features/protocol/'].map(
+const OWN_GAP_FOLDERS = ['app/', 'features/home/screen/', 'screens/notifications/', 'features/public/', 'features/protocol/'].map(
   (f) => CUSTOMER + f,
 );
 const WORDING =

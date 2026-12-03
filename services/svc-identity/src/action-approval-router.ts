@@ -17,6 +17,7 @@ import {
   type ApprovalSubject,
 } from './auth/action-approval-audience.js';
 import { AuthError, type AuthService } from './auth/auth-service.js';
+import { TradeIdentityAuthError } from './auth/trade-identity-auth.js';
 import { userCopy } from './user-copy.js';
 import {
   IDENTITY_ACTION_APPROVAL_REJECT,
@@ -118,12 +119,19 @@ function toTrpc(err: unknown): never {
     throw new TRPCError({ code, message: `${err.message} [${err.code}]`, cause: err });
   }
   if (err instanceof AuthError) throw factorToTrpc(err);
+  if (err instanceof TradeIdentityAuthError) {
+    throw new TRPCError({ code: 'FORBIDDEN', message: `${err.message} [${err.code}]`, cause: err });
+  }
   throw err;
 }
 
 export function createActionApprovalRouter(
   svc: ActionApprovalService,
-  deps: { readonly verifyFactor?: SamePersonFactorVerifier; readonly privilegedUserIds?: readonly string[] } = {},
+  deps: {
+    readonly verifyFactor?: SamePersonFactorVerifier;
+    readonly privilegedUserIds?: readonly string[];
+    readonly assertStaffSessionLive?: (sessionId: string, userId: string) => Promise<void>;
+  } = {},
 ) {
   const privilegedUserIds = deps.privilegedUserIds ?? [];
 
@@ -355,6 +363,9 @@ export function createActionApprovalRouter(
         .mutation(async ({ ctx, input }) => {
           try {
             requireMfa(ctx.principal);
+            if (deps.assertStaffSessionLive) {
+              await deps.assertStaffSessionLive(ctx.principal.sid, ctx.principal.userId);
+            }
             if (input.targetService !== 'svc-edge') {
               throw new TRPCError({
                 code: 'FORBIDDEN',

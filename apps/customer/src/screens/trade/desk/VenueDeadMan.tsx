@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { usePreferences } from '../../../shared/preferences';
-import { usePolled } from '../../../features/protocol/wallet/use-polled';
+import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import { draftId, keys, type VenueUp } from '../../../features/trade/venue-api';
 import { useVenueApi, VENUE_POLL_MS, type ActionResult, type RunAction } from '../../../features/trade/venue/VenueKit';
 import { Button } from '@intafaced/ui/lit';
@@ -30,7 +30,7 @@ export function VenueDeadMan({ status, owner, run }: { status: VenueUp; owner: s
   const [ask, signing] = useAsk(run);
   const offered = status.scheduledCancel ?? null;
   const choices = deadManChoices(offered?.timeoutsSec);
-  const read = usePolled(
+  const read = useVenueRead(
     (signal) => (owner && offered ? venue.scheduledCancel(owner, signal) : Promise.resolve(null)),
     `scheduled-cancel:${owner ?? ''}:${offered ? 'on' : 'off'}`,
     VENUE_POLL_MS,

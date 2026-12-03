@@ -1,5 +1,6 @@
 import { TRPCError } from '@trpc/server';
 import { supportMacroSaveInputSchema, supportMacroSchema } from '@intafaced/contracts/support-macros';
+import { SUPPORT_MACRO_SAVE_ACTION, supportMacroSavePayloadHash } from '@intafaced/contracts/support-settings-approval';
 import { scopedProcedure } from '@intafaced/contracts/trpc';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import {
@@ -8,17 +9,23 @@ import {
   SUPPORT_DESK_SIGNATURE,
   SUPPORT_DESK_SIGNATURE_SET,
 } from '@intafaced/contracts/support-desk-procedures';
-import { MacroError, type DeskMacros } from './desk-macros.js';
-import { requireSupportOps } from './support-service.js';
+import { consumeSupportApproval, unwiredApprovalConsumer, type ActionApprovalConsumer } from './action-approval-consume.js';
+import { MACRO_NOT_LEAD, MacroError, type DeskMacros } from './desk-macros.js';
+import { requireSupportOps, type SupportService } from './support-service.js';
 import { mapError } from './router.js';
 import { supportRefusal } from './record-refusal.js';
 import { userCopy } from './user-copy.js';
 
 /**
  * Macros and signatures (SP-desk-02). Every procedure is the desk's (`support:ops`). `macros` and `macroApply` are any
- * agent's; `macroSave` is a lead's. `signature` and `signatureSet` read and write the caller's own signature only.
+ * agent's; `macroSave` is a lead's and consumes a second-person identity action approval (until `support:admin` exists).
+ * `signature` and `signatureSet` read and write the caller's own signature only.
  */
-export function macroProcedures(macros: DeskMacros) {
+export function macroProcedures(
+  macros: DeskMacros,
+  support: Pick<SupportService, 'listStaff'>,
+  approvals: ActionApprovalConsumer = unwiredApprovalConsumer(),
+) {
   return {
     macros: mountRecord(
       SUPPORT_DESK_MACROS,
@@ -34,8 +41,18 @@ export function macroProcedures(macros: DeskMacros) {
       .output(supportMacroSchema)
       .mutation(async ({ ctx, input }) => {
         requireSupportOps(ctx.principal!);
+        const actorId = ctx.principal!.userId;
+        const actor = (await support.listStaff()).find((member) => member.userId === actorId);
+        if (actor?.role !== 'lead') mapMacro(new MacroError(MACRO_NOT_LEAD));
+        const approval = await consumeSupportApproval(approvals, {
+          input,
+          actionType: SUPPORT_MACRO_SAVE_ACTION,
+          payloadHash: supportMacroSavePayloadHash(input),
+          requestId: `support.macro:${input.macroId ?? input.shortcode}:r${input.expectedRevision + 1}`,
+          actorId,
+        });
         try {
-          return await macros.save(ctx.principal!.userId, input);
+          return await macros.save(actorId, input, approval);
         } catch (err) {
           mapMacro(err);
         }

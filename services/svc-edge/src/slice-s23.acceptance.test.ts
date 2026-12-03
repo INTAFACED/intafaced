@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { MemorySharedRequestBudget, admitCountedOrder, rateLimitReadiness } from './hardening.js';
 import { KillSwitchState, MemorySharedKillStore } from './kill-switch.js';
 import { CallerOpenOrders, cancelAllWhileTradeMayBeKilled, placeWhileTradeMayBeKilled } from './trade-kill-release.js';
-import { PrivateTradeWindow, TRADE_OWNER_REPLAY_WINDOW_SECONDS } from './trade-replay-window.js';
+import * as tradeReplayWindow from './trade-replay-window.js';
+import { PrivateTradeWindow } from './trade-replay-window.js';
 import { PLANE_FLAG_TIMEOUT_MS, TradingPlanes } from './trading-planes.js';
 
 const OPERATOR = '11111111-1111-4111-8111-111111111111';
@@ -108,15 +109,25 @@ describe('TRD-0236 cancel-all while trade is killed', () => {
 describe('TRD-0433 private trade replay window', () => {
   const now = new Date('2026-10-18T03:00:00.000Z');
   const nowSeconds = Math.floor(now.getTime() / 1000);
+  const ownerWindowSeconds = 300;
+
+  it('does not export a fixed owner replay window constant', () => {
+    expect('TRADE_OWNER_REPLAY_WINDOW_SECONDS' in tradeReplayWindow).toBe(false);
+    expect(Object.keys(tradeReplayWindow).filter((key) => /WINDOW_SECONDS/i.test(key))).toEqual([]);
+  });
 
   it('refuses a signed place timestamped earlier than the owner window and opens nothing', () => {
     let opened = 0;
-    const window = new PrivateTradeWindow(now, () => {
-      opened += 1;
-      return { orderId: 'ord-should-not-exist' };
-    });
+    const window = new PrivateTradeWindow(
+      now,
+      () => {
+        opened += 1;
+        return { orderId: 'ord-should-not-exist' };
+      },
+      ownerWindowSeconds,
+    );
     const refused = window.submit({
-      timestampSeconds: nowSeconds - TRADE_OWNER_REPLAY_WINDOW_SECONDS - 1,
+      timestampSeconds: nowSeconds - ownerWindowSeconds - 1,
       clientOrderId: 'cid-stale',
     });
     expect(refused).toEqual({ ok: false, code: 'timestamp_outside_window' });
@@ -124,12 +135,49 @@ describe('TRD-0433 private trade replay window', () => {
     expect(window.count()).toBe(0);
   });
 
+  it('enforces the window passed by the caller and refuses a non-positive window', () => {
+    let opened = 0;
+    const shortWindow = new PrivateTradeWindow(
+      now,
+      () => {
+        opened += 1;
+        return { orderId: 'ord-should-not-exist' };
+      },
+      60,
+    );
+    expect(
+      shortWindow.submit({
+        timestampSeconds: nowSeconds - 61,
+        clientOrderId: 'cid-outside-caller-window',
+      }),
+    ).toEqual({ ok: false, code: 'timestamp_outside_window' });
+    expect(opened).toBe(0);
+
+    const zeroWindow = new PrivateTradeWindow(
+      now,
+      () => {
+        opened += 1;
+        return { orderId: 'ord-should-not-exist' };
+      },
+      0,
+    );
+    expect(zeroWindow.submit({ timestampSeconds: nowSeconds, clientOrderId: 'cid-zero-window' })).toEqual({
+      ok: false,
+      code: 'timestamp_outside_window',
+    });
+    expect(opened).toBe(0);
+  });
+
   it('returns the original order for the same client order id inside the window', () => {
     let opened = 0;
-    const window = new PrivateTradeWindow(now, () => {
-      opened += 1;
-      return { orderId: 'ord-1' };
-    });
+    const window = new PrivateTradeWindow(
+      now,
+      () => {
+        opened += 1;
+        return { orderId: 'ord-1' };
+      },
+      ownerWindowSeconds,
+    );
     const first = window.submit({ timestampSeconds: nowSeconds - 10, clientOrderId: 'cid-1' });
     const again = window.submit({ timestampSeconds: nowSeconds - 3, clientOrderId: 'cid-1' });
     expect(first).toEqual({ ok: true, duplicate: false, order: { orderId: 'ord-1', clientOrderId: 'cid-1' } });

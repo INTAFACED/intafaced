@@ -38,10 +38,12 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
 
-      # Every attempt of this workflow on main counts against the cap of 2 ever, whatever its result: a failed one may
-      # still have spent. A re-run keeps its run id and raises its attempt, so attempts are summed: each other run's
-      # run_attempt, plus this run's earlier attempts. More need the owner's yes again.
-      - name: Count earlier runs
+      # Durable cap (at most 2 runs ever, #12387): packages/venue-hyperliquid/scripts/faucet-activations.json commits
+      # every run that has already spent so Actions run expiry or deletion can never reset the counter. Any live run on
+      # main not yet in that file (plus this run's earlier attempts) is added on top so back-to-back dispatches cannot
+      # exceed the cap either. faucet-activate.ts also enforces faucet-activations.json directly. More need the owner's
+      # yes again.
+      - name: Count durable activations
         id: count
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -50,9 +52,28 @@ jobs:
           RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |
           set -euo pipefail
-          n="$(gh api --paginate "repos/$REPO/actions/workflows/hl-faucet-activate.yml/runs?branch=main&per_page=100" \
-            --jq ".workflow_runs[] | select(.id != $RUN_ID) | .run_attempt" | awk '{ s += $1 } END { print s + 0 }')"
-          n=$((n + RUN_ATTEMPT - 1))
+          runs_json="$(gh api --paginate "repos/$REPO/actions/workflows/hl-faucet-activate.yml/runs?branch=main&per_page=100" \
+            --jq '.workflow_runs[] | {id, run_attempt}' | jq -s '.')"
+          n="$(RUNS_JSON="$runs_json" node -e "
+            const fs = require('node:fs');
+            const doc = JSON.parse(fs.readFileSync('packages/venue-hyperliquid/scripts/faucet-activations.json', 'utf8'));
+            if (!Array.isArray(doc.activations)) throw new Error('faucet-activations.json has no activations array');
+            const seen = new Set();
+            for (const a of doc.activations) {
+              if (!Number.isInteger(a.runId) || a.runId <= 0) throw new Error('invalid runId in faucet-activations.json');
+              seen.add(a.runId);
+            }
+            const selfId = Number(process.env.RUN_ID);
+            const attempt = Number(process.env.RUN_ATTEMPT);
+            const live = JSON.parse(process.env.RUNS_JSON || '[]');
+            let extra = 0;
+            for (const r of live) {
+              if (r.id !== selfId && !seen.has(r.id)) extra += Number(r.run_attempt) || 1;
+            }
+            const total = seen.size + extra + Math.max(0, attempt - 1);
+            console.error('committed activations:', seen.size, 'unrecorded live attempts:', extra, 'earlier total:', total);
+            console.log(total);
+          ")"
           echo "earlier attempts: $n"
           echo "n=$n" >> "$GITHUB_OUTPUT"
 

@@ -3,7 +3,7 @@ import { useMemo, useRef, useState } from 'react';
 import './exchange-desk.css';
 import { usePreferences } from '../../../shared/preferences';
 import { maintenanceOf } from '../../../shared/market-maintenance';
-import { usePolled } from '../../../features/protocol/wallet/use-polled';
+import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import { draftId, keys, type OrderIntent, type VenueMarket, type VenueOrder, type VenueUp } from '../../../features/trade/venue-api';
 import {
   FillsTable,
@@ -40,6 +40,7 @@ import { flowMarketOf } from './venue-flow';
 import { spotVenueCopy } from './venue-copy';
 import { VenueMarketPanel } from './VenueMarketData';
 import { VenueChartOrders } from './VenueChartOrders';
+import { WorkbenchLink } from './ChartPanel';
 import { NotOfferedTypes, TicketSideSwitch, VenueSelfTradeSelect, VenueTifSelect } from './VenueOrderOptions';
 import { VenueConditionalOrders } from './VenueConditionalOrders';
 import { VenueMarketRules } from './VenueMarketRules';
@@ -52,15 +53,16 @@ import {
   pendingOrders,
   slippageLimit,
   type DepositRoute,
-  type DeskTif,
   type PendingOrder,
   type VenueOrderType,
   type VenueSide,
 } from './venue-desk';
 import { useTradeAccess } from './venue-access';
+import { useSpotTif } from './use-spot-tif';
 import { FeeCurrencyRow } from './VenueReviewRows';
 import { DepositDialog, VenueAccountPanel, WithdrawalTracker, WithdrawDialog, flattenable } from './VenueAccountPanel';
 import { VenueSideForm, type TicketHandle } from './VenueSideForm';
+import { useTicketRates } from './use-ticket-rates';
 import { VenueDeskTicker, venueMaintenanceLine } from './VenueDeskTicker';
 import { PendingCheck } from './VenuePending';
 import { useCancelledOrders, useFilledOrders } from './venue-order-reads';
@@ -86,7 +88,7 @@ export function VenueSpotDesk({
   const access = useTradeAccess();
   const [type, setType] = useState<VenueOrderType>('limit');
   const [ticketSide, setTicketSide] = useState<VenueSide>('buy');
-  const [tif, setTif] = useState<DeskTif>('GTC');
+  const [tif, setTif] = useSpotTif(market);
   // Good till date (J-cex-spot-03 #7): the expiry the person picks, as the field holds it; a past time places nothing.
   const [expiry, setExpiry] = useState('');
   const expireAt = tif === 'GTD' && expiryIsFuture(expiry, Date.now()) ? expiryOf(expiry) : null;
@@ -118,7 +120,7 @@ export function VenueSpotDesk({
   const [settledKeys, setSettledKeys] = useState<string[]>([]);
   const tags = useMemo(() => (owner ? heldTags(owner) : null), [owner]);
   const tagOf = (clientOrderId: string) => tags?.get(clientOrderId);
-  const best = usePolled((signal) => venue.bestPrices(market.symbol, signal), `best:${market.symbol}`, VENUE_POLL_MS);
+  const best = useVenueRead((signal) => venue.bestPrices(market.symbol, signal), `best:${market.symbol}`, VENUE_POLL_MS);
   const cancelled = useCancelledOrders(owner, [
     ...cancelledKeys,
     ...cancelledElsewhere.map((clientOrderId) => ({ key: '', clientOrderId })),
@@ -157,13 +159,7 @@ export function VenueSpotDesk({
     (x): x is VenueOrderType => (x === 'limit' || x === 'market') && !(x === 'market' && marketDisabledReason !== null),
   );
   const activeType: VenueOrderType = offeredTypes.includes(type) ? type : 'limit';
-  const fee = (m: VenueMarket['makerFeeBps']) => (m.known ? v('Fee bps', { bps: m.value }) : v('Not known'));
-  const feeLine = v('Fee line spot', {
-    symbol: market.symbol,
-    maker: fee(market.makerFeeBps),
-    taker: fee(market.takerFeeBps),
-    builder: status.builder ? v('Fee bps', { bps: status.builder.feeBps }) : v('Builder fee blank spot'),
-  });
+  const { rates, feeLine } = useTicketRates(market, status);
 
   async function cancel(order: VenueOrder): Promise<CancelOutcome> {
     if (!order.venueClientOrderId) return 'refused';
@@ -310,6 +306,7 @@ export function VenueSpotDesk({
                 </select>
               </label>
             ) : null}
+            <WorkbenchLink symbol={market.symbol} />
             <Button size="sm" aria-pressed={dom.open} data-testid="dk-open-dom" onClick={toggleDom}>
               {dom.open ? f('Close DOM') : f('Open DOM')}
             </Button>
@@ -436,6 +433,7 @@ export function VenueSpotDesk({
                 waiting={pending.length > 0}
                 settledKeys={settledKeys}
                 handle={side === 'sell' ? sellHandle : buyHandle}
+                rates={rates}
               />
             ))}
           </div>

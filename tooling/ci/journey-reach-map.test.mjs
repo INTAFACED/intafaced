@@ -821,6 +821,72 @@ test('planted: where the map cannot know who loads a customer file, it is full',
   assert.match(sel.why, /nothing but tests/);
 });
 
+test('planted: a screen no journey opened takes none from the registry that loads it only when it opens (#12739)', () => {
+  // The perp desk as customerImporters reads it here: every journey runs screens.ts, none opened the desk.
+  const desk = `${SRC}/screens/trade/perps`;
+  const real = customerImporters();
+  const own = (f) => f.startsWith(`${desk}/`);
+  const every = LOADERS.journeys.map((_, i) => i);
+  const [bank] = LOADERS.customer[`${SRC}/features/bank/Cards.tsx`];
+  const perps = {
+    ...LOADERS,
+    customer: {
+      ...LOADERS.customer,
+      ...Object.fromEntries(
+        Object.values(real.importers)
+          .flat()
+          .filter((f) => f.startsWith(`${SRC}/`) && !own(f))
+          .map((f) => [f, [bank]]),
+      ),
+      [`${SRC}/app/screens.ts`]: every,
+      [`${SRC}/app/rooms/trade.ts`]: every,
+    },
+    importers: Object.fromEntries(Object.entries(real.importers).filter(([f]) => own(f))),
+    screens: [`${desk}/index.tsx`],
+  };
+  const ask = (path, texts = [], based = [], map = perps) => pathReach(map, path, false, at(texts, { based, map }));
+  // What #12713 and #12714 changed of the desk: no journey, so the pull request runs its bounded set (pullPick).
+  for (const f of ['DeskChartSettings.tsx', 'PerpsChart.tsx', 'settings-copy.ts', 'DeskSettings.tsx', 'desk-sounds.ts', 'index.tsx'])
+    assert.match(ask(`${desk}/${f}`, [[`${desk}/${f}`, "'/trade/perps'"]]).full ?? '', /^no journey was recorded running/, f);
+  const wide = (why, r) => assert.deepEqual(r.journeys, every, why);
+  const frame = `${desk}/PerpsFrame.tsx`;
+  const home = `${SRC}/features/home/Home.tsx`;
+  wide('a map built before screens were told apart', ask(frame, [], [], { ...perps, screens: undefined }));
+  wide('the registry changed', ask(frame, [[`${SRC}/app/screens.ts`, '']]));
+  wide('a room changed: the cutover points /trade/futures at the desk (#11379)', ask(frame, [[`${SRC}/app/rooms/trade.ts`, '']]));
+  wide('the cutover’s own room line', ask(`${SRC}/app/rooms/trade.ts`));
+  wide('main added a link to it since the map', ask(frame, [[home, 'go(`/trade/perps?symbol=BTC`)']], [home]));
+  wide('a screen newer than the map’s', ask(frame, [], [], { ...perps, screens: [] }));
+  assert.ok(
+    ask(frame, [[home, "import { x } from '../../screens/trade/perps/copy';"]], [home]).full,
+    'an import of its copy opens nothing',
+  );
+  // Loaded the ordinary way by a file a journey ran: that file's journeys.
+  const also = { ...perps, importers: { ...perps.importers, [frame]: [...perps.importers[frame], `${SRC}/features/bank/Cards.tsx`] } };
+  assert.deepEqual(ask(frame, [], [], also).journeys, [bank]);
+});
+
+test('customerImporters: a screen loaded the ordinary way too, or one that only passes a component on, is not told apart', () => {
+  assert.ok(customerImporters().screens?.includes(`${SRC}/screens/trade/perps/index.tsx`), 'screens.ts loads the desk only when it opens');
+  const dir = mkdtempSync(join(tmpdir(), 'reach-screens-'));
+  const put = (f, text) => {
+    mkdirSync(join(dir, SRC, posix.dirname(f)), { recursive: true });
+    writeFileSync(join(dir, SRC, f), text);
+  };
+  try {
+    const lazy = ['a', 'b', 'c'].map((n) => `  ${n}: () => import('../screens/${n}'),\n`).join('');
+    put('app/screens.ts', `import B from '../screens/b';\nconst loaders = {\n${lazy}};\n`);
+    put('screens/a/index.tsx', 'export default function Screen() {}\n');
+    put('screens/b/index.tsx', 'export default function Screen() {}\n');
+    put('screens/c/index.tsx', "export { default } from './C';\n");
+    execFileSync('git', ['init', '-q'], { cwd: dir });
+    execFileSync('git', ['add', '-A'], { cwd: dir });
+    assert.deepEqual(customerImporters(dir).screens, [`${SRC}/screens/a/index.tsx`]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('headWanted, the seal and the touch job: the head is read only for a customer file the map has no record of', async () => {
   const fresh = `${SRC}/features/tax/New.tsx`;
   const index = `${SRC}/features/tax/index.ts`;
@@ -1330,6 +1396,7 @@ test('planted: verify reads the workspace inputs from the checkout it is given, 
     const files = execFileSync('git', ['ls-tree', '--name-only', `${head}:apps/customer/tests/real-app`], {
       cwd: ROOT_DIR,
       encoding: 'utf8',
+      maxBuffer: 256 * 1024 * 1024,
     })
       .split('\n')
       .filter((f) => /^J-.*\.pw\.mjs$/.test(f));

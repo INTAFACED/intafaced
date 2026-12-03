@@ -21,7 +21,7 @@ import {
   payoutApprovalSchema,
 } from './merchant-control.js';
 import { payCustodyOpenItemsInputSchema, payCustodyOpenItemsReplySchema } from './pay-custody-deposit.js';
-import { depositFreezeViewSchema } from './pay-deposit-freezes.js';
+import { depositFreezeViewSchema, depositFreezeResultSchema, depositUnfreezeResultSchema } from './pay-deposit-freezes.js';
 import {
   founderDisputeListInputSchema,
   founderDisputeListSchema,
@@ -60,6 +60,10 @@ import {
   categoryPolicyHistoryInputSchema,
   categoryPolicyListInputSchema,
   categoryPolicyViewSchema,
+  categoryPolicyPreviewInputSchema,
+  categoryPolicyPreviewSchema,
+  categoryPolicySetInputSchema,
+  businessCategorySchema,
 } from './business-category.js';
 import { jsonValueSchema } from './procedure-strict-schema.js';
 import { payPageSchema } from './pay-merchant-reads.js';
@@ -960,5 +964,407 @@ export const PAY_FOUNDER_ADMIN_CONTROL_APPROVALS_DECIDE = defineProcedure({
       },
     },
     { verdict: 'refuse', input: 42 },
+  ],
+});
+
+/** The approver names the hash they read, so an approval can never ride a different payload. */
+export const decideInputSchema = z.object({ taskId: id, payloadHash: hash }).strict();
+
+export const PAY_FOUNDER_ADMIN_CUSTODY_TASKS_APPROVE = defineProcedure({
+  ...base,
+  name: 'pay.founderAdmin.custody.tasks.approve',
+  kind: 'mutation',
+  path: 'founderAdmin.custody.tasks.approve',
+  access: { caller: 'founder' },
+  refusals: {},
+  input: decideInputSchema,
+  output: taskViewSchema,
+  samples: [
+    {
+      verdict: 'accept',
+      input: {
+        taskId: '11111111-1111-4111-8111-111111111111',
+        payloadHash: '0000000000000000000000000000000000000000000000000000000000000000',
+      },
+    },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const PAY_FOUNDER_ADMIN_CUSTODY_TASKS_REJECT = defineProcedure({
+  ...base,
+  name: 'pay.founderAdmin.custody.tasks.reject',
+  kind: 'mutation',
+  path: 'founderAdmin.custody.tasks.reject',
+  access: { caller: 'founder' },
+  refusals: {},
+  input: decideInputSchema,
+  output: taskViewSchema,
+  samples: [
+    {
+      verdict: 'accept',
+      input: {
+        taskId: '11111111-1111-4111-8111-111111111111',
+        payloadHash: '0000000000000000000000000000000000000000000000000000000000000000',
+      },
+    },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const networkIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,32}$/);
+
+export const addressSchema = z.string().min(1).max(256).regex(/^\S+$/);
+
+/**
+ * The registries hold routing data and never a credential. Strict input schemas
+ * already reject an unknown `secret` or `apiKey` field. This guard covers the
+ * remaining door: a secret pasted into a free-text field (display name, reason).
+ * It is a tripwire, not a vault: it errs towards refusing.
+ */
+export const PATTERNS: readonly RegExp[] = [
+  /-----BEGIN [A-Z ]*(PRIVATE KEY|CERTIFICATE|PGP)/i,
+  /\b0x[0-9a-fA-F]{64}\b/,
+  /\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{8,}/,
+  /\bAKIA[0-9A-Z]{16}\b/,
+  /\bgh[pousr]_[A-Za-z0-9]{20,}/,
+  /\bxox[baprs]-[A-Za-z0-9-]{10,}/,
+  /\bey[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}/,
+  /\b(?:api[ _-]?key|api[ _-]?secret|secret|passphrase|password|private[ _-]?key|token|bearer)\b\s*[:=]/i,
+  /\bbearer\s+[A-Za-z0-9._~+/-]{16,}/i,
+  // Any single unbroken token of 32+ key-like characters mixing letters and digits.
+  /(?=[A-Za-z0-9+/=_-]*[A-Za-z])(?=[A-Za-z0-9+/=_-]*\d)[A-Za-z0-9+/=_-]{32,}/,
+];
+
+export function looksLikeSecret(value: string): boolean {
+  return PATTERNS.some((p) => p.test(value));
+}
+
+export const noSecret = (value: string) => !looksLikeSecret(value);
+
+export const NO_SECRET_MESSAGE = 'registries.secret_like_value: credentials are never stored in a registry';
+
+export const reasonSchema = z.string().trim().min(3).max(500).refine(noSecret, NO_SECRET_MESSAGE);
+
+export const depositFreezeInputSchema = z
+  .object({ userId: userIdSchema, networkId: networkIdSchema, address: addressSchema, reason: reasonSchema })
+  .strict();
+
+export const depositUnfreezeInputSchema = z
+  .object({
+    userId: userIdSchema,
+    networkId: networkIdSchema,
+    address: addressSchema,
+    /** The open freeze this unfreeze lifts; a freeze lifted and placed again since needs a new approval. */
+    freezeId: z.string().uuid(),
+    reason: reasonSchema,
+    approvalId: z.string().max(128).nullish(),
+    operationId: z.string().max(128).nullish(),
+  })
+  .strict();
+
+export const depositActionInputSchema = z.object({ depositId: z.string().uuid(), reason: reasonSchema }).strict();
+
+export const releaseResultSchema = z.object({ deposit: heldDepositViewSchema, credited: z.boolean() }).strict();
+
+export const PAY_FOUNDER_ADMIN_DEPOSIT_FREEZES_FREEZE = defineProcedure({
+  ...base,
+  name: 'pay.founderAdmin.depositFreezes.freeze',
+  kind: 'mutation',
+  path: 'founderAdmin.depositFreezes.freeze',
+  access: { caller: 'founder' },
+  refusals: {},
+  input: depositFreezeInputSchema,
+  checks: { reason_holds: { at: 'input.reason', says: 'registries.secret_like_value: credentials are never stored in a registry' } },
+  output: depositFreezeResultSchema,
+  samples: [
+    { verdict: 'accept', input: { userId: 'USDC', networkId: 'A', address: 'USDC', reason: 'USDC' } },
+    { verdict: 'refuse', input: 42 },
+    {
+      verdict: 'refuse',
+      by: 'reason_holds',
+      input: { userId: 'USDC', networkId: 'A', address: 'USDC', reason: '0x1111111111111111111111111111111111111111' },
+    },
+  ],
+});
+
+export const PAY_FOUNDER_ADMIN_DEPOSIT_FREEZES_UNFREEZE = defineProcedure({
+  ...base,
+  name: 'pay.founderAdmin.depositFreezes.unfreeze',
+  kind: 'mutation',
+  path: 'founderAdmin.depositFreezes.unfreeze',
+  access: { caller: 'founder' },
+  refusals: {},
+  input: depositUnfreezeInputSchema,
+  checks: { reason_holds: { at: 'input.reason', says: 'registries.secret_like_value: credentials are never stored in a registry' } },
+  output: depositUnfreezeResultSchema,
+  samples: [
+    {
+      verdict: 'accept',
+      input: { userId: 'USDC', networkId: 'A', address: 'USDC', freezeId: '11111111-1111-4111-8111-111111111111', reason: 'USDC' },
+    },
+    { verdict: 'refuse', input: 42 },
+    {
+      verdict: 'refuse',
+      by: 'reason_holds',
+      input: {
+        userId: 'USDC',
+        networkId: 'A',
+        address: 'USDC',
+        freezeId: '11111111-1111-4111-8111-111111111111',
+        reason: '0x1111111111111111111111111111111111111111',
+      },
+    },
+  ],
+});
+
+export const PAY_FOUNDER_ADMIN_DEPOSIT_TRAVEL_RULE_MARK_COUNTERPARTY_PENDING = defineProcedure({
+  ...base,
+  name: 'pay.founderAdmin.depositTravelRule.markCounterpartyPending',
+  kind: 'mutation',
+  path: 'founderAdmin.depositTravelRule.markCounterpartyPending',
+  access: { caller: 'founder' },
+  refusals: {},
+  input: depositActionInputSchema,
+  checks: { reason_holds: { at: 'input.reason', says: 'registries.secret_like_value: credentials are never stored in a registry' } },
+  output: heldDepositViewSchema,
+  samples: [
+    { verdict: 'accept', input: { depositId: '11111111-1111-4111-8111-111111111111', reason: 'USDC' } },
+    { verdict: 'refuse', input: 42 },
+    {
+      verdict: 'refuse',
+      by: 'reason_holds',
+      input: { depositId: '11111111-1111-4111-8111-111111111111', reason: '0x1111111111111111111111111111111111111111' },
+    },
+  ],
+});
+
+export const PAY_FOUNDER_ADMIN_DEPOSIT_TRAVEL_RULE_RELEASE = defineProcedure({
+  ...base,
+  name: 'pay.founderAdmin.depositTravelRule.release',
+  kind: 'mutation',
+  path: 'founderAdmin.depositTravelRule.release',
+  access: { caller: 'founder' },
+  refusals: {},
+  input: depositActionInputSchema,
+  checks: { reason_holds: { at: 'input.reason', says: 'registries.secret_like_value: credentials are never stored in a registry' } },
+  output: releaseResultSchema,
+  samples: [
+    { verdict: 'accept', input: { depositId: '11111111-1111-4111-8111-111111111111', reason: 'USDC' } },
+    { verdict: 'refuse', input: 42 },
+    {
+      verdict: 'refuse',
+      by: 'reason_holds',
+      input: { depositId: '11111111-1111-4111-8111-111111111111', reason: '0x1111111111111111111111111111111111111111' },
+    },
+  ],
+});
+
+export const PAY_FOUNDER_ADMIN_CATEGORY_POLICY_PREVIEW = defineProcedure({
+  ...base,
+  name: 'pay.founderAdmin.categoryPolicy.preview',
+  kind: 'query',
+  path: 'founderAdmin.categoryPolicy.preview',
+  access: { caller: 'founder' },
+  refusals: {},
+  input: categoryPolicyPreviewInputSchema,
+  checks: {
+    category_policy_preview_input_holds: { at: 'input', says: 'Reserve terms and extra documents belong to a restricted category only' },
+    label_holds: { at: 'input.label', says: '2 to 120 characters' },
+    reserve_percent_holds: { at: 'input.reserve.percent', says: 'above 0' },
+    extra_documents_holds: { at: 'input.extraDocuments[]', says: '3 to 200 characters' },
+    reason_holds: { at: 'input.reason', says: '3 to 500 characters' },
+  },
+  output: categoryPolicyPreviewSchema,
+  samples: [
+    {
+      verdict: 'accept',
+      input: {
+        key: 'placeholder',
+        label: 'USDC',
+        class: 'restricted',
+        reserve: { percent: '100', holdDays: 1 },
+        extraDocuments: [],
+        expectedVersion: 1,
+        reason: 'USDC',
+      },
+    },
+    { verdict: 'refuse', input: 42 },
+    {
+      verdict: 'refuse',
+      by: 'category_policy_preview_input_holds',
+      input: {
+        key: 'placeholder',
+        label: 'USDC',
+        class: 'standard',
+        reserve: { percent: '100', holdDays: 1 },
+        extraDocuments: [],
+        expectedVersion: 1,
+        reason: 'USDC',
+      },
+    },
+    {
+      verdict: 'refuse',
+      by: 'label_holds',
+      input: {
+        key: 'placeholder',
+        label: '',
+        class: 'restricted',
+        reserve: { percent: '100', holdDays: 1 },
+        extraDocuments: [],
+        expectedVersion: 1,
+        reason: 'USDC',
+      },
+    },
+    {
+      verdict: 'refuse',
+      by: 'reserve_percent_holds',
+      input: {
+        key: 'placeholder',
+        label: 'USDC',
+        class: 'restricted',
+        reserve: { percent: '0', holdDays: 1 },
+        extraDocuments: [],
+        expectedVersion: 1,
+        reason: 'USDC',
+      },
+    },
+    {
+      verdict: 'refuse',
+      by: 'extra_documents_holds',
+      input: {
+        key: 'placeholder',
+        label: 'USDC',
+        class: 'restricted',
+        reserve: { percent: '100', holdDays: 1 },
+        extraDocuments: ['to'],
+        expectedVersion: 1,
+        reason: 'USDC',
+      },
+    },
+    {
+      verdict: 'refuse',
+      by: 'reason_holds',
+      input: {
+        key: 'placeholder',
+        label: 'USDC',
+        class: 'restricted',
+        reserve: { percent: '100', holdDays: 1 },
+        extraDocuments: [],
+        expectedVersion: 1,
+        reason: 'to',
+      },
+    },
+  ],
+});
+
+export const PAY_FOUNDER_ADMIN_CATEGORY_POLICY_SET = defineProcedure({
+  ...base,
+  name: 'pay.founderAdmin.categoryPolicy.set',
+  kind: 'mutation',
+  path: 'founderAdmin.categoryPolicy.set',
+  access: { caller: 'founder' },
+  refusals: {},
+  input: categoryPolicySetInputSchema,
+  checks: {
+    category_policy_set_input_holds: { at: 'input', says: 'Reserve terms and extra documents belong to a restricted category only' },
+    label_holds: { at: 'input.label', says: '2 to 120 characters' },
+    reserve_percent_holds: { at: 'input.reserve.percent', says: 'above 0' },
+    extra_documents_holds: { at: 'input.extraDocuments[]', says: '3 to 200 characters' },
+    reason_holds: { at: 'input.reason', says: '3 to 500 characters' },
+  },
+  output: businessCategorySchema,
+  outputChecks: { reserve_percent_holds: { at: 'output.reserve.percent', says: 'above 0' } },
+  samples: [
+    {
+      verdict: 'accept',
+      input: {
+        key: 'placeholder',
+        label: 'USDC',
+        class: 'restricted',
+        reserve: { percent: '100', holdDays: 1 },
+        extraDocuments: [],
+        expectedVersion: 1,
+        reason: 'USDC',
+        approvalId: 'USDC',
+        operationId: 'USDC',
+      },
+    },
+    { verdict: 'refuse', input: 42 },
+    {
+      verdict: 'refuse',
+      by: 'category_policy_set_input_holds',
+      input: {
+        key: 'placeholder',
+        label: 'USDC',
+        class: 'standard',
+        reserve: { percent: '100', holdDays: 1 },
+        extraDocuments: [],
+        expectedVersion: 1,
+        reason: 'USDC',
+        approvalId: 'USDC',
+        operationId: 'USDC',
+      },
+    },
+    {
+      verdict: 'refuse',
+      by: 'label_holds',
+      input: {
+        key: 'placeholder',
+        label: '',
+        class: 'restricted',
+        reserve: { percent: '100', holdDays: 1 },
+        extraDocuments: [],
+        expectedVersion: 1,
+        reason: 'USDC',
+        approvalId: 'USDC',
+        operationId: 'USDC',
+      },
+    },
+    {
+      verdict: 'refuse',
+      by: 'reserve_percent_holds',
+      input: {
+        key: 'placeholder',
+        label: 'USDC',
+        class: 'restricted',
+        reserve: { percent: '0', holdDays: 1 },
+        extraDocuments: [],
+        expectedVersion: 1,
+        reason: 'USDC',
+        approvalId: 'USDC',
+        operationId: 'USDC',
+      },
+    },
+    {
+      verdict: 'refuse',
+      by: 'extra_documents_holds',
+      input: {
+        key: 'placeholder',
+        label: 'USDC',
+        class: 'restricted',
+        reserve: { percent: '100', holdDays: 1 },
+        extraDocuments: ['to'],
+        expectedVersion: 1,
+        reason: 'USDC',
+        approvalId: 'USDC',
+        operationId: 'USDC',
+      },
+    },
+    {
+      verdict: 'refuse',
+      by: 'reason_holds',
+      input: {
+        key: 'placeholder',
+        label: 'USDC',
+        class: 'restricted',
+        reserve: { percent: '100', holdDays: 1 },
+        extraDocuments: [],
+        expectedVersion: 1,
+        reason: 'to',
+        approvalId: 'USDC',
+        operationId: 'USDC',
+      },
+    },
   ],
 });

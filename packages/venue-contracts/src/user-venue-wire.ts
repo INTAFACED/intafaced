@@ -282,10 +282,32 @@ export function encodeVenueWire(value: unknown): unknown {
 
 /** The inverse of `encodeVenueWire`. Throws `VenueWireError` on a money field that is not a decimal string. */
 export function decodeVenueWire<T>(value: unknown): T {
-  return decode(value, null) as T;
+  return decode(value, null, null) as T;
 }
 
-function decode(value: unknown, key: string | null): unknown {
+/**
+ * Fields typed `MaybeKnown<Amount>` in `user-venue.ts`: under these, `value` is money and a non-decimal string is refused,
+ * not passed through as the venue's own word.
+ */
+const MONEY_VALUE_PARENTS: ReadonlySet<string> = new Set([
+  'liquidationPrice',
+  'maintenanceMargin',
+  'marginRatio',
+  'fee',
+  'networkFee',
+  'haircut',
+  'makerFeeBps',
+  'takerFeeBps',
+  'builderFeeCapBps',
+  'contractSize',
+  'mark',
+  'index',
+  'maintenanceMarginRate',
+  'volume',
+  'initialMargin',
+]);
+
+function decode(value: unknown, key: string | null, parent: string | null): unknown {
   if (key !== null && AMOUNT_FIELDS.has(key) && !AMOUNT_OR_OBJECT_FIELDS.has(key) && typeof value !== 'string') {
     if (value === null && NULLABLE_AMOUNT_FIELDS.has(key)) return null;
     if (typeof value === 'number') throw new VenueWireError(`${key} is a JSON number; money travels as a decimal string`);
@@ -293,10 +315,10 @@ function decode(value: unknown, key: string | null): unknown {
       `${key} must be a decimal string, got ${value === null ? 'null' : Array.isArray(value) ? 'an array' : typeof value}`,
     );
   }
-  if (Array.isArray(value)) return value.map((item) => decode(item, key));
+  if (Array.isArray(value)) return value.map((item) => decode(item, key, parent));
   if (value !== null && typeof value === 'object') {
     const out: Record<string, unknown> = {};
-    for (const [k, inner] of Object.entries(value)) out[k] = OPAQUE_FIELDS.has(k) ? inner : decode(inner, k);
+    for (const [k, inner] of Object.entries(value)) out[k] = OPAQUE_FIELDS.has(k) ? inner : decode(inner, k, key);
     return out;
   }
   if (key === null) return value;
@@ -307,7 +329,7 @@ function decode(value: unknown, key: string | null): unknown {
         return parseAmount(value);
       } catch (err) {
         // `value` is also the field of a few non-money unions; only a decimal-looking string is read as money there.
-        if (key === 'value') return value;
+        if (key === 'value' && (parent === null || !MONEY_VALUE_PARENTS.has(parent))) return value;
         throw new VenueWireError(`${key}: ${(err as Error).message}`);
       }
     }

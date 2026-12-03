@@ -1,5 +1,5 @@
 // volt-room: /uc/safe/compromised
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { COMPROMISE_NOTE_MAX, type CompromiseCase, type CompromiseChecklistItem } from '@intafaced/contracts/identity-compromise';
 import type { ApiResult } from '../../shared/api';
 import { useSession } from '../session';
@@ -8,7 +8,7 @@ import { usePreferences } from '../../shared/preferences';
 import { Button, Field } from '@intafaced/ui/lit';
 import { SettingsTemplate } from '@intafaced/ui/lit/templates';
 import { Failure, Loading } from './kit-parts';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { compromiseCopy as copy } from './compromise-copy';
 import {
   IDENTITY_ACCOUNT_COMPROMISED_MARK_REVIEWED,
@@ -228,9 +228,6 @@ function StolenFunds({ open, onFiled }: { open: CompromiseCase; onFiled: () => v
   // One request id per report text: a resend of the same words after a lost answer is the same note, and edited words
   // are a new note, never dropped as a repeat.
   const request = useRef<{ text: string; id: string } | null>(null);
-  useEffect(() => {
-    if (body.trim().length > 0) setFiled(false);
-  }, [body]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -267,7 +264,17 @@ function StolenFunds({ open, onFiled }: { open: CompromiseCase; onFiled: () => v
       <form onSubmit={submit} noValidate>
         <label className="lt-field">
           <span>{t('stolenField')}</span>
-          <textarea lang="und" value={body} onChange={(event) => setBody(event.target.value)} rows={5} disabled={busy} />
+          <textarea
+            lang="und"
+            value={body}
+            onChange={(event) => {
+              const next = event.target.value;
+              setBody(next);
+              if (next.trim().length > 0) setFiled(false);
+            }}
+            rows={5}
+            disabled={busy}
+          />
           <small className="lt-hint">
             {problem ? t(problem, { max: COMPROMISE_NOTE_MAX }) : t('stolenHint', { max: COMPROMISE_NOTE_MAX })}
           </small>

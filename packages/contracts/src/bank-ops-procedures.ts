@@ -1076,3 +1076,89 @@ export const BANK_OPS_CARD_PROGRAMME_BULK_ISSUE = defineProcedure({
     { verdict: 'refuse', input: 42 },
   ],
 });
+
+export const PARTNER_PAY_IN_RECON_VERDICTS = ['matched', 'break', 'nothing_to_compare'] as const;
+export const PARTNER_PAY_IN_LINE_STATUSES = ['matched', 'not_reported_by_partner', 'not_in_app', 'amounts_differ'] as const;
+
+const partnerPayInReconTotal = z.object({
+  assetId: assetIdSchema,
+  appTotal: amountString,
+  partnerTotal: amountString,
+  difference: signed,
+  matched: z.boolean(),
+});
+
+const partnerPayInReconLine = z.object({
+  key: z.string(),
+  userId: z.string(),
+  assetId: assetIdSchema,
+  at: z.string().datetime({ offset: true }),
+  appAmount: amountString.nullable(),
+  partnerAmount: amountString.nullable(),
+  partnerAssetId: assetIdSchema.nullable(),
+  status: z.enum(PARTNER_PAY_IN_LINE_STATUSES),
+});
+
+export const partnerPayInReconSide = z.discriminatedUnion('state', [
+  z.object({
+    state: z.literal('unknown'),
+    partnerId: z.string().nullable(),
+    displayName: z.string().nullable(),
+    test: z.boolean().nullable(),
+    code: z.string(),
+    message: z.string(),
+  }),
+  z.object({
+    state: z.literal('read'),
+    partnerId: z.string(),
+    displayName: z.string(),
+    test: z.boolean(),
+    asOf: z.string().datetime({ offset: true }),
+    verdict: z.enum(PARTNER_PAY_IN_RECON_VERDICTS),
+    matched: z.boolean(),
+    compared: z.number().int().nonnegative(),
+    totals: z.array(partnerPayInReconTotal),
+    lines: z.array(partnerPayInReconLine),
+  }),
+]);
+
+export const partnerPayInReconOutput = z.object({
+  from: z.string().datetime({ offset: true }),
+  to: z.string().datetime({ offset: true }),
+  periodOpen: z.boolean(),
+  partner: partnerPayInReconSide,
+});
+
+export type PartnerPayInRecon = z.infer<typeof partnerPayInReconOutput>;
+export type PartnerPayInReconSide = z.infer<typeof partnerPayInReconSide>;
+export type PartnerPayInReconLine = z.infer<typeof partnerPayInReconLine>;
+export type PartnerPayInReconTotal = z.infer<typeof partnerPayInReconTotal>;
+export type PartnerPayInReconVerdict = (typeof PARTNER_PAY_IN_RECON_VERDICTS)[number];
+export type PartnerPayInLineStatus = (typeof PARTNER_PAY_IN_LINE_STATUSES)[number];
+
+/**
+ * Founder reconciliation of partner pay-ins for one period (J-ops-console-27 #8): compares our chain-observed
+ * confirmed pay-ins against the partner's own book, line by line and by asset total, to the cent. Read only:
+ * a difference is a break row, never a posting or adjustment.
+ */
+export const BANK_OPS_PARTNER_PAY_IN_RECON = defineProcedure({
+  ...base,
+  name: 'bank.ops.partnerPayInRecon',
+  kind: 'query',
+  path: 'ops.partnerPayInRecon',
+  access: { caller: 'scope', scope: 'admin:read' },
+  refusals: {
+    'bank.validation_failed': 'BAD_REQUEST',
+  },
+  input: z
+    .object({
+      from: z.string().datetime({ offset: true }),
+      to: z.string().datetime({ offset: true }),
+    })
+    .strict(),
+  output: partnerPayInReconOutput,
+  samples: [
+    { verdict: 'accept', input: { from: '2026-11-01T00:00:00.000Z', to: '2026-11-02T00:00:00.000Z' } },
+    { verdict: 'refuse', input: { from: 'not-a-date', to: '2026-11-02T00:00:00.000Z' } },
+  ],
+});

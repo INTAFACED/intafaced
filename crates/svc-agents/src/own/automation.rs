@@ -314,9 +314,8 @@ impl Automation<'_> {
 
     /// `schedule`.
     pub fn schedule(&self, owner_id: &str, agent_id: &str, id: &str) -> Result<Json, OwnError> {
-        self.schedules(owner_id, agent_id, LIST_LIMIT)?
-            .into_iter()
-            .find(|s| matches!(s.get("id"), Some(Json::String(v)) if v == id))
+        self.schedule_rows(owner_id, agent_id, Some(id), 1)?
+            .pop()
             .ok_or_else(|| OwnRefusal::new("agents.schedule.not_found").into())
     }
 
@@ -327,18 +326,30 @@ impl Automation<'_> {
         agent_id: &str,
         limit: i64,
     ) -> Result<Vec<Json>, OwnError> {
+        self.schedule_rows(owner_id, agent_id, None, limit)
+    }
+
+    /// The agent's schedules newest first, or only the one `only` names, however old (#10090).
+    fn schedule_rows(
+        &self,
+        owner_id: &str,
+        agent_id: &str,
+        only: Option<&str>,
+        limit: i64,
+    ) -> Result<Vec<Json>, OwnError> {
         let rows = db::with_client(self.pool, |c| {
             Ok(c.query(
                 &format!(
                     "SELECT id::text, agent_id::text, repeat, interval_minutes, per_run_cap::text, ask, state, {}, {}
                        FROM agents.own_agent_schedules
                       WHERE owner_id = $1::text AND agent_id::text = $2::text
+                        AND ($4::text IS NULL OR id::text = $4::text)
                       ORDER BY created_at DESC, id
                       LIMIT $3",
                     ms("next_due_at"),
                     ms("created_at")
                 ),
-                &[&owner_id, &agent_id, &limit],
+                &[&owner_id, &agent_id, &limit, &only],
             )?)
         })?;
         let ids = rows
@@ -416,9 +427,8 @@ impl Automation<'_> {
             )?
             .try_get(0)?)
         })?;
-        self.triggers(owner_id, &agent.id, LIST_LIMIT)?
-            .into_iter()
-            .find(|t| matches!(t.get("id"), Some(Json::String(v)) if *v == id))
+        self.trigger_rows(owner_id, &agent.id, Some(&id), 1)?
+            .pop()
             .ok_or_else(|| OwnRefusal::new("agents.trigger.not_found").into())
     }
 
@@ -429,17 +439,29 @@ impl Automation<'_> {
         agent_id: &str,
         limit: i64,
     ) -> Result<Vec<Json>, OwnError> {
+        self.trigger_rows(owner_id, agent_id, None, limit)
+    }
+
+    /// The agent's triggers newest first, or only the one `only` names, however old (#10090).
+    fn trigger_rows(
+        &self,
+        owner_id: &str,
+        agent_id: &str,
+        only: Option<&str>,
+        limit: i64,
+    ) -> Result<Vec<Json>, OwnError> {
         let rows = db::with_client(self.pool, |c| {
             Ok(c.query(
                 &format!(
                     "SELECT id::text, agent_id::text, subject, per_run_cap::text, ask, state, {}
                        FROM agents.own_agent_triggers
                       WHERE owner_id = $1::text AND agent_id::text = $2::text
+                        AND ($4::text IS NULL OR id::text = $4::text)
                       ORDER BY created_at DESC, id
                       LIMIT $3",
                     ms("created_at")
                 ),
-                &[&owner_id, &agent_id, &limit],
+                &[&owner_id, &agent_id, &limit, &only],
             )?)
         })?;
         let ids = rows
@@ -558,7 +580,7 @@ fn store_error(e: RunError) -> OwnError {
         RunError::Store(s) => OwnError::Thrown(s.message),
         RunError::Agent(d) | RunError::MeteredReplay(d) => OwnError::Thrown(d.error.message),
         RunError::Trpc(t) => OwnError::Trpc(t),
-        RunError::Other(m) => OwnError::Thrown(m),
+        RunError::DefiniteRefusal(m) | RunError::Other(m) => OwnError::Thrown(m),
         RunError::Refused { refusal, .. } => OwnError::Thrown(refusal.code),
     }
 }
@@ -745,8 +767,8 @@ pub fn execute_auto_run(deps: &AutoRuns<'_>, run_id: &str) -> Result<(), OwnErro
 
 /// `claimDue`: one worker's claim of the occurrences it woke for. Under the schedule's row lock: still active and still
 /// on that ordinal, the worker writes the occurrence row and moves the schedule on; already taken, it counts its wake
-/// on the row the other worker wrote. Returns the ids this worker claimed.
-fn claim_due(pool: &Pool, due: &[(String, i64)]) -> Result<Vec<String>, OwnError> {
+/// on the row the other worker wrote. Returns the id and run key of each run this worker claimed.
+fn claim_due(pool: &Pool, due: &[(String, i64)]) -> Result<Vec<(String, String)>, OwnError> {
     let mut claimed = Vec::new();
     for (id, ordinal) in due {
         let key = schedule_run_key(id, *ordinal);
@@ -797,7 +819,7 @@ fn claim_due(pool: &Pool, due: &[(String, i64)]) -> Result<Vec<String>, OwnError
             }
         })?;
         if let Some(run) = run {
-            claimed.push(run);
+            claimed.push((run, key));
         }
     }
     Ok(claimed)
@@ -839,9 +861,11 @@ fn due_schedules(
 }
 
 /// What one tick did.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tick {
     pub claimed: usize,
+    /// The run key of each occurrence this tick claimed (`agents:schedule:<schedule>:<ordinal>`).
+    pub runs: Vec<String>,
     pub resumed: usize,
 }
 
@@ -870,12 +894,12 @@ pub fn tick_schedules(deps: &AutoRuns<'_>, workers: u32) -> Result<Tick, OwnErro
         let handles: Vec<_> = woke
             .iter()
             .map(|due| {
-                scope.spawn(move || -> Result<usize, OwnError> {
+                scope.spawn(move || -> Result<Vec<String>, OwnError> {
                     let ids = claim_due(pool, due)?;
-                    for id in &ids {
+                    for (id, _) in &ids {
                         execute_auto_run(deps, id)?;
                     }
-                    Ok(ids.len())
+                    Ok(ids.into_iter().map(|(_, key)| key).collect())
                 })
             })
             .collect();
@@ -888,8 +912,10 @@ pub fn tick_schedules(deps: &AutoRuns<'_>, workers: u32) -> Result<Tick, OwnErro
             })
             .collect::<Result<Vec<_>, _>>()
     })?;
+    let runs: Vec<String> = claimed.into_iter().flatten().collect();
     Ok(Tick {
-        claimed: claimed.iter().sum(),
+        claimed: runs.len(),
+        runs,
         resumed: stale.len(),
     })
 }

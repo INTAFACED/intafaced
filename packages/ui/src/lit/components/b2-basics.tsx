@@ -1,6 +1,8 @@
 /**
  * Owner: lane B2 (templates). Components the templates need first: EqualChoice, Stepper, Skeleton, KeyValue,
- * StatusChip, FreshnessChip, Tabs, SectionTabs, TabList, Disclosure, Checkbox, Dialog, Sheet, Select, DecimalInput. They read only `--lit-*` roles (styles in `../templates/templates.css`).
+ * StatusChip, FreshnessChip, Tabs, SectionTabs, TabList, Disclosure, Dialog, Sheet, ListSelect (a listbox
+ * combobox; the native Select is in `./index.tsx`), DecimalInput. The kit's one Segmented and one
+ * Checkbox are in `./index.tsx`. They read only `--lit-*` roles (styles in `../templates/templates.css`).
  */
 import * as React from 'react';
 import type { MoneyStatus } from '../contracts.js';
@@ -29,39 +31,6 @@ export function EqualChoice({ choices }: { choices: readonly { label: string; on
           </button>
         ),
       )}
-    </div>
-  );
-}
-
-/**
- * One choice of two or more that stays selected (Buy or Sell on a ticket): a radio group drawn as one switch. The
- * options keep equal size and style; only the selected one is marked, by a state the switch shows, not by colour.
- */
-export function Segmented({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  label: string;
-  options: readonly { value: string; label: string }[];
-  value: string;
-  onChange?: (value: string) => void;
-}) {
-  return (
-    <div className="lt-segmented" role="radiogroup" aria-label={label}>
-      {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          role="radio"
-          aria-checked={o.value === value}
-          className="lt-segment"
-          onClick={() => onChange?.(o.value)}
-        >
-          {o.label}
-        </button>
-      ))}
     </div>
   );
 }
@@ -519,16 +488,6 @@ export function Disclosure({
   );
 }
 
-/** A tick with its words, one row: the box, then the label. Every other attribute goes to the native checkbox. */
-export function Checkbox({ label, ...input }: Omit<React.InputHTMLAttributes<HTMLInputElement>, 'type'> & { label: React.ReactNode }) {
-  return (
-    <label className="lt-field">
-      <input {...input} type="checkbox" />
-      <span>{label}</span>
-    </label>
-  );
-}
-
 /**
  * A modal dialog in the middle of the screen: a review before a step that cannot be undone, or one short task. It is
  * open while it is drawn (the caller decides when it shows and owns its own submission), keeps focus inside, and closes
@@ -540,6 +499,7 @@ export function Dialog({
   onClose,
   closeLabel,
   alert = false,
+  pressOutside = false,
   children,
   'data-testid': testId,
 }: {
@@ -548,6 +508,8 @@ export function Dialog({
   closeLabel: string;
   /** A confirmation before a step that cannot be undone: role `alertdialog`. */
   alert?: boolean;
+  /** A press beside the dialog closes it: only where closing loses nothing. */
+  pressOutside?: boolean;
   children: React.ReactNode;
   'data-testid'?: string;
 }) {
@@ -571,6 +533,12 @@ export function Dialog({
       onCancel={(event) => {
         event.preventDefault();
         onClose();
+      }}
+      onPointerDown={(event) => {
+        if (!pressOutside || event.target !== event.currentTarget) return;
+        const box = event.currentTarget.getBoundingClientRect();
+        const { clientX: x, clientY: y } = event;
+        if (x < box.left || x > box.right || y < box.top || y > box.bottom) onClose();
       }}
     >
       <header className="lt-sheet-head">
@@ -668,7 +636,7 @@ export function Sheet({
       aria-describedby={description ? descriptionId : undefined}
       onClose={alert ? undefined : onClose}
       onCancel={(e) => {
-        if (alert) e.preventDefault();
+        e.preventDefault();
         onClose();
       }}
     >
@@ -695,7 +663,7 @@ export function Sheet({
   );
 }
 
-export interface SelectOption {
+export interface ListSelectOption {
   value: string;
   label: string;
   /** Listed but not choosable (`aria-disabled`): a choice the room shows and refuses, with its reason in the label. */
@@ -711,7 +679,7 @@ export interface SelectOption {
  * the button; the arrow keys, Home and End move through the open list, Enter or Space picks, Escape and Tab close.
  * A value not among the options is shown as itself, so a choice in force is never hidden; an empty one shows `placeholder`.
  */
-export function Select({
+export function ListSelect({
   label,
   labelledBy,
   describedBy,
@@ -732,7 +700,7 @@ export function Select({
   /** sm: a dense desk control. */
   size?: 'sm' | 'md';
   className?: string;
-  options: readonly SelectOption[];
+  options: readonly ListSelectOption[];
   value: string;
   /** Leave it out for a list that only shows a choice in force (every other option disabled). */
   onChange?: (value: string) => void;
@@ -821,7 +789,7 @@ export function Select({
 
 type SelectStep = 'open' | 'close' | 'pick' | 'next' | 'previous' | 'first' | 'last';
 
-/** What a key does to a Select, closed or open; null for a key it leaves alone. */
+/** What a key does to a ListSelect, closed or open; null for a key it leaves alone. */
 export function selectKey(key: string, open: boolean): SelectStep | null {
   if (!open) return key === 'ArrowDown' || key === 'ArrowUp' || key === 'Enter' || key === ' ' ? 'open' : null;
   if (key === 'Escape' || key === 'Tab') return 'close';
@@ -891,7 +859,7 @@ export function DecimalInput({
   return (
     <div className="lt-field" data-unit={unit ? '' : undefined}>
       <label htmlFor={id}>{label}</label>
-      <div className="lt-field-row">
+      <div className="lt-field-row lt-field-row-decimal">
         <DecimalBox {...props} id={id} dir="ltr" aria-invalid={error ? true : props['aria-invalid']} aria-describedby={describedBy} />
         {unit ? <span className="lt-field-unit">{unit}</span> : null}
         {showSteppers ? (

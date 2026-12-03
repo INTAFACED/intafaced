@@ -66,10 +66,14 @@ export const venueGridSchema = z.object({
     owner: z.string(),
     agentAddress: z.string(),
     agentName: z.string(),
+    validUntil: z.string().nullable().optional(),
+    renewBefore: z.string().nullable().optional(),
+    needsRenewal: z.boolean().optional(),
   }),
-  /** The grid agent permission the person's wallet is asked to sign, while the bot is signing. */
+  /** The grid agent permission action the person's wallet is asked to sign (approve, renew before expiry, or revoke). */
   next: z
     .object({
+      step: z.enum(['approve_agent', 'revoke_agent']).optional(),
       actionKey: z.string(),
       digest: z.string(),
       typedData: z.object({

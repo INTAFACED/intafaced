@@ -1,6 +1,7 @@
+import { payLedgerOver } from './ledger-client.js';
 import type { Sql } from 'postgres';
 import type { Context } from '@intafaced/contracts';
-import type { LedgerClient } from '@intafaced/ledger-client';
+import type { MemoryLedgerBook } from '@intafaced/ledger-client';
 import { PAY_PAYMENT_HISTORY } from '@intafaced/contracts/pay-payment-procedures';
 import { PAY_MERCHANT_LIST_LINKS } from '@intafaced/contracts/pay-merchant-procedures';
 import { PAY_ACCOUNT_CONTROLS_HISTORY } from '@intafaced/contracts/pay-account-controls-procedures';
@@ -299,9 +300,9 @@ describe('svc-pay list/history limit unset refuse', () => {
       await run(sql).catch(() => undefined);
       expect(sentLimit(calls)).toBe(expected);
     };
-    const ledger = {} as LedgerClient;
+    const ledger = {} as MemoryLedgerBook;
     const rails = new RailRegistry([]);
-    const pay = (sql: Sql) => new PayService(sql, ledger, rails);
+    const pay = (sql: Sql) => new PayService(sql, payLedgerOver(ledger), rails);
 
     await omitted((sql) => pay(sql).listPayments({ merchantId: MERCHANT }), 'pay.payment_list_limit_unset');
     await given((sql) => pay(sql).listPayments({ merchantId: MERCHANT, limit: 7 }), 8);
@@ -312,7 +313,7 @@ describe('svc-pay list/history limit unset refuse', () => {
     await omitted((sql) => pay(sql).listSettlements({ merchantId: MERCHANT }), 'pay.settlement_list_limit_unset');
     await given((sql) => pay(sql).listSettlements({ merchantId: MERCHANT, limit: 7 }), 8);
 
-    const money = (sql: Sql) => new UserMoneyService(sql, ledger, rails, { operatorCreditRails: [] });
+    const money = (sql: Sql) => new UserMoneyService(sql, payLedgerOver(ledger), rails, { operatorCreditRails: [] });
     await omitted((sql) => money(sql).listWithdrawals('user'), 'pay.withdrawal_list_limit_unset');
     await given((sql) => money(sql).listWithdrawals('user', 7), 7);
 

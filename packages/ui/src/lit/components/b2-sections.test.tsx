@@ -1,7 +1,8 @@
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { Checkbox, SectionTabs, TabList } from './b2-basics.js';
+import { SectionTabs, TabList } from './b2-basics.js';
+import { Checkbox } from './index.js';
 
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
 
@@ -50,7 +51,11 @@ describe('TabList', () => {
 
 describe('Checkbox', () => {
   it('is a native checkbox inside its label, so its words name it, and takes the input attributes', () => {
-    const out = html(<Checkbox label="I agree" checked readOnly name="agree" />);
+    const out = html(
+      <Checkbox checked readOnly name="agree">
+        I agree
+      </Checkbox>,
+    );
     expect(out).toBe('<label class="lt-field"><input readOnly="" type="checkbox" name="agree" checked=""/><span>I agree</span></label>');
   });
 });

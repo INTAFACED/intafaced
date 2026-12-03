@@ -1,6 +1,6 @@
 #!/bin/sh
 #
-# Refuse a direct push to main, and run before a push only the cheap checks whose failure would cost a CI round trip:
+# Refuse a direct push to main and a workflow that may write statuses or checks, and run before a push only the cheap checks whose failure would cost a CI round trip:
 # the lint ratchet on the pushed files; CI's checks on the changed files (tooling/scripts/pre-push-changed.mjs: format,
 # dead code, the tooling tests beside the changed tooling files, a fix/<n> branch's test file, and each generated or recorded file whose inputs the push changed, re-checked: the procedure registries, the
 # Volt count, the recorded calls, the ui tokens, the ops-desk catalog and the render record of the parts the change most
@@ -15,8 +15,8 @@
 # generated files and dead code (weed project-state#3754).
 #
 # Everything heavier runs on GitHub only: the Doctrine gates (CI's Doctrine gates job, which blocks the merge), the
-# cross-package read scan (the same job), the typecheck (Typecheck & build), the unit tests (Tests) and rust:check (Rust, which runs format, clippy and the
-# unit tests first). Until 22 Nov the hook ran those here too: the box ran a typical push's checks in 7 min 15 s at load
+# cross-package read scan (the same job), the typecheck (Typecheck & build), the unit tests (Tests) and rust:check (Rust, whose parts run format and clippy
+# in `rest` and the tests in every part). Until 22 Nov the hook ran those here too: the box ran a typical push's checks in 7 min 15 s at load
 # 111, most of its CPU spent repeating CI (project-state #3676).
 #
 # Every refusal is named in one run: a check that fails is recorded, the rest still run, and the push is refused at the
@@ -125,6 +125,13 @@ if [ "$NOTHING_NEW" = yes ]; then
   rm -f "$PUSHED"
   ci_note
   exit 0
+fi
+
+# Workflows may not write commit statuses or checks (tooling/ci/workflow-writes.mjs): every workflow in each pushed tip,
+# against origin/main's copy. A branch's workflow runs as soon as it is pushed, so CI's seal alone would stop it too late.
+# shellcheck disable=SC2046 # one sha per word
+if [ -f "$TOP/tooling/ci/workflow-writes.mjs" ] && ! (CDPATH= cd -- "$TOP" && node tooling/ci/workflow-writes.mjs --pushed $(awk '$2 != "0000000000000000000000000000000000000000" { print $2 }' "$PUSHED")) </dev/null; then
+  refuse 'workflow writes'
 fi
 
 # CI's checks on the changed files (tooling/scripts/pre-push-changed.mjs): format, dead code, the tooling tests beside the

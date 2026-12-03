@@ -17,7 +17,7 @@ import {
   recipes,
   userAvailable,
   type Amount,
-  type LedgerClient,
+  type MemoryLedgerBook,
 } from '@intafaced/ledger-client';
 import { MemoryEventBus } from '@intafaced/events';
 import { memoryMarkBook } from './mark-source.js';
@@ -30,6 +30,7 @@ import { DEFAULT_FUTURES_LADDER_POLICY } from './ladder-policy.test-harness.js';
 import { positionPercentage } from './position-service.js';
 import { resolveOpenPositionMode } from './account-mode.js';
 import { withPositionModeOpen } from './position-mode.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 // The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
 const LayeredPositionService = layeredPositionService(withPositionModeOpen);
@@ -72,7 +73,7 @@ const POT_LOSER = '99999999-9999-4999-8999-999999999999';
  * margin lock and realised loss.
  */
 async function fundClearingPot(
-  ledger: Pick<LedgerClient, 'post'>,
+  ledger: Pick<MemoryLedgerBook, 'post'>,
   input: { loserUserId: string; assetId: string; amount: bigint; seedId: string },
 ): Promise<void> {
   const positionId = `loser-${input.seedId}`;
@@ -136,7 +137,7 @@ describe('futures position fields', () => {
     `;
     ledger = new MemoryLedger();
     marks = memoryMarkBook();
-    positions = new LayeredPositionService(sql, ledger, {
+    positions = new LayeredPositionService(sql, tradeLedgerOver(ledger), {
       marks: marks.source(),
       profitSource: profitSourceFromConfig(PROFIT_SOURCE),
       maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,

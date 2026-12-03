@@ -42,6 +42,7 @@ export const flat: RoleMap = {
   'accent-fill-2': v('lime-press'),
   'on-accent': v('on-lime'),
   up: v('up'),
+  'on-market': v('bg'),
   down: v('down'),
   'up-text': v('up-text'),
   'down-text': v('down-text'),
@@ -75,10 +76,6 @@ export const flat: RoleMap = {
   'secondary-bg': v('field'),
   'secondary-fg': v('fg'),
   'secondary-shadow': 'none',
-  'key-bg': v('field'),
-  'key-shadow': 'none',
-  'key-lit-bg': v('lime'),
-  'key-lit-shadow': 'none',
   'object-bg': v('panel'),
   'object-fg': v('fg'),
   'object-shadow': 'none',
@@ -122,6 +119,7 @@ export const flat: RoleMap = {
   'gap-item': v('space-3'),
   'pad-panel': v('space-4'),
   'row-h': v('row-h'),
+  'table-head-h': v('table-head-h'),
   'control-h': v('ctl-h'),
   'legal-band-min-h': '44px',
   'topbar-h': v('topbar-h'),
@@ -148,6 +146,7 @@ const litBase: RoleMap = {
   'accent-fill': '#2F5CBD',
   'accent-fill-2': '#213F85',
   'on-accent': '#FFFFFF',
+  'on-market': '#04050A',
   up: '#43D9A3',
   down: '#FF5C5C',
   'up-text': '#43D9A3',
@@ -189,12 +188,6 @@ const litBase: RoleMap = {
   'secondary-fg': '#F4F5F8',
   'secondary-shadow':
     'inset 0 1px 0 rgba(255, 255, 255, 0.1), inset 0 0 0 1px rgba(255, 255, 255, 0.06), 0 2px 0 -1px rgba(255, 255, 255, 0.04)',
-  'key-bg': 'linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.015) 70%), #11131A',
-  'key-shadow': 'inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 3px 0 0 #0A0C11, 0 4px 0 0 rgba(0, 0, 0, 0.5)',
-  'key-lit-bg':
-    'radial-gradient(60% 60% at 50% 50%, color-mix(in srgb, var(--lit-accent) 34%, transparent), transparent 75%), linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.015) 70%), #11131A',
-  'key-lit-shadow':
-    'inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 3px 0 0 #0A0C11, 0 0 22px color-mix(in srgb, var(--lit-accent) 45%, transparent), 0 0 60px color-mix(in srgb, var(--lit-accent) 18%, transparent)',
   'object-bg':
     'radial-gradient(120% 90% at 0% 0%, rgba(255, 255, 255, 0.08), transparent 55%), linear-gradient(160deg, #1A1C24, #07080C 72%)',
   'object-fg': '#F4F5F8',
@@ -239,10 +232,11 @@ const litBase: RoleMap = {
   'gap-item': '12px',
   'pad-panel': '20px',
   'row-h': '60px',
+  'table-head-h': '30px',
   'control-h': '48px',
   'legal-band-min-h': '44px',
   'topbar-h': '56px',
-  'dock-h': '88px',
+  'dock-h': '5.5rem',
 };
 
 /** The kit's first light values for the same roles, under Volt's light set below. */
@@ -272,15 +266,9 @@ const litBaseLight: Partial<RoleMap> = {
   scrim: 'rgba(10, 13, 20, 0.4)',
   veil: 'rgba(236, 238, 243, 0.7)',
   'primary-shadow': 'inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 -1px 0 rgba(0, 0, 0, 0.25), 0 6px 18px -8px rgba(20, 30, 60, 0.35)',
-  'key-shadow': 'inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 2px 0 0 #D5D9E1, 0 3px 0 0 rgba(20, 30, 60, 0.08)',
-  'key-lit-bg':
-    'radial-gradient(60% 60% at 50% 50%, color-mix(in srgb, var(--lit-accent) 22%, transparent), transparent 75%), linear-gradient(180deg, #FFFFFF, #F1F3F7)',
-  'key-lit-shadow':
-    'inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 2px 0 0 #D5D9E1, 0 0 18px color-mix(in srgb, var(--lit-accent) 30%, transparent)',
   'glass-bg': 'linear-gradient(180deg, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.5) 70%), rgba(236, 238, 243, 0.7)',
   'secondary-bg': 'linear-gradient(180deg, #FFFFFF, #EEF0F4)',
   'secondary-fg': '#0B0D12',
-  'key-bg': 'linear-gradient(180deg, #FFFFFF, #F1F3F7)',
   'control-bg': '#FFFFFF',
   'control-rim': 'rgba(10, 13, 20, 0.48)',
   'control-rim-active': 'rgba(10, 13, 20, 0.68)',
@@ -322,7 +310,7 @@ const CENTS_LOOK = {
   raise: { 'cents-size': '0.42em', 'cents-shift': '0.95em', 'cents-tone': 'currentColor' },
   dim: { 'cents-size': '0.6em', 'cents-shift': '0', 'cents-tone': 'var(--lit-text-3)' },
 } as const;
-/** Flat near-black tiles with no lip, shadow or rim (Robinhood Legend's): Pro's panels and the markets board's. */
+/** Flat near-black tiles with no lip, shadow or rim: Pro's panels and the markets board's. */
 const TILES: Partial<RoleMap> = {
   'solid-bg': '#0D0E0E',
   'solid-bg-raised': '#151616',
@@ -371,6 +359,7 @@ const voltDark: Partial<RoleMap> = {
   'accent-fill': '#E0F83A',
   'accent-fill-2': '#CDE82A',
   'on-accent': '#0A0A09',
+  'on-market': '#000000',
   up: '#3DDC97',
   down: '#FF5E57',
   'up-text': '#3DDC97',
@@ -400,10 +389,6 @@ const voltDark: Partial<RoleMap> = {
   'secondary-bg': '#1A1A1A',
   'secondary-fg': '#F3F2EC',
   'secondary-shadow': 'none',
-  'key-bg': '#1A1A1A',
-  'key-shadow': 'none',
-  'key-lit-bg': '#2A2A27',
-  'key-lit-shadow': 'none',
   'object-bg':
     'radial-gradient(120% 90% at 0% 0%, rgba(255, 255, 255, 0.09), transparent 55%), linear-gradient(160deg, #1D1D1B, #050505 72%)',
   'object-fg': '#F3F2EC',
@@ -450,6 +435,7 @@ const volt = {
     'line-strong': 'rgba(13, 13, 12, 0.15)',
     'accent-text': '#4A5800',
     'on-accent': '#0A0A09',
+    'on-market': '#0D0D0C',
     'up-text': '#086340',
     'down-text': '#A82226',
     'solid-bg': '#F5F4F0',
@@ -472,10 +458,6 @@ const volt = {
     'secondary-bg': 'linear-gradient(180deg, #FBFAF7, #EFEEE9)',
     'secondary-fg': '#0D0D0C',
     'secondary-shadow': 'inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 0 0 1px rgba(13, 13, 12, 0.08)',
-    'key-bg': 'linear-gradient(180deg, #FBFAF7, #EFEEE9)',
-    'key-shadow': 'inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 2px 0 0 #C9C7BF',
-    'key-lit-bg': 'linear-gradient(180deg, #FFFFFF, #F3F2EE)',
-    'key-lit-shadow': 'inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 2px 0 0 #C9C7BF',
     'object-bg':
       'radial-gradient(120% 90% at 0% 0%, rgba(255, 255, 255, 0.09), transparent 55%), linear-gradient(160deg, #262624, #0A0A09 72%)',
     'object-fg': '#F3F2EC',
@@ -656,7 +638,7 @@ const todayInLookRoles: Record<string, string> = {
  * Lime A: the owner's palette for the new perp desk (29 Nov: Desk 1 in Lime A). A role set, not a look: `renderLitCss` emits it only under
  * `[data-palette='lime-a']` inside the look, so it re-values the colour roles of that part of the page and nothing else.
  * Every role it does not name keeps Volt's value. Lime is the key (the one main action) and the gain; like Volt, the
- * accent family a link, a current step or a chart line reads is ink, so colour stays on prices (Legend's style rules).
+ * accent family a link, a current step or a chart line reads is ink, so colour stays on prices.
  * Its contrast floors on panel and raised (text 1 16.5 / 14.8, text 2 8.8 / 7.8, text 3 6.3 / 5.6, up 11.4 / 10.1,
  * down 5.9 / 5.2, text on key 11.4) are held in lit.test.ts.
  */
@@ -680,11 +662,11 @@ export const limeA: Partial<RoleMap> = {
   'accent-fill': '#A6D94E',
   'accent-fill-2': '#A6D94E',
   'on-accent': '#0E1206',
+  'on-market': '#07080C',
   'primary-bg': '#A6D94E',
   'primary-fg': '#0E1206',
   'secondary-bg': '#1A1D26',
   'secondary-fg': '#EDF0F7',
-  'key-bg': '#1A1D26',
   up: '#A6D94E',
   'up-text': '#A6D94E',
   down: '#FF4D6A',

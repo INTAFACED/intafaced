@@ -1,11 +1,13 @@
 /**
  * Chart UI options per desk (charts-desk-embed-feed-ops-018, J-charts-desk-07 #6): a typed map of which chart parts are on,
  * set by the route's own screen, never read from a remote list. The chart workbench (`/charts/:symbol`) is the full
- * chart; the spot desk's chart panel (`/trade/spot/:pair`) is the compact one beside the order ticket.
+ * chart; the spot desk's chart panel (`/trade/spot/:pair`) is the compact one beside the order ticket; the perp desk's
+ * chart panel (`/trade/perps`) draws the workbench's indicators, comparisons and drawings from its toolbar, on its own four chart types.
  *
  * A template applied on a desk gives only the parts that desk turns on: a style the desk does not draw keeps the desk's
  * own style, and studies are applied only where the desk draws studies.
  */
+import { DESK_CHART_MODES } from '@intafaced/contracts/desk-settings-preferences';
 import { CHART_STYLES, type ChartStyle } from './chart-style';
 
 export interface ChartFeatureset {
@@ -19,12 +21,13 @@ export interface ChartFeatureset {
   readonly templates: boolean;
 }
 
-export const CHART_DESKS = ['workbench', 'spot-desk'] as const;
+export const CHART_DESKS = ['workbench', 'spot-desk', 'perp-desk'] as const;
 export type ChartDesk = (typeof CHART_DESKS)[number];
 
 export const FEATURESETS: Readonly<Record<ChartDesk, ChartFeatureset>> = {
   workbench: { styles: CHART_STYLES, studies: true, drawings: true, templates: true },
   'spot-desk': { styles: ['candles', 'line'], studies: false, drawings: false, templates: false },
+  'perp-desk': { styles: DESK_CHART_MODES, studies: true, drawings: true, templates: true },
 };
 
 /** The parts a desk turns on, as one attribute value ("styles=candles,line studies=off …") a person or a test can read. */

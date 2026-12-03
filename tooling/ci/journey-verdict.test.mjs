@@ -659,8 +659,16 @@ test('a file whose tests each prove part of a step is listed as ran only when ev
   const mixed = readReport(report(spec('J-p-15 #2 whole', 'unexpected', 'J-p-15.pw.mjs'), part('J-p-15, part of #1', 'unexpected')));
   assert.deepEqual(mixed.ran, ['J-p-15.pw.mjs']);
   assert.equal(mixed.states['J-p-15#2'], 'failed');
-  // A spec outside the journey files (the look sweep) is not listed by this.
+  // A spec outside the run files is not listed by this.
   assert.deepEqual(readReport(report(spec('every room at each width', 'expected', 'look-sweep.mjs'))).ran, []);
+  // A look sweep's run file (#12006: a pull request that changes it runs it) is listed only when every test in it
+  // passed, and gives no step or test key.
+  const sweep = (t, status) => spec(t, status, 'rooms-fit.pw.mjs');
+  const swept = readReport(report(sweep('rooms fit: /home fits', 'expected'), sweep('rooms fit: /pay fits', 'expected')));
+  assert.deepEqual(swept.ran, ['rooms-fit.pw.mjs']);
+  assert.deepEqual([swept.states, swept.tests], [{}, {}]);
+  assert.deepEqual(readReport(report(sweep('rooms fit: /home fits', 'expected'), sweep('rooms fit: /pay fits', 'unexpected'))).ran, []);
+  assert.deepEqual(readReport(report(sweep('rooms fit: /home fits', 'skipped'))).ran, []);
 });
 
 test('a failing duplicate title never hides behind a passing one', () => {
@@ -2108,4 +2116,16 @@ test('the beta lane, planted faults through the verdict itself: outside the beta
     [outside.out.notOnBeta, outside.out.notProven],
     'what the proof count reads is the same with the lane and without it',
   );
+});
+
+test("#11213: the proof count counts the beta's charts workbench once a beta check showed it working (project-state decision PR #4122)", () => {
+  const held = JSON.parse(readFileSync(new URL('./beta-proof-held.json', import.meta.url), 'utf8'));
+  const shown = JSON.parse(readFileSync(new URL('../../apps/customer/src/app/beta-screens.json', import.meta.url), 'utf8'));
+  // The beta serves the workbench at /charts/:symbol, which J-charts-desk-01 and J-charts-desk-07 open.
+  assert.ok(shown.rooms.includes('/charts/:symbol'));
+  // The owner's decision lets out /charts and /charts/:symbol, and only those: every other frozen room stays held.
+  assert.ok(!held.rooms.includes('/charts'), '/charts is still held off the proof count');
+  assert.ok(!held.rooms.includes('/charts/:symbol'), '/charts/:symbol is still held off the proof count');
+  assert.equal(held.rooms.length, 41);
+  assert.match(held.why, /project-state#4121/);
 });

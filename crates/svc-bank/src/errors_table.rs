@@ -14,7 +14,7 @@ pub struct Row {
     pub suffix: bool,
 }
 
-pub static CODES: [Row; 617] = [
+pub static CODES: [Row; 622] = [
     Row {
         code: "bank.space_not_found",
         trpc: "NOT_FOUND",
@@ -503,6 +503,30 @@ pub static CODES: [Row; 617] = [
     },
     Row {
         code: "bank.security_lock_unset",
+        trpc: "PRECONDITION_FAILED",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.capability_inactive",
+        trpc: "FORBIDDEN",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.capability_required",
+        trpc: "FORBIDDEN",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.kyc_gates_unavailable",
+        trpc: "SERVICE_UNAVAILABLE",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.kyc_gates_unset",
         trpc: "PRECONDITION_FAILED",
         copy: None,
         suffix: false,
@@ -1086,6 +1110,12 @@ pub static CODES: [Row; 617] = [
     Row {
         code: "bank.test_partner_off",
         trpc: "PRECONDITION_FAILED",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.test_partner_tools_only",
+        trpc: "FORBIDDEN",
         copy: None,
         suffix: false,
     },

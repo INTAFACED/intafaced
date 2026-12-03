@@ -8,18 +8,20 @@ import {
   RAIL_SANDBOX_ONLY,
   PARTNER_TERMS_NOT_KNOWN,
   type AcquirerPartnerTerms,
+  type CaptureRailStatus,
   type PaymentIntent,
   type RailAdapter,
   type RailCapability,
   type RailEvent,
   type RailHealth,
   type RailProbeResult,
+  type RailRefundOptions,
   type RailResult,
   type PayoutRailStatus,
   type RailWebhookRequest,
   type SettlementInstruction,
 } from './rail-adapter.js';
-import { signPayload, verifySignature } from './webhook-signature.js';
+import { requireToleranceSeconds, signPayload, verifySignature } from './webhook-signature.js';
 
 /**
  * card-sandbox — §6.1's second v1 adapter: "full flow against a mock acquirer
@@ -70,6 +72,8 @@ interface AcquirerCharge {
   captured: Amount;
   refunded: Amount;
   status: 'authorized' | 'captured' | 'refunded' | 'failed';
+  /** Set when `capture` moves the charge to captured. */
+  capturedAt?: Date;
   /** Set from the instrument at authorize: the acquirer holds this charge's funds after capture. */
   fundsHeld: boolean;
 }
@@ -77,6 +81,7 @@ interface AcquirerCharge {
 export class CardSandboxAdapter implements RailAdapter {
   readonly id = 'card-sandbox';
   readonly capabilities: readonly RailCapability[] = ['authorize', 'capture', 'refund', 'payout', 'webhook'];
+  readonly refundIsIdempotentByRefundId = true;
 
   /**
    * SANDBOX, permanently, and not configurable.
@@ -92,6 +97,8 @@ export class CardSandboxAdapter implements RailAdapter {
   /** The mock acquirer's books. A real adapter holds no state; this one is the counterparty. */
   private readonly charges = new Map<string, AcquirerCharge>();
   private readonly payouts = new Map<string, { ref: string; amount: Amount; assetId: string }>();
+  private readonly refunds = new Map<string, { railRef: string; refundId: string; amount: Amount; assetId: string; result: RailResult }>();
+  private readonly closedRefundKeys = new Set<string>();
   private readonly now: () => Date;
   private readonly toleranceSeconds: number;
   private lastContact: Date;
@@ -107,7 +114,7 @@ export class CardSandboxAdapter implements RailAdapter {
 
   constructor(private readonly options: CardSandboxOptions) {
     this.now = options.now ?? (() => new Date());
-    this.toleranceSeconds = options.toleranceSeconds;
+    this.toleranceSeconds = requireToleranceSeconds(options.toleranceSeconds);
     this.lastContact = this.now();
   }
 
@@ -223,6 +230,8 @@ export class CardSandboxAdapter implements RailAdapter {
     this.termsAt.clear();
     this.charges.clear();
     this.payouts.clear();
+    this.refunds.clear();
+    this.closedRefundKeys.clear();
     this.forcedFailure = null;
     this.up = true;
     this.lastContact = this.now();
@@ -338,12 +347,80 @@ export class CardSandboxAdapter implements RailAdapter {
 
     charge.captured = charge.authorized;
     charge.status = 'captured';
+    charge.capturedAt = this.now();
     return this.resultFor(charge, 'captured');
   }
 
-  async refund(ref: string, amount: Amount): Promise<RailResult> {
+  async queryCapture(ref: string): Promise<CaptureRailStatus> {
     const charge = this.charges.get(ref);
-    const blocked = this.blockMoney(amount, charge?.assetId ?? '', ref);
+    if (!charge) return { status: 'not_captured' };
+    if (charge.status === 'captured' || charge.status === 'refunded') {
+      return {
+        status: 'captured',
+        railRef: charge.ref,
+        amount: charge.captured,
+        assetId: charge.assetId,
+        at: charge.capturedAt ?? this.now(),
+        ...(charge.fundsHeld ? { funds: { state: 'pending' as const } } : {}),
+      };
+    }
+    return { status: 'not_captured' };
+  }
+
+  refundIdempotencyKey(railRef: string, refundId: string): string {
+    return `card.refund:${railRef}:${refundId}`;
+  }
+
+  async queryRefund(idempotencyKey: string): Promise<PayoutRailStatus> {
+    const row = this.refunds.get(idempotencyKey);
+    if (row) return { status: 'sent', railRef: row.railRef, amount: row.amount, assetId: row.assetId };
+    this.closedRefundKeys.add(idempotencyKey);
+    return { status: 'not_sent' };
+  }
+
+  async refund(ref: string, amount: Amount, opts?: RailRefundOptions): Promise<RailResult> {
+    const rawRefundId = opts?.refundId;
+    if (rawRefundId !== undefined && rawRefundId.trim().length === 0) {
+      return railFailure({
+        railRef: ref,
+        amount,
+        assetId: opts?.assetId ?? this.charges.get(ref)?.assetId ?? '',
+        failureCode: 'refund.invalid_id',
+        failureReason: 'Refund id must not be blank',
+        at: this.now(),
+      });
+    }
+    const durableKey = rawRefundId !== undefined ? this.refundIdempotencyKey(ref, rawRefundId) : null;
+
+    if (durableKey !== null) {
+      const existing = this.refunds.get(durableKey);
+      if (existing) {
+        if (existing.amount !== amount || (opts?.assetId !== undefined && opts.assetId !== '' && existing.assetId !== opts.assetId)) {
+          return railFailure({
+            railRef: ref,
+            amount,
+            assetId: opts?.assetId ?? existing.assetId,
+            failureCode: 'refund.idempotency_conflict',
+            failureReason: `Refund ${rawRefundId} already completed for ${formatAmount(existing.amount)} ${existing.assetId}`,
+            at: this.now(),
+          });
+        }
+        return existing.result;
+      }
+      if (this.closedRefundKeys.has(durableKey)) {
+        return railFailure({
+          railRef: ref,
+          amount,
+          assetId: opts?.assetId ?? this.charges.get(ref)?.assetId ?? '',
+          failureCode: 'refund.key_closed',
+          failureReason: `Refund key ${durableKey} was already closed as not sent`,
+          at: this.now(),
+        });
+      }
+    }
+
+    const charge = this.charges.get(ref);
+    const blocked = this.blockMoney(amount, charge?.assetId ?? opts?.assetId ?? '', ref);
     if (blocked) return blocked;
     this.lastContact = this.now();
 
@@ -351,6 +428,17 @@ export class CardSandboxAdapter implements RailAdapter {
 
     const forced = this.takeForcedFailure(ref, amount, charge.assetId);
     if (forced) return forced;
+
+    if (opts?.assetId !== undefined && opts.assetId !== '' && opts.assetId !== charge.assetId) {
+      return railFailure({
+        railRef: ref,
+        amount,
+        assetId: opts.assetId,
+        failureCode: 'refund.asset_mismatch',
+        failureReason: `Charge ${ref} is in ${charge.assetId}, requested ${opts.assetId}`,
+        at: this.now(),
+      });
+    }
 
     if (amount <= 0n) {
       return railFailure({
@@ -382,15 +470,28 @@ export class CardSandboxAdapter implements RailAdapter {
     charge.refunded += amount;
     if (charge.refunded === charge.captured) charge.status = 'refunded';
 
-    return {
+    const result: RailResult = {
       ok: true,
       railRef: ref,
       status: 'refunded',
       amount,
       assetId: charge.assetId,
       at: this.now(),
-      raw: { refundedTotal: formatAmount(charge.refunded) },
+      raw: {
+        refundedTotal: formatAmount(charge.refunded),
+        ...(durableKey !== null ? { idempotencyKey: durableKey } : {}),
+      },
     };
+    if (durableKey !== null && rawRefundId !== undefined) {
+      this.refunds.set(durableKey, {
+        railRef: ref,
+        refundId: rawRefundId,
+        amount,
+        assetId: charge.assetId,
+        result,
+      });
+    }
+    return result;
   }
 
   payoutIdempotencyKey(s: SettlementInstruction): string {

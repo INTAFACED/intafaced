@@ -5,7 +5,7 @@ import { uiCopy } from '../../../shared/ui-copy';
 import { parseAmount } from '../../../shared/money';
 import { useReveal } from '../../../shared/reveal';
 import { useWallet } from '../../../features/protocol/wallet/WalletProvider';
-import { usePolled } from '../../../features/protocol/wallet/use-polled';
+import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import {
   PROTECTION_KINDS,
   PROTECTION_SOURCES,
@@ -30,12 +30,14 @@ import {
   useDeskSigning,
   useExitSignerChoice,
   useVenueApi,
+  walletCannotSignFor,
   type ExitSigner,
   type ActionResult,
   type RunAction,
 } from '../../../features/trade/venue/VenueKit';
 import { signWithSessionKey } from '../../../features/protocol';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
+import { useDeskView } from './desk-view';
 import { venueProtectCopy } from './venue-protect-copy';
 import { PROTECTION_FIELDS, canonical, closingSide, coverage, protectionClientId, sizeToClose, whereItRests } from './venue-protect-logic';
 
@@ -62,14 +64,15 @@ export function useExitSigner(owner: string): () => ExitSigner | { refusal: Refu
  * venue: the same submit as every other venue action. Prepared for the person's wallet, the wallet signs it; prepared
  * for the desk's trading session key, that key signs it here with no wallet prompt, and a key that is no longer the
  * desk's live one signs nothing. An action the door holds as signed already answers its recorded outcome and is never
- * signed again.
+ * signed again. The desk hears the answer of one with a client order id: an order, which the agent permission is not.
  */
 export function useSignPrepared(owner: string) {
   const venue = useVenueApi();
   const wallet = useWallet();
   const signing = useDeskSigning();
+  const { events } = useDeskView();
   const v = venueCopy.useCopy().t;
-  return useCallback(
+  const sign = useCallback(
     async (answer: Pick<PreparedAnswer, 'actionKey' | 'prepared'> & Partial<Pick<PreparedAnswer, 'signed' | 'lastOutcome'>>) => {
       const p = answer.prepared;
       if (answer.signed) {
@@ -85,6 +88,7 @@ export function useSignPrepared(owner: string) {
           return { kind: 'refused', code: SESSION_KEY_GONE, message: v('Session key gone'), beforeWallet: true } as const;
         signature = await signWithSessionKey(live, p);
       } else {
+        if (walletCannotSignFor(wallet, owner)) return { kind: 'wallet_failed', message: v('Signer not on venue network') } as const;
         const signed = await wallet.sign({ kind: 'typedData', typedData: walletTypedData(p.typedData) });
         if (signed.status === 'rejected') return { kind: 'rejected' } as const;
         if (signed.status !== 'signed')
@@ -103,6 +107,14 @@ export function useSignPrepared(owner: string) {
     },
     [venue, wallet, owner, signing, v],
   );
+  return useCallback(
+    async (prepared: Parameters<typeof sign>[0]) => {
+      const answer = await sign(prepared);
+      if (prepared.prepared.venueClientOrderId !== null) events?.answered(answer);
+      return answer;
+    },
+    [sign, events],
+  );
 }
 
 /** A refusal in words with its code, for the alert under a control. */
@@ -116,7 +128,7 @@ export function refusalOf(result: ActionResult, words: (r: ActionResult) => stri
   return { message: words(result), code: null };
 }
 
-function RefusalAlert({ refusal }: { refusal: Refusal | null }) {
+export function RefusalAlert({ refusal }: { refusal: Refusal | null }) {
   const { t } = venueProtectCopy.useCopy();
   if (!refusal) return null;
   return (
@@ -169,9 +181,10 @@ export function ProtectDialog({
   const [typedQuantity, setTypedQuantity] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
+  const [sending, setSending] = useState(false);
   const busy = useRef(false);
   const counter = useRef(0);
-  const list = usePolled((signal) => venue.protections(owner, signal), `protections:${owner}`, VENUE_POLL_MS);
+  const list = useVenueRead((signal) => venue.protections(owner, signal), `protections:${owner}`, VENUE_POLL_MS);
   const where = whereItRests(kind, source, market.triggerSources);
   const takes = PROTECTION_FIELDS[kind];
   const size = position?.size ?? null;
@@ -204,10 +217,11 @@ export function ProtectDialog({
       request.signer = chosen.signer;
     }
     busy.current = true;
+    setSending(true);
     try {
       const created = await venue.createProtection(request);
       if (!created.ok) return setRefusal({ message: created.message, code: created.code ?? null });
-      if (created.data.restsOn === 'engine') {
+      if (created.data.restsOn !== 'venue') {
         setOutcome(t('Armed on engine'));
         return;
       }
@@ -217,6 +231,7 @@ export function ProtectDialog({
       setOutcome(t('Armed on venue'));
     } finally {
       busy.current = false;
+      setSending(false);
       list.reload();
     }
   }
@@ -234,6 +249,7 @@ export function ProtectDialog({
     const chosen = exitSigner();
     if ('refusal' in chosen) return { refusal: chosen.refusal };
     busy.current = true;
+    setSending(true);
     try {
       const cancelled = await run({ kind: 'cancel_order', symbol: p.symbol, clientOrderKey: p.actionKey });
       const notCancelled = refusalOf(cancelled, (r) => outcomeText(v, r));
@@ -255,6 +271,7 @@ export function ProtectDialog({
       return placed ? { refusal: { message: t('Move unprotected', { detail: placed.message }), code: placed.code } } : { moved: true };
     } finally {
       busy.current = false;
+      setSending(false);
       list.reload();
     }
   }
@@ -300,7 +317,7 @@ export function ProtectDialog({
             {covers.whole ? t('Covers whole') : t('Covers part', { covers: covers.covers, of: covers.of, rest: covers.rest })}
           </p>
         ) : null}
-        <Button tone="primary" onClick={() => void arm()}>
+        <Button tone="primary" disabled={sending} aria-busy={sending || undefined} onClick={() => void arm()}>
           {t('Arm protection')}
         </Button>
         <RefusalAlert refusal={refusal} />
@@ -327,6 +344,7 @@ export function ProtectDialog({
                   base={market.baseAsset}
                   run={run}
                   move={move}
+                  sending={sending}
                   onDone={list.reload}
                 />
               ))}
@@ -365,6 +383,7 @@ function ProtectionItem({
   base,
   run,
   move,
+  sending,
   onDone,
 }: {
   protection: ProtectionView;
@@ -372,6 +391,7 @@ function ProtectionItem({
   base: string;
   run: RunAction;
   move: (p: ProtectionView, trigger: string) => Promise<{ moved: true } | { refusal: Refusal }>;
+  sending: boolean;
   onDone: () => void;
 }) {
   const { t } = venueProtectCopy.useCopy();
@@ -446,7 +466,7 @@ function ProtectionItem({
       {movable ? (
         <div className="lt-row" data-testid="protection-move">
           <NumberField label={t('Move to')} value={moveTo} onChange={setMoveTo} />
-          <Button tone="secondary" onClick={() => void move(p, moveTo).then(setMoved)}>
+          <Button tone="secondary" disabled={sending} aria-busy={sending || undefined} onClick={() => void move(p, moveTo).then(setMoved)}>
             {t('Move')}
           </Button>
         </div>
@@ -454,6 +474,18 @@ function ProtectionItem({
       {moved && 'refusal' in moved ? <RefusalAlert refusal={moved.refusal} /> : null}
     </li>
   );
+}
+
+/** The person's wallet approves the protection key our engine signs exit orders with; null once the venue took it. */
+export function useApproveProtectionAgent(owner: string): () => Promise<Refusal | null> {
+  const v = venueCopy.useCopy().t;
+  const venue = useVenueApi();
+  const sign = useSignPrepared(owner);
+  return useCallback(async () => {
+    const prepared = await venue.prepareProtectionAgent(owner);
+    if (!prepared.ok) return { message: prepared.message, code: prepared.code ?? null };
+    return refusalOf(await sign(prepared.data), (r) => outcomeText(v, r));
+  }, [venue, owner, sign, v]);
 }
 
 /**
@@ -465,20 +497,20 @@ function AgentPermission({ owner }: { owner: string }) {
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
   const sign = useSignPrepared(owner);
-  const agent = usePolled((signal) => venue.protectionAgent(owner, signal), `protection-agent:${owner}`, VENUE_POLL_MS);
+  const approveWithWallet = useApproveProtectionAgent(owner);
+  const agent = useVenueRead((signal) => venue.protectionAgent(owner, signal), `protection-agent:${owner}`, VENUE_POLL_MS);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [accepted, setAccepted] = useState(false);
+  const [revokedNote, setRevokedNote] = useState(false);
   const busy = useRef(false);
 
   async function approve() {
     if (busy.current) return;
     busy.current = true;
     setRefusal(null);
+    setRevokedNote(false);
     try {
-      const prepared = await venue.prepareProtectionAgent(owner);
-      if (!prepared.ok) return setRefusal({ message: prepared.message, code: prepared.code ?? null });
-      const answer = await sign(prepared.data);
-      const refused = refusalOf(answer, (r) => outcomeText(v, r));
+      const refused = await approveWithWallet();
       if (refused) return setRefusal(refused);
       setAccepted(true);
     } finally {
@@ -487,22 +519,65 @@ function AgentPermission({ owner }: { owner: string }) {
     }
   }
 
+  async function revoke() {
+    if (busy.current) return;
+    busy.current = true;
+    setRefusal(null);
+    try {
+      const res = await venue.revokeProtectionAgent(owner);
+      if (!res.ok) return setRefusal({ message: res.message, code: res.code ?? null });
+      setAccepted(false);
+      if (res.data.revoke) {
+        const answer = await sign(res.data.revoke);
+        const refused = refusalOf(answer, (r) => outcomeText(v, r));
+        if (refused) return setRefusal(refused);
+      }
+      setRevokedNote(true);
+    } finally {
+      busy.current = false;
+      agent.reload();
+    }
+  }
+
   const approved = agent.data?.approved === true || accepted;
+  const needsRenewal = agent.data?.needsRenewal === true;
+  const revokePending = agent.data?.revokePending === true;
   return (
     <section className="lt-stack" aria-label={t('Agent permission')} data-testid="protection-agent">
       <h3 className="lt-panel-title">{t('Agent permission')}</h3>
       <p>{t('Agent note')}</p>
       {approved ? (
-        <p role="status">{t('Agent approved')}</p>
+        <>
+          <p role="status">{t('Agent approved')}</p>
+          {agent.data?.validUntil ? <p className="lt-quiet">{t('Agent expires', { at: agent.data.validUntil })}</p> : null}
+          <div className="lt-actions">
+            {needsRenewal ? (
+              <Button tone="primary" onClick={() => void approve()}>
+                {t('Agent renew')}
+              </Button>
+            ) : null}
+            <Button tone="secondary" onClick={() => void revoke()}>
+              {t('Agent revoke')}
+            </Button>
+          </div>
+        </>
       ) : agent.failure ? (
         <RefusalAlert refusal={{ message: agent.failure.message, code: agent.failure.code ?? null }} />
       ) : agent.data ? (
-        <Button tone="primary" onClick={() => void approve()}>
-          {t('Agent approve')}
-        </Button>
+        <div className="lt-actions">
+          <Button tone="primary" onClick={() => void approve()}>
+            {t('Agent approve')}
+          </Button>
+          {revokePending ? (
+            <Button tone="secondary" onClick={() => void revoke()}>
+              {t('Agent revoke')}
+            </Button>
+          ) : null}
+        </div>
       ) : (
         <p className="lt-quiet">{t('Agent checking')}</p>
       )}
+      {revokedNote && !approved ? <p role="status">{t('Agent revoked')}</p> : null}
       {!approved && agent.failure ? null : <RefusalAlert refusal={refusal} />}
     </section>
   );

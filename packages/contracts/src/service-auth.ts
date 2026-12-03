@@ -173,10 +173,13 @@ function assertSecret(secret: string, context: string): void {
  *
  * No body digests as the empty body — a definite value, not an absent one.
  */
+const EMPTY_BODY_DIGEST = createHash('sha256').update(EMPTY_BODY).digest('hex');
+
 export function serviceBodyDigest(body?: string | Buffer | null): string {
+  if (!body || body.length === 0) return EMPTY_BODY_DIGEST;
   const hash = createHash('sha256');
   if (typeof body === 'string') hash.update(body, 'utf8');
-  else hash.update(body ?? EMPTY_BODY);
+  else hash.update(body);
   return hash.digest('hex');
 }
 
@@ -340,9 +343,11 @@ export interface ServiceVerifyResult {
  *
  * Only `actual` is shape-checked — `expected` always comes from `digest('hex')`.
  */
+const HEX_RE = /^[0-9a-f]+$/;
+
 function hexEquals(actual: string, expected: string): boolean {
   if (actual.length !== expected.length) return false;
-  if (!/^[0-9a-f]+$/.test(actual)) return false;
+  if (!HEX_RE.test(actual)) return false;
   return timingSafeEqual(Buffer.from(actual, 'hex'), Buffer.from(expected, 'hex'));
 }
 

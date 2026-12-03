@@ -9,6 +9,7 @@ import { createHttpEdgeApprovalConsumer } from './action-approval-consume.js';
 import { registerAdminRoutes, registerGeoBlockGuard, registerKillSwitchGuard, registerNetworkAccessGuard } from './control-plane.js';
 import { httpMatchingOperator } from './matching-operator-door.js';
 import { resolveRequestRegion } from './geo-region.js';
+import { parseEdgeTrustProxy } from './trust-proxy.js';
 import { CORS_ENFORCED_ENVS, edgeOriginAllowlist, registerCors } from './cors.js';
 import { logScreeningAtBoot } from './screening-boot-log.js';
 import { edgeEd25519Config } from './edge-ed25519-config.js';
@@ -88,6 +89,8 @@ assertNoLocalTestFixtures(process.env);
  * caller. svc-identity issued a JWT that opened no door.
  */
 
+const trustProxy = parseEdgeTrustProxy(env.EDGE_TRUST_PROXY);
+
 const app = Fastify({
   logger: { level: env.LOG_LEVEL },
   disableRequestLogging: false,
@@ -96,10 +99,7 @@ const app = Fastify({
   bodyLimit: env.EDGE_BODY_LIMIT_BYTES,
   // The request id is ours: a random UUID per request, never one the caller sent (`reply-envelope.ts`).
   ...REQUEST_ID_OPTIONS,
-  // Unset means "believe the socket, never the header". See EDGE_TRUST_PROXY in
-  // env.ts: this is what decides whether `req.ip` — and therefore the throttle's
-  // key — identifies a caller or identifies our own load balancer.
-  ...(env.EDGE_TRUST_PROXY === undefined ? {} : { trustProxy: env.EDGE_TRUST_PROXY }),
+  ...(trustProxy.enabled ? { trustProxy: trustProxy.fastifyTrustProxy } : {}),
 });
 
 /**
@@ -169,7 +169,7 @@ const rateLimit: RateLimitConfig = {
   enabled: env.EDGE_RATE_LIMIT_ENABLED,
   max: env.EDGE_RATE_LIMIT_MAX,
   windowMs: env.EDGE_RATE_LIMIT_WINDOW_MS,
-  trustProxy: env.EDGE_TRUST_PROXY !== undefined,
+  trustProxy: trustProxy.enabled,
 };
 await registerRateLimit(app, rateLimit);
 
@@ -216,7 +216,7 @@ const sessionLive = async (principal: Principal) => {
         identityOwnershipSecret: env.IDENTITY_OWNERSHIP_SECRET,
         s2s: edgeS2s,
         timeoutMs: env.EDGE_AUTHORITY_STRICT_TIMEOUT_MS,
-        positiveCacheMs: authorityPositiveCacheMs,
+        positiveCacheMs: 0,
       })
     ).status !== 'eligible'
   )
@@ -455,7 +455,7 @@ await app.register(async (api) => {
       return reply.code(404).send({ error: userCopy('edge.no_route'), code: 'edge.no_route' });
     }
 
-    if (isS2sPath(target.path)) {
+    if (isS2sPath(target.path, target.upstream.module)) {
       // Belt: the onRequest hook already refuses this. Kept so a future route
       // that skips the hook cannot open the service plane.
       return reply.code(404).send({ error: userCopy('edge.s2s_not_proxied'), code: 'edge.s2s_not_proxied' });
@@ -478,11 +478,9 @@ await app.register(async (api) => {
     // for why it is a hook and not a check here: a guard inside one handler
     // protects that handler, a hook protects the door.
 
-    // Region: DEFAULT_REGION, or trusted geo header when EDGE_GEO_COUNTRY_HEADER
-    // + EDGE_TRUST_PROXY are both set. Never caller-supplied free-form region.
     const regionRes = resolveRequestRegion({
       defaultRegion: env.DEFAULT_REGION,
-      trustProxy: env.EDGE_TRUST_PROXY !== undefined,
+      trustProxy: trustProxy.isTrustedPeer(req.socket.remoteAddress),
       geoHeaderName: env.EDGE_GEO_COUNTRY_HEADER,
       headers: req.headers as Record<string, string | string[] | undefined>,
     });

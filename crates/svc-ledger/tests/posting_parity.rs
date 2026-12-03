@@ -13,7 +13,7 @@
 
 use service_kit::json::{self, Json};
 use service_kit::money::Amount;
-use svc_ledger::chain::{self, HashEntry, HashTx};
+use svc_ledger::chain::{self, HashEntry, HashTx, HashTxV2};
 use svc_ledger::errors::Failure;
 use svc_ledger::posting::gate::{self, Caller};
 use svc_ledger::posting::rules::{self, Wide};
@@ -214,6 +214,56 @@ fn a_retried_withdrawal_is_told_apart_by_its_fee_and_rail_as_the_typescript_does
             c.get("differs"),
             "{c:?}"
         );
+    }
+}
+
+#[test]
+fn version_2_digests_match_typescript_byte_for_byte() {
+    let g = golden();
+    let Some(Json::Array(cases)) = g.get("v2Digests") else {
+        panic!("no v2Digests")
+    };
+    assert!(!cases.is_empty());
+    let amt = service_kit::money::parse_amount("10.25").unwrap();
+    let entries = [
+        HashEntry {
+            account_id: "00000000-0000-4000-8000-000000000000",
+            asset_id: "USDT",
+            direction: "credit",
+            amount: amt,
+        },
+        HashEntry {
+            account_id: "00000000-0000-4000-8000-000000000001",
+            asset_id: "USDT",
+            direction: "debit",
+            amount: amt,
+        },
+    ];
+    for c in cases {
+        let text = |k| match c.get(k) {
+            Some(Json::String(s)) => s.clone(),
+            _ => panic!("no {k}"),
+        };
+        let label = text("label");
+        let previous = match c.get("previous") {
+            Some(Json::String(s)) => Some(s.as_str()),
+            Some(Json::Null) => None,
+            other => panic!("{label}: bad previous {other:?}"),
+        };
+        let got = chain::hash_tx_v2(
+            &HashTxV2 {
+                id: TX_ID,
+                idempotency_key: &text("idempotencyKey"),
+                module: &text("module"),
+                reason: &text("reason"),
+                meta: c.get("meta").unwrap(),
+                posted_at_ms: POSTED_AT_MS,
+                entries: &entries,
+            },
+            previous,
+        )
+        .unwrap();
+        assert_eq!(got, text("hash"), "{label}");
     }
 }
 

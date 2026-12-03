@@ -1,7 +1,8 @@
 import type { Sql } from 'postgres';
 import { transaction, type Queryable } from '@intafaced/db';
-import { DEFINITE_POST_REFUSAL_CODES, LedgerError, parseAmount, recipes, type LedgerClient } from '@intafaced/ledger-client';
-import { postPayLedger } from '../../ledger-receipt.js';
+import { DEFINITE_POST_REFUSAL_CODES, formatAmount, LedgerError, parseAmount, type LedgerClient } from '@intafaced/ledger-client';
+import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
+import { postPayRecipe } from '../../ledger-receipt.js';
 import { INTERNAL_RAIL } from '../internal.js';
 import { WithdrawalReturnError } from './errors.js';
 import { RETURN_BLOCKER, type ListInput, type RecordInput, type RecreditInput, type ReturnView } from './schemas.js';
@@ -18,10 +19,13 @@ import { RETURN_BLOCKER, type ListInput, type RecordInput, type RecreditInput, t
  * posts it; after the post and before the posting row, the person is already credited and the same approval again finds
  * the ledger's transaction under the same key and records it. Nobody's funds are stranded or credited twice.
  */
+/** What returned withdrawals ask of svc-ledger: the `postRecipe` door and `balance` for receipt proof, never a raw `post`. */
+export type WithdrawalReturnLedger = RecipePoster & Pick<LedgerClient, 'balance'>;
+
 export interface WithdrawalReturnServiceDeps {
   readonly sql: Sql;
-  /** svc-pay's ledger client. The credit is booked through it and nowhere else. */
-  readonly ledger: LedgerClient;
+  /** svc-pay's ledger door. The credit is booked through `withdrawReturned` on it and nowhere else. */
+  readonly ledger: WithdrawalReturnLedger;
 }
 
 interface ReturnRow {
@@ -190,16 +194,16 @@ export class WithdrawalReturnService {
 
     let txId: string;
     try {
-      const posted = await postPayLedger(
-        this.deps.ledger,
-        recipes.withdrawReturned({
+      const posted = await postPayRecipe(this.deps.ledger, {
+        recipe: 'withdrawReturned',
+        input: {
           userId: approved.user_id,
           assetId: approved.asset_id,
-          amount: parseAmount(approved.amount),
+          amount: formatAmount(parseAmount(approved.amount)),
           rail,
           withdrawalId: approved.ledger_withdrawal_id!,
-        }),
-      );
+        },
+      });
       txId = posted.id;
     } catch (error) {
       const code = error instanceof LedgerError ? error.code : 'ledger.unknown';

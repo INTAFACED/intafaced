@@ -6,23 +6,10 @@ import {
   IDENTITY_AUTH_REFRESH,
   IDENTITY_AUTH_LOGOUT,
 } from '@intafaced/contracts/identity-auth-procedures';
+import { sessionSchema } from '@intafaced/contracts/customer-session-session-restore';
+import { channelMessage, tabChoice } from './session-restore-stored';
+export { sessionSchema } from '@intafaced/contracts/customer-session-session-restore';
 
-/**
- * What the page holds about a sign-in. There is no refresh token here, on purpose: the server keeps it in the HttpOnly
- * `ifc_rt` cookie, which page script cannot read. zod drops unknown keys, so a `refreshToken` in any JSON reply is
- * discarded at parse time and never reaches memory, storage or a log line.
- */
-export const sessionSchema = z.object({
-  accessToken: z.string().min(1),
-  expiresAt: z.string().datetime({ offset: true }),
-  userId: z.string().guid(),
-  /**
-   * Set while this tab acts as one of the person's own sub-accounts (`auth.subAccountSession`). The refresh cookie stays
-   * the main account's: a refresh answers for the main account, and the controller asks for the sub-account again.
-   */
-  subAccountId: z.string().guid().optional(),
-  subAccountLabel: z.string().optional(),
-});
 export type Session = z.infer<typeof sessionSchema>;
 
 /** One lock name for every tab of this origin, so two tabs never rotate the same cookie at once. */
@@ -194,12 +181,7 @@ export async function requestSubAccountSession(
 
 /** Ask the server to end this browser's session. The cookie rides along (credentials included) and the reply clears it. */
 export function requestLogout(options: { fetch?: typeof fetch } = {}) {
-  return callAs(
-    createApiClient({ credentials: 'include', ...(options.fetch ? { fetch: options.fetch } : {}) }),
-    IDENTITY_AUTH_LOGOUT,
-    {},
-    z.object({ ok: z.literal(true) }),
-  );
+  return createApiClient({ credentials: 'include', ...(options.fetch ? { fetch: options.fetch } : {}) }).call(IDENTITY_AUTH_LOGOUT, {});
 }
 
 export type SessionState = {
@@ -222,11 +204,6 @@ export type ChannelLike = {
   close: () => void;
   onmessage: ((event: { data: unknown }) => void) | null;
 };
-const channelMessage = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('logout') }),
-  z.object({ type: z.literal('session'), session: sessionSchema }),
-  z.object({ type: z.literal('used'), at: z.number().finite() }),
-]);
 function browserChannel(): ChannelLike | null {
   try {
     return typeof BroadcastChannel === 'undefined' ? null : (new BroadcastChannel(SESSION_CHANNEL) as unknown as ChannelLike);
@@ -243,7 +220,6 @@ function browserChannel(): ChannelLike | null {
 export type TabChoice = { userId: string; subAccountId: string };
 export type TabMemory = { read: () => TabChoice | null; write: (choice: TabChoice | null) => void };
 const TAB_SUBACCOUNT_KEY = 'ifc-subaccount';
-const tabChoice = z.object({ userId: z.string().guid(), subAccountId: z.string().guid() }).strict();
 function browserTabMemory(): TabMemory {
   return {
     read() {
@@ -398,12 +374,15 @@ export function createSessionController(
     const outcome = await refresher.refresh({ unused });
     if (outcome.kind === 'session') refreshedAt = now();
     if (epoch !== started || state.session?.accessToken !== forSession.accessToken) return;
-    if (outcome.kind === 'session') {
+    if (outcome.kind === 'session' && outcome.session.userId !== forSession.userId) signOut(null);
+    else if (outcome.kind === 'session') {
       // Other tabs on the main account take the rotated main token; this tab keeps acting as its sub-account when it was.
       tell({ type: 'session', session: outcome.session });
       if (forSession.subAccountId && wanted) {
         latestMain = outcome.session;
         await reenter('keep');
+      } else if (wanted?.userId === outcome.session.userId) {
+        adopt(sessionSchema.parse(outcome.session));
       } else commit(outcome.session);
     } else if (outcome.kind === 'signed_out') signOut(noticeFor(outcome.code));
     else {
@@ -553,11 +532,11 @@ export function createSessionController(
     // Another tab refreshed: this browser's sign-in was refreshed now.
     if (message.data.type === 'session') refreshedAt = now();
     const current = state.session;
-    if (!current) return;
     if (message.data.type === 'logout') {
-      signOut(null);
+      if (current || state.restoring) signOut(null);
       return;
     }
+    if (!current) return;
     const rotated = message.data.session;
     const known = latestMain ?? current;
     // No sub-account token is ever shared, and a tab never adopts a different user's session or an older token.

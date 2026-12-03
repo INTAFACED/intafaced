@@ -979,89 +979,99 @@ test(`${J} #12 opens the trading account statement: every move, fill and fee wit
   test.setTimeout(300_000);
   const { owner, ledger, moveId, closeFills, outNonce, outWithdrawalTx, outSendTx, outCreditKey, outAt } = state();
   const venueName = (await venueInfo()).displayName;
-  // A statement that ends today ends at the last whole minute that has been over for a minute: wait until that end is
-  // past #11's move, so every move is inside the range.
-  await expect.poll(() => minuteStart(Date.now() - MINUTE), { timeout: 130_000, intervals: [1000] }).toBeGreaterThan(outAt);
-  const moveIn = (await bankGet('ownMoves.list', { limit: 10 })).find((m) => m.id === moveId);
-  expect(moveIn).toBeTruthy();
-  const from = utcDay(Date.parse(moveIn.createdAt));
-  const today = utcDay(Date.now());
-  const fills = (await venueRecord(owner, '/fills', { since: `${from}T00:00:00.000Z` })).value;
-  expect(fills.map((f) => f.fillId)).toEqual(expect.arrayContaining(closeFills));
+  // Trading statements require a venue that reports `/arrivals` (strict real-venue mode refuses arrivals `not_offered`
+  // by default); enable arrivals for this step only and restore in finally.
+  const prevSwitches = (await testVenue('/test/switches', {})).body;
+  if (prevSwitches.arrivalsNotOffered) expect((await testVenue('/test/switches', { arrivalsNotOffered: false })).status).toBe(200);
+  try {
+    // A statement that ends today ends at the last whole minute that has been over for a minute: wait until that end is
+    // past #11's move, so every move is inside the range.
+    await expect.poll(() => minuteStart(Date.now() - MINUTE), { timeout: 130_000, intervals: [1000] }).toBeGreaterThan(outAt);
+    const moveIn = (await bankGet('ownMoves.list', { limit: 10 })).find((m) => m.id === moveId);
+    expect(moveIn).toBeTruthy();
+    const from = utcDay(Date.parse(moveIn.createdAt));
+    const today = utcDay(Date.now());
+    const fills = (await venueRecord(owner, '/fills', { since: `${from}T00:00:00.000Z` })).value;
+    expect(fills.map((f) => f.fillId)).toEqual(expect.arrayContaining(closeFills));
 
-  await openAccount(page);
-  const statement = page.getByTestId('trading-statement');
-  await statement.getByLabel('From', { exact: true }).fill(from);
-  await statement.getByLabel('To (included)', { exact: true }).fill(today);
-  const asked = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/venue/statements' && r.request().method() === 'POST');
-  await statement.getByRole('button', { name: 'Make statement', exact: true }).click();
-  const job = await (await asked).json();
-  expect(job).toMatchObject({ status: 'finished', owner });
-  const entries = statement.getByTestId('statement-entries');
-  await expect(entries).toBeVisible({ timeout: 30_000 });
-  const row = (record, ref) => entries.locator(`li[data-record="${record}"][data-ref="${ref}"]`);
+    await openAccount(page);
+    const statement = page.getByTestId('trading-statement');
+    await statement.getByLabel('From', { exact: true }).fill(from);
+    await statement.getByLabel('To (included)', { exact: true }).fill(today);
+    const asked = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/venue/statements' && r.request().method() === 'POST');
+    await statement.getByRole('button', { name: 'Make statement', exact: true }).click();
+    const job = await (await asked).json();
+    expect(job).toMatchObject({ status: 'finished', owner });
+    const entries = statement.getByTestId('statement-entries');
+    await expect(entries).toBeVisible({ timeout: 30_000 });
+    const row = (record, ref) => entries.locator(`li[data-record="${record}"][data-ref="${ref}"]`);
 
-  // Every fill, with the venue's fill id and its fee, from the venue.
-  for (const f of fills) {
-    const r = row('trade', f.fillId);
-    await expect(r).toHaveCount(1);
-    await expect(r.locator('[data-cell="source"]')).toHaveText(venueName);
-    await expect(r.locator('[data-cell="fee"]')).toHaveText(new RegExp(` ${f.feeAsset}$`));
+    // Every fill, with the venue's fill id and its fee, from the venue.
+    for (const f of fills) {
+      const r = row('trade', f.fillId);
+      await expect(r).toHaveCount(1);
+      await expect(r.locator('[data-cell="source"]')).toHaveText(venueName);
+      await expect(r.locator('[data-cell="fee"]')).toHaveText(new RegExp(` ${f.feeAsset}$`));
+      await expect
+        .poll(async () =>
+          sameDecimal(
+            (await r.locator('[data-cell="fee"]').innerText()).split(' ')[0],
+            fromUnits(toUnits(f.venueFee) + toUnits(f.builderFee ?? '0')),
+          ),
+        )
+        .toBe(true);
+    }
+    // The move in: the partner's send to the wallet with the partner's reference and its chain transaction, and the
+    // venue's credit of the wallet's deposit with the venue's reference.
+    const partnerLeg = entries.locator(`li[data-record="partner_to_wallet"]`);
+    await expect(partnerLeg).toHaveCount(1);
+    await expect(partnerLeg).toHaveAttribute('data-ref', moveIn.partnerRef ?? moveIn.id);
+    await expect(partnerLeg.locator('[data-cell="chain"]')).toHaveAttribute('data-tx', moveIn.deliveryTx);
+    await expect(partnerLeg.locator('[data-cell="source"]')).toHaveText(PARTNER_BANK);
+    await expect(partnerLeg.locator('[data-cell="fee"]')).toHaveText(
+      moveIn.partnerFee === null ? 'not known' : `${moveIn.partnerFee} USDC`,
+    );
+    const deposits = entries.locator('li[data-record="deposit"]');
+    await expect(deposits).toHaveCount(1);
     await expect
-      .poll(async () =>
-        sameDecimal(
-          (await r.locator('[data-cell="fee"]').innerText()).split(' ')[0],
-          fromUnits(toUnits(f.venueFee) + toUnits(f.builderFee ?? '0')),
-        ),
-      )
+      .poll(async () => sameDecimal((await deposits.locator('[data-cell="amount"]').innerText()).split(' ')[0], MOVE_IN))
       .toBe(true);
+    await expect(deposits.locator('[data-cell="source"]')).toHaveText(venueName);
+    // The venue's own reference for its credit of the move in's deposit, from its arrivals record.
+    const arrivals = (await venueRecord(owner, '/arrivals')).value.filter((a) => a.kind === 'deposit');
+    expect(arrivals).toHaveLength(1);
+    expect(sameDecimal(arrivals[0].amount, MOVE_IN)).toBe(true);
+    await expect(deposits).toHaveAttribute('data-ref', arrivals[0].arrivalId);
+    // The venue reports no fee on a deposit it credited: "not known", never 0.
+    await expect(deposits.locator('[data-cell="fee"]')).toHaveText('not known');
+    // The move out: the venue's withdrawal by the chain transaction that paid it, with its fee or "not known", and the
+    // wallet's send to the partner with the partner's credit key and its chain transaction.
+    const out = row('withdrawal', outWithdrawalTx);
+    await expect(out).toHaveCount(1);
+    await expect(out.locator('[data-cell="chain"]')).toHaveAttribute('data-tx', outWithdrawalTx);
+    await expect(out.locator('[data-cell="source"]')).toHaveText(venueName);
+    // Its fee as the venue's own withdrawal record reports it: the TEST venue publishes its TEST fee.
+    const w = (await venueRecord(owner, '/withdrawal', { nonce: outNonce })).value;
+    expect(w.fee.known).toBe(true);
+    await expect(out.locator('[data-cell="fee"]')).toHaveText(/ USDC$/);
+    await expect.poll(async () => sameDecimal((await out.locator('[data-cell="fee"]').innerText()).split(' ')[0], w.fee.value)).toBe(true);
+    const payIn = row('wallet_to_partner', outCreditKey);
+    await expect(payIn).toHaveCount(1);
+    await expect(payIn.locator('[data-cell="chain"]')).toHaveAttribute('data-tx', outSendTx);
+    await expect(payIn.locator('[data-cell="source"]')).toHaveText(PARTNER_BANK);
+    // Its fee as the partner reports it, or "not known".
+    const partnerFee = (await bankGet('payYourself.summary')).partnerFee;
+    await expect(payIn.locator('[data-cell="fee"]')).toHaveText(partnerFee === null ? 'not known' : `${partnerFee} USDC`);
+    // Nothing labelled as an INTAFACED balance.
+    await expect(statement).not.toContainText('INTAFACED');
+    await expect(statement).not.toContainText(/balance/i);
+    await stepPicture();
+    // The file the job fingerprinted lists the venue's side the same: each fill and the withdrawal by their references.
+    expect(sameDecimal(String(job.rows.trades), String(fills.length))).toBe(true);
+    expect(await (await door()).balances()).toEqual(ledger);
+  } finally {
+    if (prevSwitches.arrivalsNotOffered) await testVenue('/test/switches', { arrivalsNotOffered: true });
   }
-  // The move in: the partner's send to the wallet with the partner's reference and its chain transaction, and the
-  // venue's credit of the wallet's deposit with the venue's reference.
-  const partnerLeg = entries.locator(`li[data-record="partner_to_wallet"]`);
-  await expect(partnerLeg).toHaveCount(1);
-  await expect(partnerLeg).toHaveAttribute('data-ref', moveIn.partnerRef ?? moveIn.id);
-  await expect(partnerLeg.locator('[data-cell="chain"]')).toHaveAttribute('data-tx', moveIn.deliveryTx);
-  await expect(partnerLeg.locator('[data-cell="source"]')).toHaveText(PARTNER_BANK);
-  await expect(partnerLeg.locator('[data-cell="fee"]')).toHaveText(moveIn.partnerFee === null ? 'not known' : `${moveIn.partnerFee} USDC`);
-  const deposits = entries.locator('li[data-record="deposit"]');
-  await expect(deposits).toHaveCount(1);
-  await expect
-    .poll(async () => sameDecimal((await deposits.locator('[data-cell="amount"]').innerText()).split(' ')[0], MOVE_IN))
-    .toBe(true);
-  await expect(deposits.locator('[data-cell="source"]')).toHaveText(venueName);
-  // The venue's own reference for its credit of the move in's deposit, from its arrivals record.
-  const arrivals = (await venueRecord(owner, '/arrivals')).value.filter((a) => a.kind === 'deposit');
-  expect(arrivals).toHaveLength(1);
-  expect(sameDecimal(arrivals[0].amount, MOVE_IN)).toBe(true);
-  await expect(deposits).toHaveAttribute('data-ref', arrivals[0].arrivalId);
-  // The venue reports no fee on a deposit it credited: "not known", never 0.
-  await expect(deposits.locator('[data-cell="fee"]')).toHaveText('not known');
-  // The move out: the venue's withdrawal by the chain transaction that paid it, with its fee or "not known", and the
-  // wallet's send to the partner with the partner's credit key and its chain transaction.
-  const out = row('withdrawal', outWithdrawalTx);
-  await expect(out).toHaveCount(1);
-  await expect(out.locator('[data-cell="chain"]')).toHaveAttribute('data-tx', outWithdrawalTx);
-  await expect(out.locator('[data-cell="source"]')).toHaveText(venueName);
-  // Its fee as the venue's own withdrawal record reports it: the TEST venue publishes its TEST fee.
-  const w = (await venueRecord(owner, '/withdrawal', { nonce: outNonce })).value;
-  expect(w.fee.known).toBe(true);
-  await expect(out.locator('[data-cell="fee"]')).toHaveText(/ USDC$/);
-  await expect.poll(async () => sameDecimal((await out.locator('[data-cell="fee"]').innerText()).split(' ')[0], w.fee.value)).toBe(true);
-  const payIn = row('wallet_to_partner', outCreditKey);
-  await expect(payIn).toHaveCount(1);
-  await expect(payIn.locator('[data-cell="chain"]')).toHaveAttribute('data-tx', outSendTx);
-  await expect(payIn.locator('[data-cell="source"]')).toHaveText(PARTNER_BANK);
-  // Its fee as the partner reports it, or "not known".
-  const partnerFee = (await bankGet('payYourself.summary')).partnerFee;
-  await expect(payIn.locator('[data-cell="fee"]')).toHaveText(partnerFee === null ? 'not known' : `${partnerFee} USDC`);
-  // Nothing labelled as an INTAFACED balance.
-  await expect(statement).not.toContainText('INTAFACED');
-  await expect(statement).not.toContainText(/balance/i);
-  await stepPicture();
-  // The file the job fingerprinted lists the venue's side the same: each fill and the withdrawal by their references.
-  expect(sameDecimal(String(job.rows.trades), String(fills.length))).toBe(true);
-  expect(await (await door()).balances()).toEqual(ledger);
 });
 
 // ---- #13: portfolio margin, offered by the venue's own rule on a second account and switched by one signed action ----

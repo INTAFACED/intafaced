@@ -27,17 +27,21 @@ import {
   type PriceBasis,
 } from './chart-style';
 import { chartsCopy } from './copy';
-import { Menu, MenuContent, MenuItem, MenuTrigger, refusalCopy, Skeleton, StateBlock } from './deps';
+import { Menu, refusalCopy, Skeleton, StateBlock } from './deps';
 import { HISTORY_DEPTH, locateDate, useChartHistory, withHistory } from './history';
 import { REPLAY_SPEEDS, replayBars, replayStart, useReplay, type ReplayRefusal, type ReplaySpeed } from './replay';
-import { isStreamInterval, mergeLive, useCandleStream, type OpenSocket } from './live-candles';
+import { isStreamInterval, mergeLive, useCandleStream } from './live-candles';
+import type { OpenSocket } from '../../shared/live-socket';
 import { intervalLabel, type ChartMode } from './workbench';
 import { WorkbenchChart } from './WorkbenchChart';
+import { useMarkCandles } from './mark-candles';
 import { ChartTrading } from './trading/ChartTrading';
+import { CandleCountdown } from './CandleCountdown';
 import { ChartAlerts } from './alerts/ChartAlerts';
 import { CompareTools } from './CompareTools';
 import { useNow } from '../trade/desk/hooks';
 import { DateInput } from '@intafaced/ui/lit';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /** The chart's tools start open, except on a phone-width screen (charts.css's phone width), where the chart comes first. */
 function toolsOpenAtFirst(): boolean {
@@ -170,7 +174,15 @@ export const MarketChartWidget = memo(function MarketChartWidget({
     },
     [onHost],
   );
-  const all = candles ?? (polled.status === 'ready' ? polled.data : []);
+  const [basisRefused, setBasisRefused] = useState<PriceBasis | null>(null);
+  const [basisPick, setBasisPick] = useState<{ symbol: string; basis: PriceBasis }>({ symbol: market.symbol, basis: 'last' });
+  const perpetual = venue?.markets.find((m) => m.symbol === market.symbol)?.kind === 'perpetual';
+  const markWanted = basisPick.symbol === market.symbol && basisPick.basis === 'mark' && perpetual;
+  const mark = useMarkCandles(market.symbol, interval, markWanted);
+  const markRefused = markWanted && (mark.status === 'refused' || mark.status === 'empty');
+  const basis: PriceBasis = markWanted && !markRefused ? 'mark' : 'last';
+  const shownRefusal: PriceBasis | null = markRefused ? 'mark' : basisRefused;
+  const all = basis === 'mark' ? (mark.status === 'ready' ? mark.data : []) : (candles ?? (polled.status === 'ready' ? polled.data : []));
   const replay = useReplay();
   // The bars the chart draws: the loaded bars, or a replay's frozen copy up to its cut. Export reads this same array.
   const drawnBars = replayBars(all, replay.replay);
@@ -209,7 +221,6 @@ export const MarketChartWidget = memo(function MarketChartWidget({
     setReplayNote(null);
     replay.start(all, start.position, REPLAY_SPEEDS.includes(speed) ? speed : 1);
   };
-  const [basisRefused, setBasisRefused] = useState<PriceBasis | null>(null);
   const [focus, setFocus] = useState<{ index: number; nonce: number } | null>(null);
   const [dateNote, setDateNote] = useState<string | null>(null);
   // A date asked for on one interval or style is not carried to the next one.
@@ -219,15 +230,18 @@ export const MarketChartWidget = memo(function MarketChartWidget({
   }, [market.symbol, interval, mode]);
   const day = useCallback(
     (ms: number) =>
-      new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : language, {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        hourCycle: 'h23',
-        ...(zoneName(timeZone) ? { timeZone: zoneName(timeZone) } : {}),
-      }).format(ms),
+      dateTimeFormatter(
+        {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          hourCycle: 'h23',
+          ...(zoneName(timeZone) ? { timeZone: zoneName(timeZone) } : {}),
+        },
+        language === 'en' ? 'en-GB' : language,
+      ).format(ms),
     [language, timeZone],
   );
   const labels = useMemo(
@@ -269,7 +283,9 @@ export const MarketChartWidget = memo(function MarketChartWidget({
   };
 
   let body: React.ReactNode;
-  if (polled.status === 'loading') body = <Skeleton className="cw-skeleton bg-field" />;
+  if (basis === 'mark' && mark.status === 'error')
+    body = <StateBlock kind="error" title={t('Couldn’t load the chart')} onRetry={mark.retry} retryLabel={t('Try again')} />;
+  else if (polled.status === 'loading' || (basis === 'mark' && mark.status === 'loading')) body = <Skeleton shape="chart" />;
   else if (polled.status === 'empty')
     // Volume is the sum of the market's trades, so a market with no trades has none: the chart says so, as the volume
     // study does on loaded bars with no volume.
@@ -314,6 +330,14 @@ export const MarketChartWidget = memo(function MarketChartWidget({
               replaying={replay.replay !== null}
               orderButton={settings.orderButton}
             />
+            {replay.replay === null ? (
+              <CandleCountdown
+                host={host}
+                bars={bars}
+                interval={interval}
+                offsetMs={serverClock.status === 'ready' ? serverClock.data : 0}
+              />
+            ) : null}
             <ChartAlerts host={host} market={market} replaying={replay.replay !== null} levels={settings.alertLevels} />
           </>
         )}
@@ -351,7 +375,13 @@ export const MarketChartWidget = memo(function MarketChartWidget({
             ? t('Depth recent', { bars: String(candles.length) })
             : null;
   return (
-    <section data-testid="cw" className="cw" aria-label={t('Chart of {pair}', { pair: market.symbol })} data-feed={stream.mode}>
+    <section
+      data-testid="cw"
+      className="cw"
+      aria-label={t('Chart of {pair}', { pair: market.symbol })}
+      data-feed={stream.mode}
+      data-basis={basis}
+    >
       <div className="cw-titlerow">
         <h2 className="cw-title" data-testid="chart-title">
           {settings.showName ? `${market.symbol} · ${intervalLabel(interval)}` : intervalLabel(interval)}
@@ -367,19 +397,20 @@ export const MarketChartWidget = memo(function MarketChartWidget({
             </button>
           ))}
           {extraIntervals.length > 0 && (
-            <Menu>
-              <MenuTrigger data-testid="cw-more" className="cw-more" data-active={moreActive || undefined}>
-                {moreActive ? intervalLabel(interval) : t('More intervals')}
-                <span aria-hidden="true"> ▾</span>
-              </MenuTrigger>
-              <MenuContent align="start">
-                {extraIntervals.map((id) => (
-                  <MenuItem key={id} onClick={() => onInterval(id)}>
-                    {intervalLabel(id)}
-                  </MenuItem>
-                ))}
-              </MenuContent>
-            </Menu>
+            <Menu
+              testId="cw-more"
+              size="sm"
+              tone="quiet"
+              align="start"
+              active={moreActive}
+              label={
+                <>
+                  {moreActive ? intervalLabel(interval) : t('More intervals')}
+                  <span aria-hidden="true"> ▾</span>
+                </>
+              }
+              items={extraIntervals.map((id) => ({ key: id, label: intervalLabel(id), onSelect: () => onInterval(id) }))}
+            />
           )}
         </div>
         <div className="cw-chips" role="group" aria-label={t('Chart style')}>
@@ -412,10 +443,12 @@ export const MarketChartWidget = memo(function MarketChartWidget({
           <label className="cw-select cw-select--inline">
             <span>{t('Price source')}</span>
             <select
-              value="last"
+              value={basis}
               onChange={(event) => {
-                const basis = event.target.value as PriceBasis;
-                setBasisRefused(PUBLISHED_BASES.includes(basis) ? null : basis);
+                const picked = event.target.value as PriceBasis;
+                const served = PUBLISHED_BASES.includes(picked) || (picked === 'mark' && perpetual);
+                setBasisRefused(served ? null : picked);
+                setBasisPick({ symbol: market.symbol, basis: served ? picked : 'last' });
               }}
             >
               {PRICE_BASES.map((id) => (
@@ -455,9 +488,9 @@ export const MarketChartWidget = memo(function MarketChartWidget({
           />
         )}
       </details>
-      {basisRefused && (
+      {shownRefusal && (
         <p className="cw-note" role="status" data-code={BASIS_UNPUBLISHED}>
-          {t('Basis refused', { basis: t(BASIS_LABEL[basisRefused]) })}
+          {t('Basis refused', { basis: t(BASIS_LABEL[shownRefusal]) })}
         </p>
       )}
       {dateNote && (

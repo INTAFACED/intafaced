@@ -74,7 +74,10 @@ async function world() {
   const mode = async () => (await sim.accountMode(account)).value;
   const fig = (rows: readonly { asset: string; total: bigint }[] | null, asset: string) =>
     formatAmount(rows?.find((r) => r.asset === asset)?.total ?? 0n);
-  return { sim, run, order, move, mode, fig, maker, makerAccount, person, account };
+  const advance = (ms: number) => {
+    now += ms;
+  };
+  return { sim, run, order, move, mode, fig, advance, maker, makerAccount, person, account };
 }
 
 describe('TEST venue account mode (J-derivatives-29)', () => {
@@ -199,5 +202,36 @@ describe('TEST venue account mode (J-derivatives-29)', () => {
     // The same signed switch again changes nothing more.
     expect(await w.sim.submit(yes.prepared, yes.signature)).toEqual(yes.outcome);
     expect((await w.mode()).mode).toBe('portfolio_margin');
+  });
+});
+
+describe('the daily action count (J-derivatives-29 #9 #10, #9964)', () => {
+  it('a new day on the venue clock clears yesterday’s count and its cap', async () => {
+    let now = Date.UTC(2026, 10, 20, 12);
+    const sim = new TestVenueSimulator({ clock: () => new Date(now), markets: TEST_VENUE_MARKETS });
+    const owner = '0x0000000000000000000000000000000000000001';
+    const account: UserVenueAccount = { venueId: sim.venue.id, owner, subAccount: null };
+    sim.testAccountMode(account, { actionsToday: 50_000 });
+    expect((await sim.accountMode(account)).value.actions?.usedToday).toBe(50_000);
+
+    // Later the same day the count stands.
+    now = Date.UTC(2026, 10, 20, 23, 59, 59);
+    expect((await sim.accountMode(account)).value.actions?.usedToday).toBe(50_000);
+
+    now = Date.UTC(2026, 10, 21, 0, 0, 0);
+    expect((await sim.accountMode(account)).value.actions?.usedToday).toBe(0);
+  });
+
+  it('an account capped yesterday places an order today, and that order is today’s first action', async () => {
+    const w = await world();
+    w.sim.testAccountMode(w.account, { mode: 'unified', actionsToday: 50_000 });
+    const capped = await w.run(w.person, w.account, w.order('buy', '0.001', '19000', 'order:9964:capped', 'GTC'));
+    expect(capped.outcome).toMatchObject({ accepted: false, refusal: { code: 'venue_rejected' } });
+
+    w.advance(24 * 60 * 60 * 1000);
+    const next = await w.run(w.person, w.account, w.order('buy', '0.001', '19000', 'order:9964:next-day', 'GTC'));
+    expect(next.outcome).toMatchObject({ accepted: true });
+    expect((await w.mode()).actions?.usedToday).toBe(1);
+    expect((await w.sim.openOrders(w.account)).value).toHaveLength(1);
   });
 });

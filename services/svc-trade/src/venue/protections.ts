@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { keccak256, toHex, type TypedDataDefinition } from 'viem';
-import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
+import type { TypedDataDefinition } from 'viem';
+import type { PrivateKeyAccount } from 'viem/accounts';
 import { add, compare, formatAmount, max, min, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { AuthError, type Principal } from '@intafaced/auth';
 import { JurisdictionError } from '@intafaced/contracts/trpc';
@@ -8,6 +8,7 @@ import type { AccountFreezeRead } from '../quant/live-run/ports.js';
 import { assertPlaceEligible } from '../spot/place-eligibility.js';
 import {
   VenueRefusalError,
+  type PreparedVenueAction,
   type PlaceUserOrderIntent,
   type UserVenueAccount,
   type UserVenueMarket,
@@ -18,8 +19,11 @@ import {
 } from '@intafaced/venue-contracts';
 import { feeAdjustedBreakeven } from './breakeven.js';
 import { closeTolerancePrice, requireCloseSlippageBps } from './close-slippage.js';
+import type { VenueEntryExits } from './entry-exits.js';
 import type { EngineProtection, EngineProtectionStore } from './protection-store.js';
 import { venueBoundPrice } from './venue-price.js';
+import { freezePrincipal } from './self-freeze.js';
+import { InMemoryServerAgentKeyStore, ServerAgentKeys, type ServerAgentKeyStore } from './server-agent-keys.js';
 import {
   assertTradingLevel,
   type PreparedAnswer,
@@ -37,7 +41,8 @@ import { agentSignerOf, orderSigner } from './request-signer.js';
  * triggers on), signed by the person's own wallet; the venue fires it once and closes the position there. A kind the
  * venue lacks (a trailing stop, or a stop judged on the venue's index price) runs on our engine under the person's agent
  * permission: the person's wallet approves, on the venue, an agent key INTAFACED derives for their protections, and that
- * key signs one reduce-only market order, and nothing else, when the trigger is crossed. A stop never opens or enlarges a
+ * key signs reduce-only orders and nothing else: the market order of a stop whose trigger is crossed, and the trigger orders
+ * of an entry's own stop and target on what it filled (entry-exits.ts). A stop never opens or enlarges a
  * position: every order here is reduce-only, and the venue refuses one that would.
  *
  * Crash points (whose funds are stranded?): none. Before the wallet signs, nothing exists on the venue. An engine stop is
@@ -144,7 +149,9 @@ export interface ProtectionView {
 
 export type ProtectionCreated =
   | { readonly restsOn: 'venue'; readonly actionKey: string; readonly prepared: PreparedAnswer['prepared']; readonly reused: boolean }
-  | { readonly restsOn: 'engine'; readonly protection: ProtectionView };
+  | { readonly restsOn: 'engine'; readonly protection: ProtectionView }
+  /** Held for an entry that still rests (entry-exits.ts): our engine sets it on each part as it fills. */
+  | { readonly restsOn: 'entry'; readonly id: string };
 
 /** One press of "move my stop to breakeven": the position's own figures, and the stop to rest there. */
 export interface BreakevenRequest {
@@ -222,6 +229,9 @@ const BREAKEVEN_FILLS_DAYS = 90;
 export interface ProtectionsDeps {
   readonly door: UserVenueDoor;
   readonly store: EngineProtectionStore;
+  /** Holds the exits of an entry that still rests, on a venue that links none. */
+  readonly entryExits: Pick<VenueEntryExits, 'save'>;
+  readonly keys?: ServerAgentKeyStore;
   /** `TRADE_AGENT_KEY_SEED`: the owner's secret the protection key derives from. Blank refuses every engine stop. */
   readonly keySeed: string;
   /**
@@ -260,6 +270,12 @@ function positive(v: unknown, field: string): Amount {
 
 const sourceWords = (s: ProtectionSource) => (s === 'mark' ? 'mark price' : s === 'last' ? 'last traded price' : 'index price');
 
+/** What identity says of the person before our engine sends any order for them. Null, or a read that fails, sends nothing. */
+export interface EngineGates {
+  readonly liveTier: ((userId: string) => Promise<Principal['tier']>) | null;
+  readonly freeze: AccountFreezeRead | null;
+}
+
 /**
  * A principal for the engine acting on one person's own venue account: their user id, trading scopes only, and their
  * level exactly as identity answered it for this order, never one made up here. A read by key takes `none`.
@@ -275,21 +291,67 @@ export function engineActor(userId: string, tier: Principal['tier']): Principal 
   } as unknown as Principal;
 }
 
-export class VenueProtections {
-  constructor(private readonly deps: ProtectionsDeps) {}
+/**
+ * Whether our engine may send an order for this person now: their own freeze, and trading from the region the order was
+ * armed in, judged on the level identity holds now, as a signed-in order is. A read that fails throws, so nothing is sent.
+ */
+export async function admitEngineOrder(
+  gates: EngineGates,
+  row: { readonly userId: string; readonly region: string },
+): Promise<{ readonly actor: Principal } | { readonly refusal: string }> {
+  if (!gates.liveTier) throw new Error('the verification level cannot be read here, so our engine sends no order');
+  if (!gates.freeze) throw new Error('the account freeze cannot be read here, so our engine sends no order');
+  const tier = await gates.liveTier(row.userId);
+  if (await gates.freeze.frozen(row.userId))
+    return { refusal: 'your account is frozen, so our engine sent no order and nothing was closed' };
+  try {
+    assertPlaceEligible({ tier, region: row.region });
+  } catch (err) {
+    if (err instanceof AuthError) return { refusal: `your verification level no longer allows an order (${err.message})` };
+    if (err instanceof JurisdictionError)
+      return { refusal: `trading is no longer allowed for this account (${err.message}), so nothing was sent` };
+    throw err;
+  }
+  return { actor: engineActor(row.userId, tier) };
+}
 
-  /**
-   * A fired market exit's worst price, from its trigger: the owner's close tolerance past it (TRADE_CLOSE_SLIPPAGE_BPS,
-   * close-slippage.ts), the one the desk's Close uses too, a sell's below and a buy's above, on the market's tick. Blank
-   * refuses `trade.close_slippage_unset`.
-   */
-  private worstPrice(side: 'buy' | 'sell', from: Amount, tick: Amount): Amount {
-    // On the venue's price rule, toward the market and still beyond `from` (`venueBoundPrice`).
-    return venueBoundPrice(side, { moved: closeTolerancePrice(side, from, this.deps.closeSlippageBps), reference: from, tick });
+/**
+ * A fired market exit's worst price, from its trigger: the owner's close tolerance past it (TRADE_CLOSE_SLIPPAGE_BPS,
+ * close-slippage.ts), the one the desk's Close uses too, a sell's below and a buy's above, on the venue's price rule
+ * (`venueBoundPrice`). Blank refuses `trade.close_slippage_unset`.
+ */
+export function stopWorstPrice(
+  side: 'buy' | 'sell',
+  stop: { readonly from: Amount; readonly tick: Amount; readonly closeSlippageBps: number | null },
+): Amount {
+  return venueBoundPrice(side, {
+    moved: closeTolerancePrice(side, stop.from, stop.closeSlippageBps),
+    reference: stop.from,
+    tick: stop.tick,
+  });
+}
+
+/** Whether an entry still rests on the venue, so it may fill further. */
+export const restsStill = (order: UserVenueOrder) => order.status === 'open' || order.status === 'partially_filled';
+
+/** The protection key's signature over a prepared action, as the door takes it. */
+export async function signForEngine(signer: PrivateKeyAccount, prepared: PreparedVenueAction) {
+  const signature = await signer.signTypedData(prepared.typedData as TypedDataDefinition);
+  return { digest: prepared.digest, signature, signedBy: signer.address.toLowerCase() };
+}
+
+export class VenueProtections {
+  private readonly keys: ServerAgentKeys;
+
+  constructor(private readonly deps: ProtectionsDeps) {
+    this.keys = new ServerAgentKeys({
+      store: deps.keys ?? new InMemoryServerAgentKeyStore(),
+      keySeed: deps.keySeed,
+      now: deps.now,
+    });
   }
 
-  /** The venue agent key INTAFACED holds for one person's protections on one venue account. Derived, never stored. */
-  protectionKey(userId: string, owner: string): PrivateKeyAccount {
+  private requireSeed(): void {
     if (this.deps.keySeed.trim() === '') {
       throw new ProtectionError(
         'trade.protection_agent_key_unset',
@@ -297,33 +359,128 @@ export class VenueProtections {
         503,
       );
     }
-    return privateKeyToAccount(
-      keccak256(toHex(`intafaced protection key\u0000${this.deps.keySeed}\u0000${userId}\u0000${owner.toLowerCase()}`)),
-    );
+  }
+
+  private worstPrice(side: 'buy' | 'sell', from: Amount, tick: Amount): Amount {
+    return stopWorstPrice(side, { from, tick, closeSlippageBps: this.deps.closeSlippageBps });
+  }
+
+  /** The venue agent key INTAFACED holds for one person's protections on one venue account and generation. Derived, never stored. */
+  protectionKey(userId: string, owner: string, generation = 0): PrivateKeyAccount {
+    this.requireSeed();
+    return this.keys.derive({ kind: 'protections', userId, owner, generation });
   }
 
   /** Whether the person's venue account has approved the protection key, as the venue lists its agents now. */
   async agent(principal: Principal, owner: string) {
+    this.requireSeed();
     const account = await this.deps.door.account(owner);
-    const address = this.protectionKey(principal.userId, account.owner).address.toLowerCase();
     const venue = await this.deps.door.venue();
-    const listed = (await venue.agents(account)).value.find((a) => a.address.toLowerCase() === address) ?? null;
-    const live = listed !== null && (listed.validUntil === null || listed.validUntil.getTime() > this.deps.now().getTime());
-    return { agentAddress: address, agentName: PROTECTION_AGENT_NAME, approved: live, validUntil: listed?.validUntil ?? null };
+    const status = await this.keys.statusOnVenue({ userId: principal.userId, kind: 'protections', venue, account });
+    const activeUses = (await this.deps.store.listForOwner(principal.userId, account.owner)).filter(
+      (r) => r.status === 'armed' || r.status === 'firing',
+    ).length;
+    const nextGen = status.active
+      ? status.active.generation
+      : await this.keys.nextGeneration({
+          userId: principal.userId,
+          venueId: account.venueId,
+          owner: account.owner,
+          kind: 'protections',
+        });
+    const address = status.active?.agentAddress ?? this.protectionKey(principal.userId, account.owner, nextGen).address.toLowerCase();
+    return {
+      agentAddress: address,
+      agentName: PROTECTION_AGENT_NAME,
+      approved: status.approved && status.active !== null,
+      validUntil: status.validUntil,
+      renewBefore: status.renewBefore,
+      needsRenewal: status.needsRenewal,
+      activeUses,
+      revokePending: status.active === null && status.pendingRevoke !== null,
+    };
   }
 
-  /** The person's wallet approves the protection key on their venue account: the agent permission an engine stop needs. */
+  /** The person's wallet approves (or renews) the protection key on their venue account: the agent permission an engine stop needs. */
   async prepareAgent(principal: Principal, owner: string): Promise<PreparedAnswer> {
-    const account = await this.deps.door.account(owner);
-    const address = this.protectionKey(principal.userId, account.owner).address.toLowerCase();
-    // A try the venue refused is tried again under a new key; an accepted one is never sent twice.
-    const actionKey = await this.deps.door.fixedAgentApprovalKey(principal, address, `protection-agent:${account.owner}:${address}`);
-    return this.deps.door.prepare(principal, {
-      owner: account.owner,
-      signer: { role: 'owner', address: account.owner },
-      intent: { kind: 'approve_agent', agentAddress: address, agentName: PROTECTION_AGENT_NAME, validUntil: null },
-      actionKey,
+    this.requireSeed();
+    if (this.deps.freeze && (await this.deps.freeze.frozen(principal.userId))) {
+      throw new ProtectionError(
+        'trade.protection_agent_unapproved',
+        'your account is frozen, so no protection agent permission is prepared',
+        409,
+      );
+    }
+    const { answer } = await this.keys.prepareApproval({
+      door: this.deps.door,
+      principal,
+      kind: 'protections',
+      owner,
+      retryRefused: true,
     });
+    return answer;
+  }
+
+  /**
+   * Stops our server-side signing of the protection key at once, cancels every armed engine stop on `owner` (leaving
+   * venue-resting reduce-only triggers untouched), and returns a prepared `revoke_agent` if the key is still live on the venue.
+   */
+  async revokeAgent(
+    principal: Principal,
+    owner: string,
+  ): Promise<{
+    readonly revoked: true;
+    readonly agentAddress: string | null;
+    readonly revoke: PreparedAnswer | null;
+  }> {
+    this.requireSeed();
+    const account = await this.deps.door.account(owner);
+    const venue = await this.deps.door.venue();
+    const at = this.deps.now();
+    for (const row of await this.deps.store.listForOwner(principal.userId, account.owner)) {
+      if (row.status === 'armed' || row.status === 'firing') {
+        await this.deps.store.move(row.id, row.status, 'cancelled', at, { cancelReason: 'agent_revoked' });
+      }
+    }
+    const stopped = await this.keys.stopKey(
+      { userId: principal.userId, venueId: account.venueId, owner: account.owner, kind: 'protections' },
+      'user_revoke',
+    );
+    const rev = await this.keys.prepareRevokeIfListed({
+      door: this.deps.door,
+      principal,
+      kind: 'protections',
+      venue,
+      account,
+    });
+    return {
+      revoked: true,
+      agentAddress: rev?.key.agentAddress ?? stopped.at(-1)?.agentAddress ?? null,
+      revoke: rev?.answer ?? null,
+    };
+  }
+
+  /**
+   * Account freeze (self, support or staff): cancels every armed/firing engine stop (leaving venue-resting reduce-only
+   * stops untouched), stops server-side signing of the protection key immediately, and prepares `revoke_agent`.
+   */
+  async applySelfFreeze(userId: string): Promise<void> {
+    const at = this.deps.now();
+    const rows = await this.deps.store.listForUser(userId);
+    for (const row of rows) {
+      if (row.status === 'armed' || row.status === 'firing') {
+        await this.deps.store.move(row.id, row.status, 'cancelled', at, { cancelReason: 'account_frozen' });
+      }
+    }
+    if (this.deps.keySeed.trim() !== '') {
+      await this.keys.freezeUser({
+        door: this.deps.door,
+        principal: freezePrincipal(userId, 'none'),
+        userId,
+        kind: 'protections',
+        extraOwners: rows.map((r) => ({ venueId: r.venueId, owner: r.owner })),
+      });
+    }
   }
 
   async create(principal: Principal, req: ProtectionRequest, region = ''): Promise<ProtectionCreated> {
@@ -362,12 +519,43 @@ export class VenueProtections {
     const market = (await venue.markets(account)).value.find((m) => m.symbol === symbol);
     if (!market || market.kind !== 'perpetual') bad(`${symbol} is not a perpetual on ${venue.venue.displayName}`);
 
-    // An exit attached to an entry on a venue that links none (`attachedExits` absent, as on Hyperliquid's adapter) is
-    // sent only once the entry has filled, as a plain reduce-only trigger on that fill and the position it opened: never
-    // on an entry that filled nothing.
     let parentKey = attachTo;
     if (attachTo && market.attachedExits !== true) {
       const entry = (await venue.orderByClientId(account, venueClientOrderId(venue.venue.id, attachTo))).value;
+      if (
+        entry &&
+        entry.symbol === symbol &&
+        !entry.reduceOnly &&
+        restsStill(entry) &&
+        compare(quantity, entry.filled) > 0 &&
+        triggerPrice !== null &&
+        (kind === 'take_profit' || kind === 'stop_loss')
+      ) {
+        if (entry.side === side) bad('an exit is on the other side of its entry');
+        if (source === 'index' || !(market.triggerSources ?? []).includes(source)) {
+          throw new ProtectionError(
+            'trade.trigger_source_unset',
+            `${venue.venue.displayName} judges no ${kind.replace('_', ' ')} on the ${sourceWords(source)} for ${symbol}`,
+            400,
+          );
+        }
+        this.requireSeed();
+        assertTradingLevel(principal, 'place_order');
+        const held = await this.deps.entryExits.save({
+          userId: principal.userId,
+          venueId: account.venueId,
+          owner: account.owner,
+          clientKey: clientOrderId,
+          entryKey: attachTo,
+          symbol,
+          kind,
+          side,
+          triggerPrice,
+          triggerSource: source,
+          region,
+        });
+        return { restsOn: 'entry', id: held.id };
+      }
       if (!entry || entry.symbol !== symbol || entry.reduceOnly || compare(entry.filled, ZERO) <= 0) {
         throw new ProtectionError(
           'trade.attached_entry_unfilled',
@@ -463,6 +651,9 @@ export class VenueProtections {
 
     // The order our engine sends later is a new order: the person's level is checked here as the door checks it.
     assertTradingLevel(principal, 'place_order');
+    if (this.deps.freeze && (await this.deps.freeze.frozen(principal.userId))) {
+      throw new ProtectionError('trade.protection_agent_unapproved', 'your account is frozen, so no engine protection can be armed', 409);
+    }
     const agent = await this.agent(principal, account.owner);
     if (!agent.approved) {
       throw new ProtectionError(
@@ -854,46 +1045,37 @@ export class VenueProtections {
       clientOrderKey: key,
       builderFee: null,
     };
-    // The person's level now, from identity: a read that fails sends nothing and leaves the stop claimed, sent on a later
-    // pass under the same key; a level below trading is refused by the door, and the stop fails in its words.
-    if (!this.deps.liveTier) throw new Error('the verification level cannot be read here, so our engine sends no order');
-    if (!this.deps.freeze) throw new Error('the account freeze cannot be read here, so our engine sends no order');
-    const tier = await this.deps.liveTier(row.userId);
-    // The person's own freeze, read now: a frozen account gets no order from our engine, and the stop fails saying so.
-    if (await this.deps.freeze.frozen(row.userId))
-      return this.settle(row, null, 'your account is frozen, so our engine sent no order and nothing was closed');
-    // Trading from the region it was armed in, judged again on the level identity holds now, as a signed-in order is.
-    try {
-      assertPlaceEligible({ tier, region: row.region });
-    } catch (err) {
-      if (err instanceof AuthError) return this.settle(row, null, `your verification level no longer allows an order (${err.message})`);
-      if (err instanceof JurisdictionError)
-        return this.settle(row, null, `trading is no longer allowed for this account (${err.message}), so nothing was sent`);
-      throw err;
+    const admitted = await admitEngineOrder(this.deps, row);
+    if ('refusal' in admitted) return this.settle(row, null, admitted.refusal);
+    const { actor } = admitted;
+    this.requireSeed();
+    const signing = await this.keys.signingKeyFor(
+      { userId: row.userId, venueId: row.venueId, owner: row.owner, kind: 'protections' },
+      { venue },
+    );
+    if (!signing) {
+      return this.settle(row, null, 'your protection agent permission has been stopped or expired, so our engine sent no order');
     }
-    const actor = engineActor(row.userId, tier);
-    const signer = this.protectionKey(row.userId, row.owner);
+    const { signer, key: activeKey } = signing;
     let answer: PreparedAnswer;
     try {
-      answer = await this.deps.door.prepare(actor, {
-        owner: row.owner,
-        signer: { role: 'agent', address: signer.address.toLowerCase() },
-        intent,
-      });
+      answer = await this.deps.door.prepare(
+        actor,
+        {
+          owner: row.owner,
+          signer: { role: 'agent', address: activeKey.agentAddress },
+          intent,
+        },
+        { protectionEngine: true },
+      );
     } catch (err) {
       if (err instanceof AuthError) return this.settle(row, null, `your verification level no longer allows an order (${err.message})`);
       throw err;
     }
-    const signature = await signer.signTypedData(answer.prepared.typedData as TypedDataDefinition);
+    const signature = await signForEngine(signer, answer.prepared);
     let outcome: VenueSubmitOutcome;
     try {
-      outcome = (
-        await this.deps.door.submit(actor, answer.actionKey, {
-          digest: answer.prepared.digest,
-          signature,
-          signedBy: signer.address.toLowerCase(),
-        })
-      ).outcome;
+      outcome = (await this.deps.door.submit(actor, answer.actionKey, signature, { protectionEngine: true })).outcome;
     } catch (err) {
       if (err instanceof VenueRefusalError) return this.settle(row, null, err.refusal.detail);
       throw err;

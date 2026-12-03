@@ -23,6 +23,11 @@ import {
 } from './types.js';
 import { assetIds, crossShardAnchor, hashAssetTx } from './sharding.js';
 import { balanceAllowed, heldForRefusal } from './accounts.js';
+import { POST_ATTEMPTS_FIELD, stampPostAttempts } from './post-outcome.js';
+import { postRecipeRequest, type PostRecipeCall } from './post-recipe-record.js';
+
+/** Reference in-memory book surface used by conformance tests and in-process door wrappers (`recipePosterOver`). */
+export type MemoryLedgerBook = Pick<MemoryLedger, 'post' | 'balance' | 'balances' | 'getTx' | 'getTxByKey'>;
 
 /**
  * Reference ledger implementation, in memory.
@@ -56,7 +61,28 @@ export class MemoryLedger implements LedgerClient {
   // may run negative (by exactly what is out there); every other owner is hard non-negative; and an own-funds place, whose
   // negative balance is our money there, may never go above zero. Postgres applies the same function.
 
+  /**
+   * In-process `postRecipe` door: builds the post with the same function svc-ledger runs
+   * and books it through this in-memory engine.
+   */
+  async postRecipe(call: PostRecipeCall): Promise<LedgerTx> {
+    return this.post(postRecipeRequest(call).request);
+  }
+
+  /**
+   * One in-process call is one attempt, so a refusal carries the count the HTTP client would stamp on a single attempt
+   * (`provesPostNotCommitted` reads it). A count already on the error (a wrapper that retried) is left as it is.
+   */
   async post(request: PostRequest): Promise<LedgerTx> {
+    try {
+      return await this.postOnce(request);
+    } catch (err) {
+      if (err !== null && typeof err === 'object' && !(POST_ATTEMPTS_FIELD in err)) stampPostAttempts(err, 1);
+      throw err;
+    }
+  }
+
+  private async postOnce(request: PostRequest): Promise<LedgerTx> {
     // The shared order, documented at `assertIdempotencyKey` (STOP §4.2b #4):
     // key, then idempotency, then body. This engine already checked idempotency
     // before the body; what it did not do was validate the KEY first, so a post
@@ -149,11 +175,13 @@ export class MemoryLedger implements LedgerClient {
       meta: request.meta ?? {},
       postedAt,
       previousHash,
-      hash: hashTx(
+      hash: hashTxV2(
         {
           id: txId,
+          idempotencyKey: request.idempotencyKey,
           module: request.module,
           reason: request.reason,
+          meta: request.meta ?? {},
           postedAt,
           entries: postedEntries,
           assetHashes,
@@ -255,19 +283,38 @@ export class MemoryLedger implements LedgerClient {
     let previous: string | null = null;
     const priorAssetTip = new Map<string, string>();
     for (const tx of this.journal()) {
-      const expected = hashTx(
-        {
-          id: tx.id,
-          module: tx.module,
-          reason: tx.reason,
-          postedAt: tx.postedAt,
-          entries: tx.entries,
-          assetHashes: tx.assetHashes,
-          previousAssetHashes: tx.previousAssetHashes,
-          crossShardAnchor: tx.crossShardAnchor,
-        },
-        previous,
-      );
+      const version = hashTxVersion(tx.hash);
+      if (version === null) return { ok: false, brokenAt: tx.id };
+      const expected: string =
+        version === 1
+          ? hashTxV1(
+              {
+                id: tx.id,
+                module: tx.module,
+                reason: tx.reason,
+                postedAt: tx.postedAt,
+                entries: tx.entries,
+                assetHashes: tx.assetHashes,
+                previousAssetHashes: tx.previousAssetHashes,
+                crossShardAnchor: tx.crossShardAnchor,
+              },
+              previous,
+            )
+          : hashTxV2(
+              {
+                id: tx.id,
+                idempotencyKey: tx.idempotencyKey,
+                module: tx.module,
+                reason: tx.reason,
+                meta: tx.meta,
+                postedAt: tx.postedAt,
+                entries: tx.entries,
+                assetHashes: tx.assetHashes,
+                previousAssetHashes: tx.previousAssetHashes,
+                crossShardAnchor: tx.crossShardAnchor,
+              },
+              previous,
+            );
       if (tx.previousHash !== previous || tx.hash !== expected) return { ok: false, brokenAt: tx.id };
       if (tx.assetHashes !== undefined || tx.previousAssetHashes !== undefined || tx.crossShardAnchor !== undefined) {
         if (tx.assetHashes === undefined || tx.previousAssetHashes === undefined) return { ok: false, brokenAt: tx.id };
@@ -322,10 +369,60 @@ export class MemoryLedger implements LedgerClient {
   }
 }
 
-interface HashableTx {
+export const TX_HASH_V2_PREFIX = 'v2:' as const;
+
+const HEX_64 = /^[0-9a-f]{64}$/;
+const V2_HEX_64 = /^v2:[0-9a-f]{64}$/;
+
+/** Identify the digest version carried by a stored `ledger_tx.hash`, or `null` for an unknown/malformed format. */
+export function hashTxVersion(hash: string): 1 | 2 | null {
+  if (HEX_64.test(hash)) return 1;
+  if (V2_HEX_64.test(hash)) return 2;
+  return null;
+}
+
+function canonicalJsonObject(src: object): Record<string, unknown> {
+  const entries = new Map<string, unknown>(Object.entries(src));
+  const out: Record<string, unknown> = {};
+  for (const key of [...entries.keys()].sort()) {
+    const child = entries.get(key);
+    if (child === undefined) continue;
+    Object.defineProperty(out, key, {
+      value: canonicalJsonValue(child),
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    });
+  }
+  return out;
+}
+
+function canonicalJsonValue(value: unknown): unknown {
+  if (value === null || typeof value !== 'object') return value;
+  if ('toJSON' in value && typeof value.toJSON === 'function') {
+    return canonicalJsonValue(value.toJSON());
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => (item === undefined ? null : canonicalJsonValue(item)));
+  }
+  return canonicalJsonObject(value);
+}
+
+/**
+ * Canonical metadata object: keys sorted at every depth in JavaScript UTF-16 order (array-index keys ascending first,
+ * then non-index keys in UTF-16 order), matching `svc-ledger`'s `rules::canonical_meta` byte for byte.
+ */
+export function canonicalMeta(meta?: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  if (!meta) return {};
+  return canonicalJsonObject(meta);
+}
+
+export interface HashableTx {
   id: string;
+  idempotencyKey?: string;
   module: string;
   reason: string;
+  meta?: Readonly<Record<string, unknown>>;
   postedAt: Date;
   entries: readonly PostedEntry[];
   assetHashes?: Readonly<Record<string, string>>;
@@ -333,16 +430,18 @@ interface HashableTx {
   crossShardAnchor?: string;
 }
 
+export interface HashableTxV2 extends HashableTx {
+  idempotencyKey: string;
+}
+
 /**
- * Canonical transaction hash. Field order is fixed and amounts are canonical
- * decimal strings, so the same transaction hashes identically in TypeScript,
- * in Postgres, and in any future Rust port.
+ * Historical v1 transaction hash (bare 64-char hex SHA-256). Preserved unchanged so old journals continue to verify.
  *
  * `assetHashes`, `previousAssetHashes`, and `crossShardAnchor` are covered
  * only when the row stores them. A transaction that omits all three keeps the
  * digest from before those fields existed.
  */
-export function hashTx(tx: HashableTx, previousHash: string | null): string {
+export function hashTxV1(tx: HashableTx, previousHash: string | null): string {
   const body: {
     id: string;
     module: string;
@@ -379,4 +478,65 @@ export function hashTx(tx: HashableTx, previousHash: string | null): string {
       .update(canonical)
       .digest('hex')
   );
+}
+
+/**
+ * Version 2 transaction hash (`v2:<64-hex>`): binds the original `idempotencyKey` and canonical `meta` alongside the
+ * movement fields, domain-separated from historical v1 digests. Field order is fixed and amounts are canonical
+ * decimal strings, so the same transaction hashes identically in TypeScript and in Rust `svc-ledger`.
+ */
+export function hashTxV2(tx: HashableTxV2, previousHash: string | null): string {
+  const body: {
+    v: 2;
+    id: string;
+    idempotencyKey: string;
+    module: string;
+    reason: string;
+    meta: Record<string, unknown>;
+    postedAt: string;
+    entries: Array<{ accountId: string; assetId: string; direction: PostedEntry['direction']; amount: string }>;
+    assetHashes?: Readonly<Record<string, string>>;
+    previousAssetHashes?: Readonly<Record<string, string | null>>;
+    crossShardAnchor?: string;
+  } = {
+    v: 2,
+    id: tx.id,
+    idempotencyKey: tx.idempotencyKey,
+    module: tx.module,
+    reason: tx.reason,
+    meta: canonicalMeta(tx.meta),
+    postedAt: tx.postedAt.toISOString(),
+    entries: tx.entries.map((e) => ({
+      accountId: e.accountId,
+      assetId: e.assetId,
+      direction: e.direction,
+      amount: formatAmount(e.amount),
+    })),
+  };
+  if (tx.assetHashes !== undefined) body.assetHashes = tx.assetHashes;
+  if (tx.previousAssetHashes !== undefined) body.previousAssetHashes = tx.previousAssetHashes;
+  if (tx.crossShardAnchor !== undefined) body.crossShardAnchor = tx.crossShardAnchor;
+
+  const canonical = JSON.stringify(body);
+
+  return (
+    TX_HASH_V2_PREFIX +
+    createHash('sha256')
+      .update('v2\0')
+      .update(previousHash ?? '')
+      .update(' ')
+      .update(canonical)
+      .digest('hex')
+  );
+}
+
+/**
+ * Canonical transaction hash. Produces a versioned `v2:<64-hex>` digest binding `idempotencyKey` and canonical `meta`
+ * when `idempotencyKey` is provided, and preserves the historical v1 digest when omitted.
+ */
+export function hashTx(tx: HashableTx, previousHash: string | null): string {
+  if (tx.idempotencyKey !== undefined) {
+    return hashTxV2({ ...tx, idempotencyKey: tx.idempotencyKey }, previousHash);
+  }
+  return hashTxV1(tx, previousHash);
 }

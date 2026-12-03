@@ -13,6 +13,7 @@ import { truncatePayForTest } from './payment-events-test-reset.js';
 import { CardSandboxAdapter } from './rails/card-sandbox.js';
 import { RailRegistry } from './rails/registry.js';
 import { signPayload } from './rails/webhook-signature.js';
+import { payLedgerOver } from './ledger-client.js';
 
 /**
  * Lost, won, and shortfall outcomes against the real pay tables and MemoryLedger.
@@ -80,7 +81,7 @@ describe('dispute lifecycle and settlement windows', { timeout: 30_000 }, () => 
     );
     ledger = new MemoryLedger();
     const card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
-    pay = new PayService(sql, ledger, new RailRegistry([card]), {
+    pay = new PayService(sql, payLedgerOver(ledger), new RailRegistry([card]), {
       payoutDestinations: memoryPayoutDestinations(),
       linkDefaultTtlDays: 30,
       linkMaxTtlDays: 365,
@@ -186,7 +187,7 @@ describe('dispute lifecycle and settlement windows', { timeout: 30_000 }, () => 
     }
     const store = new GatedStore(sql);
     const card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
-    const gated = new PayService(sql, ledger, new RailRegistry([card]), {
+    const gated = new PayService(sql, payLedgerOver(ledger), new RailRegistry([card]), {
       payoutDestinations: memoryPayoutDestinations(),
       linkDefaultTtlDays: 30,
       linkMaxTtlDays: 365,

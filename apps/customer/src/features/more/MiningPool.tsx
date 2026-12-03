@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import {
   MINING_CONNECTION,
@@ -10,7 +10,8 @@ import {
 import { useApi } from '../session';
 import { usePreferences } from '../../shared/preferences';
 import { useResource } from '../../shared/resource';
-import { stamp } from '../../screens/money/time';
+import { useMounted, useTimeout } from '../../shared/outside';
+import { stamp } from '../../shared/time';
 import { Button, EmptyState, Failure, Field, Loading, Panel } from '../../shared/ui';
 import { miningPoolCopy } from './mining-pool-copy';
 import { isPlaceholderAddress, shortReference } from '../../shared/reference';
@@ -222,8 +223,8 @@ export function MinerSecretView({
 /** Copying one value to the clipboard: done or failed for two seconds, then idle again. Nothing to copy does nothing. */
 export function useCopyValue(value: string | null) {
   const [state, setState] = useState<'idle' | 'done' | 'failed'>('idle');
-  const timer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const [copies, setCopies] = useState(0);
+  useTimeout(() => setState('idle'), state === 'idle' ? null : 2000, copies);
   async function copy() {
     if (value === null) return;
     try {
@@ -232,8 +233,7 @@ export function useCopyValue(value: string | null) {
     } catch {
       setState('failed');
     }
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setState('idle'), 2000);
+    setCopies((n) => n + 1);
   }
   return { state, copy };
 }
@@ -292,13 +292,7 @@ export type Probe = { state: ProbeState; press: () => void };
 export function usePoolProbe(): Probe {
   const api = useApi();
   const [state, setState] = useState<ProbeState>({ status: 'idle' });
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted(true);
   async function press() {
     const last = state.status === 'done' ? state.probe : state.status === 'idle' ? null : state.last;
     setState({ status: 'busy', last });

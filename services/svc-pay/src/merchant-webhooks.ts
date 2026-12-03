@@ -19,6 +19,7 @@ import {
   type ResolvedAddress,
   type WebhookResolver,
 } from './webhook-url-guard.js';
+import { MERCHANT_WEBHOOK_EVENT_TYPES } from '@intafaced/contracts/pay-merchant-ops-procedures';
 
 /**
  * Outbound merchant webhooks — `pay.public-api` step 3.
@@ -38,8 +39,6 @@ import {
  * way to get HMAC right. This module does not move value.
  */
 
-/** Every public event type, in the catalogue's order (merchant-ops/webhook-catalogue.ts publishes each one's payload). */
-export const MERCHANT_WEBHOOK_EVENT_TYPES = ['payment.authorized', 'payment.captured', 'payment.refunded', 'payment.failed'] as const;
 export type MerchantWebhookEventType = (typeof MERCHANT_WEBHOOK_EVENT_TYPES)[number];
 
 export type WebhookEndpointStatus = 'active' | 'disabled';
@@ -452,6 +451,7 @@ export class MemoryMerchantWebhookStore implements MerchantWebhookStore {
     const due = [...this.deliveries.values()]
       .filter((d) => CLAIMABLE.has(d.status))
       .filter((d) => d.nextAttemptAt.getTime() <= now.getTime())
+      .filter((d) => this.endpoints.get(d.endpointId)?.status === 'active')
       .sort((a, b) => a.nextAttemptAt.getTime() - b.nextAttemptAt.getTime())
       .slice(0, limit);
     const out: ClaimedWebhookDelivery[] = [];
@@ -1049,6 +1049,9 @@ export class MerchantWebhookService {
     };
 
     for (const item of due) {
+      const liveEndpoint = await this.store.getEndpoint(item.endpointId);
+      if (!liveEndpoint || liveEndpoint.status !== 'active') continue;
+
       const startedAt = this.now();
       if (!item.secret || item.secret.trim().length < 32) {
         await fail(item, startedAt, null, 'pay.webhook_not_configured');
@@ -1084,8 +1087,9 @@ export class MerchantWebhookService {
       const headers = buildSignedHeaders(item.secret, timestamp, rawBody, overlap ? item.previousSecret : null);
       headers['x-intafaced-event-id'] = item.eventId;
 
+      let res: { status: number };
       try {
-        const res = await this.transport({
+        res = await this.transport({
           url,
           addresses,
           headers,
@@ -1093,30 +1097,32 @@ export class MerchantWebhookService {
           // Whatever DNS left of the one deadline.
           timeoutMs: Math.max(1, deadline - Date.now()),
         });
-        if (res.status >= 200 && res.status < 300) {
-          const at = this.now();
-          await this.store.finishAttempt(item.id, {
-            status: 'delivered',
-            attempts: item.attempts + 1,
-            nextAttemptAt: item.nextAttemptAt,
-            statusCode: res.status,
-            error: null,
-            deliveredAt: at,
-            attempt: attemptOf(item, startedAt, 'delivered', res.status, null),
-          });
-          await this.store.resetEndpointFailures(item.endpointId);
-          delivered += 1;
-          continue;
-        }
-        // A redirect is never followed (it would walk past the guard): failure, loudly.
-        const err = res.status >= 300 && res.status < 400 ? `webhook_redirect_not_followed (HTTP ${res.status})` : `HTTP ${res.status}`;
-        await fail(item, startedAt, res.status, err);
       } catch (err) {
         if (isTimeout(err)) await fail(item, startedAt, null, 'webhook_timeout', 'unknown');
         else await fail(item, startedAt, null, err instanceof Error ? err.message : 'delivery_error');
+        continue;
       }
+      if (res.status >= 200 && res.status < 300) {
+        const at = this.now();
+        await this.store.finishAttempt(item.id, {
+          status: 'delivered',
+          attempts: item.attempts + 1,
+          nextAttemptAt: item.nextAttemptAt,
+          statusCode: res.status,
+          error: null,
+          deliveredAt: at,
+          attempt: attemptOf(item, startedAt, 'delivered', res.status, null),
+        });
+        await this.store.resetEndpointFailures(item.endpointId);
+        delivered += 1;
+        continue;
+      }
+      // A redirect is never followed (it would walk past the guard): failure, loudly.
+      const err = res.status >= 300 && res.status < 400 ? `webhook_redirect_not_followed (HTTP ${res.status})` : `HTTP ${res.status}`;
+      await fail(item, startedAt, res.status, err);
     }
 
     return { delivered, failed, unknown, disabled };
   }
 }
+export { MERCHANT_WEBHOOK_EVENT_TYPES };

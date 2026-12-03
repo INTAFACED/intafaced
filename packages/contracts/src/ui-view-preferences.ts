@@ -30,6 +30,10 @@ export const uiViewValueSchema = z
     displayCurrency: z.enum(UI_DISPLAY_CURRENCIES).optional(),
     theme: z.enum(UI_THEMES).optional(),
     activeProfile: z.string().regex(UI_ACTIVE_PROFILE_PATTERN).optional(),
+    /** Colours chosen to be told apart without red and green. */
+    accessibleColours: z.boolean().optional(),
+    /** Sounds: while a screen loads, and on a trading event. */
+    sounds: z.object({ loading: z.boolean().optional(), trading: z.boolean().optional() }).strict().optional(),
   })
   .strict();
 export type UiViewValue = z.infer<typeof uiViewValueSchema>;

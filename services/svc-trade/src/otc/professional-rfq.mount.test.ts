@@ -1,4 +1,5 @@
 import { OtcDeskService } from '../controls/test-admission.js';
+import { tradeLedgerOver } from '../ledger-client.js';
 /**
  * Professional RFQ doors on svc-trade — signed tRPC mount, not createCaller-only.
  */
@@ -60,7 +61,7 @@ const anonymous = () => edgeContext({ headers: { 'x-intafaced-region': 'SG' }, i
 
 function otcDesk() {
   const now = new Date('2026-08-26T12:00:00.000Z');
-  return new OtcDeskService(new MemoryLedger(), new FixedOtcStake(parseAmount('1000')), {
+  return new OtcDeskService(tradeLedgerOver(new MemoryLedger()), new FixedOtcStake(parseAmount('1000')), {
     // The house desk is the one provider these requests ask (CB-otc-01).
     makerDirectory: { published: true, makers: [{ id: 'house', name: 'House desk', route: 'platform' }], selectCap: 1 },
     law: published,

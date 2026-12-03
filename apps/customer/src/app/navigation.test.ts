@@ -246,7 +246,8 @@ describe('route table', () => {
     expect([...ids].sort()).toEqual(Object.keys(screens).sort());
     for (const id of ids) {
       if (id === 'home') continue;
-      expect(existsSync(fileURLToPath(new URL(`../screens/${id}/index.tsx`, import.meta.url))), id).toBe(true);
+      const at = (folder: string) => existsSync(fileURLToPath(new URL(`${folder}/index.tsx`, import.meta.url)));
+      expect(at(`../features/${id}/screen`) || at(`../screens/${id}`), id).toBe(true);
     }
   });
   it('resolves the new top-level routes to their screens', () => {

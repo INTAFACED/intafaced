@@ -28,7 +28,7 @@ import { fundAtPartner, holdAtPartner, partnerBookAccounts, partnerBookMoves, pa
 // #7's blank rate: svc-agents is restarted with the stack's LOCAL TEST rates off (LOCAL_STACK_AGENTS_RATES=off) in a
 // try/finally, so the refusal runs in the app with the rate named.
 /**
- * The stack's stand-in engine held at its door (its hold file, services/svc-agents/src/providers/mock.ts): every
+ * The stack's stand-in engine held at its door (its hold file, AGENTS_MOCK_HOLD_FILE in crates/svc-agents/src/gateway/providers.rs): every
  * completion that reaches it while held adds one line to `<hold>.calls`. `withEngineHeld(fn)` runs `fn` with the engine held and
  * a fresh count, then lets it answer; `fn` gets `engineCalls()`, how many runs reached the engine so far.
  */

@@ -10,6 +10,8 @@ mod background_pg;
 mod boot;
 #[path = "bus.rs"]
 mod bus;
+#[path = "durable_claims_pg.rs"]
+mod durable_claims_pg;
 #[path = "env_parity.rs"]
 mod env_parity;
 #[path = "factories_copy_intel_pg.rs"]
@@ -54,6 +56,10 @@ mod own_sharing_pg;
 mod own_testing_pg;
 #[path = "own_tools_pg.rs"]
 mod own_tools_pg;
+#[path = "readme_counts.rs"]
+mod readme_counts;
+#[path = "readme_paths.rs"]
+mod readme_paths;
 #[path = "runs_admit_race_pg.rs"]
 mod runs_admit_race_pg;
 #[path = "runtime_act_pg.rs"]

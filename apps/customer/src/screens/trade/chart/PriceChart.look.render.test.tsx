@@ -1,0 +1,207 @@
+// @vitest-environment happy-dom
+// The desk's price chart draws the account's chart look: the crosshair, gridlines by direction and the zoom
+// anchor reach the chart, and the price line, price label, name and the candle's parts reach the main series, in place,
+// each time a setting changes. A recording stand-in takes the library's place.
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../../../features/trade/vendor/lightweight-charts.standalone.production.js', () => ({}));
+import { PriceChart } from './PriceChart';
+import { ChartLookContext, DEFAULT_CHART_LOOK, chartColourToken, type ChartLook, type DeskChartMode } from '../../charts/chart-look';
+import { inheritedStyle } from '../../../shared/inherited-style.fixtures';
+import type { Candle } from '../../../data/types';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const TOKENS = [
+  '--if-bg',
+  '--if-fg-2',
+  '--if-grid',
+  '--if-line',
+  '--if-up',
+  '--if-down',
+  '--if-vol-up',
+  '--if-vol-down',
+  '--if-lime',
+  '--if-ma-1',
+  '--if-ma-2',
+  '--if-ma-3',
+];
+const UP = 'rgb(4, 4, 4)';
+const DOWN = 'rgb(5, 5, 5)';
+
+interface Series {
+  kind: unknown;
+  applied: Record<string, unknown>[];
+  lines: Record<string, unknown>[];
+}
+let series: Series[];
+let chartApplied: Record<string, unknown>[];
+
+function fakeSeries(kind: unknown): Series & Record<string, unknown> {
+  const s: Series & Record<string, unknown> = {
+    kind,
+    applied: [],
+    lines: [],
+    setData: () => undefined,
+    update: () => undefined,
+    applyOptions: (o: Record<string, unknown>) => void s.applied.push(o),
+    createPriceLine: (o: Record<string, unknown>) => (s.lines.push(o), o),
+    removePriceLine: (o: Record<string, unknown>) => void s.lines.splice(s.lines.indexOf(o), 1),
+  };
+  series.push(s);
+  return s;
+}
+const CANDLES = { candles: true };
+const win: { LightweightCharts?: unknown } = window;
+
+let host: HTMLDivElement;
+let root: Root;
+beforeEach(() => {
+  vi.spyOn(window, 'getComputedStyle').mockImplementation(inheritedStyle);
+  TOKENS.forEach((token, i) => document.documentElement.style.setProperty(token, `rgb(${i}, ${i}, ${i})`));
+  series = [];
+  chartApplied = [];
+  win.LightweightCharts = {
+    createChart: () => ({
+      addSeries: (kind: unknown) => fakeSeries(kind),
+      removeSeries: () => undefined,
+      panes: () => [{ setStretchFactor: () => undefined }, { setStretchFactor: () => undefined }],
+      subscribeCrosshairMove: () => undefined,
+      unsubscribeCrosshairMove: () => undefined,
+      applyOptions: (o: Record<string, unknown>) => void chartApplied.push(o),
+      timeScale: () => ({ fitContent: () => undefined }),
+      remove: () => undefined,
+    }),
+    CandlestickSeries: CANDLES,
+    LineSeries: { line: true },
+    AreaSeries: { area: true },
+    BarSeries: { bars: true },
+    HistogramSeries: {},
+    createSeriesMarkers: () => ({ setMarkers: () => undefined }),
+  };
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  vi.mocked(window.getComputedStyle).mockRestore();
+  for (const token of TOKENS) document.documentElement.style.removeProperty(token);
+  delete win.LightweightCharts;
+});
+
+const BAR: Candle = { t: 3_600_000, o: '58000', h: '60100', l: '57900', c: '60030', v: '1', filled: false };
+
+async function draw(look: ChartLook, mode: DeskChartMode = 'candles') {
+  await act(async () =>
+    root.render(
+      <ChartLookContext.Provider value={look}>
+        <PriceChart
+          candles={[BAR]}
+          mode={mode}
+          colourToken={chartColourToken({ ...look, mode })}
+          interval="1h"
+          resetKey="BTC-PERP:1h"
+          tickSize="0.01"
+          orderLines={[]}
+          fills={[]}
+          timeZone="UTC"
+          labels={{
+            buy: 'Buy',
+            sell: 'Sell',
+            open: 'O',
+            high: 'H',
+            low: 'L',
+            close: 'C',
+            change: 'Chg',
+            volume: 'Vol',
+            chart: 'TEST chart',
+          }}
+          symbol="BTC-PERP"
+        />
+      </ChartLookContext.Provider>,
+    ),
+  );
+  await act(async () => {
+    await vi.dynamicImportSettled();
+  });
+}
+/** The main series: the one the look's options (its title among them) are applied to. */
+const main = () => series.find((s) => s.applied.some((o) => 'title' in o))!;
+const lastChart = () => chartApplied[chartApplied.length - 1]!;
+const lastMain = () => main().applied[main().applied.length - 1]!;
+const look = (patch: Partial<ChartLook>): ChartLook => ({ ...DEFAULT_CHART_LOOK, ...patch });
+
+describe('the desk chart draws the account’s chart look', () => {
+  it.each([
+    ['line', { lineColour: 'amber' }, { line: true }, { color: 'rgb(9, 9, 9)' }],
+    ['area', { areaColour: 'cyan' }, { area: true }, { lineColor: 'rgb(11, 11, 11)', topColor: 'rgba(11, 11, 11, 0.4)' }],
+    ['bars', {}, { bars: true }, { upColor: UP, downColor: DOWN }],
+    ['bars', { barColour: 'pink' }, { bars: true }, { upColor: 'rgb(10, 10, 10)', downColor: 'rgb(10, 10, 10)' }],
+  ] as const)('draws the %s type with %o', async (mode, patch, kind, colours) => {
+    await draw(look(patch), mode);
+    expect(main().kind).toEqual(kind);
+    expect(lastMain()).toMatchObject(colours);
+  });
+
+  it('with the default look, draws as before: a free crosshair, both gridlines, zoom at the pointer, the price line and label', async () => {
+    await draw(DEFAULT_CHART_LOOK);
+    expect(lastChart()).toMatchObject({
+      crosshair: { mode: 0 },
+      grid: { vertLines: { visible: true }, horzLines: { visible: true } },
+      timeScale: { visible: true, rightBarStaysOnScroll: false },
+    });
+    expect(lastMain()).toEqual({
+      priceLineVisible: true,
+      lastValueVisible: true,
+      title: '',
+      upColor: UP,
+      downColor: DOWN,
+      borderVisible: false,
+      borderUpColor: UP,
+      borderDownColor: DOWN,
+      wickVisible: true,
+    });
+  });
+
+  it.each([
+    // The library's own magnet (modes 1 and 3) also snaps to the moving averages, so it stays off.
+    ['snap to the close, without the library magnet,', { snap: true, snapTo: 'close' }, { crosshair: { mode: 0 } }],
+    ['snap to the nearest price, without the library magnet,', { snap: true, snapTo: 'ohlc' }, { crosshair: { mode: 0 } }],
+    ['vertical gridlines only', { gridMode: 'vertical' }, { grid: { vertLines: { visible: true }, horzLines: { visible: false } } }],
+    ['horizontal gridlines only', { gridMode: 'horizontal' }, { grid: { vertLines: { visible: false }, horzLines: { visible: true } } }],
+    ['zoom to the right edge', { zoom: 'right' }, { timeScale: { visible: true, rightBarStaysOnScroll: true } }],
+  ] as const)('%s reaches the chart in place', async (_name, patch, expected) => {
+    await draw(DEFAULT_CHART_LOOK);
+    const made = series.length;
+    await draw(look(patch));
+    expect(lastChart()).toMatchObject(expected);
+    expect(series).toHaveLength(made);
+  });
+
+  it.each([
+    ['no main markers', { mainMarkers: false }, { priceLineVisible: false, lastValueVisible: false, title: '' }],
+    ['no price line', { mainPriceLine: false }, { priceLineVisible: false, lastValueVisible: true }],
+    ['no price label', { mainPriceLabel: false }, { priceLineVisible: true, lastValueVisible: false }],
+    ['the name beside the label', { mainName: true }, { title: 'BTC-PERP' }],
+    ['no candle body', { candleBody: false }, { upColor: 'transparent', downColor: 'transparent' }],
+    ['the candle border', { candleBorder: true }, { borderVisible: true, borderUpColor: UP, borderDownColor: DOWN }],
+    ['no wicks', { candleWick: false }, { wickVisible: false }],
+  ] as const)('%s reaches the main series in place', async (_name, patch, expected) => {
+    await draw(DEFAULT_CHART_LOOK);
+    const made = series.length;
+    await draw(look(patch));
+    expect(lastMain()).toMatchObject(expected);
+    expect(series).toHaveLength(made);
+  });
+
+  it('a line chart leaves the library magnet off too, and gives no candle parts', async () => {
+    await draw(look({ snap: true, snapTo: 'high', candleBody: false }), 'line');
+    expect(lastChart()).toMatchObject({ crosshair: { mode: 0 } });
+    expect(main().kind).not.toBe(CANDLES);
+    expect(lastMain()).not.toHaveProperty('upColor');
+  });
+});

@@ -75,6 +75,15 @@ export class OrgError extends Error {
   }
 }
 
+/**
+ * Ids are Postgres `uuid`s, which match any letter case; the checks here compare strings.
+ * Every id is lower-cased once where it is read, so an upper-case copy of the actor's own id
+ * cannot pass as someone else.
+ */
+function canonicalId(value: string): string {
+  return value.trim().toLowerCase();
+}
+
 export function requireOrgId(value: string | null | undefined): string {
   if (value === null || value === undefined) {
     throw new OrgError('orgId is required', 'org.id_required');
@@ -82,7 +91,7 @@ export function requireOrgId(value: string | null | undefined): string {
   if (typeof value !== 'string' || value.trim() === '') {
     throw new OrgError('orgId is required', 'org.id_required');
   }
-  return value.trim();
+  return canonicalId(value);
 }
 
 export function requireMemberId(value: string | null | undefined): string {
@@ -92,7 +101,7 @@ export function requireMemberId(value: string | null | undefined): string {
   if (typeof value !== 'string' || value.trim() === '') {
     throw new OrgError('memberId is required', 'org.member_id_required');
   }
-  return value.trim();
+  return canonicalId(value);
 }
 
 export function requireActorId(value: string | null | undefined): string {
@@ -102,7 +111,7 @@ export function requireActorId(value: string | null | undefined): string {
   if (typeof value !== 'string' || value.trim() === '') {
     throw new OrgError('actor userId is required', 'org.actor_id_required');
   }
-  return value.trim();
+  return canonicalId(value);
 }
 
 export function requireOrgRole(value: string | null | undefined): OrgRole {
@@ -146,7 +155,7 @@ async function requireDistinctAdminApprover(
   if (typeof secondApproverId !== 'string' || secondApproverId.trim() === '') {
     throw new OrgError('Second distinct admin approver is required to grant admin', 'org.second_approver_required');
   }
-  const approver = secondApproverId.trim();
+  const approver = canonicalId(secondApproverId);
   if (approver === actor) {
     throw new OrgError('Proposer cannot satisfy independent-approver requirement', 'org.self_approval');
   }
@@ -166,27 +175,29 @@ type OrgRow = { id: string; name: string; created_by: string };
 export async function createOrg(sql: Sql, actorUserId: string | null | undefined, name: string | null | undefined): Promise<OrgView> {
   const actor = requireActorId(actorUserId);
   const orgName = requireName(name);
-  const users = await sql<Array<{ id: string }>>`
-    SELECT id FROM users WHERE id = ${actor} LIMIT 1
-  `;
-  if (!users[0]) {
-    throw new OrgError('User not found', 'org.actor_not_found');
-  }
-  const id = randomUUID();
-  const rows = await sql<OrgRow[]>`
-    INSERT INTO organizations (id, name, created_by)
-    VALUES (${id}, ${orgName}, ${actor})
-    RETURNING id, name, created_by
-  `;
-  const row = rows[0];
-  if (!row) {
-    throw new OrgError('User not found', 'org.actor_not_found');
-  }
-  await sql`
-    INSERT INTO organization_members (org_id, user_id, role)
-    VALUES (${row.id}, ${actor}, ${'admin'})
-  `;
-  return { id: row.id, name: row.name, createdBy: row.created_by };
+  return transaction(sql, async (tx) => {
+    const users = await tx<Array<{ id: string }>>`
+      SELECT id FROM users WHERE id = ${actor} LIMIT 1
+    `;
+    if (!users[0]) {
+      throw new OrgError('User not found', 'org.actor_not_found');
+    }
+    const id = randomUUID();
+    const rows = await tx<OrgRow[]>`
+      INSERT INTO organizations (id, name, created_by)
+      VALUES (${id}, ${orgName}, ${actor})
+      RETURNING id, name, created_by
+    `;
+    const row = rows[0];
+    if (!row) {
+      throw new OrgError('User not found', 'org.actor_not_found');
+    }
+    await tx`
+      INSERT INTO organization_members (org_id, user_id, role)
+      VALUES (${row.id}, ${actor}, ${'admin'})
+    `;
+    return { id: row.id, name: row.name, createdBy: row.created_by };
+  });
 }
 
 export async function addOrgMember(
@@ -247,7 +258,8 @@ export async function lockOrgAdmins(tx: Queryable, orgId: string): Promise<strin
  * admin in `lockedAdminIds` (from `lockOrgAdmins`). Demotion and member removal both use it.
  */
 export function requireAnotherAdmin(lockedAdminIds: readonly string[], leavingUserId: string): void {
-  if (lockedAdminIds.includes(leavingUserId) && lockedAdminIds.length <= 1) {
+  const leaving = canonicalId(leavingUserId);
+  if (lockedAdminIds.some((id) => canonicalId(id) === leaving) && lockedAdminIds.length <= 1) {
     throw new OrgError('An organization must keep at least one admin', 'org.last_admin');
   }
 }

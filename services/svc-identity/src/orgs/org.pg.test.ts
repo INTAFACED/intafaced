@@ -133,5 +133,37 @@ if (!available) {
         role: 'admin',
       });
     });
+
+    it('rolls back organization creation when creator membership insert fails', async () => {
+      const owner = await register();
+      await db.sql.unsafe(`
+        CREATE OR REPLACE FUNCTION fail_org_member_insert() RETURNS trigger AS $$
+        BEGIN
+          RAISE EXCEPTION 'forced creator membership failure';
+        END;
+        $$ LANGUAGE plpgsql;
+        CREATE TRIGGER force_fail_org_member_insert
+          BEFORE INSERT ON organization_members
+          FOR EACH ROW EXECUTE FUNCTION fail_org_member_insert();
+      `);
+      try {
+        await expect(createOrg(db.sql, owner.userId, 'Rolled Back Desk')).rejects.toThrow(/forced creator membership failure/);
+        const orgs = await db.sql<Array<{ id: string }>>`SELECT id FROM organizations`;
+        const members = await db.sql<Array<{ org_id: string }>>`SELECT org_id FROM organization_members`;
+        expect(orgs).toHaveLength(0);
+        expect(members).toHaveLength(0);
+      } finally {
+        await db.sql.unsafe(`
+          DROP TRIGGER IF EXISTS force_fail_org_member_insert ON organization_members;
+          DROP FUNCTION IF EXISTS fail_org_member_insert();
+        `);
+      }
+
+      const created = await createOrg(db.sql, owner.userId, 'Committed Desk');
+      const members = await db.sql<Array<{ user_id: string; role: string }>>`
+        SELECT user_id, role FROM organization_members WHERE org_id = ${created.id}
+      `;
+      expect(members).toEqual([{ user_id: owner.userId, role: 'admin' }]);
+    });
   });
 }

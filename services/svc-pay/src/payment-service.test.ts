@@ -1,3 +1,4 @@
+import { payLedgerOver } from './ledger-client.js';
 import { truncatePayForTest } from './payment-events-test-reset.js';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -17,7 +18,7 @@ import {
   railBoundary,
   recipes,
   userAvailable,
-  type LedgerClient,
+  type MemoryLedgerBook,
   type PostRequest,
 } from '@intafaced/ledger-client';
 import { PayService, PayError, type PaymentView } from './payment-service.js';
@@ -126,6 +127,7 @@ const migrations = [
   '20261024233504_pay_checkout_methods.sql',
   // Every payment says whose custody its money is in, and the business's own receiving wallet (J-merchant-04).
   '20261114093115_pay_merchant_own_wallet_acceptance.sql',
+  '20261202102441_pay_affiliate_accruals.sql',
 ].map((f) => readFileSync(join(here, '..', 'drizzle', f), 'utf8'));
 
 const SECRET = 'svc-pay-test-secret-at-least-32-characters';
@@ -229,7 +231,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
     crypto = new CryptoNativeAdapter({ chain, secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 });
     rails = new RailRegistry([card, crypto, new BankPayoutAbsentAdapter()]);
     dests = memoryPayoutDestinations();
-    pay = new PayService(sql, ledger, rails, {
+    pay = new PayService(sql, payLedgerOver(ledger), rails, {
       checkoutRiskBand: 'low',
       payoutDestinations: dests,
       routingProfiles: TEST_CHECKOUT_PROFILES,
@@ -440,7 +442,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
 
     it('tells the affiliate book of the fee only after the settlement posted: accrue first, then payout, once each', async () => {
       const told: Array<{ port: string; feeEventId: string; proceedsAtCall: string }> = [];
-      const affiliated = new PayService(sql, ledger, rails, {
+      const affiliated = new PayService(sql, payLedgerOver(ledger), rails, {
         checkoutRiskBand: 'low',
         payoutDestinations: dests,
         routingProfiles: TEST_CHECKOUT_PROFILES,
@@ -506,7 +508,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       const m = await merchant();
       const payment = await cardPayment(m.id, '12');
       // The capture read `authorized` before admission; a concurrent capture and a dispute land before its transaction reads again.
-      const racing = new PayService(sql, ledger, rails, {
+      const racing = new PayService(sql, payLedgerOver(ledger), rails, {
         guards: {
           ...NOOP_GUARDS,
           beforePaymentAdmit: async (ctx) => {
@@ -883,26 +885,27 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
 
       /** Over the in-process ledger, or the real HTTP client against the fake door (every attempt of the first post is lost). */
       const transports = {
-        memory: (book: MemoryLedger, gate: { lose: boolean }): LedgerClient => ({
-          post: async (request: PostRequest) => {
-            const tx = await book.post(request);
-            if (gate.lose && request.reason === 'payment.refunded') {
-              gate.lose = false;
-              throw new Error('simulated lost acknowledgement');
-            }
-            return tx;
-          },
-          balance: (ref) => book.balance(ref),
-          balances: (ownerType, ownerId) => book.balances(ownerType, ownerId),
-          getTx: (txId) => book.getTx(txId),
-          getTxByKey: (key) => book.getTxByKey(key),
-        }),
-        http: (book: MemoryLedger, gate: { lose: boolean }): LedgerClient => {
+        memory: (book: MemoryLedger, gate: { lose: boolean }) =>
+          payLedgerOver({
+            post: async (request: PostRequest) => {
+              const tx = await book.post(request);
+              if (gate.lose && request.reason === 'payment.refunded') {
+                gate.lose = false;
+                throw new Error('simulated lost acknowledgement');
+              }
+              return tx;
+            },
+            balance: (ref) => book.balance(ref),
+            balances: (ownerType, ownerId) => book.balances(ownerType, ownerId),
+            getTx: (txId) => book.getTx(txId),
+            getTxByKey: (key) => book.getTxByKey(key),
+          }),
+        http: (book: MemoryLedger, gate: { lose: boolean }) => {
           const door = fakeLedgerDoor(book, SECRET);
           let lost = 0;
           globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
             const isRefundPost =
-              new URL(String(input)).pathname === '/trpc/post' && JSON.parse(String(init?.body ?? '{}')).reason === 'payment.refunded';
+              new URL(String(input)).pathname === '/trpc/postRecipe' && JSON.parse(String(init?.body ?? '{}')).recipe === 'paymentRefund';
             if (gate.lose && isRefundPost) {
               lost += 1;
               // The first attempt reaches the ledger and books; all three attempts then fail, so the client gives up.
@@ -1270,7 +1273,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
           };
         },
       });
-      return new PayService(sql, flaky, rails, {
+      return new PayService(sql, payLedgerOver(flaky), rails, {
         checkoutRiskBand: 'low',
         payoutDestinations: dests,
         routingProfiles: TEST_CHECKOUT_PROFILES,
@@ -1607,7 +1610,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
     };
 
     async function openDisputeCaller() {
-      const money = new UserMoneyService(sql, ledger, rails, { operatorCreditRails: ['card-sandbox'] });
+      const money = new UserMoneyService(sql, payLedgerOver(ledger), rails, { operatorCreditRails: ['card-sandbox'] });
       const router = createPayRouter(pay, rails, money, null, undefined, stubApprovalConsumer(confirm));
       const { token } = await issueAccessToken(
         {
@@ -1916,7 +1919,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
 
       const refusalCard = new AuthorizeHealthRefusalCard({ secret: SECRET, toleranceSeconds: 300 });
       expect(refusalCard.health().healthy).toBe(true);
-      const local = new PayService(sql, ledger, new RailRegistry([refusalCard, crypto, new BankPayoutAbsentAdapter()]), {
+      const local = new PayService(sql, payLedgerOver(ledger), new RailRegistry([refusalCard, crypto, new BankPayoutAbsentAdapter()]), {
         checkoutRiskBand: 'low',
         payoutDestinations: dests,
         routingProfiles: TEST_CHECKOUT_PROFILES,
@@ -2080,7 +2083,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
 
       it('goes to the deposit record with its chain position, and creates no payment', async () => {
         const seen: unknown[] = [];
-        const routed = new PayService(sql, ledger, rails, {
+        const routed = new PayService(sql, payLedgerOver(ledger), rails, {
           custodyDeposits: {
             receive: async (input) => {
               seen.push(input);
@@ -2097,7 +2100,9 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       });
 
       it('stays unmatched when the address is no customer address, or no deposit record is wired, or the position is missing', async () => {
-        const none = new PayService(sql, ledger, rails, { custodyDeposits: { receive: async () => ({ state: 'unmatched' }) } });
+        const none = new PayService(sql, payLedgerOver(ledger), rails, {
+          custodyDeposits: { receive: async () => ({ state: 'unmatched' }) },
+        });
         await expect(none.handleWebhook('crypto-native', signed('crypto-native', chainEvent))).rejects.toMatchObject({
           code: 'pay.webhook_unmatched',
         });
@@ -2105,7 +2110,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
           code: 'pay.webhook_unmatched',
         });
         const { txHash: _t, ...noPosition } = chainEvent;
-        const wired = new PayService(sql, ledger, rails, {
+        const wired = new PayService(sql, payLedgerOver(ledger), rails, {
           custodyDeposits: {
             receive: async () => {
               throw new Error('must not be asked');
@@ -2134,7 +2139,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       it('goes to the deposit record by chain position; a transfer it never recorded is answered, not acted on', async () => {
         const seen: unknown[] = [];
         let answer: 'recorded' | 'unknown' = 'recorded';
-        const routed = new PayService(sql, ledger, rails, {
+        const routed = new PayService(sql, payLedgerOver(ledger), rails, {
           custodyDeposits: {
             receive,
             reverse: async (input) => {
@@ -2168,11 +2173,13 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       });
 
       it('stays unmatched for an address no customer holds, or with no reversal wired', async () => {
-        const none = new PayService(sql, ledger, rails, { custodyDeposits: { receive, reverse: async () => ({ state: 'unmatched' }) } });
+        const none = new PayService(sql, payLedgerOver(ledger), rails, {
+          custodyDeposits: { receive, reverse: async () => ({ state: 'unmatched' }) },
+        });
         await expect(none.handleWebhook('crypto-native', signed('crypto-native', reorgEvent))).rejects.toMatchObject({
           code: 'pay.webhook_unmatched',
         });
-        const unwired = new PayService(sql, ledger, rails, { custodyDeposits: { receive } });
+        const unwired = new PayService(sql, payLedgerOver(ledger), rails, { custodyDeposits: { receive } });
         await expect(unwired.handleWebhook('crypto-native', signed('crypto-native', reorgEvent))).rejects.toMatchObject({
           code: 'pay.webhook_unmatched',
         });
@@ -2221,7 +2228,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
           }
         }
         const voiding = new VoidingCard({ secret: SECRET, toleranceSeconds: 300 });
-        const local = new PayService(sql, ledger, new RailRegistry([voiding, crypto, new BankPayoutAbsentAdapter()]), {
+        const local = new PayService(sql, payLedgerOver(ledger), new RailRegistry([voiding, crypto, new BankPayoutAbsentAdapter()]), {
           checkoutRiskBand: 'low',
           payoutDestinations: dests,
           routingProfiles: TEST_CHECKOUT_PROFILES,
@@ -2352,7 +2359,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       let releaseSettlement!: () => void;
       const merchantLocked = new Promise<void>((resolve) => (announceMerchantLock = resolve));
       const mayContinue = new Promise<void>((resolve) => (releaseSettlement = resolve));
-      const racing = new PayService(sql, ledger, rails, {
+      const racing = new PayService(sql, payLedgerOver(ledger), rails, {
         checkoutRiskBand: 'low',
         payoutDestinations: dests,
         routingProfiles: TEST_CHECKOUT_PROFILES,
@@ -2527,7 +2534,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       // frozen gross — that is how another payment's capture funds the window.
       const base = new MemoryLedger();
       const gate = { blockSettle: true };
-      const ledgerProxy: LedgerClient = {
+      const ledgerProxy: MemoryLedgerBook = {
         post: async (request: PostRequest) => {
           if (gate.blockSettle && request.reason === 'pay.settled') {
             throw new Error('simulated ledger outage during settlement post');
@@ -2539,7 +2546,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
         getTx: (txId) => base.getTx(txId),
         getTxByKey: (key) => base.getTxByKey(key),
       };
-      const gated = new PayService(sql, ledgerProxy, rails);
+      const gated = new PayService(sql, payLedgerOver(ledgerProxy), rails);
 
       const m = await gated.createMerchant({ userId: MERCHANT_USER, pricing: { feeBps: 0 } });
       const payment = await gated.createPayment({
@@ -2617,7 +2624,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
     it('REFUSES to post when frozen gross no longer matches live nets', async () => {
       const base = new MemoryLedger();
       const gate = { blockSettle: true };
-      const ledgerProxy: LedgerClient = {
+      const ledgerProxy: MemoryLedgerBook = {
         post: async (request: PostRequest) => {
           if (gate.blockSettle && request.reason === 'pay.settled') {
             throw new Error('simulated ledger outage during settlement post');
@@ -2629,7 +2636,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
         getTx: (txId) => base.getTx(txId),
         getTxByKey: (key) => base.getTxByKey(key),
       };
-      const gated = new PayService(sql, ledgerProxy, rails);
+      const gated = new PayService(sql, payLedgerOver(ledgerProxy), rails);
 
       const m = await gated.createMerchant({ userId: MERCHANT_USER, pricing: { feeBps: 0 } });
       const payment = await gated.createPayment({
@@ -2692,7 +2699,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
     it('heals a ledger-outage pending settlement on release (does not free for double credit)', async () => {
       const base = new MemoryLedger();
       const gate = { blockSettle: true };
-      const ledgerProxy: LedgerClient = {
+      const ledgerProxy: MemoryLedgerBook = {
         post: async (request: PostRequest) => {
           if (gate.blockSettle && request.reason === 'pay.settled') {
             throw new Error('simulated ledger outage during settlement post');
@@ -2704,7 +2711,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
         getTx: (txId) => base.getTx(txId),
         getTxByKey: (key) => base.getTxByKey(key),
       };
-      const gated = new PayService(sql, ledgerProxy, rails);
+      const gated = new PayService(sql, payLedgerOver(ledgerProxy), rails);
 
       const m = await gated.createMerchant({ userId: MERCHANT_USER, pricing: { feeBps: 0 } });
       const payment = await gated.createPayment({
@@ -2773,7 +2780,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       await pay.capture(stuckPayment.id);
       const blocked = new PayService(
         sql,
-        {
+        payLedgerOver({
           post: async () => {
             throw new Error('ledger down');
           },
@@ -2781,7 +2788,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
           balances: (ownerType, ownerId) => ledger.balances(ownerType, ownerId),
           getTx: (id) => ledger.getTx(id),
           getTxByKey: (key) => ledger.getTxByKey(key),
-        },
+        }),
         rails,
       );
       await expect(
@@ -2811,7 +2818,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
     it('release after dual-book lag heals projection — no double credit on later window', async () => {
       const base = new MemoryLedger();
       let crashAfterSettle = true;
-      const ledgerProxy: LedgerClient = {
+      const ledgerProxy: MemoryLedgerBook = {
         post: async (request: PostRequest) => {
           const tx = await base.post(request);
           if (crashAfterSettle && request.reason === 'pay.settled') {
@@ -2825,7 +2832,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
         getTx: (txId) => base.getTx(txId),
         getTxByKey: (key) => base.getTxByKey(key),
       };
-      const gated = new PayService(sql, ledgerProxy, rails);
+      const gated = new PayService(sql, payLedgerOver(ledgerProxy), rails);
 
       const m = await gated.createMerchant({ userId: MERCHANT_USER, pricing: { feeBps: 0 } });
       const payment = await gated.createPayment({
@@ -3025,7 +3032,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       expect(decisions).toBe(1);
     });
     function admittedService(identity: IdentityOperationDecisionPort) {
-      return new PayService(sql, ledger, rails, {
+      return new PayService(sql, payLedgerOver(ledger), rails, {
         payoutDestinations: dests,
         identityOperationAdmission: identity,
         checkoutRiskBand: 'low',
@@ -3232,6 +3239,93 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       expect(ledger.journal().filter((row) => row.reason === 'payment.captured')).toHaveLength(1);
       expect(ledger.reconcile()).toEqual({ ok: true });
     });
+
+    it('merchant cutoff cancels pending original payment.refund and prevents late grant retry or changed amount (#4538)', async () => {
+      let refundAttempts = 0;
+      const identity: IdentityOperationDecisionPort = {
+        decide: async ({ mode, intent }) => {
+          if (intent.operation.kind === 'payment.refund') {
+            if (mode === 'grant') {
+              refundAttempts++;
+              return { status: 'unavailable', code: 'authority.unavailable' };
+            }
+            return { status: 'cancelled', intent, code: 'admission.cancelled', decidedAt: new Date().toISOString() };
+          }
+          return { status: 'granted', intent, grantId: randomUUID(), identityVersion: '0', decidedAt: new Date().toISOString() };
+        },
+      };
+      const owner = admittedService(identity);
+      const m = await merchant(0);
+      const p = await owner.createPayment(paymentInput(m.id));
+      await owner.authorize(p.id);
+      await owner.capture(p.id);
+
+      await expect(owner.refund(p.id, amt('4'), { refundId: 'rf-cutoff-1' })).rejects.toMatchObject({
+        code: 'pay.identity_admission_unavailable',
+      });
+      expect(ledger.journal().filter((tx) => tx.reason === 'payment.refunded')).toHaveLength(0);
+
+      const founder = randomUUID();
+      const ctx: Context = {
+        principal: {
+          userId: founder,
+          sub: founder,
+          sid: randomUUID(),
+          scopes: ['admin:write'],
+          mfa: true,
+          tier: 'full',
+          expiresAt: new Date(Date.now() + 60000),
+        },
+        service: null,
+        region: 'ID',
+        requestId: randomUUID(),
+      };
+      const controls = new MerchantAccountControls(
+        sql,
+        async () => founder,
+        (tx, id) => drainPendingPaymentIdentityIntents(tx, id, identity),
+      );
+      const cutoff = await controls.change(ctx, {
+        requestId: randomUUID(),
+        target: { area: 'merchant', merchantId: m.id },
+        action: 'restrict',
+        reason: 'Review merchant refunds',
+        expectedVersion: '0',
+      });
+      expect(cutoff.outcome).toBe('changed');
+      await expect(owner.refund(p.id, amt('4'), { refundId: 'rf-cutoff-1' })).rejects.toMatchObject({
+        code: 'pay.identity_admission_denied',
+      });
+      await expect(owner.refund(p.id, amt('5'), { refundId: 'rf-cutoff-1' })).rejects.toMatchObject({
+        code: 'pay.identity_admission_conflict',
+      });
+      expect(refundAttempts).toBe(1);
+      expect(ledger.journal().filter((tx) => tx.reason === 'payment.refunded')).toHaveLength(0);
+    });
+
+    it('admitted refund on a suspended merchant still succeeds (payer return is exempt from merchant inactive cut-off)', async () => {
+      const owner = admittedService({
+        decide: async ({ intent }) => ({
+          status: 'granted',
+          intent,
+          grantId: randomUUID(),
+          identityVersion: '0',
+          decidedAt: new Date().toISOString(),
+        }),
+      });
+      const m = await merchant(0);
+      const p = await owner.createPayment(paymentInput(m.id));
+      await owner.authorize(p.id);
+      await owner.capture(p.id);
+
+      await sql`UPDATE pay.merchants SET status = 'suspended' WHERE id = ${m.id}`;
+
+      const refunded = await owner.refund(p.id, amt('8'), { refundId: 'rf-suspended-1' });
+      expect(refunded.status).toBe('refunded');
+      expect(formatAmount(refunded.refundedAmount)).toBe('8');
+      expect(ledger.journal().filter((tx) => tx.reason === 'payment.refunded')).toHaveLength(1);
+      expect(ledger.reconcile()).toEqual({ ok: true });
+    });
   });
 
   describe('payout', () => {
@@ -3265,7 +3359,8 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       const settlementKey = `settlement:${m.id}:payout-over-http-ledger:USDT`;
       expect(asked).toEqual([legacy, proceeds, settlementKey, legacy, proceeds]);
       expect(calls.every((c) => c.service === 'svc-pay')).toBe(true);
-      expect(calls.some((c) => c.path === '/trpc/post')).toBe(true);
+      expect(calls.some((c) => c.path === '/trpc/postRecipe')).toBe(true);
+      expect(calls.some((c) => c.path === '/trpc/post')).toBe(false);
       expect(chain.outboundTransfers()).toHaveLength(1);
       expect(ledger.reconcile()).toEqual({ ok: true });
     });
@@ -3349,7 +3444,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       const destinations = new MerchantPayoutDestinationStore(sql);
       const originalDestination = { kind: 'crypto', ref: '0x0000000000000000000000000000000000000f02' };
       await destinations.seedVerified({ merchantId: m.id, railId: 'crypto-native', ...originalDestination });
-      const guardedPay = new PayService(sql, ledger, rails, { payoutDestinations: destinations });
+      const guardedPay = new PayService(sql, payLedgerOver(ledger), rails, { payoutDestinations: destinations });
       const cutoff = await beginMerchantCutoff(m.id, 'suspended');
       const payout = guardedPay.payoutSettlement({
         settlementId: settlement.id,
@@ -3373,7 +3468,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
         payment = await cryptoPayment(m.id, '6');
       await pay.capture(payment.id);
       const settlement = await settle(m.id, 'admission-before-hold-crash');
-      const crashing = new PayService(sql, ledger, rails, {
+      const crashing = new PayService(sql, payLedgerOver(ledger), rails, {
         payoutDestinations: dests,
         afterPayoutAdmission: () => {
           throw new Error('test.admission_crash');
@@ -4304,7 +4399,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
 
     it('REFUSES omitted expiry when PAY_LINK_DEFAULT_TTL_DAYS is unset — never 30', async () => {
       const m = await merchant();
-      const unset = new PayService(sql, ledger, rails, {
+      const unset = new PayService(sql, payLedgerOver(ledger), rails, {
         payoutDestinations: dests,
         checkoutRiskBand: 'low',
         routingProfiles: TEST_CHECKOUT_PROFILES,
@@ -4319,7 +4414,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
 
     it('REFUSES mint when PAY_LINK_MAX_TTL_DAYS is unset — never 365', async () => {
       const m = await merchant();
-      const unset = new PayService(sql, ledger, rails, {
+      const unset = new PayService(sql, payLedgerOver(ledger), rails, {
         payoutDestinations: dests,
         checkoutRiskBand: 'low',
         routingProfiles: TEST_CHECKOUT_PROFILES,
@@ -4350,7 +4445,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
 
     it('caps a lifetime the merchant asked to be longer than the ceiling', async () => {
       const m = await merchant();
-      const capped = new PayService(sql, ledger, rails, { linkMaxTtlDays: 7 });
+      const capped = new PayService(sql, payLedgerOver(ledger), rails, { linkMaxTtlDays: 7 });
       const tenYears = new Date(Date.now() + 3650 * 24 * 3600_000);
       const link = await capped.createPaymentLink({
         merchantId: m.id,
@@ -4427,7 +4522,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
 
     it('REFUSES open checkout when PAY_CHECKOUT_SESSION_TTL_SECONDS is unset — never 900', async () => {
       const { link } = await linked({ amount: '10', currency: 'USDT' });
-      const unset = new PayService(sql, ledger, rails, {
+      const unset = new PayService(sql, payLedgerOver(ledger), rails, {
         payoutDestinations: dests,
         checkoutRiskBand: 'low',
         routingProfiles: TEST_CHECKOUT_PROFILES,
@@ -4444,7 +4539,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
 
     it('REFUSES open checkout when PAY_CHECKOUT_MAX_OPEN_SESSIONS is unset — never 25', async () => {
       const { link } = await linked({ amount: '10', currency: 'USDT' });
-      const unset = new PayService(sql, ledger, rails, {
+      const unset = new PayService(sql, payLedgerOver(ledger), rails, {
         payoutDestinations: dests,
         checkoutRiskBand: 'low',
         routingProfiles: TEST_CHECKOUT_PROFILES,
@@ -4549,7 +4644,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
 
     it('D26-P1-P3: refuses checkout when operator risk band is blank — writes nothing', async () => {
       const { link } = await linked({ amount: '10', currency: 'USDT' });
-      const blank = new PayService(sql, ledger, rails);
+      const blank = new PayService(sql, payLedgerOver(ledger), rails);
       await expect(blank.openCheckoutSession({ linkToken: link.token, ...geo })).rejects.toMatchObject({
         code: 'pay.routing_input_missing',
       });
@@ -4600,7 +4695,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
      */
     it('REFUSES to open a checkout on a sandbox rail under live-only, and writes nothing', async () => {
       const { link } = await linked({ amount: '10', currency: 'USDT' });
-      const strict = new PayService(sql, ledger, rails, {
+      const strict = new PayService(sql, payLedgerOver(ledger), rails, {
         valueMovement: 'live-only',
         checkoutRiskBand: 'low',
         routingProfiles: TEST_CHECKOUT_PROFILES,
@@ -4618,7 +4713,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
 
     it('REFUSES hosted checkout when rails are unset — typed code, no ledger post', async () => {
       const { link } = await linked({ amount: '10', currency: 'USDT' });
-      const unset = new PayService(sql, ledger, rails, {
+      const unset = new PayService(sql, payLedgerOver(ledger), rails, {
         checkoutRails: [],
         checkoutRiskBand: 'low',
         routingProfiles: TEST_CHECKOUT_PROFILES,
@@ -4635,7 +4730,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
 
     it('REFUSES hosted checkout when PSP/card acquiring is unset — typed code, no ledger post', async () => {
       const { link } = await linked({ amount: '10', currency: 'USDT' });
-      const noPsp = new PayService(sql, ledger, rails, {
+      const noPsp = new PayService(sql, payLedgerOver(ledger), rails, {
         checkoutRails: [{ railId: 'card-acquirer', method: 'card' }],
         routingProfiles: [{ railId: 'card-acquirer', methods: ['card'], countries: ['*'], riskBands: ['low'], successRate: '0.80' }],
         checkoutRiskBand: 'low',
@@ -4677,7 +4772,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
 
     it('puts a floor under an anonymous caller opening sessions off one URL', async () => {
       const { link } = await linked({ amount: '1', currency: 'USDT' });
-      const bounded = new PayService(sql, ledger, rails, {
+      const bounded = new PayService(sql, payLedgerOver(ledger), rails, {
         maxOpenSessionsPerLink: 2,
         checkoutRiskBand: 'low',
         routingProfiles: TEST_CHECKOUT_PROFILES,
@@ -4944,7 +5039,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
     });
 
     it('live-only createPaymentLink refuses when KYB is not approved', async () => {
-      const livePay = new PayService(sql, ledger, rails, { valueMovement: 'live-only' });
+      const livePay = new PayService(sql, payLedgerOver(ledger), rails, { valueMovement: 'live-only' });
       const m = await livePay.createMerchant({ userId: OTHER_USER, pricing: { feeBps: 100 } });
       await expect(
         livePay.createPaymentLink({ merchantId: m.id, label: 'Invoice', amount: amt('10'), currency: 'USDT' }),
@@ -4953,7 +5048,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
     });
 
     it('live-only createPaymentLink refuses KYB before an unset lifetime, and does not keep the key', async () => {
-      const livePay = new PayService(sql, ledger, rails, { valueMovement: 'live-only' });
+      const livePay = new PayService(sql, payLedgerOver(ledger), rails, { valueMovement: 'live-only' });
       const m = await livePay.createMerchant({ userId: OTHER_USER, pricing: { feeBps: 100 } });
       await expect(
         livePay.createPaymentLink({
@@ -5013,7 +5108,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
     });
 
     it('every KYB move writes its history row with who made it; a refused move writes none', async () => {
-      const livePay = new PayService(sql, ledger, rails, { valueMovement: 'live-only' });
+      const livePay = new PayService(sql, payLedgerOver(ledger), rails, { valueMovement: 'live-only' });
       const m = await livePay.createMerchant({ userId: OTHER_USER, pricing: { feeBps: 100 } });
       const operator = { id: 'op-compliance-1', scope: 'admin:compliance' };
       await livePay.submitKyb({ actor: KYB_ACTOR, merchantId: m.id, kybRef: 'case-h1' });
@@ -5057,7 +5152,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
     });
 
     it('refuses decideKybStub under live-only (no invented operator KYB)', async () => {
-      const livePay = new PayService(sql, ledger, rails, { valueMovement: 'live-only' });
+      const livePay = new PayService(sql, payLedgerOver(ledger), rails, { valueMovement: 'live-only' });
       const m = await livePay.createMerchant({ userId: OTHER_USER, pricing: { feeBps: 100 } });
       await livePay.submitKyb({ actor: KYB_ACTOR, merchantId: m.id, kybRef: 'case-live' });
       await expect(livePay.decideKybStub({ actor: KYB_ACTOR, merchantId: m.id, decision: 'approved' })).rejects.toMatchObject({
@@ -5066,7 +5161,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
     });
 
     it('live-only money doors: none/pending/rejected refuse; operator decideKyb approved passes KYB gate', async () => {
-      const livePay = new PayService(sql, ledger, rails, {
+      const livePay = new PayService(sql, payLedgerOver(ledger), rails, {
         valueMovement: 'live-only',
         // Isolate Layer B KYB from public-rail posture (crypto MemoryChain is not a live rail).
         publicCheckoutMovement: 'allow-sandbox',
@@ -5140,7 +5235,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
     });
 
     it('live-only money door refuses without approved KYB (D26-P1-P10 Layer B)', async () => {
-      const livePay = new PayService(sql, ledger, rails, { valueMovement: 'live-only' });
+      const livePay = new PayService(sql, payLedgerOver(ledger), rails, { valueMovement: 'live-only' });
       const m = await livePay.createMerchant({ userId: OTHER_USER, pricing: { feeBps: 100 } });
       await expect(
         livePay.createPayment({

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import type { Principal } from '@intafaced/auth';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import type { LedgerClient } from '@intafaced/ledger-client';
+import type { MemoryLedgerBook } from '@intafaced/ledger-client';
 import type { Context } from '@intafaced/contracts';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Sql } from 'postgres';
@@ -30,6 +30,7 @@ import { RailRegistry } from '../rails/registry.js';
 import { SubMerchantService } from '../submerchants.js';
 import { createSubMerchantRouter } from '../submerchant-router.js';
 import { createMerchantPortalRouter } from './router.js';
+import { payLedgerOver } from '../ledger-client.js';
 
 /** Who moves KYB in these tests; `merchant_kyb_events` records it. */
 const KYB_ACTOR = { id: 'kyb-test-actor', scope: 'pay:onboard' };
@@ -860,7 +861,7 @@ describe('merchant portal procedures', () => {
       }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' });
     expect(consumes).toBe(1);
-    const sandbox = new PayService(sql, {} as LedgerClient, new RailRegistry([]), { valueMovement: 'allow-sandbox' });
+    const sandbox = new PayService(sql, payLedgerOver({} as MemoryLedgerBook), new RailRegistry([]), { valueMovement: 'allow-sandbox' });
     await expect(sandbox.submitKyb({ actor: KYB_ACTOR, merchantId, kybRef: 'dossier-2' })).rejects.toMatchObject({
       code: 'pay.kyb_invalid',
     });
@@ -870,7 +871,7 @@ describe('merchant portal procedures', () => {
     await expect(sandbox.decideKybStub({ actor: KYB_ACTOR, merchantId, decision: 'rejected' })).rejects.toMatchObject({
       code: 'pay.kyb_invalid',
     });
-    const liveOnly = new PayService(sql, {} as LedgerClient, new RailRegistry([]), { valueMovement: 'live-only' });
+    const liveOnly = new PayService(sql, payLedgerOver({} as MemoryLedgerBook), new RailRegistry([]), { valueMovement: 'live-only' });
     await expect(liveOnly.decideKybStub({ actor: KYB_ACTOR, merchantId, decision: 'rejected' })).rejects.toMatchObject({
       code: 'pay.kyb_operator_required',
     });
@@ -1010,7 +1011,7 @@ describe('merchant portal procedures', () => {
         return stubApprovalConsumer('approver-founder').consume(input);
       },
     };
-    const pay = new PayService(sql, {} as LedgerClient, new RailRegistry([]), { valueMovement: 'live-only' });
+    const pay = new PayService(sql, payLedgerOver({} as MemoryLedgerBook), new RailRegistry([]), { valueMovement: 'live-only' });
     const decide = () =>
       createPayRouter(pay, new RailRegistry([]), {} as UserMoneyService, null, undefined, approvals, null, undefined, sql)
         .createCaller(ctxOf(principalOf(complianceUser, { scopes: ['admin:compliance'] })))
@@ -1140,7 +1141,7 @@ describe('merchant portal procedures', () => {
     });
     const reviewed = await loadKybDecisionBinding(sql, merchantId);
     const proposedHash = kybDecisionPayloadHash(PAY_MERCHANT_DECIDE_KYB, reviewed!.fields('approved'));
-    const pay = new PayService(sql, {} as LedgerClient, new RailRegistry([]), { valueMovement: 'live-only' });
+    const pay = new PayService(sql, payLedgerOver({} as MemoryLedgerBook), new RailRegistry([]), { valueMovement: 'live-only' });
     await pay.submitKyb({ actor: KYB_ACTOR, merchantId, kybRef: 'dossier-contact' });
     const contact = await as(user).merchant.businessProfile.submit({
       merchantId,

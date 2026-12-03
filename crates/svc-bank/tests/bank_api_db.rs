@@ -951,3 +951,65 @@ fn each_reported_state_change_is_one_signed_delivery_with_the_previous_and_curre
     );
     assert_eq!(posts(&b), 0);
 }
+
+/// One pass posts at most its limit (#10268): the drain claims only the room the limit has left, so a backlog of 51 with
+/// a limit of 50 posts 50 and leaves one for the next pass.
+#[test]
+fn webhook_recovery_respects_the_default_pass_cap() {
+    let Some(db) = db() else { return };
+    let b = bank(&db);
+    let receiver = hook();
+    let main = text(&start(&b).main, "id");
+    call(
+        &b,
+        OWNER,
+        "bankApi.createWebhook",
+        &format!(r#"{{"endpointId":"{}","url":"{}"}}"#, uuid(), receiver.url),
+    )
+    .ok();
+    call(&b, OWNER, "testPartner.set", r#"{"bankRail":"test"}"#).ok();
+
+    for n in 0..51 {
+        pay(&b, OWNER, &format!("webhook-cap-{n}"), &main, "ach", "1").ok();
+    }
+    let first = b
+        .door
+        .bank_api_deps(b.door.now(), |d| bank_api::drain(d, 50))
+        .unwrap();
+    assert_eq!(first.len(), 50);
+    assert_eq!(receiver.posts.lock().unwrap().len(), 50);
+    let second = b
+        .door
+        .bank_api_deps(b.door.now(), |d| bank_api::drain(d, 50))
+        .unwrap();
+    assert_eq!(second.len(), 1);
+    assert_eq!(receiver.posts.lock().unwrap().len(), 51);
+}
+
+/// A payment whose partner reply was lost (the debit already booked) is recovered on retry even if the rail was
+/// paused in between: the pause refusal is not a definite "never made" (#10264).
+#[test]
+fn lost_payment_reply_survives_a_rail_pause() {
+    let Some(db) = db() else { return };
+    let b = bank(&db);
+    let main = text(&start(&b).main, "id");
+    let switches = |body: &str| call(&b, OWNER, "testPartner.set", body).ok();
+    let key = "lost-payment-rail-pause";
+    let attempt = || pay(&b, OWNER, key, &main, "ach", "10");
+
+    switches(r#"{"bankRail":"test","nextReply":"lost"}"#);
+    assert_eq!(attempt().code(), "bank.partner_reply_lost");
+    let partner_key = bank_api::pay_key(OWNER, key);
+    assert_eq!(moves_under(&b, OWNER, &partner_key), 1);
+
+    switches(r#"{"bankRail":"none"}"#);
+    let _ = attempt();
+    switches(r#"{"bankRail":"test"}"#);
+
+    assert_eq!(text(&attempt().ok(), "state"), "pending");
+    assert_eq!(moves_under(&b, OWNER, &partner_key), 1);
+    assert_eq!(
+        text(&accounts_of(&b, OWNER, "standard")[0], "balance"),
+        "90"
+    );
+}

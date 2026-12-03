@@ -15,9 +15,10 @@ export async function register(
   exit: (code: number) => void = (code) => process.exit(code),
 ): Promise<void> {
   if (env.NEXT_RUNTIME !== 'nodejs') return;
-  const { assertProductionPosture, isProductionPosture } = await import('@intafaced/config');
+  const { assertNoLocalTestFixtures, assertProductionPosture, isProductionPosture } = await import('@intafaced/config');
   try {
     assertProductionPosture(env);
+    assertNoLocalTestFixtures(env);
   } catch (error) {
     console.error(error instanceof Error ? error.message : 'admin.production_posture_refused');
     exit(1);

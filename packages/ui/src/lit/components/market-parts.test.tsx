@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as React from 'react';
+import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MarketHeader, MarketTable, MarketTile, MoverTile, StatStrip, type MarketRow } from '../index.js';
 
@@ -49,6 +50,111 @@ describe('MarketTable', () => {
 
   it('shows an unknown price as a dash, never a made-up figure', () => {
     expect(renderToStaticMarkup(<MarketTable labels={labels} rows={[{ ...btc, price: null }]} />)).toContain('—');
+  });
+});
+
+describe('MarketTable as a desk watchlist', () => {
+  const eth: MarketRow = { id: 'ETH-USD', symbol: 'ETH', price: '$3,100.00', change: null };
+  const desk = (extra: Partial<React.ComponentProps<typeof MarketTable>> = {}) =>
+    renderToStaticMarkup(
+      <MarketTable
+        labels={{ caption: 'Markets', market: 'Market', price: 'Mark' }}
+        rows={[btc, eth]}
+        numbered="#"
+        columns={[{ key: 'oi', label: 'Open interest', align: 'end', sortType: 'decimal', cell: (r) => `oi-${r.id}` }]}
+        sort={{ columnId: 'oi', direction: 'desc' }}
+        onSort={() => undefined}
+        selected="ETH-USD"
+        onSelect={() => undefined}
+        pickLabel={(r) => `${r.id} · TEST venue`}
+        dense
+        {...extra}
+      />,
+    );
+
+  it('numbers its rows, adds the extra columns, and leaves out the change with no label for it', () => {
+    const html = desk();
+    expect(html).toContain('<span class="lt-market-rank">1</span>');
+    expect(html).toContain('<span class="lt-market-rank">2</span>');
+    expect(html).toContain('oi-BTC-USD');
+    expect(html).not.toContain('data-label="24h"');
+    expect(html).not.toContain('+1.84%');
+  });
+
+  it('marks a numbered table and whether it has a change, so the phone layout places its cells one later', () => {
+    expect(desk()).toMatch(/class="lt-market-table" data-numbered="true">/);
+    expect(desk({ labels: { caption: 'Markets', market: 'Market', price: 'Mark', change: '24h' } })).toContain(
+      'data-numbered="true" data-change="true"',
+    );
+    const plain = renderToStaticMarkup(<MarketTable labels={labels} rows={[btc]} />);
+    expect(plain).not.toContain('data-numbered');
+    expect(plain).not.toContain('data-change');
+  });
+
+  it('is a grid named by its caption, its picked row marked, each market a pressed-or-not key with its own name', () => {
+    const html = desk();
+    expect(html).toContain('role="grid"');
+    expect(html).toMatch(/<tr[^>]*data-selected="true"[^>]*aria-selected="true"/);
+    expect(html).toContain('aria-pressed="true" aria-label="ETH-USD · TEST venue"');
+    expect(html).toContain('aria-pressed="false" aria-label="BTC-USD · TEST venue"');
+  });
+
+  it('sorts by its market, mark and extra headers, the one in force marked', () => {
+    const html = desk();
+    expect(html.match(/class="lt-sort"/g)).toHaveLength(3);
+    expect(html).toContain('aria-sort="descending"');
+    // Without onSort no header is a key.
+    expect(desk({ onSort: undefined })).not.toContain('class="lt-sort"');
+  });
+
+  it('keeps sort keys of its own for a phone, outside the header row it hides there, the one in force saying its order', () => {
+    const words = { group: 'Sort the list', highFirst: 'Highest first', lowFirst: 'Lowest first', aToZ: 'A to Z', zToA: 'Z to A' };
+    const draw = (sort: { columnId: string; direction: 'asc' | 'desc' } | null, onSort?: () => void) =>
+      renderToStaticMarkup(<MarketTable labels={{ ...labels, sort: words }} rows={[btc]} sort={sort} onSort={onSort} />);
+    const html = draw({ columnId: 'change', direction: 'desc' }, () => undefined);
+    const group = html.slice(html.indexOf('<div class="lit-chips lt-market-sorts"'), html.indexOf('<table'));
+    expect(group).toContain('role="group" aria-label="Sort the list"');
+    expect([...group.matchAll(/<button[^>]*>([^<]*)/g)].map((m) => m[1])).toEqual(['Market', 'Price', '24h']);
+    expect(group).toMatch(/aria-pressed="true" aria-description="Highest first" data-direction="desc">24h/);
+    expect(draw({ columnId: 'market', direction: 'asc' }, () => undefined)).toMatch(
+      /aria-description="A to Z" data-direction="asc">Market/,
+    );
+    // Without onSort there is nothing to sort, so no keys.
+    expect(draw(null)).not.toContain('lt-market-sorts');
+    // The keys show only where the header row steps aside: hidden by default, shown in the phone's container rule.
+    const css = readFileSync(new URL('./components.css', import.meta.url), 'utf8');
+    expect(css).toMatch(/\n\.lt-market-sorts \{\s*display: none;/);
+    const phone = css.slice(css.indexOf('@container room (max-width: 599px) {\n  .lt-market-table .lt-table thead'));
+    expect(phone.slice(0, phone.indexOf('\n}\n'))).toMatch(/\.lt-market-sorts \{\s*display: flex;/);
+  });
+
+  it('keeps extra figure columns marked and visible with their labels on a phone (#12596)', () => {
+    const html = desk();
+    expect(html).toMatch(/<td[^>]*data-extra="true"[^>]*data-label="Open interest"[^>]*>.*oi-BTC-USD/);
+    // Core cells (rank, market, mark) stay without data-extra, and plain tables' trend/volume/action do too.
+    expect(html).not.toMatch(/data-extra="true"[^>]*data-label="Mark"/);
+    const plain = renderToStaticMarkup(
+      <MarketTable labels={labels} rows={[btc]} action={() => <a href="/t">Trade</a>} actionLabel="Trade" />,
+    );
+    expect(plain).not.toContain('data-extra');
+    // Phone rules keep data-extra cells out of display: none and show them labelled below the row's headline.
+    const css = readFileSync(new URL('./components.css', import.meta.url), 'utf8');
+    const phone = css.slice(css.indexOf('@container room (max-width: 599px) {\n  .lt-market-table .lt-table thead'));
+    const marketSection = phone.slice(0, phone.indexOf('\n/* On a phone a row of market tiles'));
+    expect(marketSection).toMatch(/td\[data-extra\] \{[^}]*display: flex;/);
+    expect(marketSection).toMatch(/td\[data-extra\]::before \{[^}]*content: attr\(data-label\);/);
+    expect(marketSection).not.toMatch(/:not\(\[data-change\]\) \.lt-table td:nth-child\(4\)\s*\{/);
+    expect(marketSection).not.toMatch(/td:nth-child\(n \+ [45]\)\s*[,{]/);
+  });
+
+  it('scrolls sideways in its own labelled region when asked, never widening the page', () => {
+    expect(desk({ scroll: true })).toContain('class="lt-table-scroll" tabindex="0" role="region" aria-label="Markets"');
+    expect(desk()).not.toContain('lt-table-scroll');
+  });
+
+  it('draws no pick key while it loads or without onSelect', () => {
+    expect(desk({ rows: [], loadingRows: 3 })).not.toContain('lt-market-pick');
+    expect(desk({ onSelect: undefined })).not.toContain('lt-market-pick');
   });
 });
 

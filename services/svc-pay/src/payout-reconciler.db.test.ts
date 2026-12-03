@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { formatAmount, MemoryLedger, merchantProceeds, parseAmount as amt, type LedgerClient } from '@intafaced/ledger-client';
+import { formatAmount, MemoryLedger, merchantProceeds, parseAmount as amt, type MemoryLedgerBook } from '@intafaced/ledger-client';
 import { payEnv } from './env.testkit.js';
 import { PayService, type PaymentView } from './payment-service.js';
 import { installPayoutDestinationShim } from './payout-destination.testkit.js';
@@ -25,6 +25,7 @@ import {
   runPayoutReconcilePass,
   startPayoutReconciler,
 } from './payout-reconciler.js';
+import { payLedgerOver } from './ledger-client.js';
 
 /**
  * A dispatched payout is finished by a scheduled job, not only by a hand call.
@@ -94,7 +95,7 @@ describe('payout reconciler job', { timeout: 30_000 }, () => {
       crypto,
       new BankPayoutAbsentAdapter(),
     ]);
-    pay = new PayService(sql, ledger as LedgerClient, rails, {
+    pay = new PayService(sql, payLedgerOver(ledger as MemoryLedgerBook), rails, {
       payoutDestinations: memoryPayoutDestinations(),
       checkoutRiskBand: 'low',
       routingProfiles: REFERENCE_RAIL_ROUTING_PROFILES.map((p) =>

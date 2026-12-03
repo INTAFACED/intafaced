@@ -10,12 +10,15 @@
  * `readDeskWorkspace` is the one migration: it reads either version as v2 and leaves the stored value as it is, so a
  * stored v1 layout loads unchanged; `legacyDeskOf` gives a v2 workspace back as v1 when today's desk can draw it.
  *
+ * The perp desk's layouts are their own list in the same record (`perps`).
+ *
  * Kept through the identity preferences door (`preferences.get` / `preferences.set`, compare-and-set on `version`) so they
  * follow the person to every device. The owner's limits (layouts per account, how many deleted layouts are kept and for
  * how many days) are checked by identity against its own settings; a blank limit refuses the write that needs it, never a
  * default. A view record only: a layout never places an order or changes a balance.
  */
 import { z } from 'zod';
+import { linkedMarketSymbolSchema, marketSymbolSchema } from './market-symbol.js';
 
 export const DESK_LAYOUTS_NAMESPACE = 'trade.desk.layouts' as const;
 
@@ -25,12 +28,18 @@ export const DESK_LAYOUTS_DELETED_HARD_MAX = 200;
 export const DESK_DEFAULTS_HARD_MAX = 32;
 
 export const DESK_WIDGET_IDS = ['markets', 'chart', 'book', 'trades'] as const;
-export const DESK_PRESET_IDS = ['classic', 'advanced'] as const;
+/** Today's spot desk's two presets: the only ones a v1 desk may name. */
+export const DESK_V1_PRESET_IDS = ['classic', 'advanced'] as const;
+/** The perp desk's presets (/trade/perps), each a v2 workspace (`DESK_PERP_PRESETS`). */
+export const DESK_PERP_PRESET_IDS = ['trade', 'chart-focus', 'two-charts', 'scanner', 'pnl', 'options'] as const;
+export type DeskPerpPresetId = (typeof DESK_PERP_PRESET_IDS)[number];
+/** Every preset a layout may name: a v1 desk only today's spot desk's, a v2 workspace any of them. */
+export const DESK_PRESET_IDS = [...DESK_V1_PRESET_IDS, ...DESK_PERP_PRESET_IDS] as const;
 /** The chart intervals a layout may name: the desk chart's own list. */
 export const DESK_LAYOUT_INTERVALS = ['1m', '3m', '5m', '15m', '30m', '1h', '2h', '4h', '6h', '12h', '1d', '1w'] as const;
 
 const id = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/, 'id');
-const symbol = z.string().regex(/^[A-Za-z0-9._-]{1,32}\/[A-Za-z0-9._:-]{1,32}$/, 'symbol');
+const symbol = marketSymbolSchema;
 const at = z.string().datetime({ offset: true });
 
 /** The colour groups a desk panel may join. Names, not colours: the screen draws each from the kit's tokens. */
@@ -44,7 +53,7 @@ const colour = z.enum(DESK_LINK_COLOURS);
 /** What a link group carries: the market every member shows. A perpetual's symbol may be its base alone. */
 export const deskLinkContextSchema = z
   .object({
-    symbol: z.string().regex(/^[A-Za-z0-9._:-]{1,32}(\/[A-Za-z0-9._:-]{1,32})?$/, 'symbol'),
+    symbol: linkedMarketSymbolSchema,
     venue: id,
     kind: z.enum(DESK_LINK_MARKET_KINDS),
   })
@@ -90,7 +99,7 @@ export type DeskLinks = z.infer<typeof deskLinksSchema>;
 export const deskWorkspaceV1Schema = z
   .object({
     v: z.literal(1),
-    preset: z.enum(DESK_PRESET_IDS),
+    preset: z.enum(DESK_V1_PRESET_IDS),
     order: z.array(z.enum(DESK_WIDGET_IDS)).min(1).max(DESK_WIDGET_IDS.length),
     widths: z
       .object({
@@ -111,7 +120,20 @@ export const deskWorkspaceV1Schema = z
 export type DeskWorkspaceV1 = z.infer<typeof deskWorkspaceV1Schema>;
 
 /** The panel types today's screens know. The registry is open: a stored panel of any other well-formed type is kept. */
-export const DESK_PANEL_TYPES = ['chart', 'order-entry', 'positions', 'orders', 'watchlist', 'depth', 'tape', 'news'] as const;
+export const DESK_PANEL_TYPES = [
+  'chart',
+  'order-entry',
+  'positions',
+  'orders',
+  'watchlist',
+  'depth',
+  'tape',
+  'news',
+  'account',
+  'scanner',
+  'pnl',
+  'closed-trades',
+] as const;
 export type KnownDeskPanelType = (typeof DESK_PANEL_TYPES)[number];
 export const isKnownPanelType = (type: string): type is KnownDeskPanelType => DESK_PANEL_TYPES.some((known) => known === type);
 
@@ -212,7 +234,7 @@ export type DeskWorkspace = z.infer<typeof deskWorkspaceSchema>;
 const V1_PANEL_TYPE = { markets: 'watchlist', chart: 'chart', book: 'depth', trades: 'tape' } as const;
 type V1Widget = (typeof DESK_WIDGET_IDS)[number];
 type V1Sized = Exclude<V1Widget, 'chart'>;
-const V1_PRESET_WIDGETS: Record<(typeof DESK_PRESET_IDS)[number], readonly V1Widget[]> = {
+const V1_PRESET_WIDGETS: Record<(typeof DESK_V1_PRESET_IDS)[number], readonly V1Widget[]> = {
   classic: ['markets', 'chart', 'book'],
   advanced: ['markets', 'chart', 'book', 'trades'],
 };
@@ -250,12 +272,15 @@ export function readDeskWorkspace(desk: DeskWorkspace): DeskWorkspaceV2 {
   return { v: 2, columns: DESK_GRID_COLUMNS, preset: desk.preset, panels, ...(links ? { links } : {}) };
 }
 
+const isV1Preset = (preset: string): preset is (typeof DESK_V1_PRESET_IDS)[number] => DESK_V1_PRESET_IDS.some((known) => known === preset);
+
 const V1_OF_TYPE = new Map<string, V1Widget>(DESK_WIDGET_IDS.map((widget) => [V1_PANEL_TYPE[widget], widget]));
 
 /** A v2 workspace as today's v1 desk, when that desk can draw all of it; else null. Nothing is dropped to make it fit. */
 export function legacyDeskOf(desk: DeskWorkspace): DeskWorkspaceV1 | null {
   if (desk.v === 1) return desk;
-  if (!desk.preset) return null;
+  const preset = desk.preset;
+  if (!preset || !isV1Preset(preset)) return null;
   const row = [...desk.panels].sort((a, b) => a.grid.x - b.grid.x);
   let x = 0;
   const order: V1Widget[] = [];
@@ -275,12 +300,108 @@ export function legacyDeskOf(desk: DeskWorkspace): DeskWorkspaceV1 | null {
     order.push(widget);
   }
   if (x !== DESK_GRID_COLUMNS) return null;
-  const expected = V1_PRESET_WIDGETS[desk.preset];
+  const expected = V1_PRESET_WIDGETS[preset];
   if (order.length !== expected.length || !expected.every((widget) => order.includes(widget))) return null;
   const links = desk.links ? { members: { ...desk.links.members }, groups: { ...desk.links.groups } } : undefined;
-  const parsed = deskWorkspaceV1Schema.safeParse({ v: 1, preset: desk.preset, order, widths, ...(links ? { links } : {}) });
+  const parsed = deskWorkspaceV1Schema.safeParse({ v: 1, preset, order, widths, ...(links ? { links } : {}) });
   return parsed.success ? parsed.data : null;
 }
+
+/**
+ * The perp desk's presets on the 24-column grid, each 24 rows high: docked columns. Markets take 7 columns, so at
+ * 1440 wide Market, Mark, Funding and Open interest show whole with a live venue's figures in a two-digit-ranked list; the
+ * order ticket 5 and the chart over the positions 2 to 1, as Desk 1 measures them (Two charts' halves keep a
+ * little more of the height, as each one's figures take two rows). Every panel of the order's group
+ * (the markets list, the positions and the ticket) is in green, the first link colour; the second chart of Two charts is in blue, on its own
+ * market. Scanner is the market scanner, the chart and the ticket, all in green, so a row picked sets all three. Options has the chart beside the contract's payoff over the options chain, and its order panel opens on the
+ * option ticket. A group's market here is a placeholder the desk replaces with the market it is on when the preset is opened.
+ */
+export const DESK_PERP_ROWS = 24;
+const perpGroup = (symbol: string): DeskLinkContext => ({ symbol, venue: 'venue', kind: 'perpetual' });
+export const DESK_PERP_PRESETS: Record<DeskPerpPresetId, DeskWorkspaceV2> = {
+  trade: {
+    v: 2,
+    columns: DESK_GRID_COLUMNS,
+    preset: 'trade',
+    panels: [
+      { id: 'markets', type: 'watchlist', settings: {}, grid: { x: 0, y: 0, w: 7, h: 24 } },
+      { id: 'chart', type: 'chart', settings: {}, grid: { x: 7, y: 0, w: 12, h: 16 } },
+      { id: 'positions', type: 'positions', settings: {}, grid: { x: 7, y: 16, w: 12, h: 8 } },
+      { id: 'order', type: 'order-entry', settings: {}, grid: { x: 19, y: 0, w: 5, h: 24 } },
+    ],
+    links: {
+      members: { markets: 'green', chart: 'green', positions: 'green', order: 'green' },
+      groups: { green: perpGroup('BTC-PERP') },
+    },
+  },
+  'chart-focus': {
+    v: 2,
+    columns: DESK_GRID_COLUMNS,
+    preset: 'chart-focus',
+    panels: [
+      { id: 'chart', type: 'chart', settings: {}, grid: { x: 0, y: 0, w: 19, h: 19 } },
+      { id: 'positions', type: 'positions', settings: {}, grid: { x: 0, y: 19, w: 19, h: 5 } },
+      { id: 'order', type: 'order-entry', settings: {}, grid: { x: 19, y: 0, w: 5, h: 24 } },
+    ],
+    links: { members: { chart: 'green', positions: 'green', order: 'green' }, groups: { green: perpGroup('BTC-PERP') } },
+  },
+  'two-charts': {
+    v: 2,
+    columns: DESK_GRID_COLUMNS,
+    preset: 'two-charts',
+    panels: [
+      { id: 'chart', type: 'chart', settings: {}, grid: { x: 0, y: 0, w: 10, h: 18 } },
+      { id: 'chart-2', type: 'chart', settings: {}, grid: { x: 10, y: 0, w: 9, h: 18 } },
+      { id: 'positions', type: 'positions', settings: {}, grid: { x: 0, y: 18, w: 19, h: 6 } },
+      { id: 'order', type: 'order-entry', settings: {}, grid: { x: 19, y: 0, w: 5, h: 24 } },
+    ],
+    links: {
+      members: { chart: 'green', 'chart-2': 'blue', positions: 'green', order: 'green' },
+      groups: { green: perpGroup('BTC-PERP'), blue: perpGroup('ETH-PERP') },
+    },
+  },
+  scanner: {
+    v: 2,
+    columns: DESK_GRID_COLUMNS,
+    preset: 'scanner',
+    panels: [
+      { id: 'scanner', type: 'scanner', settings: {}, grid: { x: 0, y: 0, w: 8, h: 24 } },
+      { id: 'chart', type: 'chart', settings: {}, grid: { x: 8, y: 0, w: 11, h: 24 } },
+      { id: 'order', type: 'order-entry', settings: {}, grid: { x: 19, y: 0, w: 5, h: 24 } },
+    ],
+    links: { members: { scanner: 'green', chart: 'green', order: 'green' }, groups: { green: perpGroup('BTC-PERP') } },
+  },
+  pnl: {
+    v: 2,
+    columns: DESK_GRID_COLUMNS,
+    preset: 'pnl',
+    panels: [
+      { id: 'pnl', type: 'pnl', settings: {}, grid: { x: 0, y: 0, w: 11, h: 15 } },
+      { id: 'closed-trades', type: 'closed-trades', settings: {}, grid: { x: 11, y: 0, w: 8, h: 15 } },
+      { id: 'positions', type: 'positions', settings: {}, grid: { x: 0, y: 15, w: 19, h: 9 } },
+      { id: 'order', type: 'order-entry', settings: {}, grid: { x: 19, y: 0, w: 5, h: 24 } },
+    ],
+    links: {
+      members: { pnl: 'green', 'closed-trades': 'green', positions: 'green', order: 'green' },
+      groups: { green: perpGroup('BTC-PERP') },
+    },
+  },
+  options: {
+    v: 2,
+    columns: DESK_GRID_COLUMNS,
+    preset: 'options',
+    panels: [
+      { id: 'chart', type: 'chart', settings: {}, grid: { x: 0, y: 0, w: 12, h: 14 } },
+      { id: 'payoff', type: 'option-payoff', settings: {}, grid: { x: 12, y: 0, w: 7, h: 14 } },
+      { id: 'chain', type: 'option-chain', settings: {}, grid: { x: 0, y: 14, w: 19, h: 10 } },
+      { id: 'order', type: 'order-entry', settings: {}, grid: { x: 19, y: 0, w: 5, h: 24 } },
+    ],
+    links: {
+      members: { chart: 'green', payoff: 'green', chain: 'green', order: 'green' },
+      groups: { green: perpGroup('BTC-PERP') },
+    },
+  },
+};
 
 export const deskLayoutSchema = z
   .object({
@@ -297,6 +418,32 @@ export type SavedDeskLayout = z.infer<typeof deskLayoutSchema>;
 export const deletedDeskLayoutSchema = deskLayoutSchema.extend({ deletedAt: at }).strict();
 export type DeletedDeskLayout = z.infer<typeof deletedDeskLayoutSchema>;
 
+/** One of the perp desk's layouts. Its market is its order group's, and each chart's interval and range its panel's settings. */
+export const deskPerpLayoutSchema = z
+  .object({ id, name: z.string().trim().min(1).max(40), desk: deskWorkspaceV2Schema, savedAt: at })
+  .strict();
+export type SavedPerpLayout = z.infer<typeof deskPerpLayoutSchema>;
+
+/** The perp desk's own list (/trade/perps), beside the spot desk's: neither desk reads or names the other's. */
+export const deskPerpsSchema = z
+  .object({
+    layouts: z.array(deskPerpLayoutSchema).max(DESK_LAYOUTS_HARD_MAX),
+    /** The layout a device with none of its own opens on. */
+    active: id.nullable(),
+  })
+  .strict()
+  .refine((perps) => new Set(perps.layouts.map((layout) => layout.id)).size === perps.layouts.length, 'each perp layout id once')
+  .refine(
+    (perps) => new Set(perps.layouts.map((layout) => layout.name.toLowerCase())).size === perps.layouts.length,
+    'each perp layout name once',
+  )
+  .refine((perps) => perps.active === null || perps.layouts.some((layout) => layout.id === perps.active), 'active names a perp layout');
+export type DeskPerpsValue = z.infer<typeof deskPerpsSchema>;
+
+/** The layouts a person has made, on both desks: the perp desk's first ones, its presets, are ours and count for none. */
+export const deskLayoutCount = (value: DeskLayoutsValue): number =>
+  value.layouts.length + Math.max(0, (value.perps?.layouts.length ?? 0) - DESK_PERP_PRESET_IDS.length);
+
 export const deskLayoutsValueSchema = z
   .object({
     layouts: z.array(deskLayoutSchema).max(DESK_LAYOUTS_HARD_MAX),
@@ -308,6 +455,7 @@ export const deskLayoutsValueSchema = z
       .record(id, id)
       .refine((defaults) => Object.keys(defaults).length <= DESK_DEFAULTS_HARD_MAX, 'too many desks')
       .optional(),
+    perps: deskPerpsSchema.optional(),
   })
   .strict()
   .refine((value) => new Set(value.layouts.map((layout) => layout.id)).size === value.layouts.length, 'each layout id once')

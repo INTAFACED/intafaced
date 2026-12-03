@@ -89,7 +89,7 @@ import {
   recipes,
   userAvailable,
   futuresLossSink,
-  type LedgerClient,
+  type MemoryLedgerBook,
 } from '@intafaced/ledger-client';
 import { type ListMarketInput } from '../spot/trade-service.js';
 import { parseFeeScheduleJson } from '../spot/fee-schedule.js';
@@ -120,6 +120,7 @@ import {
 import { formatAccountRef, profitSourceFromConfig, recipeProfitFundingAccount } from './profit-source.js';
 import { TEST_MAX_LEVERAGE, TEST_MAX_LEVERAGE_AMOUNT } from './initial-margin.test-harness.js';
 import type { EngineDepth } from '../spot/matching-client.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -169,7 +170,7 @@ const POT_LOSER = '99999999-9999-4999-8999-999999999999';
  * margin lock and realised loss.
  */
 async function fundClearingPot(
-  ledger: Pick<LedgerClient, 'post'>,
+  ledger: Pick<MemoryLedgerBook, 'post'>,
   input: { loserUserId: string; assetId: string; amount: bigint; seedId: string },
 ): Promise<void> {
   const positionId = `loser-${input.seedId}`;
@@ -328,7 +329,7 @@ describe('futures orderable path', () => {
 
   /** A PositionService whose mark feed IS the book the order path built. */
   function positionsOnOrderBook(marketId: string) {
-    return new PositionService(sql, ledger, {
+    return new PositionService(sql, tradeLedgerOver(ledger), {
       marks: markSourceFromDepth(async (id) => {
         if (id !== marketId) return null;
         const book = await bookFromOrders(marketId);
@@ -369,14 +370,14 @@ describe('futures orderable path', () => {
     matching = new StubMatching();
     perks = new StubPerks();
 
-    tradeOff = new TradeService(sql, ledger, matching, perks, bus, {
+    tradeOff = new TradeService(sql, tradeLedgerOver(ledger), matching, perks, bus, {
       feeSchedule: ZERO_FEE_SCHEDULE,
       // placeOrder refuses without a market lifecycle port.
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,
       futuresEnabled: false,
     });
-    tradeOn = new TradeService(sql, ledger, matching, perks, bus, {
+    tradeOn = new TradeService(sql, tradeLedgerOver(ledger), matching, perks, bus, {
       feeSchedule: ZERO_FEE_SCHEDULE,
       // placeOrder refuses without a market lifecycle port.
       marketLifecycle: READY_MARKET_LIFECYCLE,
@@ -449,7 +450,7 @@ describe('futures orderable path', () => {
      * off and shipping it on.
      */
     it('refuses futures on a service constructed without the option at all', async () => {
-      const unconfigured = new TradeService(sql, ledger, matching, perks, bus, {
+      const unconfigured = new TradeService(sql, tradeLedgerOver(ledger), matching, perks, bus, {
         feeSchedule: ZERO_FEE_SCHEDULE,
         // placeOrder refuses without a market lifecycle port.
         marketLifecycle: READY_MARKET_LIFECYCLE,
@@ -558,7 +559,7 @@ describe('futures orderable path', () => {
      * order on the way past.
      */
     it('takes a futures order while SPOT is killed — one plane per switch', async () => {
-      const spotDead = new TradeService(sql, ledger, matching, perks, bus, {
+      const spotDead = new TradeService(sql, tradeLedgerOver(ledger), matching, perks, bus, {
         feeSchedule: ZERO_FEE_SCHEDULE,
         // placeOrder refuses without a market lifecycle port.
         marketLifecycle: READY_MARKET_LIFECYCLE,

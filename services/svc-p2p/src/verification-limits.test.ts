@@ -12,6 +12,7 @@ import { ANY_COUNTRY } from './instruments.js';
 import { P2pService } from './p2p-service.js';
 import { createP2pRouter } from './router.js';
 import { parseVerificationLimits, type VerificationLimitConfig } from './verification-limits.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 /**
  * P-disputes-security-15: verification-level buy caps, and a sell lock that
@@ -84,7 +85,7 @@ describe('svc-p2p verification limits and security-change sell lock (P-disputes-
   }, 30_000);
 
   function service(options: { verificationLimits?: VerificationLimitConfig; securityChangeLockSeconds?: number | null } = {}) {
-    return new P2pService(sql, ledger, new MemoryEventBus('svc-p2p'), {
+    return new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
       instruments,
       feeBps: 0,
       verificationLimits: options.verificationLimits,

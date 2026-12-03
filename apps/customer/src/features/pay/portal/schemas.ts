@@ -32,7 +32,6 @@ import {
   timestamp,
   evidenceSchema,
   customerSummarySchema,
-  kybStatusSchema,
   kybCurrentSchema,
   invitationSchema,
   memberSchema,
@@ -48,7 +47,10 @@ import {
   disputeDetailSchema,
   customerSchema,
   customerDetailSchema,
+  permissionCatalogueSchema,
 } from '@intafaced/contracts/pay-merchant-ops-procedures';
+import { onboardingDraftFieldsSchema, merchantRecordSchema } from '@intafaced/contracts/customer-pay-portal-schemas';
+export { page } from '@intafaced/contracts/customer-pay-portal-schemas';
 
 export { paymentEventSchema };
 
@@ -56,7 +58,6 @@ export { paymentEventSchema };
 // Authorities: packages/contracts/src/merchant-metrics.ts, svc-pay/src/merchant-ops/*.
 // Money is always a decimal string here. Nothing in this folder converts it to a JS number.
 
-export const page = <T extends z.ZodTypeAny>(item: T) => z.object({ items: z.array(item), nextCursor: z.string().nullable() });
 export type Page<T> = { items: T[]; nextCursor: string | null };
 
 // ---- fields added to payments, settlements and approvals (all optional: an older service simply omits them) -----------
@@ -70,7 +71,7 @@ export const paymentSchema = basePaymentSchema.extend({
   /** payment.get only: while an open payment waits for confirmations (svc-pay router `payment.get`). */
   confirmations: payPaymentConfirmationsSchema.nullable().optional(),
 });
-export const settlementSchema = baseSettlementSchema.extend({
+const settlementSchema = baseSettlementSchema.extend({
   createdAt: timestamp.nullable().optional(),
   sentAt: timestamp.nullable().optional(),
   settledAt: timestamp.nullable().optional(),
@@ -90,19 +91,7 @@ export type Snapshot = MerchantMetricsSnapshot;
 export type Series = MerchantMetricsSeries;
 
 export type KybEvent = z.infer<typeof kybEventSchema>;
-export const merchantCreatedSchema = z.object({ id: z.string(), userId: z.string(), mode: z.string(), feeBps: z.number().nullable() });
-export const destinationSchema = z.object({ kind: z.string(), ref: z.string(), railId: z.string() });
 
-/** svc-pay `merchant.onboardingDraft`: the business step's saved fields, or null when nothing is saved. */
-const onboardingDraftFieldsSchema = z.object({
-  legalName: z.string(),
-  displayName: z.string(),
-  country: z.string(),
-  businessType: z.string(),
-  website: z.string(),
-  contactEmail: z.string(),
-  expectedVolume: z.string(),
-});
 export type OnboardingDraftFields = z.infer<typeof onboardingDraftFieldsSchema>;
 
 export type TeamRole = (typeof teamRoles)[number];
@@ -111,36 +100,6 @@ export type Member = z.infer<typeof memberSchema>;
 export type TeamEvent = z.infer<typeof teamEventSchema>;
 export type Invitation = z.infer<typeof invitationSchema>[number];
 
-/**
- * `merchantOps.permissions.catalogue`: the built-in roles and every permission, read from the service's role table. An
- * area is any string, so one the service adds later still shows (under its key) instead of failing the whole page.
- */
-export const permissionCatalogueSchema = z.object({
-  roles: z.array(
-    z.object({
-      role: memberRoleSchema,
-      builtIn: z.literal(true),
-      editable: z.literal(false),
-      description: z.string(),
-      grants: z.array(z.string()),
-    }),
-  ),
-  areas: z.array(
-    z.object({
-      area: z.string(),
-      permissions: z.array(
-        z.object({
-          key: z.string(),
-          area: z.string(),
-          kind: z.enum(['read', 'write']),
-          requires: z.array(z.string()),
-          heldBy: z.array(memberRoleSchema),
-          unheld: z.boolean(),
-        }),
-      ),
-    }),
-  ),
-});
 export type PermissionCatalogue = z.infer<typeof permissionCatalogueSchema>;
 
 export type DisputeStatus = (typeof disputeStatuses)[number];
@@ -160,21 +119,6 @@ export type Notification = z.infer<typeof notificationSchema>;
 export type Preference = z.infer<typeof preferenceSchema>;
 export type PreferenceChange = z.infer<typeof preferenceChangeSchema>;
 
-const merchantRecordSchema = z
-  .object({
-    id: z.string(),
-    userId: z.string(),
-    mode: z.enum(['gateway', 'psp', 'payfac']),
-    status: z.enum(['pending', 'active', 'suspended', 'closed']),
-    kybStatus: kybStatusSchema,
-    kybRef: z.string().nullable(),
-    feeBps: z.number().nullable(),
-    starterFee: z
-      .object({ bps: z.number().int().min(0).max(10_000), source: z.literal('local_test') })
-      .nullable()
-      .optional(),
-  })
-  .nullable();
 export type MerchantRecord = NonNullable<z.infer<typeof merchantRecordSchema>>;
 /** The fee INTAFACED has published for new accounts, exactly as the service states it. `local_test` marks a TEST value. */
 export type StarterFee = { bps: number; source: 'local_test' };
@@ -204,6 +148,7 @@ export type Approval = PayoutApproval;
 
 export type HaltScope = PayHaltScope;
 export type HaltStatus = PayHaltStatus;
-export { teamRoles, memberRoleSchema, evidenceKinds, customerSummarySchema, kybCurrentSchema, notificationKinds, preferenceSchema };
+export { teamRoles, evidenceKinds, customerSummarySchema, kybCurrentSchema, notificationKinds, preferenceSchema };
 export { preferenceChangeSchema };
-export { disputeSummarySchema, disputeStatuses, disputeSchema };
+export { disputeSummarySchema, disputeStatuses };
+export { permissionCatalogueSchema };

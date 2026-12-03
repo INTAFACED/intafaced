@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { keccak256, toHex, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { recoverTypedDataSigner, type FetchLike } from '../src/index.js';
@@ -20,6 +23,17 @@ const FRESH_ADDR = privateKeyToAccount(FRESH).address.toLowerCase();
 const MAIN_TOKEN = '0x6d1e7cde53ba9467b783cb7c530ce054';
 const TEST_TOKEN = '0xeb62eee3685fc4c43992febcd9e75443';
 
+let emptyActivationsDir = '';
+let emptyActivationsFile = '';
+beforeAll(() => {
+  emptyActivationsDir = mkdtempSync(join(tmpdir(), 'hl-faucet-test-'));
+  emptyActivationsFile = join(emptyActivationsDir, 'faucet-activations.json');
+  writeFileSync(emptyActivationsFile, JSON.stringify({ maxRunsEver: 2, activations: [] }));
+});
+afterAll(() => {
+  if (emptyActivationsDir) rmSync(emptyActivationsDir, { recursive: true, force: true });
+});
+
 interface NetOpts {
   mainFunder?: number;
   /** What mainnet's /exchange answers. */
@@ -28,6 +42,14 @@ interface NetOpts {
   fee?: number;
   /** Claims answered "does not exist on mainnet" before the faucet pays. */
   claimsBeforePay?: number;
+  /** Extra balance polls after the drip is accepted before the balance shows up. */
+  dripLagPolls?: number;
+  /** Drip lands in spot instead of perps. */
+  dripToSpot?: boolean;
+  /** Override testnet spotMeta tokens list (e.g. [] to simulate missing USDC). */
+  testSpotMetaTokens?: { name?: unknown; tokenId?: unknown; index?: unknown }[];
+  /** Sequence of HTTP statuses for testnet /exchange hand-back attempts before succeeding. */
+  handbackFailures?: { status: number; debitAnyway?: boolean }[];
   drip?: number;
 }
 
@@ -38,6 +60,9 @@ function fakeNet(o: NetOpts = {}) {
   const mainSent: Record<string, unknown>[] = [];
   const testSent: Record<string, unknown>[] = [];
   let claims = 0;
+  let dripPaidAtPoll = -1;
+  let freshReads = 0;
+  let handbackAttempt = 0;
   const ok = (v: unknown) => ({ ok: true, status: 200, text: async () => JSON.stringify(v) });
   const fetch: FetchLike = async (url, init) => {
     const body = JSON.parse(init.body) as Record<string, unknown>;
@@ -61,20 +86,44 @@ function fakeNet(o: NetOpts = {}) {
     if (url === HL_TESTNET_DRIP_URL && body.type === 'claimDrip') {
       claims += 1;
       if (!main.has(String(body.user)) || claims <= (o.claimsBeforePay ?? 0)) return ok('User does not exist on mainnet');
-      testPerps.set(String(body.user), o.drip ?? 1000);
+      if (o.dripLagPolls) {
+        if (dripPaidAtPoll < 0) dripPaidAtPoll = freshReads + o.dripLagPolls;
+      } else {
+        const target = o.dripToSpot ? testSpot : testPerps;
+        target.set(String(body.user), o.drip ?? 1000);
+      }
       return ok({ status: 'ok' });
     }
     if (url.endsWith('/exchange')) {
       testSent.push(body);
       const a = body.action as Record<string, string>;
-      testPerps.set(FRESH_ADDR, (testPerps.get(FRESH_ADDR) ?? 0) - Number(a.amount));
-      testSpot.set(a.destination!, (testSpot.get(a.destination!) ?? 0) + Number(a.amount));
+      const fail = o.handbackFailures?.[handbackAttempt];
+      handbackAttempt += 1;
+      const move = () => {
+        const src = o.dripToSpot ? testSpot : testPerps;
+        src.set(FRESH_ADDR, (src.get(FRESH_ADDR) ?? 0) - Number(a.amount));
+        testSpot.set(a.destination!, (testSpot.get(a.destination!) ?? 0) + Number(a.amount));
+      };
+      if (fail) {
+        if (fail.debitAnyway) move();
+        return { ok: false, status: fail.status, text: async () => `HTTP ${fail.status}` };
+      }
+      move();
       return ok({ status: 'ok', response: { type: 'default' } });
     }
     if (url.endsWith('/info')) {
       if (body.type === 'userAbstraction') return ok(String(body.user) === FUNDER_ADDR ? 'unifiedAccount' : 'default');
-      if (body.type === 'clearinghouseState') return ok({ withdrawable: String(testPerps.get(String(body.user)) ?? 0) });
-      if (body.type === 'spotMeta') return ok({ tokens: [{ name: 'USDC', tokenId: TEST_TOKEN, index: 0 }] });
+      if (body.type === 'clearinghouseState') {
+        if (String(body.user) === FRESH_ADDR) {
+          freshReads += 1;
+          if (dripPaidAtPoll >= 0 && freshReads >= dripPaidAtPoll && !testPerps.has(FRESH_ADDR) && !testSpot.has(FRESH_ADDR)) {
+            const target = o.dripToSpot ? testSpot : testPerps;
+            target.set(FRESH_ADDR, o.drip ?? 1000);
+          }
+        }
+        return ok({ withdrawable: String(testPerps.get(String(body.user)) ?? 0) });
+      }
+      if (body.type === 'spotMeta') return ok({ tokens: o.testSpotMetaTokens ?? [{ name: 'USDC', tokenId: TEST_TOKEN, index: 0 }] });
       if (body.type === 'spotClearinghouseState') {
         const have = testSpot.get(String(body.user));
         return ok({ balances: have === undefined ? [] : [{ coin: 'USDC', total: String(have), hold: '0.0' }] });
@@ -89,7 +138,13 @@ async function run(env: Record<string, string | undefined>, net = fakeNet()) {
   const out: string[] = [];
   const err: string[] = [];
   const code = await runActivate({
-    env: { APP_ENV: 'test', HL_TESTNET_FUNDER_KEY: FUNDER, HL_ACTIVATIONS_SO_FAR: '0', ...env },
+    env: {
+      APP_ENV: 'test',
+      HL_TESTNET_FUNDER_KEY: FUNDER,
+      HL_ACTIVATIONS_SO_FAR: '0',
+      HL_ACTIVATIONS_FILE: emptyActivationsFile,
+      ...env,
+    },
     fetch: net.fetch,
     clock: () => new Date(NOW),
     sleep: async () => {},
@@ -196,5 +251,48 @@ describe('faucet:activate', () => {
     expect(r.code).toBe(1);
     expect(net.testSent).toHaveLength(0);
     expect(r.text).toContain('the faucet paid');
+  });
+
+  it('retries the hand-back after transient 429 and 5xx answers with a balance re-read and monotonic nonces', async () => {
+    const net = fakeNet({ handbackFailures: [{ status: 429 }, { status: 503 }] });
+    const r = await run({}, net);
+    expect(r.code).toBe(0);
+    expect(net.testSent).toHaveLength(3);
+    const nonces = net.testSent.map((b) => Number(b.nonce));
+    expect(nonces[1]).toBeGreaterThan(nonces[0]!);
+    expect(nonces[2]).toBeGreaterThan(nonces[1]!);
+    expect(net.testSpot.get(FUNDER_ADDR)).toBe(1199);
+  });
+
+  it('does not double-send when an unknown 502 hand-back already landed on the venue', async () => {
+    const net = fakeNet({ handbackFailures: [{ status: 502, debitAnyway: true }] });
+    const r = await run({}, net);
+    expect(r.code).toBe(0);
+    expect(net.testSent).toHaveLength(1);
+    expect(net.testSpot.get(FUNDER_ADDR)).toBe(1199);
+  });
+
+  it('refuses a missing testnet USDC tokenId before spending on mainnet', async () => {
+    const net = fakeNet({ dripToSpot: true, testSpotMetaTokens: [{ name: 'PURR', tokenId: TEST_TOKEN, index: 1 }] });
+    const r = await run({}, net);
+    expect(r.code).toBe(1);
+    expect(net.mainSent).toHaveLength(0);
+    expect(net.testSent).toHaveLength(0);
+    expect(r.text).toContain('nothing was sent');
+  });
+
+  it('catches a drip that lands after the first 60 seconds and hands it back', async () => {
+    const net = fakeNet({ dripLagPolls: 24 });
+    const r = await run({}, net);
+    expect(r.code).toBe(0);
+    expect(net.testSent).toHaveLength(1);
+    expect(net.testSpot.get(FUNDER_ADDR)).toBe(1199);
+  });
+
+  it('enforces the durable committed activation record even when HL_ACTIVATIONS_SO_FAR is 0', async () => {
+    const r = await run({ HL_ACTIVATIONS_FILE: undefined, HL_ACTIVATIONS_SO_FAR: '0' });
+    expect(r.code).toBe(2);
+    expect(r.net.mainSent).toHaveLength(0);
+    expect(r.text).toContain('at most 2 ever');
   });
 });

@@ -3,7 +3,7 @@ import { useSession } from '../session';
 import { useResource } from '../../shared/resource';
 import { Failure, Loading } from './kit-parts';
 import { usePreferences } from '../../shared/preferences';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { accountStatusCopy as copy } from './account-status-copy';
 import { verificationCapabilitiesCopy } from './verification-capabilities-copy';
 import { AccountAppeals } from './AccountAppeals';
@@ -182,7 +182,20 @@ export function RestrictionList({
           </strong>{' '}
           {reason(r)} {r.since && <Copy k="since" params={{ time: stamp(r.since, timeZone) }} />}{' '}
           {r.kind === 'trading_restricted' && <Copy k="stops_trading_restricted" />}
-          {r.kind === 'capability_off' && <Copy k={r.blocks.length > 0 ? 'capabilityStops' : 'capabilityStopsNothing'} />} {lift(r)}
+          {r.kind === 'capability_off' && (
+            <Copy
+              k={
+                r.blocks.includes('trade')
+                  ? 'capabilityStopsTrade'
+                  : r.blocks.includes('withdraw_to_address')
+                    ? 'capabilityStopsTransfer'
+                    : r.blocks.length > 0
+                      ? 'capabilityStops'
+                      : 'capabilityStopsNothing'
+              }
+            />
+          )}{' '}
+          {lift(r)}
         </li>
       ))}
     </ul>

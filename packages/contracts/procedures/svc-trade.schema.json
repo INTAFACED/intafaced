@@ -78,8 +78,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 3,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
           },
           "expectedVersion": {
             "type": "string",
@@ -88,8 +87,7 @@
           },
           "approvalId": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 128
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,126}\\S)\\s*$"
           }
         },
         "required": ["requestId", "target", "action", "reason", "expectedVersion"],
@@ -169,8 +167,7 @@
               },
               "reason": {
                 "type": "string",
-                "minLength": 3,
-                "maxLength": 500
+                "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
               },
               "occurredAt": {
                 "type": "string",
@@ -416,8 +413,7 @@
               },
               "reason": {
                 "type": "string",
-                "minLength": 3,
-                "maxLength": 500
+                "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
               },
               "occurredAt": {
                 "type": "string",
@@ -663,8 +659,7 @@
               },
               "reason": {
                 "type": "string",
-                "minLength": 3,
-                "maxLength": 500
+                "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
               },
               "occurredAt": {
                 "type": "string",
@@ -869,8 +864,7 @@
               },
               "reason": {
                 "type": "string",
-                "minLength": 3,
-                "maxLength": 500
+                "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
               },
               "occurredAt": {
                 "type": "string",
@@ -1317,8 +1311,7 @@
                 },
                 "reason": {
                   "type": "string",
-                  "minLength": 3,
-                  "maxLength": 500
+                  "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
                 },
                 "occurredAt": {
                   "type": "string",
@@ -1564,8 +1557,7 @@
                 },
                 "reason": {
                   "type": "string",
-                  "minLength": 3,
-                  "maxLength": 500
+                  "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
                 },
                 "occurredAt": {
                   "type": "string",
@@ -1811,8 +1803,7 @@
                 },
                 "reason": {
                   "type": "string",
-                  "minLength": 3,
-                  "maxLength": 500
+                  "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
                 },
                 "occurredAt": {
                   "type": "string",
@@ -2017,8 +2008,7 @@
                 },
                 "reason": {
                   "type": "string",
-                  "minLength": 3,
-                  "maxLength": 500
+                  "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
                 },
                 "occurredAt": {
                   "type": "string",
@@ -3631,8 +3621,7 @@
           },
           "clientAlgoId": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 48
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,46}\\S)\\s*$"
           },
           "subAccountId": {
             "type": "string",
@@ -5738,6 +5727,18 @@
                   "room": {
                     "type": "string",
                     "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                  },
+                  "validUntil": {
+                    "type": ["string", "null"]
+                  },
+                  "renewBefore": {
+                    "type": ["string", "null"]
+                  },
+                  "needsRenewal": {
+                    "type": "boolean"
+                  },
+                  "revokePending": {
+                    "type": "boolean"
                   }
                 },
                 "required": ["agentAddress", "agentName", "approved", "cap", "used", "room"],
@@ -5840,6 +5841,10 @@
               {
                 "type": "object",
                 "properties": {
+                  "step": {
+                    "type": "string",
+                    "enum": ["approve_agent", "revoke_agent"]
+                  },
                   "actionKey": {
                     "type": "string"
                   },
@@ -6044,6 +6049,18 @@
                   "room": {
                     "type": "string",
                     "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                  },
+                  "validUntil": {
+                    "type": ["string", "null"]
+                  },
+                  "renewBefore": {
+                    "type": ["string", "null"]
+                  },
+                  "needsRenewal": {
+                    "type": "boolean"
+                  },
+                  "revokePending": {
+                    "type": "boolean"
                   }
                 },
                 "required": ["agentAddress", "agentName", "approved", "cap", "used", "room"],
@@ -6146,6 +6163,10 @@
               {
                 "type": "object",
                 "properties": {
+                  "step": {
+                    "type": "string",
+                    "enum": ["approve_agent", "revoke_agent"]
+                  },
                   "actionKey": {
                     "type": "string"
                   },
@@ -6396,6 +6417,18 @@
                   "room": {
                     "type": "string",
                     "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                  },
+                  "validUntil": {
+                    "type": ["string", "null"]
+                  },
+                  "renewBefore": {
+                    "type": ["string", "null"]
+                  },
+                  "needsRenewal": {
+                    "type": "boolean"
+                  },
+                  "revokePending": {
+                    "type": "boolean"
                   }
                 },
                 "required": ["agentAddress", "agentName", "approved", "cap", "used", "room"],
@@ -6498,6 +6531,10 @@
               {
                 "type": "object",
                 "properties": {
+                  "step": {
+                    "type": "string",
+                    "enum": ["approve_agent", "revoke_agent"]
+                  },
                   "actionKey": {
                     "type": "string"
                   },
@@ -6731,6 +6768,18 @@
                   "room": {
                     "type": "string",
                     "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                  },
+                  "validUntil": {
+                    "type": ["string", "null"]
+                  },
+                  "renewBefore": {
+                    "type": ["string", "null"]
+                  },
+                  "needsRenewal": {
+                    "type": "boolean"
+                  },
+                  "revokePending": {
+                    "type": "boolean"
                   }
                 },
                 "required": ["agentAddress", "agentName", "approved", "cap", "used", "room"],
@@ -6833,6 +6882,10 @@
               {
                 "type": "object",
                 "properties": {
+                  "step": {
+                    "type": "string",
+                    "enum": ["approve_agent", "revoke_agent"]
+                  },
                   "actionKey": {
                     "type": "string"
                   },
@@ -7259,6 +7312,15 @@
                   },
                   "agentName": {
                     "type": "string"
+                  },
+                  "validUntil": {
+                    "type": ["string", "null"]
+                  },
+                  "renewBefore": {
+                    "type": ["string", "null"]
+                  },
+                  "needsRenewal": {
+                    "type": "boolean"
                   }
                 },
                 "required": ["id", "name", "test", "owner", "agentAddress", "agentName"],
@@ -7269,6 +7331,10 @@
                   {
                     "type": "object",
                     "properties": {
+                      "step": {
+                        "type": "string",
+                        "enum": ["approve_agent", "revoke_agent"]
+                      },
                       "actionKey": {
                         "type": "string"
                       },
@@ -7924,6 +7990,15 @@
                   },
                   "agentName": {
                     "type": "string"
+                  },
+                  "validUntil": {
+                    "type": ["string", "null"]
+                  },
+                  "renewBefore": {
+                    "type": ["string", "null"]
+                  },
+                  "needsRenewal": {
+                    "type": "boolean"
                   }
                 },
                 "required": ["id", "name", "test", "owner", "agentAddress", "agentName"],
@@ -7934,6 +8009,10 @@
                   {
                     "type": "object",
                     "properties": {
+                      "step": {
+                        "type": "string",
+                        "enum": ["approve_agent", "revoke_agent"]
+                      },
                       "actionKey": {
                         "type": "string"
                       },
@@ -8579,6 +8658,15 @@
                     },
                     "agentName": {
                       "type": "string"
+                    },
+                    "validUntil": {
+                      "type": ["string", "null"]
+                    },
+                    "renewBefore": {
+                      "type": ["string", "null"]
+                    },
+                    "needsRenewal": {
+                      "type": "boolean"
                     }
                   },
                   "required": ["id", "name", "test", "owner", "agentAddress", "agentName"],
@@ -8589,6 +8677,10 @@
                     {
                       "type": "object",
                       "properties": {
+                        "step": {
+                          "type": "string",
+                          "enum": ["approve_agent", "revoke_agent"]
+                        },
                         "actionKey": {
                           "type": "string"
                         },
@@ -9847,6 +9939,15 @@
                   },
                   "agentName": {
                     "type": "string"
+                  },
+                  "validUntil": {
+                    "type": ["string", "null"]
+                  },
+                  "renewBefore": {
+                    "type": ["string", "null"]
+                  },
+                  "needsRenewal": {
+                    "type": "boolean"
                   }
                 },
                 "required": ["id", "name", "test", "owner", "agentAddress", "agentName"],
@@ -9857,6 +9958,10 @@
                   {
                     "type": "object",
                     "properties": {
+                      "step": {
+                        "type": "string",
+                        "enum": ["approve_agent", "revoke_agent"]
+                      },
                       "actionKey": {
                         "type": "string"
                       },
@@ -10527,6 +10632,15 @@
               },
               "agentName": {
                 "type": "string"
+              },
+              "validUntil": {
+                "type": ["string", "null"]
+              },
+              "renewBefore": {
+                "type": ["string", "null"]
+              },
+              "needsRenewal": {
+                "type": "boolean"
               }
             },
             "required": ["id", "name", "test", "owner", "agentAddress", "agentName"],
@@ -10537,6 +10651,10 @@
               {
                 "type": "object",
                 "properties": {
+                  "step": {
+                    "type": "string",
+                    "enum": ["approve_agent", "revoke_agent"]
+                  },
                   "actionKey": {
                     "type": "string"
                   },
@@ -11588,6 +11706,15 @@
               },
               "agentName": {
                 "type": "string"
+              },
+              "validUntil": {
+                "type": ["string", "null"]
+              },
+              "renewBefore": {
+                "type": ["string", "null"]
+              },
+              "needsRenewal": {
+                "type": "boolean"
               }
             },
             "required": ["id", "name", "test", "owner", "agentAddress", "agentName"],
@@ -11598,6 +11725,10 @@
               {
                 "type": "object",
                 "properties": {
+                  "step": {
+                    "type": "string",
+                    "enum": ["approve_agent", "revoke_agent"]
+                  },
                   "actionKey": {
                     "type": "string"
                   },
@@ -11993,6 +12124,15 @@
               },
               "agentName": {
                 "type": "string"
+              },
+              "validUntil": {
+                "type": ["string", "null"]
+              },
+              "renewBefore": {
+                "type": ["string", "null"]
+              },
+              "needsRenewal": {
+                "type": "boolean"
               }
             },
             "required": ["id", "name", "test", "owner", "agentAddress", "agentName"],
@@ -12003,6 +12143,10 @@
               {
                 "type": "object",
                 "properties": {
+                  "step": {
+                    "type": "string",
+                    "enum": ["approve_agent", "revoke_agent"]
+                  },
                   "actionKey": {
                     "type": "string"
                   },
@@ -12370,6 +12514,15 @@
                 },
                 "agentName": {
                   "type": "string"
+                },
+                "validUntil": {
+                  "type": ["string", "null"]
+                },
+                "renewBefore": {
+                  "type": ["string", "null"]
+                },
+                "needsRenewal": {
+                  "type": "boolean"
                 }
               },
               "required": ["id", "name", "test", "owner", "agentAddress", "agentName"],
@@ -12380,6 +12533,10 @@
                 {
                   "type": "object",
                   "properties": {
+                    "step": {
+                      "type": "string",
+                      "enum": ["approve_agent", "revoke_agent"]
+                    },
                     "actionKey": {
                       "type": "string"
                     },
@@ -12771,6 +12928,15 @@
               },
               "agentName": {
                 "type": "string"
+              },
+              "validUntil": {
+                "type": ["string", "null"]
+              },
+              "renewBefore": {
+                "type": ["string", "null"]
+              },
+              "needsRenewal": {
+                "type": "boolean"
               }
             },
             "required": ["id", "name", "test", "owner", "agentAddress", "agentName"],
@@ -12781,6 +12947,10 @@
               {
                 "type": "object",
                 "properties": {
+                  "step": {
+                    "type": "string",
+                    "enum": ["approve_agent", "revoke_agent"]
+                  },
                   "actionKey": {
                     "type": "string"
                   },
@@ -13166,6 +13336,15 @@
               },
               "agentName": {
                 "type": "string"
+              },
+              "validUntil": {
+                "type": ["string", "null"]
+              },
+              "renewBefore": {
+                "type": ["string", "null"]
+              },
+              "needsRenewal": {
+                "type": "boolean"
               }
             },
             "required": ["id", "name", "test", "owner", "agentAddress", "agentName"],
@@ -13176,6 +13355,10 @@
               {
                 "type": "object",
                 "properties": {
+                  "step": {
+                    "type": "string",
+                    "enum": ["approve_agent", "revoke_agent"]
+                  },
                   "actionKey": {
                     "type": "string"
                   },
@@ -13573,6 +13756,15 @@
               },
               "agentName": {
                 "type": "string"
+              },
+              "validUntil": {
+                "type": ["string", "null"]
+              },
+              "renewBefore": {
+                "type": ["string", "null"]
+              },
+              "needsRenewal": {
+                "type": "boolean"
               }
             },
             "required": ["id", "name", "test", "owner", "agentAddress", "agentName"],
@@ -13583,6 +13775,10 @@
               {
                 "type": "object",
                 "properties": {
+                  "step": {
+                    "type": "string",
+                    "enum": ["approve_agent", "revoke_agent"]
+                  },
                   "actionKey": {
                     "type": "string"
                   },
@@ -18735,6 +18931,56 @@
         }
       ]
     },
+    "trade.copy.setMaxRatio": {
+      "service": "svc-trade",
+      "module": "trade",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "copy.setMaxRatio",
+      "access": {
+        "caller": "scope",
+        "scope": "trade:write",
+        "module": "trade"
+      },
+      "refusals": {
+        "trade.copy_pnl_fee_forbidden": "FORBIDDEN"
+      },
+      "input": null,
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "not": {}
+      },
+      "samples": [
+        {
+          "verdict": "accept"
+        }
+      ]
+    },
+    "trade.copy.setProfitShare": {
+      "service": "svc-trade",
+      "module": "trade",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "copy.setProfitShare",
+      "access": {
+        "caller": "scope",
+        "scope": "trade:write",
+        "module": "trade"
+      },
+      "refusals": {
+        "trade.copy_pnl_fee_forbidden": "FORBIDDEN"
+      },
+      "input": null,
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "not": {}
+      },
+      "samples": [
+        {
+          "verdict": "accept"
+        }
+      ]
+    },
     "trade.copy.skipLog": {
       "service": "svc-trade",
       "module": "trade",
@@ -19425,6 +19671,92 @@
           "input": {
             "owner": "0x1111111111111111111111111111111111111111"
           }
+        }
+      ]
+    },
+    "trade.entryExits.list": {
+      "service": "svc-trade",
+      "module": "trade",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "entryExits.list",
+      "access": {
+        "caller": "scope",
+        "scope": "trade:read",
+        "module": "trade"
+      },
+      "refusals": {
+        "trade.user_venue_off": "SERVICE_UNAVAILABLE",
+        "trade.venue_request_invalid": "BAD_REQUEST"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "owner": {
+            "type": "string",
+            "maxLength": 64
+          }
+        },
+        "required": ["owner"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "exits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "symbol": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": ["take_profit", "stop_loss"]
+                },
+                "triggerPrice": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["waiting", "failed"]
+                },
+                "unprotected": {
+                  "type": "string"
+                },
+                "failure": {
+                  "type": ["string", "null"]
+                }
+              },
+              "required": ["id", "symbol", "kind", "triggerPrice", "status", "unprotected", "failure"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["exits"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "owner": "0x1111111111111111111111111111111111111111"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "owner": 7
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {}
         }
       ]
     },
@@ -24495,6 +24827,76 @@
         }
       ]
     },
+    "trade.staffAccess.mine": {
+      "service": "svc-trade",
+      "module": "trade",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "staffAccess.mine",
+      "access": {
+        "caller": "scope",
+        "scope": "trade:read"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          }
+        },
+        "required": ["limit"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "operatorId": {
+                  "type": "string"
+                },
+                "objectId": {
+                  "type": "string"
+                },
+                "occurredAt": {
+                  "type": "string"
+                }
+              },
+              "required": ["id", "kind", "operatorId", "objectId", "occurredAt"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["rows"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "limit": 1
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        }
+      ]
+    },
     "trade.support.customerBalance": {
       "service": "svc-trade",
       "transport": "http",
@@ -25202,6 +25604,109 @@
         {
           "verdict": "refuse",
           "input": {}
+        }
+      ]
+    },
+    "trade.workItems.list": {
+      "service": "svc-trade",
+      "module": "trade",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "workItems.list",
+      "access": {
+        "caller": "signedIn"
+      },
+      "refusals": {
+        "trade.margin_use_levels_unset": "SERVICE_UNAVAILABLE"
+      },
+      "input": null,
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "items": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": ["verification", "new_device", "margin_health", "loan_payment_due", "card_frozen", "payout_waiting", "margin_use"]
+                },
+                "source": {
+                  "type": "string",
+                  "enum": ["identity", "bank", "pay", "trade"]
+                },
+                "severity": {
+                  "type": "string",
+                  "enum": ["action", "warning", "info"]
+                },
+                "titleKey": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120,
+                  "pattern": "^[a-z][a-z0-9]*([._][a-z0-9]+)*$"
+                },
+                "link": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 512,
+                  "pattern": "^\\/(?:[^\\\\\\s/][^\\\\\\s]*)?$"
+                },
+                "dueAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                },
+                "amount": {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "type": "string",
+                      "maxLength": 80,
+                      "pattern": "^\\d+(\\.\\d+)?$"
+                    },
+                    "asset": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 32
+                    }
+                  },
+                  "required": ["value", "asset"],
+                  "additionalProperties": false
+                },
+                "ratio": {
+                  "type": "string",
+                  "maxLength": 80,
+                  "pattern": "^\\d+(\\.\\d+)?$"
+                },
+                "reasonCode": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120,
+                  "pattern": "^[a-z][a-z0-9]*([._][a-z0-9]+)*$"
+                }
+              },
+              "required": ["id", "kind", "source", "severity", "titleKey", "link"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["items"],
+        "additionalProperties": false
+      },
+      "accept": {
+        "contract": "every row keeps the work-item rules (its kind's owner, a <kind>:<id> id, a link into trade's own rooms without dot segments or escapes), one row per id, only trade's kinds"
+      },
+      "samples": [
+        {
+          "verdict": "accept"
         }
       ]
     }

@@ -16,6 +16,7 @@ import {
   IDENTITY_AFFILIATES_MY_ANCESTORS,
   IDENTITY_AFFILIATES_MY_ACCRUALS,
 } from '@intafaced/contracts/identity-affiliates-procedures';
+import { dateTimeFormatter, numberFormatter } from '@intafaced/i18n/display';
 
 const lapseSchema = referralLapseSchema;
 type Selection = { feeEventId: string; hop: number };
@@ -118,13 +119,16 @@ function OwnerRecords({ userId }: { userId: string }) {
       ? records.resource.data.rows.find((row) => recordKey(row) === recordKey(selected))
       : undefined;
   function timestamp(value: string) {
-    return new Intl.DateTimeFormat(requestedLocale, {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-      ...(timeZone === 'device' ? {} : { timeZone: timeZone === 'UTC+8' ? 'Asia/Makassar' : 'UTC' }),
-    }).format(new Date(value));
+    return dateTimeFormatter(
+      {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+        ...(timeZone === 'device' ? {} : { timeZone: timeZone === 'UTC+8' ? 'Asia/Makassar' : 'UTC' }),
+      },
+      requestedLocale,
+    ).format(new Date(value));
   }
-  const timeZoneLabel = timeZone === 'device' ? Intl.DateTimeFormat().resolvedOptions().timeZone : timeZone;
+  const timeZoneLabel = timeZone === 'device' ? dateTimeFormatter().resolvedOptions().timeZone : timeZone;
   /** A period in the largest whole unit it fills: 3600 reads "1 hour", 90 reads "90 seconds". */
   function period(seconds: number) {
     const units = [
@@ -133,7 +137,7 @@ function OwnerRecords({ userId }: { userId: string }) {
       ['minute', 60],
     ] as const;
     const [unit, size] = units.find(([, size]) => seconds % size === 0) ?? ['second', 1];
-    return new Intl.NumberFormat(requestedLocale, { style: 'unit', unit, unitDisplay: 'long' }).format(seconds / size);
+    return numberFormatter({ style: 'unit', unit, unitDisplay: 'long' }, requestedLocale).format(seconds / size);
   }
   function instant(value: string) {
     return (

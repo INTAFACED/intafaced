@@ -1,3 +1,4 @@
+import { payLedgerOver } from '../ledger-client.js';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   InsufficientFundsError,
@@ -46,7 +47,7 @@ describe('WAL-0070 rewritten deposit block reverses the credit', () => {
   beforeEach(async () => {
     ledger = new MemoryLedger();
     chain = new MapHeightHash();
-    reorg = new DepositBlockReorg(chain, ledger);
+    reorg = new DepositBlockReorg(chain, payLedgerOver(ledger));
     await ledger.post(
       recipes.deposit({
         userId: USER,

@@ -142,7 +142,6 @@
     margin-top: var(--if-space-6);
   }
   .plo-actions [data-slot='button'] {
-    border-radius: var(--if-r-pill);
     font-size: var(--if-text-sm);
     gap: var(--if-space-2);
   }
@@ -401,9 +400,6 @@
   }
   .plo-subtabs a[aria-current] {
     border-color: var(--if-line);
-  }
-  .if-business .plo [data-slot='button'] {
-    border-radius: var(--if-r-pill);
   }
   .if-business .plo .pay-section {
     background: var(--if-panel);

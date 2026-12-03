@@ -27,7 +27,7 @@ import { agentAccountReply } from './agent-account-rest.js';
 import type { OwnAgentRebalance } from './own-agent-rebalance.js';
 import type { OwnAgentTrading } from './own-agent-trading.js';
 import { UserVenueDoorError } from './user-venue-door.js';
-import { refusedAgentKey, venueRefusalReply, type UserVenueRestDeps } from './user-venue-rest.js';
+import { venueRefusalReply, type UserVenueRestDeps } from './user-venue-rest.js';
 
 export const OWN_AGENTS_PATH = '/api/v1/venue/own-agents';
 
@@ -37,10 +37,9 @@ export function attachOwnAgentTradingRoutes(
   deps: UserVenueRestDeps,
   rebalance: OwnAgentRebalance | null = null,
 ): void {
-  async function admit(req: FastifyRequest, reply: FastifyReply, scope: Scope): Promise<Principal | null> {
+  function admit(req: FastifyRequest, reply: FastifyReply, scope: Scope): Principal | null {
     const principal = deps.requirePrincipal(req, reply);
     if (!principal) return null;
-    if (await refusedAgentKey(reply, principal, deps)) return null;
     try {
       requireScope(principal, scope);
     } catch (error) {

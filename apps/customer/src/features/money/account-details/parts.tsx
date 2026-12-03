@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
-import { accountScreenCopy } from '../../../screens/account/copy';
+import { accountScreenCopy } from '../../account';
 
 /**
  * A titled panel of the Bank's account pages, drawn from the kit. `framed` draws it as a kit card, for a page whose

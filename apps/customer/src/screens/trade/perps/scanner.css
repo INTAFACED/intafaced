@@ -1,0 +1,67 @@
+/*
+ * The perp desk's market scanner (DeskScanner.tsx): its starts and keys over the list, the list scrolling on its own.
+ * The rows are the markets column's (markets.css), closed up so five figures fit the column.
+ */
+.pds {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-block-size: 16rem;
+}
+.pds-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding-block: 0.5rem;
+}
+.pds-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+.pds-keys svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+.pds-note {
+  margin: 0;
+  padding-block: 0.4rem;
+  color: var(--lit-text-2);
+  font-size: 0.857rem;
+}
+.pds-table {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow-y: auto;
+}
+.pds-table .lt-table thead th {
+  color: var(--lit-text-3);
+  font-size: 0.786rem;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.pds-table .lt-table tbody tr {
+  cursor: pointer;
+}
+.pds-table .lt-table tbody tr:hover {
+  background: var(--lit-header-tint);
+}
+.pds-table .lt-table tbody tr[data-selected] {
+  background: var(--lit-solid-bg-raised);
+}
+.pds-table .lt-table-dense :is(th, td) {
+  padding-inline: 0.25rem;
+}
+/* The filter and saved-screen forms: on the panel's own ground, so their fields, which are raised, show on it. */
+.lt-pop.pds-form {
+  inline-size: min(22.86rem, calc(100vw - 1rem));
+  max-inline-size: none;
+  max-block-size: min(40rem, var(--available-height, 70vh));
+  overflow-y: auto;
+  background: var(--lit-solid-bg);
+}
+.pds-form > * {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}

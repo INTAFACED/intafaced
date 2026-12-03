@@ -1481,6 +1481,12 @@ fn with_parties(
             let mut f: Vec<(String, Json)> = vec![
                 ("id".to_owned(), Json::str(a.id.clone())),
                 ("accountId".to_owned(), Json::str(a.account_id.clone())),
+                // The room tells your own payment from a teammate's by these ids (#9792).
+                ("makerUserId".to_owned(), Json::str(a.maker_user_id.clone())),
+                (
+                    "checkerUserId".to_owned(),
+                    opt(a.checker_user_id.as_deref()),
+                ),
                 ("makerHandle".to_owned(), maker),
                 ("makerHandleReason".to_owned(), maker_reason),
             ];
@@ -1744,6 +1750,7 @@ pub fn list_approvals(d: &Deps<'_>, ask: &ApprovalsAsk<'_>) -> Result<Json, Refu
             Some((at_ms.iso(), id.clone()))
         }
     };
+    // The cursor holds its row's time to the millisecond, so the page is keyed on that millisecond (#10267).
     let at_param = cursor.as_ref().map(|c| c.0.clone());
     let id_param = cursor.as_ref().map(|c| c.1.clone());
     let rows = with(d.store, |c| {
@@ -1753,9 +1760,9 @@ pub fn list_approvals(d: &Deps<'_>, ask: &ApprovalsAsk<'_>) -> Result<Json, Refu
                     "SELECT {} FROM bank.business_approvals \
                      WHERE account_id = $1::text::uuid \
                        AND ($2::text IS NULL OR status::text = $2) \
-                       AND ($3::text IS NULL OR created_at < $3::text::timestamptz \
-                            OR (created_at = $3::text::timestamptz AND id < $4::text::uuid)) \
-                     ORDER BY created_at DESC, id DESC LIMIT $5",
+                       AND ($3::text IS NULL \
+                            OR (date_trunc('milliseconds', created_at), id) < ($3::text::timestamptz, $4::text::uuid)) \
+                     ORDER BY date_trunc('milliseconds', created_at) DESC, id DESC LIMIT $5",
                     approval_cols("")
                 ),
                 &[&ask.account_id, &ask.status, &at_param, &id_param, &page],

@@ -16,13 +16,14 @@ import {
   type Amount,
   type LedgerClient,
 } from '@intafaced/ledger-client';
+import { postRecipeRequest, type RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import { changeHashesEqual, founderChangeHash } from '@intafaced/contracts/founder-change-hash';
 import type { PlaceOrderRequest, VenueOrder } from '@intafaced/venue-contracts';
 import type { ConversionOrder, ConversionQuote, ConversionQuoteInput } from '@intafaced/contracts';
 import { loadApplicableRules, loadMerchantControl, monthlyIntake } from '../control/store.js';
 import { computePricing, resolvePricingRule } from '../control/pricing.js';
 import { findBlockingHalt } from '../halts/store.js';
-import { postPayLedger } from '../ledger-receipt.js';
+import { postPayRecipe } from '../ledger-receipt.js';
 import { liveAccountsIn } from '../sandbox-ledger-guard.js';
 import { ControlError } from '../control/errors.js';
 import { MerchantOpsError } from '../merchant-ops/errors.js';
@@ -92,9 +93,12 @@ const LATE_FILL_HORIZON_ANCHOR = `COALESCE(
   o.created_at
 )`;
 
+/** What FX conversion needs from svc-ledger: the `postRecipe` door plus reads, never raw `post`. */
+export type ConversionLedger = RecipePoster & Pick<LedgerClient, 'balance' | 'balances' | 'getTxByKey'>;
+
 export interface ConversionServiceDeps {
   sql: Sql;
-  ledger: LedgerClient;
+  ledger: ConversionLedger;
   guards: PayGuards;
   venue: ConversionVenue;
   registries: RegistryReader;
@@ -344,8 +348,8 @@ function receivedQuote(order: VenueOrder): Amount {
 
 /**
  * Fee, spread and the gross floor are already pro-rated by filled/ordered.
- * A fill that still clears the floor is the merchant's. Anything less is
- * booked and then moved to house inventory — the venue legs stay.
+ * A fill that still clears the floor is the merchant's. Anything less settles
+ * straight onto house inventory in one post, without crediting the merchant.
  */
 function splitFill(
   received: Amount,
@@ -657,16 +661,16 @@ export class ConversionService {
         try {
           const row = await this.orderById(conversionId);
           if (row && row.status !== 'failed' && row.status !== 'expired') continue;
-          await postPayLedger(
-            this.deps.ledger,
-            recipes.fxConversionRelease({
+          await postPayRecipe(this.deps.ledger, {
+            recipe: 'fxConversionRelease',
+            input: {
               conversionId,
               merchantId: merchant.id,
               fromAsset: balance.account.assetId,
-              amount: balance.amount,
+              amount: formatAmount(balance.amount),
               sequence: 0,
-            }),
-          );
+            },
+          });
           await this.audit(row?.id ?? null, 'hold_swept', actor, null, { conversionId, amount: formatAmount(balance.amount) });
           released += 1;
         } catch (error) {
@@ -1292,20 +1296,23 @@ export class ConversionService {
    * cover it. A timeout that already posted is not a second hold.
    */
   private async ensureHold(row: OrderRow): Promise<OrderRow | null> {
-    const request = recipes.fxConversionHold({
-      conversionId: row.id,
-      merchantId: row.merchant_id,
-      fromAsset: row.from_asset,
-      amount: parseAmount(row.from_amount),
-    });
+    const call = {
+      recipe: 'fxConversionHold' as const,
+      input: {
+        conversionId: row.id,
+        merchantId: row.merchant_id,
+        fromAsset: row.from_asset,
+        amount: formatAmount(parseAmount(row.from_amount)),
+      },
+    };
     try {
-      await postPayLedger(this.deps.ledger, request);
+      await postPayRecipe(this.deps.ledger, call);
       return null;
     } catch (error) {
       if (error instanceof InsufficientFundsError) {
         return this.mark(row.id, { status: 'failed', failureCode: 'pay.conversion_unfunded' });
       }
-      const posted = await this.deps.ledger.getTxByKey(request.idempotencyKey).catch(() => null);
+      const posted = await this.deps.ledger.getTxByKey(postRecipeRequest(call).request.idempotencyKey).catch(() => null);
       if (posted?.reason === 'pay.conversion.held') return null;
       throw error;
     }
@@ -1521,21 +1528,18 @@ export class ConversionService {
       venueId: row.venue_id,
       fromAsset: row.from_asset,
       toAsset: row.to_asset,
-      fromAmount: filled,
-      toAmount: split.merchant,
-      feeAmount: split.fee,
-      spreadAmount: split.spread,
+      fromAmount: formatAmount(filled),
+      toAmount: formatAmount(split.merchant),
+      feeAmount: formatAmount(split.fee),
+      spreadAmount: formatAmount(split.spread),
     };
-    // Booking and the under-floor reversal stay two posts. The recipe gate
-    // allows a post only when its reason and leg signature match one sampled
-    // recipe. These two reasons (`pay.conversion.booked`, `pay.conversion.reversed`)
-    // are different signatures; one body cannot carry both, and a mashed body
-    // under either reason is refused. The venue legs stay on the first post.
-    await postPayLedger(this.deps.ledger, recipes.fxConversion(ledgerInput));
     const remainder = ordered - filled;
-    if (remainder > 0n) await this.releaseHold(row, remainder, 1);
     if (split.kind === 'reverse') {
-      await postPayLedger(this.deps.ledger, recipes.fxConversionReverse(ledgerInput));
+      // Below-floor fills settle directly from the clearing hold onto house
+      // inventory in one atomic post (`fxConversionReverse`), never crediting
+      // the merchant's spendable target balance or house fees.
+      await postPayRecipe(this.deps.ledger, { recipe: 'fxConversionReverse', input: ledgerInput });
+      if (remainder > 0n) await this.releaseHold(row, remainder, 1);
       return this.mark(
         row.id,
         {
@@ -1548,6 +1552,8 @@ export class ConversionService {
         sql,
       );
     }
+    await postPayRecipe(this.deps.ledger, { recipe: 'fxConversion', input: ledgerInput });
+    if (remainder > 0n) await this.releaseHold(row, remainder, 1);
     // A full fill of the step-rounded venue quantity is filled. Comparing to
     // from_amount reports that dust, which was never sent, as a partial.
     const status = finalOrder.status === 'filled' && finalOrder.remaining === 0n ? 'filled' : 'partially_filled';
@@ -1565,16 +1571,16 @@ export class ConversionService {
 
   private async releaseHold(row: OrderRow, amount: Amount, sequence: number): Promise<void> {
     if (amount <= 0n) return;
-    await postPayLedger(
-      this.deps.ledger,
-      recipes.fxConversionRelease({
+    await postPayRecipe(this.deps.ledger, {
+      recipe: 'fxConversionRelease',
+      input: {
         conversionId: row.id,
         merchantId: row.merchant_id,
         fromAsset: row.from_asset,
-        amount,
+        amount: formatAmount(amount),
         sequence,
-      }),
-    );
+      },
+    });
   }
 
   private async assertInventoryCovered(asset: string): Promise<void> {
@@ -1805,9 +1811,9 @@ export class ConversionService {
     funding: 'merchant' | 'inventory',
   ): Promise<void> {
     const merchantUserId = await this.merchantUser(row.merchant_id);
-    await postPayLedger(
-      this.deps.ledger,
-      recipes.fxConversionLateFill({
+    await postPayRecipe(this.deps.ledger, {
+      recipe: 'fxConversionLateFill',
+      input: {
         auditId,
         conversionId: row.id,
         merchantId: row.merchant_id,
@@ -1815,13 +1821,13 @@ export class ConversionService {
         venueId: row.venue_id,
         fromAsset: row.from_asset,
         toAsset: row.to_asset,
-        fromAmount: economics.filled,
-        toAmount: economics.merchant,
-        feeAmount: economics.fee,
-        spreadAmount: economics.spread,
+        fromAmount: formatAmount(economics.filled),
+        toAmount: formatAmount(economics.merchant),
+        feeAmount: formatAmount(economics.fee),
+        spreadAmount: formatAmount(economics.spread),
         funding,
-      }),
-    );
+      },
+    });
   }
 
   private async finishLateFillBook(

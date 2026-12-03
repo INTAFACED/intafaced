@@ -1,3 +1,4 @@
+import { payLedgerOver } from '../ledger-client.js';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
@@ -70,7 +71,7 @@ describe('W1 control guards', () => {
 
   const required = () => composeGuards(createControlGuards({ sql, mode: 'required', ledger }));
   const service = (guards = required()) =>
-    new PayService(sql, ledger, rails, {
+    new PayService(sql, payLedgerOver(ledger), rails, {
       payoutDestinations: memoryPayoutDestinations(),
       guards,
       checkoutRiskBand: 'low',
@@ -765,7 +766,7 @@ describe('W1 control guards', () => {
     }
 
     function money(guards: ReturnType<typeof required>) {
-      return new UserMoneyService(sql, ledger, rails, { operatorCreditRails: ['card-sandbox'], guards });
+      return new UserMoneyService(sql, payLedgerOver(ledger), rails, { operatorCreditRails: ['card-sandbox'], guards });
     }
     async function funded(guards: ReturnType<typeof required>, userId = OWNER) {
       const svc = money(guards);

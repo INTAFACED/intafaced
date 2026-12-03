@@ -1,5 +1,4 @@
 // volt-room: /trade/account
-// hand-declared-ok: svc-bank's ownMoves, cards.list and cards.partnerHeld answers have no browser-safe schema in packages/contracts; this narrows them
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { BANK_SPACES_LIST } from '@intafaced/contracts/bank-spaces-list';
@@ -26,8 +25,8 @@ import { ownMoveViewSchema } from '@intafaced/contracts/bank-trading-account-rea
 import { useVenueMode } from '../use-venue-mode';
 import type { VenueUp } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
-import { useOwner, useVenueApi } from '../venue/VenueKit';
-import { TestMark, VenueFrame, WalletBar } from '../venue/volt/VoltVenue';
+import { WalletBar, useOwner, useVenueApi } from '../venue/VenueKit';
+import { TestMark, VenueFrame } from '../venue/volt/VoltVenue';
 import { tradingAccountCopy } from './trading-account-copy';
 import { AccountModePanel } from './AccountMode';
 import { MarginModePanel } from './MarginMode';
@@ -38,6 +37,7 @@ import { depositRoute, routeOf } from './move-route';
 import { BANK_CARDS_LIST, BANK_CARDS_PARTNER_HELD } from '@intafaced/contracts/bank-cards-procedures';
 import { BANK_OWN_MOVES_LIST, BANK_OWN_MOVES_MESSAGE, BANK_OWN_MOVES_RECORD_DEPOSIT } from '@intafaced/contracts/bank-own-moves-procedures';
 import { BANK_OWN_MOVES_TO_WALLET } from '@intafaced/contracts/bank-own-moves-2-procedures';
+import { localeTime } from '@intafaced/i18n/display';
 
 /**
  * The trading account (`/trade/account`, J-derivatives-25): two named groups, each with its own source and time. Trading
@@ -129,7 +129,7 @@ function venuesOf(status: VenueUp): Venue[] {
 
 function AsOf({ iso, t }: { iso: string | null | undefined; t: T }) {
   if (!iso) return <span data-as-of="">{t('asOfUnknown')}</span>;
-  return <span data-as-of={iso}>{t('asOf', { time: new Date(iso).toLocaleTimeString() })}</span>;
+  return <span data-as-of={iso}>{t('asOf', { time: localeTime(new Date(iso)) })}</span>;
 }
 
 function Room({ owner, status }: { owner: string; status: VenueUp }) {

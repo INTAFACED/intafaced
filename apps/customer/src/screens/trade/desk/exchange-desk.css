@@ -446,7 +446,7 @@
   align-items: center;
   gap: 0;
 }
-.xd [data-testid='venue-close'] .lt-field > span {
+.xd [data-testid='venue-close'] .lt-field > label {
   position: absolute;
   inline-size: 1px;
   block-size: 1px;
@@ -457,11 +457,6 @@
 .xd [data-testid='venue-close'] input {
   inline-size: 3.5rem;
   min-block-size: 2rem;
-}
-.xd [data-testid='venue-positions'] :is(.lt-button, .lit-button) {
-  min-block-size: 2rem;
-  padding-inline: 0.75rem;
-  white-space: nowrap;
 }
 
 /* Desk A's ticket: its summary and primary button under the fields, set off by a rule. */

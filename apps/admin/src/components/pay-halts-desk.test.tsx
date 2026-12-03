@@ -98,6 +98,15 @@ describe('the halts and their time', () => {
     expect(html).toContain('every operation counts as halted');
     expect(submit(html)).toContain('disabled=""');
   });
+  it('does not claim payment intake is running when the halt store is unreadable', () => {
+    const html = render({
+      read: read({
+        status: { kind: 'ok', data: { readable: false, autoTrip: { enabled: false, consecutiveFailures: null }, states: [] } },
+      }),
+    });
+    expect(html).not.toContain('Right now: Taking payments for Everyone (global) is running');
+    expect(html).toContain('Right now: Taking payments for Everyone (global) cannot be read, so it counts as halted.');
+  });
   it('a failed read shows the failure and no table, and nothing can be changed', () => {
     const html = render({
       read: read({ status: { kind: 'failed', message: 'svc-pay did not answer.', code: null, notBuilt: false, forbidden: false } }),

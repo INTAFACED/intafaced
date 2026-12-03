@@ -30,6 +30,7 @@ import {
 } from './agent-account.js';
 import type { AgentAccountRecord, AgentAccountStore } from './agent-account-store.js';
 import type { AgentConnectionRecord, AgentConnectionStore } from './agent-connection-store.js';
+import { isConfinedAgentKey } from './agent-key-confinement.js';
 import type { AgentKeyReader } from './agent-key-read-client.js';
 import { agentKeyFor } from './agent-key.js';
 import type { AccountFreezeRead } from '../quant/live-run/ports.js';
@@ -64,8 +65,9 @@ import { AGENT_ORDER_PREFIX, orderOriginOf, UserVenueDoorError, type UserVenueDo
  * fill on the person's own sub-account, which their wallet controls.
  *
  * One signer per agent key, in this process (agent-cap.ts: "the service holding the agent key runs exactly one signer for
- * it"); its reservations for signed orders with no definite answer are in memory, and the venue's own record of resting
- * orders is read on every check.
+ * it"); every cap check reads both in-memory reservations and every stored signed order or leverage change on the
+ * sub-account without a definite venue answer (`door.pendingAgentActions`), alongside the venue's own record of resting
+ * orders, so a restart never forgets an unsettled signed order.
  */
 
 /** The scopes an assistant's key may hold, and the one it must: trading, never moving funds or settings. */
@@ -348,16 +350,12 @@ export class AgentOrders {
   }
 
   /**
-   * #9: true when `principal` is an API key connected to one of its person's agent accounts. Such a key calls the
-   * assistant's order route and nothing else on the venue door: no move, withdrawal, or read or action on any other
-   * account (user-venue-rest.ts `refusedAgentKey`).
+   * #9: true when `principal` is an API key that is or was ever connected to one of its person's agent accounts.
+   * Stays true after the connection ends so a revoked or frozen assistant key never gains main-account access;
+   * enforced in one place for REST and tRPC by `installAgentKeyConfinement` (agent-key-confinement.ts).
    */
   async confined(principal: Principal): Promise<boolean> {
-    if (!isApiKeyPrincipal(principal) || principal.sub_account) return false;
-    const keyId = (principal.kid ?? '').toLowerCase();
-    if (!UUID_RE.test(keyId)) return false;
-    const c = await this.deps.connections.active(keyId);
-    return c !== null && c.userId === principal.userId;
+    return isConfinedAgentKey(this.deps.connections, principal);
   }
 
   // ── the assistant's order (#7 #10) ─────────────────────────────────────────────────────────────────────────────
@@ -495,7 +493,11 @@ export class AgentOrders {
       subAccount: a.subAccount,
       endedAt,
       cancels,
-      agentKeyDropped: stored !== null,
+      agentKeyDropped:
+        stored !== null &&
+        !this.signers.has(a.agentAddress) &&
+        !this.holdingMarks.has(a.agentAddress) &&
+        !this.orderMarks.has(a.agentAddress),
       agent: { address: a.agentAddress, onVenue },
       next:
         stored && onVenue
@@ -615,6 +617,7 @@ export class AgentOrders {
           validUntil: null,
           revokedAt: this.deps.now(),
         };
+        await this.notRevoked(principal, a);
         ({ signature } = await this.signerFor(a, venue, seed).sign(prepared, cap));
       }
       await this.deps.door.submit(principal, key, signature, { agentAccount: true });
@@ -645,6 +648,7 @@ export class AgentOrders {
         marks: look(holding),
         priceMarks: look(priced),
         bounds: this.deps.values.bounds,
+        pending: (account) => this.deps.door.pendingAgentActions(a.userId, account),
         now: this.deps.now,
       });
       this.signers.set(a.agentAddress, s);
@@ -660,8 +664,16 @@ export class AgentOrders {
    * mark unknown, and the signer then refuses `agent_cap_unmeasured`: never a guess.
    */
   private async refreshMarks(a: AgentAccountRecord, venue: UserVenue, sub: UserVenueAccount, symbol: string, baseAsset: string) {
-    const holding = this.holdingMarks.get(a.agentAddress)!;
-    const priced = this.orderMarks.get(a.agentAddress)!;
+    const holding = this.holdingMarks.get(a.agentAddress);
+    const priced = this.orderMarks.get(a.agentAddress);
+    if (!holding || !priced) {
+      throw new AgentAccountError(
+        'agents.agent_revoked',
+        `the assistant on agent account ${a.accountId} was revoked; its agent key signs nothing more`,
+        409,
+        { accountId: a.accountId },
+      );
+    }
     const [markets, balances] = await Promise.all([venue.markets(sub), venue.balances(sub)]);
     const orderMid = midOf((await venue.book(symbol, 1)).value);
     priced.set(baseAsset, orderMid.known ? orderMid.value : null);
@@ -769,6 +781,7 @@ export class AgentOrders {
     this.withinAccountLimits(a, intent, leverageBps);
     // #18: the person's daily-loss cap, from the venue's own fills on the sub-account today.
     await this.withinDailyLoss(a, venue, sub);
+    await this.notRevoked(principal, a);
     const signer = this.signerFor(a, venue, seed);
     const cap: AgentCap = { account: sub, agentAddress: a.agentAddress, asset: a.asset, cap: a.cap, validUntil: null, revokedAt: null };
     // #8: an opening perpetual is isolated at the named leverage on the sub-account, set first by the agent key.
@@ -813,7 +826,9 @@ export class AgentOrders {
       throw new Error(`agent order ${key} was prepared outside its agent sub-account; nothing is signed`);
     }
 
+    await this.notRevoked(principal, a);
     await this.refreshMarks(a, venue, sub, symbol, market.baseAsset);
+    await this.notRevoked(principal, a);
     let signature: VenueSignature;
     try {
       ({ signature } = await signer.sign(prepared, cap));
@@ -907,6 +922,7 @@ export class AgentOrders {
     };
     this.withinAccountLimits(account, intent, null);
     await this.withinDailyLoss(account, venue, sub);
+    await this.notRevoked(principal, account);
     const signer = this.signerFor(account, venue, seed);
     const cap: AgentCap = {
       account: sub,
@@ -937,7 +953,9 @@ export class AgentOrders {
     ) {
       throw new Error(`order ${key} was prepared outside its agent sub-account; nothing is signed`);
     }
+    await this.notRevoked(principal, account);
     await this.refreshMarks(account, venue, sub, order.symbol, market.baseAsset);
+    await this.notRevoked(principal, account);
     let signature: VenueSignature;
     try {
       ({ signature } = await signer.sign(prepared, cap));
@@ -1055,6 +1073,7 @@ export class AgentOrders {
       ) {
         throw new Error(`agent leverage ${key} was prepared outside its agent sub-account; nothing is signed`);
       }
+      await this.notRevoked(principal, a);
       try {
         ({ signature } = await signer.sign(prepared, cap));
       } catch (error) {

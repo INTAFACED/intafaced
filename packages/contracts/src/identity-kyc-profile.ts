@@ -117,6 +117,32 @@ export const kycProfileUploadInputSchema = z
   .strict();
 export const kycProfileSubmitInputSchema = z.object({ version: z.number().int().min(1) }).strict();
 
+/** One submitted guided verification request's unsealed profile, opened by compliance under MFA + four-eyes. */
+export const kycProfileSubmissionSchema = z.object({
+  recordId: z.string().uuid(),
+  userId: z.string().uuid(),
+  tier: submittableKycTierSchema,
+  fields: kycProfileFieldsShape,
+  submittedAt: z.string().datetime({ offset: true }),
+});
+export type KycProfileSubmission = z.infer<typeof kycProfileSubmissionSchema>;
+/** True when a submitted profile's date of birth, if entered, is a real calendar date. */
+export const submissionBirthDateReal = (submission: KycProfileSubmission): boolean =>
+  submission.fields.dateOfBirth == null || isDateOfBirth(submission.fields.dateOfBirth);
+
+export const kycProfileGetInputSchema = z
+  .object({
+    recordId: z.string().uuid(),
+    /**
+     * Distinct confirming operator. Enforced after parse so missing/blank/same
+     * refuse `action_approval.missing`, not a schema dump.
+     */
+    confirmOperatorId: z.string().max(128).nullish(),
+    approvalId: z.string().max(128).nullish(),
+    operationId: z.string().max(128).nullish(),
+  })
+  .strict();
+
 export const kycDocumentTypesInputSchema = z.object({ country: alpha2 }).strict();
 export const kycDocumentTypesSchema = z.object({
   country: alpha2,

@@ -163,7 +163,7 @@ if (!available) {
             attestationObject: 'a',
           },
         });
-      const actor = { mfa: true, privileged: false };
+      const actor = { mfa: true, privileged: false, stepUpVerified: true };
       const user = await seed([], { totp: true });
       await enrollPasskey(db.sql, user, rp, body('p1'), challenges(user), actor, ceremonyFor('p1'), { maxPerAccount: 2 });
       await enrollPasskey(db.sql, user, rp, body('p2'), challenges(user), actor, ceremonyFor('p2'), { maxPerAccount: 2 });

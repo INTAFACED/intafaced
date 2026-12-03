@@ -58,11 +58,18 @@ const schema = serviceEnvSchema
        */
       TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS: z.string().default(''),
       /**
-       * How many accounts the balance watch reads a minute (src/venue/account-pace.ts). Blank: every watched
-       * account on every tick. A whole number: that many a minute in turn, so on a venue that limits the box by weight a
-       * minute the watch's spend stays the same however many accounts there are, and each account is read less often.
+       * How many accounts the balance watch reads a minute (src/venue/account-pace.ts), of the people not on the desk now:
+       * that many a minute in turn, so the watch's spend stays the same however many accounts there are, and each account is
+       * read less often. Blank: BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE. The accounts of a person who called the
+       * user-venue door in the last VENUE_DESK_ACTIVE_MS are read on every tick besides (src/venue/active-users.ts).
        */
       TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE: z.string().default(''),
+      /**
+       * NO DEFAULT owner value: the margin-use levels in percent (`80,90`) at which every linked venue account's margin use
+       * (used margin over equity) sends one in-app warning per crossing, on by default (src/venue/margin-use-watch.ts).
+       * Blank: no margin-use warning is judged, and Home's trade read refuses `trade.margin_use_levels_unset`.
+       */
+      TRADE_MARGIN_USE_WARN_LEVELS: z.string().default(''),
       /** NO DEFAULT drain bound: the largest notional of one agent order. Blank refuses every agent order `agents.order_bound_unset`. */
       TRADE_AGENT_MAX_ORDER_NOTIONAL: z.string().default(''),
       /** NO DEFAULT drain bound: the worst price an agent order may name, bps from the mark. Blank refuses `agents.price_bound_unset`. */
@@ -197,6 +204,12 @@ const schema = serviceEnvSchema
        */
       BANK_URL: z.string().default(''),
       /**
+       * svc-protocol's address, for the venue-wallet connection and wallet sanctions check (src/venue/wallet-connection.ts)
+       * and the monthly ceiling on signatures at the owner's paid wallet provider (src/venue/paid-signatures.ts).
+       * Outside APP_ENV dev/test, a blank URL refuses every non-cancel venue prepare and first submit fail-closed.
+       */
+      PROTOCOL_URL: z.string().default(''),
+      /**
        * svc-agents' address, for its gate on a person's own agent's order (J-agents-08 #4 #6: the person's rules and the
        * sub-accounts they gave the agent access to). Blank: every grant and agent order refuses agents.policy_unavailable.
        */
@@ -298,6 +311,12 @@ const schema = serviceEnvSchema
        * NO DEFAULT. Blank / unset / non-integer → null, and every such close refuses `trade.close_slippage_unset`.
        */
       TRADE_CLOSE_SLIPPAGE_BPS: z.string().default('').transform(parseOwnerIntegerEnv),
+      /**
+       * The largest order the desk may send at once, without its review (instant placement), as a positive decimal in
+       * the market's quote asset (src/venue/user-venue-door.ts `assertInstantOrderCap`). A trader may set a lower one.
+       * NO DEFAULT. Blank refuses every instant order `trade.instant_cap_unset`; a reviewed order is untouched.
+       */
+      TRADE_INSTANT_ORDER_MAX_QUOTE: z.string().default(''),
 
       /**
        * Cancel-all-after timeouts the owner publishes, in seconds, comma separated (for example "10,30,60").

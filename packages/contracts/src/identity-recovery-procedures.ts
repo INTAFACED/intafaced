@@ -87,6 +87,7 @@ export const IDENTITY_RECOVERY_KEYS_ADD = defineProcedure({
       stepUpApprovalId,
     })
     .strict(),
+  checks: { label_holds: { at: 'input.label', says: `trimmed, 1 to ${RECOVERY_LABEL_MAX} characters, no control characters` } },
   output: recoveryViewSchema,
   samples: [
     {
@@ -104,5 +105,20 @@ export const IDENTITY_RECOVERY_KEYS_ADD = defineProcedure({
       },
     },
     { verdict: 'refuse', input: 42 },
+    {
+      verdict: 'refuse',
+      by: 'label_holds',
+      input: {
+        kind: 'key',
+        label: ' \u0001 ',
+        publicKey: {
+          kty: 'EC',
+          crv: 'P-256',
+          x: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+          y: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+        },
+        clientRequestId: 'USDC',
+      },
+    },
   ],
 });

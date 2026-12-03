@@ -4,6 +4,7 @@ import { draftId, keys, type AsOf, type VenueAccountSummary } from '../venue-api
 import { useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
 import { CROSS_READ_DEADLINE_MS, crossSwitchRefusal, readCrossPlan, type CrossPlan, type CrossTarget } from './margin-mode';
 import { marginModeCopy } from './margin-mode-copy';
+import { localeTime } from '@intafaced/i18n/display';
 
 /**
  * The venue account's margin mode (J-derivatives-25 #5 #6): the mode as the venue reports it, and Switch margin mode, whose
@@ -103,7 +104,7 @@ export function MarginModePanel({
     <section className="lt-stack" data-testid="margin-mode" aria-label={t('title')}>
       <h3>{t('title')}</h3>
       <p className="lt-hint">
-        {t('source', { venue: venue.name })} · <span data-as-of={summary.asOf}>{new Date(summary.asOf).toLocaleTimeString()}</span>
+        {t('source', { venue: venue.name })} · <span data-as-of={summary.asOf}>{localeTime(new Date(summary.asOf))}</span>
       </p>
       <p data-testid="margin-mode-line" data-value={mode ?? 'unknown'}>
         {mode === undefined ? t('modeUnknown') : t('modeLine', { mode: word })}
@@ -173,7 +174,7 @@ function CrossFigures({ t, summary }: { t: T; summary: AsOf<VenueAccountSummary>
       <Line name="free" label={t('free')} value={s.free} shown={`${s.free} ${s.asset}`} />
       <div data-line="as-of">
         <dt>{t('asOfLabel')}</dt>
-        <dd data-as-of={summary.asOf}>{new Date(summary.asOf).toLocaleTimeString()}</dd>
+        <dd data-as-of={summary.asOf}>{localeTime(new Date(summary.asOf))}</dd>
       </div>
     </dl>
   );

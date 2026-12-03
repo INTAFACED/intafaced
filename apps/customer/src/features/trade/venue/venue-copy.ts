@@ -26,6 +26,8 @@ export const venueCopy = defineCopy('trade.venue', {
   'Wrong network': 'Your wallet is on network {observed}; this venue signs on {configured}.',
   Disconnect: 'Disconnect',
   'Connect first': 'Connect your wallet to see your venue account and trade.',
+  'Signer not on venue network':
+    'Connect the wallet that owns this account, on this venue’s network, then try again. Nothing was signed or sent.',
 
   // Status
   'Venue down': '{venue} is down: {detail}',
@@ -86,6 +88,12 @@ export const venueCopy = defineCopy('trade.venue', {
   type_stop: 'Stop',
   type_stop_limit: 'Stop limit',
   type_take_profit: 'Take profit',
+  type_stop_loss: 'Stop loss',
+  trigger_waiting: '{kind}: armed, triggers at {price} on the {source}',
+  trigger_triggered: '{kind}: triggered at {price} on the {source}',
+  trigger_failed: '{kind}: failed at its trigger {price} on the {source}',
+  source_mark: 'mark price',
+  source_last: 'last traded price',
   type_trailing_stop: 'Trailing stop',
   'Not offered': 'not offered by this venue',
   'Not offered list': 'Not offered by this venue:',

@@ -12,6 +12,7 @@ const request = {
   amount: '60',
   rail: 'card-sandbox',
   destination: { kind: 'bank', ref: 'private' },
+  networkId: null,
   clientRef: 'w-1',
   teamAccountId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
   requiredApprovals: 2,

@@ -49,6 +49,7 @@ use svc_bank::transfers::ports::{
     PartyHandles, RecipientState, RecipientStatus, RecipientUnavailable, SecurityLock,
 };
 use svc_bank::transfers::requests::{self, NewRequest};
+use svc_bank::transfers::safety;
 use svc_bank::transfers::{self, Settings, Wiring as TransfersWiring, moves};
 
 use support::TestDb;
@@ -62,7 +63,7 @@ const NO_SUCH_USER: &str = "99999999-0000-4000-8000-000000000000";
 const RW: &[&str] = &["bank:read", "bank:write"];
 const READ: &[&str] = &["bank:read"];
 const WRITE: &[&str] = &["bank:write"];
-const EXPIRES: &str = "2026-12-01T00:00:00.000Z";
+const EXPIRES: &str = "2099-12-01T00:00:00.000Z";
 
 fn at(iso: &str) -> Instant {
     js_date(iso).unwrap()
@@ -421,6 +422,8 @@ struct Owner {
     bus: bool,
     /// The TEST partner's stated send fee; none is its own `SEND_FEE`.
     partner_send_fee: Option<&'static str>,
+    /// `LEDGER_CUSTODY_LAYER`: `on` (the custodial layer this suite proves) unless a test is about it switched off.
+    custody_layer: &'static str,
 }
 
 /// `personal-pay.db.test.ts`'s bank: the TEST reminder rule, two in any 24 hours.
@@ -430,6 +433,7 @@ fn pay_owner() -> Owner {
         remind: Some(r#"{"cap":2,"windowSeconds":86400}"#),
         bus: true,
         partner_send_fee: None,
+        custody_layer: "on",
     }
 }
 
@@ -440,6 +444,7 @@ fn review_owner() -> Owner {
         remind: None,
         bus: true,
         partner_send_fee: None,
+        custody_layer: "on",
     }
 }
 
@@ -460,7 +465,7 @@ fn partner_wiring(o: &Owner) -> PartnerWiring {
             None => partner,
         }),
         freeze: Box::new(Open),
-        custody_layer: "off".to_owned(),
+        custody_layer: o.custody_layer.to_owned(),
         cash_legs: None,
         pay_in: None,
     }
@@ -1154,6 +1159,7 @@ fn a_quote_names_the_network_fee_the_partner_holding_the_money_reports_and_null_
     // A TEST partner that states a send fee our own book never gives, so the quote shows whose figure it answered.
     let Some(b) = bank_with(Owner {
         partner_send_fee: Some("0.5"),
+        custody_layer: "on",
         ..pay_owner()
     }) else {
         return;
@@ -2296,6 +2302,41 @@ fn an_operator_release_posts_it_once_under_its_own_id_a_repeat_changes_nothing_t
     assert_eq!(code_of(&refused), "bank.held_send_decided");
 }
 
+/// J-bank-18 #3 (#10065): svc-support's `safety.transferSent` reads a send held for review, or being released, as sent
+/// by its sender, and by nobody else; a rejected one, which never moved, reads not sent; a released one reads sent.
+#[test]
+fn a_send_held_for_review_reads_sent_by_its_sender_until_rejected_and_a_released_one_reads_sent() {
+    let Some(b) = bank_with(review_owner()) else {
+        return;
+    };
+    let sent = |user: &str, id: &str| b.svc(|d| safety::sent_by(d, user, id)).unwrap();
+    let from = b.ready(true);
+    held(
+        &to_user(&b, ADA, &send_of("held-sent-1", &from, BOB, "60")),
+        "held-sent-1",
+    );
+    held(
+        &to_user(&b, ADA, &send_of("held-sent-2", &from, BOB, "60")),
+        "held-sent-2",
+    );
+    assert_eq!(b.count("SELECT count(*) FROM bank.personal_transfers"), 0);
+    assert!(sent(ADA, "held-sent-1"));
+    assert!(!sent(BOB, "held-sent-1"));
+    // An operator's release under way, not yet posted.
+    b.sql("UPDATE bank.personal_send_reviews SET status = 'releasing', decided_by = 'operator-1' WHERE transfer_id = 'held-sent-2'");
+    assert!(sent(ADA, "held-sent-2"));
+    b.sql("UPDATE bank.personal_send_reviews SET status = 'in_review', decided_by = NULL WHERE transfer_id = 'held-sent-2'");
+    // Rejected: nothing ever moved, so it was never sent.
+    b.svc(|d| personal::reject_held(d, "held-sent-1", "operator-1"))
+        .unwrap();
+    assert!(!sent(ADA, "held-sent-1"));
+    // Released: it posted under its own id.
+    b.svc(|d| personal::release_held(d, "held-sent-2", "operator-1"))
+        .unwrap();
+    assert!(sent(ADA, "held-sent-2"));
+    assert!(!sent(BOB, "held-sent-2"));
+}
+
 #[test]
 fn a_release_the_bank_refuses_goes_back_to_review_and_a_rejection_then_moves_nothing_and_answers_the_sender()
  {
@@ -2521,4 +2562,27 @@ fn transfers_to_the_dest_user_through_ledger_client() {
     assert_eq!(b.ledger.available(ADA), "0");
     assert_eq!(b.ledger.available(BOB), "25");
     assert_eq!(b.ledger.total(), "25");
+}
+
+#[test]
+fn hunt_refuses_a_customer_transfer_before_svc_ledger_when_the_custody_layer_is_off() {
+    let Some(b) = bank_with(Owner {
+        custody_layer: "off",
+        ..pay_owner()
+    }) else {
+        return;
+    };
+    let a = primary(&b, ADA);
+    primary(&b, BOB);
+    b.ledger.fund(ADA, "25");
+    let before = b.ledger.keys();
+    let refused = b
+        .svc(|d| moves::transfer_to_user(d, "hunt-custody-off", &a, BOB, amt("10")))
+        .map(|m| format_amount(m.amount));
+    assert_eq!(
+        refused.map_err(|r| code_of(&r)),
+        Err("bank.no_partner_bank".to_owned()),
+        "a customer-balance post with LEDGER_CUSTODY_LAYER=off must refuse before svc-ledger"
+    );
+    assert_eq!(b.ledger.keys(), before, "nothing may reach svc-ledger");
 }

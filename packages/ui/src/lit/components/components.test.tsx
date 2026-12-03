@@ -3,14 +3,13 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { roleNames, typeRoles } from '../contracts.js';
+import { components, roleNames, typeRoles } from '../contracts.js';
+import * as sheet from './index.js';
 import {
   Gate,
-  ActionKey,
   Button,
   Change,
   Checkbox,
-  Dock,
   Field,
   Figure,
   LegalSlot,
@@ -18,7 +17,6 @@ import {
   Radio,
   Rail,
   RefusalBox,
-  RiskMoment,
   Select,
   Surface,
   TextArea,
@@ -62,6 +60,10 @@ describe('the component sheet reads only lit roles', () => {
 });
 
 describe('components', () => {
+  it("names every part the sheet exports in the kit's component list", () => {
+    expect(Object.keys(sheet).filter((name) => !(name in components))).toEqual([]);
+  });
+
   it('a tab never shrinks below its words, so longer copy stays inside it (#9930; the row is one line and scrolls, #10303)', () => {
     const templates = readFileSync(join(here, '../templates/templates.css'), 'utf8');
     expect(templates).toMatch(/\n\.lt-tabs \{[^}]*flex-wrap: nowrap;[^}]*overflow-x: auto;/);
@@ -81,12 +83,6 @@ describe('components', () => {
     expect(html(<Button tone="primary">Go</Button>)).toContain('data-tone="primary"');
     // test locators read the kit's data-slot and data-variant, like the flat Button
     expect(html(<Button tone="primary">Go</Button>)).toContain('data-slot="button" data-variant="primary"');
-  });
-
-  it('ActionKey keeps its label as text and hides the icon from assistive tech', () => {
-    const out = html(<ActionKey icon={<svg />} label="Send" />);
-    expect(out).toContain('>Send<');
-    expect(out).toContain('aria-hidden="true"');
   });
 
   it('Figure splits the minor part, labels TEST, and reads as one value', () => {
@@ -144,7 +140,7 @@ describe('components', () => {
     );
   });
 
-  it('Dock shows all five doors in order and refuses a missing one', () => {
+  it('Rail shows all five doors in order and refuses a missing one', () => {
     const links: DoorLink[] = [
       { door: 'more', label: 'More', href: '/more', icon: null },
       { door: 'home', label: 'Home', href: '/home', icon: null },
@@ -152,12 +148,12 @@ describe('components', () => {
       { door: 'trade', label: 'Trade', href: '/trade', icon: null },
       { door: 'pay', label: 'Pay', href: '/pay', icon: null },
     ];
-    const out = html(<Dock links={links} current="home" label="Main" />);
-    expect(html(<Rail links={links} current="pay" label="Main" />)).toMatch(/^<nav aria-label="Main">/);
+    const out = html(<Rail links={links} current="home" label="Main" />);
+    expect(out).toMatch(/^<nav aria-label="Main">/);
     const order = [...out.matchAll(/href="\/([a-z]+)"/g)].map((m) => m[1]);
     expect(order).toEqual(['home', 'money', 'trade', 'pay', 'more']);
     expect(out).toContain('aria-current="page"');
-    expect(() => html(<Dock links={links.slice(1)} current="home" label="Main" />)).toThrow(/more door/);
+    expect(() => html(<Rail links={links.slice(1)} current="home" label="Main" />)).toThrow(/more door/);
   });
 
   it('Logo mark has an accessible name when it stands alone', () => {
@@ -239,17 +235,6 @@ describe('components', () => {
     expect(html(<LegalSlot {...base} text="" missing="Not set yet." />)).toContain('Not set yet.');
   });
 
-  it('RiskMoment gives both choices the same weight', () => {
-    const out = html(
-      <RiskMoment title="Before you buy" proceed={{ label: 'Continue', onChoose: () => {} }} leave={{ label: 'Leave', onChoose: () => {} }}>
-        Body
-      </RiskMoment>,
-    );
-    const tones = [...out.matchAll(/data-tone="([a-z]+)"/g)].map((m) => m[1]);
-    expect(tones).toEqual(['secondary', 'secondary']);
-    expect(out).toContain('role="dialog"');
-  });
-
   it('Gate puts its card in the flow above the room, which stays visible and inert, never a skeleton', () => {
     const out = html(
       <Gate reason="not-verified" title="Verify to send" body="It takes about two minutes.">
@@ -283,9 +268,9 @@ describe('components', () => {
 });
 
 describe('b2 controls the desk rooms use', () => {
-  it('Select is a combobox button naming its list, showing the chosen label, and opens a listbox of options', () => {
+  it('ListSelect is a combobox button naming its list, showing the chosen label, and opens a listbox of options', () => {
     const out = html(
-      <B2.Select
+      <B2.ListSelect
         label="Market"
         value="eth"
         options={[
@@ -302,13 +287,13 @@ describe('b2 controls the desk rooms use', () => {
     expect(out).toContain('ETH/USDT');
     // Closed, the list is not drawn; a value not among the options is shown as itself.
     expect(out).not.toContain('role="listbox"');
-    expect(html(<B2.Select label="Schedule" value="a-9" options={[]} onChange={() => undefined} />)).toContain('a-9');
-    expect(html(<B2.Select label="Leader" value="" placeholder="Choose a leader" options={[]} onChange={() => undefined} />)).toContain(
+    expect(html(<B2.ListSelect label="Schedule" value="a-9" options={[]} onChange={() => undefined} />)).toContain('a-9');
+    expect(html(<B2.ListSelect label="Leader" value="" placeholder="Choose a leader" options={[]} onChange={() => undefined} />)).toContain(
       'Choose a leader',
     );
   });
 
-  it('Select keys: closed, arrows, Enter and Space open; open, they move, pick and close, held at the ends', () => {
+  it('ListSelect keys: closed, arrows, Enter and Space open; open, they move, pick and close, held at the ends', () => {
     expect(['ArrowDown', 'ArrowUp', 'Enter', ' '].map((k) => B2.selectKey(k, false))).toEqual(['open', 'open', 'open', 'open']);
     expect(B2.selectKey('a', false)).toBeNull();
     expect(['Enter', ' ', 'Escape', 'Tab', 'ArrowDown', 'ArrowUp', 'Home', 'End'].map((k) => B2.selectKey(k, true))).toEqual([
@@ -546,9 +531,13 @@ describe('b2 controls the desk rooms use', () => {
   it('KeyValue marks each row, so a reader finds a value by its label', () => {
     expect(html(<B2.KeyValue rows={[{ label: 'Start price', value: '0.99' }]} />)).toContain('<div data-slot="key-value-row">');
     expect(html(<B2.TestTag />)).toBe('<span class="lt-test">TEST</span>');
-    expect(html(<B2.Checkbox label="Random slice sizes" checked onChange={() => undefined} />)).toBe(
-      '<label class="lt-field"><input type="checkbox" checked=""/><span>Random slice sizes</span></label>',
-    );
+    expect(
+      html(
+        <Checkbox checked onCheckedChange={() => undefined}>
+          Random slice sizes
+        </Checkbox>,
+      ),
+    ).toBe('<label class="lt-field"><input type="checkbox" checked=""/><span>Random slice sizes</span></label>');
   });
 
   it('FreshnessChip says the freshness in a word, its time when asked, and why when it is unknown', () => {
@@ -591,9 +580,9 @@ describe('b2 controls the desk rooms use', () => {
 });
 
 describe('b2 parts carry what the spot desk needs, so it uses them and no second kit', () => {
-  it('Select takes its name from the page, a size, help, and options listed but refused', () => {
+  it('ListSelect takes its name from the page, a size, help, and options listed but refused', () => {
     const out = html(
-      <B2.Select
+      <B2.ListSelect
         labelledBy="tif-label"
         describedBy="tif-note"
         title="How long it rests"
@@ -653,9 +642,13 @@ describe('b2 parts carry what the spot desk needs, so it uses them and no second
   });
 
   it('Checkbox may keep its name for assistive tech only (a row’s pick box)', () => {
-    expect(html(<B2.Checkbox label={<span className="lt-sr">Select order a-1</span>} checked={false} onChange={() => undefined} />)).toBe(
-      '<label class="lt-field"><input type="checkbox"/><span><span class="lt-sr">Select order a-1</span></span></label>',
-    );
+    expect(
+      html(
+        <Checkbox checked={false} onCheckedChange={() => undefined}>
+          <span className="lt-sr">Select order a-1</span>
+        </Checkbox>,
+      ),
+    ).toBe('<label class="lt-field"><input type="checkbox"/><span><span class="lt-sr">Select order a-1</span></span></label>');
   });
 
   it('DecimalInput with a tick draws its steppers, and its Max and BBO keys when asked', () => {

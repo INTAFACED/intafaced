@@ -42,7 +42,7 @@ import { registerTrackRecord } from './signals/track-record.js';
 import { leadOrderGate, registerLeadCheck } from './copy/lead-api.js';
 import { readSupportOrder, registerSupportOrderRead } from './support/order-read.js';
 import { subscribeMatchingEvents, type MatchedFillsSink } from './events.js';
-import { subscribeSelfFreeze, subscribeSupportAccountFreeze } from './self-freeze-events.js';
+import { subscribeSelfFreeze, subscribeStaffAccountFreeze, subscribeSupportAccountFreeze } from './self-freeze-events.js';
 import { FUTURES_PRICE_BAND_UNSET, parsePriceBand, perpetualFeeRates } from './futures/matched-order-plan.js';
 import { MATCHED_FILL_RETRY_BATCH } from './futures/matched-orders.js';
 import { createTradeRouter, type TradeRouter } from './router.js';
@@ -118,18 +118,26 @@ import { SqlTradeJournalStore } from './venue/trade-journal-store.js';
 import { UserVenueDoorError, parseBuilderFee } from './venue/user-venue-door.js';
 import { wireUserVenue } from './venue/wire.js';
 import { wireVenueAgents } from './venue/agents-wire.js';
+import { SqlAgentConnectionStore } from './venue/agent-connection-store.js';
+import { installAgentKeyConfinement, isConfinedAgentKey } from './venue/agent-key-confinement.js';
 import { LiveRuns, parseLiveRunValues } from './quant/live-run/live-runs.js';
 import { StrategyHaltDesk } from './quant/live-run/halts.js';
 import { createIdentityFreezeRead, createQuantStrategySource } from './quant/live-run/ports.js';
 import { SqlLiveRunStore } from './quant/live-run/sql-store.js';
 import { VenueProtections } from './venue/protections.js';
 import { SqlEngineProtectionStore } from './venue/protection-store.js';
+import { SqlEntryExitStore } from './venue/entry-exit-store.js';
+import { VenueEntryExits } from './venue/entry-exits.js';
+import { ServerAgentKeys, SqlServerAgentKeyStore } from './venue/server-agent-keys.js';
 import { VenueAutoTopUp } from './venue/auto-top-up.js';
 import { SqlAutoTopUpStore } from './venue/auto-top-up-store.js';
 import { AccountPace, accountPaceSetting } from './venue/account-pace.js';
-import { VenueBalanceWatch } from './venue/balance-watch.js';
+import { BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE, VenueBalanceWatch } from './venue/balance-watch.js';
+import { ActiveUsers, VENUE_DESK_ACTIVE_MS } from './venue/active-users.js';
 import { SqlBalanceWatchStore } from './venue/balance-watch-store.js';
 import { busRiskAlertNotices, VenueRiskAlerts } from './venue/risk-alerts.js';
+import { MarginUseLevelsUnsetError, MarginUseWatch, marginUseLevels } from './venue/margin-use-watch.js';
+import { SqlMarginUseStore } from './venue/margin-use-store.js';
 import { SqlRiskAlertStore } from './venue/risk-alerts-store.js';
 import { busProfitLockNotices, VenueProfitLocks } from './venue/profit-lock.js';
 import { ageProfitLock, SqlProfitLockStore } from './venue/profit-lock-store.js';
@@ -217,6 +225,7 @@ import { startEngineLedgerReconcileJobs } from './spot/engine-ledger-reconcile-j
 import { startHoldUnknownSweepJobs } from './spot/hold-unknown-sweep-jobs.js';
 import type { CancelAllAfterHost } from './spot/cancel-all-after.js';
 import { startAlgoJobs } from './algo/algo-jobs.js';
+import { registerBotPassDoor, serialPasses } from './algo/bot-pass-door.js';
 import { recordSchedulerHeartbeat, schedulerInstanceId } from './algo/scheduler-heartbeat.js';
 import { startOptionsExerciseJobs } from './spot/options-exercise-jobs.js';
 import { checkEngineSequences, describeRegressions, describeUnavailable, probeEngineSequence } from './spot/sequence-guard.js';
@@ -244,6 +253,7 @@ import { SqlGridStore } from './grid/store.js';
 import { VenueGrid } from './grid/venue-grid.js';
 import { SqlVenueGridStore } from './grid/venue-grid-store.js';
 import { RecurringBuys } from './recurring/recurring-buys.js';
+import { loadRecurringTopUpCap } from './recurring/policy.js';
 import { busRecurringNotices } from './recurring/notices.js';
 import { SqlRecurringStore, ageRecurringBuy } from './recurring/store.js';
 import { SqlCopyFollowStore } from './copy/follow-store.js';
@@ -252,6 +262,7 @@ import { sqlLeaderDirectory } from './copy/leader-directory.js';
 import { createCopyClosePort } from './copy/copy-close.js';
 import { createFollowerFlattenPort } from './copy/follower-flatten-port.js';
 import { sqlCopiedPositions } from './copy/copied-positions.js';
+import { sqlFollowResultMeta } from './copy/follow-result.js';
 import { VenueCopy, SqlVenueFollowStore, isVenueLeaderFillId, sqlPlacedMirrors } from './copy/venue-copy.js';
 import { parseCopyPlaceMirrorFlag, type PlaceFollowerOrderPort } from './copy/auto-mirror-place.js';
 import { createJobHost } from './futures/job-host.js';
@@ -264,6 +275,7 @@ import { registerLocalTestTapeRoutes } from './spot/local-test-tape-routes.js';
 import { testAgeDoorOpen } from '@intafaced/service-kit';
 import { ageOtcQuote, registerTestAgeDoor } from './test-age-door.js';
 import { logTrpcServerFault } from './trpc-error-log.js';
+import { installTradeErrorHandler } from './error-handler.js';
 import { withPreTradeCreditPlace, withPreTradeCreditOpen } from './futures/pretrade-credit.js';
 import { withPositionModePlace, withPositionModeOpen } from './futures/position-mode.js';
 import { withNativeQtyUpAmend } from './spot/qty-up-amend.js';
@@ -391,8 +403,16 @@ const bus = await JetStreamEventBus.connect({
 const feeSchedule = parseFeeScheduleJson(env.TRADE_FEE_SCHEDULE);
 assertMakerRebatesPayable(feeSchedule);
 const app = Fastify({ logger: { level: env.LOG_LEVEL }, maxParamLength: 5_000 });
+installTradeErrorHandler(app);
 // Before any route: every /api/v1 route declares who may call it, and GET /api/v1/routes publishes the list.
 installRouteInventory(app, { edgeSecret: env.EDGE_PRINCIPAL_SECRET, edgeTrust: edgeTrustFromEnv(env), serviceName: env.SERVICE_NAME });
+const agentConnectionStore = new SqlAgentConnectionStore(sql);
+installAgentKeyConfinement(app, {
+  edgeSecret: env.EDGE_PRINCIPAL_SECRET,
+  edgeTrust: edgeTrustFromEnv(env),
+  serviceName: env.SERVICE_NAME,
+  confined: (principal) => isConfinedAgentKey(agentConnectionStore, principal),
+});
 retainRawBody(app);
 registerClosureCheck(app, { sql, secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
 // A signal provider's own fills, for svc-market's provider criteria (CB-bots-api-signal-05).
@@ -607,30 +627,51 @@ const { agentAccountStore, agentAccountValues, agentAccounts, agentOrders, agent
     userVenue,
     stepUp,
     outS2s,
+    agentConnectionStore,
   });
 // A position's protections on the person's own venue account (J-derivatives-03): the venue's trigger orders through the
 // door, and our engine for the kinds the venue lacks, signed by the protection key the person approved. Off with the door.
+const serverAgentKeys = new SqlServerAgentKeyStore(sql);
 const protectionTier = createLiveTierClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
-const venueProtections = userVenue
-  ? new VenueProtections({
+const protectionFreeze = createIdentityFreezeRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
+const venueEntryExits = userVenue
+  ? new VenueEntryExits({
       door: userVenue,
-      store: new SqlEngineProtectionStore(sql),
-      keySeed: env.TRADE_AGENT_KEY_SEED,
-      // The owner's close tolerance a stop's market exit crosses by (blank: every such stop refuses).
+      store: new SqlEntryExitStore(sql),
+      keys: new ServerAgentKeys({ store: serverAgentKeys, keySeed: env.TRADE_AGENT_KEY_SEED, now: () => new Date() }),
       closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,
-      // The person's level from identity before each order the engine sends (fails closed: nothing is sent).
       liveTier: (userId) => protectionTier.tierOf(userId),
-      // The person's own freeze from identity before each order the engine sends (fails closed: nothing is sent).
-      freeze: createIdentityFreezeRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s),
+      freeze: protectionFreeze,
       now: () => new Date(),
     })
   : null;
+const venueProtections =
+  userVenue && venueEntryExits
+    ? new VenueProtections({
+        door: userVenue,
+        entryExits: venueEntryExits,
+        store: new SqlEngineProtectionStore(sql),
+        keys: serverAgentKeys,
+        keySeed: env.TRADE_AGENT_KEY_SEED,
+        // The owner's close tolerance a stop's market exit crosses by (blank: every such stop refuses).
+        closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,
+        // The person's level from identity before each order the engine sends (fails closed: nothing is sent).
+        liveTier: (userId) => protectionTier.tierOf(userId),
+        // The person's own freeze from identity before each order the engine sends (fails closed: nothing is sent).
+        freeze: protectionFreeze,
+        now: () => new Date(),
+      })
+    : null;
 // Conditional spot orders on the person's own venue account (J-cex-spot-08): a stop the venue holds rests there; the
 // rest runs on our engine under the spot-order key the person approved, ticked with the protections. Off with the door.
+let venueAlgoRef: VenueAlgoOrders | null = null;
 const venueSpotConditionals = userVenue
   ? new VenueSpotConditionals({
       door: userVenue,
       store: new SqlSpotConditionalStore(sql),
+      keys: serverAgentKeys,
+      activeAlgoCount: (userId, owner) => venueAlgoRef?.activeCountForOwner(userId, owner) ?? Promise.resolve(0),
+      cancelAlgosForOwner: (userId, owner, reason) => venueAlgoRef?.cancelForOwner(userId, owner, reason) ?? Promise.resolve(),
       keySeed: env.TRADE_AGENT_KEY_SEED,
       liveTier: (userId) => protectionTier.tierOf(userId),
       freeze: createIdentityFreezeRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s),
@@ -643,6 +684,7 @@ const venueAlgo =
   userVenue && venueSpotConditionals
     ? new VenueAlgoOrders({ door: userVenue, store: new SqlVenueAlgoStore(sql), agent: venueSpotConditionals, now: () => new Date() })
     : null;
+venueAlgoRef = venueAlgo;
 // Auto top-up of an isolated position's margin on the person's own venue account (J-derivatives-06 #4): one agent-signed
 // margin change per crossing of the person's level, within the position's cap and the permission's own cap, ticked with
 // the protections. Off with the door.
@@ -650,11 +692,13 @@ const venueAutoTopUp = userVenue
   ? new VenueAutoTopUp({
       door: userVenue,
       store: new SqlAutoTopUpStore(sql),
+      keys: serverAgentKeys,
       keySeed: env.TRADE_AGENT_KEY_SEED,
       freeze: createIdentityFreezeRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s),
       now: () => new Date(),
     })
   : null;
+const venueDeskUsers = new ActiveUsers(VENUE_DESK_ACTIVE_MS);
 // The private balances stream's source (J-cex-spot-15 #9): one event per change in the balance of each venue account a
 // person's own wallet signed for, with its source and the venue's new total, on the protections' interval, apart from them
 // so a slow venue read never holds a protection back. Reads only; the ledger posts nothing. Off with the door.
@@ -662,20 +706,46 @@ const venueBalanceWatch = userVenue
   ? new VenueBalanceWatch({
       venue: () => userVenue.venue(),
       accounts: (venueId) => userVenueStore.ownerSignedAccountsAll(venueId),
+      onDesk: {
+        users: () => venueDeskUsers.active(),
+        accountsOf: (venueId, userId) => userVenueStore.ownerSignedAccounts(userId, venueId),
+      },
       store: new SqlBalanceWatchStore(sql),
-      ...(() => {
-        const perMinute = accountPaceSetting(
-          env.TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE,
-          'TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE',
-        );
-        return perMinute === null ? {} : { pace: new AccountPace(perMinute, () => new Date()) };
-      })(),
+      pace: new AccountPace(
+        accountPaceSetting(env.TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE, 'TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE') ??
+          BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE,
+        () => new Date(),
+      ),
       publish: async (userId, change) => {
         await bus.publish('venueBalanceChanged', { ...change, userId }, { idempotencyKey: `${change.changeId}:${userId}` });
       },
       now: () => new Date(),
     })
   : null;
+const marginUseLevelsSet = (() => {
+  try {
+    return marginUseLevels(env.TRADE_MARGIN_USE_WARN_LEVELS);
+  } catch (err) {
+    if (!(err instanceof MarginUseLevelsUnsetError)) throw err;
+    process.stderr.write(`${JSON.stringify({ level: 'warn', msg: err.code, message: err.message })}\n`);
+    return null;
+  }
+})();
+const marginUseWatch = new MarginUseWatch({
+  venue: userVenue ? () => userVenue.venue() : null,
+  accounts: (venueId) => userVenueStore.ownerSignedAccountsAll(venueId),
+  store: new SqlMarginUseStore(sql),
+  publish: async (w) => {
+    await bus.publish('venueMarginUseWarned', w, { idempotencyKey: w.alertKey });
+  },
+  levels: marginUseLevelsSet,
+  now: () => new Date(),
+  pace: new AccountPace(
+    accountPaceSetting(env.TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE, 'TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE') ??
+      BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE,
+    () => new Date(),
+  ),
+});
 // Margin and liquidation-risk alerts on a position on the person's own venue account (J-derivatives-06 #6 #7): one alert
 // per crossing of a level, published to svc-notify after its row is written, ticked with the protections. Off with the door.
 // The person's own daily loss limit: its settings (trade.dailyLoss.*); every door checks it (venue/wire.ts).
@@ -708,6 +778,7 @@ if (venueProtections && protectionEngineMs > 0) {
     busy = true;
     Promise.all([
       venueProtections.tick(),
+      venueEntryExits?.tick(),
       venueSpotConditionals?.tick(),
       venueAlgo?.tick(),
       venueAutoTopUp?.tick(),
@@ -739,6 +810,22 @@ if (venueBalanceWatch && protectionEngineMs > 0 && balanceWatchMs > 0) {
         busy = false;
       });
   }, balanceWatchMs).unref();
+}
+const marginUseWatchMs = balanceWatchMs > 0 ? balanceWatchMs : protectionEngineMs;
+if (userVenue && marginUseWatchMs > 0) {
+  let busy = false;
+  setInterval(() => {
+    if (busy) return;
+    busy = true;
+    marginUseWatch
+      .tick()
+      .catch((err: unknown) =>
+        process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.margin_use_watch.tick_failed', message: String(err) })}\n`),
+      )
+      .finally(() => {
+        busy = false;
+      });
+  }, marginUseWatchMs).unref();
 }
 // Live strategy runs on the person's own venue sub-account (J-algo-dev-07): their rows here, the strategy version read
 // from svc-quant as the person, the owner's freeze read from svc-identity. Off with the door; TRADE_QUANT_LIVE not `on`
@@ -799,6 +886,7 @@ const venueCopy =
         bindings: new SqlVenueFollowStore(sql),
         copyStore,
         placedMirrors: sqlPlacedMirrors(sql),
+        resultMeta: sqlFollowResultMeta(sql),
         slippageCapBps: env.TRADE_MARKET_SLIPPAGE_CAP_BPS,
         admitCopy: (principal, businessId, payload, parent) =>
           trade.admitAccountOperation(principal, 'copy.mirror', businessId, payload, parent),
@@ -825,6 +913,7 @@ const engineFlatten = createFollowerFlattenPort({
 });
 const engineCopiedPositions = sqlCopiedPositions(sql);
 const copy = new CopyService(ledger, {
+  feeSharePoster: ledger,
   ...(venueCopy ? { venueFollows: venueCopy } : {}),
   // A follower's copied venue fills and what each cost (J-copy-bots-otc-06 #1): read from the venue and our own rows.
   ...(venueCopy
@@ -982,6 +1071,7 @@ const venueGrid = userVenue
   ? new VenueGrid({
       door: userVenue,
       store: new SqlVenueGridStore(sql),
+      keys: serverAgentKeys,
       policy: loadGridPolicy(process.env),
       verification: () => botVerification,
       keySeed: env.TRADE_AGENT_KEY_SEED,
@@ -997,12 +1087,14 @@ const recurringBuys = userVenue
   ? new RecurringBuys({
       door: userVenue,
       store: new SqlRecurringStore(sql),
+      keys: serverAgentKeys,
       verification: () => botVerification,
       keySeed: env.TRADE_AGENT_KEY_SEED,
       liveTier: (userId) => venueGridTier.tierOf(userId),
       freeze: createIdentityFreezeRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s),
       notices: busRecurringNotices(bus, (message, fields) => app.log.warn(fields, message)),
       platformPauses: readPlatformPauses,
+      topUpCap: loadRecurringTopUpCap(process.env),
       now: () => new Date(),
     })
   : null;
@@ -1142,6 +1234,8 @@ export const appRouter = createTradeRouter(
   venueDailyLoss,
   userVenue,
   venueProfitLocks,
+  marginUseWatch,
+  venueEntryExits,
 );
 export type AppRouter = typeof appRouter;
 const edgeContext = createEdgeContext({
@@ -1282,10 +1376,22 @@ const matchedFuturesFills: { current: MatchedFillsSink | null } = { current: pos
 const stopTriggers = sqlStopTrigger(sql);
 const subscriptions = await subscribeMatchingEvents(bus, trade, undefined, matchedFuturesFills, stopTriggers);
 // The owner's own freeze (J-wallet-13 #1): every agent permission kept here for them is revoked at once, and their live
-// runs stop, on identity's event (src/self-freeze-events.ts). Each door still reads the freeze itself before it acts.
-subscriptions.push(await subscribeSelfFreeze(bus, { liveRuns, agentOrders, ownAgentTrading }));
+// runs and server-signed trading features stop, on identity's event (src/self-freeze-events.ts). Each door still reads the freeze itself before it acts.
+const freezeConsumers = {
+  liveRuns,
+  agentOrders,
+  ownAgentTrading,
+  recurringBuys,
+  venueGrid,
+  venueAutoTopUp,
+  venueProtections,
+  venueSpotConditionals,
+  venueAlgo,
+};
+subscriptions.push(await subscribeSelfFreeze(bus, freezeConsumers));
 // A support agent's account freeze from a request (J-support-public-20 #7): the same revokes, on identity's event.
-subscriptions.push(await subscribeSupportAccountFreeze(bus, { liveRuns, agentOrders, ownAgentTrading }));
+subscriptions.push(await subscribeSupportAccountFreeze(bus, freezeConsumers));
+subscriptions.push(await subscribeStaffAccountFreeze(bus, freezeConsumers));
 // While TRADE_FUTURES_MATCHING_ENABLED is on, a liquidation works its tranche in the book instead of at the mark.
 matchedLiquidation.current = positions.matchedLiquidation;
 builderFeeWiring.scheduleJobs(futuresJobs.host);
@@ -1301,7 +1407,7 @@ if (venueCopy && userVenue && env.TRADE_BUILDER_FEE_COLLECT === 'on') {
       ledger,
       store: venueFeeShareStore,
       copyFills: () => venueCopy.copiedFills(),
-      claims: claimReader(await userVenue.venue()),
+      claims: claimReader(await userVenue.venue(), builderFeeWiring.unsupportedCapabilities),
       builder: feeShareBuilder,
     });
     if (run.status === 'waiting') app.log.warn({ job: 'copy.venue_fee_shares', reason: run.reason }, 'copy fee shares: nothing recorded');
@@ -1360,6 +1466,19 @@ futuresJobs.host.every('futures.fill_waits', env.TRADE_FUTURES_LIQ_INTERVAL_MS, 
     app.log.error({ job: 'futures.fill_waits', sequence: item.sequence, err: item.message }, 'a waiting futures fill failed to settle');
   }
 });
+futuresJobs.host.every(
+  'futures.margin_adjust_reconcile',
+  PositionService.reconcileIntervalMs(env.TRADE_FUTURES_LIQ_INTERVAL_MS),
+  async () => {
+    const sweep = await positions.reconcilePendingMarginAdjustments();
+    for (const item of sweep.errored) {
+      app.log.error(
+        { job: 'futures.margin_adjust_reconcile', positionId: item.positionId, adjustmentId: item.adjustmentId, err: item.message },
+        'a pending margin adjustment failed to reconcile',
+      );
+    }
+  },
+);
 // One-tap reverse: a close and an open through the book under one request. Its reconciler reports, never places, and
 // runs on the matched-order cadence whenever orders go through the book, since only then can a reverse be served.
 const reverses = createReverseService({
@@ -1458,10 +1577,7 @@ const historyJobs = startHistoryJobs({
     ? {
         store: new SqlVenueHistory(sql, historyDatasets),
         source: {
-          listed: async () => {
-            const read = await userVenue.markets();
-            return { venueId: read.venueId, symbols: read.value.filter((m) => m.kind === 'spot').map((m) => m.symbol) };
-          },
+          listed: () => userVenue.listedSpotSymbols(),
           trades: async (symbol, limit) => (await userVenue.marketTrades(symbol, limit)).value,
           book: async (symbol, depth) => (await userVenue.marketBook(symbol, depth)).value,
         },
@@ -1574,14 +1690,22 @@ if (env.TRADE_CONVERT_LIMIT_SWEEP_INTERVAL_MS !== null) {
 }
 // The grid's tick runs with the algo scheduler: off, a grid places its first levels and then waits.
 const gridJobs = createJobHost({ onError: (name, err) => app.log.error({ err, job: name }, 'grid tick failed') });
-if (env.TRADE_ALGO_JOBS_ENABLED) gridJobs.every('trade.grid_tick', env.TRADE_ALGO_JOBS_INTERVAL_MS, () => grid.tickAll());
+const gridPasses = serialPasses(() => grid.tickAll());
+const algoPasses = serialPasses(() => trade.tickAllAlgos());
+registerBotPassDoor(app, {
+  secret: env.INTERNAL_SERVICE_SECRET,
+  s2s: doorS2s,
+  jobsEnabled: env.TRADE_ALGO_JOBS_ENABLED,
+  pass: async () => ({ grids: await gridPasses.pass(), algos: await algoPasses.pass() }),
+});
+if (env.TRADE_ALGO_JOBS_ENABLED) gridJobs.every('trade.grid_tick', env.TRADE_ALGO_JOBS_INTERVAL_MS, () => gridPasses.tick());
 if (env.TRADE_ALGO_JOBS_ENABLED && venueGrid)
   gridJobs.every('trade.venue_grid_tick', env.TRADE_ALGO_JOBS_INTERVAL_MS, () => venueGrid.tickAll());
 // The recurring buy's slots run with the algo scheduler: off, a rule is saved and waits.
 if (env.TRADE_ALGO_JOBS_ENABLED && recurringBuys)
   gridJobs.every('trade.recurring_buy_tick', env.TRADE_ALGO_JOBS_INTERVAL_MS, () => recurringBuys.tickAll());
 const algoJobs = startAlgoJobs({
-  trade,
+  trade: { tickAllAlgos: () => algoPasses.tick() },
   config: { enabled: env.TRADE_ALGO_JOBS_ENABLED, intervalMs: env.TRADE_ALGO_JOBS_INTERVAL_MS },
   recordHeartbeat: () => recordSchedulerHeartbeat(sql, schedulerInstanceId(), new Date()),
   onError: (name, err) => app.log.error({ err, job: name }, 'algo job tick failed'),
@@ -1608,6 +1732,13 @@ const holdUnknownSweep = startHoldUnknownSweepJobs({
   onCancelAllAfterAlert: (r) =>
     app.log.error(r, 'cancel-all-after sweep — a countdown could not cancel (unresolved cancel, or its stored authority lapsed)'),
   onBracketAlert: (r) => app.log.error(r, 'bracket exit sweep — a filled entry has no exit (grant gone) or an exit could not be placed'),
+  onUnpaidFillAlert: (r) =>
+    app.log.error(
+      { examined: r.examined, paid: r.paid, unpaid: r.unpaid, unclosed: r.unclosed },
+      'UNPAID FILL — a fill is written to trade.fills but the ledger has not paid it, or a paid one left its order unclosed; those orders stay open with their holds',
+    ),
+  onStrandedHoldAlert: (r) =>
+    app.log.error({ examined: r.examined, stranded: r.stranded }, 'STRANDED HOLD — a closed order still has money in its hold account'),
   onResult: (r) => {
     if (r.alerts.length === 0) return;
     app.log.error(
@@ -2180,6 +2311,7 @@ registerPrivateRest(app, {
   leadOrderGate: leadOrderGate((userId) => leaderDirectory.leadListing(userId)),
   leadTrading: leadDesk.trading,
   grid,
+  recurring: recurringBuys,
   userVenue: userVenueRouter,
   agentAccounts,
   agentOrders,
@@ -2194,6 +2326,7 @@ registerPrivateRest(app, {
   venueConverts,
   // J-cex-spot-07 #5: the statement export on the venue's own records, when the user-venue door is on.
   venueStatements: userVenueRouter ? new VenueStatements(sql) : null,
+  venueDeskUsers,
   venueMarginSamples: userVenueRouter ? venueMarginSamples : null,
   venueAdlAcks: userVenueRouter ? sqlVenueAdlAcks(sql) : null,
   venueBuilderFees: userVenueRouter ? builderFees.ofUser : null,

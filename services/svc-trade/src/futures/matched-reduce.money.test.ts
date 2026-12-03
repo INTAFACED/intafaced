@@ -25,6 +25,7 @@ import {
   recipes,
   userAvailable,
   type LedgerClient,
+  type MemoryLedgerBook,
   type PostRequest,
 } from '@intafaced/ledger-client';
 import type { Principal } from '@intafaced/auth';
@@ -41,6 +42,15 @@ import { orderFeeReserve, orderHoldAmount } from './matched-order-plan.js';
 import { unrealizedPnl } from './liquidation-planner.js';
 import { runPayoutTick } from './futures-payouts.js';
 import { sqlFundingPositionLoader } from './position-loaders.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
+import { callKey } from './close-calls.js';
+import { runDatedFuturesSettlementScan } from './dated-futures-settlement.js';
+import { sqlDatedSettlementPorts } from './position-loaders.js';
+import { sqlFundingMarginApplier, sqlFundingPeriodStore, sqlLiquidationRungStore } from './tick-stores.js';
+import { runFundingTick } from './funding-tick.js';
+import { startFuturesJobs } from './futures-jobs.js';
+import { DATED_FUTURES_EXPIRED } from './dated-futures.js';
+import { partial } from '@intafaced/service-kit/testing';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -171,10 +181,10 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
     }
   });
 
-  function build(overrides: Partial<MatchedOrdersDeps> = {}, ledgerImpl: LedgerClient = ledger): MatchedFuturesOrders {
+  function build(overrides: Partial<MatchedOrdersDeps> = {}, ledgerImpl: MemoryLedgerBook = ledger): MatchedFuturesOrders {
     return new MatchedFuturesOrders({
       sql,
-      ledger: ledgerImpl,
+      ledger: tradeLedgerOver(ledgerImpl),
       matching: engine as unknown as MatchingClient,
       enabled: true,
       priceBand: A('0.05'),
@@ -532,11 +542,11 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
       await assertBooksAgree();
       await assertPotIdentity(mark);
 
-      const tick = await runPayoutTick({ sql, ledger });
+      const tick = await runPayoutTick({ sql, ledger: tradeLedgerOver(ledger) });
       expect(tick.paid).toEqual([owed!.profit_id]);
       expect(await bal(userAvailable(ALICE, USDT))).toBe(A('1000') - A('20') + A('10') + A('2'));
       expect(await bal(POT)).toBe(0n);
-      expect((await runPayoutTick({ sql, ledger })).paid).toEqual([]);
+      expect((await runPayoutTick({ sql, ledger: tradeLedgerOver(ledger) })).paid).toEqual([]);
       expect(reducePosts().filter((k) => k.startsWith('futures.profit:'))).toHaveLength(1);
       await assertPotIdentity(mark);
     });
@@ -609,7 +619,7 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
       mark = A('104');
       await settle(aR, bR, A('104'), A('1.5'));
       expect((await positionRow(alice.id)).status).toBe('closed');
-      const positions = new PositionService(sql, ledger, {
+      const positions = new PositionService(sql, tradeLedgerOver(ledger), {
         marks: memoryMarkBook().source(),
         profitSource: null,
         maxLeverage: A('10'),
@@ -655,7 +665,7 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
             return tx;
           },
           balance: (ref: Parameters<LedgerClient['balance']>[0]) => ledger.balance(ref),
-        } as LedgerClient;
+        } as MemoryLedgerBook;
         const fill = {
           marketId: MARKET,
           makerOrderId: aR.orderId,
@@ -714,7 +724,7 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
 
     // The redelivered fill finishes both sides; the profit is paid once, by whichever gets there first.
     await build().settleFill(fill);
-    await runPayoutTick({ sql, ledger });
+    await runPayoutTick({ sql, ledger: tradeLedgerOver(ledger) });
     expect(reducePosts().filter((k) => k.startsWith('futures.profit:'))).toHaveLength(1);
     expect(await bal(userAvailable(ALICE, USDT))).toBe(A('1000') - A('20') + A('10') + A('2'));
     expect((await payouts()).map((p) => p.state)).toEqual(['paid']);
@@ -769,7 +779,7 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
 
     it('taking margin out or changing leverage refuses while a reduce-only order may still fill, and adding margin does not', async () => {
       const { alice, aR } = await aliceReducingAgainstCarol();
-      const positions = new PositionService(sql, ledger, {
+      const positions = new PositionService(sql, tradeLedgerOver(ledger), {
         marks: memoryMarkBook().source(),
         profitSource: null,
         maxLeverage: A('10'),
@@ -819,7 +829,7 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
           return ledger.post(request);
         },
         balance: (ref: Parameters<LedgerClient['balance']>[0]) => ledger.balance(ref),
-      } as LedgerClient;
+      } as MemoryLedgerBook;
       const reduceFill = { marketId: MARKET, makerOrderId: aR.orderId, takerOrderId: carol.orderId, price: '100', qty: '1', sequence: 70 };
       await expect(build({}, throwing).settleFill(reduceFill)).rejects.toThrow('ledger unreachable');
 
@@ -844,7 +854,7 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
           return ledger.post(request);
         },
         balance: (ref: Parameters<LedgerClient['balance']>[0]) => ledger.balance(ref),
-      } as LedgerClient;
+      } as MemoryLedgerBook;
       // Alice's order is the taker, so her side records first and is the one left pending.
       const growFill = {
         marketId: MARKET,
@@ -869,7 +879,7 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
           return ledger.post(request);
         },
         balance: (ref: Parameters<LedgerClient['balance']>[0]) => ledger.balance(ref),
-      } as LedgerClient;
+      } as MemoryLedgerBook;
       const reduceFill = { marketId: MARKET, makerOrderId: aR.orderId, takerOrderId: carol.orderId, price: '100', qty: '1', sequence: 51 };
       await expect(build({}, throwing).settleFill(reduceFill)).rejects.toThrow('ledger unreachable');
       const pending = await sql<{ kind: string }[]>`SELECT kind FROM trade.futures_order_fills WHERE state = 'pending'`;
@@ -881,7 +891,7 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
         code: 'trade.futures_fill_in_progress',
         status: 409,
       });
-      const positions = new PositionService(sql, ledger, {
+      const positions = new PositionService(sql, tradeLedgerOver(ledger), {
         marks: memoryMarkBook().source(),
         profitSource: null,
         maxLeverage: A('10'),
@@ -961,7 +971,7 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
   describe('the at-mark close is retired while matching is on', () => {
     it('close, partial close, close-all and a reduce-only open all refuse; nothing moves', async () => {
       const { alice } = await aliceLongBobShort();
-      const positions = new PositionService(sql, ledger, {
+      const positions = new PositionService(sql, tradeLedgerOver(ledger), {
         marks: memoryMarkBook().source(),
         profitSource: null,
         maxLeverage: A('10'),
@@ -1008,7 +1018,7 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
     }
 
     function positions(): PositionService {
-      return new PositionService(sql, ledger, {
+      return new PositionService(sql, tradeLedgerOver(ledger), {
         marks: memoryMarkBook().source(),
         profitSource: null,
         maxLeverage: A('10'),
@@ -1237,7 +1247,7 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
         DELETE FROM trade.futures_order_fills
          WHERE position_id = ${alice.id} AND kind = 'reduce' AND qty = ${'0.5'}::numeric
       `;
-      const positions = new PositionService(sql, ledger, {
+      const positions = new PositionService(sql, tradeLedgerOver(ledger), {
         marks: memoryMarkBook().source(),
         profitSource: null,
         maxLeverage: A('10'),
@@ -1258,7 +1268,7 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
       await settle(aR, bR, A('104'), A('1.5'));
       // As if the position had opened before orders went through the book: no opening fill on record.
       await sql`DELETE FROM trade.futures_order_fills WHERE position_id = ${alice.id} AND kind = 'open'`;
-      const positions = new PositionService(sql, ledger, {
+      const positions = new PositionService(sql, tradeLedgerOver(ledger), {
         marks: memoryMarkBook().source(),
         profitSource: null,
         maxLeverage: A('10'),
@@ -1331,11 +1341,1145 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
         await assertBooksAgree();
         await assertPotIdentity(mark);
       }
-      await runPayoutTick({ sql, ledger });
+      await runPayoutTick({ sql, ledger: tradeLedgerOver(ledger) });
       await assertPotIdentity(mark);
       expect(reduces).toBeGreaterThan(5);
       expect(opens).toBeGreaterThan(5);
       expect(ledger.reconcile()).toEqual({ ok: true });
+    });
+  });
+  describe('dated settlement at expiry and a reduce fill of the same position (#12394)', () => {
+    const SEEDER = '77777777-7777-4777-8777-777777777777';
+    const EXPIRY = new Date('2026-10-20T11:00:00.000Z');
+
+    /** The settlement job's database ports, as the scheduled job wires them. */
+    const datedSettlementPorts = () => sqlDatedSettlementPorts(sql);
+
+    /** Resolves once another backend waits on a row lock. */
+    async function someoneWaitsOnALock(): Promise<void> {
+      for (let i = 0; i < 20_000; i++) {
+        const [row] = await sql<{ n: number }[]>`
+          SELECT count(*)::int AS n FROM pg_stat_activity
+           WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()
+        `;
+        if ((row?.n ?? 0) > 0) return;
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      throw new Error('nothing ever waited on the row lock');
+    }
+
+    it('a reduce fill that lands while settlement posts pays the profit once, never under both keys', async () => {
+      await ledger.post(recipes.deposit({ userId: SEEDER, assetId: USDT, amount: A('100'), rail: 'test', railRef: 'pot-seed' }));
+      await ledger.post(recipes.futuresMarginLock({ positionId: 'pot-seed', userId: SEEDER, assetId: USDT, amount: A('100') }));
+      await ledger.post(
+        recipes.futuresRealizeLoss({
+          positionId: 'pot-seed',
+          userId: SEEDER,
+          assetId: USDT,
+          fromMargin: A('100'),
+          fromInsurance: 0n,
+          lossId: 'pot-seed',
+        }),
+      );
+      const { alice } = await aliceLongBobShort();
+      mark = A('110');
+      const aR = await reduce(ALICE, 'sell', A('2'), { limitPrice: A('110') });
+      const carolBuy = await place(CAROL, 'buy', A('2'), { limitPrice: A('110') });
+
+      const base = tradeLedgerOver(ledger);
+      let fillError: unknown = 'not run';
+      const settlementLedger: typeof base = Object.assign(Object.create(base) as typeof base, {
+        postRecipe: async (call: Parameters<typeof base.postRecipe>[0]) => {
+          const posted = await base.postRecipe(call);
+          if (fillError === 'not run' && callKey(call).includes(`dated-settle:${alice.id}`)) {
+            fillError = await settle(aR, carolBuy, A('110'), A('2')).then(
+              () => null,
+              (err: unknown) => err,
+            );
+          }
+          return posted;
+        },
+      });
+
+      await runDatedFuturesSettlementScan({
+        now: NOW,
+        settlementFixingConfigured: 'owner',
+        ownerSettlementPriceFor: () => '110',
+        markets: { listExpiredDated: async () => [{ marketId: MARKET, style: 'dated', expiryAt: EXPIRY }] },
+        ...datedSettlementPorts(),
+        ledger: settlementLedger,
+      });
+
+      const profits = ledger.journal().filter((t) => t.reason === 'futures.profit.realized' && t.idempotencyKey.includes(alice.id));
+      expect(
+        profits.map((t) => t.idempotencyKey),
+        'one profit for the position, under one key',
+      ).toHaveLength(1);
+      expect(await bal(userAvailable(ALICE, USDT)), 'margin back and the profit paid once').toBe(A('1000') + A('20'));
+      expect(await bal(positionCollateralAccount(ALICE, USDT, alice.id))).toBe(0n);
+      expect(await positionRow(alice.id)).toMatchObject({ status: 'closed' });
+      expect(await sql`SELECT 1 FROM trade.positions WHERE id = ${alice.id} AND margin_adjust_request IS NOT NULL`).toHaveLength(0);
+      expect(ledger.reconcile()).toEqual({ ok: true });
+      expect(fillError, 'the reduce side waits while settlement is between its posts and its close').toMatchObject({
+        code: 'trade.margin_adjustment_in_progress',
+        status: 409,
+      });
+      expect(
+        await sql`SELECT 1 FROM trade.futures_order_fills WHERE order_id = ${aR.orderId}`,
+        'nothing of the reduce side booked',
+      ).toHaveLength(0);
+    });
+
+    it('a settlement that dies after its profit posted keeps the position held: the fill waits, the next scan finishes it once', async () => {
+      await ledger.post(recipes.deposit({ userId: SEEDER, assetId: USDT, amount: A('100'), rail: 'test', railRef: 'pot-seed' }));
+      await ledger.post(recipes.futuresMarginLock({ positionId: 'pot-seed', userId: SEEDER, assetId: USDT, amount: A('100') }));
+      await ledger.post(
+        recipes.futuresRealizeLoss({
+          positionId: 'pot-seed',
+          userId: SEEDER,
+          assetId: USDT,
+          fromMargin: A('100'),
+          fromInsurance: 0n,
+          lossId: 'pot-seed',
+        }),
+      );
+      const { alice } = await aliceLongBobShort();
+      mark = A('110');
+      const aR = await reduce(ALICE, 'sell', A('2'), { limitPrice: A('110') });
+      const carolBuy = await place(CAROL, 'buy', A('2'), { limitPrice: A('110') });
+      const base = tradeLedgerOver(ledger);
+      const dying: typeof base = Object.assign(Object.create(base) as typeof base, {
+        postRecipe: async (call: Parameters<typeof base.postRecipe>[0]) => {
+          const posted = await base.postRecipe(call);
+          if (callKey(call).includes(`dated-settle:${alice.id}`)) throw new Error('the process died after the post');
+          return posted;
+        },
+      });
+      const scan = (ledgerFor: typeof base) =>
+        runDatedFuturesSettlementScan({
+          now: NOW,
+          settlementFixingConfigured: 'owner',
+          ownerSettlementPriceFor: () => '110',
+          markets: { listExpiredDated: async () => [{ marketId: MARKET, style: 'dated', expiryAt: EXPIRY }] },
+          ...datedSettlementPorts(),
+          ledger: ledgerFor,
+        });
+
+      const first = await scan(dying);
+      expect(first[0]).toMatchObject({
+        status: 'settled',
+        unsettled: [{ positionId: alice.id, code: 'trade.dated_futures_settlement_failed' }],
+      });
+      expect(await positionRow(alice.id)).toMatchObject({ status: 'open' });
+      await expect(settle(aR, carolBuy, A('110'), A('2'))).rejects.toMatchObject({
+        code: 'trade.margin_adjustment_in_progress',
+        status: 409,
+      });
+
+      const second = await scan(base);
+      expect(second[0]).toMatchObject({ status: 'settled', unsettled: [] });
+      expect(second[0]).toMatchObject({ settledPositionIds: expect.arrayContaining([alice.id]) });
+      const profits = ledger.journal().filter((t) => t.reason === 'futures.profit.realized' && t.idempotencyKey.includes(alice.id));
+      expect(profits, 'the replay posted the same profit under the same key, once').toHaveLength(1);
+      expect(await bal(userAvailable(ALICE, USDT))).toBe(A('1000') + A('20'));
+      expect(await positionRow(alice.id)).toMatchObject({ status: 'closed' });
+      expect(ledger.reconcile()).toEqual({ ok: true });
+    });
+
+    it('a margin adjustment between its post and its row write keeps the position out of settlement', async () => {
+      const { alice, bob } = await aliceLongBobShort();
+      await sql`UPDATE trade.positions SET margin_adjust_request = 'adj-in-flight' WHERE id = ${alice.id}`;
+      const results = await runDatedFuturesSettlementScan({
+        now: NOW,
+        settlementFixingConfigured: 'owner',
+        ownerSettlementPriceFor: () => '110',
+        markets: { listExpiredDated: async () => [{ marketId: MARKET, style: 'dated', expiryAt: EXPIRY }] },
+        ...datedSettlementPorts(),
+        ledger: tradeLedgerOver(ledger),
+      });
+      expect(results[0]).toMatchObject({ status: 'settled', settledPositionIds: [bob.id], unsettled: [] });
+      expect(ledger.journal().filter((t) => t.idempotencyKey.includes(`dated-settle:${alice.id}`))).toEqual([]);
+      expect(await positionRow(alice.id)).toMatchObject({ status: 'open' });
+    });
+
+    it('a rung planned while settlement waits for the row lock keeps the position out of settlement', async () => {
+      const { alice, bob } = await aliceLongBobShort();
+      const ports = datedSettlementPorts();
+      let holder: Promise<unknown> = Promise.resolve();
+      const results = await runDatedFuturesSettlementScan({
+        now: NOW,
+        settlementFixingConfigured: 'owner',
+        ownerSettlementPriceFor: () => '110',
+        markets: { listExpiredDated: async () => [{ marketId: MARKET, style: 'dated', expiryAt: EXPIRY }] },
+        positions: {
+          listOpenForMarket: async (marketId) => {
+            const listed = await ports.positions.listOpenForMarket(marketId);
+            let locked = (): void => undefined;
+            const isLocked = new Promise<void>((resolve) => {
+              locked = resolve;
+            });
+            holder = sql.begin(async (tx) => {
+              await tx`SELECT id FROM trade.positions WHERE id = ${alice.id} FOR UPDATE`;
+              locked();
+              await someoneWaitsOnALock();
+              await tx`
+                INSERT INTO trade.liquidation_rungs (rung_id, position_id, liquidation_id, kind, from_size, from_margin, plan, state)
+                VALUES (${randomUUID()}, ${alice.id}, ${`liq:${alice.id}`}, 'partial', '2', '20', ${sql.json({})}, 'planned')
+              `;
+            });
+            await isLocked;
+            return listed;
+          },
+        },
+        claim: ports.claim,
+        ledger: tradeLedgerOver(ledger),
+      });
+      await holder;
+      expect(results[0]).toMatchObject({ status: 'settled', settledPositionIds: [bob.id], unsettled: [] });
+      expect(ledger.journal().filter((t) => t.idempotencyKey.includes(`dated-settle:${alice.id}`))).toEqual([]);
+      expect((await positionRow(alice.id)).status).toBe('open');
+      expect((await positionRow(bob.id)).status).toBe('closed');
+    });
+
+    it('a matched liquidation that reaches the row while settlement posts is turned away, so no rung is left on the settled position', async () => {
+      const { alice } = await aliceLongBobShort();
+      const rungs = sqlLiquidationRungStore(sql);
+      // What the liquidation tick read just before expiry, so before settlement's mark: its `begin` lands after the mark.
+      const read = await positionRow(alice.id);
+      let begun: Awaited<ReturnType<typeof rungs.begin>> | 'not run' = 'not run';
+      const base = tradeLedgerOver(ledger);
+      const settlementLedger: typeof base = Object.assign(Object.create(base) as typeof base, {
+        postRecipe: async (call: Parameters<typeof base.postRecipe>[0]) => {
+          // Settlement's first post for Alice (its margin release): her row carries settlement's mark by now.
+          if (begun === 'not run' && JSON.stringify(call, (_k, v: unknown) => (typeof v === 'bigint' ? String(v) : v)).includes(alice.id)) {
+            begun = await rungs.begin({
+              rungId: randomUUID(),
+              positionId: alice.id,
+              liquidationId: `liq:${alice.id}`,
+              kind: 'matched',
+              fromSize: parseAmount(read.size),
+              fromMargin: parseAmount(read.margin_current),
+              plan: {
+                calls: [],
+                sizeClosed: parseAmount(read.size),
+                marginRemaining: 0n,
+                marginTaken: 0n,
+                releaseShort: 0n,
+                lossShort: 0n,
+                reason: 'maintenance_breach',
+                fromInsurance: 0n,
+                marginAsset: USDT,
+                markPrice: A('100'),
+              },
+            });
+          }
+          return base.postRecipe(call);
+        },
+      });
+
+      const results = await runDatedFuturesSettlementScan({
+        now: NOW,
+        settlementFixingConfigured: 'owner',
+        ownerSettlementPriceFor: () => '100',
+        markets: { listExpiredDated: async () => [{ marketId: MARKET, style: 'dated', expiryAt: EXPIRY }] },
+        ...datedSettlementPorts(),
+        ledger: settlementLedger,
+      });
+
+      expect(results[0]).toMatchObject({ status: 'settled', settledPositionIds: expect.arrayContaining([alice.id]), unsettled: [] });
+      expect(begun, 'settlement ends the position, so a rung begun under its mark could never be worked').toMatchObject({
+        status: 'changed',
+      });
+      expect(
+        await sql`SELECT state FROM trade.liquidation_rungs WHERE position_id = ${alice.id}`,
+        'no rung, live or otherwise, on the settled position',
+      ).toHaveLength(0);
+      expect(await positionRow(alice.id)).toMatchObject({ status: 'closed' });
+      expect(await bal(userAvailable(ALICE, USDT)), 'margin back once, nothing else').toBe(A('1000'));
+      expect(await bal(positionCollateralAccount(ALICE, USDT, alice.id))).toBe(0n);
+      expect(ledger.reconcile()).toEqual({ ok: true });
+    });
+
+    it('funding frozen before settlement and posted after it pays nothing into a settled position: a dated contract carries no funding', async () => {
+      const { alice, bob } = await aliceLongBobShort();
+      await sql`
+        UPDATE trade.markets
+           SET futures_contract_style = 'dated', futures_expiry_at = ${EXPIRY}, futures_settlement_fixing = 'owner'
+         WHERE id = ${MARKET}
+      `;
+      const periodId = `${MARKET}:2026-10-20T08:00:00.000Z`;
+      const basePeriods = sqlFundingPeriodStore(sql);
+      // Settlement of Alice, with Bob held out of this scan by a margin adjustment in flight, so Alice is settled and
+      // closed while Bob's pot still holds his margin.
+      let settled = false;
+      const settleAlice = async (): Promise<void> => {
+        settled = true;
+        await sql`UPDATE trade.positions SET margin_adjust_request = 'adj-in-flight' WHERE id = ${bob.id}`;
+        await runDatedFuturesSettlementScan({
+          now: NOW,
+          settlementFixingConfigured: 'owner',
+          ownerSettlementPriceFor: () => '100',
+          markets: { listExpiredDated: async () => [{ marketId: MARKET, style: 'dated', expiryAt: EXPIRY }] },
+          ...datedSettlementPorts(),
+          ledger: tradeLedgerOver(ledger),
+        });
+        await sql`UPDATE trade.positions SET margin_adjust_request = NULL WHERE id = ${bob.id}`;
+      };
+      // Funding freezes its members, then settlement runs before funding posts.
+      const periods: typeof basePeriods = {
+        ...basePeriods,
+        freezeMembership: async (id, candidates) => {
+          const members = await basePeriods.freezeMembership(id, candidates);
+          await settleAlice();
+          return members;
+        },
+      };
+
+      const tick = await runFundingTick(
+        {
+          // Negative: shorts pay longs, so Bob (open) would pay Alice (settled).
+          rates: { quote: async ({ marketId }: { marketId: string }) => ({ rate: '-0.01', periodId, marketId }) },
+          positions: sqlFundingPositionLoader(sql),
+          periods,
+          margins: sqlFundingMarginApplier(sql),
+          ledger: tradeLedgerOver(ledger),
+          maxAbsRate: '1',
+          now: () => NOW,
+        },
+        MARKET,
+      );
+      // Funding that lists nothing never freezes: settlement still runs, and still settles Alice once.
+      if (!settled) await settleAlice();
+
+      expect(await positionRow(alice.id)).toMatchObject({ status: 'closed' });
+      expect(
+        ledger.journal().filter((t) => t.idempotencyKey.includes(periodId)),
+        'no funding leg on a dated contract',
+      ).toEqual([]);
+      expect(await bal(positionCollateralAccount(ALICE, USDT, alice.id)), 'nothing paid into the settled position').toBe(0n);
+      expect(await bal(userAvailable(ALICE, USDT))).toBe(A('1000'));
+      expect(await bal(positionCollateralAccount(BOB, USDT, bob.id)), "Bob's margin untouched").toBe(parseAmount(bob.margin_current));
+      expect(tick, 'funding lists no position of a dated contract').toMatchObject({ status: 'skipped', reason: 'no_positions' });
+      expect(ledger.reconcile()).toEqual({ ok: true });
+    });
+
+    const BEFORE_EXPIRY = new Date('2026-10-20T10:59:00.000Z');
+
+    async function makeMarketDated(expiryAt = EXPIRY) {
+      await sql`
+        UPDATE trade.markets
+           SET futures_contract_style = 'dated', futures_expiry_at = ${expiryAt}, futures_settlement_fixing = 'owner'
+         WHERE id = ${MARKET}
+      `;
+    }
+
+    async function seedPot(amount = A('100')) {
+      await ledger.post(recipes.deposit({ userId: SEEDER, assetId: USDT, amount, rail: 'test', railRef: `pot-seed-${randomUUID()}` }));
+      const posId = `pot-seed-${randomUUID()}`;
+      await ledger.post(recipes.futuresMarginLock({ positionId: posId, userId: SEEDER, assetId: USDT, amount }));
+      await ledger.post(
+        recipes.futuresRealizeLoss({
+          positionId: posId,
+          userId: SEEDER,
+          assetId: USDT,
+          fromMargin: amount,
+          fromInsurance: 0n,
+          lossId: posId,
+        }),
+      );
+    }
+
+    async function orderRow(id: string) {
+      const [row] = await sql<
+        {
+          status: string;
+          refusal_code: string | null;
+          engine_filled_qty: string | null;
+          released_amount: string;
+        }[]
+      >`
+        SELECT status, refusal_code, engine_filled_qty, released_amount FROM trade.futures_orders WHERE id = ${id}
+      `;
+      return row!;
+    }
+
+    function runDatedSettlementTick(input: {
+      svc: MatchedFuturesOrders;
+      now: Date;
+      settlementFixing: string;
+      ownerSettlementPriceFor?: () => string | null;
+      ledger?: ReturnType<typeof tradeLedgerOver<MemoryLedger>>;
+      onError?: (name: string, err: unknown) => void;
+    }) {
+      const timers: Array<() => Promise<unknown>> = [];
+      const handle = startFuturesJobs({
+        sql,
+        ledger: input.ledger ?? tradeLedgerOver(ledger),
+        matching: partial<MatchingClient>({
+          submit: (marketId, request) => engine.submit(marketId, request),
+          cancel: (marketId, orderId) => engine.cancel(marketId, orderId),
+        }),
+        bus: null,
+        now: () => input.now,
+        matchedLiquidation: { current: input.svc.liquidationPort },
+        ...(input.ownerSettlementPriceFor ? { ownerSettlementPriceFor: input.ownerSettlementPriceFor } : {}),
+        ...(input.onError ? { onError: input.onError } : {}),
+        setIntervalFn: partial<typeof setInterval>((fn: () => Promise<unknown>) => {
+          timers.push(fn);
+          return timers.length;
+        }),
+        clearIntervalFn: (() => undefined) as typeof clearInterval,
+        config: {
+          enabled: true,
+          liqIntervalMs: 15_000,
+          fundingIntervalMs: null,
+          fundingMarketIds: [],
+          fundingMaxAbsRate: null,
+          settlementFixing: input.settlementFixing,
+        },
+      });
+      const idx = handle.host.list().indexOf('futures.dated_settlement');
+      return {
+        run: () => timers[idx]!(),
+        stop: () => handle.stop(),
+      };
+    }
+
+    it('dated settlement cancels resting reduce-only, opening and held orders before settling, releasing opening holds', async () => {
+      await makeMarketDated();
+      await seedPot();
+      const beforeSvc = build({ now: () => BEFORE_EXPIRY });
+      const buy = await beforeSvc.place(
+        principal(ALICE),
+        order({ userId: ALICE, side: 'buy', qty: A('2'), clientOrderId: `a-${randomUUID()}` }),
+      );
+      const sell = await beforeSvc.place(
+        principal(BOB),
+        order({ userId: BOB, side: 'sell', qty: A('2'), clientOrderId: `b-${randomUUID()}` }),
+      );
+      await settle(buy, sell, A('100'), A('2'), beforeSvc);
+      const [alice] = await openOf(ALICE);
+      const [bob] = await openOf(BOB);
+      expect(alice && bob).toBeTruthy();
+
+      mark = A('110');
+      const aR = await beforeSvc.place(
+        principal(ALICE),
+        order({ userId: ALICE, side: 'sell', qty: A('2'), limitPrice: A('110'), reduceOnly: true, clientOrderId: `ar-${randomUUID()}` }),
+      );
+      mark = A('100');
+      const cO = await beforeSvc.place(
+        principal(CAROL),
+        order({ userId: CAROL, side: 'buy', qty: A('2'), limitPrice: A('100'), clientOrderId: `co-${randomUUID()}` }),
+      );
+      // An unsent held opening order for Carol: margin is locked, never reached the engine.
+      const heldId = randomUUID();
+      const heldHold = orderHoldAmount({
+        side: 'buy',
+        qty: A('1'),
+        limit: A('100'),
+        mark: A('100'),
+        leverage: A('10'),
+      });
+      await sql`
+        INSERT INTO trade.futures_orders (
+          id, user_id, market_id, client_order_id, side, order_type, qty, limit_price, mark_price,
+          band_low, band_high, leverage, hold_asset, status, reduce_only
+        ) VALUES (
+          ${heldId}, ${CAROL}, ${MARKET}, ${`ch-${randomUUID()}`}, 'buy', 'limit', '1', '100', '100',
+          '95', '105', '10', ${USDT}, 'held', false
+        )
+      `;
+      await ledger.post(recipes.futuresOrderMarginHold({ orderId: heldId, userId: CAROL, assetId: USDT, amount: heldHold }));
+      expect(await bal(futuresOrderMarginAccount(CAROL, USDT, cO.orderId))).toBeGreaterThan(0n);
+      expect(await bal(futuresOrderMarginAccount(CAROL, USDT, heldId))).toBe(heldHold);
+
+      const events: string[] = [];
+      const origCancel = engine.cancel.bind(engine);
+      engine.cancel = async (marketId, orderId) => {
+        events.push(`cancel:${orderId}`);
+        return origCancel(marketId, orderId);
+      };
+      const baseLedger = tradeLedgerOver(ledger);
+      const trackingLedger: typeof baseLedger = Object.assign(Object.create(baseLedger) as typeof baseLedger, {
+        postRecipe: async (call: Parameters<typeof baseLedger.postRecipe>[0]) => {
+          const key = callKey(call);
+          if (key.includes('dated-settle:')) events.push(`settle:${key}`);
+          return baseLedger.postRecipe(call);
+        },
+      });
+
+      const afterSvc = build({ now: () => NOW });
+      const job = runDatedSettlementTick({
+        svc: afterSvc,
+        now: NOW,
+        settlementFixing: 'owner',
+        ownerSettlementPriceFor: () => '110',
+        ledger: trackingLedger,
+      });
+      try {
+        await job.run();
+        expect(engine.cancels).toEqual(expect.arrayContaining([aR.orderId, cO.orderId]));
+        expect(engine.cancels).not.toContain(heldId);
+        const firstSettle = events.findIndex((e) => e.startsWith('settle:'));
+        expect(firstSettle).toBeGreaterThan(0);
+        expect(events.slice(0, firstSettle)).toEqual(expect.arrayContaining([`cancel:${aR.orderId}`, `cancel:${cO.orderId}`]));
+
+        expect(await orderRow(aR.orderId)).toMatchObject({ status: 'cancelled', refusal_code: DATED_FUTURES_EXPIRED });
+        expect(await orderRow(cO.orderId)).toMatchObject({ status: 'cancelled', refusal_code: DATED_FUTURES_EXPIRED });
+        const heldAfter = await orderRow(heldId);
+        expect(heldAfter).toMatchObject({ status: 'cancelled', refusal_code: DATED_FUTURES_EXPIRED });
+        expect(parseAmount(heldAfter.engine_filled_qty!)).toBe(0n);
+
+        expect(await bal(futuresOrderMarginAccount(CAROL, USDT, cO.orderId))).toBe(0n);
+        expect(await bal(futuresOrderMarginAccount(CAROL, USDT, heldId))).toBe(0n);
+        expect(await bal(userAvailable(CAROL, USDT)), 'both opening holds released back to Carol').toBe(A('1000'));
+
+        expect(await positionRow(alice!.id)).toMatchObject({ status: 'closed' });
+        expect(await positionRow(bob!.id)).toMatchObject({ status: 'closed' });
+        expect(await bal(userAvailable(ALICE, USDT))).toBe(A('1000') + A('20'));
+        expect(await bal(POT), 'pot debited once for Alice profit and credited once for Bob loss').toBe(A('100'));
+        expect(ledger.reconcile()).toEqual({ ok: true });
+
+        // Re-running the tick is a no-op.
+        const cancelsBefore = engine.cancels.length;
+        const journalBefore = ledger.journal().length;
+        await job.run();
+        expect(engine.cancels.length).toBe(cancelsBefore);
+        expect(ledger.journal().length).toBe(journalBefore);
+      } finally {
+        job.stop();
+      }
+    });
+
+    it('blank fixing at expiry still cancels resting orders and releases opening holds while positions stay open', async () => {
+      await makeMarketDated();
+      const beforeSvc = build({ now: () => BEFORE_EXPIRY });
+      const buy = await beforeSvc.place(
+        principal(ALICE),
+        order({ userId: ALICE, side: 'buy', qty: A('2'), clientOrderId: `a-${randomUUID()}` }),
+      );
+      const sell = await beforeSvc.place(
+        principal(BOB),
+        order({ userId: BOB, side: 'sell', qty: A('2'), clientOrderId: `b-${randomUUID()}` }),
+      );
+      await settle(buy, sell, A('100'), A('2'), beforeSvc);
+      const [alice] = await openOf(ALICE);
+      const aR = await beforeSvc.place(
+        principal(ALICE),
+        order({ userId: ALICE, side: 'sell', qty: A('2'), limitPrice: A('100'), reduceOnly: true, clientOrderId: `ar-${randomUUID()}` }),
+      );
+      const cO = await beforeSvc.place(
+        principal(CAROL),
+        order({ userId: CAROL, side: 'buy', qty: A('2'), limitPrice: A('100'), clientOrderId: `co-${randomUUID()}` }),
+      );
+      expect(await bal(futuresOrderMarginAccount(CAROL, USDT, cO.orderId))).toBeGreaterThan(0n);
+
+      const job = runDatedSettlementTick({
+        svc: build({ now: () => NOW }),
+        now: NOW,
+        settlementFixing: '',
+        ownerSettlementPriceFor: () => '110',
+      });
+      try {
+        await job.run();
+        expect(engine.cancels).toEqual(expect.arrayContaining([aR.orderId, cO.orderId]));
+        expect(await orderRow(aR.orderId)).toMatchObject({ status: 'cancelled', refusal_code: DATED_FUTURES_EXPIRED });
+        expect(await orderRow(cO.orderId)).toMatchObject({ status: 'cancelled', refusal_code: DATED_FUTURES_EXPIRED });
+        expect(await bal(futuresOrderMarginAccount(CAROL, USDT, cO.orderId))).toBe(0n);
+        expect(await bal(userAvailable(CAROL, USDT))).toBe(A('1000'));
+        expect(await positionRow(alice!.id)).toMatchObject({ status: 'open' });
+        expect(ledger.journal().filter((t) => t.idempotencyKey.includes('dated-settle:'))).toEqual([]);
+        expect(ledger.reconcile()).toEqual({ ok: true });
+      } finally {
+        job.stop();
+      }
+    });
+
+    it('when cancelling a resting order times out at expiry, settlement waits and reports the error; the next tick cancels and settles once', async () => {
+      await makeMarketDated();
+      await seedPot();
+      const beforeSvc = build({ now: () => BEFORE_EXPIRY });
+      const buy = await beforeSvc.place(
+        principal(ALICE),
+        order({ userId: ALICE, side: 'buy', qty: A('2'), clientOrderId: `a-${randomUUID()}` }),
+      );
+      const sell = await beforeSvc.place(
+        principal(BOB),
+        order({ userId: BOB, side: 'sell', qty: A('2'), clientOrderId: `b-${randomUUID()}` }),
+      );
+      await settle(buy, sell, A('100'), A('2'), beforeSvc);
+      const [alice] = await openOf(ALICE);
+      const [bob] = await openOf(BOB);
+      const aR = await beforeSvc.place(
+        principal(ALICE),
+        order({ userId: ALICE, side: 'sell', qty: A('2'), limitPrice: A('100'), reduceOnly: true, clientOrderId: `ar-${randomUUID()}` }),
+      );
+      const cO = await beforeSvc.place(
+        principal(CAROL),
+        order({ userId: CAROL, side: 'buy', qty: A('2'), limitPrice: A('100'), clientOrderId: `co-${randomUUID()}` }),
+      );
+
+      let failAlice = true;
+      const origCancel = engine.cancel.bind(engine);
+      engine.cancel = async (marketId, orderId) => {
+        if (failAlice && orderId === aR.orderId) throw new Error('engine cancel timeout');
+        return origCancel(marketId, orderId);
+      };
+
+      const errors: Array<{ name: string; message: string }> = [];
+      const job = runDatedSettlementTick({
+        svc: build({ now: () => NOW }),
+        now: NOW,
+        settlementFixing: 'owner',
+        ownerSettlementPriceFor: () => '110',
+        onError: (name, err) => errors.push({ name, message: err instanceof Error ? err.message : String(err) }),
+      });
+      try {
+        await job.run();
+        expect(await orderRow(cO.orderId)).toMatchObject({ status: 'cancelled', refusal_code: DATED_FUTURES_EXPIRED });
+        expect(await bal(userAvailable(CAROL, USDT))).toBe(A('1000'));
+        expect(await orderRow(aR.orderId)).toMatchObject({ status: 'open' });
+        expect(await positionRow(alice!.id)).toMatchObject({ status: 'open' });
+        expect(await positionRow(bob!.id)).toMatchObject({ status: 'open' });
+        expect(ledger.journal().filter((t) => t.idempotencyKey.includes('dated-settle:'))).toEqual([]);
+        expect(errors).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ name: 'futures.dated_settlement', message: expect.stringContaining(aR.orderId) }),
+          ]),
+        );
+
+        failAlice = false;
+        await job.run();
+        expect(await orderRow(aR.orderId)).toMatchObject({ status: 'cancelled', refusal_code: DATED_FUTURES_EXPIRED });
+        expect(await positionRow(alice!.id)).toMatchObject({ status: 'closed' });
+        expect(await positionRow(bob!.id)).toMatchObject({ status: 'closed' });
+        expect(await bal(userAvailable(ALICE, USDT))).toBe(A('1000') + A('20'));
+        expect(ledger.reconcile()).toEqual({ ok: true });
+      } finally {
+        job.stop();
+      }
+    });
+
+    it('when an open order is already off the engine book (in-flight fill), settlement waits until the fill lands and never pays twice', async () => {
+      await makeMarketDated();
+      await seedPot();
+      const beforeSvc = build({ now: () => BEFORE_EXPIRY });
+      const buy = await beforeSvc.place(
+        principal(ALICE),
+        order({ userId: ALICE, side: 'buy', qty: A('2'), clientOrderId: `a-${randomUUID()}` }),
+      );
+      const sell = await beforeSvc.place(
+        principal(BOB),
+        order({ userId: BOB, side: 'sell', qty: A('2'), clientOrderId: `b-${randomUUID()}` }),
+      );
+      await settle(buy, sell, A('100'), A('2'), beforeSvc);
+      const [alice] = await openOf(ALICE);
+      const [bob] = await openOf(BOB);
+      mark = A('110');
+      const aR = await beforeSvc.place(
+        principal(ALICE),
+        order({ userId: ALICE, side: 'sell', qty: A('2'), limitPrice: A('110'), reduceOnly: true, clientOrderId: `ar-${randomUUID()}` }),
+      );
+      const cB = await beforeSvc.place(
+        principal(CAROL),
+        order({ userId: CAROL, side: 'buy', qty: A('2'), limitPrice: A('110'), clientOrderId: `cb-${randomUUID()}` }),
+      );
+
+      // Engine already matched aR against cB right before expiry, so both return cancelled: false while the NATS fill is in flight.
+      const origCancel = engine.cancel.bind(engine);
+      engine.cancel = async (marketId, orderId) => {
+        if (orderId === aR.orderId || orderId === cB.orderId) return { cancelled: false, orderId, sequence: 9999, cancellation: null };
+        return origCancel(marketId, orderId);
+      };
+
+      const afterSvc = build({ now: () => NOW });
+      const job = runDatedSettlementTick({
+        svc: afterSvc,
+        now: NOW,
+        settlementFixing: 'owner',
+        ownerSettlementPriceFor: () => '110',
+      });
+      try {
+        await job.run();
+        expect(await positionRow(alice!.id), 'settlement waits while open order has not confirmed off-book').toMatchObject({
+          status: 'open',
+        });
+        expect(ledger.journal().filter((t) => t.idempotencyKey.includes('dated-settle:'))).toEqual([]);
+
+        // The in-flight pre-expiry fill now arrives and closes Alice's position, paying her profit once.
+        await settle(aR, cB, A('110'), A('2'), afterSvc);
+        expect(await orderRow(aR.orderId)).toMatchObject({ status: 'filled' });
+        expect(await orderRow(cB.orderId)).toMatchObject({ status: 'filled' });
+        expect(await positionRow(alice!.id)).toMatchObject({ status: 'closed' });
+
+        // Next tick settles remaining open positions (Bob and Carol); Alice is skipped and never paid twice.
+        await job.run();
+        expect(await positionRow(bob!.id)).toMatchObject({ status: 'closed' });
+        const profits = ledger.journal().filter((t) => t.reason === 'futures.profit.realized' && t.idempotencyKey.includes(alice!.id));
+        expect(profits).toHaveLength(1);
+        expect(await bal(userAvailable(ALICE, USDT))).toBe(A('1000') + A('20'));
+        expect(ledger.reconcile()).toEqual({ ok: true });
+      } finally {
+        job.stop();
+      }
+    });
+
+    it('a partially filled opening order cancelled at expiry releases only the unfilled margin hold', async () => {
+      await makeMarketDated();
+      const beforeSvc = build({ now: () => BEFORE_EXPIRY });
+      const cO = await beforeSvc.place(
+        principal(CAROL),
+        order({ userId: CAROL, side: 'buy', qty: A('2'), limitPrice: A('100'), clientOrderId: `co-${randomUUID()}` }),
+      );
+      const bS = await beforeSvc.place(
+        principal(BOB),
+        order({ userId: BOB, side: 'sell', qty: A('1'), limitPrice: A('100'), clientOrderId: `bs-${randomUUID()}` }),
+      );
+      await settle(cO, bS, A('100'), A('1'), beforeSvc);
+      expect(await orderRow(cO.orderId)).toMatchObject({ status: 'open' });
+      expect(await bal(futuresOrderMarginAccount(CAROL, USDT, cO.orderId))).toBe(A('10'));
+
+      // Real engine reports remainingQty = '1' for cO after the 1-unit partial fill.
+      const origCancel = engine.cancel.bind(engine);
+      engine.cancel = async (marketId, orderId) => {
+        if (orderId === cO.orderId) {
+          engine.cancels.push(orderId);
+          return {
+            cancelled: true,
+            orderId,
+            sequence: 9999,
+            cancellation: { orderId, accountId: CAROL, remainingQty: '1', sequence: 9999, reason: 'cancel' },
+          };
+        }
+        return origCancel(marketId, orderId);
+      };
+
+      const job = runDatedSettlementTick({
+        svc: build({ now: () => NOW }),
+        now: NOW,
+        settlementFixing: 'owner',
+        ownerSettlementPriceFor: () => '100',
+      });
+      try {
+        await job.run();
+        const cOAfter = await orderRow(cO.orderId);
+        expect(cOAfter).toMatchObject({
+          status: 'cancelled',
+          refusal_code: DATED_FUTURES_EXPIRED,
+        });
+        expect(parseAmount(cOAfter.engine_filled_qty!)).toBe(A('1'));
+        expect(parseAmount(cOAfter.released_amount)).toBe(A('10'));
+        expect(await bal(futuresOrderMarginAccount(CAROL, USDT, cO.orderId))).toBe(0n);
+        expect(await bal(userAvailable(CAROL, USDT))).toBe(A('1000'));
+        expect(await openOf(CAROL)).toEqual([]);
+        expect(ledger.reconcile()).toEqual({ ok: true });
+      } finally {
+        job.stop();
+      }
+    });
+
+    it('an in-flight order resumed after expiry is cancelled before reaching the engine, and a live liquidation IOC is untouched', async () => {
+      await makeMarketDated();
+      const beforeSvc = build({ now: () => BEFORE_EXPIRY });
+      const buy = await beforeSvc.place(
+        principal(ALICE),
+        order({ userId: ALICE, side: 'buy', qty: A('2'), clientOrderId: `a-${randomUUID()}` }),
+      );
+      const sell = await beforeSvc.place(
+        principal(BOB),
+        order({ userId: BOB, side: 'sell', qty: A('2'), clientOrderId: `b-${randomUUID()}` }),
+      );
+      await settle(buy, sell, A('100'), A('2'), beforeSvc);
+      const [alice] = await openOf(ALICE);
+
+      // Carol's order was inserted and held before expiry; retry/resume crosses expiry.
+      const clientOrderId = `cross-${randomUUID()}`;
+      const hold = orderHoldAmount({ side: 'buy', qty: A('1'), limit: A('100'), mark: A('100'), leverage: A('10') });
+      const heldId = randomUUID();
+      await sql`
+        INSERT INTO trade.futures_orders (
+          id, user_id, market_id, client_order_id, side, order_type, qty, limit_price, mark_price,
+          band_low, band_high, leverage, hold_asset, status, reduce_only
+        ) VALUES (
+          ${heldId}, ${CAROL}, ${MARKET}, ${clientOrderId}, 'buy', 'limit', '1', '100', '100',
+          '95', '105', '10', ${USDT}, 'held', false
+        )
+      `;
+      await ledger.post(recipes.futuresOrderMarginHold({ orderId: heldId, userId: CAROL, assetId: USDT, amount: hold }));
+
+      const submitsBefore = engine.submits.length;
+      const afterSvc = build({ now: () => NOW });
+      await expect(
+        afterSvc.place(principal(CAROL), order({ userId: CAROL, side: 'buy', qty: A('1'), limitPrice: A('100'), clientOrderId })),
+      ).rejects.toMatchObject({ code: DATED_FUTURES_EXPIRED, status: 403 });
+      expect(engine.submits.length, 'never submitted to the engine after expiry').toBe(submitsBefore);
+      expect(await orderRow(heldId)).toMatchObject({ status: 'cancelled', refusal_code: DATED_FUTURES_EXPIRED });
+      expect(await bal(futuresOrderMarginAccount(CAROL, USDT, heldId))).toBe(0n);
+      expect(await bal(userAvailable(CAROL, USDT))).toBe(A('1000'));
+
+      // A live liquidation IOC on the expired market is not cancelled by expiry cancellation, while trader orders are.
+      const rungId = randomUUID();
+      await sql`
+        INSERT INTO trade.liquidation_rungs (rung_id, position_id, liquidation_id, kind, from_size, from_margin, plan, state)
+        VALUES (${rungId}, ${alice!.id}, ${`liq:${alice!.id}`}, 'matched', '2', '20', ${sql.json({})}, 'planned')
+      `;
+      const liqOrderId = randomUUID();
+      await sql`
+        INSERT INTO trade.futures_orders (
+          id, user_id, market_id, client_order_id, side, order_type, qty, limit_price, mark_price,
+          band_low, band_high, leverage, hold_asset, status, reduce_only, position_id, bankruptcy_price, liquidation_rung_id, origin, origin_ref
+        ) VALUES (
+          ${liqOrderId}, ${ALICE}, ${MARKET}, ${`liq:${rungId}`}, 'sell', 'market', '2', '95', '100',
+          '95', '105', '10', ${USDT}, 'open', true, ${alice!.id}, '90', ${rungId}, 'liquidation', ${rungId}
+        )
+      `;
+      const traderOrder = await beforeSvc.place(
+        principal(CAROL),
+        order({ userId: CAROL, side: 'buy', qty: A('1'), limitPrice: A('100'), clientOrderId: `tr-${randomUUID()}` }),
+      );
+      const job = runDatedSettlementTick({
+        svc: afterSvc,
+        now: NOW,
+        settlementFixing: '',
+      });
+      try {
+        await job.run();
+        expect(await orderRow(traderOrder.orderId)).toMatchObject({ status: 'cancelled', refusal_code: DATED_FUTURES_EXPIRED });
+        expect(await orderRow(liqOrderId), 'live liquidation IOC is owned by its rung').toMatchObject({ status: 'open' });
+        expect(engine.cancels).not.toContain(liqOrderId);
+      } finally {
+        job.stop();
+      }
+    });
+
+    it('cancelOutsideBand cancels resting orders on an expired dated market without needing a mark or settlement job', async () => {
+      await makeMarketDated();
+      const beforeSvc = build({ now: () => BEFORE_EXPIRY });
+      const buy = await beforeSvc.place(
+        principal(ALICE),
+        order({ userId: ALICE, side: 'buy', qty: A('2'), clientOrderId: `a-${randomUUID()}` }),
+      );
+      const sell = await beforeSvc.place(
+        principal(BOB),
+        order({ userId: BOB, side: 'sell', qty: A('2'), clientOrderId: `b-${randomUUID()}` }),
+      );
+      await settle(buy, sell, A('100'), A('2'), beforeSvc);
+      const aR = await beforeSvc.place(
+        principal(ALICE),
+        order({ userId: ALICE, side: 'sell', qty: A('2'), limitPrice: A('100'), reduceOnly: true, clientOrderId: `ar-${randomUUID()}` }),
+      );
+      const cO = await beforeSvc.place(
+        principal(CAROL),
+        order({ userId: CAROL, side: 'buy', qty: A('2'), limitPrice: A('100'), clientOrderId: `co-${randomUUID()}` }),
+      );
+
+      const afterSvc = build({
+        now: () => NOW,
+        priceBand: null,
+        markFor: async () => {
+          throw new Error('mark unavailable');
+        },
+      });
+      const sweep = await afterSvc.cancelOutsideBand();
+      expect(sweep.skipped).toEqual([]);
+      expect(sweep.cancelled).toEqual(expect.arrayContaining([aR.orderId, cO.orderId]));
+      expect(await orderRow(aR.orderId)).toMatchObject({ status: 'cancelled', refusal_code: DATED_FUTURES_EXPIRED });
+      expect(await orderRow(cO.orderId)).toMatchObject({ status: 'cancelled', refusal_code: DATED_FUTURES_EXPIRED });
+      expect(await bal(futuresOrderMarginAccount(CAROL, USDT, cO.orderId))).toBe(0n);
+      expect(await bal(userAvailable(CAROL, USDT))).toBe(A('1000'));
+      expect(ledger.reconcile()).toEqual({ ok: true });
+    });
+
+    it('when a successful cancel reports a partial fill not yet applied, settlement waits until that fill arrives and never pays twice', async () => {
+      await makeMarketDated();
+      await seedPot();
+      const beforeSvc = build({ now: () => BEFORE_EXPIRY });
+      const buy = await beforeSvc.place(
+        principal(ALICE),
+        order({ userId: ALICE, side: 'buy', qty: A('2'), clientOrderId: `a-${randomUUID()}` }),
+      );
+      const sell = await beforeSvc.place(
+        principal(BOB),
+        order({ userId: BOB, side: 'sell', qty: A('2'), clientOrderId: `b-${randomUUID()}` }),
+      );
+      await settle(buy, sell, A('100'), A('2'), beforeSvc);
+      const [alice] = await openOf(ALICE);
+      const [bob] = await openOf(BOB);
+      mark = A('110');
+      const aR = await beforeSvc.place(
+        principal(ALICE),
+        order({ userId: ALICE, side: 'sell', qty: A('2'), limitPrice: A('110'), reduceOnly: true, clientOrderId: `ar-${randomUUID()}` }),
+      );
+      const cB = await beforeSvc.place(
+        principal(CAROL),
+        order({ userId: CAROL, side: 'buy', qty: A('2'), limitPrice: A('110'), clientOrderId: `cb-${randomUUID()}` }),
+      );
+
+      // Engine already matched qty 1 before expiry, so cancel succeeds with remainingQty = '1' while the fill event is still in flight.
+      const origCancel = engine.cancel.bind(engine);
+      engine.cancel = async (marketId, orderId) => {
+        if (orderId === aR.orderId || orderId === cB.orderId) {
+          engine.cancels.push(orderId);
+          return {
+            cancelled: true,
+            orderId,
+            sequence: 9999,
+            cancellation: {
+              orderId,
+              accountId: orderId === aR.orderId ? ALICE : CAROL,
+              remainingQty: '1',
+              sequence: 9999,
+              reason: 'cancel',
+            },
+          };
+        }
+        return origCancel(marketId, orderId);
+      };
+
+      const errors: Array<{ name: string; message: string }> = [];
+      const afterSvc = build({ now: () => NOW });
+      const job = runDatedSettlementTick({
+        svc: afterSvc,
+        now: NOW,
+        settlementFixing: 'owner',
+        ownerSettlementPriceFor: () => '110',
+        onError: (name, err) => errors.push({ name, message: err instanceof Error ? err.message : String(err) }),
+      });
+      try {
+        await job.run();
+        expect(await orderRow(aR.orderId)).toMatchObject({ status: 'cancelled', refusal_code: DATED_FUTURES_EXPIRED });
+        expect(await positionRow(alice!.id), 'settlement waits while 1-unit fill has not been applied').toMatchObject({ status: 'open' });
+        expect(ledger.journal().filter((t) => t.idempotencyKey.includes('dated-settle:'))).toEqual([]);
+        expect(errors.some((e) => e.message.includes('trade.dated_futures_fills_pending'))).toBe(true);
+
+        // Even on a later scan of the already-cancelled row, settlement still waits until the fill arrives.
+        await job.run();
+        expect(await positionRow(alice!.id)).toMatchObject({ status: 'open' });
+        expect(ledger.journal().filter((t) => t.idempotencyKey.includes('dated-settle:'))).toEqual([]);
+
+        // The in-flight 1-unit fill arrives and reduces Alice from 2 to 1 (10 profit under fill key).
+        await settle(aR, cB, A('110'), A('1'), afterSvc);
+        expect(parseAmount((await positionRow(alice!.id)).size)).toBe(A('1'));
+
+        // Next tick sees filled_qty === engine_filled_qty, releases Carol's unfilled hold, and settles Alice's remaining 1 unit.
+        await job.run();
+        expect(await positionRow(alice!.id)).toMatchObject({ status: 'closed' });
+        expect(await positionRow(bob!.id)).toMatchObject({ status: 'closed' });
+        expect(await bal(futuresOrderMarginAccount(CAROL, USDT, cB.orderId))).toBe(0n);
+        expect(await bal(userAvailable(ALICE, USDT)), '10 from pre-expiry fill + 10 from settlement of remainder, never paid twice').toBe(
+          A('1000') + A('20'),
+        );
+        expect(ledger.reconcile()).toEqual({ ok: true });
+      } finally {
+        job.stop();
+      }
+    });
+
+    it('when releasing an unsent opening order hold fails on a ledger outage, the next scan retries and releases the hold', async () => {
+      await makeMarketDated();
+      await seedPot();
+      const beforeSvc = build({ now: () => BEFORE_EXPIRY });
+      const buy = await beforeSvc.place(
+        principal(ALICE),
+        order({ userId: ALICE, side: 'buy', qty: A('2'), clientOrderId: `a-${randomUUID()}` }),
+      );
+      const sell = await beforeSvc.place(
+        principal(BOB),
+        order({ userId: BOB, side: 'sell', qty: A('2'), clientOrderId: `b-${randomUUID()}` }),
+      );
+      await settle(buy, sell, A('100'), A('2'), beforeSvc);
+      const [alice] = await openOf(ALICE);
+
+      const heldId = randomUUID();
+      const hold = orderHoldAmount({ side: 'buy', qty: A('1'), limit: A('100'), mark: A('100'), leverage: A('10') });
+      await sql`
+        INSERT INTO trade.futures_orders (
+          id, user_id, market_id, client_order_id, side, order_type, qty, limit_price, mark_price,
+          band_low, band_high, leverage, hold_asset, status, reduce_only
+        ) VALUES (
+          ${heldId}, ${CAROL}, ${MARKET}, ${`ho-${randomUUID()}`}, 'buy', 'limit', '1', '100', '100',
+          '95', '105', '10', ${USDT}, 'held', false
+        )
+      `;
+      await ledger.post(recipes.futuresOrderMarginHold({ orderId: heldId, userId: CAROL, assetId: USDT, amount: hold }));
+
+      let failRelease = true;
+      const baseLedger = tradeLedgerOver(ledger);
+      const flakyLedger: typeof baseLedger = Object.assign(Object.create(baseLedger) as typeof baseLedger, {
+        postRecipe: async (call: Parameters<typeof baseLedger.postRecipe>[0]) => {
+          if (failRelease && callKey(call).includes(`futures.order.margin.release:${heldId}`)) {
+            throw new Error('ledger temporarily unavailable');
+          }
+          return baseLedger.postRecipe(call);
+        },
+      });
+      const flakySvc = new MatchedFuturesOrders({
+        sql,
+        ledger: flakyLedger,
+        matching: partial<MatchingClient>({
+          submit: (marketId, request) => engine.submit(marketId, request),
+          cancel: (marketId, orderId) => engine.cancel(marketId, orderId),
+        }),
+        enabled: true,
+        priceBand: A('0.05'),
+        maxLeverage: A('10'),
+        now: () => NOW,
+        markFor: async () => mark,
+        assertPositionIdle: async () => undefined,
+        lifecycleProof: async () => PROOF,
+        admission,
+        emailProof: { get: async () => 'accepted' },
+        feeRates: async () => feeRates,
+      });
+
+      const errors: Array<{ name: string; message: string }> = [];
+      const job = runDatedSettlementTick({
+        svc: flakySvc,
+        now: NOW,
+        settlementFixing: 'owner',
+        ownerSettlementPriceFor: () => '110',
+        onError: (name, err) => errors.push({ name, message: err instanceof Error ? err.message : String(err) }),
+      });
+      try {
+        await job.run();
+        expect(await orderRow(heldId)).toMatchObject({ status: 'cancelled', refusal_code: DATED_FUTURES_EXPIRED });
+        expect(await bal(futuresOrderMarginAccount(CAROL, USDT, heldId)), 'hold still locked during ledger outage').toBe(hold);
+        expect(errors.some((e) => e.message.includes('trade.dated_futures_release_failed'))).toBe(true);
+
+        // Next scan after ledger recovers picks up the already-cancelled row with released_amount = 0 and returns the hold.
+        failRelease = false;
+        await job.run();
+        expect(await bal(futuresOrderMarginAccount(CAROL, USDT, heldId))).toBe(0n);
+        expect(await bal(userAvailable(CAROL, USDT))).toBe(A('1000'));
+        expect(await positionRow(alice!.id)).toMatchObject({ status: 'closed' });
+        expect(ledger.reconcile()).toEqual({ ok: true });
+      } finally {
+        job.stop();
+      }
+    });
+
+    it('when expiry passes during the held-to-submitting claim, the order is cancelled without reaching the engine and its hold is released', async () => {
+      await makeMarketDated();
+      const clientOrderId = `claim-cross-${randomUUID()}`;
+      const heldId = randomUUID();
+      const hold = orderHoldAmount({ side: 'buy', qty: A('1'), limit: A('100'), mark: A('100'), leverage: A('10') });
+      await sql`
+        INSERT INTO trade.futures_orders (
+          id, user_id, market_id, client_order_id, side, order_type, qty, limit_price, mark_price,
+          band_low, band_high, leverage, hold_asset, status, reduce_only
+        ) VALUES (
+          ${heldId}, ${CAROL}, ${MARKET}, ${clientOrderId}, 'buy', 'limit', '1', '100', '100',
+          '95', '105', '10', ${USDT}, 'held', false
+        )
+      `;
+      await ledger.post(recipes.futuresOrderMarginHold({ orderId: heldId, userId: CAROL, assetId: USDT, amount: hold }));
+
+      // First two clock reads (top of continueOrder and before claim) are before expiry; third read (after claim, before submit) is past expiry.
+      let nowCalls = 0;
+      const crossingSvc = build({
+        now: () => {
+          nowCalls += 1;
+          return nowCalls <= 2 ? BEFORE_EXPIRY : NOW;
+        },
+      });
+      const submitsBefore = engine.submits.length;
+      await expect(
+        crossingSvc.place(principal(CAROL), order({ userId: CAROL, side: 'buy', qty: A('1'), limitPrice: A('100'), clientOrderId })),
+      ).rejects.toMatchObject({ code: DATED_FUTURES_EXPIRED, status: 403 });
+      expect(engine.submits.length, 'must never reach matching.submit after claim crosses expiry').toBe(submitsBefore);
+      const after = await orderRow(heldId);
+      expect(after).toMatchObject({ status: 'cancelled', refusal_code: DATED_FUTURES_EXPIRED });
+      expect(parseAmount(after.engine_filled_qty!)).toBe(0n);
+      expect(await bal(futuresOrderMarginAccount(CAROL, USDT, heldId))).toBe(0n);
+      expect(await bal(userAvailable(CAROL, USDT))).toBe(A('1000'));
+      expect(ledger.reconcile()).toEqual({ ok: true });
+    });
+
+    it('when matching explicitly rejects a cancel (maintenance) on a submit_unknown order, settlement defers until it is confirmed off-book', async () => {
+      await makeMarketDated();
+      await seedPot();
+      const beforeSvc = build({ now: () => BEFORE_EXPIRY });
+      const buy = await beforeSvc.place(
+        principal(ALICE),
+        order({ userId: ALICE, side: 'buy', qty: A('2'), clientOrderId: `a-${randomUUID()}` }),
+      );
+      const sell = await beforeSvc.place(
+        principal(BOB),
+        order({ userId: BOB, side: 'sell', qty: A('2'), clientOrderId: `b-${randomUUID()}` }),
+      );
+      await settle(buy, sell, A('100'), A('2'), beforeSvc);
+      const [alice] = await openOf(ALICE);
+      const [bob] = await openOf(BOB);
+
+      const unknownId = randomUUID();
+      const hold = orderHoldAmount({ side: 'buy', qty: A('1'), limit: A('100'), mark: A('100'), leverage: A('10') });
+      await sql`
+        INSERT INTO trade.futures_orders (
+          id, user_id, market_id, client_order_id, side, order_type, qty, limit_price, mark_price,
+          band_low, band_high, leverage, hold_asset, status, reduce_only
+        ) VALUES (
+          ${unknownId}, ${CAROL}, ${MARKET}, ${`su-${randomUUID()}`}, 'buy', 'limit', '1', '100', '100',
+          '95', '105', '10', ${USDT}, 'submit_unknown', false
+        )
+      `;
+      await ledger.post(recipes.futuresOrderMarginHold({ orderId: unknownId, userId: CAROL, assetId: USDT, amount: hold }));
+
+      let inMaintenance = true;
+      const origCancel = engine.cancel.bind(engine);
+      engine.cancel = async (marketId, orderId) => {
+        if (orderId === unknownId && inMaintenance) {
+          const refused = {
+            cancelled: false,
+            orderId,
+            sequence: null,
+            cancellation: null,
+            rejected: { code: 'maintenance', message: 'market in maintenance' },
+          };
+          return refused;
+        }
+        if (orderId === unknownId) {
+          engine.cancels.push(orderId);
+          return {
+            cancelled: true,
+            orderId,
+            sequence: 9999,
+            cancellation: { orderId, accountId: CAROL, remainingQty: '1', sequence: 9999, reason: 'cancel' },
+          };
+        }
+        return origCancel(marketId, orderId);
+      };
+
+      const errors: Array<{ name: string; message: string }> = [];
+      const job = runDatedSettlementTick({
+        svc: build({ now: () => NOW }),
+        now: NOW,
+        settlementFixing: 'owner',
+        ownerSettlementPriceFor: () => '110',
+        onError: (name, err) => errors.push({ name, message: err instanceof Error ? err.message : String(err) }),
+      });
+      try {
+        await job.run();
+        expect(await positionRow(alice!.id), 'settlement defers while engine rejected cancel during maintenance').toMatchObject({
+          status: 'open',
+        });
+        expect(await positionRow(bob!.id)).toMatchObject({ status: 'open' });
+        expect(ledger.journal().filter((t) => t.idempotencyKey.includes('dated-settle:'))).toEqual([]);
+        expect(errors.some((e) => e.message.includes('trade.dated_futures_cancel_rejected') && e.message.includes('maintenance'))).toBe(
+          true,
+        );
+
+        inMaintenance = false;
+        await job.run();
+        expect(await orderRow(unknownId)).toMatchObject({ status: 'cancelled', refusal_code: DATED_FUTURES_EXPIRED });
+        expect(await bal(futuresOrderMarginAccount(CAROL, USDT, unknownId))).toBe(0n);
+        expect(await bal(userAvailable(CAROL, USDT))).toBe(A('1000'));
+        expect(await positionRow(alice!.id)).toMatchObject({ status: 'closed' });
+        expect(await positionRow(bob!.id)).toMatchObject({ status: 'closed' });
+        expect(ledger.reconcile()).toEqual({ ok: true });
+      } finally {
+        job.stop();
+      }
     });
   });
 });

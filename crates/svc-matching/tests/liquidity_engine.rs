@@ -615,7 +615,6 @@ fn quote(
     MassQuote {
         set_id: set_id.to_owned(),
         market_id: MARKET.to_owned(),
-        account_id: "desk".to_owned(),
         one_sided,
         bid,
         ask,

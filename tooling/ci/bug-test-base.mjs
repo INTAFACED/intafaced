@@ -21,7 +21,8 @@
  *
  * Not run here, and named as a gap on the run: a real-app journey test (`*.pw.mjs`, which needs the whole stack: the
  * Real-app journeys run proves it on the head), a Rust test, a Foundry forge test (`*.t.sol`, which CI's forge job
- * runs on the head; this job has no forge) and any file whose package runs neither vitest nor node:test. A change
+ * runs on the head; this job has no forge), a Java test under a Maven `src/test/java/` folder (its package's own test
+ * script runs Maven on the head; this job has no Maven run, #7232) and any file whose package runs neither vitest nor node:test. A change
  * whose only tests are of those kinds passes with that warning. A change that touches no test file fails.
  *
  * A change whose every changed file is a test (the bug was in a test, as in #11305) has no code before the fix: nothing
@@ -29,13 +30,20 @@
  * with a notice that the fix is in the tests themselves and that their head run, the package's own CI tests, is the
  * proof (#11309). One changed file that is not a test brings the base run back at full strength.
  *
+ * A change whose every changed file is a generated list in `GENERATED_LISTS` (docs/roadmap/journeys.json and
+ * slices.json, rewritten by `roadmap.mjs --index` from words this public repository cannot read) has no code before the
+ * fix and no test that could show the list right: it passes with a notice naming the list's own staleness check, which
+ * is its proof (#11985, the Journey words workflow's `bug` issue). Any other changed file, a test included, brings back
+ * the run above in full.
+ *
  * It changes the checkout and puts the changed files back at the end; files the base's build writes (`dist/`) stay.
  * Run it on a clean checkout of the change:
  *
  *   node tooling/ci/bug-test-base.mjs --issue <n> [--base <rev>]      (default base: HEAD^1)
- *   node tooling/ci/bug-test-base.mjs --which                         (CI: which bug issue the pull request closes)
+ *   node tooling/ci/bug-test-base.mjs --which                         (CI: which bug issue the pull request fixes)
  */
 import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { appendFileSync, copyFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
@@ -50,9 +58,16 @@ const REPORTER = fileURLToPath(new URL('./bug-test-base-reporter.mjs', import.me
 /** A test file by its name. Helper files in test folders (fixtures, snapshots) stay at the head but are not run. */
 export const TEST_NAME = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 const JOURNEY = /\.pw\.[cm]?[jt]s$/;
+/** A Java test in a Maven layout (`services/svc-fix/src/test/java/...Test.java`, #7232). */
+const JAVA_TEST = /(?:^|\/)src\/test\/java\/.+\.java$/;
 const TEST_DIRS = new Set(['__tests__', '__fixtures__', '__snapshots__', 'fixtures', 'tests', 'test']);
 /** The errors that are a test's own check failing. */
 export const OWN_CHECK = /^(?:AssertionError|TestingLibraryElementError)\b/;
+// Vitest re-stacks a failed `rejects`/`resolves` matcher on the Error its getter made, so the first line says `Error:`
+// and the first frame is that getter (#11484). A promise that rejected where the test awaited a value is the code
+// throwing, judged as a thrown error is.
+const ASYNC_MATCHER = /^\s*at \S*__VITEST_(?:REJECTS|RESOLVES)__\b/;
+const REJECTED_NOT_RESOLVED = /^Error: promise rejected .* instead of resolving$/;
 /** The compiler's words for an import the base does not have: no such module, no such export. */
 export const IMPORT_CODES = new Set([2305, 2307, 2459, 2460, 2614, 2724, 2792]);
 
@@ -66,14 +81,68 @@ export function isTestPath(path) {
     .some((d) => TEST_DIRS.has(d));
 }
 
-/** The issues a pull request says it closes, and the one its claim branch (`fix/<n>`) names, in order, once each. */
+/**
+ * Lists written by code, each with the check that fails when it is stale: a fix that only rewrites one is proven by that
+ * check, not by a test (#11985). Only lists whose sources are not in this repository belong here; a list built from
+ * this repository's own code is proven by its check on the pull request and needs no entry.
+ */
+export const GENERATED_LISTS = [
+  {
+    paths: ['docs/roadmap/journeys.json', 'docs/roadmap/slices.json'],
+    check:
+      '`node tooling/scripts/roadmap.mjs --check` against the journey words, run by the Journey words workflow (.github/workflows/journey-words.yml) on main after this merges; it keeps the drift issue open until the list follows the words',
+  },
+];
+
+/**
+ * The checks that prove a change whose every changed file (git's `--name-status`) is a generated list, rewritten in
+ * place (status M: a regenerated list is never added or deleted). Null when any file is something else.
+ */
+export function generatedProof(changedStatus) {
+  if (!changedStatus.length) return null;
+  const checks = new Set();
+  for (const c of changedStatus) {
+    const list = GENERATED_LISTS.find((l) => l.paths.includes(c.path));
+    if (!list || c.status !== 'M') return null;
+    checks.add(list.check);
+  }
+  return [...checks];
+}
+
+/**
+ * The issues a pull request says it closes, and the one its claim branch names, in order, once each. A claim branch is
+ * `fix/<n>`, or `fix/<n>-<words>` / `fix/<n>/<words>` (#12437's `fix/12398-edge` had no closing line and was skipped).
+ * The title is not read: of 200 bug-linked merges to 2 Dec 2026, 3 named their bug only there, and two of those were
+ * daily recordings runs that no base test fits (#11993, #12425).
+ */
 export function bugCandidates({ body = '', headRef = '' } = {}) {
   const found = [];
   const re = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+(?:INTAFACED\/intafaced)?#(\d+)\b/gi;
   for (const m of String(body ?? '').matchAll(re)) found.push(Number(m[1]));
-  const branch = /^fix\/(\d+)$/.exec(String(headRef ?? ''));
+  const branch = /^fix\/(\d+)(?:[-/].+)?$/.exec(String(headRef ?? ''));
   if (branch) found.push(Number(branch[1]));
   return [...new Set(found)];
+}
+
+/**
+ * The issues GitHub links to the pull request as ones it closes (its Development links too, which its body and branch
+ * need not show), then those each pull request it names closes: a follow-up on a branch named after the fix it follows
+ * (#12479, on fix/12469-…, followed #12469, which closed bug #12405; its bug test was skipped). `data`: linkQuery's
+ * answer, read as far as GitHub answered it. Pure.
+ */
+export function linkedCandidates(data, named = []) {
+  const closing = (node) => (node?.closingIssuesReferences?.nodes ?? []).map((i) => Number(i.number));
+  const repo = data?.repository ?? {};
+  return [...new Set([...closing(repo.self), ...named.flatMap((n) => closing(repo[`n${n}`]))])];
+}
+
+/** The GraphQL query linkedCandidates reads: pull request `number`'s closing issues, and each named pull request's. */
+export function linkQuery(repo, number, named = []) {
+  const [owner, name] = String(repo).split('/');
+  const refs = 'closingIssuesReferences(first: 20) { nodes { number } }';
+  const self = Number.isInteger(number) ? `self: pullRequest(number: ${number}) { ${refs} }` : '';
+  const each = named.map((n) => `n${n}: issueOrPullRequest(number: ${Number(n)}) { ... on PullRequest { ${refs} } }`);
+  return `query { repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { ${[self, ...each].join(' ')} } }`;
 }
 
 /** How a changed test file is run here: `vitest`, `node`, or `{ gap }` naming why it is not. Null: not a test to run. */
@@ -82,6 +151,8 @@ export function kindOf(path, text, pkg) {
     return { gap: 'a real-app journey test: it needs the whole stack, and the Real-app journeys run proves it on the head' };
   if (path.endsWith('.rs')) return { gap: 'a Rust test, not run on the base here' };
   if (path.endsWith('.t.sol')) return { gap: "a forge test, not run on the base here: CI's forge job runs it on the head" };
+  if (JAVA_TEST.test(path))
+    return { gap: "a Java test, not run on the base here: its package's test script runs it with Maven on the head" };
   if (!TEST_NAME.test(path)) return null;
   if (/from\s+['"]node:test['"]|require\(\s*['"]node:test['"]\s*\)/.test(text)) return 'node';
   const script = String(pkg?.scripts?.test ?? '');
@@ -106,6 +177,17 @@ const firstLine = (s) =>
     .find((l) => l.trim() !== '')
     ?.trim() ?? '';
 
+/** A vitest failure message that is the test's own check: an assertion, a query, or a `rejects`/`resolves` matcher. */
+export function ownVitestCheck(message) {
+  const lines = String(message ?? '')
+    .split('\n')
+    .filter((l) => l.trim() !== '');
+  const first = lines[0]?.trim() ?? '';
+  if (OWN_CHECK.test(first)) return true;
+  const frame = lines.find((l) => /^\s*at /.test(l));
+  return first.startsWith('Error: ') && !REJECTED_NOT_RESOLVED.test(first) && ASYNC_MATCHER.test(frame ?? '');
+}
+
 /**
  * One test file's outcome on the base from vitest's JSON reports (one per config the file may belong to).
  * States: caught (failed by its own check), passes, not-loaded, other-error, no-tests.
@@ -115,9 +197,8 @@ export function judgeVitest(absFile, reports) {
   if (!entries.length) return { state: 'no-tests', why: 'no vitest config of its package ran it' };
   const tests = entries.flatMap((e) => e.assertionResults ?? []);
   const failed = tests.filter((t) => t.status === 'failed');
-  const caught = failed.find((t) => (t.failureMessages ?? []).some((m) => OWN_CHECK.test(firstLine(m))));
-  if (caught)
-    return { state: 'caught', why: `${caught.fullName}: ${firstLine(caught.failureMessages.find((m) => OWN_CHECK.test(firstLine(m))))}` };
+  const caught = failed.find((t) => (t.failureMessages ?? []).some(ownVitestCheck));
+  if (caught) return { state: 'caught', why: `${caught.fullName}: ${firstLine(caught.failureMessages.find(ownVitestCheck))}` };
   const fileError = entries.map((e) => firstLine(e.message)).find(Boolean);
   if (fileError && !tests.length) return { state: 'not-loaded', why: fileError };
   if (failed.length)
@@ -173,11 +254,19 @@ export function importProblems(output, relFile, text = '') {
 /**
  * The job's verdict: { ok, lines: [{ level: error|warning|notice, text }] }. `testOnly`: every file the change touches
  * is a test, so `results` are the test files found, not run on the base (there is no code before the fix to run them on).
+ * `generated`: every file the change touches is a generated list, `{ files, checks }` (generatedProof's checks).
  */
-export function verdict({ issue, results, testOnly = false }) {
+export function verdict({ issue, results, testOnly = false, generated = null }) {
   const lines = [];
   const say = (level, text) => lines.push({ level, text });
   const ran = results.filter((r) => r.state !== 'gap');
+  if (generated?.files?.length && generated.checks?.length) {
+    say(
+      'notice',
+      `every file this fix for #${issue} changes is a generated list (${generated.files.map((f) => `\`${f}\``).join(', ')}), written by code from sources outside this repository, so there is no code before the fix and no test to add. Its own staleness check is the proof: ${generated.checks.join('; ')}.`,
+    );
+    return { ok: true, lines };
+  }
   if (!results.length) {
     say(
       'error',
@@ -225,14 +314,23 @@ function git(args, opts = {}) {
   return r.stdout;
 }
 
+/**
+ * A child's output, fenced so the runner reads no workflow command in it (#12345): a test that prints
+ * `::notice::... fails on the code before this fix` must not pass as this job's own verdict. The token is new each run,
+ * so the output cannot end the fence itself.
+ */
+export function fenced(output, token = randomBytes(16).toString('hex')) {
+  if (!output) return '';
+  return `::stop-commands::${token}\n${output}${output.endsWith('\n') ? '' : '\n'}::${token}::\n`;
+}
+
 function run(cmd, args, cwd) {
   console.log(`::group::${relative(ROOT, cwd) || '.'}$ ${cmd} ${args.join(' ')}`);
   // A run started from inside a node:test file (this script's own test) must not tell node:test it is nested.
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
   const r = spawnSync(cmd, args, { cwd, env, encoding: 'utf8', maxBuffer: 256 << 20, timeout: 15 * 60_000 });
-  process.stdout.write(r.stdout ?? '');
-  process.stdout.write(r.stderr ?? '');
+  process.stdout.write(fenced(`${r.stdout ?? ''}${r.stderr ?? ''}`));
   console.log('::endgroup::');
   return { status: r.status, output: `${r.stdout ?? ''}${r.stderr ?? ''}` };
 }
@@ -345,7 +443,7 @@ function runNode(file, out) {
 
 /**
  * The first candidate that is a `bug` issue, or ''. `read(n)` answers fetch's Response. An issue that can't be read (a
- * refusal or a network error) is checked as a bug: the bug test runs, rather than every job after `changes` stopping.
+ * refusal or a network error) is checked as a bug: the bug test runs, rather than the job stopping.
  */
 export async function bugOf(candidates, read, warn = (line) => console.log(`::warning::${line}`)) {
   for (const n of candidates) {
@@ -363,14 +461,33 @@ export async function bugOf(candidates, read, warn = (line) => console.log(`::wa
   return '';
 }
 
+/**
+ * Which `bug` issue the pull request fixes, written to GITHUB_OUTPUT as `issue=<n>` (empty: none). CI runs main's copy
+ * of this script for it, so a pull request can't turn its own bug test off by changing this file. A link GitHub can't
+ * be asked for leaves the body and the branch to decide, as before GitHub's links were read.
+ */
 async function which() {
   const event = readJson(process.env.GITHUB_EVENT_PATH ?? '') ?? {};
   const pr = event.pull_request ?? {};
   const repo = process.env.GITHUB_REPOSITORY ?? 'INTAFACED/intafaced';
-  const bug = await bugOf(bugCandidates({ body: pr.body, headRef: pr.head?.ref }), (n) =>
-    githubFetch(`https://api.github.com/repos/${repo}/issues/${n}`, {
-      headers: { authorization: `Bearer ${githubToken()}`, accept: 'application/vnd.github+json' },
-    }),
+  const headers = { authorization: `Bearer ${githubToken()}`, accept: 'application/vnd.github+json' };
+  const named = bugCandidates({ body: pr.body, headRef: pr.head?.ref });
+  let linked = [];
+  try {
+    const res = await githubFetch('https://api.github.com/graphql', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ query: linkQuery(repo, pr.number, named) }),
+    });
+    if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
+    const answer = await res.json();
+    if (!answer?.data) throw new Error(answer?.errors?.[0]?.message ?? 'no data');
+    linked = linkedCandidates(answer.data, named);
+  } catch (e) {
+    console.log(`::warning::could not read the issues GitHub links to this pull request (${e.message}); its body and branch decide`);
+  }
+  const bug = await bugOf([...new Set([...named, ...linked])], (n) =>
+    githubFetch(`https://api.github.com/repos/${repo}/issues/${n}`, { headers }),
   );
   console.log(bug ? `this pull request fixes bug #${bug}` : 'this pull request closes no `bug` issue: nothing to check');
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `issue=${bug}\n`);
@@ -384,8 +501,10 @@ function check(issue, base) {
     .filter(Boolean)
     .map((l) => l.split('\t'))
     .map(([status, path]) => ({ status: status[0], path }));
-  const code = changed.filter((c) => !isTestPath(c.path));
-  const tests = changed.filter((c) => c.status !== 'D' && isTestPath(c.path));
+  // Every changed file a generated list: nothing goes back and nothing runs; its own check is named (see the top).
+  const proof = generatedProof(changed);
+  const code = proof ? [] : changed.filter((c) => !isTestPath(c.path));
+  const tests = proof ? [] : changed.filter((c) => c.status !== 'D' && isTestPath(c.path));
   const out = mkdtempSync(join(tmpdir(), 'bug-test-base-'));
   // The reporter runs from there: a change that adds it has it removed from the checkout below.
   copyFileSync(REPORTER, join(out, 'reporter.mjs'));
@@ -394,7 +513,7 @@ function check(issue, base) {
     `base ${git(['rev-parse', '--short', base]).trim()}: ${code.length} changed file(s) go back to it; ${tests.length} test path(s) stay`,
   );
   // Every changed file a test: nothing goes back, so the base is the head; each test is named, not run (see the top).
-  const testOnly = code.length === 0;
+  const testOnly = !proof && code.length === 0;
   try {
     for (const c of code) {
       if (c.status === 'A') rmSync(join(ROOT, c.path), { force: true });
@@ -420,19 +539,21 @@ function check(issue, base) {
     git(['reset', '--quiet']);
     rmSync(out, { recursive: true, force: true });
   }
-  const v = verdict({ issue, results, testOnly });
+  const v = verdict({ issue, results, testOnly, generated: proof && { files: changed.map((c) => c.path), checks: proof } });
   const summary = [`### A test for #${issue}, run on the code before the fix`, ''];
   for (const l of v.lines) {
     console.log(`::${l.level}::${l.text}`);
-    summary.push(`- ${l.level === 'notice' && !testOnly ? 'shown failing' : l.level}: ${l.text}`);
+    summary.push(`- ${l.level === 'notice' && !testOnly && !proof ? 'shown failing' : l.level}: ${l.text}`);
   }
   summary.push(
     '',
-    testOnly && v.ok
-      ? 'Not run on the base: the fix is in the tests.'
-      : v.ok
-        ? 'Shown failing on the base.'
-        : 'Not shown failing on the base.',
+    proof && v.ok
+      ? 'Not run on the base: the fix is a generated list, proven by its own check.'
+      : testOnly && v.ok
+        ? 'Not run on the base: the fix is in the tests.'
+        : v.ok
+          ? 'Shown failing on the base.'
+          : 'Not shown failing on the base.',
   );
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary.join('\n')}\n`);
   console.log(summary.join('\n'));

@@ -1,0 +1,262 @@
+// Where the perp desk's layouts are kept: with the account when signed in, on this device signed out. Two accounts and
+// two devices, each device its own storage, the account a record with compare-and-set on its version.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  deskLayoutsValueSchema,
+  EMPTY_DESK_LAYOUTS,
+  type DeskLayoutsValue,
+  type DeskLinkContext,
+} from '@intafaced/contracts/desk-layouts-preferences';
+import { CONFLICT, type RecordIo } from '../../../features/watchlists';
+import { REPLY_UNKNOWN } from '../../../features/preferences/account-record';
+import { saveAs } from '../desk/saved-layouts';
+import { presetLayout } from '../desk/workspace';
+import { createLayoutsBook, LAYOUTS_KEY, OPEN_WAIT_MS, type LayoutsBook } from './layouts-book';
+import {
+  activeLayout,
+  createLayout,
+  deleteLayout,
+  firstLayouts,
+  leftOn,
+  moveBorder,
+  renameLayout,
+  showing,
+  withDesk,
+  type PerpLayouts,
+} from './layouts';
+
+const on = (symbol: string): DeskLinkContext => ({ symbol, venue: 'test-venue', kind: 'perpetual' });
+const MARKETS = { desk: on('BTC-PERP'), other: on('ETH-PERP') };
+const NAMES = {
+  trade: 'Trade',
+  'chart-focus': 'Chart focus',
+  'two-charts': 'Two charts',
+  scanner: 'Scanner',
+  pnl: 'P&L',
+  options: 'Options',
+};
+const PRESETS = Object.values(NAMES);
+const first = () => firstLayouts(NAMES, MARKETS);
+const ok = <T>(value: T | string): T => {
+  if (typeof value === 'string') throw new Error(`refused: ${value}`);
+  return value;
+};
+
+/** One account's record, as identity keeps it: the contract's shape, and a write only on the version it was read at. */
+function account(value: DeskLayoutsValue | null = null) {
+  const held = { version: value ? 1 : 0, value, down: false, refuse: null as string | null, loseReply: false, writes: 0 };
+  const io: RecordIo<DeskLayoutsValue> = {
+    read: async () => (held.down ? null : structuredClone({ version: held.version, value: held.value })),
+    write: async (next, ifVersion) => {
+      if (held.refuse) return { ok: false, code: held.refuse };
+      if (ifVersion !== held.version) return { ok: false, code: CONFLICT };
+      held.value = deskLayoutsValueSchema.parse(JSON.parse(JSON.stringify(next)));
+      held.version += 1;
+      held.writes += 1;
+      if (held.loseReply) {
+        held.loseReply = false;
+        return { ok: false, code: REPLY_UNKNOWN };
+      }
+      return { ok: true, version: held.version, value: structuredClone(held.value) };
+    },
+  };
+  const names = () => held.value?.perps?.layouts.map((one) => one.name);
+  return { held, io, names };
+}
+
+/** One browser: its storage, and the desk opened on it by somebody or by nobody. */
+function device() {
+  const kept = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => kept.get(key) ?? null,
+    setItem: (key: string, value: string) => void kept.set(key, value),
+  };
+  const open = async (userId: string | null, io: RecordIo<DeskLayoutsValue> | null) => {
+    const book = createLayoutsBook({
+      userId,
+      io,
+      storage: () => storage,
+      names: NAMES,
+      chartSettings: () => ({ interval: '1h', range: null }),
+    });
+    book.start();
+    await settle();
+    return book;
+  };
+  return { kept, open };
+}
+const settle = () => vi.advanceTimersByTimeAsync(1_000);
+const shown = (book: LayoutsBook) => book.view().layouts;
+const names = (book: LayoutsBook) => shown(book)?.layouts.map((one) => one.name);
+const named = (book: LayoutsBook, name: string) => shown(book)!.layouts.find((one) => one.name === name)!;
+const change = async (book: LayoutsBook, update: (held: PerpLayouts) => PerpLayouts) => {
+  book.change(update, book.firstOf(first()));
+  await settle();
+};
+/** A layout of the person's own, its order column made wider by `by`. */
+const make = (name: string) => (held: PerpLayouts) => {
+  const made = ok(createLayout(held, 'chart-focus', name, MARKETS));
+  return withDesk(made, moveBorder(activeLayout(made).desk, '', 17));
+};
+const border = (book: LayoutsBook, name: string) => named(book, name).desk.panels.find((panel) => panel.id === 'order')!.grid.x;
+const moveIn = (name: string, to: number) => (held: PerpLayouts) => ({
+  ...held,
+  layouts: held.layouts.map((one) => (one.name === name ? { ...one, desk: moveBorder(one.desk, '', to) } : one)),
+});
+
+beforeEach(() => void vi.useFakeTimers({ now: new Date('2026-12-03T04:00:00Z') }));
+afterEach(() => void vi.useRealTimers());
+
+describe("the perp desk's layouts, kept with the account", () => {
+  it('a layout made on one device opens on another, on the market, interval and range it was left on; the other account sees none of it', async () => {
+    const [a, b] = [account(), account()];
+    const [laptop, desktop] = [device(), device()];
+    const one = await laptop.open('a', a.io);
+    await change(one, make('Scalp'));
+    await change(one, (held) => showing(held, on('SOL-PERP')));
+    const two = await desktop.open('a', a.io);
+    expect(names(two)).toEqual([...PRESETS, 'Scalp']);
+    expect(activeLayout(shown(two)!).name).toBe('Scalp');
+    expect(border(two, 'Scalp')).toBe(17);
+    expect(two.view()).toMatchObject({ waiting: false, opening: 'SOL-PERP', problem: null });
+    expect(named(two, 'Scalp').desk.panels.find((panel) => panel.type === 'chart')!.settings).toEqual({ interval: '1h', range: null });
+    // The other account, on both devices.
+    expect(shown(await laptop.open('b', b.io))).toBeNull();
+    expect(shown(await desktop.open('b', b.io))).toBeNull();
+    expect(b.held.writes).toBe(0);
+  });
+
+  it('first sign-in, layouts only on the device: they join the account, one saved by today’s build included, and no second account', async () => {
+    const [a, b] = [account(), account()];
+    const laptop = device();
+    // As today's build keeps them: under one key, no interval in a chart's settings.
+    const today = ok(createLayout(first(), 'trade', 'Scalp', MARKETS));
+    laptop.kept.set(LAYOUTS_KEY, JSON.stringify(today));
+    expect(shown(await laptop.open(null, null))!.layouts).toEqual(today.layouts);
+    const one = await laptop.open('a', a.io);
+    expect(names(one)).toEqual([...PRESETS, 'Scalp']);
+    expect(a.names()).toEqual([...PRESETS, 'Scalp']);
+    expect(shown(await laptop.open('b', b.io))).toBeNull();
+    // Once: opened again, the account has each layout once; signed out, the device still has its own.
+    expect(names(await laptop.open('a', a.io))).toEqual([...PRESETS, 'Scalp']);
+    expect(shown(await laptop.open(null, null))!.layouts).toEqual(today.layouts);
+  });
+
+  it('first sign-in, layouts only on the account: they open here, and presets nobody arranged here add nothing', async () => {
+    const a = account();
+    await change(await device().open('a', a.io), make('Scalp'));
+    const before = structuredClone(a.held);
+    const laptop = device();
+    laptop.kept.set(LAYOUTS_KEY, JSON.stringify(first()));
+    expect(names(await laptop.open('a', a.io))).toEqual([...PRESETS, 'Scalp']);
+    expect(a.held).toEqual(before);
+  });
+
+  it('first sign-in, both with the same name: both are kept, the device’s under a free name', async () => {
+    const a = account();
+    await change(await device().open('a', a.io), make('Scalp'));
+    const laptop = device();
+    const mine = moveIn('Scalp', 12)(ok(createLayout(first(), 'chart-focus', 'Scalp', MARKETS)));
+    laptop.kept.set(LAYOUTS_KEY, JSON.stringify(mine));
+    const book = await laptop.open('a', a.io);
+    expect(a.names()).toEqual([...PRESETS, 'Scalp', 'Scalp 2']);
+    expect([border(book, 'Scalp'), border(book, 'Scalp 2')]).toEqual([17, 12]);
+  });
+
+  it('a stale save from a second device changes only its own layout, and brings back none deleted since', async () => {
+    const a = account();
+    const one = await device().open('a', a.io);
+    await change(one, make('Scalp'));
+    await change(one, make('Swing'));
+    const two = await device().open('a', a.io);
+    // The first device edits Scalp and deletes Two charts; the second, still on the older list, edits Swing and Two charts.
+    await change(one, moveIn('Scalp', 14));
+    await change(one, (held) => ok(deleteLayout(held, held.layouts.find((each) => each.name === 'Two charts')!.id)));
+    await change(two, (held) => moveIn('Two charts', 15)(moveIn('Swing', 12)(held)));
+    expect(a.names()).toEqual([...PRESETS.filter((name) => name !== 'Two charts'), 'Scalp', 'Swing']);
+    expect(names(two)).toEqual(a.names());
+    expect([border(two, 'Scalp'), border(two, 'Swing')]).toEqual([14, 12]);
+  });
+
+  it('a change kept offline does not replace a newer one to the same layout', async () => {
+    const a = account();
+    const one = await device().open('a', a.io);
+    await change(one, make('Scalp'));
+    const two = await device().open('a', a.io);
+    a.held.refuse = 'unavailable';
+    await change(two, moveIn('Scalp', 12));
+    a.held.refuse = null;
+    await change(one, moveIn('Scalp', 14));
+    two.retry();
+    await settle();
+    expect([border(one, 'Scalp'), border(two, 'Scalp')]).toEqual([14, 14]);
+  });
+
+  it('a refused save says so, the desk keeps the change on this device, and the next visit saves it', async () => {
+    const a = account();
+    const laptop = device();
+    const book = await laptop.open('a', a.io);
+    a.held.refuse = 'identity.desk_layout_cap_exceeded';
+    await change(book, make('Scalp'));
+    expect(book.view().problem).toEqual({ kind: 'unsaved', code: 'identity.desk_layout_cap_exceeded' });
+    expect(names(book)).toContain('Scalp');
+    expect(a.held.value).toBeNull();
+    a.held.refuse = null;
+    const next = await laptop.open('a', a.io);
+    expect(next.view().problem).toBeNull();
+    expect(a.names()).toContain('Scalp');
+  });
+
+  it('an account that cannot be read, or does not answer, leaves the desk on this device’s copy', async () => {
+    const a = account();
+    const laptop = device();
+    await change(await laptop.open('a', a.io), make('Scalp'));
+    a.held.down = true;
+    const book = await laptop.open('a', a.io);
+    expect(book.view()).toMatchObject({ waiting: false, opening: 'BTC-PERP', problem: { kind: 'unread' } });
+    expect(names(book)).toContain('Scalp');
+    a.held.down = false;
+    book.retry();
+    await settle();
+    expect(book.view().problem).toBeNull();
+    const silent = await laptop.open('a', { ...a.io, read: () => new Promise(() => undefined) });
+    expect(silent.view().waiting).toBe(true);
+    await vi.advanceTimersByTimeAsync(OPEN_WAIT_MS);
+    expect(silent.view().waiting).toBe(false);
+    expect(names(silent)).toContain('Scalp');
+  });
+
+  it('a save whose reply was lost is made once', async () => {
+    const a = account();
+    const book = await device().open('a', a.io);
+    a.held.loseReply = true;
+    await change(book, make('Scalp'));
+    expect(book.view().problem).toBeNull();
+    await change(book, (held) => ok(renameLayout(held, held.active, 'Swing')));
+    expect(a.names()).toEqual([...PRESETS, 'Swing']);
+  });
+
+  it("the spot desk's saved layouts are unchanged", async () => {
+    const spot = saveAs(
+      EMPTY_DESK_LAYOUTS,
+      { name: 'Scalp', symbol: 'BTC/USDT', interval: '15m', desk: presetLayout('advanced') },
+      new Date(),
+    );
+    const a = account(spot);
+    await change(await device().open('a', a.io), make('Scalp'));
+    const { perps, ...rest } = a.held.value!;
+    expect(rest).toEqual(spot);
+    expect(perps?.layouts.map((one) => one.name)).toContain('Scalp');
+  });
+
+  it('signed out, layouts stay on this device, on the market they were left on', async () => {
+    const laptop = device();
+    const book = await laptop.open(null, null);
+    expect(book.view()).toMatchObject({ layouts: null, waiting: false, opening: null });
+    await change(book, (held) => showing(make('Scalp')(held), on('SOL-PERP')));
+    const again = await laptop.open(null, null);
+    expect(names(again)).toContain('Scalp');
+    expect(leftOn(shown(again)!)).toBe('SOL-PERP');
+    expect(again.view().opening).toBe('SOL-PERP');
+  });
+});

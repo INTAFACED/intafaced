@@ -11,6 +11,7 @@ import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { P2pError, P2pService } from './p2p-service.js';
 import { parsePairLimits } from './take-limits.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 /**
  * P-trade-orders-19: cancel with a reason from the caller's side's list, the seller's cancellation request parked until
@@ -95,7 +96,7 @@ describe('svc-p2p cancel with a reason and the parked cancellation request (P-tr
     await ledger.post(
       recipes.deposit({ userId: MAKER, assetId: ASSET, amount: parseAmount('500'), rail: 'test', railRef: `${MAKER}:fund` }),
     );
-    p2p = new P2pService(sql, ledger, new MemoryEventBus('svc-p2p'), {
+    p2p = new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
       instruments,
       feeBps: 0,
       deadlines: {

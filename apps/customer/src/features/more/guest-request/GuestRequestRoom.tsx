@@ -1,19 +1,22 @@
 // volt-room: /support/guest/request
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
+import { SUPPORT_GUEST_REPLY } from '@intafaced/contracts/support-guest-reply-procedures';
+import { SUPPORT_GUEST_THREAD } from '@intafaced/contracts/support-guest-thread-procedures';
 import { SUPPORT_GUEST_REQUEST_PATH } from '@intafaced/contracts/support-guest';
 import { Button, Field, Tag } from '@intafaced/ui/lit';
 import { ReadingTemplate, ServiceOffNotice, TextAreaField } from '@intafaced/ui/lit/templates';
 import { useDataEnv } from '../../../data/hooks';
-import { writeContract, type ContractData } from '../../../shared/contract-call';
+import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import type { ApiResult } from '../../../shared/api';
 import { serviceOffCopy } from '../../../shared/service-off';
+import { held, useResource } from '../../../shared/resource';
 import { customerStatus } from '../support-desk';
 import { deskCopy } from '../support-desk-copy';
 import { guestCopy } from '../support-guest-copy';
-import { guestRefusalWords, guestReply, guestThread, keptToken, refusalCode } from '../support-guest';
+import { guestRefusalWords, keptToken, refusalCode } from '../support-guest';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
-type Thread = ContractData<typeof guestThread>;
+type Thread = ProcedureOutput<typeof SUPPORT_GUEST_THREAD>;
 type GuestT = ReturnType<typeof guestCopy.useCopy>['t'];
 
 /** Whose turn a request is, as the desk says it, with a tag's tone: waiting on you reads accent, solved reads up. */
@@ -65,29 +68,32 @@ export function GuestRequestRoom() {
   const [note, setNote] = useState<'replySent' | 'replyFailed' | null>(null);
   const replyKey = useRef(`guest-reply:${crypto.randomUUID()}`);
 
-  async function load() {
-    if (!access) return;
-    const answer = await writeContract(api, guestThread, { access, limit: 100 });
-    if (answer.ok) setThread(answer.data);
-    else setRefusal(answer);
-  }
-  useEffect(() => {
-    void load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const read = useResource(
+    (signal) =>
+      access
+        ? api.call(SUPPORT_GUEST_THREAD, { access, limit: 100 }).then((answer) => {
+            if (!signal.aborted) {
+              if (answer.ok) setThread(answer.data);
+              else setRefusal(answer);
+            }
+            return answer;
+          })
+        : held<Thread>(),
+    'support-guest-thread',
+  );
 
   async function send(event: FormEvent) {
     event.preventDefault();
     if (busy || !reply.trim()) return;
     setBusy(true);
     setNote(null);
-    const answer = await writeContract(api, guestReply, { access, body: reply.trim(), clientRequestId: replyKey.current });
+    const answer = await api.call(SUPPORT_GUEST_REPLY, { access, body: reply.trim(), clientRequestId: replyKey.current });
     setBusy(false);
     if (answer.ok) {
       replyKey.current = `guest-reply:${crypto.randomUUID()}`;
       setReply('');
       setNote('replySent');
-      await load();
+      read.reload();
     } else setNote('replyFailed');
   }
 

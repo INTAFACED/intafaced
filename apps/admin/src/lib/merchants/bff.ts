@@ -1,5 +1,5 @@
 import 'server-only';
-import { explainRefusal } from './registry-model';
+import { explainRefusal, OUTCOME_UNKNOWN } from './registry-model';
 import type { PayCallResult } from './pay-call';
 
 /**
@@ -46,7 +46,9 @@ export function fromFailure<T>(
     case 'not_found':
       return refusal(options.notFoundCode ?? 'registries.not_found', '', 404, result.requestId);
     case 'unavailable':
-      return refusal(null, '', 503, result.requestId);
+      return result.uncertain
+        ? json({ ok: false, refusal: { ...OUTCOME_UNKNOWN, code: null, requestId: result.requestId } }, 503)
+        : refusal(null, '', 503, result.requestId);
     default:
       return refusal(null, '', 502, result.requestId);
   }

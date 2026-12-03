@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useId, useRef, useState } from 'react';
 import {
   ACADEMY_ASSESSMENT_ANSWER,
   ACADEMY_ASSESSMENT_CURRENT,
@@ -10,6 +10,8 @@ import { type AcademyQuiz, type AcademyQuizAttempt, type AcademyQuizReview } fro
 import type { ApiResult } from '../../shared/api';
 import { usePreferences } from '../../shared/preferences';
 import { useResource } from '../../shared/resource';
+import { useKept } from '../../shared/kept';
+import { useInterval, useMounted } from '../../shared/outside';
 import { Button, Radio } from '@intafaced/ui/lit';
 import { StatusChip } from '@intafaced/ui/lit/templates';
 import { useApi, useSession } from '../session';
@@ -24,29 +26,11 @@ export type History = { status: 'loading' } | { status: 'ready'; data: Attempt[]
 
 /** This account's attempts at one assessment, read from Academy. A refresh keeps the last answer on screen while it runs. */
 function useAttemptHistory(slug: string) {
-  const api = useApi();
-  const [history, setHistory] = useState<History>({ status: 'loading' });
-  const [refreshing, setRefreshing] = useState(false);
-  const live = useRef(true);
-  const latest = useRef(0);
-  const refresh = useCallback(async (): Promise<ApiResult<Attempt[]>> => {
-    const mine = ++latest.current;
-    setRefreshing(true);
-    const result = await readAttempts(api, slug);
-    if (live.current && latest.current === mine) {
-      setHistory(result.ok ? { status: 'ready', data: result.data } : { status: 'failed', failure: result });
-      setRefreshing(false);
-    }
-    return result;
-  }, [api, slug]);
-  useEffect(() => {
-    live.current = true;
-    void refresh();
-    return () => {
-      live.current = false;
-    };
-  }, [refresh]);
-  return { history, refreshing, refresh };
+  const api = useApi(),
+    { userId } = useSession();
+  const { resource, reload } = useResource((signal) => readAttempts(api, slug, signal), `academy-attempts:${userId}:${slug}`);
+  const history: History = useKept(resource.status === 'loading' ? null : resource) ?? { status: 'loading' };
+  return { history, refresh: reload };
 }
 
 /** The lesson's own self-check questions: study prompts from the lesson text. Nothing here is sent or scored. */
@@ -286,7 +270,8 @@ export function TimedQuizView(props: TimedQuizViewProps) {
  * second Start, scores a Finish once, and an answer is the latest choice. A lost reply is settled by reading again.
  */
 function TimedQuiz({ quiz, onFinished }: { quiz: AcademyQuiz; onFinished?: () => void }) {
-  const api = useApi();
+  const api = useApi(),
+    { userId } = useSession();
   const { history, refresh } = useAttemptHistory(quiz.slug);
   const [attempt, setAttempt] = useState<AcademyQuizAttempt | null>(null);
   const [resumed, setResumed] = useState(false);
@@ -298,17 +283,11 @@ function TimedQuiz({ quiz, onFinished }: { quiz: AcademyQuiz; onFinished?: () =>
   const [problem, setProblem] = useState<Failure | null>(null);
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
   const inFlight = useRef(false);
-  const live = useRef(true);
+  const live = useMounted(true);
   const clockEnd = useRef<number | null>(null);
   // Answers save one after another, in the order chosen, and Finish waits for them: the last choice is the one scored.
   const saves = useRef<Promise<void>>(Promise.resolve());
   const latestSave = useRef(0);
-  useEffect(() => {
-    live.current = true;
-    return () => {
-      live.current = false;
-    };
-  }, []);
 
   const show = useCallback(
     (next: AcademyQuizAttempt | null) => {
@@ -334,17 +313,20 @@ function TimedQuiz({ quiz, onFinished }: { quiz: AcademyQuiz; onFinished?: () =>
     );
 
   // A refresh or another device: the open attempt comes back with the same deadline and the answers saved so far.
-  useEffect(() => {
-    void api.call(ACADEMY_ASSESSMENT_CURRENT, { slug: quiz.slug }).then((r) => {
-      if (!live.current) return;
-      if (!r.ok) return setProblem(r);
-      if (r.data) {
-        setResumed(true);
-        setPosition(firstOpen(r.data));
-        show(r.data);
-      }
-    });
-  }, [api, quiz.slug]);
+  useResource(
+    (signal) =>
+      api.call(ACADEMY_ASSESSMENT_CURRENT, { slug: quiz.slug }).then((r) => {
+        if (!live.current || signal.aborted) return r;
+        if (!r.ok) setProblem(r);
+        else if (r.data) {
+          setResumed(true);
+          setPosition(firstOpen(r.data));
+          show(r.data);
+        }
+        return r;
+      }),
+    `academy-assessment-current:${userId}:${quiz.slug}`,
+  );
 
   const run = async (request: () => Promise<void>) => {
     if (inFlight.current) return;
@@ -372,18 +354,19 @@ function TimedQuiz({ quiz, onFinished }: { quiz: AcademyQuiz; onFinished?: () =>
       onFinished?.();
     });
 
-  useEffect(() => {
-    if (clockEnd.current === null || !attempt || attempt.result) return;
-    const tick = window.setInterval(() => {
-      const left = Math.max(0, Math.ceil((clockEnd.current! - performance.now()) / 1000));
+  const clockStopped = useRef<AcademyQuizAttempt | null>(null);
+  useInterval(
+    () => {
+      if (clockEnd.current === null || !attempt || attempt.result || clockStopped.current === attempt) return;
+      const left = Math.max(0, Math.ceil((clockEnd.current - performance.now()) / 1000));
       setSecondsLeft(left);
       if (left === 0) {
-        window.clearInterval(tick);
+        clockStopped.current = attempt;
         void finish(attempt.attemptId, true);
       }
-    }, 1000);
-    return () => window.clearInterval(tick);
-  }, [attempt]);
+    },
+    attempt && attempt.result === null && attempt.secondsLeft !== null ? 1000 : null,
+  );
 
   const start = () =>
     run(async () => {

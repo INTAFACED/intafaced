@@ -6,7 +6,7 @@ import { navigate } from '../../../app/location';
 import type { ApiResult } from '../../../shared/api';
 import { usePreferences } from '../../../shared/preferences';
 import type { Resource } from '../../../shared/resource';
-import { stamp } from '../../../screens/money/time';
+import { stamp } from '../../../shared/time';
 import { t as copyText } from '../copy';
 import { useMiningHealth, type MiningTab } from '../MiningAvailability';
 import {

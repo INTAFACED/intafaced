@@ -11,7 +11,13 @@ import type { Sql } from 'postgres';
 import { assertDelegateCannotGrant } from './auth-service.js';
 import type { ApiKeyMinter } from './mint-api-key-ip.js';
 import { rotateApiKey, type RotatedApiKey } from './rotate-api-key.js';
-import { assertOwnLiveApiKey, assertOwnLiveSession, redeemRecoveryCode, type RecoveryRedeemCode } from './recovery-redeem.js';
+import {
+  assertOwnLiveApiKey,
+  assertOwnLiveSession,
+  assertOwnLiveSessionLocked,
+  redeemRecoveryCode,
+  type RecoveryRedeemCode,
+} from './recovery-redeem.js';
 
 export class RedeemRecoveryRotateError extends Error {
   constructor(
@@ -43,13 +49,28 @@ export async function rotateApiKeyAfterRecoveryCode(
   // Grantor limits are checked before the claim too, so they answer the same for any code.
   assertDelegateCannotGrant(input.grantorKid);
   assertDelegatableScopes(old.scopes, input.grantorScopes);
-  return redeemRecoveryCode(sql, { userId: input.userId, code: input.code, make }, async () => {
-    const rotated = await rotateApiKey(minter, sql, {
+  return redeemRecoveryCode(
+    sql,
+    {
       userId: input.userId,
-      keyId: input.keyId,
-      grantorScopes: input.grantorScopes,
-      grantorKid: input.grantorKid,
-    });
-    return { ...rotated, sessionId: live.id };
-  });
+      code: input.code,
+      make,
+      beforeCode: async (tx) => {
+        await assertOwnLiveSessionLocked(tx, input.userId, live.id);
+      },
+    },
+    async (tx) => {
+      const txMinter: ApiKeyMinter = {
+        createApiKey: (create) => minter.createApiKey({ ...create, executor: tx }),
+        revokeApiKey: (userId, keyId, cause) => minter.revokeApiKey(userId, keyId, cause, tx),
+      };
+      const rotated = await rotateApiKey(txMinter, tx, {
+        userId: input.userId,
+        keyId: input.keyId,
+        grantorScopes: input.grantorScopes,
+        grantorKid: input.grantorKid,
+      });
+      return { ...rotated, sessionId: live.id };
+    },
+  );
 }

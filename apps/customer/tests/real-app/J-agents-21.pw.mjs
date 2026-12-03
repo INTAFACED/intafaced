@@ -1129,12 +1129,36 @@ test(`${J} #11 Opens the connection's Activity: one row per call so far, refused
   await stepPicture(page);
 });
 
+/** One call to Edge signed with a specific agent API key (without altering the primary assistant's call log). */
+async function callWithAgentKey({ agentKey, agentSecret }, method, route, body) {
+  const raw = body === undefined ? undefined : JSON.stringify(body);
+  const res = await fetch(`${EDGE}${route}`, {
+    method,
+    headers: {
+      origin: ORIGIN,
+      authorization: `Bearer ${agentKey}`,
+      ...VERSION_PIN,
+      ...(raw ? { 'content-type': 'application/json' } : {}),
+      ...(agentSecret ? signedHeaders(agentSecret, { method, path: route, body: raw ?? '' }) : {}),
+    },
+    body: raw,
+  });
+  const text = await res.text();
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    parsed = text;
+  }
+  return { status: res.status, body: parsed };
+}
+
 test(`${J} #12 Revokes the assistant while it has a resting TEST order: the next call with the key refuses auth.api_key_revoked; the resting order is cancelled once on the venue; our copy of the venue agent key is dropped and the wallet is asked to sign the venue's revoke; the perp position stays in the agent account`, async ({
   page,
   stepPicture,
 }) => {
-  test.setTimeout(300_000);
-  const { session } = await person();
+  test.setTimeout(360_000);
+  const { session, passkey } = await person();
   const { accountId, subAccount } = state();
   const { agentKeyId } = await assistantKey();
   const sub = await acct(owner(), subAccount);
@@ -1162,6 +1186,35 @@ test(`${J} #12 Revokes the assistant while it has a resting TEST order: the next
   const lockedBefore = toUnits(usdcOf((await record('/balances', { account: sub })).value).locked);
   // The venue lists the agent permission behind the assistant's key on the agent account.
   expect((await record('/agents', { account: sub })).value.map((x) => x.address.toLowerCase())).toContain(agentAddress);
+
+  // Connect a second live agent API key to the same agent account before revoke: after revoking the first assistant
+  // (and before the wallet signs the venue's revoke, while the venue still trusts agentAddress), this still-live key
+  // reaches svc-trade directly so the test proves our side can't sign with the dropped venue agent key.
+  const stepUpOpts = await session.post('/api/identity/trpc/auth.stepUpOptions', {});
+  const challenge = stepUpOpts.body?.result?.data?.challenge;
+  expect(challenge, JSON.stringify(stepUpOpts.body).slice(0, 300)).toBeTruthy();
+  const madeLive = await session.post('/api/identity/trpc/developerKeys.create', {
+    name: 'TEST assistant (revoke check)',
+    scopes: ['trade:read', 'trade:write'],
+    kind: 'agent',
+    requestId: `${J}:${accountId}:revoke-check-key`,
+    factorProof: { webauthn: await passkey.assertion(challenge) },
+  });
+  run.write({ passkey: passkey.saved() });
+  expect(madeLive.status, JSON.stringify(madeLive.body).slice(0, 300)).toBe(200);
+  const { record: liveRecord, key: liveAgentKey, signingSecret: liveAgentSecret } = madeLive.body.result.data;
+  const liveStepUp = await confirmStepUp(session, passkey, {
+    scope: 'trade.step_up.venue.agentConnect',
+    purpose: 'venue.agentConnect',
+    target: liveRecord.id,
+    fields: { keyId: liveRecord.id, accountId },
+  });
+  run.write({ passkey: passkey.saved() });
+  const liveConnected = body200(
+    await session.post(`${BASE}/${accountId}/connections`, { keyId: liveRecord.id, stepUpApprovalId: liveStepUp }),
+  );
+  expect(liveConnected).toMatchObject({ keyId: liveRecord.id, accountId, subAccount });
+  const liveKey = { keyId: liveRecord.id, agentKey: liveAgentKey, agentSecret: liveAgentSecret };
 
   // The person revokes the assistant in the app, their own TEST wallet connected in the room: they press Revoke on the
   // assistant's row. The page sends their two calls: identity switches the API key off, and the assistant is revoked on
@@ -1212,14 +1265,60 @@ test(`${J} #12 Revokes the assistant while it has a resting TEST order: the next
   expect(revoked.cancels).toEqual([
     { orderKey: `agent:order:${agentKeyId}:revoke-rest`, venueClientOrderId: cloid, symbol: 'BTC-USDC', state: 'cancelled' },
   ]);
-  expect((await record('/order-by-client-id', { account: sub, venueClientOrderId: cloid })).value).toMatchObject({ status: 'canceled' });
-  expect((await record('/open-orders', { account: sub })).value).toEqual([]);
+  await expect
+    .poll(async () => (await record('/order-by-client-id', { account: sub, venueClientOrderId: cloid })).value, { timeout: 15_000 })
+    .toMatchObject({ status: 'canceled' });
+  await expect.poll(async () => (await record('/open-orders', { account: sub })).value, { timeout: 15_000 }).toEqual([]);
   expect(toUnits(usdcOf((await record('/balances', { account: sub })).value).locked) < lockedBefore).toBe(true);
 
-  // Our copy of the venue agent key is dropped, and the wallet is asked to sign the venue's revoke of that agent: the
-  // person's own wallet, on the agent account.
+  // Our copy of the venue agent key is dropped (both memory and storage), and the wallet is asked to sign the venue's
+  // revoke of that agent: the person's own wallet, on the agent account.
   expect(revoked.agentKeyDropped).toBe(true);
   expect(revoked.agent).toEqual({ address: agentAddress, onVenue: true });
+  expect((await record('/agents', { account: sub })).value.map((x) => x.address.toLowerCase())).toContain(agentAddress);
+  // Prove our side can't sign with that agent key while the venue still trusts it (onVenue: true): the second, still-live
+  // API key on the same account reaches svc-trade and is refused agents.agent_revoked with nothing signed or placed,
+  // before and after a svc-trade restart, and no key can be connected to the account.
+  const orderAfterDrop = (clientOrderId) => ({
+    clientOrderId,
+    symbol: 'BTC-USDC',
+    side: 'buy',
+    type: 'limit',
+    amount: '0.0002',
+    price: '50000',
+    timeInForce: 'GTC',
+  });
+  refused(
+    await callWithAgentKey(liveKey, 'POST', '/api/v1/venue/agent/orders', orderAfterDrop('after-drop-live-key')),
+    409,
+    'agents.agent_revoked',
+  );
+  refused(
+    await session.get(`/api/v1/venue/orders/by-key?actionKey=${encodeURIComponent(`agent:order:${liveKey.keyId}:after-drop-live-key`)}`),
+    404,
+    'trade.venue_action_unknown',
+  );
+  expect((await record('/open-orders', { account: sub })).value).toEqual([]);
+  refused(await session.post(`${BASE}/${accountId}/connections`, { keyId: liveKey.keyId }), 409, 'agents.agent_revoked');
+  restartTrade({ LOCAL_STACK_USER_VENUE: 'on' });
+  await settleSockets();
+  refused(
+    await callWithAgentKey(liveKey, 'POST', '/api/v1/venue/agent/orders', orderAfterDrop('after-drop-restart')),
+    409,
+    'agents.agent_revoked',
+  );
+  refused(
+    await session.get(`/api/v1/venue/orders/by-key?actionKey=${encodeURIComponent(`agent:order:${liveKey.keyId}:after-drop-restart`)}`),
+    404,
+    'trade.venue_action_unknown',
+  );
+  expect((await record('/open-orders', { account: sub })).value).toEqual([]);
+  // Clean up the second key's connection before the wallet signs, so the page's post-revoke connections table stays empty.
+  body200(await session.post('/api/identity/trpc/developerKeys.revoke', { keyId: liveKey.keyId }));
+  const liveEnded = body200(await session.post(`${BASE}/connections/${liveKey.keyId}/revoke`, {}));
+  expect(liveEnded.agentKeyDropped).toBe(true);
+  expect(liveEnded.cancels).toEqual([]);
+
   expect(revoked.next).toMatchObject({ step: 'revoke_agent', actionKey: `agent:account:${accountId}:revoke`, signed: false });
   expect(revoked.next.prepared.intent).toEqual({ kind: 'revoke_agent', agentAddress });
   expect(revoked.next.prepared.signer).toEqual({ role: 'owner', address: owner() });
@@ -1237,6 +1336,7 @@ test(`${J} #12 Revokes the assistant while it has a resting TEST order: the next
   const asked = JSON.parse(testWallet.requests[0].params[1]);
   expect(asked.primaryType).toBe(revoked.next.prepared.typedData.primaryType);
   expect(asked.message).toEqual(revoked.next.prepared.typedData.message);
+  expect(signed.agentKeyDropped).toBe(true);
   expect(signed.agent).toEqual({ address: agentAddress, onVenue: false });
   expect(signed.next).toBeNull();
   expect((await record('/agents', { account: sub })).value.map((x) => x.address.toLowerCase())).not.toContain(agentAddress);
@@ -1250,6 +1350,7 @@ test(`${J} #12 Revokes the assistant while it has a resting TEST order: the next
   // Once: the revoke again sends nothing more, and still names the one cancel.
   const again = body200(await session.post(`${BASE}/connections/${agentKeyId}/revoke`, {}));
   expect(again.cancels).toEqual(revoked.cancels);
+  expect(again.agentKeyDropped).toBe(true);
   expect(again.next).toBeNull();
 
   // The perp position stays in the agent account, as the venue reports it, and the account's row still reads Open.

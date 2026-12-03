@@ -23,9 +23,17 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, STATE, testChain }) => ({
     ...(process.env.LOCAL_STACK_P2P_REFERENCE_FEED === 'on'
       ? { LOCAL_TEST_P2P_REFERENCE_PRICES: JSON.stringify({ 'USDT/EUR': '0.92' }) }
       : {}),
+    // The TEST reference door (J-p2p-03 #3): a signed stack call publishes a TEST reference for one pair, or none, while
+    // svc-p2p runs, so a journey moves it and sees an ad hidden outside the price band and restored. It publishes nothing
+    // until called, so the stack still starts with no reference, as production does.
+    LOCAL_TEST_P2P_REFERENCE_DOOR: 'on',
     // The stack's one custody switch, as svc-ledger's (ledger.mjs). Off, as launch runs it, the ledger escrow is refused by
     // name and the contract escrow is the escrow (J-p2p-21).
     LEDGER_CUSTODY_LAYER: startCustodyLayer(),
+    // The TEST age door (packages/service-kit test-age.ts): a journey makes a held take quote end now instead of waiting
+    // out the 120 s window below (J-p2p-01 #4). svc-p2p refuses to start with it outside APP_ENV dev/test or under
+    // NODE_ENV=production.
+    TEST_AGE_DOOR: 'on',
     P2P_FEE_BPS: '0',
     P2P_ESCROW_DEADLINE_SECONDS: '120',
     // 180, not the 900 a person would get: the order-history journey waits for a real payment timeout.

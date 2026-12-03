@@ -1,17 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import {
-  Button,
-  Checkbox,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  Field,
-  Input,
-  KeyValue,
-} from '@intafaced/ui';
+import { Button, Checkbox, Field, Radio } from '@intafaced/ui/lit';
+import { DecimalInput, Dialog } from '@intafaced/ui/lit/templates';
+import { KeyValue } from './kit';
 import type { Listing } from '../../../features/trade/trade-api';
 import { dec } from '../../../data/decimal';
 import { displayAmount } from '../../../shared/money';
@@ -21,6 +11,7 @@ import { bpsText, deskState } from './desk';
 import { roomCopy } from './copy';
 import type { WriteGuard } from './guard';
 import { InfoNote, RefusalNote } from './parts';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 type Step = 1 | 2 | 3 | 4;
 
@@ -44,10 +35,9 @@ export function SizingChoices({ value, onChange, name }: { value: SizingChoice; 
       <legend className="cb-label">{t('How each copy is sized')}</legend>
       <div role="radiogroup" aria-label={t('How each copy is sized')}>
         {options.map((o) => (
-          <label key={o.mode} className="cb-check">
-            <input type="radio" name={name} checked={value === o.mode} onChange={() => onChange(o.mode)} />
-            <span>{o.label}</span>
-          </label>
+          <Radio key={o.mode} className="cb-check" name={name} checked={value === o.mode} onSelect={() => onChange(o.mode)}>
+            {o.label}
+          </Radio>
         ))}
       </div>
     </fieldset>
@@ -197,217 +187,234 @@ export function FollowWizard({
 
   const asset = quote ?? '';
   const share = bpsText(desk?.leaderShareBps ?? null);
-  return (
+  return open ? (
     <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        onOpenChange(next);
-        if (!next) reset();
+      title={t('Follow a leader')}
+      closeLabel={t('Close')}
+      onClose={() => {
+        onOpenChange(false);
+        reset();
       }}
     >
-      <DialogContent className="cb-dialog">
-        <DialogHeader>
-          <DialogTitle>{t('Follow a leader')}</DialogTitle>
-          <DialogDescription>
-            {t('Step {step} of 4. You set every limit. A leader’s order is only a suggestion.', { step })}
-          </DialogDescription>
-        </DialogHeader>
+      <p className="lt-hint">{t('Step {step} of 4. You set every limit. A leader’s order is only a suggestion.', { step })}</p>
 
-        {state && !state.open ? (
-          <InfoNote tone="warn">
-            {t('Copy trading is closed right now, so the final step will be refused. Nothing is followed and no money moves.')}
-          </InfoNote>
-        ) : null}
+      {state && !state.open ? (
+        <InfoNote tone="warn">
+          {t('Copy trading is closed right now, so the final step will be refused. Nothing is followed and no money moves.')}
+        </InfoNote>
+      ) : null}
 
-        {step === 1 ? (
-          <div className="lt-stack">
-            {listed ? (
-              <KeyValue items={[{ label: t('Leader'), value: listed.displayName }]} />
+      {step === 1 ? (
+        <div className="lt-stack">
+          {listed ? (
+            <KeyValue items={[{ label: t('Leader'), value: listed.displayName }]} />
+          ) : (
+            <Field
+              label={t('Leader’s code')}
+              hint={t('The code the leader gave you')}
+              error={show(problems.leader)}
+              required
+              value={leader}
+              onChange={(e) => setLeader(e.target.value)}
+              maxLength={120}
+              autoComplete="off"
+            />
+          )}
+          <Field
+            label={t('Your country')}
+            hint={t('Two letters. Copy trading is only offered in some countries.')}
+            error={show(problems.region)}
+            required
+            value={region}
+            onChange={(e) => setRegion(e.target.value.toUpperCase())}
+            maxLength={2}
+            autoComplete="country"
+          />
+        </div>
+      ) : null}
+
+      {step === 2 ? (
+        <div className="lt-stack">
+          <fieldset className="cb-fieldset">
+            <legend className="cb-label">{t('Markets you allow')}</legend>
+            {markets.length === 0 ? (
+              <InfoNote>{t('No markets are open for copying right now.')}</InfoNote>
             ) : (
-              <Field label={t('Leader’s code')} hint={t('The code the leader gave you')} error={show(problems.leader)} required>
-                <Input kind="text" value={leader} onValueChange={setLeader} maxLength={120} autoComplete="off" />
-              </Field>
+              <ul className="cb-checklist">
+                {markets.map((market) => (
+                  <li key={market.symbol}>
+                    <Checkbox
+                      checked={picked.includes(market.symbol)}
+                      onCheckedChange={(checked) =>
+                        setPicked((p) => (checked ? [...p, market.symbol] : p.filter((s) => s !== market.symbol)))
+                      }
+                    >
+                      {market.symbol}
+                    </Checkbox>
+                  </li>
+                ))}
+              </ul>
             )}
-            <Field
-              label={t('Your country')}
-              hint={t('Two letters. Copy trading is only offered in some countries.')}
-              error={show(problems.region)}
-              required
-            >
-              <Input kind="text" value={region} onValueChange={(v) => setRegion(v.toUpperCase())} maxLength={2} autoComplete="country" />
-            </Field>
-          </div>
-        ) : null}
-
-        {step === 2 ? (
-          <div className="lt-stack">
-            <fieldset className="cb-fieldset">
-              <legend className="cb-label">{t('Markets you allow')}</legend>
-              {markets.length === 0 ? (
-                <InfoNote>{t('No markets are open for copying right now.')}</InfoNote>
-              ) : (
-                <ul className="cb-checklist">
-                  {markets.map((market) => (
-                    <li key={market.symbol}>
-                      <label>
-                        <Checkbox
-                          checked={picked.includes(market.symbol)}
-                          onCheckedChange={(checked) =>
-                            setPicked((p) => (checked ? [...p, market.symbol] : p.filter((s) => s !== market.symbol)))
-                          }
-                        />
-                        <span>{market.symbol}</span>
-                      </label>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {show(problems.markets || problems.mixedQuote) ? (
-                <p className="cb-error" role="alert">
-                  {problems.markets || problems.mixedQuote}
-                </p>
-              ) : null}
-            </fieldset>
-            <InfoNote>{t('Only the leader’s trades in these markets can be copied. Nothing else.')}</InfoNote>
-          </div>
-        ) : null}
-
-        {step === 3 ? (
-          <div className="lt-stack">
-            <Field label={t('Most per order ({asset})', { asset })} error={show(problems.perOrder)} required>
-              <Input kind="decimal" value={perOrder} onValueChange={setPerOrder} precision={8} trailing={asset} />
-            </Field>
-            <Field
-              label={t('Most in total ({asset})', { asset })}
-              hint={t('All copied orders together can never go past this.')}
-              error={show(problems.aggregate)}
-              required
-            >
-              <Input kind="decimal" value={aggregate} onValueChange={setAggregate} precision={8} trailing={asset} />
-            </Field>
-            <InfoNote>
-              {desk?.minInvestment
-                ? t('Minimum investment: {min} {asset}', { min: displayAmount(desk.minInvestment), asset })
-                : t('The platform hasn’t set a minimum investment, so no copy can start.')}
-            </InfoNote>
-            {show(problems.belowMin) ? (
+            {show(problems.markets || problems.mixedQuote) ? (
               <p className="cb-error" role="alert">
-                {problems.belowMin}
+                {problems.markets || problems.mixedQuote}
               </p>
             ) : null}
-            <KeyValue
-              items={[
-                {
-                  label: t('Free {asset} now', { asset }),
-                  value: balances.status === 'ready' ? `${displayAmount(balances.data[asset]?.free ?? '0')} ${asset}` : t('Balance unread'),
-                },
-                { label: t('Reserved for this copy'), value: aggregate ? `${displayAmount(aggregate)} ${asset}` : t('Not set') },
-              ]}
-            />
-            {show(problems.reserve) ? (
-              <p className="cb-error" role="alert">
-                {problems.reserve}
-              </p>
-            ) : null}
-            <SizingChoices value={sizing} onChange={setSizing} name="copy-sizing" />
-            {sizing === 'multiplier' ? (
-              <p className="cb-error" role="alert">
-                {problems.sizing}
-              </p>
-            ) : null}
-            {sizing === 'smart_sync' ? (
-              <InfoNote>
-                {t(
-                  'Smart sync copies each of the leader’s orders scaled by your most in total over the leader’s balance when you start, never past your limits.',
-                )}
-              </InfoNote>
-            ) : null}
-            {useFixed ? (
-              <Field
-                label={t('Fixed amount per copied order ({asset})', { asset })}
-                hint={t('Each copied order uses this much, never more than the most per order.')}
-                error={show(problems.fixed)}
-                required
-              >
-                <Input kind="decimal" value={fixed} onValueChange={setFixed} precision={8} trailing={asset} />
-              </Field>
-            ) : null}
-            <Field
-              label={t('Stop at a loss of ({asset})', { asset })}
-              hint={t('Optional. Copying stops when losses reach this.')}
-              error={show(problems.maxLoss)}
-            >
-              <Input kind="decimal" value={maxLoss} onValueChange={setMaxLoss} precision={8} trailing={asset} />
-            </Field>
-            <Field
-              label={t('Permission ends')}
-              hint={t('After this time no new trades are copied.')}
-              error={show(problems.expiry)}
-              required
-            >
-              <Input kind="text" {...{ type: 'datetime-local' }} value={expiry} onValueChange={setExpiry} />
-            </Field>
-            <InfoNote>{t('The leader can never raise these limits.')}</InfoNote>
-          </div>
-        ) : null}
+          </fieldset>
+          <InfoNote>{t('Only the leader’s trades in these markets can be copied. Nothing else.')}</InfoNote>
+        </div>
+      ) : null}
 
-        {step === 4 ? (
-          <div className="lt-stack">
-            {guard.failure ? <RefusalNote failure={guard.failure} /> : null}
-            <KeyValue
-              items={[
-                listed ? { label: t('Leader'), value: listed.displayName } : { label: t('Leader'), value: leader.trim(), mono: true },
-                { label: t('Country'), value: region.trim().toUpperCase() },
-                { label: t('Markets'), value: picked.join(', ') },
-                { label: t('Most per order'), value: `${displayAmount(perOrder)} ${asset}` },
-                { label: t('Most in total'), value: `${displayAmount(aggregate)} ${asset}` },
-                { label: t('Reserved for this copy'), value: `${displayAmount(aggregate)} ${asset}` },
-                { label: t('How each copy is sized'), value: sizingWord(sizing, t) },
-                {
-                  label: t('Fixed amount per copied order'),
-                  value: useFixed ? `${displayAmount(fixed)} ${asset}` : t('Not set'),
-                },
-                { label: t('Stop at a loss of'), value: maxLoss ? `${displayAmount(maxLoss)} ${asset}` : t('Not set') },
-                { label: t('Permission ends'), value: new Date(expiry).toLocaleString() },
-              ]}
-            />
-            <section aria-label={t('What it costs')} className="cb-cost">
-              <h3>{t('What it costs')}</h3>
-              <KeyValue
-                items={[
-                  { label: t('Fee on each copied order'), value: t('The same trading fee as trading alone') },
-                  {
-                    label: t('Leader’s share'),
-                    value: share ? t('{share} of that fee, paid by the platform from the fee', { share }) : t('Not approved'),
-                  },
-                  { label: t('Extra charge on your profit'), value: t('None. Leaders are never paid from your profit') },
-                ]}
-              />
-            </section>
+      {step === 3 ? (
+        <div className="lt-stack">
+          <DecimalInput
+            label={t('Most per order ({asset})', { asset })}
+            error={show(problems.perOrder)}
+            required
+            value={perOrder}
+            onValueChange={setPerOrder}
+            precision={8}
+            unit={asset}
+          />
+          <DecimalInput
+            label={t('Most in total ({asset})', { asset })}
+            hint={t('All copied orders together can never go past this.')}
+            error={show(problems.aggregate)}
+            required
+            value={aggregate}
+            onValueChange={setAggregate}
+            precision={8}
+            unit={asset}
+          />
+          <InfoNote>
+            {desk?.minInvestment
+              ? t('Minimum investment: {min} {asset}', { min: displayAmount(desk.minInvestment), asset })
+              : t('The platform hasn’t set a minimum investment, so no copy can start.')}
+          </InfoNote>
+          {show(problems.belowMin) ? (
+            <p className="cb-error" role="alert">
+              {problems.belowMin}
+            </p>
+          ) : null}
+          <KeyValue
+            items={[
+              {
+                label: t('Free {asset} now', { asset }),
+                value: balances.status === 'ready' ? `${displayAmount(balances.data[asset]?.free ?? '0')} ${asset}` : t('Balance unread'),
+              },
+              { label: t('Reserved for this copy'), value: aggregate ? `${displayAmount(aggregate)} ${asset}` : t('Not set') },
+            ]}
+          />
+          {show(problems.reserve) ? (
+            <p className="cb-error" role="alert">
+              {problems.reserve}
+            </p>
+          ) : null}
+          <SizingChoices value={sizing} onChange={setSizing} name="copy-sizing" />
+          {sizing === 'multiplier' ? (
+            <p className="cb-error" role="alert">
+              {problems.sizing}
+            </p>
+          ) : null}
+          {sizing === 'smart_sync' ? (
             <InfoNote>
               {t(
-                'Start copying also turns on automatic copying: each new trade the leader makes is placed for you, as you, within these limits, until you turn it off or the permission ends.',
+                'Smart sync copies each of the leader’s orders scaled by your most in total over the leader’s balance when you start, never past your limits.',
               )}
             </InfoNote>
-            <InfoNote>{t('If you stop, new copies stop at once. Positions already open stay yours until you close them.')}</InfoNote>
-          </div>
-        ) : null}
-
-        <DialogFooter>
-          {step > 1 ? (
-            <Button variant="secondary" onClick={() => setStep((step - 1) as Step)} disabled={guard.busy}>
-              {t('Back')}
-            </Button>
           ) : null}
-          {step < 4 ? (
-            <Button onClick={next}>{t('Next')}</Button>
-          ) : (
-            <Button onClick={confirm} loading={guard.busy} disabled={guard.locked || !guard.signedIn}>
-              {t('Start copying')}
-            </Button>
-          )}
-        </DialogFooter>
-      </DialogContent>
+          {useFixed ? (
+            <DecimalInput
+              label={t('Fixed amount per copied order ({asset})', { asset })}
+              hint={t('Each copied order uses this much, never more than the most per order.')}
+              error={show(problems.fixed)}
+              required
+              value={fixed}
+              onValueChange={setFixed}
+              precision={8}
+              unit={asset}
+            />
+          ) : null}
+          <DecimalInput
+            label={t('Stop at a loss of ({asset})', { asset })}
+            hint={t('Optional. Copying stops when losses reach this.')}
+            error={show(problems.maxLoss)}
+            value={maxLoss}
+            onValueChange={setMaxLoss}
+            precision={8}
+            unit={asset}
+          />
+          <Field
+            label={t('Permission ends')}
+            hint={t('After this time no new trades are copied.')}
+            error={show(problems.expiry)}
+            required
+            type="datetime-local"
+            value={expiry}
+            onChange={(e) => setExpiry(e.target.value)}
+          />
+          <InfoNote>{t('The leader can never raise these limits.')}</InfoNote>
+        </div>
+      ) : null}
+
+      {step === 4 ? (
+        <div className="lt-stack">
+          {guard.failure ? <RefusalNote failure={guard.failure} /> : null}
+          <KeyValue
+            items={[
+              listed ? { label: t('Leader'), value: listed.displayName } : { label: t('Leader'), value: leader.trim(), mono: true },
+              { label: t('Country'), value: region.trim().toUpperCase() },
+              { label: t('Markets'), value: picked.join(', ') },
+              { label: t('Most per order'), value: `${displayAmount(perOrder)} ${asset}` },
+              { label: t('Most in total'), value: `${displayAmount(aggregate)} ${asset}` },
+              { label: t('Reserved for this copy'), value: `${displayAmount(aggregate)} ${asset}` },
+              { label: t('How each copy is sized'), value: sizingWord(sizing, t) },
+              {
+                label: t('Fixed amount per copied order'),
+                value: useFixed ? `${displayAmount(fixed)} ${asset}` : t('Not set'),
+              },
+              { label: t('Stop at a loss of'), value: maxLoss ? `${displayAmount(maxLoss)} ${asset}` : t('Not set') },
+              { label: t('Permission ends'), value: localeDateTime(new Date(expiry)) },
+            ]}
+          />
+          <section aria-label={t('What it costs')} className="cb-cost">
+            <h3>{t('What it costs')}</h3>
+            <KeyValue
+              items={[
+                { label: t('Fee on each copied order'), value: t('The same trading fee as trading alone') },
+                {
+                  label: t('Leader’s share'),
+                  value: share ? t('{share} of that fee, paid by the platform from the fee', { share }) : t('Not approved'),
+                },
+                { label: t('Extra charge on your profit'), value: t('None. Leaders are never paid from your profit') },
+              ]}
+            />
+          </section>
+          <InfoNote>
+            {t(
+              'Start copying also turns on automatic copying: each new trade the leader makes is placed for you, as you, within these limits, until you turn it off or the permission ends.',
+            )}
+          </InfoNote>
+          <InfoNote>{t('If you stop, new copies stop at once. Positions already open stay yours until you close them.')}</InfoNote>
+        </div>
+      ) : null}
+
+      <div className="lt-toolbar">
+        {step > 1 ? (
+          <Button onClick={() => setStep((step - 1) as Step)} disabled={guard.busy}>
+            {t('Back')}
+          </Button>
+        ) : null}
+        {step < 4 ? (
+          <Button tone="primary" onClick={next}>
+            {t('Next')}
+          </Button>
+        ) : (
+          <Button tone="primary" onClick={confirm} busy={guard.busy} disabled={guard.locked || !guard.signedIn}>
+            {t('Start copying')}
+          </Button>
+        )}
+      </div>
     </Dialog>
-  );
+  ) : null;
 }

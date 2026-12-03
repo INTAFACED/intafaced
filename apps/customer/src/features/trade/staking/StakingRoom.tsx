@@ -4,12 +4,13 @@ import { Button, Field } from '@intafaced/ui/lit';
 import { MonitorTemplate } from '@intafaced/ui/lit/templates';
 import type { RoomState } from '@intafaced/ui/lit/templates';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
-import { WalletProvider, usePolled, useWallet } from '../../protocol';
+import { WalletProvider, usePolled } from '../../protocol';
 import { useSession } from '../../session';
 import { useVenueMode } from '../use-venue-mode';
 import { draftId, keys, type VenueStaking, type VenueStakingAccount, type VenueUp } from '../venue-api';
-import { useOwner, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
+import { WalletBar, useOwner, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
 import { stakingCopy } from './staking-copy';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 /**
  * Staking on the venue (`/trade/staking`, J-cex-spot-21): the venue's validators, reward rate and staking fee-discount
@@ -50,48 +51,6 @@ export function StakingRoom() {
   );
 }
 
-/** Connect, the connected address and network, and the switch when the wallet is on another network. */
-function WalletBar({ t }: { t: T }) {
-  const wallet = useWallet();
-  return (
-    <section aria-label={t('walletTitle')} data-testid="venue-wallet">
-      <h2>{t('walletTitle')}</h2>
-      {wallet.status === 'connected' && wallet.address ? (
-        <>
-          <dl>
-            <div>
-              <dt>{t('connectedAddress')}</dt>
-              <dd data-testid="venue-wallet-address">{wallet.address.toLowerCase()}</dd>
-            </div>
-            <div>
-              <dt>{t('network')}</dt>
-              <dd>{wallet.chainId ?? ''}</dd>
-            </div>
-          </dl>
-          {wallet.guard && !wallet.guard.ok ? (
-            <p role="alert">
-              {t('wrongNetwork', { observed: String(wallet.guard.observed ?? ''), configured: String(wallet.guard.configured) })}{' '}
-              <Button onClick={() => void wallet.switchNetwork()}>{t('switchNetwork')}</Button>
-            </p>
-          ) : null}
-          <Button tone="quiet" onClick={wallet.disconnect}>
-            {t('disconnect')}
-          </Button>
-        </>
-      ) : wallet.wallets.length === 0 ? (
-        <p>{t('noWallet')}</p>
-      ) : (
-        wallet.wallets.map((entry) => (
-          <Button key={entry.info.uuid} disabled={wallet.status === 'connecting'} onClick={() => void wallet.connect(entry)}>
-            {t('connectWallet', { name: entry.info.name })}
-          </Button>
-        ))
-      )}
-      {wallet.problem ? <p role="alert">{wallet.problem}</p> : null}
-    </section>
-  );
-}
-
 /** The kit's TEST label, on a TEST venue only. */
 function TestMark({ test, t }: { test: boolean; t: T }) {
   return test ? (
@@ -103,7 +62,7 @@ function TestMark({ test, t }: { test: boolean; t: T }) {
 
 function AsOf({ iso, t }: { iso: string | null | undefined; t: T }) {
   if (!iso) return <span data-as-of="">{t('asOfUnknown')}</span>;
-  return <span data-as-of={iso}>{t('asOf', { time: new Date(iso).toLocaleString() })}</span>;
+  return <span data-as-of={iso}>{t('asOf', { time: localeDateTime(new Date(iso)) })}</span>;
 }
 
 /** Whole basis points as a percent with two places (`230` → `2.30`). */
@@ -196,7 +155,7 @@ function Room({ status }: { status: VenueUp }) {
       actions={
         <div>
           <TestMark test={status.test} t={t} />
-          <WalletBar t={t} />
+          <WalletBar />
           {owner ? null : <p>{t('connectFirst')}</p>}
         </div>
       }
@@ -379,7 +338,7 @@ function Mine({
                           {t('amountOf', { amount: displayAmount(d.amount), asset })}
                         </td>
                         <td data-cell="ends" data-value={d.lockUpEndsAt}>
-                          {new Date(d.lockUpEndsAt).toLocaleString()}
+                          {localeDateTime(new Date(d.lockUpEndsAt))}
                         </td>
                         <td>
                           {v ? (
@@ -417,10 +376,10 @@ function Mine({
                         {t('amountOf', { amount: displayAmount(p.amount), asset })}
                       </td>
                       <td data-cell="requested" data-value={p.requestedAt}>
-                        {new Date(p.requestedAt).toLocaleString()}
+                        {localeDateTime(new Date(p.requestedAt))}
                       </td>
                       <td data-cell="arrives" data-value={p.arrivesAt}>
-                        {new Date(p.arrivesAt).toLocaleString()}
+                        {localeDateTime(new Date(p.arrivesAt))}
                       </td>
                     </tr>
                   ))}
@@ -448,10 +407,10 @@ function Mine({
                         {t('amountOf', { amount: displayAmount(p.amount), asset })}
                       </td>
                       <td data-cell="requested" data-value={p.requestedAt}>
-                        {new Date(p.requestedAt).toLocaleString()}
+                        {localeDateTime(new Date(p.requestedAt))}
                       </td>
                       <td data-cell="arrived" data-value={p.arrivedAt}>
-                        {new Date(p.arrivedAt).toLocaleString()}
+                        {localeDateTime(new Date(p.arrivedAt))}
                       </td>
                     </tr>
                   ))}
@@ -618,7 +577,7 @@ function Refused({ stage, venue, t }: { stage: Extract<Stage, { at: 'refused' }>
       <p>{t('refused', { venue, detail: stage.message })}</p>
       {ends ? (
         <p data-testid="staking-refused-ends" data-value={ends}>
-          {t('lockUpEnds', { time: new Date(ends).toLocaleString() })}
+          {t('lockUpEnds', { time: localeDateTime(new Date(ends)) })}
         </p>
       ) : null}
       {stage.beforeWallet ? <p data-testid="staking-nothing-signed">{t('nothingSigned')}</p> : null}
@@ -671,7 +630,7 @@ function Done({
               after: delegatedTo(after, validator?.address),
               ends: (() => {
                 const d = after.account.delegations.find((x) => x.validator === validator?.address);
-                return d ? new Date(d.lockUpEndsAt).toLocaleString() : t('asOfUnknown');
+                return d ? localeDateTime(new Date(d.lockUpEndsAt)) : t('asOfUnknown');
               })(),
               venue,
             })
@@ -691,7 +650,7 @@ function Done({
                 venue,
                 arrives: (() => {
                   const p = after.account.pending.find((x) => x.nonce === nonce);
-                  return p ? new Date(p.arrivesAt).toLocaleString() : t('asOfUnknown');
+                  return p ? localeDateTime(new Date(p.arrivesAt)) : t('asOfUnknown');
                 })(),
               });
     line = <p data-testid="staking-result-line">{text}</p>;

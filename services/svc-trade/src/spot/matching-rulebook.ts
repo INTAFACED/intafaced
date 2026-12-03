@@ -18,9 +18,16 @@ export function createMatchingRulebookReader(
     try {
       res = await fetchFn(`${base}${path}`, { method: 'GET', signal: AbortSignal.timeout(timeoutMs) });
     } catch (err) {
-      throw new MatchingUnavailableError(`svc-matching ${path} is unreachable: ${(err as Error).message}`);
+      throw new MatchingUnavailableError(
+        `svc-matching ${path} is unreachable`,
+        undefined,
+        err instanceof Error ? err.message : String(err),
+      );
     }
-    if (!res.ok) throw new MatchingUnavailableError(`svc-matching ${path} failed (${res.status})`);
+    if (!res.ok) {
+      const detail = await res.text().catch(() => '');
+      throw new MatchingUnavailableError(`svc-matching ${path} failed (${res.status})`, undefined, detail || undefined);
+    }
     return (await res.json()) as unknown;
   };
 }

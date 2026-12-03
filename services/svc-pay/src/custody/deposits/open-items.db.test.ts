@@ -1,9 +1,10 @@
+import { payLedgerOver } from '../../ledger-client.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { SESSION_SCOPES, type Principal } from '@intafaced/auth';
-import { MemoryLedger, parseAmount, recipes, stampPostAttempts, userAvailable, type LedgerClient } from '@intafaced/ledger-client';
+import { MemoryLedger, parseAmount, recipes, stampPostAttempts, userAvailable, type MemoryLedgerBook } from '@intafaced/ledger-client';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { payCustodyOpenItemsReplySchema, type Context } from '@intafaced/contracts';
@@ -100,11 +101,11 @@ describe('founderAdmin.depositOpenItems (real Postgres)', () => {
   let api: (principal: Principal | null, service?: string | null) => any;
 
   /** The memory ledger as the HTTP client presents it: a refused post carries how many attempts it took (one here). */
-  const oneAttempt = (): LedgerClient =>
+  const oneAttempt = (): MemoryLedgerBook =>
     new Proxy(ledger, {
       get(target, prop) {
         if (prop === 'post') {
-          return async (request: Parameters<LedgerClient['post']>[0]) => {
+          return async (request: Parameters<MemoryLedger['post']>[0]) => {
             try {
               return await target.post(request);
             } catch (err) {
@@ -120,7 +121,7 @@ describe('founderAdmin.depositOpenItems (real Postgres)', () => {
   const book = () => {
     const money = new UserMoneyService(
       db.sql,
-      oneAttempt(),
+      payLedgerOver(oneAttempt()),
       new RailRegistry([new CryptoNativeAdapter({ chain: new MemoryChain(), secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 })]),
       { operatorCreditRails: [] },
     );

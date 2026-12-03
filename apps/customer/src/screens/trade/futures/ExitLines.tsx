@@ -13,7 +13,7 @@
  *
  * The ledger posts nothing; every order is the person's own on the venue.
  */
-import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useContext, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, ChartMark, ChartOverlay } from '@intafaced/ui/lit';
 import { displayAmount } from '../../../shared/money';
@@ -27,6 +27,9 @@ import { snapToTick } from '../../charts/trading/chart-orders';
 import { pricePane } from '../../charts/trading/ChartTrading';
 import { exitOf, netAt, openingStop, rAt, samePrice, type FeeBasis } from './exit-figures';
 import { exitLinesCopy } from './exit-lines-copy';
+import { useDeskView } from './desk-view';
+import { ChartLookContext, drawsOrderKind, orderKindOf } from '../../charts/chart-look';
+import { LABEL_NEAR_PX, LABEL_START_PX, placeLabel, type PlacedLabel } from './label-rows';
 import { refusalOf, useExitSigner, useSignPrepared, type Refusal } from './VenueProtect';
 import { closingSide, protectionClientId } from './venue-protect-logic';
 
@@ -35,15 +38,6 @@ type LineKind = 'stop' | 'target' | 'entry';
 type Drag = { kind: LineKind; y: number; from: number };
 type Note = { tone: 'good' | 'bad'; text: string; code?: string | null };
 
-/** Where the first label on a price starts, from the chart's inline start: the kit's own inset for a line's label. */
-const LABEL_START_PX = 8;
-/** The gap between two marks set side by side on one row. */
-const LABEL_GAP_PX = 8;
-/**
- * Two labels whose prices sit closer than this many pixels would cover each other (each is at least 24px tall, centred
- * on its price), so the later one is set after the earlier one on the same row instead of on top of it.
- */
-const LABEL_NEAR_PX = 26;
 /** A pointer that moves less than this many pixels between down and up is a press on the line, not a drag. */
 const DRAG_MIN_PX = 4;
 const NOTE_CLASS = { good: 'lt-note lt-note-good', bad: 'lt-note lt-note-bad' } as const;
@@ -92,6 +86,7 @@ export function ExitLines({
 }: ExitLinesProps) {
   const { t } = exitLinesCopy.useCopy();
   const v = venueCopy.useCopy().t;
+  const { hideBalances } = useDeskView();
   const venue = useVenueApi();
   const sign = useSignPrepared(owner);
   const exitSigner = useExitSigner(owner);
@@ -119,6 +114,10 @@ export function ExitLines({
 
   const stop = position ? exitOf(position, openOrders, 'stop_loss') : null;
   const target = position ? exitOf(position, openOrders, 'take_profit') : null;
+  const look = useContext(ChartLookContext);
+  const drawn = (order: VenueOrder | null) => (order && drawsOrderKind(look, orderKindOf(order)) ? order : null);
+  const shownStop = drawn(stop);
+  const shownTarget = drawn(target);
   const opened = position ? openingStop(owner, position, stop?.trigger?.price ?? null, deviceStore()) : null;
   const riskNet = position && opened ? netAt(position, opened, basis ?? { ok: false, missing: 'fees' }) : null;
   const figures = (price: string) => {
@@ -130,12 +129,17 @@ export function ExitLines({
   // be read and dragged, and a new stop can be dragged out anywhere between the entry and liquidation.
   const liquidation = position?.liquidationPrice.known ? position.liquidationPrice.value : null;
   const inView: string[] = [];
-  for (const price of [position?.entryPrice, stop?.trigger?.price, target?.trigger?.price, liquidation]) {
-    if (price) inView.push(price);
+  for (const price of [
+    look.openPositions ? position?.entryPrice : null,
+    shownStop?.trigger?.price,
+    shownTarget?.trigger?.price,
+    liquidation,
+  ]) {
+    if (price && !hideBalances) inView.push(price);
   }
   useChartPricesInView(host, inView.map(chartValue), inView.join(','));
 
-  if (!host || !position) return null;
+  if (!host || !position || hideBalances) return null;
   const pane = pricePane(host);
   const stage = host.element.parentElement;
   const yOf = (price: string | null | undefined) => {
@@ -298,16 +302,12 @@ export function ExitLines({
     if (!held) return null;
     return drag?.kind === kind ? drag.y : yOf(held);
   };
-  const placed: { y: number; start: number; end: number }[] = [];
-  const place = (key: 'stop' | 'target' | 'entry', y: number | null) => {
-    if (y === null) return LABEL_START_PX;
-    const x = placed.reduce((at, p) => (Math.abs(p.y - y) < LABEL_NEAR_PX ? Math.max(at, p.end + LABEL_GAP_PX) : at), LABEL_START_PX);
-    placed.push({ y, start: x, end: x + (sizes[key]?.w ?? 0) });
-    return x;
-  };
-  const stopX = place('stop', lineY('stop', stop));
-  const targetX = place('target', lineY('target', target));
-  const entryX = place('entry', entryY);
+  const placed: PlacedLabel[] = [];
+  const place = (key: 'stop' | 'target' | 'entry', y: number | null) =>
+    y === null ? LABEL_START_PX : placeLabel(placed, y, sizes[key]?.w ?? 0, look.stackLabels);
+  const stopX = place('stop', lineY('stop', shownStop));
+  const targetX = place('target', lineY('target', shownTarget));
+  const entryX = place('entry', look.openPositions ? entryY : null);
   const actions = { w: sizes.actions?.w ?? 0, h: sizes.actions?.h ?? 0 };
   const actionsRow = (() => {
     if (entryY === null) return 0;
@@ -335,9 +335,9 @@ export function ExitLines({
             data-price-top={edges.top}
             data-price-bottom={edges.bottom}
           >
-            {exitLine('stop', stop, stopX)}
-            {exitLine('target', target, targetX)}
-            {entryY !== null && (
+            {exitLine('stop', shownStop, stopX)}
+            {exitLine('target', shownTarget, targetX)}
+            {entryY !== null && look.openPositions && (
               <ChartMark
                 as="button"
                 kind="line"
@@ -360,7 +360,7 @@ export function ExitLines({
                   : t('Entry line', { price: displayAmount(position.entryPrice) })}
               </ChartMark>
             )}
-            {entryY !== null && drag === null && (
+            {entryY !== null && look.openPositions && drag === null && (
               <ChartMark
                 kind="menu"
                 // The menu hangs from its top: half its height above its row's centre.

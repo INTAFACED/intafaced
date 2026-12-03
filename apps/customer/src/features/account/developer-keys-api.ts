@@ -34,6 +34,13 @@ import { subaccountsIn, type Subaccount } from './subaccount-guards';
 import { callAs } from '../../shared/api';
 import { IDENTITY_SUB_ACCOUNTS_LIST } from '@intafaced/contracts/identity-sub-accounts-procedures';
 import { IDENTITY_LIST_ORGS } from '@intafaced/contracts/identity-list-orgs-procedures';
+import {
+  IDENTITY_DEVELOPER_KEYS_CREATE,
+  IDENTITY_DEVELOPER_KEYS_ROTATE,
+  IDENTITY_DEVELOPER_KEYS_APPROVE_ROTATION,
+  IDENTITY_DEVELOPER_KEYS_SET_EXPIRY,
+} from '@intafaced/contracts/identity-developer-keys-records';
+import { orgsOut } from '@intafaced/contracts/customer-account-developer-keys-api';
 
 /** The most keys the room reads at once; the owner's cap is far below it. */
 const LIST_LIMIT = 200;
@@ -58,8 +65,6 @@ export async function readKeySubaccounts(api: ApiClient, signal: AbortSignal): P
   return rows.ok ? { ok: true, data: rows.data.filter((row) => !row.revoked) } : rows;
 }
 
-/** The organisations the person belongs to; the key page shows each one's developer area (DV-console-01). */
-const orgsOut = z.object({ orgs: z.array(z.object({ id: z.string(), name: z.string(), role: z.string() })) });
 export function readMyOrgs(api: ApiClient, signal: AbortSignal): Promise<ApiResult<z.infer<typeof orgsOut>>> {
   return callAs(api, IDENTITY_LIST_ORGS, undefined, orgsOut, { signal });
 }
@@ -169,9 +174,9 @@ export async function setDeveloperKeyExpiry(
 ): Promise<ApiResult<{ record: ApiKeyRecord }>> {
   const proof = await proofFor(api, factor, signal);
   if (!proof.ok) return proof;
-  return api.mutate(
-    'identity',
-    'developerKeys.setExpiry',
+  return callAs(
+    api,
+    IDENTITY_DEVELOPER_KEYS_SET_EXPIRY,
     { keyId, expiresAt, ...(proof.proof ? { factorProof: proof.proof } : {}) },
     apiKeySetExpiryOutputSchema,
     { signal, keepSessionFor: ['auth.mfa_invalid', 'auth.webauthn_invalid'] },
@@ -221,9 +226,9 @@ export async function createDeveloperKey(
   if (!proof.ok) return proof;
   const factorProof = proof.proof;
   const requestId = apiKeyCreateRequestId(userId, listed, asked);
-  return api.mutate(
-    'identity',
-    'developerKeys.create',
+  return callAs(
+    api,
+    IDENTITY_DEVELOPER_KEYS_CREATE,
     { ...asked, requestId, ...(factorProof ? { factorProof } : {}) },
     apiKeyCreateOutputSchema,
     { signal, keepSessionFor: ['auth.mfa_invalid', 'auth.webauthn_invalid'] },
@@ -300,9 +305,9 @@ export async function rotateDeveloperKey(
 ): Promise<ApiResult<ApiKeyRotateOutput>> {
   const proof = await proofFor(api, { passkey: true }, signal);
   if (!proof.ok) return proof;
-  return api.mutate(
-    'identity',
-    'developerKeys.rotate',
+  return callAs(
+    api,
+    IDENTITY_DEVELOPER_KEYS_ROTATE,
     { keyId, overlapSeconds, ...(proof.proof ? { factorProof: proof.proof } : {}) },
     apiKeyRotateOutputSchema,
     { signal, keepSessionFor: ['auth.mfa_invalid', 'auth.webauthn_invalid'] },
@@ -324,9 +329,9 @@ export async function approveRotationRequest(
 ): Promise<ApiResult<ApiKeyRotateOutput>> {
   const proof = await proofFor(api, { passkey: true }, signal);
   if (!proof.ok) return proof;
-  return api.mutate(
-    'identity',
-    'developerKeys.approveRotation',
+  return callAs(
+    api,
+    IDENTITY_DEVELOPER_KEYS_APPROVE_ROTATION,
     { requestId, ...(proof.proof ? { factorProof: proof.proof } : {}) },
     apiKeyRotateOutputSchema,
     { signal, keepSessionFor: ['auth.mfa_invalid', 'auth.webauthn_invalid'] },

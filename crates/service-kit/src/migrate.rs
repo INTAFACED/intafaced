@@ -51,13 +51,33 @@ impl Migrations {
     fn apply(&self, sql: &mut Client, down: bool, out: &mut impl Write) -> Result<(), String> {
         let db = |e: postgres::Error| db_message(&e);
         let schema = self.schema;
-        let mut say = |line: String| writeln!(out, "{line}").map_err(|e| e.to_string());
-        // One lock per schema, held until each transaction commits: a second runner started at the same time waits,
-        // then sees the first one's record and leaves the file alone (the TypeScript runner's `pg_advisory_xact_lock`).
+        // One per-run lock per schema, held across the entire run so concurrent up/down runners serialize whole runs
+        // instead of interleaving between files, while each file and its tracking row still commit atomically in one
+        // transaction.
         let lock_key = format!("{schema}.__migrations");
-        let lock = "SELECT pg_advisory_xact_lock(hashtext($1)::bigint)";
+        sql.execute(
+            "SELECT pg_advisory_lock(hashtext($1)::bigint)",
+            &[&lock_key],
+        )
+        .map_err(db)?;
+        let result = self.apply_locked(sql, down, out);
+        let _ = sql.execute(
+            "SELECT pg_advisory_unlock(hashtext($1)::bigint)",
+            &[&lock_key],
+        );
+        result
+    }
+
+    fn apply_locked(
+        &self,
+        sql: &mut Client,
+        down: bool,
+        out: &mut impl Write,
+    ) -> Result<(), String> {
+        let db = |e: postgres::Error| db_message(&e);
+        let schema = self.schema;
+        let mut say = |line: String| writeln!(out, "{line}").map_err(|e| e.to_string());
         let mut tx = sql.transaction().map_err(db)?;
-        tx.execute(lock, &[&lock_key]).map_err(db)?;
         tx.batch_execute(&format!(
             "CREATE TABLE IF NOT EXISTS {schema}.__migrations (
            name text PRIMARY KEY,
@@ -76,18 +96,23 @@ impl Migrations {
             .map_err(db)?;
         if down {
             // `reversalNames`: latest first, and only the names the record holds; a file never applied is not reversed.
-            // The reversal and the deletion of its record share one transaction (`applyMigrationDown`).
+            // The reversal and the deletion of its record share one atomic transaction (`applyMigrationDown`).
             for (up, _) in reversal_names(&ups, &applied) {
                 let down_file = format!("{}.down.sql", up.strip_suffix(".sql").unwrap_or(up));
                 let body = self.file(&down_file)?;
-                say(format!("↓ {down_file}"))?;
                 let mut tx = sql.transaction().map_err(db)?;
+                let gone = tx
+                    .execute(
+                        &format!("DELETE FROM {schema}.__migrations WHERE name = $1"),
+                        &[&up],
+                    )
+                    .map_err(db)?
+                    == 0;
+                if gone {
+                    continue;
+                }
+                say(format!("↓ {down_file}"))?;
                 tx.batch_execute(body).map_err(db)?;
-                tx.execute(
-                    &format!("DELETE FROM {schema}.__migrations WHERE name = $1"),
-                    &[&up],
-                )
-                .map_err(db)?;
                 tx.commit().map_err(db)?;
             }
             say("✓ reversed".to_owned())?;
@@ -98,10 +123,8 @@ impl Migrations {
                 say(format!("· {name} (already applied)"))?;
                 continue;
             }
-            // The file and its record in one transaction, under the lock: a refused record rolls the file back, and
-            // a runner that waited on the lock finds the record and skips the file.
+            // The file and its record commit in one atomic transaction: a refused record rolls the file back.
             let mut tx = sql.transaction().map_err(db)?;
-            tx.execute(lock, &[&lock_key]).map_err(db)?;
             let seen = tx
                 .query(
                     &format!("SELECT 1 FROM {schema}.__migrations WHERE name = $1"),

@@ -1,3 +1,4 @@
+import { campaignsLedgerOver } from './ledger-client.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,7 +12,7 @@ import {
   parseAmount,
   recipes,
   rewardOwedAccount,
-  type LedgerClient,
+  type MemoryLedgerBook,
   type PostRequest,
 } from '@intafaced/ledger-client';
 import type { CampaignParticipant } from '@intafaced/contracts';
@@ -94,7 +95,7 @@ const definition = (over: Partial<CampaignDefinitionInput> = {}): CampaignDefini
 });
 
 let book: MemoryLedger;
-let ledger: LedgerClient;
+let ledger: MemoryLedgerBook;
 let saga: PayoutSaga;
 let campaigns: CampaignService;
 let fills: Map<string, CompetitionFill[] | 'unread'>;
@@ -140,7 +141,7 @@ beforeEach(async () => {
   await book.post(recipes.sweepFeesToRewards({ windowId: 'seed', sourceModule: 'trade', assetId: 'USDC', amount: parseAmount('100') }));
   saga = new PayoutSaga({
     sql: db.sql,
-    ledger,
+    ledger: campaignsLedgerOver(ledger),
     reconcileAfterSeconds: 5,
     rewardCeiling: { perCampaign: parseAmount('100'), total: parseAmount('1000') },
   });

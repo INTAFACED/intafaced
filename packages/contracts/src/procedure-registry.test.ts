@@ -82,8 +82,18 @@ describe('the written records of calls', () => {
     expect(CONTRACT_PROCEDURES.filter((r) => r.service === 'svc-tax')).toHaveLength(12);
   });
 
-  it("every record's samples get the same verdict from its zod schema and from its committed JSON export", () => {
-    expect(sampleDisagreements(CONTRACT_PROCEDURES, committedSchemas())).toEqual([]);
+  const services = [...new Set(CONTRACT_PROCEDURES.map((r) => r.service))].sort();
+  let readOnce: Record<string, string> | undefined;
+  it.each(services)("every %s record's samples get the same verdict from its zod schema and from its committed JSON export", (service) => {
+    const file = `${service}.schema.json`;
+    const committed = (readOnce ??= committedSchemas());
+    const own = file in committed ? { [file]: committed[file] ?? '' } : {};
+    expect(
+      sampleDisagreements(
+        CONTRACT_PROCEDURES.filter((r) => r.service === service),
+        own,
+      ),
+    ).toEqual([]);
   });
 
   it('a sample whose verdict the record does not reach is a disagreement', () => {
@@ -290,5 +300,29 @@ describe('the registry under parallel changes', () => {
     r.change('x', 'c', 'C4');
     r.change('y', 'c', 'C5');
     expect(r.merge('y', 'x')).toBe(false);
+  });
+
+  it('registers bank.ops.partnerPayInRecon for founder partner pay-in reconciliation (#12380)', () => {
+    const proc = CONTRACT_PROCEDURES.find((p) => p.name === 'bank.ops.partnerPayInRecon');
+    expect(proc).toBeDefined();
+    expect(proc).toMatchObject({
+      service: 'svc-bank',
+      transport: 'trpc',
+      kind: 'query',
+      path: 'ops.partnerPayInRecon',
+      access: { caller: 'scope', scope: 'admin:read' },
+    });
+  });
+
+  it('registers agents.ops.reconcileSpendHolds for operator stale spend-hold reconciliation (#6044)', () => {
+    const proc = CONTRACT_PROCEDURES.find((p) => p.name === 'agents.ops.reconcileSpendHolds');
+    expect(proc).toBeDefined();
+    expect(proc).toMatchObject({
+      service: 'svc-agents',
+      transport: 'trpc',
+      kind: 'mutation',
+      path: 'ops.reconcileSpendHolds',
+      access: { caller: 'scope', scope: 'admin:write', module: 'agents', person: true, check: 'requireMfa' },
+    });
   });
 });

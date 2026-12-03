@@ -5,6 +5,8 @@ import type { VenueAutoTopUp } from './venue/auto-top-up.js';
 import { autoTopUpRouter } from './venue/auto-top-up-router.js';
 import type { VenueRiskAlerts } from './venue/risk-alerts.js';
 import { riskAlertsRouter } from './venue/risk-alerts-router.js';
+import type { MarginUseWatch } from './venue/margin-use-watch.js';
+import { marginUseWorkItemsRouter } from './venue/margin-use-router.js';
 import type { VenueProfitLocks } from './venue/profit-lock.js';
 import { profitLockRouter } from './venue/profit-lock-router.js';
 import { tradeJournalRouter } from './venue/trade-journal-router.js';
@@ -12,6 +14,8 @@ import type { TradeJournalDeps } from './venue/trade-journal.js';
 import type { VenueDailyLossLimits } from './venue/daily-loss-limit.js';
 import { dailyLossRouter } from './venue/daily-loss-router.js';
 import { venueOrderLabelsRouter } from './venue/order-labels-router.js';
+import { entryExitsRouter } from './venue/entry-exits-router.js';
+import type { VenueEntryExits } from './venue/entry-exits.js';
 import type { UserVenueDoor } from './venue/user-venue-door.js';
 import { builderFeeAdminRouter, type BuilderFeeReconReader } from './builder-fee/builder-fee-admin.js';
 import { agentDeskAdminRouter } from './venue/agent-desk-admin.js';
@@ -64,7 +68,6 @@ import type { OtcDeskService } from './otc/otc-service.js';
 import { copyOpsStatusOutput, presentCopyOpsStatus, presentCustomerCopyDesk, unmountedCopyDeskFacts } from './copy/desk-status.js';
 import { COPY_FEE_SHARE_RESIDUAL, COPY_JURISDICTION_RESIDUAL, CopyError } from './copy/errors.js';
 import type { LeadDesk } from './copy/lead-applications.js';
-import { refusedAlwaysAnswer } from './copy/lead-answers.js';
 // Each record's answer is held to its handler's own type there (answerKeys, checked when this compiles); the records
 // themselves live in @intafaced/contracts.
 import './desk/answers.js';
@@ -83,7 +86,6 @@ import { isPremarket } from './futures/premarket.js';
 import { describeOptionsPolicy } from './spot/options-policy.js';
 import { describeOtcPolicy } from './otc/otc-policy.js';
 import { convertHistoryProcedures } from './convert/convert-history-router.js';
-import { staffAccessMineInputSchema, staffAccessMineOutputSchema } from '@intafaced/contracts/staff-access';
 import { convertHistoryTrpcError } from './convert/convert-history.js';
 import { deskTrpcError } from './desk/errors.js';
 import { copyCloseTrpcError } from './copy/copy-close-errors.js';
@@ -129,6 +131,8 @@ import {
   TRADE_COPY_FOLLOW_POSITIONS,
   TRADE_COPY_COPIED_POSITIONS,
   TRADE_COPY_FLATTEN,
+  TRADE_COPY_SET_PROFIT_SHARE,
+  TRADE_COPY_SET_MAX_RATIO,
 } from '@intafaced/contracts/trade-copy-records';
 import {
   TRADE_CONVERT_PAIRS,
@@ -160,6 +164,7 @@ import {
 } from '@intafaced/contracts/trade-otc-procedures';
 import { TRADE_RFQ_GET, TRADE_RFQ_ACCEPT, TRADE_RFQ_EXPIRE, TRADE_RFQ_QUOTE } from '@intafaced/contracts/trade-rfq-procedures';
 import { TRADE_OPTIONS_POLICY } from '@intafaced/contracts/trade-options-procedures';
+import { TRADE_STAFF_ACCESS_MINE } from '@intafaced/contracts/trade-staff-access-procedures';
 
 /**
  * svc-trade's API (§5.2).
@@ -814,6 +819,8 @@ export function createTradeRouter(
   dailyLoss?: VenueDailyLossLimits | null,
   venueDoor?: Pick<UserVenueDoor, 'orderLabelsOf'> | null,
   profitLocks?: VenueProfitLocks | null,
+  marginUse?: MarginUseWatch | null,
+  entryExits?: VenueEntryExits | null,
 ) {
   const placeAttempts = new PlaceAttemptBook();
   /** The lead desk's refusals carry their code at the end of the message, where the console reads it. */
@@ -872,10 +879,9 @@ export function createTradeRouter(
      * that names their account, with the operator and the time, newest first.
      */
     staffAccess: router({
-      mine: scopedProcedure('trade:read')
-        .input(staffAccessMineInputSchema)
-        .output(staffAccessMineOutputSchema)
-        .query(async ({ ctx, input }) => {
+      mine: mountRecord(
+        TRADE_STAFF_ACCESS_MINE,
+        async ({ ctx, input }) => {
           if (!admin) throw new TRPCError({ code: 'SERVICE_UNAVAILABLE', message: 'trade_ops_admin_unconfigured' });
           try {
             return await admin.staffAccessOf(ctx.principal, input);
@@ -884,7 +890,9 @@ export function createTradeRouter(
               throw new TRPCError({ code: 'BAD_REQUEST', message: `${err.message} [trade_ops.${err.code}]`, cause: err });
             throw toTrpcError(err);
           }
-        }),
+        },
+        tradeRefusal,
+      ),
     }),
     /** `support.tradeSummary`: read-only, svc-support only (D-ops-06). The case check is svc-support's; this door audits the read. */
     support: supportTradeSummaryRouter(supportSummary),
@@ -901,12 +909,14 @@ export function createTradeRouter(
     riskAlerts: riskAlertsRouter(riskAlerts),
     /** `profitLock.*`: the weekly Profit lock on the person's own venue account (venue/profit-lock-router.ts). */
     profitLock: profitLockRouter(profitLocks),
+    ...(marginUse ? { workItems: marginUseWorkItemsRouter(marginUse) } : {}),
     /** `journal.*`: the perps trade journal of the person's own venue account (venue/trade-journal-router.ts). */
     journal: tradeJournalRouter(journal),
     /** `dailyLoss.*`: the person's opt-in daily loss limit on their own venue account (venue/daily-loss-router.ts). */
     dailyLoss: dailyLossRouter(dailyLoss),
     /** `venueOrderLabels.list`: the person's own order labels, for a browser reading its own orders from the venue (venue/order-labels-router.ts). */
     venueOrderLabels: venueOrderLabelsRouter(venueDoor),
+    entryExits: entryExitsRouter(entryExits),
     health: publicProcedure
       .output(z.object({ ok: z.boolean(), service: z.literal('svc-trade') }))
       .query(() => ({ ok: true, service: 'svc-trade' as const })),
@@ -1824,25 +1834,11 @@ export function createTradeRouter(
         tradeRefusal,
       ),
 
-      /** A profit pre-deduction or profit-share ratio: refused `trade.copy_pnl_fee_forbidden` whatever is sent (J-copy-bots-otc-06 #4). */
-      setProfitShare: scopedProcedure('trade:write', { module: 'trade' })
-        .input(z.unknown())
-        .output(refusedAlwaysAnswer)
-        .mutation(() =>
-          guard(async () => {
-            refusePnlLinkedCopyFee();
-          }),
-        ),
+      /** A profit pre-deduction or profit-share ratio: refused `trade.copy_pnl_fee_forbidden` whatever is sent (J-copy-bots-otc-06 #4). It reads no input. */
+      setProfitShare: mountRecord(TRADE_COPY_SET_PROFIT_SHARE, () => guard(async () => refusePnlLinkedCopyFee()), tradeRefusal),
 
-      /** A maximum ratio: refused `trade.copy_pnl_fee_forbidden` whatever is sent (J-copy-bots-otc-06 #5). */
-      setMaxRatio: scopedProcedure('trade:write', { module: 'trade' })
-        .input(z.unknown())
-        .output(refusedAlwaysAnswer)
-        .mutation(() =>
-          guard(async () => {
-            refusePnlLinkedCopyFee();
-          }),
-        ),
+      /** A maximum ratio: refused `trade.copy_pnl_fee_forbidden` whatever is sent (J-copy-bots-otc-06 #5). It reads no input. */
+      setMaxRatio: mountRecord(TRADE_COPY_SET_MAX_RATIO, () => guard(async () => refusePnlLinkedCopyFee()), tradeRefusal),
 
       /** Close one copied position, whole or by an amount (CB-copy-10). Once per close. */
       closeCopiedPosition: mountRecord(

@@ -81,6 +81,7 @@ vi.mock('fastify', async (original) => {
   return { ...mod, default: Object.assign(fastify, mod.default) };
 });
 vi.mock('./rails/broadcast-store.js', seen.w(['PostgresBroadcastStore', 'MemoryBroadcastStore']));
+vi.mock('./rails/deposit-address-store.js', seen.w(['PostgresDepositAddressStore', 'MemoryDepositAddressStore']));
 vi.mock('./rails/chain-port.js', seen.w(['MemoryChain']));
 vi.mock('./rails/posture.js', seen.w(['defaultChainFor']));
 vi.mock('./rails/chain-watcher.js', seen.w(['CryptoChainWatcher', 'PostgresChainWatcherCursorStore', 'MemoryChainWatcherCursorStore']));
@@ -252,8 +253,10 @@ describe('svc-pay boot (index.ts)', { timeout: 60_000 }, () => {
   describe('money wiring', () => {
     it('constructs the durable journal and injects it into defaultChainFor', () => {
       const store = one('PostgresBroadcastStore');
+      const deposits = one('PostgresDepositAddressStore');
       expect(store.args[0]).toBe(argOf('PayService', 0));
-      expect(one('defaultChainFor').args).toEqual([process.env, store.result]);
+      expect(deposits.args[0]).toBe(argOf('PayService', 0));
+      expect(one('defaultChainFor').args).toEqual([process.env, store.result, undefined, undefined, deposits.result]);
     });
 
     it('does not fall back to MemoryBroadcastStore at boot', () => {
@@ -402,7 +405,8 @@ describe('svc-pay boot (index.ts)', { timeout: 60_000 }, () => {
       });
       // The approvals are the identity approval client, the same one the pay router consumes.
       const approvals = one('createIdentityApprovalClient');
-      expect(approvals.args).toEqual([IDENTITY_URL, BOOT_INTERNAL_SECRET]);
+      // Third: the service's S2S key; this boot sets no S2S mode, so the call stays on the shared secret alone.
+      expect(approvals.args).toEqual([IDENTITY_URL, BOOT_INTERNAL_SECRET, undefined]);
       expect(ns.registries).toEqual({ sql, approvals: approvals.result });
       expect(router[5]).toBe(approvals.result);
       // Receipt places come from the ledger's published asset registry.
@@ -580,7 +584,10 @@ describe('svc-pay boot (index.ts)', { timeout: 60_000 }, () => {
       try {
         const drain = intervals.find((i) => i.ms === 15_000);
         expect(drain).toBeDefined();
+        // One tick at a time: a tick skips while a pass runs (webhook-drain-door.ts), so the second waits for the first.
         drain!.run();
+        await vi.waitFor(() => expect(due.mock.calls.length).toBeGreaterThanOrEqual(1));
+        await due.mock.results[0]!.value;
         drain!.run();
         await vi.waitFor(() => expect(due.mock.calls.length).toBeGreaterThanOrEqual(2));
         expect(due.mock.calls.every((call) => call.length === 1 && call[0] === 25)).toBe(true);
@@ -590,6 +597,46 @@ describe('svc-pay boot (index.ts)', { timeout: 60_000 }, () => {
       } finally {
         due.mockRestore();
       }
+    });
+
+    it("the webhook drain's job door runs one whole pass of the timer's drain for a signed service, never for svc-edge", async () => {
+      const webhooks = one('MerchantWebhookService').result as { processDue: (limit: number) => Promise<{ paused?: string }> };
+      const due = vi.spyOn(webhooks, 'processDue');
+      try {
+        const payload = '{}';
+        const url = '/internal/jobs/webhook-drain';
+        const unsigned = await app.inject({ method: 'POST', url, headers: { 'content-type': 'application/json' }, payload });
+        expect(unsigned.statusCode).toBe(401);
+        const edge = await app.inject({
+          method: 'POST',
+          url,
+          headers: { 'content-type': 'application/json', ...serviceAuthHeadersForBody('svc-edge', BOOT_INTERNAL_SECRET, payload) },
+          payload,
+        });
+        expect(edge.statusCode).toBe(401);
+        expect(due).not.toHaveBeenCalled();
+        const res = await app.inject({ method: 'POST', url, headers: service(payload), payload });
+        expect(res.statusCode).toBe(200);
+        // This boot sets no retry policy, so the pass sends nothing and says why, as the timer's does.
+        expect(res.json()).toEqual({
+          ok: true,
+          delivered: 0,
+          failed: 0,
+          unknown: 0,
+          disabled: 0,
+          paused: 'pay.webhook_retry_policy_unset',
+        });
+        expect(due.mock.calls).toEqual([[25]]);
+      } finally {
+        due.mockRestore();
+      }
+    });
+
+    it('mounts the TEST age door closed when TEST_AGE_DOOR is not on: a signed call ages nothing', async () => {
+      const payload = JSON.stringify({ subject: 'webhook_delivery', id: USER, ms: 1_000 });
+      const res = await app.inject({ method: 'POST', url: '/internal/test/age', headers: service(payload), payload });
+      expect(res.statusCode).toBe(403);
+      expect(res.json().error).toBe('test_age.door_closed');
     });
 
     it('starts the hold sweep on the 5-minute timer and keeps the founder trigger', async () => {
