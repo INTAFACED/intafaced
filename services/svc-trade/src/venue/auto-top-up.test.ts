@@ -377,8 +377,9 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
         await actions.signOnce(principal.userId, actionKey, sig, new Date());
         const uncertain: Awaited<ReturnType<UserVenueDoor['submit']>> = {
           actionKey,
-          reused: false,
-          outcome: { definite: false, reason: 'venue_down', detail: 'TEST uncertain outcome' },
+          replayed: false,
+          outcome: { definite: false, reason: 'timeout' },
+          readBack: null,
         };
         return uncertain;
       }
