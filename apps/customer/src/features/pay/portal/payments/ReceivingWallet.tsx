@@ -78,10 +78,8 @@ function WalletForm({
       // lost answer is the same request, and the service answers with the wallet it already saved.
       const requestId = await imageRequestId(new Blob([JSON.stringify({ expectedVersion: wallet.version, key: typed })]));
       let stepUpApprovalId: string | undefined;
-      // Never send a private key to the identity service: let svc-pay refuse it directly before confirmation.
       if (!/^[xyzt]prv/i.test(typed)) {
         const currentProof = proof;
-        // A code is good once: the next try asks for a new one, whatever this one's answer.
         if ('code' in currentProof) setProof({ code: '' });
         const approved = await portal.confirmReceivingWallet({ merchantId, family: 'evm', extendedPublicKey: typed }, currentProof);
         if (!approved.ok) {

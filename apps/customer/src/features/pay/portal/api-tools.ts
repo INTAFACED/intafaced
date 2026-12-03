@@ -60,12 +60,10 @@ export function portalTools(api: ApiClient, userId: string | null) {
   /** `listRecord` read through this caller's own stricter row schema, as `queryRecordAs` reads its answer. */
   const listRecordAs = <R extends PayRecord, T extends z.ZodTypeAny>(record: R, input: ListInput<R>, item: T, signal?: AbortSignal) =>
     queryRecordAs(record, { limit: PAGE_SIZE, ...input } as ProcedureInput<R>, p.page(item), signal);
-  /** The fresh-code confirmation a payout destination needs is asked of the identity service, on the same session. */
   const confirmDestinationStepUp = (
     destination: { merchantId: string; railId: string; kind: string; ref: string },
     proof: DestinationProof,
   ) => signedIn() ?? confirmDestination(api, destination, proof);
-  /** The fresh-code confirmation a receiving wallet needs is asked of the identity service, on the same session. */
   const confirmReceivingWalletStepUp = (
     wallet: { merchantId: string; family: 'evm'; extendedPublicKey: string },
     proof: DestinationProof,

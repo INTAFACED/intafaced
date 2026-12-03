@@ -63,7 +63,6 @@ export function createStepUpMock(ctx, { mode = 'ok' } = {}) {
         held.scope === 'pay.step_up.payoutDestination.set',
       );
     },
-    /** True once for an approval `stepUp.complete` issued for this receiving wallet (svc-pay consumes it). */
     spendReceivingWalletApproval(id, wallet) {
       const held = approvals.get(id);
       approvals.delete(id);

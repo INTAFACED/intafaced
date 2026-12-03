@@ -199,7 +199,6 @@ export class ReceivingWallets {
       .update(JSON.stringify({ expectedVersion: input.expectedVersion, family: input.family, extendedPublicKey }))
       .digest('hex');
 
-    // Pre-check before spending the single-use confirmation (re-checked authoritatively under the advisory lock below).
     await promoteDuePending(this.sql, caller.merchantId, this.clock());
     const existing = await walletOf(this.sql, caller.merchantId);
     if (existing && existing.request_id === input.requestId) {
@@ -232,7 +231,6 @@ export class ReceivingWallets {
     });
 
     return this.sql.begin(async (tx) => {
-      // One save at a time per business: the first save has no row to lock yet.
       await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`pay.merchant_receiving_wallets:${caller.merchantId}`}, 0))`;
       const now = this.clock();
       await promoteDuePending(tx, caller.merchantId, now);
@@ -245,13 +243,13 @@ export class ReceivingWallets {
         throw new MerchantOpsError('pay.receiving_wallet_stale', 'conflict');
       }
       if (!current) {
-        const [saved] = await tx<WalletRow[]>`
+        await tx`
           INSERT INTO pay.merchant_receiving_wallets
             (merchant_id, network_family, extended_public_key, first_address, saved_by, saved_at, request_id, request_hash)
           VALUES (${caller.merchantId}, ${input.family}, ${extendedPublicKey}, ${firstAddress}, ${caller.userId},
-                  ${now}, ${input.requestId}::uuid, ${hash})
-          RETURNING network_family, extended_public_key, first_address, saved_at, version, request_id, request_hash,
-                    pending_network_family, pending_extended_public_key, pending_first_address, pending_saved_by, pending_activates_at`;
+                  ${now}, ${input.requestId}::uuid, ${hash})`;
+        const saved = await walletOf(tx, caller.merchantId);
+        if (!saved) throw new MerchantOpsError('pay.receiving_wallet_stale', 'conflict');
         await recordMerchantNotification(tx, {
           merchantId: caller.merchantId,
           kind: 'payout_destination',
@@ -259,7 +257,7 @@ export class ReceivingWallets {
           body: `A receiving wallet (${maskDestination('crypto', firstAddress)}) was set for crypto checkout payments.`,
           subjectType: 'receiving_wallet',
           subjectId: caller.merchantId,
-          dedupeKey: `receiving-wallet:set:${saved!.version}:${now.toISOString()}`,
+          dedupeKey: `receiving-wallet:set:${saved.version}:${now.toISOString()}`,
         });
         return { wallet: view(saved), replayed: false };
       }
@@ -276,7 +274,7 @@ export class ReceivingWallets {
         throw new MerchantOpsError('pay.destination_hold_unset', 'precondition');
       }
       const activatesAt = new Date(now.getTime() + this.holdSeconds * 1000);
-      const [saved] = await tx<WalletRow[]>`
+      await tx`
         UPDATE pay.merchant_receiving_wallets
            SET pending_network_family = ${input.family},
                pending_extended_public_key = ${extendedPublicKey},
@@ -286,9 +284,9 @@ export class ReceivingWallets {
                version = version + 1,
                request_id = ${input.requestId}::uuid,
                request_hash = ${hash}
-         WHERE merchant_id = ${caller.merchantId}
-        RETURNING network_family, extended_public_key, first_address, saved_at, version, request_id, request_hash,
-                  pending_network_family, pending_extended_public_key, pending_first_address, pending_saved_by, pending_activates_at`;
+         WHERE merchant_id = ${caller.merchantId}`;
+      const saved = await walletOf(tx, caller.merchantId);
+      if (!saved) throw new MerchantOpsError('pay.receiving_wallet_stale', 'conflict');
       await recordMerchantNotification(tx, {
         merchantId: caller.merchantId,
         kind: 'payout_destination',
@@ -296,7 +294,7 @@ export class ReceivingWallets {
         body: `A receiving wallet change to ${maskDestination('crypto', firstAddress)} is pending until ${activatesAt.toISOString()}. New crypto payments keep going to the current wallet until then.`,
         subjectType: 'receiving_wallet',
         subjectId: caller.merchantId,
-        dedupeKey: `receiving-wallet:pending:${saved!.version}:${activatesAt.toISOString()}`,
+        dedupeKey: `receiving-wallet:pending:${saved.version}:${activatesAt.toISOString()}`,
       });
       return { wallet: view(saved), replayed: false };
     });
@@ -319,7 +317,7 @@ export class ReceivingWallets {
         throw new MerchantOpsError('pay.receiving_wallet_not_pending', 'conflict');
       }
       const cancelledFirstAddress = current.pending_first_address;
-      const [updated] = await tx<WalletRow[]>`
+      const result = await tx`
         UPDATE pay.merchant_receiving_wallets
            SET pending_network_family = NULL,
                pending_extended_public_key = NULL,
@@ -329,9 +327,9 @@ export class ReceivingWallets {
                version = version + 1
          WHERE merchant_id = ${caller.merchantId}
            AND pending_activates_at IS NOT NULL
-           AND pending_activates_at > ${now}
-        RETURNING network_family, extended_public_key, first_address, saved_at, version, request_id, request_hash,
-                  pending_network_family, pending_extended_public_key, pending_first_address, pending_saved_by, pending_activates_at`;
+           AND pending_activates_at > ${now}`;
+      if (result.count !== 1) throw new MerchantOpsError('pay.receiving_wallet_not_pending', 'conflict');
+      const updated = await walletOf(tx, caller.merchantId);
       if (!updated) throw new MerchantOpsError('pay.receiving_wallet_not_pending', 'conflict');
       await recordMerchantNotification(tx, {
         merchantId: caller.merchantId,
@@ -364,16 +362,11 @@ export async function requireReceivingWallet(tx: Queryable, merchantId: string):
  * that already has one gets the same one back. No wallet set refuses `pay.receiving_wallet_unset` before anything is
  * written, so a payer is never shown an address nothing will count.
  */
-export async function allocateReceivingAddress(
-  tx: Queryable,
-  merchantId: string,
-  paymentId: string,
-  now: Date = new Date(),
-): Promise<string> {
+export async function allocateReceivingAddress(tx: Queryable, merchantId: string, paymentId: string): Promise<string> {
   const [given] = await tx<Array<{ address: string }>>`
     SELECT address FROM pay.merchant_receive_addresses WHERE payment_id = ${paymentId}`;
   if (given) return given.address;
-  await promoteDuePending(tx, merchantId, now);
+  await promoteDuePending(tx, merchantId, new Date());
   const wallet = await walletOf(tx, merchantId);
   if (!wallet) {
     throw new PayError(WALLET_UNSET_MESSAGE, 'pay.receiving_wallet_unset');
@@ -383,7 +376,7 @@ export async function allocateReceivingAddress(
   const [next] = await tx<Array<{ next: number }>>`
     SELECT COALESCE(MAX(child_index) + 1, 0)::int AS next
       FROM pay.merchant_receive_addresses WHERE extended_public_key = ${wallet.extended_public_key}`;
-  const index = next!.next;
+  const index = next?.next ?? 0;
   const address = receivingAddress(key, index);
   await tx`
     INSERT INTO pay.merchant_receive_addresses (merchant_id, extended_public_key, child_index, address, payment_id)

@@ -1193,11 +1193,15 @@ describe('launch money model: hosted checkout pays the business, our ledger reco
     expect(await sql<Array<{ address: string }>>`SELECT address FROM pay.merchant_receive_addresses WHERE payment_id = ${p1.id}`).toEqual([
       { address: receivingAddress(readExtendedPublicKey(XPUB), 0) },
     ]);
+    await sql`
+      UPDATE pay.merchant_receiving_wallets
+         SET pending_activates_at = ${new Date(Date.now() - 1_000)}
+       WHERE merchant_id = ${merchant.id}`;
     const p2Id = crypto.randomUUID();
     await sql`
       INSERT INTO pay.payments (id, merchant_id, amount, currency, method, rail_adapter, status, custody)
       VALUES (${p2Id}, ${merchant.id}, 10, 'USDT', 'crypto', 'crypto-native', 'created', 'merchant_wallet')`;
-    const promotedAddr = await allocateReceivingAddress(sql, merchant.id, p2Id, new Date(clockNow.getTime() + 60_000));
+    const promotedAddr = await allocateReceivingAddress(sql, merchant.id, p2Id);
     expect(promotedAddr).toBe(receivingAddress(otherAccount, 0));
   });
 });
