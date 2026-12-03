@@ -363,9 +363,9 @@ export const DESK_PERP_PRESETS: Record<DeskPerpPresetId, DeskWorkspaceV2> = {
     columns: DESK_GRID_COLUMNS,
     preset: 'pnl',
     panels: [
-      { id: 'pnl', type: 'pnl', settings: {}, grid: { x: 0, y: 0, w: 11, h: 14 } },
-      { id: 'closed-trades', type: 'closed-trades', settings: {}, grid: { x: 11, y: 0, w: 8, h: 14 } },
-      { id: 'positions', type: 'positions', settings: {}, grid: { x: 0, y: 14, w: 19, h: 10 } },
+      { id: 'pnl', type: 'pnl', settings: {}, grid: { x: 0, y: 0, w: 11, h: 15 } },
+      { id: 'closed-trades', type: 'closed-trades', settings: {}, grid: { x: 11, y: 0, w: 8, h: 15 } },
+      { id: 'positions', type: 'positions', settings: {}, grid: { x: 0, y: 15, w: 19, h: 9 } },
       { id: 'order', type: 'order-entry', settings: {}, grid: { x: 19, y: 0, w: 5, h: 24 } },
     ],
     links: {

@@ -32,7 +32,7 @@ export default function PerpsScreen({ search }: ScreenProps) {
   const settings = useDeskSettings();
   const { t } = perpsCopy.useCopy();
   const layouts = usePerpLayouts(
-    { trade: t('Preset trade'), 'chart-focus': t('Preset chart focus'), 'two-charts': t('Preset two charts') },
+    { trade: t('Preset trade'), 'chart-focus': t('Preset chart focus'), 'two-charts': t('Preset two charts'), pnl: t('Preset pnl') },
     deviceChartSettings,
   );
   const kept = settings.record.status === 'ready' ? settings.record.value : null;
