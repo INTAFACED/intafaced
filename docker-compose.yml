@@ -329,6 +329,20 @@ services:
     command: ['--config.file=/etc/blackbox/blackbox.yaml']
     volumes:
       - ./tooling/infra/blackbox.yaml:/etc/blackbox/blackbox.yaml:ro
+    networks:
+      - default
+      - front
+
+# Dedicated front-door network for vendor-shell -> svc-edge / svc-ws (#12632).
+# Dynamic addresses come from the upper half (.128-.254) so vendor-shell's static
+# IP (172.30.0.10) can never collide with a service that starts ahead of it.
+networks:
+  front:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+          ip_range: 172.30.0.128/25
 
 volumes:
   pgdata:
