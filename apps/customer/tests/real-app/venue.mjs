@@ -3,7 +3,7 @@ import { createPublicClient, erc20Abi, http, keccak256, toHex } from 'viem';
 import { GATE_URL } from '../../../../tooling/scripts/local-test-facts.mjs';
 import { privateKeyToAccount } from 'viem/accounts';
 import { expect } from './journey.mjs';
-import { restartWithSetting, stackUrl, toUnits } from './stack.mjs';
+import { api, ORIGIN, restartWithSetting, stackUrl, toUnits } from './stack.mjs';
 import { signIn } from './desk.mjs';
 import { installTestWallet } from './test-wallet.mjs';
 import { connectWhenAsked } from './dex.mjs';
@@ -229,6 +229,23 @@ export async function continueInWallet(page) {
   await expect(sheet).toBeVisible();
   await sheet.getByRole('button', { name: 'Continue in wallet' }).click();
   await expect(sheet).toHaveCount(0);
+}
+
+/**
+ * Opens (or refreshes) svc-protocol's signed venue-wallet connection for `who` and `privateKey`, as `/wallet/venue`
+ * does, without visiting that room (whose balance and deposit reads are outside a desk file's Hyperliquid recording).
+ * Required before signed venue actions whenever svc-trade enforces its venue-wallet connection gate (`hl-testnet`).
+ */
+export async function connectVenueWallet(who, privateKey) {
+  const signer = privateKeyToAccount(privateKey);
+  const session = await api(who);
+  const challenged = await session.post('/api/protocol/trpc/venueWallet.challenge', { address: signer.address, origin: ORIGIN });
+  expect(challenged.status, JSON.stringify(challenged.body).slice(0, 400)).toBe(200);
+  const { challenge, message } = challenged.body.result.data;
+  const signature = await signer.signMessage({ message });
+  const opened = await session.post('/api/protocol/trpc/venueWallet.open', { challenge, signature });
+  expect(opened.status, JSON.stringify(opened.body).slice(0, 400)).toBe(200);
+  return opened.body.result.data;
 }
 
 /**

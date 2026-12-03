@@ -147,7 +147,11 @@ export function assertTradingLevel(principal: Principal, kind: VenueIntent['kind
  */
 export function assertOwnWalletWithdrawal(principal: Principal, owner: string, intent: VenueIntent): void {
   if (intent.kind !== 'withdraw' || TIER_ORDER[principal.tier] >= TIER_ORDER.basic) return;
-  if (String(intent.destination ?? '').toLowerCase() !== owner.toLowerCase()) {
+  if (
+    String(intent.destination ?? '')
+      .trim()
+      .toLowerCase() !== owner.trim().toLowerCase()
+  ) {
     throw new UserVenueDoorError(
       'until your identity is verified, a withdrawal goes only to your own wallet, the one this venue account belongs to',
       'trade.venue.withdraw_own_wallet_only',
@@ -2317,6 +2321,13 @@ export class UserVenueDoor {
     if (!requiresLiveWalletConnection(req.intent, req.caller)) return;
     if (this.deps.walletConnection) {
       await this.deps.walletConnection.assertLive(req.userId, req.owner);
+      if (req.intent.kind === 'withdraw') {
+        const destination = (req.intent.destination ?? '').trim().toLowerCase();
+        if (!ADDRESS_RE.test(destination)) invalid('destination must be a wallet address (0x and 40 hex)');
+        if (destination !== req.owner.trim().toLowerCase()) {
+          await this.deps.walletConnection.screenAddress(destination);
+        }
+      }
       return;
     }
     if (!isExplicitDevOrTest(this.deps.appEnv)) {
@@ -2517,6 +2528,11 @@ export class UserVenueDoor {
 
     const ownerAddress = (req.owner ?? '').trim().toLowerCase();
     if (!ADDRESS_RE.test(ownerAddress)) invalid('owner must be the wallet address of the venue account (0x and 40 hex)');
+    if (intent.kind === 'withdraw') {
+      const destination = (intent.destination ?? '').trim().toLowerCase();
+      if (!ADDRESS_RE.test(destination)) invalid('destination must be a wallet address (0x and 40 hex)');
+      intent = { ...intent, destination };
+    }
     await this.assertWalletConnectionLive({ userId: principal.userId, owner: ownerAddress, intent, caller });
 
     // A withdrawal spends identity's step-up first: nothing is read, prepared or stored before it passes.

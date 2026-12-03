@@ -237,7 +237,7 @@ export function resolve(pathname: string): Resolved | null {
  * edge refuses the whole TEST namespace by name: a new TEST door named the usual way is closed without a new rule.
  */
 const SERVICE_ONLY_TRPC_PROCEDURES: Readonly<Partial<Record<ModuleId, ReadonlySet<string>>>> = {
-  protocol: new Set(['embeddedwallet.spend', 'embeddedwallet.outcome', 'venuewallet.check']),
+  protocol: new Set(['embeddedwallet.spend', 'embeddedwallet.outcome', 'venuewallet.check', 'venuewallet.screen']),
 };
 
 export function isS2sPath(path: string, module?: ModuleId): boolean {

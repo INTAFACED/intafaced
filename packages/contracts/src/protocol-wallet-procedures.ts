@@ -61,6 +61,8 @@ import {
   protocolVenueWalletConnectionSchema,
   protocolVenueWalletDisconnectedOutputSchema,
   protocolVenueWalletOpenInputSchema,
+  protocolVenueWalletScreenInputSchema,
+  protocolVenueWalletScreenOutputSchema,
   protocolVenueWalletStatusOutputSchema,
 } from './protocol-venue-wallet.js';
 
@@ -631,6 +633,26 @@ export const PROTOCOL_VENUE_WALLET_CHECK = defineProcedure({
   ],
 });
 
+/**
+ * svc-protocol `venueWallet.screen`: svc-trade asks it as an authenticated service to screen an address (such as a
+ * withdrawal's destination) against the owner's wallet sanctions list without requiring that address to be connected to
+ * the caller. Refuses any listed address or a blank list.
+ */
+export const PROTOCOL_VENUE_WALLET_SCREEN = defineProcedure({
+  ...serviceBase,
+  name: 'protocol.venueWallet.screen',
+  kind: 'mutation',
+  path: 'venueWallet.screen',
+  access: SIGNATURE_PREPARE_SERVICES,
+  refusals: VENUE_SANCTIONS,
+  input: protocolVenueWalletScreenInputSchema,
+  output: protocolVenueWalletScreenOutputSchema,
+  samples: [
+    { verdict: 'accept', input: { address: ADDRESS } },
+    { verdict: 'refuse', input: { address: '0x12' } },
+  ],
+});
+
 // ── embeddedWallet (`embeddedWalletTrpcError`) ───────────────────────────────────────────────────────────────────
 
 export const PROTOCOL_EMBEDDED_WALLET_STATUS = defineProcedure({
@@ -743,6 +765,7 @@ export const PROTOCOL_WALLET_PROCEDURES = [
   PROTOCOL_VENUE_WALLET_DISCONNECT,
   PROTOCOL_VENUE_WALLET_AUTHORIZE,
   PROTOCOL_VENUE_WALLET_CHECK,
+  PROTOCOL_VENUE_WALLET_SCREEN,
   PROTOCOL_EMBEDDED_WALLET_STATUS,
   PROTOCOL_EMBEDDED_WALLET_CREATE,
   PROTOCOL_EMBEDDED_WALLET_OUTCOME,

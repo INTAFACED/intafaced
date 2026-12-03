@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineProcedure, NO_INPUT } from './procedure.js';
-import { kycHistoryOutputSchema, kycReasonCodeSchema } from './identity-kyc-cases.js';
+import { kycHistoryForOutputSchema, kycHistoryOutputSchema, kycReasonCodeSchema } from './identity-kyc-cases.js';
 import {
   kycSelfieDecideInputSchema,
   kycSelfieForComplianceSchema,
@@ -16,7 +16,7 @@ import { kycCapabilitiesOutputSchema, kycCapabilitySchema, kycGatesOutputSchema 
 import { kycAttemptsSchema } from './identity-kyc-attempts.js';
 import { kycLevelsDescribeOutputSchema } from './identity-kyc-levels.js';
 import { kycTradingChecksResultSchema, kycTradingChecksRunInputSchema, kycTradingChecksSchema } from './identity-kyc-trading-checks.js';
-import { kycRecordOutput, submittableTier } from './identity-call-schemas.js';
+import { kycPendingRecordOutput, kycRecordOutput, submittableTier } from './identity-call-schemas.js';
 import { kycProfileSaveStepInputSchema, kycProfileDraftExactSchema } from './identity-kyc-profile.js';
 
 // Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
@@ -24,7 +24,7 @@ import { kycProfileSaveStepInputSchema, kycProfileDraftExactSchema } from './ide
 
 const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
-/** Compliance reads any person's cases, the same shape the person sees. An unknown user is `auth.not_found`. */
+/** Compliance reads any person's cases, with staff-only screening hold state. An unknown user is `auth.not_found`. */
 export const IDENTITY_KYC_HISTORY_FOR = defineProcedure({
   ...base,
   name: 'identity.kyc.historyFor',
@@ -33,7 +33,7 @@ export const IDENTITY_KYC_HISTORY_FOR = defineProcedure({
   access: { caller: 'scope', scope: 'admin:compliance' },
   refusals: {},
   input: z.object({ userId: z.string().guid(), limit: z.number().int().min(1).max(200) }),
-  output: kycHistoryOutputSchema,
+  output: kycHistoryForOutputSchema,
   samples: [
     { verdict: 'accept', input: { userId: '11111111-1111-4111-8111-111111111111', limit: 1 } },
     { verdict: 'refuse', input: 42 },
@@ -112,7 +112,7 @@ export const IDENTITY_KYC_PENDING = defineProcedure({
   access: { caller: 'scope', scope: 'admin:compliance' },
   refusals: {},
   input: z.object({ limit: z.number().int().min(1).max(200) }),
-  output: z.array(kycRecordOutput),
+  output: z.array(kycPendingRecordOutput),
   samples: [
     { verdict: 'accept', input: { limit: 1 } },
     { verdict: 'refuse', input: 42 },

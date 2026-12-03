@@ -13,6 +13,8 @@ export interface KycQueueRow {
   readonly reviewedAt: null;
   readonly expiresAt: string | null;
   readonly createdAt: string;
+  /** True when the account has an undecided sanctions screening match (`trading_checks.outcome = 'held'`). */
+  readonly screeningHeld: boolean;
 }
 
 export type QueueFailureKind = 'refused' | 'unauthorized' | 'malformed' | 'unreachable';
@@ -57,6 +59,7 @@ export function parseKycQueueRow(value: unknown): KycQueueRow | null {
   if (row.status !== 'pending' || row.reviewedAt !== null) return null;
   if (row.expiresAt !== null && !iso(row.expiresAt)) return null;
   if (!iso(row.createdAt)) return null;
+  if (typeof row.screeningHeld !== 'boolean') return null;
   return row as unknown as KycQueueRow;
 }
 

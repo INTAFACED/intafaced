@@ -501,4 +501,38 @@ describe('venueWallet.* mounted', () => {
       'protocol.venue_connection_expired',
     );
   });
+
+  it('venueWallet.screen is service-only (svc-trade), screens unconnected addresses, and refuses listed or blank lists (#12774)', async () => {
+    let list = walletSanctionsFromSetting(LISTED.address, 'test');
+    const d = deps({ sanctions: () => list });
+
+    // A signed-in person is refused UNAUTHORIZED; an unlisted service is refused FORBIDDEN.
+    await expect(caller(d, signedIn(ALICE)).venueWallet.screen({ address: WALLET.address })).rejects.toMatchObject({
+      code: 'UNAUTHORIZED',
+    });
+    await expect(caller(d, serviceCtx('svc-bank')).venueWallet.screen({ address: WALLET.address })).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    });
+
+    const trade = caller(d, serviceCtx('svc-trade'));
+
+    // An unconnected clean address passes screening without needing a connection row.
+    await expect(trade.venueWallet.screen({ address: WALLET.address.toLowerCase() })).resolves.toEqual({
+      address: WALLET.address,
+      clear: true,
+    });
+
+    // A listed address refuses FORBIDDEN regardless of case.
+    await expect(trade.venueWallet.screen({ address: LISTED.address.toLowerCase() })).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+      message: expect.stringMatching(/^protocol\.wallet_sanctioned:/),
+    });
+
+    // A blank sanctions list refuses PRECONDITION_FAILED (fail closed).
+    list = null;
+    await expect(trade.venueWallet.screen({ address: WALLET.address })).rejects.toMatchObject({
+      code: 'PRECONDITION_FAILED',
+      message: expect.stringMatching(/^protocol\.wallet_sanctions_unset:/),
+    });
+  });
 });
