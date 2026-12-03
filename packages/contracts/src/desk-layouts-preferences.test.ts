@@ -102,6 +102,16 @@ describe('the free-form layout contract', () => {
     expect(deskWorkspaceV2Schema.safeParse(many).success).toBe(false);
   });
 
+  it("keeps the perp desk's layouts as their own list, where a name the spot desk uses is free, each id and name once", () => {
+    const perp = (id: string, name: string) => ({ id, name, desk: DESK_PERP_PRESETS.trade, savedAt: SAVED_AT });
+    const parse = (layouts: unknown[], active: string | null = null) =>
+      deskLayoutsValueSchema.safeParse({ layouts: [], active: null, deleted: [], perps: { layouts, active } }).success;
+    expect(parse([perp('a', 'Trade'), perp('b', 'Scalp')], 'b')).toBe(true);
+    expect(parse([perp('a', 'Trade'), perp('a', 'Scalp')])).toBe(false);
+    expect(parse([perp('a', 'Trade'), perp('b', 'trade')])).toBe(false);
+    expect(parse([perp('a', 'Trade')], 'b')).toBe(false);
+  });
+
   it('keeps a default layout per desk; a default naming no layout reads as none', () => {
     const value: DeskLayoutsValue = deskLayoutsValueSchema.parse({
       layouts: [layout('ten', TEN_PANELS), layout('classic', V1_CLASSIC)],
