@@ -273,7 +273,11 @@ if (!available) {
           grantorScopes: GRANTOR,
         }),
       ).rejects.toThrow('mint down');
-      expect(await indexOfVerifiedRecoveryCode(await hashesOf(a.userId), a.codes[0]!)).toBe(-1);
+      const remaining = await hashesOf(a.userId);
+      expect(remaining).toHaveLength(9);
+      expect(await indexOfVerifiedRecoveryCode(remaining, a.codes[0]!)).toBe(-1);
+      expect(await indexOfVerifiedRecoveryCode(remaining, a.codes[1]!)).toBeGreaterThanOrEqual(0);
+      expect(await keyCount(a.userId)).toBe(0);
       await expect(mint(a, a.codes[0]!)).rejects.toMatchObject({ code: 'auth.recovery_invalid' });
       // Codes retired by something else (all recovery codes cleared) stay gone.
       await db.sql`UPDATE users SET recovery_code_hashes = '[]'::jsonb WHERE id = ${a.userId}`;
