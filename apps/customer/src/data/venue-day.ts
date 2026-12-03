@@ -63,7 +63,7 @@ export function useVenueDays(symbols: readonly string[]): Loadable<Record<string
 /** A market's last year: the venue's own daily candles, oldest first, today's still open at the end. */
 const YEAR = { interval: '1d', limit: 365 } as const;
 
-export function venueYearSource(env: DataEnv, symbol: string): Source<VenueCandle[]> {
+function venueYearSource(env: DataEnv, symbol: string): Source<VenueCandle[]> {
   const fetcher: Fetcher<VenueChartCandlesRead> = (signal) =>
     env.api.rest('/venue/chart-candles', venueChartCandlesReadSchema, { query: { symbol, ...YEAR }, signal });
   const read = env.poller.source(`venue-year:${symbol}`, fetcher, { intervalMs: INTERVAL_MS });
