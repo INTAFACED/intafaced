@@ -322,6 +322,23 @@ function fitToWindow(el: HTMLDivElement | null) {
 }
 
 /**
+ * The column with a panel below the window rests on its docked panels or on that panel, never between them with a strip
+ * of it at the window's edge: a scroll that ends between them goes on the way it was going.
+ */
+function restWhole(column: HTMLDivElement | null) {
+  if (!column) return;
+  let rested = column.scrollTop;
+  const settle = () => {
+    const end = column.scrollHeight - column.clientHeight;
+    const at = column.scrollTop;
+    if (at > 1 && at < end - 1) column.scrollTo({ top: at > rested ? end : 0 });
+    else rested = at;
+  };
+  column.addEventListener('scrollend', settle);
+  return () => column.removeEventListener('scrollend', settle);
+}
+
+/**
  * The layout tabs at the start of the top bar (S10): one per layout, the shown one lit, each with its own menu (rename,
  * delete); then + opens the new-layout popover: start from scratch, or from one of the presets. + sits after the
  * tabs, outside their scrolling strip, so the popover it opens is drawn whole over the desk instead of clipped by it.
@@ -630,7 +647,7 @@ function Node({
   const part = (inner: Tree) => <Node tree={inner} box={box} drag={drag} desk={desk} setDesk={setDesk} />;
   if (below && !(tree.kind === 'split' && tree.axis === 'cols'))
     return (
-      <div className={root ? 'pd-column pd-frame' : 'pd-column'} data-testid={root ? 'perps-frame' : undefined}>
+      <div className={root ? 'pd-column pd-frame' : 'pd-column'} data-testid={root ? 'perps-frame' : undefined} ref={restWhole}>
         <div className="pd-column-window">{part(tree)}</div>
         <div className="pd-column-window">{part({ kind: 'panel', panel: below })}</div>
       </div>
