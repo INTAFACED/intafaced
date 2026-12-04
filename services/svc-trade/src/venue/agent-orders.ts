@@ -1010,7 +1010,6 @@ export class AgentOrders {
     const since = startOfUtcDay(this.deps.now());
     const loss = dailyLossOf((await venue.fills(sub, since)).value, a.asset);
     if (loss === null) {
-      // Fail closed: a fill today paid its fee in an asset with no price here, so the day's loss can't be counted.
       throw new AgentAccountError(
         'agents.daily_loss_uncounted',
         `this agent account's loss today (UTC) can't be counted in ${a.asset}: a fill paid its fee in an asset with no ${a.asset} price here, so your daily-loss cap of ${formatAmount(cap)} ${a.asset} can't be checked and no further order is placed today; open positions are left as they are`,
