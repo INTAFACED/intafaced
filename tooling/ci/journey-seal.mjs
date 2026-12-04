@@ -709,11 +709,25 @@ export async function getTried(
     } catch (e) {
       if (n >= tries) {
         const code = e?.cause?.code ?? e?.cause?.message;
-        throw new Error(`${e?.message ?? e}${code ? ` (${code})` : ''} after ${n} tries`, { cause: e });
+        throw Object.assign(new Error(`${e?.message ?? e}${code ? ` (${code})` : ''} after ${n} tries`, { cause: e }), {
+          unanswered: true,
+        });
       }
     }
     await sleep(waitMs * n);
   }
+}
+
+/** A failed GET's error: httpMessage's words, and its status, which unanswered reads. */
+export const httpError = (path, res) => Object.assign(new Error(httpMessage(path, res)), { status: res.status });
+
+/**
+ * Whether GitHub could not answer a read (a 5xx after getTried's tries, or a request that failed every try), as opposed
+ * to an answer that refuses or is wrong (a 403, 404, 429 or a shape the seal can't use), which nothing should wait out.
+ */
+export function unanswered(e) {
+  for (let x = e, depth = 0; x && depth < 5; x = x.cause, depth++) if (x.unanswered === true || x.status >= 500) return true;
+  return false;
 }
 
 async function api(path, token, { raw = false } = {}) {
@@ -721,7 +735,7 @@ async function api(path, token, { raw = false } = {}) {
     headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json' },
     redirect: 'follow',
   });
-  if (!res.ok) throw new Error(httpMessage(path, res));
+  if (!res.ok) throw httpError(path, res);
   return raw ? Buffer.from(await res.arrayBuffer()) : res.json();
 }
 
@@ -2812,18 +2826,43 @@ export const REPAIR_STEP = 'A change to the judges alone: every other check gree
 export const WAIT_POLLS = 12;
 export const WAIT_POLL_MS = 300_000;
 
-async function waitInputsStep({ repo, token, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+async function waitInputsStep({ repo, token }) {
   const { HEAD_SHA, PR_NUMBER } = process.env;
   if (!SHA40.test(HEAD_SHA ?? '') || !/^\d+$/.test(PR_NUMBER ?? '')) throw new Error('--wait-inputs needs HEAD_SHA and PR_NUMBER');
-  const get = (path) => api(path, token);
+  return waitInputs({ get: (path) => api(path, token), repo, sha: HEAD_SHA, number: PR_NUMBER });
+}
+
+/**
+ * WAIT_STEP's loop: up to WAIT_POLLS polls, WAIT_POLL_MS apart, then judging (returns) or failing closed (throws). A poll
+ * GitHub could not answer (unanswered: a 5xx or a failed request after the short retries) counts as one poll of waiting,
+ * and the log says so; if the last poll still can't be read, the seal fails closed with GitHub's error. Any other error
+ * stops at once. Before this, one such read ended the wait red: GitHub's Actions incident of 4 Dec 2026 (01:00 UTC) turned
+ * four seals red on `…/jobs: HTTP 502` within minutes, with most of the hour left to wait (intafaced#12878).
+ */
+export async function waitInputs({ get, repo, sha, number, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), log = console.log }) {
   let said = '';
   for (let poll = 1; ; poll++) {
-    const pull = await get(`/repos/${repo}/pulls/${PR_NUMBER}`);
-    const step = waitStep({ pull, sha: HEAD_SHA, going: await readGoing({ get, repo, sha: HEAD_SHA, pulls: [pull], settle: false }) });
-    if (step.act === 'judge') return console.log(`judging now: ${step.msg}`);
+    let step;
+    try {
+      const pull = await get(`/repos/${repo}/pulls/${number}`);
+      step = waitStep({ pull, sha, going: await readGoing({ get, repo, sha, pulls: [pull], settle: false }) });
+    } catch (e) {
+      if (!unanswered(e)) throw e;
+      if (poll >= WAIT_POLLS)
+        throw new Error(`${e.message} on the last of ${WAIT_POLLS} polls; the seal fails closed (re-run it once GitHub answers)`, {
+          cause: e,
+        });
+      log(
+        `::warning title=GitHub did not answer::poll ${poll} of ${WAIT_POLLS} could not be read (${e.message}); it counts as waiting, next check in ${WAIT_POLL_MS / 1000}s`,
+      );
+      said = '';
+      await sleep(WAIT_POLL_MS);
+      continue;
+    }
+    if (step.act === 'judge') return log(`judging now: ${step.msg}`);
     if (poll >= WAIT_POLLS)
       throw new Error(`${step.msg} after ${(WAIT_POLLS * WAIT_POLL_MS) / 60_000} min; the seal fails closed (re-run it once they finish)`);
-    if (step.msg !== said) console.log(`${(said = step.msg)}; checking every ${WAIT_POLL_MS / 1000}s`);
+    if (step.msg !== said) log(`${(said = step.msg)}; checking every ${WAIT_POLL_MS / 1000}s`);
     await sleep(WAIT_POLL_MS);
   }
 }
