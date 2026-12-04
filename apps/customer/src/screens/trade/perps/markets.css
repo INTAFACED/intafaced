@@ -158,6 +158,11 @@
   .pdm-table .lt-table-dense :is(th, td):last-child {
     padding-inline-end: 1rem;
   }
+  /* Scrolled to its end, the last column lies whole inside the list's box: a pixel of room past it, so a column edge
+     between two pixels is never left just past the box by a scroll that moves in whole pixels. */
+  .pdm-table .lt-table-scroll {
+    padding-inline-end: 1px;
+  }
   .pdm-table .lt-market-name > :not(.lt-market-text),
   .pdm-table .lt-market-symbol {
     display: none;
