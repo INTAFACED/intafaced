@@ -279,6 +279,13 @@
   .pd-room {
     block-size: auto;
   }
+  /* A panel not drawn yet holds a panel's height, so the ones after it stay below the screen until it is drawn. */
+  .pd-later {
+    min-block-size: 20rem;
+  }
+  .pd-later[data-tall] {
+    min-block-size: 28rem;
+  }
   .pd-frame,
   .pd-split {
     display: flex !important;
