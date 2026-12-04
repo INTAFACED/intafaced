@@ -74,15 +74,15 @@ export function createAppealsRouter(appeals: AccountAppeals, auth: Pick<AuthServ
   return router({
     accountAppeal: router({
       /**
-       * A staff-frozen person cannot sign in, so their appeal is filed here, signed out: the sign-in name and password
-       * prove the account exactly as sign-in does (lockout, one answer for an unknown name and a wrong password), and only
+       * A staff-frozen person cannot sign in, so their appeal is filed here, signed out: the sign-in name and the password
+       * or a passkey prove the account exactly as sign-in does (lockout, one answer for an unknown name and a wrong password), and only
        * then is the state named.
        */
       submitSignedOut: mountRecord(
         IDENTITY_ACCOUNT_APPEAL_SUBMIT_SIGNED_OUT,
         async ({ input }) => {
           try {
-            const proved = await auth.proveAppellant({ identifier: input.identifier, password: input.password });
+            const proved = await auth.proveAppellant(input);
             return await appeals.submitSignedOut(proved, { text: input.text, clientRequestId: input.clientRequestId });
           } catch (err) {
             return mapError(err);

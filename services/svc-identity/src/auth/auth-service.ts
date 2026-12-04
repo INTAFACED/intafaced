@@ -696,6 +696,9 @@ function toKycRecord(row: KycRow): KycRecordView {
 
 const TIER_ORDER: Readonly<Record<KycTier, number>> = { none: 0, basic: 1, full: 2, institutional: 3 };
 const STEP_UP_TTL_SECONDS = 300;
+/** How a person proves the account is theirs: its password, or the answer of one of its passkeys. */
+export type OwnerProof = { readonly password: string } | { readonly passkey: AuthenticationResponseJSON };
+
 /** The passkey challenge of a sign-in second step: 120 seconds after the password verified, single use (I-signin-sessions-10). */
 const SECOND_STEP_CHALLENGE_TTL_MS = 120_000;
 const STEP_UP_SCOPES: readonly Scope[] = ['trade:withdraw'];
@@ -1162,13 +1165,13 @@ export class AuthService {
   }
 
   /**
-   * Locked-out reset, step 1 (I-signin-sessions-12): the password again, checked and counted exactly as sign-in checks
+   * Locked-out reset, step 1 (I-signin-sessions-12): the password or a passkey again, checked exactly as sign-in checks
    * it, then a code to the proved address. The wait is checked first, so a blank one refuses before any guess counts.
    */
-  async mfaResetStart(input: { identifier: string; password: string }): Promise<MfaResetView> {
+  async mfaResetStart(input: { identifier: string } & OwnerProof): Promise<MfaResetView> {
     const deps = this.mfaResetDeps();
     if (!mfaResetConfigured(deps)) throw new MfaResetError('identity.mfa_reset_unconfigured');
-    const user = await this.passFirstFactor(input);
+    const user = 'passkey' in input ? await this.passPasskey(input.identifier, input.passkey) : await this.passFirstFactor(input);
     return startMfaReset(deps, user.id);
   }
 
@@ -1801,15 +1804,12 @@ export class AuthService {
   }
 
   /**
-   * The first factor alone, for a signed-out appeal (I-account-lifecycle-12, J-identity-11 #5): the same lockout and the
-   * same answer for an unknown name and a wrong password as sign-in, and the account's state only once the password
+   * The password or a passkey alone, for a signed-out appeal (I-account-lifecycle-12, J-identity-11 #5): the same lockout
+   * and the same answer for an unknown name and a wrong proof as sign-in, and the account's state only once the proof
    * verified. It opens no session and spends no second factor: an appeal only asks staff to look again.
    */
-  async proveAppellant(input: {
-    identifier: string;
-    password: string;
-  }): Promise<{ userId: string; status: 'active' | 'frozen' | 'closed' }> {
-    const user = await this.verifyFirstFactor(input);
+  async proveAppellant(input: { identifier: string } & OwnerProof): Promise<{ userId: string; status: 'active' | 'frozen' | 'closed' }> {
+    const user = 'passkey' in input ? await this.verifyPasskey(input.identifier, input.passkey) : await this.verifyFirstFactor(input);
     return { userId: user.id, status: user.status === 'active' ? 'active' : accountStateOf(user.status).accountState };
   }
 
@@ -2639,32 +2639,18 @@ export class AuthService {
   }
 
   /**
-   * Owner's own freeze. Needs the current password (counted like any password guess) and a signed-in person,
+   * Owner's own freeze. Needs the current password (counted like any password guess) or a passkey, and a signed-in person,
    * never an API key or sub-account. Revokes every session and API key and records one open freeze in one
    * transaction. A repeat while one is open changes nothing. A staff-frozen account may still self-freeze; this
    * adds a state and never lifts the staff one. Moves no money and does not touch the ledger.
    */
-  async selfFreeze(input: {
-    userId: string;
-    actor: FactorActor;
-    reason: SelfFreezeReason;
-    password: string;
-  }): Promise<{ frozen: true; reason: SelfFreezeReason; since: Date; changed: boolean }> {
+  async selfFreeze(
+    input: { userId: string; actor: FactorActor; reason: SelfFreezeReason } & OwnerProof,
+  ): Promise<{ frozen: true; reason: SelfFreezeReason; since: Date; changed: boolean }> {
     if (input.actor.delegated) {
       throw new AuthError('Sign in yourself to freeze your account; an API key or sub-account cannot', 'auth.mfa_required');
     }
-    const rows = PasswordStatusRow.array().parse(
-      await this.sql`
-      SELECT password_hash, status FROM users WHERE id = ${input.userId}`,
-    );
-    const user = rows[0];
-    if (!user) throw new AuthError('User not found', 'auth.not_found');
-    if (user.status === 'closed') throw new AuthError('Account is closed', 'auth.account_frozen');
-    await this.reserve(input.userId, 'password');
-    if (!(await verifyPassword(user.password_hash, input.password))) {
-      throw new AuthError('Invalid credentials', 'auth.invalid_credentials');
-    }
-    await recordSuccess(this.sql, input.userId, 'password');
+    await this.proveOwner(input.userId, input);
     const result = await transaction(this.sql, (tx) => applySelfFreeze(tx, input.userId, input.reason));
     if (result.changed) await syncNavigatorSessionsClosedForUser(this.sql, input.userId);
     this.log.warn({ userId: input.userId, reason: result.reason, changed: result.changed }, 'auth.self_frozen');
@@ -2673,26 +2659,15 @@ export class AuthService {
 
   /**
    * "My account is compromised" (I-signin-sessions-28, J-identity-13 #3). The same bar as the owner's own freeze: a
-   * signed-in person (never an API key or sub-account) and the current password, counted as a guess. Then, in one
+   * signed-in person (never an API key or sub-account) and the current password, counted as a guess, or a passkey. Then, in one
    * transaction, every session and API key ends, the owner's freeze (reason `compromise`) is set and one case opens
    * (`account/compromise.ts`). While a case is open this returns it, after ending anything made since. Moves no money.
    */
-  async startCompromise(input: { userId: string; actor: FactorActor; password: string }): Promise<OpenedCase> {
+  async startCompromise(input: { userId: string; actor: FactorActor } & OwnerProof): Promise<OpenedCase> {
     if (input.actor.delegated) {
       throw new AuthError('Sign in yourself to secure your account; an API key or sub-account cannot', 'auth.mfa_required');
     }
-    const rows = PasswordStatusRow.array().parse(
-      await this.sql`
-      SELECT password_hash, status FROM users WHERE id = ${input.userId}`,
-    );
-    const user = rows[0];
-    if (!user) throw new AuthError('User not found', 'auth.not_found');
-    if (user.status === 'closed') throw new AuthError('Account is closed', 'auth.account_frozen');
-    await this.reserve(input.userId, 'password');
-    if (!(await verifyPassword(user.password_hash, input.password))) {
-      throw new AuthError('Invalid credentials', 'auth.invalid_credentials');
-    }
-    await recordSuccess(this.sql, input.userId, 'password');
+    await this.proveOwner(input.userId, input);
     const opened = await transaction(this.sql, (tx) => openCompromiseCase(tx, input.userId));
     if (opened.sessionsEnded > 0) await syncNavigatorSessionsClosedForUser(this.sql, input.userId);
     this.log.warn({ userId: input.userId, caseId: opened.caseId, changed: opened.changed }, 'identity.compromise_started');
@@ -2700,23 +2675,52 @@ export class AuthService {
   }
 
   /**
-   * The person's own password, for a change to their step-up extras (BK-safe-01). Counts on the password lockout like a
-   * sign-in. An API key or sub-account is refused: the person signs in themselves.
+   * The person's own password or passkey, for a change to their step-up extras (BK-safe-01). A password counts on the
+   * lockout like a sign-in. An API key or sub-account is refused: the person signs in themselves.
    */
-  async confirmOwnPassword(input: { userId: string; actor: FactorActor; password: string }): Promise<void> {
+  async confirmOwner(input: { userId: string; actor: FactorActor } & OwnerProof): Promise<void> {
     if (input.actor.delegated) throw new AuthError('Sign in yourself; an API key or sub-account cannot', 'auth.mfa_required');
+    await this.proveOwner(input.userId, input);
+  }
+
+  /**
+   * The passkey challenge a signed-in person answers instead of typing their password (`proveOwner`). Its own challenge
+   * kind, so the answer never signs in and never confirms money out. As with the password, only a closed account is refused.
+   */
+  async startOwnerProof(userId: string): Promise<AuthenticationOptionsJSON> {
+    const [user] = PasskeyUserRow.array().parse(await this.sql`SELECT id, status, webauthn_creds FROM users WHERE id = ${userId}`);
+    if (!user) throw new AuthError('User not found', 'auth.not_found');
+    if (user.status === 'closed') throw new AuthError('Account is closed', 'auth.account_frozen');
+    const creds = asCredentialList(user.webauthn_creds);
+    if (creds.length === 0) throw new AuthError('No security key enrolled', 'auth.webauthn_not_enrolled');
+    const challenge = generateChallenge();
+    await this.challenges.put('owner-proof', challenge, user.id);
+    return createAuthenticationOptions(this.webauthn, credentialsFor(creds, 'security_change'), challenge);
+  }
+
+  /** The signed-in person's password, counted on its lockout, or a passkey of theirs that answers for security changes. */
+  private async proveOwner(userId: string, proof: OwnerProof): Promise<void> {
     const rows = PasswordStatusRow.array().parse(
       await this.sql`
-      SELECT password_hash, status FROM users WHERE id = ${input.userId}`,
+      SELECT password_hash, status FROM users WHERE id = ${userId}`,
     );
     const user = rows[0];
     if (!user) throw new AuthError('User not found', 'auth.not_found');
     if (user.status === 'closed') throw new AuthError('Account is closed', 'auth.account_frozen');
-    await this.reserve(input.userId, 'password');
-    if (!(await verifyPassword(user.password_hash, input.password))) {
+    if ('passkey' in proof) {
+      const refuse = (): never => {
+        throw new AuthError('Invalid credentials', 'auth.invalid_credentials');
+      };
+      const clientChallenge = readClientChallenge(proof.passkey.response.clientDataJSON);
+      const held = clientChallenge ? await this.challenges.take(clientChallenge, 'owner-proof') : null;
+      if (!held || held.userId !== userId) return refuse();
+      return this.verifyAssertionAndAdvanceCounter(userId, held.challenge, proof.passkey, refuse, 'security_change');
+    }
+    await this.reserve(userId, 'password');
+    if (!(await verifyPassword(user.password_hash, proof.password))) {
       throw new AuthError('Invalid credentials', 'auth.invalid_credentials');
     }
-    await recordSuccess(this.sql, input.userId, 'password');
+    await recordSuccess(this.sql, userId, 'password');
   }
 
   /** The database the account's own safety settings live in (account/safety.ts). */
@@ -3008,6 +3012,10 @@ export class AuthService {
     return { credentialId: stored.credentialId };
   }
 
+  /**
+   * The sign-in page's passkey challenge, also for a signed-out appeal or authenticator reset. A frozen or closed account
+   * gets its own passkeys too: one of them proves the person, who is only then told the state.
+   */
   async startWebauthnAuthentication(identifier: string): Promise<AuthenticationOptionsJSON> {
     // The decoy ids come from the server secret; without it the answer would be an empty list that gives accounts away.
     if (!this.tokens.secret) throw new AuthError('The sign-in secret is not set', 'auth.webauthn_unconfigured');
@@ -3017,8 +3025,8 @@ export class AuthService {
     const user = rows.length === 1 ? rows[0] : undefined;
     const challenge = generateChallenge();
     // Passkeys bound to sign-in are the only ones offered when any is (passkey-purposes.ts).
-    const creds = user && user.status === 'active' ? credentialsFor(asCredentialList(user.webauthn_creds), 'signin') : [];
-    // Only an active account with a passkey can sign in; every other identifier gets decoys and a challenge with no user.
+    const creds = user ? credentialsFor(asCredentialList(user.webauthn_creds), 'signin') : [];
+    // Every identifier with no passkey gets decoys and a challenge with no user.
     const real = user !== undefined && creds.length > 0;
     await this.challenges.put('authentication', challenge, real ? user.id : null);
     // Transport hints are left out of every answer so a real list and a decoy list have the same shape.
@@ -3028,25 +3036,14 @@ export class AuthService {
     return createAuthenticationOptions(this.webauthn, listed, challenge);
   }
 
+  /** Sign in with a passkey. A locked-out authenticator reset whose wait has passed completes here, as at a password sign-in. */
   async confirmWebauthnAuthentication(
     identifier: string,
     response: AuthenticationResponseJSON,
     options: { device?: string; ip?: string; deviceKey?: string | null } = {},
   ): Promise<SessionTokens> {
-    const rows = PasskeyUserRow.array().parse(
-      await this.sql`SELECT id, status, webauthn_creds FROM users WHERE handle = ${identifier} OR email = ${identifier}`,
-    );
-    const user = rows.length === 1 ? rows[0] : undefined;
-    const refuse = (): never => {
-      throw new AuthError('Invalid credentials', 'auth.invalid_credentials');
-    };
-    // Unknown, frozen and passkey-less accounts were offered decoy ids, so they fail exactly like a wrong signature.
-    if (!user || user.status !== 'active' || asCredentialList(user.webauthn_creds).length === 0) return refuse();
-    const clientChallenge = readClientChallenge(response.response.clientDataJSON);
-    if (!clientChallenge) return refuse();
-    const held = await this.challenges.take(clientChallenge, 'authentication');
-    if (!held || held.userId !== user.id) return refuse();
-    await this.verifyAssertionAndAdvanceCounter(user.id, held.challenge, response, refuse, 'signin');
+    const user = await this.passPasskey(identifier, response);
+    if (await completeDueMfaReset(this.mfaResetDeps(), user.id)) await syncNavigatorSessionsClosedForUser(this.sql, user.id);
     const device = await this.gateDevice(user.id, true, options.deviceKey);
     const session = await this.issueSession(user.id, {
       device: options.device,
@@ -3055,6 +3052,34 @@ export class AuthService {
       trustedDeviceId: device.trustedDeviceId,
     });
     return device.deviceKey ? { ...session, deviceKey: device.deviceKey } : session;
+  }
+
+  /** A passkey as the first factor of an active account; the state of any other is named only after the passkey verified. */
+  private async passPasskey(identifier: string, response: AuthenticationResponseJSON): Promise<{ id: string }> {
+    const user = await this.verifyPasskey(identifier, response);
+    if (user.status !== 'active') throw new AuthError(`Account is ${user.status}`, 'auth.account_frozen', accountStateOf(user.status));
+    return user;
+  }
+
+  /**
+   * The answer to `startWebauthnAuthentication`, whatever the account's state: the caller decides what the state allows.
+   * An unknown name and an account with no passkey were offered decoy ids, so they fail exactly like a wrong signature.
+   */
+  private async verifyPasskey(identifier: string, response: AuthenticationResponseJSON): Promise<z.infer<typeof PasskeyUserRow>> {
+    const rows = PasskeyUserRow.array().parse(
+      await this.sql`SELECT id, status, webauthn_creds FROM users WHERE handle = ${identifier} OR email = ${identifier}`,
+    );
+    const user = rows.length === 1 ? rows[0] : undefined;
+    const refuse = (): never => {
+      throw new AuthError('Invalid credentials', 'auth.invalid_credentials');
+    };
+    if (!user || asCredentialList(user.webauthn_creds).length === 0) return refuse();
+    const clientChallenge = readClientChallenge(response.response.clientDataJSON);
+    if (!clientChallenge) return refuse();
+    const held = await this.challenges.take(clientChallenge, 'authentication');
+    if (!held || held.userId !== user.id) return refuse();
+    await this.verifyAssertionAndAdvanceCounter(user.id, held.challenge, response, refuse, 'signin');
+    return user;
   }
 
   /**
