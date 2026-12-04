@@ -1,8 +1,7 @@
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
-import { decodeVenueWire, encodeVenueWire } from '@intafaced/venue-contracts';
-import { FUNDING_RECORDED_NOW_MS, FUNDING_RECORDED_SINCE_MS, FUNDING_RECORDED_SYMBOL } from './funding-recorded.js';
+import { decodeVenueWire, encodeVenueWire, type UserVenue } from '@intafaced/venue-contracts';
 import { answerUserVenue, HL_TESTNET_WALLET_CHAIN_ID } from './http-server.js';
 import { parseRecording, replayRecording } from './recorded.js';
 import { HyperliquidTestnetUserVenue } from './venue.js';
@@ -11,12 +10,17 @@ import { HyperliquidTestnetUserVenue } from './venue.js';
 // `not_offered`. Read from the venue's own answer, captured live by scripts/record-funding.ts, never a hand-written one.
 
 const recording = parseRecording(JSON.parse(fs.readFileSync(new URL('../recordings/funding-btc-perp.json', import.meta.url), 'utf8')));
-const answer = recording.calls.find((c) => (c.request as { type?: string }).type === 'fundingHistory')!.answer as {
+const call = recording.calls.find((c) => (c.request as { type?: string }).type === 'fundingHistory')!;
+/** The perpetual the recording read, and the start of the day it asked for (its request's `startTime`). */
+const FUNDING_RECORDED_SYMBOL = 'BTC-PERP';
+const FUNDING_RECORDED_SINCE_MS = (call.request as { startTime: number }).startTime;
+const FUNDING_RECORDED_NOW_MS = FUNDING_RECORDED_SINCE_MS + 24 * 3_600_000;
+const answer = call.answer as {
   fundingRate: string;
   premium: string;
   time: number;
 }[];
-const venue = () =>
+const venue = (): UserVenue =>
   new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: replayRecording(recording), clock: () => new Date(FUNDING_RECORDED_NOW_MS) });
 
 describe('the funding history from the venue (hl-recorded)', () => {
@@ -26,7 +30,9 @@ describe('the funding history from the venue (hl-recorded)', () => {
   });
 
   it('reads every row the venue published since the start, oldest first, with its rate and premium', async () => {
-    const rows = (await venue().fundingHistory(FUNDING_RECORDED_SYMBOL, new Date(FUNDING_RECORDED_SINCE_MS))).value;
+    const v = venue();
+    expect(v.fundingHistory).toBeTypeOf('function');
+    const rows = (await v.fundingHistory!(FUNDING_RECORDED_SYMBOL, new Date(FUNDING_RECORDED_SINCE_MS))).value;
     const expected = answer.filter((r) => r.time >= FUNDING_RECORDED_SINCE_MS).sort((x, y) => x.time - y.time);
     expect(rows).toHaveLength(expected.length);
     expect(
@@ -54,8 +60,10 @@ describe('the funding history from the venue (hl-recorded)', () => {
   });
 
   it('a spot market pays no funding: refused not_offered, with no read of the venue', async () => {
-    const spot = (await venue().markets(null)).value.find((m) => m.kind === 'spot')!;
-    await expect(venue().fundingHistory(spot.symbol, new Date(FUNDING_RECORDED_SINCE_MS))).rejects.toMatchObject({
+    const v = venue();
+    const spot = (await v.markets(null)).value.find((m) => m.kind === 'spot')!;
+    expect(v.fundingHistory).toBeTypeOf('function');
+    await expect(v.fundingHistory!(spot.symbol, new Date(FUNDING_RECORDED_SINCE_MS))).rejects.toMatchObject({
       refusal: { code: 'not_offered' },
     });
   });

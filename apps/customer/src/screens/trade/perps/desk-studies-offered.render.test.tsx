@@ -2,27 +2,32 @@
 // On the perp desk, Volume delta and Volume profile read the house exchange's tape (`/trades/BTC-PERP`,
 // 404: it lists no venue market) and drew nothing; Open interest and On-chain were listed and refuse on every venue
 // market; and a refused study said why only under Manage. The venue's tape here is its own, as a recording answered it
-// (`recordedVenueTrades`), never written by hand.
+// played back through the venue server's own adapter, never written by hand.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { VenuePrint } from '@intafaced/contracts/trade-venue-door';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { z } from 'zod';
+import { venuePrintSchema, type VenuePrint } from '@intafaced/contracts/trade-venue-door';
+import { HyperliquidTestnetUserVenue, parseRecording, replayRecording } from '@intafaced/venue-hyperliquid';
+import { encodeVenueWire } from '@intafaced/venue-contracts';
 import type { Candle } from '../../../data/types';
-import { recordedVenueTrades } from '../../../features/trade/venue/recorded-venue.testkit';
 import type { DeskMarket } from '../desk/market';
 import type { ChartHost } from '../../charts/chart-host';
 import { FEATURESETS } from '../../charts/featureset';
 import { computeStudy } from '../../charts/studies/compute';
 import { EMPTY_STORE, addStudy, type StudyStore } from '../../charts/studies/model';
+import type { StudyKind } from '../../charts/studies/catalogue';
 
-const houseTape = vi.hoisted(() => ({ reads: 0 }));
+const houseTape = vi.hoisted(() => ({ reads: 0, answer: { status: 'refused', code: 'trade.bad_symbol' } }));
 vi.mock('../../../features/session/session', () => ({ useSession: () => ({ userId: 'u1', api: {} }) }));
 // The house exchange's tape: the desk must never read it for a venue market.
 vi.mock('../../charts/studies/data', async (original) => ({
   ...(await original<typeof import('../../charts/studies/data')>()),
   useTape: () => {
     houseTape.reads += 1;
-    return { status: 'refused', code: 'trade.bad_symbol' };
+    return houseTape.answer;
   },
 }));
 import { StudiesBar } from '../../charts/studies/StudiesBar';
@@ -87,7 +92,15 @@ const market: DeskMarket = {
 
 let prints: VenuePrint[];
 beforeAll(async () => {
-  prints = await recordedVenueTrades('J-derivatives-01-hl-venue', 'BTC-PERP');
+  // From the customer app's folder, where its tests run.
+  const file = join(process.cwd(), '..', '..', 'packages', 'venue-hyperliquid', 'recordings', 'J-derivatives-01-hl-venue.json');
+  const recording = parseRecording(JSON.parse(readFileSync(file, 'utf8')));
+  const venue = new HyperliquidTestnetUserVenue({
+    appEnv: 'test',
+    fetch: replayRecording(recording, { trader: '0x1111111111111111111111111111111111111111' }),
+  });
+  const read = await venue.trades('BTC-PERP', 30);
+  prints = z.array(venuePrintSchema).parse(JSON.parse(JSON.stringify(encodeVenueWire(read.value))));
 });
 /** TEST bars at 15 minutes over one day from 00:15 UTC: no whole prior UTC day is loaded, so Pivot points refuses. */
 const START = Date.UTC(2026, 11, 3, 0, 15);
@@ -95,7 +108,11 @@ const bars: Candle[] = Array.from({ length: 96 }, (_, i) => {
   const c = String(54_000 + (i % 10));
   return { t: START + i * STEP, o: c, h: String(54_100 + (i % 10)), l: String(53_900 + (i % 10)), c, v: '1', filled: false };
 });
-const LEFT_OUT = FEATURESETS['perp-desk'].studiesLeftOut;
+/** The perp desk's left-out studies (`studiesLeftOut`), read by name so this file loads on code that has none. */
+const LEFT_OUT = Reflect.get(FEATURESETS['perp-desk'], 'studiesLeftOut') as readonly StudyKind[] | undefined;
+/** The props this file gives the desk's studies beyond the bar's own. */
+const deskOnly: Record<string, unknown> = { leftOut: LEFT_OUT };
+const noteOf = (row: object): string | null => (Reflect.get(row, 'note') as string | null | undefined) ?? null;
 
 let el: HTMLDivElement;
 let root: Root;
@@ -122,7 +139,7 @@ async function render(store: StudyStore) {
         bars={bars}
         workbench="perp-desk"
         account={{ store, change: () => undefined }}
-        leftOut={LEFT_OUT}
+        {...deskOnly}
         menu={{
           managing: false,
           rows: (studies, add) => (
@@ -130,7 +147,7 @@ async function render(store: StudyStore) {
               {studies.map((s) => (
                 <li key={s.id} data-row={s.name}>
                   {s.name}
-                  {s.note ? <span> {s.note}</span> : null}
+                  {noteOf(s) ? <span> {noteOf(s)}</span> : null}
                 </li>
               ))}
               <li>
