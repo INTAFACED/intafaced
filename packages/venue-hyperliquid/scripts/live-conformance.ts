@@ -22,7 +22,8 @@
  * answer, so the adapter's duplicate-cloid matching can be checked against them.
  * Then a together probe: three orders signed once (`place_orders`), two resting far
  * below the book and a reduce-only buy on an account with no short, which the venue
- * refuses on its own, must come back as three answers, each its own.
+ * refuses on its own, must come back as three answers, each its own. Then the dead man's switch
+ * (`deadManProbe`): the venue's own scheduled cancel set a minute ahead, read back and removed.
  * Then the trader's account mode is switched once (`userSetAbstraction`), to unified from standard (else to standard),
  * and back to where it was. Each switch passes only when the venue takes it and its own read names the new mode; a
  * refusal prints the venue's words and fails.
@@ -48,6 +49,7 @@ import {
   type PreparedVenueAction,
   type UserVenueAccount,
   type VenueAccountMode,
+  type VenueIntent,
 } from '@intafaced/venue-contracts';
 import { defineUserVenueConformance, type ConformanceWallet } from '@intafaced/venue-sim';
 import { HL_TESTNET_VENUE_ID, HyperliquidTestnetUserVenue, typedDataDigest, type HlTypedData, type L1TypedData } from '../src/index.js';
@@ -213,6 +215,7 @@ async function main(): Promise<void> {
     orders: placedIds.map((id) => ({ symbol: probeSymbol, venueClientOrderId: id })),
   });
   process.stdout.write(`together probe cleanup cancel: ${show(await venue.submit(cleanup, await trader.sign(cleanup)))}\n`);
+  const deadManPassed = await deadManProbe(venue, traderAccount, trader);
 
   const modeSwitch = async (): Promise<boolean> => {
     const before = (await venue.accountMode(traderAccount)).value.mode;
@@ -241,7 +244,7 @@ async function main(): Promise<void> {
     return there && back;
   };
   const modePassed = await modeSwitch();
-  const probesPassed = probePassed && togetherPassed && modePassed;
+  const probesPassed = probePassed && togetherPassed && deadManPassed && modePassed;
 
   // ── the shared suite ──
   if (!keys.agent || !keys.other || !keys.third) {
@@ -300,6 +303,41 @@ async function main(): Promise<void> {
     `${tests.length} checks: ${failed} failed, ${tests.filter((t) => t.skip).length} skipped; probes ${probesPassed ? 'PASS' : 'FAIL'} (mode switch ${modePassed ? 'PASS' : 'FAIL'})\n`,
   );
   process.exit(failed === 0 && probesPassed ? 0 : 1);
+}
+
+/**
+ * The venue's scheduled cancel, once: set a minute ahead, read back, then removed. Every answer must be definite. An
+ * account the venue refuses it to (Hyperliquid asks for some traded volume first) passes with the venue's own words
+ * printed, which is what such a tester sees; a lost or unreadable answer, or a read that disagrees, fails.
+ */
+async function deadManProbe(venue: HyperliquidTestnetUserVenue, account: UserVenueAccount, wallet: ConformanceWallet): Promise<boolean> {
+  const send = async (intent: VenueIntent) => {
+    const prepared = await venue.prepare(account, wallet.signer, intent);
+    return venue.submit(prepared, await wallet.sign(prepared));
+  };
+  const read = async () => (await venue.scheduledCancel(account)).value;
+  const time = new Date(Date.now() + 60_000).toISOString();
+  const set = await send({ kind: 'schedule_cancel', timeoutSec: 60, time });
+  process.stdout.write(`dead man set (${time}): ${show(set)}\n`);
+  if (!set.definite) return fail1('the answer to setting it was lost');
+  if (!set.accepted) {
+    process.stdout.write(`dead man: the venue refused it to this account, in its own words: ${set.refusal.detail}; PASS\n`);
+    return true;
+  }
+  const armed = await read();
+  process.stdout.write(`dead man read: ${show(armed)}\n`);
+  if (armed.cancelsAt?.toISOString() !== time) return fail1('the read does not name the time set');
+  const removed = await send({ kind: 'schedule_cancel', timeoutSec: 0, time: null });
+  process.stdout.write(`dead man removed: ${show(removed)}\n`);
+  if (!removed.definite || !removed.accepted) return fail1('removing it was not accepted');
+  if ((await read()).cancelsAt !== null) return fail1('the read still names a time after removing it');
+  process.stdout.write('dead man: PASS\n');
+  return true;
+}
+
+function fail1(why: string): false {
+  process.stdout.write(`dead man: FAIL (${why})\n`);
+  return false;
 }
 
 main().catch((error: unknown) => {

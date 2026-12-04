@@ -27,7 +27,6 @@ const a = parseAmount;
 const SUB = '0x00000000000000000000000000000000000000c3';
 /** A well-formed intent of every kind NOT_OFFERED names: a kind added there fails to compile until it is here too. */
 const NOT_OFFERED_INTENTS: { readonly [K in keyof typeof NOT_OFFERED]: Extract<VenueIntent, { kind: K }> } = {
-  schedule_cancel: { kind: 'schedule_cancel', timeoutSec: 60, time: null },
   create_sub_account: { kind: 'create_sub_account', name: 'TEST sub', subAccountKey: 'sub:owner:1' },
   sub_account_transfer: {
     kind: 'sub_account_transfer',

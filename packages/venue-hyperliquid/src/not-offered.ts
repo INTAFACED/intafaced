@@ -6,6 +6,7 @@ export type BuiltIntentKind =
   | 'place_orders'
   | 'cancel_order'
   | 'cancel_orders'
+  | 'schedule_cancel'
   | 'amend_order'
   | 'replace_order'
   | 'update_leverage'
@@ -25,8 +26,6 @@ export type BuiltIntent = Extract<VenueIntent, { kind: BuiltIntentKind }>;
  * kind, move it into `BuiltIntentKind` and build it in `venue.ts`.
  */
 export const NOT_OFFERED: Readonly<Record<Exclude<VenueIntent['kind'], BuiltIntentKind>, string>> = {
-  // Hyperliquid has one (`scheduleCancel`); this adapter's descriptor declares none until it is wired and cross-checked.
-  schedule_cancel: 'a scheduled cancel is not offered by this adapter yet',
   create_sub_account: 'sub-accounts are not offered by this adapter yet',
   sub_account_transfer: 'sub-accounts are not offered by this adapter yet',
   market_margin_transfer: "a HIP-3 deployer's own margin account is not offered by this adapter yet",
