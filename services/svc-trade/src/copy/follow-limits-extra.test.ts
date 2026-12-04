@@ -40,12 +40,15 @@ function baseFollow(leaderId = LEADER) {
   };
 }
 
-function fill(fillId: string, input: { qty: string; notional: string; price?: string; marketId?: string; userId?: string }) {
+function fill(
+  fillId: string,
+  input: { qty: string; notional: string; price?: string; marketId?: string; userId?: string; side?: 'buy' | 'sell' },
+) {
   return {
     fillId,
     userId: input.userId ?? LEADER,
     marketId: input.marketId ?? 'BTC-USDT',
-    side: 'buy' as const,
+    side: input.side ?? ('buy' as const),
     qty: parseAmount(input.qty),
     notional: parseAmount(input.notional),
     ...(input.price !== undefined ? { price: parseAmount(input.price) } : {}),
@@ -313,7 +316,7 @@ describe('concurrency cap holds new buys only (#12975)', () => {
     const rows = [
       fill('b1', { qty: '0.01', notional: '10', price: '1000' }),
       fill('b2', { qty: '0.01', notional: '10', price: '1000' }),
-      { ...fill('s1', { qty: '0.01', notional: '10', price: '1000' }), side: 'sell' as const },
+      fill('s1', { qty: '0.01', notional: '10', price: '1000', side: 'sell' }),
     ];
     // The b1 copy, bought and still open: what the leader's sell closes.
     const copied: CopiedPosition[] = [];
