@@ -106,7 +106,7 @@ function Owned({ children }: { children: (owner: string) => ReactNode }) {
 interface Venue {
   readonly id: string | undefined;
   readonly name: string;
-  /** The chain it pays a withdrawal on, as it declares it; null when it declares none (#13178). */
+  /** The chain it pays a withdrawal on, as it declares it; null when it declares none. */
   readonly withdrawalChainId: number | null;
 }
 

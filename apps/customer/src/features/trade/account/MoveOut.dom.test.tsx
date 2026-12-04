@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HyperliquidTestnetUserVenue } from '@intafaced/venue-hyperliquid';
 import { withdrawalChainOf } from '@intafaced/venue-contracts';
 
-// INTAFACED/intafaced#13178: the move out forwards what arrived from the wallet on the pay-in's chain, so a venue that pays
+// The move out forwards what arrived from the wallet on the pay-in's chain, so a venue that pays
 // a withdrawal on another chain (Hyperliquid's bridge, on its own chain) is refused at review, before the second factor,
 // with the figure and nothing signed. The venue's payout chain is the one the real adapter declares, read the way the
 // door reads it; a venue paying on the pay-in's chain still reaches the second factor.

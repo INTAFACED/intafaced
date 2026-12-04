@@ -30,7 +30,7 @@ import { moveOutRefusal, payoutChainRefusal } from './move-out';
  *
  * Before anything is signed: the amount is at most what the venue reports can leave (its `withdrawable` figure, its fee
  * and any cross loss already counted), the partner publishes a pay-in on the wallet's chain, and the venue names that
- * same chain as where it pays a withdrawal (#13178: a bridge that pays on another chain leaves the money in the wallet
+ * same chain as where it pays a withdrawal (a bridge that pays on another chain leaves the money in the wallet
  * there); otherwise it refuses with the figure and nothing is sent. Each leg shows its fee as its source reports it, or "not known", never 0. The
  * partner and the card show the money once the partner credits it, from the partner. INTAFACED holds none of it and the
  * ledger posts nothing. If this crashes after the withdrawal and before the send, the money is in the person's own

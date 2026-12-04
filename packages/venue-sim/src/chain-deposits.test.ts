@@ -537,7 +537,7 @@ describe('the TEST venue over HTTP names its deposit route and takes the network
   it('GET /venue names the route; /test/switches sets the network fee, and refuses a fee that is not a MaybeKnown', async () => {
     const sim = new TestVenueSimulator({ clock: () => new Date(), markets: TEST_VENUE_MARKETS, chainId: ROUTE.chainId });
     const [, venue] = await answerTestVenue(sim, 'GET', '/venue', '', ROUTE);
-    // The chain sender pays a withdrawal on the route's chain, so the venue names it as its payout chain (#13178).
+    // The chain sender pays a withdrawal on the route's chain, so the venue names it as its payout chain.
     expect(venue).toMatchObject({ label: 'TEST', chainId: 84532, deposit: ROUTE, venue: { withdrawalChainId: ROUTE.chainId } });
     const [, none] = await answerTestVenue(sim, 'GET', '/venue', '');
     expect(none).toMatchObject({ deposit: null });

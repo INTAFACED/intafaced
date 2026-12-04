@@ -198,7 +198,11 @@ const makerKeys = new Map<string, ReturnType<typeof privateKeyToAccount>>();
 
 export interface TestVenueHttpOptions {
   readonly sim: TestVenueSimulator;
-  /** Where a wallet sends a token to fund its venue account on the TEST chain (chain-deposits.ts), or null when none. */
+  /**
+   * Where a wallet sends a token to fund its venue account on the TEST chain (chain-deposits.ts), or null when none. Its
+   * chain sender pays a withdrawal from that address on the route's chain, so `GET /venue` names the route's chain as
+   * where the venue pays a withdrawal (`withdrawalChainId`), and none with no route.
+   */
   readonly deposit?: UserVenueDepositRoute | null;
 }
 
@@ -737,8 +741,6 @@ export async function answerTestVenue(
   if (!path.startsWith('/test/')) recordRequest(sim, path, null);
   if (method === 'GET' && path === '/health')
     return [200, { ok: true, label: 'TEST', venue: sim.venue.id, chainId: sim.chainId, strict: sim.realVenue }];
-  // The chain sender pays a withdrawal from the deposit address on the route's chain (chain-deposits.ts), so the venue
-  // names that chain as where it pays; with no route it pays none on chain and names none.
   if (method === 'GET' && path === '/venue')
     return [
       200,

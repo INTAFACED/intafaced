@@ -85,7 +85,7 @@ describe('the venue protocol over HTTP (answerUserVenue)', () => {
         proofLevel: 'partner-sandbox',
         tradesSignedBy: 'session_key',
         withdrawalAssets: { USDC: 'USDC-PERP' },
-        // #13178: a withdrawal is paid by the bridge on Arbitrum Sepolia, which the descriptor names.
+        // A withdrawal is paid by the bridge on Arbitrum Sepolia, which the descriptor names.
         withdrawalChainId: 421_614,
       },
     });

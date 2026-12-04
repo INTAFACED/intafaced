@@ -237,7 +237,6 @@ export class UserVenueRouter {
           // J-derivatives-05 #3 #7: the position modes the venue offers, and whether it moves an open position between accounts.
           positionModes: positionModesOf(v.venue),
           positionMoves: v.venue.positionMoves === true,
-          // INTAFACED/intafaced#13178: the chain the venue pays a withdrawal on (null: it declares none).
           withdrawalChainId: withdrawalChainOf(v.venue),
         });
       } catch (err) {
