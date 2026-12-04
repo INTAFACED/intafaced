@@ -4,6 +4,9 @@ import { defineCopy } from '../../../shared/i18n';
 /** English source only. The new perp desk's own words: its frame, its top bar and its refusal. Every widget keeps its own. */
 export const perpsCopy = defineCopy('trade.perps', {
   Perpetuals: 'Perpetuals',
+  Spot: 'Spot',
+  'Place journal': 'Journal',
+  'Place rules': 'Risk rules',
   Layouts: 'Layouts',
   'Preset trade': 'Trade',
   'Preset chart focus': 'Chart focus',

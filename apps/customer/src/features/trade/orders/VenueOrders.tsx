@@ -807,9 +807,11 @@ function VenueOrderBody({
         ? t('reasonLinked')
         : o.cancelReason === 'self_trade'
           ? t('reasonSelfTrade')
-          : o.status === 'rejected' && o.trigger?.failure
-            ? t('reasonRejected', { failure: o.trigger.failure })
-            : t('reasonNotRecorded');
+          : o.cancelReason === 'margin'
+            ? t('reasonMargin')
+            : o.status === 'rejected' && o.trigger?.failure
+              ? t('reasonRejected', { failure: o.trigger.failure })
+              : t('reasonNotRecorded');
   return (
     <article data-testid="venue-order">
       <h2 data-testid="venue-order-heading">

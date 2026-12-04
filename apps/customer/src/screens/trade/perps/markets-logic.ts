@@ -14,6 +14,13 @@ import { percentOf } from '../futures/venue-risk-logic';
 
 /** The list every person has: the perpetuals the venue lists here, in its order. Never stored, never edited. */
 export const PERPS_LIST = 'venue-perpetuals';
+/** The spot desk's own list: the spot pairs the venue lists here, in its order. Never stored, never edited. */
+export const SPOT_LIST = 'venue-spot';
+/** The venue's own lists, one per desk kind: a list id that is neither is a person's watchlist. */
+export const isVenueList = (id: string) => id === PERPS_LIST || id === SPOT_LIST;
+/** The desk a market of this kind opens on. */
+export const deskPathOf = (kind: 'perpetual' | 'spot', symbol: string) =>
+  `/trade/${kind === 'spot' ? 'spot' : 'futures'}/${encodeURIComponent(symbol)}`;
 
 /** One watchlist row: the kit's market row, with the venue's own figures behind it (plain decimals, for the sort). */
 export interface DeskRow extends MarketRow {

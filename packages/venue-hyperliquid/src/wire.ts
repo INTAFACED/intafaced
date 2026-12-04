@@ -92,3 +92,26 @@ export function bpsToPercentString(bps: Amount): string {
 export function rateToBps(rate: string): Amount {
   return mul(parseAmount(rate), TEN_THOUSAND);
 }
+
+/** USD amounts the venue takes as integers: `updateIsolatedMargin`'s `ntli` has 6 decimals ("1000000 for 1 usd"). */
+export const USD_INT_DECIMALS = 6;
+const USD_UNIT = SCALE / 10n ** BigInt(USD_INT_DECIMALS);
+
+/**
+ * A positive amount to the venue's whole millionths of a dollar, signed: positive adds, negative removes (the venue's
+ * `ntli`, a signed `Integer` in `@nktkas/hyperliquid`'s schema; the Python SDK's `float_to_usd_int` of the signed
+ * amount). `null` when it is not positive, finer than a millionth or past a safe integer: never rounded to fit.
+ */
+export function usdIntOf(amount: Amount, negative: boolean): number | null {
+  if (compare(amount, ZERO) <= 0 || amount % USD_UNIT !== 0n) return null;
+  const n = amount / USD_UNIT;
+  if (n > BigInt(Number.MAX_SAFE_INTEGER)) return null;
+  return Number(negative ? -n : n);
+}
+
+/** An amount to whole millionths of a dollar, rounded down or up: a limit shown is one the wire can carry. */
+export function toUsdInt(amount: Amount, rounding: 'floor' | 'ceil'): Amount {
+  const rest = ((amount % USD_UNIT) + USD_UNIT) % USD_UNIT;
+  if (rest === 0n) return amount;
+  return rounding === 'floor' ? amount - rest : amount - rest + USD_UNIT;
+}

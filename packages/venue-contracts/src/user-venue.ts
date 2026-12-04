@@ -940,9 +940,10 @@ export interface UserVenueOrder {
    * other trigger order attached to the same entry filled first, so this one never closes what that one already did;
    * `scheduled_cancel` when the account's scheduled cancel (`schedule_cancel`, J-cex-spot-07) reached its time;
    * `self_trade` when the account's own new order would have traded with it and the venue's self-trade rule
-   * (`selfTrade`, `cancel_resting`) cancelled it instead (J-derivatives-04 #7).
+   * (`selfTrade`, `cancel_resting`) cancelled it instead (J-derivatives-04 #7); `margin` when, at its fill, the account
+   * no longer had the margin for what it would open (the position it was to close had shrunk since it was placed).
    */
-  readonly cancelReason?: 'position_closed' | 'linked' | 'scheduled_cancel' | 'self_trade' | null;
+  readonly cancelReason?: 'position_closed' | 'linked' | 'scheduled_cancel' | 'self_trade' | 'margin' | null;
   /** Where the order came from, as the venue reports it (J-derivatives-04 #2). Absent on an older adapter. */
   readonly origin?: VenueOrderOrigin;
   /** The venue's own id for what placed it (e.g. a liquidation part id `liq-1-1`), when not the person directly. */
@@ -2255,9 +2256,10 @@ export interface UserVenueDescriptor extends VenueDescriptor {
   readonly cancelsPerAction?: number;
   /**
    * The venue's own scheduled cancel (`schedule_cancel`, J-cex-spot-07): declared, with the least time ahead it accepts a
-   * cancel time (`minLeadMs`). A venue that declares none offers no scheduled cancel, and the app says so.
+   * cancel time (`minLeadMs`) and, where the venue publishes one, the most times a day it fires one for an account
+   * (`firesPerDay`). A venue that declares none offers no scheduled cancel, and the app says so.
    */
-  readonly scheduledCancel?: { readonly minLeadMs: number };
+  readonly scheduledCancel?: { readonly minLeadMs: number; readonly firesPerDay?: number };
   /**
    * The position modes this venue offers (J-derivatives-05 #3): `one_way` holds one net position per contract, `hedge` a
    * long and a short side by side. A venue that declares none is read as one-way only (`positionModesOf`): a mode nobody
@@ -2303,6 +2305,38 @@ export function positionModesOf(venue: UserVenueDescriptor): readonly VenuePosit
 }
 
 /** The venue's scheduled cancel as it records it for one account: when it cancels, and what it last did. */
+/**
+ * The scheduled cancels signed for one account through svc-trade's door and the venue's answers, from svc-trade's store:
+ * kept across restarts and shared by every instance, unlike anything an adapter holds in memory.
+ */
+export interface SignedScheduledCancels {
+  /** A signed change whose answer is not known, with no answered change after it: the schedule is not known. */
+  readonly unanswered: boolean;
+  /** Each change the venue accepted, oldest first: when it was prepared, and the time it set (`null`: removed). */
+  readonly accepted: readonly { readonly preparedAt: Date; readonly cancelsAt: Date | null }[];
+}
+
+/**
+ * The record from each scheduled cancel signed for one account, oldest first: when it was prepared, its intent, and the
+ * venue's answer (`null`: none recorded yet, so it may have gone out). A later definite answer makes an earlier lost one
+ * moot, as the venue holds one schedule and the later change replaced it.
+ */
+export function signedScheduledCancelsOf(
+  sent: readonly { readonly preparedAt: Date; readonly intent: ScheduleCancelIntent; readonly outcome: VenueSubmitOutcome | null }[],
+): SignedScheduledCancels {
+  let unanswered = false;
+  const accepted: { preparedAt: Date; cancelsAt: Date | null }[] = [];
+  for (const { preparedAt, intent, outcome } of sent) {
+    if (!outcome?.definite) {
+      unanswered = true;
+      continue;
+    }
+    unanswered = false;
+    if (outcome.accepted) accepted.push({ preparedAt, cancelsAt: intent.time === null ? null : new Date(intent.time) });
+  }
+  return { unanswered, accepted };
+}
+
 export interface UserVenueScheduledCancel {
   /** When the venue cancels every open order of the account; `null` when nothing is scheduled. */
   readonly cancelsAt: Date | null;
@@ -2512,9 +2546,11 @@ export interface UserVenue {
 
   /**
    * The venue's scheduled cancel for this account (J-cex-spot-07), as the venue records it. Present only on a venue whose
-   * descriptor declares `scheduledCancel`.
+   * descriptor declares `scheduledCancel`. `signed` is svc-trade's own record of the scheduled cancels signed for the
+   * account through its door: a venue that publishes no read of the schedule it holds answers from it, and without it
+   * says the schedule is not known; a venue that reads its own schedule ignores it.
    */
-  scheduledCancel?(account: UserVenueAccount): Promise<AsOf<UserVenueScheduledCancel>>;
+  scheduledCancel?(account: UserVenueAccount, signed?: SignedScheduledCancels): Promise<AsOf<UserVenueScheduledCancel>>;
   /**
    * The venue's published fee tiers, and with an account its tier, counted volume and rates as the venue reports them
    * (J-cex-spot-10 #2 #6). Absent on an adapter that does not read them; the door then refuses `not_offered`.

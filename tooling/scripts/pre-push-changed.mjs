@@ -15,7 +15,8 @@
  *   render record       render.compare.tsx, only on the parts the change most likely redraws (at most MAX_PARTS)
  *   tooling tests       each changed tooling test file, each changed tooling/**\/x.mjs's own x.test.mjs and its folder's  the tooling-tests gate
  *   bug test            a fix/<n> push for a `bug` issue that adds or changes no test file (file names only), unless every
- *                       file is a generated list its own check proves (bug-test-base.mjs GENERATED_LISTS)  Bug test on the base
+ *                       file is a generated list its own check proves (bug-test-base.mjs GENERATED_LISTS) or only
+ *                       comments change (its commentOnly)  Bug test on the base
  * The last two are #11485: over 24 hours to 29 Nov, 19 PR runs failed the tooling-tests gate and 8 failed the bug test
  * for want of a test file, each a CI round for what is known here in seconds.
  * The lint ratchet, the wire replay, the journey-file scans and the size count stay in the hook itself. No typecheck and
@@ -383,7 +384,7 @@ const ghIssue = (repo) => (n) =>
  * file, for an issue that is a `bug` (or can't be read: CI's Bug test then runs too, bug-test-base.mjs bugOf). No GitHub
  * call when a test is there.
  */
-async function bugCheck({ git, has, changedStatus, branches }) {
+async function bugCheck({ git, has, from, changedStatus, branches }) {
   if (!has('tooling/ci/bug-test-base.mjs')) return null;
   let names = String(branches ?? '')
     .split(/\s+/)
@@ -403,6 +404,10 @@ async function bugCheck({ git, has, changedStatus, branches }) {
     generatedProof: base.generatedProof,
   });
   if (!seen) return null;
+  if (base.commentOnly(from, changedStatus)) {
+    console.log('changed-file checks: bug test: this push changes only comments or blank space, so no test can show it and none is needed');
+    return null;
+  }
   const issue = await base.bugOf(candidates, ghIssue(repoOf(git)), (line) =>
     console.log(`changed-file checks: bug test: ${line} (as CI's Bug test on the base does)`),
   );
@@ -461,7 +466,7 @@ async function main() {
     needsBuild: toolingGate?.NEEDS_BUILD ?? {},
     runsAlone: (f) => Boolean(toolingGate?.runsAlone(readFileSync(join(ROOT, f), 'utf8'))),
   });
-  const bug = await bugCheck({ git, has, changedStatus, branches: flag('--branches') });
+  const bug = await bugCheck({ git, has, from: base, changedStatus, branches: flag('--branches') });
   if (bug) checks.push(bug);
   if (!checks.length) return 0;
 

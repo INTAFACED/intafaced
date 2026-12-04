@@ -119,12 +119,16 @@
   flex-direction: column;
   gap: 0.6rem;
 }
-/* A phone's panels stack: each shows all it holds. */
+/* A phone's panels stack: each shows all it holds. The scanner takes the height of what it holds, not a size of its own
+   (a size container is as tall as nothing), so its title, words and chips stay inside it. */
 @container room (max-width: 1023px) {
   .pd-own.rd,
   .pd-own .scan-body,
   .pds-table {
     overflow: visible;
+  }
+  .pds {
+    container-type: normal;
   }
 }
 /* The venue's best bid and ask under the price, as the redesign's summary draws its quote line. */

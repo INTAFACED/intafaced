@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { ButtonLink, Segmented } from '@intafaced/ui/lit';
 import { Table, TimeLine, type TimePoint } from '@intafaced/ui/lit/templates';
 import {
@@ -8,6 +8,10 @@ import {
   type JournalTrade,
 } from '@intafaced/contracts/trade-journal-procedures';
 import { useApi, useSession } from '../../../features/session';
+import { JournalView } from '../../../features/trade/journal/Journal';
+import { equityOf } from '../../../features/trade/journal/journal-model';
+import { journalCopy } from '../../../features/trade/journal/journal-copy';
+import { useLocation } from '../../../app/location';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import type { VenueUp } from '../../../features/trade/venue-api';
 import { ReadProblem, TestMark, VENUE_POLL_MS } from '../../../features/trade/venue/VenueKit';
@@ -26,8 +30,12 @@ import {
   useAccountSummary,
   type Range,
 } from './DeskAccount';
+import { DayCalendar } from './DeskCalendar';
 import { deskMarketsCopy } from './markets-copy';
 import { pnlCopy } from './pnl-copy';
+import { useDeskPlace, useScrolledTo } from './places';
+
+export type PnlView = 'lines' | 'calendar';
 
 const signOf = (value: string) => (value.startsWith('-') ? 'down' : /[1-9]/.test(value) ? 'up' : 'flat');
 const withSign = (value: string) => (value.startsWith('-') ? value : `+${value}`);
@@ -37,15 +45,44 @@ const pointsOf = (series: { known: true; value: readonly TimePoint[] } | { known
 /**
  * The P&L layout's account panel: the venue account's value now, and its value and P&L over a day, a week, a month or all
  * time, each the venue's own series and worked out as the account panel does. A series the venue doesn't publish says so,
- * never a zero. Privacy mode masks every figure and the P&L's colour; each line keeps its shape.
+ * never a zero. Its other view is the calendar of daily results (DeskCalendar.tsx). Privacy mode masks every figure and the P&L's colour; each line keeps its shape.
  */
-export function AccountPnl({ status, owner }: { status: VenueUp; owner: string | null }) {
+export function AccountPnl({
+  status,
+  owner,
+  asset,
+  view,
+  showView,
+}: {
+  status: VenueUp;
+  owner: string | null;
+  /** The asset daily results are counted in; null where the venue doesn't settle its perpetuals in one. */
+  asset: string | null;
+  /** Which view the panel shows, kept with the layout. */
+  view: PnlView;
+  showView: (view: PnlView) => void;
+}) {
   const { t } = pnlCopy.useCopy();
   if (!owner) return <p className="pdl-note">{t('Pnl no wallet')}</p>;
-  return <OwnPnl status={status} owner={owner} />;
+  const viewKeys = (
+    <Segmented<PnlView>
+      label={t('Pnl views')}
+      value={view}
+      onChange={showView}
+      options={[
+        { value: 'lines', label: t('View lines') },
+        { value: 'calendar', label: t('View calendar') },
+      ]}
+    />
+  );
+  return view === 'calendar' ? (
+    <DayCalendar status={status} owner={owner} asset={asset} viewKeys={viewKeys} />
+  ) : (
+    <OwnPnl status={status} owner={owner} viewKeys={viewKeys} />
+  );
 }
 
-function OwnPnl({ status, owner }: { status: VenueUp; owner: string }) {
+function OwnPnl({ status, owner, viewKeys }: { status: VenueUp; owner: string; viewKeys: ReactNode }) {
   const { t } = pnlCopy.useCopy();
   const words = deskMarketsCopy.useCopy().t;
   const shown = useBalance();
@@ -66,6 +103,7 @@ function OwnPnl({ status, owner }: { status: VenueUp; owner: string }) {
   return (
     <div className="pdl">
       <div className="pdl-bar">
+        {viewKeys}
         <Segmented<Range>
           label={t('Pnl ranges')}
           value={range}
@@ -111,13 +149,19 @@ function OwnPnl({ status, owner }: { status: VenueUp; owner: string }) {
 }
 
 /**
- * The P&L layout's closed trades: what the trade journal reads for this wallet, newest first, each opening in the journal.
- * The journal returns a bounded number of trades and days, and the panel says which. A result the venue didn't report
- * reads as not reported, never zero.
+ * The P&L layout's closed trades, the journal's place on the desk: what the trade journal reads for this wallet, newest
+ * first, each opening in the journal, and under them the rules line, what keeping your own rules would have made beside
+ * what you made. The journal returns a bounded number of trades and days, and the panel says which. A result the venue
+ * didn't report reads as not reported, never zero. Where the address is `/trade/journal` the panel holds the whole
+ * journal (Journal.tsx); in privacy mode it keeps this masked list instead, and says why.
  */
 export function ClosedTrades({ status, owner }: { status: VenueUp; owner: string | null }) {
   const { t } = pnlCopy.useCopy();
   const { userId } = useSession();
+  const journal = useDeskPlace() === 'journal';
+  const path = useLocation();
+  const { hideBalances } = useDeskView();
+  const shown = useScrolledTo<HTMLDivElement>(journal && !hideBalances && owner !== null && userId !== null);
   if (!owner) return <p className="pdl-note">{t('Trades no wallet')}</p>;
   if (!userId)
     return (
@@ -128,14 +172,20 @@ export function ClosedTrades({ status, owner }: { status: VenueUp; owner: string
         </ButtonLink>
       </div>
     );
-  return <OwnTrades status={status} owner={owner} />;
+  if (journal && !hideBalances)
+    return (
+      <div className="pdl" data-testid="perps-journal" ref={shown}>
+        <JournalView owner={owner} path={path} />
+      </div>
+    );
+  return <OwnTrades status={status} owner={owner} masked={journal} />;
 }
 
 const DAY_MS = 86_400_000;
 /** The journal refuses a start past its limit: five minutes inside it, for a clock a little behind the service's. */
 const CLOCK_MS = 300_000;
 
-function OwnTrades({ status, owner }: { status: VenueUp; owner: string }) {
+function OwnTrades({ status, owner, masked }: { status: VenueUp; owner: string; masked: boolean }) {
   const { t } = pnlCopy.useCopy();
   const api = useApi();
   const shown = useBalance();
@@ -149,6 +199,8 @@ function OwnTrades({ status, owner }: { status: VenueUp; owner: string }) {
     VENUE_POLL_MS,
   );
   const journal = read.data;
+  const rules = useMemo(() => (journal && journal.trades.length > 0 ? equityOf(journal) : null), [journal]);
+  const words = journalCopy.useCopy().t;
   const net = (trade: JournalTrade) =>
     trade.netPnl === null ? (
       t('Not reported')
@@ -160,6 +212,7 @@ function OwnTrades({ status, owner }: { status: VenueUp; owner: string }) {
   return (
     <div className="pdl">
       <ReadProblem failure={read.failure} venueName={status.venue.displayName} />
+      {masked ? <p className="pdl-note">{t('Journal masked')}</p> : null}
       {journal ? (
         <>
           <p className="pdl-note">
@@ -181,6 +234,15 @@ function OwnTrades({ status, owner }: { status: VenueUp; owner: string }) {
             rowMarks={(r) => ({ 'data-testid': 'perps-closed-trade', 'data-trade': r.tradeId })}
             empty={t('Trades none')}
           />
+          {rules ? (
+            <p className="pdl-note" data-testid="perps-rules-line">
+              {words('endMade', { amount: `${shown(displayAmount(rules.made, 2))} ${journal.trades[0]!.feeAsset}` })} ·{' '}
+              {words('endRules', { amount: `${shown(displayAmount(rules.rules, 2))} ${journal.trades[0]!.feeAsset}` })}{' '}
+              <a className="lt-link" href="/trade/journal?view=equity">
+                {t('Rules line open')}
+              </a>
+            </p>
+          ) : null}
         </>
       ) : read.failure ? null : (
         <p className="pdl-note" role="status">

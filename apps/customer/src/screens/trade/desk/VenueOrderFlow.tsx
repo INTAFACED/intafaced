@@ -21,6 +21,7 @@ import { OrderFlowView, type LadderPick } from './OrderFlow';
 import { RowCancelView, type CancelOutcome } from './OneClick';
 import type { DomSetting, FlowMarket, TapePrint } from './order-flow';
 import { placesOf } from './text';
+import { useBalance, useDeskView } from '../futures/desk-view';
 import { flowMarketOf, printsReach, venueBookAsOrderBook, venuePrintsAsTape, venueQueueEstimate } from './venue-flow';
 
 /** The levels a side the DOM reads (the door's most), and the prints the tape and the queue estimate read (its most). */
@@ -194,11 +195,14 @@ function VenueQueueRow({
   const { t } = flowCopy.useCopy();
   const amountPlaces = placesOf(market.lotSize);
   const size = (value: string) => fmtAmount(value, { places: amountPlaces });
+  const balance = useBalance();
+  const { hideBalances } = useDeskView();
+  const mine = (value: string | undefined) => (hideBalances ? undefined : value);
   const head = t('My queue order', {
     side: row.side === 'buy' ? t('My queue side buy') : t('My queue side sell'),
-    amount: size(row.remaining),
+    amount: balance(size(row.remaining)),
     asset: market.base,
-    price: fmtPrice(row.price, market.tickSize),
+    price: balance(fmtPrice(row.price, market.tickSize)),
   });
   if (!book || !prints || tapeAsOfMs === null || (!fillWindow.ok && fillWindow.why === 'loading'))
     return (
@@ -237,9 +241,9 @@ function VenueQueueRow({
       data-state="ready"
       data-order-id={row.id}
       data-side={row.side}
-      data-price={row.price}
+      data-price={mine(row.price)}
       data-level-total={q.levelTotal}
-      data-remaining={q.remaining}
+      data-remaining={mine(q.remaining)}
       data-size-ahead={q.sizeAheadAtMost}
       data-as-of={book.datetime}
       data-tape-as-of={new Date(tapeAsOfMs).toISOString()}
@@ -248,7 +252,7 @@ function VenueQueueRow({
       data-window={chance?.windowSeconds ?? ''}
       data-window-start={chance ? new Date(chance.windowStartMs).toISOString() : ''}
       data-traded={chance?.tradedThrough ?? ''}
-      data-to-fill={chance?.sizeToFill ?? ''}
+      data-to-fill={mine(chance?.sizeToFill ?? '')}
       data-complete={chance ? String(chance.complete) : ''}
     >
       <span className="lt-strong">{head}</span>
@@ -264,7 +268,7 @@ function VenueQueueRow({
               traded: size(chance.tradedThrough),
               asset: market.base,
               seconds: chance.windowSeconds,
-              toFill: size(chance.sizeToFill),
+              toFill: balance(size(chance.sizeToFill)),
             })
           : !fillWindow.ok && fillWindow.why === 'unavailable'
             ? t('My queue venue window unread')

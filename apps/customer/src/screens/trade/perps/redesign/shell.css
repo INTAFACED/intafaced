@@ -276,7 +276,7 @@
   height: 3.142857143rem;
   display: flex;
   align-items: center;
-  padding: 0 0.785714286rem 0 1rem;
+  padding: 0 0.785714286rem 0 0;
   gap: 0;
   border-block-end: 1px solid var(--lit-line);
 }
@@ -541,26 +541,26 @@
   display: flex;
   align-items: center;
   gap: 0.714285714rem;
-  padding: 0 0.857142857rem 0 1rem;
+  padding: 0 0.857142857rem 0 0;
   border-block-end: 1px solid var(--lit-line);
 }
 :where(.rd) .chart-search {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 1.428571429rem;
+  width: 1rem;
   height: 1.714285714rem;
   color: color-mix(in srgb, var(--lit-text-1) 43%, var(--lit-text-2));
 }
 :where(.rd) .chart-symbol {
   color: var(--text);
-  font-size: 1rem;
-  font-weight: 600;
+  font-size: 0.928571429rem;
+  font-weight: 700;
   letter-spacing: 0.007142857rem;
 }
 :where(.rd) .chart-price {
-  color: var(--text);
-  font-size: 1rem;
+  color: var(--muted);
+  font-size: 0.928571429rem;
 }
 :where(.rd) .chart-change {
   display: flex;
@@ -751,6 +751,12 @@
 }
 :where(.rd) .autoscale .icon {
   color: color-mix(in srgb, var(--lit-text-1) 15%, var(--lit-text-2));
+}
+:where(.rd) .autoscale[aria-pressed='true'] .icon {
+  color: var(--green);
+}
+:where(.rd) .autoscale[aria-pressed='false'] {
+  color: var(--muted);
 }
 :where(.rd) .orders-panel {
   border-block-end: 1px solid var(--border);

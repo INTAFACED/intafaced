@@ -28,6 +28,7 @@ import { feeShown } from './fee-rates';
 import { READ_STALE, VENUE_POLL_MS } from './poll';
 import { useAsOfText, useVenueApi, word } from './venue-words';
 import { fillTotal, groupVenueFillsByOrder, readAllVenueOrders, type VenueFillGroup } from './venue-fill-groups';
+import { useDeskView } from '../../../screens/trade/futures/desk-view';
 import { chooseSigner, signerOfSignature, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
 
 export { VENUE_POLL_MS, fillTotal, readAllVenueOrders };
@@ -527,11 +528,21 @@ export function ReadProblem({ failure, venueName }: { failure: { message: string
 }
 
 /**
- * Free, used and total per asset, as the venue reads them; each row and figure marked for the room's tests. `hidden`
- * (a desk's privacy mode) draws each figure as the mask, the asset still named.
+ * Whether a venue table draws its figures as the mask: as its caller says, else as the desk around it says (privacy
+ * mode, `useDeskView`); a page with no desk around it hides nothing.
  */
-export function BalanceTable({ label, rows, hidden = false }: { label: string; rows: readonly VenueBalance[]; hidden?: boolean }) {
+function useHidden(hidden: boolean | undefined): boolean {
+  const desk = useDeskView();
+  return hidden ?? desk.hideBalances;
+}
+
+/**
+ * Free, used and total per asset, as the venue reads them; each row and figure marked for the room's tests. `hidden`
+ * (a desk's privacy mode, the desk's own when not given) draws each figure as the mask, the asset still named.
+ */
+export function BalanceTable({ label, rows, hidden: hiddenProp }: { label: string; rows: readonly VenueBalance[]; hidden?: boolean }) {
   const { t } = venueCopy.useCopy();
+  const hidden = useHidden(hiddenProp);
   const amount = (v: string) => (hidden ? HIDDEN_MASK : displayAmount(v));
   return (
     <Table
@@ -551,15 +562,7 @@ export function BalanceTable({ label, rows, hidden = false }: { label: string; r
   );
 }
 
-export function BalancesPanel({
-  balances,
-  test,
-  hidden = false,
-}: {
-  balances: AsOf<VenueBalance[]> | null;
-  test: boolean;
-  hidden?: boolean;
-}) {
+export function BalancesPanel({ balances, test, hidden }: { balances: AsOf<VenueBalance[]> | null; test: boolean; hidden?: boolean }) {
   const { t } = venueCopy.useCopy();
   return (
     <section className="lt-panel" aria-label={t('Balances')} data-testid="venue-balances">
@@ -627,7 +630,7 @@ export function FillsTable({
   orders,
   groupByOrder = false,
   desk,
-  hidden = false,
+  hidden: hiddenProp,
 }: {
   fills: AsOf<VenueFill[]> | null;
   test: boolean;
@@ -645,6 +648,7 @@ export function FillsTable({
   hidden?: boolean;
 }) {
   const { t } = venueCopy.useCopy();
+  const hidden = useHidden(hiddenProp);
   const shown = (text: string) => (hidden ? HIDDEN_MASK : text);
   const asOfText = useAsOfText();
   const rows = (fills?.value ?? []).filter((f) => !symbol || f.symbol === symbol);
@@ -879,7 +883,7 @@ export function OrdersTable({
   onEdit,
   select,
   desk,
-  hidden = false,
+  hidden: hiddenProp,
 }: {
   orders: AsOf<VenueOrder[]> | null;
   test: boolean;
@@ -897,6 +901,7 @@ export function OrdersTable({
   hidden?: boolean;
 }) {
   const { t } = venueCopy.useCopy();
+  const hidden = useHidden(hiddenProp);
   const amount = (v: string) => (hidden ? HIDDEN_MASK : displayAmount(v));
   const open = orders?.value ?? [];
   const listed = (o: VenueOrder, rows: VenueOrder[]) => rows.some((r) => r.venueClientOrderId === o.venueClientOrderId);

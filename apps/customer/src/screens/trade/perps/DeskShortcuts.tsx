@@ -11,7 +11,7 @@ import { perpsSettingsCopy } from './settings-copy';
 
 type Copy = ReturnType<typeof perpsSettingsCopy.useCopy>['t'];
 /** Every word without a value to fill in. */
-type Key = Exclude<Parameters<Copy>[0], 'Not saved'>;
+type Key = Exclude<Parameters<Copy>[0], 'Not saved' | 'Colour of up' | 'Colour of down' | 'Colour grid' | 'Colour taken'>;
 type Tab = 'general' | 'trading' | 'chart';
 
 /** One shortcut: its words, and the ways to press it (each a list of keys pressed together). */
@@ -43,9 +43,16 @@ const SHORTCUTS: Record<Tab, readonly Group[]> = {
       ],
     },
     {
+      title: 'Section widgets',
+      note: 'Widgets note',
+      keys: [
+        { what: 'Key switch panel', ways: [['Shift', '↑'], ['↓'], ['←'], ['→']] },
+        { what: 'Key search', ways: [['/']] },
+      ],
+    },
+    {
       title: 'Section menus',
       keys: [
-        { what: 'Key search', ways: [['/']] },
         { what: 'Key settings', ways: [[',']] },
         { what: 'Key shortcuts', ways: [[MOD, '/']] },
         { what: 'Key close', ways: [['Esc']] },
