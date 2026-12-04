@@ -114,7 +114,7 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
   return (
     <Dialog title={t('Shortcuts title')} closeLabel={t('Shortcuts close')} onClose={onClose} pressOutside data-testid="perps-shortcuts">
       <div className="lo-shortcuts-body">
-        <div className="lo-tabs" role="tablist" aria-orientation="vertical" aria-label={t('Shortcut groups')}>
+        <div className="lo-tabs" role="tablist" aria-label={t('Shortcut groups')}>
           {TABS.map((item) => (
             <Button
               key={item.id}

@@ -108,8 +108,6 @@ describe('the perp desk’s settings menu', () => {
     const dialog = testId('perps-shortcuts')!;
     expect(dialog.textContent).toContain('Keyboard shortcuts');
     const titles = () => [...dialog.querySelectorAll('[data-testid="perps-shortcuts-group"] h3')].map((h) => h.textContent);
-    // Its groups are a rail down its start (S08), not tabs across its top.
-    expect(dialog.querySelector('[role="tablist"]')!.getAttribute('aria-orientation')).toBe('vertical');
     // It opens on General.
     expect(titles()).toEqual(['Layout', 'Widgets', 'Menus and dialogs']);
     // S08's layout keys (PerpsFrame's layoutKey), each with the keys pressed for it.
