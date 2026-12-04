@@ -128,13 +128,13 @@ test(`${J} #5 Recent activity lists the three newest movements to the last digit
   const empty = await fresh.newPage();
   const nobody = await signUp(empty, 'hme');
   // Before verification the bank refuses the read: Home says what the card will hold once verified, not a bare
-  // "couldn't load", and never asks them to verify: only the bank and the card do.
+  // "couldn't load", and does not repeat the summary's own "Verify your identity first" (one ask per page).
   await empty.goto('/');
   const refused = empty.locator('section[aria-labelledby="home-activity-title"]');
   await expect(refused.locator('[data-slot="state-block"]')).toContainText('Your activity shows here once you’re verified');
   await expect(refused).not.toContainText('Couldn’t load your activity');
   await expect(refused).not.toContainText('Verify your identity first');
-  await expect(empty.getByText(/Verify your identity first/)).toHaveCount(0);
+  await expect(empty.getByText(/Verify your identity first/)).toHaveCount(1);
   await verify(empty, nobody);
   await holdAtPartner(nobody);
   await signIn(empty, nobody);
@@ -215,45 +215,51 @@ test(`${J} #4 Needs you asks nobody to verify until they ask for the bank accoun
 }) => {
   test.setTimeout(300_000);
   const context = await browser.newContext({ baseURL: ORIGIN, viewport: { width: 1440, height: 900 } });
-  const page = await context.newPage();
-  const fresh = await signUp(page, 'hmw');
-  const { work, rows, settled } = needsYou(page);
+  // Home as the beta draws it: the person's total is the venue's, and the bank holds nothing until it is asked for.
+  await restartService('trade', { LOCAL_STACK_USER_VENUE: 'on' });
+  try {
+    const page = await context.newPage();
+    const fresh = await signUp(page, 'hmw');
+    const { work, rows, settled } = needsYou(page);
 
-  // Before: nothing asks them to verify, anywhere on Home.
-  await page.goto('/home');
-  await settled();
-  await expect(rows).toHaveCount(0);
-  await expect(page.getByRole('main').getByText(/verify your identity/i)).toHaveCount(0);
+    // Before: nothing asks them to verify, anywhere on Home.
+    await page.goto('/home');
+    await settled();
+    await expect(rows).toHaveCount(0);
+    await expect(page.getByRole('main').getByText(/verify your identity/i)).toHaveCount(0);
 
-  // Asks for a card: its room says what it needs, and "Verify now" asks for it.
-  await page.goto('/bank/cards');
-  const asked = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/kyc.'));
-  await page.getByRole('main').getByRole('link', { name: 'Verify now', exact: true }).first().click();
-  expect((await asked).status()).toBe(200);
-  await expect(page).toHaveURL(/\/verification$/);
+    // Asks for a card: its room says what it needs, and "Verify now" asks for it.
+    await page.goto('/bank/cards');
+    const asked = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/kyc.'));
+    await page.getByRole('main').getByRole('link', { name: 'Verify now', exact: true }).first().click();
+    expect((await asked).status()).toBe(200);
+    await expect(page).toHaveURL(/\/verification$/);
 
-  // After: identity's one item, linking to Verification, and nothing else.
-  await page.goto('/home');
-  await expect(rows).toHaveCount(1);
-  await expect(rows.first()).toHaveAttribute('data-kind', 'verification');
-  await expect(rows.first()).toHaveAttribute('href', '/verification');
-  await expect(rows.first()).toContainText('Verify your identity');
-  await settled();
-  await expect(work).not.toContainText('Nothing needs you');
-  // The row opens the Verification room.
-  await rows.first().click();
-  await expect(page).toHaveURL(/\/verification$/);
+    // After: identity's one item, linking to Verification, and nothing else.
+    await page.goto('/home');
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toHaveAttribute('data-kind', 'verification');
+    await expect(rows.first()).toHaveAttribute('href', '/verification');
+    await expect(rows.first()).toContainText('Verify your identity');
+    await settled();
+    await expect(work).not.toContainText('Nothing needs you');
+    // The row opens the Verification room.
+    await rows.first().click();
+    await expect(page).toHaveURL(/\/verification$/);
 
-  // Approved by the stack's TEST operators: on the next load the item is gone, read from identity's record.
-  await verify(page, fresh);
-  await holdAtPartner(fresh);
-  await signIn(page, fresh);
-  await page.goto('/');
-  await settled();
-  await expect(rows).toHaveCount(0);
-  await expect(work.locator('[data-kind="verification"]')).toHaveCount(0);
-  await stepPicture(page);
-  await context.close();
+    // Approved by the stack's TEST operators: on the next load the item is gone, read from identity's record.
+    await verify(page, fresh);
+    await holdAtPartner(fresh);
+    await signIn(page, fresh);
+    await page.goto('/');
+    await settled();
+    await expect(rows).toHaveCount(0);
+    await expect(work.locator('[data-kind="verification"]')).toHaveCount(0);
+    await stepPicture(page);
+  } finally {
+    await restartService('trade', { LOCAL_STACK_USER_VENUE: 'off' });
+    await context.close();
+  }
 });
 
 test(`${J} #9 with nothing to do, the list says nothing needs you`, async ({ browser, stepPicture }) => {
