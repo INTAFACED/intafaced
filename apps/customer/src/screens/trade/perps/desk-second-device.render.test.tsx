@@ -212,7 +212,6 @@ async function addVolume() {
   );
 }
 
-// The desk before 4 Dec drew volume as an indicator it wrote unasked; today's chart draws the volume itself (#13378).
 describe('the Volume an older desk kept unasked is not drawn, and one the person adds afterwards stays', () => {
   it.each([
     ['signed out, on this device', null],

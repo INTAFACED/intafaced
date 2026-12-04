@@ -32,8 +32,8 @@ export function withDrawings(value: DeskSettingsValue, symbol: string, doc: Draw
 }
 
 /**
- * The desk's indicators without the Volume the desk put on every chart before its chart drew the volume itself (#13378).
- * A store read here remembers Volume's settings from then on, so a Volume the person adds afterwards stays.
+ * The desk's indicators without a Volume nobody asked for: the desk's chart draws the volume itself. Remembered settings
+ * for Volume mean the person chose it, so a store read here remembers them and a Volume added to it stays.
  */
 export function deskStudies(store: StudyStore): StudyStore {
   if (store.remembered.volume) return store;
