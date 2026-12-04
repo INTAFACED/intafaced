@@ -216,6 +216,8 @@ function makePerp(symbol: string): VenueMarket {
     kind: 'perpetual',
     baseAsset: symbol.split('-')[0]!,
     quoteAsset: 'USDC',
+    // Hyperliquid's perp account, named apart from spot USDC (packages/venue-hyperliquid PERP_COLLATERAL_ASSET).
+    marginBalance: 'USDC-PERP',
     orderTypes: ['market', 'limit'],
     timeInForce: ['GTC', 'IOC'],
     marginModes: ['isolated'],
@@ -1862,7 +1864,7 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
 
   it('the estimate block: the cost is the margin plus the opening fee, with the margin available under it, masked in privacy mode', () => {
     mockState.best = { bid: '59999.9', ask: '60000.1' };
-    mockState.balances = [{ asset: 'USDC', free: '3000', locked: '0', total: '3000' }];
+    mockState.balances = [{ asset: 'USDC-PERP', free: '3000', locked: '0', total: '3000' }];
     render(perps());
     press('Limit');
     const cost = () => ticket().querySelector('[data-testid="perps-ticket-cost"]')!;
@@ -1897,7 +1899,11 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
 
   it('an order that costs more margin than is free warns under its size and turns Review off; a reduce or an unread balance is never held (#12898)', () => {
     mockState.best = { bid: '59999.9', ask: '60000.1' };
-    mockState.balances = [{ asset: 'USDC', free: '600.6', locked: '0', total: '600.6' }];
+    // The spot USDC beside it pays no perp margin: only the market's own balance counts.
+    mockState.balances = [
+      { asset: 'USDC', free: '0', locked: '0', total: '0' },
+      { asset: 'USDC-PERP', free: '600.6', locked: '0', total: '600.6' },
+    ];
     render(perps());
     press('Limit');
     const short = () => ticket().querySelector('[data-testid="venue-margin-short"]');
@@ -1935,12 +1941,22 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     type(box('perps-ticket-size'), '0.11');
     expect(short()).toBeNull();
     expect(review().disabled).toBe(false);
+    act(() => root!.unmount());
+    // Nor is a market's balance the answer leaves out: it reads as not read, never as zero.
+    mockState.balances = [{ asset: 'USDC', free: '5000', locked: '0', total: '5000' }];
+    render(perps());
+    press('Limit');
+    type(box('perps-ticket-price'), '60000');
+    type(box('perps-ticket-size'), '0.11');
+    expect(short()).toBeNull();
+    expect(ticket().querySelector('[data-testid="perps-ticket-available"]')?.getAttribute('data-value')).toBeNull();
+    expect(review().disabled).toBe(false);
   });
 
   // The first order on a market, with no position yet, takes the leverage the person signed on the desk.
   it('with no position, the leverage set on the market gives the margin and the estimated cost before the review', () => {
     mockState.best = { bid: '59999.9', ask: '60000.1' };
-    mockState.balances = [{ asset: 'USDC', free: '3000', locked: '0', total: '3000' }];
+    mockState.balances = [{ asset: 'USDC-PERP', free: '3000', locked: '0', total: '3000' }];
     mockState.positions = [];
     mockState.leverage = { symbol: 'BTC-PERP', leverageBps: 50_000, marginMode: 'isolated' };
     render(perps());
