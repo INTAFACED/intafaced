@@ -36,7 +36,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const gone = () => Promise.reject(new Error('Failed to fetch dynamically imported module: /assets/Room-old.js'));
+const gone = (): Promise<{ default: () => null }> =>
+  Promise.reject(new Error('Failed to fetch dynamically imported module: /assets/Room-old.js'));
 
 describe('loadWithRetry', () => {
   it('asks again after each failure and answers with the first file that loads', async () => {

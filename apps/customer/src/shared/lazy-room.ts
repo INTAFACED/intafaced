@@ -1,7 +1,7 @@
-import { createElement, lazy, type ComponentProps, type ComponentType } from 'react';
+import { createElement, lazy, type ComponentType } from 'react';
 
 /** Pauses before each new request for a lazy file that failed: one dropped request is not a broken page. */
-export const LAZY_RETRY_DELAYS_MS: readonly number[] = [300, 1_200];
+const LAZY_RETRY_DELAYS_MS: readonly number[] = [300, 1_200];
 
 /** The key under which a tab remembers the build it reloaded into, so a missing file reloads it at most once per build. */
 export const BUILD_RELOAD_KEY = 'ifc-build-reload';
@@ -13,6 +13,8 @@ export type LazyRoomOptions = {
   servedEntry?: () => Promise<string | null>;
   reload?: () => void;
 };
+
+type PropsOf<C> = C extends ComponentType<infer P> ? P : never;
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -36,7 +38,7 @@ const moduleEntries = (root: ParentNode) =>
   [...root.querySelectorAll('script[type="module"][src]')].map((script) => script.getAttribute('src')).join(' ');
 
 /** The module scripts this tab is running. */
-export const runningEntry = () => moduleEntries(document);
+const runningEntry = () => moduleEntries(document);
 
 async function readServedEntry(): Promise<string | null> {
   const reply = await fetch(import.meta.env.BASE_URL, { cache: 'no-store', credentials: 'same-origin' });
@@ -95,15 +97,15 @@ export function retryFailedRooms(): void {
  * still fails and a newer build is out, the tab loads that build once. Otherwise the error reaches the nearest room
  * boundary and stays there until `retryFailedRooms` asks for the file afresh.
  */
-// oxlint-disable-next-line typescript/no-explicit-any -- the bound React's own lazy() takes
-export function lazyRoom<T extends ComponentType<any>>(
-  load: () => Promise<{ default: T }>,
+export function lazyRoom<M extends { default: unknown }>(
+  load: () => Promise<M>,
   options: LazyRoomOptions = {},
-): ComponentType<ComponentProps<T>> {
+): ComponentType<PropsOf<M['default']>> {
   const make = () =>
     lazy(async () => {
       try {
-        return await loadWithRetry(load, options.delays, options.wait);
+        const { default: room } = await loadWithRetry(load, options.delays, options.wait);
+        return { default: room as ComponentType<object> };
       } catch (error) {
         if (await reloadIntoNewBuild(options.servedEntry, options.reload)) return new Promise<never>(() => undefined);
         failedRooms.add(() => {
@@ -113,7 +115,7 @@ export function lazyRoom<T extends ComponentType<any>>(
       }
     });
   let current = make();
-  return function LazyRoom(props: ComponentProps<T>) {
-    return createElement(current, props);
+  return function LazyRoom(props: PropsOf<M['default']>) {
+    return createElement(current, props as object);
   };
 }
