@@ -72,6 +72,11 @@ export function addSymbol(lists: WatchlistsValue, listId: string, sectionId: str
   });
 }
 
+/** Names a list anew; its id, and so every link to it, stays. */
+export function renameList(lists: WatchlistsValue, listId: string, name: string): WatchlistsValue {
+  return mapList(lists, listId, (list) => ({ ...list, name: name.trim() }));
+}
+
 export function removeSymbol(lists: WatchlistsValue, listId: string, symbol: string): WatchlistsValue {
   return mapList(lists, listId, (list) => ({
     ...list,

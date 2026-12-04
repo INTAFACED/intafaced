@@ -280,6 +280,7 @@ describe('the watchlist', () => {
       '52-week range',
       'Funding',
       'Open interest',
+      'Market actions',
     ]);
     expect(['Change', 'Chg %', 'Mark', 'Volume'].map((c) => cell('BTC-PERP', c))).toEqual(['−3,813.5', '−3.78%', '97,000.5', '1.3B']);
     expect(['Change', 'Chg %', 'Mark', 'Volume'].map((c) => cell('ETH-PERP', c))).toEqual(['+12.5', '+0.40%', '3,100', '—']);

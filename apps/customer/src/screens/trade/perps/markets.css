@@ -322,3 +322,16 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Naming a list in the switcher: its field, then Save and Cancel. */
+.pdm-name {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.5rem;
+}
+.pdm-name-keys {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.25rem;
+}
