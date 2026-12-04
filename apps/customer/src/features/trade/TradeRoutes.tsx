@@ -1,9 +1,10 @@
 import { uiDirection } from '../../shared/locale';
 import { tradeCopy as copy, CopyText, choiceNode } from './copy';
-import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useApi, useSession } from '../session';
 import { usePreferences } from '../../shared/preferences';
 import { navigate } from '../../app/location';
+import { screens } from '../../app/screens';
 import { hiddenFeatureFor } from '../../app/feature-registry';
 import { useResource } from '../../shared/resource';
 import { createTradeApi } from './trade-api';
@@ -91,7 +92,7 @@ export function TradeRoutes({ path }: { path: string }) {
   }
   return <TradeModeRoutes path={path} />;
 }
-const PerpsDesk = lazy(() => import('../../screens/trade/perps'));
+const PerpsDesk = screens['trade/perps'];
 
 /**
  * The desk, on its Orders place, while venue trading is on; signed out or with it off, `off`, else the orders address
@@ -109,7 +110,7 @@ function OrdersOnDesk({ path, off }: { path: string; off?: ReactNode }) {
   if (venue.mode === 'on')
     return (
       <Suspense fallback={waiting}>
-        <PerpsDesk path={url.pathname} search={url.search} params={{}} venue={venue} />
+        <PerpsDesk path={url.pathname} search={url.search} params={{}} />
       </Suspense>
     );
   return off ?? <VenueOrdersRefusal />;
