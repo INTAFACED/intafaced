@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Merge-seal step: a pull request that changes gate-file or look-baseline paths, or draws a Customer room, is sealed only when
+ * Merge-seal step: a pull request that changes gate-file paths, or draws a Customer room, is sealed only when
  * the `CI review` job (.github/workflows/ci-review.yml) passed its `Verdict` step on the pull request's exact head, and
  * one that changes a journey test or shared test code only when the same job passed its `Test verdict` step there
  * (JUDGE_CHECK; one model call answers both).
@@ -25,8 +25,8 @@
  * hand. Same requirement, later verdict: a head without the
  * review still fails.
  *
- * Only gate-file, look-baseline and Customer-room changes need it (owner decisions 2026-10-22 and, for baselines,
- * 2026-10-26; for rooms, AGENTS.md's design change and its pictures' review). Money and security code no longer does (owner decision 2026-11-06): it is sealed on its checks alone, like every other pull
+ * Only gate-file and Customer-room changes need it (owner decision 2026-10-22; for rooms, AGENTS.md's design change and
+ * its pictures' review; no look picture is stored any more, #12937). Money and security code no longer does (owner decision 2026-11-06): it is sealed on its checks alone, like every other pull
  * request. On a merge queue's commit (`merge_group`) the
  * same rule is applied to every pull request in the group, each against its own head, without waiting (sealMergeGroup).
  * The seal runs the default branch's copy of this file, so a pull request cannot change which of its files need the
@@ -36,7 +36,6 @@ import { runJobs } from './run-jobs.mjs';
 import { realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { gateFilesTouched } from '../scripts/gate-files.mjs';
-import { BASELINE } from './look-baselines.mjs';
 import { reachesLook } from './look-paths.mjs';
 import { judgeReason } from './test-judge.mjs';
 import { httpMessage, titleFor } from './api-budget.mjs';
@@ -57,7 +56,7 @@ export const VERDICT_STEP = 'Verdict';
 /**
  * The two verdicts the seal reads from REVIEW_WORKFLOW's one job, REVIEW_JOB, made from one model call per head (U4,
  * project-state #1574: "Fold the AI test judge into the one CI review, so a PR has one AI judge"): the review's part
- * (gate files and look baselines, reviewReason) in its `Verdict` step, and the test part (journey tests and shared test
+ * (gate files and Customer rooms, reviewReason) in its `Verdict` step, and the test part (journey tests and shared test
  * code, test-judge.mjs judgeReason) in its `Test verdict` step. They stay two steps so each blocks only what it always
  * blocked: a review FAIL on a test-only change doesn't block, and a test FAIL blocks whatever the review says. Both are
  * in one run, so the tree index and "a FAIL stands for its code" cover both. (Failure the test part prevents: proof
@@ -273,8 +272,8 @@ export async function ciReviewVerdict({ sha, runs, attempts, tree, base, number,
 }
 
 /**
- * Why this change needs the independent review, or null when it does not: a gate file (gate-files.mjs GATE_PATHS),
- * a look baseline, or a change that draws a Customer room or kit part (look-paths.mjs reachesLook), whose review is
+ * Why this change needs the independent review, or null when it does not: a gate file (gate-files.mjs GATE_PATHS)
+ * or a change that draws a Customer room or kit part (look-paths.mjs reachesLook), whose review is
  * given the look gate's before and after pictures (REVIEW.md item 6; AGENTS.md: a design change merges "on its checks
  * and the independent review of those pictures"). Until this, #9910 merged over the review's FAIL on /bank's rows
  * (job 137281761301, 22 Nov 2026): the pictures were judged and the verdict was not read. Money and security code alone
@@ -284,8 +283,6 @@ export function reviewReason(files) {
   if (files.length === 0) return 'no changed files could be read for this head';
   const gate = gateFilesTouched(files);
   if (gate.length > 0) return `gate file: ${gate[0].file}`;
-  const baseline = files.find((f) => BASELINE.test(f));
-  if (baseline) return `look baseline: ${baseline}`;
   const room = files.find(drawsRoom);
   if (room) return `draws a Customer room: ${room}`;
   return null;
@@ -929,7 +926,7 @@ async function main() {
     needs = requiredChecks(await readChangedFiles(REPO, PR_NUMBER, HEAD_SHA, GH_TOKEN));
     if (needs.length === 0) {
       console.log(
-        'independent review not required: no gate file, look baseline, Customer room, journey test or shared test code changed (owner decisions 2026-10-22 and 2026-11-06; the test judge, E1)',
+        'independent review not required: no gate file, Customer room, journey test or shared test code changed (owner decisions 2026-10-22 and 2026-11-06; the test judge, E1)',
       );
       return;
     }

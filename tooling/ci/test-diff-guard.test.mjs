@@ -8,12 +8,10 @@ import {
   DECLARED,
   UNDECLARED_HINT,
   assertionDeltas,
-  declaredRooms,
   earlierFailures,
   failedInLog,
   gotGreen,
   judge,
-  judgeBaselines,
   sourceFor,
   restReader,
 } from './test-diff-guard.mjs';
@@ -210,46 +208,7 @@ test("journey step files are the test judge's except a focus; browser tests, har
   );
 });
 
-test('check 6: a look baseline needs a Baseline-change line naming its room; assertion deltas are counted', () => {
-  // Baselines.
-  const shot = (path, status = 'M') => ({ path, status });
-  const b = (changes, body) => judgeBaselines(changes, body);
-  eq(b([shot('apps/customer/look-baselines/home/390x844.png')], '').problems.length, 1, 'unnamed baseline change');
-  eq(
-    b([shot('apps/customer/look-baselines/home/390x844.png')], 'Test-change: the whole home room was redrawn').problems.length,
-    1,
-    'Test-change does not cover a baseline',
-  );
-  eq(
-    b([shot('apps/customer/look-baselines/home/390x844.png')], 'x\nBaseline-change: home — new hero card\n').problems.length,
-    0,
-    'named room',
-  );
-  eq(
-    b([shot('apps/customer/look-baselines/home/390x844.png')], 'Baseline-change: home — hero card redrawn').notices.length,
-    1,
-    'named room is a notice',
-  );
-  eq(
-    b([shot('apps/customer/look-baselines/home/390x844.png')], 'Baseline-change: money — chart moved up').problems.length,
-    1,
-    'other room named',
-  );
-  eq(
-    b([shot('packages/ui/look-baselines/kit-buttons/phone/1.png', 'A')], 'Baseline-change: kit-buttons — first pictures').problems.length,
-    0,
-    'new baseline, room named, nested',
-  );
-  eq(b([shot('apps/customer/look-baselines/home/a.png')], 'Baseline-change: home').problems.length, 1, 'a bare room name is not enough');
-  eq(b([shot('apps/customer/look-baselines/home/a.png')], 'Baseline-change: home — x').problems.length, 1, 'the reason needs 8 characters');
-  eq(b([shot('apps/customer/look-baselines/trade desk/a.jpeg')], '').problems.length, 1, 'any room folder and format');
-  eq(b([shot('packages/ui/look-baselines/kit-buttons/1.png', 'D')], '').problems.length, 1, 'deleted baseline unnamed');
-  eq(b([shot('apps/customer/src/assets/logo.png')], '').problems.length, 0, 'other image ignored');
-  eq(
-    [...declaredRooms('Baseline-change: home\nBaseline-change: trade-desk — moved the chart\n')].join(','),
-    'trade-desk',
-    'rooms read (a bare name does not count)',
-  );
+test('assertion deltas are counted', () => {
   eq(
     assertionDeltas([
       { path: 'a/J.pw.mjs', status: 'M', removed: ['expect(a).toBe(1)'], added: ['expect(a).toBe(1); expect(b).toBe(2)'] },

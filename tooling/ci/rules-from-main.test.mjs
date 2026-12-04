@@ -55,7 +55,7 @@ test("the Test-diff guard and Look drift take main's copy from a worktree of mai
 
 test('fails (planted): the step that lost pushes on 12 and 13 Nov 2026, and its look-drift twin', () => {
   const lost = [
-    'for f in test-diff-guard.mjs look-baselines.mjs judged-paths.mjs; do',
+    'for f in test-diff-guard.mjs judged-paths.mjs; do',
     '  if git cat-file -e "origin/main:tooling/ci/$f" 2>/dev/null; then',
     '    git show "origin/main:tooling/ci/$f" > "$RUNNER_TEMP/$f"',
     '  fi',
