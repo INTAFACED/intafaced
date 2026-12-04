@@ -164,6 +164,27 @@ describe('the desk signs with a live trading session key', () => {
     expect(wallet.sign).not.toHaveBeenCalled();
   });
 
+  it('a cancel whose answer was lost says to press again; the next press, a new try at the door, is signed and sent (#13511)', async () => {
+    await mount({ tradesSignedBy: 'session_key', live });
+    const cancel = { kind: 'cancel_order', symbol: 'BTC-PERP', clientOrderKey: 'order:sl' } as const;
+    venue.prepare.mockImplementationOnce(async (input) => answer('cancel:order:sl', input.signer));
+    venue.submit.mockResolvedValueOnce({ ok: false, reason: 'uncertain', message: 'lost' } as never);
+    const first = await act(() => actions.run(cancel));
+    expect(first).toMatchObject({ kind: 'unknown', cancel: true });
+    const { outcomeText } = await import('./venue-words');
+    expect(outcomeText((k) => k, first)).toBe('Outcome unknown cancel');
+    // The door gives the next press a new try under its own key: fresh, unsigned. It is signed here and reaches the venue.
+    venue.prepare.mockImplementationOnce(async (input) => answer('cancel:order:sl:retry:2', input.signer));
+    const second = await act(() => actions.run(cancel));
+    expect(second).toMatchObject({ kind: 'outcome', outcome: { accepted: true } });
+    expect(venue.submit.mock.calls.map((c) => c[0])).toEqual(['cancel:order:sl', 'cancel:order:sl:retry:2']);
+    // An order's lost answer keeps its words: it is read back, never sent again.
+    venue.submit.mockResolvedValueOnce({ ok: false, reason: 'uncertain', message: 'lost' } as never);
+    const placed = await act(() => actions.run(order('order:h')));
+    expect(placed).toEqual({ kind: 'unknown', clientOrderId: '0xcloid', nonce: '7' });
+    expect(outcomeText((k) => k, placed)).toBe('Outcome unknown');
+  });
+
   it('a stored agent action whose key is no longer this tab’s live key is not signed', async () => {
     await mount({ tradesSignedBy: 'session_key', live });
     // First prepare of the key: the door stores it, but the page loses the race and the key goes before it signs.

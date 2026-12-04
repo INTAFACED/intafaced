@@ -257,7 +257,8 @@ export function reloadVenueAccount(owner: string | null, { positions = false }: 
 /** What one signed action came to, in words the desk shows. */
 export type ActionResult =
   | { kind: 'outcome'; outcome: Extract<VenueOutcome, { definite: true }>; reused: boolean; clientOrderId: string | null; nonce: string }
-  | { kind: 'unknown'; clientOrderId: string | null; nonce: string | null }
+  /** `cancel`: a cancel, which the next press sends again as a new try (the door's `cancelNotTaken`, #13511). */
+  | { kind: 'unknown'; clientOrderId: string | null; nonce: string | null; cancel?: boolean }
   | { kind: 'refused'; code: string | undefined; message: string; beforeWallet: boolean }
   | { kind: 'rejected' }
   | { kind: 'waiting' }
@@ -298,6 +299,9 @@ function keyOf(intent: VenueIntent, actionKey: string | undefined): string {
     return intent.moveKey;
   return actionKey ?? '';
 }
+
+/** A cancel of one order or several: safe to send twice, so one with no definite answer is sent again on the next press. */
+const isCancel = (intent: VenueIntent): boolean => intent.kind === 'cancel_order' || intent.kind === 'cancel_orders';
 
 /** The refusal codes the desk gives an action it could not sign for want of a trading session (session-signer.ts). */
 export const SESSION_NEEDED = 'trade.venue_session_needed';
@@ -373,7 +377,7 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
   const promptedHere = useRef(new Set<string>());
 
   const submitSigned = useCallback(
-    async (key: string, prepared: PreparedAnswer['prepared'], signature: KeptSignature): Promise<ActionResult> => {
+    async (key: string, prepared: PreparedAnswer['prepared'], signature: KeptSignature, cancel = false): Promise<ActionResult> => {
       const sent = await whenConnected({ connect, owner: owner ?? '' }, () => venue.submit(key, signature));
       if ('kind' in sent) {
         refusedBeforeSend.current.add(key);
@@ -382,14 +386,15 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
       if (!sent.ok) {
         if (sent.reason === 'uncertain') {
           refusedBeforeSend.current.delete(key);
-          return { kind: 'unknown', clientOrderId: prepared.venueClientOrderId, nonce: prepared.nonce };
+          return { kind: 'unknown', clientOrderId: prepared.venueClientOrderId, nonce: prepared.nonce, ...(cancel ? { cancel } : {}) };
         }
         refusedBeforeSend.current.add(key);
         return { kind: 'refused', code: sent.code, message: sent.message, beforeWallet: false };
       }
       refusedBeforeSend.current.delete(key);
       const outcome = sent.data.outcome;
-      if (!outcome.definite) return { kind: 'unknown', clientOrderId: prepared.venueClientOrderId, nonce: prepared.nonce };
+      if (!outcome.definite)
+        return { kind: 'unknown', clientOrderId: prepared.venueClientOrderId, nonce: prepared.nonce, ...(cancel ? { cancel } : {}) };
       return { kind: 'outcome', outcome, reused: false, clientOrderId: prepared.venueClientOrderId, nonce: prepared.nonce };
     },
     [venue, connect, owner, t],
@@ -398,6 +403,7 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
   const run = useCallback<RunAction>(
     (intent, opts = {}) => {
       const key = keyOf(intent, opts.actionKey);
+      const cancel = isCancel(intent);
       const running = inFlight.current.get(key);
       if (running) return running;
       const job = (async (): Promise<ActionResult> => {
@@ -431,10 +437,10 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
           case 'outcome':
             return { kind: 'outcome', outcome: next.outcome, reused: true, clientOrderId: p.venueClientOrderId, nonce: p.nonce };
           case 'unknown':
-            return { kind: 'unknown', clientOrderId: p.venueClientOrderId, nonce: p.nonce };
+            return { kind: 'unknown', clientOrderId: p.venueClientOrderId, nonce: p.nonce, ...(cancel ? { cancel } : {}) };
           case 'resend':
             opts.onSigned?.();
-            return submitSigned(answer.actionKey, p, next.signature);
+            return submitSigned(answer.actionKey, p, next.signature, cancel);
           case 'wait':
             // A session key prompts nobody, so there is no other prompt to wait for: it signs here.
             if (signer.role === 'agent') break;
@@ -452,7 +458,7 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
           const signature = await signWithSessionKey(live, p);
           signatures.current.set(answer.actionKey, signature);
           opts.onSigned?.();
-          return submitSigned(answer.actionKey, p, signature);
+          return submitSigned(answer.actionKey, p, signature, cancel);
         }
         promptedHere.current.add(answer.actionKey);
         const signed = await wallet.sign({ kind: 'typedData', typedData: walletTypedData(p.typedData) });
@@ -461,7 +467,7 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
         const signature = { digest: p.digest, signature: signed.signature, signedBy: owner };
         signatures.current.set(answer.actionKey, signature);
         opts.onSigned?.();
-        return submitSigned(answer.actionKey, p, signature);
+        return submitSigned(answer.actionKey, p, signature, cancel);
       })();
       inFlight.current.set(key, job);
       void job.finally(() => inFlight.current.delete(key));
@@ -494,7 +500,7 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
       );
       if ('kind' in prepared) return { kind: 'unknown', clientOrderId: null, nonce: null };
       if (!prepared.ok) return { kind: 'refused', code: prepared.code, message: prepared.message, beforeWallet: true };
-      return submitSigned(key, prepared.data.prepared, kept);
+      return submitSigned(key, prepared.data.prepared, kept, isCancel(intent));
     },
     [owner, venue, connect, run, submitSigned],
   );

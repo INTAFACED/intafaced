@@ -68,13 +68,16 @@ import { TEST_VENUE_FIGURE_STALE_AFTER_MS, TestVenueSimulator, type SimMarketCon
  *                                                         reward paid, withdrawals queued up to the venue's limit)
  *        /test/vault-lockup {account,vault}               the venue's clock passes one account's lock-up in one vault
  *                                                         (J-derivatives-31 #5); every other position keeps its own
- *        /test/account-switches {owner,down?,loseAnswers?,failAfterSend?,submitDelayMs?,holdAccountReads?,refuseTriggerMoves?,refuseClose?}   one owner's account only, so a journey can
+ *        /test/account-switches {owner,down?,loseAnswers?,failAfterSend?,failBeforeApply?,submitDelayMs?,holdAccountReads?,refuseTriggerMoves?,refuseClose?}   one owner's account only, so a journey can
  *                                                         take the venue away from its own person and no one else's:
  *                                                         `down` refuses every call on that owner's account venue_down
  *                                                         (and the read of its account mode as a builder);
  *                                                         `loseAnswers` applies the next N submits and answers each
  *                                                         `definite: false` (timeout); `failAfterSend` applies the next N
- *                                                         submits and answers each HTTP 500; `submitDelayMs` holds each submit
+ *                                                         submits and answers each HTTP 500; `failBeforeApply` answers the
+ *                                                         next N submits HTTP 500 and applies nothing (a venue at its
+ *                                                         request limit: the answer is lost and the order rests as it
+ *                                                         was); `submitDelayMs` holds each submit
  *                                                         that long (at most 10 s) before the venue applies it;
  *                                                         `holdAccountReads` holds `/positions` and `/open-orders` reads
  *                                                         for this owner until switched back to `false`, stamping `asOf`
@@ -490,6 +493,8 @@ export interface AccountSwitches {
   figures: 'live' | 'stale' | 'unknown';
   loseAnswers: number;
   failAfterSend: number;
+  /** The next N submits are answered HTTP 500 with nothing applied: the answer is lost and nothing changed (#13511). */
+  failBeforeApply: number;
   submitDelayMs: number;
   /**
    * Holds `/positions` and `/open-orders` reads for this owner until switched back to `false` (J-derivatives-33 #3),
@@ -635,6 +640,7 @@ function setAccountSwitches(
     figures: 'live',
     loseAnswers: 0,
     failAfterSend: 0,
+    failBeforeApply: 0,
     submitDelayMs: 0,
     holdAccountReads: false,
     refuseTriggerMoves: null,
@@ -655,7 +661,7 @@ function setAccountSwitches(
     s.holdAccountReads = body.holdAccountReads;
     if (!s.holdAccountReads) releaseAccountReads(sim, owner);
   }
-  const whole = (k: 'loseAnswers' | 'failAfterSend' | 'submitDelayMs', max: number) => {
+  const whole = (k: 'loseAnswers' | 'failAfterSend' | 'failBeforeApply' | 'submitDelayMs', max: number) => {
     const v = body[k];
     if (v === undefined) return;
     if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > max) throw new VenueWireError(`${k} is a whole number 0 to ${max}`);
@@ -663,6 +669,7 @@ function setAccountSwitches(
   };
   whole('loseAnswers', 100);
   whole('failAfterSend', 100);
+  whole('failBeforeApply', 100);
   whole('submitDelayMs', 10_000);
   if (body.refuseTriggerMoves !== undefined) {
     const why = body.refuseTriggerMoves;
@@ -796,6 +803,11 @@ export async function answerTestVenue(
       await route({ sim, deposit }, path, body);
       mine.loseAnswers -= 1;
       return [200, encodeVenueWire({ definite: false, reason: 'timeout' })];
+    }
+    if (path === '/submit' && mine && mine.failBeforeApply > 0) {
+      // Nothing applied, and the venue answers a 5xx: the sender cannot tell this from an error after the bytes landed.
+      mine.failBeforeApply -= 1;
+      return [500, { error: 'TEST venue error; the submit was not applied (TEST switch)' }];
     }
     if (path === '/submit' && mine && mine.failAfterSend > 0) {
       // Applied, then the venue answers a 5xx: an error after the bytes reached the venue.
