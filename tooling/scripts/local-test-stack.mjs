@@ -2167,6 +2167,9 @@ function opsOutreachEnv() {
       reviewHour: 9,
       reviewMinute: 0,
     }),
+    // The edge calls svc-ops on loopback here: only it may supply the caller's address, and svc-ops refuses to start
+    // intake without a trusted edge (ops.crm.trusted_proxy_unconfigured, #12764).
+    OPS_TRUSTED_PROXY_CIDRS: '127.0.0.0/8,::1/128',
   };
 }
 
