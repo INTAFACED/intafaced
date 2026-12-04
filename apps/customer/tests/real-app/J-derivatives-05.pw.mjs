@@ -210,6 +210,7 @@ async function startsLine(browser) {
 test(`${J} #1 opens /trade/positions: positions on every connected venue with product tags and the venue named; totals equal the sum of rows`, async ({
   page,
   browser,
+  stepPicture,
 }) => {
   test.setTimeout(600_000);
   await startsLine(browser);
@@ -238,6 +239,10 @@ test(`${J} #1 opens /trade/positions: positions on every connected venue with pr
   await expect(async () => {
     await totalsAddUp(table, await shownRows(table));
   }).toPass({ timeout: 20_000 });
+  // The desk's panels scroll on their own, and connecting the wallet may have left the last column on the ticket below the
+  // window: the picture shows the table with its totals, as a person scrolls to it.
+  await table.scrollIntoViewIfNeeded();
+  await stepPicture(page);
   await ledgerUntouched(s);
 });
 
@@ -545,6 +550,7 @@ test(`${J} #5 closes all positions: a reviewed list, then each position closed o
 
 test(`${J} #6 opens sub-account positions as the main wallet: each venue sub-account's positions with totals; a sibling's id is refused`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(300_000);
   const s = state();
@@ -611,6 +617,9 @@ test(`${J} #6 opens sub-account positions as the main wallet: each venue sub-acc
     { timeout: 20_000 },
   );
   await expect(addressed.locator('li')).toHaveCount(0);
+  // The refusal for the sibling's id, in the panel's own scroll, on screen for the picture.
+  await addressed.scrollIntoViewIfNeeded();
+  await stepPicture(page);
   // The door itself refuses the read, for every account read.
   const client = await api(s.account);
   for (const path of ['positions', 'balances']) {
