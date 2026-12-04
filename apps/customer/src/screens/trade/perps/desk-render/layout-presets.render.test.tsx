@@ -12,8 +12,8 @@ const shownTab = () => host.querySelector('[data-testid="perps-layouts"] [aria-c
 const panelMarket = (testId: string) => host.querySelector<HTMLInputElement>(`[data-testid="${testId}"] .pd-panel-search input`)?.value;
 
 describe("/trade/perps's layout presets", () => {
-  // One test per preset, each with its own time limit; each preset after Chart focus is reached by Alt with the
-  // right arrow from the one before it, so every step of the round is checked.
+  // One test per preset, so each draws at most two presets within vitest's default limit; each preset after Chart
+  // focus is reached by Alt with the right arrow from the one before it, so every step of the round is checked.
   const panels = () =>
     [...host.querySelectorAll('[data-testid="perps-frame"] section.pd-panel')].map((el) => el.getAttribute('data-testid'));
   const altRight = () => key({ key: 'ArrowRight', code: 'ArrowRight', altKey: true });
