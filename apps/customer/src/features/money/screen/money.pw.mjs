@@ -1305,6 +1305,29 @@ test('a failed "load more" keeps what is on screen and offers to try again', asy
   await expect(page.getByTestId('money-act')).toHaveCount(13);
 });
 
+test('activity detail: an older transaction whose history page fails ends in an error with Try again', async ({ page }) => {
+  let second = 'fail';
+  await mock(page, {
+    bank: {
+      'activity.list': (input) =>
+        input?.cursor ? (second === 'fail' ? { status: 500, json: { error: 'x' } } : activityPage2()) : activityPage1(),
+    },
+  });
+  await open(page, '/money/activity/b3');
+  await expect(page.getByText('Couldn’t load this transaction.')).toBeVisible();
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  for (const [width, height] of [
+    [390, 844],
+    [1440, 900],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.screenshot({ path: join(shots, `activity-detail-page-failed-${width}x${height}.png`) });
+  }
+  second = 'ok';
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByText('@sam').first()).toBeVisible();
+});
+
 test('activity detail: a private note is saved once and shows as saved', async ({ page }) => {
   let attempts = 0;
   const api = await mock(page, {
