@@ -8,7 +8,7 @@
  * reports none, so these tests read only on Node 24 or later (`.node-version`).
  *
  * The loopback servers speak TLS 1.3 with a pre-shared key, so no certificate is needed; the key exchange is agreed as
- * on any connection. The last test makes a real handshake with the venue, `api.hyperliquid.xyz`.
+ * on any connection. No test here contacts an outside host.
  */
 import { readFileSync } from 'node:fs';
 import tls from 'node:tls';
@@ -75,27 +75,4 @@ describe('outgoing TLS from a Node service (#12935)', () => {
   it('agrees P-256, as before, with a far end that has only P-256', async () => {
     expect(await agreedWith(await serverWith('prime256v1'))).toBe('prime256v1');
   });
-
-  // The group is settled by the server's hello, before its certificate is checked. The certificate must check, except
-  // that it reads as expired or not yet valid when the run's clock is moved (CI's "a year ahead" runs this too, with the
-  // venue's real certificate). Nothing is sent on the connection.
-  it('agrees X25519MLKEM768 with the venue, api.hyperliquid.xyz, over the internet', async () => {
-    const { group, authorized, error } = await new Promise<{ group?: string; authorized: boolean; error?: string }>((resolve, reject) => {
-      const socket = tls.connect(
-        { host: 'api.hyperliquid.xyz', port: 443, servername: 'api.hyperliquid.xyz', rejectUnauthorized: false, timeout: 10_000 },
-        () => {
-          resolve({
-            group: groupOf(socket.getEphemeralKeyInfo()),
-            authorized: socket.authorized,
-            error: socket.authorizationError?.toString(),
-          });
-          socket.end();
-        },
-      );
-      socket.on('timeout', () => socket.destroy(new Error('timed out')));
-      socket.on('error', reject);
-    });
-    if (!authorized) expect(error).toMatch(/^(CERT_HAS_EXPIRED|CERT_NOT_YET_VALID)$/);
-    expect(group).toBe('X25519MLKEM768');
-  }, 20_000);
 });
