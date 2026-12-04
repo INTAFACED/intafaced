@@ -75,7 +75,7 @@ describe('Withdrawable now agrees with the partner’s Withdraw, and a source th
 describe('Withdrawable now names the perp account’s USDC as USDC (#12908)', () => {
   it('the venue’s recorded USDC and USDC-PERP read as one USDC, never the venue’s raw name', async () => {
     const { t } = whereCopy.forLocale('en');
-    const rows = venueRows((await recordedVenueAccount('J-derivatives-01-hl-venue')).balances, []);
+    const rows = venueRows((await recordedVenueAccount('frozen-2026-12-04-J-derivatives-01')).balances, []);
     const html = withdrawable(
       renderToString(
         <WhereTiles
