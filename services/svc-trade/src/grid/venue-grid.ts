@@ -31,6 +31,7 @@ import {
   type ServerAgentKeyStore,
 } from '../venue/server-agent-keys.js';
 import { isInteractive, UserVenueDoorError, type UserVenueDoor } from '../venue/user-venue-door.js';
+import { finalOrderRefusal } from '../venue/door-refusal.js';
 import { GridError } from './errors.js';
 import { assertBoundsInBand, checkGridFields, gridApr, gridBotIdFor, type GridCreateInput } from './grid-service.js';
 import { floorTo, levelsBelowMark, markInRange, planGrid } from './plan.js';
@@ -536,7 +537,7 @@ export class VenueGrid {
       const market = await this.market(bot.owner, bot.symbol);
       const qty = floorTo(received, market.lotSize);
       if (compare(qty, ZERO) <= 0) continue;
-      await this.place(bot, actor, { levelIndex: buy.levelIndex, side: 'sell', cycle: buy.cycle, price: up.price, qty });
+      if (await this.place(bot, actor, { levelIndex: buy.levelIndex, side: 'sell', cycle: buy.cycle, price: up.price, qty })) return;
     }
     const mark = await this.mark(bot.symbol);
     if (mark === null) return;
@@ -569,7 +570,7 @@ export class VenueGrid {
         );
       if (busy) continue;
       const cycle = mine.filter((o) => o.side === 'buy').reduce((n, o) => Math.max(n, o.cycle + 1), 0);
-      await this.place(bot, actor, { levelIndex: level.index, side: 'buy', cycle, price: level.price, qty: level.qty });
+      if (await this.place(bot, actor, { levelIndex: level.index, side: 'buy', cycle, price: level.price, qty: level.qty })) return;
     }
     if (bot.status === 'initializing')
       await this.deps.store.setStatus({ botId: bot.botId, status: 'running', reason: null, at: this.deps.now(), from: ['initializing'] });
@@ -636,22 +637,23 @@ export class VenueGrid {
 
   /**
    * One level order, written before the key signs. The bot's policy first: a buy only while the quote its open buys hold,
-   * with this one, fits in its investment. A key already stored is sent again only as it was signed.
+   * with this one, fits in its investment. A key already stored is sent again only as it was signed. True when our own
+   * door refused the order for good: the order is refused, and the bot stopped with the refusal's words.
    */
   private async place(
     bot: VenueGridBot,
     actor: Principal,
     o: { levelIndex: number; side: 'buy' | 'sell'; cycle: number; price: Amount; qty: Amount },
-  ): Promise<void> {
+  ): Promise<boolean> {
     const orderKey = gridClientOrderId(bot.botId, o.levelIndex, o.side, o.cycle);
     if (o.side === 'buy') {
       const open = (await this.deps.store.orders(bot.botId)).filter(
         (x) => x.side === 'buy' && x.status === 'open' && x.orderKey !== orderKey,
       );
       const held = sumOf(open.map((x) => mul(x.price, sub(x.qty, x.filled), 'ceil')));
-      if (compare(add(held, mul(o.price, o.qty, 'ceil')), bot.investment) > 0) return;
+      if (compare(add(held, mul(o.price, o.qty, 'ceil')), bot.investment) > 0) return false;
     }
-    if (!(await this.mayTrade(bot, actor.tier))) return;
+    if (!(await this.mayTrade(bot, actor.tier))) return false;
     const row = await this.deps.store.insertOrder({
       orderKey,
       botId: bot.botId,
@@ -681,8 +683,21 @@ export class VenueGrid {
       clientOrderKey: orderKey,
       builderFee: null,
     };
-    const sent = await this.sendAsAgent(bot, actor, intent);
+    let sent: 'done' | 'refused' | 'pending';
+    try {
+      sent = await this.sendAsAgent(bot, actor, intent);
+    } catch (err) {
+      const refusal = finalOrderRefusal(err);
+      if (refusal === null) throw err;
+      await this.deps.store.updateOrder({ ...row, status: 'refused', closedAt: this.deps.now() });
+      if (await this.deps.store.setStatus({ botId: bot.botId, status: 'stopped', reason: refusal, at: this.deps.now(), from: LIVE })) {
+        await this.cancelOpen(bot, actor.tier);
+        await this.stopKeyIfLastUse(bot.userId, bot.venueId, bot.owner);
+      }
+      return true;
+    }
     if (sent === 'refused') await this.deps.store.updateOrder({ ...row, status: 'refused', closedAt: this.deps.now() });
+    return false;
   }
 
   /** The person's level, freeze and region, read again before each order (as an order they send themselves). */
