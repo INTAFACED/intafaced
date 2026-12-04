@@ -22,9 +22,10 @@
 }
 
 /* A phone stacks each row as a card and the kit hides the header row, so the sort keys come back as one row of small
-   keys above the cards, each a finger can reach; a header with no sort stays hidden, its name still on every card. */
+   chips above the cards, each a finger can reach; a header with no sort stays hidden, its name still on every card. One
+   card has nothing to sort, so its names are drawn once, on it. */
 @container room (max-width: 599px) {
-  .pd-blotter .lt-table thead:has(.lt-sort) {
+  .pd-blotter .lt-table:has(tbody tr + tr) thead:has(.lt-sort) {
     position: static;
     display: block;
     inline-size: auto;
@@ -32,20 +33,20 @@
     overflow: visible;
     clip-path: none;
   }
-  .pd-blotter .lt-table thead:has(.lt-sort) tr {
+  .pd-blotter .lt-table:has(tbody tr + tr) thead:has(.lt-sort) tr {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.25rem 0.75rem;
+    gap: 0.5rem;
     padding-block: 0.25rem;
     border-block-end: 1px solid var(--lit-grid-line);
   }
-  .pd-blotter .lt-table thead:has(.lt-sort) th {
+  .pd-blotter .lt-table:has(tbody tr + tr) thead:has(.lt-sort) th {
     display: block;
     block-size: auto;
     padding: 0;
     border: 0;
   }
-  .pd-blotter .lt-table thead:has(.lt-sort) th:not(:has(.lt-sort)) {
+  .pd-blotter .lt-table:has(tbody tr + tr) thead:has(.lt-sort) th:not(:has(.lt-sort)) {
     position: absolute;
     inline-size: 1px;
     block-size: 1px;
@@ -54,7 +55,9 @@
   }
   .pd-blotter .lt-table thead .lt-sort {
     min-block-size: 2.75rem;
-    padding-inline: 0.25rem;
+    padding-inline: 0.75rem;
+    border-radius: var(--if-r-xs);
+    box-shadow: inset 0 0 0 1px var(--lit-line-strong);
   }
 }
 
@@ -154,6 +157,13 @@
   }
   .pd-blotter [data-testid='venue-positions'] [data-testid='venue-close'] input {
     inline-size: 3rem;
+  }
+  /* An open order's Edit and Cancel stay pinned at the panel's end edge, the figures scrolling under them. */
+  .pd-blotter [data-testid='venue-open-orders'] .lt-table :is(th, td):last-child {
+    position: sticky;
+    inset-inline-end: 0;
+    padding-inline: 0.5rem 0;
+    background: var(--lit-solid-bg);
   }
   /* An empty list keeps the table's header line, its words centred in the panel's own width under it. */
   .pd-blotter .lt-table tbody tr[data-empty] td {

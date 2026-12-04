@@ -9,6 +9,7 @@ export type ReadMarketTerm =
   | 'kind'
   | 'baseAsset'
   | 'quoteAsset'
+  | 'marginBalance'
   | 'orderTypes'
   | 'timeInForce'
   | 'marginModes'

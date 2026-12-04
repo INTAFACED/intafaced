@@ -1750,6 +1750,14 @@ export interface UserVenueMarket {
   readonly kind: 'spot' | 'perpetual';
   readonly baseAsset: string;
   readonly quoteAsset: string;
+  /**
+   * The balance (`UserVenueBalance.asset`, as `balances` names it) whose free amount pays a new order's margin on this
+   * market, set by the adapter from its own name for that account: a perpetual always names one (Hyperliquid's perp
+   * account is `USDC-PERP`, never its spot `USDC`); a spot market, which takes no margin, is `null`. A screen reads
+   * the margin available from this row and never guesses it from the quote asset; a row the balances leave out is not
+   * read, never zero.
+   */
+  readonly marginBalance: string | null;
   /** What this venue offers on this market. Anything else refuses `not_offered`. */
   readonly orderTypes: readonly VenueOrderType[];
   readonly timeInForce: readonly VenueTimeInForce[];
@@ -1911,6 +1919,19 @@ export interface VenuePerpetualPrice {
   readonly markPrice: Amount;
   readonly indexPrice?: Amount;
   readonly openPrice?: Amount;
+  readonly baseVolume?: Amount;
+  readonly volume?: Amount;
+}
+
+/**
+ * A spot market's last 24 hours as the venue publishes them in one public read, no account: the day's highest and lowest
+ * price and its volume in the base asset (`baseVolume`) and in the quote asset (`volume`). A figure the venue does not
+ * publish is left out, never made from a part of the day (a tape that answers only its newest trades).
+ */
+export interface VenueSpotDay {
+  readonly symbol: string;
+  readonly highPrice?: Amount;
+  readonly lowPrice?: Amount;
   readonly baseVolume?: Amount;
   readonly volume?: Amount;
 }
@@ -2307,6 +2328,12 @@ export interface UserVenue {
    * venue (or an adapter) that publishes none leaves it out, and those rows then show no price.
    */
   perpetualPrices?(): Promise<AsOf<readonly VenuePerpetualPrice[]>>;
+
+  /**
+   * Every listed spot market's last 24 hours as the venue publishes them, in one read, no account (the markets list's spot
+   * rows). Optional: a venue (or an adapter) that publishes none leaves it out, and those rows then show no day's figures.
+   */
+  spotDays?(): Promise<AsOf<readonly VenueSpotDay[]>>;
 
   /**
    * The funding rates this venue published for the perpetual `symbol` at each settled interval since `since`, oldest

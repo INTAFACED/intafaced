@@ -46,6 +46,20 @@
   margin-inline: 0;
   margin-block-end: 0;
 }
+/* A short scanner keeps its empty state below its title: centred only while it fits, else from the top and scrolled,
+   with less room under it. */
+.pds {
+  container: scan / size;
+}
+.pd-own .scan-empty {
+  justify-content: safe center;
+  overflow-y: auto;
+}
+@container scan (max-height: 28rem) {
+  .pd-own .scan-empty {
+    padding-block-end: 1.1429rem;
+  }
+}
 .pd-own .scan-empty .icon {
   inline-size: 1.8571rem;
   block-size: 1.8571rem;
@@ -112,4 +126,10 @@
   .pds-table {
     overflow: visible;
   }
+}
+/* The venue's best bid and ask under the price, as the redesign's summary draws its quote line. */
+.pd-own .scan-quote {
+  margin-block-start: 0.2857rem;
+  color: var(--muted);
+  font-size: 0.8571rem;
 }

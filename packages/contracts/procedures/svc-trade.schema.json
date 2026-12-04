@@ -21099,6 +21099,9 @@
                     }
                   ]
                 },
+                "delta": {
+                  "type": ["string", "null"]
+                },
                 "test": {
                   "type": "boolean"
                 },
@@ -21122,6 +21125,7 @@
                 "openInterest",
                 "volume",
                 "chanceOfProfit",
+                "delta",
                 "test",
                 "quoteReason"
               ],

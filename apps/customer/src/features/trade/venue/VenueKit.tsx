@@ -25,7 +25,7 @@ import {
 import type { VenueMode } from '../use-venue-mode';
 import { venueCopy } from './venue-copy';
 import { feeShown } from './fee-rates';
-import { VENUE_POLL_MS } from './poll';
+import { READ_STALE, VENUE_POLL_MS } from './poll';
 import { useAsOfText, useVenueApi, word } from './venue-words';
 import { fillTotal, groupVenueFillsByOrder, readAllVenueOrders, type VenueFillGroup } from './venue-fill-groups';
 import { chooseSigner, signerOfSignature, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
@@ -97,6 +97,7 @@ export function VenueHeader({ status, title, feeLine }: { status: VenueUp; title
 
 // The wallet panel is drawn from the Volt kit in its own file, so a room that shows it draws only from the kit.
 export { WalletBar } from './WalletBar';
+export { useOwnMadeWalletConnectedOnEveryDevice } from './own-wallet';
 
 /** The connected wallet's address, lowercase, which is the venue account's owner; null until connected on the right network. */
 export function useOwner(): string | null {
@@ -493,7 +494,11 @@ export function ReadProblem({ failure, venueName }: { failure: { message: string
   const down = failure.code === 'trade.venue.venue_down';
   return (
     <p className="lt-note lt-note-bad" role="alert" data-testid="venue-read-problem">
-      {down ? t('Venue down', { venue: venueName, detail: failure.message }) : t('Read failed', { detail: failure.message })}
+      {down
+        ? t('Venue down', { venue: venueName, detail: failure.message })
+        : failure.code === READ_STALE
+          ? t('Read stale')
+          : t('Read failed', { detail: failure.message })}
     </p>
   );
 }
@@ -988,6 +993,7 @@ export function OrdersTable({
             {
               key: 'actions',
               label: '',
+              cellMarks: () => ({ 'data-cell': 'actions' }),
               cell: (o) => (
                 <>
                   {onEdit && o.venueClientOrderId && (o.status === 'open' || o.status === 'partially_filled') ? (

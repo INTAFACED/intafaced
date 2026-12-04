@@ -46,6 +46,7 @@ const market = (symbol: string, kind: 'spot' | 'perpetual', base: string): UserV
   kind,
   baseAsset: base,
   quoteAsset: 'USDC',
+  marginBalance: kind === 'perpetual' ? 'USDC' : null,
   orderTypes: ['limit', 'market'],
   timeInForce: ['GTC', 'IOC', 'ALO'],
   marginModes: kind === 'spot' ? [] : ['cross', 'isolated'],

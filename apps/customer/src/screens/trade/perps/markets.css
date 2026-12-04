@@ -133,6 +133,31 @@
     margin-block-start: 1.7143rem;
     margin-inline: -1rem;
   }
+  /* The first six columns fill the panel between them, so the next starts past its edge and no figure is cut there. */
+  .pdm-table {
+    container: markets / inline-size;
+  }
+  .pdm-table .lt-table-dense th:nth-child(1) {
+    min-inline-size: 9.4cqi;
+  }
+  .pdm-table .lt-table-dense th:nth-child(2) {
+    min-inline-size: 23cqi;
+  }
+  .pdm-table .lt-table-dense th:nth-child(3) {
+    min-inline-size: 17.1cqi;
+  }
+  .pdm-table .lt-table-dense th:nth-child(4) {
+    min-inline-size: 18.3cqi;
+  }
+  .pdm-table .lt-table-dense th:nth-child(5) {
+    min-inline-size: 15cqi;
+  }
+  .pdm-table .lt-table-dense th:nth-child(6) {
+    min-inline-size: 16.8cqi;
+  }
+  .pdm-table .lt-table-dense :is(th, td):nth-child(6) {
+    padding-inline-end: 0.75rem;
+  }
   .pdm-table .lt-table-dense :is(th, td):first-child {
     padding-inline-start: 1rem;
   }

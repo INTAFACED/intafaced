@@ -23,6 +23,7 @@ import {
   VENUE_CANDLE_INTERVALS,
   type VenueBestPrices,
   type VenuePerpetualPrice,
+  type VenueSpotDay,
   type VenueBook,
   type VenueBookLevel,
   type VenueBookListener,
@@ -121,6 +122,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         kind: m.kind,
         baseAsset: m.base,
         quoteAsset: m.quote,
+        marginBalance: m.kind === 'perpetual' ? PERP_COLLATERAL_ASSET : null,
         orderTypes: ['limit', 'market'],
         timeInForce: ['GTC', 'IOC', 'ALO'],
         marginModes: m.kind === 'spot' ? [] : m.onlyIsolated ? ['isolated'] : ['cross', 'isolated'],
@@ -398,6 +400,31 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         for (const [key, value] of Object.entries(published)) if (value !== undefined) Object.assign(price, { [key]: value });
         list.push(price);
       });
+    }
+    list.sort((a, b) => a.symbol.localeCompare(b.symbol));
+    return this.asOf(list);
+  }
+
+  /**
+   * `UserVenue.spotDays`: every listed spot pair's 24h volumes in its base asset (`dayBaseVlm`) and its quote asset
+   * (`dayNtlVlm`) from `spotMetaAndAssetCtxs`, the venue's own rolling day, in one read for every pair. Each context names
+   * its own pair (`coin`); a pair we do not list is left out. The venue publishes no day's high or low, so none is sent
+   * (`recentTrades` answers only the newest 10 trades, never a whole day).
+   */
+  async spotDays(): Promise<AsOf<readonly VenueSpotDay[]>> {
+    const { byCoin } = await this.loadMarkets();
+    const both = arr(await this.info({ type: 'spotMetaAndAssetCtxs' }), 'spotMetaAndAssetCtxs');
+    const optional = (value: Json | undefined, what: string): Amount | undefined =>
+      typeof value === 'string' ? amt(value, what) : undefined;
+    const list: VenueSpotDay[] = [];
+    for (const raw of arr(both[1], 'spot asset contexts')) {
+      const ctx = obj(raw, 'spot asset ctx');
+      const m = typeof ctx.coin === 'string' ? byCoin.get(ctx.coin) : undefined;
+      if (!m || m.kind !== 'spot') continue;
+      const published = { baseVolume: optional(ctx.dayBaseVlm, 'dayBaseVlm'), volume: optional(ctx.dayNtlVlm, 'dayNtlVlm') };
+      const day: VenueSpotDay = { symbol: m.symbol };
+      for (const [key, value] of Object.entries(published)) if (value !== undefined) Object.assign(day, { [key]: value });
+      list.push(day);
     }
     list.sort((a, b) => a.symbol.localeCompare(b.symbol));
     return this.asOf(list);

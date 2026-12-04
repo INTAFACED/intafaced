@@ -1,13 +1,15 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { TextAreaField } from '@intafaced/ui/lit/templates';
 import { useResource } from '../shared/resource';
 import { betaMoveQuestionCopy as copy } from './beta-move-question-copy';
 
 /**
- * The beta's closing question: at the end of the tester path, once the tester has an order, a
- * position or a fill on the desk, "Would you move your trading here?" with Yes, Not yet or No and an optional why. Only
- * the beta's build draws it (betaRooms). The answer goes to the beta's public front (tooling/beta/beta-front.mjs
+ * The beta's closing question: at the end of the tester path, once the tester has closed a trade on the desk, "Would you
+ * move your trading here?" with Yes, Not yet or No and an optional why, or Not now to put it away for this visit. Only
+ * the beta's build draws it (betaRooms). On the perp desk it is a strip above the panels (`strip`), brought on screen
+ * as it first shows (a phone's page may be scrolled down to the trade just closed), so a tester sees it without
+ * scrolling and it covers no order control. The answer goes to the beta's public front (tooling/beta/beta-front.mjs
  * ANSWER_PATH), which keeps one answer per tester, the newest; tooling/beta/beta-testers.mjs counts them.
  */
 export const ANSWER_PATH = '/__beta/answer';
@@ -36,13 +38,39 @@ async function readKept(signal: AbortSignal): Promise<Kept | null> {
 
 const ASK: State = { step: 'ask', answer: null, why: '', missing: false, failed: false };
 
-export function BetaMoveQuestion() {
+/** Put away with Not now: kept for this tab's visit only, so the next visit asks again. */
+const AWAY_KEY = 'intafaced.beta-move-question.away';
+function putAwayBefore(): boolean {
+  try {
+    return typeof sessionStorage !== 'undefined' && sessionStorage.getItem(AWAY_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function BetaMoveQuestion({ strip = false }: { strip?: boolean }) {
   const { t } = copy.useCopy();
+  const [away, setAway] = useState(putAwayBefore);
+  const bringOnScreen = useCallback(
+    (el: HTMLElement | null) => {
+      if (strip && el) el.scrollIntoView?.({ block: 'nearest' });
+    },
+    [strip],
+  );
   const earlier = useResource(async (signal) => ({ ok: true as const, data: await readKept(signal) }), 'beta-move-answer');
   const [acted, setState] = useState<State | null>(null);
   const read = earlier.resource.status === 'ready' ? earlier.resource.data : null;
   const state: State = acted ?? (read ? { step: 'done', kept: read } : ASK);
   const words: Record<MoveAnswer, string> = { yes: t('yes'), 'not-yet': t('notYet'), no: t('no') };
+  function putAway() {
+    setAway(true);
+    try {
+      sessionStorage.setItem(AWAY_KEY, '1');
+    } catch {
+      return;
+    }
+  }
+  if (away) return null;
   async function send(answer: MoveAnswer, why: string) {
     setState({ step: 'sending', answer, why });
     try {
@@ -59,8 +87,18 @@ export function BetaMoveQuestion() {
     }
   }
   return (
-    <section className="lt-panel lt-stack" aria-label={t('question')} data-testid="beta-move-question">
-      <h2>{t('question')}</h2>
+    <section
+      ref={bringOnScreen}
+      className={strip ? 'lt-panel lt-stack bmq-strip' : 'lt-panel lt-stack'}
+      aria-label={t('question')}
+      data-testid="beta-move-question"
+    >
+      <div className="lt-row lt-row-between">
+        <h2>{t('question')}</h2>
+        <Button type="button" tone="quiet" size="sm" onClick={putAway} data-testid="beta-move-away">
+          {t('putAway')}
+        </Button>
+      </div>
       {state.step === 'ask' && (
         <form
           className="lt-stack"
@@ -95,7 +133,7 @@ export function BetaMoveQuestion() {
             name="beta-move-why"
             value={state.why}
             maxLength={WHY_MAX}
-            rows={3}
+            rows={strip ? 1 : 3}
             onChange={(why) => setState({ ...state, why })}
           />
           {state.failed && (
