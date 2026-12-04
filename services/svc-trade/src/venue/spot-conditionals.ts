@@ -26,6 +26,7 @@ import {
   type VenueOrderByKey,
 } from './user-venue-door.js';
 import { agentSignerOf, orderSigner } from './request-signer.js';
+import { finalOrderRefusal } from './door-refusal.js';
 
 /**
  * CONDITIONAL SPOT ORDERS ON THE PERSON'S OWN VENUE ACCOUNT (J-cex-spot-08; SP-conditional-algo-01, -02).
@@ -868,6 +869,13 @@ export class VenueSpotConditionals {
       if (sent?.state === 'accepted' && sent.order && !FINAL.has(sent.order.status)) await this.cancelOnVenue(row, spotKeys.fire(row));
       return this.view(row, new Map());
     }
+    if (row.status === 'failed' && (row.kind === 'oco' || row.kind === 'bracket')) {
+      const tp = await this.orderOf(row, this.exitKey(row));
+      if (tp?.state === 'accepted' && tp.order && !FINAL.has(tp.order.status)) {
+        await this.cancelOnVenue(row, this.exitKey(row));
+        return this.view(row, new Map());
+      }
+    }
     const now = await this.deps.store.get(principal.userId, id);
     if (now?.status === 'cancelled' || now?.status === 'cancelling') return this.view(now, new Map());
     throw new SpotConditionalError('trade.spot_conditional_final', `that order is already ${now?.status ?? 'gone'}`, 409);
@@ -1102,6 +1110,8 @@ export class VenueSpotConditionals {
       const tpKey = this.exitKey(row);
       const tp = await this.orderOf(row, tpKey);
       if (tp?.state === 'accepted' && tp.order && !FINAL.has(tp.order.status)) {
+        const refusal = await this.ownFinalRefusal(row, exitSide, row.exitQuantity ?? row.quantity);
+        if (refusal !== null) return this.settle(row, null, `${refusal}; the take profit was left resting`);
         if (!(await this.cancelOnVenue(row, tpKey))) return;
       }
       const after = await this.orderOf(row, tpKey);
@@ -1131,6 +1141,33 @@ export class VenueSpotConditionals {
     if (result.kind === 'pending') return;
     if (result.kind === 'refused') return this.settle(row, null, result.detail);
     return this.settle(row, result.order, null);
+  }
+
+  /**
+   * Our own door's final refusal of the stop's order (door-refusal.ts), judged before anything is sent or cancelled, at the
+   * largest size the stop could send; null when it admits it. A passing error is thrown: the pass is tried again.
+   */
+  private async ownFinalRefusal(row: SpotConditional, side: 'buy' | 'sell', amount: Amount): Promise<string | null> {
+    try {
+      const limit = row.limitPrice;
+      await this.deps.door.admitNewOrder({
+        kind: 'place_order',
+        symbol: row.symbol,
+        side,
+        type: limit === null ? 'market' : 'limit',
+        amount,
+        price: limit ?? (await this.deps.door.marketWorstPrice(row.symbol, side)),
+        timeInForce: limit === null ? 'IOC' : 'GTC',
+        reduceOnly: false,
+        clientOrderKey: spotKeys.fire(row),
+        builderFee: null,
+      });
+      return null;
+    } catch (err) {
+      const refusal = finalOrderRefusal(err);
+      if (refusal !== null) return refusal;
+      throw err;
+    }
   }
 
   private async settle(row: SpotConditional, order: UserVenueOrder | null, refusal: string | null): Promise<void> {
@@ -1210,6 +1247,8 @@ export class VenueSpotConditionals {
       if (err instanceof AuthError)
         return { kind: 'refused', detail: `your verification level no longer allows an order (${err.message})` };
       if (err instanceof VenueRefusalError) return { kind: 'refused', detail: err.refusal.detail };
+      const final = finalOrderRefusal(err);
+      if (final !== null) return { kind: 'refused', detail: final };
       throw err;
     }
     if (answer.signed && answer.lastOutcome?.definite) return outcomeOf(answer.lastOutcome);
@@ -1225,6 +1264,8 @@ export class VenueSpotConditionals {
       ).outcome;
     } catch (err) {
       if (err instanceof VenueRefusalError) return { kind: 'refused', detail: err.refusal.detail };
+      const final = finalOrderRefusal(err);
+      if (final !== null) return { kind: 'refused', detail: final };
       throw err;
     }
     return outcomeOf(outcome);

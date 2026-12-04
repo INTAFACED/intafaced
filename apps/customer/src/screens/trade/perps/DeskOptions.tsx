@@ -9,7 +9,7 @@ import { isComplete, isOpen } from '../options/ChainTab';
 import { useCheckStatus } from '../options/check';
 import { optionsCopy } from '../options/copy';
 import { useOptionMarkets, useOptionOrders, useOptionQuotes, useOptionsPolicy } from '../options/data';
-import { analyse, policyGaps, timeLeft, type Right } from '../options/model';
+import { analyse, policyGaps, timeLeft, type Right, type Side } from '../options/model';
 import { OrdersTab } from '../options/OrdersTab';
 import { PayoffResult } from '../options/PayoffResult';
 import { RefusedRegion, useFigure } from '../options/shared';
@@ -33,10 +33,23 @@ import './options.css';
  */
 export function useDeskOptions() {
   const [contract, setContract] = useState<string | null>(null);
+  const [ticket, setTicket] = useState(false);
   const entry = useState(BLANK_ENTRY);
-  return { contract, setContract, entry };
+  return { contract, setContract, ticket, setTicket, entry };
 }
 export type DeskOptions = ReturnType<typeof useDeskOptions>;
+
+/**
+ * Opens the ticket on `symbol` for `side`: another contract, or another side, starts on one contract (or the size typed)
+ * at its quote's price for that side, the ask to buy and the bid to sell; the same contract and side keep what was typed.
+ */
+export function openTicket(options: DeskOptions, symbol: string, side: Side, quote: OptionQuote | undefined) {
+  const [held, setEntry] = options.entry;
+  if (symbol !== options.contract || side !== held.side)
+    setEntry({ side, size: held.size === '' ? '1' : held.size, price: (side === 'buy' ? quote?.ask : quote?.bid) ?? '' });
+  options.setContract(symbol);
+  options.setTicket(true);
+}
 
 /** The desk trades paper contracts only: whatever the policy says of live orders, a live contract's ticket stays disabled. */
 function paperOnly(policy: Loadable<OptionsPolicy>): Loadable<OptionsPolicy> {
@@ -79,25 +92,12 @@ export function OptionChain({
   const { record } = useDeskSettingsRecord();
   const { check, note } = useCheckStatus(writer, options.contract);
   const [view, setView] = useState<(typeof VIEWS)[number]>('Chain');
-  const [ticket, setTicket] = useState(false);
   const bySymbol = useMemo(() => new Map((markets.status === 'ready' ? markets.data : []).map((m) => [m.symbol, m])), [markets]);
   const symbols = useMemo(() => new Set(bySymbol.keys()), [bySymbol]);
   const orders = useOptionOrders(symbols, view === 'Orders');
   const market = options.contract === null ? null : (bySymbol.get(options.contract) ?? null);
   const quotes = useOptionQuotes(under.baseAsset);
-  const [, setEntry] = options.entry;
-  const pick = (symbol: string) => {
-    if (symbol !== options.contract) {
-      const quote = quotes.get(symbol);
-      setEntry((held) => ({
-        ...held,
-        size: held.size === '' ? '1' : held.size,
-        price: (held.side === 'buy' ? quote?.ask : quote?.bid) ?? '',
-      }));
-    }
-    options.setContract(symbol);
-    setTicket(true);
-  };
+  const pick = (symbol: string) => openTicket(options, symbol, options.entry[0].side, quotes.get(symbol));
   const notice = (
     <>
       <WriteNotice writer={writer} onCheck={(id) => void check(id)} done={o('Request done')} />
@@ -108,7 +108,7 @@ export function OptionChain({
       ) : null}
     </>
   );
-  const open = ticket && market !== null;
+  const open = options.ticket && market !== null;
   return (
     <div className="rd pd-own pdo">
       {bar
@@ -158,7 +158,7 @@ export function OptionChain({
           entry={options.entry}
           startTif={keptSettings(record).orders?.option?.timeInForce}
           layer={layer}
-          close={() => setTicket(false)}
+          close={() => options.setTicket(false)}
           notice={notice}
         />
       ) : null}

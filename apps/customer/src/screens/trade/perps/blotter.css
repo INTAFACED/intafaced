@@ -146,6 +146,13 @@
   .pd-blotter [data-testid='venue-positions'] .lt-table th:last-child {
     display: none;
   }
+  /* An open order's Edit and Cancel stay pinned at the panel's end edge, the figures scrolling under them. */
+  .pd-blotter [data-testid='venue-open-orders'] .lt-table :is(th, td):last-child {
+    position: sticky;
+    inset-inline-end: 0;
+    padding-inline: 0.5rem 0;
+    background: var(--lit-solid-bg);
+  }
   .pd-blotter [data-testid='venue-positions'] .lt-table tbody td[data-cell='actions'] {
     grid-column: 1 / -1;
     position: sticky;
