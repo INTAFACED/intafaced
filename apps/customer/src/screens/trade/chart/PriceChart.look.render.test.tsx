@@ -161,7 +161,7 @@ describe('the desk chart draws the account’s chart look', () => {
     expect(chartMade.layout?.background).toEqual({ type: 'solid', color: 'rgb(77, 77, 77)' });
   });
 
-  it('with the default look, draws as before: a free crosshair, both gridlines, zoom at the pointer, the price line and label', async () => {
+  it('with the default look: a free crosshair, both gridlines, zoom at the pointer, the price line and label, candles with their border (#13058)', async () => {
     await draw(DEFAULT_CHART_LOOK);
     expect(lastChart()).toMatchObject({
       crosshair: { mode: 0 },
@@ -174,7 +174,7 @@ describe('the desk chart draws the account’s chart look', () => {
       title: '',
       upColor: UP,
       downColor: DOWN,
-      borderVisible: false,
+      borderVisible: true,
       borderUpColor: UP,
       borderDownColor: DOWN,
       wickVisible: true,

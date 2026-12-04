@@ -1,5 +1,5 @@
 /**
- * The countdown to the next candle, under the main market's price label on the price scale (the chart look's `countdown`,
+ * The countdown to the next candle, under the main market's price label on the price scale, or in its place with the label off (the chart look's `countdown`,
  * off by default). It is an element of its own over the chart: its clock redraws it alone, never the chart, and asks for
  * nothing. The chart's own paint places it, so it moves with the label on a pan, a zoom and a new price. A blank label of its own in the library's stack keeps the
  * other prices on the scale clear of it.

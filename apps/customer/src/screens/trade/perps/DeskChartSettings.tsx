@@ -357,7 +357,7 @@ function PricePage(parts: Parts) {
             { id: 'mainName', label: 'Name on label' },
           ]}
         />
-        <LookSwitchRow {...parts} id="countdown" label="Countdown" note="Countdown note" off={!mainMarkers || !chart.look.mainPriceLabel} />
+        <LookSwitchRow {...parts} id="countdown" label="Countdown" note="Countdown note" />
         <LookSwitchRow {...parts} id="compareMarkers" label="Compared markets" />
         <Checks
           {...parts}
@@ -437,7 +437,6 @@ function TradingPage(parts: Parts) {
           value={chart.look.pnlUnit}
           labels={PNL_LABELS}
           onPick={(pnlUnit) => look({ pnlUnit })}
-          disabled={!openPositions}
           note={<p className="lo-disclosure">{t('Pnl percent note')}</p>}
         />
         <LookSwitchRow {...parts} id="stackLabels" label="Stack labels" note="Stack labels note" />
