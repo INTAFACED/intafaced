@@ -101,7 +101,7 @@ export function ScaledForm({
             ? t('Not enough free block', { asset: holdAsset })
             : null;
   const canReview = ladder !== null && blocker === null && !writer.busy && writer.note.state === 'none';
-  const word = (p: LadderProblem) => t(`Ladder problem ${p}`, { min: String(MIN_ORDERS), max: String(MAX_ORDERS) });
+  const word = (p: LadderProblem) => t(`Ladder problem ${p}`, { min: String(MIN_ORDERS), count: String(MAX_ORDERS) });
   const first = problems[0];
 
   async function send() {

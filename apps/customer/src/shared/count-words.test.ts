@@ -1,4 +1,4 @@
-// Every count the trading desk shows with a noun says it in the shown language's plural form: "1 open order",
+// Every count the trading rooms show with a noun says it in the shown language's plural form: "1 open order",
 // "2 positions", never "1 open orders". A count with a noun is a plural message in its copy
 // file ({ one: '{count} order', other: '{count} orders' }, which defineCopy hands to Intl.PluralRules), never a
 // sentence with "{n} orders" in it.
@@ -9,22 +9,14 @@ import { describe, expect, it } from 'vitest';
 
 const src = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-/** The desk: the perp and spot desks and the panels they show. */
-const DESK = [
-  'screens/trade/futures',
-  'screens/trade/perps',
-  'screens/trade/desk',
-  'features/trade/venue',
-  'features/trade/orders',
-  'features/trade/positions',
-  'features/trade/risk',
-  'features/trade/account',
-];
+/** Every trading room: the desk and the rooms outside it (markets, bots, execution, OTC, journal, staking, vaults, news, screener, data downloads). */
+const TRADE = ['screens/trade', 'features/trade'];
 
 /** A string literal, with the plural form it is written for when it is one ("one: '…'"). */
 const LITERAL = /(?<![\w])(?:(zero|one|two|few|many|other)\s*:\s*)?(['`"])((?:\\.|(?!\2).)*)\2/g;
 /** "{count} orders", "{n} open orders", "{days} days": a count placeholder followed by a plural noun. */
-const COUNT_NOUN = /\{(\w+)\}\s+(?:(?:open|closed|more|newest|latest|money|liquidation|significant|balance|reduce-only)\s+)?([a-z]+s)\b/g;
+const COUNT_NOUN =
+  /\{(\w+)\}\s+(?:(?:open|closed|more|newest|latest|money|liquidation|significant|balance|reduce-only|stored|staking|prior local)\s+)?([a-z]+s)\b/g;
 /** Units said the same for one and many. */
 const SAME_EITHER_WAY = new Set(['bps']);
 /** A placeholder that carries a count. */
@@ -49,11 +41,15 @@ function productFiles(dir: string): string[] {
   });
 }
 
-describe('the desk says each count with its noun in the plural form the count needs', () => {
+describe('the trading rooms say each count with its noun in the plural form the count needs', () => {
   it('finds the past mistake: the line under Flatten everything said "cancels your {orders} open orders"', () => {
     const past = `'Flatten how':\n    'Hold 0.65 s: cancels your {orders} open orders and closes your {positions} positions reduce-only at market.',`;
     expect(bareCounts(past)).toEqual(['{orders} open orders', '{positions} positions']);
     expect(bareCounts(`'Cancel all done': 'Cancelled {count} orders.',`)).toEqual(['{count} orders']);
+    // #13137: the rooms outside the desk said "No filter applied. 1 stored items." and "1 days".
+    expect(bareCounts(`appliedNone: 'No filter applied. {count} stored items.',`)).toEqual(['{count} stored items']);
+    expect(bareCounts(`days: '{n} days',`)).toEqual(['{n} days']);
+    expect(bareCounts(`'{n} staking withdrawals wait'`)).toEqual(['{n} staking withdrawals']);
   });
 
   it('passes a plural message and a word that is not a count', () => {
@@ -61,8 +57,8 @@ describe('the desk says each count with its noun in the plural form the count ne
     expect(bareCounts(`'Spread': '{spread} ({bps} bps)', 'Stale': '{venue} reports the feed stale',`)).toEqual([]);
   });
 
-  it('has no desk copy with a bare "{n} orders": write it as { one, other } with {count}', () => {
-    const offenders = DESK.flatMap((dir) => productFiles(join(src, dir))).flatMap((path) =>
+  it('has no trading-room copy with a bare "{n} orders": write it as { one, other } with {count}', () => {
+    const offenders = TRADE.flatMap((dir) => productFiles(join(src, dir))).flatMap((path) =>
       bareCounts(readFileSync(path, 'utf8')).map((hit) => `${relative(src, path)}: ${hit}`),
     );
     expect(offenders).toEqual([]);

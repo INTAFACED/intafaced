@@ -132,7 +132,7 @@ function ZonedSource({ metadata }: { metadata: DailyMetadata }) {
         k="dailyZoneWindow"
         params={{
           source: metadata.sourceInterval,
-          days: metadata.priorDates,
+          count: metadata.priorDates,
           since: tradeDate(metadata.sinceMs),
           read: tradeDate(metadata.readAtMs),
         }}

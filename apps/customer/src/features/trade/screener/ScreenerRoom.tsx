@@ -433,7 +433,7 @@ export function ScreenerRoom() {
         }
         summary={
           <div>
-            <p data-testid="screener-count">{t(total === 1 ? 'count_one' : 'count_other', { count: String(total) })}</p>
+            <p data-testid="screener-count">{t('count', { count: String(total) })}</p>
             {tickers.status === 'error' || tickers.status === 'refused' ? <p role="alert">{t('pricesFailed')}</p> : null}
           </div>
         }

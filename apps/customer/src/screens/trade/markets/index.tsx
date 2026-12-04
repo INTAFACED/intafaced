@@ -223,9 +223,7 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
       meta={meta}
       featured={featured}
       description={
-        perpEntries.length > 0
-          ? t('{count} markets, spot and perpetuals. Open any row to trade.', { count: allPool.length })
-          : t('{count} markets. Open any row to trade.', { count: allPool.length })
+        perpEntries.length > 0 ? t('Markets intro both', { count: allPool.length }) : t('Markets intro', { count: allPool.length })
       }
     >
       <div className="lt-stack" ref={tableTop}>
