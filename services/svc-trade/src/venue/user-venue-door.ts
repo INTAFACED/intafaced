@@ -60,6 +60,7 @@ import {
   VENUE_CANDLE_INTERVALS,
   type VenueCandleInterval,
   withOwnOrderLabel,
+  triggerChangeRule,
 } from '@intafaced/venue-contracts';
 import { requireMarketSlippageCapBps } from '../spot/risk.js';
 import { TradeError, type PublicTapePrint } from '../spot/types.js';
@@ -325,6 +326,7 @@ export type UserVenueDoorCode =
   | 'trade.venue_order_not_resting'
   | 'trade.venue_order_amount_raise'
   | 'trade.replace_not_offered'
+  | 'trade.venue_order_is_trigger'
   // J-derivatives-04 #6: a whole-position take profit and stop loss rest, and another whole close was asked for.
   | 'trade.venue_whole_close_taken'
   | 'trade.equity_licence_unset'
@@ -2223,6 +2225,13 @@ export class UserVenueDoor {
       throw new UserVenueDoorError(
         `no resting order ${intent.venueClientOrderId} on ${intent.symbol} on ${venue.venue.displayName}: nothing was changed`,
         'trade.venue_order_not_resting',
+        409,
+      );
+    }
+    if (resting.trigger) {
+      throw new UserVenueDoorError(
+        `${triggerChangeRule(resting.trigger.role)}. Order ${intent.venueClientOrderId} and its lock are untouched`,
+        'trade.venue_order_is_trigger',
         409,
       );
     }
