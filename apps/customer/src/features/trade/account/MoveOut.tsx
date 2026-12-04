@@ -19,11 +19,14 @@ import { draftId, keys, type VenueAccountSummary } from '../venue-api';
 import { useVenueActions } from '../venue/VenueKit';
 import { moveOutCopy } from './move-out-copy';
 import {
+  aheadOf,
+  dropWithdrawal,
   followWithdrawal,
+  keepWithdrawal,
   keptWithdrawalKey,
   moveOutRefusal,
   moveOutWithdrawal,
-  parseKeptWithdrawal,
+  parseKeptWithdrawals,
   payoutChainRefusal,
   type KeptWithdrawal,
 } from './move-out';
@@ -39,8 +42,9 @@ import {
  * The withdrawal is asked in the asset the venue's own summary names for its `withdrawable` figure, and kept by its nonce
  * as soon as the venue takes it: what reached the wallet is the venue's paid amount less its network fee where
  * it reports both, else the rise in the wallet's own balance of the pay-in token on its chain since before the signature.
- * When the room's wait ends first, the withdrawal stays on its way, kept, and is followed again from "Check again", after a
- * reload too: never dropped.
+ * When the room's wait ends first, the withdrawal stays on its way, kept, and is followed again from its own "Check again",
+ * after a reload too: never dropped. A second move out while one is on its way is kept beside it, each followed
+ * to its own send: the wallet's rise counts for the older ones first, so one arrival is never sent on twice.
  *
  * Before anything is signed: the amount is at most what the venue reports can leave (its `withdrawable` figure, its fee
  * and any cross loss already counted), the partner publishes a pay-in on the wallet's chain, and the venue names that
@@ -65,9 +69,9 @@ type Stage =
   | { at: 'idle' }
   | { at: 'review'; amount: string; withdrawalKey: string; asset: string }
   | { at: 'signing'; amount: string; withdrawalKey: string }
-  | { at: 'paying' | 'onItsWay'; kept: KeptWithdrawal }
-  | { at: 'forwarding'; w: VenueWithdrawal; arrived: string }
-  | { at: 'crediting' | 'unconfirmed' | 'done'; w: VenueWithdrawal; arrived: string; tx: string };
+  | { at: 'paying'; kept: KeptWithdrawal }
+  | { at: 'forwarding'; w: VenueWithdrawal; arrived: string; nonce: string }
+  | { at: 'crediting' | 'unconfirmed' | 'done'; w: VenueWithdrawal; arrived: string; tx: string; nonce: string };
 
 function feeText(t: T, fee: { known: true; value: string } | { known: false }, asset: string) {
   return fee.known ? t('fee', { fee: `${displayAmount(fee.value, 2)} ${asset}` }) : t('feeUnknown');
@@ -77,22 +81,28 @@ function feeText(t: T, fee: { known: true; value: string } | { known: false }, a
 const balanceOfData = (owner: string) => `0x70a08231${owner.toLowerCase().replace(/^0x/, '').padStart(64, '0')}`;
 const word = (answer: string | null): bigint | null => (answer && /^0x[0-9a-fA-F]{1,64}$/.test(answer) ? BigInt(answer) : null);
 
-function readKept(owner: string): KeptWithdrawal | null {
+function readKept(owner: string): KeptWithdrawal[] {
   try {
-    return parseKeptWithdrawal(localStorage.getItem(keptWithdrawalKey(owner)));
+    return parseKeptWithdrawals(localStorage.getItem(keptWithdrawalKey(owner)));
   } catch {
-    return null;
+    return [];
   }
 }
-function keep(owner: string, kept: KeptWithdrawal | null): boolean {
+function store(owner: string, list: readonly KeptWithdrawal[]): void {
   try {
-    if (kept) localStorage.setItem(keptWithdrawalKey(owner), JSON.stringify(kept));
+    if (list.length) localStorage.setItem(keptWithdrawalKey(owner), JSON.stringify(list));
     else localStorage.removeItem(keptWithdrawalKey(owner));
-    return true;
+  } catch {
+    return;
+  }
+}
+const wasSent = (nonce: string) => {
+  try {
+    return localStorage.getItem(sentKey(nonce)) !== null;
   } catch {
     return false;
   }
-}
+};
 
 export function MoveOut({
   owner,
@@ -120,10 +130,16 @@ export function MoveOut({
   const payIn = payYourself.data?.payIn ?? null;
   const partnerFee = payYourself.data?.partnerFee ?? null;
   const [amount, setAmount] = useState('');
-  const [stage, setStage] = useState<Stage>(() => {
-    const kept = readKept(owner);
-    return kept ? { at: 'onItsWay', kept } : { at: 'idle' };
-  });
+  const [stage, setStage] = useState<Stage>({ at: 'idle' });
+  const [kept, setKept] = useState<KeptWithdrawal[]>(() => readKept(owner));
+  const listRef = useRef(kept);
+  const setList = (next: KeptWithdrawal[]) => {
+    listRef.current = next;
+    store(owner, next);
+    setKept(next);
+  };
+  const keep = (k: KeptWithdrawal) => setList(keepWithdrawal(listRef.current, k));
+  const drop = (nonce: string) => setList(dropWithdrawal(listRef.current, nonce));
   const [refusal, setRefusal] = useState<{ body: string; code?: string } | null>(null);
   const draft = useRef(draftId());
   const partnerName = partner ?? t('yourPartner');
@@ -161,39 +177,39 @@ export function MoveOut({
   };
 
   /** Leg two: the wallet's own send of what arrived to the person's pay-in at the partner, once per withdrawal. */
-  const forward = async (w: VenueWithdrawal, left: string, kept: KeptWithdrawal) => {
+  const forward = async (w: VenueWithdrawal, left: string, k: KeptWithdrawal) => {
     if (!payIn || 'unset' in payIn) {
-      setStage({ at: 'onItsWay', kept });
+      setStage({ at: 'idle' });
       return setRefusal({ body: t('noPayIn', { partner: partnerName }) });
     }
-    const sentBefore = localStorage.getItem(sentKey(w.nonce));
-    if (sentBefore) return follow(w, left, sentBefore);
+    const sentBefore = localStorage.getItem(sentKey(k.nonce));
+    if (sentBefore) return follow(w, left, sentBefore, k.nonce);
     const units = toTokenUnits(left, payIn.tokenDecimals);
     if (units === null) {
-      keep(owner, null);
+      drop(k.nonce);
       setStage({ at: 'idle' });
       return setRefusal({ body: t('arrivedUnknown', { venue: venue.name }) });
     }
-    setStage({ at: 'forwarding', w, arrived: left });
+    setStage({ at: 'forwarding', w, arrived: left, nonce: k.nonce });
     const sent = await wallet.sign({ kind: 'transaction', to: payIn.token, data: transferCalldata(payIn.address, units) });
     if (sent.status !== 'sent') {
-      setStage({ at: 'onItsWay', kept });
+      setStage({ at: 'idle' });
       return setRefusal({
         body:
           sent.status === 'rejected' ? t('walletRejected') : t('walletFailed', { detail: sent.status === 'failed' ? sent.message : '' }),
       });
     }
-    localStorage.setItem(sentKey(w.nonce), sent.hash);
-    await follow(w, left, sent.hash);
+    localStorage.setItem(sentKey(k.nonce), sent.hash);
+    await follow(w, left, sent.hash, k.nonce);
   };
 
   /**
    * The partner's credit of the send, followed until the partner reports it available. Done only then: with no such read
    * in the time the room waits (or no read at all), the move reads unconfirmed, naming the send, and can be followed again.
    */
-  const follow = async (w: VenueWithdrawal, left: string, tx: string) => {
+  const follow = async (w: VenueWithdrawal, left: string, tx: string, nonce: string) => {
     setRefusal(null);
-    setStage({ at: 'crediting', w, arrived: left, tx });
+    setStage({ at: 'crediting', w, arrived: left, tx, nonce });
     const until = Date.now() + FOLLOW_MS;
     let available = false;
     while (!available && Date.now() < until) {
@@ -204,31 +220,32 @@ export function MoveOut({
     }
     payYourself.reload();
     onMoved();
-    if (available) keep(owner, null);
-    setStage({ at: available ? 'done' : 'unconfirmed', w, arrived: left, tx });
+    if (available) drop(nonce);
+    setStage({ at: available ? 'done' : 'unconfirmed', w, arrived: left, tx, nonce });
   };
 
   const payInBalance = async (): Promise<bigint | null> =>
     payIn && !('unset' in payIn) ? word(await wallet.call(payIn.token, balanceOfData(owner))) : null;
 
-  const arrive = async (kept: KeptWithdrawal) => {
+  const arrive = async (k: KeptWithdrawal) => {
     setRefusal(null);
-    setStage({ at: 'paying', kept });
+    setStage({ at: 'paying', kept: k });
     const { arrival, w } = await followWithdrawal({
       read: async () => {
-        const read = await account.withdrawal(owner, kept.nonce);
+        const read = await account.withdrawal(owner, k.nonce);
         return read.ok ? read.data.value : null;
       },
       balance: payInBalance,
-      before: kept.before,
+      before: k.before,
+      ahead: aheadOf(listRef.current, k.nonce, wasSent),
       tokenDecimals: payIn && !('unset' in payIn) ? payIn.tokenDecimals : 0,
       pause,
       waitMs: FOLLOW_MS,
       everyMs: FOLLOW_EVERY_MS,
     });
-    if (arrival.at === 'arrived' && w) return forward(w, arrival.amount, kept);
-    if (arrival.at === 'waiting') return setStage({ at: 'onItsWay', kept });
-    keep(owner, null);
+    if (arrival.at === 'arrived' && w) return forward(w, arrival.amount, k);
+    if (arrival.at === 'waiting') return setStage({ at: 'idle' });
+    drop(k.nonce);
     setStage({ at: 'idle' });
     setRefusal({
       body: arrival.at === 'failed' ? t('withdrawalFailed', { venue: venue.name }) : t('arrivedUnknown', { venue: venue.name }),
@@ -254,12 +271,13 @@ export function MoveOut({
     }
     // A new move after this one is a new withdrawal, under a new key; this one is kept by its nonce until it is done.
     draft.current = draftId();
-    const kept: KeptWithdrawal = { nonce, amount: asked, before: before === null ? null : before.toString() };
-    keep(owner, kept);
+    keep({ nonce, amount: asked, before: before === null ? null : before.toString() });
     onMoved();
-    await arrive(kept);
+    await arrive(listRef.current.find((k) => k.nonce === nonce)!);
   };
 
+  const following = stage.at === 'paying' ? stage.kept.nonce : 'nonce' in stage ? stage.nonce : null;
+  const onItsWay = kept.filter((k) => k.nonce !== following);
   const legs: Leg | null =
     stage.at === 'forwarding'
       ? { at: 'withdrawal', w: stage.w, arrived: stage.arrived }
@@ -275,7 +293,7 @@ export function MoveOut({
           ? t('withdrawableUnknown', { venue: venue.name })
           : t('withdrawable', { venue: venue.name, amount: withdrawable, asset: ASSET })}
       </p>
-      {stage.at === 'idle' || stage.at === 'done' || stage.at === 'onItsWay' ? (
+      {stage.at === 'idle' || stage.at === 'done' || stage.at === 'unconfirmed' ? (
         <div className="lt-actions">
           <Field
             label={t('amount', { asset: ASSET })}
@@ -320,20 +338,20 @@ export function MoveOut({
       ) : null}
       {stage.at === 'signing' ? <p role="status">{t('signing')}</p> : null}
       {stage.at === 'paying' ? <p role="status">{t('paying', { venue: venue.name })}</p> : null}
-      {stage.at === 'onItsWay' ? (
-        <div role="status" className="lt-stack" data-testid="move-out-on-its-way" data-nonce={stage.kept.nonce}>
-          <p>{t('withdrawalPending', { venue: venue.name })}</p>
-          <Button tone="secondary" onClick={() => void arrive(stage.kept)}>
+      {onItsWay.map((k) => (
+        <div key={k.nonce} role="status" className="lt-stack" data-testid="move-out-on-its-way" data-nonce={k.nonce}>
+          <p>{t('withdrawalPending', { venue: venue.name, amount: displayAmount(k.amount, 2), asset: ASSET })}</p>
+          <Button tone="secondary" disabled={busy} onClick={() => void arrive(k)}>
             {t('checkAgain')}
           </Button>
         </div>
-      ) : null}
+      ))}
       {stage.at === 'forwarding' ? <p role="status">{t('forwarding', { partner: partnerName })}</p> : null}
       {stage.at === 'crediting' ? <p role="status">{t('crediting', { partner: partnerName })}</p> : null}
       {stage.at === 'unconfirmed' ? (
         <div role="status" className="lt-stack" data-testid="move-out-unconfirmed">
           <p>{t('unconfirmed', { partner: partnerName, tx: stage.tx })}</p>
-          <Button tone="secondary" onClick={() => void follow(stage.w, stage.arrived, stage.tx)}>
+          <Button tone="secondary" onClick={() => void follow(stage.w, stage.arrived, stage.tx, stage.nonce)}>
             {t('followAgain', { partner: partnerName })}
           </Button>
         </div>
