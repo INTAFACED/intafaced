@@ -87,7 +87,9 @@ jobs:
   gates:
     name: Doctrine gates
     runs-on: ubuntu-24.04
-    timeout-minutes: 10 # healthy run: about 4 min, the tooling tests (four files at once) about 3 of it (22 Nov)
+    # healthy run: about 4 min, the tooling tests (four files at once) about 3 of it (22 Nov); up to 61 more when the
+    # Test-diff guard waits for a spent API budget's reset (tooling/ci/api-budget.mjs)
+    timeout-minutes: 75
     permissions:
       contents: read
       actions: read # the journey baseline guard downloads the journeys runs' reports on main
@@ -172,6 +174,7 @@ jobs:
       # does not stop at the first failure, so every broken gate shows up in one
       # run rather than one per push.
       - name: Doctrine gates (the same list `pnpm verify` runs)
+        timeout-minutes: 10 # the job's own limit holds the Test-diff guard's wait, so a hung gate stops here
         run: pnpm gates
 
       # Runs main's copy of the guard, never the PR's, so a PR cannot loosen
@@ -184,6 +187,7 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           # Check 7 reads this pull request's earlier heads' failed Tests jobs (actions: read above).
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: wait for its reset (tooling/ci/api-budget.mjs)
         # Main's copy runs in a worktree of main, so every import it has is main's too (rules-from-main.test.mjs).
         # The event holds the description as it was at the push, so a re-run reads today's: a Test-change line added after
         # a red counts on a re-run, with no empty commit (the event's copy stays if the read fails).
