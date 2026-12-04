@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
+import { OrderRequest } from '@nktkas/hyperliquid/api/exchange';
+import { createL1ActionHash } from '@nktkas/hyperliquid/signing';
 import { parseAmount, ZERO } from '@intafaced/ledger-client/money';
 import {
   VenueRefusalError,
@@ -3051,5 +3053,175 @@ describe('the account mode and a move between spot and perps (J-derivatives-29)'
     const signature = await sign(ownerKey, prepared);
     await refusedWith(venue.submit({ ...prepared, intent: { ...toUnified, mode: 'portfolio_margin' } }, signature), 'signature_mismatch');
     expect(fake.exchangeBodies).toEqual([]);
+  });
+});
+
+describe('several orders in one signature (#13102): one signed `order` action, each order answered on its own', () => {
+  const FEE = { builder: BUILDER, feeBps: a('0.5') };
+  const ethBuy = order({ clientOrderKey: 'split:test-user:ETH-PERP:1:1', builderFee: FEE });
+  const ethBuy2 = order({ clientOrderKey: 'split:test-user:ETH-PERP:1:2', amount: a('0.25'), price: a('1990'), builderFee: FEE });
+  const btcSell = order({
+    clientOrderKey: 'split:test-user:ETH-PERP:1:3',
+    symbol: 'BTC-PERP',
+    side: 'sell',
+    type: 'market',
+    timeInForce: 'IOC',
+    amount: a('0.01'),
+    price: a('60000'),
+    reduceOnly: true,
+    builderFee: FEE,
+  });
+  const together = (...orders: PlaceUserOrderIntent[]): VenueIntent => ({
+    kind: 'place_orders',
+    actionKey: 'split:test-user:ETH-PERP:1',
+    orders,
+  });
+  const cloid = (o: PlaceUserOrderIntent) => venueClientOrderId(HL_TESTNET_VENUE_ID, o.clientOrderKey);
+
+  it("the descriptor declares it, and the wallet signs the venue's documented shape: the orders in order, grouping na, our builder fee once", async () => {
+    const fake = fakeVenue();
+    const venue = venueWith(fake);
+    expect(venue.venue.ordersPerAction).toBe(10);
+    const prepared = await venue.prepare(account, ownerSigner, together(ethBuy, ethBuy2, btcSell));
+    expect(prepared.venueClientOrderId).toBeNull();
+    // The one fee the action carries, which the venue charges on each of its orders.
+    expect(prepared.builderFee).toEqual({ builder: BUILDER, feeBps: a('0.5') });
+    const action = {
+      type: 'order',
+      orders: [
+        { a: 1, b: true, p: '2000', s: '0.5', r: false, t: { limit: { tif: 'Gtc' } }, c: cloid(ethBuy) },
+        { a: 1, b: true, p: '1990', s: '0.25', r: false, t: { limit: { tif: 'Gtc' } }, c: cloid(ethBuy2) },
+        { a: 0, b: false, p: '60000', s: '0.01', r: true, t: { limit: { tif: 'Ioc' } }, c: cloid(btcSell) },
+      ],
+      grouping: 'na',
+      builder: { b: BUILDER, f: 5 },
+    };
+    const typed = prepared.typedData as L1TypedData;
+    expect(typed.primaryType).toBe('Agent');
+    expect(typed.message.connectionId).toBe(actionHash(action, null, BigInt(prepared.nonce)));
+    // The venue SDK's own schema for this request (`@nktkas/hyperliquid` OrderRequest, in its own key order) reads the
+    // same action, and its hash is the one the wallet signs: our wire form is the documented one, not only self-consistent.
+    const parsed = await OrderRequest['~standard'].validate({
+      action,
+      nonce: Number(prepared.nonce),
+      signature: { r: `0x${'11'.repeat(32)}`, s: `0x${'22'.repeat(32)}`, v: 27 },
+    });
+    if (parsed.issues) throw new Error(`the SDK schema refused the action: ${JSON.stringify(parsed.issues)}`);
+    expect(createL1ActionHash({ action: parsed.value.action, nonce: parsed.value.nonce }).toLowerCase()).toBe(
+      typed.message.connectionId.toLowerCase(),
+    );
+
+    fake.exchange.push(
+      ok({
+        type: 'order',
+        data: { statuses: [{ resting: { oid: 77 } }, { resting: { oid: 78 } }, { filled: { totalSz: '0.01', avgPx: '60010', oid: 79 } }] },
+      }),
+    );
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    // Sent once, exactly as signed.
+    expect(fake.exchangeBodies).toHaveLength(1);
+    expect(JSON.stringify(fake.exchangeBodies[0]!.action)).toBe(JSON.stringify(action));
+    if (!outcome.definite || !outcome.accepted) throw new Error(`expected the action taken, got ${JSON.stringify(outcome)}`);
+    expect(outcome.legs?.map((l) => (l.definite && l.accepted ? l.venueRef : null))).toEqual(['77', '78', '79']);
+  });
+
+  it('an agent key signs it too, and orders signed together without a fee carry no builder field', async () => {
+    const venue = venueWith(fakeVenue());
+    const spot = (key: string, side: 'buy' | 'sell') =>
+      order({ symbol: 'PURR-USDC', side, amount: a('10'), price: a('0.5'), clientOrderKey: `split:test-user:PURR:${key}` });
+    const prepared = await venue.prepare(account, agentSigner, together(spot('1', 'buy'), spot('2', 'sell')));
+    expect(prepared.builderFee).toBeNull();
+    const action = {
+      type: 'order',
+      orders: [
+        { a: 10000, b: true, p: '0.5', s: '10', r: false, t: { limit: { tif: 'Gtc' } }, c: cloid(spot('1', 'buy')) },
+        { a: 10000, b: false, p: '0.5', s: '10', r: false, t: { limit: { tif: 'Gtc' } }, c: cloid(spot('2', 'sell')) },
+      ],
+      grouping: 'na',
+    };
+    expect((prepared.typedData as L1TypedData).message.connectionId).toBe(actionHash(action, null, BigInt(prepared.nonce)));
+  });
+
+  it('one order refused and the others placed: each leg is its own answer, in the order sent, read back by its own id', async () => {
+    const fake = fakeVenue();
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, together(ethBuy, ethBuy2, btcSell));
+    fake.exchange.push(
+      ok({
+        type: 'order',
+        data: {
+          statuses: [
+            { resting: { oid: 77 } },
+            { error: 'Order must have minimum value of $10.' },
+            { error: 'Insufficient margin to place order. asset=0' },
+          ],
+        },
+      }),
+    );
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    if (!outcome.definite || !outcome.accepted) throw new Error(`expected the action taken, got ${JSON.stringify(outcome)}`);
+    const [placed, small, unfunded] = outcome.legs!;
+    expect(placed).toMatchObject({ definite: true, accepted: true, venueRef: '77', order: { venueClientOrderId: cloid(ethBuy) } });
+    expect(small).toMatchObject({
+      definite: true,
+      accepted: false,
+      refusal: { code: 'venue_rejected', detail: 'Order must have minimum value of $10.' },
+    });
+    expect(unfunded).toMatchObject({ definite: true, accepted: false, refusal: { code: 'insufficient_balance' } });
+  });
+
+  it('a whole-action error refuses them all; an answer that is lost, unreadable, short, or names a used client id is no answer', async () => {
+    const statuses = (...s: unknown[]) => ok({ type: 'order', data: { statuses: s } });
+    const cases: [Answer, string][] = [
+      [err('Builder fee has not been approved.'), 'builder_fee_not_approved'],
+      [statuses({ resting: { oid: 77 } }), 'unknown'],
+      [statuses({ resting: { oid: 77 } }, { surprise: 1 }), 'unknown'],
+      [statuses({ resting: { oid: 77 } }, { error: 'Duplicate cloid: order already exists' }), 'unknown'],
+      [{ status: 502, body: 'bad gateway' }, 'unknown'],
+      ['timeout', 'unknown'],
+    ];
+    for (const [answer, expected] of cases) {
+      const fake = fakeVenue();
+      const venue = venueWith(fake);
+      const prepared = await venue.prepare(account, ownerSigner, together(ethBuy, ethBuy2));
+      fake.exchange.push(answer);
+      const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+      expect(outcome.definite ? (outcome.accepted ? 'accepted' : outcome.refusal.code) : 'unknown', JSON.stringify(answer)).toBe(expected);
+    }
+  });
+
+  it('refused before anything is signed: one order, more than 10, a key twice, a trigger, an attached order, two different fees', async () => {
+    const fake = fakeVenue();
+    const venue = venueWith(fake);
+    const nth = (i: number) => order({ clientOrderKey: `split:test-user:ETH-PERP:1:${i}` });
+    await refusedWith(venue.prepare(account, ownerSigner, together(nth(1))), 'venue_rejected');
+    await refusedWith(venue.prepare(account, ownerSigner, together(...Array.from({ length: 11 }, (_, i) => nth(i + 1)))), 'not_offered');
+    await venue.prepare(account, ownerSigner, together(...Array.from({ length: 10 }, (_, i) => nth(i + 1))));
+    await refusedWith(venue.prepare(account, ownerSigner, together(nth(1), nth(1))), 'venue_rejected');
+    const stop = order({
+      clientOrderKey: 'split:test-user:ETH-PERP:1:9',
+      side: 'sell',
+      reduceOnly: true,
+      trigger: { role: 'stop_loss', source: 'mark', price: a('1900') },
+    });
+    await refusedWith(venue.prepare(account, ownerSigner, together(nth(1), stop)), 'not_offered');
+    const attached = order({ clientOrderKey: 'split:test-user:ETH-PERP:1:8', parentClientOrderKey: nth(1).clientOrderKey });
+    await refusedWith(venue.prepare(account, ownerSigner, together(nth(1), attached)), 'not_offered');
+    // The venue charges the action's one fee on each order: one order's fee is never dropped, nor charged on another.
+    const mixed = await refusedWith(venue.prepare(account, ownerSigner, together(ethBuy, nth(2))), 'not_offered');
+    expect(mixed.refusal.detail).toMatch(/one builder fee/);
+    await refusedWith(
+      venue.prepare(account, ownerSigner, together(ethBuy, { ...ethBuy2, builderFee: { builder: BUILDER, feeBps: a('0.4') } })),
+      'not_offered',
+    );
+    expect(fake.exchangeBodies).toHaveLength(0);
+  });
+
+  it("each order's builder fee is checked as an order alone: above the account's approval, nothing is signed", async () => {
+    const fake = fakeVenue();
+    fake.info.maxBuilderFee = () => 2; // 0.2 bp approved; the orders carry 0.5
+    const venue = venueWith(fake);
+    await refusedWith(venue.prepare(account, ownerSigner, together(ethBuy, ethBuy2)), 'builder_fee_not_approved');
+    expect(fake.exchangeBodies).toHaveLength(0);
   });
 });

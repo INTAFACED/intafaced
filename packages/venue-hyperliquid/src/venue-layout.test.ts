@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import {
   VenueRefusalError,
-  type PlaceUserOrderIntent,
   type UserVenueAccount,
   type UserVenueMarket,
   type VenueIntent,
@@ -26,19 +25,6 @@ const account: UserVenueAccount = { venueId: HL_TESTNET_VENUE_ID, owner: OWNER, 
 const ownerSigner: VenueSigner = { role: 'owner', address: OWNER };
 const a = parseAmount;
 const SUB = '0x00000000000000000000000000000000000000c3';
-const ORDER: PlaceUserOrderIntent = {
-  kind: 'place_order',
-  symbol: 'ETH-PERP',
-  side: 'buy',
-  type: 'limit',
-  amount: a('0.5'),
-  price: a('2000'),
-  timeInForce: 'GTC',
-  reduceOnly: false,
-  clientOrderKey: 'order:test-user:desk:1',
-  builderFee: null,
-};
-
 /** A well-formed intent of every kind NOT_OFFERED names: a kind added there fails to compile until it is here too. */
 const NOT_OFFERED_INTENTS: { readonly [K in keyof typeof NOT_OFFERED]: Extract<VenueIntent, { kind: K }> } = {
   schedule_cancel: { kind: 'schedule_cancel', timeoutSec: 60, time: null },
@@ -59,14 +45,6 @@ const NOT_OFFERED_INTENTS: { readonly [K in keyof typeof NOT_OFFERED]: Extract<V
     amount: a('1'),
     moveKey: 'move:owner:2',
   },
-  update_isolated_margin: {
-    kind: 'update_isolated_margin',
-    symbol: 'ETH-PERP',
-    direction: 'add',
-    amount: a('1'),
-    changeKey: 'change:owner:1',
-  },
-  place_orders: { kind: 'place_orders', orders: [ORDER], actionKey: 'action:owner:1' },
   set_position_mode: { kind: 'set_position_mode', symbol: 'ETH-PERP', mode: 'hedge', changeKey: 'change:owner:3' },
   move_position: { kind: 'move_position', subAccount: SUB, direction: 'into_sub_account', symbol: 'ETH-PERP', moveKey: 'move:owner:7' },
   move_trigger: {

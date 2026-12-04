@@ -20,6 +20,9 @@
  * on the venue, and the second answer must be `already_submitted` or a
  * definite refusal. The probe prints the venue's own words for the second
  * answer, so the adapter's duplicate-cloid matching can be checked against them.
+ * Then a together probe: three orders signed once (`place_orders`), two resting far
+ * below the book and a reduce-only buy on an account with no short, which the venue
+ * refuses on its own, must come back as three answers, each its own.
  * Then the trader's account mode is switched once (`userSetAbstraction`), to unified from standard (else to standard),
  * and back to where it was. Each switch passes only when the venue takes it and its own read names the new mode; a
  * refusal prints the venue's words and fails.
@@ -39,7 +42,13 @@ import { readFileSync } from 'node:fs';
 import { deepStrictEqual } from 'node:assert/strict';
 import { privateKeyToAccount } from 'viem/accounts';
 import { compare, formatAmount, type Amount } from '@intafaced/ledger-client/money';
-import type { PlaceUserOrderIntent, PreparedVenueAction, UserVenueAccount, VenueAccountMode } from '@intafaced/venue-contracts';
+import {
+  venueClientOrderId,
+  type PlaceUserOrderIntent,
+  type PreparedVenueAction,
+  type UserVenueAccount,
+  type VenueAccountMode,
+} from '@intafaced/venue-contracts';
 import { defineUserVenueConformance, type ConformanceWallet } from '@intafaced/venue-sim';
 import { HL_TESTNET_VENUE_ID, HyperliquidTestnetUserVenue, typedDataDigest, type HlTypedData, type L1TypedData } from '../src/index.js';
 import { KEY_NAMES, LIVE_PERP, SettingError, isHexKey, resolveProbe, resolveSpot, type KeyName, type Resolved } from './live-settings.js';
@@ -181,6 +190,30 @@ async function main(): Promise<void> {
   });
   process.stdout.write(`probe cleanup cancel: ${show(await venue.submit(cancel, await trader.sign(cancel)))}\n`);
 
+  const togetherKey = `split:live-probe:${traderAccount.owner}:${new Date().toISOString()}`;
+  const part = (n: number, reduceOnly: boolean): PlaceUserOrderIntent => ({ ...probe, reduceOnly, clientOrderKey: `${togetherKey}:${n}` });
+  const parts = [part(1, false), part(2, false), part(3, true)];
+  const batch = await venue.prepare(traderAccount, trader.signer, { kind: 'place_orders', actionKey: togetherKey, orders: parts });
+  const batchOutcome = await venue.submit(batch, await trader.sign(batch));
+  process.stdout.write(`together probe answer: ${show(batchOutcome)}\n`);
+  const legs = batchOutcome.definite && batchOutcome.accepted ? (batchOutcome.legs ?? []) : [];
+  const [restOne, restTwo, refusedLeg] = legs;
+  const togetherPassed =
+    legs.length === 3 &&
+    restOne?.definite === true &&
+    restOne.accepted &&
+    restTwo?.definite === true &&
+    restTwo.accepted &&
+    refusedLeg?.definite === true &&
+    !refusedLeg.accepted;
+  process.stdout.write(`together probe: ${legs.length} answer(s), each its own; ${togetherPassed ? 'PASS' : 'FAIL'}\n`);
+  const placedIds = parts.slice(0, 2).map((o) => venueClientOrderId(HL_TESTNET_VENUE_ID, o.clientOrderKey));
+  const cleanup = await venue.prepare(traderAccount, trader.signer, {
+    kind: 'cancel_orders',
+    orders: placedIds.map((id) => ({ symbol: probeSymbol, venueClientOrderId: id })),
+  });
+  process.stdout.write(`together probe cleanup cancel: ${show(await venue.submit(cleanup, await trader.sign(cleanup)))}\n`);
+
   const modeSwitch = async (): Promise<boolean> => {
     const before = (await venue.accountMode(traderAccount)).value.mode;
     if (before === null) {
@@ -208,7 +241,7 @@ async function main(): Promise<void> {
     return there && back;
   };
   const modePassed = await modeSwitch();
-  const probesPassed = probePassed && modePassed;
+  const probesPassed = probePassed && togetherPassed && modePassed;
 
   // ── the shared suite ──
   if (!keys.agent || !keys.other || !keys.third) {
@@ -264,7 +297,7 @@ async function main(): Promise<void> {
     }
   }
   process.stdout.write(
-    `${tests.length} checks: ${failed} failed, ${tests.filter((t) => t.skip).length} skipped; probe ${probePassed ? 'PASS' : 'FAIL'}; mode switch ${modePassed ? 'PASS' : 'FAIL'}\n`,
+    `${tests.length} checks: ${failed} failed, ${tests.filter((t) => t.skip).length} skipped; probes ${probesPassed ? 'PASS' : 'FAIL'} (mode switch ${modePassed ? 'PASS' : 'FAIL'})\n`,
   );
   process.exit(failed === 0 && probesPassed ? 0 : 1);
 }
