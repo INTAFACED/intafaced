@@ -28,11 +28,11 @@ test('desk at 1440x900: pressing a range keeps the last candles on screen while 
   // 1W reads hourly candles (chart-ranges.ts); that read is held back until the test lets it go.
   let release = () => {};
   const held = new Promise((resolve) => (release = resolve));
-  await page.route(/\/api\/v1\/venue\/chart-candles\?.*interval=1h/, async (route) => {
+  await page.route(/\/api\/v1\/venue\/(chart-)?candles\?.*interval=1h/, async (route) => {
     await held;
     await route.fallback();
   });
-  const asked = page.waitForRequest(/\/api\/v1\/venue\/chart-candles\?.*interval=1h/);
+  const asked = page.waitForRequest(/\/api\/v1\/venue\/(chart-)?candles\?.*interval=1h/);
   await ranges.getByRole('button', { name: '1W, One week', exact: true }).click();
   await asked;
 
