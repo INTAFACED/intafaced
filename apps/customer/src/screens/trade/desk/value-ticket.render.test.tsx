@@ -2,11 +2,12 @@
 // The spot ticket with its size in dollars (the person's order default): the coin amount is worked out from the price the
 // order pays, rounded down to the market's step, shown in the field and in the review; under the venue's smallest order the
 // ticket says so and opens no review.
-import { act } from 'react';
+import { act, createRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { venueStatusSchema, type VenueMarket } from '../../../features/trade/venue-api';
 import type { VenueAccount } from '../../../features/trade/venue/VenueKit';
+import type { TicketHandle } from './VenueSideForm';
 import { recordedVenueAccount, type RecordedVenueAccount } from '../../../shared/recorded-venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -98,6 +99,7 @@ beforeAll(async () => {
   market = { ...recorded.markets.find((m) => m.symbol === 'PURR-USDC')!, lotSize: '0.00001', tickSize: '0.01', minOrderNotional: '10' };
 });
 
+const handle = createRef<TicketHandle>();
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
@@ -136,6 +138,7 @@ async function ticket(
         waiting={false}
         settledKeys={[]}
         rates={null}
+        handle={handle}
       />,
     ),
   );
@@ -181,6 +184,21 @@ describe('the spot ticket sized in dollars', () => {
     await ticket({ side: 'buy', type: 'market', worst: '50000', bid: '40000' });
     await type('Spend', '100');
     expect(field('Amount').value).toBe('0.002');
+  });
+
+  it('a trading key sizes the dollars at its own price; with none typed, or too few, it opens no review and keeps the dollars', async () => {
+    await ticket();
+    await act(async () => handle.current!.key('limit', '60000', null));
+    expect(field('Price').value).toBe('60000');
+    expect(field('Amount').readOnly).toBe(true);
+    await type('Total', '0.5');
+    await act(async () => handle.current!.key('limit', '50000', null));
+    expect(field('Total').value).toBe('0.5');
+    expect(preview).not.toHaveBeenCalled();
+    await type('Total', '20');
+    await act(async () => handle.current!.key('limit', '40000', null));
+    await vi.waitFor(() => expect(document.querySelector('[data-line="amount"]')?.textContent).toBe('0.0005 PURR'));
+    expect(preview.mock.calls.at(-1)![1]).toMatchObject({ amount: '0.0005', price: '40000' });
   });
 
   it('a default read after the person started typing never moves their size', async () => {
