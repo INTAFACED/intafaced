@@ -813,6 +813,15 @@ describe('/trade/perps, the new perp desk', () => {
     expect(host.textContent).not.toContain('Futures on venue');
   });
 
+  it('a markets read that failed shows the venue’s problem and the gated list with each reason, never the old page’s header', () => {
+    mockState.marketsStale = true;
+    render(perps());
+    expect(host.querySelector('[data-testid="venue-read-problem"]')).not.toBeNull();
+    expect(host.querySelectorAll('[data-testid="venue-gated-list"] [data-testid="venue-gate"]')).toHaveLength(3);
+    expect(host.querySelector('[data-testid="venue-markets-reading"]')).toBeNull();
+    expect(host.textContent).not.toContain('Futures on venue');
+  });
+
   it('the book’s "As of" carries its date when it is not today’s (#12925)', () => {
     mockState.bookAsOf = '2026-11-24T04:35:24Z';
     render(perps());

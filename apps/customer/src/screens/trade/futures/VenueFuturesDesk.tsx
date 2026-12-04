@@ -277,9 +277,13 @@ function Desk({
     return (
       <div data-testid="if-futures" className="lt-stack" data-venue="on">
         {alerts}
-        <div role="status" aria-busy={markets.failure ? undefined : 'true'} data-testid="venue-markets-reading">
-          <Skeleton shape="chart" busy={!markets.failure} />
-        </div>
+        {markets.failure ? (
+          <GatedList status={status} />
+        ) : (
+          <div role="status" aria-busy="true" data-testid="venue-markets-reading">
+            <Skeleton shape="chart" />
+          </div>
+        )}
       </div>
     );
   return (
