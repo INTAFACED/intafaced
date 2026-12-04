@@ -5,7 +5,19 @@ import { describe, expect, it } from 'vitest';
 import { DESK_SETTINGS_NAMESPACE, deskSettingsValueSchema } from '@intafaced/contracts/desk-settings-preferences';
 import { deskSettingsPreferenceSchema } from '@intafaced/contracts/desk-settings-preferences';
 import { EMPTY_DOC, type DrawingDoc } from '../../charts/drawings/model';
-import { chartSwitchesOf, comparisonsOf, drawingsOf, withChartSwitches, withComparisons, withDrawings } from './desk-chart-record';
+import {
+  chartSwitchesOf,
+  comparisonsOf,
+  drawingsOf,
+  studiesOf,
+  withChartSwitches,
+  withComparisons,
+  withDrawings,
+  withStudies,
+} from './desk-chart-record';
+import { STUDIES } from '../../charts/studies/catalogue';
+import { FRESH_STORE, addStudy, type StudyStore } from '../../charts/studies/model';
+import { readStudies } from '../../charts/templates';
 import { CHART_SETTING_KEYS, DEFAULT_CHART_SETTINGS, chartSettingsKey, readDeviceChartSettings } from '../../charts/chart-settings';
 
 /** Through the wire and the door's own check, as a second device reads it. */
@@ -130,5 +142,32 @@ describe("the perp desk chart's settings, moved from the device to the account",
     localStorage.setItem(chartSettingsKey('u-3'), '{not json');
     expect(readDeviceChartSettings('u-3')).toEqual({});
     localStorage.clear();
+  });
+});
+
+describe('the desk’s indicators in the account record (#12906)', () => {
+  it('the account accepts every indicator the desk lists, as added with its defaults and as removed and remembered', () => {
+    for (const { kind } of STUDIES) {
+      const added = addStudy(FRESH_STORE, kind);
+      expect(deskSettingsValueSchema.safeParse(withStudies({}, added)).success, kind).toBe(true);
+      const kept = stored(withStudies({}, added));
+      expect(studiesOf(kept, FRESH_STORE), kind).toEqual(added);
+    }
+  });
+
+  it('a rating kept on this device under the old weight names reaches the account under today’s, its weights kept', () => {
+    const key = 'charts-studies:u1:desk-12906';
+    const weights = { 'w.sma20': '2', 'w.macd': '0.5' };
+    const old = {
+      studies: [{ id: 'rating-1', kind: 'rating', inputs: weights, color: 'ma-1', hiddenOn: [] }],
+      remembered: { rating: { inputs: weights, color: 'ma-2' } },
+      legendAlways: false,
+    };
+    localStorage.setItem(key, JSON.stringify(old));
+    const device: StudyStore = readStudies(key);
+    expect(device.studies[0]?.inputs).toEqual({ wSma20: '2', wMacd: '0.5' });
+    expect(device.remembered.rating?.inputs).toEqual({ wSma20: '2', wMacd: '0.5' });
+    expect(deskSettingsValueSchema.safeParse(withStudies({}, device)).success).toBe(true);
+    localStorage.removeItem(key);
   });
 });

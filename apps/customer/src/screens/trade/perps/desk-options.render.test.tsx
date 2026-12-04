@@ -244,6 +244,31 @@ describe("the perp desk's Options layout", () => {
     expect(part('perps-option-quote').textContent).toBe('Mark 1,860 TEST · Bid 1,830 TEST');
   });
 
+  it("the ticket's Buy/Sell moves an untouched price to the new side's quote, as the chain's does; a typed price stays (#13060)", async () => {
+    const contract = 'TEST-BTC-25DEC26-60000-C';
+    quotes.set(contract, { bid: '1.95', ask: '2.10', test: true });
+    act(() => root.render(<Desk />));
+    const typed = () => [...part(TICKET).querySelectorAll<HTMLInputElement>('.lo-input')].map((input) => input.value);
+    await click(row(contract)!.querySelector('.chain-strike'));
+    expect(typed()).toEqual(['1', '2.10']);
+    await click(button('Sell'));
+    expect(typed()).toEqual(['1', '1.95']);
+    expect(part('perps-option-quote').textContent).toBe('Mark 2.025 TEST · Bid 1.95 TEST');
+    await click(button('Buy'));
+    expect(typed()).toEqual(['1', '2.10']);
+    // The chain's switch moves it the same way.
+    await click(button('Sell', part('chain')));
+    expect(typed()).toEqual(['1', '1.95']);
+    await click(button('Buy', part('chain')));
+    expect(typed()).toEqual(['1', '2.10']);
+    // A price the person typed stays, from either switch.
+    await type('Limit price', '2');
+    await click(button('Sell'));
+    expect(typed()).toEqual(['1', '2']);
+    await click(button('Buy', part('chain')));
+    expect(typed()).toEqual(['1', '2']);
+  });
+
   it("the ticket's + and − step the size by the contract's lot and the price by its tick, never below one step", async () => {
     await trade('TEST-BTC-25DEC26-60000-C');
     const typed = () => [...part(TICKET).querySelectorAll<HTMLInputElement>('.lo-input')].map((input) => input.value);
