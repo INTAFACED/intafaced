@@ -3802,7 +3802,10 @@ td > :is(.lt-stack-tight, .lt-lines) > * {
   box-shadow: none;
   padding: 0;
 }
-.lt-grid-settings .lt-region[data-region='sections']:not([data-held], [data-holds-state]):not(:has(> .lt-ghost, > .lt-locked)) > * {
+/* A dialog placed in the slot keeps the browser's own centring (margin: auto): a zero margin opened it in the top corner. */
+.lt-grid-settings
+  .lt-region[data-region='sections']:not([data-held], [data-holds-state]):not(:has(> .lt-ghost, > .lt-locked))
+  > :not(dialog) {
   margin: 0;
 }
 .lt-grid-settings
