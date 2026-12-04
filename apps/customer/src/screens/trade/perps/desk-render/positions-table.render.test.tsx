@@ -1,35 +1,11 @@
 // @vitest-environment happy-dom
 import { mockState, render, perps, blotter, rowOrder, ETH_SHORT } from '../testing/desk-render.test-util';
-import { act } from 'react';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 // The positions tab under the chart, in the redesign's columns (issue 12900).
 describe('/trade/perps, the positions table', () => {
-  it('sorts the positions by a header, money compared as decimals, with the arrow on the sorted header', () => {
-    mockState.positions = [...mockState.positions, ETH_SHORT];
-    render(perps());
-    const positions = blotter().querySelector('[data-testid="venue-positions"]')!;
-    expect(rowOrder(positions)).toEqual(['BTC-PERP', 'ETH-PERP']);
-    // The redesign's column names (issue 12900): the unrealised result is the open P&L, the size the quantity.
-    const head = () =>
-      [...positions.querySelectorAll('th')].find((th) => th.textContent?.startsWith('Open P&L') && !th.textContent.includes('%'))!;
-    expect(head().getAttribute('aria-sort')).toBe('none');
-    // A figure sorts largest first, then flips: -20 below 500, never compared as text ("-20" < "500" either way, so the
-    // size column, "0.5" against "2", is checked too).
-    act(() => head().querySelector('button')!.click());
-    expect(head().getAttribute('aria-sort')).toBe('descending');
-    expect(head().querySelector('.lt-arrow-down')).not.toBeNull();
-    expect(rowOrder(positions)).toEqual(['BTC-PERP', 'ETH-PERP']);
-    act(() => head().querySelector('button')!.click());
-    expect(head().getAttribute('aria-sort')).toBe('ascending');
-    expect(rowOrder(positions)).toEqual(['ETH-PERP', 'BTC-PERP']);
-    const size = [...positions.querySelectorAll('th')].find((th) => th.textContent?.startsWith('Qty'))!;
-    act(() => size.querySelector('button')!.click());
-    expect(rowOrder(positions)).toEqual(['ETH-PERP', 'BTC-PERP']);
-    // The row's actions stay on the row it belongs to.
-    expect(positions.querySelector('tr[data-symbol="ETH-PERP"] [aria-label*="ETH-PERP"]')).not.toBeNull();
-  });
-
   // Issue 12900: the redesign's columns, its figures grouped, and the table opening sorted by market with its arrow.
   it('shows each position in the redesign’s columns, its figures grouped, opening sorted by market', () => {
     mockState.positions = [ETH_SHORT, ...mockState.positions];
@@ -75,5 +51,12 @@ describe('/trade/perps, the positions table', () => {
     const positions = blotter().querySelector('[data-testid="venue-positions"]')!;
     expect(positions.querySelectorAll('thead th').length).toBeGreaterThan(10);
     expect(positions.querySelector('tbody tr[data-empty] [data-testid="perps-empty-positions"]')).not.toBeNull();
+  });
+
+  // Every order's status is the redesign's pill; a cancelled one is drawn in the down colour.
+  it('draws every order status as the redesign’s pill, a cancelled one in the down colour', () => {
+    const css = readFileSync(join(process.cwd(), 'src/screens/trade/perps/blotter.css'), 'utf8');
+    expect(css).toMatch(/\.pd-blotter td\[data-cell='status'\] > bdi \{[^}]*border-radius: 0\.7143rem;/);
+    expect(css).toMatch(/\.pd-blotter td\[data-status='canceled'\] > bdi,[^{]*\{[^}]*color: var\(--lit-down-text\);/);
   });
 });

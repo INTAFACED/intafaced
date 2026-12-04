@@ -13,6 +13,7 @@ import {
   blotter,
   tabTo,
   setRoot,
+  rowOrder,
   ETH_SHORT,
 } from './testing/desk-render.test-util';
 import { readFileSync } from 'node:fs';
@@ -144,6 +145,29 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
     for (const [tab, figures] of Object.entries(lists)) expect(readable(tab, figures)).toEqual(figures);
   });
 
+  it('sorts the positions by a header, money compared as decimals, with the arrow on the sorted header', () => {
+    mockState.positions = [...mockState.positions, ETH_SHORT];
+    render(perps());
+    const positions = blotter().querySelector('[data-testid="venue-positions"]')!;
+    expect(rowOrder(positions)).toEqual(['BTC-PERP', 'ETH-PERP']);
+    const head = () => [...positions.querySelectorAll('th')].find((th) => /^Open P&L(?! %)/.test(th.textContent ?? ''))!;
+    expect(head().getAttribute('aria-sort')).toBe('none');
+    // A figure sorts largest first, then flips: -20 below 500, never compared as text ("-20" < "500" either way, so the
+    // size column, "0.5" against "2", is checked too).
+    act(() => head().querySelector('button')!.click());
+    expect(head().getAttribute('aria-sort')).toBe('descending');
+    expect(head().querySelector('.lt-arrow-down')).not.toBeNull();
+    expect(rowOrder(positions)).toEqual(['BTC-PERP', 'ETH-PERP']);
+    act(() => head().querySelector('button')!.click());
+    expect(head().getAttribute('aria-sort')).toBe('ascending');
+    expect(rowOrder(positions)).toEqual(['ETH-PERP', 'BTC-PERP']);
+    const size = [...positions.querySelectorAll('th')].find((th) => th.textContent?.startsWith('Qty'))!;
+    act(() => size.querySelector('button')!.click());
+    expect(rowOrder(positions)).toEqual(['ETH-PERP', 'BTC-PERP']);
+    // The row's actions stay on the row it belongs to.
+    expect(positions.querySelector('tr[data-symbol="ETH-PERP"] [aria-label*="ETH-PERP"]')).not.toBeNull();
+  });
+
   it('draws each side in the market’s up or down colour, with its word', () => {
     mockState.positions = [...mockState.positions, ETH_SHORT];
     render(perps());
@@ -174,10 +198,6 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
     const chip = orders.querySelector('tr[data-client-order-id="0xdef"] td[data-cell="status"][data-status="canceled"] > bdi');
     expect(chip?.textContent).not.toBe('');
     expect(orders.querySelector('tr[data-client-order-id="0xabc"] td[data-status="open"]')).not.toBeNull();
-    const css = readFileSync(join(process.cwd(), 'src/screens/trade/perps/blotter.css'), 'utf8');
-    // Every status is the redesign's pill (issue 12900); a cancelled one is drawn in the down colour.
-    expect(css).toMatch(/\.pd-blotter td\[data-cell='status'\] > bdi \{[^}]*border-radius: 0\.7143rem;/);
-    expect(css).toMatch(/\.pd-blotter td\[data-status='canceled'\] > bdi,[^{]*\{[^}]*color: var\(--lit-down-text\);/);
   });
 
   it('lists a cancelled limit order in History’s recent orders, as a Cancelled chip (#12197)', () => {
@@ -401,16 +421,10 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
     expect(partialFills.avg).toBe('—');
     expect(partialFills.limit).toBe('—');
     expect(partialFills.row.textContent).not.toContain('100.6');
-
-    // Total cost (issue 12900): what filled at its average fill price, a dash until both are known; a realised result
-    // only where the fills carry one, and these carry none.
-    const total = (id: string, name = 'total') =>
-      recent.querySelector(`tr[data-client-order-id="${id}"] td[data-cell="${name}"]`)?.textContent?.trim();
+    const total = (n: string, c = 'total') =>
+      recent.querySelector(`[data-client-order-id$="${n}"] [data-cell="${c}"]`)?.textContent?.trim();
     expect(headers).toContain('Total cost');
-    expect(total('0x00000000000000000000000000000105')).toBe('20.04');
-    expect(total('0x00000000000000000000000000000106')).toBe('—');
-    expect(total('0x00000000000000000000000000000104')).toBe('—');
-    expect(total('0x00000000000000000000000000000105', 'realised')).toBe('—');
+    expect([total('105'), total('106'), total('104'), total('105', 'realised')]).toEqual(['20.04', '—', '—', '—']);
   });
 
   it('sorts History’s recent orders by Status and by decimal figures, with the arrow on the sorted header (#12598)', () => {
