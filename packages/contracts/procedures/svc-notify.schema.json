@@ -8108,6 +8108,136 @@
         }
       ]
     },
+    "notify.securityPage.read": {
+      "service": "svc-notify",
+      "module": "notify",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "securityPage.read",
+      "access": {
+        "caller": "public"
+      },
+      "refusals": {
+        "notify.security_page_off": "PRECONDITION_FAILED"
+      },
+      "input": null,
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "protections": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "enum": ["tls-inbound", "tls-outbound", "passkeys-mldsa", "sensitive-actions-hybrid", "pq-account-withdrawal"]
+                },
+                "checkedAt": {
+                  "type": "string"
+                }
+              },
+              "required": ["id", "checkedAt"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["protections"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept"
+        }
+      ]
+    },
+    "notify.securityPage.record": {
+      "service": "svc-notify",
+      "module": "notify",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "securityPage.record",
+      "access": {
+        "caller": "scope",
+        "scope": "admin:write",
+        "module": "notify"
+      },
+      "refusals": {
+        "notify.security_reading_conflict": "CONFLICT",
+        "notify.security_reading_future": "BAD_REQUEST"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "check": {
+            "type": "string",
+            "enum": ["tls-inbound", "tls-outbound", "passkeys-mldsa", "sensitive-actions-hybrid", "pq-account-withdrawal"]
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "result": {
+            "type": "string",
+            "enum": ["pass", "fail"]
+          },
+          "source": {
+            "type": "string",
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
+          }
+        },
+        "required": ["check", "observedAt", "result", "source"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "check": {
+            "type": "string",
+            "enum": ["tls-inbound", "tls-outbound", "passkeys-mldsa", "sensitive-actions-hybrid", "pq-account-withdrawal"]
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "result": {
+            "type": "string",
+            "enum": ["pass", "fail"]
+          },
+          "source": {
+            "type": "string",
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
+          }
+        },
+        "required": ["check", "observedAt", "result", "source"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "check": "tls-inbound",
+            "observedAt": "2026-01-01T00:00:00.000Z",
+            "result": "pass",
+            "source": "TEST hourly handshake"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "check": "unknown-check",
+            "observedAt": "2026-01-01T00:00:00.000Z",
+            "result": "pass",
+            "source": "x"
+          }
+        }
+      ]
+    },
     "notify.statusPage.configure": {
       "service": "svc-notify",
       "module": "notify",

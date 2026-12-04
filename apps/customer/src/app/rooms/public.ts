@@ -87,6 +87,8 @@ export const publicCopy = areaCopy({
     'Maker and taker rates by pair group and tier': 'Maker and taker rates by pair group and tier',
     'Trading rulebook': 'Trading rulebook',
     'The published trading rules, by version': 'The published trading rules, by version',
+    'Post-quantum protections, each listed while its live check passes':
+      'Post-quantum protections, each listed while its live check passes',
     'My fee tier': 'My fee tier',
     'Your tier, the volume counted toward the next one, and the snapshots':
       'Your tier, the volume counted toward the next one, and the snapshots',
@@ -166,6 +168,8 @@ export const publicCopy = areaCopy({
     'Maker and taker rates by pair group and tier': 'Comisiones maker y taker por grupo de pares y nivel',
     'Trading rulebook': 'Reglamento de trading',
     'The published trading rules, by version': 'Las normas de trading publicadas, por versión',
+    'Post-quantum protections, each listed while its live check passes':
+      'Protecciones poscuánticas, cada una mostrada mientras su comprobación en vivo se cumple',
     'My fee tier': 'Mi nivel de comisiones',
     'Your tier, the volume counted toward the next one, and the snapshots':
       'Tu nivel, el volumen contado para el siguiente y las instantáneas',
@@ -245,6 +249,8 @@ export const publicCopy = areaCopy({
     'Maker and taker rates by pair group and tier': 'Frais maker et taker par groupe de paires et niveau',
     'Trading rulebook': 'Règlement de trading',
     'The published trading rules, by version': 'Les règles de trading publiées, par version',
+    'Post-quantum protections, each listed while its live check passes':
+      'Protections post-quantiques, chacune affichée tant que sa vérification en direct réussit',
     'My fee tier': 'Mon niveau de frais',
     'Your tier, the volume counted toward the next one, and the snapshots': 'Votre niveau, le volume compté pour le suivant et les relevés',
     'Money mule policy': 'Politique sur les mules financières',
@@ -456,6 +462,12 @@ export const publicRooms = areaRooms('public', publicCopy, [
   { path: '/lab', title: 'Lab', description: 'Entries the owner publishes', area: 'public' },
   { path: '/fees', title: 'Trading fees', description: 'Maker and taker rates by pair group and tier', area: 'public' },
   { path: '/rulebook', title: 'Trading rulebook', description: 'The published trading rules, by version', area: 'public' },
+  {
+    path: '/security',
+    title: 'Security',
+    description: 'Post-quantum protections, each listed while its live check passes',
+    area: 'public',
+  },
   {
     path: '/fees/my-tier',
     title: 'My fee tier',
