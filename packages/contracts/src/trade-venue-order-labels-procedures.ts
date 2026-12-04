@@ -19,6 +19,11 @@ const refuse = (map: Record<string, 'BAD_REQUEST' | 'SERVICE_UNAVAILABLE'>): Ref
 
 export const venueOrderLabelsSchema = z.object({
   labels: z.array(z.object({ venueClientOrderId: z.string(), label: z.string() })),
+  /**
+   * The type each of these orders was placed as: a venue may record a market order as the limit order it was
+   * sent as. Absent from a door that predates it.
+   */
+  types: z.array(z.object({ venueClientOrderId: z.string(), type: z.enum(['limit', 'market']) })).optional(),
 });
 
 const OWNER = '0x1111111111111111111111111111111111111111';
