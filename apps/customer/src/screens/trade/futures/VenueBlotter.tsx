@@ -2,7 +2,8 @@ import { venueBound } from '@intafaced/contracts/venue-price';
 import { useBalance, useDeskView } from './desk-view';
 import { useMemo, useRef, useState } from 'react';
 import { Button, Segmented } from '@intafaced/ui/lit';
-import { Table, TextField, type Column, type SortState } from '@intafaced/ui/lit/templates';
+import { Sheet, Table, TextField, type Column, type SortState } from '@intafaced/ui/lit/templates';
+import { uiCopy } from '../../../shared/ui-copy';
 import { fmtPct, fmtPrice, useVenueTickers } from '../../../data';
 import { openResultRatio, orderTotal, positionValue } from './position-figures';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
@@ -16,8 +17,10 @@ import {
   type VenueFill,
   type VenueBestPrices,
   type VenueMarket,
+  type OrderIntent,
   type VenueOrder,
   type VenuePosition,
+  type VenuePreview,
   type VenueSettlement,
   type VenueUp,
 } from '../../../features/trade/venue-api';
@@ -577,10 +580,11 @@ const POSITION_SORT: DeskSortKeys<VenuePosition> = {
 };
 
 /**
- * Close part of a position: one reduce-only order at the market with its own close id. The id is held until the venue
- * answers definitely, so a double press or a lost answer is the same close, sent once: an answer that is not definite is
- * read back by its client id and Close waits for it. After a definite answer (filled, or a refused or cancelled IOC) the
- * next press is a new close with a new id.
+ * Close part of a position: one reduce-only order at the market with its own close id, sent only once the person has
+ * confirmed its review (size, side, worst price and fees, read from svc-trade's own preview of the order, the same check
+ * every order passes before it is sent). The id is held until the venue answers definitely, so a double press or a lost
+ * answer is the same close, sent once: an answer that is not definite is read back by its client id and Close waits for
+ * it. After a definite answer (filled, or a refused or cancelled IOC) the next press is a new close with a new id.
  */
 function CloseControl({
   position,
@@ -601,9 +605,13 @@ function CloseControl({
   const { t } = futuresVenueCopy.useCopy();
   const shown = useBalance();
   const v = venueCopy.useCopy().t;
+  const { t: ui, languageFor: uiLanguage } = uiCopy.useCopy();
   const venue = useVenueApi();
   const [percent, setPercent] = useState('40');
   const [result, setResult] = useState<{ amount: string; asset: string; result: ActionResult } | null>(null);
+  const [review, setReview] = useState<{ intent: OrderIntent; preview: AsOf<VenuePreview>; asset: string; quote: string } | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const sending = useRef(false);
   // The worst price is read once per close id, so a double press sends the same close at the same price.
   const draft = useRef<{ percent: string; size: string; id: string; price: Promise<string> } | null>(null);
   // The client id of a not-definite close the venue's own record has since settled.
@@ -611,10 +619,11 @@ function CloseControl({
   const read = result?.result.kind === 'unknown' ? result.result : null;
   const unknown = read && read.clientOrderId !== settledId ? read : null;
 
-  async function close() {
+  async function reviewClose() {
     if (unknown || !market) return;
     const p = Number(percent);
     if (!Number.isInteger(p) || p < 1 || p > 100) return;
+    setProblem(null);
     // One close id per (percent, size) until a definite answer: a second press is the same close.
     const type = market.orderTypes.includes('market') ? 'market' : 'limit';
     if (!draft.current || draft.current.percent !== percent || draft.current.size !== position.size)
@@ -632,7 +641,7 @@ function CloseControl({
       };
     const { id, price } = draft.current;
     const amount = p === 100 ? position.size : partOf(position.size, p, market.lotSize);
-    const answer = await run({
+    const intent: OrderIntent = {
       kind: 'place_order',
       symbol: position.symbol,
       side: position.side === 'long' ? 'sell' : 'buy',
@@ -643,11 +652,25 @@ function CloseControl({
       reduceOnly: true,
       clientOrderKey: keys.close(owner, position.symbol, id),
       builderFee: null,
-    });
+    };
+    const preview = await venue.preview(owner, intent);
+    if (!preview.ok) return setProblem(t('Close refused', { detail: preview.message }));
+    setReview({ intent, preview: preview.data, asset: market.baseAsset, quote: market.quoteAsset });
+  }
+
+  async function confirm() {
+    if (!review || sending.current) return;
+    sending.current = true;
+    const answer = await run(review.intent);
+    sending.current = false;
     if (!keepsDraft(answer)) draft.current = null;
-    setResult({ amount, asset: market.baseAsset, result: answer });
+    setReview(null);
+    setResult({ amount: review.intent.amount, asset: review.asset, result: answer });
     onDone();
   }
+
+  const fee = (value: AsOf<VenuePreview>['value']['venueFee']) =>
+    value.known ? `${shown(displayAmount(value.value.amount))} ${value.value.asset}` : v('Not known');
 
   return (
     <div className="lt-stack" data-testid="venue-close">
@@ -658,9 +681,68 @@ function CloseControl({
         value={percent}
         onChange={setPercent}
       />
-      <Button tone="secondary" disabled={unknown !== null || market === null} onClick={() => void close()}>
+      <Button tone="secondary" disabled={unknown !== null || market === null} onClick={() => void reviewClose()}>
         {t('Close button', { percent })}
       </Button>
+      {problem ? (
+        <p className="lt-callout lt-callout-bad" role="alert" data-testid="venue-close-refused">
+          {problem}
+        </p>
+      ) : null}
+      {review ? (
+        <Sheet
+          open
+          title={t('Close review title', { symbol: review.intent.symbol })}
+          onClose={() => setReview(null)}
+          closeLabel={ui('closeDialog')}
+          closeLang={uiLanguage('closeDialog')}
+        >
+          <div className="lt-stack" data-testid="venue-close-review">
+            <dl className="lt-kv">
+              <div>
+                <dt>{t('Close review size')}</dt>
+                <dd className="lt-num" data-line="close-size" data-value={review.intent.amount}>
+                  {shown(displayAmount(review.intent.amount))} {review.asset}
+                </dd>
+              </div>
+              <div>
+                <dt>{t('Close review side')}</dt>
+                <dd data-line="close-side" data-value={review.intent.side}>
+                  {t('Close review side value', { side: word(v, 'side', review.intent.side) })}
+                </dd>
+              </div>
+              <div>
+                <dt>{t('Close review worst')}</dt>
+                <dd className="lt-num" data-line="worst-price" data-value={review.intent.price}>
+                  {displayAmount(review.intent.price)} {review.quote}
+                </dd>
+              </div>
+              <div>
+                <dt>{v('Venue fee')}</dt>
+                <dd className="lt-num" data-line="venue-fee">
+                  {fee(review.preview.value.venueFee)}
+                </dd>
+              </div>
+              <div>
+                <dt>{v('Our builder fee')}</dt>
+                <dd className="lt-num" data-line="builder-fee">
+                  {fee(review.preview.value.builderFee)}
+                </dd>
+              </div>
+            </dl>
+            <AsOfLine asOf={review.preview.asOf} />
+            <p className="lt-quiet">{t('Close review note')}</p>
+            <div className="lt-actions">
+              <Button tone="secondary" onClick={() => setReview(null)}>
+                {v('Cancel')}
+              </Button>
+              <Button tone="primary" onClick={() => void confirm()}>
+                {t('Close confirm')}
+              </Button>
+            </div>
+          </div>
+        </Sheet>
+      ) : null}
       {market === null ? (
         <p className="lt-quiet" data-testid="venue-close-unlisted">
           {t('Close unlisted', { symbol: position.symbol })}

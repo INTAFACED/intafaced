@@ -285,7 +285,7 @@ describe('the perp ticket’s size typed in the quote currency', () => {
     await sizeIn('quote');
     expect(field('Size (USDC)').value).toBe('');
     await type('Size (USDC)', '500');
-    await act(async () => desk.chartLayers.toTicket('buy', { price: '90010', size: '0.002' }));
+    await act(async () => desk.toTicketOn(desk.market)('buy', { price: '90010', size: '0.002' }));
     expect(field('Size (BTC)').value).toBe('0.002');
     expect(preview.mock.calls[0]![1]).toMatchObject({ amount: '0.002', price: '90010' });
     expect(line('order-value').dataset.value).toBe('180.02');

@@ -42,7 +42,10 @@ import { isInteractive, type UserVenueDoor } from './user-venue-door.js';
  * Crash points (whose funds are stranded? none, ever): the top-up row is written `sending`, under its sequence and key,
  * in the same transaction that consumes the crossing, before anything is prepared or signed. A worker that stops at any
  * later point leaves that row `sending`, and the next pass sends the same key again: the door returns the same prepared
- * bytes, a definite answer already stored is never sent again, and the venue applies one signed change once. The margin
+ * bytes, a definite answer already stored is never sent again, and the venue applies one signed change once. An answer
+ * that is lost (a timeout, or a re-send the venue answers only "duplicate nonce") is settled from the venue's own record
+ * of the change by its signed nonce (`marginChange`), before any key is checked, so a renewed agent key or a venue that
+ * never answers again cannot leave it `sending` while the venue applied it. The margin
  * only ever moves between the person's own free balance and their own position on their own venue account.
  */
 
@@ -414,6 +417,7 @@ export class VenueAutoTopUp {
           stored.lastOutcome.accepted ? null : stored.lastOutcome.refusal.detail,
         );
       }
+      if (await this.appliedAtVenue(row, stored.prepared.nonce)) return settle('added', null);
       if (!this.deps.freeze) throw new Error('the account freeze cannot be read here, so our engine sends no top-up');
       if (await this.deps.freeze.frozen(row.userId)) return;
       const venue = await this.deps.door.venue();
@@ -429,7 +433,10 @@ export class VenueAutoTopUp {
         if (err instanceof VenueRefusalError) return settle('refused', err.refusal.detail);
         throw err;
       }
-      if (!outcome.definite) return;
+      if (!outcome.definite) {
+        if (await this.appliedAtVenue(row, stored.prepared.nonce)) return settle('added', null);
+        return;
+      }
       return settle(outcome.accepted ? 'added' : 'refused', outcome.accepted ? null : outcome.refusal.detail);
     }
     if (!this.deps.freeze) throw new Error('the account freeze cannot be read here, so our engine sends no top-up');
@@ -484,8 +491,35 @@ export class VenueAutoTopUp {
       if (err instanceof VenueRefusalError) return settle('refused', err.refusal.detail);
       throw err;
     }
-    if (!outcome.definite) return; // left sending: read back under the same key on the next pass
+    if (!outcome.definite) {
+      if (await this.appliedAtVenue(row, p.nonce)) return settle('added', null);
+      return; // left sending: read back under the same key on the next pass
+    }
     return settle(outcome.accepted ? 'added' : 'refused', outcome.accepted ? null : outcome.refusal.detail);
+  }
+
+  /**
+   * Whether the venue applied this top-up's signed change, read by its nonce from the venue's own record. False on a
+   * confirmed miss, and false when the record cannot be read: a venue that reads none (it leaves the read out, or refuses
+   * it `not_offered`) or one that is down now. Then the stored bytes are still re-sent under the same key, and until an
+   * answer settles it the top-up stays `sending` and the view says so. A change on record that is not this top-up is
+   * never taken as it.
+   */
+  private async appliedAtVenue(row: AutoTopUpAdd, nonce: string): Promise<boolean> {
+    const venue = await this.deps.door.venue();
+    if (venue.venue.id !== row.venueId || !venue.marginChange) return false;
+    let change: Awaited<ReturnType<NonNullable<UserVenue['marginChange']>>>['value'];
+    try {
+      change = (await venue.marginChange({ venueId: row.venueId, owner: row.owner, subAccount: null }, nonce)).value;
+    } catch (err) {
+      if (err instanceof VenueRefusalError) return false;
+      throw err;
+    }
+    if (change === null) return false;
+    if (change.symbol !== row.symbol || change.direction !== 'add' || compare(change.amount, row.amount) !== 0) {
+      throw new Error(`the venue's margin change under nonce ${nonce} is not top-up ${row.changeKey}; nothing is settled`);
+    }
+    return true;
   }
 
   // ── the view ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -577,7 +611,7 @@ export class VenueAutoTopUp {
       added: formatAmount(added),
       room: formatAmount(floorZero(sub(setting.cap, added))),
       armed: setting.armed,
-      stopped: setting.stopped,
+      stopped: adds.some((a) => a.state === 'sending') ? ('unsettled' as const) : setting.stopped,
     };
   }
 

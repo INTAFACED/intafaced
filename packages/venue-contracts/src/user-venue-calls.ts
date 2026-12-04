@@ -60,6 +60,7 @@ export const USER_VENUE_READS = {
   leverage: { path: '/leverage', args: ['account', 'symbol'] },
   leverageChange: { path: '/leverage-change', args: ['account', 'symbol', 'leverageBps', 'marginMode'] },
   isolatedMargin: { path: '/isolated-margin', args: ['account', 'symbol'] },
+  marginChange: { path: '/margin-change', args: ['account', 'nonce'] },
   accountSummary: { path: '/account-summary', args: ['account'] },
   accountHistory: { path: '/account-history', args: ['account', 'range'] },
   accountMode: { path: '/account-mode', args: ['account'] },
