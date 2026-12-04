@@ -117,13 +117,18 @@ export function AutoTopUpPanel({ owner, symbol, venueName }: { owner: string; sy
   const permission = view?.permission ?? null;
   const state = !setting?.on
     ? t('atuStateOff')
-    : setting.stopped === 'cap'
-      ? t('atuStateCap', { added: setting.added, cap: setting.cap, each: setting.amountEach })
-      : setting.stopped === 'permission_cap' && permission
-        ? t('atuStatePermissionCap', { used: permission.used, cap: permission.cap, each: setting.amountEach })
-        : setting.armed
-          ? t('atuStateWatching', { level: setting.triggerLevel })
-          : t('atuStateWaiting', { level: setting.triggerLevel });
+    : setting.stopped === 'unsettled'
+      ? t('atuStateUnsettled', {
+          venue: view?.venue.name ?? venueName,
+          n: String(view?.topUps.find((u) => u.state === 'sending')?.sequence ?? ''),
+        })
+      : setting.stopped === 'cap'
+        ? t('atuStateCap', { added: setting.added, cap: setting.cap, each: setting.amountEach })
+        : setting.stopped === 'permission_cap' && permission
+          ? t('atuStatePermissionCap', { used: permission.used, cap: permission.cap, each: setting.amountEach })
+          : setting.armed
+            ? t('atuStateWatching', { level: setting.triggerLevel })
+            : t('atuStateWaiting', { level: setting.triggerLevel });
 
   return (
     <section className="lt-stack" aria-label={t('atuTitle', { symbol })} data-testid="auto-top-up">
