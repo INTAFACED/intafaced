@@ -489,6 +489,54 @@ function fitToWindow(el: HTMLDivElement | null) {
   return () => watch.disconnect();
 }
 
+/**
+ * The layout strip uses the bar's free room before it hides a tab, and a mouse wheel reaches the hidden ones (issue
+ * 13360). The bar centres the venue's name between two equal columns while the tabs and the bar's keys each fit their
+ * half; when either needs more, `data-tabs-first` gives the tabs every pixel the name and the keys leave (frame.css).
+ * What the strip needs is read from its content (`scrollWidth`), not from the column it was given, so the choice never
+ * flips back and forth. A wheel turned up or down over a strip that runs past its edge moves it sideways.
+ */
+function fitLayoutStrip(strip: HTMLElement | null) {
+  const bar = strip?.closest<HTMLElement>('.topbar');
+  const left = strip?.closest<HTMLElement>('.topbar-left');
+  if (!strip || !bar || !left || typeof window === 'undefined') return;
+  const extent = (box: Element) => {
+    const parts = [...box.children].map((part) => part.getBoundingClientRect()).filter((one) => one.width > 0);
+    return parts.length ? Math.max(...parts.map((one) => one.right)) - Math.min(...parts.map((one) => one.left)) : 0;
+  };
+  const fit = () => {
+    const style = getComputedStyle(bar);
+    if (style.display !== 'grid') return void bar.removeAttribute('data-tabs-first');
+    const name = bar.querySelector<HTMLElement>('.market-closed')?.offsetWidth ?? 0;
+    const keys = bar.querySelector<HTMLElement>('.topbar-right');
+    const gap = parseFloat(style.columnGap) || 0;
+    const half = (bar.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd) - name - 2 * gap) / 2;
+    const tabs = extent(left) - strip.clientWidth + strip.scrollWidth;
+    bar.toggleAttribute('data-tabs-first', tabs > half + 0.5 || (keys ? extent(keys) : 0) > half + 0.5);
+  };
+  const wheel = (e: WheelEvent) => {
+    if (e.ctrlKey || Math.abs(e.deltaX) >= Math.abs(e.deltaY) || strip.scrollWidth <= strip.clientWidth) return;
+    const unit = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : e.deltaMode === WheelEvent.DOM_DELTA_PAGE ? strip.clientWidth : 1;
+    const before = strip.scrollLeft;
+    strip.scrollLeft += e.deltaY * unit * (getComputedStyle(strip).direction === 'rtl' ? -1 : 1);
+    if (strip.scrollLeft !== before) e.preventDefault();
+  };
+  fit();
+  strip.addEventListener('wheel', wheel, { passive: false });
+  const resized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
+  resized?.observe(bar);
+  const changed = typeof MutationObserver === 'undefined' ? null : new MutationObserver(fit);
+  changed?.observe(bar, { childList: true, subtree: true, characterData: true });
+  document.fonts?.addEventListener?.('loadingdone', fit);
+  return () => {
+    strip.removeEventListener('wheel', wheel);
+    resized?.disconnect();
+    changed?.disconnect();
+    document.fonts?.removeEventListener?.('loadingdone', fit);
+    bar.removeAttribute('data-tabs-first');
+  };
+}
+
 function scrollShownTabIntoStrip(key: HTMLButtonElement | null) {
   const tab = key?.parentElement;
   const strip = tab?.parentElement;
@@ -559,7 +607,7 @@ function LayoutTabs({
   const { id: popover, key: add } = usePopover(adding, () => setAdding(false));
   return (
     <div className="pd-layouts">
-      <nav className="workspace-tabs lt-scroll-row" aria-label={t('Layouts')} data-testid="perps-layouts">
+      <nav className="workspace-tabs lt-scroll-row" aria-label={t('Layouts')} data-testid="perps-layouts" ref={fitLayoutStrip}>
         {state.layouts.map((one, i) => {
           const shown = one.id === state.active;
           return (
