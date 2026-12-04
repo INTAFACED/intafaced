@@ -240,8 +240,11 @@ function RuleForm({
   );
 }
 
-/** The desk's line once today's loss has reached the limit in force (or could not be read with one on); nothing while off. */
-export function DeskDailyLoss({ view }: { view: CountedDailyLoss | null }) {
+/**
+ * The desk's line once today's loss has reached the limit in force (or could not be read with one on); nothing while off.
+ * On the ticket and in the Account panel, each with its own name; its link opens the settings' Daily loss limit page.
+ */
+export function DeskDailyLoss({ view, where = 'ticket' }: { view: CountedDailyLoss | null; where?: 'ticket' | 'account' }) {
   const { t } = dailyLossCopy.useCopy();
   const when = useWhen();
   const active = view?.active ?? null;
@@ -249,9 +252,10 @@ export function DeskDailyLoss({ view }: { view: CountedDailyLoss | null }) {
   const asset = view.asset;
   const limit = amount(active.limit);
   const loss = view.today.loss;
+  const testId = where === 'account' ? 'daily-loss-account' : 'daily-loss-desk';
   if (loss === null)
     return (
-      <p role="alert" className="lt-callout" data-testid="daily-loss-desk" data-state="unread">
+      <p role="alert" className="lt-callout" data-testid={testId} data-state="unread">
         {t('deskUnread', { limit, asset, venue: view.venue.name })} <a href="/trade/risk/rules">{t('openRules')}</a>
       </p>
     );
@@ -260,7 +264,7 @@ export function DeskDailyLoss({ view }: { view: CountedDailyLoss | null }) {
     <p
       role="alert"
       className="lt-callout"
-      data-testid="daily-loss-desk"
+      data-testid={testId}
       data-state={active.mode}
       data-loss={loss}
       data-limit={active.limit}
