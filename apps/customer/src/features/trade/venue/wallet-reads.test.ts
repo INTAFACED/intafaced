@@ -22,6 +22,7 @@ const NAMED = { baseUrl: 'https://api.hyperliquid-testnet.xyz', perpDexs: [] };
 const VENUE: Record<string, unknown> = {
   clearinghouseState: {
     marginSummary: { accountValue: '125.5', totalNtlPos: '0', totalRawUsd: '125.5', totalMarginUsed: '0' },
+    crossMaintenanceMarginUsed: '12.55',
     withdrawable: '100.25',
     assetPositions: [],
     time: 1795435200000,
@@ -175,6 +176,18 @@ describe("the desk's own-wallet reads", () => {
       perps: [{ asset: 'USDC', free: '100.25', locked: '25.25', total: '125.5' }],
       actions: null,
     });
+  });
+
+  it("the account's margin summary, from this browser and none through the door (#12857)", async () => {
+    const sent = testNetwork();
+    const { api, asked } = door({ ...STATUS, walletReads: NAMED });
+    const read = await venueApi(api).accountSummary(OWNER);
+    expect(asked).toEqual([]);
+    expect(sent.map((s) => s.body)).toEqual([{ type: 'clearinghouseState', user: OWNER.toLowerCase() }]);
+    expect(read.ok && read.data.value).toMatchObject({ equity: '125.5', free: '100.25', usedMargin: '0', maintenanceMargin: '12.55' });
+    const plain = door(STATUS);
+    await venueApi(plain.api).accountSummary(OWNER);
+    expect(plain.asked).toEqual(['/venue/account-summary']);
   });
 
   it("the account's value history, every range from one read in this browser and none through the door (#12839)", async () => {

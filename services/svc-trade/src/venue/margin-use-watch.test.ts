@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { compare, parseAmount, type Amount } from '@intafaced/ledger-client/money';
+import { compare, formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client/money';
 import { type UserVenueAccount, type VenueIntent } from '@intafaced/venue-contracts';
 import { TEST_VENUE_MARKETS, TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { marginUseOf } from './desk-snapshot.js';
@@ -98,10 +98,14 @@ async function world(levels: readonly Amount[] | null = LEVELS) {
   const signed: { userId: string; owner: string; subAccount: string | null }[] = [];
   const warnings: MarginUseWarning[] = [];
   const store = new InMemoryMarginUseStore();
+  const kept: { owner: string; equity: string }[] = [];
   const watch = new MarginUseWatch({
     venue: async () => sim,
     accounts: async () => signed,
     store,
+    keepForMarginHistory: async (account, read) => {
+      kept.push({ owner: account.owner, equity: formatAmount(read.value.equity) });
+    },
     publish: async (w) => {
       warnings.push(w);
     },
@@ -109,7 +113,7 @@ async function world(levels: readonly Amount[] | null = LEVELS) {
     now: () => new Date(now),
   });
   const link = (userId: string, account: UserVenueAccount) => signed.push({ userId, owner: account.owner, subAccount: account.subAccount });
-  return { sim, person, watch, warnings, link };
+  return { sim, person, watch, warnings, kept, link };
 }
 
 describe('the margin-use warning, on by default', () => {
@@ -167,6 +171,15 @@ describe('the margin-use warning, on by default', () => {
       `margin-use:${PERSON}:${p.account.venueId}:${p.account.owner}:-:80:0`,
       `margin-use:${PERSON}:${p.account.venueId}:${p.account.owner}:-:80:1`,
     ]);
+  });
+
+  it('keeps each reading for the founders’ margin history, with no desk reading through our door (#12857)', async () => {
+    const w = await world();
+    const p = await w.person('history', 'XCRS-PERP', 'cross');
+    w.link(PERSON, p.account);
+    await w.watch.tick();
+    const { equity } = (await w.sim.accountSummary(p.account)).value;
+    expect(w.kept).toEqual([{ owner: p.account.owner, equity: formatAmount(equity) }]);
   });
 
   it('warns on an isolated position too, with nothing turned on', async () => {

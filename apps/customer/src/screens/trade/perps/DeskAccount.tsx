@@ -47,9 +47,9 @@ export function AccountEdit({ container }: { container: React.RefObject<HTMLElem
 }
 
 /**
- * The desk's account panel, the redesign's: the venue account's equity large, today's change, its value over a range, then
- * the overview (what it can still use, and `figures`, the desk's risk totals and the flatten hold). Every figure is the
- * venue's own; one it doesn't publish says so. Privacy mode masks every figure; the line keeps its shape.
+ * The desk's account panel, the redesign's: the venue account's equity large, today's change, `figures` (the desk's risk
+ * totals and the flatten hold, seen with nothing scrolled), its value over a range, then the overview (what it can still
+ * use). Every figure is the venue's own; one it doesn't publish says so. Privacy mode masks every figure; the line keeps its shape.
  */
 export function AccountInfo({ status, owner, figures }: { status: VenueUp; owner: string | null; figures?: React.ReactNode }) {
   const { t } = deskMarketsCopy.useCopy();
@@ -78,9 +78,13 @@ export function useAccountSummary(owner: string | null) {
 }
 
 /** The account's value and P&L over a range, one read however many panels show it. */
-export function useAccountHistory(owner: string, range: Range) {
+export function useAccountHistory(owner: string | null, range: Range) {
   const venue = useVenueApi();
-  return useVenueRead((signal) => venue.accountHistory(owner, range, signal), `perps-account-history:${owner}:${range}`, VENUE_POLL_MS);
+  return useVenueRead(
+    (signal) => (owner ? venue.accountHistory(owner, range, signal) : Promise.resolve(null)),
+    `perps-account-history:${owner ?? ''}:${range}`,
+    VENUE_POLL_MS,
+  );
 }
 
 function Summary({ status, owner, figures }: { status: VenueUp; owner: string; figures?: React.ReactNode }) {
@@ -125,6 +129,7 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
           <span className="muted">{t('Today')}</span>
         </p>
       )}
+      <div className="account-risk">{figures}</div>
       <ReadProblem failure={summary.failure} venueName={status.venue.displayName} />
       <ReadProblem failure={ranged.failure?.code === NOT_OFFERED ? null : ranged.failure} venueName={status.venue.displayName} />
       <div className="account-line">
@@ -157,16 +162,23 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
             </span>
           </div>
         ))}
-        {figures}
       </div>
     </>
   );
 }
 
-/** Today's change: the day's P&L series, its last point less its first, exact; null with fewer than two points or none published. */
-export function todayChange(pnl: { known: true; value: readonly { value: string }[] } | { known: false } | null): string | null {
+type PnlSeries = { known: true; value: readonly { value: string }[] } | { known: false };
+
+/** The day's P&L: the venue's series, its last point less its first, exact; null with fewer than two points or none published. */
+export function dayPnl(pnl: PnlSeries | null): string | null {
   if (!pnl?.known || pnl.value.length < 2) return null;
-  return displayAmount(subtractDecimals(pnl.value[pnl.value.length - 1]!.value, pnl.value[0]!.value));
+  return subtractDecimals(pnl.value[pnl.value.length - 1]!.value, pnl.value[0]!.value);
+}
+
+/** Today's change as the account panels show it. */
+export function todayChange(pnl: PnlSeries | null): string | null {
+  const change = dayPnl(pnl);
+  return change === null ? null : displayAmount(change);
 }
 
 export function timeText(iso: string): string {

@@ -6,10 +6,11 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BOOK_ROW } from '../../../../../../tooling/ci/desk-perf/desk-perf.mjs';
-import type { VenueMarket, VenuePosition } from '../../../features/trade/venue-api';
+import type { VenueMarket, VenuePosition, VenueUp } from '../../../features/trade/venue-api';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import { DeskViewProvider } from '../futures/desk-view';
+import { AccountInfo } from './DeskAccount';
 import { PerpsChart } from './PerpsChart';
 import { DeskSettingsProvider } from './desk-settings';
 import type { VenueMarketsRead } from '../../charts/venue-charts';
@@ -19,6 +20,15 @@ import { FEATURESETS, describeFeatureset } from '../../charts/featureset';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const AS_OF = '2026-12-01T08:00:00.000Z';
+const STATUS: VenueUp = {
+  enabled: true,
+  available: true,
+  venue: { id: 'test-venue', displayName: 'TEST Venue', proofLevel: 'simulator' },
+  chainId: 84532,
+  builder: null,
+  test: true,
+  routes: false,
+};
 const BTC: VenueMarket = {
   symbol: 'BTC-PERP',
   kind: 'perpetual',
@@ -137,7 +147,7 @@ beforeEach(() => {
       asks: ['60031', '60032', '60033', '60034', '60035', '60036', '60037', '60038', '60039', '60040'].map(level),
       bids: ['60029', '60028', '60027', '60026', '60025', '60024', '60023', '60022', '60021', '60020'].map(level),
     },
-    [`venue-history:${OWNER}:day`]: {
+    [`perps-account-history:${OWNER}:day`]: {
       range: 'day',
       asset: 'USDC-PERP',
       accountValue: { known: false },
@@ -316,8 +326,33 @@ describe('the perp chart panel', () => {
     expect(byId('perps-book-orders').textContent).toContain('2 open orders');
   });
 
+  it("the book column's day P&L and the account panel's Today are one read, so a fill moves both at once (#12871)", () => {
+    const both = (value: string) => {
+      reads[`perps-account-history:${OWNER}:day`] = {
+        range: 'day',
+        asset: 'USDC',
+        accountValue: { known: false },
+        pnl: {
+          known: true,
+          value: [
+            { at: AS_OF, value: '0' },
+            { at: AS_OF, value },
+          ],
+        },
+      };
+      act(() => root.render(null));
+      draw(layers());
+      const column = byId('perps-book-day-pnl').textContent;
+      act(() => root.render(<AccountInfo status={STATUS} owner={OWNER} />));
+      return [column, byId('perps-account-today').textContent];
+    };
+    expect(both('0')).toEqual(['+0.00 USDC', '+0 USDC Today']);
+    expect(both('-0.01001')).toEqual(['−0.01001 USDC', '-0.01001 USDC Today']);
+    expect(new Set(asked.filter((key) => /history:.*:day$/.test(key)))).toEqual(new Set([`perps-account-history:${OWNER}:day`]));
+  });
+
   it('says a day P&L the venue did not publish is not published, never zero; with no position, none', () => {
-    reads[`venue-history:${OWNER}:day`] = { range: 'day', asset: 'USDC', accountValue: { known: false }, pnl: { known: false } };
+    reads[`perps-account-history:${OWNER}:day`] = { range: 'day', asset: 'USDC', accountValue: { known: false }, pnl: { known: false } };
     draw(layers({ position: null }));
     expect(byId('perps-book-day-pnl').textContent).toBe('Not published');
     expect(byId('perps-book-open-pnl').textContent).toBe('—');
@@ -325,7 +360,7 @@ describe('the perp chart panel', () => {
   });
 
   it('says a day P&L the venue did not answer is not read, never zero', () => {
-    failing.add(`venue-history:${OWNER}:day`);
+    failing.add(`perps-account-history:${OWNER}:day`);
     draw(layers());
     expect(byId('perps-book-day-pnl').textContent).toBe('Not read from the venue');
   });

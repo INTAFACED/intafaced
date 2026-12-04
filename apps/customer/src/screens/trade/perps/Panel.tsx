@@ -85,7 +85,9 @@ export function Panel({
         data-grip={grip ? '' : undefined}
         {...grip}
         onPointerDown={(e) => {
-          if (e.target instanceof Element && !e.target.closest('button, input, a')) grip?.onPointerDown?.(e);
+          if (!(e.target instanceof Element)) return;
+          const inOpenMenu = !e.currentTarget.contains(e.target);
+          if (!inOpenMenu && !e.target.closest('button, input, a')) grip?.onPointerDown?.(e);
         }}
       >
         {account ? null : (

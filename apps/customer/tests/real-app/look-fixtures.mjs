@@ -176,6 +176,7 @@ export const REST = {
   'account/trades': () => fills(),
   'orders/open': () => openOrders(),
   'orders/closed': () => closedOrders(),
+  'venue/status': () => ({ enabled: false }),
   // TEST: what the venue reports in that trading account, so Home's Get started has its money step done.
   'venue/balances': () => ({
     venueId: 'test-venue',

@@ -19,6 +19,8 @@ test('judgeLine: CSS colours, sizes and sides', () => {
   eq(css('  color: #3f7dff;'), ['raw colour'], 'hex');
   eq(css('  background: rgba(0, 0, 0, 0.4);'), ['raw colour'], 'rgba');
   eq(css('  color: white;'), ['raw colour'], 'named');
+  eq(css(`    url("data:image/svg+xml,%3Cpath stroke='%23e6e7e8'/%3E")`), ['raw colour'], 'hex inside an image URL');
+  eq(css(`    url("data:image/svg+xml,%3Cpath stroke='currentColor' filter='url(%23add)'/%3E")`), [], 'an image with no colour of its own');
   eq(css('  border: 1px solid black;'), ['raw colour'], 'named in shorthand, 1px hairline passes');
   eq(css('  color: var(--lit-text-1);'), [], 'role token');
   eq(css('  background: rgb(var(--if-bg-rgb) / 0.5);'), [], 'rgb of a token');
@@ -50,7 +52,7 @@ test('judgeLine: CSS colours, sizes and sides', () => {
   eq(css('a[href="#face"] { text-decoration: underline; }'), [], 'an attribute selector is not a colour');
   eq(css('#add,'), [], 'a selector list line');
   eq(css('    #0a0a0a 3%, #ececec 20%,'), ['raw colour'], 'a gradient carried over a line');
-  assert.equal(eq.count, 34, 'every case ran');
+  assert.equal(eq.count, 36, 'every case ran');
 });
 
 test('judgeLine: TS and TSX colours, sizes and sides', () => {

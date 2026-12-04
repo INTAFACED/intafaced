@@ -983,6 +983,37 @@ for (const { width, height, wallet } of [
     }
   });
 
+// With a position open, what every stop and every target would make or lose, and the key that flattens everything, lie
+// inside the account panel as it opens (J-derivatives-32 #1: "at the top").
+test('desk at 1440x900: the stop and target totals and Flatten show whole in the account panel with nothing scrolled', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await page.goto('/trade/perps');
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+
+  const panel = page.getByTestId('perps-account');
+  await expect(panel.getByTestId('venue-risk-targets')).toBeAttached();
+  if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/account-totals-1440.png` });
+  const seen = await panel.evaluate((box) => {
+    const body = box.querySelector('.pd-panel-body');
+    return {
+      scrolled: body.scrollTop,
+      bottom: body.getBoundingClientRect().bottom,
+      parts: ['[data-testid="venue-risk-stops"]', '[data-testid="venue-risk-targets"]', '.xd-hold'].map((id) => ({
+        id,
+        bottom: box.querySelector(id).getBoundingClientRect().bottom,
+      })),
+    };
+  });
+  expect(seen.scrolled).toBe(0);
+  for (const one of seen.parts) expect(one.bottom, `${one.id}: ${JSON.stringify(seen)}`).toBeLessThanOrEqual(seen.bottom + 0.5);
+});
+
 // Every key on a position's own row lies inside the positions panel, none cut at its edge: the narrow column of the
 // default layout at 1440 wide, and Chart focus at 1440 and at 1920.
 for (const { width, height, tab } of [
@@ -1741,6 +1772,11 @@ test('desk at 1440x900: panels added from the gallery are all drawn, and one dra
   const at = (id) => after.find((one) => one.id === id);
   expect(at('perps-depth').x + at('perps-depth').width).toBeLessThanOrEqual(at('perps-chart').x + 1);
   expect(Math.abs(at('perps-depth').y - at('perps-chart').y)).toBeLessThanOrEqual(1);
+
+  // Its menu removes it with a real click: the press on the menu is not a drag of the row it opened from (issue 12872).
+  await page.getByTestId('perps-depth').getByRole('button', { name: 'Panel menu' }).click();
+  await page.getByTestId('perps-depth-remove').click();
+  await expect(page.getByTestId('perps-depth')).toHaveCount(0);
 
   // From scratch: the gallery opens by itself, and each panel picked closes it, so it opens again for the next.
   await page.getByTestId('perps-layout-add').click();

@@ -207,8 +207,10 @@ describe('the closed trades', () => {
     await render(trades(null));
     expect(host.textContent).toBe('Connect the wallet your venue account belongs to, and its closed trades show here.');
     state.userId = null;
+    window.history.replaceState(null, '', '/trade/futures?symbol=ETH-PERP');
     await render(trades());
-    expect(host.querySelector('a')?.getAttribute('href')).toBe('/login?redirect=%2Ftrade%2Fperps');
+    expect(host.querySelector('a')?.getAttribute('href')).toBe('/login?redirect=%2Ftrade%2Ffutures%3Fsymbol%3DETH-PERP');
+    window.history.replaceState(null, '', '/');
     expect(state.calls).toEqual([]);
   });
 
