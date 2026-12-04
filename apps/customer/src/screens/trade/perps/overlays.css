@@ -1166,7 +1166,7 @@
   overflow: visible;
 }
 .pd .lo-ticket [data-testid='perps-ticket'] {
-  --pdt-control-w: 11.4286rem;
+  --pdt-control-w: 10rem;
 }
 .pd .lo-ticket [data-testid='perps-ticket'] [data-testid='venue-ticket'] {
   padding-block-start: 0;
