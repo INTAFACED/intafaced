@@ -1,4 +1,5 @@
-import { Component, Suspense, lazy, type MouseEvent, type ReactNode } from 'react';
+import { Component, Suspense, type MouseEvent, type ReactNode } from 'react';
+import { lazyRoom, retryFailedRooms } from '../shared/lazy-room';
 import { Page, EmptyState, Button } from '../shared/ui';
 import { RoomLoading } from './RoomLoading';
 import { deskPairLabel, findRoom, resolveAlias, roomTitle, type Room } from './navigation';
@@ -32,36 +33,37 @@ import { matchMoreRoute } from '../features/more/more-room-routes';
 const loadPublic = () => import('../features/public/PublicRoutes').then((m) => ({ default: m.PublicRoutes }));
 const loadProtocol = () => import('../features/protocol/ProtocolRoutes').then((m) => ({ default: m.ProtocolRoutes }));
 const loadWeb3Shell = () => import('./Web3Shell').then((m) => ({ default: m.Web3Shell }));
-const PublicRoutes = lazy(loadPublic);
+const PublicRoutes = lazyRoom(loadPublic);
 // A backtest result shared by link (AL-report-03) loads only when one is opened.
-const SharedResultRoute = lazy(() => import('../features/quant/SharedResultRoute'));
-const ProtocolRoutes = lazy(loadProtocol);
-const Web3Shell = lazy(loadWeb3Shell);
-const DevFeatures = lazy(() => import('./DevFeatures').then((m) => ({ default: m.DevFeatures })));
+const SharedResultRoute = lazyRoom(() => import('../features/quant/SharedResultRoute'));
+const ProtocolRoutes = lazyRoom(loadProtocol);
+const Web3Shell = lazyRoom(loadWeb3Shell);
+const DevFeatures = lazyRoom(() => import('./DevFeatures').then((m) => ({ default: m.DevFeatures })));
 // The Volt kit (intafaced issue 9302): every building block in the chosen look, for the owner's one approval. It opens only
 // at `/kit`, which no room or menu links to.
-const VoltKit = lazy(() => import('./kit/VoltKit'));
+const VoltKit = lazyRoom(() => import('./kit/VoltKit'));
 
 class RoomBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   override state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
   }
+  readonly retry = () => {
+    retryFailedRooms();
+    this.setState({ failed: false });
+  };
   override render() {
-    return this.state.failed ? <RoomFailure /> : this.props.children;
+    return this.state.failed ? <RoomFailure retry={this.retry} /> : this.props.children;
   }
 }
-function RoomFailure() {
+function RoomFailure({ retry }: { retry: () => void }) {
   const { t } = appCopy.useCopy();
   return (
     <div className="legacy-room">
       <Page title={t('This room could not open')}>
-        <EmptyState
-          title={t('The interface encountered an error')}
-          action={<Button onClick={() => location.reload()}>{t('Reload the app')}</Button>}
-        >
+        <EmptyState title={t('The interface encountered an error')} action={<Button onClick={retry}>{t('Try again')}</Button>}>
           {t(
-            'Reload to try again. You will need to sign in again. An unconfirmed financial request must still be checked before retrying.',
+            'Try again to open this room. Trying again does not sign you out. An unconfirmed financial request must still be checked before retrying.',
           )}
         </EmptyState>
       </Page>
@@ -238,11 +240,13 @@ export function App() {
     // A signed-in person reading help, status, notices, fees or the developer pages keeps the app header.
     <Shell door={undefined} path={path}>
       {ribbon}
-      <div className="legacy-room">
-        <Suspense fallback={fallback}>
-          <PublicRoutes path={path} SharedResult={SharedResultRoute} framed />
-        </Suspense>
-      </div>
+      <RoomBoundary key={path}>
+        <div className="legacy-room">
+          <Suspense fallback={fallback}>
+            <PublicRoutes path={path} SharedResult={SharedResultRoute} framed />
+          </Suspense>
+        </div>
+      </RoomBoundary>
     </Shell>
   ) : room?.area === 'public' || guestRequest ? (
     <div className="legacy-room">
@@ -272,7 +276,7 @@ export function App() {
   ) : (
     <Shell door={room?.door} path={path}>
       {ribbon}
-      {body}
+      <RoomBoundary key={path}>{body}</RoomBoundary>
     </Shell>
   );
   return (
