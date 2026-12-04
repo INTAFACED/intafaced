@@ -1164,18 +1164,23 @@ jobs:
         if: env.NOTHING != 'true'
         run: pnpm install --frozen-lockfile
 
+      # This run's shard artifacts, each into shards/<artifact name>, the newest of a re-run's two, through the runner's
+      # artifact service, which spends no API call (#13396: the REST download spent one call per shard, 62 on a 60-shard run,
+      # from the hourly budget every merge seal needs). Any failure fails this step, and the merge below is skipped; a run
+      # whose shards uploaded nothing downloads nothing, and the steps below name the missing shards.
+      - name: Download the shards
+        if: env.NOTHING != 'true'
+        timeout-minutes: 20
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: real-app-journeys-shard-*
+          path: ${{ runner.temp }}/shards
       - name: Merge the shards
         if: env.NOTHING != 'true'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SHARD_COUNT: ${{ needs.touch.outputs.count || 8 }}
-          WAIT_BUDGET_MINUTES: 65 # the job's timeout-minutes less the time the later steps need
-        # A spent API budget is waited out until its reset, never swallowed: run 4084 (12 Nov 2026) hit "API rate limit
-        # exceeded for installation" here, saved a report with no report.json, and every pull request's verdict failed on
-        # it. Any other refusal fails this step by name (tooling/ci/shard-download.mjs). It prints the token's budget.
         run: |
           mkdir -p "$RUNNER_TEMP/shards" "$RUNNER_TEMP/blobs" "$RUNNER_TEMP/journeys"
-          node tooling/ci/shard-download.mjs "$RUNNER_TEMP/shards"
           # One folder per shard artifact; the blob keeps its own name, prefixed so two shards never collide.
           for d in "$RUNNER_TEMP"/shards/real-app-journeys-shard-*; do
             [ -d "$d" ] || continue
