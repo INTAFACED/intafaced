@@ -75,9 +75,7 @@ describe("/trade/perps's layouts", () => {
     const field = host.querySelector<HTMLInputElement>('[data-testid="perps-chart"] .pd-panel-search input')!;
     act(() => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight', altKey: true, bubbles: true })));
     expect(shownTab()).toBe('Chart focus');
-    // Synchronous: it draws all six layouts in turn and cannot hang, so its time is CPU alone. On a runner
-    // that is also running several other packages' suites it passed 5 s, so it gets its own limit.
-  }, 20_000);
+  });
 
   it('keeps the same perpetual ticket in view on the Options layout: the option ticket opens over the desk', () => {
     render(perps());
