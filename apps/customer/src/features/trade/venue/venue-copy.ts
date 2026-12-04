@@ -121,6 +121,7 @@ export const venueCopy = defineCopy('trade.venue', {
   'Builder approved': 'Signed, up to {bps} bps',
   'Builder approval not needed': 'Not needed: this order carries no builder fee',
   'Builder none spot buy': 'None: the venue charges no builder fee on a spot buy',
+  'Builder none no fill': 'None: at this price the order would fill nothing now',
   'Builder fee discount': 'Builder fee discount',
   'Builder discount coupon': 'Coupon {code}: {pct}% off our builder fee, never the venue’s',
   'Builder discount rank': 'Your rank: {pct}% off our builder fee, never the venue’s',
