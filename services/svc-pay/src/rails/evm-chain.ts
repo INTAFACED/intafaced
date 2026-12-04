@@ -15,6 +15,7 @@ import {
 } from 'viem';
 import type { Amount } from '@intafaced/ledger-client';
 import type { BroadcastStore } from './broadcast-store.js';
+import type { ChainWatcherCursor } from './chain-watcher.js';
 import {
   DepositAddressCollisionError,
   DepositAddressImportError,
@@ -676,6 +677,17 @@ export class EvmLiveChain implements CryptoChainPort {
         blockNumber: observed.blockNumber,
         logIndex: observed.logIndex,
       }));
+  }
+
+  /**
+   * Every inbound seen and not yet delivered, in a receipt this refresh or not: the watcher's cursor never passes one. A
+   * transfer whose receipt read failed this refresh is here though `drainFinalized` leaves it out.
+   */
+  undeliveredInbound(): ChainWatcherCursor[] {
+    return [...this.observed.entries()]
+      .filter(([key]) => !this.finalizedEmitted.has(key))
+      .sort((a, b) => compareObserved(a[1], b[1]))
+      .map(([, observed]) => ({ blockNumber: observed.blockNumber.toString(), txHash: observed.txHash, logIndex: observed.logIndex }));
   }
 
   /**
