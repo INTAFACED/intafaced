@@ -833,6 +833,8 @@ async function route(
       return sim.bestPrices(str(body, 'symbol'));
     case '/perpetual-prices':
       return sim.perpetualPrices();
+    case '/spot-days':
+      return sim.spotDays();
     case '/trades':
       return sim.trades(str(body, 'symbol'), readLimit(body));
     case '/candles': {

@@ -20,6 +20,8 @@ import { FEATURESETS, describeFeatureset } from '../../charts/featureset';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const AS_OF = '2026-12-01T08:00:00.000Z';
+/** 00:00 UTC of AS_OF's day: where the account's day P&L starts. */
+const DAY_START = '2026-12-01T00:00:00.000Z';
 const STATUS: VenueUp = {
   enabled: true,
   available: true,
@@ -74,6 +76,12 @@ const candle = (hour: number, open: string, close: string) => ({
   baseVolume: '3',
 });
 
+// The venue's own 24h move, the one the markets list shows: the head shows this, not a move it works out.
+let dayTicker: Record<string, unknown> | undefined;
+vi.mock('../../../data', async (original) => ({
+  ...(await original<typeof import('../../../data')>()),
+  useVenueTickers: () => ({ status: 'ready', asOf: 0, data: { value: dayTicker ? { 'BTC-PERP': dayTicker } : {} } }),
+}));
 let reads: Record<string, unknown>;
 let asked: string[];
 let failing: Set<string>;
@@ -154,7 +162,7 @@ beforeEach(() => {
       pnl: {
         known: true,
         value: [
-          { at: AS_OF, value: '0' },
+          { at: DAY_START, value: '0' },
           { at: AS_OF, value: '-12.5' },
         ],
       },
@@ -201,12 +209,19 @@ const byId = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id
 const press = (el: Element) => act(() => (el as HTMLElement).click());
 
 describe('the perp chart panel', () => {
-  it("heads the panel with the venue's last price and the change from the chart's first open to its last close, naming when it starts", () => {
+  it("heads the panel with the venue's last price and the venue's own 24h change, the markets list's, named 24h", () => {
+    dayTicker = { symbol: 'BTC-PERP', last: '58847', mark: '58847', change: '-3813', changePct: '-0.0608' };
     draw(layers());
     expect(byId('perps-chart-last').textContent).toBe('60,030');
-    // The span shows in the visible words, so the change never reads as the day's move.
-    expect(byId('perps-chart-change').textContent).toBe('+2,030 (+3.50%) since 01 Dec, 01:00 UTC');
-    expect(byId('perps-chart-change').dataset.direction).toBe('up');
+    // Not the chart's own first-open-to-last-close move (+2,030 here): one rule for the list and the head.
+    expect(byId('perps-chart-change').textContent).toBe('−3,813 (−6.08%) 24h');
+    expect(byId('perps-chart-change').dataset.direction).toBe('down');
+  });
+
+  it('shows no change in the head while the venue publishes no 24h move', () => {
+    dayTicker = undefined;
+    draw(layers());
+    expect(host.querySelector('[data-testid="perps-chart-change"]')).toBeNull();
   });
 
   it('asks the venue for exactly the range picked, at the interval that spans it', () => {
@@ -335,7 +350,7 @@ describe('the perp chart panel', () => {
         pnl: {
           known: true,
           value: [
-            { at: AS_OF, value: '0' },
+            { at: DAY_START, value: '0' },
             { at: AS_OF, value },
           ],
         },
@@ -349,6 +364,32 @@ describe('the perp chart panel', () => {
     expect(both('0')).toEqual(['+0.00 USDC', '+0 USDC Today']);
     expect(both('-0.01001')).toEqual(['−0.01001 USDC', '-0.01001 USDC Today']);
     expect(new Set(asked.filter((key) => /history:.*:day$/.test(key)))).toEqual(new Set([`perps-account-history:${OWNER}:day`]));
+  });
+
+  it('"Today" is the result since 00:00 UTC, not the venue\'s rolling day: 0 yesterday, 50 at the start of today, 60 now is +10 (#12971)', () => {
+    const day = (value: { at: string; value: string }[]) => {
+      reads[`perps-account-history:${OWNER}:day`] = {
+        range: 'day',
+        asset: 'USDC',
+        accountValue: { known: false },
+        pnl: { known: true, value },
+      };
+      act(() => root.render(null));
+      draw(layers());
+      const column = byId('perps-book-day-pnl').textContent;
+      act(() => root.render(<AccountInfo status={STATUS} owner={OWNER} />));
+      return [column, byId('perps-account-today').textContent];
+    };
+    const yesterday = { at: '2026-11-30T07:00:00.000Z', value: '0' };
+    expect(day([yesterday, { at: '2026-12-01T00:00:00.000Z', value: '50' }, { at: AS_OF, value: '60' }])).toEqual([
+      '+10.00 USDC',
+      '+10 USDC Today',
+    ]);
+    // No point near 00:00 UTC: the day's start isn't in the series, so no figure, never the whole window's.
+    expect(day([yesterday, { at: '2026-12-01T03:00:00.000Z', value: '50' }, { at: AS_OF, value: '60' }])).toEqual([
+      'Not published',
+      'The venue publishes no change for today.',
+    ]);
   });
 
   it('says a day P&L the venue did not publish is not published, never zero; with no position, none', () => {

@@ -4,10 +4,10 @@ import { defineCopy } from '../../../shared/i18n';
 export const perpsChartCopy = defineCopy('trade.perps.chart', {
   'Last price': 'Last price',
   'No print': 'No trades on the venue',
-  Change: '{diff} ({pct}%)',
+  Change: '{diff} ({pct})',
   'Change no pct': '{diff}',
-  Since: 'since {time}',
-  'Change name': 'Change over the chart, from its first open to its last close',
+  'Day window': '24h',
+  'Change name': "Change over the last 24 hours, from the venue's price 24 hours ago: the markets list's rule",
   'Drawing tools': 'Drawing tools',
   Indicators: 'Indicators',
   Comparisons: 'Comparisons',

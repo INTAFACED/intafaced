@@ -297,6 +297,95 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
     expect(await door.stored(person, spotKeys.fire(store.rows.get(frozen.conditional.id)!))).toBeNull();
   });
 
+  /** An operator stops routing new orders to the test's market: our own door refuses every new order on it. */
+  async function stopRouting() {
+    expect(
+      await listings.appendListing({
+        venueId,
+        symbol: SYM,
+        version: 2,
+        change: 'routing',
+        opensAt: new Date('2026-01-01T00:00:00.000Z'),
+        delistsAt: null,
+        routing: 'stop',
+        approvalId: `test-routing-stop:${venueId}:${SYM}`,
+        proposerId: 'TEST fixture',
+        approverId: 'TEST fixture approval',
+        executorId: 'TEST fixture',
+        reason: 'TEST fixture routing stop',
+        recordedAt: new Date(),
+      }),
+    ).toBe('written');
+  }
+  const ROUTING_STOPPED = () => `INTAFACED stopped routing new orders to ${SYM}`;
+
+  it('a stop our own door refuses (routing stopped) fails with the reason in words, sends nothing and can be cleared', async () => {
+    await approveAgent();
+    const made = await s.create(person, req({ kind: 'stop_limit', triggerPrice: '95', limitPrice: '94' }), REGION);
+    if (made.restsOn !== 'engine') throw new Error('expected the engine');
+    await stopRouting();
+    await printAt('94.5');
+    await s.tick();
+    const row = store.rows.get(made.conditional.id)!;
+    expect(row).toMatchObject({ status: 'failed', failure: ROUTING_STOPPED() });
+    // Nothing was prepared or sent under the stop's key, and nothing of the person's rests or is locked.
+    expect(await door.stored(person, spotKeys.fire(row))).toBeNull();
+    expect((await sim.openOrders(account())).value.filter((o) => o.symbol === SYM)).toEqual([]);
+    expect((await balance(BASE)).locked).toBe(a('0'));
+    // It is no longer live: the next pass leaves it, and a cancel answers that it is final, not "already firing".
+    await s.tick();
+    expect(store.rows.get(row.id)).toMatchObject({ status: 'failed' });
+    const view = (await s.list(person, owner)).find((c) => c.id === row.id)!;
+    expect(view.legs[0]).toMatchObject({ role: 'stop', status: 'failed' });
+    expect(await refused(s.cancel(person, row.id))).toMatchObject({ code: 'trade.spot_conditional_final', status: 409 });
+  });
+
+  it('a stop-market with no bid to bound it fails with the reason in words instead of staying triggered', async () => {
+    await approveAgent();
+    const made = await s.create(person, req({ kind: 'stop_market', triggerPrice: '95' }), REGION);
+    if (made.restsOn !== 'engine') throw new Error('expected the engine');
+    // The print at 94 takes the only bid there is: the stop crosses on a book with no bid to bound a market sell.
+    await printAt('94');
+    await s.tick();
+    const row = store.rows.get(made.conditional.id)!;
+    expect(row).toMatchObject({
+      status: 'failed',
+      failure: `${SYM} has no bid on the venue to bound a market sell by the price protection; place a limit order`,
+    });
+    expect(await door.stored(person, spotKeys.fire(row))).toBeNull();
+  });
+
+  it('an OCO whose stop loss our own door refuses keeps its take profit resting, fails in words, and a cancel takes the take profit down', async () => {
+    await approveAgent();
+    const made = await s.create(person, req({ kind: 'oco', takeProfitPrice: '110', triggerPrice: '95' }), REGION);
+    if (made.restsOn !== 'engine') throw new Error('expected the engine');
+    const row = store.rows.get(made.conditional.id)!;
+    expect((await balance(BASE)).locked).toBe(a('1'));
+    // A resting bid below the print: the stop loss would have a price to be bounded by, so routing alone refuses it.
+    await outside(buyer, { symbol: SYM, side: 'buy', type: 'limit', amount: a('1'), price: a('93'), timeInForce: 'GTC' });
+    await stopRouting();
+    await printAt('94');
+    await s.tick();
+    expect(store.rows.get(row.id)).toMatchObject({
+      status: 'failed',
+      failure: `${ROUTING_STOPPED()}; the take profit was left resting`,
+    });
+    // The take profit was never cancelled: one of the two still protects the position, on its one venue lock.
+    expect(await order(spotKeys.leg(row, 'tp'))).toMatchObject({ status: 'open', amount: a('1'), price: a('110') });
+    expect((await balance(BASE)).locked).toBe(a('1'));
+    expect(await door.stored(person, spotKeys.fire(row))).toBeNull();
+    const failed = (await s.list(person, owner)).find((c) => c.id === row.id)!;
+    expect(failed.legs).toEqual([
+      expect.objectContaining({ role: 'take_profit', status: 'open' }),
+      expect.objectContaining({ role: 'stop_loss', status: 'failed' }),
+    ]);
+    // The person clears it: the take profit is cancelled on the venue and its lock released.
+    const cleared = await s.cancel(person, row.id);
+    expect(cleared.legs[0]).toMatchObject({ role: 'take_profit', status: 'cancelled', locked: '0' });
+    expect(await order(spotKeys.leg(row, 'tp'))).toMatchObject({ status: 'canceled' });
+    expect((await balance(BASE)).locked).toBe(a('0'));
+  });
+
   it('a sell OCO rests its take profit on one venue lock; a replay is the same group; a full take-profit fill cancels the stop loss once', async () => {
     await approveAgent();
     const body = req({ kind: 'oco', takeProfitPrice: '110', triggerPrice: '95' });
