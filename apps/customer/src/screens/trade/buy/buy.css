@@ -1,567 +1,149 @@
 /*
- * Simple Buy / Sell (UI-SPEC 5.9) and the pieces Convert shares (pickers, the review rows, the pending note).
- * Only --if-* tokens: no colour values live here. The whole file is in `@layer components`, as Home's is: unlayered CSS
- * beats every layer, and an unlayered rule once turned a kit button's dark label white (critic H1).
+ * Buy and sell (/trade/buy) and the coin page's buy card (/coin/:asset) as the trading desk's order ticket
+ * (screens/trade/perps/ticket.css): the Buy/Sell switch at the top with the chosen side in its own colour, one row per
+ * field with its words at the start and its control at the end, quiet rows, the estimate set off by a rule and the send
+ * key at the foot. The switch and the small keys are the kit's dense ticket (data-lit-ticket='dense' on the card).
+ * Only the look changes: the markup, words, names and order flow are BuyCard's, and the check before an order is sent
+ * (the review dialog) is untouched. Every colour, font and radius is a kit role; sizes with no role are rem (the app's
+ * 14px root).
  */
-@layer theme, base, components, utilities;
-@layer components {
-  .if-buy {
-    width: min(var(--if-container-max), calc(100% - 56px));
-    margin: 0 auto;
-    padding: 0 0 var(--if-space-16);
-    color: var(--if-fg);
-    font-family: var(--if-font-ui);
-  }
-  .if-buy *,
-  .buy-card * {
-    box-sizing: border-box;
-  }
-  .if-buy :where(a) {
-    color: inherit;
-    text-decoration: none;
-  }
-  .if-buy :where(h1, h2, p, dl, dd, ul) {
-    margin: 0;
-    padding: 0;
-  }
 
-  /* Breadcrumb row, 56 high */
-  .buy-crumbs {
-    display: flex;
-    align-items: center;
-    gap: var(--if-space-2);
-    height: 56px;
-    font: 400 var(--if-text-sm)/var(--if-leading-sm) var(--if-font-ui);
-    color: var(--if-fg-2);
-  }
-  .buy-crumbs a:hover {
-    color: var(--if-fg);
-  }
-  .buy-crumbs [aria-current='page'] {
-    color: var(--if-fg);
-  }
-  .buy-crumbs__history {
-    margin-left: auto;
-    padding: var(--if-space-1-5) var(--if-space-3);
-    border-radius: var(--if-r-pill);
-    transition: background-color var(--if-t-fast) var(--if-ease);
-  }
-  .buy-crumbs__history:hover {
-    background: var(--if-hover);
-  }
-  .if-buy a:focus-visible,
-  .if-buy button:focus-visible {
-    outline: 2px solid var(--if-focus);
-    outline-offset: 2px;
-  }
+/* The card: one flat panel with a hairline edge and the desk's small corners. */
+[data-testid='buy-card'] {
+  --buy-control-w: 10rem;
+  --buy-radius: 0.2857rem;
+  --buy-size: 0.9286rem;
+  --buy-small: 0.7857rem;
+  gap: var(--lit-gap-item);
+  padding: var(--lit-pad-panel);
+  border: 1px solid var(--lit-line);
+  border-radius: var(--buy-radius);
+  background: var(--lit-solid-bg);
+  box-shadow: none;
+  font-family: var(--lit-font-ui);
+  font-size: var(--buy-size);
+}
+[data-testid='buy-card'] .lt-stack {
+  gap: var(--lit-gap-item);
+}
 
-  /* Two columns: headline left, card 450 right */
-  .buy-grid {
+/* The amount: its words at the start, the box at the end, the figure in the desk's mono numerals. */
+[data-testid='buy-card'] .lt-field:not(:has(> input:is([type='checkbox'], [type='radio']))) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, var(--buy-control-w));
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+[data-testid='buy-card'] .lt-field > label {
+  grid-column: 1;
+  color: var(--lit-text-1);
+  font-size: var(--buy-size);
+}
+[data-testid='buy-card'] .lt-field :is(input:not([type='checkbox'], [type='radio']), select) {
+  grid-column: 2;
+  min-block-size: var(--lit-control-h);
+  padding-inline: 0.5714rem;
+  border: 1px solid transparent;
+  border-radius: var(--buy-radius);
+  background-color: var(--lit-solid-bg-raised);
+  color: var(--lit-text-1);
+  font-size: var(--buy-size);
+}
+[data-testid='buy-card'] .lt-field input[inputmode] {
+  text-align: end;
+  font-family: var(--lit-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+[data-testid='buy-card'] .lt-field :is(input, select):hover {
+  border-color: var(--lit-line);
+}
+[data-testid='buy-card'] .lt-field :is(input, select):focus-visible {
+  outline: 2px solid var(--lit-focus);
+  outline-offset: -2px;
+}
+[data-testid='buy-card'] .lt-field > :is(small, p) {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: var(--buy-small);
+}
+
+/* The quiet lines (the estimate in coins, Available, the stale note): small, at the end like a ticket's notes. */
+[data-testid='buy-card'] .lt-hint {
+  margin: 0;
+  color: var(--lit-text-3);
+  font-size: var(--buy-small);
+}
+[data-testid='buy-card'] [data-testid='approx'] {
+  font-family: var(--lit-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+[data-testid='buy-card'] [data-testid='approx'][data-tone='up'] {
+  color: var(--lit-up-text);
+}
+
+/* The coin and pay-with rows: one ticket row each, words at the start, on the raised ground. */
+[data-testid='buy-card'] [data-testid='buy-row'] {
+  justify-content: flex-start;
+  gap: 0.5714rem;
+  min-block-size: var(--lit-control-h);
+  padding-block: 0.25rem;
+  padding-inline: 0.5714rem;
+  border-radius: var(--buy-radius);
+  text-align: start;
+}
+[data-testid='buy-card'] [data-testid='buy-row__text'] {
+  flex: 1 1 auto;
+  gap: 0;
+  min-inline-size: 0;
+}
+[data-testid='buy-card'] [data-testid='buy-row'][data-static] {
+  padding-inline: 0;
+}
+
+/* The estimate: label and value rows, the figures in mono, set off from the fields by a rule. */
+[data-testid='buy-card'] .lt-kv {
+  margin: 0;
+  padding-block-start: 0.5rem;
+  border-block-start: 1px solid var(--lit-line);
+  font-size: var(--buy-small);
+}
+[data-testid='buy-card'] .lt-kv > div {
+  min-block-size: 1.75rem;
+  padding-block: 0.25rem;
+  border-block-end: 0;
+}
+[data-testid='buy-card'] .lt-kv dt {
+  color: var(--lit-text-3);
+}
+[data-testid='buy-card'] .lt-kv dd {
+  color: var(--lit-text-1);
+  font-family: var(--lit-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+[data-testid='buy-card'] .lt-kv dd [data-testid='price-freshness'] {
+  font-family: var(--lit-font-ui);
+}
+
+/* Buy and sell: the room on the desk's grid, the ticket a fixed column beside the orders it makes (the kit's ticket
+   beside its work), so no box sits in a box and no half of the page stands empty. */
+[data-testid='if-buy'] [data-region='step'] {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+[data-testid='if-buy'] [data-testid='buy-desk'] > .lt-room {
+  padding: 0;
+}
+@container room (min-width: 1024px) {
+  [data-testid='if-buy'] .lt-grid-flow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  [data-testid='if-buy'] [data-testid='buy-desk'] {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 450px;
-    column-gap: var(--if-space-24);
+    grid-template-columns: 22.5rem minmax(0, 1fr);
     align-items: start;
-    padding-top: var(--if-space-14);
-  }
-  .buy-hero h1 {
-    font-size: var(--if-text-hero);
-    line-height: var(--if-leading-hero);
-    font-weight: var(--if-weight-hero);
-    letter-spacing: var(--if-tracking-tight);
-    max-width: 560px;
-  }
-  .buy-hero p {
-    margin-top: var(--if-space-6);
-    max-width: 520px;
-    font-size: var(--if-text-lg);
-    line-height: var(--if-leading-lg);
-    font-weight: 400;
-    color: var(--if-fg-2);
-  }
-
-  /* The card */
-  .buy-card {
-    width: 100%;
-    max-width: 450px;
-    padding: var(--if-space-6);
-    border: 1px solid var(--if-line);
-    border-radius: var(--if-r-lg);
-    background: var(--if-panel);
-    color: var(--if-fg);
-    font-family: var(--if-font-ui);
-  }
-  .buy-card[data-compact] {
-    max-width: 288px;
-    padding: var(--if-space-4);
-  }
-  .buy-card :where(h2, p, dl, dd) {
-    margin: 0;
-    padding: 0;
-  }
-  .buy-card__skeleton {
-    display: flex;
-    flex-direction: column;
-    gap: var(--if-space-4);
-  }
-  .buy-card__skeleton .buy-card__field {
-    background: var(--if-field);
-  }
-  .buy-skel {
-    background: var(--if-field);
-  }
-  .buy-form {
-    display: flex;
-    flex-direction: column;
-    gap: var(--if-space-4);
-  }
-  .buy-form__top {
-    display: flex;
-  }
-  .buy-form__amount {
-    display: flex;
-    flex-direction: column;
-    gap: var(--if-space-1);
-    padding: var(--if-space-4) 0 var(--if-space-2);
-  }
-  .buy-form__amount [data-slot='amount-input'] {
-    align-items: stretch;
-  }
-  /* The kit centres the hero amount with a utility class, which beats this layer; the spec right-aligns it (OKX), so this
-     one declaration is !important: an important rule in an earlier layer beats a normal one in a later layer. */
-  .buy-form__amount [data-slot='amount-input'] > div:first-child {
-    justify-content: flex-end !important;
-  }
-  /* The kit's focus ring is a square box that sticks out past the card padding (critic L3). The ring is an outline on the
-     field's first child div (not on the [data-slot] root), set by kit utility classes that beat this layer, so these two
-     declarations are !important (an earlier layer's important rule wins). */
-  .buy-form__amount [data-slot='amount-input'] > div:first-child {
-    border-radius: var(--if-r-md) !important;
-  }
-  .buy-form__amount [data-slot='amount-input'] > div:first-child:has(input:focus-visible) {
-    outline-offset: -2px !important;
-  }
-  .buy-form__approx {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: var(--if-space-3);
-    flex-wrap: wrap;
-    font: 400 var(--if-text-sm)/var(--if-leading-sm) var(--if-font-ui);
-    color: var(--if-fg-2);
-  }
-  .buy-form__approx [data-tone='up'] {
-    color: var(--if-up-text);
-  }
-  .buy-form__swap {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--if-space-1-5);
-    height: 24px;
-    padding: 0 var(--if-space-2-5);
-    border: 0;
-    border-radius: var(--if-r-pill);
-    background: var(--if-field);
-    color: var(--if-fg-2);
-    font: 500 var(--if-text-xs)/var(--if-leading-xs) var(--if-font-ui);
-    cursor: pointer;
-    transition:
-      background-color var(--if-t-fast) var(--if-ease),
-      color var(--if-t-fast) var(--if-ease);
-  }
-  .buy-form__swap:hover {
-    background: var(--if-raised);
-    color: var(--if-fg);
-  }
-
-  /* Two list rows, 56 each */
-  .buy-form__rows {
-    display: flex;
-    flex-direction: column;
-    border-radius: var(--if-r-md);
-    background: var(--if-raised);
-    overflow: hidden;
-  }
-  .buy-row {
-    display: flex;
-    align-items: center;
-    gap: var(--if-space-3);
-    min-height: 56px;
-    padding: var(--if-space-2) var(--if-space-4);
-    border: 0;
-    background: transparent;
-    color: var(--if-fg);
-    font: inherit;
-    text-align: left;
-    width: 100%;
-  }
-  .buy-row + .buy-row {
-    border-top: 1px solid var(--if-line);
-  }
-  button.buy-row {
-    cursor: pointer;
-    transition: background-color var(--if-t-fast) var(--if-ease);
-  }
-  button.buy-row:hover {
-    background: var(--if-pill-active);
-  }
-  .buy-row__text {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    flex: 1;
-  }
-  .buy-row__label {
-    font: 500 var(--if-text-base)/var(--if-leading-base) var(--if-font-ui);
-  }
-  .buy-row__value {
-    font: 400 var(--if-text-sm)/var(--if-leading-sm) var(--if-font-ui);
-    color: var(--if-fg-2);
-  }
-  .buy-row__name {
-    color: var(--if-fg-3);
-  }
-  .buy-row__aside {
-    font: 400 var(--if-text-sm)/var(--if-leading-sm) var(--if-font-ui);
-    color: var(--if-fg-2);
-    text-align: right;
-    white-space: nowrap;
-  }
-  /* The Buy card at 288 wide: the "Available …" line wraps under the pay-with select instead of running over it. */
-  .buy-card[data-compact] .buy-row[data-static] {
-    flex-wrap: wrap;
-    row-gap: 0;
-  }
-  .buy-card[data-compact] .buy-row[data-static] .buy-row__aside {
-    flex-basis: 100%;
-    text-align: left;
-  }
-  .buy-row__chev {
-    color: var(--if-fg-2);
-    flex-shrink: 0;
-  }
-  .buy-row__select {
-    margin-left: -2px;
-  }
-
-  /* Estimated price and fee */
-  .buy-form__summary {
-    display: flex;
-    flex-direction: column;
-    gap: var(--if-space-2);
-    padding: 0 var(--if-space-1);
-  }
-  .buy-form__summary > div {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: var(--if-space-4);
-    font: 400 var(--if-text-sm)/var(--if-leading-sm) var(--if-font-ui);
-  }
-  .buy-form__summary dt {
-    color: var(--if-fg-2);
-  }
-  .buy-form__summary dd {
-    color: var(--if-fg);
-    font-variant-numeric: tabular-nums;
-    text-align: right;
-  }
-
-  /* Price line: the figure and its freshness chip */
-  .buy-form__summary dd {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--if-space-2);
-  }
-
-  /* All-in cost block, between the price line and the Review button */
-  .buy-cost {
-    padding: 0 var(--if-space-1);
-  }
-
-  /* Your orders: below the hero + card row, at the same container width */
-  .buy-orders {
-    margin-top: var(--if-space-12);
-    display: flex;
-    flex-direction: column;
-    gap: var(--if-space-3);
-  }
-  .buy-orders__head {
-    display: flex;
-    align-items: center;
-    gap: var(--if-space-4);
-  }
-  .buy-orders__head > div {
-    margin-right: auto;
-  }
-  .buy-orders__head h2 {
-    font: 600 var(--if-text-lg) / var(--if-leading-lg) var(--if-font-ui);
-  }
-  .buy-orders__head p {
-    font: 400 var(--if-text-sm)/var(--if-leading-sm) var(--if-font-ui);
-    color: var(--if-fg-2);
-  }
-  .buy-orders__notice {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--if-space-3);
-    padding: var(--if-space-2) var(--if-space-3);
-    border: 1px solid var(--if-line);
-    border-radius: var(--if-r-md);
-    font: 400 var(--if-text-sm)/var(--if-leading-sm) var(--if-font-ui);
-  }
-  .buy-orders__reasons {
-    list-style: none;
-    font: 400 var(--if-text-xs)/var(--if-leading-xs) var(--if-font-ui);
-    color: var(--if-fg-2);
-  }
-
-  /* States inside the card sit left-aligned, like Home's (critic M7) */
-  .buy-state {
-    align-items: flex-start;
-    padding: 0;
-    text-align: left;
-  }
-  .buy-pending {
-    display: flex;
-    flex-direction: column;
-    gap: var(--if-space-1);
-    padding: var(--if-space-4);
-    border: 1px solid var(--if-line-strong);
-    border-radius: var(--if-r-md);
-    background: transparent;
-  }
-  .buy-pending__title {
-    font: 600 var(--if-text-base)/var(--if-leading-base) var(--if-font-ui);
-  }
-  .buy-pending__body {
-    font: 400 var(--if-text-sm)/var(--if-leading-sm) var(--if-font-ui);
-    color: var(--if-fg-2);
-  }
-  .buy-pending__actions {
-    display: flex;
-    gap: var(--if-space-2);
-    margin-top: var(--if-space-3);
-    flex-wrap: wrap;
-  }
-
-  /* Result */
-  .buy-receipt {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: var(--if-space-4);
-    text-align: center;
-  }
-  .buy-receipt__badge {
-    align-self: center;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 56px;
-    height: 56px;
-    border-radius: var(--if-r-pill);
-    font-size: var(--if-text-2xl);
-    font-weight: 700;
-  }
-  .buy-receipt__badge[data-tone='ok'] {
-    background: var(--if-up-bg);
-    color: var(--if-up-text);
-  }
-  .buy-receipt__badge[data-tone='neutral'] {
-    background: var(--if-field);
-    color: var(--if-fg-2);
-  }
-  .buy-receipt__title {
-    font-size: var(--if-text-xl);
-    line-height: var(--if-leading-xl);
-    font-weight: var(--if-weight-xl);
-  }
-  .buy-receipt__body {
-    font: 400 var(--if-text-base)/var(--if-leading-base) var(--if-font-ui);
-    color: var(--if-fg-2);
-  }
-  .buy-receipt__rows {
-    display: flex;
-    flex-direction: column;
-    gap: var(--if-space-2);
-    padding: var(--if-space-4);
-    border-radius: var(--if-r-md);
-    background: var(--if-raised);
-    text-align: left;
-  }
-  .buy-receipt__rows > div {
-    display: flex;
-    justify-content: space-between;
-    gap: var(--if-space-4);
-    font: 400 var(--if-text-sm)/var(--if-leading-sm) var(--if-font-ui);
-  }
-  .buy-receipt__rows dt {
-    color: var(--if-fg-2);
-  }
-  .buy-receipt__rows dd {
-    font-variant-numeric: tabular-nums;
-  }
-  .buy-receipt__actions {
-    display: flex;
-    flex-direction: column;
-    gap: var(--if-space-2);
-    margin-top: var(--if-space-2);
-  }
-
-  /* Review dialog (portal: no .if-buy ancestor) */
-  .buy-dialog__rows {
-    display: flex;
-    flex-direction: column;
-    gap: var(--if-space-3);
-    margin: 0;
-    padding: var(--if-space-4);
-    border-radius: var(--if-r-md);
-    background: var(--if-field);
-  }
-  .buy-dialog__row {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: var(--if-space-4);
-    font: 400 var(--if-text-sm)/var(--if-leading-sm) var(--if-font-ui);
-  }
-  .buy-dialog__row dt {
-    color: var(--if-fg-2);
-    flex-shrink: 0;
-  }
-  .buy-dialog__row dd {
-    margin: 0;
-    text-align: right;
-    font-variant-numeric: tabular-nums;
-    color: var(--if-fg);
-  }
-  .buy-dialog__row[data-strong] dd {
-    font: 600 var(--if-text-md)/var(--if-leading-md) var(--if-font-ui);
-  }
-  .buy-dialog__note {
-    margin: var(--if-space-3) 0 0;
-    padding: var(--if-space-3);
-    border-radius: var(--if-r-sm);
-    background: var(--if-lime-soft);
-    font: 500 var(--if-text-sm)/var(--if-leading-sm) var(--if-font-ui);
-    color: var(--if-fg);
-  }
-  .buy-dialog__error {
-    margin: var(--if-space-3) 0 0;
-    font: 400 var(--if-text-sm)/var(--if-leading-sm) var(--if-font-ui);
-    color: var(--if-down-text);
-  }
-
-  /* Asset picker (portal) */
-  .picker {
-    max-width: 420px;
-  }
-  .picker__search {
-    display: flex;
-    align-items: center;
-    gap: var(--if-space-2);
-    height: 40px;
-    padding: 0 var(--if-space-3);
-    border-radius: var(--if-r-sm);
-    background: var(--if-field);
-    color: var(--if-fg-2);
-  }
-  .picker__search:focus-within {
-    outline: 2px solid var(--if-focus);
-    outline-offset: 2px;
-  }
-  .picker__search input {
-    flex: 1;
-    min-width: 0;
-    border: 0;
-    outline: 0;
-    background: transparent;
-    color: var(--if-fg);
-    font: 400 var(--if-text-base)/var(--if-leading-base) var(--if-font-ui);
-  }
-  .picker__search input::placeholder {
-    color: var(--if-fg-3);
-  }
-  .picker__list {
-    list-style: none;
-    margin: var(--if-space-3) -8px 0;
-    padding: 0;
-    max-height: 340px;
-    overflow-y: auto;
-  }
-  .picker__row {
-    display: flex;
-    align-items: center;
-    gap: var(--if-space-3);
-    width: 100%;
-    min-height: 56px;
-    padding: var(--if-space-2);
-    border: 0;
-    border-radius: var(--if-r-md);
-    background: transparent;
-    color: var(--if-fg);
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-    transition: background-color var(--if-t-fast) var(--if-ease);
-  }
-  .picker__row:hover,
-  .picker__row[aria-pressed='true'] {
-    background: var(--if-hover);
-  }
-  .picker__row:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
-  }
-  .picker__row:focus-visible {
-    outline: 2px solid var(--if-focus);
-    outline-offset: -2px;
-  }
-  .picker__names {
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-    min-width: 0;
-  }
-  .picker__ticker {
-    font: 500 var(--if-text-base)/var(--if-leading-base) var(--if-font-ui);
-  }
-  .picker__name {
-    font: 400 var(--if-text-xs)/var(--if-leading-xs) var(--if-font-ui);
-    color: var(--if-fg-2);
-  }
-  .picker__detail {
-    font: 400 var(--if-text-sm)/var(--if-leading-sm) var(--if-font-ui);
-    color: var(--if-fg-2);
-    font-variant-numeric: tabular-nums;
-    text-align: right;
-  }
-  .picker__none {
-    margin: var(--if-space-4) 0 0;
-    font: 400 var(--if-text-base)/var(--if-leading-base) var(--if-font-ui);
-    color: var(--if-fg-2);
-    text-align: center;
-  }
-
-  /* Between 768 and 1279 the two columns stack closer; below 768 the page must not break */
-  @media (max-width: 1100px) {
-    .buy-grid {
-      column-gap: var(--if-space-12);
-    }
-  }
-  @media (max-width: 880px) {
-    .buy-grid {
-      grid-template-columns: minmax(0, 1fr);
-      row-gap: var(--if-space-8);
-      padding-top: var(--if-space-4);
-    }
-    .buy-hero h1 {
-      font-size: var(--if-text-2xl);
-      line-height: var(--if-leading-2xl);
-    }
-    .buy-card {
-      max-width: none;
-    }
+    gap: var(--lit-gap-section);
   }
 }
