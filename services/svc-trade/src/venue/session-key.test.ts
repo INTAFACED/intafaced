@@ -680,7 +680,7 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
   });
 });
 
-// #13121, J-derivatives-03 #9: the person's own trading session key signs orders together (a split, a reverse), each order
+// J-derivatives-03 #9: the person's own trading session key signs orders together (a split, a reverse), each order
 // still checked and counted on its own; every other agent key still signs one order at a time.
 describe("orders signed together by the person's own trading session key (#13121)", () => {
   let n = 0;
