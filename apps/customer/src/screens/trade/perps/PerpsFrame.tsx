@@ -42,7 +42,7 @@ import { useLayoutsDesk } from './layouts-book';
 import { BookColumn, PerpsChart, settingsOfView, useChartView, viewOfSettings, type ChartViewState } from './PerpsChart';
 import { askedToOpen, usePopover } from './popover';
 import { PLACE_PANEL, useDeskPlace } from './places';
-import { useSearchKey, useTradingKeys } from './trading-keys';
+import { dialogOpen, useSearchKey, useTradingKeys } from './trading-keys';
 import {
   activeLayout,
   addPanel,
@@ -347,10 +347,11 @@ function usePanelBoxes() {
 
 /**
  * The layout keys (S08): Option or Alt with ← and → for the previous and next layout, 1 to 8 to jump to one, N for a
- * new one. Not while the person is typing in a field.
+ * new one. Not while the person is typing in a field, nor while a dialog is open over the desk: an order review open
+ * would otherwise lose its place as the layout moved the order panel under it, and with it its modality.
  */
 function layoutKey(e: KeyboardEvent, move: (update: (held: PerpLayouts) => PerpLayouts) => void, setAdding: (open: boolean) => void) {
-  if (!e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || typing(e.target)) return;
+  if (!e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || typing(e.target) || dialogOpen(e.target, document)) return;
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
     e.preventDefault();
     move((held) => cycle(held, e.key === 'ArrowRight' ? 1 : -1));
