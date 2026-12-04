@@ -1791,9 +1791,14 @@ async function selfTest() {
   );
   // Planted (CI review on 362d8a9c): a row the gate can't place blocks every blocking change.
   eq(
-    policy.verdict({ failing: [{ target: 'mystery page' }], changed: ['packages/ui/src/lit/x.css'], today: '2026-12-01' }).mode,
+    policy.verdict({
+      failing: [{ target: 'mystery page' }],
+      changed: ['apps/customer/src/features/public/StatusPage.tsx'],
+      today: '2026-12-01',
+      importsLit: lit,
+    }).mode,
     'block',
-    'an unplaced row blocks a kit change',
+    'an unplaced row blocks a migrated room change',
   );
   // A stored picture decides nothing (#12937): a PNG committed anywhere is no blocking path.
   eq(
