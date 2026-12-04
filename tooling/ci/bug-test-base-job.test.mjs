@@ -22,7 +22,49 @@ test('a pull request that closes a bug runs its tests on the code before the fix
   assert.match(bug, /issues: read/);
   assert.match(bug, /pull-requests: read/);
   assert.match(bug, /if: steps\.bug\.outputs\.issue != ''\n\s+env:\n\s+ISSUE: \$\{\{ steps\.bug\.outputs\.issue \}\}/);
-  assert.match(bug, /run: node "\$SCRIPT" --issue "\$ISSUE" --base HEAD\^1/);
+  assert.match(bug, /BEFORE: \$\{\{ steps\.bug\.outputs\.before \}\}/);
+  assert.match(bug, /\n\s+node "\$SCRIPT" --issue "\$ISSUE" --base HEAD\^1 --before "\$BEFORE"\n/);
+});
+
+const merged = readFileSync(new URL('../../.github/workflows/bug-test-merged.yml', import.meta.url), 'utf8');
+
+/** Whether a merged fix's replay runs main's rules alone, under the job name and run name the escaped-bug count reads. */
+export function replayFromMain(text) {
+  const on = /\non:\n([\s\S]*?)\n\S/.exec(text)?.[1] ?? '';
+  return (
+    /^ {2}workflow_dispatch:$/m.test(on) &&
+    !/^ {2}(?:pull_request|pull_request_target|push|schedule|workflow_run)\b/m.test(on) &&
+    /\nrun-name: 'Bug test on the base: #\$\{\{ inputs\.issue \}\} by #\$\{\{ inputs\.pr \}\}'\n/.test(text) &&
+    /\n {4}name: Bug test on the base\n {4}if: github\.ref == format\('refs\/heads\/\{0\}', github\.event\.repository\.default_branch\)\n/.test(
+      text,
+    ) &&
+    /git worktree add --detach "\$RUNNER_TEMP\/rules" HEAD\n\s+script="\$RUNNER_TEMP\/rules\/tooling\/ci\/bug-test-base\.mjs"/.test(text) &&
+    /\n\s+node "\$script" --merged "\$PR" --issue "\$ISSUE"\n/.test(text) &&
+    /SCRIPT: \$\{\{ steps\.fix\.outputs\.script \}\}\n\s+run: node "\$SCRIPT" --issue "\$ISSUE" --base HEAD\^1\n/.test(text) &&
+    !/node tooling\/ci\/bug-test-base\.mjs/.test(text) &&
+    !/run:[^\n]*\$\{\{ inputs\./.test(text) &&
+    !/: write\b/.test(text)
+  );
+}
+
+test("a merged fix's replay runs main's rules on its merge commit, started by hand on main alone", () => {
+  assert.equal(replayFromMain(merged), true);
+});
+
+test("fails (planted): a replay that runs the branch's own copy, runs on a pull request, or may write", () => {
+  const planted = [
+    merged.replace('run: node "$SCRIPT" --issue', 'run: node tooling/ci/bug-test-base.mjs --issue'),
+    merged.replace('git worktree add --detach "$RUNNER_TEMP/rules" HEAD', 'true'),
+    merged.replace("    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)\n", ''),
+    merged.replace('on:\n  workflow_dispatch:\n', 'on:\n  pull_request:\n  workflow_dispatch:\n'),
+    merged.replace('      contents: read\n', '      contents: write\n'),
+    merged.replace("run-name: 'Bug test on the base: #${{ inputs.issue }} by #${{ inputs.pr }}'", 'run-name: replay'),
+    merged.replace('node "$script" --merged "$PR" --issue "$ISSUE"', 'echo "sha=$PR" >> "$GITHUB_OUTPUT"'),
+  ];
+  for (const text of planted) {
+    assert.notEqual(text, merged);
+    assert.equal(replayFromMain(text), false);
+  }
 });
 
 /** Whether ci.yml's text runs main's copy of the bug test for both of its decisions: which bug, and the test. */
@@ -68,7 +110,7 @@ test("fails (planted): the wiring before, where the Affected tests job ran the p
   assert.notEqual(before, ci);
   assert.equal(mainDecides(before), false);
   // The test step running the pull request's own copy, or the which step without main's worktree.
-  assert.equal(mainDecides(ci.replace('run: node "$SCRIPT" --issue', 'run: node tooling/ci/bug-test-base.mjs --issue')), false);
+  assert.equal(mainDecides(ci.replace('node "$SCRIPT" --issue', 'node tooling/ci/bug-test-base.mjs --issue')), false);
   assert.equal(mainDecides(ci.replace('git worktree add --detach "$RUNNER_TEMP/rules" FETCH_HEAD', 'true')), false);
   // A step the seal can't read as main's (its id before its name, as this change's first draft had it).
   assert.equal(

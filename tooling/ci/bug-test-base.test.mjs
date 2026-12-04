@@ -20,6 +20,9 @@ import {
   kindOf,
   linkedCandidates,
   linkQuery,
+  mergedFix,
+  namedPreFix,
+  preFixOn,
   verdict,
   vitestConfigs,
 } from './bug-test-base.mjs';
@@ -645,6 +648,147 @@ test('a fix that only regenerates the journey list passes naming its check; the 
     assert.equal(overrides.status, 1, overrides.stdout);
     assert.match(overrides.stdout, /adds or changes no test file/);
     assert.equal(r.git('status', '--porcelain'), '');
+  } finally {
+    r.done();
+  }
+});
+
+// ── A test added later for a closed bug, run on the code before that bug's fix ────────────────────────────────────────
+
+test('the pre-fix commit a pull request names: on a line with pre-fix words, never an issue number or another line', () => {
+  assert.equal(namedPreFix('Fixes #10842\n\nPre-fix commit: 1a2b3c4d5e6f'), '1a2b3c4d5e6f');
+  assert.equal(namedPreFix('The code before the fix (#10887) is `ABCDEF1234567`.'), 'abcdef1234567');
+  assert.equal(namedPreFix('pre-fix: 0123456789abcdef0123456789abcdef01234567'), '0123456789abcdef0123456789abcdef01234567');
+  assert.equal(namedPreFix('Fixes #10842\nmerged as 1a2b3c4d5e6f'), null, 'a commit on a line with no pre-fix words');
+  assert.equal(namedPreFix('pre-fix test for #1234567'), null, 'an issue number is no commit');
+  assert.equal(namedPreFix('pre-fix commit 1234567'), null, 'digits alone read as a number, not a commit');
+  assert.equal(namedPreFix('pre-fix commit at fix/1a2b3c4d-words'), null, 'a branch name is no commit');
+  assert.equal(namedPreFix(undefined), null);
+});
+
+/** GitHub's answers for preFixOn, on a line of history main: a (opened before the bug) - b (main when opened) - c - d. */
+function history() {
+  const order = ['aaaaaaa1', 'bbbbbbb2', 'ccccccc3', 'ddddddd4'];
+  const full = (s) => `${s}${'0'.repeat(40 - s.length)}`;
+  return async (path) => {
+    let m = /^commits\/(\w+)$/.exec(path);
+    if (m) {
+      const at = order.find((o) => full(o).startsWith(m[1]));
+      if (at) return { sha: full(at) };
+      if (m[1].startsWith('eeeeeee')) return { sha: full('eeeeeee5') };
+      throw new Error('GitHub answered 422');
+    }
+    m = /^compare\/(\w+)\.\.\.(\w+)$/.exec(path);
+    if (m) {
+      const [from, to] = [m[1], m[2]].map((x) => order.findIndex((o) => full(o) === x || o === x));
+      if (from < 0 || to < 0) return { status: 'diverged' };
+      return { status: from === to ? 'identical' : from < to ? 'ahead' : 'behind' };
+    }
+    if (/^commits\?sha=ddddddd4&until=/.test(path)) return [{ sha: full('bbbbbbb2') }];
+    throw new Error(`unexpected ${path}`);
+  };
+}
+
+test('a named pre-fix commit counts only on the default branch, from main as it stood when the bug was opened', async () => {
+  const issue = { number: 9, created_at: '2026-11-25T00:00:00Z' };
+  const get = history();
+  assert.deepEqual(await preFixOn('ccccccc3', issue, 'ddddddd4', get), { sha: `ccccccc3${'0'.repeat(32)}` });
+  assert.deepEqual(await preFixOn('bbbbbbb2', issue, 'ddddddd4', get), { sha: `bbbbbbb2${'0'.repeat(32)}` });
+  // Planted: code from before the bug was found, where the test may fail only because what it reaches is not there yet.
+  assert.match((await preFixOn('aaaaaaa1', issue, 'ddddddd4', get)).error, /older than the default branch when #9 was opened/);
+  // Planted: a commit off the default branch, where a pull request could put any code it likes.
+  assert.match((await preFixOn('eeeeeee5', issue, 'ddddddd4', get)).error, /is not on the default branch/);
+  await assert.rejects(preFixOn('fffffff6', issue, 'ddddddd4', get), /422/);
+});
+
+test("a merged fix replayed after its merge: tied to its bug by its words, its branch, GitHub's link or the bug's close", () => {
+  const issue = { number: 9, state: 'closed', labels: [{ name: 'bug' }] };
+  const pr = { number: 20, merged_at: '2026-11-24T00:00:00Z', merge_commit_sha: 'abc', body: '', head: { ref: 'feature/x' } };
+  assert.deepEqual(mergedFix({ pr: { ...pr, body: 'Fixes #9' }, issue }), { sha: 'abc' });
+  assert.deepEqual(mergedFix({ pr: { ...pr, head: { ref: 'fix/9-words' } }, issue }), { sha: 'abc' });
+  assert.deepEqual(mergedFix({ pr, issue, linked: [9] }), { sha: 'abc' });
+  assert.deepEqual(mergedFix({ pr, issue, closedBy: ['abc'] }), { sha: 'abc' });
+  assert.match(mergedFix({ pr, issue, linked: [8], closedBy: ['def'] }).error, /#20 is not linked to #9/);
+  assert.match(mergedFix({ pr: { ...pr, merged_at: null }, issue, linked: [9] }).error, /#20 has not merged/);
+  assert.match(mergedFix({ pr, issue: { ...issue, labels: [] }, linked: [9] }).error, /#9 is not a `bug` issue/);
+  assert.match(mergedFix({ pr, issue: { ...issue, state: 'open' }, linked: [9] }).error, /#9 is still open/);
+});
+
+/** A throwaway repository whose bug was fixed and merged, then main moved on; a later change adds only a test. */
+function closedBug() {
+  const r = repo();
+  const before = r.git('rev-parse', 'HEAD').trim();
+  r.commit({ ...FIX, 'lib/answer.mjs': 'export const answer = 3;\n' }, 'the fix, long merged');
+  r.commit({ 'lib/later.mjs': 'export const later = 1;\n' }, 'main moves on');
+  const runBefore = (rev = before) =>
+    spawnSync('node', [SCRIPT, '--issue', '9', '--base', 'HEAD^1', '--before', rev], { cwd: r.dir, encoding: 'utf8' });
+  return { ...r, before, runBefore };
+}
+
+test("a later test for a closed bug: shown failing on the code before that bug's fix, and the checkout is back", () => {
+  const r = closedBug();
+  try {
+    const test = {
+      'lib/sum-later.test.mjs': `${header}import { sum } from './sum.mjs';\ntest('sum', () => assert.equal(sum(1, 2), 3));\n`,
+    };
+    r.commit(test, 'a test for the closed bug');
+    // On today's main it can only pass: every file is a test, so the old run names no proof.
+    const onMain = r.run();
+    assert.equal(onMain.status, 0, onMain.stdout);
+    assert.doesNotMatch(onMain.stdout, /fails on the code before this fix/);
+    const out = r.runBefore();
+    assert.equal(out.status, 0, out.stdout + out.stderr);
+    assert.match(
+      out.stdout,
+      /::notice::`lib\/sum-later\.test\.mjs` fails on the code before this fix, by its own check \(sum: AssertionError/,
+    );
+    assert.match(out.stdout, new RegExp(`### A test for #9, run on ${r.before.slice(0, 12)}, the code before its fix`));
+    assert.equal(r.git('status', '--porcelain'), '');
+    assert.equal(r.git('symbolic-ref', '--short', 'HEAD').trim(), 'main');
+    assert.equal(readFileSync(join(r.dir, 'lib/sum.mjs'), 'utf8'), FIX['lib/sum.mjs']);
+    assert.equal(readFileSync(join(r.dir, 'lib/later.mjs'), 'utf8'), 'export const later = 1;\n');
+  } finally {
+    r.done();
+  }
+});
+
+test('planted: a later test that passes on the code before the fix fails the job, naming the bug', () => {
+  const r = closedBug();
+  try {
+    r.commit(
+      { 'lib/sum-later.test.mjs': `${header}import { sum } from './sum.mjs';\ntest('sum', () => assert.ok(sum(1, 2) > 0));\n` },
+      'a test that catches nothing',
+    );
+    const out = r.runBefore();
+    assert.equal(out.status, 1, out.stdout);
+    assert.match(out.stdout, /::error::`lib\/sum-later\.test\.mjs` passes on the code before this fix, so it does not catch #9\./);
+    assert.doesNotMatch(out.stdout, /::notice::/);
+    assert.equal(r.git('status', '--porcelain'), '');
+  } finally {
+    r.done();
+  }
+});
+
+test('planted: a later test that fails on the code before the fix only by an import or a thrown error fails the job', () => {
+  const r = closedBug();
+  try {
+    r.commit(
+      {
+        'lib/answer-later.test.mjs': `${header}import { answer } from './answer.mjs';\ntest('answer', () => assert.equal(answer, 3));\n`,
+        'lib/throws-later.test.mjs': `${header}import { sum } from './sum.mjs';\ntest('throws', () => { if (sum(1, 2) !== 3) throw new TypeError('not a sum'); });\n`,
+      },
+      'tests that fail on the old code for the wrong reason',
+    );
+    const out = r.runBefore();
+    assert.equal(out.status, 1, out.stdout);
+    assert.match(out.stdout, /::error::`lib\/answer-later\.test\.mjs` does not load on the code before this fix/);
+    assert.match(
+      out.stdout,
+      /::error::`lib\/throws-later\.test\.mjs` fails on the code before this fix only with throws: TypeError: not a sum/,
+    );
+    assert.doesNotMatch(out.stdout, /::notice::/);
+    assert.equal(r.git('status', '--porcelain'), '');
+    assert.equal(r.git('symbolic-ref', '--short', 'HEAD').trim(), 'main');
   } finally {
     r.done();
   }

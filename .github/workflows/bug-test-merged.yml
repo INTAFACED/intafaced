@@ -1,0 +1,96 @@
+# A merged bug fix's own test, shown failing on the code before the fix, after the merge.
+#
+# CI's Bug test on the base job (ci.yml `bug-test`) shows a fix's test failing on the code before the fix while its pull
+# request is open. A fix that merged before that job existed, or whose pull request was not linked to its bug, was never
+# shown so, though its test catches the bug. This replays one such fix: started by hand on the default branch with the
+# bug and the merged pull request, main's copy of tooling/ci/bug-test-base.mjs checks that the pull request merged and
+# is that bug's fix (`--merged`), and the same run as the open pull request's then judges its merge commit against the
+# commit before it. The job keeps the open pull request's job name, and the run is named after the bug and the pull
+# request, so a reader of its notices can tell which fix it proved. A run on any other branch does nothing: the code
+# that judges is main's, never a branch's.
+name: Bug test on a merged fix
+run-name: 'Bug test on the base: #${{ inputs.issue }} by #${{ inputs.pr }}'
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: The bug issue the merged pull request fixed
+        required: true
+        type: string
+      pr:
+        description: The merged pull request whose tests are replayed on the commit before its merge
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  bug-test:
+    name: Bug test on the base
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30 # as ci.yml's bug-test: the install, the test databases and one package's tests, about 5 min
+    permissions:
+      contents: read
+      issues: read # the bug's labels and its close
+      pull-requests: read # the merged pull request and the issues GitHub links to it
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: intafaced
+          POSTGRES_PASSWORD: intafaced
+          POSTGRES_DB: intafaced
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U intafaced"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      # Main's copy decides and judges, from a worktree of main; the checkout then moves to the fix's merge commit.
+      - name: Which merged fix this replays (rules from main)
+        id: fix
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE: ${{ inputs.issue }}
+          PR: ${{ inputs.pr }}
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/rules" HEAD
+          script="$RUNNER_TEMP/rules/tooling/ci/bug-test-base.mjs"
+          echo "script=$script" >> "$GITHUB_OUTPUT"
+          node "$script" --merged "$PR" --issue "$ISSUE"
+      - name: The fix's merge commit and the commit before it
+        env:
+          SHA: ${{ steps.fix.outputs.sha }}
+        run: |
+          git fetch --no-tags --depth=2 origin "$SHA"
+          git checkout -q --detach "$SHA"
+      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/test-infra
+      - name: Restore turbo's cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-build-${{ runner.os }}-${{ steps.fix.outputs.sha }}
+          restore-keys: turbo-build-${{ runner.os }}-
+      - name: The test for issue ${{ inputs.issue }} on the code before the fix
+        env:
+          ISSUE: ${{ inputs.issue }}
+          SCRIPT: ${{ steps.fix.outputs.script }}
+        run: node "$SCRIPT" --issue "$ISSUE" --base HEAD^1

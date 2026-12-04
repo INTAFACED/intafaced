@@ -36,11 +36,27 @@
  * is its proof (#11985, the Journey words workflow's `bug` issue). Any other changed file, a test included, brings back
  * the run above in full.
  *
- * It changes the checkout and puts the changed files back at the end; files the base's build writes (`dist/`) stay.
+ * A test added later for a bug already closed has no fix in its own change, and on main, where the fix has long merged,
+ * it can only pass. Its pull request names the code before that bug's fix (`Pre-fix commit: <sha>`, pre-fix commit
+ * words and a commit on one line), and `--before <sha>` runs its tests there instead: the whole checkout goes to that
+ * commit, the change's test paths come back from the head, and the verdict above is the same. `--which` takes the named
+ * commit only when GitHub shows it on the default branch, no older than the default branch when the bug was opened
+ * (code from before the bug was found may lack what the test reaches, and fail for that); any other named commit fails
+ * the job. A pull request for a closed bug that names none runs as before.
+ *
+ * A fix that merged before this job existed, or whose pull request ran it on no link to its bug, is replayed by the Bug
+ * test on a merged fix workflow (.github/workflows/bug-test-merged.yml), started by hand on the default branch with the
+ * bug and the merged pull request: `--merged <pr> --issue <n>` checks that the pull request merged and is that bug's fix
+ * (its closing words, its claim branch, GitHub's closing link, or the bug closed by its merge commit) and names the
+ * merge commit; the run above then judges that commit against its first parent.
+ *
+ * It changes the checkout and puts it back at the end; files the base's build writes (`dist/`) stay, and after a
+ * `--before` run that installed the old dependencies, so do they.
  * Run it on a clean checkout of the change:
  *
- *   node tooling/ci/bug-test-base.mjs --issue <n> [--base <rev>]      (default base: HEAD^1)
+ *   node tooling/ci/bug-test-base.mjs --issue <n> [--base <rev>] [--before <rev>]   (default base: HEAD^1)
  *   node tooling/ci/bug-test-base.mjs --which                         (CI: which bug issue the pull request fixes)
+ *   node tooling/ci/bug-test-base.mjs --merged <pr> --issue <n>       (CI: the merge commit of a merged fix)
  */
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -143,6 +159,57 @@ export function linkQuery(repo, number, named = []) {
   const self = Number.isInteger(number) ? `self: pullRequest(number: ${number}) { ${refs} }` : '';
   const each = named.map((n) => `n${n}: issueOrPullRequest(number: ${Number(n)}) { ... on PullRequest { ${refs} } }`);
   return `query { repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { ${[self, ...each].join(' ')} } }`;
+}
+
+/** The commit a pull request names as the code before its bug's fix: on a line with pre-fix commit words. Pure. */
+export function namedPreFix(body = '') {
+  for (const line of String(body ?? '').split('\n')) {
+    if (!/\bpre-?fix\b|\bbefore (?:the|its|that|this) (?:bug's )?fix\b/i.test(line)) continue;
+    const sha = /(?<![\w/#-])([0-9a-f]{7,40})(?![\w-])/i.exec(line.replace(/#\d+/g, ''))?.[1];
+    if (sha && /[a-f]/i.test(sha)) return sha.toLowerCase();
+  }
+  return null;
+}
+
+/**
+ * Whether `named` may stand for the code before a closed bug's fix, asked of GitHub through `get(path)` (JSON, or a
+ * throw): a commit on the default branch (`baseSha`, the pull request's base), not older than the default branch when the
+ * bug was opened. { sha } or { error }.
+ */
+export async function preFixOn(named, issue, baseSha, get) {
+  const ancestor = (status) => status === 'ahead' || status === 'identical';
+  const commit = await get(`commits/${named}`);
+  const sha = commit?.sha;
+  if (!sha) return { error: `the pre-fix commit ${named} is not a commit of this repository` };
+  if (!ancestor((await get(`compare/${sha}...${baseSha}`))?.status))
+    return { error: `the pre-fix commit ${sha.slice(0, 12)} is not on the default branch, so it is not the code the bug was in` };
+  const opened = (await get(`commits?sha=${baseSha}&until=${encodeURIComponent(issue.created_at)}&per_page=1`))?.[0]?.sha;
+  if (!opened) return { error: `no commit of the default branch is older than #${issue.number}'s opening` };
+  if (!ancestor((await get(`compare/${opened}...${sha}`))?.status))
+    return {
+      error: `the pre-fix commit ${sha.slice(0, 12)} is older than the default branch when #${issue.number} was opened (${opened.slice(0, 12)}): name a commit from there on, before its fix`,
+    };
+  return { sha };
+}
+
+/**
+ * Whether merged pull request `pr` (REST) is bug `issue`'s fix: its closing words or claim branch name it, GitHub links
+ * it as closing (`linked`), or the bug's close names its merge commit (`closedBy`). { sha: the merge commit } or { error }.
+ * Pure.
+ */
+export function mergedFix({ pr, issue, linked = [], closedBy = [] }) {
+  if (!pr?.merged_at || !pr.merge_commit_sha) return { error: `#${pr?.number} has not merged` };
+  if (issue?.pull_request || !(issue?.labels ?? []).some((l) => (l.name ?? l) === 'bug'))
+    return { error: `#${issue?.number} is not a \`bug\` issue` };
+  if (issue.state !== 'closed') return { error: `#${issue.number} is still open` };
+  const n = Number(issue.number);
+  const tied =
+    bugCandidates({ body: pr.body, headRef: pr.head?.ref }).includes(n) || linked.includes(n) || closedBy.includes(pr.merge_commit_sha);
+  if (!tied)
+    return {
+      error: `#${pr.number} is not linked to #${n}: no closing words, claim branch or closing link, and its merge did not close it`,
+    };
+  return { sha: pr.merge_commit_sha };
 }
 
 /** How a changed test file is run here: `vitest`, `node`, or `{ gap }` naming why it is not. Null: not a test to run. */
@@ -490,31 +557,96 @@ async function which() {
     githubFetch(`https://api.github.com/repos/${repo}/issues/${n}`, { headers }),
   );
   console.log(bug ? `this pull request fixes bug #${bug}` : 'this pull request closes no `bug` issue: nothing to check');
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `issue=${bug}\n`);
+  let before = '';
+  const preFixNamed = bug ? namedPreFix(pr.body) : null;
+  if (preFixNamed) {
+    const get = async (path) => {
+      const res = await githubFetch(`https://api.github.com/repos/${repo}/${path}`, { headers });
+      if (!res.ok) throw new Error(`GitHub answered ${res.status} for ${path.split('?')[0]}`);
+      return res.json();
+    };
+    const issue = await get(`issues/${bug}`);
+    if (issue.state === 'closed') {
+      const at = await preFixOn(preFixNamed, issue, pr.base?.sha, get);
+      if (at.error) throw new Error(`#${bug} is closed and this pull request names its pre-fix commit, but ${at.error}`);
+      before = at.sha;
+      console.log(`#${bug} is closed: its tests run on ${before}, the code before its fix this pull request names`);
+    }
+  }
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `issue=${bug}\nbefore=${before}\n`);
 }
 
-function check(issue, base) {
+/** The merge commit of merged fix `prNumber` for bug `issueNumber`, written to GITHUB_OUTPUT as `sha=<commit>`. */
+async function merged(prNumber, issueNumber) {
+  const repo = process.env.GITHUB_REPOSITORY ?? 'INTAFACED/intafaced';
+  const headers = { authorization: `Bearer ${githubToken()}`, accept: 'application/vnd.github+json' };
+  const get = async (path) => {
+    const res = await githubFetch(`https://api.github.com/repos/${repo}/${path}`, { headers });
+    if (!res.ok) throw new Error(`GitHub answered ${res.status} for ${path.split('?')[0]}`);
+    return res.json();
+  };
+  const pr = await get(`pulls/${prNumber}`);
+  const issue = await get(`issues/${issueNumber}`);
+  const closedBy = [];
+  for (let page = 1; page <= 10; page++) {
+    const events = await get(`issues/${issueNumber}/events?per_page=100&page=${page}`);
+    closedBy.push(...events.filter((e) => e.event === 'closed' && e.commit_id).map((e) => e.commit_id));
+    if (events.length < 100) break;
+  }
+  let linked = [];
+  try {
+    const res = await githubFetch('https://api.github.com/graphql', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ query: linkQuery(repo, Number(prNumber)) }),
+    });
+    if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
+    linked = linkedCandidates((await res.json())?.data);
+  } catch (e) {
+    console.log(
+      `::warning::could not read the issues GitHub links to #${prNumber} (${e.message}); its body, branch and the bug's close decide`,
+    );
+  }
+  const fix = mergedFix({ pr, issue, linked, closedBy });
+  if (fix.error) throw new Error(fix.error);
+  console.log(`#${prNumber} merged as ${fix.sha}, the fix for bug #${issueNumber}: its tests run on its first parent`);
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `sha=${fix.sha}\n`);
+}
+
+function check(issue, base, before = null) {
   if (git(['status', '--porcelain', '--untracked-files=no']).trim())
     throw new Error('the checkout has changes of its own; run this on a clean checkout of the change');
+  const head = git(['rev-parse', 'HEAD']).trim();
+  const branch = spawnSync('git', ['symbolic-ref', '-q', '--short', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).stdout.trim();
+  const preFix = before ? git(['rev-parse', '--verify', `${before}^{commit}`]).trim() : null;
   const changed = git(['diff', '--name-status', '--no-renames', base, 'HEAD'])
     .split('\n')
     .filter(Boolean)
     .map((l) => l.split('\t'))
     .map(([status, path]) => ({ status: status[0], path }));
   // Every changed file a generated list: nothing goes back and nothing runs; its own check is named (see the top).
-  const proof = generatedProof(changed);
-  const code = proof ? [] : changed.filter((c) => !isTestPath(c.path));
+  const proof = preFix ? null : generatedProof(changed);
+  const code = proof || preFix ? [] : changed.filter((c) => !isTestPath(c.path));
   const tests = proof ? [] : changed.filter((c) => c.status !== 'D' && isTestPath(c.path));
   const out = mkdtempSync(join(tmpdir(), 'bug-test-base-'));
   // The reporter runs from there: a change that adds it has it removed from the checkout below.
   copyFileSync(REPORTER, join(out, 'reporter.mjs'));
   const results = [];
   console.log(
-    `base ${git(['rev-parse', '--short', base]).trim()}: ${code.length} changed file(s) go back to it; ${tests.length} test path(s) stay`,
+    preFix
+      ? `before the fix ${preFix.slice(0, 12)}: the checkout goes there; ${tests.length} test path(s) of this change come back from the head`
+      : `base ${git(['rev-parse', '--short', base]).trim()}: ${code.length} changed file(s) go back to it; ${tests.length} test path(s) stay`,
   );
   // Every changed file a test: nothing goes back, so the base is the head; each test is named, not run (see the top).
-  const testOnly = !proof && code.length === 0;
+  const testOnly = !proof && !preFix && code.length === 0;
   try {
+    if (preFix) {
+      git(['checkout', '-q', '--detach', preFix]);
+      for (const t of tests) git(['checkout', head, '--', t.path]);
+      const lock = spawnSync('git', ['diff', '--quiet', preFix, head, '--', 'pnpm-lock.yaml'], { cwd: ROOT });
+      if (lock.status !== 0 && run('pnpm', ['install', '--frozen-lockfile'], ROOT).status !== 0)
+        throw new Error(`the dependencies of ${preFix.slice(0, 12)} do not install`);
+    }
     for (const c of code) {
       if (c.status === 'A') rmSync(join(ROOT, c.path), { force: true });
       else git(['checkout', base, '--', c.path]);
@@ -532,6 +664,7 @@ function check(issue, base) {
     }
     for (const { pkg, files } of vitest.values()) results.push(...runVitestPackage(pkg, files, out));
   } finally {
+    if (preFix) git(['checkout', '-q', '--force', ...(branch ? [branch] : ['--detach', head])]);
     for (const c of code) {
       if (c.status === 'D') rmSync(join(ROOT, c.path), { force: true });
       else git(['checkout', 'HEAD', '--', c.path]);
@@ -540,7 +673,12 @@ function check(issue, base) {
     rmSync(out, { recursive: true, force: true });
   }
   const v = verdict({ issue, results, testOnly, generated: proof && { files: changed.map((c) => c.path), checks: proof } });
-  const summary = [`### A test for #${issue}, run on the code before the fix`, ''];
+  const summary = [
+    preFix
+      ? `### A test for #${issue}, run on ${preFix.slice(0, 12)}, the code before its fix that this pull request names`
+      : `### A test for #${issue}, run on the code before the fix`,
+    '',
+  ];
   for (const l of v.lines) {
     console.log(`::${l.level}::${l.text}`);
     summary.push(`- ${l.level === 'notice' && !testOnly && !proof ? 'shown failing' : l.level}: ${l.text}`);
@@ -567,8 +705,14 @@ async function main(argv) {
     return i >= 0 ? argv[i + 1] : undefined;
   };
   const issue = arg('--issue');
-  if (!/^\d+$/.test(issue ?? '')) throw new Error('usage: node tooling/ci/bug-test-base.mjs --issue <n> [--base <rev>] | --which');
-  if (!check(Number(issue), arg('--base') ?? 'HEAD^1')) process.exitCode = 1;
+  const usage =
+    'usage: node tooling/ci/bug-test-base.mjs --issue <n> [--base <rev>] [--before <rev>] | --which | --merged <pr> --issue <n>';
+  if (!/^\d+$/.test(issue ?? '')) throw new Error(usage);
+  if (argv.includes('--merged')) {
+    if (!/^\d+$/.test(arg('--merged') ?? '')) throw new Error(usage);
+    return merged(Number(arg('--merged')), Number(issue));
+  }
+  if (!check(Number(issue), arg('--base') ?? 'HEAD^1', arg('--before') || null)) process.exitCode = 1;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
