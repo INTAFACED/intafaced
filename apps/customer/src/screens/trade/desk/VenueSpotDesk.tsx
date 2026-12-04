@@ -62,7 +62,7 @@ import { VenueDeskTicker, venueMaintenanceLine } from './VenueDeskTicker';
 import { PendingCheck } from './VenuePending';
 import { useCancelledOrders, useFilledOrders } from './venue-order-reads';
 import type { DeskFrame } from '../futures/VenueFuturesDesk';
-import { SpotDeskFrame, SpotTables } from './VenueSpotParts';
+import { ChartMarketSelect, SpotDeskFrame, SpotTables } from './VenueSpotParts';
 
 export function VenueSpotDesk({
   status,
@@ -239,7 +239,6 @@ export function VenueSpotDesk({
     code: 'trade.venue.not_offered',
   }));
   const f = flowCopy.useCopy().t;
-  const spotMarkets = markets.filter((m) => m.kind === 'spot');
 
   const placed = (intent: OrderIntent, answer: ActionResult, tag: string) => {
     if ((answer.kind === 'outcome' || answer.kind === 'unknown') && answer.clientOrderId) {
@@ -285,19 +284,7 @@ export function VenueSpotDesk({
     );
 
   const route: DepositRoute | null = status.deposit ?? null;
-  const chartMarket =
-    spotMarkets.length > 1 ? (
-      <label className="lt-field">
-        <span>{f('Chart market')}</span>
-        <select value={market.symbol} onChange={(event) => navigate(`/trade/spot/${event.target.value}`)}>
-          {spotMarkets.map((m) => (
-            <option key={m.symbol} value={m.symbol}>
-              {m.symbol}
-            </option>
-          ))}
-        </select>
-      </label>
-    ) : null;
+  const chartMarket = <ChartMarketSelect market={market} markets={markets} />;
   const domKey = (
     <Button size="sm" aria-pressed={dom.open} data-testid="dk-open-dom" onClick={toggleDom}>
       {dom.open ? f('Close DOM') : f('Open DOM')}
@@ -512,6 +499,23 @@ export function VenueSpotDesk({
       setSelected={setSelected}
     />
   );
+  const dialogs = (
+    <>
+      {dialog === 'deposit' && owner ? <DepositDialog route={route} test={status.test} onClose={() => setDialog(null)} /> : null}
+      {dialog === 'withdraw' && owner ? (
+        <WithdrawDialog
+          owner={owner}
+          asset={market.quoteAsset}
+          test={status.test}
+          onClose={() => setDialog(null)}
+          onSigned={(nonce) => {
+            setWithdrawalNonce(nonce);
+            account.reload();
+          }}
+        />
+      ) : null}
+    </>
+  );
   if (frame)
     return (
       <SpotDeskFrame
@@ -555,23 +559,7 @@ export function VenueSpotDesk({
         ticket={ticket}
         tables={bottom}
         rules={rules}
-        dialogs={
-          <>
-            {dialog === 'deposit' && owner ? <DepositDialog route={route} test={status.test} onClose={() => setDialog(null)} /> : null}
-            {dialog === 'withdraw' && owner ? (
-              <WithdrawDialog
-                owner={owner}
-                asset={market.quoteAsset}
-                test={status.test}
-                onClose={() => setDialog(null)}
-                onSigned={(nonce) => {
-                  setWithdrawalNonce(nonce);
-                  account.reload();
-                }}
-              />
-            ) : null}
-          </>
-        }
+        dialogs={dialogs}
       />
     );
   // No market list or book column: the market panel holds ticker, chart, book and tape; the ticket and account beside it.
@@ -597,19 +585,7 @@ export function VenueSpotDesk({
           </div>
         }
       />
-      {dialog === 'deposit' && owner ? <DepositDialog route={route} test={status.test} onClose={() => setDialog(null)} /> : null}
-      {dialog === 'withdraw' && owner ? (
-        <WithdrawDialog
-          owner={owner}
-          asset={market.quoteAsset}
-          test={status.test}
-          onClose={() => setDialog(null)}
-          onSigned={(nonce) => {
-            setWithdrawalNonce(nonce);
-            account.reload();
-          }}
-        />
-      ) : null}
+      {dialogs}
     </div>
   );
 }

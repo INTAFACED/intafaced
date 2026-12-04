@@ -23,6 +23,7 @@ import { VenueDeadMan } from './VenueDeadMan';
 import { VenueDeskTicker } from './VenueDeskTicker';
 import { VenueStatement } from './VenueStatement';
 import { spotVenueCopy } from './venue-copy';
+import { flowCopy } from './order-flow-copy';
 import type { VenueOrderType, VenueSide } from './venue-desk';
 import type { TicketHandle } from './VenueSideForm';
 import type { ChartOrderHost } from '../../charts/chart-host';
@@ -322,4 +323,22 @@ export function SpotDeskFrame({
       {dialogs}
     </div>
   );
+}
+
+/** The chart's market (J-charts-desk-14): the venue's spot pairs, the desk moving to the one picked; none with one pair. */
+export function ChartMarketSelect({ market, markets }: { market: VenueMarket; markets: readonly VenueMarket[] }) {
+  const f = flowCopy.useCopy().t;
+  const spotMarkets = markets.filter((m) => m.kind === 'spot');
+  return spotMarkets.length > 1 ? (
+    <label className="lt-field">
+      <span>{f('Chart market')}</span>
+      <select value={market.symbol} onChange={(event) => navigate(`/trade/spot/${event.target.value}`)}>
+        {spotMarkets.map((m) => (
+          <option key={m.symbol} value={m.symbol}>
+            {m.symbol}
+          </option>
+        ))}
+      </select>
+    </label>
+  ) : null;
 }
