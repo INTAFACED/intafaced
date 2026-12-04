@@ -56,8 +56,11 @@ export const mockState: {
   resources: string[];
   /** The account's own perpetual rates (`acct-tier:<venue>:<owner>`), from a recorded run; null reads as not answered. */
   perpetualRates: VenueFeeRates | null;
+  /** Every call the desk made on the venue's door, by name, and every signed action it ran. */
+  venueCalls: string[];
 } = {
   perpetualRates: null,
+  venueCalls: [],
   options: null,
   contractCandles: {},
   resources: [],
@@ -182,12 +185,23 @@ vi.mock('../../../../features/trade/venue/VenueKit', async (original) => {
       reload: vi.fn(),
     }),
     // A signed action never settles here: the sweep below only opens what each press opens.
-    useVenueActions: () => ({ run: vi.fn(() => new Promise(() => undefined)), resend: vi.fn() }),
+    useVenueActions: () => ({
+      run: vi.fn(() => {
+        mockState.venueCalls.push('run');
+        return new Promise(() => undefined);
+      }),
+      resend: vi.fn(),
+    }),
     // Every venue read and preview answers as a venue that is down: nothing is sent, and each dialog still opens.
     useVenueApi: () =>
       new Proxy(
         {},
-        { get: () => async () => ({ ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'TEST down' }) },
+        {
+          get: (_venue, name) => async () => {
+            mockState.venueCalls.push(String(name));
+            return { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'TEST down' };
+          },
+        },
       ),
   };
 });
@@ -332,6 +346,7 @@ beforeEach(() => {
   mockState.marketsStale = false;
   mockState.bookAsOf = null;
   mockState.recent = [];
+  mockState.venueCalls = [];
   mockState.fills = [];
   savePreferences({ hideBalances: false, accessibleColours: false });
   // A held long and a resting order, so the positions and orders tabs draw their rows and row actions.

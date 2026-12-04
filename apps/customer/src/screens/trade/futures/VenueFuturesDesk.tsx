@@ -546,6 +546,10 @@ function Contracts({
     choose(shown.symbol);
     holdTicket();
   };
+  const placeAgain = (order: VenueOrder, fill: TicketFill) => {
+    const listed = perps.find((m) => m.symbol === order.symbol);
+    return listed ? () => toTicketOn(listed)(order.side, fill) : null;
+  };
   const unlistedNotice = unlisted ? <UnlistedNotice owner={owner} unlisted={unlisted} shown={market.symbol} /> : null;
   const toTicketField = () => {
     needTicket();
@@ -743,7 +747,7 @@ function Contracts({
               <RecentOrdersRead
                 owner={owner}
                 test={status.test}
-                panel={{ venueName: status.venue.displayName, asset: market.baseAsset, onTrade: toTicketField }}
+                panel={{ venueName: status.venue.displayName, asset: market.baseAsset, onTrade: toTicketField, placeAgain }}
               />
             ) : null,
             specs,
