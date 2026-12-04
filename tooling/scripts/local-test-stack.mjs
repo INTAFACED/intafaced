@@ -114,6 +114,7 @@ import { reduceMaps } from './journey-reach.mjs';
 import { agentStart, memoryShort, QUEUE_MINUTES, queueTurn, SHARED_SLOTS, startGate } from './stack-rule.mjs';
 import { codeReachDir, nodeServiceReach } from './service-reach.mjs';
 import { runMvnSync } from './mvn-run.mjs';
+import { buildCommand } from './build-scope.mjs';
 import { marketStatus } from './local-test-market.mjs';
 import { serveRailStatements } from './local-test-rail-statements.mjs';
 import { recordOwnReport } from './local-test-own-reports.mjs';
@@ -896,8 +897,9 @@ function pnpmRun(spawner, args, label, extraEnv, cmd = 'pnpm') {
   return { fd, result, failed };
 }
 
+/** A build: on the beta, in its own low-weight scope (build-scope.mjs). */
 function runPnpm(args, label, extraEnv = {}) {
-  const { fd, result: r, failed } = pnpmRun(spawnSync, args, label, extraEnv);
+  const { fd, result: r, failed } = pnpmRun((c, a, o) => spawnSync(...buildCommand(c, a), o), args, label, extraEnv);
   fs.closeSync(fd);
   if (r.status !== 0) failed(r.status);
 }
@@ -1417,7 +1419,8 @@ function ensureRustBinaries(rebuild) {
   const target = path.join(STATE, 'cargo-target');
   const logPath = path.join(P.logs, 'build-rust.log');
   const fd = fs.openSync(logPath, 'w', 0o600);
-  const r = spawnSync(cargo, ['build', '--release', '--locked', ...names.flatMap((n) => ['-p', `svc-${n}`])], {
+  // On the beta, in its own low-weight scope (build-scope.mjs).
+  const r = spawnSync(...buildCommand(cargo, ['build', '--release', '--locked', ...names.flatMap((n) => ['-p', `svc-${n}`])]), {
     cwd: REPO,
     // The caller's PATH as well: rustup's proxy finds its toolchains through it and through RUSTUP_HOME/CARGO_HOME.
     env: { ...baseEnv(), PATH: `${path.dirname(cargo)}:${process.env.PATH ?? ''}:${PNPM_PATH}`, CARGO_TARGET_DIR: target },
