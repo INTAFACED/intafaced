@@ -101,7 +101,7 @@ const TABS: readonly { id: Tab; label: Key }[] = [
   { id: 'chart', label: 'Tab chart' },
 ];
 
-export function ShortcutsDialog({ onClose, returnTo }: { onClose: () => void; returnTo?: React.RefObject<HTMLElement | null> }) {
+export function ShortcutsDialog({ onClose, returnTo }: { onClose: () => void; returnTo?: () => HTMLElement | null }) {
   const { t } = perpsSettingsCopy.useCopy();
   const [tab, setTab] = useState<Tab>('general');
   return (

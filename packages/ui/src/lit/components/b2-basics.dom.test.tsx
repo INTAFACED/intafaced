@@ -192,7 +192,7 @@ describe('Dialog', () => {
           </button>
         )}
         {open ? (
-          <Dialog title="Settings" closeLabel="Close" onClose={() => setOpen(false)} returnTo={menu ? key : undefined}>
+          <Dialog title="Settings" closeLabel="Close" onClose={() => setOpen(false)} returnTo={menu ? () => key.current : undefined}>
             <p>Body</p>
           </Dialog>
         ) : null}

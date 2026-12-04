@@ -512,7 +512,7 @@ export function Dialog({
   onClose: () => void;
   closeLabel: string;
   /** Where focus goes once the dialog is gone, for an opener that does not stay (an item of a menu, which closes). */
-  returnTo?: React.RefObject<HTMLElement | null>;
+  returnTo?: () => HTMLElement | null;
   /** A confirmation before a step that cannot be undone: role `alertdialog`. */
   alert?: boolean;
   /** A press beside the dialog closes it: only where closing loses nothing. */
@@ -535,7 +535,7 @@ export function Dialog({
     return () => {
       const stillShown = d.isConnected;
       if (stillShown) return;
-      const target = returnTo?.current ?? dialogOpeners.get(d) ?? null;
+      const target = returnTo?.() ?? dialogOpeners.get(d) ?? null;
       if (target?.isConnected) target.focus();
     };
   }, [returnTo]);

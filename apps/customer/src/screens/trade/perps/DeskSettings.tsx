@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Button, Menu } from '@intafaced/ui/lit';
 import { Dialog } from '@intafaced/ui/lit/templates';
 import {
@@ -47,6 +47,7 @@ export function DeskSettingsKey({ container }: { container?: React.RefObject<HTM
   useSettingsKey(() => setOpen('display'));
   useShortcutsKey(shortcuts, setShortcuts);
   const key = useRef<HTMLButtonElement | null>(null);
+  const keyBack = useCallback(() => key.current, []);
   return (
     <>
       <Menu
@@ -90,8 +91,8 @@ export function DeskSettingsKey({ container }: { container?: React.RefObject<HTM
           },
         ]}
       />
-      {open ? <SettingsDialog page={open} setPage={setOpen} onClose={() => setOpen(null)} record={record} returnTo={key} /> : null}
-      {shortcuts ? <ShortcutsDialog onClose={() => setShortcuts(false)} returnTo={key} /> : null}
+      {open ? <SettingsDialog page={open} setPage={setOpen} onClose={() => setOpen(null)} record={record} returnTo={keyBack} /> : null}
+      {shortcuts ? <ShortcutsDialog onClose={() => setShortcuts(false)} returnTo={keyBack} /> : null}
     </>
   );
 }
@@ -128,7 +129,7 @@ function SettingsDialog({
   setPage: (p: Page) => void;
   onClose: () => void;
   record: DeskSettingsRecord;
-  returnTo: React.RefObject<HTMLElement | null>;
+  returnTo: () => HTMLElement | null;
 }) {
   const { t } = perpsSettingsCopy.useCopy();
   return (
