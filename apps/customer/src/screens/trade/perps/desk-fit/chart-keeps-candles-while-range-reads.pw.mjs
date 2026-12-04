@@ -17,7 +17,11 @@ test('desk at 1440x900: pressing a range keeps the last candles on screen while 
   await page.goto('/trade/perps');
   await connectDemoWallet(page, { signedIn: true });
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+  // The layout the beta walk used: the chart wide enough to show its ranges as a row of keys.
+  await page.getByTestId('perps-layouts').getByRole('button', { name: 'Chart focus', exact: true }).click();
   const chart = page.getByTestId('perps-chart');
+  const ranges = chart.getByTestId('perps-chart-ranges');
+  await expect(ranges).toBeVisible();
   const plot = chart.getByTestId('pc-host');
   await expect(plot.locator('canvas').first()).toBeVisible();
 
@@ -29,11 +33,11 @@ test('desk at 1440x900: pressing a range keeps the last candles on screen while 
     await route.fallback();
   });
   const asked = page.waitForRequest(/\/api\/v1\/venue\/chart-candles\?.*interval=1h/);
-  await chart.getByTestId('perps-chart-ranges').getByRole('button', { name: '1W, One week', exact: true }).click();
+  await ranges.getByRole('button', { name: '1W, One week', exact: true }).click();
   await asked;
 
   // While the read is held: the plot and its candles stay, marked as being read, with the loading line beside them.
-  await expect(chart.getByTestId('perps-chart-ranges').getByRole('button', { pressed: true })).toHaveText('1W');
+  await expect(ranges.getByRole('button', { pressed: true })).toHaveText('1W');
   await expect(plot.locator('canvas').first()).toBeVisible();
   await expect(chart.locator('.chart-body')).toHaveAttribute('aria-busy', 'true');
   await expect(chart.locator('.chart-body').getByRole('status')).toHaveText('Reading the venue…');
