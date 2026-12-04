@@ -482,6 +482,16 @@ const drawnText = (scope: Element) =>
 const entries = (selectors as { entries: Entry[] }).entries.filter((e) => !(e.name ?? '').includes('${'));
 
 describe('/trade/perps, the new perp desk', () => {
+  it('with no wallet, the account panel carries the key that makes one; with a wallet, it is gone (#12856)', () => {
+    const keys = () => [...host.querySelectorAll('[data-testid="perps-account"] :is(a, button)')].map(textOf);
+    mockState.owner = null;
+    render(perps());
+    expect(keys()).toContain('Make a wallet to trade');
+    mockState.owner = '0x1111111111111111111111111111111111111111';
+    act(() => root!.render(<PerpsScreen key="connected" path="/trade/perps" search="?symbol=BTC-PERP" params={{}} />));
+    expect(keys()).not.toContain('Make a wallet to trade');
+  });
+
   it('shows on its default preset every name of the selector contract that today’s venue desk shows, none in a hidden tab', () => {
     render(today());
     const shownToday = entries.filter((e) => found(host, e));
@@ -496,6 +506,8 @@ describe('/trade/perps, the new perp desk', () => {
     const shownOnLimit = shownToday.filter((e) => found(host, e));
     press(host.querySelector('[data-testid="venue-order-types"] [role="combobox"]'));
     press([...host.querySelectorAll('[data-testid="venue-order-types"] [role="option"]')].find((o) => o.textContent === 'Market'));
+    // The fields the desk keeps behind its one More order options key are one press away.
+    press([...host.querySelectorAll('[data-testid="venue-ticket"] button')].find((b) => b.textContent === 'More order options'));
     // Today's resting types not offered are buttons; the desk lists them, refused, in its one Order type list.
     press(host.querySelector('[data-testid="venue-order-types"] [role="combobox"]'));
     const listed = [...host.querySelectorAll('[data-testid="venue-order-types"] [role="option"][aria-disabled="true"]')].map(
@@ -2124,7 +2136,7 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     // Nor is a market's balance the answer leaves out: it reads as not read, never as zero.
     mockState.balances = [{ asset: 'USDC', free: '5000', locked: '0', total: '5000' }];
     render(perps());
-    press('Limit');
+    chooseType('Limit');
     type(box('perps-ticket-price'), '60000');
     type(box('perps-ticket-size'), '0.11');
     expect(short()).toBeNull();
@@ -2193,6 +2205,37 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     expect(ticket().querySelector('[role="dialog"]')).toBeNull();
   });
 
+  it('keeps size from my risk, the slippage cap, the label, the margin asset and the checklist behind one More order options key (#12898)', () => {
+    mockState.best = { bid: '59999.9', ask: '60000.1' };
+    render(perps());
+    const more = () => ticket().querySelector('[data-testid="venue-ticket-more"]');
+    const labels = () => [...ticket().querySelectorAll('input, select, button')].map(labelOf);
+    expect(more()).toBeNull();
+    expect(labels()).not.toContain('Size from my risk');
+    expect(labels()).not.toContain('Label (optional)');
+    expect(labels()).not.toContain('Margin asset');
+    // The order's own fields stay in view.
+    expect(box('perps-ticket-size')).not.toBeNull();
+    expect(box('perps-ticket-price')).not.toBeNull();
+    expect(labels()).toContain('Take profit (optional)');
+    expect(labels()).toContain('Stop loss (optional)');
+    press('More order options');
+    expect(button('More order options')!.getAttribute('aria-expanded')).toBe('true');
+    expect(labels()).toEqual(expect.arrayContaining(['Size from my risk', 'Label (optional)', 'Margin asset']));
+    expect(more()!.contains(button('Checklist settings')!)).toBe(true);
+    // The slippage cap belongs to a market order: listed there once Market is chosen.
+    expect(more()!.querySelector('[data-testid="venue-slippage-cap"]')).toBeNull();
+    chooseType('Market');
+    expect(more()!.querySelector('[data-testid="venue-slippage-cap"]')).not.toBeNull();
+    // What was set behind the key holds when it closes.
+    const field = (name: string) => [...ticket().querySelectorAll<HTMLInputElement>('input')].find((el) => labelOf(el).startsWith(name))!;
+    type(field('Label'), 'swing');
+    press('More order options');
+    expect(more()).toBeNull();
+    press('More order options');
+    expect(field('Label').value).toBe('swing');
+  });
+
   it('Clear empties the size, the price, the exits and the label, and keeps the side and the order type; nothing is sent', () => {
     render(perps());
     chooseType('Limit');
@@ -2201,6 +2244,7 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     type(box('perps-ticket-price'), '60000');
     const field = (name: string) => [...ticket().querySelectorAll<HTMLInputElement>('input')].find((el) => labelOf(el).startsWith(name))!;
     type(field('Stop loss'), '61000');
+    press('More order options');
     type(field('Label'), 'swing');
     press('Clear');
     expect(box('perps-ticket-size').value).toBe('');

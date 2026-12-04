@@ -293,7 +293,8 @@ export const venueFundingPaymentSchema = z.object({
   symbol: z.string(),
   side: z.enum(['long', 'short']),
   size: decimalSchema,
-  markPrice: decimalSchema,
+  /** Null where the venue names no mark with the payment (Hyperliquid's `userFunding`). */
+  markPrice: decimalSchema.nullable(),
   rate: signedDecimalSchema,
   amount: signedDecimalSchema,
   asset: z.string(),
