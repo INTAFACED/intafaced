@@ -127,11 +127,17 @@ describe('SqlTradeJournalStore on Postgres (trade.user_venue_journal_trades)', (
     const t2 = new Date('2026-11-28T11:30:00Z');
     const known = trade('fill-f', '2026-11-28T11:05:00.000Z', true);
     const unknown = { ...known, funding: null, fundingPayments: null, netPnl: null, rMultiple: null };
+    // What the store lists, or the words it refused to read its own row with: a refusal fails the check, never passes it.
+    const listed = () =>
+      store.list(BOOK, new Date('2026-11-28T11:00:00Z'), 10).then(
+        (rows) => rows,
+        (err: unknown) => (err instanceof Error ? err.message : String(err)),
+      );
     await store.keep(BOOK, [unknown], t0);
-    expect(await store.list(BOOK, new Date('2026-11-28T11:00:00Z'), 10)).toEqual([{ trade: unknown, storedAt: t0 }]);
+    expect(await listed()).toEqual([{ trade: unknown, storedAt: t0 }]);
     await store.keep(BOOK, [known], t1);
     await store.keep(BOOK, [unknown], t2);
-    expect(await store.list(BOOK, new Date('2026-11-28T11:00:00Z'), 10)).toEqual([{ trade: known, storedAt: t1 }]);
+    expect(await listed()).toEqual([{ trade: known, storedAt: t1 }]);
   });
 
   // trade.user_venue_journal_replays (J-charts-desk-20 #3): a kept replay round-trips exactly, once per account and

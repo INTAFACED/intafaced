@@ -58,8 +58,8 @@ function trade(tradeId: string, funding: { funding: string; fundingPayments: num
   } as JournalTrade;
 }
 
-const journalOf = (trades: JournalTrade[]): TradeJournal =>
-  tradeJournalSchema.parse({
+function journalOf(trades: JournalTrade[]): TradeJournal {
+  const parsed = tradeJournalSchema.safeParse({
     venue: { id: 'test-venue', name: 'TEST Venue', test: true },
     owner: '0x1111111111111111111111111111111111111111',
     subAccount: null,
@@ -76,6 +76,11 @@ const journalOf = (trades: JournalTrade[]): TradeJournal =>
       rulesNetPnl: '46',
     },
   });
+  // The fields the journal's record refuses fail the test's own check, never pass it.
+  expect(parsed.error?.issues.map((issue) => issue.path.join('.')) ?? []).toEqual([]);
+  if (!parsed.success) throw parsed.error;
+  return parsed.data;
+}
 
 let host: HTMLDivElement;
 let root: Root;

@@ -484,6 +484,15 @@ describe('trade journal: the read and its own record', () => {
     now: () => clock,
   });
   const input = { owner: account.owner, since: '2026-11-20T09:00:00.000Z', limit: 50 };
+  /** The journal a read answered, its refusal's words failing the test's own check, so no refusal passes as a journal. */
+  async function answered(read: Promise<unknown>) {
+    const outcome = await read.then(
+      (journal) => ({ journal, refusal: null }),
+      (err: unknown) => ({ journal: null, refusal: err instanceof Error ? err.message : String(err) }),
+    );
+    expect(outcome.refusal).toBeNull();
+    return tradeJournalSchema.parse(outcome.journal);
+  }
 
   it('returns every closed perpetual trade, newest closed first, with the actual and disciplined totals', async () => {
     const j = tradeJournalSchema.parse(await readTradeJournal(deps(venue()), input, 'user-1'));
@@ -579,7 +588,7 @@ describe('trade journal: the read and its own record', () => {
       } as never);
     };
     for (const v of [venue({ fundingPayments: undefined }), venue({ fundingPayments: notOffered })]) {
-      const j = tradeJournalSchema.parse(await readTradeJournal(deps(v), input, 'user-1'));
+      const j = await answered(readTradeJournal(deps(v), input, 'user-1'));
       expect(j.trades.map((t) => [t.symbol, t.realisedPnl === null, t.funding, t.fundingPayments, t.netPnl, t.rMultiple])).toEqual([
         ['ETH-PERP', false, null, null, null, null],
         ['BTC-PERP', false, null, null, null, null],
@@ -591,16 +600,16 @@ describe('trade journal: the read and its own record', () => {
   it('a trade first kept with its funding unknown is completed once a later read has it; a complete one never changes', async () => {
     const store = new InMemoryTradeJournalStore();
     clock = at('10:10:00');
-    const first = await readTradeJournal(deps(venue({ fundingPayments: undefined }), store), input, 'user-1');
+    const first = await answered(readTradeJournal(deps(venue({ fundingPayments: undefined }), store), input, 'user-1'));
     expect(first.trades.map((t) => t.funding)).toEqual([null, null]);
     clock = at('10:11:00');
-    const second = await readTradeJournal(deps(venue(), store), input, 'user-1');
+    const second = await answered(readTradeJournal(deps(venue(), store), input, 'user-1'));
     expect(second.trades.map((t) => [t.netPnl, t.storedAt])).toEqual([
       ['9.71', '2026-11-20T10:11:00.000Z'],
       ['17.27', '2026-11-20T10:11:00.000Z'],
     ]);
     clock = at('10:12:00');
-    const third = await readTradeJournal(deps(venue({ fundingPayments: undefined }), store), input, 'user-1');
+    const third = await answered(readTradeJournal(deps(venue({ fundingPayments: undefined }), store), input, 'user-1'));
     expect(third.trades).toEqual(second.trades);
     clock = at('10:10:00');
   });

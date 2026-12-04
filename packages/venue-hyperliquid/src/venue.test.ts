@@ -8,6 +8,7 @@ import {
   venueClientOrderId,
   type PlaceUserOrderIntent,
   type PreparedVenueAction,
+  type UserVenue,
   type UserVenueAccount,
   type VenueIntent,
   type VenueRefusalCode,
@@ -37,7 +38,7 @@ import {
   type HyperliquidNonceSource,
 } from './venue.js';
 import type { MsgpackValue } from './msgpack.js';
-import { FUNDING_PAGE_CAP, type VenueWeightMinute } from './core.js';
+import type { VenueWeightMinute } from './core.js';
 
 const a = parseAmount;
 const NOW = Date.UTC(2026, 10, 9, 0, 0, 0);
@@ -145,6 +146,16 @@ function fakeVenue(): Fake {
 
 function venueWith(fake: Fake, timeoutMs = 50) {
   return new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: fake.fetch, clock: () => new Date(NOW), timeoutMs, readBackGapMs: 0 });
+}
+
+/** The venue's documented cap on one `userFunding` answer: its ranged reads answer at most 500 elements. */
+const VENUE_FUNDING_CAP = 500;
+
+/** The adapter's funding payments since `since`; an adapter with no funding read fails the test's own check. */
+async function fundingRead(fake: Fake, since: Date) {
+  const venue: UserVenue = venueWith(fake);
+  expect(venue.fundingPayments).toBeTypeOf('function');
+  return venue.fundingPayments ? (await venue.fundingPayments(account, since)).value : [];
 }
 
 function order(extra: Partial<PlaceUserOrderIntent> = {}): PlaceUserOrderIntent {
@@ -1444,7 +1455,7 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
         { time: NOW, hash: zeroHash, delta: { type: 'funding', coin: 'ETH', usdc: '0.1', szi: '-0.5', fundingRate: '-0.00001' } },
       ];
     };
-    const payments = (await venueWith(fake).fundingPayments(account, new Date(NOW))).value;
+    const payments = await fundingRead(fake, new Date(NOW));
     expect(asked).toEqual([{ type: 'userFunding', user: OWNER, startTime: NOW }]);
     // The one before `since` is left out; two periods sharing the venue's empty hash stay two payments, oldest first.
     expect(payments).toEqual([
@@ -1491,16 +1502,16 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       hash: '0x0',
       delta: { type: 'funding', coin: 'ETH', usdc: '-0.01', szi: '1', fundingRate: '0.00001' },
     });
-    const all = Array.from({ length: FUNDING_PAGE_CAP + 20 }, (_, i) => entry(i));
+    const all = Array.from({ length: VENUE_FUNDING_CAP + 20 }, (_, i) => entry(i));
     const starts: number[] = [];
     fake.info.userFunding = (b) => {
       starts.push(Number(b.startTime));
-      return all.filter((e) => e.time >= Number(b.startTime)).slice(0, FUNDING_PAGE_CAP);
+      return all.filter((e) => e.time >= Number(b.startTime)).slice(0, VENUE_FUNDING_CAP);
     };
-    const payments = (await venueWith(fake).fundingPayments(account, new Date(NOW))).value;
-    expect(payments.length).toBe(FUNDING_PAGE_CAP + 20);
-    expect(new Set(payments.map((p) => p.paymentId)).size).toBe(FUNDING_PAGE_CAP + 20);
-    expect(starts).toEqual([NOW, NOW + (FUNDING_PAGE_CAP - 1) * 3_600_000]);
+    const payments = await fundingRead(fake, new Date(NOW));
+    expect(payments.length).toBe(VENUE_FUNDING_CAP + 20);
+    expect(new Set(payments.map((p) => p.paymentId)).size).toBe(VENUE_FUNDING_CAP + 20);
+    expect(starts).toEqual([NOW, NOW + (VENUE_FUNDING_CAP - 1) * 3_600_000]);
   });
 
   it('positions: the venue mark price, margin and liquidation price or "not known"', async () => {
