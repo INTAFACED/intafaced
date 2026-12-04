@@ -126,7 +126,7 @@ const SWATCHES = [
   ['warn-text', 'Warning'],
 ] as const;
 
-// Lime A, the new perp desk's palette (issue 11365): every role its table names, drawn inside its own scope.
+// Lime A (issue 11365): every role its table names, drawn inside the scope the perp desk carries.
 const LIME_A_SWATCHES = [
   ['page', 'Page'],
   ['solid-bg', 'Panel'],
@@ -176,8 +176,8 @@ type Measure = { id: string; label: string; fg: string; bg: string; floor: numbe
 const MEASURES: Measure[] = [
   { id: 'text-page', label: 'Chartreuse as text on the page', fg: 'accent-text', bg: 'page', floor: 4.5, sample: 'text' },
   { id: 'text-panel', label: 'Chartreuse as text on a panel', fg: 'accent-text', bg: 'solid-bg', floor: 4.5, sample: 'text' },
-  { id: 'fill', label: 'Ink on the chartreuse fill (top)', fg: 'on-accent', bg: 'accent-fill', floor: 4.5, sample: 'fill' },
-  { id: 'fill-2', label: 'Ink on the chartreuse fill (bottom)', fg: 'on-accent', bg: 'accent-fill-2', floor: 4.5, sample: 'fill' },
+  { id: 'fill', label: 'Ink on the lime fill (top)', fg: 'on-accent', bg: 'accent-fill', floor: 4.5, sample: 'fill' },
+  { id: 'fill-2', label: 'Ink on the lime fill (bottom)', fg: 'on-accent', bg: 'accent-fill-2', floor: 4.5, sample: 'fill' },
   { id: 'ring', label: 'Chartreuse as a ring on the page', fg: 'accent-text', bg: 'page', floor: 3, sample: 'ring' },
   { id: 'focus', label: 'The focus ring on the page', fg: 'focus', bg: 'page', floor: 3, sample: 'ring' },
 ];
@@ -208,7 +208,7 @@ function Contrast() {
     <div className="vk-contrast">
       <span ref={probe} hidden />
       <table className="vk-measures">
-        <caption className="vk-caption">Contrast of the chartreuse, measured in this browser</caption>
+        <caption className="vk-caption">Contrast of the lime, measured in this browser</caption>
         <thead>
           <tr>
             <th scope="col">Use</th>
@@ -313,21 +313,17 @@ export default function VoltKit() {
         <p className="vk-eyebrow">Volt kit · TEST figures</p>
         <h1>Every building block, in Volt</h1>
         <p>
-          The shipped components, drawn by the shipped tokens. One chartreuse spark on a heavy tinted black, phone first, in dark and in
+          The shipped components, drawn by the shipped tokens. Panels on a near-black page with one lime key, phone first, in dark and in
           light.
         </p>
       </header>
 
-      <Block id="colour" title="Colour roles" note="Stone and ink do the work; the chartreuse is the one spark on a screen.">
+      <Block id="colour" title="Colour roles" note="Panels and ink do the work; lime is the one key on a screen, and a gain.">
         <Swatches />
         <Contrast />
       </Block>
 
-      <Block
-        id="lime-a"
-        title="Lime A, the new perp desk's palette"
-        note="A role set scoped to the new desk: lime is the key and the gain, colour stays on prices. No room carries it yet."
-      >
+      <Block id="lime-a" title="Lime A, role by role" note="The app's palette: lime is the key and the gain, colour stays on prices.">
         <div className="vk-palette" data-palette="lime-a" data-testid="kit-lime-a">
           <Swatches list={LIME_A_SWATCHES} values={LIME_A_VALUES} />
         </div>

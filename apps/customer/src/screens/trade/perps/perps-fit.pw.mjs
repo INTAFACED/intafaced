@@ -915,6 +915,15 @@ test('desk at 390x844: a position card keeps its percentage field and its Close 
   // Side by side: the key starts after the field ends, and the two overlap in height.
   expect(key.x, JSON.stringify({ field, key })).toBeGreaterThanOrEqual(field.x + field.width - 0.5);
   expect(Math.min(field.y + field.height, key.y + key.height) - Math.max(field.y, key.y)).toBeGreaterThan(0);
+  // Every key, wrapped ones too, ends inside its own card, clear of the next one.
+  const past = await page
+    .getByTestId('perps-blotter')
+    .locator('tr[data-symbol="BTC-PERP"]')
+    .evaluate(
+      (row) =>
+        Math.max(...[...row.querySelectorAll('button')].map((b) => b.getBoundingClientRect().bottom)) - row.getBoundingClientRect().bottom,
+    );
+  expect(past).toBeLessThanOrEqual(0);
 });
 
 // The account panel (intafaced issue 12294): part of the desk's default layout, so nothing opens it. Its heading, its

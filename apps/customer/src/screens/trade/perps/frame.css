@@ -194,3 +194,9 @@
   max-inline-size: none;
   margin-block-start: 0.4286rem;
 }
+/* On a phone what the hold does is read before its key, which then clears the Long and Short bar. */
+@container room (max-width: 1023px) {
+  :where(.rd) .xd-flatten > #venue-flatten-how {
+    order: -1;
+  }
+}

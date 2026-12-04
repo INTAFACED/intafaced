@@ -27,7 +27,7 @@
   --lit-gap-section: var(--if-space-3);
   --lit-gap-item: var(--if-space-2);
   --lit-pad-panel: var(--if-space-4);
-  --if-panel: var(--lit-solid-bg-sunken);
+  --if-panel: var(--lit-solid-bg);
 }
 
 .coin-room [data-mode='pro'] {
@@ -75,7 +75,7 @@
   box-shadow: none;
 }
 .coin-room .lt-region:is([data-region='chart'], [data-region='panels'], [data-region='related']):has(> .lt-ghost, > .lt-locked) {
-  background: var(--lit-solid-bg-sunken);
+  background: var(--lit-solid-bg);
   border-radius: var(--lit-radius-tile);
   box-shadow: none;
 }
@@ -84,7 +84,7 @@
   gap: var(--lit-gap-section);
 }
 
-/* Each logical block is one dense flat panel on the sunken surface with a hairline edge. */
+/* Each logical block is one dense flat panel on the panel ground with a hairline edge. */
 .coin-room
   :is(
     [data-testid='coin-price-card'],
@@ -97,7 +97,7 @@
     [data-testid='buy-card'],
     [data-testid='coin-stats']
   ) {
-  background: var(--lit-solid-bg-sunken);
+  background: var(--lit-solid-bg);
   border: 1px solid var(--lit-line);
   border-radius: var(--lit-radius-tile);
   box-shadow: none;

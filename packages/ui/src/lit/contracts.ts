@@ -29,7 +29,7 @@ export type Scheme = (typeof schemes)[number];
 
 /**
  * `data-palette` on one part of the page: a role set that re-values the look's colour roles inside that part only.
- * `lime-a` is the owner's pick for the new perp desk (29 Nov): it scopes the desk, and no other room carries it.
+ * `lime-a` is the app's own palette (issue 12740); the perp desk carries the scope, which keeps it there in the light scheme.
  */
 export const palettes = ['lime-a'] as const;
 export type Palette = (typeof palettes)[number];
