@@ -25,7 +25,7 @@ export const perpsCopy = defineCopy('trade.perps', {
   'Rename title': 'Rename {name}',
   'Layout name': 'Layout name',
   'Name blank': 'Give the layout a name.',
-  'Name too long': 'A name is at most {max} characters.',
+  'Name too long': { one: 'A name is at most {count} character.', other: 'A name is at most {count} characters.' },
   'Name taken': 'Another layout has this name.',
   'Delete title': 'Delete {name}?',
   'Delete body': 'The layout and its borders and links are removed from this device. This cannot be undone.',
