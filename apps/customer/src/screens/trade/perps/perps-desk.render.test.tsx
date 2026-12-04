@@ -741,6 +741,16 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     expect(short()).toBeNull();
     expect(ticket().querySelector('[data-testid="perps-ticket-available"]')?.getAttribute('data-value')).toBeNull();
     expect(review().disabled).toBe(false);
+    act(() => root!.unmount());
+    // An account the venue answers for with nothing in it has nothing free.
+    mockState.balances = [];
+    render(perps());
+    chooseType('Limit');
+    type(box('perps-ticket-price'), '60000');
+    type(box('perps-ticket-size'), '0.11');
+    expect(short()).not.toBeNull();
+    expect(ticket().querySelector('[data-testid="perps-ticket-available"]')?.getAttribute('data-value')).toBe('0');
+    expect(review().disabled).toBe(true);
   });
 
   // The first order on a market, with no position yet, takes the leverage the person signed on the desk.

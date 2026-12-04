@@ -291,8 +291,11 @@ export function Ticket({
   const balances = account.balances.data?.value ?? null;
   const backing = marginAsset === market.quoteAsset ? (market.marginBalance ?? null) : marginAsset;
   const marginAssetTaken = (takenAssets(market) ?? [market.quoteAsset]).includes(marginAsset);
+  const emptyAccount = balances !== null && !balances.some((b) => /[1-9]/.test(b.total));
   const free =
-    !marginAssetTaken || balances === null || backing === null ? null : (balances.find((b) => b.asset === backing)?.free ?? null);
+    !marginAssetTaken || balances === null || backing === null
+      ? null
+      : (balances.find((b) => b.asset === backing)?.free ?? (emptyAccount ? '0' : null));
   const bestNow = best.data?.value ?? null;
   const short = marginShortfall({
     cost: marginPlusOpeningFee,
@@ -856,13 +859,7 @@ export function Ticket({
     ) : null;
   // An empty ticket on an account with nothing in it leads to the first deposit; the beta sends its own test funds.
   const addFunds =
-    !betaRooms() &&
-    balances !== null &&
-    !balances.some((b) => /[1-9]/.test(b.total)) &&
-    heldPosition === undefined &&
-    typedSize.trim() === '' &&
-    typedValue.trim() === '' &&
-    risk.trim() === '';
+    !betaRooms() && emptyAccount && heldPosition === undefined && typedSize.trim() === '' && typedValue.trim() === '' && risk.trim() === '';
   const reviewKey = addFunds ? (
     <ButtonLink
       tone="primary"

@@ -421,3 +421,9 @@
     row-gap: calc(var(--pd-touch) - 2rem);
   }
 }
+/* The table's settings key has a row of its own here; its list clips at that row, so the row is as tall as the press. */
+@container room (max-width: 599px) {
+  .pd-blotter .lt-table-tools {
+    min-block-size: var(--pd-touch);
+  }
+}
