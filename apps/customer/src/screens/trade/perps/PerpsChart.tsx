@@ -55,6 +55,7 @@ import { DeskChartTools, MENU_WIDTH_REM, PERP_DESK, type DeskChartMenu } from '.
 import { useDeskChartSwitches } from './desk-chart-switches';
 import { DeskChartAlerts } from './DeskChartAlerts';
 import { ChartSession } from './ChartSession';
+import { useOptionOrderLines } from './option-lines';
 import './redesign/shell.css';
 import './redesign/chart-menus.css';
 import './chart.css';
@@ -250,7 +251,8 @@ export function PerpsChart({
   );
   const engineLines = engineProtectionLines(symbol, protections.data?.protections ?? [], look, ft);
   const { hideBalances } = useDeskView();
-  const accountLines = hideBalances ? [] : [...layers.lines, ...layers.orderLines, ...engineLines];
+  const optionLines = useOptionOrderLines(market.baseAsset, look.optionOrders);
+  const accountLines = hideBalances ? [] : [...layers.lines, ...layers.orderLines, ...engineLines, ...optionLines];
   const chartLines = [...accountLines, ...extremeLines];
   const last = tape.data?.value[0];
   const tickerRead = useVenueTickers();
@@ -419,6 +421,15 @@ export function PerpsChart({
                 />
               )}
               <CandleCountdown host={host} bars={chart ?? NO_BARS} interval={interval} offsetMs={clockOffsetMs} />
+              {hideBalances || optionLines.length === 0 ? null : (
+                <ul className="sr-only" aria-label={t('Option order lines')} data-testid="chart-option-lines">
+                  {optionLines.map((line, n) => (
+                    <li key={n} data-testid="chart-option-line" data-price={line.price}>
+                      {t('Option order line', { contract: line.title ?? '', price: displayAmount(line.price) })}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
             <DeskChartTools
               idPrefix={menuId}
