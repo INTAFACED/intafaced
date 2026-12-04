@@ -1,9 +1,8 @@
-// volt-room: /trade/account
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { BANK_SPACES_LIST } from '@intafaced/contracts/bank-spaces-list';
-import { Button, Field } from '@intafaced/ui/lit';
-import { MonitorTemplate, type RoomState } from '@intafaced/ui/lit/templates';
+import { Button, Field, StateBlock } from '@intafaced/ui/lit';
+import { Sheet } from '@intafaced/ui/lit/templates';
 import { ScrollTable, Waiting } from '../../more';
 import { displayAmount } from '../../../shared/money';
 import type { ApiResult } from '../../../shared/api';
@@ -22,12 +21,10 @@ import {
 } from '../../protocol';
 import { sleep as pause } from '@intafaced/contracts/sleep';
 import { ownMoveViewSchema } from '@intafaced/contracts/bank-trading-account-reads';
-import { useVenueMode } from '../use-venue-mode';
-import { useVenueLoading } from '../venue-loading';
 import type { VenueUp } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
-import { WalletBar, useOwner, useVenueApi } from '../venue/VenueKit';
-import { TestMark, VenueFrame } from '../venue/volt/VoltVenue';
+import { useOwner, useVenueApi } from '../venue/VenueKit';
+import { TestMark } from '../venue/volt/VoltVenue';
 import { tradingAccountCopy } from './trading-account-copy';
 import { AccountModePanel } from './AccountMode';
 import { MarginModePanel } from './MarginMode';
@@ -42,16 +39,20 @@ import { BANK_OWN_MOVES_TO_WALLET } from '@intafaced/contracts/bank-own-moves-2-
 import { localeTime } from '@intafaced/i18n/display';
 
 /**
- * The trading account (`/trade/account`, J-derivatives-25): two named groups, each with its own source and time. Trading
- * is the person's own venue accounts, free and locked as each venue reports them; spending is their partner bank account
- * and card, as the partner reports them. Nothing is added into one INTAFACED balance, and INTAFACED holds neither.
+ * The trading account, the desk's move-money sheet (J-derivatives-25): Deposit in the desk's Account panel opens it, and so
+ * does the old address `/trade/account`, which opens the desk with it open (`?open=account`). Two named groups, each with its
+ * own source and time. Trading is the person's own venue accounts, free and locked as each venue reports them; spending is
+ * their partner bank account and card, as the partner reports them. Nothing is added into one INTAFACED balance, and
+ * INTAFACED holds neither.
  *
  * A move from spending to trading is two legs, each sent once (#2): the partner's transfer from the main balance to the
  * person's own wallet (svc-bank `ownMoves.toWallet`, after a fresh second factor and the wallet's signature naming the
  * move), then the wallet's own signed deposit to the venue's deposit address, which svc-bank records against the move.
  * Sending the same move again sends nothing and shows the first result. A move above what the partner reports free is
  * refused by the bank with its figure, and nothing is sent (#3). A move back out to spending is the venue's withdrawal to
- * the wallet, then the wallet's send to the partner account (`MoveOut`, #10 #11). The ledger posts nothing for any of it.
+ * the wallet, then the wallet's send to the partner account (`MoveOut`, #10 #11). A move between spot and perps is the
+ * account mode's own (`AccountMode`). The ledger posts nothing for any of it. The desk around the sheet holds the wallet
+ * bar and the wallet itself, so the sheet draws neither.
  */
 
 /** The asset a move carries: TEST USDC on the stack, the venue's deposit route's own asset. */
@@ -68,46 +69,29 @@ type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 const ownMoveSchema = ownMoveViewSchema;
 type OwnMove = z.infer<typeof ownMoveSchema>;
 
-export function TradingAccountRoom() {
+export function TradingAccountSheet({ status, onClose }: { status: VenueUp; onClose: () => void }) {
   const { t } = tradingAccountCopy.useCopy();
-  const mode = useVenueMode();
-  const loading = useVenueLoading(mode);
   const { userId } = useSession();
-  const off = (state: RoomState) => <MonitorTemplate title={t('title')} state={state} mode="pro" figures={[]} />;
-  if (!userId)
-    return off({
-      kind: 'empty',
-      title: t('signedOutTitle'),
-      body: t('signedOutBody'),
-      action: { label: t('signIn'), href: `/login?redirect=${encodeURIComponent(location.pathname + location.search)}` },
-    });
-  if (mode.mode === 'checking') return off(loading);
-  if (mode.mode === 'off' || !mode.status.available)
-    return off({ kind: 'refused', refusal: { variant: 'parked', title: t('title'), body: t('venueOff') } });
-  const status = mode.status;
   return (
-    <VenueFrame mode={mode}>
-      <MonitorTemplate
-        title={t('title')}
-        description={t('lead')}
-        state={{ kind: 'ready' }}
-        mode="pro"
-        figures={[]}
-        actions={
-          <div className="lt-stack">
-            <TestMark test={status.test} />
-            <p data-testid="liquidation-line">{t('liquidationLine')}</p>
-            <WalletBar />
-          </div>
-        }
-        panels={
-          <div className="lt-stack">
-            <Owned>{(owner) => <Room owner={owner} status={status} />}</Owned>
-          </div>
-        }
-        explain={<p className="lt-hint">{t('ledgerNote')}</p>}
-      />
-    </VenueFrame>
+    <Sheet open title={t('title')} description={t('lead')} onClose={onClose} closeLabel={t('close')} testId="trading-account-sheet">
+      <div className="lt-stack">
+        <TestMark test={status.test} />
+        <p data-testid="liquidation-line">{t('liquidationLine')}</p>
+        {!userId ? (
+          <StateBlock
+            kind="empty"
+            title={t('signedOutTitle')}
+            body={t('signedOutBody')}
+            action={{ label: t('signIn'), href: `/login?redirect=${encodeURIComponent(location.pathname + location.search)}` }}
+          />
+        ) : !status.available ? (
+          <StateBlock kind="refused" title={t('title')} body={t('venueOff')} />
+        ) : (
+          <Owned>{(owner) => <Room owner={owner} status={status} />}</Owned>
+        )}
+        <p className="lt-hint">{t('ledgerNote')}</p>
+      </div>
+    </Sheet>
   );
 }
 

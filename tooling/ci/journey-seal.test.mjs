@@ -423,6 +423,56 @@ test("#9253: the seal's run list counts each finished run's jobs from GitHub's j
   }
 });
 
+test('a re-run of only Start the seal keeps the report made before it; an attempt that ran journeys needs its own', async () => {
+  const { makeIo } = await import('./journey-seal.mjs');
+  // #13108's run 47312999634 as GitHub listed it: attempt 2 (10:43:36) re-ran only Start the seal.
+  const r = run(47312999634, { run_attempt: 2, run_started_at: '2026-12-04T10:43:36Z' });
+  const art = { id: 10, name: 'real-app-journeys', created_at: '2026-12-04T10:09:15Z', expired: false };
+  const job = (name, started_at, conclusion = 'success') => ({ name, started_at, conclusion, status: 'completed' });
+  const start = job('Start the seal', '2026-12-04T10:43:40Z');
+  const kept = job('Real-app journeys', '2026-12-04T10:08:35Z');
+  const shard = 'Journeys (shard 1 of 4)';
+  const real = globalThis.fetch;
+  const read = async (jobs) => {
+    const asked = [];
+    globalThis.fetch = async (url) => {
+      const u = String(url);
+      if (u.includes('/zip')) {
+        asked.push(u);
+        return new Response('no such zip', { status: 404 });
+      }
+      const body = u.includes('/jobs') ? { total_count: jobs.length, jobs } : { total_count: 1, artifacts: [art] };
+      return new Response(JSON.stringify(body), { status: 200 });
+    };
+    try {
+      return { rep: await makeIo(REPO, 'x').reportOf(r), asked };
+    } catch (e) {
+      return { rep: { error: e.message }, asked };
+    } finally {
+      globalThis.fetch = real;
+    }
+  };
+  // The skipped shard job carries the new attempt's start, as GitHub lists it.
+  const only = await read([
+    start,
+    kept,
+    job('Journeys (shard ${{ matrix.shard }} of ${{ strategy.job-total }})', '2026-12-04T10:43:38Z', 'skipped'),
+  ]);
+  assert.equal(only.asked.length, 1, `attempt 1's report is read (${only.rep?.error})`);
+  assert.match(only.asked[0], /artifacts\/10\/zip/);
+  const ranShards = [job(shard, '2026-12-04T10:44:00Z'), job('Real-app journeys', '2026-12-04T10:50:00Z', 'failure')];
+  for (const [why, jobs] of Object.entries({
+    'it ran shards and uploaded nothing': [start, ...ranShards],
+    'it ran a shard and its report job did not run again': [start, kept, ranShards[0]],
+    'its report job was skipped': [start, job('Real-app journeys', '2026-12-04T10:43:38Z', 'skipped')],
+    'no report job is listed': [start],
+    'a start is unreadable': [start, { ...kept, started_at: null }],
+  })) {
+    const got = await read(jobs);
+    assert.deepEqual(got, { rep: { error: 'no real-app-journeys artifact from its current attempt' }, asked: [] }, why);
+  }
+});
+
 test("a run's report is the artifact from its current attempt only", () => {
   const r = run(1, { run_attempt: 2, run_started_at: '2026-11-06T03:00:00Z' });
   const first = { id: 10, name: 'real-app-journeys', created_at: '2026-11-06T02:00:00Z', expired: false };
@@ -2584,6 +2634,20 @@ test('#1574 readGoing: the re-check leaves the seal alone while an input on the 
   assert.ok(reads.some((r) => r.includes('ci-review.yml/runs?head_sha=') && r.includes('event=pull_request_target')));
   // Planted: an unreadable list fails the re-check, never reads as nothing going.
   await assert.rejects(readGoing({ get: async () => ({}), repo: 'o/r', sha: HEAD, pulls: [] }), /not a list/);
+});
+
+test('#13213 readGoing: CI still going answers alone, so a push, an edit or a poll reads no other input', async () => {
+  const { readGoing } = await import('./journey-seal.mjs');
+  const reads = [];
+  const get = async (path) => {
+    reads.push(path);
+    if (path.includes('/workflows/ci.yml/runs'))
+      return { workflow_runs: [{ id: 1, head_sha: HEAD, event: 'pull_request', status: 'in_progress' }] };
+    throw new Error(`read more than it needs: ${path}`);
+  };
+  const going = await readGoing({ get, repo: 'o/r', sha: HEAD, pulls: [{ number: 3, title: 'docs: a' }], settle: false });
+  assert.deepEqual(going, ['CI run 1 (in_progress)']);
+  assert.equal(reads.length, 1);
 });
 
 test('project-state #2548: the re-check never leaves the seal for a CI review run that has not started (#8574, 363a0e9b)', async () => {

@@ -26,7 +26,8 @@
  *     minutes later, #9893. An earlier attempt counts too, so a re-run that passes, the first thing AGENTS.md "How work
  *     flows" 8 says to try on a red, can't hide a failed step the same way.);
  *   - a run's report is the `real-app-journeys` artifact uploaded during its current attempt (created at or after the
- *     attempt started), so a re-run's verdict is never read from an earlier attempt's report; an earlier attempt's report
+ *     attempt started), so a re-run's verdict is never read from an earlier attempt's report, unless the re-run ran no
+ *     journeys job, when the report it kept stands (reportSince); any other earlier attempt's report
  *     (earlierReportArtifacts) counts only for a step it failed. A finished run with no such report, or one that can't
  *     be read, is red for every step it could have decided (fail closed), whichever run is newer;
  *   - a step no finished run on the head reports is not green.
@@ -92,6 +93,7 @@ import {
 import {
   DISPATCH_GROUP_MAX,
   RUN_FILE,
+  SHARD_JOB,
   dispatchCommands,
   journeyTouch,
   mayBeQuiet,
@@ -651,13 +653,26 @@ export async function judgeTouchedRun({
 }
 
 /** The artifact that holds a run's current-attempt report: named JOURNEYS_ARTIFACT, not expired, made at or after the
- *  attempt started; the newest if more than one. Null when there is none. */
-export function currentReportArtifact(run, artifacts) {
-  const start = Date.parse(run?.run_started_at ?? run?.created_at ?? '');
+ *  attempt started (or `since`, reportSince); the newest if more than one. Null when there is none. */
+export function currentReportArtifact(run, artifacts, since = null) {
+  const start = Date.parse(since ?? run?.run_started_at ?? run?.created_at ?? '');
   const fits = (artifacts ?? []).filter(
     (a) => a?.name === JOURNEYS_ARTIFACT && !a.expired && Number.isFinite(start) && Date.parse(a.created_at) >= start,
   );
   return fits.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at) || b.id - a.id)[0] ?? null;
+}
+
+/**
+ * When the last job that ran journeys or merged their report started, from the latest attempt's jobs (filter=latest), or
+ * null when the report job isn't among them or a start can't be read. GitHub lists a job an attempt did not re-run with
+ * its first times, so a re-run of only START_JOB keeps the report made before it, and an attempt that ran a shard or the
+ * report job needs a report of its own. A skipped job ran nothing, and its start is the new attempt's. Pure.
+ * (Failure it prevents: #13108's run 47312999634, whose attempt 2 re-ran only START_JOB, was held with no way to green.)
+ */
+export function reportSince(jobs) {
+  const ran = (jobs ?? []).filter((j) => (j?.name === REPORT_JOB || SHARD_JOB.test(j?.name ?? '')) && j.conclusion !== 'skipped');
+  const last = Math.max(...ran.map((j) => Date.parse(j.started_at ?? '')));
+  return ran.some((j) => j.name === REPORT_JOB) && Number.isFinite(last) ? new Date(last).toISOString() : null;
 }
 
 /**
@@ -837,7 +852,11 @@ export function makeIo(repo, token) {
         token,
         `run ${run.id}'s artifacts`,
       );
-      const art = currentReportArtifact(run, arts);
+      let art = currentReportArtifact(run, arts);
+      if (!art && arts.length && Number(run.run_attempt ?? 1) > 1) {
+        const since = reportSince(await runJobs(`/repos/${repo}/actions/runs/${run.id}/jobs?filter=latest`, (p) => api(p, token)));
+        if (since) art = currentReportArtifact(run, arts, since);
+      }
       if (!art) return { error: `no ${JOURNEYS_ARTIFACT} artifact from its current attempt` };
       const rep = await readArtifactReport(art);
       return rep.none ? { error: rep.none } : rep;
@@ -2313,6 +2332,8 @@ export const isModelDown = (job) =>
  * (settledRun), since this job is what starts it.
  */
 export const START_JOB = 'Start the seal';
+/** The journeys run's job that merges the shards' reports and uploads JOURNEYS_ARTIFACT. */
+export const REPORT_JOB = 'Real-app journeys';
 
 /**
  * `run` as the seal reads it, given its latest-attempt `jobs`: a run still going only because its START_JOB is (queued
@@ -2707,7 +2728,8 @@ const pureIo = (get, repo) => ({
 /**
  * inputsGoing on `sha` read through the API (each run read through settledRun unless `settle` is false), journeys counted when any of `pulls` needs them (needsJourneys), and a down
  * judge for every pull request: the head's finished CI review runs' jobs are read, newest first, until one actually
- * reviewed (review-marker.mjs reviewRan).
+ * reviewed (review-marker.mjs reviewRan). It stops at the first input found still going: every caller asks only whether one
+ * is, and reading the rest on each push, edit and poll was the hourly API budget's largest spender (intafaced#13213).
  */
 export async function readGoing({ get, repo, sha, pulls, settle = true, unstarted = true }) {
   const runsOf = {};
@@ -2726,6 +2748,8 @@ export async function readGoing({ get, repo, sha, pulls, settle = true, unstarte
           if (!Array.isArray(jobs)) throw new Error(`run ${id}'s jobs: not a list`);
           return jobs;
         });
+    const going = inputsGoing({ sha, runsOf, needJourneys: false, unstarted });
+    if (going.length) return going;
   }
   // A deferred journeys run ran nothing and is re-run later (main-first.mjs): the newest on the head, finished with its
   // touch job's DEFER_MARK, counts as going (inputsGoing), never as a finished run that reports no step (intafaced #7996).

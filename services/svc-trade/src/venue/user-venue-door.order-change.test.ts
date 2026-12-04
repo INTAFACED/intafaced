@@ -146,6 +146,22 @@ describe('UserVenueDoor: changing and cancelling resting orders (J-cex-spot-05)'
     expect(await resting('a')).toMatchObject({ remaining: a('0.001'), status: 'open' });
   });
 
+  it('refuses an amend to a new price before the venue is asked: a new price is a replacement, with every new-order check (#13300)', async () => {
+    await run(buy('p'));
+    for (const price of ['60000', '49999']) {
+      const actionKey = `amend:${owner}:p:${price}`;
+      const moved = d.prepare(principal, {
+        owner,
+        signer,
+        intent: { kind: 'amend_order', symbol: 'BTC-USDC', venueClientOrderId: cloid('p'), amount: a('0.001'), price: a(price) },
+        actionKey,
+      });
+      await expect(moved).rejects.toMatchObject({ code: 'trade.venue_order_price_change' });
+      expect(await store.find(USER, actionKey)).toBeNull();
+    }
+    expect(await resting('p')).toMatchObject({ remaining: a('0.002'), price: a('50000'), status: 'open' });
+  });
+
   it('replaces at a new price in one signed action; asked again under its key, the first answer, and nothing new', async () => {
     await run(buy('b'));
     const intent = {
