@@ -16,6 +16,7 @@ import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import PerpsScreen from '.';
 import FuturesScreen from '../futures';
 import { LAYOUTS_KEY } from './layouts-book';
+import { testChain } from '../options/fixtures';
 import { betaHides, betaRoomList } from '../../../app/beta-volt';
 import { findRoom, rooms } from '../../../app/navigation';
 import { tabSpecs } from '../../../app/menus';
@@ -47,8 +48,23 @@ const mockState: {
   chartLines: Array<readonly ChartOrderLine[]>;
   /** The leverage the account set on a market (`lev:<owner>:<symbol>`), with no position needed; null reads as none set. */
   leverage: { symbol: string; leverageBps: number; marginMode: 'isolated' | 'cross' } | null;
+  /** The markets read past its age limit: no data, its failure. */
+  marketsStale: boolean;
+  /** The book (`venue-book:<symbol>`) as of this time; null reads as not answered yet. */
+  bookAsOf: string | null;
+  /** The options room's contracts and their figures by symbol; null reads them as the room does. */
+  options: { markets: unknown[]; quotes: Map<string, unknown> } | null;
+  /** svc-trade's candles for an option contract (`contract-candles:<symbol>:<interval>`); absent reads as loading. */
+  contractCandles: Record<string, unknown[]>;
+  /** Every read the desk made through `useResource`, by key. */
+  resources: string[];
 } = {
+  options: null,
+  contractCandles: {},
+  resources: [],
   leverage: null,
+  marketsStale: false,
+  bookAsOf: null,
   best: null,
   reads: [],
   candles: {},
@@ -75,8 +91,19 @@ vi.mock('../../../features/trade/venue/shared-read', () => ({
     const candles = mockState.candles[key.split(':')[1] ?? ''];
     if (key.startsWith('venue-candles:') && candles)
       return { data: { asOf: '2026-12-01T04:00:00.000Z', value: candles }, failure: null, reload: vi.fn() };
+    if (key === 'venue-markets' && mockState.marketsStale)
+      return { data: null, failure: { ok: false, reason: 'unreachable', code: 'trade.venue.read_stale', message: '' }, reload: vi.fn() };
     if (key === 'venue-markets')
       return { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.markets }, failure: null, reload: vi.fn() };
+    if (key.startsWith('venue-book:') && mockState.bookAsOf)
+      return {
+        data: {
+          asOf: mockState.bookAsOf,
+          value: { symbol: key.slice(11), asks: [{ price: '60000.1', amount: '1' }], bids: [{ price: '59999.9', amount: '1' }] },
+        },
+        failure: null,
+        reload: vi.fn(),
+      };
     if (key === 'venue-gated-list')
       return { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.gated }, failure: null, reload: vi.fn() };
     if (key.startsWith('best:') && mockState.best)
@@ -198,7 +225,22 @@ vi.mock('./desk-settings', async (original) => ({
     change: vi.fn(async (next: unknown) => (deskState.changes.push(next), { ok: true })),
   }),
 }));
-vi.mock('../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
+vi.mock('../../../shared/resource', () => ({
+  useResource: (_load: unknown, key: string) => {
+    mockState.resources.push(key);
+    const rows = Object.entries(mockState.contractCandles).find(([at]) => key.startsWith(`contract-candles:${at}`))?.[1];
+    return { resource: rows ? { status: 'ready', data: rows } : { status: 'loading' }, reload: vi.fn() };
+  },
+}));
+vi.mock('../options/data', async (original) => {
+  const real = await original<typeof import('../options/data')>();
+  return {
+    ...real,
+    useOptionMarkets: () =>
+      mockState.options ? { status: 'ready', asOf: 1_797_000_000_000, data: mockState.options.markets } : real.useOptionMarkets(),
+    useOptionQuotes: (base: string) => mockState.options?.quotes ?? real.useOptionQuotes(base),
+  };
+});
 
 const STATUS: VenueUp = {
   enabled: true,
@@ -247,6 +289,9 @@ beforeEach(() => {
   localStorage.clear();
   mockState.reads = [];
   mockState.candles = {};
+  mockState.options = null;
+  mockState.contractCandles = {};
+  mockState.resources = [];
   mockState.chartLines = [];
   mockState.markets = [makePerp('BTC-PERP'), makePerp('ETH-PERP'), makePerp('SOL-PERP')];
   mockState.gated = [
@@ -261,6 +306,8 @@ beforeEach(() => {
   mockState.balances = [];
   mockState.best = null;
   mockState.leverage = null;
+  mockState.marketsStale = false;
+  mockState.bookAsOf = null;
   mockState.recent = [];
   mockState.fills = [];
   savePreferences({ hideBalances: false, accessibleColours: false });
@@ -440,9 +487,15 @@ describe('/trade/perps, the new perp desk', () => {
     render(perps());
     // The desk's ticket opens on Limit, as the redesign does; today's opens on Market, so its worst price is one press away.
     const shownOnLimit = shownToday.filter((e) => found(host, e));
-    press([...host.querySelectorAll('[data-testid="venue-order-types"] button')].find((b) => b.textContent === 'Market'));
+    press(host.querySelector('[data-testid="venue-order-types"] [role="combobox"]'));
+    press([...host.querySelectorAll('[data-testid="venue-order-types"] [role="option"]')].find((o) => o.textContent === 'Market'));
+    // Today's resting types not offered are buttons; the desk lists them, refused, in its one Order type list.
+    press(host.querySelector('[data-testid="venue-order-types"] [role="combobox"]'));
+    const listed = [...host.querySelectorAll('[data-testid="venue-order-types"] [role="option"][aria-disabled="true"]')].map(
+      (o) => o.textContent ?? '',
+    );
     const missing = shownToday
-      .filter((e) => !found(host, e) && !shownOnLimit.includes(e))
+      .filter((e) => !found(host, e) && !shownOnLimit.includes(e) && !listed.some((o) => e.name && o.startsWith(`${e.name}:`)))
       .map((e) => `${e.kind} ${e.role ?? ''} ${e.name ?? ''}`.trim());
     expect(missing).toEqual([]);
     // Not vacuous: the desk's own widgets carry a good share of the contract's names.
@@ -672,6 +725,70 @@ describe('/trade/perps, the new perp desk', () => {
     render(atAddress());
     expect(ticketMarket()).toBe('BTC-PERP');
     expect(chartMarket()).toBe('BTC-PERP');
+  });
+
+  // The market on screen gone from the venue's list is said, never swapped silently for another.
+  it('a market the venue stops listing is named, the desk shows another, the address is put right and what was typed for it goes (#12925)', () => {
+    history.replaceState(null, '', '/trade/perps?symbol=ETH-PERP');
+    mockState.positions = [
+      ...mockState.positions,
+      { ...mockState.positions[0]!, symbol: 'ETH-PERP', entryPrice: '3000', markPrice: '3000' },
+    ];
+    const atAddress = () => <PerpsScreen path={location.pathname} search={location.search} params={{}} />;
+    const ticketMarket = () => host.querySelector<HTMLInputElement>('[data-testid="perps-ticket"] .pd-panel-search input')?.value;
+    const box = (testId: string) => host.querySelector<HTMLInputElement>(`[data-testid="venue-ticket"] [data-testid="${testId}"]`)!;
+    const notice = () => host.querySelector('[data-testid="venue-market-unlisted"]');
+    render(atAddress());
+    expect(ticketMarket()).toBe('ETH-PERP');
+    expect(notice()).toBeNull();
+    typeInto(box('perps-ticket-size'), '0.2');
+    expect(box('perps-ticket-size').value).toBe('0.2');
+
+    mockState.markets = mockState.markets.filter((m) => m.symbol !== 'ETH-PERP');
+    act(() => root!.render(atAddress()));
+    expect(notice()?.textContent).toContain('ETH-PERP isn’t listed now. Showing BTC-PERP.');
+    expect(ticketMarket()).toBe('BTC-PERP');
+    expect(location.pathname + location.search).toBe('/trade/perps?symbol=BTC-PERP');
+    expect(box('perps-ticket-size').value).toBe('');
+    expect(host.querySelector('[data-testid="venue-market-unlisted-position"]')?.textContent).toBe('Your ETH-PERP position');
+    // The router draws the address the desk put right: the notice stays until a market is picked.
+    act(() => root!.render(atAddress()));
+    expect(notice()?.textContent).toContain('ETH-PERP isn’t listed now.');
+    act(() => host.querySelector<HTMLButtonElement>('[data-testid="venue-contract-list"] button[aria-label^="SOL-PERP "]')!.click());
+    expect(ticketMarket()).toBe('SOL-PERP');
+    expect(notice()).toBeNull();
+  });
+
+  it('an old link to a market that is not listed says so and puts the address right (#12925)', () => {
+    history.replaceState(null, '', '/trade/perps?symbol=DOGE-PERP');
+    render(<PerpsScreen path={location.pathname} search={location.search} params={{}} />);
+    expect(host.querySelector('[data-testid="venue-market-unlisted"]')?.textContent).toContain(
+      'DOGE-PERP isn’t listed now. Showing BTC-PERP.',
+    );
+    expect(host.querySelector('[data-testid="venue-market-unlisted-position"]')).toBeNull();
+    expect(location.pathname + location.search).toBe('/trade/perps?symbol=BTC-PERP');
+  });
+
+  // Past its age limit the markets read has no data; the desk stays, its live figures go and the failure shows.
+  it('a markets read gone stale keeps the desk and what is typed, with the mark price gone and the silence named (#12925)', () => {
+    mockState.markets = mockState.markets.map((m) => ({ ...m, mark: { known: true, value: '61234.5' } }));
+    render(today());
+    const size = () =>
+      host.querySelector<HTMLInputElement>('[data-testid="venue-ticket"] input[name="size"], [data-testid="venue-ticket"] input')!;
+    typeInto(size(), '0.3');
+    expect(host.textContent).toContain('61,234.5');
+    mockState.marketsStale = true;
+    act(() => root!.render(today()));
+    expect(host.querySelector('[data-testid="venue-ticket"]')).not.toBeNull();
+    expect(size().value).toBe('0.3');
+    expect(host.textContent).not.toContain('61,234.5');
+    expect(host.querySelector('[data-testid="venue-read-problem"]')?.textContent).toContain('hasn’t answered for a while');
+  });
+
+  it('the book’s "As of" carries its date when it is not today’s (#12925)', () => {
+    mockState.bookAsOf = '2026-11-24T04:35:24Z';
+    render(perps());
+    expect(host.querySelector('[data-testid="perps-book-as-of"]')?.textContent).toMatch(/24 Nov 2026/);
   });
 
   it('is hidden from the beta build and from every menu', () => {
@@ -1159,11 +1276,13 @@ describe("/trade/perps's panel gallery", () => {
 describe('/trade/perps, its settings on the desk', () => {
   const cell = (name: string) =>
     host.querySelector(`[data-testid="venue-blotter"] [data-symbol="BTC-PERP"] [data-cell="${name}"]`)?.textContent;
+  // The desk chooses from its Order type list; today's desk keeps a button per type.
   const limit = () => {
-    const button = [...host.querySelectorAll<HTMLButtonElement>('[data-testid="venue-ticket"] button')].find(
-      (b) => b.textContent === 'Limit',
-    );
-    act(() => button!.click());
+    const types = host.querySelector('[data-testid="venue-ticket"] [data-testid="venue-order-types"]')!;
+    const list = types.querySelector<HTMLButtonElement>('[role="combobox"]');
+    if (!list) return act(() => [...types.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Limit')!.click());
+    act(() => list.click());
+    act(() => [...types.querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent === 'Limit')!.click());
   };
 
   it('privacy mode masks the positions’ profit or loss and margin on this desk, and nothing on today’s futures desk', () => {
@@ -1816,6 +1935,11 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     [...ticket().querySelectorAll<HTMLButtonElement>('button')].find((b) => labelOf(b) === name || b.textContent === name);
   const box = (testId: string) => ticket().querySelector<HTMLInputElement>(`[data-testid="${testId}"]`)!;
   const press = (name: string) => act(() => button(name)!.click());
+  const types = () => ticket().querySelector<HTMLElement>('[data-testid="venue-order-types"]')!;
+  const chooseType = (name: 'Limit' | 'Market') => {
+    act(() => types().querySelector<HTMLButtonElement>('[role="combobox"]')!.click());
+    act(() => [...types().querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent === name)!.click());
+  };
   const type = (el: HTMLInputElement, value: string) =>
     act(() => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, value);
@@ -1839,7 +1963,7 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
 
   it('steps Size by the lot size and the price by the tick size, digit for digit', () => {
     render(perps());
-    press('Limit');
+    chooseType('Limit');
     press('Increase size');
     expect(box('perps-ticket-size').value).toBe('0.01');
     press('Increase size');
@@ -1856,14 +1980,14 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
 
   it('shows the best bid and ask under the price’s words, and says when the venue has not answered', () => {
     render(perps());
-    press('Limit');
+    chooseType('Limit');
     expect(box('perps-ticket-price').closest('.lt-field')!.querySelector('small')!.textContent).toBe(
       'Bid and ask: the venue has not answered',
     );
     act(() => root!.unmount());
     mockState.best = { bid: '59999.9', ask: null };
     render(perps());
-    press('Limit');
+    chooseType('Limit');
     expect(box('perps-ticket-price').closest('.lt-field')!.querySelector('small')!.textContent).toBe('Bid 59,999.9 · Ask none');
   });
 
@@ -1871,7 +1995,7 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     mockState.best = { bid: '59999.9', ask: '60000.1' };
     mockState.balances = [{ asset: 'USDC-PERP', free: '3000', locked: '0', total: '3000' }];
     render(perps());
-    press('Limit');
+    chooseType('Limit');
     const cost = () => ticket().querySelector('[data-testid="perps-ticket-cost"]')!;
     const available = () => ticket().querySelector('[data-testid="perps-ticket-available"]')!;
     expect(available().textContent).toBe('Margin available 3,000 USDC');
@@ -1895,18 +2019,40 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     // No leverage known on this market yet: the cost waits for the review, never guessed.
     mockState.positions = [];
     render(perps());
-    press('Limit');
+    chooseType('Limit');
     type(box('perps-ticket-size'), '0.1');
     type(box('perps-ticket-price'), '60000');
     expect(cost().getAttribute('data-value')).toBeNull();
     expect(cost().textContent).toBe('At review');
   });
 
+  it('chooses the order type from one Order type list: the venue’s types, and the resting ones it does not offer listed and refused (#12898)', () => {
+    mockState.best = { bid: '59999.9', ask: '60000.1' };
+    render(perps());
+    expect(types().querySelectorAll('button[aria-pressed]')).toHaveLength(0);
+    const list = types().querySelector<HTMLButtonElement>('[role="combobox"]')!;
+    expect(list.getAttribute('aria-label')).toBe('Order type');
+    act(() => list.click());
+    const options = [...types().querySelectorAll<HTMLElement>('[role="option"]')];
+    expect(options.map((o) => [o.textContent, o.getAttribute('aria-disabled')])).toEqual([
+      ['Limit', null],
+      ['Market', null],
+      ['Stop: not offered by this venue', 'true'],
+      ['Take profit: not offered by this venue', 'true'],
+      ['Trailing stop: not offered by this venue', 'true'],
+    ]);
+    act(() => options[2]!.click());
+    expect(types().dataset.value).toBe('limit');
+    act(() => list.click());
+    chooseType('Market');
+    expect(types().dataset.value).toBe('market');
+  });
+
   it('opens on Limit with the best price it meets filled: the ask to buy, the bid to sell; the size stays blank; a typed price stays (#12898)', () => {
     mockState.best = { bid: '59999.9', ask: '60000.1' };
     render(perps());
-    const types = ticket().querySelector('[data-testid="venue-order-types"]')!;
-    expect([...types.querySelectorAll('[aria-pressed="true"]')].map((b) => b.textContent)).toEqual(['Limit']);
+    expect(types().dataset.value).toBe('limit');
+    expect(types().querySelector('[role="combobox"]')!.textContent).toBe('Limit');
     expect(box('perps-ticket-price').value).toBe('60000.1');
     expect(box('perps-ticket-size').value).toBe('');
     press('Short');
@@ -1929,7 +2075,7 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
       { asset: 'USDC-PERP', free: '600.6', locked: '0', total: '600.6' },
     ];
     render(perps());
-    press('Limit');
+    chooseType('Limit');
     const short = () => ticket().querySelector('[data-testid="venue-margin-short"]');
     const review = () => button('Review long')!;
     type(box('perps-ticket-price'), '60000');
@@ -1950,7 +2096,7 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     act(() => root!.unmount());
     // A short against the held 0.5 long only reduces it: no new margin.
     render(perps());
-    press('Limit');
+    chooseType('Limit');
     press('Short');
     type(box('perps-ticket-price'), '60000');
     type(box('perps-ticket-size'), '0.5');
@@ -1960,7 +2106,7 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     // A balance the venue has not answered is not a zero one: nothing is held.
     mockState.balances = null;
     render(perps());
-    press('Limit');
+    chooseType('Limit');
     type(box('perps-ticket-price'), '60000');
     type(box('perps-ticket-size'), '0.11');
     expect(short()).toBeNull();
@@ -1984,7 +2130,7 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     mockState.positions = [];
     mockState.leverage = { symbol: 'BTC-PERP', leverageBps: 50_000, marginMode: 'isolated' };
     render(perps());
-    press('Limit');
+    chooseType('Limit');
     type(box('perps-ticket-size'), '0.01');
     type(box('perps-ticket-price'), '59000');
     const cost = ticket().querySelector('[data-testid="perps-ticket-cost"]')!;
@@ -1998,7 +2144,7 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
 
   it('a size or price off the lot or tick step typed in a stepper box is still refused at Review, naming the step; nothing is asked of the venue', async () => {
     render(perps());
-    press('Limit');
+    chooseType('Limit');
     type(box('perps-ticket-size'), '0.015');
     type(box('perps-ticket-price'), '60000');
     await act(async () => button('Review long')!.click());
@@ -2013,7 +2159,7 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
 
   it('Clear empties the size, the price, the exits and the label, and keeps the side and the order type; nothing is sent', () => {
     render(perps());
-    press('Limit');
+    chooseType('Limit');
     press('Short');
     type(box('perps-ticket-size'), '0.1');
     type(box('perps-ticket-price'), '60000');
@@ -2026,7 +2172,7 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     expect(field('Stop loss').value).toBe('');
     expect(field('Label').value).toBe('');
     expect(button('Review short')).toBeDefined();
-    expect(button('Limit')!.getAttribute('aria-pressed')).toBe('true');
+    expect(types().dataset.value).toBe('limit');
     expect(ticket().querySelector('[role="dialog"]')).toBeNull();
   });
 
@@ -2062,7 +2208,7 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
 
     await pressKey('KeyS', { shift: true });
     expect(button('Review short')).toBeDefined();
-    expect(button('Limit')!.getAttribute('aria-pressed')).toBe('true');
+    expect(types().dataset.value).toBe('limit');
     expect(box('perps-ticket-price').value).toBe('59999.9');
 
     const flatten = host.querySelector<HTMLButtonElement>('[data-testid="venue-flatten"] button')!;
@@ -2078,5 +2224,65 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     expect(document.activeElement).not.toBe(box('perps-ticket-size'));
     await pressKey('KeyF');
     expect(flatten.hasAttribute('data-holding')).toBe(false);
+  });
+});
+
+describe("/trade/perps, the option contract picked in the Options layout's chain", () => {
+  const CONTRACT = 'TEST-BTC-25DEC26-60000-C';
+  const open = (quotes: Map<string, unknown> = new Map()) => {
+    mockState.options = { markets: testChain, quotes };
+    render(perps());
+    press(host.querySelector('[data-testid="perps-layout-options"] .tab-main'));
+    press(host.querySelector(`[data-symbol="${CONTRACT}"] .chain-strike`));
+    press(host.querySelector('[aria-label="Close the option ticket"]'));
+  };
+  const chart = () => host.querySelector<HTMLElement>('[data-testid="perps-contract-chart"]');
+  const quoteLine = () => host.querySelector('[data-testid="perps-contract-quote"]')?.textContent;
+  const button = (name: string) => [...(chart()?.querySelectorAll('button') ?? [])].find((b) => b.textContent === name);
+  const typed = () =>
+    [...host.querySelectorAll<HTMLInputElement>('[data-testid="perps-option-ticket"] .lo-input')].map((input) => input.value);
+
+  it("turns the chart into the contract's own, drawn from its own hourly trades, with the last candle's figures", () => {
+    mockState.contractCandles = {
+      [CONTRACT]: [
+        [1_797_000_000_000, '1800', '1900', '1790', '1850', '2'],
+        [1_797_003_600_000, '1850', '1880', '1700', '1720', '1'],
+      ],
+    };
+    open();
+    expect(chart()?.querySelector('h2')?.textContent).toContain('60,000');
+    expect(mockState.resources).toContain(`contract-candles:${CONTRACT}:1h`);
+    expect(chart()!.querySelectorAll('[data-testid="perps-contract-candle"]')).toHaveLength(2);
+    expect(chart()!.querySelectorAll('[data-rising="false"]')).toHaveLength(1);
+    expect(quoteLine()).toBe('O 1,850 TEST H 1,880 TEST L 1,700 TEST C 1,720 TEST Bid — · Ask —');
+  });
+
+  it('with no trade it draws nothing and says so, naming the quote when there is one', () => {
+    mockState.contractCandles = { [CONTRACT]: [] };
+    open(new Map([[CONTRACT, { bid: '1830', ask: '1890', test: true }]]));
+    expect(chart()?.querySelector('svg')).toBeNull();
+    expect(chart()?.textContent).toContain('No trade on this contract, so there is no price history to draw.');
+    expect(quoteLine()).toBe('Bid 1,830 TEST · Ask 1,890 TEST');
+  });
+
+  it('with no trade and no quote it says there is nothing to draw', () => {
+    mockState.contractCandles = { [CONTRACT]: [] };
+    open();
+    expect(chart()?.textContent).toContain('No trade and no quote on this contract, so there is nothing to draw.');
+  });
+
+  it("Buy to open and Sell to open bring the ticket up on that side at its price; Back returns the market's chart", () => {
+    mockState.contractCandles = { [CONTRACT]: [] };
+    open(new Map([[CONTRACT, { bid: '1830', ask: '1890', test: true }]]));
+    press(button('Sell to open'));
+    expect(host.querySelector('[data-testid="perps-option-ticket"] h2')?.textContent).toBe('Sell to open');
+    expect(typed()).toEqual(['1', '1830']);
+    press(host.querySelector('[aria-label="Close the option ticket"]'));
+    press(button('Buy to open'));
+    expect(typed()).toEqual(['1', '1890']);
+    press(host.querySelector('[aria-label="Close the option ticket"]'));
+    press(button('Back to the market chart'));
+    expect(chart()).toBeNull();
+    expect(host.querySelector('[data-testid="perps-chart"]')).not.toBeNull();
   });
 });

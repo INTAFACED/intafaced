@@ -64,6 +64,8 @@ export const MARKET_RULE_WORDS = {
 export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   ...MARKET_RULE_WORDS,
   'Futures on venue': 'Futures',
+  'Market not listed': '{gone} isn’t listed now. Showing {shown}.',
+  'Go to unlisted position': 'Your {symbol} position',
   Contracts: 'Contracts',
   'Contract on venue': '{symbol} · {venue}',
   'Risk now': 'Your positions now',
@@ -221,6 +223,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Key no bid': 'There is no bid on the book to sell at. Enter a price.',
   'Key not offered': '{venue} takes no {type} orders on {symbol}.',
   'Order types': 'Order types',
+  'Order type': 'Order type',
   Size: 'Size ({asset})',
   'Size column': 'Size',
   'Size in': 'Size in',
