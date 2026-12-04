@@ -289,8 +289,8 @@ vi.mock('../../options/data', async (original) => {
   const real = await original<typeof import('../../options/data')>();
   return {
     ...real,
-    useOptionMarkets: () =>
-      mockState.options ? { status: 'ready', asOf: 1_797_000_000_000, data: mockState.options.markets } : real.useOptionMarkets(),
+    useOptionMarkets: (enabled?: boolean) =>
+      mockState.options ? { status: 'ready', asOf: 1_797_000_000_000, data: mockState.options.markets } : real.useOptionMarkets(enabled),
     useOptionQuotes: (base: string) => mockState.options?.quotes ?? real.useOptionQuotes(base),
   };
 });
