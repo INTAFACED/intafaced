@@ -237,6 +237,10 @@ export const spotVenueCopy = defineCopy('trade.desk.venue', {
   'Cancel line refused': '{symbol} {id}: not cancelled: {detail}.',
   Flatten: 'Flatten {asset}',
   'Flatten note': 'Flatten sells all your free {asset} in one reviewed market sell.',
+  'Flatten note part':
+    'Flatten sells {sell} {asset} in one reviewed market sell. The venue sells {asset} only in steps of {lot}, so {left} {asset} stays unsold in your venue account.',
+  'Flatten unsold':
+    '{left} {asset} stays unsold: it is under the venue’s step of {lot} {asset}, so this sell can’t include it. It stays in your venue account; this order doesn’t sell or move it.',
 
   // Deposit
   'Deposit title': 'Deposit into your venue account',
