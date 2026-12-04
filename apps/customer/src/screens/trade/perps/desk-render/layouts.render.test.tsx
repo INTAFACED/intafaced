@@ -23,7 +23,7 @@ describe("/trade/perps's layouts", () => {
     expect(shownTab()).toBe('Trade');
     const panels = () =>
       [...host.querySelectorAll('[data-testid="perps-frame"] section.pd-panel')].map((el) => el.getAttribute('data-testid'));
-    expect(panels()).toEqual(['perps-account', 'perps-markets', 'perps-chart', 'perps-orders', 'perps-blotter', 'perps-ticket']);
+    expect(panels()).toEqual(['perps-account', 'perps-markets', 'perps-chart', 'perps-blotter', 'perps-ticket', 'perps-orders']);
     press(host.querySelector('[data-testid="perps-layout-chart-focus"] .tab-main'));
     expect(shownTab()).toBe('Chart focus');
     expect(panels()).toEqual(['perps-chart', 'perps-blotter', 'perps-ticket']);
