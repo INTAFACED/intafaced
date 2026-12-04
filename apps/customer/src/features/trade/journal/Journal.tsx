@@ -1,7 +1,5 @@
-// volt-room: /trade/journal
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
-import { MonitorTemplate, type RoomState } from '@intafaced/ui/lit/templates';
 import {
   TRADE_JOURNAL_CLOSED_TRADES,
   TRADE_JOURNAL_MAX_DAYS,
@@ -10,14 +8,12 @@ import {
   type TradeJournal,
 } from '@intafaced/contracts/trade-journal-procedures';
 import { ScrollTable, Waiting } from '../../more';
-import { useApi, useSession } from '../../session';
+import { useApi } from '../../session';
 import { TabList, usePolled } from '../../protocol';
 import { displayAmount } from '../../../shared/money';
-import { useVenueMode } from '../use-venue-mode';
-import { useVenueLoading } from '../venue-loading';
 import { VENUE_POLL_MS } from '../venue/poll';
-import { TestMark, VenueFrame } from '../venue/volt/VoltVenue';
-import { WalletBar, useAsOfText, useTradingAddress } from '../venue/VenueKit';
+import { TestMark } from '../venue/volt/VoltVenue';
+import { useAsOfText } from '../venue/VenueKit';
 import { journalCopy } from './journal-copy';
 import { equityOf, equityPlaces, feesOf, minusOneRLessFees, type EquityPoint } from './journal-model';
 import { JournalTrades, tradeFromPath } from './JournalTrades';
@@ -25,88 +21,23 @@ import { TradeReplay } from './TradeReplay';
 
 type View = 'trades' | 'equity';
 const DAY_MS = 86_400_000;
+/** The record reads at most 90 days back; a day short of it, so a clock a little ahead of the service's still reads. */
+const READ_DAYS = TRADE_JOURNAL_MAX_DAYS - 1;
 
 /**
- * The trade journal (`/trade/journal`; `?view=equity` opens Equity): the person's closed perpetual trades on their own
- * venue account, read from the venue by svc-trade (record `@intafaced/contracts/trade-journal-procedures`), and on
- * Equity two lines over the same trades, what they made and what they would have made keeping their own stops and
- * daily loss limit, with the gap at the end; any point opens how it was worked out (J-portfolio-19). `?replay=<trade>`
- * replays one closed trade in bar replay (J-charts-desk-20, TradeReplay.tsx). Read only: nothing is
- * sent to the venue and the ledger posts nothing.
+ * The trade journal, drawn in the desk's Closed trades panel wherever the address is `/trade/journal` (`?view=equity`
+ * opens Equity): the person's closed perpetual trades on their own venue account, read from the
+ * venue by svc-trade (record `@intafaced/contracts/trade-journal-procedures`), and on Equity two lines over the same
+ * trades, what they made and what they would have made keeping their own stops and daily loss limit (the rules line),
+ * with the gap at the end; any point opens how it was worked out (J-portfolio-19). `?replay=<trade>` replays one closed
+ * trade in bar replay (J-charts-desk-20, TradeReplay.tsx). Read only: nothing is sent to the venue and the ledger posts
+ * nothing. `owner`: the wallet the desk is connected with.
  */
-export function JournalRoom({ path }: { path: string }) {
-  const { t } = journalCopy.useCopy();
-  const mode = useVenueMode();
-  const loading = useVenueLoading(mode);
-  const { userId } = useSession();
-  const deskLink = (
-    <a className="lt-link" href="/trade/futures">
-      {t('deskLink')}
-    </a>
-  );
-  const off = (state: RoomState, link = false) => (
-    <MonitorTemplate
-      title={t('title')}
-      state={state}
-      mode="pro"
-      figures={[]}
-      roomAction={link ? deskLink : undefined}
-      explain={<p className="lt-hint">{t('explain')}</p>}
-    />
-  );
-  if (!userId)
-    return off({
-      kind: 'empty',
-      title: t('signedOutTitle'),
-      body: t('signedOutBody'),
-      action: { label: t('signIn'), href: `/login?redirect=${encodeURIComponent(location.pathname + location.search)}` },
-    });
-  if (mode.mode === 'checking') return off(loading);
-  if (mode.mode === 'off' || !mode.status.available)
-    return off({ kind: 'refused', refusal: { variant: 'parked', title: t('title'), body: t('venueOff') } }, true);
-  const status = mode.status;
-  const params = new URL(path, location.origin).searchParams;
+export function JournalView({ owner, path }: { owner: string; path: string }) {
+  const params = new URL(path, 'http://journal.invalid').searchParams;
   const first: View = params.get('view') === 'equity' ? 'equity' : 'trades';
   const replay = params.get('replay');
-  return (
-    <VenueFrame mode={mode}>
-      <MonitorTemplate
-        title={t('title')}
-        description={t('lead')}
-        state={{ kind: 'ready' }}
-        mode="pro"
-        figures={[]}
-        roomAction={deskLink}
-        actions={
-          <div className="lt-stack">
-            <TestMark test={status.test} />
-            <WalletBar />
-          </div>
-        }
-        panels={
-          <div className="lt-stack">
-            <Owned>
-              {(owner) =>
-                replay ? (
-                  <TradeReplay owner={owner} tradeId={replay} />
-                ) : (
-                  <Journal owner={owner} first={first} picked={tradeFromPath(path)} />
-                )
-              }
-            </Owned>
-          </div>
-        }
-        explain={<p className="lt-hint">{t('explain')}</p>}
-      />
-    </VenueFrame>
-  );
-}
-
-function Owned({ children }: { children: (owner: string) => ReactNode }) {
-  const { t } = journalCopy.useCopy();
-  const owner = useTradingAddress();
-  if (!owner) return <p className="lt-hint">{t('connectFirst')}</p>;
-  return <>{children(owner)}</>;
+  return replay ? <TradeReplay owner={owner} tradeId={replay} /> : <Journal owner={owner} first={first} picked={tradeFromPath(path)} />;
 }
 
 function Journal({ owner, first, picked }: { owner: string; first: View; picked: string | null }) {
@@ -114,8 +45,7 @@ function Journal({ owner, first, picked }: { owner: string; first: View; picked:
   const api = useApi();
   const asOfText = useAsOfText();
   const [view, setView] = useState<View>(first);
-  // The record reads at most 90 days back; a day short of it, so a clock a little ahead of the service's still reads.
-  const [since] = useState(() => new Date(Date.now() - (TRADE_JOURNAL_MAX_DAYS - 1) * DAY_MS).toISOString());
+  const [since] = useState(() => new Date(Date.now() - READ_DAYS * DAY_MS).toISOString());
   const read = usePolled<TradeJournal>(
     (signal) => api.call(TRADE_JOURNAL_CLOSED_TRADES, { owner, since, limit: TRADE_JOURNAL_MAX_TRADES }, { signal }),
     `journal:${owner}:${since}`,
@@ -177,7 +107,6 @@ function Equity({ journal }: { journal: TradeJournal }) {
   const equity = useMemo(() => equityOf(journal), [journal]);
   const places = useMemo(() => equityPlaces(equity.points), [equity]);
   const [open, setOpen] = useState<string | null>(null);
-  // The venue's perpetuals collateral, in which every trade's result is counted.
   const asset = journal.trades[0]?.feeAsset ?? '';
   const usd = (value: string) => money(value, asset);
   const point = equity.points.find((p) => p.trade.tradeId === open) ?? null;
@@ -185,6 +114,7 @@ function Equity({ journal }: { journal: TradeJournal }) {
   return (
     <section className="lt-stack" aria-labelledby="journal-equity" data-testid="journal-equity">
       <h2 id="journal-equity">{t('equityTitle')}</h2>
+      <p className="lt-hint">{t('explain')}</p>
       <figure className="lt-chart lt-timeline" data-testid="equity-chart">
         <svg
           viewBox={`0 0 ${places.width} ${places.height}`}
@@ -299,7 +229,6 @@ function PointDetail({ point, onClose }: { point: EquityPoint; onClose: () => vo
         ] as [string, string, string][])
       : []),
   ];
-  // The arithmetic the rules line used, from the same figures: minus 1R less the fees.
   const worked = minusOneRLessFees(trade);
   return (
     <article

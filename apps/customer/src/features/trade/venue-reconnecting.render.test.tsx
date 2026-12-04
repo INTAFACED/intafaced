@@ -21,7 +21,6 @@ vi.mock('../session', () => ({ useSession: () => session }));
 vi.mock('../session/session', () => ({ useSession: () => session }));
 
 import { TradingAccountRoom } from './account/TradingAccountRoom';
-import { JournalRoom } from './journal/JournalRoom';
 import { PositionsRoom } from './positions/PositionsRoom';
 import { StakingRoom } from './staking/StakingRoom';
 import { VaultsRoom } from './vaults/VaultsRoom';
@@ -52,7 +51,6 @@ afterEach(() => {
 
 const ROOMS: Array<[string, () => ReactElement]> = [
   ['/trade/account', () => <TradingAccountRoom />],
-  ['/trade/journal', () => <JournalRoom path="/trade/journal" />],
   ['/trade/positions', () => <PositionsRoom path="/trade/positions" />],
   ['/trade/staking', () => <StakingRoom />],
   ['/trade/vaults', () => <VaultsRoom />],
