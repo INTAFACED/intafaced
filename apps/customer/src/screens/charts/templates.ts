@@ -18,7 +18,7 @@ import {
   type ChartTemplatesValue,
 } from '@intafaced/contracts/chart-templates-preferences';
 import { useAccountRecord } from '../../features/preferences/account-record';
-import { FRESH_STORE, isStudyStore, type StudyStore } from './studies/model';
+import { FRESH_STORE, currentKeys, isStudyStore, type StudyStore } from './studies/model';
 import { isChartStyle, isColourScheme, type ChartStyle, type ColourScheme } from './chart-style';
 import { parseDoc, type DrawingDoc } from './drawings/model';
 import type { ChartFeatureset } from './featureset';
@@ -113,7 +113,7 @@ export const styleFrom = (template: ChartTemplate): { mode: ChartStyle; scheme: 
 export function readStudies(key: string): StudyStore {
   try {
     const stored: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
-    return isStudyStore(stored) ? stored : FRESH_STORE;
+    return isStudyStore(stored) ? currentKeys(stored) : FRESH_STORE;
   } catch {
     return FRESH_STORE;
   }

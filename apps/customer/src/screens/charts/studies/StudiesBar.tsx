@@ -23,6 +23,7 @@ import { computeStudy, type Refusal, type SeriesOut, type StudyContext, type Stu
 import {
   FRESH_STORE,
   addStudy,
+  currentKeys,
   isStudyStore,
   removeStudy,
   shownOn,
@@ -339,8 +340,13 @@ export function StudiesBar({
   const { t, word } = words;
   const { userId } = useSession();
   const [deviceStore, setDeviceStore] = useDeviceSetting<StudyStore>(storeKey(userId, workbench), FRESH_STORE, isStudyStore);
-  const store = account?.store ?? deviceStore;
-  const setStore = account?.change ?? setDeviceStore;
+  const deviceCurrent = useMemo(() => currentKeys(deviceStore), [deviceStore]);
+  const store = account?.store ?? deviceCurrent;
+  const changeDevice = useCallback(
+    (update: (now: StudyStore) => StudyStore) => setDeviceStore((now) => update(currentKeys(now))),
+    [setDeviceStore],
+  );
+  const setStore = account?.change ?? changeDevice;
   const [adding, setAdding] = useState(false);
   // A group command is applied once per chart. The grid keeps the nonce each chart has applied, so a chart whose studies
   // bar mounts after the command fired still applies it, and a remount does not add it again.
