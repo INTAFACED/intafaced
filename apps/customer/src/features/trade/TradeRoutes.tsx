@@ -87,11 +87,13 @@ export function TradeRoutes({ path }: { path: string }) {
 const PerpsDesk = screens['trade/perps'];
 
 /**
- * The desk, on its Orders place, while venue trading is on; signed out or with it off, `off`, else the orders address
- * says why it holds nothing. A skeleton that takes no order while the door is read.
+ * The desk, on its Orders place, while venue trading is on for a signed-in person. Signed out with it on, the orders
+ * address asks them to sign in, as the venue room did; with it off, `off`, else it says why it holds nothing. A
+ * skeleton that takes no order while the door is read.
  */
 function OrdersOnDesk({ path, off }: { path: string; off?: ReactNode }) {
   const venue = useVenueMode();
+  const { userId } = useSession();
   const url = new URL(path, location.origin);
   const waiting = (
     <div role="status" aria-busy="true">
@@ -99,13 +101,13 @@ function OrdersOnDesk({ path, off }: { path: string; off?: ReactNode }) {
     </div>
   );
   if (venue.mode === 'checking') return waiting;
-  if (venue.mode === 'on')
+  if (venue.mode === 'on' && userId)
     return (
       <Suspense fallback={waiting}>
         <PerpsDesk path={url.pathname} search={url.search} params={{}} />
       </Suspense>
     );
-  return off ?? <VenueOrdersRefusal />;
+  return off && venue.mode !== 'on' ? off : <VenueOrdersRefusal />;
 }
 
 function TradeModeRoutes({ path }: { path: string }) {

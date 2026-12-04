@@ -8,7 +8,8 @@ import { findRoom } from '../../../app/navigation';
 // The menus' Orders (Trade) and Order history (More) are one address, and with venue trading on it opens the desk's
 // Orders panel, which lists the trader's venue orders, or says "No orders to show" in one plain line, never a wallet
 // prompt standing in for the list (the desk's own ticket holds the wallet and its Connect).
-const state: { mode: VenueMode } = {
+const state: { mode: VenueMode; userId: string | null } = {
+  userId: 'u-1',
   mode: {
     mode: 'on',
     status: { enabled: true, available: false, refusal: { code: 'venue_down', detail: 'TEST venue is down' } },
@@ -38,7 +39,7 @@ vi.mock('../../../screens/trade/desk/data', async (original) => ({
   useDeskMarkets: () => ({ status: 'ready' as const, data: [] }),
 }));
 
-vi.mock('../../session', () => ({ useSession: () => ({ userId: 'u-1', api: { call: vi.fn() } }) }));
+vi.mock('../../session', () => ({ useSession: () => ({ userId: state.userId, api: { call: vi.fn() } }) }));
 
 const { TradeRoutes } = await import('../TradeRoutes');
 const { VenueOrdersPanel } = await import('./VenueOrders');
@@ -59,6 +60,19 @@ describe('Trade > Orders', () => {
     const html = renderToString(<TradeRoutes path="/trade/orders" />);
     expect(html).toContain('data-ghost="chart"');
     expect(html).not.toContain('You have no past orders');
+  });
+
+  it('signed out with venue trading on, asks them to sign in, never opens the desk', () => {
+    state.userId = null;
+    try {
+      for (const path of ['/trade/orders', '/trade/orders?product=venue', `/trade/orders/0x${'ab'.repeat(16)}`]) {
+        const html = renderToString(<TradeRoutes path={path} />);
+        expect(html).toContain('Sign in to see your orders');
+        expect(html).not.toContain('data-ghost="chart"');
+      }
+    } finally {
+      state.userId = 'u-1';
+    }
   });
 
   it('the desk\'s Orders panel with no wallet yet says "No orders to show", and asks for the wallet in one line', () => {
