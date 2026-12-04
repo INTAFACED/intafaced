@@ -92,6 +92,8 @@ export function TicketPreview({
     size,
     entry,
     position: usable === null ? undefined : { leverageBps: usable * 10_000, marginMode: 'cross' },
+    held: undefined,
+    reduceOnly: false,
     builderFeeBps: status.builder?.feeBps ?? null,
   });
   const quoted = (value: string | null) => (value === null ? p('At review') : `${displayAmount(value)} ${market.quoteAsset}`);
