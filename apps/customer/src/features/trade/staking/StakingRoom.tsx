@@ -7,6 +7,7 @@ import { displayAmount, formatAmount, parseAmount } from '../../../shared/money'
 import { WalletProvider, usePolled } from '../../protocol';
 import { useSession } from '../../session';
 import { useVenueMode } from '../use-venue-mode';
+import { useVenueLoading } from '../venue-loading';
 import { draftId, keys, type VenueStaking, type VenueStakingAccount, type VenueUp } from '../venue-api';
 import { WalletBar, useOwner, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
 import { stakingCopy } from './staking-copy';
@@ -31,6 +32,7 @@ const POLL_MS = 5_000;
 export function StakingRoom() {
   const { t } = stakingCopy.useCopy();
   const mode = useVenueMode();
+  const loading = useVenueLoading(mode);
   const { userId } = useSession();
   const off = (state: RoomState) => <MonitorTemplate title={t('title')} description={t('lead')} state={state} mode="pro" figures={[]} />;
   if (!userId)
@@ -40,7 +42,7 @@ export function StakingRoom() {
       body: t('signedOutBody'),
       action: { label: t('signIn'), href: `/login?redirect=${encodeURIComponent(location.pathname + location.search)}` },
     });
-  if (mode.mode === 'checking') return off({ kind: 'loading' });
+  if (mode.mode === 'checking') return off(loading);
   if (mode.mode === 'off' || !mode.status.available)
     return off({ kind: 'refused', refusal: { variant: 'parked', title: t('title'), body: t('venueOff') } });
   const status = mode.status;

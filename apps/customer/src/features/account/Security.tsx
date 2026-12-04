@@ -66,6 +66,7 @@ import { IDENTITY_AUTH_LOGOUT_ALL } from '@intafaced/contracts/identity-auth-pro
 import { callAs } from '../../shared/api';
 import { useMounted, useEventListener, useWhenSet } from '../../shared/outside';
 import { useLifetime } from '../../shared/lifetime';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 type Problem = 'changed' | 'keyChanged' | 'setupChanged' | 'storage' | 'another' | 'locks' | 'unsupported' | 'cancelled' | 'ceremonyFailed';
 type Original = {
@@ -933,11 +934,7 @@ export function Security() {
                       result={currentResponse.unconfirmed ? { ...currentResponse.answer, reason: 'uncertain' } : currentResponse.answer}
                     />
                   )}
-                  {currentResponse.answer.code && (
-                    <p data-testid="security__ref" className="lt-ref" lang="zxx">
-                      {currentResponse.answer.code}
-                    </p>
-                  )}
+                  {currentResponse.answer.code && <RefusalReference code={currentResponse.answer.code} />}
                 </div>
               ))}
             {stepUp && sameActor(stepUp.original) && (

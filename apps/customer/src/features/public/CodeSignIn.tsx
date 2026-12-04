@@ -19,6 +19,7 @@ import {
   IDENTITY_AUTH_LOGIN_WITH_CODE,
   IDENTITY_AUTH_LOGIN_CODE_RESEND,
 } from '@intafaced/contracts/identity-auth-procedures';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type Pending = { flowId: string; name: string; resendAt: number };
@@ -237,11 +238,7 @@ export function CodeSignIn({ onLostAuthenticator }: { onLostAuthenticator: (name
               {t('stateHelp')}
             </a>
           )}
-          {refusal?.code && refusal.code !== 'codeMissing' && (
-            <small className="lt-ref" lang="zxx">
-              {refusal.code}
-            </small>
-          )}
+          {refusal?.code && refusal.code !== 'codeMissing' && <RefusalReference code={refusal.code} />}
         </div>
       ) : (
         refusal && (

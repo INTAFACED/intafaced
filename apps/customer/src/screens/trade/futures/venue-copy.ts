@@ -150,6 +150,13 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   risk_size_stop_buy_entry: 'Refused: a long’s stop must sit below its entry, {price} {asset}. Nothing was sent.',
   risk_size_stop_sell_mark: 'Refused: a short’s stop must sit above the mark, {price} {asset}. Nothing was sent.',
   risk_size_stop_sell_entry: 'Refused: a short’s stop must sit above its entry, {price} {asset}. Nothing was sent.',
+  exit_wrong_entry_buy_stop_loss: 'Refused: a long’s stop loss must sit below the order’s limit price, {price} {asset}. Nothing was sent.',
+  exit_wrong_entry_buy_take_profit:
+    'Refused: a long’s take profit must sit above the order’s limit price, {price} {asset}. Nothing was sent.',
+  exit_wrong_entry_sell_stop_loss:
+    'Refused: a short’s stop loss must sit above the order’s limit price, {price} {asset}. Nothing was sent.',
+  exit_wrong_entry_sell_take_profit:
+    'Refused: a short’s take profit must sit below the order’s limit price, {price} {asset}. Nothing was sent.',
   exit_wrong_side_buy_stop_loss:
     'Refused: a long’s stop loss must sit below the mark, {price} {asset}, or it could never arm. Nothing was sent.',
   exit_wrong_side_buy_take_profit:
@@ -280,6 +287,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   Orders: 'Open orders',
   History: 'History',
   Calculator: 'Calculator',
+  'All venues': 'All venues',
   Entry: 'Entry',
   Mark: 'Mark',
   Unrealised: 'Unrealised result',
@@ -289,7 +297,9 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Positions loading': 'Reading your positions from {venue}…',
   'Positions show here': 'Your open positions show here.',
   'Close percent': 'Close percent of {symbol}',
+  'Close percent range': 'Enter a whole number from 1 to 100.',
   'Close button': 'Close {percent}%',
+  'Close button no percent': 'Close',
   'Close unlisted': 'Close waits for {symbol} in the venue’s contract list, which does not name it now. Nothing is sent.',
   'Close sent': 'Close of {amount} {asset}: {outcome}',
   'Close review title': 'Review the close of {symbol}',
