@@ -392,14 +392,10 @@
     position: relative;
     inset-block-start: auto;
   }
+  /* A layout with more parts than the window is wide scrolls its bar, never the page. */
   .pd-phone-tabs {
-    border-block-end: 1px solid var(--border);
-  }
-  .pd-phone-tabs > .lit-segmented {
-    flex-wrap: wrap;
-  }
-  .pd-phone-tabs > .lit-segmented > button {
-    flex: 1 0 auto;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
   .pd-phone-part[hidden] {
     display: none !important;
