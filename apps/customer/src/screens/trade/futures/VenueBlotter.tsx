@@ -270,7 +270,6 @@ export function Blotter({
             orders={account.openOrders.data}
             test={status.test}
             hidden={hideBalances}
-            cancelled={[]}
             tagOf={tagOf}
             onEdit={setEditing}
             desk={empty('orders', v('No open orders'))}
