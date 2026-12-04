@@ -109,12 +109,30 @@ const TABS: readonly { id: Tab; label: Key }[] = [
   { id: 'chart', label: 'Tab chart' },
 ];
 
-/** `keyMarket`: the market the trading keys act on now (the chart, ladder or asset panel in use, else the desk's). */
-export function ShortcutsDialog({ keyMarket, onClose }: { keyMarket: string; onClose: () => void }) {
+/**
+ * `keyMarket`: the market the trading keys act on now (the chart, ladder or asset panel in use, else the desk's).
+ * `returnTo`: where focus goes back to when the sheet closes.
+ */
+export function ShortcutsDialog({
+  keyMarket,
+  onClose,
+  returnTo,
+}: {
+  keyMarket: string;
+  onClose: () => void;
+  returnTo?: () => HTMLElement | null;
+}) {
   const { t } = perpsSettingsCopy.useCopy();
   const [tab, setTab] = useState<Tab>('general');
   return (
-    <Dialog title={t('Shortcuts title')} closeLabel={t('Shortcuts close')} onClose={onClose} pressOutside data-testid="perps-shortcuts">
+    <Dialog
+      title={t('Shortcuts title')}
+      closeLabel={t('Shortcuts close')}
+      onClose={onClose}
+      pressOutside
+      returnTo={returnTo}
+      data-testid="perps-shortcuts"
+    >
       <div className="lo-shortcuts-body">
         <div className="lo-tabs" role="tablist" aria-label={t('Shortcut groups')}>
           {TABS.map((item) => (

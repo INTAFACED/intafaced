@@ -109,6 +109,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   Flattening: 'Flattening…',
   'Flatten how':
     'Hold 0.65 s: cancels your {orders} open orders and closes your {positions} positions reduce-only at market, within {pct}% of the mark.',
+  'Flatten unread': 'Your positions could not be read from the venue, so Flatten waits: it never counts positions it has not read.',
   'Flatten session signs': 'Your trading session signs each one: no wallet prompt.',
   'Flatten wallet signs': 'Your wallet asks you to sign each one.',
   'Flatten legs': 'What flatten sent',
@@ -272,6 +273,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   Margin: 'Margin',
   Leverage: 'Leverage',
   'No positions': 'No open position on the venue.',
+  'Positions loading': 'Reading your positions from {venue}…',
   'Positions show here': 'Your open positions show here.',
   'Close percent': 'Close percent of {symbol}',
   'Close button': 'Close {percent}%',
