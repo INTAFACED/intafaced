@@ -26,7 +26,7 @@ import {
   stepValueForKey,
   type DecimalRefusal,
 } from './input-logic.js';
-import { useDecimalDraft } from './decimal-draft.js';
+import { draftAfterTyping, useDecimalDraft } from './decimal-draft.js';
 
 type NativeInputProps = Omit<
   React.ComponentProps<'input'>,
@@ -117,7 +117,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(function Inp
   const isDecimal = props.kind === 'decimal';
   const { draft, setDraft } = useDecimalDraft(props.kind === 'decimal' ? props.value : '');
   const refusal =
-    draft && props.kind === 'decimal' ? (props.refusalWords ?? decimalRefusalWords)(draft.refused, props.precision) : undefined;
+    draft?.refused && props.kind === 'decimal' ? (props.refusalWords ?? decimalRefusalWords)(draft.refused, props.precision) : undefined;
   const refusalId = React.useId();
 
   const density = densityProp ?? field?.density ?? DEFAULT_DENSITY;
@@ -184,14 +184,14 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(function Inp
         const raw = e.currentTarget.value;
         const caret = e.currentTarget.selectionStart ?? raw.length;
         const read = readTypedDecimal(raw, opts);
+        const kept = draftAfterTyping(raw, read, opts);
+        setDraft(kept);
         if ('refused' in read) {
-          setDraft({ text: raw, refused: read.refused });
           if (value !== '') onValueChange('');
           return;
         }
-        setDraft(null);
         const next = read.value;
-        const shown = displayDecimal(next, decimalSeparator);
+        const shown = kept?.text ?? displayDecimal(next, decimalSeparator);
         // A cleaned keystroke ("05" is 5) makes the text shorter than typed: keep the caret where it was.
         pendingCaret.current = Math.max(0, caret - (raw.length - shown.length));
         if (next !== value) onValueChange(next);

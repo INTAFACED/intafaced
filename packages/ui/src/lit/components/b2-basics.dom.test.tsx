@@ -145,20 +145,24 @@ async function typeKeys(box: HTMLInputElement, text: string) {
   for (const key of text) await typeAt(box, box.value.length, key);
 }
 
-// Each row is typed key by key into an empty field: a comma is the decimal point, and text a field can't take stays as
-// typed, refused in words, so the digits after a refused key never join on into a larger order.
+// Each row is typed key by key into an empty field: a comma is the decimal point and stays as typed, a comma that could
+// group thousands is refused, and text a field can't take stays as typed, refused in words, so the digits after a
+// refused key never join on into a larger order.
 describe('an order ticket field typed key by key is never a different number', () => {
   const rows: { field: string; precision: number; typed: string; box: string; value: string; says?: string }[] = [
-    { field: 'ETH-PERP size', precision: 4, typed: '0,02', box: '0.02', value: '0.02' },
-    { field: 'ETH-PERP size', precision: 4, typed: '1,5', box: '1.5', value: '1.5' },
-    { field: 'ETH-PERP price', precision: 1, typed: '1500,5', box: '1500.5', value: '1500.5' },
+    { field: 'ETH-PERP size', precision: 4, typed: '0,02', box: '0,02', value: '0.02' },
+    { field: 'ETH-PERP size', precision: 4, typed: '1,5', box: '1,5', value: '1.5' },
+    { field: 'ETH-PERP price', precision: 1, typed: '1500,5', box: '1500,5', value: '1500.5' },
     { field: 'PURR-USDC amount', precision: 0, typed: '2.5', box: '2.5', value: '', says: 'Whole numbers only' },
     { field: 'PURR-USDC amount', precision: 0, typed: '10.75', box: '10.75', value: '', says: 'Whole numbers only' },
-    { field: 'PURR-USDC price', precision: 4, typed: '4,5', box: '4.5', value: '4.5' },
+    { field: 'PURR-USDC price', precision: 4, typed: '4,5', box: '4,5', value: '4.5' },
     { field: 'PURR-USDC sell amount', precision: 0, typed: '2.9979', box: '2.9979', value: '', says: 'Whole numbers only' },
     { field: 'a size', precision: 4, typed: '-3', box: '-3', value: '', says: 'Numbers only' },
     { field: 'a size', precision: 4, typed: '1e2', box: '1e2', value: '', says: 'Numbers only' },
     { field: 'a size', precision: 2, typed: '1.234', box: '1.234', value: '', says: 'Up to 2 decimal places' },
+    { field: 'a venue size', precision: 18, typed: '1,000', box: '1,000', value: '', says: 'No thousands separators' },
+    { field: 'a venue price', precision: 18, typed: '2,500', box: '2,500', value: '', says: 'No thousands separators' },
+    { field: 'a venue size', precision: 18, typed: '1,0005', box: '1,0005', value: '1.0005' },
   ];
   for (const row of rows) {
     it(`${row.field}: "${row.typed}" is ${row.value === '' ? 'kept as typed and refused' : row.value}`, async () => {

@@ -5,8 +5,10 @@
  * amount-input-logic.ts so Input, DecimalInput and AmountField agree on every rule.
  *
  * Typing (readTypedDecimal): a "," and a "." are the same decimal mark, so "0,02"
- * is 0.02. Text that is not an amount the field takes (a second mark, more decimals
- * than `precision`, a mark where only whole numbers go, a letter or a minus sign)
+ * is 0.02, except where the other mark could be a thousands separator ("1,000" or
+ * "12,345" on a "." keyboard): that is refused, never read as 1 or 12.345. Text
+ * that is not an amount the field takes (a second mark, more decimals than
+ * `precision`, a mark where only whole numbers go, a letter or a minus sign)
  * is never turned into a different number: the box keeps it as typed, says why,
  * and holds no value until it is fixed, so the digits after a refused key never
  * join on ("0,02" is never 2). Paste is cleaned by
@@ -27,7 +29,7 @@ export function displayDecimal(value: string, decimalSeparator: DecimalSeparator
 }
 
 /** Why typed text is not an amount the field takes. */
-export type DecimalRefusal = 'decimals' | 'whole' | 'marks' | 'characters';
+export type DecimalRefusal = 'decimals' | 'whole' | 'marks' | 'characters' | 'grouping';
 
 /** The canonical value typed text stands for, or why the field does not take it. */
 export type TypedDecimal = { value: string } | { refused: DecimalRefusal };
@@ -41,6 +43,8 @@ export function readTypedDecimal(raw: string, opts: DecimalOptions): TypedDecima
   const marks = raw.length - raw.replace(/[.,]/g, '').length;
   if (marks > 1) return { refused: 'marks' };
   if (marks === 1 && opts.precision === 0) return { refused: 'whole' };
+  const otherMark = (opts.decimalSeparator ?? '.') === '.' ? ',' : '.';
+  if (new RegExp(`^[1-9][0-9]{0,2}\\${otherMark}[0-9]{3}$`).test(raw)) return { refused: 'grouping' };
   const value = parseTyped(raw, opts);
   return value === null ? { refused: 'decimals' } : { value };
 }
@@ -56,6 +60,8 @@ export function decimalRefusalWords(refused: DecimalRefusal, precision: number):
       return 'One decimal point only';
     case 'characters':
       return 'Numbers only';
+    case 'grouping':
+      return 'No thousands separators';
   }
 }
 

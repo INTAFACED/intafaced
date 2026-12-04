@@ -83,6 +83,7 @@ describe('readTypedDecimal (typing)', () => {
     expect(decimalRefusalWords('whole', 0)).toBe('Whole numbers only');
     expect(decimalRefusalWords('marks', 2)).toBe('One decimal point only');
     expect(decimalRefusalWords('characters', 2)).toBe('Numbers only');
+    expect(decimalRefusalWords('grouping', 18)).toBe('No thousands separators');
   });
 });
 
@@ -204,8 +205,35 @@ describe('either decimal mark types the decimal point', () => {
     expect(typed('1,5', { precision: 2, decimalSeparator: ',' })).toEqual({ value: '1.5' });
   });
 
-  it('"1,234" typed past the decimals a field takes is refused, never read as 1234', () => {
-    expect(typed('1,234', { precision: 2 })).toEqual({ refused: 'decimals' });
+  it('"1,234" is refused, never read as 1234 or 1.234', () => {
+    expect(typed('1,234', { precision: 2 })).toEqual({ refused: 'grouping' });
+    expect(typed('1,234', { precision: 18 })).toEqual({ refused: 'grouping' });
+  });
+
+  it('a thousands-style "," on a "." keyboard is never read as a decimal point at any precision', () => {
+    for (const precision of [3, 4, 8, 18]) {
+      expect(typed('1,000', { precision })).toEqual({ refused: 'grouping' });
+      expect(typed('2,500', { precision })).toEqual({ refused: 'grouping' });
+      expect(typed('12,345', { precision })).toEqual({ refused: 'grouping' });
+      expect(typed('999,999', { precision })).toEqual({ refused: 'grouping' });
+    }
+  });
+
+  it('a thousands-style "." on a "," keyboard is never read as a decimal point', () => {
+    expect(typed('1.000', { precision: 18, decimalSeparator: ',' })).toEqual({ refused: 'grouping' });
+    expect(typed('1,000', { precision: 18, decimalSeparator: ',' })).toEqual({ value: '1.000' });
+  });
+
+  it("the keyboard's own mark before three digits is still the decimal point", () => {
+    expect(typed('1.000', { precision: 18 })).toEqual({ value: '1.000' });
+    expect(typed('12.345', { precision: 3 })).toEqual({ value: '12.345' });
+  });
+
+  it('a "," that cannot be a thousands separator is the decimal point at high precision', () => {
+    expect(typed('0,125', { precision: 18 })).toEqual({ value: '0.125' });
+    expect(typed('1234,567', { precision: 18 })).toEqual({ value: '1234.567' });
+    expect(typed('1,0005', { precision: 18 })).toEqual({ value: '1.0005' });
+    expect(typed('1,00', { precision: 18 })).toEqual({ value: '1.00' });
   });
 
   it('paste still understands group separators', () => {

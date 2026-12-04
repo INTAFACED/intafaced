@@ -16,7 +16,7 @@ import {
   stepValueForKey,
   type DecimalRefusal,
 } from '../../components/input-logic.js';
-import { useDecimalDraft, type DecimalDraft } from '../../components/decimal-draft.js';
+import { draftAfterTyping, useDecimalDraft, type DecimalDraft } from '../../components/decimal-draft.js';
 import { stepDecimal } from '../../components/amount-input-logic.js';
 import { moveFocusByArrow } from './arrow-focus.js';
 import type { DataMarks } from './b2-table.js';
@@ -858,7 +858,7 @@ export function DecimalInput({
 }) {
   const auto = React.useId();
   const { draft, setDraft } = useDecimalDraft(props.value);
-  const refusal = draft ? refusalWords(draft.refused, props.precision) : undefined;
+  const refusal = draft?.refused ? refusalWords(draft.refused, props.precision) : undefined;
   if (label === undefined)
     return (
       <DecimalBox
@@ -982,15 +982,15 @@ function DecimalBox({
         const box = e.currentTarget;
         const raw = box.value;
         const read = readTypedDecimal(raw, { precision });
+        const kept = draftAfterTyping(raw, read, { precision });
+        setDraft(kept);
         if ('refused' in read) {
-          setDraft({ text: raw, refused: read.refused });
           if (value !== '') onValueChange('');
           return;
         }
-        setDraft(null);
         const next = read.value;
         // What was refused or cleaned away sat before the caret: the caret keeps its place in what stays.
-        const at = Math.max(0, (box.selectionStart ?? raw.length) - (raw.length - next.length));
+        const at = Math.max(0, (box.selectionStart ?? raw.length) - (raw.length - (kept?.text ?? next).length));
         if (next !== value) {
           caret.current = at;
           onValueChange(next);
