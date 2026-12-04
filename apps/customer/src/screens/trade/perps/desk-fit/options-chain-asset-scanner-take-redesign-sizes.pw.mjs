@@ -1,4 +1,4 @@
-import { node, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { node, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { connectDemoWallet, LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
 import { testChain } from '../../options/fixtures.ts';
@@ -128,6 +128,7 @@ for (const { width, height } of [
     const look = async (where) => (await looks(where.first()))[0];
 
     await page.getByTestId('perps-layouts').getByRole('button', { name: 'Options', exact: true }).click();
+    if (width < 1024) await showPart(page, 'Options');
     const chain = page.getByTestId('perps-option-chain');
     const contract = chain.locator('[data-symbol="TEST-BTC-25DEC26-60000-C"]');
     await expect(contract.getByRole('button', { name: /at 1,890 TEST$/ })).toBeVisible();
@@ -206,6 +207,7 @@ for (const { width, height } of [
     inPanel(await look(chain.getByLabel('Expiry')), 'expiry');
 
     await page.getByTestId('perps-layouts').getByRole('button', { name: 'Scanner', exact: true }).click();
+    if (width < 1024) await showPart(page, 'Markets');
     const asset = page.getByTestId('perps-asset');
     const scanner = page.getByTestId('perps-scanner');
     await expect(asset.locator('.scan-name')).toBeVisible();

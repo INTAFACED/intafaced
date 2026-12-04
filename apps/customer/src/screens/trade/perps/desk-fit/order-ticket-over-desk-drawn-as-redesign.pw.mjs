@@ -1,4 +1,4 @@
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openDesk, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 
 useDemoNode();
@@ -14,7 +14,18 @@ for (const [width, height] of [
     page,
   }) => {
     await openDesk(page, width, height);
-    // Trade has the docked ticket below the window (or stacked, on a phone), so an order opens it over the desk.
+    // Trade has the docked ticket below the window, so an order opens it over the desk. A phone shows its Order panel as a
+    // part of its own (issue 12942): the ticket opens over the desk there once the layout has no Order panel.
+    if (width < 1024) {
+      await showPart(page, 'Order');
+      await page.getByTestId('perps-ticket').getByRole('button', { name: 'Panel menu' }).click();
+      await page.getByTestId('perps-ticket-remove').click();
+      await expect(page.getByTestId('perps-phone-tabs').getByRole('button', { name: 'Order', exact: true })).toHaveCount(0);
+      await expect(page.getByTestId('perps-phone-tabs').getByRole('button', { name: 'Chart', exact: true })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+    }
     await page.getByTestId('perps-chart-long').click();
     const card = page.getByTestId('perps-floating-ticket');
     await expect(card).toBeInViewport({ ratio: 0.5 });

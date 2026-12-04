@@ -1,4 +1,4 @@
-import { node, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { node, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { connectDemoWallet, LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
 
@@ -16,6 +16,7 @@ test('desk at 390x844: a position card keeps its percentage field and its Close 
   await page.goto('/trade/perps');
   await connectDemoWallet(page, { signedIn: true });
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+  await showPart(page, 'Positions');
 
   const close = page.getByTestId('perps-blotter').locator('tr[data-symbol="BTC-PERP"] [data-testid="venue-close"]');
   await expect(close.getByRole('button', { name: /^Close \d+%$/ })).toBeVisible();

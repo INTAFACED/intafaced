@@ -1,4 +1,4 @@
-import { publishLiveFigures, routeDeskSettings, node, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { publishLiveFigures, routeDeskSettings, node, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { connectDemoWallet, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
 
@@ -26,6 +26,7 @@ for (const { width, height } of [
     ]);
     await page.goto('/trade/perps');
     await connectDemoWallet(page, { signedIn: true });
+    if (width < 1024) await showPart(page, 'Markets');
 
     const panel = page.getByTestId('perps-markets');
     const rows = panel.locator('tbody tr[data-symbol]');
@@ -53,6 +54,7 @@ for (const { width, height } of [
     await expect.poll(order).toEqual(['BTC-PERP', 'ETH-PERP']);
 
     await page.reload();
+    if (width < 1024) await showPart(page, 'Markets');
     await expect(panel.getByTestId('perps-watchlist-switch')).toHaveText('Majors');
     await expect.poll(order).toEqual(['BTC-PERP', 'ETH-PERP']);
   });

@@ -150,6 +150,11 @@ export async function routeDayTicker(page) {
   });
 }
 
+/** On a phone the desk shows one part of its layout at a time: this presses that part's key on the bar under the top bar. */
+export async function showPart(page, name) {
+  await page.getByTestId('perps-phone-tabs').getByRole('button', { name, exact: true }).click();
+}
+
 /** `inner` lies whole inside `outer`, across. */
 export const across = (inner, outer) => inner.x >= outer.x - 0.5 && inner.x + inner.width <= outer.x + outer.width + 0.5;
 

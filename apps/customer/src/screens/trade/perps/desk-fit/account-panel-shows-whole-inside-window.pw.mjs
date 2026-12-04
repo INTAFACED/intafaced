@@ -1,4 +1,4 @@
-import { node, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { node, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { connectDemoWallet, LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
 
@@ -25,6 +25,8 @@ for (const { width, height, wallet } of [
     if (wallet) await connectDemoWallet(page, { signedIn: true });
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 
+    // A phone with a wallet shows the account in the positions part; without one it is under the chart, its key the next step.
+    if (width < 1024 && wallet) await showPart(page, 'Positions');
     const panel = page.getByTestId('perps-account');
     await expect(panel.getByRole('heading', { name: /Perp account/ })).toBeVisible();
     if (wallet) await expect(panel.getByTestId('perps-account-equity')).toContainText('USDC');
