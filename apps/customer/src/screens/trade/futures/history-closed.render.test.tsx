@@ -55,6 +55,34 @@ afterEach(() => {
   host.remove();
 });
 
+async function openHistory(fills: VenueFill[], desk?: { onTrade: () => void }) {
+  const account: VenueAccount = {
+    balances: read([]),
+    openOrders: read([]),
+    fills: read(fills),
+    positions: read([]),
+    approval: read('0'),
+    reload: () => {},
+  };
+  await act(async () =>
+    root.render(
+      <Blotter
+        status={status}
+        market={market}
+        perps={[market]}
+        owner={OWNER}
+        account={account}
+        run={() => Promise.resolve({ kind: 'rejected' })}
+        onBreakeven={() => {}}
+        breakevenBusy={false}
+        desk={desk}
+      />,
+    ),
+  );
+  const history = [...document.body.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === 'History')!;
+  await act(async () => void history.click());
+}
+
 describe('History on the perp desk (J-derivatives-01 #11)', () => {
   it.each([
     ['the blotter', undefined],
@@ -81,31 +109,7 @@ describe('History on the perp desk (J-derivatives-01 #11)', () => {
       }),
       fill({ side: 'buy', venueFee: '0.07157385', builderFee: '0.00795265', filledAt: '2026-11-30T10:05:00.000Z' }),
     ].reverse();
-    const account: VenueAccount = {
-      balances: read([]),
-      openOrders: read([]),
-      fills: read(fills),
-      positions: read([]),
-      approval: read('0'),
-      reload: () => {},
-    };
-    await act(async () =>
-      root.render(
-        <Blotter
-          status={status}
-          market={market}
-          perps={[market]}
-          owner={OWNER}
-          account={account}
-          run={() => Promise.resolve({ kind: 'rejected' })}
-          onBreakeven={() => {}}
-          breakevenBusy={false}
-          desk={desk}
-        />,
-      ),
-    );
-    const history = [...document.body.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === 'History')!;
-    await act(async () => void history.click());
+    await openHistory(fills, desk);
 
     const rows = [...document.body.querySelectorAll('[data-testid="venue-history"] tr[data-closed="ETH-PERP"]')];
     expect(rows).toHaveLength(1);
@@ -113,5 +117,25 @@ describe('History on the perp desk (J-derivatives-01 #11)', () => {
     expect(cell('realised')).toBe('-0.106');
     expect(cell('venue-fees')).toBe('0.1431');
     expect(cell('builder-fees')).toBe('0.0159');
+  });
+
+  it('lists the newest trade first, a dash for a trade that only opens a position, and each trade’s plain time (#13539)', async () => {
+    // As the venue answers: oldest first, two of them in the same moment.
+    await openHistory(
+      [
+        fill({ fillId: 'open' }),
+        fill({ fillId: 'close-1', side: 'sell', realisedPnl: '-0.042', filledAt: '2026-11-30T10:01:00.000Z' }),
+        fill({ fillId: 'close-2', side: 'sell', realisedPnl: '0', filledAt: '2026-11-30T10:01:00.000Z' }),
+      ],
+      { onTrade: () => {} },
+    );
+    const rows = [...document.body.querySelectorAll('[data-testid="venue-fills"] tr[data-fill]')];
+    expect(rows.map((r) => [r.getAttribute('data-fill'), r.querySelector('[data-cell="realised"]')!.textContent])).toEqual([
+      ['close-2', '0'],
+      ['close-1', '-0.042'],
+      ['open', '—'],
+    ]);
+    for (const row of rows) expect(row.textContent).toMatch(/30 Nov 2026, \d{2}:\d{2}:\d{2}/);
+    for (const row of rows) expect(row.textContent).not.toContain('As of');
   });
 });

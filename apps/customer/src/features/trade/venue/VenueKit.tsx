@@ -26,13 +26,13 @@ import type { VenueMode } from '../use-venue-mode';
 import { venueCopy } from './venue-copy';
 import { feeShown } from './fee-rates';
 import { READ_STALE, VENUE_POLL_MS } from './poll';
-import { useAsOfText, useVenueApi, word } from './venue-words';
+import { useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
 import { fillTotal, groupVenueFillsByOrder, readAllVenueOrders, type VenueFillGroup } from './venue-fill-groups';
 import { useDeskView } from '../../../screens/trade/futures/desk-view';
 import { chooseSigner, signerOfSignature, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
 
 export { VENUE_POLL_MS, fillTotal, readAllVenueOrders };
-export { SETTLED_STATUSES, outcomeText, useAsOfText, useVenueApi, word } from './venue-words';
+export { SETTLED_STATUSES, outcomeText, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
 export { OutcomeLine, ReadBack } from './volt/VoltVenue';
 
 /** The TEST label every venue figure carries while the venue is a TEST one. */
@@ -629,8 +629,12 @@ export function FillsTable({
   const { t } = venueCopy.useCopy();
   const hidden = useHidden(hiddenProp);
   const shown = (text: string) => (hidden ? HIDDEN_MASK : text);
-  const asOfText = useAsOfText();
-  const rows = (fills?.value ?? []).filter((f) => !symbol || f.symbol === symbol);
+  const time = useEventTime();
+  // Newest first, as every other list; the venue answers oldest first, so trades of one moment are turned round too.
+  const rows = (fills?.value ?? [])
+    .filter((f) => !symbol || f.symbol === symbol)
+    .reverse()
+    .sort((a, b) => Date.parse(b.filledAt) - Date.parse(a.filledAt));
   const showType = Boolean(orders) || groupByOrder;
   const orderOf = (id: string | null): VenueOrder | undefined => (id ? orders?.get(id.toLowerCase()) : undefined);
   const typeWordOf = (id: string | null): string | null => {
@@ -664,7 +668,7 @@ export function FillsTable({
             {
               key: 'time',
               label: t('Time'),
-              cell: (r: FillTableRow) => asOfText(r.kind === 'fill' ? r.fill.filledAt : r.first.filledAt),
+              cell: (r: FillTableRow) => time(r.kind === 'fill' ? r.fill.filledAt : r.first.filledAt),
             },
             { key: 'market', label: t('Market'), cell: (r) => (r.kind === 'fill' ? r.fill.symbol : r.first.symbol) },
             {
@@ -759,13 +763,8 @@ export function FillsTable({
               align: 'end',
               cell: (r) =>
                 shown(
-                  r.kind === 'fill'
-                    ? r.fill.realisedPnl === null
-                      ? t('Not known')
-                      : r.fill.realisedPnl
-                    : r.group.realisedPnl === null
-                      ? '—'
-                      : r.group.realisedPnl,
+                  // None: a trade that only opens a position, or a spot trade, realises nothing.
+                  (r.kind === 'fill' ? r.fill.realisedPnl : r.group.realisedPnl) ?? '—',
                 ),
               cellMarks: () => ({ 'data-cell': 'realised' }),
             },
