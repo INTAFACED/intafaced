@@ -305,14 +305,16 @@ test(`${J} #4 on the sign-up card, one signature connects the new wallet and the
         await done.getByRole('button', { name: 'Open the desk', exact: true }).click();
         await expect(page).toHaveURL(/\/trade\/futures/);
         await expect(sheet(page)).toHaveCount(0);
-        // Closed before the money lands: the ticket says what is short, and opens by itself once it has.
+        // Closed before the money lands: the ticket is open and says nothing is free, then shows the money by itself.
         const ticket = page.getByTestId('venue-ticket');
         const review = ticket.getByRole('button', { name: 'Review long', exact: true });
         await ticket.getByRole('textbox', { name: 'Size (BTC)', exact: true }).fill('0.001', { timeout: 30_000 });
-        await expect(ticket.getByTestId('venue-margin-short')).toBeVisible();
-        await expect(review).toBeDisabled();
+        const free = ticket.getByTestId('perps-ticket-available');
+        await expect(free).toHaveAttribute('data-value', '0');
+        await expect(review).toBeEnabled();
         expect(await testDeposit(wallet.address, 'USDC', '1000', `84532:0x${randomBytes(32).toString('hex')}:0`)).toBe(true);
-        await expect(review).toBeEnabled({ timeout: 30_000 });
+        await expect(free).toHaveAttribute('data-value', '1000', { timeout: 30_000 });
+        await expect(review).toBeEnabled();
       } else {
         await expect(done.getByRole('button', { name: 'Add funds', exact: true })).toBeVisible();
         await expect(done).not.toContainText('on its way');
