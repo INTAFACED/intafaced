@@ -50,6 +50,7 @@ function fakeHost(): ChartOrderHost {
     priceToCoordinate: (price: number) => 4000 - price,
     coordinateToPrice: (y: number) => 4000 - y,
     getPane: () => ({ paneIndex: () => 0 }),
+    priceScale: () => ({ width: () => 60 }),
     applyOptions: () => undefined,
   });
   return { chart, main, element, tickSize: '0.1' };
