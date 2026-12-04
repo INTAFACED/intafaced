@@ -19,6 +19,7 @@ import {
 } from './stack.mjs';
 import { founderSignIn } from './admin.mjs';
 import { PASSKEY_ORIGIN, addAuthenticator, addPasskey, forgetSession, nextCode, virtualAuthenticator } from './identity-factors.mjs';
+import { usePassword } from './way-in.mjs';
 
 // J-identity-02, in the running app (docs/roadmap/journeys.json): sign in, on a new device too. One test per step this
 // build serves, titled "J-identity-02 #<n>". Every person here is a TEST person on the local stack, signed up through
@@ -57,6 +58,7 @@ test(`${J} #1 signs in with the handle or the email and a password and is return
     await page.goto(room);
     await expect(page.getByRole('heading', { name: 'Sign in to continue' })).toBeVisible();
     await page.getByRole('main').getByRole('link', { name: 'Sign in' }).click();
+    await usePassword(page);
     await expect(page).toHaveURL(/\/login\?redirect=/);
   };
   const signedInAs = async (identifier) => {
@@ -163,6 +165,7 @@ test(`${J} #1 signs in with a phone and a password and is returned to the room t
   await page.goto('/uc/safe');
   await expect(page.getByRole('heading', { name: 'Sign in to continue' })).toBeVisible();
   await page.getByRole('main').getByRole('link', { name: 'Sign in' }).click();
+  await usePassword(page);
   await expect(page).toHaveURL(/\/login\?redirect=/);
   const refusal = page.getByTestId('failure');
   await fillSignIn(page, `nobody-${who.handle}@local-test.invalid`, who.password);
@@ -210,6 +213,7 @@ test(`${J} #8 a private address while signed out goes to sign-in and back to tha
   // The room keeps its place and says why it is empty; its sign-in link carries the way back.
   await expect(page.getByRole('heading', { name: 'Sign in to continue' })).toBeVisible();
   await page.getByRole('main').getByRole('link', { name: 'Sign in' }).click();
+  await usePassword(page);
   await expect(page).toHaveURL(/\/login\?redirect=/);
   await fillSignIn(page, who.email, who.password);
   await expect(page).toHaveURL(/\/money\?asset=BTC$/);

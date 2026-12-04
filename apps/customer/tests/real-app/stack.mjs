@@ -452,10 +452,6 @@ export async function nextMailedCode(email, seen = 0, waitMs = 20_000, purpose =
 }
 
 /**
- * Sign up through /register as a real person would: details, then the mailed code. `who` needs handle, email and
- * password; the country and birth date are TEST answers. Lands signed in, off /register.
- */
-/**
  * A fresh TEST person: a handle that starts with `prefix`, its LOCAL-TEST address, and a TEST password made for this run,
  * kept only in the run file (mode 600). Nothing is signed up.
  */
@@ -464,22 +460,45 @@ export function testPerson(prefix) {
   return { handle, email: `${handle}@local-test.invalid`, password: `TEST-${randomBytes(9).toString('base64url')}-9a` };
 }
 
+/** One identity call as the open page makes it: its own origin, cookies and device. */
+async function identityCall(page, procedure, input) {
+  const { status, text } = await page.evaluate(
+    async ([path, body]) => {
+      const res = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body });
+      return { status: res.status, text: await res.text() };
+    },
+    [`/api/identity/trpc/${procedure}`, JSON.stringify(input)],
+  );
+  if (status !== 200) throw new Error(`${procedure} refused: ${status} ${text.slice(0, 300)}`);
+  return JSON.parse(text).result.data;
+}
+
+/**
+ * A new TEST person's account, made in this browser through the same three calls the sign-up sheet makes: the code to the
+ * address, the code back, then the details. `who` needs handle, email and password; the country and birth date are TEST
+ * answers. Lands signed in, on Home, and returns what the trading checks answered. The sheet itself is J-identity-01's.
+ */
 export async function signUpInBrowser(page, who, { country = 'DE', dateOfBirth = '1990-05-01', accountType = 'individual' } = {}) {
   actedAs(who);
   const seen = mailedCodes(who.email).length;
-  await page.goto('/register');
-  if (accountType === 'business') await page.getByRole('radio', { name: /Business/ }).check();
-  await page.getByLabel('Email address').fill(who.email);
-  await page.getByLabel('Handle').fill(who.handle);
-  await page.getByLabel('Password').fill(who.password);
-  await page.getByLabel('Country you live in').selectOption(country);
-  await page.getByRole('radio', { name: 'No, I am not a US person' }).check();
-  await page.getByLabel('Date of birth').fill(dateOfBirth);
-  await page.getByRole('button', { name: 'Create account' }).click();
-  await page.getByRole('heading', { name: 'Check your email' }).waitFor();
-  await page.getByLabel('Code from the email').fill(await nextMailedCode(who.email, seen));
-  await page.getByRole('button', { name: 'Confirm and open my account' }).click();
-  await page.waitForURL((url) => url.pathname !== '/register');
+  await page.goto('/login');
+  const { flowId } = await identityCall(page, 'auth.loginCodeRequest', { identifier: who.email });
+  const opened = await identityCall(page, 'auth.loginWithCode', { flowId, code: await nextMailedCode(who.email, seen) });
+  if (opened.next !== 'about_you') throw new Error(`${who.email} already has an account`);
+  const { trading } = await identityCall(page, 'auth.signUpFinish', {
+    flowId: opened.flowId,
+    ticket: opened.ticket,
+    email: who.email,
+    legalName: 'TEST Person',
+    handle: who.handle,
+    password: who.password,
+    country,
+    usPerson: false,
+    dateOfBirth,
+    accountType,
+  });
+  await page.goto('/home');
+  return trading;
 }
 
 /** TEST funding through the real ledger; `ref` makes a replay of the same deposit. */

@@ -18,6 +18,7 @@ import {
   totpLib,
   withBankSetting,
 } from './withdraw-addresses.mjs';
+import { usePassword } from './way-in.mjs';
 
 // J-wallet-04 #5, in the running app (docs/roadmap/journeys.json), apart from the rest of J-wallet-04.pw.mjs so the two
 // run in separate shards. W-withdraw-09: a new address waits for approval by an emailed link (the stack's LOCAL-TEST
@@ -110,6 +111,7 @@ test(`${J} #5 a new address waits for approval by an emailed link (an expired on
     const away = await other.newPage();
     await away.goto(second);
     await away.getByRole('link', { name: 'Sign in' }).last().click();
+    await usePassword(away);
     await expect(away).toHaveURL(/\/login\?redirect=/);
     const state = account();
     const { totp } = await totpLib();

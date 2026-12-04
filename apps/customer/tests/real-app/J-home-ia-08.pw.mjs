@@ -251,6 +251,6 @@ test(`${J} #5 /dex signed out is the public read-only view with a prompt to sign
   await expect(logIn).toBeVisible();
   await expect(page.getByRole('banner').getByRole('link', { name: 'Sign up' })).toHaveAttribute('href', '/register');
   await logIn.click();
-  await expect(page).toHaveURL(/\/login/);
+  await expect(page.getByRole('dialog', { name: 'Sign in or create your account', exact: true })).toBeVisible();
   await context.close();
 });

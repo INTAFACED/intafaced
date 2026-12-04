@@ -77,7 +77,7 @@ export function EmbeddedWalletRoom() {
     if (status.resource.status === 'loading') return { kind: 'loading' };
     if (status.resource.status === 'failed') {
       const failure = status.resource.failure;
-      // A visitor from a blocked region: the refusal with its reason, and Create my wallet, which is refused the same way.
+      // A visitor from a blocked region: the refusal with its reason, and Create with a passkey, which is refused the same way.
       if (codeOf(failure) === 'denied.region_blocked')
         return { kind: 'ready', partial: { missing: refusal ?? embeddedRefusal(failure, null, t) } };
       return {

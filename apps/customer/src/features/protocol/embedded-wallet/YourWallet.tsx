@@ -83,7 +83,7 @@ export function YourWallet({ children }: { children: (connected: ConnectedWallet
           disabled={made.busy || made.status.resource.status === 'loading'}
           onClick={() => void made.create()}
         >
-          {made.busy ? t('creating') : t('cardCreate')}
+          {made.busy ? t('creating') : t('create')}
         </Button>
       )}
       {made.refusal ? <Problem refusal={made.refusal} /> : null}

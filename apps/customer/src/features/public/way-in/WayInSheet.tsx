@@ -72,7 +72,11 @@ export default function WayInSheet({ way }: { way: WayIn }) {
             closeWayIn();
             navigate(
               publicAuthHref(
-                { destination: context.returnTo ?? '/home', hasReturn: Boolean(context.returnTo), invite: context.invite },
+                {
+                  destination: context.returnTo ?? location.pathname + location.search,
+                  hasReturn: Boolean(context.returnTo) || !context.invite,
+                  invite: context.invite,
+                },
                 '/login',
               ),
             );
