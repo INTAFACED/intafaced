@@ -2,8 +2,8 @@ import { reloadVenueReads, useFreshAsOf, useVenueRead } from './shared-read';
 import { createContext, useCallback, useContext, useRef, type ReactNode } from 'react';
 import { EmailProofNotice } from '../../account';
 import { Button, Checkbox, HIDDEN_MASK, Tag } from '@intafaced/ui/lit';
-import { Table, sortRows, type Column, type SortType } from '@intafaced/ui/lit/templates';
-import { useTableSort } from './table-sort';
+import { Table, type Column } from '@intafaced/ui/lit/templates';
+import { useDeskTable, type DeskColumnKeys } from './table-view';
 import type { ApiResult } from '../../../shared/api';
 import { displayAmount } from '../../../shared/money';
 import { WalletProvider, signWithSessionKey, useConnectWallet, useEmbeddedWalletAddress, useWallet } from '../../protocol';
@@ -584,39 +584,18 @@ export function BalancesPanel({ balances, test, hidden }: { balances: AsOf<Venue
 }
 
 /**
- * The new perp desk's look for a venue table (screens/trade/perps): its headers sort the rows, and its
- * own empty state stands in for the quiet line. Absent, the table is today's.
+ * The new perp desk's look for a venue table (screens/trade/perps): the person arranges it (columns, sort, filters:
+ * `useDeskTable`), and its own empty state stands in for the quiet line. Absent, the table is today's.
  */
 export interface DeskTableLook {
   empty: ReactNode;
-}
-
-/** A table's sortable columns, by column key: how each compares, and the value it compares. */
-export type DeskSortKeys<Row> = Readonly<Record<string, { type: SortType; value: (row: Row) => string | null }>>;
-
-/**
- * Sorting for a desk table: off, the rows and columns as given; on, the rows in the header's order (money compared as
- * decimals, never floats) and each listed column given its header button. The desk remembers the order by `table`.
- */
-export function useDeskSort<Row>(table: string, rows: readonly Row[], keys: DeskSortKeys<Row>, on: boolean) {
-  const [sort, setSort] = useTableSort(table);
-  const sorted = on
-    ? sortRows(
-        rows,
-        Object.entries(keys).map(([id, k]) => ({ id, sortType: k.type, value: k.value })),
-        sort,
-      )
-    : rows;
-  const columns = (cols: readonly Column<Row>[]): Column<Row>[] =>
-    cols.map((c) => (on && keys[c.key] ? { ...c, sortType: keys[c.key]!.type } : c));
-  return { rows: sorted, columns, sortProps: on ? { sort, onSort: setSort } : {} };
 }
 
 type FillTableRow = { kind: 'fill'; fill: VenueFill; ofOrder: string | null } | { kind: 'order'; group: VenueFillGroup; first: VenueFill };
 
 const fillOf = (r: FillTableRow): VenueFill => (r.kind === 'fill' ? r.fill : r.first);
 /** The fills table's sortable columns on the new perp desk. */
-const FILL_SORT: DeskSortKeys<FillTableRow> = {
+const FILL_SORT: DeskColumnKeys<FillTableRow> = {
   time: { type: 'text', value: (r) => fillOf(r).filledAt },
   market: { type: 'text', value: (r) => fillOf(r).symbol },
   side: { type: 'text', value: (r) => fillOf(r).side },
@@ -673,7 +652,7 @@ export function FillsTable({
         ];
       })
     : rows.map((fill): FillTableRow => ({ kind: 'fill', fill, ofOrder: null }));
-  const sorting = useDeskSort('fills', tableRows, FILL_SORT, Boolean(desk) && !groupByOrder);
+  const sorting = useDeskTable('fills', tableRows, FILL_SORT, Boolean(desk) && !groupByOrder);
   return (
     <div data-testid="venue-fills">
       <TestMark test={test} />
@@ -684,7 +663,7 @@ export function FillsTable({
           caption={t('Trade history')}
           dense
           scroll
-          {...sorting.sortProps}
+          {...sorting.tableProps}
           columns={sorting.columns([
             {
               key: 'time',
@@ -848,7 +827,7 @@ function VenueFeeCell({ amount }: { amount: string }) {
 }
 
 /** The orders table's sortable columns on the new perp desk. */
-const ORDER_SORT: DeskSortKeys<VenueOrder> = {
+const ORDER_SORT: DeskColumnKeys<VenueOrder> = {
   market: { type: 'text', value: (o) => o.symbol },
   side: { type: 'text', value: (o) => o.side },
   type: { type: 'text', value: (o) => o.type },
@@ -911,7 +890,7 @@ export function OrdersTable({
   const listed = (o: VenueOrder, rows: VenueOrder[]) => rows.some((r) => r.venueClientOrderId === o.venueClientOrderId);
   const rows = [...open, ...cancelled.filter((c) => !listed(c, open))];
   rows.push(...filled.filter((f) => f.status === 'filled' && !listed(f, rows)));
-  const sorting = useDeskSort('orders', rows, ORDER_SORT, Boolean(desk));
+  const sorting = useDeskTable('orders', rows, ORDER_SORT, Boolean(desk), null, ['select', 'market']);
   return (
     <div data-testid="venue-open-orders">
       <TestMark test={test} />
@@ -922,7 +901,7 @@ export function OrdersTable({
           caption={t('Open orders')}
           dense
           scroll
-          {...sorting.sortProps}
+          {...sorting.tableProps}
           columns={sorting.columns([
             ...(select
               ? [

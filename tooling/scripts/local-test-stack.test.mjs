@@ -2869,7 +2869,12 @@ console.log('local-test-stack: customer folder override checks passed');
         'features/trade/orders/VenueOrders.tsx',
         'features/trade/orders/FuturesOrderDetail.tsx',
       );
-    if (routePath === '/trade/positions') return at('features/trade/positions/PositionsRoom.tsx');
+    if (routePath === '/trade/positions')
+      return at(
+        'features/trade/positions/AllVenuesPositions.tsx',
+        'screens/trade/futures/VenueBlotter.tsx',
+        'screens/trade/perps/PerpsFrame.tsx',
+      );
     if (routePath === '/trade/screener') return at('features/trade/screener/ScreenerRoom.tsx');
     if (routePath === '/p2p' || routePath === '/uc/order') return at('features/pay/P2P.tsx');
     if (routePath === '/pay/developer') return at('features/pay/portal/MerchantPortal.tsx');

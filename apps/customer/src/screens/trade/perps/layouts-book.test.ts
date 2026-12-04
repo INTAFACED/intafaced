@@ -8,6 +8,8 @@ import {
   EMPTY_DESK_LAYOUTS,
   type DeskLayoutsValue,
   type DeskLinkContext,
+  type DeskPanelSetting,
+  type DeskWorkspaceV2,
 } from '@intafaced/contracts/desk-layouts-preferences';
 import { CONFLICT, type RecordIo } from '../../../features/watchlists';
 import { REPLY_UNKNOWN } from '../../../features/preferences/account-record';
@@ -24,6 +26,7 @@ import {
   renameLayout,
   showing,
   withDesk,
+  withSettings,
   type PerpLayouts,
 } from './layouts';
 
@@ -294,6 +297,46 @@ describe("the perp desk's layouts, kept with the account", () => {
     expect(names(again)).toContain('Scalp');
     expect(leftOn(shown(again)!)).toBe('SOL-PERP');
     expect(again.view().opening).toBe('SOL-PERP');
+  });
+});
+
+describe('a table arranged in a layout’s panel', () => {
+  const VIEW = { order: ['mark', 'size'], hide: ['margin'], sort: ['side', '-mark'], filter: { side: { has: 'long' } } };
+  /** The Trade layout's positions panel with one table arranged in it. */
+  const arrange = (table: string, view: DeskPanelSetting) => (held: PerpLayouts) => {
+    const desk = activeLayout(held).desk;
+    const panel = desk.panels.find((one) => one.type === 'positions')!;
+    const kept = panel.settings.tables;
+    const tables = kept && typeof kept === 'object' && !Array.isArray(kept) ? kept : {};
+    return withDesk(held, withSettings(desk, panel.id, { tables: { ...tables, [table]: view } }));
+  };
+  const tableIn = (desk: DeskWorkspaceV2, table: string) =>
+    (desk.panels.find((one) => one.type === 'positions')!.settings.tables as Record<string, unknown> | undefined)?.[table];
+  const viewIn = (book: LayoutsBook, table: string) => tableIn(activeLayout(shown(book)!).desk, table);
+
+  it('opens arranged on a second device: its columns, their order, two sort keys and a filter', async () => {
+    const a = account();
+    await change(await device().open('a', a.io), arrange('positions', VIEW));
+    expect(viewIn(await device().open('a', a.io), 'positions')).toEqual(VIEW);
+  });
+
+  it('signed out, stays on this device and reaches no account', async () => {
+    const a = account();
+    const laptop = device();
+    await change(await laptop.open(null, null), arrange('positions', VIEW));
+    expect(viewIn(await laptop.open(null, null), 'positions')).toEqual(VIEW);
+    expect(a.held.writes).toBe(0);
+  });
+
+  it('a preset whose only change is a table joins the account at the first sign-in, not dropped as untouched', async () => {
+    const a = account();
+    await change(await device().open('a', a.io), make('Scalp'));
+    const laptop = device();
+    laptop.kept.set(LAYOUTS_KEY, JSON.stringify(arrange('positions', VIEW)(first())));
+    const book = await laptop.open('a', a.io);
+    const trades = shown(book)!.layouts.filter((one) => one.desk.preset === 'trade');
+    const kept = trades.map((one) => tableIn(one.desk, 'positions'));
+    expect(kept).toContainEqual(VIEW);
   });
 });
 

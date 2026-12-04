@@ -1075,6 +1075,7 @@ export function fetchInputs({
   let passedSince = {};
   const issues = {};
   const shas = {};
+  let judged = null;
   try {
     named = reportOf(baseline.run.id);
   } catch (e) {
@@ -1083,6 +1084,7 @@ export function fetchInputs({
   try {
     const namedRun = once(`run ${baseline.run.id}`, () => get(`/repos/${repo}/actions/runs/${baseline.run.id}`));
     const run = thisRun ?? get(`/repos/${repo}/actions/runs/${thisRunId}`);
+    judged = run;
     const all = once(`main since ${namedRun.created_at}`, () =>
       pages(
         `/repos/${repo}/actions/workflows/${JOURNEYS_FILE}/runs?branch=main&status=completed&created=${encodeURIComponent(`>=${namedRun.created_at}`)}`,
@@ -1138,7 +1140,7 @@ export function fetchInputs({
       issues[n] = { problem: e.message.split('\n')[0] };
     }
   }
-  return { named, passedSince, issues, problems, shas, skipped, entries, leftOut };
+  return { named, passedSince, issues, problems, shas, skipped, entries, leftOut, run: judged };
 }
 
 function main() {
@@ -1173,9 +1175,12 @@ function main() {
     number: Number(arg('--run-number') ?? process.env.GITHUB_RUN_NUMBER) || null,
     at: arg('--now') ?? new Date().toISOString(),
   };
+  // This run as fetchInputs read it, so the set-aside list below reads it no second time (intafaced#13349).
+  let current = null;
   if (fetch) {
     const got = fetchInputs({ repo, baseline, thisRunId: process.env.GITHUB_RUN_ID });
     ({ named, passedSince, issues, skipped, entries, leftOut = [] } = got);
+    if (String(got.run?.id) === String(process.env.GITHUB_RUN_ID)) current = got.run;
     for (const why of got.problems) problem(why);
   } else {
     try {
@@ -1221,7 +1226,7 @@ function main() {
       carry(list.incomplete ? { unreadable: true } : { steps: list.steps ?? [], previous: true }, 'in the given file');
     } else if (fetch) {
       assertFullHistory();
-      const current = ghApi(`/repos/${repo}/actions/runs/${process.env.GITHUB_RUN_ID}`);
+      current ??= ghApi(`/repos/${repo}/actions/runs/${process.env.GITHUB_RUN_ID}`);
       thisRun = { number: current.run_number, at: current.created_at };
       const recent = ghApi(`/repos/${repo}/actions/workflows/${JOURNEYS_FILE}/runs?branch=main&status=completed&per_page=30`).workflow_runs;
       const found = priorSetAside(

@@ -556,6 +556,7 @@ export function createSessionController(
     if (outcome.kind === 'session') refreshedAt = now();
     if (epoch !== started || state.session) return;
     if (outcome.kind === 'session') {
+      tell({ type: 'session', session: outcome.session });
       const remembered = memory.read();
       // A reload of a tab that acted as a sub-account: ask for it again on the main token before the rooms paint.
       if (remembered && remembered.userId === outcome.session.userId) {
