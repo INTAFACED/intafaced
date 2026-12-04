@@ -227,7 +227,7 @@ export function Ticket({
     const rests = on === 'buy' ? book?.bid : book?.ask;
     return (limitTif === 'ALO' ? rests : meets) ?? null;
   };
-  const untouched = !priceTyped && typedPrice === '';
+  const untouched = !priceTyped;
   const price =
     type === 'market' && untouched
       ? (marketBound(side) ?? '')
@@ -302,10 +302,10 @@ export function Ticket({
     position: heldPosition,
   });
 
-  /** A price typed for one order type is never carried into the other: a market order's worst price starts at the bound
-   * svc-trade puts on it (best price plus the slippage cap), a limit's at the best price it meets on the desk, else blank. */
+  /** A price typed for one order type is never carried into the other: a market order's worst price follows the bound
+   * svc-trade puts on it (best price plus the slippage cap), a limit's the best price it meets on the desk, else blank. */
   function chooseType(x: 'limit' | 'market') {
-    if (x !== type) resetPrice(x === 'market' ? (marketBound(side) ?? '') : '');
+    if (x !== type) resetPrice('');
     setType(x);
     clearChecks();
   }
@@ -314,7 +314,7 @@ export function Ticket({
     setSize('');
     setTypedValue('');
     setRisk('');
-    resetPrice(type === 'market' ? (marketBound(side) ?? '') : '');
+    resetPrice('');
     setTakeProfit('');
     setStopLoss('');
     setLabel('');
@@ -323,7 +323,7 @@ export function Ticket({
     clearChecks();
   }
 
-  const onTicket = { side, type, price, size, sized, value };
+  const onTicket = { side, type, price, size, sized, value, follows: type === 'market' && untouched };
 
   const ticketNow = JSON.stringify([
     side,
@@ -381,7 +381,7 @@ export function Ticket({
       if (at === undefined) {
         if (offered.includes('market')) {
           setType('market');
-          resetPrice(marketBound(on) ?? '');
+          resetPrice('');
         } else if (type === 'limit') resetPrice('');
         return;
       }
@@ -404,9 +404,9 @@ export function Ticket({
       setType(kind);
       if (kind === 'market') {
         const bound = marketBound(on) ?? '';
-        resetPrice(bound);
+        resetPrice('');
         const from = fromRisk ? riskSized(on, bound || null) : null;
-        if (!disabled) void openReview({ side: on, type: 'market', price: bound, size: sizeOf(from), sized: from, value });
+        if (!disabled) void openReview({ side: on, type: 'market', price: bound, size: sizeOf(from), sized: from, value, follows: true });
         return;
       }
       const at = bookPrice(on);
@@ -433,9 +433,10 @@ export function Ticket({
       size: string;
       sized: typeof sized;
       value: string | null;
+      follows?: boolean;
     } = onTicket,
   ) {
-    const { side, type, price, size, sized, value } = asked;
+    const { side, type, price, size, sized, value, follows = false } = asked;
     const id = ++request.current;
     writesOfThePress.current = true;
     const ticketChangedSincePress = () => id !== request.current;
@@ -477,8 +478,8 @@ export function Ticket({
     if (ticketChangedSincePress()) return;
     const freshBound =
       now?.ok && now.data.slippageCapBps.known ? slippageLimit(side, now.data.value, now.data.slippageCapBps.value, market.tickSize) : null;
-    const typed = type === 'market' && !price.trim() ? (marketBound(side) ?? freshBound ?? '') : price;
-    if (type === 'market' && typed !== typedPrice) {
+    const typed = type === 'market' && (follows || !price.trim()) ? (freshBound ?? marketBound(side) ?? '') : price;
+    if (type === 'market' && !follows && typed !== typedPrice) {
       writesOfThePress.current = true;
       setPrice(typed);
     }
@@ -884,7 +885,7 @@ export function Ticket({
           value={side}
           onChange={(s) => {
             setSide(s as 'buy' | 'sell');
-            if (type === 'market') resetPrice(marketBound(s as 'buy' | 'sell') ?? '');
+            if (type === 'market') resetPrice('');
             clearChecks();
           }}
           label={t('Ticket')}
