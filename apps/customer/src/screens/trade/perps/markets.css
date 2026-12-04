@@ -216,7 +216,7 @@
 }
 
 /* On a phone each row is a grid (the kit's phone rule): it grows with a name that wraps, never spilling into the next. The
-   name and the mark lead; every other figure follows under its label, two to a line; a person's own list's keys end it. */
+   name and the mark lead; every other figure follows under its label, two to a line; the row's keys and menu take the free place beside the last. */
 @container room (max-width: 599px) {
   .pdm-table .lt-table tbody tr {
     block-size: auto;
@@ -238,7 +238,7 @@
   }
   .pdm-table .lt-market-table[data-numbered]:not([data-change]) .lt-table td:has(.pdm-row-keys) {
     display: block;
-    grid-column: 1 / -1;
+    grid-column: auto;
     text-align: end;
   }
 }
@@ -321,4 +321,17 @@
   color: var(--lit-text-3);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Naming a list in the switcher: its field, then Save and Cancel. */
+.pdm-name {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.5rem;
+}
+.pdm-name-keys {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.25rem;
 }
