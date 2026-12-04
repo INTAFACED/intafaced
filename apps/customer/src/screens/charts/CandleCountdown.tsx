@@ -68,11 +68,9 @@ function labelPlace(host: CountdownHost): { top: number; width: number } | null 
   const price = lastPlace(host, host.main);
   if (width === 0 || price === null || price < 0 || price > pane.height) return null;
   const own = { at: price + UNDER_PX, y: 0 };
-  const drawn =
-    host.chart
-      .panes()
-      .find((one) => one.paneIndex() === pane.index)
-      ?.getSeries() ?? [];
+  const priceScale = host.main.options().priceScaleId;
+  const inPane = host.chart.panes().find((one) => one.paneIndex() === pane.index);
+  const drawn = inPane?.getSeries().filter((one) => one.options().priceScaleId === priceScale) ?? [];
   const labels = [own];
   for (const series of drawn.filter((one) => one.options().visible !== false)) {
     const last = series.options().lastValueVisible ? lastPlace(host, series) : null;

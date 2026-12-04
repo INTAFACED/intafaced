@@ -381,6 +381,977 @@
         "test": true
       }
     },
+    "GET /api/v1/venue/candles?interval=5m&limit=240&symbol=BTC-PERP": {
+      "status": 200,
+      "json": {
+        "venueId": "hyperliquid-testnet",
+        "value": [
+          {
+            "openAt": "2026-11-24T18:35:00.000Z",
+            "openPrice": "59640",
+            "highPrice": "59674",
+            "lowPrice": "59539",
+            "closePrice": "59620",
+            "baseVolume": "0.11282"
+          },
+          {
+            "openAt": "2026-11-24T18:40:00.000Z",
+            "openPrice": "59674",
+            "highPrice": "59674",
+            "lowPrice": "59461",
+            "closePrice": "59478",
+            "baseVolume": "0.10518"
+          },
+          {
+            "openAt": "2026-11-24T18:45:00.000Z",
+            "openPrice": "59478",
+            "highPrice": "59646",
+            "lowPrice": "59461",
+            "closePrice": "59522",
+            "baseVolume": "0.13217"
+          },
+          {
+            "openAt": "2026-11-24T18:50:00.000Z",
+            "openPrice": "59553",
+            "highPrice": "59637",
+            "lowPrice": "59465",
+            "closePrice": "59547",
+            "baseVolume": "0.06888"
+          },
+          {
+            "openAt": "2026-11-24T18:55:00.000Z",
+            "openPrice": "59541",
+            "highPrice": "59541",
+            "lowPrice": "59360",
+            "closePrice": "59360",
+            "baseVolume": "0.04322"
+          },
+          {
+            "openAt": "2026-11-24T19:00:00.000Z",
+            "openPrice": "59399",
+            "highPrice": "59488",
+            "lowPrice": "59360",
+            "closePrice": "59381",
+            "baseVolume": "0.14263"
+          },
+          {
+            "openAt": "2026-11-24T19:05:00.000Z",
+            "openPrice": "59360",
+            "highPrice": "59509",
+            "lowPrice": "59357",
+            "closePrice": "59509",
+            "baseVolume": "0.19164"
+          },
+          {
+            "openAt": "2026-11-24T19:10:00.000Z",
+            "openPrice": "59454",
+            "highPrice": "59541",
+            "lowPrice": "58867",
+            "closePrice": "59485",
+            "baseVolume": "0.27673"
+          },
+          {
+            "openAt": "2026-11-24T19:15:00.000Z",
+            "openPrice": "59465",
+            "highPrice": "59524",
+            "lowPrice": "59445",
+            "closePrice": "59445",
+            "baseVolume": "0.03702"
+          },
+          {
+            "openAt": "2026-11-24T19:20:00.000Z",
+            "openPrice": "59462",
+            "highPrice": "59516",
+            "lowPrice": "59374",
+            "closePrice": "59377",
+            "baseVolume": "0.02542"
+          },
+          {
+            "openAt": "2026-11-24T19:25:00.000Z",
+            "openPrice": "59403",
+            "highPrice": "59452",
+            "lowPrice": "59372",
+            "closePrice": "59407",
+            "baseVolume": "0.00882"
+          },
+          {
+            "openAt": "2026-11-24T19:30:00.000Z",
+            "openPrice": "59378",
+            "highPrice": "59433",
+            "lowPrice": "59256",
+            "closePrice": "59340",
+            "baseVolume": "0.08945"
+          },
+          {
+            "openAt": "2026-11-24T19:35:00.000Z",
+            "openPrice": "59363",
+            "highPrice": "59363",
+            "lowPrice": "59188",
+            "closePrice": "59275",
+            "baseVolume": "0.04424"
+          },
+          {
+            "openAt": "2026-11-24T19:40:00.000Z",
+            "openPrice": "59203",
+            "highPrice": "59265",
+            "lowPrice": "59178",
+            "closePrice": "59213",
+            "baseVolume": "0.04902"
+          },
+          {
+            "openAt": "2026-11-24T19:45:00.000Z",
+            "openPrice": "59254",
+            "highPrice": "59291",
+            "lowPrice": "59170",
+            "closePrice": "59170",
+            "baseVolume": "0.06596"
+          },
+          {
+            "openAt": "2026-11-24T19:50:00.000Z",
+            "openPrice": "59221",
+            "highPrice": "59230",
+            "lowPrice": "59135",
+            "closePrice": "59158",
+            "baseVolume": "0.03915"
+          },
+          {
+            "openAt": "2026-11-24T19:55:00.000Z",
+            "openPrice": "59147",
+            "highPrice": "59155",
+            "lowPrice": "59071",
+            "closePrice": "59075",
+            "baseVolume": "0.02974"
+          },
+          {
+            "openAt": "2026-11-24T20:00:00.000Z",
+            "openPrice": "59075",
+            "highPrice": "59141",
+            "lowPrice": "59048",
+            "closePrice": "59050",
+            "baseVolume": "0.09574"
+          },
+          {
+            "openAt": "2026-11-24T20:05:00.000Z",
+            "openPrice": "59124",
+            "highPrice": "59183",
+            "lowPrice": "59070",
+            "closePrice": "59084",
+            "baseVolume": "0.0259"
+          },
+          {
+            "openAt": "2026-11-24T20:10:00.000Z",
+            "openPrice": "59086",
+            "highPrice": "59216",
+            "lowPrice": "59086",
+            "closePrice": "59209",
+            "baseVolume": "0.03119"
+          },
+          {
+            "openAt": "2026-11-24T20:15:00.000Z",
+            "openPrice": "59178",
+            "highPrice": "59216",
+            "lowPrice": "59140",
+            "closePrice": "59200",
+            "baseVolume": "0.01312"
+          },
+          {
+            "openAt": "2026-11-24T20:20:00.000Z",
+            "openPrice": "59166",
+            "highPrice": "59216",
+            "lowPrice": "59146",
+            "closePrice": "59157",
+            "baseVolume": "0.01146"
+          },
+          {
+            "openAt": "2026-11-24T20:25:00.000Z",
+            "openPrice": "59191",
+            "highPrice": "59191",
+            "lowPrice": "59000",
+            "closePrice": "59055",
+            "baseVolume": "0.03745"
+          },
+          {
+            "openAt": "2026-11-24T20:30:00.000Z",
+            "openPrice": "59000",
+            "highPrice": "59126",
+            "lowPrice": "58956",
+            "closePrice": "58972",
+            "baseVolume": "0.13749"
+          },
+          {
+            "openAt": "2026-11-24T20:35:00.000Z",
+            "openPrice": "59008",
+            "highPrice": "59024",
+            "lowPrice": "58926",
+            "closePrice": "59014",
+            "baseVolume": "0.10763"
+          },
+          {
+            "openAt": "2026-11-24T20:40:00.000Z",
+            "openPrice": "59018",
+            "highPrice": "59071",
+            "lowPrice": "58993",
+            "closePrice": "59023",
+            "baseVolume": "0.02463"
+          },
+          {
+            "openAt": "2026-11-24T20:45:00.000Z",
+            "openPrice": "59059",
+            "highPrice": "59146",
+            "lowPrice": "59022",
+            "closePrice": "59146",
+            "baseVolume": "0.13514"
+          },
+          {
+            "openAt": "2026-11-24T20:50:00.000Z",
+            "openPrice": "59133",
+            "highPrice": "59283",
+            "lowPrice": "59068",
+            "closePrice": "59161",
+            "baseVolume": "0.13462"
+          },
+          {
+            "openAt": "2026-11-24T20:55:00.000Z",
+            "openPrice": "59155",
+            "highPrice": "59212",
+            "lowPrice": "59100",
+            "closePrice": "59100",
+            "baseVolume": "0.12295"
+          },
+          {
+            "openAt": "2026-11-24T21:00:00.000Z",
+            "openPrice": "59184",
+            "highPrice": "59229",
+            "lowPrice": "59109",
+            "closePrice": "59140",
+            "baseVolume": "0.09134"
+          },
+          {
+            "openAt": "2026-11-24T21:05:00.000Z",
+            "openPrice": "59175",
+            "highPrice": "59207",
+            "lowPrice": "58941",
+            "closePrice": "59119",
+            "baseVolume": "0.13722"
+          },
+          {
+            "openAt": "2026-11-24T21:10:00.000Z",
+            "openPrice": "59159",
+            "highPrice": "59194",
+            "lowPrice": "59111",
+            "closePrice": "59129",
+            "baseVolume": "0.03962"
+          },
+          {
+            "openAt": "2026-11-24T21:15:00.000Z",
+            "openPrice": "59166",
+            "highPrice": "59360",
+            "lowPrice": "59146",
+            "closePrice": "59260",
+            "baseVolume": "0.18097"
+          },
+          {
+            "openAt": "2026-11-24T21:20:00.000Z",
+            "openPrice": "59274",
+            "highPrice": "59389",
+            "lowPrice": "59264",
+            "closePrice": "59376",
+            "baseVolume": "0.14563"
+          },
+          {
+            "openAt": "2026-11-24T21:25:00.000Z",
+            "openPrice": "59313",
+            "highPrice": "59402",
+            "lowPrice": "59269",
+            "closePrice": "59333",
+            "baseVolume": "0.10031"
+          },
+          {
+            "openAt": "2026-11-24T21:30:00.000Z",
+            "openPrice": "59318",
+            "highPrice": "59390",
+            "lowPrice": "59312",
+            "closePrice": "59337",
+            "baseVolume": "0.02146"
+          },
+          {
+            "openAt": "2026-11-24T21:35:00.000Z",
+            "openPrice": "59364",
+            "highPrice": "59372",
+            "lowPrice": "59271",
+            "closePrice": "59302",
+            "baseVolume": "0.01848"
+          },
+          {
+            "openAt": "2026-11-24T21:40:00.000Z",
+            "openPrice": "59340",
+            "highPrice": "59340",
+            "lowPrice": "59230",
+            "closePrice": "59233",
+            "baseVolume": "0.04268"
+          },
+          {
+            "openAt": "2026-11-24T21:45:00.000Z",
+            "openPrice": "59280",
+            "highPrice": "59335",
+            "lowPrice": "59220",
+            "closePrice": "59271",
+            "baseVolume": "0.0909"
+          },
+          {
+            "openAt": "2026-11-24T21:50:00.000Z",
+            "openPrice": "59305",
+            "highPrice": "59305",
+            "lowPrice": "59207",
+            "closePrice": "59271",
+            "baseVolume": "0.01515"
+          },
+          {
+            "openAt": "2026-11-24T21:55:00.000Z",
+            "openPrice": "59265",
+            "highPrice": "59265",
+            "lowPrice": "59201",
+            "closePrice": "59265",
+            "baseVolume": "0.02333"
+          },
+          {
+            "openAt": "2026-11-24T22:00:00.000Z",
+            "openPrice": "59216",
+            "highPrice": "59381",
+            "lowPrice": "59216",
+            "closePrice": "59360",
+            "baseVolume": "0.07396"
+          },
+          {
+            "openAt": "2026-11-24T22:05:00.000Z",
+            "openPrice": "59360",
+            "highPrice": "59374",
+            "lowPrice": "59256",
+            "closePrice": "59331",
+            "baseVolume": "0.06041"
+          },
+          {
+            "openAt": "2026-11-24T22:10:00.000Z",
+            "openPrice": "59293",
+            "highPrice": "59350",
+            "lowPrice": "59256",
+            "closePrice": "59256",
+            "baseVolume": "0.03413"
+          },
+          {
+            "openAt": "2026-11-24T22:15:00.000Z",
+            "openPrice": "59312",
+            "highPrice": "59374",
+            "lowPrice": "59291",
+            "closePrice": "59356",
+            "baseVolume": "0.01991"
+          },
+          {
+            "openAt": "2026-11-24T22:20:00.000Z",
+            "openPrice": "59374",
+            "highPrice": "59438",
+            "lowPrice": "59346",
+            "closePrice": "59371",
+            "baseVolume": "0.05158"
+          },
+          {
+            "openAt": "2026-11-24T22:25:00.000Z",
+            "openPrice": "59371",
+            "highPrice": "59382",
+            "lowPrice": "59317",
+            "closePrice": "59341",
+            "baseVolume": "0.02668"
+          },
+          {
+            "openAt": "2026-11-24T22:30:00.000Z",
+            "openPrice": "59385",
+            "highPrice": "59426",
+            "lowPrice": "59329",
+            "closePrice": "59426",
+            "baseVolume": "0.02717"
+          },
+          {
+            "openAt": "2026-11-24T22:35:00.000Z",
+            "openPrice": "59416",
+            "highPrice": "59465",
+            "lowPrice": "59368",
+            "closePrice": "59388",
+            "baseVolume": "0.05033"
+          },
+          {
+            "openAt": "2026-11-24T22:40:00.000Z",
+            "openPrice": "59435",
+            "highPrice": "59445",
+            "lowPrice": "59380",
+            "closePrice": "59389",
+            "baseVolume": "0.02531"
+          },
+          {
+            "openAt": "2026-11-24T22:45:00.000Z",
+            "openPrice": "59428",
+            "highPrice": "59481",
+            "lowPrice": "59369",
+            "closePrice": "59413",
+            "baseVolume": "0.07752"
+          },
+          {
+            "openAt": "2026-11-24T22:50:00.000Z",
+            "openPrice": "59362",
+            "highPrice": "59453",
+            "lowPrice": "59343",
+            "closePrice": "59357",
+            "baseVolume": "0.05206"
+          },
+          {
+            "openAt": "2026-11-24T22:55:00.000Z",
+            "openPrice": "59393",
+            "highPrice": "59393",
+            "lowPrice": "59300",
+            "closePrice": "59312",
+            "baseVolume": "0.02366"
+          },
+          {
+            "openAt": "2026-11-24T23:00:00.000Z",
+            "openPrice": "59365",
+            "highPrice": "59390",
+            "lowPrice": "59304",
+            "closePrice": "59390",
+            "baseVolume": "0.01955"
+          },
+          {
+            "openAt": "2026-11-24T23:05:00.000Z",
+            "openPrice": "59390",
+            "highPrice": "59462",
+            "lowPrice": "59348",
+            "closePrice": "59435",
+            "baseVolume": "0.01437"
+          },
+          {
+            "openAt": "2026-11-24T23:10:00.000Z",
+            "openPrice": "59430",
+            "highPrice": "59430",
+            "lowPrice": "59297",
+            "closePrice": "59425",
+            "baseVolume": "0.02411"
+          },
+          {
+            "openAt": "2026-11-24T23:15:00.000Z",
+            "openPrice": "59432",
+            "highPrice": "59455",
+            "lowPrice": "59342",
+            "closePrice": "59403",
+            "baseVolume": "0.02964"
+          },
+          {
+            "openAt": "2026-11-24T23:20:00.000Z",
+            "openPrice": "59353",
+            "highPrice": "59440",
+            "lowPrice": "59348",
+            "closePrice": "59440",
+            "baseVolume": "0.01635"
+          },
+          {
+            "openAt": "2026-11-24T23:25:00.000Z",
+            "openPrice": "59395",
+            "highPrice": "59439",
+            "lowPrice": "59373",
+            "closePrice": "59400",
+            "baseVolume": "0.01214"
+          },
+          {
+            "openAt": "2026-11-24T23:30:00.000Z",
+            "openPrice": "59381",
+            "highPrice": "59412",
+            "lowPrice": "59210",
+            "closePrice": "59283",
+            "baseVolume": "0.05798"
+          },
+          {
+            "openAt": "2026-11-24T23:35:00.000Z",
+            "openPrice": "59257",
+            "highPrice": "59257",
+            "lowPrice": "59196",
+            "closePrice": "59196",
+            "baseVolume": "0.02363"
+          },
+          {
+            "openAt": "2026-11-24T23:40:00.000Z",
+            "openPrice": "59236",
+            "highPrice": "59241",
+            "lowPrice": "59164",
+            "closePrice": "59209",
+            "baseVolume": "0.00984"
+          },
+          {
+            "openAt": "2026-11-24T23:45:00.000Z",
+            "openPrice": "59164",
+            "highPrice": "59202",
+            "lowPrice": "59131",
+            "closePrice": "59131",
+            "baseVolume": "0.04849"
+          },
+          {
+            "openAt": "2026-11-24T23:50:00.000Z",
+            "openPrice": "59165",
+            "highPrice": "59217",
+            "lowPrice": "59106",
+            "closePrice": "59130",
+            "baseVolume": "0.03067"
+          },
+          {
+            "openAt": "2026-11-24T23:55:00.000Z",
+            "openPrice": "59162",
+            "highPrice": "59217",
+            "lowPrice": "59139",
+            "closePrice": "59146",
+            "baseVolume": "0.0137"
+          },
+          {
+            "openAt": "2026-11-25T00:00:00.000Z",
+            "openPrice": "59193",
+            "highPrice": "59284",
+            "lowPrice": "59114",
+            "closePrice": "59284",
+            "baseVolume": "0.24805"
+          },
+          {
+            "openAt": "2026-11-25T00:05:00.000Z",
+            "openPrice": "59276",
+            "highPrice": "59459",
+            "lowPrice": "59069",
+            "closePrice": "59283",
+            "baseVolume": "0.32946"
+          },
+          {
+            "openAt": "2026-11-25T00:10:00.000Z",
+            "openPrice": "59264",
+            "highPrice": "59264",
+            "lowPrice": "59076",
+            "closePrice": "59080",
+            "baseVolume": "0.04293"
+          },
+          {
+            "openAt": "2026-11-25T00:15:00.000Z",
+            "openPrice": "59136",
+            "highPrice": "59136",
+            "lowPrice": "59017",
+            "closePrice": "59104",
+            "baseVolume": "0.04395"
+          },
+          {
+            "openAt": "2026-11-25T00:20:00.000Z",
+            "openPrice": "59040",
+            "highPrice": "59157",
+            "lowPrice": "59000",
+            "closePrice": "59103",
+            "baseVolume": "0.07395"
+          },
+          {
+            "openAt": "2026-11-25T00:25:00.000Z",
+            "openPrice": "59114",
+            "highPrice": "59162",
+            "lowPrice": "59000",
+            "closePrice": "59051",
+            "baseVolume": "0.10017"
+          },
+          {
+            "openAt": "2026-11-25T00:30:00.000Z",
+            "openPrice": "59078",
+            "highPrice": "59152",
+            "lowPrice": "59062",
+            "closePrice": "59084",
+            "baseVolume": "0.09396"
+          },
+          {
+            "openAt": "2026-11-25T00:35:00.000Z",
+            "openPrice": "59088",
+            "highPrice": "59102",
+            "lowPrice": "59027",
+            "closePrice": "59050",
+            "baseVolume": "0.0165"
+          },
+          {
+            "openAt": "2026-11-25T00:40:00.000Z",
+            "openPrice": "59050",
+            "highPrice": "59050",
+            "lowPrice": "59000",
+            "closePrice": "59021",
+            "baseVolume": "0.02774"
+          },
+          {
+            "openAt": "2026-11-25T00:45:00.000Z",
+            "openPrice": "59075",
+            "highPrice": "59076",
+            "lowPrice": "58948",
+            "closePrice": "59076",
+            "baseVolume": "0.04679"
+          },
+          {
+            "openAt": "2026-11-25T00:50:00.000Z",
+            "openPrice": "59032",
+            "highPrice": "59111",
+            "lowPrice": "58944",
+            "closePrice": "58944",
+            "baseVolume": "0.07362"
+          },
+          {
+            "openAt": "2026-11-25T00:55:00.000Z",
+            "openPrice": "58964",
+            "highPrice": "58980",
+            "lowPrice": "58856",
+            "closePrice": "58917",
+            "baseVolume": "0.04161"
+          },
+          {
+            "openAt": "2026-11-25T01:00:00.000Z",
+            "openPrice": "58959",
+            "highPrice": "59031",
+            "lowPrice": "58894",
+            "closePrice": "58894",
+            "baseVolume": "0.19232"
+          },
+          {
+            "openAt": "2026-11-25T01:05:00.000Z",
+            "openPrice": "58894",
+            "highPrice": "58895",
+            "lowPrice": "58711",
+            "closePrice": "58840",
+            "baseVolume": "0.11375"
+          },
+          {
+            "openAt": "2026-11-25T01:10:00.000Z",
+            "openPrice": "58840",
+            "highPrice": "59262",
+            "lowPrice": "58801",
+            "closePrice": "59090",
+            "baseVolume": "0.21488"
+          },
+          {
+            "openAt": "2026-11-25T01:15:00.000Z",
+            "openPrice": "59084",
+            "highPrice": "59156",
+            "lowPrice": "58899",
+            "closePrice": "58969",
+            "baseVolume": "0.15106"
+          },
+          {
+            "openAt": "2026-11-25T01:20:00.000Z",
+            "openPrice": "58939",
+            "highPrice": "59010",
+            "lowPrice": "58832",
+            "closePrice": "58832",
+            "baseVolume": "0.14932"
+          },
+          {
+            "openAt": "2026-11-25T01:25:00.000Z",
+            "openPrice": "58841",
+            "highPrice": "58927",
+            "lowPrice": "58781",
+            "closePrice": "58915",
+            "baseVolume": "0.11364"
+          },
+          {
+            "openAt": "2026-11-25T01:30:00.000Z",
+            "openPrice": "58906",
+            "highPrice": "59953",
+            "lowPrice": "58662",
+            "closePrice": "58799",
+            "baseVolume": "0.64683"
+          },
+          {
+            "openAt": "2026-11-25T01:35:00.000Z",
+            "openPrice": "58823",
+            "highPrice": "59830",
+            "lowPrice": "58737",
+            "closePrice": "58737",
+            "baseVolume": "0.48402"
+          },
+          {
+            "openAt": "2026-11-25T01:40:00.000Z",
+            "openPrice": "58778",
+            "highPrice": "58834",
+            "lowPrice": "58731",
+            "closePrice": "58731",
+            "baseVolume": "0.02705"
+          },
+          {
+            "openAt": "2026-11-25T01:45:00.000Z",
+            "openPrice": "58731",
+            "highPrice": "59784",
+            "lowPrice": "58688",
+            "closePrice": "58688",
+            "baseVolume": "0.48267"
+          },
+          {
+            "openAt": "2026-11-25T01:50:00.000Z",
+            "openPrice": "58691",
+            "highPrice": "58781",
+            "lowPrice": "58493",
+            "closePrice": "58685",
+            "baseVolume": "0.19622"
+          },
+          {
+            "openAt": "2026-11-25T01:55:00.000Z",
+            "openPrice": "58689",
+            "highPrice": "58737",
+            "lowPrice": "58638",
+            "closePrice": "58664",
+            "baseVolume": "0.03289"
+          },
+          {
+            "openAt": "2026-11-25T02:00:00.000Z",
+            "openPrice": "58646",
+            "highPrice": "58737",
+            "lowPrice": "58625",
+            "closePrice": "58625",
+            "baseVolume": "0.14828"
+          },
+          {
+            "openAt": "2026-11-25T02:05:00.000Z",
+            "openPrice": "58650",
+            "highPrice": "58706",
+            "lowPrice": "58530",
+            "closePrice": "58530",
+            "baseVolume": "0.03453"
+          },
+          {
+            "openAt": "2026-11-25T02:10:00.000Z",
+            "openPrice": "58567",
+            "highPrice": "58662",
+            "lowPrice": "58530",
+            "closePrice": "58661",
+            "baseVolume": "0.01369"
+          },
+          {
+            "openAt": "2026-11-25T02:15:00.000Z",
+            "openPrice": "58662",
+            "highPrice": "58662",
+            "lowPrice": "58530",
+            "closePrice": "58541",
+            "baseVolume": "0.01599"
+          },
+          {
+            "openAt": "2026-11-25T02:20:00.000Z",
+            "openPrice": "58537",
+            "highPrice": "58629",
+            "lowPrice": "58517",
+            "closePrice": "58622",
+            "baseVolume": "0.03863"
+          },
+          {
+            "openAt": "2026-11-25T02:25:00.000Z",
+            "openPrice": "58547",
+            "highPrice": "58875",
+            "lowPrice": "58502",
+            "closePrice": "58723",
+            "baseVolume": "0.15441"
+          },
+          {
+            "openAt": "2026-11-25T02:30:00.000Z",
+            "openPrice": "58668",
+            "highPrice": "58782",
+            "lowPrice": "58648",
+            "closePrice": "58735",
+            "baseVolume": "0.01033"
+          },
+          {
+            "openAt": "2026-11-25T02:35:00.000Z",
+            "openPrice": "58782",
+            "highPrice": "58857",
+            "lowPrice": "58703",
+            "closePrice": "58797",
+            "baseVolume": "0.04509"
+          },
+          {
+            "openAt": "2026-11-25T02:40:00.000Z",
+            "openPrice": "58798",
+            "highPrice": "58818",
+            "lowPrice": "57703",
+            "closePrice": "58609",
+            "baseVolume": "0.39842"
+          },
+          {
+            "openAt": "2026-11-25T02:45:00.000Z",
+            "openPrice": "58664",
+            "highPrice": "58737",
+            "lowPrice": "58623",
+            "closePrice": "58737",
+            "baseVolume": "0.03271"
+          },
+          {
+            "openAt": "2026-11-25T02:50:00.000Z",
+            "openPrice": "58737",
+            "highPrice": "58737",
+            "lowPrice": "58591",
+            "closePrice": "58591",
+            "baseVolume": "0.00639"
+          },
+          {
+            "openAt": "2026-11-25T02:55:00.000Z",
+            "openPrice": "58591",
+            "highPrice": "58622",
+            "lowPrice": "58591",
+            "closePrice": "58622",
+            "baseVolume": "0.02108"
+          },
+          {
+            "openAt": "2026-11-25T03:00:00.000Z",
+            "openPrice": "58622",
+            "highPrice": "59056",
+            "lowPrice": "58495",
+            "closePrice": "58602",
+            "baseVolume": "0.38991"
+          },
+          {
+            "openAt": "2026-11-25T03:05:00.000Z",
+            "openPrice": "58605",
+            "highPrice": "58754",
+            "lowPrice": "58597",
+            "closePrice": "58754",
+            "baseVolume": "0.04853"
+          },
+          {
+            "openAt": "2026-11-25T03:10:00.000Z",
+            "openPrice": "58754",
+            "highPrice": "59030",
+            "lowPrice": "58754",
+            "closePrice": "58975",
+            "baseVolume": "0.08458"
+          },
+          {
+            "openAt": "2026-11-25T03:15:00.000Z",
+            "openPrice": "58975",
+            "highPrice": "59022",
+            "lowPrice": "58938",
+            "closePrice": "58995",
+            "baseVolume": "0.04257"
+          },
+          {
+            "openAt": "2026-11-25T03:20:00.000Z",
+            "openPrice": "58995",
+            "highPrice": "59119",
+            "lowPrice": "58979",
+            "closePrice": "59055",
+            "baseVolume": "0.05083"
+          },
+          {
+            "openAt": "2026-11-25T03:25:00.000Z",
+            "openPrice": "59032",
+            "highPrice": "59032",
+            "lowPrice": "58921",
+            "closePrice": "58921",
+            "baseVolume": "0.01753"
+          },
+          {
+            "openAt": "2026-11-25T03:30:00.000Z",
+            "openPrice": "58918",
+            "highPrice": "58959",
+            "lowPrice": "58881",
+            "closePrice": "58954",
+            "baseVolume": "0.03387"
+          },
+          {
+            "openAt": "2026-11-25T03:35:00.000Z",
+            "openPrice": "58956",
+            "highPrice": "59038",
+            "lowPrice": "58938",
+            "closePrice": "58948",
+            "baseVolume": "0.02163"
+          },
+          {
+            "openAt": "2026-11-25T03:40:00.000Z",
+            "openPrice": "58967",
+            "highPrice": "58992",
+            "lowPrice": "58881",
+            "closePrice": "58916",
+            "baseVolume": "0.02542"
+          },
+          {
+            "openAt": "2026-11-25T03:45:00.000Z",
+            "openPrice": "58899",
+            "highPrice": "58959",
+            "lowPrice": "58840",
+            "closePrice": "58840",
+            "baseVolume": "0.06098"
+          },
+          {
+            "openAt": "2026-11-25T03:50:00.000Z",
+            "openPrice": "58840",
+            "highPrice": "58882",
+            "lowPrice": "58790",
+            "closePrice": "58797",
+            "baseVolume": "0.0098"
+          },
+          {
+            "openAt": "2026-11-25T03:55:00.000Z",
+            "openPrice": "58819",
+            "highPrice": "58882",
+            "lowPrice": "58788",
+            "closePrice": "58882",
+            "baseVolume": "0.04078"
+          },
+          {
+            "openAt": "2026-11-25T04:00:00.000Z",
+            "openPrice": "58882",
+            "highPrice": "59088",
+            "lowPrice": "58788",
+            "closePrice": "58795",
+            "baseVolume": "0.16069"
+          },
+          {
+            "openAt": "2026-11-25T04:05:00.000Z",
+            "openPrice": "58788",
+            "highPrice": "58813",
+            "lowPrice": "58660",
+            "closePrice": "58737",
+            "baseVolume": "0.06777"
+          },
+          {
+            "openAt": "2026-11-25T04:10:00.000Z",
+            "openPrice": "58792",
+            "highPrice": "58840",
+            "lowPrice": "58733",
+            "closePrice": "58840",
+            "baseVolume": "0.0125"
+          },
+          {
+            "openAt": "2026-11-25T04:15:00.000Z",
+            "openPrice": "58840",
+            "highPrice": "59382",
+            "lowPrice": "58839",
+            "closePrice": "58998",
+            "baseVolume": "0.25133"
+          },
+          {
+            "openAt": "2026-11-25T04:20:00.000Z",
+            "openPrice": "58944",
+            "highPrice": "58977",
+            "lowPrice": "58865",
+            "closePrice": "58865",
+            "baseVolume": "0.01548"
+          },
+          {
+            "openAt": "2026-11-25T04:25:00.000Z",
+            "openPrice": "58935",
+            "highPrice": "58935",
+            "lowPrice": "58865",
+            "closePrice": "58872",
+            "baseVolume": "0.0074"
+          },
+          {
+            "openAt": "2026-11-25T04:30:00.000Z",
+            "openPrice": "58869",
+            "highPrice": "58890",
+            "lowPrice": "58780",
+            "closePrice": "58847",
+            "baseVolume": "0.04686"
+          }
+        ],
+        "asOf": "2026-11-25T04:35:25.963Z",
+        "reportedAt": null,
+        "test": true
+      }
+    },
     "GET /api/v1/venue/candles?interval=15m&limit=240&symbol=BTC-PERP": {
       "status": 200,
       "json": {
