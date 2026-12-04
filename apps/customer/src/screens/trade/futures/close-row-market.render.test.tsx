@@ -287,7 +287,7 @@ describe('a position close is sent only after its review is confirmed', () => {
 
 describe('every open position offers Exit orders and Reverse, whichever contract the desk shows', () => {
   const button = (scope: ParentNode, name: string) =>
-    [...scope.querySelectorAll<HTMLButtonElement>('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === name)!;
+    [...scope.querySelectorAll<HTMLButtonElement>('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === name);
   const type = (label: string, value: string) => {
     const input = document.querySelector<HTMLInputElement>(`[data-testid="protect-dialog"] input[aria-label="${label}"]`)!;
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
@@ -324,14 +324,14 @@ describe('every open position offers Exit orders and Reverse, whichever contract
   it('with the desk on BTC-PERP, a stop armed on the ETH-PERP row is for the ETH-PERP position', async () => {
     for (const symbol of ['BTC-PERP', 'ETH-PERP']) {
       const row = host.querySelector(`[data-testid="venue-positions"] tr[data-symbol="${symbol}"]`)!;
-      expect(button(row, `Exit orders ${symbol}`).disabled).toBe(false);
-      expect(button(row, `Reverse ${symbol}`).disabled).toBe(false);
+      expect(button(row, `Exit orders ${symbol}`)?.disabled).toBe(false);
+      expect(button(row, `Reverse ${symbol}`)?.disabled).toBe(false);
     }
-    await act(async () => button(host, 'Exit orders ETH-PERP').click());
+    await act(async () => button(host, 'Exit orders ETH-PERP')!.click());
     const dialog = document.querySelector('[data-testid="protect-dialog"]')!;
-    await act(async () => button(dialog, 'Stop loss').click());
+    await act(async () => button(dialog, 'Stop loss')!.click());
     await act(async () => type('Trigger price', '2800'));
-    await act(async () => button(dialog, 'Arm exit order').click());
+    await act(async () => button(dialog, 'Arm exit order')!.click());
     expect(createProtection).toHaveBeenCalledTimes(1);
     expect(createProtection.mock.calls[0]![0]).toMatchObject({
       symbol: 'ETH-PERP',
@@ -344,8 +344,9 @@ describe('every open position offers Exit orders and Reverse, whichever contract
   });
 
   it('Reverse on the ETH-PERP row closes the ETH-PERP position at a price on its own tick', async () => {
-    await act(async () => button(host, 'Reverse ETH-PERP').click());
-    const confirm = button(document, 'Sign the reverse');
+    expect(button(host, 'Reverse ETH-PERP')?.disabled).toBe(false);
+    await act(async () => button(host, 'Reverse ETH-PERP')!.click());
+    const confirm = button(document, 'Sign the reverse')!;
     await act(async () => confirm.click());
     // 0.5% under the 3000 mark.
     expect(run.mock.calls[0]![0]).toMatchObject({ symbol: 'ETH-PERP', side: 'sell', amount: '0.053', price: '2985', reduceOnly: true });
