@@ -207,6 +207,7 @@ export function Blotter({
       {tab === 'positions' ? (
         <PositionsTable
           positions={positions}
+          failure={account.positions.failure}
           market={market}
           perps={perps}
           owner={owner}
@@ -300,6 +301,7 @@ export function Blotter({
 
 function PositionsTable({
   positions,
+  failure,
   market,
   perps,
   owner,
@@ -314,6 +316,8 @@ function PositionsTable({
   desk,
 }: {
   positions: AsOf<VenuePosition[]> | null;
+  /** The positions read's last failure: with no rows it is said in place of "no positions"; with rows, beside them. */
+  failure: { message: string; code?: string } | null;
   market: VenueMarket;
   perps: readonly VenueMarket[];
   owner: string;
@@ -457,17 +461,26 @@ function PositionsTable({
   return (
     <div data-testid="venue-positions" data-lit-keys="row">
       <TestMark test={test} />
-      <Table
-        caption={t('Positions')}
-        dense
-        scroll
-        {...sorting.tableProps}
-        columns={sorting.columns(deskColumns)}
-        rows={sorting.rows}
-        rowKey={(row) => row.symbol}
-        rowMarks={(row) => ({ 'data-symbol': row.symbol })}
-        empty={desk?.empty ?? <p className="lt-quiet">{t('No positions')}</p>}
-      />
+      <ReadProblem failure={failure} venueName={venueName} />
+      {rows.length === 0 && !positions ? (
+        failure ? null : (
+          <p className="lt-quiet" role="status" data-testid="venue-positions-loading">
+            {t('Positions loading', { venue: venueName })}
+          </p>
+        )
+      ) : (
+        <Table
+          caption={t('Positions')}
+          dense
+          scroll
+          {...sorting.tableProps}
+          columns={sorting.columns(deskColumns)}
+          rows={sorting.rows}
+          rowKey={(row) => row.symbol}
+          rowMarks={(row) => ({ 'data-symbol': row.symbol })}
+          empty={desk?.empty ?? <p className="lt-quiet">{t('No positions')}</p>}
+        />
+      )}
       <AsOfLine of={positions} />
       {open && dialogMarket && open.kind === 'protect' ? (
         <ProtectDialog
