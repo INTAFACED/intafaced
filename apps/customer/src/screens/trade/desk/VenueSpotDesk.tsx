@@ -61,7 +61,8 @@ import { VenueDeskTicker, venueMaintenanceLine } from './VenueDeskTicker';
 import { PendingCheck } from './VenuePending';
 import { useCancelledOrders, useFilledOrders } from './venue-order-reads';
 import type { DeskFrame } from '../futures/VenueFuturesDesk';
-import { ChartMarketSelect, SpotDeskFrame, SpotTables } from './VenueSpotParts';
+import { SpotDeskFrame, SpotTables } from './VenueSpotParts';
+import { navigate } from '../../../app/location';
 
 export function VenueSpotDesk({
   status,
@@ -141,7 +142,6 @@ export function VenueSpotDesk({
   // A market order needs both owner values: the price protection and the spread limit. Either blank: "protection not set".
   const spreadSet = best.data?.spreadLimitBps?.known === true;
   const capSet = cap?.known === true && spreadSet;
-
   const openingWindowEndsMs = market.openingWindowEndsAt ? Date.parse(market.openingWindowEndsAt) : Number.NaN;
   const openingWindowActive = !Number.isNaN(openingWindowEndsMs) && openingWindowEndsMs > Date.now();
   const higherRisk = market.zone === 'higher_risk';
@@ -159,7 +159,6 @@ export function VenueSpotDesk({
   );
   const activeType: VenueOrderType = offeredTypes.includes(type) ? type : 'limit';
   const { rates, feeLine } = useTicketRates(market, status);
-
   async function cancel(order: VenueOrder): Promise<CancelOutcome> {
     if (!order.venueClientOrderId) return 'refused';
     const key = placedKeys?.get(order.venueClientOrderId) ?? cancelledKeys.find((c) => c.clientOrderId === order.venueClientOrderId)?.key;
@@ -184,7 +183,6 @@ export function VenueSpotDesk({
     account.reload();
     return cancelOutcome(answer);
   }
-
   // The DOM (J-charts-desk-14), bound to this desk's market: open or not and its ladder and tape settings are kept per
   // device, as on today's desk; the symbol is never kept, so another market re-binds it with the same settings.
   const { timeZone, quickSizes } = usePreferences();
@@ -238,7 +236,6 @@ export function VenueSpotDesk({
     code: 'trade.venue.not_offered',
   }));
   const f = flowCopy.useCopy().t;
-
   const placed = (intent: OrderIntent, answer: ActionResult, tag: string) => {
     if ((answer.kind === 'outcome' || answer.kind === 'unknown') && answer.clientOrderId) {
       placedKeys?.set(answer.clientOrderId, intent.clientOrderKey);
@@ -266,7 +263,6 @@ export function VenueSpotDesk({
     account.reload();
     if (answer.kind === 'outcome' && answer.outcome.accepted) setTab('open');
   };
-
   const onFound = (entry: PendingOrder, order: VenueOrder) => {
     pendingStore?.remove(entry.clientOrderId);
     setPending(pendingStore?.list() ?? []);
@@ -281,9 +277,21 @@ export function VenueSpotDesk({
       await resend(entry.intent, entry.signature ? { signature: entry.signature } : {}),
       tagOf(entry.clientOrderId) ?? '',
     );
-
   const route: DepositRoute | null = status.deposit ?? null;
-  const chartMarket = <ChartMarketSelect market={market} markets={markets} />;
+  const spotMarkets = markets.filter((m) => m.kind === 'spot');
+  const chartMarket =
+    spotMarkets.length > 1 ? (
+      <label className="lt-field">
+        <span>{f('Chart market')}</span>
+        <select value={market.symbol} onChange={(event) => navigate(`/trade/spot/${event.target.value}`)}>
+          {spotMarkets.map((m) => (
+            <option key={m.symbol} value={m.symbol}>
+              {m.symbol}
+            </option>
+          ))}
+        </select>
+      </label>
+    ) : null;
   const domKey = (
     <Button size="sm" aria-pressed={dom.open} data-testid="dk-open-dom" onClick={toggleDom}>
       {dom.open ? f('Close DOM') : f('Open DOM')}
