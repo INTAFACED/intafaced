@@ -222,9 +222,19 @@ async function doorOn(who) {
 async function depositFromWallet(page, wallet, amount) {
   const sent = wallet.sends.length;
   await connectedNow(page);
-  await page.getByRole('region', { name: 'Venue actions' }).getByLabel('Amount').fill(amount);
+  // The person deposits once the room has read the venue for this account, as they see it: the TEST venue's label (the
+  // door is read) and the account's balance on the venue, never on a page whose first reads are still out.
+  const actions = page.getByRole('region', { name: 'Venue actions' });
+  await expect(actions.locator('[data-venue-test-label]')).toBeVisible();
+  await expect(actions.getByTestId('venue-balance')).toBeVisible();
+  await actions.getByLabel('Amount').fill(amount);
   await venueAction(page, 'Deposit TEST USDC').click();
-  await sheet(page).getByRole('button', { name: 'Continue in wallet' }).click();
+  // The wallet's sheet comes next; a refusal in its place fails the step at once, in the room's own words.
+  const continueInWallet = sheet(page).getByRole('button', { name: 'Continue in wallet' });
+  const refused = page.locator('[data-refusal]');
+  await expect(continueInWallet.or(refused)).toBeVisible();
+  await expect(refused, `the room refused the deposit: ${await refused.allInnerTexts()}`).toHaveCount(0);
+  await continueInWallet.click();
   await expect.poll(() => wallet.sends.length).toBe(sent + 1);
   expect(wallet.sends[sent].method).toBe('eth_sendTransaction');
   // The TEST venue credits after 3 confirmations, and the stack's anvil mines a block per transaction only.
