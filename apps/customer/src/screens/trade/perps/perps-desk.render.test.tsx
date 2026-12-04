@@ -13,7 +13,6 @@ import {
   blotter,
   tabTo,
   setRoot,
-  rowOrder,
   ETH_SHORT,
 } from './testing/desk-render.test-util';
 import { readFileSync } from 'node:fs';
