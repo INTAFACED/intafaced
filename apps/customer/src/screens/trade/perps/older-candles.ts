@@ -38,7 +38,7 @@ interface Held {
  * The older candles once the polled window has moved on: a candle that left the window joins them, so none is missing
  * between the two. When the window moved past everything it held (a device that slept) they no longer meet: none is kept.
  */
-export function carryOver(older: readonly Candle[], before: readonly Candle[], now: readonly Candle[]): readonly Candle[] {
+function carryOver(older: readonly Candle[], before: readonly Candle[], now: readonly Candle[]): readonly Candle[] {
   const last = before[before.length - 1];
   const first = now[0];
   if (!last || !first || first.t > last.t) return [];

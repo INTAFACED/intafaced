@@ -156,6 +156,8 @@ export interface PriceChartProps {
   opensOn?: number;
   /** Set while the newest bar is out of view: the library's label would show an older bar's price, so it is not drawn. */
   behind?: boolean;
+  /** Set once no candle is older than the first: a drag back stops there. */
+  stopsAtFirst?: boolean;
 }
 
 /** The price pane's share of the chart's height against the volume pane's 1: three to one, or almost all of it while folded. */
@@ -219,6 +221,7 @@ export function PriceChart({
   bare = false,
   opensOn,
   behind = false,
+  stopsAtFirst = false,
 }: PriceChartProps) {
   const { upColor, accessibleColours, language } = usePreferences();
   const host = useRef<HTMLDivElement>(null);
@@ -435,6 +438,7 @@ export function PriceChart({
   const lookKey = JSON.stringify(look);
   const { priceScale, timeScale: timeScaleOn, logScale, gridLines } = view;
   const lookOptions = chartLookOptions(look, gridLines);
+  useChartOptionsInPlace(chart, ready > 0, { timeScale: { fixLeftEdge: stopsAtFirst } }, String(stopsAtFirst));
   useChartOptionsInPlace(
     chart,
     ready > 0,

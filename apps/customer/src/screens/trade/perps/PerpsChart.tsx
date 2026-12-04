@@ -458,6 +458,7 @@ export function PerpsChart({
                   bare
                   opensOn={range ? undefined : OPENS_ON}
                   behind={older.behind}
+                  stopsAtFirst={older.state === 'ended'}
                 />
               )}
               {chart !== null && chart.length > 0 ? (
