@@ -7,7 +7,15 @@ import { join } from 'node:path';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { VenueFill, VenueGatedContract, VenueMarket, VenueOrder, VenuePosition, VenueUp } from '../../../features/trade/venue-api';
+import type {
+  VenueFeeRates,
+  VenueFill,
+  VenueGatedContract,
+  VenueMarket,
+  VenueOrder,
+  VenuePosition,
+  VenueUp,
+} from '../../../features/trade/venue-api';
 import type { VenueBalance } from '@intafaced/contracts/trade-venue-door';
 import type { ChartOrderLine } from '../chart/PriceChart';
 import { VenueFuturesDesk } from '../futures/VenueFuturesDesk';
@@ -17,7 +25,7 @@ import PerpsScreen from '.';
 import FuturesScreen from '../futures';
 import { LAYOUTS_KEY } from './layouts-book';
 import { testChain } from '../options/fixtures';
-import { recordedVenueAccount } from '../../../features/trade/venue/recorded-venue.testkit';
+import { recordedBestPrices, recordedVenueAccount } from '../../../features/trade/venue/recorded-venue.testkit';
 import { betaHides, betaRoomList } from '../../../app/beta-volt';
 import { findRoom, rooms } from '../../../app/navigation';
 import { tabSpecs } from '../../../app/menus';
@@ -59,7 +67,10 @@ const mockState: {
   contractCandles: Record<string, unknown[]>;
   /** Every read the desk made through `useResource`, by key. */
   resources: string[];
+  /** The account's own perpetual rates (`acct-tier:<venue>:<owner>`), from a recorded run; null reads as not answered. */
+  perpetualRates: VenueFeeRates | null;
 } = {
+  perpetualRates: null,
   options: null,
   contractCandles: {},
   resources: [],
@@ -115,6 +126,12 @@ vi.mock('../../../features/trade/venue/shared-read', async (original) => ({
           value: { symbol: key.slice(5), ...mockState.best },
           slippageCapBps: { known: true, value: '50' },
         },
+        failure: null,
+        reload: vi.fn(),
+      };
+    if (key.startsWith('acct-tier:') && mockState.perpetualRates)
+      return {
+        data: { asOf: '2026-11-24T00:00:00Z', value: { account: { perpetual: mockState.perpetualRates } } },
         failure: null,
         reload: vi.fn(),
       };
@@ -308,6 +325,7 @@ beforeEach(() => {
   mockState.balances = [];
   mockState.best = null;
   mockState.leverage = null;
+  mockState.perpetualRates = null;
   mockState.marketsStale = false;
   mockState.bookAsOf = null;
   mockState.recent = [];
@@ -2188,6 +2206,53 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     type(box('perps-ticket-size'), '0.1');
     expect(ticket().querySelector('[data-testid="venue-margin-short"]')).toBeNull();
     expect(button('Review long')!.disabled).toBe(false);
+  });
+
+  // #13008: the venue lists its markets with no account, so a tier venue's listing names no rate; the ticket's cost and
+  // its margin warning take the account's own rates, from the venue's recorded `userFees` answer for its address.
+  it('on the venue’s recorded answers, the ticket shows the estimated cost at the account’s own rates, and an order past the free margin warns and turns Review off (#13008)', async () => {
+    const venue = await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 });
+    mockState.markets = venue.markets.filter((m) => ['BTC-PERP', 'ETH-PERP', 'SOL-PERP'].includes(m.symbol));
+    mockState.balances = venue.balances;
+    mockState.positions = venue.positions;
+    mockState.orders = venue.orders;
+    mockState.owner = venue.owner;
+    // The book's top as the venue answered it at that moment: a buy at 1,600 under the ask rests, so it pays the maker rate.
+    mockState.best = await recordedBestPrices('J-derivatives-03-hl-venue', 'ETH-PERP', { afterWrites: 5 });
+    expect(Number(mockState.best.ask)).toBeGreaterThan(1600);
+    const eth = mockState.markets.find((m) => m.symbol === 'ETH-PERP')!;
+    // The listing alone names no rate: the fault the issue showed.
+    expect([eth.makerFeeBps, eth.takerFeeBps]).toEqual([{ known: false }, { known: false }]);
+    const cost = () => ticket().querySelector('[data-testid="perps-ticket-cost"]')!;
+    const short = () => ticket().querySelector('[data-testid="venue-margin-short"]');
+    const enter = (size: string) => {
+      chooseType('Limit');
+      type(box('perps-ticket-price'), '1600');
+      type(box('perps-ticket-size'), size);
+    };
+    // Before the account's rates are read, the cost waits for the review and nothing is held.
+    render(<PerpsScreen path="/trade/perps" search="?symbol=ETH-PERP" params={{}} />);
+    enter('0.1');
+    expect(cost().getAttribute('data-value')).toBeNull();
+    expect(cost().textContent).toBe('At review');
+    act(() => root!.unmount());
+    // With the account's own rates (1.5 bps as maker, 4.5 as taker), the cost is known.
+    mockState.perpetualRates = venue.perpetualRates;
+    expect(venue.perpetualRates).toEqual({ makerFeeBps: { known: true, value: '1.5' }, takerFeeBps: { known: true, value: '4.5' } });
+    render(<PerpsScreen path="/trade/perps" search="?symbol=ETH-PERP" params={{}} />);
+    enter('0.1');
+    // The held ETH long is at 5x: 0.1 at 1,600 is 160, so 32 of margin, plus a resting buy's maker fee at 1.5 bps, 0.024.
+    expect(venue.positions.find((p) => p.symbol === 'ETH-PERP')?.leverageBps).toBe(50_000);
+    expect(cost().getAttribute('data-value')).toBe('32.024');
+    expect(cost().textContent).toBe('32.03 USDC');
+    expect(short()).toBeNull();
+    expect(button('Review long')!.disabled).toBe(false);
+    // 10 at 1,600 costs 3,200 of margin plus 2.4 of fee, 3,202.4: 3,154.89247 more than the 47.50753 free.
+    type(box('perps-ticket-size'), '10');
+    expect(cost().getAttribute('data-value')).toBe('3202.4');
+    expect(short()?.getAttribute('data-short')).toBe('3154.89247');
+    expect(short()?.textContent).toBe('Not enough margin for this order: it needs 3,154.90 USDC more. Add money');
+    expect(button('Review long')!.disabled).toBe(true);
   });
 
   it('a size or price off the lot or tick step typed in a stepper box is still refused at Review, naming the step; nothing is asked of the venue', async () => {

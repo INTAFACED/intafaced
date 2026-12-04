@@ -12,10 +12,12 @@ import { encodeVenueWire, type UserVenueAccount } from '@intafaced/venue-contrac
 import {
   feeRatesSchema,
   venueBalanceSchema,
+  venueBestPricesSchema,
   venueMarketSchema,
   venueOrderSchema,
   venuePositionSchema,
   type VenueBalance,
+  type VenueBestPrices,
   type VenueFeeRates,
   type VenueMarket,
   type VenuePosition,
@@ -64,13 +66,31 @@ function wire<T>(schema: ZodType<T>, value: unknown): T {
   return schema.parse(JSON.parse(JSON.stringify(encodeVenueWire(value))));
 }
 
-/** The account a recording holds after its `afterWrites`-th action (its last state when omitted), read by the real adapter. */
-export async function recordedVenueAccount(run: RecordedVenueRun, opts: { afterWrites?: number } = {}): Promise<RecordedVenueAccount> {
+/** The real adapter's reads over a recording, as it stood after its `afterWrites`-th action (its last state when omitted). */
+function readsAt(run: RecordedVenueRun, afterWrites: number | undefined): HyperliquidWalletReads {
   // From the customer app's folder, where its tests run (a DOM test's module URL is not a file).
   const path = join(process.cwd(), '..', '..', 'packages', 'venue-hyperliquid', 'recordings', `${run}.json`);
   const recording = parseRecording(JSON.parse(readFileSync(path, 'utf8')));
-  const replay = replayRecording(momentOf(recording, opts.afterWrites), { trader: RECORDED_OWNER });
-  const reads = new HyperliquidWalletReads({ fetch: replay, warn: () => undefined });
+  const replay = replayRecording(momentOf(recording, afterWrites), { trader: RECORDED_OWNER });
+  return new HyperliquidWalletReads({ fetch: replay, warn: () => undefined });
+}
+
+/**
+ * A market's best bid and ask as the venue's public book (`l2Book`) answered at that moment, read by the real adapter
+ * (the door's `/best`). It throws where the recording holds no book for the market.
+ */
+export async function recordedBestPrices(
+  run: RecordedVenueRun,
+  symbol: string,
+  opts: { afterWrites?: number } = {},
+): Promise<VenueBestPrices> {
+  const best = await readsAt(run, opts.afterWrites).bestPrices(symbol);
+  return wire(venueBestPricesSchema, best.value);
+}
+
+/** The account a recording holds after its `afterWrites`-th action (its last state when omitted), read by the real adapter. */
+export async function recordedVenueAccount(run: RecordedVenueRun, opts: { afterWrites?: number } = {}): Promise<RecordedVenueAccount> {
+  const reads = readsAt(run, opts.afterWrites);
   const account: UserVenueAccount = { venueId: 'hyperliquid-testnet', owner: RECORDED_OWNER, subAccount: null };
   const [markets, balances, positions, orders, fees] = await Promise.all([
     reads.markets(null),
