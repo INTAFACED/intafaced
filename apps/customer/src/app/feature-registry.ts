@@ -10,12 +10,12 @@ import { bankFeatures } from './rooms/money';
  * the local stack with no refusal; whoever flips it writes the evidence in the pull request.
  *
  * `hidden` stays as a mechanism (the lookups below, and every `isHiddenPath` consumer, still honour it) but no row uses
- * it, and no build redirects a hidden path any more: a Docker build behaves exactly like `vite dev`.
+ * it, and no build but the beta's redirects a hidden path: a Docker build behaves exactly like `vite dev`.
  *
  * The beta's build alone (owner decision, 23 Nov 2026: "Hide unfinished screens from the beta's menus") also drops from
  * its menus, lists and links each `blocked` row's rooms and each row whose `needs` the signed-in account lacks
- * (`betaOffFeatureFor`), and sends the address of a `blocked` row's customer room to the nearest room it shows (owner
- * decision, 4 Dec 2026: a page that can't do anything yet is hidden until it works; `betaAddressRedirect`). A row's
+ * (`betaOffFeatureFor`), and sends the address of a `blocked` row's customer room to the nearest room it shows (#13217:
+ * a page that can't do anything yet is hidden until it works; `betaAddressRedirect`). A row's
  * `status` is its switch. The rooms keep their routes, and every other build shows them all.
  */
 export type FeatureStatus = 'live' | 'blocked' | 'hidden';
