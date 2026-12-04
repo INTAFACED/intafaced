@@ -40,7 +40,7 @@ import { MarginCalls, RiskAlertsPanel } from './RiskAlertsPanel';
 import { PreLiquidationStopPanel, StopOnRow, usePreLiquidationStops } from './PreLiquidationStop';
 
 /**
- * The desk's Positions panel, its All venues tab (J-derivatives-05; `/trade/positions` forwards to it, opened by
+ * The desk's Positions panel, its All venues tab (J-derivatives-05; opened by `/trade/positions` and by
  * `/trade/futures?open=positions`): the person's futures positions on every connected venue with product tags and the
  * venue named, totals that are the sum of the rows, each position's details, the venue's position modes and the switch
  * between them where the venue offers one, a leverage change with the venue's margin difference stated before signing,

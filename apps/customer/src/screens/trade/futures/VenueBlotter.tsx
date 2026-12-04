@@ -1,6 +1,7 @@
 import { venueBound } from '@intafaced/contracts/venue-price';
 import { useBalance, useDeskView } from './desk-view';
 import { useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Button, Segmented } from '@intafaced/ui/lit';
 import { Sheet, Table, TextField, type Column } from '@intafaced/ui/lit/templates';
 import { uiCopy } from '../../../shared/ui-copy';
@@ -59,7 +60,8 @@ import { VenueCalculator } from './VenueCalculator';
 import { exitLinesCopy } from './exit-lines-copy';
 import { VenueFunding } from './VenueFunding';
 import { DeskEmpty, type DeskEmptyKind } from '../perps/desk-empty';
-import { askedToOpen } from '../perps/popover';
+import { useDeskPlace } from '../perps/places';
+import { usePanelKeys } from '../perps/panel-keys';
 
 /** When a venue charges by tier and leaves `market.takerFeeBps` unknown on the public listing, fill from `/venue/fees` (new-account tier). */
 function VenueCalculatorWithFees({
@@ -163,8 +165,9 @@ export function Blotter({
   const { t } = futuresVenueCopy.useCopy();
   const { hideBalances } = useDeskView();
   const s = spotVenueCopy.useCopy().t;
+  const place = useDeskPlace();
   const [tab, setTab] = useState<'positions' | 'orders' | 'history' | 'funding' | 'calculator' | 'venues'>(
-    () => only ?? (desk?.allVenues && askedToOpen('positions') ? 'venues' : 'positions'),
+    () => only ?? (desk?.allVenues && place === 'positions' ? 'venues' : 'positions'),
   );
   const keysHeld = useMemo(() => heldKeys(owner), [owner]);
   const tags = useMemo(() => heldTags(owner), [owner]);
@@ -177,6 +180,18 @@ export function Blotter({
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const positions = account.positions.data;
   const v = venueCopy.useCopy().t;
+  const headKeys = usePanelKeys();
+  const venuesKey = desk?.allVenues ? (
+    <Button
+      tone="bare"
+      size="sm"
+      aria-pressed={tab === 'venues'}
+      onClick={() => setTab(tab === 'venues' ? 'positions' : 'venues')}
+      data-testid="perps-blotter-venues"
+    >
+      {t('All venues')}
+    </Button>
+  ) : null;
   const empty = (kind: DeskEmptyKind, text: string) =>
     desk ? { empty: <DeskEmpty kind={kind} text={text} asset={market.baseAsset} onTrade={desk.onTrade} /> } : undefined;
   return (
@@ -193,13 +208,14 @@ export function Blotter({
             { value: 'history', label: t('History') },
             { value: 'funding', label: t('Funding') },
             { value: 'calculator', label: t('Calculator') },
-            ...(desk?.allVenues ? [{ value: 'venues', label: t('All venues') }] : []),
+            ...(tab === 'venues' ? [{ value: 'venues', label: t('All venues') }] : []),
           ]}
           value={tab}
           onChange={(x) => setTab(x as typeof tab)}
           label={t('Positions')}
         />
       )}
+      {venuesKey && headKeys ? createPortal(venuesKey, headKeys) : headKeys === undefined ? venuesKey : null}
       {tab === 'venues' ? desk?.allVenues : null}
       {tab === 'funding' ? <VenueFunding market={market} owner={owner} venueName={status.venue.displayName} test={status.test} /> : null}
       {tab === 'calculator' ? (

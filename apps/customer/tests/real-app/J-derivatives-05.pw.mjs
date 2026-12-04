@@ -21,7 +21,7 @@ import { TEST_VENUE, TEST_VENUE_B, continueInWallet, otherTraderKey, testVenueAt
 // second). Every figure the page shows is checked against the TEST venue's own record, read straight from the venue by
 // the venue fixture (`venueRecord`), never through our door; the ledger is read before and after to show it posts nothing. Every figure is TEST.
 const J = 'J-derivatives-05';
-// The desk's Positions panel, its All venues tab: where /trade/positions forwards (one workspace).
+// The desk's Positions panel, its All venues tab: what /trade/positions opens (one workspace).
 const ROOM = '/trade/futures?open=positions';
 const BTC = 'BTC-PERP';
 const STOCK = 'XSTK-PERP';
@@ -215,9 +215,10 @@ test(`${J} #1 opens /trade/positions: positions on every connected venue with pr
   await startsLine(browser);
   const s = state();
   const v = await venuesNow();
-  // The step's address, /trade/positions, forwards to the desk's Positions panel, its All venues tab.
+  // The step's address, /trade/positions, opens the desk on its Positions panel's All venues tab, the address kept.
   await openRoom(page, s, '/trade/positions');
-  await expect(page).toHaveURL(/\/trade\/futures\?(?:.*&)?open=positions(?:&|$)/);
+  await expect(page).toHaveURL(/\/trade\/positions(?:\?|$)/);
+  await expect(page.getByTestId('perps-blotter-venues')).toHaveAttribute('aria-pressed', 'true');
   const table = page.getByTestId('positions-all');
   await expect(table.locator('tbody tr:not([data-row="total"])')).toHaveCount(3, { timeout: 30_000 });
   // Every row is the venue's own position, the venue named; the page and the venues are read until they agree (a mark

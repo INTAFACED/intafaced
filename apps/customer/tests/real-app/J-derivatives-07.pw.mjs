@@ -20,7 +20,7 @@ import { TEST_VENUE, testVenueAt, venueBalance, venueForThisFile, venueRecord } 
 // the TEST venue's own record, read straight from the venue, never through our door; the ledger is read before and after
 // to show it posts nothing. Every figure is TEST.
 const J = 'J-derivatives-07';
-// The desk's Positions panel, its All venues tab: where /trade/positions forwards (one workspace).
+// The desk's Positions panel, its All venues tab: what /trade/positions opens (one workspace).
 const ROOM = '/trade/futures?open=positions';
 const LIQ = 'XLIQ-PERP';
 const FUNDS = '200';

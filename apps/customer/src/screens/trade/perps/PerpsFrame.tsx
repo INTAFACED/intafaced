@@ -39,6 +39,7 @@ import { useLayoutsDesk } from './layouts-book';
 import { BookColumn, PerpsChart, settingsOfView, useChartView, viewOfSettings, type ChartViewState } from './PerpsChart';
 import { askedToOpen, usePopover } from './popover';
 import { PLACE_PANEL, useDeskPlace } from './places';
+import { PanelKeysProvider } from './panel-keys';
 import { useSearchKey, useTradingKeys } from './trading-keys';
 import {
   activeLayout,
@@ -126,12 +127,12 @@ export function PerpsFrame(parts: DeskParts) {
     ),
   );
   const layout = activeLayout(state);
-  const [positionsAsked] = useState(() => askedToOpen('positions'));
+  const place = useDeskPlace();
+  const [positionsAsked] = useState(() => place === 'positions');
   const desk =
     positionsAsked && !layout.desk.panels.some((panel) => panel.type === 'positions')
       ? addPanel(layout.desk, 'positions', deskMarket)
       : layout.desk;
-  const place = useDeskPlace();
   useWhenSet<PerpPanelType>(place === 'journal' || place === 'whos-trading' ? PLACE_PANEL[place] : null, (wanted) =>
     showHolding(
       wanted,
@@ -942,7 +943,7 @@ function LayoutPanel({
       tools={
         panel.type === 'account' ? (
           <AccountEdit container={layer} />
-        ) : panel.type === 'watchlist' || panel.type === 'scanner' || panel.type === 'option-chain' ? (
+        ) : panel.type === 'watchlist' || panel.type === 'scanner' || panel.type === 'option-chain' || panel.type === 'positions' ? (
           <span ref={setKeys} />
         ) : undefined
       }
@@ -967,12 +968,12 @@ function LayoutPanel({
       ) : panel.type === 'asset' ? (
         <DeskAsset test={parts.status.test} market={shown} toTicket={parts.toTicketOn(shown)} />
       ) : panel.type === 'positions' ? (
-        <>
+        <PanelKeysProvider value={keys}>
           {parts.blotter}
           {totals}
           {parts.header}
           {parts.specs}
-        </>
+        </PanelKeysProvider>
       ) : panel.type === 'pnl' ? (
         <AccountPnl status={parts.status} owner={parts.owner} />
       ) : panel.type === 'closed-trades' ? (

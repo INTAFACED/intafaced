@@ -23,6 +23,12 @@ describe('the places the desk opens from an address', () => {
     expect(placeOf('/trade/risk')).toBeNull();
   });
 
+  it("the Positions panel's All venues tab", () => {
+    for (const path of ['/trade/positions', '/trade/positions/', '/trade/positions?subAccount=0xabc', '/trade/futures?open=positions'])
+      expect(placeOf(path), path).toBe('positions');
+    expect(placeOf('/trade/futures')).toBeNull();
+  });
+
   it("a perpetual's Who's trading tab", () => {
     expect(whosTradingHref('BTC-PERP')).toBe('/trade/futures?symbol=BTC-PERP&open=whos-trading');
     expect(placeOf(whosTradingHref('BTC-PERP'))).toBe('whos-trading');

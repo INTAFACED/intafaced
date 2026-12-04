@@ -20,7 +20,7 @@ import { continueInWallet, venueForThisFile, venueRecord } from './venue.mjs';
 // venue's own record, read straight from the venue, never through our door; the ledger is read before and after to show
 // it posts nothing. Every figure is TEST.
 const J = 'J-derivatives-06';
-// The desk's Positions panel, its All venues tab: where /trade/positions forwards (one workspace).
+// The desk's Positions panel, its All venues tab: what /trade/positions opens (one workspace).
 const ROOM = '/trade/futures?open=positions';
 const BTC = 'BTC-PERP';
 const FUNDS = '3000';

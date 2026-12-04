@@ -144,6 +144,7 @@
     "/trade/news",
     "/trade/options",
     "/trade/orders",
+    "/trade/positions",
     "/trade/risk",
     "/trade/risk/rules",
     "/trade/screener",
