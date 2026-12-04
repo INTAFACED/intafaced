@@ -51,9 +51,10 @@ export function AccountEdit({ container }: { container: React.RefObject<HTMLElem
 }
 
 /**
- * The desk's account panel, the redesign's: the venue account's equity large, today's change, `figures` (the desk's risk
- * totals and the flatten hold, seen with nothing scrolled), its value over a range, then the overview (what it can still
- * use). Every figure is the venue's own; one it doesn't publish says so. Privacy mode masks every figure; the line keeps its shape.
+ * The desk's account panel, the redesign's: the venue account's equity large (a refused read says why in its place, under the
+ * next-step key), today's change, `figures` (the desk's risk totals and the flatten hold, seen with nothing scrolled), its
+ * value over a range, then the overview (what it can still use). Every figure is the venue's own; one it doesn't publish
+ * says so. Privacy mode masks every figure; the line keeps its shape.
  */
 export function AccountInfo({
   status,
@@ -133,8 +134,6 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
     : [];
   return (
     <>
-      {/* The account read's refusal comes first, under the next-step key, and stands in for an unread equity's "—", so it
-          and the risk figures under it show with nothing scrolled (issue 13068). */}
       <ReadProblem failure={summary.failure} venueName={status.venue.displayName} />
       {equity || !summary.failure ? (
         <p className="account-balance lt-num">
