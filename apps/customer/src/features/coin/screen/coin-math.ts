@@ -131,7 +131,7 @@ export function pickQuote(quotes: readonly string[], priced: readonly string[], 
 }
 
 /** The two coins every spot price is read against, in the order a price is looked up (UI-SPEC 1.2). */
-export const COIN_QUOTES = ['USDT', 'USDC'] as const;
+const COIN_QUOTES = ['USDT', 'USDC'] as const;
 
 /**
  * A coin's markets that take an order now, from the one market catalogue (intafaced issue 13383): its spot markets against

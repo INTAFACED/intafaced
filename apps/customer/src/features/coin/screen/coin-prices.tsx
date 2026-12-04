@@ -24,7 +24,7 @@ export function CoinPrices({ venue, children }: { venue: Prices | null; children
 }
 
 /** One market's price from the venue's read, where it lists one: no row is no price (empty), never a zero. */
-export function venueTickerOf(prices: Prices, symbol: string): Loadable<TickerRow> {
+function venueTickerOf(prices: Prices, symbol: string): Loadable<TickerRow> {
   if (prices.status !== 'ready') return prices as Loadable<never>;
   const row = prices.data[symbol];
   return row ? { status: 'ready', data: row, asOf: prices.asOf } : { status: 'empty' };

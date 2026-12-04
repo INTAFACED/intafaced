@@ -19,7 +19,6 @@ export {
   everyMarket,
   useMarketCatalogue,
   usePortfolio,
-  useTicker,
 } from '../../../data';
 export type { Candle, Decimal, Holding, Loadable, MarketRow, PortfolioSummary, TickerRow } from '../../../data';
 export { dec, decOrNull, fractionDigits, ratio, roundScaled, sub, times, toFixedString } from '../../../data/decimal';
