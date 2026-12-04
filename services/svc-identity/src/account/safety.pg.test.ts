@@ -141,13 +141,13 @@ if (!available) {
 
     it('a change takes the person’s own password, and an API key or sub-account is refused', async () => {
       const u = await person();
-      await expect(auth.confirmOwnPassword({ userId: u.userId, actor: me, password: 'wrong password here' })).rejects.toMatchObject({
+      await expect(auth.confirmOwner({ userId: u.userId, actor: me, password: 'wrong password here' })).rejects.toMatchObject({
         code: 'auth.invalid_credentials',
       });
-      await expect(auth.confirmOwnPassword({ userId: u.userId, actor: me, password: PASSWORD })).resolves.toBeUndefined();
-      await expect(
-        auth.confirmOwnPassword({ userId: u.userId, actor: { ...me, delegated: true }, password: PASSWORD }),
-      ).rejects.toMatchObject({ code: 'auth.mfa_required' });
+      await expect(auth.confirmOwner({ userId: u.userId, actor: me, password: PASSWORD })).resolves.toBeUndefined();
+      await expect(auth.confirmOwner({ userId: u.userId, actor: { ...me, delegated: true }, password: PASSWORD })).rejects.toMatchObject({
+        code: 'auth.mfa_required',
+      });
     });
   });
 
