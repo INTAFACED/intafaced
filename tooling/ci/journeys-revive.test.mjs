@@ -18,8 +18,6 @@ import {
   heldChecksTick,
   heldOnly,
   heldTick,
-  HEAD_PAGES,
-  runsOnHeads,
   isRefusal,
   issueTitle,
   mainInputOnly,
@@ -31,6 +29,8 @@ import {
   tick,
   verdictReds,
 } from './journeys-revive.mjs';
+// #13393's helpers, read off the module so this file still loads on the code before them and its tests fail by assert.
+import * as revive from './journeys-revive.mjs';
 
 const REPO = 'INTAFACED/intafaced';
 const NOW = Date.parse('2026-11-11T16:30:00Z');
@@ -238,7 +238,7 @@ function prIo({
   newer = [],
   budget = { limit: 15000, used: 100, remaining: 14900, reset: 1794452400 },
 } = {}) {
-  const calls = { rerun: [], logs: 0, pulls: 0 };
+  const calls = { rerun: [], logs: 0, pulls: 0, pullReads: 0 };
   return {
     calls,
     io: {
@@ -246,6 +246,11 @@ function prIo({
       hasReport: async (r) => reports.has(r.id),
       listPrRuns: async () => runs,
       openPulls: async () => (calls.pulls++, [{ number: 7990, state: 'open', draft: false, head: { sha: 'dcfd924764' }, ...pr }]),
+      // A read of one pull request, counted: the pass reads the open list instead (#13393).
+      pull: async (n) => (
+        calls.pullReads++,
+        n === 7990 ? { state: 'open', draft: false, head: { sha: 'dcfd924764' }, ...pr } : { state: 'closed' }
+      ),
       headRuns: async () => newer,
       budget: async () => budget,
       jobs: async () => jobs,
@@ -1178,6 +1183,7 @@ test('#13393 prTick reads the open pull requests once, not once per red run, and
   ];
   const { io, calls } = prIo({ runs });
   const lines = await prTick({ repo: REPO, now: PR_NOW, io });
+  assert.equal(calls.pullReads, 0, 'no pull request is read alone');
   assert.equal(calls.pulls, 1);
   assert.deepEqual(calls.rerun, [43113864635], 'only the run on the open head, as a read per run re-ran');
   assert.equal(lines.length, 1);
@@ -1188,6 +1194,7 @@ test('#13393 prTick reads the open pull requests once, not once per red run, and
 });
 
 test('#13393 runsOnHeads stops once every head is found, stops at a short page, and leaves an unlisted head to its own read', async () => {
+  assert.equal(typeof revive.runsOnHeads, 'function', "the held passes share one listing of a workflow's runs");
   const pages = {
     1: Array.from({ length: 100 }, (_, i) => ({ id: 1000 - i, head_sha: i === 5 ? 'a' : `x${i}` })),
     2: [
@@ -1197,7 +1204,7 @@ test('#13393 runsOnHeads stops once every head is found, stops at a short page, 
   };
   const asked = [];
   const io = { workflowRuns: async (file, page, event) => (asked.push([file, page, event]), pages[page] ?? []) };
-  const both = await runsOnHeads(io, 'real-app-journeys.yml', ['a', 'b']);
+  const both = await revive.runsOnHeads(io, 'real-app-journeys.yml', ['a', 'b']);
   assert.deepEqual(
     asked.map((a) => a[1]),
     [1, 2],
@@ -1211,11 +1218,11 @@ test('#13393 runsOnHeads stops once every head is found, stops at a short page, 
     [800],
   );
   asked.length = 0;
-  const onlyA = await runsOnHeads(io, 'real-app-journeys.yml', ['a'], 'pull_request');
+  const onlyA = await revive.runsOnHeads(io, 'real-app-journeys.yml', ['a'], 'pull_request');
   assert.deepEqual(asked, [['real-app-journeys.yml', 1, 'pull_request']], 'every head found on page 1: page 2 is never read');
   assert.equal(onlyA.get('a').length, 1);
   asked.length = 0;
-  const missing = await runsOnHeads(io, 'real-app-journeys.yml', ['a', 'nowhere']);
+  const missing = await revive.runsOnHeads(io, 'real-app-journeys.yml', ['a', 'nowhere']);
   assert.deepEqual(
     asked.map((a) => a[1]),
     [1, 2],
@@ -1226,13 +1233,13 @@ test('#13393 runsOnHeads stops once every head is found, stops at a short page, 
   const full = {
     workflowRuns: async (f, page) => (asked.push(page), Array.from({ length: 100 }, (_, i) => ({ id: page * 1000 + i, head_sha: 'z' }))),
   };
-  await runsOnHeads(full, 'f.yml', ['nowhere']);
+  await revive.runsOnHeads(full, 'f.yml', ['nowhere']);
   assert.deepEqual(
     asked,
-    Array.from({ length: HEAD_PAGES }, (_, i) => i + 1),
+    Array.from({ length: revive.HEAD_PAGES }, (_, i) => i + 1),
     'at most HEAD_PAGES pages',
   );
-  assert.equal((await runsOnHeads(full, 'f.yml', [])).size, 0);
+  assert.equal((await revive.runsOnHeads(full, 'f.yml', [])).size, 0);
 });
 
 test('#13393 heldTick: a listed head is not read alone, an unlisted one is, and every verdict is what a read per head gave', async () => {
