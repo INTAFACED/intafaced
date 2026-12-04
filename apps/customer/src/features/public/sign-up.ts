@@ -1,16 +1,4 @@
-import { z } from 'zod';
 import type { ApiResult } from '../../shared/api';
-import { sessionSchema } from '../session';
-import { signUpAcceptedSchema } from '@intafaced/contracts/customer-public-sign-up';
-
-export type SignUpAccepted = z.infer<typeof signUpAcceptedSchema>;
-
-/** `auth.signUpConfirm`: the first session, and which account type was chosen so business accounts go to verification. */
-export const signUpConfirmedSchema = sessionSchema.extend({ accountType: z.enum(['individual', 'business']) });
-
-export const ACCOUNT_TYPES = ['individual', 'business'] as const;
-export type AccountType = (typeof ACCOUNT_TYPES)[number];
-export type Channel = 'email' | 'phone';
 
 /** Region codes that name no country. The service refuses the same list. */
 const NOT_COUNTRIES = new Set(['EU', 'EZ', 'UN', 'QO', 'XA', 'XB', 'ZZ']);

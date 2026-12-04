@@ -529,7 +529,7 @@ export function Verification() {
             </section>
             <VerificationTradingChecks
               disabled={!userId || !api.canWrite()}
-              onDone={reload}
+              onDone={() => reload()}
               levelHeld={resource.status === 'loading' ? null : heldLevel !== 'none'}
             />
           </Surface>

@@ -27,6 +27,8 @@ import { SessionNotice } from './SessionNotice';
 import { rememberShellRoute } from '../features/protocol/shell-state';
 import { TeamDesk, teamConsoleHref } from './TeamDesk';
 import { SessionRetryPanel, SignInPanel } from './SignInPanel';
+import { DESK_PATH, openWayIn, useWayIn, useWayInVisits } from './way-in';
+import { publicAuthContext } from '../features/public/auth-context';
 import { matchMoreRoute } from '../features/more/more-room-routes';
 
 // Rooms outside the customer doors load on demand, so a first visit to Home does not download them.
@@ -36,6 +38,7 @@ const loadWeb3Shell = () => import('./Web3Shell').then((m) => ({ default: m.Web3
 const PublicRoutes = lazyRoom(loadPublic);
 // A backtest result shared by link (AL-report-03) loads only when one is opened.
 const SharedResultRoute = lazyRoom(() => import('../features/quant/SharedResultRoute'));
+const WayInSheet = lazyRoom(() => import('../features/public/way-in/WayInSheet'));
 const ProtocolRoutes = lazyRoom(loadProtocol);
 const Web3Shell = lazyRoom(loadWeb3Shell);
 const DevFeatures = lazyRoom(() => import('./DevFeatures').then((m) => ({ default: m.DevFeatures })));
@@ -81,6 +84,17 @@ function DevRibbon({ feature }: { feature: Feature }) {
   );
 }
 
+/** Pages that are themselves part of signing in with a password: their "Sign in" goes back to the sign-in page. */
+const SIGN_IN_PAGES = new Set([
+  '/login',
+  '/findPwd',
+  '/completePasswordReset',
+  '/cannot-sign-in',
+  '/recover-account',
+  '/freeze/confirm',
+  '/appeal',
+]);
+
 const isAcademyPath = (path: string) => path === '/academy' || path.startsWith('/academy/');
 // The launch catalogue and a launch's page open signed out too (J-more-catalogue-11): they read only published events.
 // Eligibility and basis inside them still ask the visitor to sign in. The issuer forms under /launch stay private.
@@ -112,9 +126,19 @@ export function App() {
   const devFeatures = dev && path === '/dev/features';
   const voltKit = !room && path === '/kit';
   const hidden = hiddenFeatureFor(path, search);
-  // One redirect rule per render, in this order: an alias row, signed-in `/`. No path is redirected for being hidden, in any
+  const wayIn = useWayIn();
+  const visits = useWayInVisits();
+  // The first screen is the live desk, and sign-up is a sheet over it (project-state decision PR #4333): `/` and
+  // `/register` open the desk for a visitor, `/register` with the sheet. Signed in, both are Home.
+  const arrival = path === '/' || path === '/register';
+  useWhenSet(path === '/register' && !restoring && !session ? search : null, (query) => {
+    const { invite, hasReturn, destination } = publicAuthContext(path, query);
+    const email = new URLSearchParams(query).get('email')?.slice(0, 320);
+    openWayIn({ step: 'start', email, invite, returnTo: hasReturn ? destination : undefined });
+  });
+  // One redirect rule per render, in this order: an alias row, the two arrival pages. No path is redirected for being hidden, in any
   // build, so the Docker image opens exactly what `vite dev` opens.
-  const redirectTo = room?.alias ? resolveAlias(room, path, search) : path === '/' && session ? '/home' : undefined;
+  const redirectTo = room?.alias ? resolveAlias(room, path, search) : arrival && !restoring ? (session ? '/home' : DESK_PATH) : undefined;
   useCustomerRoomArrival(path, devFeatures || !room || !['public', 'team', 'web3'].includes(room.area), Boolean(redirectTo));
   const teamHref = room?.area === 'team' ? teamConsoleHref(current, import.meta.env.VITE_TEAM_URL, import.meta.env.DEV) : undefined;
   useWhenSet(redirectTo ?? null, (to) => navigate(to + location.hash, true));
@@ -146,6 +170,14 @@ export function App() {
     // another route with a `#` stays inside the app: a full reload would re-run the boot refresh and flash the loading state.
     if (url.hash && url.pathname === location.pathname && url.search === location.search) return;
     event.preventDefault();
+    // "Sign in" opens the sheet over the page. The sign-in page itself, for a password, is the sheet's own "Use a password".
+    const visitor = !session && !restoring;
+    if (visitor && (url.pathname === '/register' || (url.pathname === '/login' && !SIGN_IN_PAGES.has(path)))) {
+      const { invite, hasReturn, destination } = publicAuthContext(url.pathname, url.search);
+      return openWayIn({ step: 'start', invite, returnTo: hasReturn ? destination : undefined });
+    }
+    // A trading room's "Verify" asks only for the trading checks' name and country, never the Verification room.
+    if (session && url.pathname === '/verification' && room?.area === 'trade') return openWayIn({ step: 'checks' });
     navigate(url.pathname + url.search + url.hash);
   }
   // The Academy opens for a visitor with no account too (J-academy-01): its signed-out view reads only published content.
@@ -283,7 +315,12 @@ export function App() {
     <div onClick={followLink}>
       <ApplyView />
       <AccountViewSync />
-      <RoomBoundary key={room?.area === 'web3' ? 'web3' : path}>{content}</RoomBoundary>
+      <RoomBoundary key={`${room?.area === 'web3' ? 'web3' : path}:${visits}`}>{content}</RoomBoundary>
+      {wayIn ? (
+        <Suspense fallback={null}>
+          <WayInSheet way={wayIn} />
+        </Suspense>
+      ) : null}
     </div>
   );
 }

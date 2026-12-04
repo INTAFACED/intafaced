@@ -6,6 +6,7 @@ export { confirmWithStepUp, type StepUpBegin, type StepUpMethod } from './securi
 export { selfFreezeCopy } from './self-freeze-copy';
 export { OwnFreezeNotice } from './OwnFreezeNotice';
 export { useAccountViewStatus } from './ViewSync';
+export { VerificationTradingChecks } from './VerificationTradingChecks';
 export { EmailProofNotice } from './EmailProofNotice';
 export { CopyButton } from './screen/CopyButton';
 export { accountScreenCopy } from './screen/copy';
