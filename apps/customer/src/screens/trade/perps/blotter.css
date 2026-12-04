@@ -198,8 +198,13 @@
     margin-inline: -1rem;
     max-inline-size: none;
   }
+  /* The redesign's lists: the first cell 16px in from the panel's edge (the list's own 1px edge counted), and the first
+     header's words, a sort key, 8px further in. */
   .pd-blotter .lt-table-scroll .lt-table :is(th, td):first-child {
-    padding-inline-start: 1rem;
+    padding-inline-start: calc(1.1429rem - 1px);
+  }
+  .pd-blotter .lt-table-scroll .lt-table thead th:first-child .lt-sort {
+    padding-inline-start: 0.5714rem;
   }
   .pd-blotter [data-testid='venue-positions'] .lt-table :is(thead, tbody) tr {
     grid-template-columns: 6.5rem 3.5rem 4.5rem 5.5rem 5.5rem 7.5rem 5.5rem 7rem 7rem;
@@ -301,9 +306,10 @@
   padding-inline: 1.5rem;
   text-align: center;
 }
+/* The redesign's empty list: a 16x20 icon; its key is the kit's small key (data-lit-keys='small'). */
 .pd-empty-icon {
-  inline-size: 1.6rem;
-  block-size: 1.6rem;
+  inline-size: 1.1429rem;
+  block-size: 1.4286rem;
   color: var(--lit-text-3);
 }
 .pd-empty-text {
