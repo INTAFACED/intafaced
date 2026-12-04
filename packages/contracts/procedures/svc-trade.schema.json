@@ -7745,6 +7745,9 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 64
+          },
+          "prepare": {
+            "type": "boolean"
           }
         },
         "required": ["botId"]
@@ -8394,6 +8397,13 @@
           "verdict": "accept",
           "input": {
             "botId": "USDC"
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "botId": "USDC",
+            "prepare": true
           }
         },
         {
@@ -11882,6 +11892,9 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 64
+          },
+          "prepare": {
+            "type": "boolean"
           }
         },
         "required": ["ruleId"]
@@ -12239,6 +12252,13 @@
           "verdict": "accept",
           "input": {
             "ruleId": "7b1e4c2a-9d3f-5a6b-8c7d-1e2f3a4b5c6d"
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "ruleId": "7b1e4c2a-9d3f-5a6b-8c7d-1e2f3a4b5c6d",
+            "prepare": true
           }
         },
         {

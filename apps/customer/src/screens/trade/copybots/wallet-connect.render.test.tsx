@@ -86,7 +86,7 @@ const api = {
       readBack: null,
     });
   },
-  call(record: { path: string }, input: { clientRequestId?: string }) {
+  call(record: { path: string }, input: { clientRequestId?: string; prepare?: boolean }) {
     if (record.path === 'venueWallet.challenge') {
       world.calls.push(record.path);
       return ok({ message: MESSAGE, challenge: 'sealed', expiresAt: '2026-12-05T00:00:00.000Z' });
@@ -97,9 +97,46 @@ const api = {
       return ok({ address: OWNER, status: 'live', expiresAt: '2026-12-05T00:00:00.000Z' });
     }
     if (record.path === 'bots.recurring.create') return create(input, 'trade.recurring_builder_fee_unapproved', { status: 'active' });
+    if (record.path === 'bots.recurring.list') return ok([RULE]);
+    if (record.path === 'bots.recurring.get') return prepare(input, RULE);
+    if (record.path === 'bots.recurring.submitPermission') return permitted({ ...RULE, status: 'active' });
     return no('test.not_answered');
   },
 };
+/** The agent permission a waiting bot asks the wallet to sign. */
+const NEXT = { step: 'approve_agent', actionKey: 'agent:1', digest: `0x${'ef'.repeat(32)}`, typedData };
+const VENUE = { id: 'test-hl', name: 'TEST venue', test: true, owner: OWNER, agentAddress: `0x${'a'.repeat(40)}`, agentName: 'TEST agent' };
+/** A recurring buy waiting for its permission, read while the wallet's connection had run out: no permission to sign yet. */
+const RULE = {
+  ruleId: 'r-1',
+  clientRequestId: 'recurring-1',
+  status: 'signing',
+  statusReason: null,
+  quoteAsset: 'USDC',
+  amount: '10',
+  frequency: 'daily',
+  maxInvestment: null,
+  funding: 'venue',
+  basket: [{ symbol: 'BTC-USDC', baseAsset: 'BTC', weightPct: '100', lowestPrice: null, highestPrice: null }],
+  nextRunAt: null,
+  createdAt: '2026-12-04T00:00:00.000Z',
+  slots: [],
+  conversions: [],
+  result: { cost: '0', value: null, profitPct: null },
+  venue: VENUE,
+  next: null,
+};
+/** A bot read with `prepare`, as svc-trade answers it: refused until the wallet is connected, then with the permission. */
+function prepare(input: { prepare?: boolean }, view: object) {
+  if (!input.prepare) return ok(view);
+  world.calls.push('prepare');
+  if (!world.connected) return no(world.refusal);
+  return ok({ ...view, next: NEXT });
+}
+function permitted(view: object) {
+  world.calls.push('submitPermission');
+  return ok({ ...view, next: null });
+}
 /** A bot's create, as svc-trade answers it: the fee first, then the connection its agent permission is prepared under. */
 function create(input: { clientRequestId?: string }, unapproved: string, view: object) {
   world.calls.push('create');
@@ -113,8 +150,8 @@ vi.mock('../../../features/session/session', () => ({
   useApi: () => api,
 }));
 
-import { useVenueGrid } from './GridVenue';
-import { RecurringBuyButton } from './RecurringBuy';
+import { VenueGridFacts, useVenueGrid } from './GridVenue';
+import { RecurringBuyButton, RecurringRoom } from './RecurringBuy';
 import { VenueFollowWizard } from './VenueFollowWizard';
 import type { ApiResult } from '../../../shared/api';
 import type { GridRequest, RoomApi } from './api';
@@ -277,5 +314,56 @@ describe('a copy follow', () => {
     await vi.waitFor(() => expect(world.calls.at(-1)).toMatch(/\/abandon$/));
     expect(document.querySelector('[role="alert"]')?.textContent).toContain('You declined to connect your wallet to your account.');
     expect(onFollowed).not.toHaveBeenCalled();
+  });
+});
+
+describe('a bot waiting for its permission, read while the connection had run out (#12887)', () => {
+  const BOT = { botId: 'b-1', status: 'signing', next: null, venue: VENUE };
+  const fake: Partial<RoomApi> = {
+    gridPrepare: () => prepare({ prepare: true }, BOT),
+    gridSubmitPermission: () => permitted({ ...BOT, status: 'running' }),
+  };
+  const room = fake as RoomApi;
+
+  it.each(EACH)('a grid bot, %s: signing asks for the connection signature, then the permission', async (refusal) => {
+    world.refusal = refusal;
+    const onDone = vi.fn();
+    await act(async () => root.render(<VenueGridFacts bot={BOT as never} api={room} onDone={onDone} />));
+    await press('Sign the agent permission');
+    await vi.waitFor(() => expect(onDone).toHaveBeenCalledOnce());
+    expect(asked()).toEqual(['message', 'typedData']);
+    expect(sign.mock.calls[0]![0].message).toBe(MESSAGE);
+    expect(world.calls).toEqual(['prepare', ...CONNECT, 'prepare', 'submitPermission']);
+  });
+
+  it('a running grid bot due for renewal: renewing asks for the connection signature, then the new permission', async () => {
+    const onDone = vi.fn();
+    const due = { ...BOT, status: 'running', venue: { ...VENUE, needsRenewal: true } };
+    await act(async () => root.render(<VenueGridFacts bot={due as never} api={room} onDone={onDone} />));
+    await press('Renew the agent permission');
+    await vi.waitFor(() => expect(onDone).toHaveBeenCalledOnce());
+    expect(asked()).toEqual(['message', 'typedData']);
+    expect(world.calls).toEqual(['prepare', ...CONNECT, 'prepare', 'submitPermission']);
+  });
+
+  it.each(EACH)('a recurring buy, %s: signing asks for the connection signature, then the permission', async (refusal) => {
+    world.refusal = refusal;
+    await act(async () => root.render(<RecurringRoom path="/trade/recurring" />));
+    await press('Manage');
+    await press('Sign the agent permission');
+    await vi.waitFor(() => expect(document.querySelector('[role="status"]')?.textContent).toContain('Agent permission updated.'));
+    expect(asked()).toEqual(['message', 'typedData']);
+    expect(world.calls).toEqual(['prepare', ...CONNECT, 'prepare', 'submitPermission']);
+  });
+
+  it('declined: nothing is signed or sent', async () => {
+    sign.mockResolvedValue({ status: 'rejected' });
+    const onDone = vi.fn();
+    await act(async () => root.render(<VenueGridFacts bot={BOT as never} api={room} onDone={onDone} />));
+    await press('Sign the agent permission');
+    await vi.waitFor(() => expect(document.querySelector('[role="alert"]')?.textContent).toContain('You declined to connect your wallet'));
+    expect(asked()).toEqual(['message']);
+    expect(world.calls).toEqual(['prepare', ...CONNECT.slice(0, 1)]);
+    expect(onDone).not.toHaveBeenCalled();
   });
 });

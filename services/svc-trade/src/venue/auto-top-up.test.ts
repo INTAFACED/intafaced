@@ -12,9 +12,10 @@ import { AutoTopUpError, VenueAutoTopUp, autoTopUpChangeKey } from './auto-top-u
 import { HttpUserVenue } from './http-user-venue.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { InMemoryServerAgentKeyStore } from './server-agent-keys.js';
-import { UserVenueDoor } from './user-venue-door.js';
+import { UserVenueDoor, UserVenueDoorError } from './user-venue-door.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
+import { MemoryWalletConnectionGate } from './wallet-connection.testkit.js';
 
 // J-derivatives-06 #4 in svc-trade: auto top-up of an isolated position's margin on the person's own venue account,
 // against the TEST venue simulator over HTTP. The venue holds the position and its margin; nothing here is posted. Every
@@ -55,6 +56,7 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
   let wallet: PrivateKeyAccount;
   let owner: string;
   let person: Principal;
+  let connection: MemoryWalletConnectionGate;
 
   const newEngine = () => new VenueAutoTopUp({ door, store, keys, keySeed: SEED, freeze, now: () => new Date() });
 
@@ -72,6 +74,7 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
       slippageCapBps: 50,
       closeSlippageBps: 1000,
       ordersPageMax: 100,
+      walletConnection: (connection = new MemoryWalletConnectionGate()),
       now: () => new Date(),
     } as never);
     store = new InMemoryAutoTopUpStore();
@@ -91,6 +94,8 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
       mfa: false,
       expiresAt: new Date(Date.now() + 600_000),
     } as Principal;
+    // The person's wallet is connected to the account; a test lets it expire.
+    connection.connect(userId, owner);
   });
 
   async function signed(prepared: { digest: string; typedData: unknown }) {
@@ -206,6 +211,27 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
     });
     return { ctl, restore: () => spy.mockRestore() };
   }
+
+  it('turned on and waiting for its permission, it still reads while the wallet connection has expired; turning it on again asks for the connection (#12887)', async () => {
+    await isolatedLong();
+    const level = sub((await position()).withResult, a('10'));
+    const terms = { owner, symbol: ETH, triggerLevel: formatAmount(level), amountEach: '10', cap: '50', permissionCap: '50' };
+    const on = await engine.set(person, terms);
+    expect(on.next).not.toBeNull();
+    connection.expired.add(`${person.userId}:${owner}`);
+    // The read answers the setting and the unsigned permission, with nothing to sign until the wallet connects again.
+    const read = await view();
+    expect([read.setting?.on, read.permission?.approved, read.next]).toEqual([true, false, null]);
+    // Changing it prepares the permission, refused as before.
+    const refusal = await engine.set(person, terms).then(
+      () => null,
+      (err: unknown) => err,
+    );
+    expect(refusal).toBeInstanceOf(UserVenueDoorError);
+    expect((refusal as UserVenueDoorError).code).toBe('trade.wallet_connection_expired');
+    connection.connect(person.userId, owner);
+    expect((await view()).next?.actionKey).toBe(on.next?.actionKey);
+  });
 
   it('adds the set amount once each time margin falls to the level, and stops at its own cap', async () => {
     await isolatedLong();

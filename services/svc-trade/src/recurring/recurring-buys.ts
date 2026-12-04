@@ -27,6 +27,7 @@ import {
   InMemoryServerAgentKeyStore,
   ServerAgentKeys,
   serverAgentApprovalKey,
+  type NextMode,
   type ServerAgentKeyStore,
 } from '../venue/server-agent-keys.js';
 import { isInteractive, UserVenueDoorError, type UserVenueDoor } from '../venue/user-venue-door.js';
@@ -493,13 +494,13 @@ export class RecurringBuys {
     return rule;
   }
 
-  async get(principal: Principal, ruleId: string): Promise<RecurringView> {
-    return this.view(principal, await this.own(principal, ruleId));
+  async get(principal: Principal, ruleId: string, opts: { prepare?: boolean } = {}): Promise<RecurringView> {
+    return this.view(principal, await this.own(principal, ruleId), opts.prepare ? 'strict' : 'ifConnected');
   }
 
   async list(principal: Principal): Promise<readonly RecurringView[]> {
     const out: RecurringView[] = [];
-    for (const rule of await this.deps.store.listForUser(principal.userId)) out.push(await this.view(principal, rule, false));
+    for (const rule of await this.deps.store.listForUser(principal.userId)) out.push(await this.view(principal, rule, 'none'));
     return out;
   }
 
@@ -515,7 +516,7 @@ export class RecurringBuys {
         throw new RecurringError('This recurring buy has ended; nothing was changed', 'trade.recurring_ended');
       }
       await this.deps.store.setTerms(rule.ruleId, { amount, maxInvestment }, this.deps.now());
-      return this.view(principal, await this.stored(rule.ruleId));
+      return this.view(principal, await this.stored(rule.ruleId), 'ifConnected');
     });
   }
 
@@ -540,7 +541,7 @@ export class RecurringBuys {
       if (done) {
         if (compare(done.amount, amount) !== 0)
           throw new RecurringError('This top-up key already topped up a different amount', 'trade.recurring_request_conflict');
-        return this.view(principal, await this.stored(rule.ruleId));
+        return this.view(principal, await this.stored(rule.ruleId), 'ifConnected');
       }
       const now = await this.stored(rule.ruleId);
       if (now.status === 'terminated' || now.status === 'completed') {
@@ -583,7 +584,7 @@ export class RecurringBuys {
           'trade.recurring_request_conflict',
         );
       }
-      return this.view(principal, await this.stored(rule.ruleId));
+      return this.view(principal, await this.stored(rule.ruleId), 'ifConnected');
     });
   }
 
@@ -613,7 +614,7 @@ export class RecurringBuys {
       if (now.nextRunAt !== null) await this.deps.store.setNextRun({ ruleId: rule.ruleId, from: now.nextRunAt, to: null, at });
       await this.convert(now, principal.tier);
       await this.stopKeyIfLastUse(now.userId, now.venueId, now.owner);
-      return this.view(principal, await this.stored(rule.ruleId));
+      return this.view(principal, await this.stored(rule.ruleId), 'ifConnected');
     });
   }
 
@@ -982,24 +983,23 @@ export class RecurringBuys {
 
   // ── the view ────────────────────────────────────────────────────────────────────────────────────────────────────
 
-  private async view(principal: Principal, rule: RecurringRule, withNext = true): Promise<RecurringView> {
+  private async view(principal: Principal, rule: RecurringRule, mode: NextMode = 'strict'): Promise<RecurringView> {
     const { venue, account } = await this.account(rule.owner);
     const keyStatus = await this.keys.statusOnVenue({ userId: rule.userId, kind: 'recurring-buys', venue, account });
     let next: RecurringNext | null = null;
-    if (withNext && isInteractive(principal)) {
+    if (mode !== 'none' && isInteractive(principal)) {
       if (rule.status === 'signing' || (LIVE.includes(rule.status) && (keyStatus.needsRenewal || !keyStatus.approved))) {
-        const { answer } = await this.keys.prepareApproval({
-          door: this.deps.door,
-          principal,
-          kind: 'recurring-buys',
-          owner: rule.owner,
-        });
-        next = {
-          step: 'approve_agent',
-          actionKey: answer.actionKey,
-          digest: answer.prepared.digest,
-          typedData: NEXT_TYPED_DATA.parse(encodeVenueWire(answer.prepared.typedData)),
-        };
+        const approval = { door: this.deps.door, principal, kind: 'recurring-buys' as const, owner: rule.owner };
+        const prepared =
+          mode === 'ifConnected' ? await this.keys.prepareApprovalIfConnected(approval) : await this.keys.prepareApproval(approval);
+        const answer = prepared?.answer;
+        if (answer)
+          next = {
+            step: 'approve_agent',
+            actionKey: answer.actionKey,
+            digest: answer.prepared.digest,
+            typedData: NEXT_TYPED_DATA.parse(encodeVenueWire(answer.prepared.typedData)),
+          };
       } else if ((rule.status === 'terminated' || rule.status === 'completed') && keyStatus.active === null && keyStatus.pendingRevoke) {
         const rev = await this.keys.prepareRevokeIfListed({
           door: this.deps.door,

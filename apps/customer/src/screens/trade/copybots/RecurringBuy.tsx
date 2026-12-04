@@ -521,16 +521,26 @@ function RecurringManage({ ruleId, onClose }: { ruleId: string; onClose: () => v
   const [failure, setFailure] = useState<Failure | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [signing, setSigning] = useState(false);
+  const connected = useWhenConnected(owner ?? '', setSigning);
   const ended = shown ? shown.status === 'terminated' || shown.status === 'completed' : true;
   const isRevoke = shown?.next?.step === 'revoke_agent';
   const isRenew = !isRevoke && shown?.venue.needsRenewal === true;
+  const waits = Boolean(shown?.next) || shown?.status === 'signing' || (isRenew && !ended);
+
+  async function permitWaiting(rule: RecurringRule): Promise<ApiResult<RecurringRule>> {
+    if (rule.next) return permitRule(rule);
+    const prepared = await connected(() => api.recurringPrepare(rule.ruleId));
+    return prepared.ok ? permitRule(prepared.data) : prepared;
+  }
 
   async function permitRule(target: RecurringRule): Promise<ApiResult<RecurringRule>> {
     const next = target.next;
     if (!next || !owner) return { ok: true, data: target };
     const parsed = preparedAnswerSchema.shape.prepared.shape.typedData.safeParse(next.typedData);
     if (!parsed.success) return failed('trade.recurring_wallet_failed');
-    const signed = await wallet.sign({ kind: 'typedData', typedData: walletTypedData(parsed.data) });
+    setSigning(true);
+    const signed = await wallet.sign({ kind: 'typedData', typedData: walletTypedData(parsed.data) }).finally(() => setSigning(false));
     if (signed.status !== 'signed') {
       return failed(signed.status === 'rejected' ? 'trade.recurring_wallet_rejected' : 'trade.recurring_wallet_failed');
     }
@@ -551,6 +561,7 @@ function RecurringManage({ ruleId, onClose }: { ruleId: string; onClose: () => v
     setNote(done(res.data));
   }
 
+  if (signing) return null;
   return (
     <KitDialog title={t('Manage recurring buy')} description={shown ? basketLine(shown) : t('Checking')} onClose={onClose}>
       {!shown ? (
@@ -573,7 +584,7 @@ function RecurringManage({ ruleId, onClose }: { ruleId: string; onClose: () => v
             ]}
           />
           <TestMark test={shown.venue.test} />
-          {shown.next ? (
+          {waits ? (
             <div className="lt-actions">
               <InfoNote>
                 {isRevoke
@@ -587,7 +598,7 @@ function RecurringManage({ ruleId, onClose }: { ruleId: string; onClose: () => v
                 disabled={busy || !owner}
                 onClick={() =>
                   void run(
-                    () => permitRule(shown),
+                    () => permitWaiting(shown),
                     () => t('Agent permission updated.'),
                   )
                 }

@@ -9,7 +9,8 @@ import { seedTestVenue, startTestVenueServer, type TestVenueSimulator } from '@i
 import { HttpUserVenue } from '../venue/http-user-venue.js';
 import { InMemoryPreparedActionStore } from '../venue/prepared-action-store.js';
 import { MemoryFreezeRead } from '../quant/live-run/ports.js';
-import { UserVenueDoor } from '../venue/user-venue-door.js';
+import { UserVenueDoor, UserVenueDoorError } from '../venue/user-venue-door.js';
+import { MemoryWalletConnectionGate } from '../venue/wallet-connection.testkit.js';
 import { MemoryVenueListingStore } from '../venue/venue-listing-store.js';
 import { StoreVenueRoutingGate } from '../venue/venue-listing.js';
 import { GridError } from './errors.js';
@@ -73,6 +74,9 @@ describe('the spot grid on the venue (J-copy-bots-otc-14)', { timeout: 60_000 },
   let listings: MemoryVenueListingStore;
   let grid: VenueGrid;
   let freeze: MemoryFreezeRead;
+  // The person's wallet is connected to the account; a test that lets the connection expire connects it again.
+  const connection = new MemoryWalletConnectionGate();
+  connection.connect(USER, owner);
   let n = 0;
   const id = (tag: string) => `${tag}-${(n += 1)}`;
   let SYM = '';
@@ -150,6 +154,7 @@ describe('the spot grid on the venue (J-copy-bots-otc-14)', { timeout: 60_000 },
       slippageCapBps: 500,
       closeSlippageBps: 1000,
       spreadLimitBps: 5000,
+      walletConnection: connection,
       now: () => new Date(),
     } as never);
     freeze = new MemoryFreezeRead();
@@ -260,6 +265,32 @@ describe('the spot grid on the venue (J-copy-bots-otc-14)', { timeout: 60_000 },
     await grid.tickAll();
     expect(await ourOpen()).toEqual([]);
     expect((await grid.get(person, made.botId)).status).toBe('signing');
+    expect(await ourOpen()).toEqual([]);
+  });
+
+  it('a bot waiting for its permission still opens while the wallet connection has expired; asking to sign needs the connection (#12887)', async () => {
+    await approveBuilder();
+    const made = await create();
+    expect(made.status).toBe('signing');
+    connection.expired.add(`${USER}:${owner}`);
+    try {
+      // The read answers the bot as it is, with no permission to sign until the wallet connects again.
+      const read = await grid.get(person, made.botId);
+      expect([read.botId, read.status, read.next]).toEqual([made.botId, 'signing', null]);
+      expect(read.venue.agentAddress).toBe(made.venue.agentAddress);
+      // Asking for the permission is refused as starting a bot is, so the room asks for the connection first.
+      const refusal = await grid.get(person, made.botId, { prepare: true }).then(
+        () => null,
+        (err: unknown) => err,
+      );
+      expect(refusal).toBeInstanceOf(UserVenueDoorError);
+      expect((refusal as UserVenueDoorError).code).toBe('trade.wallet_connection_expired');
+    } finally {
+      connection.connect(USER, owner);
+    }
+    // Connected again, the same permission is asked for, and nothing was placed meanwhile.
+    const fresh = await grid.get(person, made.botId, { prepare: true });
+    expect(fresh.next?.actionKey).toBe(made.next?.actionKey);
     expect(await ourOpen()).toEqual([]);
   });
 
