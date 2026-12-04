@@ -8,7 +8,7 @@ import { readTradeJournal, type JournalVenue } from './trade-journal.js';
 import { InMemoryTradeJournalStore } from './trade-journal-store.js';
 
 /**
- * Closed trades on the perp desk (#12905): the trade journal read through the real Hyperliquid adapter over the HTTP
+ * Closed trades on the perp desk: the trade journal read through the real Hyperliquid adapter over the HTTP
  * venue protocol, the way the service reads it, from J-derivatives-03's recorded test-network answers. That run opened
  * and closed an ETH long three times before its first signed action. The venue's funding read (`userFunding`) is in the
  * recording as the venue's documented answer for this account: an empty list, as each round trip opened and closed

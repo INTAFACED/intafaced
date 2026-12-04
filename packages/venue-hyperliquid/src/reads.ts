@@ -833,7 +833,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   }
 
   /**
-   * Every funding payment the venue booked on the account's perpetual positions since `since` (`userFunding`, #12905):
+   * Every funding payment the venue booked on the account's perpetual positions since `since` (`userFunding`):
    * each `delta` of type `funding` is one period on one coin: `szi` the signed position then (above zero: long), `usdc`
    * the signed amount as the venue booked it (below zero: paid), `fundingRate` the period's rate. The venue names no
    * mark price per payment, so `markPrice` is null, never derived. A payment is named by its time and coin: the venue

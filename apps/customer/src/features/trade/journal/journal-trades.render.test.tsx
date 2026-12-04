@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The journal's Trades tab when the venue offers no funding history (#12905): the trade is still listed with what the
+// The journal's Trades tab when the venue offers no funding history: the trade is still listed with what the
 // venue did report, and its funding and net result say they are not known, never 0.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';

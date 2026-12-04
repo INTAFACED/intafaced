@@ -623,7 +623,7 @@ export async function workTradeJournal(
 
 /**
  * The account's funding payments, or null where the venue offers no funding history (no such read, or the venue refuses
- * it as `not_offered`, #12905): its trades are still listed, their funding and net result named unknown. Any other
+ * it as `not_offered`): its trades are still listed, their funding and net result named unknown. Any other
  * refusal (down, unknown account) still makes the whole journal unavailable.
  */
 async function fundingOrUnknown(
