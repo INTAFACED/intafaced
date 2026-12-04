@@ -463,7 +463,6 @@ export function StudiesBar({
       });
     });
 
-  /** A study's label over the chart, from the lines it draws there: the bar under the pointer, else the last one. */
   const labelOf = (id: string, pane: 'price' | 'own'): PaneLabel[] => {
     const study = store.studies.find((x) => x.id === id);
     const result = resultFor(id);
