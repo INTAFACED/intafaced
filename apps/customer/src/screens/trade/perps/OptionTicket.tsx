@@ -188,7 +188,9 @@ export function OptionTicket({
             <strong className="lo-est-value lt-num">{premium}</strong>
           </div>
           <div className="lo-option-est-meta">
-            {market.contractSize ? <span>{t('Per contract', { size: fmtAmount(market.contractSize), base: market.base })}</span> : null}
+            {market.contractSize ? (
+              <span>{t('Per contract', { size: ticket.figure(`${fmtAmount(market.contractSize)} ${market.base}`) })}</span>
+            ) : null}
             {ticket.review ? (
               <>
                 <KeyValue rows={kvRows(ticket.rows)} />

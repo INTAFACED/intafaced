@@ -88,7 +88,7 @@ function Off() {
               variant: 'refused',
               title: t('Off title'),
               body: t('Off body signed out'),
-              action: { label: t('Sign in'), href: `/login?redirect=${encodeURIComponent('/trade/perps')}` },
+              action: { label: t('Sign in'), href: `/login?redirect=${encodeURIComponent(location.pathname + location.search)}` },
             },
       }}
     />

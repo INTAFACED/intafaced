@@ -1,6 +1,6 @@
 import { compare, div, formatAmount, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { WorkItem } from '@intafaced/contracts/home-work-items';
-import { isTestVenue, type UserVenue, type UserVenueAccount } from '@intafaced/venue-contracts';
+import { isTestVenue, type AsOf, type UserVenue, type UserVenueAccount, type UserVenueAccountSummary } from '@intafaced/venue-contracts';
 import type { AccountPace } from './account-pace.js';
 import { marginUseOf } from './desk-snapshot.js';
 import type { MarginUseAccount, MarginUseStore } from './margin-use-store.js';
@@ -81,6 +81,7 @@ export interface MarginUseWatchDeps {
   /** Every person's accounts on this venue their own wallet signed for. */
   readonly accounts: (venueId: string) => Promise<readonly WatchedAccount[]>;
   readonly store: MarginUseStore;
+  readonly keepForMarginHistory: (account: UserVenueAccount, read: AsOf<UserVenueAccountSummary>) => Promise<void>;
   /** Publish one crossing; throws when the bus did not take it (its mark stays armed, and it is sent again). */
   readonly publish: (warning: MarginUseWarning) => Promise<void>;
   /** The owner's levels, lowest first; null when blank. */
@@ -147,7 +148,9 @@ export class MarginUseWatch {
     levels: readonly Amount[];
   }) {
     const { venue, summaryOf, account, users, levels } = input;
-    const summary = (await summaryOf(account)).value;
+    const read = await summaryOf(account);
+    await this.deps.keepForMarginHistory(account, read);
+    const summary = read.value;
     const use = marginUseOf(summary.usedMargin, summary.equity);
     if (use === null) return 0;
     const marginUse = parseAmount(use);

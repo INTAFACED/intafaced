@@ -414,7 +414,7 @@ export function venueApi(api: ApiClient) {
   const write = <T>(path: string, schema: z.ZodType<T>, body: unknown): Promise<ApiResult<T>> =>
     api.rest(`/venue${path}`, schema, { method: 'POST', body });
   /**
-   * A main account's fills, balances, positions, account mode, value history, open orders, order by client id or order history on the door's own venue:
+   * A main account's fills, balances, positions, account mode, margin summary, value history, open orders, order by client id or order history on the door's own venue:
    * from this browser where the door names the venue's read endpoint, else through the door. A sub-account, or another venue, always reads through the door,
    * which checks the sub-account is listed under the owner.
    */
@@ -499,7 +499,7 @@ export function venueApi(api: ApiClient) {
       read('/isolated-margin', asOf(venueIsolatedMarginSchema), { owner, symbol: q.symbol, venueId: q.venueId }, signal),
     /** The account's equity, free, used margin, maintenance and margin ratio as the venue reports them (J-derivatives-06 #1). */
     accountSummary: (owner: string, signal?: AbortSignal, venueId?: string) =>
-      read('/account-summary', asOf(venueAccountSummarySchema), { owner, venueId }, signal),
+      ownRead('accountSummary', '/account-summary', asOf(venueAccountSummarySchema), { owner, venueId }, signal),
     accountHistory: (owner: string, range: VenueHistoryRange, signal?: AbortSignal, venueId?: string) =>
       ownRead('accountHistory', '/account-history', asOf(venueAccountHistorySchema), { owner, range, venueId }, signal),
     /** The account's mode, its spot and perps balances in standard mode, and the day's action count (J-derivatives-29). */

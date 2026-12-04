@@ -65,6 +65,8 @@ const TW_COLOUR_PREFIX =
 /** Rule checks for one line of CSS. */
 const CSS_RULES = [
   ['raw colour', /(?<![\w&-])#[0-9a-fA-F]{3,8}\b/],
+  // A hex inside an image URL, its `#` escaped (`stroke='%23e6e7e8'`): mask the image and colour it with a token.
+  ['raw colour', /[=:]\s*['"]?%23[0-9a-fA-F]{3,8}\b/],
   ['raw colour', /\b(?:rgba?|hsla?|hwb|oklch|oklab|lab|lch)\(\s*[\d.]/],
   ['raw colour', new RegExp(`(?:^|[:\\s,(])(?:${NAMED})\\s*(?:;|!|$|\\)|})`, 'i')],
   ['pixel size', /(?<![\w.])-?(?!0px\b|1px\b)\d*\.?\d+px\b/],

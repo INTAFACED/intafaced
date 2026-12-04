@@ -51,16 +51,5 @@ export function changeBetween(from: string, to: string): Change {
   return { diff: formatAmount(diff), pct, direction };
 }
 
-/**
- * The account's P&L over the day from the venue's own series (oldest first): the last point less the first. Null with
- * fewer than one point: the venue published none, which is never a zero.
- */
-export function dayPnl(points: readonly { value: string }[]): string | null {
-  const first = points[0];
-  const last = points[points.length - 1];
-  if (!first || !last) return null;
-  return formatAmount(parseAmount(last.value) - parseAmount(first.value));
-}
-
 /** The book's zoom: how many levels each side shows, from the closest in to the most the desk reads. */
 export const BOOK_ZOOM = [3, 5, 10] as const;
