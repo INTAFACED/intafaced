@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// A Market worst price on the perp desk that the person never typed follows the book (#13512): picked from the order type
+// A Market worst price on the perp desk that the person never typed follows the book: picked from the order type
 // list, after Clear, after the side changes and after a review is closed, it is the best price it meets plus the 50 bps
 // slippage cap up to the moment Review is pressed, and the review sends that. A worst price the person typed stays.
 import { act } from 'react';
@@ -197,8 +197,6 @@ const field = (label: string) => {
 const button = (scope: ParentNode, text: string) =>
   [...scope.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === text);
 const review = () => document.querySelector<HTMLElement>('[data-testid="venue-review"]');
-
-const line = (name: string) => review()!.querySelector<HTMLElement>(`[data-line="${name}"]`)!;
 
 async function type(label: string, value: string) {
   const input = field(label);
