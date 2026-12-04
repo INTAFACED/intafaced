@@ -24,6 +24,7 @@ import { perpsCopy, presetNames } from './copy';
 import { DeskSettingsKey } from './DeskSettings';
 import { DeskNews } from './DeskNews';
 import { useNewsUnseen } from './desk-news';
+import { collateralOf } from './day-results';
 import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
 import { AccountDailyLoss, AccountEdit, AccountInfo } from './DeskAccount';
 import { DeskIcon, type DeskIconName } from './desk-icons';
@@ -1026,7 +1027,13 @@ function LayoutPanel({
             {parts.specs}
           </>
         ) : panel.type === 'pnl' ? (
-          <AccountPnl status={parts.status} owner={parts.owner} />
+          <AccountPnl
+            status={parts.status}
+            owner={parts.owner}
+            asset={collateralOf(parts.listing)}
+            view={panel.settings.view === 'calendar' ? 'calendar' : 'lines'}
+            showView={(view) => setDesk(withSettings(desk, panel.id, { view }))}
+          />
         ) : panel.type === 'closed-trades' ? (
           <ClosedTrades status={parts.status} owner={parts.owner} />
         ) : panel.type === 'option-chain' ? (
