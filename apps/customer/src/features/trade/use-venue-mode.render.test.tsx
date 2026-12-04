@@ -113,7 +113,7 @@ describe('useVenueMode', () => {
     expect(venueStatus).toHaveBeenCalledTimes(11);
   });
 
-  it('recovers on the final bounded retry before stopping', async () => {
+  it('opens when the fifth retry answers, on the schedule', async () => {
     const transient = authoredRefusal('unreachable', { key: 'gatewayUnreachable' }, 503);
     venueStatus
       .mockResolvedValueOnce(transient)
