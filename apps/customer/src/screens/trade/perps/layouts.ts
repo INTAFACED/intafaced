@@ -168,6 +168,46 @@ export function firstLayouts(
 }
 
 /**
+ * A preset's arrangements before its current one, each panel's grid by its id: a layout kept in one of them, which nobody
+ * arranged since, is drawn in the preset's current arrangement (`withCurrentPreset`). Trade's before issue 13097 kept its
+ * order ticket below the window.
+ */
+const RETIRED: Partial<Record<DeskPerpPresetId, readonly Record<string, { type: string; grid: DeskPanel['grid'] }>[]>> = {
+  trade: [
+    {
+      account: { type: 'account', grid: { x: 0, y: 0, w: 6, h: 10 } },
+      markets: { type: 'watchlist', grid: { x: 0, y: 10, w: 6, h: 14 } },
+      chart: { type: 'chart', grid: { x: 6, y: 0, w: 12, h: 24 } },
+      orders: { type: 'orders', grid: { x: 18, y: 0, w: 6, h: 11 } },
+      positions: { type: 'positions', grid: { x: 18, y: 11, w: 6, h: 13 } },
+      order: { type: 'order-entry', grid: { x: 18, y: 24, w: 6, h: 24 } },
+    },
+  ],
+};
+
+/**
+ * A desk still in one of its preset's retired arrangements, with each panel moved to where the preset has it now; its
+ * settings, links and markets kept. Any other desk, one the person arranged included, as it is.
+ */
+export function withCurrentPreset(desk: DeskWorkspaceV2): DeskWorkspaceV2 {
+  const preset = DESK_PERP_PRESET_IDS.find((one) => one === desk.preset);
+  if (!preset) return desk;
+  const current = DESK_PERP_PRESETS[preset];
+  const retired = RETIRED[preset]?.find(
+    (old) =>
+      desk.panels.length === Object.keys(old).length &&
+      desk.panels.every((panel) => {
+        const was = old[panel.id];
+        return was !== undefined && was.type === panel.type && sameGrid(was.grid, panel.grid);
+      }),
+  );
+  if (!retired) return desk;
+  const grids = new Map(current.panels.map((panel) => [panel.id, panel]));
+  if (!desk.panels.every((panel) => grids.get(panel.id)?.type === panel.type)) return desk;
+  return { ...desk, panels: desk.panels.map((panel) => ({ ...panel, grid: { ...grids.get(panel.id)!.grid } })) };
+}
+
+/**
  * The layouts kept on this device, or the first ones when nothing usable is kept. A stored layout this desk cannot draw
  * (a panel type it does not know, neither an order ticket nor the positions, a border that crosses a panel) is left out, never redrawn as another.
  */
@@ -183,7 +223,7 @@ export function readLayouts<T>(raw: string | null, first: () => T): PerpLayouts 
   if (!stored.success) return first();
   const layouts: PerpLayout[] = [];
   for (const one of stored.data.layouts) {
-    const desk = readDeskWorkspace(one.desk);
+    const desk = withCurrentPreset(readDeskWorkspace(one.desk));
     if (!drawable(desk) || layouts.some((kept) => kept.id === one.id || sameName(kept.name, one.name))) continue;
     layouts.push({ id: one.id, name: one.name, desk });
   }
@@ -228,6 +268,47 @@ export function stackOf(desk: DeskWorkspaceV2, stepFirst = false): DeskPanel[] {
   const place = (panel: DeskPanel) => (ahead.includes(panel) ? ahead.indexOf(panel) - ahead.length - 1 : STACKED_AFTER.indexOf(panel.type));
   return [...desk.panels].sort((a, b) => place(a) - place(b) || a.grid.x - b.grid.x || a.grid.y - b.grid.y);
 }
+
+/** On a phone the desk shows one part of the layout at a time; these are the parts, in the order its bar lists them. */
+const PHONE_TABS = ['chart', 'order', 'book', 'positions', 'markets', 'options'] as const;
+export type PhoneTab = (typeof PHONE_TABS)[number];
+/** The part each panel type is shown in on a phone; a new panel type fails the type check here until it has one. */
+const TAB_OF = {
+  chart: 'chart',
+  'order-entry': 'order',
+  depth: 'book',
+  tape: 'book',
+  positions: 'positions',
+  orders: 'positions',
+  account: 'positions',
+  pnl: 'positions',
+  'closed-trades': 'positions',
+  watchlist: 'markets',
+  scanner: 'markets',
+  asset: 'markets',
+  'option-chain': 'options',
+  'option-payoff': 'options',
+} as const satisfies Record<PerpPanelType, PhoneTab>;
+const tabOfType = (type: string): PhoneTab => (TAB_OF as Partial<Record<string, PhoneTab>>)[type] ?? 'positions';
+
+/**
+ * The phone's parts that the layout has, in the bar's order, each with its panels in `stackOf`'s order. A person with a
+ * step to take before they can trade has the account panel, whose main key is that step, on the chart's part, under it.
+ */
+export function phoneTabs(desk: DeskWorkspaceV2, stepFirst = false): { tab: PhoneTab; panels: DeskPanel[] }[] {
+  const stack = stackOf(desk, stepFirst);
+  const chart = stack.find((panel) => panel.type === 'chart');
+  const tabOf = (panel: DeskPanel): PhoneTab => (stepFirst && chart && panel.type === 'account' ? 'chart' : tabOfType(panel.type));
+  return PHONE_TABS.map((tab) => ({ tab, panels: stack.filter((panel) => tabOf(panel) === tab) })).filter((one) => one.panels.length > 0);
+}
+
+/** The part a layout opens on: its chart, else its positions, else its first. */
+export const firstTab = (tabs: readonly { tab: PhoneTab }[]): PhoneTab =>
+  (['chart', 'positions'] as const).find((tab) => tabs.some((one) => one.tab === tab)) ?? tabs[0]?.tab ?? 'chart';
+
+/** The part a panel of this type is shown in. */
+export const phoneTabOf = (desk: DeskWorkspaceV2, type: string, stepFirst = false): PhoneTab =>
+  phoneTabs(desk, stepFirst).find((one) => one.panels.some((panel) => panel.type === type))?.tab ?? tabOfType(type);
 
 const has = (desk: DeskWorkspaceV2, type: string) => desk.panels.some((panel) => panel.type === type);
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();

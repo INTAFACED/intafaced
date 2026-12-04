@@ -39,7 +39,7 @@ import {
 } from './journey-touch.mjs';
 import { mapChosenAt } from './journey-seal.mjs';
 import { JOURNEYS_WORKFLOW, JOURNEY_TEST, isSharedSetup, judgeTouchedRun, sealPull } from './journey-seal.mjs';
-import { reachSelect } from './journey-reach-map.mjs';
+import { headWanted, importTargets, isTest, reachSelect } from './journey-reach-map.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const REPO = 'INTAFACED/intafaced';
@@ -1677,11 +1677,11 @@ test('15 Nov: a run by hand that names one file of a journey runs every file of 
   assert.equal(dispatchTarget('J-derivatives-02.pw.mjs', head), 'J-derivatives-02.pw.mjs', 'a one-file journey stays one file');
   assert.equal(dispatchTarget('nope.txt', head), 'nope.txt', 'a name that is no journey file stays, so the run refuses it');
   assert.equal(dispatchTarget('', head), '');
-  // At this checkout: the real derivatives-01 files, its Hyperliquid file and its custodial part file included (#11102).
+  // At this checkout: the real derivatives-01 files, its Hyperliquid files and its custodial part file included (#11102, #10964).
   const real = new Set(readdirSync(join(ROOT, 'apps/customer/tests/real-app')));
   assert.equal(
     dispatchTarget('J-derivatives-01-venue.pw.mjs', real),
-    'J-derivatives-01-custodial.pw.mjs J-derivatives-01-hl-venue.pw.mjs J-derivatives-01-venue.pw.mjs',
+    'J-derivatives-01-custodial.pw.mjs J-derivatives-01-hl-orders-venue.pw.mjs J-derivatives-01-hl-venue.pw.mjs J-derivatives-01-venue.pw.mjs',
   );
 });
 
@@ -2026,6 +2026,48 @@ test('pullPick: a change that draws a Customer room runs every journey the map r
   assert.ok(pullPick(['services/svc-bank/src/a.ts'], over, { reach: wide }).files.length <= PR_MAX_FILES);
   // A test of the room draws nothing: a journey test or a unit test beside a full path keeps the bounded set.
   assert.equal(roomReach(['apps/customer/src/app/beta-volt.test.ts', 'Cargo.lock'], reach), null);
+});
+
+test("a Playwright file added inside the customer source runs no journeys and leaves the change's own pick (#13110)", () => {
+  // Replayed: PR #13110's changed files. Its new test was read as product code no record covers, so the whole change was
+  // full and the seal asked for 49 journey files instead of those its style sheets reach.
+  const dir = 'apps/customer/src/screens/trade/perps';
+  const added = `${dir}/desk-fit/options-chain-asset-scanner-take-redesign-sizes.pw.mjs`;
+  const css = ['options.css', 'redesign-panels.css', 'scanner.css'].map((f) => `${dir}/${f}`);
+  const at = (f) => BOUND_MAP.journeys.indexOf(f);
+  const map = {
+    ...BOUND_MAP,
+    full: {},
+    customer: Object.fromEntries(css.map((p) => [p, [at('J-bank-13.pw.mjs')]])),
+    importers: {},
+  };
+  // What the seal and the run read at the head: the test's folder is never asked for, since headWanted leaves tests out.
+  assert.deepEqual(headWanted(map, [added, ...css]).dirs, []);
+  const head = {
+    texts: new Map([added, ...css].map((p) => [p, ''])),
+    based: new Set(),
+    dirs: new Map(),
+  };
+  const reach = { map, behind: 0, journeyFiles: new Set(map.journeys), mode: 'reach', head };
+  const pick = (paths) =>
+    pullPick(
+      paths,
+      journeyTouch(paths, () => true, reach),
+      { reach },
+    );
+  assert.deepEqual(pick([added, ...css]), pick(css), 'the pick is the style sheets’ own');
+  assert.deepEqual([pick(css).mode, pick(css).files], ['files', ['J-bank-13.pw.mjs']]);
+  assert.equal(roomReach([added, 'Cargo.lock'], reach), null, 'a test draws no room');
+  assert.equal(journeyTouch([added]).mode, 'none');
+  for (const f of ['desk-fit/perps-fit.playwright.config.mjs', 'x.test-util.ts']) assert.equal(pathKind(`${dir}/${f}`).kind, 'none', f);
+  // Real product code beside it, or a fixture the journeys' helpers import, keeps its kind.
+  for (const f of ['PerpDesk.tsx', 'options.css', 'perps.fixtures.mjs']) assert.equal(pathKind(`${dir}/${f}`).product, true, f);
+  assert.equal(pathKind('apps/customer/tests/real-app/J-bank-13.pw.mjs').kind, 'file');
+  // No journey file or helper loads a test inside the customer source.
+  const folder = join(ROOT, 'apps/customer/tests/real-app');
+  for (const f of readdirSync(folder).filter((n) => n.endsWith('.mjs')))
+    for (const t of importTargets(readFileSync(join(folder, f), 'utf8'), `apps/customer/tests/real-app/${f}`))
+      assert.ok(!(t.startsWith('apps/customer/src/') && isTest(t)), `${f} loads ${t}`);
 });
 
 test("the lint config, the lint plugins and the agents' files run no journeys; a crate is its service (project-state#3377 item 3)", () => {

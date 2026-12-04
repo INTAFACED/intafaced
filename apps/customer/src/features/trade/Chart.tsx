@@ -132,7 +132,7 @@ function ZonedSource({ metadata }: { metadata: DailyMetadata }) {
         k="dailyZoneWindow"
         params={{
           source: metadata.sourceInterval,
-          days: metadata.priorDates,
+          count: metadata.priorDates,
           since: tradeDate(metadata.sinceMs),
           read: tradeDate(metadata.readAtMs),
         }}
@@ -800,9 +800,9 @@ export function MarketChart({
       for (const position of positions ?? []) {
         if (position.symbol !== market.symbol) continue;
         for (const [kind, title, value, color] of [
-          ['entry', copy.t('positionEntry', { side: position.side }), position.entryPrice, 'var(--color-warning)'],
+          ['entry', copy.t('positionEntry', { side: position.side }), position.entryPrice, 'var(--lit-warn-text)'],
           ['mark', copy.t('positionAcceptedMark'), position.markPrice, 'var(--color-muted)'],
-          ['liquidation', copy.t('positionLiquidation'), position.liquidationPrice, 'var(--color-negative)'],
+          ['liquidation', copy.t('positionLiquidation'), position.liquidationPrice, 'var(--lit-down)'],
         ] as const) {
           if (
             (!showPosition && kind === 'entry') ||

@@ -58,12 +58,33 @@ import { DeskChartTools, MENU_WIDTH_REM, PERP_DESK, type DeskChartMenu } from '.
 import { useDeskChartSwitches } from './desk-chart-switches';
 import { DeskChartAlerts } from './DeskChartAlerts';
 import { ChartSession } from './ChartSession';
+import { useOptionOrderLines } from './option-lines';
 import './redesign/shell.css';
 import './redesign/chart-menus.css';
 import './chart.css';
 
 const NO_MARKETS: readonly DeskMarket[] = [];
 const NO_BARS: readonly never[] = [];
+
+/**
+ * The candles to draw: the read's own, or, while a new range or interval is read with nothing in it yet, the last ones drawn
+ * on this market with the interval and view they were drawn at, marked `reading`, so the plot never goes empty in between.
+ * A refused read keeps nothing, and another market's candles are never kept.
+ */
+function useKeptCandles<B extends readonly unknown[]>(
+  read: B | null,
+  refused: boolean,
+  interval: ChartInterval,
+  key: string,
+  symbol: string,
+) {
+  const last = useRef<{ bars: B; interval: ChartInterval; key: string; symbol: string } | null>(null);
+  if (read !== null) last.current = { bars: read, interval, key, symbol };
+  const kept = last.current;
+  if (read === null && !refused && kept !== null && kept.symbol === symbol && kept.bars.length > 0)
+    return { reading: true, chart: kept.bars, interval: kept.interval, key: kept.key };
+  return { reading: false, chart: read, interval, key };
+}
 
 /** The perp market as the chart workbench's parts name it: the venue's chart listing when it has one, else its own. */
 function deskMarketOf(market: VenueMarket, listed: readonly DeskMarket[]): DeskMarket {
@@ -226,10 +247,17 @@ export function PerpsChart({
   const clockOffsetMs = useReadClock(candles.data?.asOf ?? null);
   const tape = useVenueRead((signal) => venue.trades(symbol, TAPE_ROWS, signal), `venue-tape:${symbol}`, VENUE_POLL_MS);
   const candleNow = useFreshStep(candles.data, stepOf(interval));
-  const chart = useMemo(
+  const read = useMemo(
     () => (candles.data && candleNow !== null ? venueChartCandles(candles.data.value, interval, candleNow, limit) : null),
     [candles.data, candleNow, interval, limit],
   );
+  const readKey = `${symbol}:${interval}:${limit}:${range ?? ''}`;
+  const {
+    reading,
+    chart,
+    interval: chartInterval,
+    key: chartKey,
+  } = useKeptCandles(read, candles.failure !== null, interval, readKey, symbol);
   const labels = useMemo(
     () => ({
       buy: t('Side buy'),
@@ -268,7 +296,8 @@ export function PerpsChart({
   );
   const engineLines = engineProtectionLines(symbol, protections.data?.protections ?? [], look, ft);
   const { hideBalances } = useDeskView();
-  const accountLines = hideBalances ? [] : [...layers.lines, ...layers.orderLines, ...engineLines];
+  const optionLines = useOptionOrderLines(market.baseAsset, look.optionOrders);
+  const accountLines = hideBalances ? [] : [...layers.lines, ...layers.orderLines, ...engineLines, ...optionLines];
   const chartLines = [...accountLines, ...extremeLines];
   const last = tape.data?.value[0];
   const tickerRead = useVenueTickers();
@@ -411,7 +440,7 @@ export function PerpsChart({
               <div className="ohlc" ref={setReadout} />
             </div>
             <ReadProblem failure={candles.failure ?? (unverified ? null : tape.failure)} venueName={venueName} />
-            <div className="chart-body">
+            <div className="chart-body" aria-busy={reading || undefined}>
               {chart === null && candles.failure ? (
                 <StateBlock kind="empty" title={t('No chart from venue', { venue: venueName })} body={candles.failure.message} />
               ) : chart === null ? (
@@ -425,8 +454,8 @@ export function PerpsChart({
                   candles={chart}
                   mode={look.mode}
                   colourToken={chartColourToken(look)}
-                  interval={interval}
-                  resetKey={`${symbol}:${interval}:${limit}:${range ?? ''}`}
+                  interval={chartInterval}
+                  resetKey={chartKey}
                   tickSize={market.tickSize}
                   orderLines={chartLines}
                   fills={[]}
@@ -457,7 +486,21 @@ export function PerpsChart({
                   </Button>
                 </div>
               ) : null}
-              <CandleCountdown host={host} bars={chart ?? NO_BARS} interval={interval} offsetMs={clockOffsetMs} />
+              {reading ? (
+                <p className="lt-note chart-reading" role="status">
+                  {t('Reading the venue')}
+                </p>
+              ) : null}
+              <CandleCountdown host={host} bars={chart ?? NO_BARS} interval={chartInterval} offsetMs={clockOffsetMs} />
+              {hideBalances || optionLines.length === 0 ? null : (
+                <ul className="sr-only" aria-label={t('Option order lines')} data-testid="chart-option-lines">
+                  {optionLines.map((line, n) => (
+                    <li key={n} data-testid="chart-option-line" data-price={line.price}>
+                      {t('Option order line', { contract: line.title ?? '', price: displayAmount(line.price) })}
+                    </li>
+                  ))}
+                </ul>
+              )}
               {onAlertAt ? <PriceBell host={host} bars={chart ?? NO_BARS} onAlert={onAlertAt} /> : null}
             </div>
             <DeskChartTools
@@ -467,7 +510,7 @@ export function PerpsChart({
               bars={chart ?? NO_BARS}
               market={deskMarketOf(market, compareMarkets)}
               markets={compareMarkets}
-              interval={interval}
+              interval={chartInterval}
               open={menu}
               onClose={closeMenu}
             />
@@ -885,7 +928,8 @@ function PnlHead({ market, layers }: { market: VenueMarket; layers: ChartLayers 
         </div>
       </dl>
       <p className="pdc-orders lt-num" data-testid="perps-book-orders">
-        {layers.position ? null : t('No position')} {t('Open orders', { count: String(layers.openOrders) })}
+        {layers.position ? null : layers.positionUnread ? t('Position not read') : t('No position')}{' '}
+        {t('Open orders', { count: String(layers.openOrders) })}
       </p>
     </div>
   );

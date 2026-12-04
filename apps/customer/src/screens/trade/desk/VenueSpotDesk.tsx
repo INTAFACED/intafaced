@@ -1,6 +1,7 @@
 import { ActionLimitWarning } from '../../../features/trade';
 import { useMemo, useRef, useState } from 'react';
 import './exchange-desk.css';
+import './venue-widgets.css';
 import { usePreferences } from '../../../shared/preferences';
 import { maintenanceOf } from '../../../shared/market-maintenance';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
@@ -51,7 +52,7 @@ import {
   type VenueSide,
 } from './venue-desk';
 import { useTradeAccess } from './venue-access';
-import { useSpotTif } from './use-spot-tif';
+import { useSpotDefaults } from './use-spot-defaults';
 import { FeeCurrencyRow } from './VenueReviewRows';
 import { DepositDialog, VenueAccountPanel, WithdrawalTracker, WithdrawDialog, flattenable } from './VenueAccountPanel';
 import { VenueSideForm, type TicketHandle } from './VenueSideForm';
@@ -85,7 +86,7 @@ export function VenueSpotDesk({
   const access = useTradeAccess();
   const [type, setType] = useState<VenueOrderType>('limit');
   const [ticketSide, setTicketSide] = useState<VenueSide>('buy');
-  const [tif, setTif] = useSpotTif(market);
+  const { tif, setTif, sizeUnit } = useSpotDefaults(market);
   // Good till date (J-cex-spot-03 #7): the expiry the person picks, as the field holds it; a past time places nothing.
   const [expiry, setExpiry] = useState('');
   const expireAt = tif === 'GTD' && expiryIsFuture(expiry, Date.now()) ? expiryOf(expiry) : null;
@@ -425,6 +426,8 @@ export function VenueSpotDesk({
                 worst={
                   activeType === 'market' && cap?.known ? slippageLimit(side, best.data?.value ?? null, cap.value, market.tickSize) : null
                 }
+                bid={bestBid}
+                sizeUnit={sizeUnit}
                 capSet={capSet}
                 run={run}
                 onPlaced={placed}

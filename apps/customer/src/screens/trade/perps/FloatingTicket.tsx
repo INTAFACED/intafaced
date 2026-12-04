@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { VenueMarket } from '../../../features/trade/venue-api';
 import { displayAmount } from '../../../shared/money';
 import { perpsCopy } from './copy';
@@ -38,15 +38,22 @@ export function useFloatingTicket(room: React.RefObject<HTMLDivElement | null>, 
   const [spot, setSpot] = useState<Spot | null>(null);
   const [open, setOpen] = useState(false);
   const { id, key } = usePopover(open, () => setOpen(false));
+  const opener = useRef<HTMLElement | null>(null);
   const show = () => {
     const el = room.current;
     if (open || !el) return;
     if (panel && inWindow(el.querySelector(`[data-panel="${CSS.escape(panel)}"]`))) return;
-    key.current = document.activeElement instanceof HTMLButtonElement ? document.activeElement : null;
+    const now = document.activeElement;
+    key.current = now instanceof HTMLButtonElement ? now : null;
+    opener.current = now instanceof HTMLElement && now !== document.body ? now : null;
     setSpot(spot ?? firstSpot(el));
     setOpen(true);
   };
-  return { id, open, spot, setSpot, show, close: () => setOpen(false) };
+  const close = () => {
+    setOpen(false);
+    if (opener.current?.isConnected) opener.current.focus({ preventScroll: true });
+  };
+  return { id, open, spot, setSpot, show, close };
 }
 
 /** The order ticket over the desk: moved by its top, closed by its key, Escape or a press outside. It holds the panel's own box, so a typed order survives. */

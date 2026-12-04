@@ -2,7 +2,6 @@
 import '../../../../shared/styles.css';
 import '../../../../app/public-styles';
 import '../../../../app/redesign.css';
-import '../../../../app/shell.css';
 import '../../../../app/lit-look-styles';
 import './harness-tokens.css';
 import { StrictMode, type MouseEvent } from 'react';

@@ -3,8 +3,9 @@
 /**
  * Input: a single-line text field for forms. Two kinds. `text` is a normal
  * string input. `decimal` is for money and quantities: the value is a decimal
- * STRING ("0.1", never a number), typing a character that would make it
- * invalid is refused, paste is cleaned and cut down to `precision`, and the
+ * STRING ("0.1", never a number), either mark types the decimal point, text
+ * that is not an amount it takes stays as typed, marks the box invalid and says
+ * why (the value is "" until it is fixed, never a different number), paste is cleaned and cut down to `precision`, and the
  * arrow keys step by `tick` in exact bigint arithmetic. See input-logic.ts.
  * Inside a Field it takes the label, hint, error, density, required and
  * disabled from it (Base UI wires the label and aria-describedby).
@@ -16,7 +17,16 @@ import { cn, fieldBox } from './cn.js';
 import { controlHeight, controlPadX, controlText, DEFAULT_DENSITY, type Density } from './density.js';
 import { useFieldContext } from './field.js';
 import type { DecimalSeparator } from './amount-input-logic.js';
-import { blurDecimalValue, displayDecimal, nextDecimalValue, pastedDecimalValue, stepValueForKey } from './input-logic.js';
+import {
+  blurDecimalValue,
+  decimalRefusalWords,
+  displayDecimal,
+  pastedDecimalValue,
+  readTypedDecimal,
+  stepValueForKey,
+  type DecimalRefusal,
+} from './input-logic.js';
+import { draftAfterTyping, useDecimalDraft } from './decimal-draft.js';
 
 type NativeInputProps = Omit<
   React.ComponentProps<'input'>,
@@ -63,6 +73,8 @@ export interface DecimalInputProps extends InputCommonProps {
   /** Lower and upper bound for stepping only (typing is never clamped). Default min "0". */
   min?: string;
   max?: string;
+  /** The words for typed text the box does not take; English by default. */
+  refusalWords?: (refused: DecimalRefusal, precision: number) => string;
 }
 
 export type InputProps = TextInputProps | DecimalInputProps;
@@ -103,12 +115,16 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(function Inp
     'aria-describedby': describedByProp,
   } = props;
   const isDecimal = props.kind === 'decimal';
+  const { draft, setDraft } = useDecimalDraft(props.kind === 'decimal' ? props.value : '');
+  const refusal =
+    draft?.refused && props.kind === 'decimal' ? (props.refusalWords ?? decimalRefusalWords)(draft.refused, props.precision) : undefined;
+  const refusalId = React.useId();
 
   const density = densityProp ?? field?.density ?? DEFAULT_DENSITY;
-  const invalid = invalidProp ?? field?.invalid ?? false;
+  const invalid = Boolean(refusal) || (invalidProp ?? field?.invalid ?? false);
   const disabled = disabledProp ?? field?.disabled ?? false;
   const required = requiredProp ?? field?.required ?? false;
-  const describedBy = [describedByProp, field?.describedBy].filter(Boolean).join(' ') || undefined;
+  const describedBy = [describedByProp, field?.describedBy, refusal ? refusalId : null].filter(Boolean).join(' ') || undefined;
   const alignEnd = (align ?? (isDecimal ? 'end' : 'start')) === 'end';
 
   const inputRef = React.useRef<HTMLInputElement | null>(null);
@@ -135,6 +151,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(function Inp
       tick,
       min,
       max,
+      refusalWords: _rw,
       kind: _k,
       density: _d,
       leading: _l,
@@ -162,13 +179,20 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(function Inp
       autoComplete: 'off',
       autoCorrect: 'off',
       spellCheck: false,
-      value: displayDecimal(value, decimalSeparator),
+      value: draft?.text ?? displayDecimal(value, decimalSeparator),
       onChange: (e) => {
         const raw = e.currentTarget.value;
         const caret = e.currentTarget.selectionStart ?? raw.length;
-        const next = nextDecimalValue(value, raw, opts);
-        const shown = displayDecimal(next, decimalSeparator);
-        // A refused or cleaned keystroke makes the text shorter than typed: keep the caret where it was.
+        const read = readTypedDecimal(raw, opts);
+        const kept = draftAfterTyping(raw, read, opts);
+        setDraft(kept);
+        if ('refused' in read) {
+          if (value !== '') onValueChange('');
+          return;
+        }
+        const next = read.value;
+        const shown = kept?.text ?? displayDecimal(next, decimalSeparator);
+        // A cleaned keystroke ("05" is 5) makes the text shorter than typed: keep the caret where it was.
         pendingCaret.current = Math.max(0, caret - (raw.length - shown.length));
         if (next !== value) onValueChange(next);
       },
@@ -176,6 +200,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(function Inp
         onPaste?.(e);
         if (e.defaultPrevented || readOnly || disabled) return;
         e.preventDefault();
+        setDraft(null);
         const next = pastedDecimalValue(value, e.clipboardData.getData('text'), opts);
         pendingCaret.current = displayDecimal(next, decimalSeparator).length;
         if (next !== value) onValueChange(next);
@@ -277,6 +302,11 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(function Inp
       {/* Colour is never the only cue: an invalid box always carries an icon (the Field adds the words). */}
       {invalid ? (
         <CircleAlert data-slot="input-invalid-icon" size={16} strokeWidth={2} aria-hidden="true" className="shrink-0 text-error-text" />
+      ) : null}
+      {refusal ? (
+        <span id={refusalId} data-slot="input-refusal" role="alert" className="sr-only">
+          {refusal}
+        </span>
       ) : null}
       {trailing ? (
         <span data-slot="input-trailing" className="flex shrink-0 items-center font-medium text-fg-2 [&_svg]:shrink-0">

@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import { Search } from 'lucide-react';
-import { Menu, SearchField, type MenuItemSpec } from '@intafaced/ui/lit';
+import { Menu, PortalContainer, SearchField, type MenuItemSpec } from '@intafaced/ui/lit';
+import { TableViewsProvider, type TableViews } from '../../../features/trade/venue/table-view';
 import type { VenueMarket } from '../../../features/trade/venue-api';
 import { perpsCopy } from './copy';
 import { DeskIcon } from './desk-icons';
@@ -43,6 +44,7 @@ export function Panel({
   head,
   testId,
   type,
+  views,
   title,
   mark,
   account = false,
@@ -55,6 +57,8 @@ export function Panel({
   testId: string;
   /** The layout's panel type (`chart`, `watchlist` ...), for the styles every panel of a type shares. */
   type?: string;
+  /** Where the panel's tables keep how the person arranged them; absent, the panel has none. */
+  views?: TableViews;
   /** The title under the row; absent, the panel's body brings its own. */
   title?: string;
   /** The TEST mark of what the panel lists, on the title's line. */
@@ -124,7 +128,15 @@ export function Panel({
           {title} {mark}
         </h2>
       ) : null}
-      <div className="pd-panel-body">{children}</div>
+      <div className="pd-panel-body">
+        {views ? (
+          <TableViewsProvider value={views}>
+            <PortalContainer container={head.layer}>{children}</PortalContainer>
+          </TableViewsProvider>
+        ) : (
+          children
+        )}
+      </div>
     </section>
   );
 }

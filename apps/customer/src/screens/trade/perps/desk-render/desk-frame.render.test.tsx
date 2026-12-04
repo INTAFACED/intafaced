@@ -62,7 +62,7 @@ describe('/trade/perps, the new perp desk', () => {
     expect(shownToday.length).toBeGreaterThan(40);
   });
 
-  it('docks the account over the markets, the chart, the recent orders over the positions and the ticket below them, with resizable borders', () => {
+  it('docks the account over the markets, the chart over the positions and the ticket over the recent orders, with resizable borders', () => {
     render(perps());
     for (const id of [
       'perps-account',
@@ -83,15 +83,16 @@ describe('/trade/perps, the new perp desk', () => {
     expect(borders.map((b) => b.getAttribute('aria-label'))).toEqual([
       'Resize Account and Markets',
       'Resize the markets column',
+      'Resize the chart and the positions',
       'Resize the order column',
-      'Resize Recent orders and Positions and orders',
+      'Resize Order and Recent orders',
     ]);
     // An arrow key moves a border, a double click puts it back.
     const frame = host.querySelector<HTMLElement>('[data-testid="perps-frame"]')!;
     const before = frame.style.gridTemplateColumns;
-    act(() => borders[2]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })));
+    act(() => borders[3]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })));
     expect(frame.style.gridTemplateColumns).not.toBe(before);
-    act(() => borders[2]!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
+    act(() => borders[3]!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
     expect(frame.style.gridTemplateColumns).toBe(before);
   });
 
@@ -164,10 +165,10 @@ describe('/trade/perps, the new perp desk', () => {
     rect.mockRestore();
   });
 
-  // The sweep presses every button the desk holds, the chart's indicator, comparison and drawing menus' too: about 12 s
-  // alone, 31.6 s on a busy CI runner where 30 s cut it short. 95 s is three times the worst seen; it presses every
-  // button still.
-  it('keeps Lime A on every dialog and popover opened from the desk', { timeout: 95_000 }, () => {
+  // The sweep presses every button the desk holds, the chart's indicator, comparison and drawing menus' too, and each
+  // table's settings and every key in them: about 13 s alone, 71 s on a busy CI runner running the whole app's tests in
+  // one job. 210 s is three times the worst seen; it presses every button still.
+  it('keeps Lime A on every dialog and popover opened from the desk', { timeout: 210_000 }, () => {
     // The comparisons menu's Print asks the browser to print, which this test page cannot.
     window.print = vi.fn();
     render(perps());

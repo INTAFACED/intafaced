@@ -98,6 +98,7 @@ import {
   alwaysRun,
   builtMap,
   headWanted,
+  isTest,
   loadMap,
   mapProblem,
   newerMap,
@@ -140,6 +141,8 @@ export const JOURNEY_CI = [
   'tooling/ci/beta-proof-held.json',
   // The scoreboard's shard download ("Merge the shards").
   'tooling/ci/shard-download.mjs',
+  // Each shard's service logs around its failed attempts ("Stack logs on failure", #13083).
+  'tooling/ci/stack-log-window.mjs',
   // The touched-journeys map and what reads it: they decide which journeys a product change runs.
   'tooling/ci/journey-reach-map.mjs',
   'tooling/ci/journey-reach-map.json',
@@ -278,6 +281,10 @@ const NONE_RULES = [
   (p) => p.startsWith('.githooks/'),
   (p) => p.startsWith('tooling/ci/') && !JOURNEY_CI.includes(p),
   (p) => /^(apps|services|packages)\//.test(p) && /\.(test|spec)\.[cm]?[jt]sx?$/.test(p) && !p.startsWith('apps/customer/tests/real-app/'),
+  // A test inside the customer source (journey-reach-map.mjs isTest, the map's own rule): a Playwright file or config there
+  // runs by its own config. (#13110, 4 Dec 2026: its new desk-fit/*.pw.mjs was read as product code no record covers, so
+  // the whole change was full and the seal asked for 49 journey files.)
+  (p) => p.startsWith('apps/customer/src/') && isTest(p),
   // Markdown at the repository root (AGENTS.md, CLAUDE.md, CONTRIBUTING.md, README.md): no journey, stack script or
   // harness file reads it (U6 on project-state#1574: an AGENTS.md-only PR paid for a full run, 42547155694).
   (p) => /^[^/]+\.md$/.test(p),

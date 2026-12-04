@@ -7,6 +7,7 @@ import {
   type UserVenueDescriptor,
   type VenueRefusalCode,
 } from '@intafaced/venue-contracts';
+import { marginTablesOf, marginTiersOf, type HlMarginTier } from './margin.js';
 import { HyperliquidMarketStream, type MarketStreamSocket } from './market-stream.js';
 import { HL_TESTNET_API_URL, assertTestnetUrl } from './signing.js';
 
@@ -17,6 +18,12 @@ import { HL_TESTNET_API_URL, assertTestnetUrl } from './signing.js';
  */
 
 export const HL_TESTNET_VENUE_ID = 'hyperliquid-testnet';
+/**
+ * The chain the test network's bridge pays a withdrawal (`withdraw3`) on: Arbitrum Sepolia, where its deposits are made
+ * too. A move that forwards what arrived to a pay-in on another chain can't finish, so it is refused before anything is
+ * signed (INTAFACED/intafaced#13178).
+ */
+export const HL_TESTNET_BRIDGE_CHAIN_ID = 421_614;
 /** The most orders one `cancel_orders` names on this venue: ours, as Hyperliquid publishes none (see the descriptor). */
 export const HL_CANCELS_PER_ACTION = 20;
 /** Hyperliquid's own rules on `scheduleCancel` (exchange endpoint, "Schedule cancel (dead man's switch)"). */
@@ -27,18 +34,6 @@ export const HL_SCHEDULED_CANCEL = {
   firesPerDay: 10,
 } as const;
 
-/**
- * An account's scheduled cancel as signed through this adapter: Hyperliquid answers the action but publishes no read of
- * the schedule it holds, so the time it cancels at is the time in the signed action it accepted.
- */
-export interface ScheduledCancelRecord {
-  /** The time the venue cancels at; `null` once removed, or once the time has passed and its firing was read. */
-  cancelsAt: Date | null;
-  /** A signed change went out and its answer is not known (lost, or not read yet): the schedule is not known. */
-  inFlight: boolean;
-  /** The last firing read from the venue's order history (orders it cancelled as `scheduledCancel`). */
-  lastFired: { readonly firedAt: Date; readonly canceled: number } | null;
-}
 /**
  * The most orders one `place_orders` signs together on this venue, declared as the descriptor's `ordersPerAction`.
  * Hyperliquid's `order` action takes a list of orders, signed once and each answered on its own, with grouping `na`,
@@ -79,7 +74,7 @@ const SLOW_READS = new Set(['meta', 'spotMeta', 'perpDexs']);
  * (`predictedFundings`), which is paid once an hour: an answer kept from before the hour turned is read again (`info`).
  */
 const HISTORY_READS = new Set(['historicalOrders', 'portfolio', 'predictedFundings']);
-const HOUR_MS = 3_600_000;
+export const HOUR_MS = 3_600_000;
 /**
  * An account's reads that change only by its own signed action of another kind than an order or a cancel: its fee
  * rates (`userFees`, by its volume over days), its builder approval (`maxBuilderFee`), its session keys (`extraAgents`)
@@ -304,6 +299,8 @@ export interface HlMarket {
   readonly szDecimals: number;
   readonly maxLeverage: number | null;
   readonly onlyIsolated: boolean;
+  /** A perpetual's margin tiers (`margin.ts`), or null where the listing names none. */
+  readonly marginTiers: readonly HlMarginTier[] | null;
   /** The HIP-3 DEX a perp is listed on and that DEX's own name for itself, or null on the main DEX and spot. */
   readonly dex: { readonly name: string; readonly fullName: string } | null;
 }
@@ -383,8 +380,14 @@ export abstract class HyperliquidCore {
    * destination in the signed bytes the venue ran under that nonce.
    */
   protected readonly withdrawalDestinations = new Map<string, string>();
-  /** Each account's scheduled cancel as signed through this instance and answered, by the address it acts on. */
-  protected readonly scheduledCancels = new Map<string, ScheduledCancelRecord>();
+  /**
+   * The last firing of each account's scheduled cancel read from the venue's order history, by the address it acts on,
+   * with the latest due time it was read for: read again only once a later time has come.
+   */
+  protected readonly scheduledCancelFirings = new Map<
+    string,
+    { readonly due: number; readonly lastFired: { readonly firedAt: Date; readonly canceled: number } | null }
+  >();
   /** Monotonic book sequence per symbol, shared by `book()` and `watchBook()`. */
   private readonly bookSequences = new Map<string, { lastTimeMs: number; sequence: number; digest: string; dropped: boolean }>();
   /** The wallet's chain: every user-signed action is signed under it (`walletChainId`). */
@@ -413,6 +416,7 @@ export abstract class HyperliquidCore {
       ordersPerAction: HL_ORDERS_PER_ACTION,
       replacesCarryBuilderFee: false,
       withdrawalAssets: { [PERP_QUOTE]: PERP_COLLATERAL_ASSET },
+      withdrawalChainId: HL_TESTNET_BRIDGE_CHAIN_ID,
     };
     refuseTestVenueOutsideTest(this.venue, options.appEnv, options.betaPosture);
     this.fetchImpl = options.fetch ?? (globalThis.fetch as unknown as FetchLike);
@@ -715,6 +719,7 @@ export abstract class HyperliquidCore {
   private async readMarkets(): Promise<MarketIndex> {
     const [meta, spotMeta] = await Promise.all([this.info({ type: 'meta' }), this.info({ type: 'spotMeta' })]);
     const list: (HlMarket & { canonical: boolean })[] = [];
+    const tables = marginTablesOf(obj(meta, 'meta').marginTables);
     arr(obj(meta, 'meta').universe, 'meta.universe').forEach((entry, index) => {
       const u = obj(entry, 'meta.universe[]');
       if (u.isDelisted === true) return;
@@ -729,6 +734,7 @@ export abstract class HyperliquidCore {
         szDecimals: int(u.szDecimals, 'szDecimals'),
         maxLeverage: int(u.maxLeverage, 'maxLeverage'),
         onlyIsolated: u.onlyIsolated === true,
+        marginTiers: marginTiersOf(u, tables),
         dex: null,
         canonical: true,
       });
@@ -759,6 +765,7 @@ export abstract class HyperliquidCore {
         szDecimals: base.szDecimals,
         maxLeverage: null,
         onlyIsolated: false,
+        marginTiers: null,
         dex: null,
         canonical: pair.isCanonical === true,
       });
@@ -826,6 +833,7 @@ export abstract class HyperliquidCore {
     const both = arr(await this.info({ type: 'metaAndAssetCtxs', dex: name }), `metaAndAssetCtxs ${name}`);
     const ctxs = arr(both[1], `asset contexts ${name}`);
     const out: (HlMarket & { canonical: boolean })[] = [];
+    const tables = marginTablesOf(obj(both[0], `metaAndAssetCtxs ${name} meta`).marginTables);
     arr(obj(both[0], `metaAndAssetCtxs ${name} meta`).universe, `${name} universe`).forEach((entry, i) => {
       const u = obj(entry, `${name} universe[]`);
       if (u.isDelisted === true) return;
@@ -843,6 +851,7 @@ export abstract class HyperliquidCore {
         szDecimals: int(u.szDecimals, 'szDecimals'),
         maxLeverage: int(u.maxLeverage, 'maxLeverage'),
         onlyIsolated: u.onlyIsolated === true,
+        marginTiers: marginTiersOf(u, tables),
         dex: { name, fullName },
         canonical: true,
       });
