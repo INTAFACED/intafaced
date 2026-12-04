@@ -63,6 +63,7 @@ beforeEach(() => {
     main: fake<ChartHost['main']>({
       getPane: () => fake<Pane>({ paneIndex: () => 0 }),
       priceToCoordinate: () => 100,
+      coordinateToPrice: () => 100,
       createPriceLine: (options) => {
         const line = { price: Number(options.price) };
         lines.push(line);

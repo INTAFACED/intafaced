@@ -104,7 +104,7 @@ export function DeskMarkets({
   const listId = list === undefined || isVenueList(list) ? builtIn : list;
   const { userId } = useSession();
   const lists = useWatchlists();
-  const [searching, setSearching] = useState(false);
+  const [searching, setSearching] = useState<'openFromHead' | 'addFromAddKey' | null>(null);
   const head = useRef<HTMLDivElement>(null);
   const [switching, setSwitching] = useState(false);
   const { id: listMenu, key: listKey } = usePopover(switching, () => setSwitching(false));
@@ -205,11 +205,11 @@ export function DeskMarkets({
       title={t('Search markets')}
       data-testid="perps-market-search-open"
     >
-      <DeskIcon name="plus" />
+      <DeskIcon name="search" />
     </PopoverTrigger>
   );
   return (
-    <Popover open={searching} onOpenChange={(open) => setSearching(open)}>
+    <Popover open={searching !== null} onOpenChange={(open) => setSearching(open ? (searching ?? 'openFromHead') : null)}>
       <div className="pdm" data-testid="perps-watchlist">
         <div className="pdm-head" ref={head}>
           <Button
@@ -367,7 +367,7 @@ export function DeskMarkets({
           tone="bare"
           className="pdm-add"
           aria-label={t('Add to list', { list: targetName })}
-          onClick={() => setSearching(true)}
+          onClick={() => setSearching('addFromAddKey')}
           data-testid="perps-watchlist-add"
         >
           <Plus aria-hidden="true" />
@@ -381,13 +381,17 @@ export function DeskMarkets({
             recent={recent}
             venue={venue}
             listName={canAdd ? targetName : null}
+            adding={canAdd && searching === 'addFromAddKey'}
             onList={onList}
             pick={(hit) => {
-              setSearching(false);
+              setSearching(null);
               pick(hit.symbol);
             }}
-            add={(hit) => void add(hit.symbol)}
-            close={() => setSearching(false)}
+            add={(hit) => {
+              if (searching === 'addFromAddKey') setSearching(null);
+              void add(hit.symbol);
+            }}
+            close={() => setSearching(null)}
           />
         ) : null}
       </div>
@@ -541,8 +545,10 @@ function ListMenu({
 
 /**
  * The market search, from the redesign's symbol search: the search field, the All, Perps and Spot chips, then Recent and
- * Popular (or, once something is typed, every market it matches). A row opens its market; its add key puts it on the
- * list on screen (signed out, rows only open). Escape, a press outside and the magnifier close it (the kit's popover).
+ * Popular (or, once something is typed, every market it matches). Opened from + Add (signed in), pressing a row puts its
+ * market on the list on screen and closes; a market already on it is greyed out. Opened from the head's magnifier, a row
+ * opens its market and its add key puts it on the list (signed out, rows only open). Escape, a press outside and the
+ * close key close it, adding nothing (the kit's popover).
  */
 function MarketSearch({
   anchor,
@@ -551,6 +557,7 @@ function MarketSearch({
   recent,
   venue,
   listName,
+  adding,
   onList,
   pick,
   add,
@@ -565,6 +572,8 @@ function MarketSearch({
   venue: string;
   /** The list an add key puts a market on; null: no add keys. */
   listName: string | null;
+  /** Opened from + Add: a row press adds its market and closes, never opens it. */
+  adding: boolean;
   onList: (symbol: string) => boolean;
   pick: (hit: SearchHit) => void;
   add: (hit: SearchHit) => void;
@@ -578,7 +587,29 @@ function MarketSearch({
   const typed = query.trim() !== '';
   const row = (hit: SearchHit) => (
     <li key={hit.symbol} className="pdm-hit" data-symbol={hit.symbol} data-kind={hit.kind}>
-      {hit.kind === kind ? (
+      {adding && listName !== null ? (
+        onList(hit.symbol) ? (
+          <Button
+            tone="quiet"
+            size="sm"
+            className="pdm-hit-open"
+            disabled
+            aria-label={t('On list', { symbol: hit.symbol, list: listName })}
+          >
+            <HitName hit={hit} />
+          </Button>
+        ) : (
+          <Button
+            tone="quiet"
+            size="sm"
+            className="pdm-hit-open"
+            aria-label={t('Add symbol', { symbol: hit.symbol, list: listName })}
+            onClick={() => add(hit)}
+          >
+            <HitName hit={hit} />
+          </Button>
+        )
+      ) : hit.kind === kind ? (
         <Button
           tone="quiet"
           size="sm"
@@ -599,7 +630,7 @@ function MarketSearch({
           <HitName hit={hit} />
         </ButtonLink>
       )}
-      {listName === null ? null : onList(hit.symbol) ? (
+      {listName === null || adding ? null : onList(hit.symbol) ? (
         <Button tone="quiet" size="sm" disabled aria-label={t('On list', { symbol: hit.symbol, list: listName })}>
           <Check aria-hidden="true" />
         </Button>
