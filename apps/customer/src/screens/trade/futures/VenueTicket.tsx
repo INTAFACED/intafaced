@@ -1,7 +1,7 @@
 /** The futures desk's venue ticket: direction, type, size (typed or from risk), leverage, exits, the pre-trade checklist and Review. */
 import { Fragment, useId, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { limitTimeInForce, useBalance, useDeskView } from './desk-view';
-import { DecimalInput, KeyValue, ListSelect, TextField } from '@intafaced/ui/lit/templates';
+import { DecimalInput, Disclosure, KeyValue, ListSelect, TextField } from '@intafaced/ui/lit/templates';
 import { Button, Checkbox, Field, Segmented, Select, Switch } from '@intafaced/ui/lit';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
@@ -806,6 +806,53 @@ export function Ticket({
   const riskRefused = problemCode?.startsWith('trade.risk_size.') === true;
   const lossRefused = result?.kind === 'refused' && result.code === 'trade.daily_loss_limit_reached';
   const Fields = deskTicket ? TicketFields : Fragment;
+  const riskFields = (
+    <>
+      <div className="xd-switch-row">
+        <span aria-hidden="true">{t('Size from my risk')}</span>
+        <Switch
+          label={t('Size from my risk')}
+          checked={fromRisk}
+          onChange={(on) => {
+            setFromRisk(on);
+            clearChecks();
+          }}
+        />
+      </div>
+      {fromRisk ? (
+        <Field
+          label={t('Risk amount', { asset: market.quoteAsset })}
+          inputMode="decimal"
+          value={risk}
+          onChange={(e) => {
+            setRisk(e.target.value);
+            clearChecks();
+          }}
+        />
+      ) : null}
+    </>
+  );
+  const slippageNote =
+    !reduceOnly && slippageCap !== null ? (
+      <p className="lt-note" data-testid="venue-slippage-cap" data-code={slippageCap.known ? undefined : 'trade.slippage_cap_unset'}>
+        <strong>{r('Slippage cap')}:</strong>{' '}
+        {slippageCap.known ? r('Slippage cap bps', { bps: slippageCap.value }) : r('Slippage cap unset')}
+      </p>
+    ) : null;
+  const orderExtras = (
+    <>
+      <TextField label={t('Label optional')} aria-label={t('Label optional')} value={label} onChange={setLabel} />
+      <Select label={t('Margin asset')} aria-label={t('Margin asset')} value={marginAsset} options={assets} onChange={setMarginAsset} />
+      <ChecklistSettings
+        owner={owner}
+        checklist={checklist}
+        onSaved={(next) => {
+          setChecklist(next);
+          setTicked(new Set());
+        }}
+      />
+    </>
+  );
   return (
     <section className="lt-panel" aria-label={t('Ticket')} data-testid="venue-ticket" data-lit-part="ticket">
       <h2 className="lt-panel-title">{t('Ticket')}</h2>
@@ -859,28 +906,7 @@ export function Ticket({
             <NotOfferedChips types={RESTING_TYPES.filter((x) => !market.orderTypes.includes(x))} />
           </div>
         )}
-        <div className="xd-switch-row">
-          <span aria-hidden="true">{t('Size from my risk')}</span>
-          <Switch
-            label={t('Size from my risk')}
-            checked={fromRisk}
-            onChange={(on) => {
-              setFromRisk(on);
-              clearChecks();
-            }}
-          />
-        </div>
-        {fromRisk ? (
-          <Field
-            label={t('Risk amount', { asset: market.quoteAsset })}
-            inputMode="decimal"
-            value={risk}
-            onChange={(e) => {
-              setRisk(e.target.value);
-              clearChecks();
-            }}
-          />
-        ) : null}
+        {deskTicket ? null : riskFields}
         {deskTicket && !fromRisk ? (
           <Select
             label={t('Size in')}
@@ -1076,12 +1102,9 @@ export function Ticket({
               </div>
             ) : null}
           </div>
-        ) : !reduceOnly && slippageCap !== null ? (
-          <p className="lt-note" data-testid="venue-slippage-cap" data-code={slippageCap.known ? undefined : 'trade.slippage_cap_unset'}>
-            <strong>{r('Slippage cap')}:</strong>{' '}
-            {slippageCap.known ? r('Slippage cap bps', { bps: slippageCap.value }) : r('Slippage cap unset')}
-          </p>
-        ) : null}
+        ) : deskTicket ? null : (
+          slippageNote
+        )}
         <TextField
           label={p('Take profit optional')}
           inputMode="decimal"
@@ -1102,16 +1125,25 @@ export function Ticket({
         <Checkbox checked={reduceOnly} onCheckedChange={setReduceOnly}>
           {p('Reduce-only')}
         </Checkbox>
-        <TextField label={t('Label optional')} aria-label={t('Label optional')} value={label} onChange={setLabel} />
-        <Select label={t('Margin asset')} aria-label={t('Margin asset')} value={marginAsset} options={assets} onChange={setMarginAsset} />
-        <ChecklistSettings
-          owner={owner}
-          checklist={checklist}
-          onSaved={(next) => {
-            setChecklist(next);
-            setTicked(new Set());
-          }}
-        />
+        {deskTicket ? (
+          <Disclosure
+            items={[
+              {
+                value: 'more',
+                title: t('More order options'),
+                body: (
+                  <div className="lt-stack-tight" data-testid="venue-ticket-more">
+                    {riskFields}
+                    {type === 'market' ? slippageNote : null}
+                    {orderExtras}
+                  </div>
+                ),
+              },
+            ]}
+          />
+        ) : (
+          orderExtras
+        )}
       </Fields>
       {/* The summary and the one primary button stay pinned at the ticket column's foot, so a long ticket never hides them. */}
       <div className="xd-ticket-go" data-lit-part="go">
