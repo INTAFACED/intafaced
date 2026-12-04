@@ -651,6 +651,27 @@ describe('the account panel', () => {
     for (const figure of ['1,769.417', '1769.417', '69.417', '1,700', '1700']) expect(text).not.toContain(figure);
   });
 
+  it('names the perpetual account it shows, its figures in USDC, never the venue account whole in USDC-PERP (#12978)', () => {
+    state.polled[`perps-account-summary:${OWNER}`] = { ...summary, value: { ...summary.value, asset: 'USDC-PERP', equity: '0' } };
+    state.polled[`perps-account-history:${OWNER}:day`] = {
+      ...history('day', ['0', '0'], ['0', '0']),
+      value: { ...history('day', ['0', '0'], ['0', '0']).value, asset: 'USDC-PERP' },
+    };
+    render(<AccountInfo status={STATUS} owner={OWNER} />);
+    expect(host.querySelector('h2')?.textContent).toBe('Perp account TEST');
+    expect($('[data-testid="perps-account-equity"]')?.textContent).toBe('0.00 USDC');
+    expect(host.textContent).not.toContain('USDC-PERP');
+  });
+
+  it('today’s change still being read, or not read, never says the venue publishes none (#12978)', () => {
+    state.polled[`perps-account-summary:${OWNER}`] = summary;
+    render(<AccountInfo status={STATUS} owner={OWNER} />);
+    expect($('[data-testid="perps-account-today"]')?.textContent).toBe('Reading today’s change…');
+    state.polledFailure[`perps-account-history:${OWNER}:day`] = { ok: false, code: 'trade.venue.venue_down', message: 'down' };
+    render(<AccountInfo status={STATUS} owner={OWNER} />);
+    expect($('[data-testid="perps-account-today"]')?.textContent).toBe('Today’s change was not read from the venue.');
+  });
+
   it('with no wallet it says what would show', () => {
     render(<AccountInfo status={STATUS} owner={null} />);
     expect(host.textContent).toContain('Connect the wallet your venue account belongs to');

@@ -1763,7 +1763,13 @@ export interface UserVenueMarket {
   readonly timeInForce: readonly VenueTimeInForce[];
   readonly marginModes: readonly VenueMarginMode[];
   readonly maxLeverageBps: number | null;
+  /** The finest price step the venue takes on this market. */
   readonly tickSize: Amount;
+  /**
+   * The most significant figures the venue takes in a price that is not a whole number, so the step coarsens as the
+   * price grows (Hyperliquid: 5, so BTC at 54,731 steps by 1, not by its tick of 0.1). Absent or null: no such cap.
+   */
+  readonly priceSignificantFigures?: number | null;
   readonly lotSize: Amount;
   /** The venue's published fee for this account, or `known: false`. */
   readonly makerFeeBps: MaybeKnown<Amount>;

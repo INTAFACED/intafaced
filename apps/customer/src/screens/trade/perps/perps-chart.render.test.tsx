@@ -326,6 +326,12 @@ describe('the perp chart panel', () => {
     expect(byId('perps-book-orders').textContent).toContain('2 open orders');
   });
 
+  it("names its open P&L as before fees, so it is never read as the risk strip's after-fee one (#12978)", () => {
+    draw(layers());
+    const figure = byId('perps-book-open-pnl').closest('div')!;
+    expect(figure.querySelector('dt')?.textContent).toBe('Open P&L before fees');
+  });
+
   it("the book column's day P&L and the account panel's Today are one read, so a fill moves both at once (#12871)", () => {
     const both = (value: string) => {
       reads[`perps-account-history:${OWNER}:day`] = {
