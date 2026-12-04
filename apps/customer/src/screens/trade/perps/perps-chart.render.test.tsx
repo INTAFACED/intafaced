@@ -7,7 +7,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BOOK_ROW } from '../../../../../../tooling/ci/desk-perf/desk-perf.mjs';
 import type { VenueMarket, VenuePosition, VenueUp } from '../../../features/trade/venue-api';
-import type { DeskParts } from '../futures/VenueFuturesDesk';
+import type { ChartLayers } from '../futures/VenueFuturesDesk';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import { DeskViewProvider } from '../futures/desk-view';
 import { AccountInfo } from './DeskAccount';
@@ -178,7 +178,7 @@ afterEach(() => {
   host.remove();
 });
 
-const layers = (patch: Partial<DeskParts['chartLayers']> = {}): DeskParts['chartLayers'] => ({
+const layers = (patch: Partial<ChartLayers> = {}): ChartLayers => ({
   orders: undefined,
   lines: [],
   orderLines: [],
@@ -188,7 +188,7 @@ const layers = (patch: Partial<DeskParts['chartLayers']> = {}): DeskParts['chart
   toTicket: vi.fn(),
   ...patch,
 });
-const draw = (l: DeskParts['chartLayers'], hideBalances = false) =>
+const draw = (l: ChartLayers, hideBalances = false) =>
   act(() =>
     root.render(
       <div data-palette="lime-a">

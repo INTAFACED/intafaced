@@ -16,7 +16,7 @@ import { layoutsCopy, refusalKey } from '../desk/saved-layouts-copy';
 import { useSession } from '../../../features/session/session';
 import { barSlot } from '../../../shared/bar-slots';
 import { useEventListener, useMediaQuery } from '../../../shared/outside';
-import type { DeskParts } from '../futures/VenueFuturesDesk';
+import { WithLayers, type DeskParts } from '../futures/VenueFuturesDesk';
 import { perpsCopy, presetNames } from './copy';
 import { DeskSettingsKey } from './DeskSettings';
 import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
@@ -756,7 +756,6 @@ function LayoutPanel({
   const name = usePanelName(desk, panel);
   const shownContext = marketOf(desk, panel, deskMarket);
   const shown = parts.perps.find((m) => m.symbol === shownContext.symbol) ?? parts.market;
-  const layers = shown.symbol === parts.market.symbol ? parts.chartLayers : parts.chartLayersOf(shown);
   const colour = desk.links?.members[panel.id];
   const isChart = panel.type === 'chart';
   const same = desk.panels.filter((one) => one.type === panel.type);
@@ -840,27 +839,30 @@ function LayoutPanel({
     );
   if (isChart)
     return (
-      <PerpsChart
-        key={shown.symbol}
-        view={chartView}
-        market={shown}
-        test={parts.status.test}
-        venueId={parts.status.venue.id}
-        venueName={parts.status.venue.displayName}
-        layers={layers}
-        head={head}
-        name={name}
-        testId={testId}
-        bookStartsOpen={same.length === 1 && !leavesBookShut(desk)}
-        alertItems={[
-          {
-            key: 'alert',
-            label: t('Chart alert', { symbol: shown.symbol }),
-            onSelect: () => openAlert(shown.symbol),
-            testId: `${testId}-alert`,
-          },
-        ]}
-      />
+      <WithLayers key={shown.symbol} parts={parts} shown={shown}>
+        {(layers) => (
+          <PerpsChart
+            view={chartView}
+            market={shown}
+            test={parts.status.test}
+            venueId={parts.status.venue.id}
+            venueName={parts.status.venue.displayName}
+            layers={layers}
+            head={head}
+            name={name}
+            testId={testId}
+            bookStartsOpen={same.length === 1 && !leavesBookShut(desk)}
+            alertItems={[
+              {
+                key: 'alert',
+                label: t('Chart alert', { symbol: shown.symbol }),
+                onSelect: () => openAlert(shown.symbol),
+                testId: `${testId}-alert`,
+              },
+            ]}
+          />
+        )}
+      </WithLayers>
     );
   return (
     <Panel
@@ -897,7 +899,7 @@ function LayoutPanel({
           <DeskScanner status={parts.status} perps={parts.perps} market={parts.market} choose={head.choose} keys={keys} />
         </PortalContainer>
       ) : panel.type === 'asset' ? (
-        <DeskAsset test={parts.status.test} market={shown} toTicket={layers.toTicket} />
+        <DeskAsset test={parts.status.test} market={shown} toTicket={parts.toTicketOn(shown)} />
       ) : panel.type === 'positions' ? (
         <>
           {parts.blotter}
@@ -930,13 +932,17 @@ function LayoutPanel({
       ) : panel.type === 'account' ? (
         <AccountInfo status={parts.status} owner={parts.owner} nextStep={parts.nextStep} figures={totals} />
       ) : panel.type === 'depth' || panel.type === 'tape' ? (
-        <BookColumn
-          id={bookId}
-          market={shown}
-          venueName={parts.status.venue.displayName}
-          layers={layers}
-          only={panel.type === 'depth' ? 'book' : 'tape'}
-        />
+        <WithLayers parts={parts} shown={shown}>
+          {(layers) => (
+            <BookColumn
+              id={bookId}
+              market={shown}
+              venueName={parts.status.venue.displayName}
+              layers={layers}
+              only={panel.type === 'depth' ? 'book' : 'tape'}
+            />
+          )}
+        </WithLayers>
       ) : (
         <>
           {parts.ticket}

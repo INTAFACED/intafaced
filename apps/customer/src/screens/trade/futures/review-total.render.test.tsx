@@ -160,7 +160,7 @@ async function openLimitReview(value: VenuePreview) {
   preview.mockResolvedValue({ ok: true, data: { asOf: ASOF, value } });
   render();
   await act(async () => {
-    parts!.chartLayers.toTicket('buy', { size: '0.2', price: '95' });
+    parts!.toTicketOn(parts!.market)('buy', { size: '0.2', price: '95' });
   });
   return document.querySelector<HTMLElement>('[data-testid="venue-review"]')!;
 }
