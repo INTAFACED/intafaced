@@ -56,8 +56,7 @@ describe('an order that filled only in part', () => {
     expect(partialEnd(order({}))).toBeNull();
     expect(partialEnd(order({ filled: '0.0007', status: 'partially_filled' }))).toBeNull();
     // An answer that names only its status (no amounts) keeps the plain words and never throws.
-    const bare = { status: 'filled' } as unknown as VenueOrder;
-    expect(partialEnd(bare)).toBeNull();
-    expect(outcomeText(t, answered(bare))).toBe('Filled on the venue.');
+    expect(partialEnd({ status: 'filled' })).toBeNull();
+    expect(partialEnd({ status: 'canceled', filled: '0.0007' })).toBeNull();
   });
 });

@@ -60,8 +60,8 @@ const STATUSES_ENDING_UNFILLED_PART_CANCELLED: ReadonlySet<string> = new Set(['f
 
 export function partialEnd(order: {
   status: string;
-  amount: string;
-  filled: string;
+  amount?: string;
+  filled?: string;
 }): { filled: string; amount: string; unfilled: string } | null {
   if (!STATUSES_ENDING_UNFILLED_PART_CANCELLED.has(order.status)) return null;
   if (typeof order.amount !== 'string' || typeof order.filled !== 'string') return null;
