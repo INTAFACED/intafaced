@@ -287,6 +287,13 @@ describe('the settings dialog', () => {
     await act(async () => undefined);
     expect(held.orders).toEqual({ perpetual: { timeInForce: 'IOC' }, spot: { timeInForce: 'ALO' } });
     draw();
+    const spotUnit = testId('perps-settings-unit-spot')!;
+    expect(listed(spotUnit)).toEqual(['Base asset', 'Dollars (quote currency)']);
+    choose(spotUnit, 'quote');
+    await act(async () => undefined);
+    expect(held.orders?.spot).toEqual({ timeInForce: 'ALO', sizeUnit: 'quote' });
+    draw();
+    expect(testId('perps-settings-unit-spot')!.dataset.value).toBe('quote');
     act(() => testId('perps-settings-orders-reset')!.click());
     await act(async () => undefined);
     expect(held).toEqual({ chart: { mode: 'line' } });
