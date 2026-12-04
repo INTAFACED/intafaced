@@ -123,7 +123,7 @@ function render(
   );
 }
 
-describe('the F key over one market’s panel flattens that market alone (#13061)', () => {
+describe('the F key over one market’s panel flattens that market alone', () => {
   it('cancels and closes ETH only, leaves BTC as it is, and reads all clear on ETH while BTC stays open', async () => {
     const run = vi.fn<RunAction>(async (intent) => {
       if (intent.kind === 'cancel_orders') {

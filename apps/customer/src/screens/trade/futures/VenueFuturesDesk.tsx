@@ -191,7 +191,7 @@ export interface DeskKeys {
    */
   trade: (side: 'buy' | 'sell', type: 'market' | 'limit', on?: VenueMarket) => void;
   focusSize: () => void;
-  /** The flatten hold; with a market, that market's open orders and position alone (#13061). */
+  /** The flatten hold; with a market, that market's open orders and position alone. */
   holdFlatten: (only?: string) => void;
   letGoFlatten: () => void;
 }
@@ -450,7 +450,6 @@ function Contracts({
   const breakeven = useBreakeven(owner ?? '', reloadAccount);
   // A phone: the ticket is far below the chart, so Long and Short wait at the bottom and bring it into view.
   const ticketHandle = useRef<TicketHandle | null>(null);
-  // What the ticket does once it is drawn on the market the desk is moving to (a ladder's price, a trading key over another panel).
   const pendingTicket = useRef<((h: TicketHandle) => void) | null>(null);
   const takeTicket = useCallback((h: TicketHandle | null) => {
     ticketHandle.current = h;

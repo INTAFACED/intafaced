@@ -41,7 +41,7 @@ export type FlattenLeg =
 
 /**
  * The cancels first (an order resting against a position never fills into the close), then one close per position; with
- * `only`, that market's alone (the F key over one market's panel, #13061), else the whole account's.
+ * `only`, that market's alone (the F key over one market's panel), else the whole account's.
  */
 export function planLegs(
   orders: readonly VenueOrder[],

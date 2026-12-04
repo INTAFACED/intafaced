@@ -1082,33 +1082,19 @@ describe("/trade/perps's layouts", () => {
     expect(panelMarket('perps-ticket')).toBe('SOL-PERP');
   });
 
-  describe('the trading keys act on the market of the chart, ladder or asset panel in use (#13061)', () => {
-    const ETH_LONG: VenuePosition = {
-      symbol: 'ETH-PERP',
-      side: 'long',
-      size: '2',
-      entryPrice: '2900',
-      markPrice: '3000',
-      unrealisedPnl: '200',
-      marginMode: 'isolated',
-      margin: '600',
-      leverageBps: 100000,
-      liquidationPrice: { known: true, value: '2700' },
-      maintenanceMargin: { known: true, value: '60' },
-    };
-    // A resting ETH limit buy, beside the BTC one every test here starts with.
+  describe('the trading keys act on the market of the chart, ladder or asset panel in use', () => {
+    // An ETH long and a resting ETH buy, each the BTC row every test here starts with on another market; keyed by its own client id.
+    const ethLong = (): VenuePosition => ({ ...mockState.positions[0]!, symbol: 'ETH-PERP', size: '2' });
     const ethOrder = (): VenueOrder => ({
       ...mockState.orders[0]!,
       symbol: 'ETH-PERP',
-      venueOrderId: '8',
       venueClientOrderId: '0xdef',
-      price: '2800',
       amount: '1',
       remaining: '1',
     });
     /** The Two charts layout, its second chart (its own link group) moved to ETH, and that chart pointed at. */
     function ethChartInUse() {
-      mockState.positions = [mockState.positions[0]!, ETH_LONG];
+      mockState.positions = [mockState.positions[0]!, ethLong()];
       mockState.orders = [mockState.orders[0]!, ethOrder()];
       history.replaceState(null, '', '/trade/perps?symbol=BTC-PERP');
       render(perps());
@@ -1155,7 +1141,7 @@ describe("/trade/perps's layouts", () => {
 
     it('with no chart, ladder or asset panel in use, F acts on the desk’s own market alone', async () => {
       signed.mockResolvedValue({ kind: 'rejected', reason: 'TEST: not sent on' });
-      mockState.positions = [mockState.positions[0]!, ETH_LONG];
+      mockState.positions = [mockState.positions[0]!, ethLong()];
       mockState.orders = [mockState.orders[0]!, ethOrder()];
       history.replaceState(null, '', '/trade/perps?symbol=BTC-PERP');
       render(perps());

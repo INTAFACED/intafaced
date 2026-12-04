@@ -84,8 +84,7 @@ export function FlattenHold({
   const unanswered = useRef(new Map<string, string>());
   const closeId = (p: VenuePosition) => `${p.symbol}:${p.side}:${p.size}`;
   const exitDoorKeys = useRef(new Map<string, string>());
-  // The market the hold under way flattens alone (the F key's, #13061); null for the whole account, as the button does.
-  const scope = useRef<string | null>(null);
+  const onlyMarket = useRef<string | null>(null);
   const [scoped, setScoped] = useState<string | null>(null);
 
   const anything = positions.length > 0 || orders.length > 0;
@@ -178,7 +177,7 @@ export function FlattenHold({
   async function settle() {
     const read = await readAccount();
     if (!('failed' in read)) show(cancelsGoneAreDone(live.current, read.orders));
-    setVerdict(verdictOf(read, scope.current));
+    setVerdict(verdictOf(read, onlyMarket.current));
     onSettled();
   }
 
@@ -214,7 +213,7 @@ export function FlattenHold({
             worst: tick ? closeWorst(p, tick, closeSlippageBps) : p.markPrice,
           };
         },
-        scope.current,
+        onlyMarket.current,
       );
       show(plan);
       for (const leg of plan) await send(leg, { retry: false });
@@ -243,7 +242,7 @@ export function FlattenHold({
   const start = (only: string | null = null) => {
     if (running.current || timer.current) return;
     if (only === null ? !anything : !positions.some((p) => p.symbol === only) && !orders.some((o) => o.symbol === only)) return;
-    scope.current = only;
+    onlyMarket.current = only;
     setScoped(only);
     setHolding(true);
     timer.current = setTimeout(() => {

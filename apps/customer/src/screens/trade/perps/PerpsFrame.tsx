@@ -160,7 +160,6 @@ export function PerpsFrame(parts: DeskParts) {
     if (from === 'scratch') setGallery(true);
   };
   useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (e) => layoutKey(e, move, setAdding));
-  // The chart, ladder or asset panel last pointed at or focused (by its box): the trading keys act on its market (#13061).
   const [inUse, setInUse] = useState<string | null>(null);
   const markInUse = (e: Event) => {
     const box = e.target instanceof Element ? e.target.closest<HTMLElement>('.pd-box[data-box]') : null;
@@ -991,7 +990,7 @@ function LayoutPanel({
   );
 }
 
-/** The panels whose market the trading keys act on while one is in use: the chart, the ladder and the asset panel (#13061). */
+/** The panels whose market the trading keys act on while one is in use: the chart, the ladder and the asset panel. */
 const KEY_PANELS: readonly string[] = ['chart', 'depth', 'asset'];
 
 /** The panel that holds the risk totals and the flatten hold: the account's, else the first of these the desk has. */
