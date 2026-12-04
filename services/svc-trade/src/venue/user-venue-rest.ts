@@ -225,15 +225,23 @@ function idempotencyHeader(req: FastifyRequest): string | undefined {
   return Array.isArray(v) ? v.join(',') : v;
 }
 
+/**
+ * A refusal in the door's REST shape. A venue read held for the venue's request limit (`retryAfterMs`) is a wait with a
+ * known end, not a refusal: it is said as `retry-after` and `retryAfterSeconds`, so the app asks again by itself.
+ */
 export function venueRefusalReply(reply: FastifyReply, err: unknown) {
   const notSent = refusedBeforeSending(err) ? { sent: false as const } : {};
   if (err instanceof VenueRefusalError) {
     const down = err.refusal.code === 'venue_down';
+    const held = down && typeof err.refusal.retryAfterMs === 'number' && err.refusal.retryAfterMs > 0;
+    const retryAfterSeconds = held ? Math.ceil((err.refusal.retryAfterMs ?? 0) / 1000) : null;
+    if (retryAfterSeconds !== null) reply.header('retry-after', String(retryAfterSeconds));
     return reply.code(down ? 503 : 422).send({
       code: down ? 'ExchangeNotAvailable' : 'InvalidOrder',
       message: err.refusal.detail,
       intafacedCode: `trade.venue.${err.refusal.code}`,
       refusal: err.refusal,
+      ...(retryAfterSeconds !== null ? { retryAfterSeconds } : {}),
       ...notSent,
     });
   }
