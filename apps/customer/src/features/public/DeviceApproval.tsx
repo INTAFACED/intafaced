@@ -9,6 +9,7 @@ import { validAuthSession } from './public-auth-guards';
 import { deviceApprovalCopy } from './device-approval-copy';
 import { IDENTITY_AUTH_DEVICE_COMPLETE, IDENTITY_AUTH_DEVICE_APPROVE } from '@intafaced/contracts/identity-auth-procedures';
 import { localeTime } from '@intafaced/i18n/display';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 
@@ -161,11 +162,7 @@ export function DeviceApproval({
         (refusal.code === 'codeMissing' || worded(refusal.code) ? (
           <div className="lt-refusal" role="alert">
             <p className="lt-refusal-body">{refusal.code === 'codeMissing' ? t('codeMissing') : t(refusal.code as Worded)}</p>
-            {refusal.code !== 'codeMissing' && (
-              <small className="lt-ref" lang="zxx">
-                {refusal.code}
-              </small>
-            )}
+            {refusal.code !== 'codeMissing' && <RefusalReference code={refusal.code} />}
           </div>
         ) : (
           <FailureNote result={refusal} />

@@ -188,7 +188,10 @@ describe("the desk's own-wallet reads", () => {
     const { api, asked } = door({ ...STATUS, walletReads: NAMED });
     const read = await venueApi(api).accountSummary(OWNER);
     expect(asked).toEqual([]);
-    expect(sent.map((s) => s.body)).toEqual([{ type: 'clearinghouseState', user: OWNER.toLowerCase() }]);
+    expect(sent.map((s) => s.body)).toEqual([
+      { type: 'clearinghouseState', user: OWNER.toLowerCase() },
+      { type: 'userAbstraction', user: OWNER.toLowerCase() },
+    ]);
     expect(read.ok && read.data.value).toMatchObject({ equity: '125.5', free: '100.25', usedMargin: '0', maintenanceMargin: '12.55' });
     const plain = door(STATUS);
     await venueApi(plain.api).accountSummary(OWNER);
