@@ -6,7 +6,8 @@ import { businessReadyPerson, openBusiness, uuidOf, verifiedBusiness } from './m
 import { DEVICE_KEY, EDGE, ORIGIN } from './stack.mjs';
 import { chooseLayout, pageRow, search, searchGroup, settledSearch } from './header-search.mjs';
 import { rooms } from '../../src/app/navigation.ts';
-import { isHiddenPath } from '../../src/app/feature-registry.ts';
+import { features, isHiddenPath } from '../../src/app/feature-registry.ts';
+import { matchPath } from '../../src/app/path-match.ts';
 
 // J-home-ia-13, in the running app (docs/roadmap/journeys.json): I reach a parked or blocked room and read its blocker.
 // Tests titled "J-home-ia-13 #<n>" prove a whole step, on the full app (the stack's build, not the hosted beta's): the
@@ -147,16 +148,70 @@ test(`${J} #1 in Simple then in Pro the dropdowns are complete: /bank is its own
   // their own: the room they open is named here.
   const ROOM_NAME = { '/quant/editor': 'Code editor', '/trade/orders': 'Order history' };
   const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // Each blocked Advanced row (its feature-registry row is `blocked`, apps/customer/src/app/feature-registry.ts) opens to its
+  // own room, which says what it waits for. The words are the room's own copy, for this person: signed in, not verified.
+  // `heading` is the room's h1; `says` is each sentence it shows. Rows blocked only because no journey proves them yet
+  // (Spending, Execution, Algo dev) name no blocker in the room: they open to their own honest state, named here.
+  // None of these rooms carries a `data-blocker` mark (only the Web3 rooms and More's tiles do), so the words are checked.
+  const BLOCKED = {
+    // Its reads need a verified person, so it opens to the verification refusal (apps/customer/src/shared/verify-first.tsx).
+    '/uc/withdraw/address': { heading: 'Withdrawal addresses', says: ['Verify your identity first'], verify: true },
+    '/bank/ramps': { heading: 'Ramps', says: ['No payment provider is connected.'] },
+    '/bank/analytics': { heading: 'Analytics', says: ['Nothing to analyse yet'] },
+    '/bank/business': {
+      heading: 'Business approvals',
+      says: ['Accounts for a registered company need business verification, which isn’t offered.'],
+    },
+    '/trade/options': { heading: 'Options', says: ['The rule for which asset settles an option is not published.'] },
+    '/trade/copy': { heading: 'Copy trading', says: ['Verify your identity first'], verify: true },
+    '/otc': {
+      heading: 'Quote desk',
+      says: ['Verify your identity first', 'The desk status couldn’t be read, so the desk is treated as closed.'],
+      verify: true,
+    },
+    '/execution': { heading: 'Execution', says: ['Scheduling active'] },
+    '/quant': { heading: 'Algo dev', says: ['Simulated only. Every figure here is a simulation, never live performance.'] },
+    '/quant/editor': { heading: 'Code editor', says: ['The engines behind these rooms are not built in this build.'] },
+  };
+  const blockedRow = (href) =>
+    features.find(
+      (feature) =>
+        feature.status === 'blocked' && feature.paths.some((pattern) => pattern === href || matchPath(pattern, href) !== undefined),
+    );
+  // The table is every Advanced row the registry marks blocked, and only those.
+  expect(
+    advanced
+      .map(({ href }) => href.split('?')[0])
+      .filter((href) => blockedRow(href))
+      .sort(),
+    'the blocked Advanced rows',
+  ).toEqual(Object.keys(BLOCKED).sort());
   for (const { href, title } of advanced) {
     expect(title, `${href} has a title in its row`).not.toBe('');
     await page.goto(href);
     await expect(page, `${href} by address`).toHaveURL(new RegExp(`${escape(href.split('?')[0])}(\\?|$)`));
-    await expect(page.locator('main'), `${href} by address`).not.toBeEmpty();
+    const heading = page.locator('main h1').first();
+    await expect(heading, `${href} opens a room of its own`).toBeVisible();
+    await expect(heading, `${href} opens a room of its own`).not.toHaveText(/page not found/i);
+    await expect(page.locator('main'), `${href}: never "coming soon"`).not.toContainText(/coming soon/i);
     if (BUSINESS_ONLY.has(href)) continue;
     await page.goto('/home');
     const name = ROOM_NAME[href] ?? title;
     const panel = await search(page, name);
     await expect(panel.getByRole('option', { name: new RegExp(escape(name)) }).first(), `${name} (${href}) by search`).toBeVisible();
+  }
+
+  // Each blocked Advanced row, by its address, opens its own room and says what it waits for.
+  for (const [href, { heading, says }] of Object.entries(BLOCKED)) {
+    await page.goto(href);
+    await expect(page.locator('main h1').first(), `${href} opens its own room`).toHaveText(heading);
+    for (const words of says)
+      await expect(page.locator('main').getByText(words, { exact: false }).first(), `${href} says "${words}"`).toBeVisible();
+  }
+  // The rooms that wait for a verified person say so in the verification refusal itself.
+  for (const href of Object.keys(BLOCKED).filter((path) => BLOCKED[path].verify)) {
+    await page.goto(href);
+    await expect(page.locator('main [data-refusal="verify"]').first(), `${href} names verification as what it waits for`).toBeVisible();
   }
 
   // On a phone the same five doors sit in the bottom bar, in the same order, More included.
