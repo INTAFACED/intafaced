@@ -161,6 +161,23 @@ test(`${J} #1 in Simple then in Pro the dropdowns are complete: /bank is its own
     await expect(panel.getByRole('option', { name: new RegExp(escape(name)) }).first(), `${name} (${href}) by search`).toBeVisible();
   }
 
+  // Rooms Trade's dropdown no longer lists stay reachable by address and by search. The trading account is a panel of the
+  // workspace and the spot desk opens from its market, so search finds them by the workspace and by the market.
+  const LEFT_THE_MENU = [
+    ['/trade', 'Markets'],
+    ['/trade/futures', 'Futures'],
+    ['/trade/futures?open=account', 'Futures'],
+    ['/trade/spot/BTC-USDT', 'BTC/USDT'],
+  ];
+  for (const [href, name] of LEFT_THE_MENU) {
+    await page.goto(href);
+    await expect(page, `${href} by address`).toHaveURL(new RegExp(`${escape(href.split('?')[0])}(\\?|$)`));
+    await expect(page.locator('main'), `${href} by address`).not.toBeEmpty();
+    await page.goto('/home');
+    const panel = await search(page, name);
+    await expect(panel.getByRole('option', { name: new RegExp(`^${escape(name)}`) }).first(), `${name} (${href}) by search`).toBeVisible();
+  }
+
   // On a phone the same five doors sit in the bottom bar, in the same order, More included.
   await page.setViewportSize({ width: 390, height: 844 });
   const phoneBar = page.getByRole('navigation', { name: 'Customer doors on phone', exact: true });
