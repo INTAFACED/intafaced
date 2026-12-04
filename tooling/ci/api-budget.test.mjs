@@ -183,8 +183,8 @@ test('the merge seal job allows the wait, and its time limit holds it', () => {
   const seal = yml.slice(yml.indexOf('\n  seal:'));
   assert.ok(waitOf(seal) >= 60, 'any reset is at most an hour away');
   assert.ok(limitOf(seal) >= 60 + 20 + waitOf(seal), 'the inputs, the review and one wait');
-  const now = yml.slice(yml.indexOf('\n  now:'), yml.indexOf('\n  seal:'));
-  assert.ok(waitOf(now) >= 60 && limitOf(now) > waitOf(now));
+  // The job before it never waits: an edit's earlier green App check would stand meanwhile. It fails, and the seal opens a new one.
+  assert.ok(Number.isNaN(waitOf(yml.slice(yml.indexOf('\n  now:'), yml.indexOf('\n  seal:')))));
 });
 
 test('every Start the seal waits for any reset, inside its time limit', () => {

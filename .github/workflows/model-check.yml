@@ -59,12 +59,12 @@ jobs:
           # Read from git, never the API, so a spent hourly budget can't fail it: a pull request's checkout is its merge
           # commit, whose first parent is the base. A rename counts under both names.
           case "$EVENT" in
-            pull_request) git diff --no-renames --name-only HEAD^1 HEAD > "$changed" ;;
+            pull_request) git diff -z --no-renames --name-only HEAD^1 HEAD | tr "\0" "\n" > "$changed" ;;
             push)
               if [ -z "$BEFORE" ] || [ "$BEFORE" = 0000000000000000000000000000000000000000 ]; then all=true
               else
                 git fetch --quiet --no-tags --depth=1 origin "$BEFORE"
-                git diff --no-renames --name-only "$BEFORE" "$AFTER" > "$changed"
+                git diff -z --no-renames --name-only "$BEFORE" "$AFTER" | tr "\0" "\n" > "$changed"
               fi ;;
             *) all=true ;;
           esac
