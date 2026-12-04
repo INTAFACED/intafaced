@@ -226,6 +226,7 @@ export function PerpsFrame(parts: DeskParts) {
             )
           : null}
         {parts.alerts}
+        {parts.question}
         {unkept ? (
           <p className="pd-unkept" role="status" data-testid="perps-layouts-unkept">
             {t('Layouts not kept')}
