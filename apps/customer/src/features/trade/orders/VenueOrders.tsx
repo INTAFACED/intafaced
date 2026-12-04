@@ -706,7 +706,7 @@ function percentOf(a: string, b: string): string | null {
  * (another person's, or none) reads "Order not found", the same either way. The sheet sits beside the desk, never over
  * the order ticket and its wallet, and its Close goes back to the order list.
  */
-export function VenueOrderSheet({
+function VenueOrderSheet({
   clientOrderId,
   owner,
   status,
