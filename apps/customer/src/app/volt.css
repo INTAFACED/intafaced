@@ -129,6 +129,8 @@
 }
 :root .tb-right {
   gap: 1.7143rem;
+  /* In a narrow window the search field gives up its width, so the bell and the account menu stay in view. */
+  min-inline-size: 0;
 }
 :root .tb-search {
   block-size: 2.2857rem;
@@ -140,8 +142,16 @@
 @media (min-width: 62.5rem) {
   :root .tb-search {
     inline-size: 18.2143rem;
+    /* Its words would hold it wide: it may close up to its glass. */
+    min-inline-size: 2.2857rem;
     padding-inline: 0.8571rem;
     font-size: 0.9286rem;
+  }
+}
+/* Under 1200px the field has no room for its shortcut beside its words. */
+@media (max-width: 74.9375rem) {
+  :root .tb-search kbd {
+    display: none;
   }
 }
 @media (max-width: 62.4375rem) {
