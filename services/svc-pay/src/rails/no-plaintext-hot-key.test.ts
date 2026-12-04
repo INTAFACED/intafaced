@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { MemoryBroadcastStore } from './broadcast-store.js';
+import { BroadcastClosedError, MemoryBroadcastStore } from './broadcast-store.js';
 import { tryLiveChainFromEnv } from './posture.js';
 import { CryptoNativeAdapter } from './crypto-native.js';
 import { SignerUnsetError } from './evm-signer.js';
@@ -56,8 +56,9 @@ describe('the plaintext hot-wallet key path is gone', () => {
     await expect(
       chain.send({ idempotencyKey: 'payout:watch-only:1', to: '0x00000000000000000000000000000000000000aa', assetId: 'ETH', amount: 1n }),
     ).rejects.toThrow(/pay\.signer_unset/);
-    // Refused before any claim: the key is still free, so nothing is left pending.
-    expect(await broadcasts.claim('payout:watch-only:1')).toEqual({ kind: 'mine' });
+    // The refusal closes the key, so no replica that does hold a signer can send under it afterwards.
+    expect(await broadcasts.claim('payout:watch-only:1')).toEqual({ kind: 'closed' });
+    await expect(broadcasts.putSigned('payout:watch-only:1', '0x02f8')).rejects.toBeInstanceOf(BroadcastClosedError);
   });
 
   it('a watch-only chain never calls a send a signer journalled earlier refused: its outcome stays unknown', async () => {

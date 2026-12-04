@@ -561,10 +561,8 @@ export class EvmLiveChain implements CryptoChainPort {
     // sendRaw → put hash → wait. isAddress after claim left a permanent
     // __pending__ poison on a bad `to`. Signed bytes land before any broadcast
     // RPC so crash-resume rebroadcasts the identical payload (not a second spend).
-    if (!this.signer) {
-      const journalled = (await this.broadcasts.get(request.idempotencyKey)) ?? (await this.broadcasts.hasSigned(request.idempotencyKey));
-      if (journalled)
-        throw new Error(`send ${request.idempotencyKey} was signed before this chain went watch-only; its outcome is unknown`);
+    if (!this.signer && (await this.broadcasts.close(request.idempotencyKey)) === 'held') {
+      throw new Error(`send ${request.idempotencyKey} was signed before this chain went watch-only; its outcome is unknown`);
     }
     const { signer, wallet } = this.requireSigner();
     if (!isAddress(request.to)) {
