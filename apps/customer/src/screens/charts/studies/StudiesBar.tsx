@@ -67,6 +67,8 @@ export interface StudiesBarProps {
   treeSlot?: HTMLElement | null;
   /** Kept with the account instead of on this device (the perp desk): the studies as it holds them, and a change to them. */
   account?: AccountStudies;
+  /** What a chart nobody has studied yet starts with; absent, Volume. */
+  fresh?: StudyStore;
   /** The perp desk's Indicators menu: its own rows in place of the bar's keys; the values and panes show while managing. */
   menu?: {
     managing: boolean;
@@ -333,12 +335,13 @@ export function StudiesBar({
   group,
   treeSlot = null,
   account,
+  fresh = FRESH_STORE,
   menu,
 }: StudiesBarProps) {
   const words = useWords();
   const { t, word } = words;
   const { userId } = useSession();
-  const [deviceStore, setDeviceStore] = useDeviceSetting<StudyStore>(storeKey(userId, workbench), FRESH_STORE, isStudyStore);
+  const [deviceStore, setDeviceStore] = useDeviceSetting<StudyStore>(storeKey(userId, workbench), fresh, isStudyStore);
   const store = account?.store ?? deviceStore;
   const setStore = account?.change ?? setDeviceStore;
   const [adding, setAdding] = useState(false);
