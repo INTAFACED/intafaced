@@ -14,11 +14,12 @@ import { ReadProblem, TestMark, VENUE_POLL_MS } from '../../../features/trade/ve
 import { displayAmount } from '../../../shared/money';
 import { useBalance, useDeskView } from '../futures/desk-view';
 import {
-  coinOf,
   NOT_OFFERED,
   RANGE_NAME,
   RANGE_WORD,
   RANGES,
+  perpUnit,
+  rangeChange,
   timeText,
   todayChange,
   useAccountHistory,
@@ -54,8 +55,8 @@ function OwnPnl({ status, owner }: { status: VenueUp; owner: string }) {
   const read = useAccountHistory(owner, range);
   const equity = summary.data?.value ?? null;
   const history = read.data?.value ?? null;
-  const asset = coinOf(history?.asset ?? '');
-  const change = todayChange(history?.pnl ?? null);
+  const asset = perpUnit(history?.asset ?? '');
+  const change = range === 'day' ? todayChange(history?.pnl ?? null) : rangeChange(history?.pnl ?? null);
   const sign = change === null ? 'flat' : signOf(change);
   const tone = hideBalances ? 'flat' : sign;
   const problem = read.failure?.code === NOT_OFFERED ? null : read.failure;
@@ -78,7 +79,7 @@ function OwnPnl({ status, owner }: { status: VenueUp; owner: string }) {
         <section aria-label={t('Value')}>
           <p className="pdl-note">{t('Value')}</p>
           <p className="pdl-figure lt-num" data-testid="perps-pnl-value">
-            {equity ? `${shown(displayAmount(equity.equity, 2))} ${coinOf(equity.asset)}` : '—'}
+            {equity ? `${shown(displayAmount(equity.equity, 2))} ${perpUnit(equity.asset)}` : '—'}
           </p>
           <TimeLine
             label={words('Value chart', { range: words(RANGE_NAME[range]) })}

@@ -190,6 +190,29 @@ describe("the account's value and P&L", () => {
     expect(byId('perps-pnl-change')?.dataset.direction).toBe('down');
   });
 
+  it("the day's P&L is since 00:00 UTC, not the venue's rolling day: 0 yesterday, 50 at the start of today, 60 now is +10 (#12971)", async () => {
+    const pnl24 = [
+      { at: '2026-11-30T10:00:00Z', value: '0' },
+      { at: '2026-12-01T00:00:00Z', value: '50' },
+      { at: AT, value: '60' },
+    ];
+    state.history.day = {
+      ok: true,
+      data: {
+        asOf: AT,
+        value: venueAccountHistorySchema.parse({
+          range: 'day',
+          asset: 'USDC',
+          accountValue: { known: false },
+          pnl: { known: true, value: pnl24 },
+        }),
+      },
+    };
+    await render(pnl());
+    expect(byId('perps-pnl-change')?.textContent).toBe('+10 USDC');
+    expect(byId('perps-pnl-change')?.dataset.direction).toBe('up');
+  });
+
   it('privacy mode masks every figure and the readout, and the colour says nothing', async () => {
     state.history.day = history('day', ['1700', '1769.417'], ['0', '69.417']);
     await render(pnl(), true);

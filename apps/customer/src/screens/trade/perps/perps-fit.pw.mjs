@@ -225,7 +225,12 @@ const PRESETS = [
 /** The account's value and P&L over each range and its closed trades, which the demo world leaves out (TEST figures). */
 async function publishAccount(page) {
   const at = (hours) => new Date(DEMO_NOW - hours * 3_600_000).toISOString();
-  const line = (values) => ({ known: true, value: values.map((value, i) => ({ at: at((values.length - i) * 2), value })) });
+  // Today's points from 00:00 UTC, the day the desk's day P&L counts from.
+  const dayStart = Math.floor(DEMO_NOW / 86_400_000) * 86_400_000;
+  const line = (values) => ({
+    known: true,
+    value: values.map((value, i) => ({ at: new Date(dayStart + i * 45 * 60_000).toISOString(), value })),
+  });
   await page.route(/\/api\/v1\/venue\/account-history/, (route) =>
     route.fulfill({
       json: {
@@ -439,6 +444,8 @@ for (const { width, height } of [
     await page.route(/\/api\/v1\/markets(\?|$)/, (route) => route.fulfill({ json: testChain }));
     await page.route(/\/options\.policy(\?|$)/, (route) => route.fulfill({ json: { result: { data: OPTIONS_POLICY } } }));
     await page.route(/\/options\.catalogue(\?|$)/, (route) => route.fulfill({ json: { result: { data: OPTIONS_CATALOGUE } } }));
+    // The paper contracts have never traded: svc-trade's candles for them are none.
+    await page.route(/\/api\/v1\/ohlcv\/TEST-BTC-/, (route) => route.fulfill({ json: [] }));
     await page.goto('/trade/perps');
     await connectDemoWallet(page, { signedIn: true });
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
@@ -495,6 +502,15 @@ for (const { width, height } of [
     const panel = await chain.boundingBox();
     await shot('option-returns');
     expect(line.y + line.height).toBeLessThanOrEqual(panel.y + panel.height + 0.5);
+    // The chart is now the contract's own: with no trade it draws nothing and says so; Sell to open brings the ticket
+    // up at the bid.
+    const contractChart = page.getByTestId('perps-contract-chart');
+    await expect(contractChart).toContainText('No trade on this contract, so there is no price history to draw.');
+    await expect(contractChart.locator('svg')).toHaveCount(0);
+    await shot('contract-chart');
+    await contractChart.getByRole('button', { name: /^Sell to open/ }).click();
+    await expect(ticket.getByLabel('Limit price')).toHaveValue('1830');
+    await ticket.getByRole('button', { name: 'Close the option ticket' }).click();
   });
 
 // On a phone the positions stack as cards, and the headers they hide must still leave a sort key a finger can
@@ -970,7 +986,7 @@ for (const { width, height, wallet } of [
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 
     const panel = page.getByTestId('perps-account');
-    await expect(panel.getByRole('heading', { name: /Venue account/ })).toBeVisible();
+    await expect(panel.getByRole('heading', { name: /Perp account/ })).toBeVisible();
     if (wallet) await expect(panel.getByTestId('perps-account-equity')).toContainText('USDC');
     else await expect(panel).toContainText('Connect the wallet your venue account belongs to, and its equity shows here.');
 
@@ -1331,7 +1347,8 @@ test('desk at 1440x900: the order ticket shows Clear and Review long at its visi
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 
   const ticket = page.getByTestId('perps-ticket');
-  await ticket.getByRole('group', { name: 'Order types' }).getByRole('button', { name: 'Limit', exact: true }).click();
+  await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
+  await ticket.getByRole('option', { name: 'Limit', exact: true }).click();
   await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill('59000');
   await ticket.getByRole('textbox', { name: /^Size/ }).fill('0.01');
   const clear = ticket.getByTestId('perps-ticket-clear');
@@ -1417,7 +1434,8 @@ for (const [width, height, place] of [
     else await page.getByTestId('perps-chart-long').click();
     await expect(page.getByTestId('perps-floating-ticket')).toHaveCount(place === 'docked' ? 0 : 1);
     const ticket = page.getByTestId('perps-ticket');
-    await ticket.getByRole('group', { name: 'Order types' }).getByRole('button', { name: 'Limit', exact: true }).click();
+    await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
+    await ticket.getByRole('option', { name: 'Limit', exact: true }).click();
     await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill('50000');
     await ticket.getByRole('textbox', { name: /^Size/ }).fill('2');
     const review = ticket.getByRole('button', { name: 'Review long' });
@@ -1576,6 +1594,9 @@ for (const { width, height } of [
 
     const keys = rows.nth(1).locator('.pdm-row-keys');
     const remove = keys.getByRole('button', { name: 'Remove XSTK-PERP from Majors' });
+    // On a phone the page scrolls: the row in the middle of the window, as a person scrolls to it, so its whole card is
+    // on screen before the pointer.
+    if (width < 1024) await rows.nth(1).evaluate((row) => row.scrollIntoView({ block: 'center' }));
     await rows
       .nth(1)
       .getByRole('button', { name: /^XSTK-PERP · / })
@@ -2056,9 +2077,7 @@ test('desk at 1440x900: one turn of the wheel over the last column rests on the 
   await expect(ticket).not.toBeInViewport();
 });
 
-test('desk at 390x844: one open order’s names are drawn once, and nothing shows between the Long and Short bar and the dock', async ({
-  page,
-}) => {
+test('desk at 390x844: one open order’s names are drawn once, and no Long and Short bar is pinned over the dock', async ({ page }) => {
   await openDesk(page, 390, 844, () =>
     page.route(/\/api\/v1\/venue\/orders\/open(\?|$)/, (route) => {
       const r = route.request();
@@ -2072,13 +2091,113 @@ test('desk at 390x844: one open order’s names are drawn once, and nothing show
   const names = await blotter.locator('thead').first().boundingBox();
   expect(names?.height ?? 0, 'the column names above the one order').toBeLessThanOrEqual(1);
 
-  const seen = await page.getByTestId('venue-phone-bar').evaluate((bar) => {
-    const dock = document.querySelector('.mobile-doors').getBoundingClientRect();
-    const keys = bar.lastElementChild.getBoundingClientRect();
-    const between = document.elementFromPoint(innerWidth / 2, (keys.bottom + dock.top) / 2);
-    return bar.contains(between);
+  // The desk's one Long and Short is the book's, in the page: nothing is pinned above the dock for text to show around.
+  await expect(page.getByTestId('venue-phone-bar')).toHaveCount(0);
+});
+
+// On a 390x844 phone (issue 12911): one Long and one Short, the book's with its size, under the chart. The chart's own
+// pair waits while the book shows, and no bar is pinned over the page's foot to cover the book. The one pair works: Long
+// brings the ticket up on the long side.
+test('desk at 390x844: one Long and Short bar shows, the book’s, and it brings the ticket up', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
   });
-  expect(seen, 'the bar’s own surface fills the gap above the dock').toBe(true);
+  await page.goto('/trade/perps');
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+  await expect(page.getByTestId('perps-book-long')).toBeVisible();
+  const bars = await page.evaluate(() =>
+    ['perps-chart-long', 'perps-chart-short', 'perps-book-long', 'perps-book-short', 'venue-phone-bar'].map((id) => {
+      const el = document.querySelector(`[data-testid="${id}"]`);
+      if (!el) return [id, 'absent'];
+      const r = el.getBoundingClientRect();
+      return [id, r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden' ? 'shown' : 'hidden'];
+    }),
+  );
+  expect(bars).toEqual([
+    ['perps-chart-long', 'hidden'],
+    ['perps-chart-short', 'hidden'],
+    ['perps-book-long', 'shown'],
+    ['perps-book-short', 'shown'],
+    ['venue-phone-bar', 'absent'],
+  ]);
+  if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/one-bar-390.png` });
+  await page.getByTestId('perps-book-long').click();
+  const ticket = page.getByTestId('perps-ticket');
+  await expect(ticket).toBeInViewport();
+  await expect(ticket.getByRole('button', { name: /^Review long/ })).toBeVisible();
+});
+
+// On a 390x844 phone (issue 12911): the shown layout's tab lies whole inside the layout strip: after a switch to the
+// last layout, and when the desk opens again on it, with nothing scrolled by hand.
+test('desk at 390x844: the shown layout’s tab is whole in the strip after a switch and when the desk opens on it', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await page.goto('/trade/perps');
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+  const layouts = page.getByRole('navigation', { name: 'Layouts' });
+  await expect(layouts.locator('[aria-current="true"]')).toHaveCount(1);
+  const shown = () =>
+    layouts.evaluate((strip) => {
+      const tab = strip.querySelector('[aria-current="true"]').parentElement.getBoundingClientRect();
+      const box = strip.getBoundingClientRect();
+      return {
+        name: strip.querySelector('[aria-current="true"]').textContent,
+        whole: tab.left >= box.left - 0.5 && tab.right <= box.right + 0.5,
+      };
+    });
+  const tabs = await layouts.locator('.tab-main').allTextContents();
+  const last = tabs.at(-1);
+  expect(tabs.length).toBeGreaterThan(2);
+  // The last layout, by its key (Alt and its number), so nothing scrolls the strip but the desk.
+  await page.mouse.click(5, 400);
+  await page.keyboard.press(`Alt+Digit${tabs.length}`);
+  await expect.poll(shown, { timeout: 10_000 }).toEqual({ name: last, whole: true });
+  await page.reload();
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+  await expect.poll(shown, { timeout: 10_000 }).toEqual({ name: last, whole: true });
+  if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/shown-tab-390.png` });
+});
+
+// At a 1440x900 computer with many layouts (issue 12911): each new layout's tab shows whole in the strip as it opens.
+test('desk at 1440x900: each new layout opens with its tab whole in the strip', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await page.goto('/trade/perps');
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+  const layouts = page.getByRole('navigation', { name: 'Layouts' });
+  const seen = () =>
+    layouts.evaluate((strip) => {
+      const tab = strip.querySelector('[aria-current="true"]').parentElement.getBoundingClientRect();
+      const box = strip.getBoundingClientRect();
+      return {
+        count: strip.querySelectorAll('.tab-main').length,
+        more: strip.scrollWidth > strip.clientWidth,
+        whole: tab.left >= box.left - 0.5 && tab.right <= box.right + 0.5,
+      };
+    });
+  const start = (await seen()).count;
+  for (let n = 1; n <= 8; n += 1) {
+    await page.getByTestId('perps-layout-add').click();
+    await page.getByTestId('perps-preset-scratch').click();
+    await expect.poll(seen, { timeout: 10_000 }).toMatchObject({ count: start + n, whole: true });
+  }
+  // The strip did run past its edge, so the check above saw a tab that had to be brought into view.
+  expect((await seen()).more).toBe(true);
 });
 
 // Issue 12846: the chart comes first on a phone, under one row of keys, and the ticket opens over the desk.
