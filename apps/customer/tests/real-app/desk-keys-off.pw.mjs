@@ -42,8 +42,7 @@ async function pressDeskKeys(page) {
   await page.keyboard.press('Shift+B');
   await page.keyboard.press('Shift+S');
   await page.keyboard.down('f');
-  // oxlint-disable-next-line garden/no-wait-for-timeout -- F is held past the flatten hold's 0.65 s: the hold's own length, no event to await
-  await page.waitForTimeout(1_000);
+  await page.clock.runFor(1_000);
   await page.keyboard.up('f');
   await page.keyboard.press(',');
 }
@@ -52,6 +51,8 @@ test('the desk’s single keys turned off in Keyboard shortcuts: B, S and F open
   page,
 }) => {
   test.setTimeout(240_000);
+  // The page's clock runs as usual; it only lets F be held past the flatten hold's 0.65 s without a fixed wait.
+  await page.clock.install();
   const who = await signUp(page, 'dkey');
   await verify(page, who);
   await openVenueDesk(page, who, DESK, testWalletKey());
