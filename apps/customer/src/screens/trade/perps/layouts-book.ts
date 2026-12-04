@@ -98,11 +98,17 @@ function mergeLayouts(stored: DeskPerpsValue | undefined, copy: DeviceCopy): Des
   return { layouts: kept, active };
 }
 
-/** A preset as it ships: its name and its panels where they were. The markets and intervals it shows are no arrangement. */
+/**
+ * A preset as it ships: its name, its panels where they were and its tables as they ship. The markets and
+ * intervals it shows are no arrangement.
+ */
 function untouched({ name, desk }: PerpLayout, names: Record<DeskPerpPresetId, string>, presets: readonly DeskPerpPresetId[]): boolean {
   const preset = presets.find((one) => one === desk.preset);
   if (!preset || name !== names[preset]) return false;
-  const arranged = (one: DeskWorkspaceV2) => [one.panels.map((panel) => [panel.id, panel.type, panel.grid]), one.links?.members];
+  const arranged = (one: DeskWorkspaceV2) => [
+    one.panels.map((panel) => [panel.id, panel.type, panel.grid, panel.settings.tables ?? null]),
+    one.links?.members,
+  ];
   return same(arranged(desk), arranged(DESK_PERP_PRESETS[preset]));
 }
 
