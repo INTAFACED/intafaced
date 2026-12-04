@@ -6,7 +6,7 @@ export const VENUE_FILLS_KEPT = 10_000;
 const DAY_MS = 86_400_000;
 
 /** The UTC day a moment falls on, `2026-12-04`: a day ends at 00:00 UTC, as the daily loss limit's does. */
-export const utcDay = (ms: number): string => new Date(Math.floor(ms / DAY_MS) * DAY_MS).toISOString().slice(0, 10);
+const utcDay = (ms: number): string => new Date(Math.floor(ms / DAY_MS) * DAY_MS).toISOString().slice(0, 10);
 /** The UTC month a moment falls in, `2026-12`. */
 export const utcMonth = (ms: number): string => utcDay(ms).slice(0, 7);
 /** 00:00 UTC on the first of `month`. */
