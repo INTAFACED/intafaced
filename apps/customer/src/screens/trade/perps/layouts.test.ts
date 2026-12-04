@@ -12,6 +12,9 @@ import {
 import {
   activeLayout,
   addPanel,
+  firstTab,
+  phoneTabOf,
+  phoneTabs,
   addRefusal,
   belowOf,
   canRemove,
@@ -479,6 +482,34 @@ describe('a spot desk (#12915)', () => {
 
 // Issue 13101: a phone stacks the chart first; with a step before trading (verify, or a wallet) the account panel, whose
 // main key is that step, follows the chart straight away, and otherwise keeps its place after the positions and orders.
+// Issue 12942: a phone shows one part of the layout at a time, chart first, each panel in exactly one part.
+describe('the phone parts', () => {
+  const parts = (desk: Parameters<typeof phoneTabs>[0], stepFirst = false) =>
+    phoneTabs(desk, stepFirst).map(({ tab, panels }) => [tab, panels.map((one) => one.type)]);
+  it('Trade: chart, order, positions and orders with the account, markets; it opens on the chart', () => {
+    expect(parts(DESK_PERP_PRESETS.trade)).toEqual([
+      ['chart', ['chart']],
+      ['order', ['order-entry']],
+      ['positions', ['positions', 'orders', 'account']],
+      ['markets', ['watchlist']],
+    ]);
+    expect(firstTab(phoneTabs(DESK_PERP_PRESETS.trade))).toBe('chart');
+  });
+  it('a step before trading puts the account under the chart', () => {
+    expect(parts(DESK_PERP_PRESETS.trade, true)[0]).toEqual(['chart', ['chart', 'account']]);
+    expect(phoneTabOf(DESK_PERP_PRESETS.trade, 'account', true)).toBe('chart');
+  });
+  it('every preset shows every panel once, and opens on its chart, else its positions, else its first part', () => {
+    for (const desk of Object.values(DESK_PERP_PRESETS)) {
+      const shown = phoneTabs(desk).flatMap((one) => one.panels);
+      expect(shown.map((one) => one.id).sort()).toEqual(desk.panels.map((one) => one.id).sort());
+      const opens = firstTab(phoneTabs(desk));
+      const tabs = phoneTabs(desk).map((one) => one.tab);
+      expect(opens).toBe(tabs.includes('chart') ? 'chart' : tabs.includes('positions') ? 'positions' : tabs[0]);
+    }
+  });
+});
+
 describe('the phone stack', () => {
   const ids = (stepFirst: boolean) => stackOf(DESK_PERP_PRESETS.trade, stepFirst).map((one) => one.type);
   it('a trader: the chart, the positions and orders, the ticket, then the account and the markets', () => {
