@@ -286,3 +286,34 @@ describe('the perp desk at rest', () => {
     expect(drawn.frame - framesBefore).toBe(1);
   });
 });
+
+describe('dragging a border', () => {
+  it('draws the panels at their new sizes as the pointer moves, and the desk once, when it is let go', async () => {
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ width: 2400, height: 1200 }));
+    root = createRoot(host);
+    const mounted = root;
+    act(() => mounted.render(<PerpsScreen path="/trade/perps" search="?symbol=BTC-PERP" params={{}} />));
+    await pass(3_000);
+    const frame = () => host.querySelector<HTMLElement>('[data-testid="perps-frame"]')!;
+    const border = host.querySelector<HTMLElement>('[aria-label="Resize the order column"]')!;
+    expect(frame().style.gridTemplateColumns).toMatch(/^18fr .* 6fr$/);
+    const point = (type: string, clientX: number) =>
+      act(() => border.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX, pointerId: 1, button: 0 })));
+    const framesBefore = drawn.frame;
+
+    point('pointerdown', 2000);
+    // Ten moves, 30 px each, to the start: three grid steps at 100 px a step.
+    for (let i = 1; i <= 10; i += 1) point('pointermove', 2000 - 30 * i);
+    const framesWhileDragging = drawn.frame - framesBefore;
+    const drawnWhileDragging = frame().style.gridTemplateColumns;
+    point('pointerup', 1700);
+
+    expect(drawnWhileDragging).toMatch(/^15fr .* 9fr$/);
+    // On main every move draws the whole frame.
+    expect(framesWhileDragging).toBe(0);
+    expect(drawn.frame - framesBefore).toBe(1);
+    expect(frame().style.gridTemplateColumns).toMatch(/^15fr .* 9fr$/);
+    expect(border.getAttribute('aria-valuenow')).toBe(String(Math.round((15 / 24) * 100)));
+    rect.mockRestore();
+  });
+});
