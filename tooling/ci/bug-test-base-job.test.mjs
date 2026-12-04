@@ -8,6 +8,7 @@ import { mainRuleSteps, otherRedJobs } from './ci-jobs-seal.mjs';
 
 const ci = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
 const merged = readFileSync(new URL('../../.github/workflows/bug-test-merged.yml', import.meta.url), 'utf8');
+const infra = readFileSync(new URL('../../.github/actions/test-infra/action.yml', import.meta.url), 'utf8');
 const job = (name) => {
   const at = ci.indexOf(`\n  ${name}:\n`);
   assert.notEqual(at, -1, `ci.yml has no job ${name}`);
@@ -39,7 +40,7 @@ export function replayFromMain(text) {
     .slice(1);
   const at = (re) => steps.findIndex((s) => re.test(s));
   const which = at(/node "\$script" --merged "\$PR" --issue "\$ISSUE"/);
-  const infra = at(/^uses: \.\/\.github\/actions\/test-infra$/);
+  const infra = at(/^uses: \.\/\.github\/actions\/test-infra\n\s+with:\n\s+save-cache: 'false'/);
   const move = at(/git checkout -q --detach "\$SHA"/);
   const judge = at(/^name: The test for issue \$\{\{ inputs\.issue \}\} on the code before the fix\n/);
   return (
@@ -85,6 +86,8 @@ test("fails (planted): a replay that runs the branch's copy, runs on a pull requ
       '      - run: pnpm install --frozen-lockfile\n      - uses: ./.github/actions/test-infra\n',
     ),
     merged.replace(' --base HEAD^1 --install', ' --base HEAD^1'),
+    // The test databases' action saving its caches after the fix's code ran (GPT's second read, the shared cache).
+    merged.replace("          save-cache: 'false'", "          save-cache: 'true'"),
     // Main's test databases set up from the fix's checkout: the action moved after the checkout does.
     merged
       .replace('      - uses: ./.github/actions/test-infra\n', '')
@@ -161,4 +164,35 @@ test('a red bug test holds the merge: the seal fails on a red job it does not ot
   const red = otherRedJobs([{ id: 1, name, status: 'completed', conclusion: 'failure' }]);
   assert.deepEqual(red, [`${name} was failure (a job that ran red stays red)`]);
   assert.deepEqual(otherRedJobs([{ id: 1, name, status: 'completed', conclusion: 'skipped' }]), []);
+});
+
+/**
+ * Whether test-infra's text saves no cache in a job that asks it not to: no combined `actions/cache` step (which saves at
+ * the job's end, after any code the job ran), and every save step behind `inputs.save-cache`.
+ */
+export function infraSavesOnlyWhenAsked(text) {
+  const steps = text.split(/\n {4}- /).slice(1);
+  const saves = steps.filter((st) => /uses: actions\/cache\/save@/.test(st));
+  return (
+    /\n {2}save-cache:\n[\s\S]*?default: 'true'\n/.test(text) &&
+    !/uses: actions\/cache@/.test(text) &&
+    saves.length > 0 &&
+    saves.every((st) => /\n\s+if: inputs\.save-cache == 'true' && /.test(st))
+  );
+}
+
+test("test-infra saves its caches only when asked, and never at the job's end", () => {
+  assert.equal(infraSavesOnlyWhenAsked(infra), true);
+});
+
+test('fails (planted): the archives cached by the combined action, or saved whatever the job asked', () => {
+  const combined = infra.replace(
+    'uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0\n      with:\n        path: ${{ runner.temp }}/java-archives',
+    'uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0\n      with:\n        path: ${{ runner.temp }}/java-archives',
+  );
+  const always = infra.replace("if: inputs.save-cache == 'true' && steps.java-archives", 'if: steps.java-archives');
+  for (const text of [combined, always]) {
+    assert.notEqual(text, infra);
+    assert.equal(infraSavesOnlyWhenAsked(text), false);
+  }
 });

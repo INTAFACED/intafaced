@@ -4,6 +4,13 @@ description: >-
   Expects a Postgres service on 5432 and a Redis service on 6379 (the calling job declares them) and a checkout
   with dependencies installed. Writes the test environment to GITHUB_ENV for every later step.
 
+inputs:
+  save-cache:
+    description: >-
+      'false' to restore the cached JDK and Maven archives without saving them: a job that later runs code main did not
+      just review (the merged-fix replay) must leave nothing a later main job restores.
+    default: 'true'
+
 runs:
   using: composite
   steps:
@@ -12,15 +19,16 @@ runs:
     # drop there turned an unrelated PR red (#6860, run 40993912442). Only the archives are cached, once, outside the
     # checkout: each script still checks an archive's checksum before using it and downloads its own on a mismatch,
     # so a changed pin or a bad entry costs a download, never a wrong JDK. The extracted trees and the codec jar are
-    # not cached, so CI keeps proving those build.
-    - name: Cache the pinned JDK and Maven archives
+    # not cached, so CI keeps proving those build. They are saved right after they are fetched, before any test runs.
+    - name: Restore the pinned JDK and Maven archives
       id: java-archives
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ runner.temp }}/java-archives
         key: java-archives-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/sbe-codec/scripts/ensure-toolchain.mjs', 'services/svc-fix/scripts/ensure-toolchain.mjs') }}
 
     - name: Hand the archives to sbe-codec and svc-fix
+      id: hand
       shell: bash
       env:
         HIT: ${{ steps.java-archives.outputs.cache-hit }}
@@ -38,6 +46,7 @@ runs:
           fi
         fi
         if [ -d "$dir" ]; then
+          echo "kept=true" >> "$GITHUB_OUTPUT"
           for tools in packages/sbe-codec/.tools services/svc-fix/.tools; do
             mkdir -p "$tools"
             for archive in jdk.tgz maven.tgz; do
@@ -45,6 +54,13 @@ runs:
             done
           done
         fi
+
+    - name: Save the pinned JDK and Maven archives
+      if: inputs.save-cache == 'true' && steps.java-archives.outputs.cache-hit != 'true' && steps.hand.outputs.kept == 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/java-archives
+        key: java-archives-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/sbe-codec/scripts/ensure-toolchain.mjs', 'services/svc-fix/scripts/ensure-toolchain.mjs') }}
 
     # Each package's Maven repository (.tools/m2: the plugins and dependencies its pom.xml names). Without this every
     # run fetched them all from Maven Central, and Central answering "Could not find artifact" for a known plugin for

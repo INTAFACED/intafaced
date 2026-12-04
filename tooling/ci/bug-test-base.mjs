@@ -222,7 +222,8 @@ export function judgeVitest(absFile, reports) {
 export function judgeNode(absFile, lines) {
   const events = lines.filter((e) => !e.file || e.file === absFile);
   const own = (e) => e.error && (e.error.code === 'ERR_ASSERTION' || OWN_CHECK.test(e.error.name));
-  const caught = events.find((e) => !e.passed && own(e));
+  // A skipped or TODO test's failure is not a check: node:test lets it fail and the run pass.
+  const caught = events.find((e) => !e.passed && !e.skipped && own(e));
   if (caught) return { state: 'caught', why: `${caught.name}: ${caught.error.name}: ${caught.error.message}` };
   const failed = events.filter((e) => !e.passed && !e.skipped);
   // A file that could not load is one failure named after the file, and no test of it ran.
@@ -238,6 +239,16 @@ export function judgeNode(absFile, lines) {
     };
   if (!events.some((e) => e.passed && !e.skipped)) return { state: 'no-tests', why: 'every test in it was skipped' };
   return { state: 'passes', why: `${events.filter((e) => e.passed && !e.skipped).length} test(s) passed` };
+}
+
+/**
+ * A test file's outcome held to its run's exit statuses (#4322): a report saying a check failed counts only when a run
+ * that wrote it failed too. A report is a file any process the tests start can write, so a run that passed cannot have
+ * it show a check failing. Pure.
+ */
+export function agreed(result, statuses) {
+  if (result.state !== 'caught' || statuses.some((s) => s !== 0)) return result;
+  return { state: 'other-error', why: `its report says ${result.why}, but its test run passed, so the report is not the run's own` };
 }
 
 /**
@@ -406,9 +417,10 @@ function runVitestPackage(pkg, files, out) {
         rmSync(probe, { force: true });
       }
     }
+    const statuses = [];
     const reports = configs.map((config, i) => {
       const report = join(out, `${file.replaceAll('/', '_')}.${i}.json`);
-      run(
+      const r = run(
         'pnpm',
         [
           'exec',
@@ -422,9 +434,10 @@ function runVitestPackage(pkg, files, out) {
         ],
         pkg.dir,
       );
+      statuses.push(r.status);
       return readJson(report);
     });
-    results.push({ file, ...judgeVitest(join(ROOT, file), reports) });
+    results.push({ file, ...agreed(judgeVitest(join(ROOT, file), reports), statuses) });
   }
   return results;
 }
@@ -432,7 +445,7 @@ function runVitestPackage(pkg, files, out) {
 function runNode(file, out) {
   const reporter = join(out, 'reporter.mjs');
   const report = join(out, `${file.replaceAll('/', '_')}.node.jsonl`);
-  run(
+  const r = run(
     'node',
     [
       '--test',
@@ -450,7 +463,7 @@ function runNode(file, out) {
         .filter(Boolean)
         .map((l) => JSON.parse(l))
     : [];
-  return { file, ...judgeNode(join(ROOT, file), lines) };
+  return { file, ...agreed(judgeNode(join(ROOT, file), lines), [r.status]) };
 }
 
 /**
@@ -508,44 +521,63 @@ async function which() {
 /**
  * Whether merged pull request `pr` (GitHub's pull request record) is bug `issue`'s fix, read only from records nobody can
  * edit later: the issue's last close, as GitHub recorded it when it happened, names that pull request or its merge commit
- * (`closer`: `{ commit, pr }`, the commit from the closed event and the pull request from the close's own link). Its body,
- * its branch and links added since are not read. `files`: every path it changed; a fix that changes `.github/` is not
- * judged by a run of CI it changed. Pure: `{ sha }` or `{ refusal }`.
+ * in this repository (`closer`: `{ commit, pr, repo }`, the commit from the closed event or the pull request from the
+ * close's own link, and the repository GitHub names for it). Its body, its branch and links added since are not read.
+ * `files`: GitHub's list of its changed files (`{ filename, previous_filename }`), whole (`pr.changed_files` of them).
+ * A fix that changes `.github/` (a rename's old path too) is not judged by a run of CI it changed, and one that changes
+ * the dependencies is not judged at all: the replay installs the merge commit's, and the code before the fix would run
+ * on them (DEPENDENCY_FILES). Pure: `{ sha }` or `{ refusal }`.
  */
-export function mergedFix({ pr, issue, files = [], closer = {}, main = 'main' }) {
+export function mergedFix({ pr, issue, files = [], closer = {}, main = 'main', repo = 'INTAFACED/intafaced' }) {
   const n = pr?.number;
   if (!pr?.merged_at || !pr.merge_commit_sha) return { refusal: `#${n} is not merged` };
   if (pr.base?.ref !== main) return { refusal: `#${n} merged into ${pr.base?.ref}, not ${main}` };
   if (!issue || issue.pull_request) return { refusal: `#${issue?.number} is not an issue` };
   if (!(issue.labels ?? []).some((l) => (l.name ?? l) === 'bug')) return { refusal: `#${issue.number} is not a \`bug\` issue` };
   if (issue.state !== 'closed') return { refusal: `#${issue.number} is open: only its close ties a fix to it` };
-  const byCommit = Boolean(closer.commit) && closer.commit === pr.merge_commit_sha;
-  const byPr = closer.pr != null && Number(closer.pr) === n;
+  const here = closer.repo === repo;
+  const byCommit = here && Boolean(closer.commit) && closer.commit === pr.merge_commit_sha;
+  const byPr = here && closer.pr != null && Number(closer.pr) === n;
   if (!byCommit && !byPr) {
     const named = closer.commit
       ? `commit ${String(closer.commit).slice(0, 12)}`
       : closer.pr != null
         ? `#${closer.pr}`
         : 'no commit or pull request';
+    if (closer.repo !== repo && (closer.commit || closer.pr != null))
+      return { refusal: `#${issue.number}'s last close names ${named} of ${closer.repo ?? 'no named repository'}, not of ${repo}` };
     return { refusal: `#${issue.number}'s last close names ${named}, not #${n} or its merge commit, so #${n} is not shown to be its fix` };
   }
-  const ci = files.filter((f) => f.startsWith('.github/'));
+  if (files.length !== Number(pr.changed_files))
+    return { refusal: `GitHub listed ${files.length} of #${n}'s ${pr.changed_files} changed files, so its change is not read whole` };
+  const paths = files.flatMap((f) => [f.filename, f.previous_filename].filter(Boolean));
+  const deps = paths.filter(isDependencyFile);
+  if (deps.length)
+    return {
+      refusal: `#${n} changes ${deps.map((f) => `\`${f}\``).join(', ')}: its tests would run the code before it on the dependencies it brought, so it is not replayed`,
+    };
+  const ci = paths.filter((f) => f.startsWith('.github/'));
   if (ci.length)
     return { refusal: `#${n} changes ${ci.map((f) => `\`${f}\``).join(', ')}: a fix that changes CI is not judged by a run of it` };
   return { sha: pr.merge_commit_sha };
 }
 
+/** The files that set what an install puts in place: a change to one makes the merge commit's install not the base's. */
+const DEPENDENCY_FILES = /(?:^|\/)(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.npmrc|\.pnpmfile\.cjs)$/;
+export const isDependencyFile = (path) => DEPENDENCY_FILES.test(path);
+
 /** The GraphQL query for what GitHub recorded as closing issue `number` the last time it closed. */
 export function closerQuery(repo, number) {
   const [owner, name] = String(repo).split('/');
-  return `query { repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { issue(number: ${Number(number)}) { timelineItems(itemTypes: [CLOSED_EVENT], last: 1) { nodes { ... on ClosedEvent { closer { __typename ... on PullRequest { number } ... on Commit { oid } } } } } } } }`;
+  return `query { repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { issue(number: ${Number(number)}) { timelineItems(itemTypes: [CLOSED_EVENT], last: 1) { nodes { ... on ClosedEvent { closer { __typename ... on PullRequest { number repository { nameWithOwner } } ... on Commit { oid repository { nameWithOwner } } } } } } } } }`;
 }
 
-/** closerQuery's answer as `{ commit, pr }`, empty where GitHub names neither. Pure. */
+/** closerQuery's answer as `{ commit, repo }` or `{ pr, repo }`, empty where GitHub names neither. Pure. */
 export function closerOf(data) {
   const c = data?.repository?.issue?.timelineItems?.nodes?.at(-1)?.closer;
-  if (c?.__typename === 'PullRequest') return { pr: Number(c.number) };
-  if (c?.__typename === 'Commit') return { commit: c.oid };
+  const repo = c?.repository?.nameWithOwner;
+  if (c?.__typename === 'PullRequest') return { pr: Number(c.number), repo };
+  if (c?.__typename === 'Commit') return { commit: c.oid, repo };
   return {};
 }
 
@@ -573,9 +605,7 @@ async function merged(prNumber, issueNumber) {
   };
   const pr = await get(`pulls/${prNumber}`);
   const issue = await get(`issues/${issueNumber}`);
-  const files = (await all(`pulls/${prNumber}/files`)).map((f) => f.filename);
-  if (files.length < Number(pr.changed_files ?? 0))
-    throw new Error(`GitHub listed ${files.length} of #${prNumber}'s ${pr.changed_files} changed files, so its change is not read whole`);
+  const files = (await all(`pulls/${prNumber}/files`)).map((f) => ({ filename: f.filename, previous_filename: f.previous_filename }));
   const closed = (await all(`issues/${issueNumber}/events`)).filter((e) => e.event === 'closed').at(-1);
   let link = {};
   try {
@@ -593,7 +623,10 @@ async function merged(prNumber, issueNumber) {
       `::warning::could not read what GitHub recorded as closing #${issueNumber} (${e.message}); only its closed event's commit can tie it`,
     );
   }
-  const fix = mergedFix({ pr, issue, files, closer: { commit: closed?.commit_id ?? link.commit, pr: link.pr }, main });
+  // The closed event's commit, in the repository its own address names; else the close's link, with its repository.
+  const commitRepo = /^https:\/\/api\.github\.com\/repos\/([^/]+\/[^/]+)\/commits\//.exec(closed?.commit_url ?? '')?.[1];
+  const closer = closed?.commit_id ? { commit: closed.commit_id, repo: commitRepo } : link;
+  const fix = mergedFix({ pr, issue, files, closer, main, repo });
   if (fix.refusal) throw new Error(fix.refusal);
   const onMain = await get(`compare/${main}...${fix.sha}`);
   if (!['behind', 'identical'].includes(onMain.status))
@@ -672,7 +705,8 @@ function check(issue, base) {
           : 'Not shown failing on the base.',
   );
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary.join('\n')}\n`);
-  console.log(summary.join('\n'));
+  // The summary holds test names and errors: fenced, so none of their lines is read as a command (#4322).
+  process.stdout.write(fenced(summary.join('\n')));
   return v.ok;
 }
 
@@ -693,8 +727,14 @@ async function main(argv) {
     return merged(Number(pr), Number(issue));
   }
   // A merged fix's install runs here, its output fenced, never as a step of its own that could write the job's commands.
-  if (argv.includes('--install') && run('pnpm', ['install', '--frozen-lockfile'], ROOT).status !== 0)
-    throw new Error("the fix's merge commit does not install");
+  if (argv.includes('--install')) {
+    // Its install is the merge commit's: the code before the fix runs on it only when the two share every dependency.
+    const deps = git(['diff', '--name-only', '--no-renames', arg('--base') ?? 'HEAD^1', 'HEAD'])
+      .split('\n')
+      .filter(isDependencyFile);
+    if (deps.length) throw new Error(`the fix changes ${deps.join(', ')}: the code before it would run on the fix's dependencies`);
+    if (run('pnpm', ['install', '--frozen-lockfile'], ROOT).status !== 0) throw new Error("the fix's merge commit does not install");
+  }
   if (!check(Number(issue), arg('--base') ?? 'HEAD^1')) process.exitCode = 1;
 }
 
