@@ -39,6 +39,13 @@ export interface ScheduledCancelRecord {
   /** The last firing read from the venue's order history (orders it cancelled as `scheduledCancel`). */
   lastFired: { readonly firedAt: Date; readonly canceled: number } | null;
 }
+/**
+ * The most orders one `place_orders` signs together on this venue, declared as the descriptor's `ordersPerAction`.
+ * Hyperliquid's `order` action takes a list of orders, signed once and each answered on its own, with grouping `na`,
+ * which links none of them (so a stop or target is never sent beside its entry). It publishes no cap on orders in one
+ * action, only their weight (1, plus 1 per 40); this cap is ours: up to 10, which weighs 1.
+ */
+export const HL_ORDERS_PER_ACTION = 10;
 
 /**
  * The perpetual account's USDC, reported apart from spot USDC: on this venue
@@ -403,6 +410,7 @@ export abstract class HyperliquidCore {
       // ours: up to 20, which weighs 1.
       cancelsPerAction: HL_CANCELS_PER_ACTION,
       scheduledCancel: { minLeadMs: HL_SCHEDULED_CANCEL.minLeadMs, firesPerDay: HL_SCHEDULED_CANCEL.firesPerDay },
+      ordersPerAction: HL_ORDERS_PER_ACTION,
       replacesCarryBuilderFee: false,
       withdrawalAssets: { [PERP_QUOTE]: PERP_COLLATERAL_ASSET },
     };
