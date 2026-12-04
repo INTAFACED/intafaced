@@ -217,7 +217,12 @@ export function Ticket({
     best.data && best.data.slippageCapBps.known
       ? slippageLimit(on, best.data.value, best.data.slippageCapBps.value, market.tickSize)
       : null;
-  const bookPrice = (on: 'buy' | 'sell') => (on === 'buy' ? best.data?.value.ask : best.data?.value.bid) ?? null;
+  const bookPrice = (on: 'buy' | 'sell') => {
+    const book = best.data?.value;
+    const meets = on === 'buy' ? book?.ask : book?.bid;
+    const rests = on === 'buy' ? book?.bid : book?.ask;
+    return (limitTif === 'ALO' ? rests : meets) ?? null;
+  };
   const untouched = !priceTyped && typedPrice === '';
   const price =
     type === 'market' && untouched
@@ -473,7 +478,7 @@ export function Ticket({
     const freshBound =
       now?.ok && now.data.slippageCapBps.known ? slippageLimit(side, now.data.value, now.data.slippageCapBps.value, market.tickSize) : null;
     const typed = type === 'market' && !price.trim() ? (marketBound(side) ?? freshBound ?? '') : price;
-    if (typed !== typedPrice) {
+    if (type === 'market' && typed !== typedPrice) {
       writesOfThePress.current = true;
       setPrice(typed);
     }
