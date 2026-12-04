@@ -129,7 +129,7 @@
   font-family: var(--lit-font-ui);
   font-size: 0.892857143rem;
   line-height: 1.35;
-  /* The chart's menu moves as the kit's menu does (issue 13036): it fades in while it drops the enter distance into place and
+  /* The chart's menu moves as the kit's menu does: it fades in while it drops the enter distance into place and
      leaves the same way, over 200ms on the medium curve (0ms under reduced motion). */
   transition:
     opacity var(--if-dur-200) var(--if-ease-medium),

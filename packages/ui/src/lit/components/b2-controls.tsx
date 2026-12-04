@@ -64,7 +64,7 @@ export function PopoverTitle({ className, ...props }: PopoverPrimitive.Title.Pro
 
 // ---- Tooltip -------------------------------------------------------------------------------------------------
 
-/** A tooltip opens after 500ms and closes after 200ms, as the redesign's do (#13036). */
+/** A tooltip opens after 500ms and closes after 200ms, as the redesign's do. */
 const TOOLTIP_OPEN_DELAY_MS = 500;
 const TOOLTIP_CLOSE_DELAY_MS = 200;
 

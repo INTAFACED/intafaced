@@ -208,11 +208,11 @@ export const motion = {
 } as const;
 
 /**
- * The overlay motion the redesign moves with (#13036): menus, popovers, tooltips, dialogs and toggles. Overlays move,
+ * The overlay motion the redesign moves with: menus, popovers, tooltips, dialogs and toggles. Overlays move,
  * data does not. Five durations, all 0 ms under prefers-reduced-motion; three curves, medium the default; an overlay
  * enters by fading in while it drops `enterDrop` into place, and leaves the same way in reverse.
  */
-export const overlayMotion = {
+const overlayMotion = {
   durations: { '50': '50ms', '100': '100ms', '200': '200ms', '300': '300ms', '600': '600ms' },
   curves: {
     short: 'cubic-bezier(0.22, 1, 0.36, 1)',
@@ -223,7 +223,7 @@ export const overlayMotion = {
 } as const;
 
 /** Every duration token, each 0 ms under prefers-reduced-motion. */
-export const motionDurationNames = [
+const motionDurationNames = [
   '--if-t-fast',
   '--if-t-menu',
   '--if-t-tab',

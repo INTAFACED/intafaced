@@ -1619,7 +1619,7 @@ button.lt-tab:focus-visible {
 
 /* The sheet and the dialog in the new look's overlay measure (redesign, 1 Dec): 12px corners, a 16px title, 13px
    words and a compact close key from a computer's width up (a phone keeps the 44px touch size). The sheet fades in over
-   the quick duration; the dialog moves as the redesign's does (issue 13036): it fades in while it drops the enter distance
+   the quick duration; the dialog moves as the redesign's does: it fades in while it drops the enter distance
    into place and leaves the same way, over 200ms on the medium curve, and its backdrop appears and goes at once. Every
    duration is 0ms under reduced motion. The sheet keeps its glass: it is one of the two layers allowed it. */
 .lt-sheet {

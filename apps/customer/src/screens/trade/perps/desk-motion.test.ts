@@ -1,4 +1,4 @@
-// How the desk's overlays move (#13036): the kit's popover, menu, tooltip, dialog and toggle, and the desk's own popovers,
+// How the desk's overlays move: the kit's popover, menu, tooltip, dialog and toggle, and the desk's own popovers,
 // toggle, chart menu and loading bars, read in Chromium from the stylesheets the app ships. Each one opens over its
 // duration on its curve from its start offset; with the system's reduced-motion setting every duration is 0.
 import { readFileSync } from 'node:fs';
@@ -137,7 +137,7 @@ describe('the desk moves as the redesign does', () => {
     expect(byProperty.translate?.duration).toBe(200);
     expect(Number.parseFloat(byProperty.translate!.from.split(' ')[1]!)).toBe(DROP);
     expect(open.backdrop).toEqual({ animation: 'none', transition: '0s' });
-    await page.waitForTimeout(300);
+    await page.getByTestId('dialog').evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
     const close = await dialogMotion(page, 'close');
     expect(close.running.find((t) => t.property === 'opacity')).toMatchObject({ duration: 200, curve: MEDIUM });
     // Drawn while it leaves, gone once it has.

@@ -629,7 +629,7 @@
   height: 12px;
   border-radius: 50%;
   background: var(--lit-text-1);
-  /* The knob slides as the redesign's does (issue 13036): 200ms on the medium curve, 0ms under reduced motion. */
+  /* The knob slides as the redesign's does: 200ms on the medium curve, 0ms under reduced motion. */
   transition:
     transform var(--if-dur-200) var(--if-ease-medium),
     background-color var(--if-dur-200) var(--if-ease-medium);
@@ -698,7 +698,7 @@
   outline: none;
 }
 /* The new look's overlay measure (redesign, 1 Dec): an 8px panel on the raised surface with its hairline and the deep
-   shadow, 13px words, a 14px title. It moves as the redesign's does (issue 13036): a popover fades in while it drops the
+   shadow, 13px words, a 14px title. It moves as the redesign's does: a popover fades in while it drops the
    enter distance into place and leaves the same way, over 100ms on the medium curve; a tooltip only fades, over 200ms
    (it opens after 500ms and closes after 200ms, TooltipProvider). Every duration is 0ms under reduced motion. */
 .lt-pop {
@@ -758,8 +758,8 @@
 
 /* ---- Menu (controls.tsx) ---- The menu in the new look's overlay measure (redesign, 1 Dec): an 8px panel with 5px above and below, full-bleed 13px
    rows 34px tall from a computer's width up (40px on a phone, today's touch size), 12px sides, a 10px gap. It fades in
-   while it drops the enter distance into place and leaves the same way, over 200ms on the medium curve (issue 13036; 0ms
-   under reduced motion). */
+   while it drops the enter distance into place and leaves the same way, over 200ms on the medium curve (0ms under
+   reduced motion). */
 .lt-menu {
   display: flex;
   flex-direction: column;

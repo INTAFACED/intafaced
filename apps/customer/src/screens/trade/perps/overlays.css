@@ -46,7 +46,7 @@
     0 1.2857rem 3.5714rem color-mix(in srgb, var(--lit-page) 65%, transparent),
     0 0.1429rem 0.5714rem color-mix(in srgb, var(--lit-page) 40%, transparent);
 }
-/* The desk's own popovers come in as the kit's popover does (issue 13036): a fade while they drop the enter distance into
+/* The desk's own popovers come in as the kit's popover does: a fade while they drop the enter distance into
    place, over 100ms on the medium curve (0ms under reduced motion). */
 :where(.pd) .lo-menu {
   animation: lo-pop var(--if-dur-100) var(--if-ease-medium);
@@ -783,7 +783,7 @@
   height: 0.8571rem;
   border-radius: 50%;
   background: color-mix(in srgb, var(--lit-text-1) 89%, var(--lit-solid-bg-raised));
-  /* The knob slides as the redesign's does (issue 13036): 200ms on the medium curve, 0ms under reduced motion. */
+  /* The knob slides as the redesign's does: 200ms on the medium curve, 0ms under reduced motion. */
   transition:
     inset-inline-start var(--if-dur-200) var(--if-ease-medium),
     background var(--if-dur-200) var(--if-ease-medium);

@@ -11,7 +11,7 @@
   gap: 0;
 }
 
-/* The desk is calm as the redesign's is (issue 13036): overlays move, data does not, so its loading bars stand still. */
+/* The desk is calm as the redesign's is: overlays move, data does not, so its loading bars stand still. */
 .pd .lt-ghost .lt-ghost-item {
   animation: none;
 }
