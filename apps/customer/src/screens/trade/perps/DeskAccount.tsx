@@ -13,6 +13,12 @@ import { DeskIcon } from './desk-icons';
 import { deskMarketsCopy } from './markets-copy';
 
 export type Range = 'day' | 'week' | 'month' | 'all';
+
+/**
+ * The unit of a perp account's figures: the venue names its perpetual account's USDC apart from spot's (`USDC-PERP`, the
+ * adapter's `marginBalance`), and the panel's heading already says which account it is, so the figures read in USDC.
+ */
+export const perpUnit = (asset: string): string => asset.replace(/-PERP$/, '');
 /** A venue that publishes no account history: the chart says so in its empty line, not as a read problem. */
 export const NOT_OFFERED = 'trade.venue.not_offered';
 export const RANGES: readonly Range[] = ['day', 'week', 'month', 'all'];
@@ -54,7 +60,7 @@ export function AccountInfo({ status, owner, figures }: { status: VenueUp; owner
     <>
       <div className="account-head">
         <h2>
-          {t('Venue account')} <TestMark test={status.test} />
+          {t('Perp account')} <TestMark test={status.test} />
         </h2>
         <ButtonLink tone="quiet" size="sm" className="deposit" href="/trade/account">
           {t('Deposit')}
@@ -99,7 +105,7 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
   const whole = all.data?.value.accountValue;
   const ranges = ACCOUNT_RANGES.filter((r) => READ_OF[r] !== 'all' || r === 'ALL' || (whole?.known && cutRange(whole.value, r, now)));
   const points = history?.accountValue.known ? (cutRange(history.accountValue.value, range, now) ?? []) : [];
-  const asset = history?.asset ?? equity?.asset ?? '';
+  const asset = perpUnit(history?.asset ?? equity?.asset ?? '');
   const rows = equity
     ? [
         [t('Free to trade'), equity.free],
@@ -111,11 +117,21 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
     <>
       <p className="account-balance lt-num">
         <span className="lt-sr">{t('Equity')} </span>
-        <span data-testid="perps-account-equity">{equity ? `${shown(displayAmount(equity.equity, 2))} ${equity.asset}` : '—'}</span>
+        <span data-testid="perps-account-equity">
+          {equity ? `${shown(displayAmount(equity.equity, 2))} ${perpUnit(equity.asset)}` : '—'}
+        </span>
       </p>
       {today === null ? (
         <p className="account-change" data-testid="perps-account-today">
-          <span className="muted">{t('Today unknown')}</span>
+          <span className="muted">
+            {t(
+              day.failure && day.failure.code !== NOT_OFFERED
+                ? 'Today unread'
+                : !day.data && !day.failure
+                  ? 'Today reading'
+                  : 'Today unknown',
+            )}
+          </span>
         </p>
       ) : (
         <p className="account-change" data-testid="perps-account-today" data-sign={today.startsWith('-') ? 'down' : 'up'}>

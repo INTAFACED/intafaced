@@ -7,9 +7,10 @@ import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import type { ChartLayers } from '../futures/VenueFuturesDesk';
 import { assetName, marketsCopy } from '../markets/copy';
 import { assetCopy } from './asset-copy';
-import { averageSwing, averageVolume, largestMoves, rangeOf, spanOf, type PriceRange } from './asset-figures';
+import { averageSwing, averageVolume, largestMoves, missingOf, rangeOf, spanOf, type Missing, type PriceRange } from './asset-figures';
 import { DeskIcon } from './desk-icons';
 import { hourlyFunding } from './markets-logic';
+import { stepAt } from './price-step';
 import './redesign-panels.css';
 import './scanner.css';
 
@@ -38,7 +39,9 @@ export function DeskAsset({ test, market, toTicket }: { test: boolean; market: V
   const year = yearRead.status === 'ready' ? yearRead.data : [];
   const mark = market.mark.known ? market.mark.value : null;
   const price = (value: string | null) => fmtPrice(value, market.tickSize);
-  const amount = (value: string | null | undefined) => (value ? fmtAmount(value, { compact: true, places: 2 }) : UNKNOWN);
+  const inBaseAsset = (value: string | null | undefined) =>
+    value ? t('In base', { amount: fmtAmount(value, { compact: true, places: 2 }), base: market.baseAsset }) : UNKNOWN;
+  const step = stepAt(market.tickSize, market.priceSignificantFigures, mark);
   const change = ticker?.changePct24h ?? null;
   const span = spanOf(year);
   const moves = largestMoves(year);
@@ -52,7 +55,7 @@ export function DeskAsset({ test, market, toTicket }: { test: boolean; market: V
         <div className="scan-price lt-num">{price(mark)}</div>
         <div className="scan-change lt-num" data-sign={direction(change) ?? undefined}>
           {change === null ? (
-            t('Change unknown')
+            t(`Change ${missingOf(tickers.status)}`)
           ) : (
             <>
               <DeskIcon name="triangle" />
@@ -96,16 +99,21 @@ export function DeskAsset({ test, market, toTicket }: { test: boolean; market: V
         </div>
         {tab === 'Summary' ? (
           <>
-            <Range title={t('Day')} range={rangeOf(day?.low ?? null, day?.high ?? null, mark)} price={price} />
-            <Range title={t('Year')} range={rangeOf(span.low, span.high, mark)} price={price} year />
+            <Range
+              title={t('Day')}
+              range={rangeOf(day?.low ?? null, day?.high ?? null, mark)}
+              missing={missingOf(days.status)}
+              price={price}
+            />
+            <Range title={t('Year')} range={rangeOf(span.low, span.high, mark)} missing={missingOf(yearRead.status)} price={price} year />
             <div className="scan-divider" />
             <Figures
               title={t('Volume')}
               rows={[
-                [t('Volume day'), amount(ticker?.baseVolume24h)],
-                [t('Volume month'), amount(averageVolume(year, 30))],
-                [t('Volume week'), amount(averageVolume(year, 7))],
-                [t('Open interest'), amount(market.openInterest?.known ? market.openInterest.value.size : null)],
+                [t('Volume day'), inBaseAsset(ticker?.baseVolume24h)],
+                [t('Volume month'), inBaseAsset(averageVolume(year, 30))],
+                [t('Volume week'), inBaseAsset(averageVolume(year, 7))],
+                [t('Open interest'), inBaseAsset(market.openInterest?.known ? market.openInterest.value.size : null)],
               ]}
             />
           </>
@@ -139,7 +147,7 @@ export function DeskAsset({ test, market, toTicket }: { test: boolean; market: V
                 t('Most leverage'),
                 market.maxLeverageBps === null ? UNKNOWN : t('Times', { n: fmtAmount(String(market.maxLeverageBps / 10_000)) }),
               ],
-              [t('Tick size'), fmtAmount(market.tickSize)],
+              [t('Tick size'), step === null ? UNKNOWN : fmtAmount(step)],
               [t('Lot size'), fmtAmount(market.lotSize)],
               [t('Least order'), market.minOrderNotional ? `${fmtAmount(market.minOrderNotional)} ${market.quoteAsset}` : UNKNOWN],
             ]}
@@ -154,11 +162,14 @@ export function DeskAsset({ test, market, toTicket }: { test: boolean; market: V
 function Range({
   title,
   range,
+  missing,
   price,
   year = false,
 }: {
   title: string;
   range: PriceRange | null;
+  /** Why the range is missing when it is: a read still out or failed is never called a range the venue doesn't publish. */
+  missing: Missing;
   price: (value: string) => string;
   year?: boolean;
 }) {
@@ -167,7 +178,7 @@ function Range({
     <section className={year ? 'scan-section scan-section--52w' : 'scan-section'}>
       <h3 className="scan-section-head">{title}</h3>
       {range === null ? (
-        <p className="pds-note">{t('Range unknown')}</p>
+        <p className="pds-note">{t(`Range ${missing}`)}</p>
       ) : (
         <>
           <div className="range-bar">

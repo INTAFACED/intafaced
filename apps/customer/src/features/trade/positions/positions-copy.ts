@@ -176,6 +176,7 @@ export const positionsCopy = defineCopy('trade.positions', {
   atuStateWaiting: 'On: topped up for this fall; the next top-up waits for the margin to rise above {level} and fall to it again.',
   atuStateCap: 'Stopped at this position’s cap: {added} of {cap} added, and {each} more would pass it.',
   atuStatePermissionCap: 'Stopped at the agent permission’s own cap: {used} of {cap} used, and {each} more would pass it.',
+  atuStateUnsettled: 'Not working: {venue} hasn’t answered top-up {n}, and nothing more is added until it does.',
   atuAdded: 'Added on this position',
   atuRoom: 'Room under this position’s cap',
   atuPermission: 'Agent permission',

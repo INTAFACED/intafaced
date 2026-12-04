@@ -358,7 +358,7 @@ test('the Review step: with no second key, a usage refusal is the judge down as 
 });
 
 // The third key (project-state#3451): asked only after the first and the second are refused or used up, the way the
-// second is, on each of the Review step's three call shapes: the one call, the one streamed call (look-baseline images,
+// second is, on each of the Review step's three call shapes: the one call, the one streamed call (the look gate's pictures,
 // input.jsonl) and a diff reviewed in parts.
 const THREE = { CLAUDE_CODE_OAUTH_TOKEN: 'k1', CLAUDE_CODE_OAUTH_TOKEN_2: 'k2', CLAUDE_CODE_OAUTH_TOKEN_3: 'k3' };
 const streamed = (dir) => writeFileSync(join(dir, 'input.jsonl'), '{}\n');
