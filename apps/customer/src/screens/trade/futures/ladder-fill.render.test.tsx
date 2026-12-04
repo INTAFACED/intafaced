@@ -333,29 +333,32 @@ describe('the book’s starting size', () => {
     [...host.querySelectorAll('[data-testid="perps-book-price"]')].find((p) => p.textContent === text)!.querySelector('button')!;
   const bookKey = (name: string) => host.querySelector<HTMLButtonElement>(`[data-testid="venue-book-tape"] [aria-label="${name}"]`)!;
 
-  // 10 USDC at 62,500 is exactly 16 lots; at the best bid, 62,499, it takes 17, and at 58,000 18.
+  // 10 USDC takes 17 lots at the best bid, 62,499: the size shown, which an ask places too; at 58,000 it takes 18.
   it.each([
-    ['62,500', 'buy', '62500', '0.00016'],
+    ['62,500', 'buy', '62500', '0.00017'],
     ['62,499', 'sell', '62499', '0.00017'],
     ['58,000', 'sell', '58000', '0.00018'],
-  ])('a press on %s with the untouched size places the smallest order the venue takes there', async (text, side, at, amount) => {
-    draw();
-    expect(bookSize().value).toBe('0.00017');
-    await press(price(text));
-    expect(preview.mock.calls[0]![1]).toMatchObject({ side, type: 'limit', price: at, amount });
-    // As the venue does: an order worth less than 10 USDC is refused.
-    run.mockImplementation(async (order: { price: string; amount: string }) => ({
-      kind: 'outcome',
-      outcome: {
-        definite: true,
-        accepted: parseAmount(order.price) * parseAmount(order.amount) >= parseAmount('10') * parseAmount('1'),
-        legs: [],
-      },
-    }));
-    await press(button(review()!, side === 'buy' ? 'Open long' : 'Open short'));
-    expect(run.mock.calls[0]![0]).toMatchObject({ kind: 'place_order', side, price: at, amount });
-    expect(await run.mock.results[0]!.value).toMatchObject({ outcome: { accepted: true } });
-  });
+  ])(
+    'a press on %s with the untouched size is accepted: the size shown, raised only where that bid needs more',
+    async (text, side, at, amount) => {
+      draw();
+      expect(bookSize().value).toBe('0.00017');
+      await press(price(text));
+      expect(preview.mock.calls[0]![1]).toMatchObject({ side, type: 'limit', price: at, amount });
+      // As the venue does: an order worth less than 10 USDC is refused.
+      run.mockImplementation(async (order: { price: string; amount: string }) => ({
+        kind: 'outcome',
+        outcome: {
+          definite: true,
+          accepted: parseAmount(order.price) * parseAmount(order.amount) >= parseAmount('10') * parseAmount('1'),
+          legs: [],
+        },
+      }));
+      await press(button(review()!, side === 'buy' ? 'Open long' : 'Open short'));
+      expect(run.mock.calls[0]![0]).toMatchObject({ kind: 'place_order', side, price: at, amount });
+      expect(await run.mock.results[0]!.value).toMatchObject({ outcome: { accepted: true } });
+    },
+  );
 
   it('lowered one lot below it, the press is refused in words and nothing is asked or sent', async () => {
     draw();

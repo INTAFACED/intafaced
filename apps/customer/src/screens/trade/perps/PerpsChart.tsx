@@ -649,7 +649,7 @@ export function BookColumn({
     setSize(formatAmount(next < lot ? lot : next));
   };
   const pick = (price: string, side: 'ask' | 'bid') =>
-    layers.toTicket(side === 'ask' ? 'buy' : 'sell', { price, size: ownSize ?? smallestAt(price) });
+    side === 'ask' ? layers.toTicket('buy', { price, size }) : layers.toTicket('sell', { price, size: ownSize ?? smallestAt(price) });
   const unverified = useUnverified();
   const tape = useVenueRead((signal) => venue.trades(symbol, TAPE_ROWS, signal), `venue-tape:${symbol}`, VENUE_POLL_MS);
   const bookAt = useFreshAsOf(book.data);
