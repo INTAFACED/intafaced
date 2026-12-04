@@ -134,6 +134,7 @@ export const venueMarketSchema = z.object({
   kind: z.enum(['spot', 'perpetual']),
   baseAsset: z.string(),
   quoteAsset: z.string(),
+  marginBalance: z.string().nullable().optional(),
   orderTypes: z.array(z.string()),
   timeInForce: z.array(timeInForce),
   marginModes: z.array(marginMode),

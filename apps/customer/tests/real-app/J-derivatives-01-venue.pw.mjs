@@ -107,6 +107,7 @@ test(`${J} #1 opens /trade/futures: the full desk with the contracts the venue l
     expect((await testVenue('/test/switches', { venueDown: true })).status).toBe(200);
     await expect(page.getByTestId('venue-read-problem').first()).toContainText(`${displayName} is down`, { timeout: 20_000 });
     const ticket = page.getByTestId('venue-ticket');
+    await ticket.getByRole('button', { name: 'Market', exact: true }).click();
     await ticket.getByRole('textbox', { name: 'Size (BTC)' }).fill(OPEN.size);
     await ticket.getByRole('textbox', { name: 'Worst price (slippage limit)' }).fill(OPEN.worst);
     // The control's refusal is typed: the door answers the venue's own code, and the desk shows its words.
@@ -379,6 +380,7 @@ test(`${J} #6 types a TEST size and leverage and presses Review: initial margin,
   const { owner } = await desk(page);
   // A margin asset that is not the contract's settle asset is refused, both assets named, before anything is sent.
   const ticket = page.getByTestId('venue-ticket');
+  await ticket.getByRole('button', { name: 'Market', exact: true }).click();
   await ticket.getByRole('textbox', { name: 'Size (BTC)' }).fill(OPEN.size);
   await ticket.getByRole('textbox', { name: 'Worst price (slippage limit)' }).fill(OPEN.worst);
   await ticket.getByRole('combobox', { name: 'Margin asset' }).selectOption('BTC');

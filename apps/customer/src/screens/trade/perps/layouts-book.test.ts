@@ -260,3 +260,31 @@ describe("the perp desk's layouts, kept with the account", () => {
     expect(again.view().opening).toBe('SOL-PERP');
   });
 });
+
+describe("a layout the account keeps that this desk can't draw (#12925)", () => {
+  it('is counted, left out of the tabs, and kept with the account through a change', async () => {
+    const preset = first().layouts[0]!;
+    // A newer desk's layout: here one panel is a column short, so this desk can't draw it.
+    const newer = {
+      ...preset.desk,
+      panels: preset.desk.panels.map((panel, i) => (i === 0 ? { ...panel, grid: { ...panel.grid, w: panel.grid.w - 1 } } : panel)),
+    };
+    const savedAt = '2026-12-01T00:00:00.000Z';
+    const a = account({
+      ...EMPTY_DESK_LAYOUTS,
+      perps: {
+        layouts: [
+          { id: 'mine', name: 'Mine', desk: preset.desk, savedAt },
+          { id: 'newer', name: 'Newer', desk: newer, savedAt },
+        ],
+        active: 'mine',
+      },
+    });
+    const book = await device().open('a', a.io);
+    expect(names(book)).toEqual(['Mine']);
+    expect(book.view().hidden).toBe(1);
+    await change(book, make('Scalp'));
+    expect(a.names()).toEqual(['Mine', 'Newer', 'Scalp']);
+    expect(book.view().hidden).toBe(1);
+  });
+});

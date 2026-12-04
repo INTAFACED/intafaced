@@ -46,14 +46,12 @@ function Desk({ base = 'BTC', kept = {} }: { base?: string; kept?: DeskSettingsV
   const options = useDeskOptions();
   const layer = useRef<HTMLDivElement>(null);
   const [bar, setBar] = useState<HTMLElement | null>(null);
-  const [keys, setKeys] = useState<HTMLElement | null>(null);
   return (
     <DeskSettingsProvider value={{ record: { status: 'ready', value: kept }, change: vi.fn() }}>
       <div ref={layer} data-testid="desk">
         <span ref={setBar} />
-        <span ref={setKeys} />
         <div data-testid="chain">
-          <OptionChain options={options} under={under(base)} choose={choose} bar={bar} keys={keys} layer={layer} />
+          <OptionChain options={options} under={under(base)} choose={choose} bar={bar} layer={layer} />
         </div>
         <div data-testid="payoff">
           <OptionPayoff options={options} />
@@ -167,7 +165,6 @@ describe("the perp desk's Options layout", () => {
     expect(strikes()).toEqual(['80,000 TEST', '70,000 TEST', '65,000', '61,000', '60,000 TEST', 'TEST-BTC-NOTERMS-C']);
     await click(host.querySelector('[aria-label="Sort by strike"]'));
     expect(strikes()).toEqual(['60,000 TEST', '61,000', '65,000', '70,000 TEST', '80,000 TEST', 'TEST-BTC-NOTERMS-C']);
-    await click(host.querySelector('[aria-label="Side, type and expiry"]'));
     await click(button('Put', part('chain')));
     expect(strikes()).toEqual(['60,000 TEST', '61,000', '70,000 TEST', 'TEST-BTC-NOTERMS-C']);
     const expiry = part('chain').querySelector('select')!;
@@ -182,7 +179,7 @@ describe("the perp desk's Options layout", () => {
   it('a contract with TEST figures shows each one labelled, for the side picked; without them it shows dashes', async () => {
     const contract = 'TEST-BTC-25DEC26-60000-C';
     const cells = () => [...row(contract)!.querySelectorAll('[role="cell"]')].slice(2).map((cell) => cell.textContent);
-    expect(cells()).toEqual(['—', '—', '—', 'Trade']);
+    expect(cells()).toEqual(['—', '—', '—', '—', 'Trade']);
     expect(part('chain').textContent).toContain('because no options quote feed is published');
     quotes.set(contract, {
       bid: '1830',
@@ -191,16 +188,76 @@ describe("the perp desk's Options layout", () => {
       openInterest: '845',
       volume: '312',
       chanceOfProfit: { buy: '0.2178', sell: '0.7805' },
+      delta: '-0.433',
       test: true,
     });
     act(() => root.render(<Desk />));
-    await click(host.querySelector('[aria-label="Side, type and expiry"]'));
-    expect(cells()).toEqual(['312 TEST', '845 TEST', '21.8% TEST', '1,890 TEST']);
+    expect(cells()).toEqual(['312 TEST', '845 TEST', '21.8% TEST', '−0.4330 TEST', '1,890 TEST']);
     expect(part('chain').textContent).toContain('Figures marked TEST are illustrative');
     await click(button('Sell', part('chain')));
-    expect(cells()).toEqual(['312 TEST', '845 TEST', '78.1% TEST', '1,830 TEST']);
+    expect(cells()).toEqual(['312 TEST', '845 TEST', '78.1% TEST', '−0.4330 TEST', '1,830 TEST']);
     await click(row(contract)!.querySelector('button'));
     expect(part('chain').textContent).toContain('Implied volatility 54% TEST');
+  });
+
+  it('shows Buy or Sell, Call or Put and the expiry above the chain, with no key to press first', () => {
+    const controls = part('chain').querySelector('.lo-chain-controls')!;
+    expect([...controls.querySelectorAll('[role="group"]')].map((g) => g.getAttribute('aria-label'))).toEqual([
+      'Buy or sell',
+      'Call or put',
+    ]);
+    expect(controls.querySelector('select')).not.toBeNull();
+    expect(host.querySelector('[aria-label="Side, type and expiry"]')).toBeNull();
+    const heads = [...part('chain').querySelectorAll('[role="columnheader"]')].map((h) => h.textContent);
+    expect(heads).toEqual(['', 'Strike ', 'Vol', 'OI', 'COP', 'Delta', 'Ask']);
+  });
+
+  it("pressing a row anywhere, or Enter or Space on it, opens its ticket on one contract at the ask; its chevron doesn't", async () => {
+    const contract = 'TEST-BTC-25DEC26-60000-C';
+    quotes.set(contract, { bid: '1830', ask: '1890', test: true });
+    act(() => root.render(<Desk />));
+    await click(row(contract)!.querySelector('.chain-expand button'));
+    expect(host.querySelector(`[data-testid="${TICKET}"]`)).toBeNull();
+    await click(row(contract)!.querySelector('.chain-strike'));
+    const typed = () => [...part(TICKET).querySelectorAll<HTMLInputElement>('.lo-input')].map((input) => input.value);
+    expect(typed()).toEqual(['1', '1890']);
+    // The mark is the middle of the bid and the ask.
+    expect(part('perps-option-quote').textContent).toBe('Mark 1,860 TEST · Ask 1,890 TEST');
+    await click(host.querySelector('[aria-label="Close the option ticket"]'));
+    for (const key of ['Enter', ' ']) {
+      await act(async () => void row('TEST-BTC-25DEC26-70000-C')!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })));
+      expect(part(TICKET).textContent).toContain('70,000');
+      await click(host.querySelector('[aria-label="Close the option ticket"]'));
+    }
+    // The same contract, reopened after the side changes, opens at the new side's price.
+    await click(row(contract)!.querySelector('.chain-strike'));
+    await click(host.querySelector('[aria-label="Close the option ticket"]'));
+    await click(button('Sell', part('chain')));
+    await click(row(contract)!.querySelector('.chain-strike'));
+    expect(typed()).toEqual(['1', '1830']);
+    await click(host.querySelector('[aria-label="Close the option ticket"]'));
+    await click(button('Buy', part('chain')));
+    // Picked to sell, a contract opens at its bid.
+    await click(button('Sell', part('chain')));
+    await act(async () => void row(contract)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    expect(typed()).toEqual(['1', '1830']);
+    expect(part('perps-option-quote').textContent).toBe('Mark 1,860 TEST · Bid 1,830 TEST');
+  });
+
+  it("the ticket's + and − step the size by the contract's lot and the price by its tick, never below one step", async () => {
+    await trade('TEST-BTC-25DEC26-60000-C');
+    const typed = () => [...part(TICKET).querySelectorAll<HTMLInputElement>('.lo-input')].map((input) => input.value);
+    const key = (name: RegExp) => [...part(TICKET).querySelectorAll('button')].find((b) => name.test(b.getAttribute('aria-label') ?? ''));
+    expect(typed()).toEqual(['1', '']);
+    expect(part('perps-option-quote').textContent).toBe('Mark — · Ask —');
+    await click(key(/^One more step of size/));
+    await click(key(/^Price up one step/));
+    expect(typed()).toEqual(['1.1', '0.5']);
+    await click(key(/^Price down one step/));
+    expect(typed()).toEqual(['1.1', '0.5']);
+    await click(key(/^One less step of size/));
+    await click(key(/^One less step of size/));
+    expect(typed()).toEqual(['0.9', '0.5']);
   });
 
   it('a market with no option names the ones that have them, and one press goes there', async () => {
