@@ -30,6 +30,8 @@ export const tradingSessionViewSchema = z
     sessionId: z.string(),
     actionKey: z.string(),
     agentAddress: z.string(),
+    /** The name the venue lists the key under (one per sign-in); absent from an older svc-trade. */
+    agentName: z.string().optional(),
     validUntil: z.string().nullable(),
     state: tradingSessionStateSchema,
     replacedBy: z.enum(['this_sign_in', 'another_sign_in']).nullable(),
@@ -37,10 +39,20 @@ export const tradingSessionViewSchema = z
   })
   .passthrough();
 export type TradingSessionView = z.infer<typeof tradingSessionViewSchema>;
+/** Another of the person's live sessions that a new start in this sign-in would end: every key name is taken. */
+export const tradingSessionReplacedSchema = z.object({
+  sessionId: z.string(),
+  startedAt: z.string(),
+  validUntil: z.string().nullable(),
+  startedIn: z.enum(['this_sign_in', 'another_sign_in']),
+});
+export type TradingSessionReplaced = z.infer<typeof tradingSessionReplacedSchema>;
 export const tradingSessionStatusSchema = z.object({
   venueId: z.string(),
   owner: z.string(),
   current: tradingSessionViewSchema.nullable(),
+  /** What a new start in this sign-in would do; absent from an older svc-trade. */
+  next: z.object({ replaces: tradingSessionReplacedSchema.nullable() }).optional(),
   asOf: z.string(),
 });
 export type TradingSessionStatus = z.infer<typeof tradingSessionStatusSchema>;

@@ -52,7 +52,7 @@ export function decimalAtLeast(a: string, b: string): boolean {
 
 export type ExpectedOwnerAction =
   | { readonly kind: 'approve_agent'; readonly agentAddress: string }
-  | { readonly kind: 'revoke_agent'; readonly agentAddress: string }
+  | { readonly kind: 'revoke_agent'; readonly agentAddress: string; readonly agentName: string }
   | { readonly kind: 'approve_builder_fee'; readonly builder: string; readonly maxFeeBps: string };
 
 export interface OwnerActionContext {
@@ -64,8 +64,8 @@ export interface OwnerActionContext {
 type FieldDef = { readonly name: string; readonly type: string };
 
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/i;
-const SESSION_KEY_NAME = 'trading-session';
-const SESSION_KEY_NAME_RE = /^trading-session(?: valid_until \d+)?$/;
+const SESSION_KEY_NAMES: readonly string[] = ['trading-session', 'trading-session-2', 'trading-session-3'];
+const SESSION_KEY_NAME_RE = /^trading-session(?:-[23])?(?: valid_until \d+)?$/;
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 const REVOKE_STAND_IN_MS = 24n * 60n * 60n * 1000n;
 const MAX_UINT64 = 0xffffffffffffffffn;
@@ -199,7 +199,8 @@ function matchesHyperliquid(
     const standIn = keylessStandIn(expected.agentAddress, nonce.toString());
     return (
       sameAddress(message.agentAddress, standIn) &&
-      message.agentName === `${SESSION_KEY_NAME} valid_until ${(nonce + REVOKE_STAND_IN_MS).toString()}`
+      SESSION_KEY_NAMES.includes(expected.agentName) &&
+      message.agentName === `${expected.agentName} valid_until ${(nonce + REVOKE_STAND_IN_MS).toString()}`
     );
   }
 
@@ -249,7 +250,8 @@ function matchesTestSimulator(
     return (
       exactKeys(payload, ['kind', 'agentAddress', 'agentName', 'validUntil']) &&
       sameAddress(payload.agentAddress, expected.agentAddress) &&
-      payload.agentName === SESSION_KEY_NAME &&
+      typeof payload.agentName === 'string' &&
+      SESSION_KEY_NAMES.includes(payload.agentName) &&
       (payload.validUntil === null || (typeof payload.validUntil === 'string' && !Number.isNaN(Date.parse(payload.validUntil))))
     );
   }
@@ -303,7 +305,7 @@ export function TradingSession(props: {
     door.resource.status === 'ready' && door.resource.data.enabled && door.resource.data.available ? door.resource.data : null;
   const [held, setHeld] = useState<HeldKey | null>(() => heldKey(userId));
   // Each read of the session: when it is live under a key another of the person's tabs holds, this tab takes that key
-  // too (the venue keeps one per account), so no tab needs its own approval.
+  // too (one key per sign-in), so no tab needs its own approval.
   const session = useResource(
     async (signal): Promise<ApiResult<SessionStatus | null>> => {
       if (!doorReady) return { ok: true, data: null };
@@ -529,7 +531,11 @@ export function TradingSession(props: {
       if (!current || !held || use !== 'use') return;
       const ending = await venue.end(owner);
       if (!ending.ok) return refused(ending);
-      const result = await ownerSigns(ending.data, { kind: 'revoke_agent', agentAddress: held.address });
+      const result = await ownerSigns(ending.data, {
+        kind: 'revoke_agent',
+        agentAddress: held.address,
+        agentName: current.agentName ?? SESSION_KEY_NAMES[0]!,
+      });
       if (result.status === 'sent' && result.data.outcome.definite && result.data.outcome.accepted) {
         dropKey(userId);
         setHeld(null);
