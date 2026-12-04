@@ -1,7 +1,7 @@
 import { ActionLimitWarning } from '../../../features/trade';
 import { useCallback, useContext, useMemo, useRef, useState, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
-import { DeskTemplate } from '@intafaced/ui/lit/templates';
+import { DeskTemplate, Skeleton } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../app/location';
 import { VenueMarketPanel } from '../desk/VenueMarketData';
 import { WorkbenchLink } from '../desk/ChartPanel';
@@ -147,6 +147,8 @@ export interface ChartLayers {
   orderLines: readonly ChartOrderLine[];
   owner: string | null;
   position: VenuePosition | null;
+  /** The positions read has no answer (loading, or failed with nothing kept): "no position" would be a guess. */
+  positionUnread: boolean;
   openOrders: number;
   /** Brings the ticket up on a side; with a fill, its size too, and with a price, a limit order there in review. */
   toTicket: (side: 'buy' | 'sell', fill?: TicketFill) => void;
@@ -155,6 +157,8 @@ export interface ChartLayers {
 /** The account's record the chart's layers are drawn from. */
 export interface AccountNow {
   positions: VenuePosition[];
+  /** False while the positions read has no answer: `positions` is then empty because nothing was read, not because none are held. */
+  positionsAnswered: boolean;
   orders: VenueOrder[];
   fills: VenueFill[];
 }
@@ -162,6 +166,7 @@ export interface AccountNow {
 const NONE = Object.freeze([]) as never[];
 const nowOf = (account: Pick<VenueAccount, 'positions' | 'openOrders' | 'fills'>): AccountNow => ({
   positions: account.positions.data?.value ?? NONE,
+  positionsAnswered: account.positions.data !== null,
   orders: account.openOrders.data?.value ?? NONE,
   fills: account.fills.data?.value ?? NONE,
 });
@@ -266,6 +271,15 @@ function Desk({
           alerts={alerts}
           frame={frame}
         />
+      </div>
+    );
+  if (frame && !markets.data)
+    return (
+      <div data-testid="if-futures" className="lt-stack" data-venue="on">
+        {alerts}
+        <div role="status" aria-busy={markets.failure ? undefined : 'true'} data-testid="venue-markets-reading">
+          <Skeleton shape="chart" busy={!markets.failure} />
+        </div>
       </div>
     );
   return (
@@ -503,7 +517,10 @@ function Contracts({
     flattenHold,
   };
   const look = useContext(ChartLookContext);
-  const layersFor = (shown: VenueMarket, { positions: positionsNow, orders: ordersNow, fills: fillsNow }: AccountNow): ChartLayers => {
+  const layersFor = (
+    shown: VenueMarket,
+    { positions: positionsNow, positionsAnswered, orders: ordersNow, fills: fillsNow }: AccountNow,
+  ): ChartLayers => {
     const heldThere = positionsNow.find((p) => p.symbol === shown.symbol && parseAmount(p.size) > 0n) ?? null;
     const position = positionsNow.find((p) => p.symbol === shown.symbol);
     return {
@@ -541,6 +558,7 @@ function Contracts({
       orderLines: openOrderLines(shown.symbol, position, ordersNow, look, t),
       owner,
       position: heldThere,
+      positionUnread: !positionsAnswered,
       openOrders: ordersNow.filter((o) => o.symbol === shown.symbol).length,
       toTicket: toTicketOn(shown),
     };
@@ -739,7 +757,7 @@ function AccountRow({ row: Row, ...base }: AccountRowBase & { row: (props: Venue
   return (
     <Row
       {...base}
-      positions={now.positions}
+      positions={now.positionsAnswered ? now.positions : null}
       orders={now.orders}
       netAt={(p, price) => netAt(p, price, basisOf(p))}
       whyUnknown={(p) => {

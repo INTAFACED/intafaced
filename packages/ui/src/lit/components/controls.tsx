@@ -61,6 +61,7 @@ export function Menu({
   container,
   testId,
   look,
+  triggerRef,
 }: {
   label: React.ReactNode;
   /** The trigger's spoken name, when it differs from its words. */
@@ -83,6 +84,8 @@ export function Menu({
   testId?: string;
   /** The classes a screen that takes the owner's redesign draws the list and its items with, in place of the kit's look. */
   look?: { list: string; item: string };
+  /** The trigger, for a dialog an item opens to give focus back to once the list is gone. */
+  triggerRef?: React.Ref<HTMLButtonElement>;
 }) {
   const scoped = usePortalContainer();
   return (
@@ -96,6 +99,7 @@ export function Menu({
             aria-label={triggerLabel}
             data-testid={testId}
             data-active={active || undefined}
+            ref={triggerRef}
           />
         }
       >

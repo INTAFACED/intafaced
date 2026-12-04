@@ -17,7 +17,8 @@ export interface VenueTopRowProps {
   market: VenueMarket;
   onChoose: (symbol: string) => void;
   owner: string | null;
-  positions: VenuePosition[];
+  /** Null while the venue's positions read has no answer: the flatten hold then counts nothing and holds back. */
+  positions: VenuePosition[] | null;
   orders: VenueOrder[];
   netAt: NetAt;
   whyUnknown: WhyUnknown;
@@ -87,7 +88,7 @@ export function VenueRiskRow({
 }: VenueTopRowProps) {
   return (
     <div className="xd-risk-row">
-      <RiskStrip positions={positions} orders={orders} quote={market.quoteAsset} netAt={netAt} whyUnknown={whyUnknown} />
+      <RiskStrip positions={positions ?? []} orders={orders} quote={market.quoteAsset} netAt={netAt} whyUnknown={whyUnknown} />
       {breakevenNote ? (
         <p
           className={breakevenNote.tone === 'good' ? 'lt-note lt-note-good' : 'lt-note lt-note-bad'}

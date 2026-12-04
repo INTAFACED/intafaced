@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button, Menu } from '@intafaced/ui/lit';
 import { Dialog } from '@intafaced/ui/lit/templates';
 import {
@@ -46,9 +46,11 @@ export function DeskSettingsKey({ container }: { container?: React.RefObject<HTM
   const [shortcuts, setShortcuts] = useState(false);
   useSettingsKey(() => setOpen('display'));
   useShortcutsKey(shortcuts, setShortcuts);
+  const key = useRef<HTMLButtonElement | null>(null);
   return (
     <>
       <Menu
+        triggerRef={key}
         label={<DeskIcon name="gear" size={18} />}
         triggerLabel={t('Settings key')}
         tone="bare"
@@ -88,8 +90,8 @@ export function DeskSettingsKey({ container }: { container?: React.RefObject<HTM
           },
         ]}
       />
-      {open ? <SettingsDialog page={open} setPage={setOpen} onClose={() => setOpen(null)} record={record} /> : null}
-      {shortcuts ? <ShortcutsDialog onClose={() => setShortcuts(false)} /> : null}
+      {open ? <SettingsDialog page={open} setPage={setOpen} onClose={() => setOpen(null)} record={record} returnTo={key} /> : null}
+      {shortcuts ? <ShortcutsDialog onClose={() => setShortcuts(false)} returnTo={key} /> : null}
     </>
   );
 }
@@ -120,15 +122,24 @@ function SettingsDialog({
   setPage,
   onClose,
   record,
+  returnTo,
 }: {
   page: Page;
   setPage: (p: Page) => void;
   onClose: () => void;
   record: DeskSettingsRecord;
+  returnTo: React.RefObject<HTMLElement | null>;
 }) {
   const { t } = perpsSettingsCopy.useCopy();
   return (
-    <Dialog title={t('Dialog title')} closeLabel={t('Close')} onClose={onClose} pressOutside data-testid="perps-settings">
+    <Dialog
+      title={t('Dialog title')}
+      closeLabel={t('Close')}
+      onClose={onClose}
+      pressOutside
+      returnTo={returnTo}
+      data-testid="perps-settings"
+    >
       <div className="lo-settings-body">
         <nav className="lo-settings-nav" aria-label={t('Pages')}>
           {PAGES.map((group) => (
