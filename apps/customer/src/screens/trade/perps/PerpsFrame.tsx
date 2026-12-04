@@ -33,7 +33,7 @@ import { PANEL_WORDS, PanelGallery } from './PanelGallery';
 import { useLayoutsDesk } from './layouts-book';
 import { BookColumn, PerpsChart, settingsOfView, useChartView, viewOfSettings, type ChartViewState } from './PerpsChart';
 import { askedToOpen, usePopover } from './popover';
-import { useTradingKeys } from './trading-keys';
+import { useSearchKey, useTradingKeys } from './trading-keys';
 import {
   activeLayout,
   addPanel,
@@ -156,6 +156,7 @@ export function PerpsFrame(parts: DeskParts) {
   };
   useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (e) => layoutKey(e, move, setAdding));
   useTradingKeys(parts.keys);
+  useSearchKey(layer);
   const tree = treeOf(desk);
   const panelProps = {
     parts,
@@ -875,7 +876,6 @@ function LayoutPanel({
             if (next) head.choose(next.symbol);
           }}
           bar={bar}
-          keys={keys}
           layer={layer}
         />
       ) : panel.type === 'option-payoff' ? (

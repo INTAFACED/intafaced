@@ -27,17 +27,21 @@ const contract = (baseAsset, strike, optionType, expiresInDays, quote) =>
     quote,
   });
 
-/** Illustrative TEST figures, the same on every run: no market prices these contracts. Ratios, not percents. */
-const figures = (bid, ask, iv, openInterest, volume, buy, sell) =>
-  Object.freeze({ bid, ask, iv, openInterest, volume, chanceOfProfit: { buy, sell } });
+/**
+ * Illustrative TEST figures, the same on every run: no market prices these contracts. Ratios, not percents. The chance
+ * of profit and the delta were both worked out once, off line, from the same numbers: the underlying at 60,000 (BTC) or
+ * 2,000 (ETH), the volatility named, the days to expiry, no interest rate; delta is signed, a put's below zero.
+ */
+const figures = (bid, ask, iv, openInterest, volume, buy, sell, delta) =>
+  Object.freeze({ bid, ask, iv, openInterest, volume, chanceOfProfit: { buy, sell }, delta });
 
 export const TEST_OPTION_LISTINGS = Object.freeze([
-  contract('BTC', '55000', 'call', 30, figures('6600', '6810', '0.56', '162', '67', '0.3954', '0.5965')),
-  contract('BTC', '55000', 'put', 30, figures('1680', '1730', '0.56', '631', '291', '0.2544', '0.7437')),
-  contract('BTC', '65000', 'call', 30, figures('1830', '1890', '0.54', '845', '312', '0.2178', '0.7805')),
-  contract('BTC', '65000', 'put', 30, figures('6760', '6960', '0.54', '122', '73', '0.4455', '0.5457')),
-  contract('ETH', '2000', 'call', 90, figures('264', '272', '0.68', '410', '58', '0.2924', '0.704')),
-  contract('ETH', '2000', 'put', 90, figures('264', '272', '0.68', '377', '41', '0.3959', '0.5989')),
+  contract('BTC', '55000', 'call', 30, figures('6600', '6810', '0.56', '162', '67', '0.3954', '0.5965', '0.7331')),
+  contract('BTC', '55000', 'put', 30, figures('1680', '1730', '0.56', '631', '291', '0.2544', '0.7437', '-0.2669')),
+  contract('BTC', '65000', 'call', 30, figures('1830', '1890', '0.54', '845', '312', '0.2178', '0.7805', '0.3301')),
+  contract('BTC', '65000', 'put', 30, figures('6760', '6960', '0.54', '122', '73', '0.4455', '0.5457', '-0.6699')),
+  contract('ETH', '2000', 'call', 90, figures('264', '272', '0.68', '410', '58', '0.2924', '0.704', '0.567')),
+  contract('ETH', '2000', 'put', 90, figures('264', '272', '0.68', '377', '41', '0.3959', '0.5989', '-0.433')),
 ]);
 
 /** svc-trade's `TRADE_OPTIONS_TEST_QUOTES`: each contract's TEST figures by symbol. */

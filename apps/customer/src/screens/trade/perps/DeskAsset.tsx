@@ -16,7 +16,8 @@ const TABS = ['Summary', 'Volatility', 'Contract'] as const;
 type Tab = (typeof TABS)[number];
 
 /**
- * The market the scanner's panels are on (the redesign's asset panel): its price and change, keys that bring the order
+ * The market the scanner's panels are on (the redesign's asset panel): its price and change, the venue's best bid and ask
+ * under them, keys that bring the order
  * ticket up on a side, its 24-hour and 52-week ranges and its volume; then how much it moves, and its contract.
  */
 export function DeskAsset({
@@ -62,6 +63,9 @@ export function DeskAsset({
               <span>{ticker?.change24h ? `${price(ticker.change24h)} (${fmtPct(change)})` : fmtPct(change)}</span>
             </>
           )}
+        </div>
+        <div className="scan-quote lt-num" data-testid="perps-asset-quote">
+          {t('Bid and ask', { bid: price(ticker?.bid ?? null), ask: price(ticker?.ask ?? null) })}
         </div>
         <div className="scan-trade-row">
           <Button
