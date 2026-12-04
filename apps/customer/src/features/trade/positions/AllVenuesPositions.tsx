@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { Button, Select } from '@intafaced/ui/lit';
 import { ScrollTable, Waiting } from '../../more';
+import { useFocusOn } from '../../../shared/focus-on';
 import { TabList, usePolled } from '../../protocol';
 import { closeWorstPrice } from '../../../screens/trade/futures/VenueBlotter';
 import { compareDecimal } from '../../../data/decimal';
@@ -450,9 +451,12 @@ function Detail({ row, fills, onClose }: { row: Row; fills: VenueFill[]; onClose
   const fees = openingFees(p, fills);
   const ratio = marginRatio(p);
   const pnl = pnlFormula(p);
+  const bringIntoView = useFocusOn<HTMLHeadingElement>(rowKey(row));
   return (
     <section className="lt-stack" aria-label={t('detailTitle', { symbol: p.symbol, venue: row.venue.name })} data-testid="position-detail">
-      <h3>{t('detailTitle', { symbol: p.symbol, venue: row.venue.name })}</h3>
+      <h3 ref={bringIntoView} tabIndex={-1}>
+        {t('detailTitle', { symbol: p.symbol, venue: row.venue.name })}
+      </h3>
       <dl>
         <dt>{t('detailEntry')}</dt>
         <dd className="lt-mono" data-line="entry">
@@ -536,6 +540,7 @@ function Leverage({
   const [result, setResult] = useState<ActionResult | null>(null);
   const draft = useRef<{ bps: number; id: string } | null>(null);
   const words = { symbol: p.symbol, venue: row.venue.name };
+  const bringIntoView = useFocusOn<HTMLInputElement>(rowKey(row), { block: 'center' });
 
   async function check() {
     setProblem(null);
@@ -573,6 +578,7 @@ function Leverage({
       <label className="lt-field">
         <span>{t('levInput')}</span>
         <input
+          ref={bringIntoView}
           inputMode="numeric"
           aria-label={t('levInput')}
           value={times}
@@ -727,6 +733,7 @@ function IsolatedMargin({
   const [after, setAfter] = useState<VenueIsolatedMargin | null>(null);
   const draft = useRef<{ direction: 'add' | 'remove'; amount: string; id: string } | null>(null);
   const now = read.data && 'value' in read.data ? read.data : null;
+  const bringIntoView = useFocusOn<HTMLInputElement>(rowKey(row), { block: 'center' });
 
   async function change(direction: 'add' | 'remove') {
     setProblem(null);
@@ -801,6 +808,7 @@ function IsolatedMargin({
           <label className="lt-field">
             <span>{t('marginAmount', { asset: now.value.asset })}</span>
             <input
+              ref={bringIntoView}
               inputMode="decimal"
               aria-label={t('marginAmount', { asset: now.value.asset })}
               value={amount}

@@ -165,7 +165,14 @@ test(`${J} #2 adds margin to a position: a signed venue margin change; margin an
   expect(same(await line(panel, 'liquidation'), before.liquidationPrice.value)).toBe(true);
 
   const asked = signatures(wallet);
-  await panel.getByRole('textbox', { name: 'Amount (USDC)', exact: true }).fill(ADD);
+  // Pressing Margin brings its form into view with the amount focused: at 1440x900 the amount is on screen and
+  // the person types into it straight away, with no scrolling and no click (keyboard.type, which scrolls nothing).
+  const amount = panel.getByRole('textbox', { name: 'Amount (USDC)', exact: true });
+  expect(page.viewportSize()).toEqual({ width: 1440, height: 900 });
+  await expect(amount).toBeFocused();
+  await expect(amount).toBeInViewport({ ratio: 1 });
+  await page.keyboard.type(ADD);
+  await expect(amount).toHaveValue(ADD);
   await panel.getByRole('button', { name: 'Add margin', exact: true }).click();
   await continueInWallet(page);
   await expect(panel.getByTestId('venue-outcome')).toContainText('The venue accepted it.', { timeout: 20_000 });
