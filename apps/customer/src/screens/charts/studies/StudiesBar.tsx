@@ -459,7 +459,6 @@ export function StudiesBar({
     setEditing(null);
   };
 
-  // Why a study draws nothing here, in one line: not offered on this chart, hidden on this interval, or its refusal.
   const noteOf = (s: StudyInstance): string | null => {
     if (!offered(s)) return t('Not offered on this chart: its market has no such data.');
     if (!shownOn(s, interval)) return word('Hidden on this interval');

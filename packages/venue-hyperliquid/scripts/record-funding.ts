@@ -21,11 +21,14 @@ const SPOT_PAIRS_KEPT = 8;
 const live: FetchLike = (url, init) => globalThis.fetch(url, init);
 const calls: HlRecordedCall[] = [];
 
+/**
+ * The spot listing cut to its first pairs. Each token's `tokenId` is dropped: the adapter never reads it, and a 32-hex
+ * id reads to a secret scanner as a key.
+ */
 function trimSpot(answer: unknown): unknown {
   const spot = answer as { tokens: { index: number; tokenId?: string }[]; universe: { tokens: number[]; index: number }[] };
   const universe = [...spot.universe].sort((x, y) => x.index - y.index).slice(0, SPOT_PAIRS_KEPT);
   const keep = new Set(universe.flatMap((p) => p.tokens));
-  // Each token's `tokenId` is dropped: the adapter never reads it, and a 32-hex id reads to a secret scanner as a key.
   const tokens = spot.tokens.filter((t) => keep.has(t.index)).map(({ tokenId: _tokenId, ...t }) => t);
   return { ...spot, universe, tokens };
 }

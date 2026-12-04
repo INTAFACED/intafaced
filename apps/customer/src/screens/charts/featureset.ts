@@ -27,6 +27,13 @@ export interface ChartFeatureset {
   readonly studiesLeftOut?: readonly StudyKind[];
 }
 
+/**
+ * The studies a venue market has no data for. We serve no open interest or on-chain series for one (both refuse there),
+ * and the venue's public tape is only its newest prints (ten, under a minute of trading): never a whole bar, so Volume
+ * delta and Volume profile have nothing to count, and the house exchange's tape lists no venue market.
+ */
+const NO_VENUE_DATA: readonly StudyKind[] = ['open-interest', 'on-chain', 'volume-delta', 'volume-profile'];
+
 export const CHART_DESKS = ['workbench', 'spot-desk', 'perp-desk'] as const;
 export type ChartDesk = (typeof CHART_DESKS)[number];
 
@@ -38,10 +45,7 @@ export const FEATURESETS: Readonly<Record<ChartDesk, ChartFeatureset>> = {
     studies: true,
     drawings: true,
     templates: true,
-    // A venue market has no open interest or on-chain series we serve (both refuse there by design). The venue's public
-    // tape is only its newest prints (ten, under a minute of trading): never a whole bar, so Volume delta and Volume
-    // profile have nothing to count, and the house exchange's tape lists no venue market (intafaced #12906).
-    studiesLeftOut: ['open-interest', 'on-chain', 'volume-delta', 'volume-profile'],
+    studiesLeftOut: NO_VENUE_DATA,
   },
 };
 

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// intafaced #12906: on the perp desk, Volume delta and Volume profile read the house exchange's tape (`/trades/BTC-PERP`,
+// On the perp desk, Volume delta and Volume profile read the house exchange's tape (`/trades/BTC-PERP`,
 // 404: it lists no venue market) and drew nothing; Open interest and On-chain were listed and refuse on every venue
 // market; and a refused study said why only under Manage. The venue's tape here is its own, as a recording answered it
 // (`recordedVenueTrades`), never written by hand.
@@ -61,14 +61,14 @@ function fakeHost(): { host: ChartHost; made: Made[] } {
     subscribeCrosshairMove: () => undefined,
     unsubscribeCrosshairMove: () => undefined,
   };
-  const host = {
+  const host: ChartHost = {
     lib: { LineSeries: 'LineSeries', HistogramSeries: 'HistogramSeries' },
     chart,
     main: {},
     element: document.createElement('div'),
     tickSize: '1',
     symbol: 'BTC-PERP',
-  } as unknown as ChartHost;
+  } as never;
   return { host, made };
 }
 

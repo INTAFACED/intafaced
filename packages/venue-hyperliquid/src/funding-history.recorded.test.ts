@@ -7,8 +7,8 @@ import { answerUserVenue, HL_TESTNET_WALLET_CHAIN_ID } from './http-server.js';
 import { parseRecording, replayRecording } from './recorded.js';
 import { HyperliquidTestnetUserVenue } from './venue.js';
 
-// intafaced #12906: a chart's Funding rate study on the perp desk answered 422 `not_offered`, because the adapter had no
-// `fundingHistory`. Read from the venue's own answer, captured live by scripts/record-funding.ts, never a hand-written one.
+// A chart's Funding rate study on the perp desk reads the venue's `fundingHistory`, else the door answers 422
+// `not_offered`. Read from the venue's own answer, captured live by scripts/record-funding.ts, never a hand-written one.
 
 const recording = parseRecording(JSON.parse(fs.readFileSync(new URL('../recordings/funding-btc-perp.json', import.meta.url), 'utf8')));
 const answer = recording.calls.find((c) => (c.request as { type?: string }).type === 'fundingHistory')!.answer as {
