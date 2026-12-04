@@ -654,7 +654,8 @@ export function StudiesBar({
         )}
       {menu && host ? (
         <PaneLabels
-          host={host}
+          element={host.element}
+          heights={() => host.chart.panes().map((pane) => pane.getHeight())}
           labels={paneOrder.flatMap((id) => {
             const study = store.studies.find((x) => x.id === id);
             const result = resultFor(id);
