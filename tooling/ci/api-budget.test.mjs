@@ -175,9 +175,58 @@ test('a gh read in the seal (journey-verdict.mjs) waits for a near reset once, a
   assert.equal(calls, 1);
 });
 
+const waitOf = (job) => Number(/API_BUDGET_WAIT_MIN: (\d+)/.exec(job)?.[1]);
+const limitOf = (job) => Number(/\n    timeout-minutes: (\d+)/.exec(job)?.[1]);
+
 test('the merge seal job allows the wait, and its time limit holds it', () => {
   const yml = readFileSync(new URL('../../.github/workflows/merge-seal.yml', import.meta.url), 'utf8');
   const seal = yml.slice(yml.indexOf('\n  seal:'));
-  assert.match(seal, /\n    env:\n      API_BUDGET_WAIT_MIN: 15\n/);
-  assert.ok(Number(/\n    timeout-minutes: (\d+)/.exec(seal)?.[1]) >= 60 + 20 + 15, 'the inputs, the review and one wait');
+  assert.ok(waitOf(seal) >= 60, 'any reset is at most an hour away');
+  assert.ok(limitOf(seal) >= 60 + 20 + waitOf(seal), 'the inputs, the review and one wait');
+  // The job before it never waits: an edit's earlier green App check would stand meanwhile. It fails, and the seal opens a new one.
+  assert.ok(Number.isNaN(waitOf(yml.slice(yml.indexOf('\n  now:'), yml.indexOf('\n  seal:')))));
+});
+
+test('every Start the seal, and CI jobs, waits for any reset, inside its time limit', () => {
+  const ciJobs = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8')
+    .split('\n  merge-seal:\n')[1]
+    .split('\n  seal-start:\n')[0];
+  assert.ok(waitOf(ciJobs) >= 60 && limitOf(`\n${ciJobs}`) >= 20 + waitOf(ciJobs), 'CI jobs');
+  for (const wf of ['ci', 'ci-review', 'real-app-journeys', 'customer-money-browser', 'model-check']) {
+    const job = readFileSync(new URL(`../../.github/workflows/${wf}.yml`, import.meta.url), 'utf8').split('\n  seal-start:\n')[1];
+    assert.ok(waitOf(job) >= 60 && limitOf(`\n${job}`) > waitOf(job), wf);
+  }
+});
+
+// #13213: #13122's seal (run 47313268524) failed on a reset 33 minutes away and was never judged again. Planted: one 40 away.
+test('#13213: a seal that meets a budget spent for 40 more minutes is judged after the reset; its own red is asked once', async () => {
+  const { readSwitch } = await import('./factory-switch.mjs');
+  const { githubFetch } = await import('./github-fetch.mjs');
+  const yml = readFileSync(new URL('../../.github/workflows/merge-seal.yml', import.meta.url), 'utf8');
+  const real = globalThis.fetch;
+  const env = { ...process.env };
+  const at = Date.parse('2026-12-04T10:02:00Z');
+  const slept = [];
+  const answers = [spent(Date.parse('2026-12-04T10:42:00Z') / 1000), new Response('run\n')];
+  let asked = 0;
+  globalThis.fetch = async () => (asked++, answers.shift());
+  process.env.GH_TOKEN = 'test-token-not-real';
+  const opts = { sleep: async (ms) => slept.push(ms), now: () => at };
+  const read = () => readSwitch({ repo: 'o/r', token: 't', fetchImpl: (url, init) => githubFetch(url, init, opts) });
+  try {
+    process.env.API_BUDGET_WAIT_MIN = String(waitOf(yml.slice(yml.indexOf('\n  seal:'))));
+    assert.equal(await read(), 'run\n');
+    assert.deepEqual([asked, slept], [2, [40 * 60_000 + 5_000]]);
+    // A refusal that is not the budget is the answer: never waited for, never asked again.
+    answers.push(new Response('{}', { status: 403 }));
+    await assert.rejects(read(), /HTTP 403$/);
+    assert.deepEqual([asked, slept.length], [3, 1]);
+    // Planted fault: the old 15 minutes fails on the same reset.
+    process.env.API_BUDGET_WAIT_MIN = '15';
+    answers.push(spent(Date.parse('2026-12-04T10:42:00Z') / 1000));
+    await assert.rejects(read(), /judge down/);
+  } finally {
+    globalThis.fetch = real;
+    process.env = env;
+  }
 });
