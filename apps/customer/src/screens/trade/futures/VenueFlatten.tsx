@@ -259,7 +259,7 @@ export function FlattenHold({
         className="xd-hold"
         data-holding={holding || undefined}
         aria-disabled={busy || !anything || unread || undefined}
-        aria-describedby="venue-flatten-how"
+        aria-describedby={anything ? 'venue-flatten-how' : undefined}
         onPointerDown={start}
         onPointerUp={stop}
         onPointerLeave={stop}
@@ -274,16 +274,42 @@ export function FlattenHold({
       >
         {busy ? t('Flattening') : t('Flatten')}
       </Button>
-      <span id="venue-flatten-how" className="xd-risk-note">
-        {unread ? (
-          t('Flatten unread')
-        ) : (
-          <>
-            {t('Flatten how', { orders: String(orders.length), positions: String(positions.length), pct: pct ?? '—' })}{' '}
-            {sessionSigns ? t('Flatten session signs') : t('Flatten wallet signs')}
-          </>
-        )}
-      </span>
+      {verdict && verdict.kind !== 'running' ? (
+        <p role="status" data-testid="venue-flatten-verdict" data-verdict={verdict.kind}>
+          {verdict.kind === 'clear' ? (
+            <>
+              {t('All clear', { venue: venueName })} <time dateTime={verdict.readAt}>{verdict.readAt}</time>
+            </>
+          ) : verdict.readFailed ? (
+            t('Not all clear read failed', { venue: venueName, detail: verdict.readFailed })
+          ) : (
+            <>
+              {t('Not all clear', {
+                markets: verdict.open
+                  .map((symbol) => {
+                    const why = legs.find((l) => l.symbol === symbol && l.state !== 'done' && l.reason)?.reason;
+                    return why ? t('Still open why', { symbol, reason: why }) : symbol;
+                  })
+                  .join('; '),
+                venue: venueName,
+              })}{' '}
+              {verdict.readAt ? <time dateTime={verdict.readAt}>{verdict.readAt}</time> : null}
+            </>
+          )}
+        </p>
+      ) : null}
+      {anything ? (
+        <span id="venue-flatten-how" className="xd-risk-note">
+          {unread ? (
+            t('Flatten unread')
+          ) : (
+            <>
+              {t('Flatten how', { orders: String(orders.length), positions: String(positions.length), pct: pct ?? '—' })}{' '}
+              {sessionSigns ? t('Flatten session signs') : t('Flatten wallet signs')}
+            </>
+          )}
+        </span>
+      ) : null}
       {legs.length > 0 ? (
         <ol className="xd-risk-note" data-testid="venue-flatten-legs" aria-label={t('Flatten legs')}>
           {legs.map((leg) => (
@@ -313,30 +339,6 @@ export function FlattenHold({
             </li>
           ))}
         </ol>
-      ) : null}
-      {verdict && verdict.kind !== 'running' ? (
-        <p role="status" data-testid="venue-flatten-verdict" data-verdict={verdict.kind}>
-          {verdict.kind === 'clear' ? (
-            <>
-              {t('All clear', { venue: venueName })} <time dateTime={verdict.readAt}>{verdict.readAt}</time>
-            </>
-          ) : verdict.readFailed ? (
-            t('Not all clear read failed', { venue: venueName, detail: verdict.readFailed })
-          ) : (
-            <>
-              {t('Not all clear', {
-                markets: verdict.open
-                  .map((symbol) => {
-                    const why = legs.find((l) => l.symbol === symbol && l.state !== 'done' && l.reason)?.reason;
-                    return why ? t('Still open why', { symbol, reason: why }) : symbol;
-                  })
-                  .join('; '),
-                venue: venueName,
-              })}{' '}
-              {verdict.readAt ? <time dateTime={verdict.readAt}>{verdict.readAt}</time> : null}
-            </>
-          )}
-        </p>
       ) : null}
     </div>
   );
