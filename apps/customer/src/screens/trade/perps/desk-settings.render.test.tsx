@@ -203,7 +203,7 @@ describe('the settings dialog', () => {
     expect(dialog.querySelector('h2')!.textContent).toBe('Settings');
     const nav = dialog.querySelector('nav')!;
     expect(nav.getAttribute('aria-label')).toBe('Settings pages');
-    expect(nav.textContent).toBe('AppDisplayOrdersChartDisplayPriceDataTrading');
+    expect(nav.textContent).toBe('AppDisplayOrdersDaily loss limitChartDisplayPriceDataTrading');
     expect(testId('perps-settings-tab-display')!.getAttribute('aria-current')).toBe('page');
     expect(testId('perps-settings-display')).not.toBeNull();
     act(() => testId('perps-settings-tab-orders')!.click());
@@ -311,6 +311,7 @@ describe('the settings dialog’s Chart pages', () => {
     expect([...nav.querySelectorAll('button')].map((b) => b.textContent)).toEqual([
       'Display',
       'Orders',
+      'Daily loss limit',
       'Display',
       'Price',
       'Data',

@@ -26,6 +26,8 @@ import {
 import {
   BPS_PER_X,
   HL_CANCELS_PER_ACTION,
+  HL_SCHEDULED_CANCEL,
+  HL_ORDERS_PER_ACTION,
   PERP_COLLATERAL_ASSET,
   PERP_QUOTE,
   WITHDRAW_DECIMALS,
@@ -196,7 +198,11 @@ function statusLine(response: Json): StatusLine {
   const data = obj(r.data, 'response.data');
   const statuses = arr(data.statuses, 'response.data.statuses');
   if (statuses.length !== 1) throw new Error(`venue answer: expected one status, got ${statuses.length}`);
-  const s = statuses[0]!;
+  return oneStatus(statuses[0]!);
+}
+
+/** One entry of an `ok` answer's `statuses`: one order's or one cancel's own answer. Throws on one it cannot read. */
+function oneStatus(s: Json): StatusLine {
   if (typeof s === 'string') return { kind: 'accepted', venueRef: null }; // "success", "waitingForFill", "waitingForTrigger"
   const o = obj(s, 'status');
   if (typeof o.error === 'string') return { kind: 'error', text: o.error };
@@ -325,6 +331,82 @@ async function cancelsOutcome(
 }
 
 /**
+ * The venue's record of an order it took, read back by its client id; null while it is not read yet. Shared by a single
+ * order and each order signed together.
+ */
+async function placedOrder({
+  read,
+  line,
+  gapMs,
+}: {
+  /** The venue's record of the order; `fresh` past an answer kept for its seconds. */
+  readonly read: (fresh: boolean) => Promise<UserVenueOrder | null>;
+  readonly line: StatusLine;
+  readonly gapMs: number;
+}): Promise<UserVenueOrder | null> {
+  let order: UserVenueOrder | null = null;
+  try {
+    order = await read(false);
+    // The venue answered that the order rests or filled, but its record lags its own answer by a moment: not listed
+    // yet, or listed open after a fill. Read it back a few times, fresh, so the answer kept for this action (the one
+    // a repeat gets) is the order the venue named, not "accepted" with no detail.
+    for (let n = 0; n < PLACE_READ_BACKS && placeLagging(line, order); n++) {
+      if (gapMs > 0) await new Promise((r) => setTimeout(r, gapMs));
+      order = await read(true);
+    }
+  } catch {
+    // accepted is definite; the order's detail is read back later
+  }
+  // A record still open after the venue answered "filled" is never the answer, which would read "Open" after a fill.
+  return placeLagging(line, order) ? null : order;
+}
+
+/**
+ * The answer to several orders signed together (`place_orders`): one status per order, in the order sent. A resting or
+ * filled status is that order placed, read back by its client id; an error is that order's own refusal, and the others
+ * still stand. A whole-action error refuses them all. An answer we cannot read, a count that does not match the orders
+ * sent, or one order's answer that is not definite (its client id already used) is no answer: each order is read back.
+ */
+async function ordersOutcome(
+  venueId: string,
+  json: Json,
+  {
+    cloids,
+    asOf,
+    placed,
+  }: {
+    readonly cloids: readonly string[];
+    readonly asOf: Date;
+    readonly placed: (cloid: string, line: StatusLine) => Promise<UserVenueOrder | null>;
+  },
+): Promise<VenueSubmitOutcome> {
+  let lines: StatusLine[];
+  try {
+    const answer = obj(json, 'exchange answer');
+    if (answer.status === 'err') return classifyVenueError(venueId, str(answer.response, 'error text'), asOf);
+    if (answer.status !== 'ok') return { definite: false, reason: 'venue_error_after_send' };
+    const statuses = arr(obj(obj(answer.response ?? null, 'response').data, 'response.data').statuses, 'response.data.statuses');
+    if (statuses.length !== cloids.length) return { definite: false, reason: 'venue_error_after_send' };
+    lines = statuses.map(oneStatus);
+  } catch {
+    return { definite: false, reason: 'venue_error_after_send' };
+  }
+  const legs: VenueLegOutcome[] = [];
+  for (const [i, line] of lines.entries()) {
+    if (line.kind === 'error') {
+      const refused = classifyVenueError(venueId, line.text, asOf);
+      if (!refused.definite) return refused;
+      legs.push(refused);
+      continue;
+    }
+    const cloid = cloids[i];
+    if (cloid === undefined) return { definite: false, reason: 'venue_error_after_send' };
+    legs.push({ definite: true, accepted: true, venueRef: line.venueRef, order: await placed(cloid, line), asOf });
+  }
+  return { definite: true, accepted: true, venueRef: null, order: null, legs, asOf };
+}
+
+/**
  * A trigger order's condition (the Python SDK's `test_l1_action_signing_tpsl_order_matches`): the venue holds
  * it unseen until its mark price crosses `triggerPx`, then sends it as a market order bounded by `p` (`isMarket`) or a
  * limit at `p`. Hyperliquid judges every trigger on its mark price, closes with it only (a trigger here is
@@ -351,6 +433,37 @@ function triggerWire(
   const triggerIssue = priceProblem(trigger.price, m.szDecimals, m.kind);
   if (triggerIssue) throw refusal(venueId, 'venue_rejected', `${m.symbol} trigger: ${triggerIssue}`);
   return { isMarket: intent.type === 'market', triggerPx: toWire(trigger.price), tpsl: trigger.role === 'take_profit' ? 'tp' : 'sl' };
+}
+
+type BuilderFee = NonNullable<PlaceUserOrderIntent['builderFee']>;
+
+/**
+ * Our builder fee on an `order` action, as the venue reads it: `b` the builder's address, `f` the fee in tenths of a
+ * basis point (exchange endpoint, "Place an order"). One per action, so it rides on every order the action carries.
+ */
+function builderWire(venueId: string, fee: BuilderFee): Record<string, MsgpackValue> {
+  const f = bpsToTenths(fee.feeBps);
+  if (f === null || f < 0) throw refusal(venueId, 'not_offered', 'the builder fee must be a whole number of tenths of a basis point');
+  return { b: fee.builder.toLowerCase(), f };
+}
+
+/**
+ * The one builder fee several orders signed together carry. The venue takes one `builder` per `order` action and charges
+ * it on each of its orders, so the orders must carry the same one, or none: one order's fee is never dropped, and none is
+ * charged on an order that did not carry it. Anything else is refused before signing.
+ */
+function togetherBuilderFee(venueId: string, orders: readonly PlaceUserOrderIntent[]): BuilderFee | null {
+  const first = orders[0]?.builderFee ?? null;
+  for (const order of orders) {
+    const fee = order?.builderFee ?? null;
+    const same =
+      fee === null || first === null
+        ? fee === first
+        : fee.builder.toLowerCase() === first.builder.toLowerCase() && compare(fee.feeBps, first.feeBps) === 0;
+    if (!same)
+      throw refusal(venueId, 'not_offered', 'orders signed together carry one builder fee: these differ, so sign each order on its own');
+  }
+  return first;
 }
 
 function heldAgainst(state: Json | null, coin: string, side: 'buy' | 'sell'): Amount {
@@ -507,13 +620,16 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
           `${signer.address.toLowerCase()} is not an approved, unexpired agent on this account`,
         );
     }
-    if (intent.kind === 'place_order' && intent.builderFee) {
-      const cap = BUILDER_FEE_CAP_BPS[(await this.market(intent.symbol)).kind];
-      if (compare(intent.builderFee.feeBps, cap) > 0) {
+    const placing =
+      intent.kind === 'place_order' ? [intent] : intent.kind === 'place_orders' && Array.isArray(intent.orders) ? intent.orders : [];
+    for (const order of placing) {
+      if (!order?.builderFee) continue;
+      const cap = BUILDER_FEE_CAP_BPS[(await this.market(order.symbol)).kind];
+      if (compare(order.builderFee.feeBps, cap) > 0) {
         throw refusal(this.venue.id, 'builder_fee_above_cap', `the builder fee is above the venue's cap on this market kind`);
       }
-      const approved = (await this.builderFeeApproval(account, intent.builderFee.builder)).value;
-      if (compare(approved, intent.builderFee.feeBps) < 0) {
+      const approved = (await this.builderFeeApproval(account, order.builderFee.builder)).value;
+      if (compare(approved, order.builderFee.feeBps) < 0) {
         throw refusal(this.venue.id, 'builder_fee_not_approved', 'this account has approved less for the builder than the order carries');
       }
     }
@@ -521,6 +637,12 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
     const nonce = await this.nonceSource.next(signer.address, this.clock().getTime());
     if (!/^\d+$/.test(nonce)) throw new Error(`nonce source returned ${nonce}, not a millisecond nonce`);
     const built = await this.build(account, intent, nonce);
+    const fee =
+      intent.kind === 'place_order'
+        ? intent.builderFee
+        : intent.kind === 'place_orders'
+          ? togetherBuilderFee(this.venue.id, intent.orders)
+          : null;
     return {
       venueId: this.venue.id,
       account,
@@ -538,10 +660,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
               : null,
       typedData: built.typedData,
       digest: typedDataDigest(built.typedData),
-      builderFee:
-        intent.kind === 'place_order' && intent.builderFee
-          ? { builder: intent.builderFee.builder.toLowerCase(), feeBps: intent.builderFee.feeBps }
-          : null,
+      builderFee: fee ? { builder: fee.builder.toLowerCase(), feeBps: fee.feeBps } : null,
       preparedAt: this.clock(),
     };
   }
@@ -599,12 +718,25 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
         const m = await this.market(intent.symbol);
         const order = this.orderWire(m, intent);
         const action: Record<string, MsgpackValue> = { type: 'order', orders: [order], grouping: 'na' };
-        if (intent.builderFee) {
-          const f = bpsToTenths(intent.builderFee.feeBps);
-          if (f === null || f < 0)
-            throw refusal(venueId, 'not_offered', 'the builder fee must be a whole number of tenths of a basis point');
-          action.builder = { b: intent.builderFee.builder.toLowerCase(), f };
+        if (intent.builderFee) action.builder = builderWire(venueId, intent.builderFee);
+        return l1(action);
+      }
+      case 'place_orders': {
+        const orders = Array.isArray(intent.orders) ? intent.orders : [];
+        if (orders.length < 2) throw refusal(venueId, 'venue_rejected', 'orders signed together are at least two');
+        if (orders.length > HL_ORDERS_PER_ACTION)
+          throw refusal(venueId, 'not_offered', `this venue takes at most ${HL_ORDERS_PER_ACTION} orders in one signed action`);
+        if (new Set(orders.map((o) => o?.clientOrderKey)).size !== orders.length)
+          throw refusal(venueId, 'venue_rejected', 'each order signed together has its own client order key');
+        const wire: MsgpackValue[] = [];
+        for (const order of orders) {
+          if (order?.kind !== 'place_order') throw refusal(venueId, 'venue_rejected', 'only orders are signed together');
+          if (order.trigger || order.parentClientOrderKey) throw refusal(venueId, 'not_offered', 'a trigger order is signed on its own');
+          wire.push(this.orderWire(await this.market(order.symbol), order));
         }
+        const action: Record<string, MsgpackValue> = { type: 'order', orders: wire, grouping: 'na' };
+        const fee = togetherBuilderFee(venueId, orders);
+        if (fee) action.builder = builderWire(venueId, fee);
         return l1(action);
       }
       case 'cancel_order': {
@@ -629,6 +761,26 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
         const cancels: MsgpackValue[] = [];
         for (const n of named) cancels.push({ asset: (await this.market(n.symbol)).asset, cloid: n.cloid });
         return l1({ type: 'cancelByCloid', cancels });
+      }
+      case 'schedule_cancel': {
+        // https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/exchange-endpoint#schedule-cancel-dead-mans-switch
+        const timeoutSec = intent.timeoutSec;
+        if (!Number.isSafeInteger(timeoutSec) || timeoutSec < 0)
+          throw refusal(venueId, 'venue_rejected', 'a scheduled cancel names its timeout in whole seconds');
+        if (intent.time === null) {
+          if (timeoutSec !== 0) throw refusal(venueId, 'venue_rejected', 'removing a scheduled cancel has timeout 0');
+          return l1({ type: 'scheduleCancel' });
+        }
+        const at = typeof intent.time === 'string' ? Date.parse(intent.time) : Number.NaN;
+        if (!Number.isSafeInteger(at) || at <= 0) throw refusal(venueId, 'venue_rejected', 'a scheduled cancel names its time');
+        const lead = at - Number(nonce);
+        if (lead < HL_SCHEDULED_CANCEL.minLeadMs)
+          throw refusal(
+            venueId,
+            'venue_rejected',
+            `a scheduled cancel must be at least ${HL_SCHEDULED_CANCEL.minLeadMs / 1000} seconds ahead; this one is ${Math.max(0, Math.floor(lead / 1000))}`,
+          );
+        return l1({ type: 'scheduleCancel', time: at });
       }
       case 'replace_order': {
         // Hyperliquid's own `modify`: the venue cancels the resting order and places the replacement in one signed
@@ -892,6 +1044,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
     // The venue weighs an action 1, plus 1 per 40 orders or cancels it carries.
     const batch = [built.action.orders, built.action.cancels].reduce<number>((n, l) => n + (Array.isArray(l) ? l.length : 0), 0);
     this.spend(`exchange:${String(built.action.type)}`, 1 + Math.floor(batch / 40));
+    if (prepared.intent.kind === 'schedule_cancel') this.scheduledCancelSending(prepared.account);
     const sent = await this.post(body, accounts, String(built.action.type));
     if (sent.kind === 'unknown') return { definite: false, reason: sent.reason };
     const asOf = this.clock();
@@ -910,6 +1063,19 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
           }),
       });
     }
+    if (prepared.intent.kind === 'place_orders') {
+      const cloids = prepared.intent.orders.map((o) => venueClientOrderId(venueId, o.clientOrderKey));
+      return ordersOutcome(venueId, sent.json, {
+        cloids,
+        asOf,
+        placed: (cloid, line) =>
+          placedOrder({
+            read: async (fresh) => (await this.orderByClientId(prepared.account, cloid, { fresh })).value,
+            line,
+            gapMs: this.readBackGapMs,
+          }),
+      });
+    }
     let line: StatusLine;
     try {
       const answer = obj(sent.json, 'exchange answer');
@@ -920,7 +1086,9 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       // An answer we cannot read after the bytes went out is not an answer.
       return { definite: false, reason: 'venue_error_after_send' };
     }
-    return this.outcomeOf(prepared, line, asOf);
+    const outcome = await this.outcomeOf(prepared, line, asOf);
+    if (prepared.intent.kind === 'schedule_cancel') this.scheduledCancelAnswered(prepared.account, prepared.intent, outcome);
+    return outcome;
   }
 
   private async outcomeOf(prepared: PreparedVenueAction, line: StatusLine, asOf: Date): Promise<VenueSubmitOutcome> {
@@ -963,24 +1131,15 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
         asOf,
       };
     }
-    let order: UserVenueOrder | null = null;
-    if (intent.kind === 'place_order') {
-      const cloid = prepared.venueClientOrderId!;
-      try {
-        order = (await this.orderByClientId(prepared.account, cloid)).value;
-        // The venue answered that the order rests or filled, but its record lags its own answer by a moment: not listed
-        // yet, or listed open after a fill. Read it back a few times, fresh, so the answer kept for this action (the one
-        // a repeat gets) is the order the venue named, not "accepted" with no detail.
-        for (let n = 0; n < PLACE_READ_BACKS && placeLagging(line, order); n++) {
-          if (this.readBackGapMs > 0) await new Promise((r) => setTimeout(r, this.readBackGapMs));
-          order = (await this.orderByClientId(prepared.account, cloid, { fresh: true })).value;
-        }
-      } catch {
-        // accepted is definite; the order's detail is read back later
-      }
-      // A record still open after the venue answered "filled" is never the answer, which would read "Open" after a fill.
-      if (placeLagging(line, order)) order = null;
-    }
+    const cloid = prepared.venueClientOrderId!;
+    const order =
+      intent.kind === 'place_order'
+        ? await placedOrder({
+            read: async (fresh) => (await this.orderByClientId(prepared.account, cloid, { fresh })).value,
+            line,
+            gapMs: this.readBackGapMs,
+          })
+        : null;
     return { definite: true, accepted: true, venueRef: line.venueRef, order, asOf };
   }
 

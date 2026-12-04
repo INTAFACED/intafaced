@@ -2255,9 +2255,10 @@ export interface UserVenueDescriptor extends VenueDescriptor {
   readonly cancelsPerAction?: number;
   /**
    * The venue's own scheduled cancel (`schedule_cancel`, J-cex-spot-07): declared, with the least time ahead it accepts a
-   * cancel time (`minLeadMs`). A venue that declares none offers no scheduled cancel, and the app says so.
+   * cancel time (`minLeadMs`) and, where the venue publishes one, the most times a day it fires one for an account
+   * (`firesPerDay`). A venue that declares none offers no scheduled cancel, and the app says so.
    */
-  readonly scheduledCancel?: { readonly minLeadMs: number };
+  readonly scheduledCancel?: { readonly minLeadMs: number; readonly firesPerDay?: number };
   /**
    * The position modes this venue offers (J-derivatives-05 #3): `one_way` holds one net position per contract, `hedge` a
    * long and a short side by side. A venue that declares none is read as one-way only (`positionModesOf`): a mode nobody
