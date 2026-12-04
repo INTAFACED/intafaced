@@ -258,10 +258,11 @@
     }
   }
 }
-/* The same narrow panel's History: a closed position's headers wrap between their words, and a fill's ten figures take two
-   lines under headers on two, so each result and fee shows without a sideways scroll. */
+/* History in a panel too narrow for a fill's ten figures on one line (they take about 62.5rem): a closed position's headers
+   wrap between their words, and a fill takes two lines under headers on two, so each result and fee shows without a
+   sideways scroll. */
 @container room (min-width: 600px) {
-  @container blotter (max-width: 48rem) {
+  @container blotter (max-width: 65rem) {
     .pd-blotter [data-testid='venue-history'] > .lt-table-scroll .lt-table th {
       white-space: normal;
     }
@@ -295,12 +296,19 @@
     .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table tr > :is(:nth-child(5), :nth-child(9)) {
       grid-column: span 4;
     }
-    /* The second line starts under the first. */
-    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table tr > :nth-child(6) {
-      padding-inline-start: 1rem;
-    }
     .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table thead th {
       overflow-wrap: normal;
+    }
+  }
+}
+/* Where the first cell stands in from the panel's edge, the second line starts under it. */
+@container room (min-width: 1024px) {
+  @container blotter (max-width: 65rem) {
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table tr > :nth-child(6) {
+      padding-inline-start: calc(1.1429rem - 1px);
+    }
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table thead th:nth-child(6) {
+      padding-inline-start: calc(1.7143rem - 1px);
     }
   }
 }
