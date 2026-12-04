@@ -112,7 +112,7 @@ export interface DeskParts {
   listing: VenueMarket[];
   /** The connected wallet the venue account belongs to, or null with none. */
   owner: string | null;
-  /** The risk strip, the breakeven note and the flatten hold (VenueRiskRow): the account panel's totals. */
+  /** The risk strip and the flatten hold (VenueRiskRow): the account panel's totals. */
   totals: React.ReactNode;
   /**
    * The desk's own account panel, drawn with the totals: on a layout with no account panel, the panel that holds the
@@ -567,7 +567,6 @@ function Contracts({
     perps,
     market,
     owner,
-    breakevenNote: breakeven.note,
     run,
     heldKey: (id: string) => flattenKeys?.get(id),
     onSettled: reloadAccount,
@@ -591,8 +590,9 @@ function Contracts({
               openOrders={ordersNow}
               basis={heldThere ? basisIn(heldThere, fillsNow, perps, status) : null}
               movesInPlace={status.movesTriggersInPlace === true}
-              breakeven={(symbol) => void breakeven.run(symbol)}
+              breakeven={(symbol) => void breakeven.run(symbol, 'chart')}
               breakevenBusy={breakeven.busy}
+              breakevenNote={breakeven.noteAt('chart', shown.symbol)}
               onChanged={reloadAccount}
             />
           )
@@ -663,8 +663,9 @@ function Contracts({
     perps,
     owner: wallet,
     run,
-    onBreakeven: (symbol: string) => void breakeven.run(symbol),
+    onBreakeven: (symbol: string) => void breakeven.run(symbol, 'row'),
     breakevenBusy: breakeven.busy,
+    breakevenNote: (symbol: string) => breakeven.noteAt('row', symbol),
     desk: { onTrade: toTicketField, allVenues: <AllVenuesPositions status={status} run={run} /> },
   });
   const question = betaRooms() ? <BetaMoveFromReads owner={owner} /> : null;

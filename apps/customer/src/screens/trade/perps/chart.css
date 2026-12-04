@@ -176,6 +176,23 @@
   flex: 1;
   min-block-size: 12rem;
 }
+/* A new range or interval being read: the last candles stay, dimmed, under a line at the plot's top that says so. */
+.chart-body[aria-busy='true'] > .lt-stack-tight {
+  opacity: 0.55;
+}
+.chart-body > .chart-reading {
+  position: absolute;
+  z-index: 3;
+  inset-block-start: 0.428571429rem;
+  inset-inline: 0;
+  inline-size: fit-content;
+  margin-inline: auto;
+  padding-inline: 0.571428571rem;
+  border-radius: var(--lit-radius-key);
+  background: var(--lit-solid-bg-raised);
+  color: var(--text);
+  pointer-events: none;
+}
 /* The Volume line at the plot's top corner, with the key that folds the volume pane away and brings it back (S01). */
 .chart-body > .volume-line {
   position: absolute;
