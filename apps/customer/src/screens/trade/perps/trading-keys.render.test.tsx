@@ -12,6 +12,7 @@ import { useTradingKeys } from './trading-keys';
 import { DeskViewProvider, type DeskEvents } from '../futures/desk-view';
 import { savePreferences } from '../../../shared/preferences';
 import { deskSounds } from './desk-sounds';
+import type { DeskOrderDefaults } from '@intafaced/contracts/desk-settings-preferences';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -199,7 +200,7 @@ function Frame({ parts }: { parts: DeskParts }) {
   );
 }
 
-function render(events?: DeskEvents) {
+function render(events?: DeskEvents, orders: DeskOrderDefaults = {}) {
   root ??= createRoot(host);
   const mounted = root;
   // The desk's frame as /trade/perps wires it (PerpsFrame): the trading keys on the window, the totals and the ticket.
@@ -207,7 +208,7 @@ function render(events?: DeskEvents) {
   // As /trade/perps draws it (perps/index.tsx): its own desk ticket.
   act(() =>
     mounted.render(
-      <DeskViewProvider value={{ hideBalances: false, orders: {}, perpDeskTicketBeforeCutover: true, events }}>
+      <DeskViewProvider value={{ hideBalances: false, orders, perpDeskTicketBeforeCutover: true, events }}>
         <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={frame} />
       </DeskViewProvider>,
     ),
@@ -312,6 +313,58 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
     expect(preview).not.toHaveBeenCalled();
     expect(review()).toBeNull();
     expect(run).not.toHaveBeenCalled();
+  });
+
+  // A post-only order at the far side would trade at once and the venue refuses it, so under Post only the limit
+  // keys rest at the near side, as the ticket's untouched price does: the bid to buy, the ask to sell.
+  it('Post only by default: Shift+B reviews and sends a limit buy at the bid with ALO', async () => {
+    mockState.markets = [{ ...BTC, timeInForce: ['GTC', 'IOC', 'ALO'] }];
+    render(undefined, { timeInForce: 'ALO' });
+    await type('0.002');
+    await key('KeyB', { shift: true });
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect(preview.mock.calls[0]![1]).toMatchObject({ side: 'buy', type: 'limit', price: '89990', timeInForce: 'ALO' });
+    expect(field('Price').value).toBe('89990');
+    expect(run).not.toHaveBeenCalled();
+    run.mockResolvedValue({ kind: 'rejected', reason: 'TEST: not sent on' });
+    await confirm('Open long');
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(run.mock.calls[0]![0]).toMatchObject({ kind: 'place_order', side: 'buy', type: 'limit', price: '89990', timeInForce: 'ALO' });
+  });
+
+  it('Post only by default: Shift+S reviews and sends a limit sell at the ask with ALO', async () => {
+    mockState.markets = [{ ...BTC, timeInForce: ['GTC', 'IOC', 'ALO'] }];
+    render(undefined, { timeInForce: 'ALO' });
+    await type('0.004');
+    await key('KeyS', { shift: true });
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect(preview.mock.calls[0]![1]).toMatchObject({ side: 'sell', type: 'limit', price: '90000', timeInForce: 'ALO' });
+    expect(field('Price').value).toBe('90000');
+    run.mockResolvedValue({ kind: 'rejected', reason: 'TEST: not sent on' });
+    await confirm('Open short');
+    expect(run.mock.calls[0]![0]).toMatchObject({ kind: 'place_order', side: 'sell', type: 'limit', price: '90000', timeInForce: 'ALO' });
+  });
+
+  it('Post only with no bid on the book: Shift+B names the missing bid and asks nothing of the venue', async () => {
+    mockState.markets = [{ ...BTC, timeInForce: ['GTC', 'IOC', 'ALO'] }];
+    mockState.best = { bid: null, ask: '90000' };
+    render(undefined, { timeInForce: 'ALO' });
+    await type('0.002');
+    await key('KeyB', { shift: true });
+    expect(ticket().textContent).toContain('There is no bid on the book for a post-only buy to rest at. Enter a price.');
+    expect(preview).not.toHaveBeenCalled();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('Good til cancelled by default on a market that offers Post only: Shift+B and Shift+S keep the ask and the bid', async () => {
+    mockState.markets = [{ ...BTC, timeInForce: ['GTC', 'IOC', 'ALO'] }];
+    render(undefined, { timeInForce: 'GTC' });
+    await type('0.002');
+    await key('KeyB', { shift: true });
+    expect(preview.mock.calls[0]![1]).toMatchObject({ side: 'buy', type: 'limit', price: '90000', timeInForce: 'GTC' });
+    await act(async () => button(review()!, 'Back')!.click());
+    await key('KeyS', { shift: true });
+    expect(preview.mock.calls[1]![1]).toMatchObject({ side: 'sell', type: 'limit', price: '89990', timeInForce: 'GTC' });
   });
 
   it('Shift+Q puts focus on the size field and fills nothing', async () => {

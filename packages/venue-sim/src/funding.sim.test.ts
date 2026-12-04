@@ -106,7 +106,7 @@ describe('TEST venue funding (J-derivatives-08)', () => {
     expect(paid).toMatchObject({ symbol: 'XFND-PERP', side: 'long', asset: 'USDC' });
     expect(formatAmount(paid!.amount)).toBe('-0.0125');
     expect(formatAmount(paid!.size)).toBe('10');
-    expect(formatAmount(paid!.markPrice)).toBe('100');
+    expect(paid!.markPrice === null ? null : formatAmount(paid!.markPrice)).toBe('100');
     const [received] = (await w.sim.fundingPayments(w.makerAccount, w.since)).value;
     expect(formatAmount(received!.amount)).toBe('0.0125');
     expect(await w.margin(w.main)).toBe(add(before.person, paid!.amount));
