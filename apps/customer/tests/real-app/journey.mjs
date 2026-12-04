@@ -186,7 +186,7 @@ async function readCoverage(page, { last = false } = {}) {
     if (!entry.gone) reach.incomplete(reachFile, 'noRead');
     if (error?.stuck) {
       entry.stuck = true;
-      // Its script is stopped to name what froze it (#13219), so the page closes: no later step may pass on a page it freed.
+      // Its script is stopped to name what froze it, so the page closes: no later step may pass on a page it freed.
       const ran = await ranWhileStuck(entry.cdp, error.asked, { where: sourceOf }).catch((e) => `not read: ${e.message}`);
       console.error(`${path.basename(reachFile ?? '')}: a page froze; ${ran}`);
       if (!last) await page.close().catch(() => {});
