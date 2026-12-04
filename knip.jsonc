@@ -63,6 +63,8 @@
         "**/*.config.{ts,mjs,js,cjs}",
         "**/harness/main.tsx",
         "src/main.tsx",
+        // sign.html starts it: the separate signing page.
+        "src/features/protocol/post-quantum/signing/main.tsx",
         "tests/real-app/fail-fast-once.mjs",
         // pay.browser.pw.mjs starts it in the page by its URL (`/src/features/pay/PayRoutes.tsx`).
         "src/features/pay/PayRoutes.tsx",

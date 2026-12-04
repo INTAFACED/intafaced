@@ -1,6 +1,7 @@
 // volt-room: /uc/safe
 import { useRef, useState, type FormEvent } from 'react';
 import { StaffAccessLink } from './StaffAccess';
+import { PostQuantumLink } from '../protocol';
 import { flushSync } from 'react-dom';
 import { passkeyRegisteredSchema, totpConfirmedSchema } from '@intafaced/contracts/identity-account-room';
 import { useSession } from '../session';
@@ -616,6 +617,7 @@ export function Security() {
             <VerifyEmail />
             <SecurityChecklist revision={methodsRevision} />
             <MfaResetWaiting />
+            <PostQuantumLink />
             {uncertainty.map((record) => {
               const preparation = record.kind === 'options' || record.kind === 'setup';
               const retained = currentResponse?.guardRetained && currentResponse.record?.requestId === record.requestId;
