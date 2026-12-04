@@ -117,13 +117,17 @@ describe('venue copy-follow result and loss limit (#12637)', { timeout: 120_000 
   }
 
   async function leaderBuys(amount: string, price: string, n: number) {
+    await leaderTrades('buy', amount, price, n);
+  }
+
+  async function leaderTrades(side: 'buy' | 'sell', amount: string, price: string, n: number) {
     const answer = await door.prepare(principal(LEADER), {
       owner: leaderKey.address.toLowerCase(),
       signer: { role: 'owner', address: leaderKey.address.toLowerCase() },
       intent: {
         kind: 'place_order',
         symbol: 'BTC-USDC',
-        side: 'buy',
+        side,
         type: 'limit',
         amount: a(amount),
         price: a(price),
@@ -251,8 +255,9 @@ describe('venue copy-follow result and loss limit (#12637)', { timeout: 120_000 
     await approveBuilder(principal(FOLLOWER), followerKey, v.subAccount);
   });
 
-  async function startFollow(maxLoss = '50') {
+  async function startFollow(maxLoss = '50', maxConcurrent?: number) {
     const started = await copy.startVenueFollow(principal(FOLLOWER), {
+      ...(maxConcurrent !== undefined ? { maxConcurrent } : {}),
       leaderId: LEADER,
       region: 'SG',
       permittedMarkets: ['BTC-USDC'],
@@ -397,5 +402,46 @@ describe('venue copy-follow result and loss limit (#12637)', { timeout: 120_000 
       assets: [],
     };
     expect(followResultFigure(noAssets)).toEqual({ figure: null, missing: QUOTE_ASSET_UNSET });
+  });
+  it('counts only the copies the venue still holds open against the open-copies limit: a filled copy frees its place (#12975)', async () => {
+    const followId = await startFollow('50', 1);
+
+    await leaderBuys('0.01', '60500', 1);
+    expect(await copy.runMirrorSweep()).toEqual({ placed: 1, refused: 0, failed: 0 });
+    const [first] = (await venueCopy.copiedOrders(followId, FOLLOWER)) ?? [];
+    expect(first?.status).toBe('filled');
+    const fillsAfterFirst = await subFills();
+
+    // The one copy has filled on the venue, so nothing is open: the leader's next trade is copied.
+    await leaderBuys('0.002', '60500', 2);
+    expect(await copy.runMirrorSweep()).toEqual({ placed: 1, refused: 0, failed: 0 });
+    expect((await subFills()).length).toBeGreaterThan(fillsAfterFirst.length);
+  });
+
+  it("still holds a new buy while a copy rests on the venue, and copies the leader's sell with the limit full (#12975)", async () => {
+    const followId = await startFollow('50', 1);
+
+    await leaderBuys('0.01', '60500', 1);
+    expect(await copy.runMirrorSweep()).toEqual({ placed: 1, refused: 0, failed: 0 });
+
+    // The leader buys again, then the market moves up before the sweep: the copy rests on the venue, unfilled.
+    await leaderBuys('0.002', '60500', 2);
+    await moveTestLadder(sim, 'BTC-USDC', a('70000'));
+    expect(await copy.runMirrorSweep()).toEqual({ placed: 1, refused: 0, failed: 0 });
+    const resting = ((await venueCopy.copiedOrders(followId, FOLLOWER)) ?? [])[0];
+    expect(resting?.side).toBe('buy');
+    expect(resting?.status).toBe('open');
+
+    // One copy open, limit 1: a new buy is held.
+    await leaderBuys('0.001', '70500', 3);
+    expect(await copy.runMirrorSweep()).toEqual({ placed: 0, refused: 1, failed: 0 });
+
+    // The leader sells: a copied sell only closes what is copied, so the full limit never holds it.
+    const before = (await subFills()).length;
+    await leaderTrades('sell', '0.005', '69000', 4);
+    expect(await copy.runMirrorSweep()).toEqual({ placed: 1, refused: 0, failed: 0 });
+    const [sold] = (await venueCopy.copiedOrders(followId, FOLLOWER)) ?? [];
+    expect(sold?.side).toBe('sell');
+    expect((await subFills()).length).toBeGreaterThan(before);
   });
 });
