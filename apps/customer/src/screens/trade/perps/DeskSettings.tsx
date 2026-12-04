@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useWhenSet } from '../../../shared/outside';
 import { Button, Menu } from '@intafaced/ui/lit';
 import { Dialog } from '@intafaced/ui/lit/templates';
 import {
@@ -27,22 +28,35 @@ import { CheckRow, OverlayIcon, OverlaySelect, ResetKey, SwitchRow } from './ove
 import { useSettingsKey, useShortcutsKey } from './trading-keys';
 import { DeskIcon } from './desk-icons';
 import { askedToOpen } from './popover';
+import { useDeskPlace } from './places';
+import { DailyLossRule } from '../../../features/trade/risk/DailyLossParts';
+import { dailyLossCopy } from '../../../features/trade/risk/daily-loss-copy';
 import './desk-settings.css';
 
-type Page = 'display' | 'orders' | ChartPage;
+type Page = 'display' | 'orders' | 'daily-loss' | ChartPage;
 
 /**
  * The top bar's settings key: a small menu (Settings, Privacy mode, Keyboard shortcuts, Help) and the settings dialog
  * it opens, a list of pages at the start and the chosen page beside it, and the keyboard shortcuts. Display and privacy
  * live in the account's view record (`ui.view`, kept in step by AccountViewSync); the order defaults and the chart's
- * settings in its desk settings (`trade.desk.settings`).
+ * settings in its desk settings (`trade.desk.settings`). The daily loss limit is the venue account's own rule, kept by
+ * svc-trade (J-derivatives-35): its page is where `/trade/risk/rules` opens, once the wallet that owns the account is
+ * connected, so the desk's own Connect stays in reach until then; closed there, the address becomes the desk's own, so
+ * a reload doesn't open it again.
  */
-/** `container`: the desk's own layer, so the menu keeps the desk's palette. */
-export function DeskSettingsKey({ container }: { container?: React.RefObject<HTMLElement | null> }) {
+/** `container`: the desk's own layer, so the menu keeps the desk's palette. `owner`: the connected wallet, or null. */
+export function DeskSettingsKey({ container, owner = null }: { container?: React.RefObject<HTMLElement | null>; owner?: string | null }) {
   const record = useDeskSettingsRecord();
   const { t } = perpsSettingsCopy.useCopy();
   const { hideBalances } = usePreferences();
   const [open, setOpen] = useState<Page | null>(() => (askedToOpen('settings') ? 'display' : null));
+  const rules = useDeskPlace() === 'rules';
+  const connected = owner !== null;
+  useWhenSet<Page>(rules && connected ? 'daily-loss' : null, setOpen);
+  const close = () => {
+    setOpen(null);
+    if (rules) navigate(`/trade/futures${location.search}`, true);
+  };
   const [shortcuts, setShortcuts] = useState(false);
   useSettingsKey(() => setOpen('display'));
   useShortcutsKey(shortcuts, setShortcuts);
@@ -88,19 +102,21 @@ export function DeskSettingsKey({ container }: { container?: React.RefObject<HTM
           },
         ]}
       />
-      {open ? <SettingsDialog page={open} setPage={setOpen} onClose={() => setOpen(null)} record={record} /> : null}
+      {open ? <SettingsDialog page={open} setPage={setOpen} onClose={close} record={record} owner={owner} /> : null}
       {shortcuts ? <ShortcutsDialog onClose={() => setShortcuts(false)} /> : null}
     </>
   );
 }
 
-type PageLabel = 'Page display' | 'Page orders' | 'Page chart display' | 'Page chart price' | 'Page chart data' | 'Page chart trading';
+type PageLabel =
+  'Page display' | 'Page orders' | 'Page daily loss' | 'Page chart display' | 'Page chart price' | 'Page chart data' | 'Page chart trading';
 const PAGES: readonly { group: 'Group app' | 'Group chart'; items: readonly { id: Page; label: PageLabel }[] }[] = [
   {
     group: 'Group app',
     items: [
       { id: 'display', label: 'Page display' },
       { id: 'orders', label: 'Page orders' },
+      { id: 'daily-loss', label: 'Page daily loss' },
     ],
   },
   {
@@ -120,11 +136,13 @@ function SettingsDialog({
   setPage,
   onClose,
   record,
+  owner,
 }: {
   page: Page;
   setPage: (p: Page) => void;
   onClose: () => void;
   record: DeskSettingsRecord;
+  owner: string | null;
 }) {
   const { t } = perpsSettingsCopy.useCopy();
   return (
@@ -150,10 +168,39 @@ function SettingsDialog({
           ))}
         </nav>
         <section className="lo-settings-content" aria-label={t(labelOf(page))}>
-          {page === 'display' ? <DisplayPage /> : page === 'orders' ? <OrdersPage record={record} /> : <ChartSettingsPage page={page} />}
+          {page === 'display' ? (
+            <DisplayPage />
+          ) : page === 'orders' ? (
+            <OrdersPage record={record} />
+          ) : page === 'daily-loss' ? (
+            <DailyLossPage owner={owner} />
+          ) : (
+            <ChartSettingsPage page={page} />
+          )}
         </section>
       </div>
     </Dialog>
+  );
+}
+
+/**
+ * Daily loss limit: the venue account's own limit (J-derivatives-35), which warns or stops new opening orders once today's
+ * realised loss reaches it and never holds an exit. svc-trade keeps it and judges every opening order against it; the
+ * ticket and the Account panel carry its warning.
+ */
+function DailyLossPage({ owner }: { owner: string | null }) {
+  const { t } = dailyLossCopy.useCopy();
+  return (
+    <div data-testid="perps-settings-daily-loss">
+      {owner ? (
+        <DailyLossRule owner={owner} />
+      ) : (
+        <p className="lo-disclosure" data-testid="daily-loss-connect">
+          {t('connect')}
+        </p>
+      )}
+      <p className="lo-disclosure">{t('explain')}</p>
+    </div>
   );
 }
 
