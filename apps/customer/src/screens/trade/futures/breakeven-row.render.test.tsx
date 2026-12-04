@@ -57,6 +57,11 @@ vi.mock('../../../features/trade/venue/VenueKit', async (original) => {
     useVenueApi: () => ({ breakeven }),
   };
 });
+// The blotter's LastPrice reads the venue's tickers through the session's data env, and this test renders no session.
+vi.mock('../../../data/venue-market-states', async (original) => ({
+  ...(await original<typeof import('../../../data/venue-market-states')>()),
+  useVenueTickers: () => ({ status: 'empty' }),
+}));
 vi.mock('../../../features/trade', () => ({ ActionLimitWarning: () => null }));
 vi.mock('../../../features/session', () => ({ useApi: () => ({}), useSession: () => ({ api: {}, userId: null }) }));
 vi.mock('../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
