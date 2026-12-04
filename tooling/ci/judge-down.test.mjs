@@ -33,9 +33,6 @@ import {
   LABEL,
   AFTER_MERGE_LABEL,
   afterMergeIssue,
-  CATCH_UP_JOB,
-  catchUpAhead,
-  catchUpTakers,
   catchUpTargets,
   describe,
   issueBody,
@@ -800,7 +797,12 @@ const ciRun = (id, attempt, status, startedAt) => ({
   path: REVIEW_WORKFLOW,
 });
 
-test('catch-up takers: only a later re-run attempt still going, newest first; never for the run that closed the issue', () => {
+// The new names are imported in their tests, so this file still loads on the code before the fix and the whole-run test
+// below fails there by its own assertion (bug-test-base.mjs).
+const CATCH_UP_JOB = 'Start the seal';
+
+test('catch-up takers: only a later re-run attempt still going, newest first; never for the run that closed the issue', async () => {
+  const { catchUpTakers } = await import('./judge-down.mjs');
   const runs = [
     ciRun(10, 2, 'in_progress', '2026-12-04T14:43:00Z'), // this run
     ciRun(11, 2, 'in_progress', '2026-12-04T14:44:00Z'), // later re-run, going
@@ -828,7 +830,9 @@ test('catch-up takers: only a later re-run attempt still going, newest first; ne
   assert.deepEqual(catchUpTakers(null, { runId: 10 }), []);
 });
 
-test('catch-up ahead: a review that ran and a Start the seal job not yet started; anything else scans here', () => {
+test('catch-up ahead: a review that ran and a Start the seal job not yet started; anything else scans here', async () => {
+  const { catchUpAhead, CATCH_UP_JOB: job } = await import('./judge-down.mjs');
+  assert.equal(job, CATCH_UP_JOB, "ci-review.yml's seal-start job name");
   const review = (conclusion) => ({ name: 'CI review', status: conclusion ? 'completed' : 'in_progress', conclusion });
   const start = (status) => ({ name: CATCH_UP_JOB, status, conclusion: status === 'completed' ? 'success' : null });
   assert.equal(catchUpAhead([review('success'), { name: 'Proof read', status: 'in_progress' }]), true, 'not listed yet: to come');
