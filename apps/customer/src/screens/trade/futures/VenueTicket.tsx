@@ -404,11 +404,14 @@ export function Ticket({
         if (!disabled) void openReview({ side: on, type: 'market', price: bound, size: sizeOf(from), sized: from, value });
         return;
       }
-      const book = best.data?.value ?? null;
-      const at = (on === 'buy' ? book?.ask : book?.bid) ?? null;
+      const at = bookPrice(on);
       setPrice(at ?? '');
       setPriceTyped(at !== null);
-      if (at === null) return setProblem(t(on === 'buy' ? 'Key no ask' : 'Key no bid'));
+      if (at === null) {
+        const missing =
+          limitTif === 'ALO' ? (on === 'buy' ? 'Key no bid to rest' : 'Key no ask to rest') : on === 'buy' ? 'Key no ask' : 'Key no bid';
+        return setProblem(t(missing));
+      }
       const from = fromRisk ? riskSized(on, at) : null;
       if (!disabled) void openReview({ side: on, type: 'limit', price: at, size: sizeOf(from), sized: from, value });
     },
