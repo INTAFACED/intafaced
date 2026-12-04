@@ -60,17 +60,19 @@ const adapter = (kinds, code = '') => ({
 const screen = (file, text) => ({ file, code: loaded.codeOf(text) });
 
 test('the repo: every real adapter is found, and every screen that sends a refused kind checks first or waits on its issue', async () => {
-  const { repo, scanOffers } = await load();
+  const { repo, scanOffers, sentKinds } = await load();
   const hl = repo.adapters.find((a) => a.name === 'packages/venue-hyperliquid');
   assert.ok(hl, 'packages/venue-hyperliquid/src/not-offered.ts is read');
   assert.ok(Object.keys(hl.notOffered).length > 0, 'its NOT_OFFERED kinds are read');
-  const { failures, checked } = scanOffers(repo);
+  const { failures, checked, notes } = scanOffers(repo);
   assert.deepEqual(failures, []);
-  // The screens built right are counted, so a scan that finds nothing can't pass: the dead-man switch reads the descriptor.
-  assert.ok(
-    checked.some((c) => c.startsWith('apps/customer/src/screens/trade/desk/VenueDeadMan.tsx: schedule_cancel')),
-    checked.join('\n'),
-  );
+  // Every send of a refused kind is accounted for, checked or held, so a scan that finds nothing can't pass. Which kinds
+  // are refused moves as the adapter is built, so this counts the sends rather than naming one screen.
+  const refused = new Set(Object.keys(hl.notOffered));
+  const sends = repo.screens.flatMap((s) => [...sentKinds(s.code, refused)].map((k) => `${s.file}: ${k}`));
+  assert.ok(sends.length > 0, 'the screens send kinds the adapter refuses today');
+  const held = notes.filter((n) => n.endsWith('(IN_FLIGHT).'));
+  assert.equal(checked.length + held.length, sends.length, [...checked, ...held].join('\n'));
 });
 
 test("today's main without the in-flight lines fails on each open case, naming the screen, the kind and the fix", async () => {
