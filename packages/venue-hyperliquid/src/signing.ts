@@ -377,12 +377,17 @@ export const HL_ABSTRACTIONS: readonly HlAbstraction[] = ['disabled', 'unifiedAc
  * The SDK's `user_set_abstraction`: set how the account `user` holds its margin on the TESTNET, signed by that account's
  * own wallet. `nonce` is the action's nonce. Returns the wire action and what the wallet signs.
  */
-export function userSetAbstractionAction(
-  user: string,
-  abstraction: HlAbstraction,
-  nonce: bigint,
-  signatureChainId: string = HL_SIGNATURE_CHAIN_ID,
-): { readonly action: Record<string, MsgpackValue>; readonly typedData: UserSignedTypedData } {
+export function userSetAbstractionAction({
+  user,
+  abstraction,
+  nonce,
+  signatureChainId = HL_SIGNATURE_CHAIN_ID,
+}: {
+  readonly user: string;
+  readonly abstraction: HlAbstraction;
+  readonly nonce: bigint;
+  readonly signatureChainId?: string;
+}): { readonly action: Record<string, MsgpackValue>; readonly typedData: UserSignedTypedData } {
   const who = addressBytes(user);
   if (!HL_ABSTRACTIONS.includes(abstraction)) throw new Error(`userSetAbstraction: ${String(abstraction)} is not a mode the venue sets`);
   const typedData = userSignedTypedData(

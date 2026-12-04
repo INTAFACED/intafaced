@@ -20,7 +20,9 @@
  * on the venue, and the second answer must be `already_submitted` or a
  * definite refusal. The probe prints the venue's own words for the second
  * answer, so the adapter's duplicate-cloid matching can be checked against them.
- * Then the trader's account mode is switched once (`userSetAbstraction`) and back, each read back from the venue.
+ * Then the trader's account mode is switched once (`userSetAbstraction`), to unified from standard (else to standard),
+ * and back to where it was. Each switch passes only when the venue takes it and its own read names the new mode; a
+ * refusal prints the venue's words and fails.
  *
  * Keys: `HL_TESTNET_KEY_FILE` is the PATH of a JSON file
  * `{ "trader": "0x…", "agent": "0x…", "other": "0x…", "third": "0x…" }` holding
@@ -179,9 +181,6 @@ async function main(): Promise<void> {
   });
   process.stdout.write(`probe cleanup cancel: ${show(await venue.submit(cancel, await trader.sign(cancel)))}\n`);
 
-  // ── the account mode switch (userSetAbstraction) ──
-  // Switch the trader once, to unified from standard (else to standard), and back to where it was. Each switch passes
-  // only when the venue takes it and its own read names the new mode; a refusal prints the venue's words and fails.
   const modeSwitch = async (): Promise<boolean> => {
     const before = (await venue.accountMode(traderAccount)).value.mode;
     if (before === null) {
