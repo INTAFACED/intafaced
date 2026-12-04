@@ -208,8 +208,8 @@ describe('wallet provider', () => {
     expect(text).not.toContain('moves no funds');
   });
 
-  // #13369: on a phone the sheet opened on the exact data, and Continue sat far below the fold. Its buttons are the
-  // sheet's footer, which stays in place while only the body scrolls; the exact data is one press away, closed.
+  // The buttons are the sheet's footer, which stays in place while only the body scrolls, so a phone sees Continue
+  // when the sheet opens; the exact data is one press away, closed.
   it('opens with Continue and Cancel in the footer that never scrolls, and the exact data closed but one press away', async () => {
     await connected();
     await openSheet({ kind: 'typedData', typedData: PERMIT });

@@ -97,7 +97,7 @@ export function Tabs({
 
 /**
  * A modal dialog on the native element: focus stays inside, Escape and the backdrop close it, focus returns after.
- * A `footer` holds its buttons below the body: only the body scrolls, so they stay on screen however long it is (#13369).
+ * A `footer` holds its buttons below the body: only the body scrolls, so they stay on screen however long it is.
  * `sheet` names the dialog as `data-sheet`, so what is asked of it is found with its buttons.
  */
 export function Dialog({
