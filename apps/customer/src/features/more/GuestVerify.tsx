@@ -15,7 +15,7 @@ type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type GuestT = ReturnType<typeof guestCopy.useCopy>['t'];
 
 function GuestVerifyRefusal({ refusal, t }: { refusal: Refusal; t: GuestT }) {
-  const words = guestRefusalWords(refusal);
+  const words = guestRefusalWords(refusal, 'openFailed');
   if (words.kind === 'not-connected')
     return (
       <div role="alert" data-testid="support-guest-not-connected">
