@@ -152,8 +152,9 @@ export interface PriceChartProps {
   showVolume?: boolean;
 }
 
-/** The folded volume pane's share of the chart's height, against the price pane's 3. */
-const VOLUME_FOLDED = 0.001;
+/** The price pane's share of the chart's height against the volume pane's 1: three to one, or almost all of it while folded. */
+const PRICE_SHARE = 3;
+const PRICE_SHARE_FOLDED = 3000;
 
 export interface ChartView {
   showTime: boolean;
@@ -442,7 +443,7 @@ export function PriceChart({
     volume,
     ready > 0,
     () => {
-      chart.current?.panes()[1]?.setStretchFactor(showVolume ? 1 : VOLUME_FOLDED);
+      chart.current?.panes()[0]?.setStretchFactor(showVolume ? PRICE_SHARE : PRICE_SHARE_FOLDED);
       return { visible: showVolume };
     },
     JSON.stringify([ready, showVolume]),
