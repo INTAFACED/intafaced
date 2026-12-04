@@ -2093,6 +2093,7 @@
       "name": "pc-host",
       "from": ["apps/customer/tests/real-app/J-charts-desk-15.pw.mjs", "apps/customer/tests/real-app/J-derivatives-32.pw.mjs"]
     },
+    { "kind": "testid", "name": "perps-blotter-venues", "from": ["apps/customer/tests/real-app/J-derivatives-05.pw.mjs"] },
     { "kind": "testid", "name": "pm-figures", "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs"] },
     { "kind": "testid", "name": "pm-rule", "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs"] },
     { "kind": "testid", "name": "pm-verdict", "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs"] },

@@ -940,7 +940,7 @@ function verdictMain({ ref = 'refs/heads/main', history = {}, shallow = false } 
     const args = ['tooling/ci/journey-verdict.mjs', '--fetch', '--report', f('report.json', report(ok('J-a-01 #1')))];
     args.push('--baseline', f('baseline.json', vBaseline), '--history-out', out);
     const r = spawnSync(process.execPath, args, { cwd: ROOT, env, encoding: 'utf8' });
-    return { ...r, runs, current, written: existsSync(out) ? JSON.parse(readFileSync(out, 'utf8')) : null };
+    return { ...r, runs, current, calls: gh.calls(), written: existsSync(out) ? JSON.parse(readFileSync(out, 'utf8')) : null };
   } finally {
     gh.done();
   }
@@ -988,6 +988,15 @@ test("fetchInputs finds the stored history among main's own history runs and wri
   const partial = verdictMain({ history: { 2: { stderr: 'HTTP 403: Forbidden' } } });
   assert.match(partial.stdout, /the pass history couldn't be read/);
   assert.equal(partial.written, null, 'a history that could not be read whole writes nothing');
+});
+
+test('#13349: the verdict on main reads its own run once, for the pass history and the set-aside list both', () => {
+  const v = verdictMain();
+  assert.equal(v.status, 0, v.stdout + v.stderr);
+  const own = v.calls.filter((a) => a[0] === 'api' && a.some((x) => String(x).endsWith(`/actions/runs/${v.current.id}`)));
+  assert.equal(own.length, 1);
+  // The set-aside list still reads this run's number and start from it (the stored history's own entry is this run).
+  assert.equal(v.written.run, v.current.run_number);
 });
 
 // The set-aside (OWNER 225, 227): a step that failed, then passed on its retry, on main, is set aside by the machine for

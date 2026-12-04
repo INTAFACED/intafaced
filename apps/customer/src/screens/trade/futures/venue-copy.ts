@@ -266,6 +266,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   Orders: 'Open orders',
   History: 'History',
   Calculator: 'Calculator',
+  'All venues': 'All venues',
   Entry: 'Entry',
   Mark: 'Mark',
   Unrealised: 'Unrealised result',
