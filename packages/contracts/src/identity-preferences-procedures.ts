@@ -84,7 +84,12 @@ export const IDENTITY_PREFERENCES_GET = defineProcedure({
       says: "each group has a member; each member's group carries a market",
     },
     desk_workspace_v2_holds: {
-      at: ['output|9.value.layouts[].desk|1', 'output|9.value.deleted[].desk|1', 'output|9.value.perps.layouts[].desk'],
+      at: [
+        'output|9.value.layouts[].desk|1',
+        'output|9.value.deleted[].desk|1',
+        'output|9.value.perps.layouts[].desk',
+        'output|9.value.spot.layouts[].desk',
+      ],
       says: 'no two panels on one cell; a linked panel is on the desk; each panel id once',
     },
     settings_holds: {
@@ -92,6 +97,7 @@ export const IDENTITY_PREFERENCES_GET = defineProcedure({
         'output|9.value.layouts[].desk|1.panels[].settings',
         'output|9.value.deleted[].desk|1.panels[].settings',
         'output|9.value.perps.layouts[].desk.panels[].settings',
+        'output|9.value.spot.layouts[].desk.panels[].settings',
       ],
       says: 'settings too large',
     },
@@ -100,16 +106,22 @@ export const IDENTITY_PREFERENCES_GET = defineProcedure({
         'output|9.value.layouts[].desk|1.panels[].grid',
         'output|9.value.deleted[].desk|1.panels[].grid',
         'output|9.value.perps.layouts[].desk.panels[].grid',
+        'output|9.value.spot.layouts[].desk.panels[].grid',
       ],
       says: 'inside the rows; inside the columns',
     },
     desk_panel_links_holds: {
-      at: ['output|9.value.layouts[].desk|1.links', 'output|9.value.deleted[].desk|1.links', 'output|9.value.perps.layouts[].desk.links'],
+      at: [
+        'output|9.value.layouts[].desk|1.links',
+        'output|9.value.deleted[].desk|1.links',
+        'output|9.value.perps.layouts[].desk.links',
+        'output|9.value.spot.layouts[].desk.links',
+      ],
       says: "each group has a member; each member's group carries a market",
     },
     defaults_holds: { at: 'output|9.value.defaults', says: 'too many desks' },
     desk_perps_holds: {
-      at: 'output|9.value.perps',
+      at: ['output|9.value.perps', 'output|9.value.spot'],
       says: 'active names a perp layout; each perp layout name once; each perp layout id once',
     },
     chart_templates_value_holds: { at: 'output|10.value', says: 'each template name once; each template id once' },
@@ -191,7 +203,12 @@ export const IDENTITY_PREFERENCES_SET = defineProcedure({
       says: "each group has a member; each member's group carries a market",
     },
     desk_workspace_v2_holds: {
-      at: ['output|9.value.layouts[].desk|1', 'output|9.value.deleted[].desk|1', 'output|9.value.perps.layouts[].desk'],
+      at: [
+        'output|9.value.layouts[].desk|1',
+        'output|9.value.deleted[].desk|1',
+        'output|9.value.perps.layouts[].desk',
+        'output|9.value.spot.layouts[].desk',
+      ],
       says: 'no two panels on one cell; a linked panel is on the desk; each panel id once',
     },
     settings_holds: {
@@ -199,6 +216,7 @@ export const IDENTITY_PREFERENCES_SET = defineProcedure({
         'output|9.value.layouts[].desk|1.panels[].settings',
         'output|9.value.deleted[].desk|1.panels[].settings',
         'output|9.value.perps.layouts[].desk.panels[].settings',
+        'output|9.value.spot.layouts[].desk.panels[].settings',
       ],
       says: 'settings too large',
     },
@@ -207,16 +225,22 @@ export const IDENTITY_PREFERENCES_SET = defineProcedure({
         'output|9.value.layouts[].desk|1.panels[].grid',
         'output|9.value.deleted[].desk|1.panels[].grid',
         'output|9.value.perps.layouts[].desk.panels[].grid',
+        'output|9.value.spot.layouts[].desk.panels[].grid',
       ],
       says: 'inside the rows; inside the columns',
     },
     desk_panel_links_holds: {
-      at: ['output|9.value.layouts[].desk|1.links', 'output|9.value.deleted[].desk|1.links', 'output|9.value.perps.layouts[].desk.links'],
+      at: [
+        'output|9.value.layouts[].desk|1.links',
+        'output|9.value.deleted[].desk|1.links',
+        'output|9.value.perps.layouts[].desk.links',
+        'output|9.value.spot.layouts[].desk.links',
+      ],
       says: "each group has a member; each member's group carries a market",
     },
     defaults_holds: { at: 'output|9.value.defaults', says: 'too many desks' },
     desk_perps_holds: {
-      at: 'output|9.value.perps',
+      at: ['output|9.value.perps', 'output|9.value.spot'],
       says: 'active names a perp layout; each perp layout name once; each perp layout id once',
     },
     chart_templates_value_holds: { at: 'output|10.value', says: 'each template name once; each template id once' },

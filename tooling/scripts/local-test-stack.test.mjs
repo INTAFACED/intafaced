@@ -2856,7 +2856,6 @@ console.log('local-test-stack: customer folder override checks passed');
     if (routePath === '/bank/ramps/new') return at('features/money/add-money/AddMoneyRoom.tsx');
     if (routePath === '/trade/account') return at('features/trade/account/TradingAccountRoom.tsx');
     if (routePath === '/trade/analytics/:pair') return at('features/trade/market-analytics/MarketAnalyticsRoom.tsx');
-    if (routePath === '/trade/journal') return at('features/trade/journal/JournalRoom.tsx');
     if (routePath === '/trade/markets/downloads') return at('features/trade/data-downloads/DataDownloadsRoom.tsx');
     if (routePath === '/trade/orders')
       return at(
@@ -2876,7 +2875,6 @@ console.log('local-test-stack: customer folder override checks passed');
         'screens/trade/futures/VenueBlotter.tsx',
         'screens/trade/perps/PerpsFrame.tsx',
       );
-    if (routePath === '/trade/risk/rules') return at('features/trade/risk/RiskRules.tsx');
     if (routePath === '/trade/screener') return at('features/trade/screener/ScreenerRoom.tsx');
     if (routePath === '/p2p' || routePath === '/uc/order') return at('features/pay/P2P.tsx');
     if (routePath === '/pay/developer') return at('features/pay/portal/MerchantPortal.tsx');

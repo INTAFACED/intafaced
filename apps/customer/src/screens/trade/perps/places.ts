@@ -1,0 +1,43 @@
+import { useRef } from 'react';
+import { useLocation } from '../../../app/location';
+import { useWhenSet } from '../../../shared/outside';
+
+/**
+ * The trading pages that are parts of the desk, one workspace, and the address that opens each: `/trade/journal` the P&L layout's Closed trades panel (`?trade=`, `?replay=` and `?view=equity` as before),
+ * `/trade/risk/rules` the settings' Daily loss limit page, and `?open=whos-trading` the market details panel's Who's
+ * trading tab (where `/trade/analytics/:pair` sends a perpetual). Each opens again after a reload, from the address alone.
+ */
+export type DeskPlace = 'journal' | 'rules' | 'whos-trading' | null;
+
+export function placeOf(path: string): DeskPlace {
+  const url = new URL(path, 'http://desk.invalid');
+  const pathname = url.pathname.replace(/\/+$/, '');
+  if (pathname === '/trade/journal') return 'journal';
+  if (pathname === '/trade/risk/rules') return 'rules';
+  if (url.searchParams.get('open') === 'whos-trading') return 'whos-trading';
+  return null;
+}
+
+/** The place the current address opens, followed as the address changes. */
+export function useDeskPlace(): DeskPlace {
+  return placeOf(useLocation());
+}
+
+/** The panel a place is drawn in, which the desk shows a layout holding. */
+export const PLACE_PANEL = { journal: 'closed-trades', 'whos-trading': 'asset' } as const;
+
+/**
+ * On a phone, where the panels stack, the part a place opens is scrolled to once it is drawn, so the address lands on it;
+ * on a computer every panel is on screen already.
+ */
+export function useScrolledTo<T extends HTMLElement>(on: boolean) {
+  const ref = useRef<T | null>(null);
+  useWhenSet(on ? true : null, () => {
+    if (typeof matchMedia === 'function' && matchMedia('(min-width: 1024px)').matches) return;
+    ref.current?.scrollIntoView?.({ block: 'start' });
+  });
+  return ref;
+}
+
+/** A market's Who's trading tab on the desk: where `/trade/analytics/:pair` goes for a perpetual. */
+export const whosTradingHref = (symbol: string) => `/trade/futures?symbol=${encodeURIComponent(symbol)}&open=whos-trading`;
