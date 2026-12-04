@@ -1,29 +1,14 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { z } from 'zod';
+import { useState } from 'react';
 import { BANK_SPACES_LIST } from '@intafaced/contracts/bank-spaces-list';
-import { Button, Field, StateBlock } from '@intafaced/ui/lit';
+import { Button, StateBlock } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { ScrollTable, Waiting } from '../../more';
 import { displayAmount } from '../../../shared/money';
-import type { ApiResult } from '../../../shared/api';
 import { useSession } from '../../session';
-import { StepUpConfirm } from '../../money';
-import type { StepUpBegin } from '../../account';
-import {
-  APP_CHAIN_ID,
-  canonicalAmount,
-  createVenueAccountApi,
-  toTokenUnits,
-  transferCalldata,
-  usePolled,
-  useWallet,
-  type VenueDepositRoute,
-} from '../../protocol';
-import { sleep as pause } from '@intafaced/contracts/sleep';
-import { ownMoveViewSchema } from '@intafaced/contracts/bank-trading-account-reads';
+import { usePolled } from '../../protocol';
 import type { VenueUp } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
-import { useOwner, useVenueApi } from '../venue/VenueKit';
+import { useVenueApi } from '../venue/VenueKit';
 import { TestMark } from '../venue/volt/VoltVenue';
 import { tradingAccountCopy } from './trading-account-copy';
 import { AccountModePanel } from './AccountMode';
@@ -32,10 +17,8 @@ import { percentOf } from '../positions/positions-math';
 import { CrossCollateral, CrossPositions } from './CrossAccount';
 import { TradingStatement } from './TradingStatement';
 import { MoveOut } from './MoveOut';
-import { depositRoute, routeOf } from './move-route';
+import { MoveIn, MOVE_AMOUNT_ID, Owned } from './MoveIn';
 import { BANK_CARDS_LIST, BANK_CARDS_PARTNER_HELD } from '@intafaced/contracts/bank-cards-procedures';
-import { BANK_OWN_MOVES_LIST, BANK_OWN_MOVES_MESSAGE, BANK_OWN_MOVES_RECORD_DEPOSIT } from '@intafaced/contracts/bank-own-moves-procedures';
-import { BANK_OWN_MOVES_TO_WALLET } from '@intafaced/contracts/bank-own-moves-2-procedures';
 import { localeTime } from '@intafaced/i18n/display';
 
 /**
@@ -55,19 +38,9 @@ import { localeTime } from '@intafaced/i18n/display';
  * bar and the wallet itself, so the sheet draws neither.
  */
 
-/** The asset a move carries: TEST USDC on the stack, the venue's deposit route's own asset. */
-const ASSET = 'USDC';
 const READ_EVERY_MS = 3_000;
-/** The move's amount field, which a margin call's action opens (J-derivatives-26 #2). */
-const MOVE_AMOUNT_ID = 'move-in-amount';
-const FOLLOW_MS = 120_000;
-const FOLLOW_EVERY_MS = 1_500;
 
 type T = ReturnType<typeof tradingAccountCopy.useCopy>['t'];
-type Failed = Extract<ApiResult<unknown>, { ok: false }>;
-
-const ownMoveSchema = ownMoveViewSchema;
-type OwnMove = z.infer<typeof ownMoveSchema>;
 
 export function TradingAccountSheet({ status, onClose }: { status: VenueUp; onClose: () => void }) {
   const { t } = tradingAccountCopy.useCopy();
@@ -93,13 +66,6 @@ export function TradingAccountSheet({ status, onClose }: { status: VenueUp; onCl
       </div>
     </Sheet>
   );
-}
-
-function Owned({ children }: { children: (owner: string) => ReactNode }) {
-  const { t } = tradingAccountCopy.useCopy();
-  const owner = useOwner();
-  if (!owner) return <p className="lt-hint">{t('connectFirst')}</p>;
-  return <>{children(owner)}</>;
 }
 
 /** One connected venue, as its status names it. */
@@ -428,290 +394,5 @@ function SpendingGroup({ revision, spaces }: { revision: number; spaces: ReturnT
         </>
       )}
     </section>
-  );
-}
-
-/** Where a move stands in this room. */
-type Stage =
-  | { at: 'idle' }
-  | { at: 'review'; moveId: string; amount: string }
-  | { at: 'signing' | 'sending'; moveId: string; amount: string }
-  | { at: 'depositing' | 'crediting'; move: OwnMove }
-  | { at: 'done'; move: OwnMove; again: boolean };
-
-function MoveIn({ owner, venue, partner, onMoved }: { owner: string; venue: Venue; partner: string | null; onMoved: () => void }) {
-  const { t } = tradingAccountCopy.useCopy();
-  const { api, userId } = useSession();
-  const wallet = useWallet();
-  const venueApi = useVenueApi();
-  const account = useMemo(() => createVenueAccountApi(api), [api]);
-  const door = usePolled((signal) => account.status(signal), `move:door:${userId}`, 30_000);
-  const route: VenueDepositRoute | null = routeOf(door.data);
-  const moves = usePolled((signal) => api.call(BANK_OWN_MOVES_LIST, { limit: 20 }, { signal }), `moves:${userId}`, READ_EVERY_MS);
-  const [amount, setAmount] = useState('');
-  const [stage, setStage] = useState<Stage>({ at: 'idle' });
-  const [refusal, setRefusal] = useState<{ body: string; code?: string } | null>(null);
-  const kept = useRef<{ moveId: string; amount: string; walletSignature: string; stepUpApprovalId: string | null } | null>(null);
-  const busy = stage.at === 'signing' || stage.at === 'sending' || stage.at === 'depositing' || stage.at === 'crediting';
-
-  const refuseWith = (failure: Failed) => setRefusal({ body: failure.message, ...(failure.code ? { code: failure.code } : {}) });
-
-  const review = () => {
-    setRefusal(null);
-    const sent = canonicalAmount(amount);
-    const decimals = route?.tokenDecimals ?? 6;
-    if (sent === null || toTokenUnits(amount, decimals) === null)
-      return setRefusal({ body: t('moveBadAmount', { decimals: String(decimals) }) });
-    setStage({ at: 'review', moveId: crypto.randomUUID(), amount: sent });
-  };
-
-  const stepUp = (moveId: string, sent: string): StepUpBegin => ({
-    scope: 'bank.step_up.ownMoves.toWallet',
-    purpose: 'ownMoves.toWallet',
-    target: owner,
-    amount: sent,
-    fields: { moveId, assetId: ASSET, amount: sent, wallet: owner },
-  });
-
-  /** The venue's free USDC now, as it reports it; null when it can't be read. */
-  const venueFree = async (): Promise<bigint | null> => {
-    const read = await venueApi.balances(owner, undefined, undefined, venue.id);
-    if (!read.ok) return null;
-    const row = read.data.value.find((b) => b.asset === ASSET);
-    return toTokenUnits(row?.free ?? '0', 18);
-  };
-
-  /** Leg two: the wallet's own deposit to the venue, once per move; then the venue's credit is followed. */
-  const deposit = async (move: OwnMove) => {
-    if (move.depositTx) return setStage({ at: 'done', move, again: false });
-    const route = await depositRoute(routeOf(door.data), () => account.status());
-    if (!route) return setRefusal({ body: t('moveNoRoute', { venue: venue.name, asset: ASSET }) });
-    const units = toTokenUnits(move.amount, route.tokenDecimals);
-    if (units === null || route.chainId !== APP_CHAIN_ID)
-      return setRefusal({ body: t('moveNoRoute', { venue: venue.name, asset: ASSET }) });
-    const before = await venueFree();
-    setStage({ at: 'depositing', move });
-    const sent = await wallet.sign({ kind: 'transaction', to: route.token, data: transferCalldata(route.address, units) });
-    if (sent.status !== 'sent') {
-      setStage({ at: 'idle' });
-      return setRefusal({
-        body:
-          sent.status === 'rejected'
-            ? t('moveWalletRejected')
-            : t('moveWalletFailed', { detail: sent.status === 'failed' ? sent.message : '' }),
-      });
-    }
-    const recorded = await api.call(BANK_OWN_MOVES_RECORD_DEPOSIT, { moveId: move.id, depositTx: sent.hash });
-    if (!recorded.ok) {
-      setStage({ at: 'idle' });
-      return refuseWith(recorded);
-    }
-    setStage({ at: 'crediting', move: recorded.data });
-    const added = toTokenUnits(move.amount, 18);
-    const until = Date.now() + FOLLOW_MS;
-    while (before !== null && added !== null && Date.now() < until) {
-      await pause(FOLLOW_EVERY_MS);
-      const now = await venueFree();
-      if (now !== null && now >= before + added) break;
-    }
-    moves.reload();
-    onMoved();
-    setStage({ at: 'done', move: recorded.data, again: false });
-  };
-
-  /** Leg one, after the fresh second factor: the wallet signs the move's message, then the partner sends it once. */
-  const send = async (stepUpApprovalId: string | null) => {
-    if (stage.at !== 'review') return;
-    const { moveId, amount: sent } = stage;
-    setRefusal(null);
-    setStage({ at: 'signing', moveId, amount: sent });
-    const message = await api.call(BANK_OWN_MOVES_MESSAGE, { moveId, assetId: ASSET, amount: sent, wallet: owner });
-    if (!message.ok) {
-      setStage({ at: 'idle' });
-      return refuseWith(message);
-    }
-    const signed = await wallet.sign({ kind: 'message', message: message.data.message });
-    if (signed.status !== 'signed') {
-      setStage({ at: 'idle' });
-      return setRefusal({
-        body:
-          signed.status === 'rejected'
-            ? t('moveWalletRejected')
-            : t('moveWalletFailed', { detail: signed.status === 'failed' ? signed.message : '' }),
-      });
-    }
-    kept.current = { moveId, amount: sent, walletSignature: signed.signature, stepUpApprovalId };
-    setStage({ at: 'sending', moveId, amount: sent });
-    const moved = await api.call(BANK_OWN_MOVES_TO_WALLET, {
-      moveId,
-      assetId: ASSET,
-      amount: sent,
-      wallet: owner,
-      walletSignature: signed.signature,
-      ...(stepUpApprovalId ? { stepUpApprovalId } : {}),
-    });
-    if (!moved.ok) {
-      setStage({ at: 'idle' });
-      return refuseWith(moved);
-    }
-    moves.reload();
-    onMoved();
-    await deposit(moved.data);
-  };
-
-  /** The same move sent again: the bank answers the first move and the room asks the wallet for nothing. */
-  const again = async () => {
-    const first = kept.current;
-    if (!first) return;
-    setRefusal(null);
-    const moved = await api.call(BANK_OWN_MOVES_TO_WALLET, {
-      moveId: first.moveId,
-      assetId: ASSET,
-      amount: first.amount,
-      wallet: owner,
-      walletSignature: first.walletSignature,
-      ...(first.stepUpApprovalId ? { stepUpApprovalId: first.stepUpApprovalId } : {}),
-    });
-    if (!moved.ok) return refuseWith(moved);
-    if (!moved.data.depositTx) return deposit(moved.data);
-    setStage({ at: 'done', move: moved.data, again: true });
-  };
-
-  const partnerName = partner ?? (moves.data ?? [])[0]?.partner ?? null;
-  const unfinished = (moves.data ?? []).filter((m) => m.status === 'sent' && !m.depositTx);
-  return (
-    <section className="lt-stack" aria-label={t('moveTitle')} data-testid="move-in">
-      <h2>{t('moveTitle')}</h2>
-      <p className="lt-hint">{t('moveLead')}</p>
-      {stage.at === 'idle' || stage.at === 'done' ? (
-        <div className="lt-actions">
-          <Field
-            id={MOVE_AMOUNT_ID}
-            label={t('moveAmount', { asset: ASSET })}
-            name="move-amount"
-            inputMode="decimal"
-            autoComplete="off"
-            value={amount}
-            onChange={(event) => setAmount(event.target.value)}
-          />
-          <Button onClick={review}>{t('moveReview')}</Button>
-        </div>
-      ) : null}
-      {stage.at === 'review' ? (
-        <div data-testid="move-review" className="lt-stack">
-          <ol>
-            <li data-leg="partner">
-              {t('moveLegPartner', {
-                partner: partnerName ?? t('spendingTitle'),
-                amount: displayAmount(stage.amount, 2),
-                asset: ASSET,
-                wallet: owner,
-              })}
-            </li>
-            <li data-leg="deposit">{t('moveLegDeposit', { amount: displayAmount(stage.amount, 2), asset: ASSET, venue: venue.name })}</li>
-          </ol>
-          <StepUpConfirm
-            key={stage.moveId}
-            request={() => stepUp(stage.moveId, stage.amount)}
-            words={{
-              why: t('moveStepUpWhy'),
-              code: t('moveStepUpCode'),
-              codeHint: t('moveStepUpCodeHint'),
-              codeShort: t('moveStepUpCodeShort'),
-              noFactor: t('moveStepUpNoFactor'),
-              sendWithout: t('moveStepUpSendWithout'),
-            }}
-            disabled={busy}
-            onApproved={(id) => void send(id)}
-          />
-        </div>
-      ) : null}
-      {stage.at === 'signing' ? <p role="status">{t('moveSigning')}</p> : null}
-      {stage.at === 'sending' ? <p role="status">{t('moveSending')}</p> : null}
-      {stage.at === 'depositing' ? <p role="status">{t('moveDepositing')}</p> : null}
-      {stage.at === 'crediting' ? <p role="status">{t('moveCrediting', { venue: venue.name })}</p> : null}
-      {stage.at === 'done' ? (
-        <div data-testid="move-result" data-move={stage.move.id} className="lt-stack">
-          <p role="status">
-            {t('moveDone', { venue: venue.name, amount: displayAmount(stage.move.amount, 2), asset: stage.move.assetId })}
-          </p>
-          {stage.again ? <p data-testid="move-again-note">{t('moveAgainSame')}</p> : null}
-          <MoveLegs move={stage.move} venue={venue} t={t} />
-          <Button tone="secondary" onClick={() => void again()}>
-            {t('moveSendAgain')}
-          </Button>
-        </div>
-      ) : null}
-      {refusal ? (
-        <div role="alert" className="lt-refusal" data-testid="move-refusal">
-          <strong>{t('moveRefusedTitle')}</strong> <span data-refusal-body>{refusal.body}</span>{' '}
-          {refusal.code ? <code>{refusal.code}</code> : null}
-        </div>
-      ) : null}
-      {unfinished.length > 0 && !busy && stage.at !== 'review'
-        ? unfinished.map((m) => (
-            <Button key={m.id} onClick={() => void deposit(m)}>
-              {t('moveFinish', { venue: venue.name })}
-            </Button>
-          ))
-        : null}
-      <h3>{t('movesTitle')}</h3>
-      {(moves.data ?? []).length === 0 ? (
-        <p className="lt-hint">{t('movesNone')}</p>
-      ) : (
-        <ScrollTable label={t('movesTitle')} headers={[t('hMove'), t('hPartnerLeg'), t('hDepositLeg')]}>
-          {(moves.data ?? []).map((m) => (
-            <tr key={m.id} data-move={m.id}>
-              <td className="lt-mono">
-                {displayAmount(m.amount, 2)} {m.assetId}
-              </td>
-              <td data-cell="partner-leg">{m.deliveryTx ? <Tx hash={m.deliveryTx} sent={t('legSent')} /> : t('legNotYet')}</td>
-              <td data-cell="deposit-leg" data-confirmed={m.depositConfirmed ? 'yes' : 'no'}>
-                {m.depositTx ? <Tx hash={m.depositTx} sent={m.depositConfirmed ? t('legConfirmed') : t('legClaimed')} /> : t('legNotYet')}
-              </td>
-            </tr>
-          ))}
-        </ScrollTable>
-      )}
-    </section>
-  );
-}
-
-/** A transaction hash the way a person reads it: its first and last characters, the whole hash on hover. */
-function shortTx(hash: string): string {
-  return `${hash.slice(0, 10)}…${hash.slice(-8)}`;
-}
-
-function Tx({ hash, sent }: { hash: string; sent: string }) {
-  return (
-    <span data-tx={hash} title={hash}>
-      {sent} {shortTx(hash)}
-    </span>
-  );
-}
-
-function MoveLegs({ move, venue, t }: { move: OwnMove; venue: Venue; t: T }) {
-  return (
-    <ol data-testid="move-legs">
-      <li data-leg="partner">
-        {t('moveLegPartner', { partner: move.partner, amount: displayAmount(move.amount, 2), asset: move.assetId, wallet: move.wallet })}{' '}
-        <span data-tx={move.deliveryTx ?? ''} title={move.deliveryTx ?? undefined}>
-          {move.deliveryTx ? shortTx(move.deliveryTx) : null}
-        </span>{' '}
-        <span data-fee>
-          {move.partnerFee === null ? t('moveFeeUnknown') : t('moveFee', { fee: `${displayAmount(move.partnerFee, 2)} ${move.assetId}` })}
-        </span>
-      </li>
-      <li data-leg="deposit">
-        {t('moveLegDeposit', { amount: displayAmount(move.amount, 2), asset: move.assetId, venue: venue.name })}{' '}
-        <span data-tx={move.depositTx ?? ''} title={move.depositTx ?? undefined}>
-          {move.depositTx ? shortTx(move.depositTx) : null}
-        </span>{' '}
-        {move.depositTx ? (
-          <span data-confirmed={move.depositConfirmed ? 'yes' : 'no'}>{move.depositConfirmed ? t('legConfirmed') : t('legClaimed')}</span>
-        ) : null}{' '}
-        <span data-fee>{t('moveFeeUnknown')}</span>
-      </li>
-    </ol>
   );
 }

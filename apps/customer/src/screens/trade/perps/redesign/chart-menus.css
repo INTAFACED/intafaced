@@ -117,17 +117,19 @@
 :where(.rd) .cc-interval-menu {
   position: fixed;
   z-index: 2147483001;
-  min-width: 12.571428571rem;
+  width: 16.428571429rem;
   padding: 0.285714286rem;
-  border: 1px solid var(--border, var(--lit-line));
+  border: 1px solid transparent;
   border-radius: 0.571428571rem;
-  background: var(--panel, var(--lit-solid-bg));
+  background: var(--lit-glass-bg);
+  -webkit-backdrop-filter: var(--lit-glass-blur);
+  backdrop-filter: var(--lit-glass-blur);
   box-shadow:
     0 1.285714286rem 3.571428571rem color-mix(in srgb, var(--lit-page) 65%, transparent),
     0 0.142857143rem 0.571428571rem color-mix(in srgb, var(--lit-page) 40%, transparent);
   color: var(--text, var(--lit-text-1));
   font-family: var(--lit-font-ui);
-  font-size: 0.892857143rem;
+  font-size: 0.928571429rem;
   line-height: 1.35;
   /* The chart's menu moves as the kit's menu does: it fades in while it drops the enter distance into place and
      leaves the same way, over 200ms on the medium curve (0ms under reduced motion). */
@@ -144,7 +146,7 @@
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  height: 2.142857143rem;
+  height: 2.285714286rem;
   padding: 0 0.642857143rem;
   border-radius: 0.357142857rem;
   color: var(--text, var(--lit-text-1));
@@ -198,4 +200,21 @@
   :where(.rd) .cc-interval-menu {
     transition: none;
   }
+}
+/* The indicators panel, the redesign's: 352 by 400, a 47 head with its title at 13/700, its rows 35 apart at 13/400. */
+:where(.rd) .lo-indicators {
+  height: 28.571428571rem;
+}
+:where(.rd) .lo-indicators .lo-fly-head {
+  flex-basis: 3.357142857rem;
+  height: 3.357142857rem;
+}
+:where(.rd) .lo-indicators .lo-fly-title {
+  font-size: 0.928571429rem;
+  font-weight: 700;
+}
+:where(.rd) .lo-indicators .lo-fly-row {
+  min-height: 2.5rem;
+  font-size: 0.928571429rem;
+  font-weight: 400;
 }
