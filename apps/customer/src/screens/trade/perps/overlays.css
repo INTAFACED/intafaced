@@ -149,8 +149,10 @@
 }
 :where(.pd) .lo-nav-btn {
   display: block;
-  width: 6.8571rem;
+  width: fit-content;
+  min-width: 6.8571rem;
   height: 1.7143rem;
+  white-space: nowrap;
   margin: 0;
   padding: 0 0.6429rem;
   border: 0;

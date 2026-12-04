@@ -52,6 +52,11 @@ for (const [width, height] of [
     expect((await boxOf(nav)).width).toBeCloseTo(144, 0);
     const item = await boxOf(page.getByTestId('perps-settings-tab-display'));
     expect([Math.round(item.width), Math.round(item.height)]).toEqual([96, 24]);
+    // Every page's name is on one line, inside its item ("Daily loss limit" is the longest).
+    const spilt = await nav
+      .locator('.lo-nav-btn')
+      .evaluateAll((all) => all.filter((b) => b.scrollHeight > b.clientHeight).map((b) => b.textContent));
+    expect(spilt).toEqual([]);
     expect((await boxOf(nav.locator('.lo-nav-head').first())).left).toBeCloseTo(item.left, 0);
     const content = await boxOf(dialog.locator('.lo-settings-content'));
     const theme = await boxOf(page.getByTestId('perps-settings-display').locator('.lo-select-wrap'));
