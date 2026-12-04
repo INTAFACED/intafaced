@@ -30,5 +30,5 @@ export const deskOptionsCopy = defineCopy('trade.perps.options', {
   Steps: 'Size step {size} · price step {price}',
   'You pay': 'Estimated cost',
   'You receive': 'Estimated premium',
-  'Per contract': '{size} {base} a contract',
+  'Per contract': '{size} a contract',
 });

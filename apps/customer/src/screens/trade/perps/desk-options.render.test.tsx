@@ -138,6 +138,7 @@ describe("the perp desk's Options layout", () => {
     await trade('TEST-BTC-25DEC26-60000-C');
     expect(row('TEST-BTC-25DEC26-60000-C')!.textContent).toContain('60,000 TEST');
     expect(part('payoff').textContent).toContain('Enter a size and a limit price');
+    expect(part(TICKET).textContent).toContain('0.1 BTC TEST a contract');
     await type('Size in contracts', '1');
     await type('Limit price', '500');
     // One bought call of 0.1 BTC at 500: 50 paid, the most it loses, and even at 60,500.
