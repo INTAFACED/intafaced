@@ -458,7 +458,7 @@ export class VenueCopy {
   }
 
   /**
-   * How many of a venue follow's copies may still fill, judged on the venue's own record of each copy's key (#12975):
+   * How many of a venue follow's copies may still fill, judged on the venue's own record of each copy's key:
    * a copy never signed, definitely refused, or in a final venue status is closed; one signed and not on the venue's
    * record yet counts as open, since its outcome is not known. Null when the follow is not a venue follow.
    */
