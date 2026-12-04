@@ -26,7 +26,8 @@
   color: var(--color-text);
   background: var(--color-background);
   color-scheme: dark;
-  font-size: var(--if-text-base);
+  /* The rem every size in the app is written in: 14px, the kit's md step. Text's own size is the body's. */
+  font-size: var(--if-text-md);
   line-height: 1.5;
 }
 :where(.legacy-room),
@@ -36,6 +37,7 @@
 body {
   margin: 0;
   min-width: 320px;
+  font-size: var(--if-text-base);
 }
 :where(.legacy-room) button,
 :where(.legacy-room) input,

@@ -34,7 +34,7 @@
   padding-inline: 1.375rem;
   border: 1px solid var(--lit-line);
   border-radius: var(--lit-radius-tile);
-  background: var(--lit-solid-bg-sunken);
+  background: var(--lit-solid-bg);
 }
 .lt-region .more-hub-columns > section.more-panel {
   margin-block-end: var(--lit-gap-item);

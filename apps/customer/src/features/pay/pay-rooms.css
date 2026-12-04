@@ -1,7 +1,7 @@
 /*
  * Pay's other rooms in the new look (issue 12076, slice 2): the personal record/flow/settings rooms (.pay-personal),
  * person-to-person (.pay-p2p) and the merchant portal (.pay-portal), extending the grammar of screen/pay-hub.css. Each
- * region is a dense panel on the sunken ground with the tile radius; tab rows sit on a hairline; headings inside panels
+ * region is a dense panel on the panel ground with the tile radius; tab rows sit on a hairline; headings inside panels
  * are small panel titles; consecutive blocks inside a panel start on a hairline. Words, data, actions and their order
  * stay unchanged. Colour, type and radius come only from the kit's role tokens; no kit part (.lit-*) is restyled.
  */
@@ -12,7 +12,7 @@
   --lit-gap-item: var(--if-space-3);
 }
 
-/* ---- Dense sunken panels across all templates (SettingsTemplate's sections slot stays transparent; its child sections are panels) ---- */
+/* ---- Dense panels across all templates (SettingsTemplate's sections slot stays transparent; its child sections are panels) ---- */
 :is(.pay-personal, .pay-p2p, .pay-portal)
   .lt-region:is(
     [data-region='hero'],
@@ -32,7 +32,7 @@
   padding-block: 1rem;
   padding-inline: 1.25rem;
   border-radius: var(--lit-radius-tile);
-  background: var(--lit-solid-bg-sunken);
+  background: var(--lit-solid-bg);
 }
 
 /* ---- Small panel titles inside dense panels (body size, heading weight, no extra air) ---- */
@@ -134,7 +134,7 @@
   padding-inline: 1.25rem;
   border: 1px solid var(--lit-line);
   border-radius: var(--lit-radius-tile);
-  background: var(--lit-solid-bg-sunken);
+  background: var(--lit-solid-bg);
 }
 .pay-portal .lt-panel {
   padding-block: 0.875rem;
@@ -156,7 +156,7 @@
   border-style: solid;
   border-color: var(--lit-line);
   border-radius: var(--lit-radius-tile);
-  background: var(--lit-solid-bg-sunken);
+  background: var(--lit-solid-bg);
   padding-block: 2rem;
   padding-inline: 1.5rem;
 }
