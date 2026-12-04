@@ -231,8 +231,7 @@ const EXPIRED = 'This sign-up has expired. Enter your email again.';
  */
 export async function finishSignUp(
   deps: SignUpDeps,
-  ticket: SignUpTicket,
-  input: SignUpDetails,
+  { ticket, details: input }: { readonly ticket: SignUpTicket; readonly details: SignUpDetails },
   create: (tx: Queryable, account: SignUpAccount) => Promise<string>,
 ): Promise<{ userId: string; account: SignUpAccount }> {
   const now = deps.now();

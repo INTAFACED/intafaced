@@ -1072,7 +1072,7 @@ export class AuthService {
     deviceKey?: string | null;
   }): Promise<{ session: SessionTokens; checked: T }> {
     this.assertCountryListSet();
-    const { userId, account } = await finishSignUp(this.signUpDeps(), input.ticket, input.details, (tx, a) =>
+    const { userId, account } = await finishSignUp(this.signUpDeps(), input, (tx, a) =>
       this.insertNewUser(tx, { handle: a.handle, email: a.email, password: '', region: a.country }, a.passwordHash),
     );
     const checked = await input.check(userId);

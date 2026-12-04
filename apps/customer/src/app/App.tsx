@@ -128,7 +128,7 @@ export function App() {
   const hidden = hiddenFeatureFor(path, search);
   const wayIn = useWayIn();
   const visits = useWayInVisits();
-  // The first screen is the live desk, and sign-up is a sheet over it (project-state decision PR #4333): `/` and
+  // The first screen is the live desk, and sign-up is a sheet over it: `/` and
   // `/register` open the desk for a visitor, `/register` with the sheet. Signed in, both are Home.
   const arrival = path === '/' || path === '/register';
   useWhenSet(path === '/register' && !restoring && !session ? search : null, (query) => {

@@ -33,7 +33,7 @@ const TITLES = {
 } as const satisfies Record<Step, string>;
 
 /**
- * The way in, one sheet over the page the person is on (project-state decision PR #4333): email and code, "About you" for a
+ * The way in, one sheet over the page the person is on: email and code, "About you" for a
  * new address, the wallet, "You're in.". Someone who already has an account is back where they were after the code.
  */
 export default function WayInSheet({ way }: { way: WayIn }) {

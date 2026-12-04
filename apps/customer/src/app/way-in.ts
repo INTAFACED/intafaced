@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
 /**
- * The way in (project-state decision PR #4333): one sheet over the page the person is on, from "Sign in to trade" to
+ * The way in: one sheet over the page the person is on, from "Sign in to trade" to
  * "You're in.". `start` asks for an email; `about` takes the details of an address whose code was right; `checks` asks a
  * signed-in person the trading checks have not cleared for their name and country. App draws the sheet; any page opens it.
  */

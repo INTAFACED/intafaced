@@ -30,7 +30,6 @@ function blockReason(refusal: Refusal | null): string | undefined {
  * "About you" (J-identity-01 #1, #2 and #9): the one card between a new address's code and its account. The service judges
  * age, country, nationality and the US-person answer, then the password, and only then makes the account and runs the
  * trading checks, so the first session already trades. The password is read from the form when it is sent and never kept.
- * Project-state decision PR #4333: the password stays until intafaced#13239's five places accept a passkey.
  */
 export function AboutYou({
   signUp,
@@ -160,8 +159,6 @@ export function AboutYou({
           ]}
         />
       </fieldset>
-      {/* A password manager saves the password under the address the person proved. */}
-      <input type="hidden" name="username" autoComplete="username" value={signUp.email} readOnly />
       <Field
         label={words.t('password')}
         name="password"
