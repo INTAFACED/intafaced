@@ -110,9 +110,9 @@ const CASES: Array<{ name: string; patch: Partial<ChartLook>; drawn: (l: ChartLo
   },
   {
     name: 'studyLastLabel',
-    patch: { studyMarkers: true, studyLastLine: true, studyLastLabel: true },
-    drawn: (l) => studySeriesLook(l),
-    expected: { priceLineVisible: true, lastValueVisible: true },
+    patch: { studyLastLabel: true },
+    drawn: (l) => studySeriesLook({ ...l, studyMarkers: true }).lastValueVisible,
+    expected: true,
   },
   { name: 'openOrders', patch: { openOrders: false }, drawn: (l) => drawsOrderKind(l, 'limit'), expected: false },
   {

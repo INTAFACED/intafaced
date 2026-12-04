@@ -202,7 +202,7 @@ describe('the desk chart draws the account’s chart look', () => {
     ['no price label', { mainPriceLabel: false }, { priceLineVisible: true, lastValueVisible: false }],
     ['the name beside the label', { mainName: true }, { title: 'BTC-PERP' }],
     ['no candle body', { candleBody: false }, { upColor: 'transparent', downColor: 'transparent' }],
-    ['the candle border', { candleBorder: true }, { borderVisible: true, borderUpColor: UP, borderDownColor: DOWN }],
+    ['no candle border', { candleBorder: false }, { borderVisible: false, borderUpColor: UP, borderDownColor: DOWN }],
     ['no wicks', { candleWick: false }, { wickVisible: false }],
   ] as const)('%s reaches the main series in place', async (_name, patch, expected) => {
     await draw(DEFAULT_CHART_LOOK);
