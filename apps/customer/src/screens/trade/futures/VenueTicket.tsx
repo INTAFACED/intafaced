@@ -44,6 +44,7 @@ import { venueProtectCopy } from './venue-protect-copy';
 import { NotOfferedChips } from '../desk/VenueOrderOptions';
 import { ticketSummary } from './ticket-summary';
 import { sizeFromValue, sizingPrice, type ValueSize } from './value-size';
+import { centsUp, marginShortfall } from './margin-short';
 import { sizeFromRisk, type RiskFees, type RiskSize } from './risk-strip';
 import { ChecklistSettings, ChecklistTicks } from './PreTradeChecklist';
 import { deviceStore, firstUnticked, holdsOrder, readChecklist, type Checklist } from './pre-trade-checklist';
@@ -254,6 +255,14 @@ export function Ticket({
   const balances = account.balances.data?.value ?? null;
   const free = balances === null ? null : (balances.find((b) => b.asset === marginAsset)?.free ?? '0');
   const bestNow = best.data?.value ?? null;
+  const short = marginShortfall({
+    cost: marginPlusOpeningFee,
+    free,
+    reduceOnly,
+    side,
+    size,
+    position: account.positions.data?.value.find((x) => x.symbol === market.symbol),
+  });
 
   function clearTicketKeepingSideAndType() {
     setSize('');
@@ -828,6 +837,14 @@ export function Ticket({
               : belowMinimumText(t, bought, market)}
           </p>
         ) : null}
+        {short !== null ? (
+          <p className="lt-note lt-note-bad" role="alert" data-testid="venue-margin-short" data-short={short}>
+            {t('Margin short', { short: balance(`${displayAmount(centsUp(short), 2)} ${marginAsset}`) })}{' '}
+            <a className="lt-link" href="/trade/account">
+              {t('Add money')}
+            </a>
+          </p>
+        ) : null}
         {sized && !riskRefused ? (
           <p
             className="lt-note"
@@ -983,7 +1000,9 @@ export function Ticket({
             <div className="lt-row lt-row-between">
               <span className="lt-strong">{t('Estimated cost')}</span>
               <span className="lt-num lt-strong" data-testid="perps-ticket-cost" data-value={marginPlusOpeningFee ?? undefined}>
-                {marginPlusOpeningFee === null ? quoted(null) : balance(quoted(marginPlusOpeningFee))}
+                {marginPlusOpeningFee === null
+                  ? quoted(null)
+                  : balance(`${displayAmount(centsUp(marginPlusOpeningFee), 2)} ${market.quoteAsset}`)}
               </span>
             </div>
             <p className="lt-note" data-testid="perps-ticket-available" data-value={free ?? undefined}>
@@ -1021,12 +1040,12 @@ export function Ticket({
             <Button tone="secondary" onClick={clearTicketKeepingSideAndType} data-testid="perps-ticket-clear">
               {t('Clear ticket')}
             </Button>
-            <Button tone="primary" disabled={disabled} onClick={() => void openReview()}>
+            <Button tone="primary" disabled={disabled || short !== null} onClick={() => void openReview()}>
               {side === 'buy' ? t('Review long') : t('Review short')}
             </Button>
           </div>
         ) : (
-          <Button tone="primary" disabled={disabled} onClick={() => void openReview()}>
+          <Button tone="primary" disabled={disabled || short !== null} onClick={() => void openReview()}>
             {side === 'buy' ? t('Review long') : t('Review short')}
           </Button>
         )}
