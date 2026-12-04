@@ -457,6 +457,11 @@ export type PayErrorCode =
    */
   | 'pay.sandbox_looks_live'
   /**
+   * A sandbox API key named a live merchant record that has no sandbox mode
+   * (balances, payment links, webhook endpoints, PayFac grants). NOTHING WAS ATTEMPTED.
+   */
+  | 'pay.sandbox_key_refused'
+  /**
    * A sandbox key, or a payment created with one, named a recipe whose
    * accounts are the live book (clearing, proceeds, the owner's balance,
    * house fees, the insurance fund, or a live rail). NOTHING WAS POSTED.
