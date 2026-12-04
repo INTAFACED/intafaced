@@ -18,7 +18,7 @@ import { Button } from '../deps';
 import type { ChartHost } from '../chart-host';
 import { pendingCommand, type GroupCommand } from '../group-commands';
 import { ALL_INTERVALS, intervalLabel } from '../workbench';
-import { studyDef, type StudyKind } from './catalogue';
+import { colourVar, studyDef, type StudyKind } from './catalogue';
 import { computeStudy, type Refusal, type SeriesOut, type StudyContext, type StudyResult } from './compute';
 import {
   FRESH_STORE,
@@ -46,7 +46,7 @@ import { IndicatorDialog, StudySettings, type StudyChanges } from './StudyDialog
 import { useStudyDraw } from './useStudyDraw';
 import { useWords, type StudiesWords } from './words';
 import type { Print } from './math';
-import { PaneLabels } from './PaneLabels';
+import { PaneLabels, type PaneLabel } from './PaneLabels';
 import './studies.css';
 
 export interface StudiesBarProps {
@@ -463,6 +463,22 @@ export function StudiesBar({
       });
     });
 
+  /** A study's label over the chart, from the lines it draws there: the bar under the pointer, else the last one. */
+  const labelOf = (id: string, pane: 'price' | 'own'): PaneLabel[] => {
+    const study = store.studies.find((x) => x.id === id);
+    const result = resultFor(id);
+    if (!study || result?.status !== 'ready') return [];
+    const at = cursor ?? lastTime;
+    const lines = result.series
+      .filter((x) => (x.pane === 'sub' && !layout.onMain.includes(id) ? 'own' : 'price') === pane)
+      .map((x) => ({
+        name: word(x.name),
+        text: (at === null ? null : valueAt(x, at)) ?? '—',
+        color: x.style === 'line' ? `var(${colourVar(x.color)})` : undefined,
+      }));
+    return lines.length === 0 ? [] : [{ id, name: chipText(study, word), color: lines[0]!.color, values: lines }];
+  };
+
   const paneControls = (s: StudyInstance) => {
     const name = nameOf(s);
     const onMain = layout.onMain.includes(s.id);
@@ -665,21 +681,8 @@ export function StudiesBar({
         <PaneLabels
           element={host.element}
           heights={() => host.chart.panes().map((pane) => pane.getHeight())}
-          labels={paneOrder.flatMap((id) => {
-            const study = store.studies.find((x) => x.id === id);
-            const result = resultFor(id);
-            if (!study || result?.status !== 'ready') return [];
-            const at = cursor ?? lastTime;
-            return [
-              {
-                id,
-                name: chipText(study, word),
-                values: result.series
-                  .filter((x) => x.pane === 'sub')
-                  .map((x) => ({ name: word(x.name), text: (at === null ? null : valueAt(x, at)) ?? '—' })),
-              },
-            ];
-          })}
+          labels={paneOrder.flatMap((id) => labelOf(id, 'own'))}
+          onPrice={shown.flatMap((s) => labelOf(s.id, 'price'))}
         />
       ) : null}
       {menu?.rows(
