@@ -23,6 +23,7 @@ import {
   VENUE_CANDLE_INTERVALS,
   type VenueBestPrices,
   type VenuePerpetualPrice,
+  type VenueSpotDay,
   type VenueBook,
   type VenueBookLevel,
   type VenueBookListener,
@@ -50,6 +51,7 @@ import {
   str,
   type HlBook,
   type HlBookLevel,
+  type HlMarket,
   type HyperliquidTestnetOptions,
   type Json,
 } from './core.js';
@@ -61,7 +63,7 @@ import {
   unreadMarketTerms,
   type ReadMarketTerms,
 } from './market-terms.js';
-import { rateToBps, tenthsToBps, unit, PERP_MAX_DECIMALS, SPOT_MAX_DECIMALS } from './wire.js';
+import { rateToBps, tenthsToBps, unit, MAX_PRICE_SIG_FIGS, PERP_MAX_DECIMALS, SPOT_MAX_DECIMALS } from './wire.js';
 
 /** The venue's `userAbstraction` answers, as our account modes. */
 /** The `portfolio` read's perp-account series for each range. */
@@ -94,6 +96,16 @@ const HL_CANDLE_INTERVALS: ReadonlySet<VenueCandleInterval> = new Set([
   '1w',
 ]);
 
+/**
+ * A main-DEX perpetual's open interest in base units (`metaAndAssetCtxs` `openInterest`), with no cap named: the venue
+ * publishes none for it. A HIP-3 market's deployer sets a cap this adapter does not read, so its open interest stays not
+ * known rather than shown beside "no cap".
+ */
+function mainDexOpenInterest(m: HlMarket, openInterests: ReadonlyMap<string, Amount>): UserVenueMarket['openInterest'] {
+  const size = m.kind === 'perpetual' && m.dex === null ? openInterests.get(m.coin) : undefined;
+  return size === undefined ? { known: false } : { known: true, value: { size, capSize: null } };
+}
+
 /** The zero address: every account with no volume of its own shares its fee schedule. */
 const NO_ACCOUNT = '0x0000000000000000000000000000000000000000';
 
@@ -113,7 +125,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     if (account) fees = obj(await this.info({ type: 'userFees', user: this.user(account) }), 'userFees');
     const fee = (field: string): MaybeKnown<Amount> =>
       fees && typeof fees[field] === 'string' ? { known: true, value: rateToBps(fees[field]) } : { known: false };
-    const { marks, fundings } = await this.perpFigures();
+    const { marks, fundings, openInterests } = await this.perpFigures();
     const known = <T>(value: T | undefined): MaybeKnown<T> => (value === undefined ? { known: false } : { known: true, value });
     const list: UserVenueMarket[] = [...bySymbol.values()].map((m) => {
       const read: ReadMarketTerms = {
@@ -121,12 +133,14 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         kind: m.kind,
         baseAsset: m.base,
         quoteAsset: m.quote,
+        marginBalance: m.kind === 'perpetual' ? PERP_COLLATERAL_ASSET : null,
         orderTypes: ['limit', 'market'],
         timeInForce: ['GTC', 'IOC', 'ALO'],
         marginModes: m.kind === 'spot' ? [] : m.onlyIsolated ? ['isolated'] : ['cross', 'isolated'],
         maxLeverageBps: m.maxLeverage === null ? null : m.maxLeverage * BPS_PER_X,
-        // The finest price step a non-integer price may use; the venue also caps prices at 5 significant figures.
+        // The finest price step a non-integer price may use, and the venue's cap on its significant figures (wire.ts).
         tickSize: unit((m.kind === 'spot' ? SPOT_MAX_DECIMALS : PERP_MAX_DECIMALS) - m.szDecimals),
+        priceSignificantFigures: MAX_PRICE_SIG_FIGS,
         lotSize: unit(m.szDecimals),
         minOrderNotional: MIN_ORDER_NOTIONAL,
         maxOpenOrders: DEFAULT_MAX_OPEN_ORDERS,
@@ -144,6 +158,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         contractSize: m.kind === 'perpetual' ? { known: true, value: PERP_CONTRACT_SIZE } : { known: false },
         mark: known(m.kind === 'perpetual' ? marks.get(m.coin) : undefined),
         funding: known(m.kind === 'perpetual' ? fundings.get(m.coin) : undefined),
+        openInterest: mainDexOpenInterest(m, openInterests),
       };
       // What this adapter does not read from the venue: `market-terms.ts`, never here. Who listed a HIP-3 market is read
       // with the listing: the DEX's own name for itself (`perpDexs` fullName).
@@ -156,12 +171,18 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   }
 
   /**
-   * Each perpetual's mark now (`metaAndAssetCtxs` `markPx`, per perp DEX) and its funding as the venue publishes it
+   * Each perpetual's mark now (`metaAndAssetCtxs` `markPx`, per perp DEX), its open interest (`openInterest`, in base
+   * units, main DEX only) and its funding as the venue publishes it
    * (`predictedFundings`, the venue's own `HlPerp` entry: rate per interval, interval and next payment), by coin. A read
    * that fails, or a coin with no entry, is left out, so its figure reads not known, never guessed; the listing stays up.
    */
-  private async perpFigures(): Promise<{ marks: Map<string, Amount>; fundings: Map<string, UserVenueFunding> }> {
+  private async perpFigures(): Promise<{
+    marks: Map<string, Amount>;
+    fundings: Map<string, UserVenueFunding>;
+    openInterests: Map<string, Amount>;
+  }> {
     const marks = new Map<string, Amount>();
+    const openInterests = new Map<string, Amount>();
     const fundings = new Map<string, UserVenueFunding>();
     // A named DEX whose read fails is already warned of and left out by the listing; only the main one warns here.
     const [ctxs, predicted] = await Promise.all([
@@ -181,8 +202,8 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         },
       ),
     ]);
-    for (const both of ctxs) {
-      if (!both) continue;
+    ctxs.forEach((both, dexIndex) => {
+      if (!both) return;
       const meta = both[0];
       const universe = meta && typeof meta === 'object' && !Array.isArray(meta) && Array.isArray(meta.universe) ? meta.universe : [];
       const assetCtxs = Array.isArray(both[1]) ? both[1] : [];
@@ -192,8 +213,11 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         if (!ctx || typeof ctx !== 'object' || Array.isArray(ctx) || typeof ctx.markPx !== 'string') return;
         const mark = this.figure(() => amt(ctx.markPx, 'markPx'), `mark for ${u.name}`);
         if (mark !== undefined) marks.set(u.name, mark);
+        if (dexIndex !== 0 || typeof ctx.openInterest !== 'string') return;
+        const open = this.figure(() => amt(ctx.openInterest, 'openInterest'), `open interest for ${u.name}`);
+        if (open !== undefined) openInterests.set(u.name, open);
       });
-    }
+    });
     if (Array.isArray(predicted)) {
       for (const row of predicted) {
         if (!Array.isArray(row) || typeof row[0] !== 'string' || !Array.isArray(row[1])) continue;
@@ -206,7 +230,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         fundings.set(row[0], { rate, intervalSeconds: f.fundingIntervalHours * 3600, nextFundingAt: new Date(f.nextFundingTime) });
       }
     }
-    return { marks, fundings };
+    return { marks, fundings, openInterests };
   }
 
   /** One coin's figure, or undefined with a warning when the venue's value is not a decimal: that figure reads not known. */
@@ -398,6 +422,31 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         for (const [key, value] of Object.entries(published)) if (value !== undefined) Object.assign(price, { [key]: value });
         list.push(price);
       });
+    }
+    list.sort((a, b) => a.symbol.localeCompare(b.symbol));
+    return this.asOf(list);
+  }
+
+  /**
+   * `UserVenue.spotDays`: every listed spot pair's 24h volumes in its base asset (`dayBaseVlm`) and its quote asset
+   * (`dayNtlVlm`) from `spotMetaAndAssetCtxs`, the venue's own rolling day, in one read for every pair. Each context names
+   * its own pair (`coin`); a pair we do not list is left out. The venue publishes no day's high or low, so none is sent
+   * (`recentTrades` answers only the newest 10 trades, never a whole day).
+   */
+  async spotDays(): Promise<AsOf<readonly VenueSpotDay[]>> {
+    const { byCoin } = await this.loadMarkets();
+    const both = arr(await this.info({ type: 'spotMetaAndAssetCtxs' }), 'spotMetaAndAssetCtxs');
+    const optional = (value: Json | undefined, what: string): Amount | undefined =>
+      typeof value === 'string' ? amt(value, what) : undefined;
+    const list: VenueSpotDay[] = [];
+    for (const raw of arr(both[1], 'spot asset contexts')) {
+      const ctx = obj(raw, 'spot asset ctx');
+      const m = typeof ctx.coin === 'string' ? byCoin.get(ctx.coin) : undefined;
+      if (!m || m.kind !== 'spot') continue;
+      const published = { baseVolume: optional(ctx.dayBaseVlm, 'dayBaseVlm'), volume: optional(ctx.dayNtlVlm, 'dayNtlVlm') };
+      const day: VenueSpotDay = { symbol: m.symbol };
+      for (const [key, value] of Object.entries(published)) if (value !== undefined) Object.assign(day, { [key]: value });
+      list.push(day);
     }
     list.sort((a, b) => a.symbol.localeCompare(b.symbol));
     return this.asOf(list);

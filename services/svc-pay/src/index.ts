@@ -82,6 +82,7 @@ import { UserMoneyService, openWithdrawalHolds } from './user-money-service.js';
 import { WalletPay, failClosedWalletPublish } from './wallet/wallet-pay.js';
 import { SendOutDoor } from './withdrawals/send-out/door.js';
 import { setWithdrawFeeUnboundSink } from './withdrawals/send-out/fee-unbound.js';
+import { setLinkOverpaymentSink } from './payment-service/link-overpayment.js';
 import { assertWithdrawSignerPosture } from './withdrawals/send-out/signer-posture.js';
 import { recordingChainFor } from './rails/recording-chain.js';
 import { createLedgerClient, createReceiptAssetPlaces } from './ledger-client.js';
@@ -166,6 +167,7 @@ import { claimEmailTeamInvites } from './merchant-ops/team-email-claim.js';
 import { REFERENCE_RAIL_ROUTING_PROFILES } from './routing/decide.js';
 import { parseCheckoutSuccessRates, withSuccessRates } from './routing/success-rates-env.js';
 import { feedSandboxChain } from './rails/sandbox-chain-feed.js';
+import { fenceSandboxKeyCalls } from './sandbox-key-routing.js';
 
 // §9 — register the TracerProvider before the first span is created.
 // `@opentelemetry/api` alone is a no-op: without this call every span in
@@ -1320,13 +1322,17 @@ await app.register(fastifyTRPCPlugin, {
   prefix: '/trpc',
   trpcOptions: {
     router: appRouter,
-    createContext: ({ req }) => ({
-      ...edgeContext(req),
-      ownerPayGrant: {
-        assertStillGranted: (principal, scope) =>
-          assertOwnerPayScopeStillGranted(principal, scope, (userId) => pay.getMerchantByUserId(userId), teamStatuses),
-      },
-    }),
+    createContext: ({ req, info }) =>
+      fenceSandboxKeyCalls(
+        {
+          ...edgeContext(req),
+          ownerPayGrant: {
+            assertStillGranted: (principal, scope) =>
+              assertOwnerPayScopeStillGranted(principal, scope, (userId) => pay.getMerchantByUserId(userId), teamStatuses),
+          },
+        },
+        info.calls,
+      ),
     responseMeta({ ctx }) {
       const requestId = ctx?.requestId;
       if (!requestId) return {};
@@ -1457,6 +1463,9 @@ if (railStatus.sandbox.length > 0) {
 // svc-ledger refusing a withdrawal's fee is never routine: the post did not happen and a retry would be refused again.
 setWithdrawFeeUnboundSink((alert) =>
   app.log.error({ ...alert, alert: 'pay.withdrawal_fee_unbound' }, 'withdrawal fee refused by the ledger'),
+);
+setLinkOverpaymentSink((alert) =>
+  app.log.error({ ...alert, alert: 'pay.link_overpayment' }, 'payment captured past its link: recorded for review'),
 );
 // A TEST withdrawal signer is said on every start, like the sandbox rails: sends out on these networks go through the
 // crypto-native rail, which is the in-memory dev chain or a test chain wherever this boots.

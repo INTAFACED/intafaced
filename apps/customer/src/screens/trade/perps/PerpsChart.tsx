@@ -7,7 +7,7 @@ import { DecimalInput, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { dateTimeFormatter, localeTime } from '@intafaced/i18n/display';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
 import { usePreferences } from '../../../shared/preferences';
-import { useVenueRead } from '../../../features/trade/venue/shared-read';
+import { useFreshAsOf, useFreshStep, useVenueRead } from '../../../features/trade/venue/shared-read';
 import { useDeviceSetting } from '../../../features/trade/hooks';
 import { ReadProblem, TestMark, VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
 import type { VenueMarket } from '../../../features/trade/venue-api';
@@ -36,15 +36,16 @@ import {
   venueChartCandles,
   withDepth,
 } from '../desk/VenueMarketData';
-import { dayTime, zoneName } from '../desk/time';
-import type { DeskParts } from '../futures/VenueFuturesDesk';
+import { zoneName } from '../desk/time';
+import { direction, fmtPct, useVenueTickers, venuePrices } from '../../../data';
+import type { ChartLayers } from '../futures/VenueFuturesDesk';
 import { useDeskView } from '../futures/desk-view';
 import { engineProtectionLines } from '../futures/chart-lines';
 import { futuresVenueCopy } from '../futures/venue-copy';
-import { BOOK_ZOOM, CHART_RANGES, rangeRead, changeBetween, type ChartRange } from './chart-ranges';
+import { BOOK_ZOOM, CHART_RANGES, rangeRead, type ChartRange } from './chart-ranges';
 import { perpsChartCopy } from './chart-copy';
 import { perpsCopy } from './copy';
-import { dayPnl, useAccountHistory } from './DeskAccount';
+import { dayPnl, perpUnit, useAccountHistory } from './DeskAccount';
 import { usePanelItems, type PanelHead } from './Panel';
 import { ChartSearch } from './ChartSearch';
 import { RdIcon, RdTriangle } from './redesign/icons';
@@ -143,7 +144,7 @@ export function PerpsChart({
   test: boolean;
   venueId?: string;
   venueName: string;
-  layers: DeskParts['chartLayers'];
+  layers: ChartLayers;
   /** The panel header's market search and menu, shared with the desk's other panels. */
   head: PanelHead;
   /** The frame's own items in the panel's menu (a price alert on this market). */
@@ -201,9 +202,10 @@ export function PerpsChart({
   const candles = useVenueRead((signal) => venue.candles(symbol, interval, limit, signal), candleKey, VENUE_POLL_MS);
   const clockOffsetMs = useReadClock(candles.data?.asOf ?? null);
   const tape = useVenueRead((signal) => venue.trades(symbol, TAPE_ROWS, signal), `venue-tape:${symbol}`, VENUE_POLL_MS);
+  const candleNow = useFreshStep(candles.data, stepOf(interval));
   const chart = useMemo(
-    () => (candles.data ? venueChartCandles(candles.data.value, interval, Date.parse(candles.data.asOf), limit) : null),
-    [candles.data, interval, limit],
+    () => (candles.data && candleNow !== null ? venueChartCandles(candles.data.value, interval, candleNow, limit) : null),
+    [candles.data, candleNow, interval, limit],
   );
   const labels = useMemo(
     () => ({
@@ -246,10 +248,14 @@ export function PerpsChart({
   const accountLines = hideBalances ? [] : [...layers.lines, ...layers.orderLines, ...engineLines];
   const chartLines = [...accountLines, ...extremeLines];
   const last = tape.data?.value[0];
-  const first = chart?.[0];
+  const tickerRead = useVenueTickers();
+  const tickers = useMemo(() => venuePrices(tickerRead), [tickerRead]);
   const latest = chart?.[chart.length - 1];
-  const change = first && latest ? changeBetween(first.o, latest.c) : null;
-  const since = first ? dayTime(first.t, timeZone) : '';
+  const ticker = tickers.status === 'ready' ? tickers.data[symbol] : undefined;
+  const dayDiff = ticker?.change24h ?? null;
+  const dayPct = ticker?.changePct24h ?? null;
+  const change =
+    dayDiff === null && dayPct === null ? null : { diff: dayDiff, pct: dayPct, direction: direction(dayPct ?? dayDiff) ?? 'flat' };
   const signed = (v: string) => `${v.startsWith('-') ? '−' : '+'}${displayAmount(v.replace(/^-/, ''))}`;
 
   const pressMenu = (id: DeskChartMenu, key: HTMLButtonElement) => {
@@ -303,11 +309,13 @@ export function PerpsChart({
           <span className="chart-change" data-direction={change.direction} title={t('Change name')} data-testid="perps-chart-change">
             {change.direction === 'flat' ? null : <RdTriangle />}
             <span>
-              {change.pct === null
-                ? t('Change no pct', { diff: signed(change.diff) })
-                : t('Change', { diff: signed(change.diff), pct: signed(change.pct) })}
+              {change.diff === null
+                ? fmtPct(change.pct)
+                : change.pct === null
+                  ? t('Change no pct', { diff: signed(change.diff) })
+                  : t('Change', { diff: signed(change.diff), pct: fmtPct(change.pct) })}
             </span>{' '}
-            <span className="chart-since">{t('Since', { time: since })}</span>
+            <span className="chart-since">{t('Day window')}</span>
           </span>
         ) : null}
         <TestMark test={test} />
@@ -513,7 +521,7 @@ export function BookColumn({
   id: string;
   market: VenueMarket;
   venueName: string;
-  layers: DeskParts['chartLayers'];
+  layers: ChartLayers;
   hidden?: boolean;
   only?: 'book' | 'tape';
 }) {
@@ -538,6 +546,7 @@ export function BookColumn({
   const pick = (price: string, side: 'ask' | 'bid') => layers.toTicket(side === 'ask' ? 'buy' : 'sell', { price, size });
   const book = useVenueRead((signal) => venue.book(symbol, BOOK_DEPTH, signal), `venue-book:${symbol}`, VENUE_POLL_MS);
   const tape = useVenueRead((signal) => venue.trades(symbol, TAPE_ROWS, signal), `venue-tape:${symbol}`, VENUE_POLL_MS);
+  const bookAt = useFreshAsOf(book.data);
   const levels = BOOK_ZOOM[zoom]!;
   const asks = book.data?.value.asks.slice(0, levels) ?? [];
   const bids = book.data?.value.bids.slice(0, levels) ?? [];
@@ -553,7 +562,11 @@ export function BookColumn({
   const printTime = (iso: string) => localeTime(new Date(iso), { timeZone: zoneName(timeZone), hourCycle: 'h23' }, 'en-GB');
   const asOf = (iso: string) => {
     try {
-      return dateTimeFormatter({ timeZone: zoneName(timeZone), timeStyle: 'medium' }, 'en-GB').format(new Date(iso));
+      const zone = zoneName(timeZone);
+      const at = new Date(iso);
+      const day = (d: Date) => dateTimeFormatter({ timeZone: zone, dateStyle: 'medium' }, 'en-GB').format(d);
+      const style = day(at) === day(new Date()) ? {} : ({ dateStyle: 'medium' } as const);
+      return dateTimeFormatter({ timeZone: zone, ...style, timeStyle: 'medium' }, 'en-GB').format(at);
     } catch {
       return iso;
     }
@@ -693,7 +706,7 @@ export function BookColumn({
       {only === 'tape' ? null : (
         <div className="pdc-book-foot">
           <span className="lt-note" data-testid="perps-book-as-of">
-            {book.data ? t('As of', { time: asOf(book.data.asOf) }) : null}
+            {bookAt ? t('As of', { time: asOf(bookAt) }) : null}
           </span>
           <span className="pdc-zoom">
             <Button
@@ -726,7 +739,7 @@ export function BookColumn({
 }
 
 /** The position's open P&L on this market, its open orders, and the account's P&L over the day, each the venue's own. */
-function PnlHead({ market, layers }: { market: VenueMarket; layers: DeskParts['chartLayers'] }) {
+function PnlHead({ market, layers }: { market: VenueMarket; layers: ChartLayers }) {
   const { t } = perpsChartCopy.useCopy();
   const { hideBalances } = useDeskView();
   const owner = layers.owner;
@@ -738,7 +751,7 @@ function PnlHead({ market, layers }: { market: VenueMarket; layers: DeskParts['c
       </p>
     );
   const day = dayPnl(history.data?.value.pnl ?? null);
-  const quote = history.data?.value?.asset ?? market.quoteAsset;
+  const quote = perpUnit(history.data?.value?.asset ?? market.quoteAsset);
   const money = (v: string) =>
     hideBalances ? HIDDEN_MASK : `${v.startsWith('-') ? '−' : '+'}${displayAmount(v.replace(/^-/, ''), 2)} ${quote}`;
   const direction = (v: string) => (hideBalances ? undefined : v.startsWith('-') ? 'down' : /[1-9]/.test(v) ? 'up' : 'flat');

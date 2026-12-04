@@ -8,8 +8,9 @@ import { VenueFuturesDesk } from './VenueFuturesDesk';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 /**
- * The beta's closing question is asked once the tester has an order, a position or a fill, whichever network
+ * The beta's closing question is asked once the tester has closed a trade (a fill with a realised P&L), whichever network
  * their wallet is on. The beta walk's tester traded, then the desk saw the wallet on another network and hid the question.
+ * An opening fill alone asks nothing yet.
  */
 const TRADER = '0x2222222222222222222222222222222222222222';
 const at = '2026-12-03T00:00:00Z';
@@ -29,7 +30,8 @@ vi.mock('../../../features/trade/risk/daily-loss-source', async (original) => ({
   ...(await original<typeof import('../../../features/trade/risk/daily-loss-source')>()),
   useDailyLoss: () => ({ status: 'empty' }),
 }));
-vi.mock('../../../features/trade/venue/shared-read', () => ({
+vi.mock('../../../features/trade/venue/shared-read', async (original) => ({
+  ...(await original<typeof import('../../../features/trade/venue/shared-read')>()),
   useVenueRead: (_fn: unknown, key: string) =>
     key === 'venue-markets'
       ? { data: { asOf: at, value: [perp('BTC-PERP')] }, failure: null, reload: vi.fn() }
@@ -101,7 +103,8 @@ function perp(symbol: string): VenueMarket {
     funding: { known: false },
   };
 }
-const FILL = { symbol: 'BTC-PERP', side: 'sell', price: '60000', amount: '0.01', at };
+const OPEN_FILL = { symbol: 'BTC-PERP', side: 'buy', price: '60000', amount: '0.01', realisedPnl: null, filledAt: at };
+const FILL = { symbol: 'BTC-PERP', side: 'sell', price: '60100', amount: '0.01', realisedPnl: '1', filledAt: at };
 
 let host: HTMLDivElement;
 let root: Root;
@@ -133,10 +136,32 @@ describe('the beta closing question on the futures desk (#12614)', () => {
     expect(question()).toBeNull();
   });
 
+  it('does not ask a tester whose only fill opened a position: no trade is closed yet', () => {
+    mockState.owner = TRADER;
+    mockState.fills = { [TRADER]: [OPEN_FILL] };
+    render();
+    expect(question()).toBeNull();
+  });
+
+  it('draws no phone Long and Short bar over the perp desk, whose chart and book carry their own', () => {
+    mockState.owner = TRADER;
+    act(() =>
+      root.render(
+        <VenueFuturesDesk
+          mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}
+          symbol="BTC-PERP"
+          frame={(parts) => <div data-testid="frame">{parts.blotter}</div>}
+        />,
+      ),
+    );
+    expect(host.querySelector('[data-testid="frame"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="venue-phone-bar"]')).toBeNull();
+  });
+
   it('asks a tester on the venue’s network who has a fill, from the desk’s own reads', () => {
     mockState.owner = TRADER;
     mockState.trading = null;
-    mockState.fills = { [TRADER]: [FILL] };
+    mockState.fills = { [TRADER]: [OPEN_FILL, FILL] };
     render();
     expect(question()).not.toBeNull();
   });

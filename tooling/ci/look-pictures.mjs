@@ -166,7 +166,7 @@ export function pickViews(views, maxViews = MAX_VIEWS) {
 /**
  * The review's look images (`ci-review.mjs streamInput` entries) from the views under `dir`: a leading note naming every
  * reached room and what is and isn't shown, then a before and an after band per shown view. `maxImages` and `maxBytes`
- * are what the call has left after its look-baseline images. { images, why }.
+ * are the call's image caps. { images, why }.
  */
 export function lookImages(dir, { head, base, maxImages, maxBytes }) {
   const views = reachedViews(dir);

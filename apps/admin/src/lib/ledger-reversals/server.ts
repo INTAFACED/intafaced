@@ -5,7 +5,6 @@ import {
   OPS_LEDGER_REVERSALS_REQUEST,
 } from '@intafaced/contracts/ops-ledger-reversals-procedures';
 import type { OpsLedgerReversal, OpsReversalList } from '@intafaced/contracts/ops-ledger-reversals';
-import { treasuryHolder } from '@/lib/accounts';
 import {
   edgeCall,
   type ExecuteFn,
@@ -18,7 +17,7 @@ import {
   parseWith,
   type RefusalView,
 } from '@/lib/desk';
-import { treasuryTransport } from '@/lib/ledger';
+import { treasuryHolder, treasuryReadTransport, treasuryWriteTransport } from '@/lib/ledger';
 import { firstReversalOf, type FirstReversal } from './model';
 
 /**
@@ -34,7 +33,7 @@ const LIST_LIMIT = 20;
 
 /** Why this founder cannot ask for or run a reversal from this console, or null when they can. */
 export function reversalWritesParked(ctx: FounderCallContext): RefusalView | null {
-  const transport = treasuryTransport();
+  const transport = treasuryReadTransport();
   if ('reason' in transport) return { ...explainRefusal('admin.ledger_unconfigured', 503, false), body: transport.reason };
   const holder = treasuryHolder(transport.token);
   if (holder === null)
@@ -58,11 +57,12 @@ export function reversalWritesParked(ctx: FounderCallContext): RefusalView | nul
 
 /** One write on the treasury transport by its record: the record checks the input before it leaves and parses the reply. */
 async function treasuryWrite(
+  founderUserId: string,
   record: typeof OPS_LEDGER_REVERSALS_REQUEST | typeof OPS_LEDGER_REVERSALS_EXECUTE,
   input: unknown,
 ): Promise<FounderCallResult<OpsLedgerReversal>> {
-  const transport = treasuryTransport();
-  if ('reason' in transport) return { kind: 'unavailable', uncertain: false, requestId: null };
+  const transport = treasuryWriteTransport(founderUserId);
+  if ('blocked' in transport) return { kind: 'unavailable', uncertain: false, requestId: null };
   const checked = record.input.safeParse(input);
   if (!checked.success)
     return {
@@ -91,7 +91,7 @@ export async function requestReversal(
 ): Promise<AskAnswer> {
   const parked = reversalWritesParked(ctx);
   if (parked) return { ok: false, refusal: parked, firstReversal: null };
-  const result = await treasuryWrite(OPS_LEDGER_REVERSALS_REQUEST, ask);
+  const result = await treasuryWrite(ctx.session.userId, OPS_LEDGER_REVERSALS_REQUEST, ask);
   if (result.kind === 'ok') {
     const reversal = result.data;
     if (reversal.originalTxId !== ask.originalTxId || reversal.state !== 'intent')
@@ -135,7 +135,7 @@ export function reversalExecute(ctx: FounderCallContext): ExecuteFn {
     if (request.kind !== 'ops.ledger.reverse') return { ok: false, refusal: explainRefusal('admin.request_invalid', 400, false) };
     const parked = reversalWritesParked(ctx);
     if (parked) return { ok: false, refusal: parked };
-    const result = await treasuryWrite(OPS_LEDGER_REVERSALS_EXECUTE, {
+    const result = await treasuryWrite(ctx.session.userId, OPS_LEDGER_REVERSALS_EXECUTE, {
       requestNo: request.requestNo,
       approvalId: ids.approvalId,
       operationId: ids.operationId,

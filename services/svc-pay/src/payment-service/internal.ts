@@ -17,6 +17,7 @@ import { railBlockingReason, railReasonCode, type PaymentIntent, type RailAdapte
 import { type SettlementLedgerPlan } from '../settlement-ledger.js';
 import { ListQueryError, parseListFilters, type ListFilters } from '../list-page.js';
 import { MAX_FEE_BPS } from '../fee-bps-bound.js';
+import { countLinkUse } from './link-overpayment.js';
 import type {
   PayErrorCode,
   PaymentCustody,
@@ -287,20 +288,21 @@ export async function insertPayment(
  *   address we control, and stranding it is a far worse outcome than a merchant
  *   taking one payment past their own ceiling.
  *
- * Which makes the bound honestly ADVISORY under concurrency: two payers who
- * open sessions at the same instant on a `maxUses: 1` link can both pay, and
- * both are booked. `payment_links.uses` then reads 2 and the next open is
- * refused. The service says so rather than implying a hard cap it cannot keep.
+ * Opening a checkout on a capped link refuses while earlier sessions' payments
+ * can still be paid (`openCheckoutSession`), so a second payment past the cap
+ * comes only from a payment opened before the link was switched off or its
+ * invoice paid or voided. It is booked, and never silently kept: `countLinkUse`
+ * records it in `pay.link_overpayments` for review and raises the alert.
  */
-export async function completeCheckoutSession(tx: Queryable, paymentId: string): Promise<void> {
+export async function completeCheckoutSession(tx: Queryable, payment: { id: string; amount: Amount; currency: string }): Promise<void> {
   const closed = await tx<Array<{ link_id: string }>>`
     UPDATE pay.checkout_sessions
        SET status = 'completed', updated_at = now()
-     WHERE payment_id = ${paymentId} AND status IN ('open', 'expired')
+     WHERE payment_id = ${payment.id} AND status IN ('open', 'expired')
      RETURNING link_id
   `;
   for (const { link_id } of closed) {
-    await tx`UPDATE pay.payment_links SET uses = uses + 1 WHERE id = ${link_id}`;
+    await countLinkUse(tx, link_id, payment);
   }
 }
 

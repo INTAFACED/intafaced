@@ -8,6 +8,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { VenueFuturesDesk, type DeskParts } from './VenueFuturesDesk';
+import type { ChartLayers } from './VenueFuturesDesk';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -36,7 +37,8 @@ vi.mock('../../../features/trade/risk/daily-loss-source', async (original) => ({
   ...(await original<typeof import('../../../features/trade/risk/daily-loss-source')>()),
   useDailyLoss: () => ({ status: 'empty' }),
 }));
-vi.mock('../../../features/trade/venue/shared-read', () => ({
+vi.mock('../../../features/trade/venue/shared-read', async (original) => ({
+  ...(await original<typeof import('../../../features/trade/venue/shared-read')>()),
   useVenueRead: (_fn: unknown, key: string) => {
     if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
     if (key === 'venue-gated-list')
@@ -194,9 +196,9 @@ function type(input: HTMLInputElement, value: string) {
 }
 const typesGroup = () => ticket().querySelector<HTMLElement>('[data-testid="venue-order-types"]')!;
 
-const toTicket = async (...args: Parameters<DeskParts['chartLayers']['toTicket']>) => {
+const toTicket = async (...args: Parameters<ChartLayers['toTicket']>) => {
   await act(async () => {
-    parts!.chartLayers.toTicket(...args);
+    parts!.toTicketOn(parts!.market)(...args);
   });
 };
 const review = () => document.querySelector<HTMLElement>('[data-testid="venue-review"]');
@@ -286,7 +288,7 @@ describe('a price picked on the perp desk’s book ladder', () => {
 // ticket, never the desk's ticket on the market it already had.
 describe('Long and Short on a second chart’s book, on another market', () => {
   const ETH: VenueMarket = { ...BTC, symbol: 'ETH-PERP', baseAsset: 'ETH', mark: { known: true, value: '3000' } };
-  const layersOn = (market: VenueMarket) => parts!.chartLayersOf(market);
+  const layersOn = (market: VenueMarket) => ({ toTicket: parts!.toTicketOn(market) });
 
   it('Short on ETH-PERP’s book turns the ticket to ETH-PERP, short, at the ladder’s size; nothing is reviewed or sent', async () => {
     mockState.markets = [BTC, ETH];

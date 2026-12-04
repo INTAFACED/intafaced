@@ -9,7 +9,7 @@ import { withdrawStepUpCopy } from '../../../features/money/withdraw-step-up-cop
 import { useWallet } from '../../../features/protocol/wallet/WalletProvider';
 import { WalletAccountLink } from '../../../features/protocol';
 import { isHiddenPath } from './deps';
-import { useVenueRead } from '../../../features/trade/venue/shared-read';
+import { useFreshAsOf, useVenueRead } from '../../../features/trade/venue/shared-read';
 import {
   canonicalDecimal,
   draftId,
@@ -127,6 +127,7 @@ export function VenueAccountPanel({
   const v = venueCopy.useCopy().t;
   const owner = useOwner();
   const clock = useClock();
+  const balancesAt = useFreshAsOf(balances);
   const rowOf = (asset: string) => balances?.value.find((b) => b.asset === asset) ?? null;
   return (
     <section className="lt-panel" aria-label={t('Venue account')} data-testid="venue-account">
@@ -167,7 +168,7 @@ export function VenueAccountPanel({
                   </div>
                   <div>
                     <dt>{t('As of')}</dt>
-                    <dd className="lt-num">{clock(balances.asOf)}</dd>
+                    <dd className="lt-num">{clock(balancesAt ?? balances.asOf)}</dd>
                   </div>
                 </dl>
                 {flattenAmount ? (

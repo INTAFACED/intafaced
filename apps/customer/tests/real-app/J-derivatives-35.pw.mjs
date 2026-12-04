@@ -152,7 +152,8 @@ async function saveRule(page, { mode, limit }) {
 async function reviewLong(page, size, price = null) {
   const t = ticket(page);
   await t.getByRole('button', { name: 'Long', exact: true }).click();
-  await t.getByRole('button', { name: price ? 'Limit' : 'Market', exact: true }).click();
+  await t.getByRole('combobox', { name: 'Order type', exact: true }).click();
+  await t.getByRole('option', { name: price ? 'Limit' : 'Market', exact: true }).click();
   await t.getByRole('textbox', { name: 'Size (ETH)', exact: true }).fill(size);
   await t.getByRole('textbox', { name: price ? 'Price' : 'Worst price (slippage limit)', exact: true }).fill(price ?? '3100');
   await t.getByRole('button', { name: 'Review long', exact: true }).click();
@@ -250,6 +251,7 @@ test(`${J} #2 sets a TEST limit of 100 USDC with "Warn me" and closes TEST trade
   const close = row(page).getByTestId('venue-close');
   await close.getByRole('textbox').fill('50');
   await close.getByRole('button', { name: 'Close 50%', exact: true }).click();
+  await page.getByTestId('venue-close-review').getByRole('button', { name: 'Confirm close', exact: true }).click();
   await continueInWallet(page);
   await expect(close.getByTestId('venue-close-outcome')).toContainText('Close of 0.3 ETH: Filled on the venue.', { timeout: 15_000 });
 
@@ -414,6 +416,7 @@ test(`${J} #4 closes a position, moves its stop and cancels an order while stopp
   const close = row(page).getByTestId('venue-close');
   await close.getByRole('textbox').fill('100');
   await close.getByRole('button', { name: 'Close 100%', exact: true }).click();
+  await page.getByTestId('venue-close-review').getByRole('button', { name: 'Confirm close', exact: true }).click();
   await continueInWallet(page);
   await expect(close).toHaveCount(0, { timeout: 20_000 });
   expect(await positionOf(owner)).toBeNull();

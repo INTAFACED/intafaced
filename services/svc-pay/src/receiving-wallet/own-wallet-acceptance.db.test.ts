@@ -19,7 +19,10 @@ import {
 } from '@intafaced/ledger-client';
 import { HDKey } from 'viem/accounts';
 import { keccak256, toBytes } from 'viem';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createPublicClient, createWalletClient, defineChain, http, parseEther, toHex } from 'viem';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
+import { describeError, recordInfraProbe } from '@intafaced/db';
 import { ActionApprovalConsumeError, type ActionApprovalConsumer } from '../action-approval-consume.js';
 import { memoryPayoutDestinations } from '../merchant-payout-destination.js';
 import { PayService } from '../payment-service.js';
@@ -28,6 +31,10 @@ import { BankTransferSandboxAdapter } from '../rails/bank-transfer-sandbox.js';
 import { CardSandboxAdapter } from '../rails/card-sandbox.js';
 import { MemoryChain } from '../rails/chain-port.js';
 import { CryptoNativeAdapter } from '../rails/crypto-native.js';
+import { MemoryBroadcastStore } from '../rails/broadcast-store.js';
+import { CryptoChainWatcher } from '../rails/chain-watcher.js';
+import { EvmLiveChain } from '../rails/evm-chain.js';
+import { defaultChainFor } from '../rails/posture.js';
 import { RailRegistry } from '../rails/registry.js';
 import { REFERENCE_RAIL_ROUTING_PROFILES } from '../routing/decide.js';
 import type { MerchantCaller } from '../merchant-ops/roles.js';
@@ -65,6 +72,37 @@ const XPUB = ACCOUNT.publicExtendedKey;
 const PROFILES = REFERENCE_RAIL_ROUTING_PROFILES.map((p) =>
   p.railId === 'crypto-native' || p.railId === 'bank-transfer-sandbox' ? { ...p, successRate: '0.9' } : { ...p },
 );
+
+/** A throwaway local node (anvil), as `evm-chain.live.test.ts` reaches it; absent, the one live case is skipped and journalled. */
+const LIVE_RPC = process.env.PAY_CRYPTO_RPC_URL ?? process.env.PROTOCOL_RPC_URL ?? 'http://127.0.0.1:8545';
+const LIVE_CHAIN_ID = Number(process.env.PAY_CRYPTO_CHAIN_ID ?? process.env.PROTOCOL_CHAIN_ID ?? 31337);
+const LIVE_NODE = defineChain({
+  id: LIVE_CHAIN_ID,
+  name: 'pay-anvil',
+  nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+  rpcUrls: { default: { http: [LIVE_RPC] } },
+});
+async function liveNodeReachable(): Promise<boolean> {
+  let reason = '';
+  try {
+    const node = createPublicClient({ chain: LIVE_NODE, transport: http(LIVE_RPC, { timeout: 2_000, retryCount: 0 }) });
+    const version = (await node.request({ method: 'web3_clientVersion' } as never)) as string;
+    if ((await node.getChainId()) === LIVE_CHAIN_ID && /anvil|hardhat/i.test(version)) {
+      recordInfraProbe({ dependency: 'evm-chain', outcome: 'ran', target: LIVE_RPC });
+      return true;
+    }
+    reason = `not a throwaway node at chain id ${LIVE_CHAIN_ID}: ${version}`;
+  } catch (err) {
+    reason = describeError(err);
+  }
+  if (process.env.REQUIRE_PAY_EVM === '1') {
+    recordInfraProbe({ dependency: 'evm-chain', outcome: 'required-failed', target: LIVE_RPC, reason });
+    throw new Error(`REQUIRE_PAY_EVM=1 but no throwaway chain at ${LIVE_RPC}: ${reason}`);
+  }
+  recordInfraProbe({ dependency: 'evm-chain', outcome: 'skipped', target: LIVE_RPC, reason });
+  return false;
+}
+const liveNode = await liveNodeReachable();
 
 async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> {
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
@@ -191,12 +229,17 @@ describe('launch money model: hosted checkout pays the business, our ledger reco
       partnerFeeBps?: Readonly<Record<string, number>>;
       identityOperationAdmission?: IdentityOperationDecisionPort;
       guards?: PayGuards;
+      crypto?: CryptoNativeAdapter;
     } = {},
   ) =>
     new PayService(
       sql,
       payLedgerOver(ledger),
-      new RailRegistry([new CryptoNativeAdapter({ chain, secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 }), bank, card]),
+      new RailRegistry([
+        over.crypto ?? new CryptoNativeAdapter({ chain, secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 }),
+        bank,
+        card,
+      ]),
       {
         custodyLayer: over.custodyLayer ?? 'off',
         defaultFeeBps: over.defaultFeeBps ?? null,
@@ -394,6 +437,73 @@ describe('launch money model: hosted checkout pays the business, our ledger reco
     expect(posts.filter((p) => p.idempotencyKey.includes('dp-test-wallet'))).toHaveLength(0);
     expect(formatAmount((await ledger.balance(merchantClearing(m.id, 'USDT'))).amount)).toBe('100');
   });
+
+  it.skipIf(!liveNode)(
+    'on a real node, the watch-only chain production builds with custody off: the watcher’s signed delivery captures the payment and books only our fee',
+    async () => {
+      const live = defaultChainFor(
+        {
+          APP_ENV: 'prod',
+          LEDGER_CUSTODY_LAYER: 'off',
+          PAY_CRYPTO_RPC_URL: LIVE_RPC,
+          PAY_CRYPTO_CHAIN_ID: String(LIVE_CHAIN_ID),
+          PAY_CRYPTO_ASSETS: 'ETH:native',
+          PAY_MIN_CONFIRMATIONS: '1',
+        },
+        new MemoryBroadcastStore(),
+      );
+      if (!(live instanceof EvmLiveChain)) throw new Error('expected a live chain');
+      const pay = service({ crypto: new CryptoNativeAdapter({ chain: live, secret: SECRET, minConfirmations: 1, toleranceSeconds: 300 }) });
+      const m = await business(pay);
+      // A fresh TEST wallet each run, so a shared node's older funds are never this payment's.
+      const key = HDKey.fromMasterSeed(crypto.getRandomValues(new Uint8Array(32))).derive("m/44'/60'/0'").publicExtendedKey;
+      await setWallet(m.id, key);
+      const created = await pay.createPayment({
+        merchantId: m.id,
+        amount: amt('0.05'),
+        assetId: 'ETH',
+        method: 'crypto',
+        railAdapter: 'crypto-native',
+      });
+      const address = receivingAddress(readExtendedPublicKey(key), 0);
+      expect(await pay.authorize(created.id)).toMatchObject({ status: 'created', railRef: address });
+
+      const node = createPublicClient({ chain: LIVE_NODE, transport: http(LIVE_RPC) });
+      const payer = privateKeyToAccount(generatePrivateKey());
+      await node.request({ method: 'anvil_setBalance', params: [payer.address, toHex(10n ** 18n)] } as never);
+      const hash = await createWalletClient({ account: payer, chain: LIVE_NODE, transport: http(LIVE_RPC) }).sendTransaction({
+        account: payer,
+        to: address,
+        value: parseEther('0.05'),
+        chain: LIVE_NODE,
+      });
+      const receipt = await node.waitForTransactionReceipt({ hash });
+      await node.request({ method: 'evm_mine', params: [] } as never);
+      live.resetScan(receipt.blockNumber);
+
+      // The watcher svc-pay runs, delivering to svc-pay's own webhook door.
+      const watcher = new CryptoChainWatcher({
+        chain: live,
+        secret: SECRET,
+        webhookUrl: 'http://127.0.0.1/webhooks/crypto-native',
+        fetchImpl: async (_url, init) => {
+          await pay.handleWebhook('crypto-native', {
+            headers: Object.fromEntries(new Headers(init?.headers).entries()),
+            body: String(init?.body),
+          });
+          return new Response(null, { status: 200 });
+        },
+      });
+      await vi.waitFor(async () => expect(await watcher.tick()).toBe(1), { timeout: 15_000, interval: 500 });
+
+      const [row] = await sql<Array<{ status: string; custody: string }>>`
+        SELECT status::text AS status, custody FROM pay.payments WHERE id = ${created.id}`;
+      expect(row).toEqual({ status: 'captured', custody: 'merchant_wallet' });
+      expect(posts.map((p) => p.idempotencyKey)).toEqual([`merchant-fee:earned:pay:${created.id}`]);
+      expect(formatAmount((await ledger.balance(houseFees('pay', 'ETH'))).amount)).toBe('0.00125');
+      expect(formatAmount((await ledger.balance(merchantClearing(m.id, 'ETH'))).amount)).toBe('0');
+    },
+  );
 
   it('shows final own-wallet funds before capture', async () => {
     const pay = service();

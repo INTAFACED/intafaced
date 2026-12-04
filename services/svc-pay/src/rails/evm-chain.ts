@@ -26,8 +26,13 @@ import {
   type DepositAddressStore,
   type UnavailableDepositAddressRecord,
 } from './deposit-address-store.js';
-import { SignerChainRefusedError, type EvmSigner } from './evm-signer.js';
-import { DepositSourceChainRefusedError, type DepositAddressSource, type DerivedDepositAddress } from './deposit-source.js';
+import { SignerChainRefusedError, SignerUnsetError, type EvmSigner } from './evm-signer.js';
+import {
+  DepositSourceChainRefusedError,
+  DepositSourceUnsetError,
+  type DepositAddressSource,
+  type DerivedDepositAddress,
+} from './deposit-source.js';
 import { runDurableBroadcast } from './durable-broadcast.js';
 import { ERC20_TRANSFER_TOPIC, fromChainUnits, requireAsset, toChainUnits, type EvmAsset } from './evm-assets.js';
 import type { ChainSendLookup, ChainSendPeek, ChainSendRequest, ConfirmedTransfer, CryptoChainPort, SendDepth } from './chain-port.js';
@@ -71,12 +76,19 @@ export interface EvmLiveChainOptions {
   readonly rpcUrl: string;
   readonly chainId: number;
   readonly chainName?: string;
-  /** Hands out per-payment acceptance addresses. The seed phrase lives behind this interface, never in settings. */
-  readonly deposits: DepositAddressSource;
+  /**
+   * Hands out per-payment acceptance addresses. The seed phrase lives behind this interface, never in settings. `null` is
+   * a watch-only chain (custody layer off): it watches a business's own wallet and refuses every address of ours with
+   * `pay.deposit_source_unset`.
+   */
+  readonly deposits: DepositAddressSource | null;
   /** Durable deposit address assignment journal. Defaults to single-process MemoryDepositAddressStore in tests/dev. */
   readonly depositAddresses?: DepositAddressStore;
-  /** Signs outbound payouts/refunds. The key lives behind this interface, never in settings. */
-  readonly signer: EvmSigner;
+  /**
+   * Signs outbound payouts/refunds. The key lives behind this interface, never in settings. `null` is a watch-only chain
+   * (custody layer off): every send refuses with `pay.signer_unset` before anything is claimed or signed.
+   */
+  readonly signer: EvmSigner | null;
   readonly assets: ReadonlyMap<string, EvmAsset>;
   readonly broadcasts: BroadcastStore;
   /** How deep a transfer must be before we report it as finalized. Owner-published — never invent 6. */
@@ -134,9 +146,9 @@ export class EvmLiveChain implements CryptoChainPort {
   readonly description: string;
 
   private readonly public: PublicClient;
-  private readonly wallet: WalletClient;
-  private readonly signer: EvmSigner;
-  private readonly deposits: DepositAddressSource;
+  private readonly wallet: WalletClient | null;
+  private readonly signer: EvmSigner | null;
+  private readonly deposits: DepositAddressSource | null;
   private readonly depositAddresses: DepositAddressStore;
   private readonly assets: ReadonlyMap<string, EvmAsset>;
   private readonly broadcasts: BroadcastStore;
@@ -166,13 +178,13 @@ export class EvmLiveChain implements CryptoChainPort {
 
     const transport = http(options.rpcUrl, { timeout: options.requestTimeoutMs ?? 15_000 });
     this.public = createPublicClient({ chain, transport });
-    if (!options.signer.supportsChain(options.chainId)) {
+    if (options.signer && !options.signer.supportsChain(options.chainId)) {
       throw new SignerChainRefusedError(options.signer.kind, options.chainId);
     }
     this.signer = options.signer;
-    this.wallet = createWalletClient({ account: options.signer.account(), chain, transport });
+    this.wallet = options.signer ? createWalletClient({ account: options.signer.account(), chain, transport }) : null;
 
-    if (!options.deposits.supportsChain(options.chainId)) {
+    if (options.deposits && !options.deposits.supportsChain(options.chainId)) {
       throw new DepositSourceChainRefusedError(options.deposits.kind, options.chainId);
     }
     this.deposits = options.deposits;
@@ -183,11 +195,28 @@ export class EvmLiveChain implements CryptoChainPort {
     this.minConfirmations = options.minConfirmations;
     this.description =
       `live EVM chain id=${options.chainId} rpc=${redactRpc(options.rpcUrl)} ` +
-      `hot=${this.signer.address} signer=${this.signer.kind} assets=[${[...this.assets.keys()].join(',')}]`;
+      (this.signer ? `hot=${this.signer.address} signer=${this.signer.kind} ` : 'watch-only (no signer) ') +
+      `deposits=${this.deposits?.kind ?? 'none'} assets=[${[...this.assets.keys()].join(',')}]`;
   }
 
   hotWalletAddress(): Address {
-    return this.signer.address;
+    return this.requireSigner().signer.address;
+  }
+
+  /** A watch-only chain (custody layer off) has no signer: every send refuses here, typed, before any claim. */
+  private requireSigner(): { readonly signer: EvmSigner; readonly wallet: WalletClient } {
+    if (!this.signer || !this.wallet) {
+      throw new SignerUnsetError('this chain is watch-only (custody layer off): it sends nothing.');
+    }
+    return { signer: this.signer, wallet: this.wallet };
+  }
+
+  /** A watch-only chain (custody layer off) has no deposit source: no address of ours is handed out, restored or imported. */
+  private requireDeposits(): DepositAddressSource {
+    if (!this.deposits) {
+      throw new DepositSourceUnsetError('this chain is watch-only (custody layer off): it hands out no address of ours.');
+    }
+    return this.deposits;
   }
 
   /** Chain id only. Not `refresh()` — that scans blocks. */
@@ -219,10 +248,11 @@ export class EvmLiveChain implements CryptoChainPort {
       throw new DepositAddressImportError(`invalid EVM address: ${input.address}`);
     }
     const checksummed = getAddress(input.address);
-    if (!this.deposits.verifyAssignment) {
-      throw new DepositAddressImportError(`deposit source "${this.deposits.kind}" cannot verify original derivation assignments`);
+    const deposits = this.requireDeposits();
+    if (!deposits.verifyAssignment) {
+      throw new DepositAddressImportError(`deposit source "${deposits.kind}" cannot verify original derivation assignments`);
     }
-    const verified = this.deposits.verifyAssignment({
+    const verified = deposits.verifyAssignment({
       address: checksummed,
       index: input.derivationIndex,
       path: input.derivationPath,
@@ -322,10 +352,10 @@ export class EvmLiveChain implements CryptoChainPort {
       });
     }
 
+    const deposits = this.requireDeposits();
     const primary = this.deriveCandidate(input.paymentId, input.assetId, 0);
     const primaryMatches =
-      primary.address.toLowerCase() === checksummed.toLowerCase() &&
-      (!this.deposits.verifyAssignment || this.deposits.verifyAssignment(primary));
+      primary.address.toLowerCase() === checksummed.toLowerCase() && (!deposits.verifyAssignment || deposits.verifyAssignment(primary));
     if (primaryMatches) {
       const imported = await this.depositAddresses.importVerified({
         chainId: this.options.chainId,
@@ -365,24 +395,26 @@ export class EvmLiveChain implements CryptoChainPort {
   }
 
   private deriveCandidate(paymentId: string, assetId: string, collisionOffset: number): DerivedDepositAddress {
-    if (this.deposits.deriveAddress) {
-      return this.deposits.deriveAddress(paymentId, assetId, collisionOffset);
+    const deposits = this.requireDeposits();
+    if (deposits.deriveAddress) {
+      return deposits.deriveAddress(paymentId, assetId, collisionOffset);
     }
     if (collisionOffset > 0) {
       throw new DepositAddressCollisionError(
-        `Deposit address collision for ${paymentId}/${assetId} and source "${this.deposits.kind}" has no indexed fallback`,
+        `Deposit address collision for ${paymentId}/${assetId} and source "${deposits.kind}" has no indexed fallback`,
       );
     }
     const index = BigInt(stableDepositIndex(paymentId, assetId));
     return {
-      address: getAddress(this.deposits.addressFor(paymentId, assetId)),
+      address: getAddress(deposits.addressFor(paymentId, assetId)),
       index,
-      path: `source:${this.deposits.kind}:${index.toString()}`,
+      path: `source:${deposits.kind}:${index.toString()}`,
     };
   }
 
   async acceptanceAddress(paymentId: string, assetId: string): Promise<string> {
     requireAsset(this.assets, assetId);
+    const deposits = this.requireDeposits();
     const key = `${paymentId}\0${assetId}`;
     const existing = this.byPayment.get(key);
     if (existing && existing.index >= 0n) return existing.address;
@@ -406,7 +438,7 @@ export class EvmLiveChain implements CryptoChainPort {
       const candidate = this.deriveCandidate(paymentId, assetId, offset);
       const takenLocal = this.byAddress.get(candidate.address.toLowerCase());
       if (takenLocal && (takenLocal.paymentId !== paymentId || takenLocal.assetId !== assetId)) {
-        if (!this.deposits.deriveAddress) {
+        if (!deposits.deriveAddress) {
           throw new DepositAddressCollisionError('Deposit address collision between two payments — refusing to hand one address to both');
         }
         continue;
@@ -433,7 +465,7 @@ export class EvmLiveChain implements CryptoChainPort {
         });
         return claimed.record.address;
       }
-      if (!this.deposits.deriveAddress) {
+      if (!deposits.deriveAddress) {
         throw new DepositAddressCollisionError(
           `Deposit address collision between ${claimed.owner.paymentId}/${claimed.owner.assetId} and ${paymentId}/${assetId} — refusing to hand one address to both`,
         );
@@ -530,6 +562,10 @@ export class EvmLiveChain implements CryptoChainPort {
     // sendRaw → put hash → wait. isAddress after claim left a permanent
     // __pending__ poison on a bad `to`. Signed bytes land before any broadcast
     // RPC so crash-resume rebroadcasts the identical payload (not a second spend).
+    if (!this.signer && (await this.broadcasts.close(request.idempotencyKey)) === 'held') {
+      throw new Error(`send ${request.idempotencyKey} was signed before this chain went watch-only; its outcome is unknown`);
+    }
+    const { signer, wallet } = this.requireSigner();
     if (!isAddress(request.to)) {
       throw new Error(`Outbound destination is not an address: ${request.to}`);
     }
@@ -542,18 +578,18 @@ export class EvmLiveChain implements CryptoChainPort {
       store: this.broadcasts,
       idempotencyKey: request.idempotencyKey,
       sign: async () => {
-        const chain = this.wallet.chain;
+        const chain = wallet.chain;
         if (asset.kind === 'native') {
-          const prepared = await this.wallet.prepareTransactionRequest({
-            account: this.signer.account(),
+          const prepared = await wallet.prepareTransactionRequest({
+            account: signer.account(),
             to,
             value: units,
             chain,
           });
-          return this.wallet.signTransaction({ ...prepared, chain });
+          return wallet.signTransaction({ ...prepared, chain });
         }
-        const prepared = await this.wallet.prepareTransactionRequest({
-          account: this.signer.account(),
+        const prepared = await wallet.prepareTransactionRequest({
+          account: signer.account(),
           to: asset.address,
           data: encodeFunctionData({
             abi: ERC20_TRANSFER_ABI,
@@ -562,7 +598,7 @@ export class EvmLiveChain implements CryptoChainPort {
           }),
           chain,
         });
-        return this.wallet.signTransaction({ ...prepared, chain });
+        return wallet.signTransaction({ ...prepared, chain });
       },
       broadcast: async (signedRaw) => this.public.sendRawTransaction({ serializedTransaction: signedRaw as Hex }),
     });

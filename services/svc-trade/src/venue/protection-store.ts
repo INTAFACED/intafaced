@@ -42,6 +42,8 @@ export interface EngineProtectionStore {
   live(): Promise<readonly EngineProtection[]>;
   /** A trailing stop's new best price, while it is armed. */
   setBest(id: string, best: Amount, at: Date): Promise<void>;
+  /** What a claimed (`firing`) stop says while its close has no answer or could not be sent; null clears it. */
+  note(id: string, failure: string | null, at: Date): Promise<void>;
   /**
    * Moves the protection from `from` to `to` and answers true, or answers false when it is no longer in `from`: of two
    * workers that both see a crossed trigger, one claims it (`armed` → `firing`) and the other does nothing.
@@ -78,6 +80,10 @@ export class InMemoryEngineProtectionStore implements EngineProtectionStore {
   async setBest(id: string, best: Amount) {
     const r = this.rows.get(id);
     if (r && r.status === 'armed') this.rows.set(id, { ...r, bestPrice: best });
+  }
+  async note(id: string, failure: string | null) {
+    const r = this.rows.get(id);
+    if (r && r.status === 'firing') this.rows.set(id, { ...r, failure });
   }
   async move(
     id: string,
@@ -198,6 +204,12 @@ export class SqlEngineProtectionStore implements EngineProtectionStore {
     await this.sql`
       UPDATE trade.user_venue_engine_protections SET best_price = ${formatAmount(best)}, updated_at = ${at}
       WHERE id = ${id} AND status = 'armed'`;
+  }
+
+  async note(id: string, failure: string | null, at: Date) {
+    await this.sql`
+      UPDATE trade.user_venue_engine_protections SET failure = ${failure}, updated_at = ${at}
+      WHERE id = ${id} AND status = 'firing'`;
   }
 
   async move(

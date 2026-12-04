@@ -47,17 +47,16 @@
 .pd-box {
   block-size: 100%;
 }
-/* A column with a panel below the window: it scrolls from the docked panels to it, and comes to rest on a whole one, so
-   the ticket's keys at its foot are never left just under the window. */
+/* A column with a panel below the window: it scrolls from the docked panels to it, and comes to rest on a whole one
+   (PerpsFrame's restWhole), so the ticket's keys at its foot are never left just under the window. Not a scroll snap: one
+   turn of a wheel sprang back, and the ticket was out of its reach. */
 .pd-column {
   flex: 1 1 0;
   min-block-size: 0;
   overflow-y: auto;
-  scroll-snap-type: y proximity;
   scrollbar-width: none;
 }
 .pd-column-window {
-  scroll-snap-align: start;
   block-size: 100%;
   display: flex;
   flex-direction: column;
@@ -170,6 +169,35 @@
   justify-content: flex-end;
   gap: 0.5rem;
   margin-block-start: 0.75rem;
+}
+/* The beta's closing question (BetaMoveQuestion): a strip above the panels, which give it the height it takes,
+   so it sits on none of them. */
+.pd-room > .bmq-strip {
+  flex: none;
+  margin: 0;
+  padding-block: 0.5rem;
+  padding-inline: 1rem;
+  gap: 0.5rem;
+  border-radius: 0;
+  border-inline: 0;
+  border-block-start: 0;
+}
+.pd-room > .bmq-strip h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+.pd-room > .bmq-strip form {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem 1rem;
+}
+.pd-room > .bmq-strip form > .lt-hint {
+  flex-basis: 100%;
+  margin: 0;
+}
+.pd-room > .bmq-strip form > :not(.lt-hint) {
+  margin: 0;
 }
 .pd-unkept {
   margin: 0;

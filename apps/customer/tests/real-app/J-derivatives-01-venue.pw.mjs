@@ -53,7 +53,8 @@ const since = () => new Date(Date.now() - 3_600_000).toISOString();
 async function reviewLong(page, { size = OPEN.size, worst = OPEN.worst } = {}) {
   const ticket = page.getByTestId('venue-ticket');
   await ticket.getByRole('button', { name: 'Long', exact: true }).click();
-  await ticket.getByRole('button', { name: 'Market', exact: true }).click();
+  await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
+  await ticket.getByRole('option', { name: 'Market', exact: true }).click();
   await ticket.getByRole('textbox', { name: 'Size (BTC)' }).fill(size);
   await ticket.getByRole('textbox', { name: 'Worst price (slippage limit)' }).fill(worst);
   await ticket.getByRole('combobox', { name: 'Margin asset' }).selectOption('USDC');
@@ -107,6 +108,8 @@ test(`${J} #1 opens /trade/futures: the full desk with the contracts the venue l
     expect((await testVenue('/test/switches', { venueDown: true })).status).toBe(200);
     await expect(page.getByTestId('venue-read-problem').first()).toContainText(`${displayName} is down`, { timeout: 20_000 });
     const ticket = page.getByTestId('venue-ticket');
+    await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
+    await ticket.getByRole('option', { name: 'Market', exact: true }).click();
     await ticket.getByRole('textbox', { name: 'Size (BTC)' }).fill(OPEN.size);
     await ticket.getByRole('textbox', { name: 'Worst price (slippage limit)' }).fill(OPEN.worst);
     // The control's refusal is typed: the door answers the venue's own code, and the desk shows its words.
@@ -379,6 +382,8 @@ test(`${J} #6 types a TEST size and leverage and presses Review: initial margin,
   const { owner } = await desk(page);
   // A margin asset that is not the contract's settle asset is refused, both assets named, before anything is sent.
   const ticket = page.getByTestId('venue-ticket');
+  await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
+  await ticket.getByRole('option', { name: 'Market', exact: true }).click();
   await ticket.getByRole('textbox', { name: 'Size (BTC)' }).fill(OPEN.size);
   await ticket.getByRole('textbox', { name: 'Worst price (slippage limit)' }).fill(OPEN.worst);
   await ticket.getByRole('combobox', { name: 'Margin asset' }).selectOption('BTC');
@@ -433,15 +438,19 @@ test(`${J} #7 looks at the order types: market and limit as offered; resting typ
   const market = (await testVenue('/markets', {})).body.value.find((m) => m.symbol === SYMBOL);
   expect(market.orderTypes).toEqual(['limit', 'market']);
   const types = page.getByTestId('venue-order-types');
-  await expect(types.getByRole('button', { name: 'Market', exact: true })).toBeEnabled();
-  await expect(types.getByRole('button', { name: 'Limit', exact: true })).toBeEnabled();
+  const list = types.getByRole('combobox', { name: 'Order type', exact: true });
+  await list.click();
+  await expect(types.getByRole('option', { name: 'Market', exact: true })).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(types.getByRole('option', { name: 'Limit', exact: true })).not.toHaveAttribute('aria-disabled', 'true');
   const writes = [];
   page.on('request', (r) => r.method() !== 'GET' && new URL(r.url()).pathname.startsWith('/api/') && writes.push(r.url()));
   for (const name of ['Stop', 'Take profit', 'Trailing stop']) {
-    const button = types.getByRole('button', { name: `${name}: not offered by this venue`, exact: true });
-    await expect(button).toBeDisabled();
-    await button.click({ force: true });
+    const option = types.getByRole('option', { name: `${name}: not offered by this venue`, exact: true });
+    await expect(option).toHaveAttribute('aria-disabled', 'true');
+    await option.click({ force: true });
   }
+  // A refused type is never chosen: the ticket keeps the type it had.
+  await expect(types).toHaveAttribute('data-value', 'limit');
   await page.waitForTimeout(1_000);
   expect(writes).toEqual([]);
   expect((await venueRecord(owner, '/open-orders')).value).toEqual([]);
@@ -530,9 +539,32 @@ async function closeAll(page, { owner, wallet }, afterFirst = async () => {}) {
     if (req.method() === 'POST' && req.url().endsWith('/api/v1/venue/submit'))
       submits.push(res.json().then((answer) => ({ body: req.postDataJSON(), answer })));
   });
+  // Every write the desk makes to the venue door: none may leave before the close's review is confirmed.
+  const writes = [];
+  const onWrite = (req) => {
+    if (req.method() === 'POST' && /\/api\/v1\/venue\/(prepare|submit)$/.test(req.url())) writes.push(req.url());
+  };
+  page.on('request', onWrite);
   const signed = wallet.requests.length;
   await close.getByRole('textbox').fill('40');
-  await close.getByRole('button', { name: 'Close 40%' }).evaluate((b) => {
+  await close.getByRole('button', { name: 'Close 40%' }).click();
+  // The review names the size, the side, the worst price and the fees, and nothing is prepared, signed or sent.
+  const review = page.getByTestId('venue-close-review');
+  await expect(review).toBeVisible({ timeout: 15_000 });
+  await expect(line(review, 'close-size')).toHaveAttribute('data-value', '0.04');
+  await expect(line(review, 'close-size')).toContainText('0.04 BTC');
+  await expect(line(review, 'close-side')).toHaveAttribute('data-value', 'sell');
+  await expect(line(review, 'close-side')).toContainText('Sell, reduce-only, at the market');
+  const worst = await line(review, 'worst-price').getAttribute('data-value');
+  expect(worst).toMatch(/^\d+(\.\d+)?$/);
+  await expect(line(review, 'worst-price')).toContainText('USDC');
+  await expect(line(review, 'venue-fee')).toContainText(/^\d[\d,]*(\.\d+)? USDC$/);
+  await expect(line(review, 'builder-fee')).toContainText(/^\d[\d,]*(\.\d+)? USDC$/);
+  expect(writes).toEqual([]);
+  expect(wallet.requests.length - signed).toBe(0);
+  page.off('request', onWrite);
+  // Confirm pressed twice in the same moment: one close id, one signature, one order.
+  await review.getByRole('button', { name: 'Confirm close', exact: true }).evaluate((b) => {
     b.click();
     b.click();
   });
@@ -546,6 +578,7 @@ async function closeAll(page, { owner, wallet }, afterFirst = async () => {}) {
   await afterFirst(first);
   await close.getByRole('textbox').fill('100');
   await close.getByRole('button', { name: 'Close 100%' }).click();
+  await page.getByTestId('venue-close-review').getByRole('button', { name: 'Confirm close', exact: true }).click();
   await continueInWallet(page);
   await expect(close).toHaveCount(0, { timeout: 15_000 });
   expect((await venueRecord(owner, '/positions')).value).toEqual([]);

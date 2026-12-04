@@ -153,7 +153,8 @@ async function ledgerOf(userId) {
 async function reviewLong(page) {
   const ticket = page.getByTestId('venue-ticket');
   await ticket.getByRole('button', { name: 'Long', exact: true }).click();
-  await ticket.getByRole('button', { name: 'Market', exact: true }).click();
+  await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
+  await ticket.getByRole('option', { name: 'Market', exact: true }).click();
   await ticket.getByRole('textbox', { name: 'Size (XSTK)' }).fill(OPEN.size);
   await ticket.getByRole('textbox', { name: 'Worst price (slippage limit)' }).fill(OPEN.worst);
   await ticket.getByRole('combobox', { name: 'Margin asset' }).selectOption('USDC');
@@ -443,11 +444,15 @@ test(`${J} #6 closes the position: the venue's realised result; the ledger posts
   const close = row.getByTestId('venue-close');
   const submits = submitsOf(page);
   await close.getByRole('textbox').fill('100');
-  // Two presses in the same moment: one close id, one signature, one order.
-  await close.getByRole('button', { name: 'Close 100%' }).evaluate((b) => {
-    b.click();
-    b.click();
-  });
+  await close.getByRole('button', { name: 'Close 100%' }).click();
+  // Two presses of the review's Confirm in the same moment: one close id, one signature, one order.
+  await page
+    .getByTestId('venue-close-review')
+    .getByRole('button', { name: 'Confirm close', exact: true })
+    .evaluate((b) => {
+      b.click();
+      b.click();
+    });
   await continueInWallet(page);
   await expect(close).toHaveCount(0, { timeout: 15_000 });
   await page.waitForTimeout(1_500);
@@ -617,7 +622,8 @@ test(`${J} #8 tries an open that would pass the market's open-interest cap: refu
 
     const ticket = page.getByTestId('venue-ticket');
     await ticket.getByRole('button', { name: 'Long', exact: true }).click();
-    await ticket.getByRole('button', { name: 'Market', exact: true }).click();
+    await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
+    await ticket.getByRole('option', { name: 'Market', exact: true }).click();
     await ticket.getByRole('textbox', { name: `Size (${m.baseAsset})` }).fill(size);
     await ticket.getByRole('textbox', { name: 'Worst price (slippage limit)' }).fill('105');
     await ticket.getByRole('combobox', { name: 'Margin asset' }).selectOption('USDC');
@@ -646,7 +652,8 @@ test(`${J} #8 tries an open that would pass the market's open-interest cap: refu
 async function placeLong(page, { size, limit = null }) {
   const ticket = page.getByTestId('venue-ticket');
   await ticket.getByRole('button', { name: 'Long', exact: true }).click();
-  await ticket.getByRole('button', { name: limit ? 'Limit' : 'Market', exact: true }).click();
+  await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
+  await ticket.getByRole('option', { name: limit ? 'Limit' : 'Market', exact: true }).click();
   await ticket.getByRole('textbox', { name: 'Size (XSTD)' }).fill(size);
   await ticket.getByRole('textbox', { name: limit ? 'Price' : 'Worst price (slippage limit)', exact: true }).fill(limit ?? '105');
   await ticket.getByRole('combobox', { name: 'Margin asset' }).selectOption('USDC');
@@ -755,7 +762,8 @@ test(`${J} #9 the market's deployer halts it while the position is open: orders 
     const submits = submitsOf(page);
     const ticket = page.getByTestId('venue-ticket');
     await ticket.getByRole('button', { name: 'Long', exact: true }).click();
-    await ticket.getByRole('button', { name: 'Market', exact: true }).click();
+    await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
+    await ticket.getByRole('option', { name: 'Market', exact: true }).click();
     await ticket.getByRole('textbox', { name: 'Size (XSTD)' }).fill('1');
     await ticket.getByRole('textbox', { name: 'Worst price (slippage limit)' }).fill('105');
     await ticket.getByRole('button', { name: 'Review long' }).click();

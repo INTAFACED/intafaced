@@ -96,6 +96,7 @@ import {
   type UserVenueSubAccountReads,
   type UserVenueTransfer,
   type UserVenueWithdrawal,
+  type UserVenueMarginChange,
   type VenueAssetAmount,
   type VenueIntent,
   type VenueBook,
@@ -107,6 +108,7 @@ import {
   type VenueOtherFee,
   type VenueBestPrices,
   type VenuePerpetualPrice,
+  type VenueSpotDay,
   type VenueMarginMode,
   type VenueRefusalCode,
   type VenueSignature,
@@ -609,6 +611,8 @@ interface AccountState {
   readonly valueAtFills: UserVenueHistoryPoint[];
   readonly positions: Map<string, PositionState>;
   readonly withdrawals: Map<string, UserVenueWithdrawal>; // by nonce
+  /** Every signed isolated margin change the venue applied, by its nonce (`marginChange`). */
+  readonly marginChanges: Map<string, UserVenueMarginChange>;
   readonly builderApprovals: Map<string, Amount>;
   readonly agents: Map<string, UserVenueAgent>;
   readonly deposits: Set<string>;
@@ -738,6 +742,8 @@ function truncate(value: Amount, drop: number): Amount {
 const PRINTS_KEPT = 5_000;
 /** The most prints one read answers. */
 const MARKET_READ_MAX = 500;
+/** The day a spot market's published figures cover: the last 24 hours on the simulator's clock (`spotDays`). */
+const SPOT_DAY_MS = 24 * 60 * 60 * 1000;
 /** The most candles one read answers (matches the chart workbench's 720-bar history depth). */
 const CANDLE_READ_MAX = 720;
 
@@ -1623,6 +1629,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         kind: m.kind,
         baseAsset: m.baseAsset,
         quoteAsset: m.quoteAsset,
+        marginBalance: m.kind === 'perpetual' ? (m.marginAccount?.collateralAsset ?? m.quoteAsset) : null,
         orderTypes: m.orderTypes,
         timeInForce: m.timeInForce,
         marginModes: m.marginModes,
@@ -1701,6 +1708,48 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       const indexPrice = this.indexUnpublished.has(m.symbol) ? undefined : this.indexes.get(m.symbol);
       list.push({ symbol: m.symbol, markPrice, ...(indexPrice === undefined ? {} : { indexPrice }) });
     }
+    return this.asOf(list);
+  }
+
+  /**
+   * Every listed spot market's last 24 hours on the simulator's own clock, from the prints it keeps: the day's high, low
+   * and volumes, the quote volume each print's price times its amount, cut down to the unit. A market with no print in the
+   * day has zero volume and no high or low. TEST: once the simulator has let go of a print from within the day (it keeps
+   * `PRINTS_KEPT` a market), that day is not whole, so its figures are left out, never a part of one.
+   */
+  async spotDays(): Promise<AsOf<readonly VenueSpotDay[]>> {
+    this.up();
+    const nowMs = this.clock().getTime();
+    const fromMs = nowMs - SPOT_DAY_MS;
+    const list: VenueSpotDay[] = [];
+    for (const m of this.marketsBySymbol.values()) {
+      if (m.kind !== 'spot') continue;
+      const kept = this.prints.get(m.symbol) ?? [];
+      const oldest = kept[0];
+      if (kept.length >= PRINTS_KEPT && oldest !== undefined && oldest.tradedAt.getTime() >= fromMs) {
+        list.push({ symbol: m.symbol });
+        continue;
+      }
+      let highPrice: Amount | undefined;
+      let lowPrice: Amount | undefined;
+      let baseVolume: Amount = ZERO;
+      let volume: Amount = ZERO;
+      for (const p of kept) {
+        const t = p.tradedAt.getTime();
+        if (t < fromMs || t > nowMs) continue;
+        if (highPrice === undefined || compare(p.price, highPrice) > 0) highPrice = p.price;
+        if (lowPrice === undefined || compare(p.price, lowPrice) < 0) lowPrice = p.price;
+        baseVolume = add(baseVolume, p.amount);
+        volume = add(volume, mul(p.price, p.amount, 'floor'));
+      }
+      list.push({
+        symbol: m.symbol,
+        baseVolume,
+        volume,
+        ...(highPrice === undefined || lowPrice === undefined ? {} : { highPrice, lowPrice }),
+      });
+    }
+    list.sort((a, b) => a.symbol.localeCompare(b.symbol));
     return this.asOf(list);
   }
 
@@ -2772,6 +2821,11 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   async withdrawal(account: UserVenueAccount, nonce: string): Promise<AsOf<UserVenueWithdrawal | null>> {
     this.up();
     return this.asOf(this.account(account).withdrawals.get(nonce) ?? null);
+  }
+
+  async marginChange(account: UserVenueAccount, nonce: string): Promise<AsOf<UserVenueMarginChange | null>> {
+    this.up();
+    return this.asOf(this.account(account).marginChanges.get(nonce) ?? null);
   }
 
   /**
@@ -3996,6 +4050,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         valueAtFills: [],
         positions: new Map(),
         withdrawals: new Map(),
+        marginChanges: new Map(),
         builderApprovals: new Map(),
         agents: new Map(),
         deposits: new Set(),
@@ -4564,6 +4619,13 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
           usdc.free = add(usdc.free, intent.amount);
           position.margin = sub(position.margin, intent.amount);
         }
+        state.marginChanges.set(prepared.nonce, {
+          nonce: prepared.nonce,
+          symbol: intent.symbol,
+          direction: intent.direction,
+          amount: intent.amount,
+          appliedAt: this.clock(),
+        });
         return accepted(prepared.nonce, null);
       }
       case 'approve_builder_fee':
