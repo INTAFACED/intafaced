@@ -47,6 +47,10 @@ export const mockState: {
   leverage: { symbol: string; leverageBps: number; marginMode: 'isolated' | 'cross' } | null;
   /** The markets read past its age limit: no data, its failure. */
   marketsStale: boolean;
+  /** The markets read not answered yet: no data, no failure. */
+  marketsPending: boolean;
+  /** The positions read: answered; not yet (`loading`); failed with nothing kept; or failed with the last rows kept. */
+  positionsRead: 'ok' | 'loading' | 'failed' | 'failed-kept';
   /** The book (`venue-book:<symbol>`) as of this time; null reads as not answered yet. */
   bookAsOf: string | null;
   /** The options room's contracts and their figures by symbol; null reads them as the room does. */
@@ -67,6 +71,8 @@ export const mockState: {
   resources: [],
   leverage: null,
   marketsStale: false,
+  marketsPending: false,
+  positionsRead: 'ok',
   bookAsOf: null,
   best: null,
   reads: [],
@@ -96,6 +102,7 @@ vi.mock('../../../../features/trade/venue/shared-read', async (original) => ({
     const candles = mockState.candles[key.split(':')[1] ?? ''];
     if (key.startsWith('venue-candles:') && candles)
       return { data: { asOf: '2026-12-01T04:00:00.000Z', value: candles }, failure: null, reload: vi.fn() };
+    if (key === 'venue-markets' && mockState.marketsPending) return { data: null, failure: null, reload: vi.fn() };
     if (key === 'venue-markets' && mockState.marketsStale)
       return { data: null, failure: { ok: false, reason: 'unreachable', code: 'trade.venue.read_stale', message: '' }, reload: vi.fn() };
     if (key === 'venue-markets')
@@ -174,13 +181,23 @@ vi.mock('../../../../features/trade/venue/VenueKit', async (original) => {
     VenueFrame: ({ children }: { children: React.ReactNode }) => <>{children}</>,
     WalletBar: () => <div data-testid="venue-wallet" />,
     useOwner: () => mockState.owner,
+    useTradingAddress: () => mockState.owner,
     useVenueAccount: () => ({
       balances: {
         data: mockState.balances === null ? null : { asOf: '2026-11-24T00:00:00Z', value: mockState.balances },
         failure: null,
         reload: vi.fn(),
       },
-      positions: { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.positions }, failure: null, reload: vi.fn() },
+      positions: {
+        data:
+          mockState.positionsRead === 'ok' || mockState.positionsRead === 'failed-kept'
+            ? { asOf: '2026-11-24T00:00:00Z', value: mockState.positions }
+            : null,
+        failure: mockState.positionsRead.startsWith('failed')
+          ? { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'TEST positions down' }
+          : null,
+        reload: vi.fn(),
+      },
       openOrders: { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.orders }, failure: null, reload: vi.fn() },
       fills: { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.fills }, failure: null, reload: vi.fn() },
       reload: vi.fn(),
@@ -345,6 +362,8 @@ beforeEach(() => {
   mockState.leverage = null;
   mockState.perpetualRates = null;
   mockState.marketsStale = false;
+  mockState.marketsPending = false;
+  mockState.positionsRead = 'ok';
   mockState.bookAsOf = null;
   mockState.recent = [];
   mockState.venueCalls = [];

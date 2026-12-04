@@ -108,11 +108,18 @@ const TABS: readonly { id: Tab; label: Key }[] = [
   { id: 'chart', label: 'Tab chart' },
 ];
 
-export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
+export function ShortcutsDialog({ onClose, returnTo }: { onClose: () => void; returnTo?: () => HTMLElement | null }) {
   const { t } = perpsSettingsCopy.useCopy();
   const [tab, setTab] = useState<Tab>('general');
   return (
-    <Dialog title={t('Shortcuts title')} closeLabel={t('Shortcuts close')} onClose={onClose} pressOutside data-testid="perps-shortcuts">
+    <Dialog
+      title={t('Shortcuts title')}
+      closeLabel={t('Shortcuts close')}
+      onClose={onClose}
+      pressOutside
+      returnTo={returnTo}
+      data-testid="perps-shortcuts"
+    >
       <div className="lo-shortcuts-body">
         <div className="lo-tabs" role="tablist" aria-label={t('Shortcut groups')}>
           {TABS.map((item) => (
