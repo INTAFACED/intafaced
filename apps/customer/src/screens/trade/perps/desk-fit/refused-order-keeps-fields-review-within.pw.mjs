@@ -44,9 +44,10 @@ for (const [width, height, place] of [
     await connectDemoWallet(page, { signedIn: true });
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 
-    // Chart focus has the ticket in the window; Trade has it below, so an order opens it over the desk.
-    if (place === 'docked') await page.getByTestId('perps-layouts').getByRole('button', { name: 'Chart focus', exact: true }).click();
-    else await page.getByTestId('perps-chart-long').click();
+    // Chart focus has the ticket in the window; Options has it below, so an order opens it over the desk.
+    const layout = place === 'docked' ? 'Chart focus' : 'Options';
+    await page.getByTestId('perps-layouts').getByRole('button', { name: layout, exact: true }).click();
+    if (place !== 'docked') await page.getByTestId('perps-chart-long').click();
     await expect(page.getByTestId('perps-floating-ticket')).toHaveCount(place === 'docked' ? 0 : 1);
     const ticket = page.getByTestId('perps-ticket');
     await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
