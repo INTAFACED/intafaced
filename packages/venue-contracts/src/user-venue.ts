@@ -1749,15 +1749,16 @@ export interface UserVenueFundingInputs {
 /**
  * One funding payment on one of the account's positions, as the venue booked it when it closed a funding period
  * (J-derivatives-08 #3 #4 #5): the period it closed (`periodAt`), the position's side and size then, the mark it charged
- * against, the period's signed rate and the signed amount (positive: the account received it; negative: it paid it), in
- * the venue's settle asset. The venue's figures, never recomputed by us; our ledger holds none of it.
+ * against (null where the venue names none with the payment, never derived), the period's signed rate and the signed
+ * amount (positive: the account received it; negative: it paid it), in the venue's settle asset. The venue's figures,
+ * never recomputed by us; our ledger holds none of it.
  */
 export interface UserVenueFundingPayment {
   readonly paymentId: string;
   readonly symbol: string;
   readonly side: 'long' | 'short';
   readonly size: Amount;
-  readonly markPrice: Amount;
+  readonly markPrice: Amount | null;
   readonly rate: Amount;
   readonly amount: Amount;
   readonly asset: string;
