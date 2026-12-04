@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { ButtonLink, Segmented } from '@intafaced/ui/lit';
 import { Table, TimeLine, type TimePoint } from '@intafaced/ui/lit/templates';
 import {
@@ -30,9 +30,12 @@ import {
   useAccountSummary,
   type Range,
 } from './DeskAccount';
+import { DayCalendar } from './DeskCalendar';
 import { deskMarketsCopy } from './markets-copy';
 import { pnlCopy } from './pnl-copy';
 import { useDeskPlace, useScrolledTo } from './places';
+
+export type PnlView = 'lines' | 'calendar';
 
 const signOf = (value: string) => (value.startsWith('-') ? 'down' : /[1-9]/.test(value) ? 'up' : 'flat');
 const withSign = (value: string) => (value.startsWith('-') ? value : `+${value}`);
@@ -42,15 +45,44 @@ const pointsOf = (series: { known: true; value: readonly TimePoint[] } | { known
 /**
  * The P&L layout's account panel: the venue account's value now, and its value and P&L over a day, a week, a month or all
  * time, each the venue's own series and worked out as the account panel does. A series the venue doesn't publish says so,
- * never a zero. Privacy mode masks every figure and the P&L's colour; each line keeps its shape.
+ * never a zero. Its other view is the calendar of daily results (DeskCalendar.tsx). Privacy mode masks every figure and the P&L's colour; each line keeps its shape.
  */
-export function AccountPnl({ status, owner }: { status: VenueUp; owner: string | null }) {
+export function AccountPnl({
+  status,
+  owner,
+  asset,
+  view,
+  showView,
+}: {
+  status: VenueUp;
+  owner: string | null;
+  /** The asset daily results are counted in; null where the venue doesn't settle its perpetuals in one. */
+  asset: string | null;
+  /** Which view the panel shows, kept with the layout. */
+  view: PnlView;
+  showView: (view: PnlView) => void;
+}) {
   const { t } = pnlCopy.useCopy();
   if (!owner) return <p className="pdl-note">{t('Pnl no wallet')}</p>;
-  return <OwnPnl status={status} owner={owner} />;
+  const viewKeys = (
+    <Segmented<PnlView>
+      label={t('Pnl views')}
+      value={view}
+      onChange={showView}
+      options={[
+        { value: 'lines', label: t('View lines') },
+        { value: 'calendar', label: t('View calendar') },
+      ]}
+    />
+  );
+  return view === 'calendar' ? (
+    <DayCalendar status={status} owner={owner} asset={asset} viewKeys={viewKeys} />
+  ) : (
+    <OwnPnl status={status} owner={owner} viewKeys={viewKeys} />
+  );
 }
 
-function OwnPnl({ status, owner }: { status: VenueUp; owner: string }) {
+function OwnPnl({ status, owner, viewKeys }: { status: VenueUp; owner: string; viewKeys: ReactNode }) {
   const { t } = pnlCopy.useCopy();
   const words = deskMarketsCopy.useCopy().t;
   const shown = useBalance();
@@ -71,6 +103,7 @@ function OwnPnl({ status, owner }: { status: VenueUp; owner: string }) {
   return (
     <div className="pdl">
       <div className="pdl-bar">
+        {viewKeys}
         <Segmented<Range>
           label={t('Pnl ranges')}
           value={range}

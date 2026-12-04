@@ -153,6 +153,39 @@ export async function routeDayTicker(page) {
 /** `inner` lies whole inside `outer`, across. */
 export const across = (inner, outer) => inner.x >= outer.x - 0.5 && inner.x + inner.width <= outer.x + outer.width + 0.5;
 
+/** What inside `root` is cut: a box that clips its content, or the root itself out of the window. */
+export async function cutIn(root) {
+  return root.evaluate((el) => {
+    const cut = [];
+    const r = el.getBoundingClientRect();
+    if (r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5)
+      cut.push(`${el.className} out of the window: ${JSON.stringify(r)}`);
+    for (const one of [el, ...el.querySelectorAll('*')]) {
+      // A word kept only for a screen reader is meant to be clipped.
+      if (!one.getClientRects().length || one.closest('.lit-sr')) continue;
+      const style = getComputedStyle(one);
+      if (style.overflowX !== 'visible' && style.overflowX !== 'auto' && one.scrollWidth > one.clientWidth + 1)
+        cut.push(`${one.tagName}.${one.className} "${one.textContent.slice(0, 30)}" cut across`);
+      if (style.textOverflow === 'ellipsis' && one.scrollWidth > one.clientWidth + 1) cut.push(`${one.textContent} ends in an ellipsis`);
+    }
+    return cut;
+  });
+}
+export const boxOf = (locator) => locator.evaluate((el) => JSON.parse(JSON.stringify(el.getBoundingClientRect())));
+const styleOf = (locator, ...props) =>
+  locator.evaluate((el, names) => {
+    const style = getComputedStyle(el);
+    return Object.fromEntries(names.map((name) => [name, style.getPropertyValue(name)]));
+  }, props);
+/** A style's lengths in whole px (a rem size computes to a hair off: 7.9996px), its other values as they are. */
+export const sized = async (locator, ...props) =>
+  Object.fromEntries(
+    Object.entries(await styleOf(locator, ...props)).map(([name, value]) => [
+      name,
+      /^[\d.]+px$/.test(value) ? `${Math.round(parseFloat(value))}px` : value,
+    ]),
+  );
+
 /** The demo world's chain node, started before a file's tests and closed after them. */
 export let node;
 export function useDemoNode() {
