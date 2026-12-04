@@ -14,7 +14,9 @@ import {
   currentPreferenceObservation,
   usePreferenceObservation,
 } from '../../shared/preferences';
+import { useVenueMode } from '../trade';
 import { TradingSettings } from './TradingSettings';
+import { tradingSettingsCopy } from './trading-settings-copy';
 import { useAccountViewStatus } from './ViewSync';
 import { customerCopyCoverage, renderedUiLanguage, useCopyRevision } from '../../shared/i18n';
 import { canonicalUiLocale, uiLocales, uiLocaleDescriptor, uiDirection } from '../../shared/locale';
@@ -33,6 +35,17 @@ export function ApplyView() {
     dir: uiDirection(rendered),
   });
   return null;
+}
+/** The futures desk keeps its own settings (its display, order and chart pages): the way there, where the desk is on. */
+function DeskSettingsLink() {
+  const { t } = tradingSettingsCopy.useCopy();
+  const venue = useVenueMode();
+  if (venue.mode !== 'on') return null;
+  return (
+    <a className="lt-link" href="/trade/futures?open=settings" data-testid="view-desk-settings">
+      {t('deskSettings')}
+    </a>
+  );
 }
 export function View() {
   const preferences = usePreferences();
@@ -216,6 +229,7 @@ export function View() {
               </label>
             </section>
             <TradingSettings />
+            <DeskSettingsLink />
             <div className="lt-actions">
               <Button
                 tone="secondary"

@@ -65,6 +65,7 @@
   color: var(--muted);
 }
 .chart-change[data-direction='down'] .triangle {
+  color: inherit;
   fill: currentColor;
   transform: rotate(180deg);
 }
