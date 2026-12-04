@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openDesk, publishLiveFigures, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openDesk, publishLiveFigures, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
@@ -13,6 +13,7 @@ for (const [width, height] of [
     page,
   }) => {
     await openDesk(page, width, height, () => publishLiveFigures(page));
+    if (width < 1024) await showPart(page, 'Markets');
     const panel = page.getByTestId('perps-watchlist');
     const tabs = panel.getByRole('group', { name: 'Which markets to list', exact: true });
     await tabs.scrollIntoViewIfNeeded();
