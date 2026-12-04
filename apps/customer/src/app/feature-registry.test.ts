@@ -196,13 +196,10 @@ describe('top-bar menus link rooms that open', () => {
     ]);
     // Buy and Convert are live with their M2 screens (B8, Opus money review PASS 2026-10-14).
     expect(titles('Trade')).toEqual([
-      'Markets',
-      'Spot',
+      'Trading workspace',
       'Buy and sell',
       'Convert',
-      'Trading account',
       'Margin',
-      'Futures',
       'Options',
       'Copy',
       'Trading bots',

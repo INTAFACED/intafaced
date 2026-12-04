@@ -51,7 +51,7 @@
   overflow-wrap: anywhere;
 }
 .daily-zone-form [role='alert'] {
-  color: var(--color-negative);
+  color: var(--lit-down);
 }
 .daily-zone-form input,
 .settings-section select {
@@ -117,8 +117,8 @@
 }
 /* Red for up: the chart swaps the gain and loss colours, in either theme. */
 html[data-up-color='red'] {
-  --chart-up: var(--color-negative);
-  --chart-down: var(--color-positive);
+  --chart-up: var(--lit-down);
+  --chart-down: var(--lit-up);
 }
 @media (max-width: 800px) {
   .settings-grid {

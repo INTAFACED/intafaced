@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useCoinTicker } from './coin-prices';
 import { Segmented } from '@intafaced/ui/lit';
 import { ChartBox, Skeleton } from '@intafaced/ui/lit/templates';
 import { CoinChart } from './CoinChart';
@@ -14,7 +15,6 @@ import {
   partialWindowStart,
   refusalCopy,
   stepOf,
-  useTicker,
   usePreferences,
   zoneName,
   type Candle,
@@ -66,6 +66,7 @@ export function PriceCard({
   quotes,
   quote,
   onQuote,
+  perpetual = false,
 }: {
   asset: string;
   symbol: string;
@@ -74,10 +75,12 @@ export function PriceCard({
   quotes: readonly string[];
   quote: string;
   onQuote: (quote: string) => void;
+  /** The venue's perpetual: its figure is the venue's mark price, never called a last trade. */
+  perpetual?: boolean;
 }) {
   const { t } = coinCopy.useCopy();
   const { timeZone } = usePreferences();
-  const ticker = useTicker(symbol);
+  const ticker = useCoinTicker(symbol);
   const [rangeId, setRangeId] = useState<RangeSpec['id']>(DEFAULT_RANGE);
   const range = rangeById(rangeId);
   const { candles, interval, limit } = useRangeCandles(symbol, range);
@@ -138,7 +141,7 @@ export function PriceCard({
               {/* Which price the big number is: the last trade, or a candle's close under the crosshair. A buy fills near
                   the ask and a sell near the bid, so the buy card and its review show those. */}
               <span className="lt-hint" data-testid="price-label">
-                {scrub ? t('Closing price') : t('Last trade price')}
+                {scrub ? t('Closing price') : perpetual ? t('Mark price') : t('Last trade price')}
               </span>
               <Price value={hero.value} decimals={hero.decimals} scrubText={scrub ? `$${fmtPrice(scrub.c, tickSize)}` : null} />
               <span data-testid="change">
