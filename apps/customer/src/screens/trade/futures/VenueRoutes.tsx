@@ -32,6 +32,10 @@ import { futuresRoutesCopy } from './routes-copy';
 import { approvalAtConfirm, approvalState } from './venue-routes-logic';
 import { useChecklistHold } from './PreTradeChecklist';
 import type { Checklist } from './pre-trade-checklist';
+import { useOpeningHolds } from './OpeningHolds';
+import type { ProjectedVenueTier } from './venue-risk-logic';
+import { DailyLossRefused } from '../../../features/trade/risk/DailyLossParts';
+import type { CountedDailyLoss } from '../../../features/trade/risk/daily-loss-source';
 
 /**
  * ROUTING OVER THE VENUES THE PERSON CAN SIGN FOR (J-derivatives-28). Shown only when the deployment has more than one
@@ -340,19 +344,25 @@ export function RoutedReview({
   route,
   intent,
   size,
+  rows,
   status,
   owner,
   run,
   resend,
   confirmLabel,
   checklist,
+  dailyLoss = null,
+  tier = null,
   onSent,
   onClose,
+  after,
 }: {
   title: string;
   route: RoutePreview;
   intent: OrderIntent;
   size?: ReactNode;
+  /** The order's own rows (its side, a limit's price, the stop and target typed), read from the order this review sends. */
+  rows?: ReactNode;
   status: VenueUp;
   owner: string;
   run: RunAction;
@@ -360,8 +370,17 @@ export function RoutedReview({
   confirmLabel: string;
   /** The person's pre-trade checklist: it holds an opening order at Confirm until every item is ticked. */
   checklist: Checklist;
+  /**
+   * The person's daily loss limit (J-derivatives-35): past an advisory limit an opening order waits at Confirm for the
+   * same "open it anyway" the single and split reviews ask; closes are never held.
+   */
+  dailyLoss?: CountedDailyLoss | null;
+  /** The margin tier this order moves into on the venue chosen (J-derivatives-02 #6): a tier that asks a confirm holds it. */
+  tier?: ProjectedVenueTier | null;
   onSent: (result: ActionResult) => void;
   onClose: () => void;
+  /** What follows the order once it is sent: the stop and target attached to it. */
+  after?: ReactNode;
 }) {
   const { t } = futuresRoutesCopy.useCopy();
   const venue = useVenueApi();
@@ -380,6 +399,13 @@ export function RoutedReview({
   const [approvalDraft] = useState(() => draftId());
   const [result, setResult] = useState<ActionResult | null>(null);
   const hold = useChecklistHold(checklist, intent);
+  const holds = useOpeningHolds({
+    symbol: intent.symbol,
+    reduceOnly: intent.reduceOnly,
+    tier,
+    leverageBps: p?.perpetual?.leverageBps ?? null,
+    dailyLoss,
+  });
   const fee = status.builder?.feeBps ?? null;
   const approvedAmount = approval.data && 'value' in approval.data ? approval.data.value : null;
   const approvalNow = approvalState(carries, fee, { approved: approvedAmount, failed: approval.failure !== null });
@@ -393,7 +419,7 @@ export function RoutedReview({
   }
 
   async function confirm() {
-    if (!chosen || busy) return;
+    if (!chosen || busy || holds.waits) return;
     // The checklist holds an opening order until every item is ticked: Confirm names the first one left, nothing is sent.
     if (hold.held()) return;
     setBusy(true);
@@ -475,6 +501,7 @@ export function RoutedReview({
                 </dd>
               </div>
               {size}
+              {rows}
               <div>
                 <dt>{t('Expected fill')}</dt>
                 <dd className="lt-num" data-line="route-fill">
@@ -581,12 +608,14 @@ export function RoutedReview({
             {t('Declined words', { venue: chosen.displayName })}
           </p>
         ) : null}
+        {chosen ? holds.ticks : null}
         {chosen ? hold.ticks : null}
         {chosen ? (
           <Button
             tone="primary"
             disabled={
               busy ||
+              holds.waits ||
               step === 'approval' ||
               approvalNow === 'reading' ||
               (result !== null && result.kind !== 'rejected' && result.kind !== 'wallet_failed')
@@ -613,6 +642,8 @@ export function RoutedReview({
             {t('Sent to venue', { venue: chosen.displayName, ref: filled.venueRef ?? filled.order?.venueOrderId ?? t('Not known') })}
           </p>
         ) : null}
+        {result?.kind === 'refused' && result.code === 'trade.daily_loss_limit_reached' ? <DailyLossRefused view={dailyLoss} /> : null}
+        {after}
       </div>
     </Sheet>
   );
