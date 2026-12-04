@@ -93,7 +93,7 @@ test('a host that offers X25519MLKEM768 is recorded as accepting it', async () =
 });
 
 test('a path whose certificate the public roots do not trust is not read, and the venue gets no score', async () => {
-  const { scanVenue } = need();
+  const { HYBRID_GROUP, scanVenue } = need();
   const { ca: _ownCa, ...opts } = await server(`${HYBRID_GROUP}:X25519`);
   const v = await scanVenue(
     { id: 'x', name: 'X', hosts: { web: ['localhost'] }, passkeyOptionsUrl: null, facts: { accountSignature: null, roadmap: null } },
