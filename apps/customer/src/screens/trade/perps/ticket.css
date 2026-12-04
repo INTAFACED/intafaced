@@ -156,8 +156,14 @@
   clip-path: polygon(0 0, 14% 0, 50% 72%, 86% 0, 100% 0, 50% 100%);
   pointer-events: none;
 }
+/* The value keeps clear of the mark: its end padding is the mark's own width and inset plus the field's inline
+   padding, and a value longer than the box ends in an ellipsis before the mark. */
 .pd [data-testid='perps-ticket'] .lt-field > select {
   grid-row: 1;
+  padding-inline-end: calc(0.7857rem + 0.5714rem + 0.5714rem);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .pd [data-testid='perps-ticket'] .lt-field input[inputmode] {
   text-align: start;
