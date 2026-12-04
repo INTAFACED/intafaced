@@ -25,7 +25,6 @@ export const perpsChartCopy = defineCopy('trade.perps.chart', {
   'Hide book': 'Hide the book and trades',
   'Chart long': 'Long {symbol}: set it on the ticket',
   'Chart short': 'Short {symbol}: set it on the ticket',
-  // The spot desk's words. No name reads "Buy {base} …": the journeys find the ticket's own "Buy BTC" by part of its name.
   'Chart buy': 'Set the ticket to buy on {symbol}',
   'Chart sell': 'Set the ticket to sell on {symbol}',
   'Ticket buy': 'Set the ticket to buy on {symbol} at this size',

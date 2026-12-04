@@ -124,7 +124,6 @@ export function PerpsFrame(parts: DeskParts) {
   const markets: Markets = { desk: deskMarket, other: { ...deskMarket, symbol: other.symbol } };
   const names = presetNames(t);
   const presets = presetIdsOf(parts.kind);
-  // A spot desk draws one chart: its DOM and "Trade from the chart" are bound to the desk's one market.
   const oneChart = parts.kind === 'spot';
   const { book, layouts: held, unkept, problem, hidden, drawnAs } = useLayoutsDesk();
   const [first] = useState(() => book.firstOf(firstLayouts(names, markets, presets)));
@@ -1046,7 +1045,6 @@ function LayoutPanel({
               head={head}
               name={name}
               testId={testId}
-              // A spot desk has no book panel: its chart's book stays open until the person folds it.
               bookStartsOpen={parts.kind === 'spot' || (roomForBook && same.length === 1 && !leavesBookShut(desk))}
               spot={parts.kind === 'spot' ? (shown.symbol === parts.market.symbol ? parts.spotChart : {}) : undefined}
               onAlertAt={(price) => openAlert(shown.symbol, price)}

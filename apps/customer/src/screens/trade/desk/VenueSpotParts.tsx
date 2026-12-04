@@ -288,7 +288,6 @@ export function SpotDeskFrame({
       </div>
     ),
     spotChart: chart,
-    // A chart on another market draws no orders of this desk's, and its Buy and Sell move the desk to that market.
     layersFor: (shown) => (shown.symbol === market.symbol ? layers : { ...layers, orders: undefined, toTicket: () => goTo(shown) }),
     toTicketOn: (shown) => (shown.symbol === market.symbol ? toTicket : () => goTo(shown)),
     ticket,

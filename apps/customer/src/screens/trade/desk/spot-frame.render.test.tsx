@@ -147,7 +147,7 @@ vi.mock('../perps/desk-settings', async (original) => ({
 // The chart's own order lines read the chart's owner values, not under test here.
 vi.mock('./VenueChartOrders', () => ({ VenueChartOrders: () => null }));
 // The chart workbench's own reads (the venue's chart listing, the owner's chart counts) are still being read: the
-// redesign's chart (#12919) mounts its menus with them unread, as on a slow network.
+// redesign's chart mounts its menus with them unread, as on a slow network.
 vi.mock('../../charts/venue-charts', async (original) => ({
   ...(await original<typeof import('../../charts/venue-charts')>()),
   useVenueChartMarkets: () => ({ status: 'loading' }),

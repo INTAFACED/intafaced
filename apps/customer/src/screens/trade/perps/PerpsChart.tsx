@@ -955,7 +955,7 @@ function PnlHead({ market, layers }: { market: VenueMarket; layers: ChartLayers 
 }
 
 /**
- * The spot desk's chart (#12919): the redesign's chart with Buy and Sell where futures says Long and Short, the venue's
+ * The spot desk's chart: the redesign's chart with Buy and Sell where futures says Long and Short, the venue's
  * last price, best bid and ask and their time over the candles, the interval keys, no position figures (a spot desk holds
  * none), and the book's and trades' rows marked as the spot journeys read them. Buy and Sell only bring the ticket up;
  * nothing on the chart sends an order but "Trade from the chart" with instant placement on, as before.
@@ -974,12 +974,10 @@ function SpotFigures({ market, last }: { market: VenueMarket; last: VenuePrint |
   const { t } = spotVenueCopy.useCopy();
   const venue = useVenueApi();
   const { timeZone } = usePreferences();
-  // The column's own read (BookColumn), shared by its key: no second request.
   const book = useVenueRead((signal) => venue.book(market.symbol, BOOK_DEPTH, signal), `venue-book:${market.symbol}`, VENUE_POLL_MS);
   const bookAt = useFreshAsOf(book.data);
   const bid = book.data?.value.bids[0];
   const ask = book.data?.value.asks[0];
-  // "15 Nov 2026, 17:33:51", as the venue account panel shows the venue's time.
   const asOf = (iso: string) => {
     try {
       const text = dateTimeFormatter({ timeZone: zoneName(timeZone), dateStyle: 'medium', timeStyle: 'medium' }, 'en-GB').format(

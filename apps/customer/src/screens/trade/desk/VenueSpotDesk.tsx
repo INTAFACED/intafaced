@@ -285,8 +285,6 @@ export function VenueSpotDesk({
     );
 
   const route: DepositRoute | null = status.deposit ?? null;
-  // The chart's parts bound to this desk's market (J-charts-desk-14, -15): today's chart column draws them, and so does
-  // the new desk's chart (the redesign's, PerpsChart) on this market.
   const chartMarket =
     spotMarkets.length > 1 ? (
       <label className="lt-field">
