@@ -4,8 +4,8 @@ import { outcomeText, partialEnd } from './venue-words';
 import { venueCopy } from './venue-copy';
 import type { ActionResult } from './VenueKit';
 
-// #13356: an immediate-or-cancel market order of 0.001 BTC that the book took only 0.0007 of ended "Filled on the
-// venue." with nothing saying 0.0003 was never bought. Its answer names what filled and what did not.
+// An immediate-or-cancel market order of 0.001 BTC that the book took only 0.0007 of: its answer names what filled
+// and what did not, never a bare "Filled on the venue.".
 
 const asOf = '2026-12-05T00:00:00.000Z';
 const order = (over: Partial<VenueOrder>): VenueOrder => ({

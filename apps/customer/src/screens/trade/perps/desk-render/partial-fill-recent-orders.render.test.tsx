@@ -5,8 +5,8 @@ import { describe, expect, it } from 'vitest';
 import type { VenueOrder } from '../../../../features/trade/venue-api';
 import { savePreferences } from '../../../../shared/preferences';
 
-// #13356: a market order (immediate or cancel) of 0.001 that filled 0.0007 showed "Filled" in Recent orders, with
-// nothing saying 0.0003 was never bought. Its status names the part not filled; an order filled whole stays "Filled".
+// A market order (immediate or cancel) of 0.001 that filled 0.0007: its Recent orders status names the 0.0003 not
+// filled, never a bare "Filled"; an order filled whole stays "Filled".
 describe('An order filled only in part in Recent orders', () => {
   const row = (order: Partial<VenueOrder>) => ({
     order: { ...mockState.orders[0]!, ...order } as VenueOrder,
