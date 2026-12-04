@@ -145,6 +145,8 @@ const freshFor = (type: string) =>
           : READ_FRESH_MS.heavy;
 /** The venue's documented cap on one `userFillsByTime` answer ("at most 2000 fills per response"). */
 export const FILLS_PAGE_CAP = 2000;
+/** The venue's documented cap on one `userFunding` answer (its ranged reads answer at most 500 elements). */
+export const FUNDING_PAGE_CAP = 500;
 
 /**
  * Where nonces come from. The venue keeps the 100 highest nonces per signer
@@ -378,6 +380,7 @@ export abstract class HyperliquidCore {
       // Hyperliquid publishes no cap on cancels in one action, only their weight (1, plus 1 per 40); this adapter declares
       // ours: up to 20, which weighs 1.
       cancelsPerAction: HL_CANCELS_PER_ACTION,
+      replacesCarryBuilderFee: false,
       withdrawalAssets: { [PERP_QUOTE]: PERP_COLLATERAL_ASSET },
     };
     refuseTestVenueOutsideTest(this.venue, options.appEnv, options.betaPosture);

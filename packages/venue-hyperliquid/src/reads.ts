@@ -13,6 +13,7 @@ import {
   type UserVenueHistoryRange,
   type UserVenueBalance,
   type UserVenueFill,
+  type UserVenueFundingPayment,
   type UserVenueLeverage,
   type UserVenueFunding,
   type UserVenueMarket,
@@ -39,6 +40,7 @@ import {
   BPS_PER_X,
   FILLS_GRID_MS,
   FILLS_PAGE_CAP,
+  FUNDING_PAGE_CAP,
   HyperliquidCore,
   PERP_COLLATERAL_ASSET,
   PERP_QUOTE,
@@ -718,15 +720,15 @@ export abstract class HyperliquidReads extends HyperliquidCore {
 
   /**
    * The account's order history (J-cex-spot-06 #1): Hyperliquid's `historicalOrders`, its 2000 most recent orders, each
-   * the order as last reported with its status. An open entry's part-filled state comes from its sizes; the time placed is
-   * the order's own `timestamp`. Newest placed first.
+   * the order as last reported with its status. The venue answers one entry per status change under the order's `oid`
+   * (an `open` entry, then its final one), so each order is shown once, by its latest entry. An open entry's
+   * part-filled state comes from its sizes; the time placed is the order's own `timestamp`. Newest placed first.
    */
   async orderHistory(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrderRecord[]>> {
     const raw = arr(await this.info({ type: 'historicalOrders', user: this.user(account) }), 'historical orders');
     const lev = this.leverageLookup(account);
     const list: UserVenueOrderRecord[] = [];
-    for (const entry of raw) {
-      const wrapped = obj(entry, 'historical order');
+    for (const wrapped of latestEntryPerOrder(raw)) {
       const order = obj(wrapped.order, 'historical order.order');
       const venueStatus = str(wrapped.status, 'historical order status');
       const status = mapOrderStatus(venueStatus);
@@ -828,6 +830,63 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         x.filledAt.getTime() - y.filledAt.getTime() || compareTid(x.tid, y.tid) || (x.symbol < y.symbol ? -1 : x.symbol > y.symbol ? 1 : 0),
     );
     return this.asOf(list.map(({ tid: _tid, ...fill }) => fill));
+  }
+
+  /**
+   * Every funding payment the venue booked on the account's perpetual positions since `since` (`userFunding`):
+   * each `delta` of type `funding` is one period on one coin: `szi` the signed position then (above zero: long), `usdc`
+   * the signed amount as the venue booked it (below zero: paid), `fundingRate` the period's rate. The venue names no
+   * mark price per payment, so `markPrice` is null, never derived. A payment is named by its time and coin: the venue
+   * gives every funding entry the same empty hash. Pages as `fills` does, past the venue's cap of `FUNDING_PAGE_CAP`.
+   */
+  async fundingPayments(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueFundingPayment[]>> {
+    const seen = new Map<string, { readonly time: number; readonly delta: { [key: string]: Json } }>();
+    const sinceMs = since.getTime();
+    let startTime = sinceMs;
+    for (;;) {
+      const page = arr(await this.info({ type: 'userFunding', user: this.user(account), startTime }), 'funding');
+      let added = 0;
+      let lastTime = startTime;
+      for (const entry of page) {
+        const e = obj(entry, 'funding entry');
+        const time = int(e.time, 'funding time');
+        const delta = obj(e.delta, 'funding delta');
+        if (delta.type !== 'funding') continue;
+        const id = `${time}:${str(delta.coin, 'funding coin')}`;
+        lastTime = Math.max(lastTime, time);
+        if (!seen.has(id)) {
+          added += 1;
+          if (time >= sinceMs) seen.set(id, { time, delta });
+        }
+      }
+      if (page.length < FUNDING_PAGE_CAP || added === 0) break;
+      if (lastTime === startTime)
+        throw refusal(
+          this.venue.id,
+          'venue_rejected',
+          `more than ${FUNDING_PAGE_CAP} funding payments at ${startTime}: cannot page past them`,
+        );
+      startTime = lastTime;
+    }
+    const list: UserVenueFundingPayment[] = [];
+    for (const [paymentId, { time, delta }] of seen) {
+      const coin = str(delta.coin, 'funding coin');
+      const m = await this.marketOfCoin(coin);
+      const szi = amt(delta.szi, 'funding szi');
+      list.push({
+        paymentId,
+        symbol: m?.symbol ?? coin,
+        side: compare(szi, ZERO) < 0 ? 'short' : 'long',
+        size: abs(szi),
+        markPrice: null,
+        rate: amt(delta.fundingRate, 'fundingRate'),
+        amount: amt(delta.usdc, 'funding usdc'),
+        asset: PERP_COLLATERAL_ASSET,
+        periodAt: new Date(time),
+      });
+    }
+    list.sort((x, y) => x.periodAt.getTime() - y.periodAt.getTime() || (x.symbol < y.symbol ? -1 : x.symbol > y.symbol ? 1 : 0));
+    return this.asOf(list);
   }
 
   async positions(account: UserVenueAccount): Promise<AsOf<readonly UserVenuePosition[]>> {
@@ -1060,4 +1119,30 @@ export function mapOrderStatus(venueStatus: string): VenueOrderStatus {
   if (venueStatus === 'rejected' || venueStatus.endsWith('Rejected')) return 'rejected';
   if (venueStatus === 'canceled' || venueStatus.endsWith('Canceled') || venueStatus === 'scheduledCancel') return 'canceled';
   throw new Error(`venue order status "${venueStatus}" is not one this adapter knows`);
+}
+
+/**
+ * One entry per order from Hyperliquid's `historicalOrders`, which lists every status change of an order under its `oid`:
+ * the entry with the latest `statusTimestamp`, and on equal times a final status over `open` (a filled IOC's
+ * two entries share one time). An entry without an `oid` stands alone. The venue's order of entries is kept.
+ */
+function latestEntryPerOrder(raw: readonly Json[]): { [key: string]: Json }[] {
+  const entries = raw.map((entry) => obj(entry, 'historical order'));
+  const best = new Map<string, { [key: string]: Json }>();
+  const keyOf = (e: { [key: string]: Json }) => {
+    const oid = obj(e.order, 'historical order.order').oid;
+    return oid === undefined || oid === null ? null : String(int(oid, 'oid'));
+  };
+  const at = (e: { [key: string]: Json }) => (typeof e.statusTimestamp === 'number' ? e.statusTimestamp : 0);
+  const isOpen = (e: { [key: string]: Json }) => mapOrderStatus(str(e.status, 'historical order status')) === 'open';
+  for (const e of entries) {
+    const key = keyOf(e);
+    if (key === null) continue;
+    const kept = best.get(key);
+    if (!kept || at(e) > at(kept) || (at(e) === at(kept) && isOpen(kept) && !isOpen(e))) best.set(key, e);
+  }
+  return entries.filter((e) => {
+    const key = keyOf(e);
+    return key === null || best.get(key) === e;
+  });
 }

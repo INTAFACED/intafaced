@@ -34,6 +34,7 @@ import { ChartLookContext, drawsOrderKind } from '../chart-look';
 import { onTick, protectionCheck, samePrice, snapToTick } from './chart-orders';
 import './chart-trading.css';
 import { boxColours } from '../../../shared/box-colours';
+import { useChartOverlay } from '../../../shared/chart-overlay';
 
 type Side = 'buy' | 'sell';
 type Note = { tone: 'good' | 'bad'; text: string; code?: string };
@@ -111,7 +112,6 @@ export function ChartTrading({
   const [menu, setMenu] = useState<{ x: number; y: number; price: string } | null>(null);
   const [drag, setDrag] = useState<{ id: string; y: number; from: number } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [, setFrame] = useState(0);
   const priceField = useRef<HTMLInputElement>(null);
   const locked = refusal !== null || replaying;
   const signedIn = userId !== null;
@@ -128,35 +128,18 @@ export function ChartTrading({
   // An order's hold moves the balance too: every private list is read again, not only the open orders.
   const refreshOrders = useRefreshPrivate();
 
-  // The overlays follow the chart: redrawn on a pan, a zoom, a resize and while the price scale moves with new bars.
-  useEffect(() => {
-    if (!host || !signedIn) return;
-    let queued = false;
-    const redraw = () => {
-      if (queued) return;
-      queued = true;
-      requestAnimationFrame(() => {
-        queued = false;
-        setFrame((n) => n + 1);
-      });
-    };
-    const onMove = (param: { point?: { x: number; y: number }; paneIndex?: number }) => {
-      redraw();
-      if (!param.point) return;
+  useChartOverlay(signedIn ? host : null, {
+    onCrosshair: (param) => {
+      if (!host || !param.point) return;
       // Only the price pane names a price: over the volume or a study pane the plus button goes away.
       const pane = pricePane(host);
       if (param.paneIndex !== undefined && param.paneIndex !== pane.index) return setCursor(null);
       const at = host.main.coordinateToPrice(param.point.y);
       const snapped = at === null ? null : snapToTick(at, host.tickSize);
       setCursor(snapped ? { y: pane.top + param.point.y, price: snapped } : null);
-    };
-    host.chart.subscribeCrosshairMove(onMove);
-    host.chart.timeScale().subscribeVisibleLogicalRangeChange(redraw);
-    const resize = new ResizeObserver(redraw);
-    resize.observe(host.element);
-    const timer = window.setInterval(redraw, 1000);
-    const onContext = (event: MouseEvent) => {
-      event.preventDefault();
+    },
+    onContextMenu: (event) => {
+      if (!host) return;
       const box = host.element.getBoundingClientRect();
       const y = event.clientY - box.top;
       const pane = pricePane(host);
@@ -164,16 +147,8 @@ export function ChartTrading({
       const at = host.main.coordinateToPrice(y - pane.top);
       const snapped = at === null ? null : snapToTick(at, host.tickSize);
       if (snapped) setMenu({ x: event.clientX - box.left, y, price: snapped });
-    };
-    host.element.addEventListener('contextmenu', onContext);
-    return () => {
-      host.chart.unsubscribeCrosshairMove(onMove);
-      host.chart.timeScale().unsubscribeVisibleLogicalRangeChange(redraw);
-      resize.disconnect();
-      window.clearInterval(timer);
-      host.element.removeEventListener('contextmenu', onContext);
-    };
-  }, [host, signedIn]);
+    },
+  });
 
   const projected = open && signedIn && !locked && onTick(price, market.tickSize) ? price : null;
 

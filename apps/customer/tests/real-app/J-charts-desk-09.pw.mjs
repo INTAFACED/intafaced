@@ -7,11 +7,12 @@ import { answerAfterNavigation } from './navigation.mjs';
 // J-charts-desk-09, in the running app (docs/roadmap/journeys.json): a person sets price alerts, manages them and reads
 // what fired. One test per step, titled "J-charts-desk-09 #<n>", run in order on one TEST account in one browser. #8 (the
 // quota and the burst stop, about nine minutes of sweeps) is in J-charts-desk-09-quota.pw.mjs, on an account of its own. The
-// alert engine is the stack's own svc-notify: it reads the TEST market maker's book and sweeps once a minute. Prices are
+// alert engine is the stack's own svc-notify: it reads the TEST market maker's book and sweeps every 3 s. Prices are
 // TEST prices worked from what Edge serves for BTC/USDT, never typed in.
 const J = 'J-charts-desk-09';
 const ALERTS = '/notifications?view=alerts';
-// svc-notify sweeps every minute (ALERT_SWEEP_INTERVAL_MS, services/svc-notify/src/alerts/service.ts).
+// svc-notify sweeps every 3 s (ALERT_SWEEP_INTERVAL_MS, services/svc-notify/src/alerts/service.ts); this is the wait a
+// step allows for a sweep to come round, with room for a slow stack.
 const SWEEP_MS = 60_000;
 
 test.describe.configure({ mode: 'serial' });
@@ -527,25 +528,66 @@ test(`${J} #2 chooses the bid, the ask or the last trade as the source, adds con
   const source = form().getByRole('combobox', { name: 'Price to watch' });
   const MID = 'Mid price (the last trade when one side of the book is empty)';
   await expect(source.locator('option')).toHaveText([MID, 'Best bid', 'Best ask', 'Last trade']);
-  // One alert per source, each at or above its own level far under the market, so one sweep fires all four together.
+  // One alert per source, each saved at or above a level far over the market, so none fires while the four are made.
+  // Then all four are moved at once to their own levels far under the market, so one sweep fires all four together.
   // The TEST market maker moves the book further in a minute than its spread, so a level between two sides would be luck:
   // the price each alert fired at is what shows which price it watched.
   const watches = [
-    { name: 'TEST on the mid', label: MID, suffix: '', level: testPrice(80, String(last)) },
-    { name: 'TEST on the ask', label: 'Best ask', suffix: ' · Best ask', level: testPrice(79, String(last)) },
-    { name: 'TEST on the bid', label: 'Best bid', suffix: ' · Best bid', level: testPrice(78, String(last)) },
-    { name: 'TEST on the last trade', label: 'Last trade', suffix: ' · Last trade', level: testPrice(77, String(last)) },
+    { name: 'TEST on the mid', label: MID, suffix: '', held: testPrice(300, String(last)), level: testPrice(80, String(last)) },
+    {
+      name: 'TEST on the ask',
+      label: 'Best ask',
+      suffix: ' · Best ask',
+      held: testPrice(301, String(last)),
+      level: testPrice(79, String(last)),
+    },
+    {
+      name: 'TEST on the bid',
+      label: 'Best bid',
+      suffix: ' · Best bid',
+      held: testPrice(302, String(last)),
+      level: testPrice(78, String(last)),
+    },
+    {
+      name: 'TEST on the last trade',
+      label: 'Last trade',
+      suffix: ' · Last trade',
+      held: testPrice(303, String(last)),
+      level: testPrice(77, String(last)),
+    },
   ];
-  // Sweeps are a minute apart. Start right after one lands, so all four are saved well before the next.
-  const sweptBefore = await lastSweepAt();
-  await expect.poll(lastSweepAt, { timeout: SWEEP_MS + 15_000, intervals: [1_000] }).not.toBe(sweptBefore);
-  const sweptAt = Date.parse(await lastSweepAt());
-  for (const { name, label, suffix, level } of watches) {
+  for (const { name, label, suffix, held } of watches) {
     await source.selectOption({ label });
-    await createAlert({ condition: 'At or above', price: level, name });
-    await expect(rowWith(name).getByTestId('nf-body').first()).toHaveText(`At or above ${level} USDT${suffix}`);
+    await createAlert({ condition: 'At or above', price: held, name });
+    await expect(rowWith(name).getByTestId('nf-body').first()).toHaveText(`At or above ${held} USDT${suffix}`);
   }
-  expect(Date.now() - sweptAt, 'all four were saved inside one sweep interval').toBeLessThan(SWEEP_MS - 5_000);
+  const fourListed = await answerAfterNavigation(
+    page,
+    (r) => /notify\.alerts\b/.test(r.url()) && r.request().method() === 'GET' && r.ok(),
+    () => page.reload(),
+  );
+  const fourAnswer = await fourListed;
+  const four = alertsIn(await fourAnswer.json());
+  const bearer = fourAnswer.request().headers().authorization;
+  expect(bearer, "the page's own session signs its calls").toMatch(/^Bearer /);
+  const ids = watches.map(({ held }) => four.find((a) => cents(a.targetPrice) === cents(held))?.id);
+  for (const id of ids) expect(id, 'each of the four is saved').toBeTruthy();
+  // The sweep runs every few seconds. Right after one lands, the four moves go out together, through the same call the
+  // page's own edit makes, and land long before the next pass reads them.
+  const sweptBefore = await lastSweepAt();
+  await expect.poll(lastSweepAt, { timeout: SWEEP_MS, intervals: [100] }).not.toBe(sweptBefore);
+  const sweptAt = await lastSweepAt();
+  const moves = await Promise.all(
+    watches.map(({ level }, i) =>
+      fetch(`${EDGE}/api/notify/trpc/notify.updateAlert`, {
+        method: 'POST',
+        headers: { origin: ORIGIN, authorization: bearer, 'content-type': 'application/json' },
+        body: JSON.stringify({ id: ids[i], targetPrice: level }),
+      }).then((r) => r.status),
+    ),
+  );
+  expect(moves, 'the four moves were saved').toEqual([200, 200, 200, 200]);
+  expect(await lastSweepAt(), 'no sweep finished while the four moved').toBe(sweptAt);
   const log = page.getByTestId('alerts-log');
   const trigger = (level) => log.getByTestId('alert-trigger').filter({ hasText: `At or above ${level}.` });
   await expect(async () => {
@@ -706,37 +748,55 @@ test(`${J} #7 creates one alert for every market in a watchlist; a market added 
   await expect(rule).toHaveAttribute('data-status', 'active');
   await expect(rule).toContainText(`At or above ${level} · ETH/USDT, BTC/USDT`);
 
-  // A market added to the list later: the next sweep gives it the same alert, once. The add is made right after a sweep
-  // has finished, so it lands well inside one sweep interval and "the next sweep" is the next one svc-notify finishes.
+  // A market added to the list later: the next sweep gives it the same alert, once. The sweep runs every few seconds, so the
+  // add is made ready first and saved right after a sweep lands; the list is read straight after, before the next sweep.
+  const signed = page.waitForRequest((r) => /\/api\//.test(r.url()) && (r.headers().authorization ?? '').startsWith('Bearer '));
+  await page.goto(CHART);
+  const bearer = (await signed).headers().authorization;
+  await expect.poll(async () => await watchlists().getAttribute('data-status'), "the person's saved lists were read").toBe('ready');
+  await watchlists().getByRole('searchbox', { name: 'Add a market', exact: true }).fill('ifc');
+  const add = watchlists().getByRole('button', { name: 'Add IFC/USDT', exact: true });
+  await expect(add).toBeVisible();
   const sweptFirst = await lastSweepAt();
-  await expect.poll(lastSweepAt, { timeout: SWEEP_MS + 15_000, intervals: [1_000] }).not.toBe(sweptFirst);
+  await expect.poll(lastSweepAt, { timeout: SWEEP_MS, intervals: [100] }).not.toBe(sweptFirst);
   const before = await lastSweepAt();
-  await addToWatchlist('IFC/USDT');
+  const addedFrom = Date.now();
+  const saved = page.waitForResponse((res) => /preferences/.test(res.url()) && res.request().method() !== 'GET' && res.ok());
+  await add.click();
+  await saved;
   // Still before the next sweep: the list's new market has no alert yet, so nothing but a sweep can add it.
-  await page.goto(ALERTS);
-  await expect(marketSelect()).toBeEnabled();
-  await expect(ruleRows()).toHaveCount(2);
+  const rightAfter = await fetch(`${EDGE}/api/notify/trpc/notify.alerts?input=${encodeURIComponent(JSON.stringify({ limit: 100 }))}`, {
+    headers: { origin: ORIGIN, authorization: bearer },
+  }).then((r) => {
+    expect(r.status, 'the list read right after the add').toBe(200);
+    return r.json();
+  });
   expect(await lastSweepAt(), 'no sweep ran between the add and that read').toBe(before);
+  expect(
+    alertsIn(rightAfter).filter((a) => cents(a.targetPrice) === cents(level)),
+    'no alert for the added market yet',
+  ).toHaveLength(2);
+  await expect(watchlists().locator('tr[data-symbol="IFC/USDT"]')).toBeVisible();
   // The next sweep finishes.
-  await expect.poll(lastSweepAt, { timeout: SWEEP_MS + 15_000, intervals: [1_000] }).not.toBe(before);
+  await expect.poll(lastSweepAt, { timeout: SWEEP_MS + 15_000, intervals: [100] }).not.toBe(before);
   const next = await lastSweepAt();
-  // Read right after that one sweep, before another can run: the service now holds three alerts of the rule, and the
-  // one for the added market was made by that sweep (after the sweep before it, no later than its end).
+  // The service now holds three alerts of the rule; the one for the added market was made after the add, by the next sweep.
   const listed = await answerAfterNavigation(
     page,
     (r) => /notify\.alerts\b/.test(r.url()) && r.request().method() === 'GET' && r.ok(),
-    () => page.reload(),
+    () => page.goto(ALERTS),
   );
   const ofRule = alertsIn(await (await listed).json()).filter((a) => cents(a.targetPrice) === cents(level));
-  expect(await lastSweepAt(), 'read before the sweep after it').toBe(next);
   expect(ofRule, 'one alert per market of the list').toHaveLength(3);
   const added = ofRule.filter((a) => Date.parse(a.createdAt) > Date.parse(before));
   expect(added, 'exactly one alert made since the sweep before the add').toHaveLength(1);
+  expect(Date.parse(added[0].createdAt), 'made after the add').toBeGreaterThanOrEqual(addedFrom);
   // On a market of its own: the two first alerts' markets are the list's first two, so this one is the added market.
   const earlier = ofRule.filter((a) => a !== added[0]).map((a) => a.marketId);
   expect(new Set(earlier).size, 'the first two alerts are on two markets').toBe(2);
   expect(earlier, `the new alert's market (${added[0].marketId}) is not one of the first two`).not.toContain(added[0].marketId);
   expect(Date.parse(added[0].createdAt), `made by the sweep that finished at ${next}`).toBeLessThanOrEqual(Date.parse(next));
+  await expect(marketSelect()).toBeEnabled();
   expect(added[0].status).toBe('active');
   await expect(ruleRows()).toHaveCount(3);
   expect(await marketsOfRule()).toEqual(['BTC/USDT', 'ETH/USDT', 'IFC/USDT']);
