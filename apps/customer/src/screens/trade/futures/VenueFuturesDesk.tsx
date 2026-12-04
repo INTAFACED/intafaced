@@ -43,6 +43,7 @@ import {
   keepsDraft,
   useAsOfText,
   useOwner,
+  useOwnMadeWalletConnectedOnEveryDevice,
   useTradingAddress,
   reloadVenueAccount,
   useVenueAccount,
@@ -406,6 +407,7 @@ function Contracts({
   };
   const market = perps.find((m) => m.symbol === chosen) ?? perps[0]!;
   useWhenSet(requested !== null && !listed(requested) ? market.symbol : null, (symbol) => addressTo(symbol, true));
+  useOwnMadeWalletConnectedOnEveryDevice();
   const owner = useOwner();
   const { hideBalances, events } = useDeskView();
   const reloadAccount = useCallback(() => reloadVenueAccount(owner, { positions: true }), [owner]);
@@ -674,7 +676,6 @@ function Contracts({
             question,
           }}
         />
-        {phoneBar}
         {fillSounds}
       </DeskSigningContext.Provider>
     );

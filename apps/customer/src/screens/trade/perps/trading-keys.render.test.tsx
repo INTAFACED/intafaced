@@ -261,7 +261,7 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
     await key('KeyB');
     expect(preview).toHaveBeenCalledTimes(1);
     expect(preview.mock.calls[0]![1]).toMatchObject({ symbol: 'BTC-PERP', side: 'buy', type: 'market', amount: '0.002' });
-    expect(button(typesGroup(), 'Market')!.getAttribute('aria-pressed')).toBe('true');
+    expect(typesGroup().dataset.value).toBe('market');
     expect(review()).not.toBeNull();
     expect(run).not.toHaveBeenCalled();
     run.mockResolvedValue({ kind: 'rejected', reason: 'TEST: not sent on' });
@@ -287,7 +287,7 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
     expect(preview).toHaveBeenCalledTimes(1);
     expect(preview.mock.calls[0]![1]).toMatchObject({ side: 'buy', type: 'limit', price: '90000', amount: '0.002' });
     expect(field('Price').value).toBe('90000');
-    expect(button(typesGroup(), 'Limit')!.getAttribute('aria-pressed')).toBe('true');
+    expect(typesGroup().dataset.value).toBe('limit');
     expect(review()).not.toBeNull();
     expect(run).not.toHaveBeenCalled();
   });
