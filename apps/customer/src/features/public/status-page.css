@@ -1,14 +1,14 @@
 .status-overall--operational {
-  border-left-color: var(--color-positive);
+  border-inline-start-color: var(--lit-up);
 }
 .status-overall--degraded,
 .status-overall--maintenance,
 .status-overall--no_data {
-  border-left-color: var(--color-warning);
+  border-inline-start-color: var(--lit-warn-text);
 }
 .status-overall--partial_outage,
 .status-overall--major_outage {
-  border-left-color: var(--color-negative);
+  border-inline-start-color: var(--lit-down);
 }
 .status-group {
   display: grid;
@@ -45,16 +45,16 @@
   border: 1px solid var(--color-border);
 }
 .status-chip--operational {
-  color: var(--color-positive);
+  color: var(--lit-up);
 }
 .status-chip--degraded,
 .status-chip--maintenance,
 .status-chip--no_data {
-  color: var(--color-warning);
+  color: var(--lit-warn-text);
 }
 .status-chip--partial_outage,
 .status-chip--major_outage {
-  color: var(--color-negative);
+  color: var(--lit-down);
 }
 .status-uptime {
   list-style: none;
@@ -71,15 +71,15 @@
   border: 1px solid var(--color-border);
 }
 .status-uptime__day--operational {
-  background: var(--color-positive);
+  background: var(--lit-up);
 }
 .status-uptime__day--degraded,
 .status-uptime__day--maintenance {
-  background: var(--color-warning);
+  background: var(--lit-warn-text);
 }
 .status-uptime__day--partial_outage,
 .status-uptime__day--major_outage {
-  background: var(--color-negative);
+  background: var(--lit-down);
 }
 .status-incident {
   display: grid;
