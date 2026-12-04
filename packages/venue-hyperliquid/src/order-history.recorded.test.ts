@@ -12,7 +12,7 @@ import { HyperliquidWalletReads } from './wallet-reads.js';
 
 const TRADER = '0x00000000000000000000000000000000000000ab';
 const run = parseRecording(
-  JSON.parse(fs.readFileSync(new URL('../recordings/J-derivatives-03-hl-venue.json', import.meta.url), 'utf8')),
+  JSON.parse(fs.readFileSync(new URL('../recordings/frozen-2026-12-04-J-derivatives-03.json', import.meta.url), 'utf8')),
 ).calls;
 
 /** Each request answered by its own body, with its last recorded answer. */
