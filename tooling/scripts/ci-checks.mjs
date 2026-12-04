@@ -471,7 +471,7 @@ export async function runCiChecks({ base = 'origin/main', list = false, log = co
     : join(ROOT, 'tooling/ci/look-drift.mjs');
   if (drift) writeFileSync(driftScript, drift);
   const look = existsSync(driftScript) ? run('node', [driftScript], { env: { ...baseEnv, GUARD_BASE: mergeBase } }) : { status: 0 };
-  step('look drift', look.status === 0, 'a look baseline changed (above)');
+  step('look drift', look.status === 0, 'a raw look value or physical side on a changed line (above)');
 
   const pattern = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).scripts['format:check']?.match(/\{([^}]+)\}/);
   if (!pattern) step('format', false, "package.json's format:check changed shape: run `pnpm format:check`");
