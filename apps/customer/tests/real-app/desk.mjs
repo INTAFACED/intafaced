@@ -27,10 +27,10 @@ export async function chosePro(page) {
 
 /** A fresh TEST account, signed up in the browser (details, then the code the stack mails to its outbox file), with a
  * TEST password kept only in the run file (mode 600). */
-export async function signUp(page, prefix) {
+export async function signUp(page, prefix, options) {
   const handle = `${prefix}${Date.now().toString(36)}`;
   const who = { handle, email: `${handle}@local-test.invalid`, password: `TEST-${randomBytes(9).toString('base64url')}-9a` };
-  await signUpInBrowser(page, who);
+  await signUpInBrowser(page, who, options);
   await expect(page).not.toHaveURL(/\/register/);
   return who;
 }

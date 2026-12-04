@@ -491,9 +491,13 @@ async function identityCall(page, procedure, input) {
 /**
  * A new TEST person's account, made in this browser through the same three calls the sign-up sheet makes: the code to the
  * address, the code back, then the details. `who` needs handle, email and password; the country and birth date are TEST
- * answers. Lands signed in, on Home, and returns what the trading checks answered. The sheet itself is J-identity-01's.
+ * answers. Lands signed in, on `landing`, and returns what the trading checks answered. The sheet itself is J-identity-01's.
  */
-export async function signUpInBrowser(page, who, { country = 'DE', dateOfBirth = '1990-05-01', accountType = 'individual' } = {}) {
+export async function signUpInBrowser(
+  page,
+  who,
+  { country = 'DE', dateOfBirth = '1990-05-01', accountType = 'individual', landing = '/home' } = {},
+) {
   actedAs(who);
   const seen = mailedCodes(who.email).length;
   await page.goto('/login');
@@ -516,7 +520,7 @@ export async function signUpInBrowser(page, who, { country = 'DE', dateOfBirth =
   await answerAfterNavigation(
     page,
     (res) => res.url().includes('auth.refresh'),
-    () => page.goto('/home'),
+    () => page.goto(landing),
   );
   return trading;
 }

@@ -319,7 +319,7 @@ test(`${J} #2 an invitee finishes the last step: the summary moves from in progr
   // Deposited: a crypto deposit of the friend's own, credited on the TEST chain.
   await signIn(page, friend);
   const address = await depositAddress(page);
-  expect(tool('local-test-stack.mjs', 'chain-deposit', address, 'USDT', '20', '6', '--tx', `jc06-${friend.handle}`)).toContain(
+  expect(tool('local-test-stack.mjs', 'chain-deposit', address, 'USDT', '20', '6', '--tx', `jc06-${friend.email.split('@')[0]}`)).toContain(
     '"received":true',
   );
   await waitForInvitee(referrer, (row) => row?.steps.deposited === true);
