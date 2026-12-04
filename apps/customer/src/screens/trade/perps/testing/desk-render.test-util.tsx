@@ -3,7 +3,7 @@
 // hidden from the beta and from the menus; and every dialog or popover opened from it keeps Lime A's key colour.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, vi } from 'vitest';
+import { afterEach, beforeEach, vi, type Mock } from 'vitest';
 import type { VenueFill, VenueGatedContract, VenueMarket, VenueOrder, VenuePosition, VenueUp } from '../../../../features/trade/venue-api';
 import type { VenueBalance } from '@intafaced/contracts/trade-venue-door';
 import type { ChartOrderLine } from '../../chart/PriceChart';
@@ -15,7 +15,7 @@ import PerpsScreen from '..';
 
 /** Every signed action the desk asks for; it never settles unless a test answers it. */
 const { hoistedSigned } = vi.hoisted(() => ({ hoistedSigned: vi.fn() }));
-export const signed = hoistedSigned;
+export const signed: Mock = hoistedSigned;
 
 export const mockState: {
   markets: VenueMarket[];
