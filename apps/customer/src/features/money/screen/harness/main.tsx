@@ -46,7 +46,7 @@ function Page() {
           </nav>
           <main id="main">
             <Money
-              path={detail ? path : activity ? '/money/activity' : '/money'}
+              path={detail ? path : activity ? '/money/activity' : path === '/money/pnl' ? path : '/money'}
               search={query ? `?${query}` : ''}
               params={detail ? { id: detail } : {}}
             />

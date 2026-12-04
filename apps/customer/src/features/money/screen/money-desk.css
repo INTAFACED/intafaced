@@ -1,0 +1,70 @@
+/*
+ * Money, Activity and Profit and loss on the trading desk's grammar (issue 13340). Layout only, on the kit's roles: the
+ * rows, heads, controls and faces are the kit's own parts; this sheet only places them. Unlayered, as the kit's sheets are.
+ */
+
+/* Assets on a computer: the two rails dock beside the middle column as the desk's panels do, each the screen's height and
+   scrolling on its own, so neither runs on far below the middle. */
+@container lt-page (min-width: 80rem) {
+  :root .lt-page-grid[data-template='assets'] {
+    align-items: start;
+  }
+  :root .lt-page-grid[data-template='assets'] > .lt-page-col[data-span='all'],
+  :root .lt-page-grid[data-template='assets'] > .lt-page-col:last-child:not([data-span]) {
+    position: sticky;
+    inset-block-start: calc(var(--lit-topbar-h) + 0.5rem);
+    max-block-size: calc(100dvh - var(--lit-topbar-h) - 1rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+}
+
+/* Activity: the filters are one toolbar row, as the desk's tables have, each control the kit's height; a window too
+   narrow for them all scrolls the row sideways instead of wrapping it. */
+@media (min-width: 64em) {
+  :root .money-filters {
+    flex-wrap: nowrap;
+    align-items: flex-end;
+    overflow-x: auto;
+    padding: 0.25rem;
+    margin: -0.25rem;
+    scrollbar-width: thin;
+  }
+  :root .money-filters > * {
+    flex: 1 1 0;
+    min-inline-size: 7rem;
+  }
+  :root .money-filters > :first-child {
+    flex-grow: 1.5;
+    min-inline-size: 9rem;
+  }
+  :root .money-filters > label:has(> input[type='checkbox']),
+  :root .money-filters > button {
+    flex: 0 0 auto;
+    min-inline-size: auto;
+    min-block-size: var(--lit-control-h);
+    white-space: nowrap;
+  }
+}
+
+/* "Group by tax effect" is a key of its own width, not a bar across the table. */
+:root .money-tax-effect > button {
+  align-self: flex-start;
+}
+
+/* Profit and loss: "Show these dates" stands on the fields' line at their height, and each section's head stands apart
+   from what follows it by the kit's item gap, as the desk's panel heads do. */
+:root .money-range {
+  align-items: flex-end;
+}
+:root .money-range > button {
+  block-size: var(--lit-control-h);
+  min-block-size: 0;
+}
+:root .money-pnl section > header {
+  margin-block-end: var(--lit-gap-item);
+}
+:root .money-pnl section + section {
+  margin-block-start: var(--lit-gap-section);
+}
