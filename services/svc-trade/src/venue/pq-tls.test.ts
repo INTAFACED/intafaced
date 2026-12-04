@@ -11,7 +11,6 @@
  * on any connection. The last test makes a real handshake with the venue, `api.hyperliquid.xyz`.
  */
 import { readFileSync } from 'node:fs';
-import https from 'node:https';
 import tls from 'node:tls';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -77,16 +76,26 @@ describe('outgoing TLS from a Node service (#12935)', () => {
     expect(await agreedWith(await serverWith('prime256v1'))).toBe('prime256v1');
   });
 
+  // The group is settled by the server's hello, before its certificate is checked. The certificate must check, except
+  // that it reads as expired or not yet valid when the run's clock is moved (CI's "a year ahead" runs this too, with the
+  // venue's real certificate). Nothing is sent on the connection.
   it('agrees X25519MLKEM768 with the venue, api.hyperliquid.xyz, over the internet', async () => {
-    const group = await new Promise<string | undefined>((resolve, reject) => {
-      const req = https.request({ host: 'api.hyperliquid.xyz', path: '/info', method: 'HEAD', agent: false, timeout: 10_000 }, (res) => {
-        resolve(groupOf((res.socket as tls.TLSSocket).getEphemeralKeyInfo()));
-        res.resume();
-      });
-      req.on('timeout', () => req.destroy(new Error('timed out')));
-      req.on('error', reject);
-      req.end();
+    const { group, authorized, error } = await new Promise<{ group?: string; authorized: boolean; error?: string }>((resolve, reject) => {
+      const socket = tls.connect(
+        { host: 'api.hyperliquid.xyz', port: 443, servername: 'api.hyperliquid.xyz', rejectUnauthorized: false, timeout: 10_000 },
+        () => {
+          resolve({
+            group: groupOf(socket.getEphemeralKeyInfo()),
+            authorized: socket.authorized,
+            error: socket.authorizationError?.toString(),
+          });
+          socket.end();
+        },
+      );
+      socket.on('timeout', () => socket.destroy(new Error('timed out')));
+      socket.on('error', reject);
     });
+    if (!authorized) expect(error).toMatch(/^(CERT_HAS_EXPIRED|CERT_NOT_YET_VALID)$/);
     expect(group).toBe('X25519MLKEM768');
   }, 20_000);
 });

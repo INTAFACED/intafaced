@@ -12,13 +12,12 @@
     reason = "a test: a failure is the point, and a short hello's out-of-range index is one"
 )]
 
-use std::io::Write as _;
 use std::net::TcpStream;
 use std::sync::Arc;
 use std::time::Duration;
 
 use rustls::pki_types::ServerName;
-use rustls::{ClientConfig, ClientConnection, NamedGroup, RootCertStore, StreamOwned};
+use rustls::{ClientConfig, ClientConnection, NamedGroup, RootCertStore};
 use service_kit::http::{UreqFetch, tls_config};
 
 const VENUE: &str = "api.hyperliquid.xyz";
@@ -113,36 +112,53 @@ fn the_first_hello_carries_a_hybrid_share_and_an_x25519_share() {
     );
 }
 
-/// A real handshake with the venue over the internet: the group agreed is X25519MLKEM768.
+/// A real handshake with the venue over the internet: the group agreed is X25519MLKEM768. The group is settled by the
+/// server's hello, before its certificate is checked; the certificate must check, except that it reads as expired or
+/// not yet valid when the run's clock is moved (CI's "a year ahead" runs this too, with the venue's real certificate).
 #[test]
 fn the_venue_agrees_x25519mlkem768_with_a_rust_service() {
     let addr = std::net::ToSocketAddrs::to_socket_addrs(&(VENUE, 443))
         .unwrap()
         .next()
         .unwrap();
-    let sock = TcpStream::connect_timeout(&addr, Duration::from_secs(10)).unwrap();
+    let mut sock = TcpStream::connect_timeout(&addr, Duration::from_secs(10)).unwrap();
     sock.set_read_timeout(Some(Duration::from_secs(10)))
         .unwrap();
     sock.set_write_timeout(Some(Duration::from_secs(10)))
         .unwrap();
-    let conn = ClientConnection::new(
+    let mut conn = ClientConnection::new(
         client_config(agent_provider()),
         ServerName::try_from(VENUE).unwrap(),
     )
     .unwrap();
-    let mut tls = StreamOwned::new(conn, sock);
-    // An HTTP request drives the handshake to its end; its answer is not read.
-    tls.write_all(
-        format!("HEAD /info HTTP/1.1\r\nHost: {VENUE}\r\nConnection: close\r\n\r\n").as_bytes(),
-    )
-    .unwrap();
-    tls.flush().unwrap();
+    let mut outcome = Ok(());
+    while conn.is_handshaking() {
+        if let Err(e) = conn.complete_io(&mut sock) {
+            outcome = Err(e);
+            break;
+        }
+    }
+    if let Err(e) = outcome {
+        let cert = e
+            .get_ref()
+            .and_then(|inner| inner.downcast_ref::<rustls::Error>());
+        assert!(
+            matches!(
+                cert,
+                Some(rustls::Error::InvalidCertificate(
+                    rustls::CertificateError::ExpiredContext { .. }
+                        | rustls::CertificateError::NotValidYetContext { .. }
+                ))
+            ),
+            "the handshake with the venue failed: {e}"
+        );
+    }
     assert_eq!(
-        tls.conn.protocol_version(),
+        conn.protocol_version(),
         Some(rustls::ProtocolVersion::TLSv1_3)
     );
     assert_eq!(
-        tls.conn.negotiated_key_exchange_group().map(|g| g.name()),
+        conn.negotiated_key_exchange_group().map(|g| g.name()),
         Some(NamedGroup::X25519MLKEM768)
     );
 }
