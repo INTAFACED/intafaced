@@ -5456,7 +5456,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         return refused('venue_rejected', 'reduce-only order would open or grow a position');
       if (compare(intent.amount, held.size) > 0) return refused('venue_rejected', 'reduce-only order is larger than the position');
     }
-    // Attached to an entry that has filled nothing, it arms when the entry fills: judged on the entry's own limit price.
     const unfilledEntry = parent?.order.filled === ZERO ? parent.order : null;
     const now = unfilledEntry ? unfilledEntry.price : this.sourcePrice(market.symbol, trigger.source);
     if (now !== null && crossed(intent.side, trigger, now)) {

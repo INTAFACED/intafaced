@@ -404,7 +404,7 @@ describe('the ticket refuses an exit on the wrong side of the mark before it sen
   });
 });
 
-// #13400: a limit order that will rest arms its exits when it fills, at its own price, so they are judged on that price.
+// A limit order that will rest arms its exits when it fills, at its own price, so they are judged on that price.
 describe('a resting limit order’s exits are judged on its own limit price', () => {
   async function reviewAt(side: 'long' | 'short', price: string, exits: { takeProfit?: string; stopLoss?: string }) {
     mockState.markets = [{ ...BTC, triggerSources: ['mark'], mark: { known: true, value: '1563.5' } }];

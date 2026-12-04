@@ -521,7 +521,6 @@ export function Ticket({
     }
 
     if (!reduceOnly && exits.length > 0) {
-      // A limit order that will rest arms its exits when it fills, at its own price; any other order meets the mark now.
       const [markRead, bookRead] = await Promise.all([
         exitSource(market.triggerSources) === 'mark' ? venue.markets() : null,
         type === 'limit' && limitTif === 'GTC' ? venue.bestPrices(market.symbol) : null,

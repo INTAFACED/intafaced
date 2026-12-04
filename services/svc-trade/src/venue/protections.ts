@@ -542,7 +542,6 @@ export class VenueProtections {
 
     let parentKey = attachTo;
     const entry = attachTo ? (await venue.orderByClientId(account, venueClientOrderId(venue.venue.id, attachTo))).value : null;
-    // An exit of an entry that has filled nothing arms when it fills, so it is judged on the entry's own limit price.
     const unfilledEntry = entry && restsStill(entry) && entry.filled === ZERO && entry.side !== side ? entry : null;
     if (unfilledEntry && triggerPrice !== null)
       requireRightSide({ kind, side, triggerPrice, against: unfilledEntry.price, words: "entry's limit price" });
