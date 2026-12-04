@@ -750,7 +750,7 @@ test(`${J} #7 creates one alert for every market in a watchlist; a market added 
 
   // A market added to the list later: the next sweep gives it the same alert, once. The sweep runs every few seconds, so the
   // add is made ready first and saved right after a sweep lands; the list is read straight after, before the next sweep.
-  const signed = page.waitForRequest((r) => /\/api\//.test(r.url()) && /^Bearer /.test(r.headers().authorization ?? ''));
+  const signed = page.waitForRequest((r) => /\/api\//.test(r.url()) && (r.headers().authorization ?? '').startsWith('Bearer '));
   await page.goto(CHART);
   const bearer = (await signed).headers().authorization;
   await expect.poll(async () => await watchlists().getAttribute('data-status'), "the person's saved lists were read").toBe('ready');
