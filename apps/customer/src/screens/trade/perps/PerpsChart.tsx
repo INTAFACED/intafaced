@@ -588,7 +588,7 @@ function useAutoScale(host: ChartHost | null): [boolean, (on: boolean) => void] 
 }
 
 /** The intervals the chart's menu offers: the venue's own, shortest first, the short six and the longer ones together. */
-export function menuIntervals(served: readonly string[]): ChartInterval[] {
+function menuIntervals(served: readonly string[]): ChartInterval[] {
   return [...CHART_INTERVALS, ...MORE_INTERVALS].filter((id) => served.includes(id)).sort((a, b) => TIMEFRAME_MS[a] - TIMEFRAME_MS[b]);
 }
 

@@ -32,7 +32,7 @@ export type BarColour = NonNullable<DeskChartLook['barColour']>;
 export type CandleColour = (typeof DESK_CANDLE_COLOURS)[number];
 export type CandlePart = (typeof DESK_CANDLE_PARTS)[number];
 export const CANDLE_COLOURS = DESK_CANDLE_COLOURS;
-export const CANDLE_PARTS = DESK_CANDLE_PARTS;
+const CANDLE_PARTS = DESK_CANDLE_PARTS;
 /** A part's up and down colour. */
 export interface CandlePair {
   up: CandleColour;

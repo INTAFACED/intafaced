@@ -34,7 +34,7 @@ function lastInView(host: PriceBellHost): { time: number; close: number } | null
 }
 
 /** The labelled bar's close as the venue sent it (a decimal string), found by its time among the chart's bars. */
-export function labelledPrice(host: PriceBellHost, bars: readonly Candle[]): string | null {
+function labelledPrice(host: PriceBellHost, bars: readonly Candle[]): string | null {
   const last = lastInView(host);
   if (!last) return null;
   return bars.find((bar) => Math.floor(bar.t / 1000) === last.time)?.c ?? null;
