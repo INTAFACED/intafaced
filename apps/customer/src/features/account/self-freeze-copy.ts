@@ -17,7 +17,7 @@ const messages = {
   frozenBody:
     'Frozen on {date} ({reason}). Every device was signed out, every API key and agent permission was revoked, and your scheduled agent orders stopped.',
   frozenNote: 'Your account is frozen. You will be signed out.',
-  refusedPassword: 'That password is not right.',
+  refusedPassword: 'That password or passkey is not right.',
   refusedDelegated: 'Sign in on this device. An API key or a sub-account cannot freeze this account.',
   refusedClosed: 'This account is closed and cannot be frozen.',
   liftTitle: 'Reactivate your account',
