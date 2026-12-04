@@ -34,6 +34,8 @@ export const uiViewValueSchema = z
     accessibleColours: z.boolean().optional(),
     /** Sounds: while a screen loads, and on a trading event. */
     sounds: z.object({ loading: z.boolean().optional(), trading: z.boolean().optional() }).strict().optional(),
+    /** The trading desk's single-key shortcuts (B, S, F, Shift+Q, `,` and `/`): false turns them off (WCAG 2.1.4). */
+    deskKeys: z.boolean().optional(),
   })
   .strict();
 export type UiViewValue = z.infer<typeof uiViewValueSchema>;

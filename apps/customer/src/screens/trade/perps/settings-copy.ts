@@ -27,6 +27,11 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Sound loading': 'Loading',
   'Sound trading': 'Trading',
   'Privacy mode': 'Privacy mode',
+  'Single keys': 'Single-key shortcuts',
+  'Single keys note':
+    'B, S, F, Shift+Q, comma and slash act on one press anywhere on the desk. Off, they do nothing, so speech input or a stray press can’t open an order review or start the flatten hold. Kept with your account.',
+  'Single keys off':
+    'Single-key shortcuts are off: B, S, F, Shift+Q, comma and slash do nothing. The keys with Ctrl, ⌘ or Option, the arrows and Esc still work.',
   'Privacy mode note':
     'Balances, margin, profit or loss, sizes, and entry and order prices on the desk are hidden, and your lines leave the chart.',
   Reset: 'Reset',

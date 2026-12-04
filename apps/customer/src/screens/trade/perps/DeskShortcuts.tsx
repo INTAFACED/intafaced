@@ -1,5 +1,6 @@
 /**
- * The desk's keyboard shortcuts, in groups: the keys that work today, each where it works. The trading keys and
+ * The desk's keyboard shortcuts, in groups: the keys that work today, each where it works, under the switch that turns
+ * the desk's single keys off (the account's `deskKeys`, also in Settings → Display). The trading keys and
  * the Settings key are `trading-keys.ts`. Opened from the settings
  * menu and from the top bar's Hotkeys entry; its groups are a rail down its start, the chosen group's keys beside it. The full chart's view keys are `chart-keys.ts`; the drawing keys are the
  * drawing tools' own (`charts/drawings/useDrawings.ts`).
@@ -7,7 +8,9 @@
 import { Fragment, useState, type KeyboardEvent } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Dialog, isRightToLeft, nextTabIndex, readingArrow } from '@intafaced/ui/lit/templates';
+import { savePreferences, usePreferences } from '../../../shared/preferences';
 import { perpsSettingsCopy } from './settings-copy';
+import { SwitchRow } from './overlay-parts';
 
 type Copy = ReturnType<typeof perpsSettingsCopy.useCopy>['t'];
 /** Every word without a value to fill in. */
@@ -111,6 +114,7 @@ const TABS: readonly { id: Tab; label: Key }[] = [
 export function ShortcutsDialog({ onClose, returnTo }: { onClose: () => void; returnTo?: () => HTMLElement | null }) {
   const { t } = perpsSettingsCopy.useCopy();
   const [tab, setTab] = useState<Tab>('general');
+  const { deskKeys } = usePreferences();
   const moveTab = (event: KeyboardEvent<HTMLElement>) => {
     const deskShortcut = event.altKey || event.ctrlKey || event.metaKey || event.shiftKey;
     if (deskShortcut) return;
@@ -131,6 +135,18 @@ export function ShortcutsDialog({ onClose, returnTo }: { onClose: () => void; re
       returnTo={returnTo}
       data-testid="perps-shortcuts"
     >
+      <SwitchRow
+        label={t('Single keys')}
+        help={t('Single keys note')}
+        checked={deskKeys}
+        onChange={(next) => savePreferences({ deskKeys: next })}
+        testId="perps-shortcuts-desk-keys"
+      />
+      {deskKeys ? null : (
+        <p className="lo-disclosure" role="status" data-testid="perps-shortcuts-keys-off">
+          {t('Single keys off')}
+        </p>
+      )}
       <div className="lo-shortcuts-body">
         <div className="lo-tabs" role="tablist" aria-label={t('Shortcut groups')} onKeyDown={moveTab}>
           {TABS.map((item) => (
