@@ -120,13 +120,21 @@ export function orderOriginOf(order: Pick<UserVenueOrder, 'origin' | 'trigger'>)
 }
 
 /**
- * A venue order as the door shows it to its owner: its resolved origin and origin ref, and the person's own label
- * (J-derivatives-04 #2) from `labels` (by lower-case venue client order id) where the venue carries none. The door and
- * the person's browser (which reads their own orders from the venue itself) both show an order through this one function.
+ * A venue order as the door shows it to its owner: its resolved origin and origin ref, the person's own label
+ * (J-derivatives-04 #2) from `labels` (by lower-case venue client order id) where the venue carries none, and the type
+ * the person placed it as from `types`: a venue may record a market order as the limit order it was sent as.
+ * An order placed elsewhere keeps the venue's word. The door and the person's browser (which reads their own orders from
+ * the venue itself) both show an order through this one function.
  */
-export function withOwnOrderLabel(order: UserVenueOrder, labels: ReadonlyMap<string, string>): UserVenueOrder {
-  const label = order.label ?? (order.venueClientOrderId ? (labels.get(order.venueClientOrderId.toLowerCase()) ?? null) : null);
-  return { ...order, origin: orderOriginOf(order), originRef: order.originRef ?? null, label };
+export function withOwnOrderLabel(
+  order: UserVenueOrder,
+  labels: ReadonlyMap<string, string>,
+  types: ReadonlyMap<string, VenueOrderType> = new Map(),
+): UserVenueOrder {
+  const id = order.venueClientOrderId?.toLowerCase() ?? null;
+  const label = order.label ?? (id ? (labels.get(id) ?? null) : null);
+  const type = (id ? types.get(id) : undefined) ?? order.type;
+  return { ...order, type, origin: orderOriginOf(order), originRef: order.originRef ?? null, label };
 }
 
 export interface PlaceUserOrderIntent {
@@ -1749,15 +1757,16 @@ export interface UserVenueFundingInputs {
 /**
  * One funding payment on one of the account's positions, as the venue booked it when it closed a funding period
  * (J-derivatives-08 #3 #4 #5): the period it closed (`periodAt`), the position's side and size then, the mark it charged
- * against, the period's signed rate and the signed amount (positive: the account received it; negative: it paid it), in
- * the venue's settle asset. The venue's figures, never recomputed by us; our ledger holds none of it.
+ * against (null where the venue names none with the payment, never derived), the period's signed rate and the signed
+ * amount (positive: the account received it; negative: it paid it), in the venue's settle asset. The venue's figures,
+ * never recomputed by us; our ledger holds none of it.
  */
 export interface UserVenueFundingPayment {
   readonly paymentId: string;
   readonly symbol: string;
   readonly side: 'long' | 'short';
   readonly size: Amount;
-  readonly markPrice: Amount;
+  readonly markPrice: Amount | null;
   readonly rate: Amount;
   readonly amount: Amount;
   readonly asset: string;
@@ -2231,6 +2240,12 @@ export interface UserVenueDescriptor extends VenueDescriptor {
    * venue that declares none is changed by a cancel-and-replace signed once (`replace_order`).
    */
   readonly amendsInPlace?: boolean;
+  /**
+   * False when this venue's one-action cancel-and-replace (`replace_order`) carries no builder fee, so a replacement that
+   * would carry ours is refused before anything is signed, and the app changes such an order by a cancel and then a place
+   * instead. A venue that declares none takes the fee on a replacement as on any order.
+   */
+  readonly replacesCarryBuilderFee?: boolean;
   /**
    * True when this venue moves a resting trigger order's price in place (`move_trigger`, J-derivatives-32), the order
    * unchanged if it refuses. A venue that declares none has its stops and targets moved from the position's exit orders.

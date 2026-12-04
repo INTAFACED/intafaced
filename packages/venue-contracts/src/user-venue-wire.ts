@@ -157,7 +157,8 @@ const AMOUNT_OR_OBJECT_FIELDS: ReadonlySet<string> = new Set([
 
 /**
  * Amount fields that may be `null` (`UserVenueFill.realisedPnl`, `UserVenueOrder.averagePrice`, an empty book side, a venue
- * market's `maxOrderQty` / `maxOrderNotional` when the venue reports none).
+ * market's `maxOrderQty` / `maxOrderNotional` when the venue reports none, a funding payment's `markPrice` when the venue
+ * names none with it).
  */
 const NULLABLE_AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'realisedPnl',
@@ -179,6 +180,7 @@ const NULLABLE_AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'leaderShare',
   // UserVenueValidator.totalStake (J-cex-spot-21 #1): null where not published
   'totalStake',
+  'markPrice',
 ]);
 
 const DATE_FIELDS: ReadonlySet<string> = new Set([
