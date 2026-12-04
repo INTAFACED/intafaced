@@ -2,7 +2,7 @@
  * `useDrawings(host, bars, options)`: the drawing state of one chart. It places, selects, drags, erases and brushes drawings
  * on the workbench chart the host gives it, keeps the undo history, and stores the document on this device.
  *
- * Coordinates: a click or a pointer position is turned into a bar (the loaded bar nearest the logical index) and a decimal
+ * Coordinates: a click or a pointer position is turned into a bar (the loaded bar nearest the time there) and a decimal
  * price at the tick size; with magnet on, the price snaps to that bar's open, high, low or close within the sensitivity.
  * The points are stored as bar times and decimal prices; the canvas only ever sees them re-planned for the current view.
  */
@@ -395,11 +395,10 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
     const L = latest.current;
     const h = L.host;
     if (!h) return { refused: 'bad-price' };
-    const logical = h.chart.timeScale().coordinateToLogical(x);
-    if (logical === null) return { refused: 'outside-bars' };
-    const index = Math.round(logical);
-    const bar = L.bars[index];
-    if (!bar || index < 0) return { refused: 'outside-bars' };
+    const time = h.chart.timeScale().coordinateToTime(x);
+    const index = time === null ? null : barIndexAt(L.barTimes, time);
+    const bar = index === null ? undefined : L.bars[index];
+    if (index === null || !bar) return { refused: 'outside-bars' };
     const box = boxFor(y, pane);
     const series = box?.index === 0 || !box ? h.main : box.series;
     if (!series) return { refused: 'bad-price' };
