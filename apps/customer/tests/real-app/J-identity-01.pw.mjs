@@ -250,7 +250,8 @@ async function openSheet(page) {
 async function backOnDesk(page, desk) {
   await expect(sheet(page)).toHaveCount(0, { timeout: 20_000 });
   expect(page.url()).toBe(desk);
-  await expect(page.getByRole('banner').getByRole('button', { name: 'Account menu', exact: true })).toBeVisible();
+  // The desk's own bar holds the account menu, not the app's header.
+  await expect(page.getByRole('button', { name: 'Account menu', exact: true })).toBeVisible();
 }
 
 // A passkey belongs to the stack's relying party, `localhost`.
@@ -283,7 +284,7 @@ test.describe('a passkey or a wallet', () => {
     await sheet(page).getByLabel('Email or phone number', { exact: true }).fill(nobody.email);
     await sheet(page).getByRole('button', { name: 'Use a passkey', exact: true }).click();
     await expect(sheet(page).getByTestId('failure').or(sheetRefusal(page)).first()).toBeVisible();
-    await expect(page.getByRole('banner').getByRole('button', { name: 'Account menu', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Account menu', exact: true, includeHidden: true })).toHaveCount(0);
     await noAccount(nobody);
 
     // An account with a passkey, this wallet and an authenticator.
@@ -339,7 +340,8 @@ test(`${J} #4 "Sign in to trade" opens a sheet over the desk; "We sent 6 digits 
   await signOutBrowser(page.context());
 
   await openSheet(page);
-  await expect(page.getByTestId('if-desk').or(page.getByRole('main')).first()).toBeVisible();
+  // The desk stays on the screen behind the sheet, out of a screen reader's way while the sheet is open.
+  await expect(page.getByRole('main', { includeHidden: true })).toBeVisible();
   for (const name of ['Use a passkey', 'Connect a wallet', 'Use a password'])
     await expect(sheet(page).getByRole('button', { name, exact: true })).toBeVisible();
 

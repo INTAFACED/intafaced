@@ -16,11 +16,14 @@ test('desk at 390x844: every ticket and position control a finger uses answers a
         '[data-testid="perps-ticket"] :is(button, [role="tab"], [role="radio"]):not(:disabled), [data-testid="perps-ticket"] label.lt-field, .pd-blotter :is(button, [role="tab"]):not(:disabled)',
       ),
     ].filter((el) => {
+      // Each control in the middle of the screen, clear of the desk's own bars, which stay over what scrolls under them.
+      el.scrollIntoView({ block: 'center', behavior: 'instant' });
       const b = el.getBoundingClientRect();
       return b.height > 0 && b.width > 0 && b.top >= reach && b.bottom <= innerHeight - reach;
     });
     const out = [];
     for (const el of controls) {
+      el.scrollIntoView({ block: 'center', behavior: 'instant' });
       const b = el.getBoundingClientRect();
       for (const at of [b.top + b.height / 2 - reach, b.top + b.height / 2 + reach]) {
         const hit = document.elementFromPoint(b.left + Math.min(b.width / 2, 8), at);

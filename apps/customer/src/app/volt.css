@@ -150,9 +150,10 @@
   }
 }
 @media (max-width: 47.9375rem) {
-  /* Phone: the brand keeps its name, the controls close up, and signed out the search waits in the page. */
+  /* Phone: the brand keeps its name, the controls close up, and signed out the search waits in the page. Spacing stops
+     growing with the text, so Log in and Sign up stay on the screen at 200% text. */
   :root .tb-right {
-    gap: 0.7143rem;
+    gap: min(0.7143rem, 2.6vw);
   }
   :root .tb-search {
     display: none;
@@ -166,7 +167,7 @@
   display: inline-flex;
   align-items: center;
   block-size: 2.2857rem;
-  padding-inline: 0.8571rem;
+  padding-inline: min(0.8571rem, 3.1vw);
   border: 0;
   border-radius: var(--if-r-sm);
   font-size: var(--lit-type-label-size);

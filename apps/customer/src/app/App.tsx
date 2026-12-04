@@ -313,16 +313,21 @@ export function App() {
       <RoomBoundary key={path}>{body}</RoomBoundary>
     </Shell>
   );
+  const coveredByModal = wayIn ? true : undefined;
   return (
-    <div onClick={followLink}>
-      <ApplyView />
-      <AccountViewSync />
-      <RoomBoundary key={`${room?.area === 'web3' ? 'web3' : path}:${visits}`}>{content}</RoomBoundary>
+    <>
+      <div onClick={followLink} aria-hidden={coveredByModal}>
+        <ApplyView />
+        <AccountViewSync />
+        <RoomBoundary key={`${room?.area === 'web3' ? 'web3' : path}:${visits}`}>{content}</RoomBoundary>
+      </div>
       {wayIn ? (
-        <Suspense fallback={null}>
-          <WayInSheet way={wayIn} />
-        </Suspense>
+        <div onClick={followLink}>
+          <Suspense fallback={null}>
+            <WayInSheet way={wayIn} />
+          </Suspense>
+        </div>
       ) : null}
-    </div>
+    </>
   );
 }
