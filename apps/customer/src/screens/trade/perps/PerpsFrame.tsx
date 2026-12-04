@@ -17,14 +17,14 @@ import { useRunning } from '../../../shared/running';
 import { layoutsCopy, refusalKey } from '../desk/saved-layouts-copy';
 import { useSession } from '../../../features/session/session';
 import { barSlot } from '../../../shared/bar-slots';
-import { useEventListener, useMediaQuery } from '../../../shared/outside';
+import { useEventListener, useMediaQuery, useWhenSet } from '../../../shared/outside';
 import { WithLayers, type DeskParts } from '../futures/VenueFuturesDesk';
 import { perpsCopy, presetNames } from './copy';
 import { DeskSettingsKey } from './DeskSettings';
 import { DeskNews } from './DeskNews';
 import { useNewsUnseen } from './desk-news';
 import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
-import { AccountEdit, AccountInfo } from './DeskAccount';
+import { AccountDailyLoss, AccountEdit, AccountInfo } from './DeskAccount';
 import { DeskIcon, type DeskIconName } from './desk-icons';
 import { DeskMarkets } from './DeskMarkets';
 import { AccountPnl, ClosedTrades } from './DeskPnl';
@@ -38,6 +38,7 @@ import { PANEL_WORDS, PanelGallery } from './PanelGallery';
 import { useLayoutsDesk } from './layouts-book';
 import { BookColumn, PerpsChart, settingsOfView, useChartView, viewOfSettings, type ChartViewState } from './PerpsChart';
 import { askedToOpen, usePopover } from './popover';
+import { PLACE_PANEL, useDeskPlace } from './places';
 import { useSearchKey, useTradingKeys } from './trading-keys';
 import {
   activeLayout,
@@ -126,6 +127,20 @@ export function PerpsFrame(parts: DeskParts) {
   );
   const layout = activeLayout(state);
   const desk = layout.desk;
+  const place = useDeskPlace();
+  useWhenSet<PerpPanelType>(place === 'journal' || place === 'whos-trading' ? PLACE_PANEL[place] : null, (wanted) =>
+    showHolding(
+      wanted,
+      desk,
+      move,
+      (held) => {
+        const preset = wanted === 'asset' ? 'scanner' : 'pnl';
+        const next = createLayout(held, preset, names[preset], markets);
+        return typeof next === 'string' ? held : next;
+      },
+      deskMarket,
+    ),
+  );
   const setDesk = (next: DeskWorkspaceV2) => setState((held) => withDesk(held, next));
   const applyLink = (change: LinkChange) => {
     setDesk(change.desk);
@@ -181,7 +196,12 @@ export function PerpsFrame(parts: DeskParts) {
     openAlert: (symbol: string) => setAlertDialog({ mode: 'create', symbol }),
   };
   return (
-    <RoomFrame template="desk" mode="pro" title={t('Perpetuals')} state={{ kind: 'ready' }}>
+    <RoomFrame
+      template="desk"
+      mode="pro"
+      title={t(place === 'journal' ? 'Place journal' : place === 'rules' ? 'Place rules' : 'Perpetuals')}
+      state={{ kind: 'ready' }}
+    >
       <div className="pd-room rd" ref={fit}>
         <TopBar
           parts={parts}
@@ -274,6 +294,25 @@ export function PerpsFrame(parts: DeskParts) {
       </div>
     </RoomFrame>
   );
+}
+
+/**
+ * An address that opens a page of the desk (places.ts) shows a layout holding its panel, as pressing that layout's tab
+ * does: the one shown when it holds it, else the first that does, else the preset it lives in, made again. Once for each
+ * place the address asks for: the person may then move to any layout.
+ */
+function showHolding(
+  wanted: PerpPanelType,
+  desk: DeskWorkspaceV2,
+  move: (update: (held: PerpLayouts) => PerpLayouts) => void,
+  made: (held: PerpLayouts) => PerpLayouts,
+  deskMarket: DeskLinkContext,
+) {
+  if (desk.panels.some((panel) => panel.type === wanted)) return;
+  move((held) => {
+    const there = held.layouts.find((one) => one.desk.panels.some((panel) => panel.type === wanted));
+    return showing(there ? switchTo(held, there.id) : made(held), deskMarket);
+  });
 }
 
 /** A window whose panels sit side by side; narrower, they stack (the stylesheets' `room` container has the same edge). */
@@ -953,7 +992,13 @@ function LayoutPanel({
           {totals}
         </>
       ) : panel.type === 'account' ? (
-        <AccountInfo status={parts.status} owner={parts.owner} nextStep={parts.nextStep} figures={totals} />
+        <AccountInfo
+          status={parts.status}
+          owner={parts.owner}
+          nextStep={parts.nextStep}
+          figures={totals}
+          warning={<AccountDailyLoss owner={parts.owner} />}
+        />
       ) : panel.type === 'depth' || panel.type === 'tape' ? (
         <WithLayers parts={parts} shown={shown}>
           {(layers) => (
@@ -1201,7 +1246,7 @@ function TopBar({
           </Button>
           <DeskNews open={newsOpen} setOpen={setNewsOpen} />
           <span className="topbar-place" ref={barSlot.notices} />
-          <DeskSettingsKey container={layer} />
+          <DeskSettingsKey container={layer} owner={parts.owner} />
           <Button
             tone="bare"
             className="topbar-icon"
