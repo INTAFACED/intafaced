@@ -196,10 +196,49 @@ export const deskStudiesSchema = z
   .refine((store) => new Set(store.studies.map((study) => study.id)).size === store.studies.length, 'each indicator id once');
 export type DeskStudies = z.infer<typeof deskStudiesSchema>;
 
+/** The comparisons per market on one chart: each compared market once, never the market itself. */
+const deskComparisonsBySymbolSchema = z
+  .record(marketSymbolSchema, deskComparisonsSchema)
+  .refine(
+    (bySymbol) => Object.entries(bySymbol).every(([symbol, list]) => !list.includes(symbol) && new Set(list).size === list.length),
+    'each compared market once, never the market itself',
+  );
+
+/** The most charts whose own settings the record keeps; a client prunes the ids no layout uses before it reaches this. */
+export const DESK_CHART_PANELS_MAX = 64;
+
+/** A chart's own id: its panel's id and the moment it first kept a setting (`${panel.id}-${Date.now().toString(36)}`, 64 at most). */
+export const deskChartIdSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/, 'chart id');
+
+/**
+ * One chart's own settings, kept apart from every other chart (two charts of one market can differ): its indicators, and
+ * per market its comparisons and drawings. A missing field means the chart has none of its own and shows the shared ones;
+ * an empty list or an empty drawing set is kept, since that is how a chart says "none here".
+ */
+export const deskChartPanelSchema = z
+  .object({
+    studies: deskStudiesSchema.optional(),
+    compare: deskComparisonsBySymbolSchema.optional(),
+    drawings: z.record(marketSymbolSchema, deskDrawingDocSchema).optional(),
+  })
+  .strict();
+export type DeskChartPanel = z.infer<typeof deskChartPanelSchema>;
+
+/** Each chart's own settings, by its chart id. */
+export const deskChartPanelsSchema = z
+  .record(deskChartIdSchema, deskChartPanelSchema)
+  .refine((panels) => Object.keys(panels).length <= DESK_CHART_PANELS_MAX, 'too many charts');
+
+/** The intervals a person keeps as buttons under the chart, in the order they chose; each once. */
+export const deskIntervalFavouritesSchema = z
+  .array(z.enum(DESK_CHART_INTERVALS))
+  .max(DESK_CHART_INTERVALS.length)
+  .refine((intervals) => new Set(intervals).size === intervals.length, 'each interval once');
+
 /**
  * The chart settings: the nine switches, the drawing settings, the desk chart's interval, its indicators, whether a new
- * drawing snaps to the bars' prices, and per market the comparisons and the drawings on it (the perp desk's chart, so they follow the person to every device). No setting the
- * chart lacks.
+ * drawing snaps to the bars' prices, per market the comparisons and the drawings on it (the perp desk's chart, so they follow the person to every device),
+ * the favourite intervals, and each chart's own settings (`panels`, read before the shared ones). No setting the chart lacks.
  */
 export const deskChartSettingsSchema = deskChartSwitchesSchema
   .extend(deskChartLookSchema.shape)
@@ -207,17 +246,137 @@ export const deskChartSettingsSchema = deskChartSwitchesSchema
     interval: z.enum(DESK_CHART_INTERVALS).optional(),
     studies: deskStudiesSchema.optional(),
     drawingSnap: z.boolean().optional(),
-    compare: z
-      .record(marketSymbolSchema, deskComparisonsSchema)
-      .refine(
-        (bySymbol) => Object.entries(bySymbol).every(([symbol, list]) => !list.includes(symbol) && new Set(list).size === list.length),
-        'each compared market once, never the market itself',
-      )
-      .optional(),
+    compare: deskComparisonsBySymbolSchema.optional(),
     drawings: z.record(marketSymbolSchema, deskDrawingDocSchema).optional(),
+    intervalFavourites: deskIntervalFavouritesSchema.optional(),
+    panels: deskChartPanelsSchema.optional(),
   })
   .strict();
 export type DeskChartSettings = z.infer<typeof deskChartSettingsSchema>;
+
+/**
+ * The desk's keys a person can change. The trading keys and Settings are one key, with or without Shift; the layout keys
+ * need Alt (Option). Every key is matched by its `KeyboardEvent.code`, so it is the same key on every keyboard layout.
+ */
+export const DESK_KEY_ACTIONS = [
+  'buyMarket',
+  'sellMarket',
+  'buyLimit',
+  'sellLimit',
+  'focusSize',
+  'flatten',
+  'settings',
+  'previousLayout',
+  'nextLayout',
+  'newLayout',
+] as const;
+export type DeskKeyAction = (typeof DESK_KEY_ACTIONS)[number];
+/** The actions whose key needs Alt (Option): moving between layouts and making one. */
+export const DESK_LAYOUT_KEY_ACTIONS: readonly DeskKeyAction[] = ['previousLayout', 'nextLayout', 'newLayout'];
+
+/**
+ * The keys a person may give an action, by `KeyboardEvent.code`: letters, digits, punctuation that is no browser's or
+ * chart's own, and (with Alt only) the arrow and page keys. Everything else is refused: Tab, Enter, Space, Esc, Backspace,
+ * Delete, `/` and `?` (search and the shortcuts), `-` and `=` (chart zoom), the function keys, the numpad and the
+ * modifiers themselves.
+ */
+export const DESK_KEY_CODE =
+  /^(Key[A-Z]|Digit[0-9]|Comma|Period|Semicolon|Quote|BracketLeft|BracketRight|Backslash|Backquote|IntlBackslash|ArrowLeft|ArrowRight|ArrowUp|ArrowDown|Home|End|PageUp|PageDown)$/;
+const NAVIGATION_CODE = /^(Arrow(Left|Right|Up|Down)|Home|End|PageUp|PageDown)$/;
+/** With Alt, the keys that stay fixed (Alt+1 to 8 jumps to a layout) or are the browser's (Alt+D, E and F open its address bar and menus). */
+const ALT_HELD_CODE = /^(Digit[1-8]|KeyD|KeyE|KeyF)$/;
+
+/** One key: its code, and whether Shift and Alt are held with it. Ctrl and ⌘ are never part of a desk key. */
+export const deskKeySchema = z.object({ code: z.string().regex(DESK_KEY_CODE, 'key'), shift: z.boolean(), alt: z.boolean() }).strict();
+export type DeskKey = z.infer<typeof deskKeySchema>;
+
+/** The keys each action has until a person changes them: today's keys. */
+export const DESK_KEY_DEFAULTS: Readonly<Record<DeskKeyAction, DeskKey>> = {
+  buyMarket: { code: 'KeyB', shift: false, alt: false },
+  sellMarket: { code: 'KeyS', shift: false, alt: false },
+  buyLimit: { code: 'KeyB', shift: true, alt: false },
+  sellLimit: { code: 'KeyS', shift: true, alt: false },
+  focusSize: { code: 'KeyQ', shift: true, alt: false },
+  flatten: { code: 'KeyF', shift: false, alt: false },
+  settings: { code: 'Comma', shift: false, alt: false },
+  previousLayout: { code: 'ArrowLeft', shift: false, alt: true },
+  nextLayout: { code: 'ArrowRight', shift: false, alt: true },
+  newLayout: { code: 'KeyN', shift: false, alt: true },
+};
+
+/** Why an action can't take a key: a layout key without Alt, another key with it, or a key the browser or the desk keeps. */
+export type DeskKeyRefusal = 'alt_needed' | 'alt_refused' | 'key_kept';
+
+/** Why `action` can't take `key`, or null when it may. Who else holds the key is `deskKeyHolder`'s question. */
+export function deskKeyRefusal(action: DeskKeyAction, key: DeskKey): DeskKeyRefusal | null {
+  if (!DESK_KEY_CODE.test(key.code)) return 'key_kept';
+  if (DESK_LAYOUT_KEY_ACTIONS.includes(action)) {
+    if (!key.alt) return 'alt_needed';
+    return ALT_HELD_CODE.test(key.code) ? 'key_kept' : null;
+  }
+  if (key.alt) return 'alt_refused';
+  return NAVIGATION_CODE.test(key.code) ? 'key_kept' : null;
+}
+
+/** The keys a person changed: all off at once (all but Ctrl or ⌘ with /, the way back), and each changed action's key, null for none. */
+const deskKeyOrNone = deskKeySchema.nullable().optional();
+const deskKeysShape = z
+  .object({
+    off: z.boolean().optional(),
+    bound: z
+      .object({
+        buyMarket: deskKeyOrNone,
+        sellMarket: deskKeyOrNone,
+        buyLimit: deskKeyOrNone,
+        sellLimit: deskKeyOrNone,
+        focusSize: deskKeyOrNone,
+        flatten: deskKeyOrNone,
+        settings: deskKeyOrNone,
+        previousLayout: deskKeyOrNone,
+        nextLayout: deskKeyOrNone,
+        newLayout: deskKeyOrNone,
+      } satisfies Record<DeskKeyAction, typeof deskKeyOrNone>)
+      .strict()
+      .optional(),
+  })
+  .strict();
+export type DeskKeys = z.infer<typeof deskKeysShape>;
+
+/** The key an action has: the person's own (null when they cleared it), else its default. */
+export function boundKey(keys: DeskKeys | undefined, action: DeskKeyAction): DeskKey | null {
+  const own = keys?.bound?.[action];
+  return own === undefined ? DESK_KEY_DEFAULTS[action] : own;
+}
+
+/** The other action that holds `key`, which must be cleared there first (no key is ever swapped silently), or null. */
+export function deskKeyHolder(keys: DeskKeys | undefined, action: DeskKeyAction, key: DeskKey): DeskKeyAction | null {
+  return (
+    DESK_KEY_ACTIONS.find((other) => {
+      if (other === action) return false;
+      const held = boundKey(keys, other);
+      return held !== null && held.code === key.code && held.shift === key.shift && held.alt === key.alt;
+    }) ?? null
+  );
+}
+
+/** The keys, as the server keeps them: each key one its action may take, and no key held by two actions (defaults included). */
+export const deskKeysSchema = deskKeysShape
+  .refine(
+    (keys) =>
+      DESK_KEY_ACTIONS.every((action) => {
+        const own = keys.bound?.[action];
+        return own === undefined || own === null || deskKeyRefusal(action, own) === null;
+      }),
+    'each key one its action may take',
+  )
+  .refine(
+    (keys) =>
+      DESK_KEY_ACTIONS.every((action) => {
+        const key = boundKey(keys, action);
+        return key === null || deskKeyHolder(keys, action, key) === null;
+      }),
+    'each key held by one action',
+  );
 
 export const deskSettingsValueSchema = z
   .object({
@@ -231,6 +390,7 @@ export const deskSettingsValueSchema = z
       .optional(),
     chart: deskChartSettingsSchema.optional(),
     sorts: deskTableSortsSchema.optional(),
+    keys: deskKeysSchema.optional(),
   })
   .strict();
 export type DeskSettingsValue = z.infer<typeof deskSettingsValueSchema>;

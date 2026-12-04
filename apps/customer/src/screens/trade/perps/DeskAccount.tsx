@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ButtonLink, Menu, Segmented } from '@intafaced/ui/lit';
 import { TimeLine, subtractDecimals } from '@intafaced/ui/lit/templates';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { useUnverified } from '../../../features/trade/venue/public-reads';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import type { VenueUp } from '../../../features/trade/venue-api';
 import { ReadProblem, TestMark, VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
@@ -54,8 +55,20 @@ export function AccountEdit({ container }: { container: React.RefObject<HTMLElem
  * totals and the flatten hold, seen with nothing scrolled), its value over a range, then the overview (what it can still
  * use). Every figure is the venue's own; one it doesn't publish says so. Privacy mode masks every figure; the line keeps its shape.
  */
-export function AccountInfo({ status, owner, figures }: { status: VenueUp; owner: string | null; figures?: React.ReactNode }) {
+export function AccountInfo({
+  status,
+  owner,
+  nextStep,
+  figures,
+}: {
+  status: VenueUp;
+  owner: string | null;
+  /** What the person does next before they can trade, the panel's main key. */
+  nextStep?: React.ReactNode;
+  figures?: React.ReactNode;
+}) {
   const { t } = deskMarketsCopy.useCopy();
+  const unverified = useUnverified();
   return (
     <>
       <div className="account-head">
@@ -66,7 +79,12 @@ export function AccountInfo({ status, owner, figures }: { status: VenueUp; owner
           {t('Deposit')}
         </ButtonLink>
       </div>
-      {owner ? <Summary status={status} owner={owner} figures={figures} /> : <p className="account-note">{t('No wallet')}</p>}
+      <div className="account-step">{nextStep}</div>
+      {owner ? (
+        <Summary status={status} owner={owner} figures={figures} />
+      ) : unverified ? null : (
+        <p className="account-note">{t('No wallet')}</p>
+      )}
     </>
   );
 }

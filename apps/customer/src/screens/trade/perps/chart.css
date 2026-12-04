@@ -19,17 +19,33 @@
   grid-template-columns: minmax(0, 1fr);
 }
 .pdc-main {
-  container: pdc-main / inline-size;
   display: flex;
   flex-direction: column;
   min-inline-size: 0;
   min-block-size: 0;
+  container: pdc / inline-size;
+}
+/* A chart narrower than 40rem (a 1440 window, the book beside it): the footer's ranges, interval and auto-scale take the
+   smaller type, slimmer gaps and shorter ends, so the row stays whole inside the chart. Wider, the redesign's 13px bold. */
+@container pdc (max-width: 40rem) {
+  /* The gaps stay wide of the full-chart key's own negative margins, so its target keeps its room. */
+  .pdc-main .chart-footer {
+    gap: 1.142857143rem;
+    padding-inline: 0.857142857rem 0.571428571rem;
+  }
+  .pdc-main .chart-footer > .autoscale {
+    flex: none;
+  }
+  .pdc-main .chart-footer :is(.tf, .interval, .interval-btn, .autoscale) {
+    font-size: 0.857142857rem;
+    font-weight: 600;
+  }
 }
 
 /* The header: one slim row of 40, and the market is a field in the redesign's symbol, as wide as its name. */
 .chart-header {
-  flex-basis: 2.857142857rem;
-  block-size: 2.857142857rem;
+  flex-basis: 3.142857143rem;
+  block-size: 3.142857143rem;
 }
 .chart-header > * {
   flex: none;
@@ -126,11 +142,12 @@
   margin-inline-start: 0;
 }
 
-/* The range buttons, or on a narrow chart one Range menu in their place (S13): exactly one of the two shows. */
+/* The range buttons, or on a chart too narrow for their row (a phone) one Range menu in their place (S13): exactly one
+   of the two shows. A 1440 window's chart, the book beside it, keeps the row in the smaller type above. */
 .chart-footer > .range-menu {
   display: none;
 }
-@container pdc-main (max-width: 40rem) {
+@container pdc (max-width: 30rem) {
   .chart-footer > .chart-timeframes {
     display: none;
   }

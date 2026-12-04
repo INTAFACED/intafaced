@@ -1,7 +1,7 @@
 /** The futures desk's venue ticket: direction, type, size (typed or from risk), leverage, exits, the pre-trade checklist and Review. */
 import { Fragment, useId, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { limitTimeInForce, useBalance, useDeskView } from './desk-view';
-import { DecimalInput, KeyValue, ListSelect, TextField } from '@intafaced/ui/lit/templates';
+import { DecimalInput, Disclosure, KeyValue, ListSelect, TextField } from '@intafaced/ui/lit/templates';
 import { Button, Checkbox, Field, Segmented, Select, Switch } from '@intafaced/ui/lit';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
@@ -44,7 +44,7 @@ import { venueProtectCopy } from './venue-protect-copy';
 import { NotOfferedChips } from '../desk/VenueOrderOptions';
 import { ticketSummary } from './ticket-summary';
 import { sizeBelowMinimum, sizeFromValue, sizingPrice, type ValueSize } from './value-size';
-import { centsUp, marginShortfall } from './margin-short';
+import { centsUp, marginShortfall, openingShare, type OpeningOrder } from './margin-short';
 import { sizeFromRisk, type RiskFees, type RiskSize } from './risk-strip';
 import { ChecklistSettings, ChecklistTicks } from './PreTradeChecklist';
 import { deviceStore, firstUnticked, holdsOrder, readChecklist, type Checklist } from './pre-trade-checklist';
@@ -259,6 +259,7 @@ export function Ticket({
   const size = bought ? (bought.ok ? bought.size : '') : sizeOf(sized);
   const sizeId = useId();
   // Desk A's ticket summary: what this order would be, before the venue's own review; an unknown figure waits for it.
+  const heldPosition = account.positions.data?.value.find((x) => x.symbol === market.symbol);
   const summary = ticketSummary({
     market,
     side,
@@ -266,7 +267,9 @@ export function Ticket({
     book: best.data ? { bestBid: best.data.value.bid, bestAsk: best.data.value.ask } : null,
     size,
     entry,
-    position: account.positions.data?.value.find((x) => x.symbol === market.symbol) ?? leverageSet.data?.value ?? undefined,
+    position: heldPosition ?? leverageSet.data?.value ?? undefined,
+    held: heldPosition,
+    reduceOnly,
     builderFeeBps: status.builder?.feeBps ?? null,
   });
   const quoted = (value: string | null) => (value === null ? t('At review') : `${displayAmount(value)} ${market.quoteAsset}`);
@@ -291,7 +294,7 @@ export function Ticket({
     reduceOnly,
     side,
     size,
-    position: account.positions.data?.value.find((x) => x.symbol === market.symbol),
+    position: heldPosition,
   });
 
   /** A price typed for one order type is never carried into the other: a market order's worst price starts at the bound
@@ -401,11 +404,14 @@ export function Ticket({
         if (!disabled) void openReview({ side: on, type: 'market', price: bound, size: sizeOf(from), sized: from, value });
         return;
       }
-      const book = best.data?.value ?? null;
-      const at = (on === 'buy' ? book?.ask : book?.bid) ?? null;
+      const at = bookPrice(on);
       setPrice(at ?? '');
       setPriceTyped(at !== null);
-      if (at === null) return setProblem(t(on === 'buy' ? 'Key no ask' : 'Key no bid'));
+      if (at === null) {
+        const missing =
+          limitTif === 'ALO' ? (on === 'buy' ? 'Key no bid to rest' : 'Key no ask to rest') : on === 'buy' ? 'Key no ask' : 'Key no bid';
+        return setProblem(t(missing));
+      }
       const from = fromRisk ? riskSized(on, at) : null;
       if (!disabled) void openReview({ side: on, type: 'limit', price: at, size: sizeOf(from), sized: from, value });
     },
@@ -776,7 +782,11 @@ export function Ticket({
   }
 
   const perp = review?.preview.value.perpetual ?? null;
-  const commit = review ? commitBreakdown(review.preview.value) : null;
+  const reviewOpens: OpeningOrder | null = review
+    ? { reduceOnly: review.intent.reduceOnly, side: review.intent.side, size: review.intent.amount, position: heldPosition }
+    : null;
+  const reviewMargin: PerpMargin | null = perp && reviewOpens ? openingMarginOf(perp.initialMargin, reviewOpens) : null;
+  const commit = review && reviewOpens ? commitBreakdown(review.preview.value, reviewOpens) : null;
   const total = commit?.total ?? null;
   const reviewTier =
     perp?.riskTier ??
@@ -796,6 +806,53 @@ export function Ticket({
   const riskRefused = problemCode?.startsWith('trade.risk_size.') === true;
   const lossRefused = result?.kind === 'refused' && result.code === 'trade.daily_loss_limit_reached';
   const Fields = deskTicket ? TicketFields : Fragment;
+  const riskFields = (
+    <>
+      <div className="xd-switch-row">
+        <span aria-hidden="true">{t('Size from my risk')}</span>
+        <Switch
+          label={t('Size from my risk')}
+          checked={fromRisk}
+          onChange={(on) => {
+            setFromRisk(on);
+            clearChecks();
+          }}
+        />
+      </div>
+      {fromRisk ? (
+        <Field
+          label={t('Risk amount', { asset: market.quoteAsset })}
+          inputMode="decimal"
+          value={risk}
+          onChange={(e) => {
+            setRisk(e.target.value);
+            clearChecks();
+          }}
+        />
+      ) : null}
+    </>
+  );
+  const slippageNote =
+    !reduceOnly && slippageCap !== null ? (
+      <p className="lt-note" data-testid="venue-slippage-cap" data-code={slippageCap.known ? undefined : 'trade.slippage_cap_unset'}>
+        <strong>{r('Slippage cap')}:</strong>{' '}
+        {slippageCap.known ? r('Slippage cap bps', { bps: slippageCap.value }) : r('Slippage cap unset')}
+      </p>
+    ) : null;
+  const orderExtras = (
+    <>
+      <TextField label={t('Label optional')} aria-label={t('Label optional')} value={label} onChange={setLabel} />
+      <Select label={t('Margin asset')} aria-label={t('Margin asset')} value={marginAsset} options={assets} onChange={setMarginAsset} />
+      <ChecklistSettings
+        owner={owner}
+        checklist={checklist}
+        onSaved={(next) => {
+          setChecklist(next);
+          setTicked(new Set());
+        }}
+      />
+    </>
+  );
   return (
     <section className="lt-panel" aria-label={t('Ticket')} data-testid="venue-ticket" data-lit-part="ticket">
       <h2 className="lt-panel-title">{t('Ticket')}</h2>
@@ -849,28 +906,7 @@ export function Ticket({
             <NotOfferedChips types={RESTING_TYPES.filter((x) => !market.orderTypes.includes(x))} />
           </div>
         )}
-        <div className="xd-switch-row">
-          <span aria-hidden="true">{t('Size from my risk')}</span>
-          <Switch
-            label={t('Size from my risk')}
-            checked={fromRisk}
-            onChange={(on) => {
-              setFromRisk(on);
-              clearChecks();
-            }}
-          />
-        </div>
-        {fromRisk ? (
-          <Field
-            label={t('Risk amount', { asset: market.quoteAsset })}
-            inputMode="decimal"
-            value={risk}
-            onChange={(e) => {
-              setRisk(e.target.value);
-              clearChecks();
-            }}
-          />
-        ) : null}
+        {deskTicket ? null : riskFields}
         {deskTicket && !fromRisk ? (
           <Select
             label={t('Size in')}
@@ -1066,12 +1102,9 @@ export function Ticket({
               </div>
             ) : null}
           </div>
-        ) : !reduceOnly && slippageCap !== null ? (
-          <p className="lt-note" data-testid="venue-slippage-cap" data-code={slippageCap.known ? undefined : 'trade.slippage_cap_unset'}>
-            <strong>{r('Slippage cap')}:</strong>{' '}
-            {slippageCap.known ? r('Slippage cap bps', { bps: slippageCap.value }) : r('Slippage cap unset')}
-          </p>
-        ) : null}
+        ) : deskTicket ? null : (
+          slippageNote
+        )}
         <TextField
           label={p('Take profit optional')}
           inputMode="decimal"
@@ -1092,16 +1125,25 @@ export function Ticket({
         <Checkbox checked={reduceOnly} onCheckedChange={setReduceOnly}>
           {p('Reduce-only')}
         </Checkbox>
-        <TextField label={t('Label optional')} aria-label={t('Label optional')} value={label} onChange={setLabel} />
-        <Select label={t('Margin asset')} aria-label={t('Margin asset')} value={marginAsset} options={assets} onChange={setMarginAsset} />
-        <ChecklistSettings
-          owner={owner}
-          checklist={checklist}
-          onSaved={(next) => {
-            setChecklist(next);
-            setTicked(new Set());
-          }}
-        />
+        {deskTicket ? (
+          <Disclosure
+            items={[
+              {
+                value: 'more',
+                title: t('More order options'),
+                body: (
+                  <div className="lt-stack-tight" data-testid="venue-ticket-more">
+                    {riskFields}
+                    {type === 'market' ? slippageNote : null}
+                    {orderExtras}
+                  </div>
+                ),
+              },
+            ]}
+          />
+        ) : (
+          orderExtras
+        )}
       </Fields>
       {/* The summary and the one primary button stay pinned at the ticket column's foot, so a long ticket never hides them. */}
       <div className="xd-ticket-go" data-lit-part="go">
@@ -1369,7 +1411,7 @@ export function Ticket({
                   <div>
                     <dt>{t('Initial margin')}</dt>
                     <dd className="lt-num" data-line="initial-margin">
-                      <Known value={perp.initialMargin} />
+                      <Known value={reviewMargin ?? perp.initialMargin} />
                     </dd>
                   </div>
                   <div>
@@ -1612,13 +1654,28 @@ interface CommitBreakdown {
   readonly extraLock: string | null;
 }
 
-function commitBreakdown(p: VenuePreview): CommitBreakdown | null {
+type PerpMargin = NonNullable<VenuePreview['perpetual']>['initialMargin'];
+
+/** A known whole-size margin, cut to the part of the order that opens; unknown stays unknown. */
+function openingMarginOf(m: PerpMargin, opens: OpeningOrder): PerpMargin {
+  if (!m.known) return m;
+  const share = openingShare(m.value, opens);
+  return share === null ? { known: false } : { known: true, value: share };
+}
+
+/**
+ * Margin and fees for the part of the order that opens (all of it unless `opens` says otherwise), and what the venue
+ * locks for that part. The fees are the whole order's: a close pays its fee too.
+ */
+function commitBreakdown(p: VenuePreview, opens?: OpeningOrder): CommitBreakdown | null {
   const perp = p.perpetual;
   if (!perp || !perp.initialMargin.known || !p.venueFee.known || !p.builderFee.known) return null;
   if (p.venueFee.value.asset !== p.lock.asset || p.builderFee.value.asset !== p.lock.asset) return null;
-  const marginAndFeesUnits =
-    parseAmount(perp.initialMargin.value) + parseAmount(p.venueFee.value.amount) + parseAmount(p.builderFee.value.amount);
-  const lockUnits = parseAmount(p.lock.amount);
+  const margin = opens ? openingShare(perp.initialMargin.value, opens) : perp.initialMargin.value;
+  const lock = opens ? openingShare(p.lock.amount, opens) : p.lock.amount;
+  if (margin === null || lock === null) return null;
+  const marginAndFeesUnits = parseAmount(margin) + parseAmount(p.venueFee.value.amount) + parseAmount(p.builderFee.value.amount);
+  const lockUnits = parseAmount(lock);
   const marginAndFees = formatAmount(marginAndFeesUnits);
   if (lockUnits > marginAndFeesUnits) {
     return { marginAndFees, total: formatAmount(lockUnits), extraLock: formatAmount(lockUnits - marginAndFeesUnits) };
@@ -1626,8 +1683,8 @@ function commitBreakdown(p: VenuePreview): CommitBreakdown | null {
   return { marginAndFees, total: marginAndFees, extraLock: null };
 }
 
-export function totalToCommit(p: VenuePreview): string | null {
-  return commitBreakdown(p)?.total ?? null;
+export function totalToCommit(p: VenuePreview, opens?: OpeningOrder): string | null {
+  return commitBreakdown(p, opens)?.total ?? null;
 }
 
 /** Why the order was refused. `review` counts the presses of Review, so each refusal comes into view in the docked ticket. */
