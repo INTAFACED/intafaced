@@ -7,7 +7,9 @@
 import type { z } from 'zod';
 import type { VenueBookRead, VenueCandle, venueBestPricesReadSchema, venueCandlesReadSchema } from '../venue-api';
 import { LIVE_CANDLE_INTERVALS, type LiveUpdate } from './live-market';
-import type { LiveRead } from './shared-read';
+import { VENUE_POLL_MS } from './poll';
+import { useVenueRead, type LiveRead } from './shared-read';
+import { useVenueApi } from './venue-words';
 
 type BestRead = z.infer<typeof venueBestPricesReadSchema>;
 type CandlesRead = z.infer<typeof venueCandlesReadSchema>;
@@ -69,4 +71,16 @@ export function liveCandles(symbol: string, interval: string, limit: number): Li
       return value ? { ...read, value, asOf: new Date(update.at).toISOString() } : undefined;
     },
   };
+}
+
+/** The market's best prices, shared by every panel on the desk and live from its book. */
+export function useVenueBest(symbol: string, everyMs: number = VENUE_POLL_MS) {
+  const venue = useVenueApi();
+  return useVenueRead((signal) => venue.bestPrices(symbol, signal), `best:${symbol}`, everyMs, liveBest(symbol));
+}
+
+/** The market's book, `depth` levels a side, shared by every panel on the desk and live. */
+export function useVenueBook(symbol: string, depth: number) {
+  const venue = useVenueApi();
+  return useVenueRead((signal) => venue.book(symbol, depth, signal), `venue-book:${symbol}`, VENUE_POLL_MS, liveBook(symbol, depth));
 }

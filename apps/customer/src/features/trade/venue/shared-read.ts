@@ -35,7 +35,7 @@ export interface LiveRead<T> {
   readonly apply: (read: T, update: LiveUpdate) => T | undefined;
 }
 
-/** A live read's answer older than this is dropped when its reads fail (#12925). */
+/** A live read's answer older than this is dropped when its reads fail. */
 export const STALE_AFTER_MS = 30_000;
 
 type Load<T> = (signal: AbortSignal) => Promise<ApiResult<T> | null>;

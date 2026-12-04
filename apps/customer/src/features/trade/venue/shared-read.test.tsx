@@ -135,7 +135,7 @@ describe('useVenueRead', () => {
 });
 
 /**
- * Unit card — a shared read fed by the live stream (#12930)
+ * Unit card — a shared read fed by the live stream
  *
  * 1. Promise: a read with a live channel shows each update as it comes and stops reading the venue while the stream is
  *    live; the moment the stream is down it reads at once and every interval again; an answer older than 30 s whose

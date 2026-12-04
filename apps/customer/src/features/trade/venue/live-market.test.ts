@@ -3,7 +3,7 @@ import type { SocketLike } from '../../../shared/live-socket';
 import { createLiveMarket, type LiveUpdate } from './live-market';
 
 /**
- * Unit card — the desk's market data on one live socket (#12930)
+ * Unit card — the desk's market data on one live socket
  *
  * 1. Promise: every panel's live book and candles ride one socket per tab to svc-ws's multiplexed door, whatever number
  *    of panels and markets; each channel is subscribed once; a dropped socket, a refusal, an unavailable book or a gap
