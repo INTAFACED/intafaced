@@ -156,7 +156,7 @@ describe('UserVenueDoor: changing and cancelling resting orders (J-cex-spot-05)'
         intent: { kind: 'amend_order', symbol: 'BTC-USDC', venueClientOrderId: cloid('p'), amount: a('0.001'), price: a(price) },
         actionKey,
       });
-      expect(await refusalOf(moved)).toBe('trade.venue_order_price_change');
+      await expect(moved).rejects.toMatchObject({ code: 'trade.venue_order_price_change' });
       expect(await store.find(USER, actionKey)).toBeNull();
     }
     expect(await resting('p')).toMatchObject({ remaining: a('0.002'), price: a('50000'), status: 'open' });
