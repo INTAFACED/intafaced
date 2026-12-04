@@ -71,7 +71,6 @@ const hasEmptyColour = (c: Colors) =>
 function readColors(box: Element | null): Colors {
   const v = boxColours(box);
   return {
-    // The panel the chart sits in (the kit's --lt-ground), so its canvas shows no box of its own; outside one, the page.
     bg: v('--lt-ground') || v('--if-bg'),
     text: v('--if-fg-2'),
     grid: v('--if-grid'),
