@@ -16,6 +16,7 @@ import { useUnverified } from '../../../features/trade/venue/public-reads';
 import { useRunning } from '../../../shared/running';
 import { layoutsCopy, refusalKey } from '../desk/saved-layouts-copy';
 import { useSession } from '../../../features/session/session';
+import { useLocation } from '../../../app/location';
 import { barSlot } from '../../../shared/bar-slots';
 import { useEventListener, useMediaQuery, useWhenSet } from '../../../shared/outside';
 import { useWhenNear } from '../../../shared/when-near';
@@ -24,8 +25,9 @@ import { perpsCopy, presetNames } from './copy';
 import { DeskSettingsKey } from './DeskSettings';
 import { DeskNews } from './DeskNews';
 import { useNewsUnseen } from './desk-news';
+import { collateralOf } from './day-results';
 import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
-import { AccountDailyLoss, AccountEdit, AccountInfo } from './DeskAccount';
+import { AccountDailyLoss, AccountEdit, AccountInfo, AccountSheet, accountSheetAsked } from './DeskAccount';
 import { DeskIcon, type DeskIconName } from './desk-icons';
 import { DeskMarkets } from './DeskMarkets';
 import { AccountPnl, ClosedTrades } from './DeskPnl';
@@ -131,12 +133,12 @@ export function PerpsFrame(parts: DeskParts) {
     ),
   );
   const layout = activeLayout(state);
+  const accountAsked = accountSheetAsked(useLocation());
+  const shown = accountAsked ? withAccountPanel(layout.desk, deskMarket) : layout.desk;
   const place = useDeskPlace();
   const [positionsAsked] = useState(() => place === 'positions');
   const desk =
-    positionsAsked && !layout.desk.panels.some((panel) => panel.type === 'positions')
-      ? addPanel(layout.desk, 'positions', deskMarket)
-      : layout.desk;
+    positionsAsked && !shown.panels.some((panel) => panel.type === 'positions') ? addPanel(shown, 'positions', deskMarket) : shown;
   useWhenSet<PerpPanelType>(place === 'journal' || place === 'whos-trading' ? PLACE_PANEL[place] : null, (wanted) =>
     showHolding(
       wanted,
@@ -255,6 +257,7 @@ export function PerpsFrame(parts: DeskParts) {
           bell={bell}
         />
         <FloatingTicket float={ticket} room={layer} market={parts.market} box={ticketBox} />
+        <AccountSheet status={parts.status} owner={parts.owner} />
         {!order && ticket.spot
           ? createPortal(
               <section
@@ -1031,7 +1034,13 @@ function LayoutPanel({
             {parts.specs}
           </PanelKeysProvider>
         ) : panel.type === 'pnl' ? (
-          <AccountPnl status={parts.status} owner={parts.owner} />
+          <AccountPnl
+            status={parts.status}
+            owner={parts.owner}
+            asset={collateralOf(parts.listing)}
+            view={panel.settings.view === 'calendar' ? 'calendar' : 'lines'}
+            showView={(view) => setDesk(withSettings(desk, panel.id, { view }))}
+          />
         ) : panel.type === 'closed-trades' ? (
           <ClosedTrades status={parts.status} owner={parts.owner} />
         ) : panel.type === 'option-chain' ? (
@@ -1088,6 +1097,13 @@ function LayoutPanel({
     </Panel>
   );
 }
+
+/**
+ * The desk with an Account panel, for an address that asks for the trading account (`?open=account`, where `/trade/account`
+ * forwards): as it is when it has one, else with one added where Add panel puts it, kept once the person changes the layout.
+ */
+const withAccountPanel = (desk: DeskWorkspaceV2, deskMarket: DeskLinkContext): DeskWorkspaceV2 =>
+  desk.panels.some((panel) => panel.type === 'account') ? desk : addPanel(desk, 'account', deskMarket);
 
 /**
  * On a stacked desk (a phone, a narrow window) a panel's body is drawn once it comes within a screen of view, or when the
