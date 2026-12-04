@@ -2718,7 +2718,7 @@ export async function readGoing({ get, repo, sha, pulls, settle = true, unstarte
   }
   let needJourneys = false;
   // A down judge holds only a pull request whose change needs its verdict (review-marker.mjs requiredChecks: a gate
-  // file, a look baseline, a journey test or shared test code). Any other merges on its tests and its journeys, and the
+  // file, a Customer room, a journey test or shared test code). Any other merges on its tests and its journeys, and the
   // judge reads it when it is back (judge-down.mjs catchUpTargets; project-state OWNER 302, 12 Nov 2026: "While the
   // reviewer is down, a product pull request that it can only advise on merges on its tests and its journey; the
   // reviewer reads it when it is back and anything it finds becomes a fix. Pull requests it can stop (factory files,
