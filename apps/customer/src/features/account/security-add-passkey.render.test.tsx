@@ -46,7 +46,11 @@ import { securityCopy } from './security-copy';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
 let root: Root | null = null;
-const settle = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
+// The passkey list answers at once; a few turns of the microtask queue let the room draw it.
+const settle = () =>
+  act(async () => {
+    for (let turn = 0; turn < 10; turn++) await Promise.resolve();
+  });
 const button = (scope: ParentNode, name: string) =>
   [...scope.querySelectorAll('button')].find((each) => each.textContent?.trim() === name) ?? null;
 
