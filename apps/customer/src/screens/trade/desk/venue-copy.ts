@@ -190,6 +190,15 @@ export const spotVenueCopy = defineCopy('trade.desk.venue', {
   'Replace refused after cancel':
     'The venue cancelled the original order and released its lock, then refused the replacement: {detail}. Nothing of yours rests at the new price.',
   'Replace nothing changed': 'Nothing was changed: the venue refused to cancel the original order ({detail}).',
+  'Replace review split':
+    'Your order at {old} is cancelled on the venue first. Only once the venue confirms it is cancelled, with none of it filled, is {amount} placed at {price}. Each is signed.',
+  'Replace gone': 'This order is no longer resting (it filled or was cancelled). Nothing new was placed.',
+  'Replace filled':
+    'Part of this order filled before the cancel ({filled} filled in all). Nothing new was placed: check your position and Open orders.',
+  'Replace cancel unsure':
+    'The venue has given no definite answer that the order is cancelled. Nothing new was placed: check Open orders. Pressing again asks the venue about the same cancel.',
+  'Replace placed unknown':
+    'The venue cancelled the original order. It has given no definite answer for the new one: check Open orders. Pressing again asks the venue about the same new order.',
   'Change refused': 'Refused: {detail}',
   'Change wallet rejected': 'You cancelled in your wallet. Nothing was sent.',
   'Change wallet failed': 'Your wallet could not sign: {message}. Nothing was sent.',

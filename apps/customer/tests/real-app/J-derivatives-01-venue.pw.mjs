@@ -17,6 +17,7 @@ import {
   venueRecord,
 } from './venue.mjs';
 import { setVenueRouting } from './venue-routing.mjs';
+import { moreOrderOptions } from './ticket-more.mjs';
 
 // J-derivatives-01's steps on the user's own venue account (B1, project-state #1789), in the running app against the
 // stack's TEST venue simulator (BTC-PERP, isolated margin only). One test per step, titled "J-derivatives-01 #<n>" as
@@ -57,6 +58,7 @@ async function reviewLong(page, { size = OPEN.size, worst = OPEN.worst } = {}) {
   await ticket.getByRole('option', { name: 'Market', exact: true }).click();
   await ticket.getByRole('textbox', { name: 'Size (BTC)' }).fill(size);
   await ticket.getByRole('textbox', { name: 'Worst price (slippage limit)' }).fill(worst);
+  await moreOrderOptions(ticket);
   await ticket.getByRole('combobox', { name: 'Margin asset' }).selectOption('USDC');
   await ticket.getByRole('button', { name: 'Review long' }).click();
   const sheet = page.getByTestId('venue-review');
@@ -386,6 +388,7 @@ test(`${J} #6 types a TEST size and leverage and presses Review: initial margin,
   await ticket.getByRole('option', { name: 'Market', exact: true }).click();
   await ticket.getByRole('textbox', { name: 'Size (BTC)' }).fill(OPEN.size);
   await ticket.getByRole('textbox', { name: 'Worst price (slippage limit)' }).fill(OPEN.worst);
+  await moreOrderOptions(ticket);
   await ticket.getByRole('combobox', { name: 'Margin asset' }).selectOption('BTC');
   await ticket.getByRole('button', { name: 'Review long' }).click();
   await expect(ticket.getByRole('alert')).toHaveText(

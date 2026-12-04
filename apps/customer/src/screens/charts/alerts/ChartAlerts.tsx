@@ -27,6 +27,7 @@ import { samePrice, snapToTick } from '../trading/chart-orders';
 import { pricePane } from '../trading/ChartTrading';
 import { alertsOnMarket, ALERTS_PAGE } from './chart-alerts';
 import { boxColours } from '../../../shared/box-colours';
+import { useChartOverlay } from '../../../shared/chart-overlay';
 
 type Note = { tone: 'good' | 'bad'; text: string };
 
@@ -93,7 +94,6 @@ export function AlertLevels({
   const [drag, setDrag] = useState<{ id: string; y: number; from: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<Note | null>(null);
-  const [, setFrame] = useState(0);
   const signedIn = userId !== null;
 
   const words = (alert: PriceAlert) =>
@@ -103,28 +103,8 @@ export function AlertLevels({
       quote: market.quote,
     });
 
-  // The handles follow the chart: redrawn on a pan, a zoom, a resize and while the price scale moves with new bars.
-  useEffect(() => {
-    if (!host || !signedIn) return;
-    let queued = false;
-    const redraw = () => {
-      if (queued) return;
-      queued = true;
-      requestAnimationFrame(() => {
-        queued = false;
-        setFrame((n) => n + 1);
-      });
-    };
-    host.chart.timeScale().subscribeVisibleLogicalRangeChange(redraw);
-    const resize = new ResizeObserver(redraw);
-    resize.observe(host.element);
-    const timer = window.setInterval(redraw, 1000);
-    return () => {
-      host.chart.timeScale().unsubscribeVisibleLogicalRangeChange(redraw);
-      resize.disconnect();
-      window.clearInterval(timer);
-    };
-  }, [host, signedIn]);
+  // The handles follow the chart: redrawn on a pan, a zoom, a resize and when the price scale has moved with new bars.
+  useChartOverlay(signedIn ? host : null, {});
 
   // The levels on the library's own canvas, dotted, so they read apart from orders (solid) and the order preview (dashed).
   const lineKey = shown.map((alert) => `${alert.id}:${alert.targetPrice}:${alert.status}`).join(',');
