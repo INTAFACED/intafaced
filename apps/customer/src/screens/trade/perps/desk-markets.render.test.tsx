@@ -232,6 +232,16 @@ describe('the watchlist', () => {
     expect($$('th[aria-sort]').every((th) => th.getAttribute('aria-sort') === 'none')).toBe(true);
   });
 
+  it('a press outside closes the watchlist menu', () => {
+    render(column());
+    const menu = () => $('[data-testid="perps-watchlist-menu"]');
+    click($('[data-testid="perps-watchlist-switch"]'));
+    act(() => void menu()!.dispatchEvent(new Event('pointerdown', { bubbles: true, composed: true })));
+    expect(menu()).not.toBeNull();
+    act(() => void document.body.dispatchEvent(new Event('pointerdown', { bubbles: true, composed: true })));
+    expect(menu()).toBeNull();
+  });
+
   it('gives the list’s own order back on a header’s third press', () => {
     render(column());
     const press = () => click(button('Sort by Open interest'));
@@ -586,14 +596,14 @@ describe('the account panel', () => {
   const summary = {
     venueId: 'test-venue',
     asOf: '2026-12-01T08:00:00Z',
-    value: { asset: 'USDC', equity: '1769.417', free: '1', usedMargin: '0', maintenanceMargin: '0', marginRatio: { known: false } },
+    value: { asset: 'USDC-PERP', equity: '1769.417', free: '1', usedMargin: '0', maintenanceMargin: '0', marginRatio: { known: false } },
   };
   const history = (range: string, value: string[] | null, pnl: string[] | null) => ({
     venueId: 'test-venue',
     asOf: '2026-12-01T08:00:00Z',
     value: {
       range,
-      asset: 'USDC',
+      asset: 'USDC-PERP',
       accountValue: value ? { known: true, value: value.map((v, i) => ({ at: `2026-12-01T0${i}:00:00Z`, value: v })) } : { known: false },
       pnl: pnl ? { known: true, value: pnl.map((v, i) => ({ at: `2026-12-01T0${i}:00:00Z`, value: v })) } : { known: false },
     },

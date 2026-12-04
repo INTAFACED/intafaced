@@ -351,6 +351,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   if (root) {
     const mounted = root;
     root = null;
@@ -486,6 +487,10 @@ describe('/trade/perps, the new perp desk', () => {
     const shownToday = entries.filter((e) => found(host, e));
     act(() => root!.unmount());
     root = null;
+    // A window wide enough for the book beside the chart.
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (media) => ({ matches: true, media, addEventListener() {}, removeEventListener() {} }) as never,
+    );
     render(perps());
     // The desk's ticket opens on Limit, as the redesign does; today's opens on Market, so its worst price is one press away.
     const shownOnLimit = shownToday.filter((e) => found(host, e));
@@ -1192,15 +1197,16 @@ describe("/trade/perps's panel gallery", () => {
     expect(panels()).toEqual(shown);
   });
 
-  it('with the order panel removed the open order is still listed, and Long on the book brings the ticket back', () => {
+  it('with the order panel removed the open order is still listed, and Long on the book opens the ticket over the desk', () => {
     render(perps());
     remove('perps-ticket');
     expect(panels()).toEqual(TRADE.filter((id) => id !== 'perps-ticket'));
     tabTo('Open orders');
     expect(host.querySelector('[data-testid="venue-blotter"]')?.textContent).toContain('55,000');
     press(host.querySelector('[data-testid="perps-book-long"]'));
-    expect(panels()).toEqual(TRADE);
-    // It comes back filled with the ladder's size.
+    expect(panels()).toEqual(TRADE.filter((id) => id !== 'perps-ticket'));
+    expect(host.querySelector('[data-testid="perps-floating-ticket"] [data-testid="venue-ticket"]')).not.toBeNull();
+    // It opens filled with the ladder's size.
     const values = [...host.querySelectorAll<HTMLInputElement>('[data-testid="venue-ticket"] input')].map((el) => el.value);
     expect(values).toContain('0.01');
   });
