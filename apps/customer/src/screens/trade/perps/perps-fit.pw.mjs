@@ -223,7 +223,12 @@ const PRESETS = [
 /** The account's value and P&L over each range and its closed trades, which the demo world leaves out (TEST figures). */
 async function publishAccount(page) {
   const at = (hours) => new Date(DEMO_NOW - hours * 3_600_000).toISOString();
-  const line = (values) => ({ known: true, value: values.map((value, i) => ({ at: at((values.length - i) * 2), value })) });
+  // Today's points from 00:00 UTC, the day the desk's day P&L counts from.
+  const dayStart = Math.floor(DEMO_NOW / 86_400_000) * 86_400_000;
+  const line = (values) => ({
+    known: true,
+    value: values.map((value, i) => ({ at: new Date(dayStart + i * 45 * 60_000).toISOString(), value })),
+  });
   await page.route(/\/api\/v1\/venue\/account-history/, (route) =>
     route.fulfill({
       json: {
