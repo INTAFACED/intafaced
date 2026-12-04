@@ -140,26 +140,16 @@
 .pd .rd .lt-menu-item {
   border-radius: 0.2857rem;
 }
-/* The kit's own reactions give way to the layer in the desk: each part keeps its fill, edge and words as at rest. */
-.pd .rd .lit-button[data-tone='primary']:hover,
+/* The kit's own reactions give way to the layer in the desk: each part keeps its fill, edge and words as at rest. The
+   kit's .lit-* parts do so under data-lit-react='layer' on the desk's root (packages/ui/src/lit/components/components.css). */
 .pd .rd .lt-button-primary:hover {
   background-color: var(--lit-primary-bg);
-}
-.pd .rd .lit-button[data-tone='secondary']:hover {
-  background-color: var(--lit-secondary-bg);
-  box-shadow: inset 0 0 0 1px var(--lit-line-strong);
 }
 .pd .rd :is(.lt-button-secondary, .lt-button-equal):hover {
   background-color: var(--lit-secondary-bg);
   border-color: var(--lit-line-strong);
 }
-.pd .rd .lit-button[data-tone='up']:hover {
-  background-color: var(--lit-up);
-}
-.pd .rd .lit-button[data-tone='down']:hover {
-  background-color: var(--lit-down);
-}
-.pd .rd :is(.lit-button[data-tone='quiet'], button.lt-menu-item, .lt-menu-item[data-highlighted]):hover,
+.pd .rd :is(button.lt-menu-item, .lt-menu-item[data-highlighted]):hover,
 .pd .rd .lt-menu-item[data-highlighted],
 .pd .rd .lt-table[role='grid'] tbody tr[data-row]:not([data-selected]):hover > td {
   background-color: transparent;
@@ -168,15 +158,9 @@
 .pd .rd .lt-table[role='grid'] tbody tr[data-row][data-selected]:hover > td {
   background-color: var(--lit-solid-bg-raised);
 }
-.pd .rd .lit-segmented button:not([aria-pressed='true'], [aria-selected='true']):hover,
-.pd .rd .lit-chips button:not([aria-pressed='true']):hover,
 .pd .rd .lt-tab:not([aria-current='page'], [aria-pressed='true'], [aria-selected='true']):hover {
   color: var(--lit-text-2);
 }
-.pd .rd .lit-chips button:hover {
-  box-shadow: inset 0 0 0 1px var(--lit-line-strong);
-}
-.pd .rd [data-lit-segmented='ranges'] > .lit-segmented > button:not([aria-pressed='true']):hover,
 .pd .rd .lt-star:not([aria-pressed='true']):hover {
   color: var(--lit-text-3);
 }
