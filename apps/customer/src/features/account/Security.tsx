@@ -566,15 +566,18 @@ export function Security() {
     if (setupFocus.current?.intent === intent) setupFocus.current.pending = true;
     void coordinated(intent, () => dispatch(intent));
   }
-  function references(owner: string, request?: string, credential?: string) {
+  function references(owner: string | undefined, request?: string, credential?: string) {
+    if (!owner && !request && !credential) return null;
     return (
       <dl className="lt-kv">
-        <div>
-          <dt>
-            <Copy k="owner" />
-          </dt>
-          <dd lang="zxx">{owner}</dd>
-        </div>
+        {owner && (
+          <div>
+            <dt>
+              <Copy k="owner" />
+            </dt>
+            <dd lang="zxx">{owner}</dd>
+          </div>
+        )}
         {credential && (
           <div>
             <dt>
@@ -981,7 +984,7 @@ export function Security() {
                       }
                     />
                   </p>
-                  {references(review.owner, undefined, review.credential?.credentialId)}
+                  {references(undefined, undefined, review.credential?.credentialId)}
                   <Button tone="primary" disabled={blocked(review.kind)} onClick={confirmReview}>
                     <Copy
                       k={
