@@ -684,7 +684,7 @@ function history() {
       if (from < 0 || to < 0) return { status: 'diverged' };
       return { status: from === to ? 'identical' : from < to ? 'ahead' : 'behind' };
     }
-    if (/^commits\?sha=ddddddd4&until=/.test(path)) return [{ sha: full('bbbbbbb2') }];
+    if (path.startsWith('commits?sha=ddddddd4&until=')) return [{ sha: full('bbbbbbb2') }];
     throw new Error(`unexpected ${path}`);
   };
 }
