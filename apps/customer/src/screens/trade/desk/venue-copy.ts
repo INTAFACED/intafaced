@@ -285,7 +285,10 @@ export const spotVenueCopy = defineCopy('trade.desk.venue', {
     '{venue} itself cancels every open order on your venue account at the time shown, unless you refresh it in time. Each change is signed in your wallet. Other people’s orders are never touched.',
   'Dead man not offered': 'Not offered by this venue: {venue} has no scheduled cancel, so auto-cancel can’t be turned on here.',
   'Dead man not published': 'No auto-cancel times are published, so it can’t be turned on.',
-  'Dead man fires per day': '{venue} runs a scheduled cancel at most {count} times a day.',
+  'Dead man fires per day': {
+    one: '{venue} runs a scheduled cancel at most {count} time a day.',
+    other: '{venue} runs a scheduled cancel at most {count} times a day.',
+  },
   'Dead man after': 'Cancel after',
   'Dead man seconds': { one: '{count} second', other: '{count} seconds' },
   'Dead man other': 'Other',
