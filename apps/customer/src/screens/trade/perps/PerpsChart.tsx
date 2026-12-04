@@ -301,13 +301,17 @@ export function PerpsChart({
   return (
     <section className="rd chart-panel pd-panel" aria-label={name ?? p('Chart')} data-testid={testId} data-type="chart">
       <header className="chart-header pd-panel-head">
-        <span
-          className="pd-link color-chip"
-          role="img"
-          aria-label={head.link?.label ?? p('Link group', { symbol, n: 1 })}
-          data-group={head.link?.group ?? '1'}
-        />
-        <ChartSearch head={head} />
+        <span className="pd-head-cell pd-head-link">
+          <span
+            className="pd-link color-chip"
+            role="img"
+            aria-label={head.link?.label ?? p('Link group', { symbol, n: 1 })}
+            data-group={head.link?.group ?? '1'}
+          />
+        </span>
+        <span className="pd-head-cell pd-head-search">
+          <ChartSearch head={head} />
+        </span>
         <span className="chart-price" aria-label={t('Last price')} data-testid="perps-chart-last" data-trade-id={last?.tradeId}>
           {lastPrice ? displayAmount(lastPrice) : t('No print')}
         </span>
