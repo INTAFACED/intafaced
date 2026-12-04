@@ -337,38 +337,6 @@
   font-weight: 500;
   white-space: nowrap;
 }
-:where(.rd) .lo-root {
-  --lo-bg: var(--bg, color-mix(in srgb, var(--lit-solid-bg) 6%, var(--lit-page)));
-  --lo-panel: var(--panel, var(--lit-solid-bg));
-  --lo-border: var(--border, color-mix(in srgb, var(--lit-solid-bg-raised) 93%, var(--lit-solid-bg)));
-  --lo-text: var(--text, color-mix(in srgb, var(--lit-text-1) 89%, var(--lit-solid-bg-raised)));
-  --lo-muted: var(--muted, color-mix(in srgb, var(--lit-text-1) 48%, var(--lit-solid-bg-raised)));
-  --lo-green: var(--green, var(--lit-up));
-  --lo-red: var(--red, var(--lit-down));
-  --lo-surface: color-mix(in srgb, var(--lit-solid-bg-raised) 26%, var(--lit-solid-bg));
-  --lo-surface-2: color-mix(in srgb, var(--lit-solid-bg-raised) 73%, var(--lit-solid-bg));
-  --lo-surface-3: var(--lit-solid-bg-raised);
-  --lo-line: var(--lit-solid-bg-raised);
-  --lo-soft: color-mix(in srgb, var(--lit-text-1) 76%, var(--lit-solid-bg-raised));
-  position: fixed;
-  inset: 0;
-  z-index: 2147483000;
-  pointer-events: none;
-  color: var(--lo-text);
-  font-family: var(--lit-font-ui);
-  font-size: 0.928571429rem;
-  line-height: 1.35;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-:where(.rd) .lo-root *,
-:where(.rd) .lo-root *::before,
-:where(.rd) .lo-root *::after {
-  box-sizing: border-box;
-}
-:where(.rd) .lo-root [hidden] {
-  display: none !important;
-}
 :where(.rd) .lo-btn-primary {
   border-color: color-mix(in srgb, var(--lit-line-strong) 26%, var(--lit-line));
   background: var(--lit-solid-bg-raised);
@@ -414,8 +382,6 @@
 :where(.rd) .lo-stepper {
   width: 11.428571429rem;
   flex: 0 0 11.428571429rem;
-}
-:where(.rd) .lo-stepper {
   position: relative;
   display: block;
 }
