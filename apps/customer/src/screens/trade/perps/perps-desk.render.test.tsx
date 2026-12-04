@@ -2208,8 +2208,8 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     expect(button('Review long')!.disabled).toBe(false);
   });
 
-  // #13008: the venue lists its markets with no account, so a tier venue's listing names no rate; the ticket's cost and
-  // its margin warning take the account's own rates, from the venue's recorded `userFees` answer for its address.
+  // The venue lists its markets with no account, so a tier venue's listing names no rate; the ticket's cost and its
+  // margin warning take the account's own rates, from the venue's recorded `userFees` answer for its address.
   it('on the venue’s recorded answers, the ticket shows the estimated cost at the account’s own rates, and an order past the free margin warns and turns Review off (#13008)', async () => {
     const venue = await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 });
     mockState.markets = venue.markets.filter((m) => ['BTC-PERP', 'ETH-PERP', 'SOL-PERP'].includes(m.symbol));
