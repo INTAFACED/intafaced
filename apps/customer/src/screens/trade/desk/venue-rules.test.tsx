@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { VenueMarket } from '../../../features/trade/venue-api';
 import { venueMarketSchema } from '../../../features/trade/venue-api';
 import { VenueMarketRules } from './VenueMarketRules';
-import { bpsAsPercent, intentOf, ticketProblem, unpublishedRules, valuedAt, type TicketFields } from './venue-desk';
+import { bpsAsPercent, intentOf, ticketProblem, unpublishedRules, type TicketFields } from './venue-desk';
 
 // J-cex-spot-04 #2 #6 on the venue spot desk: the market's rules as the venue publishes them, with the venue named, and a
 // spot ticket that takes no order while the venue publishes no smallest order value, band or open-order cap. TEST figures.
@@ -130,9 +130,8 @@ describe('a buy priced above the market is judged at the price it fills at, as t
     expect(ticketProblem(marketBuy, MARKET, '5.1', true, '5.0')).toBeNull();
   });
 
-  it('leaves a sell at its own price, the least it fills at', () => {
+  it('leaves a sell at its own price, the least it fills at, and a buy at its own price while no ask is read', () => {
     expect(ticketProblem({ ...above, side: 'sell' }, MARKET, null, true, '4.5795')).toBeNull();
-    expect(valuedAt('sell', '5.1', '4.5795')).toBe('5.1');
-    expect(valuedAt('buy', '5.1', null)).toBe('5.1');
+    expect(ticketProblem(above, MARKET, null, true, null)).toBeNull();
   });
 });
