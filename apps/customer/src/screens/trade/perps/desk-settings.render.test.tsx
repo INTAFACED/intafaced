@@ -111,7 +111,7 @@ describe('the perp desk’s settings menu', () => {
     // Its groups are a rail down its start (S08), not tabs across its top.
     expect(dialog.querySelector('[role="tablist"]')!.getAttribute('aria-orientation')).toBe('vertical');
     // It opens on General.
-    expect(titles()).toEqual(['Layout', 'Menus and dialogs']);
+    expect(titles()).toEqual(['Layout', 'Widgets', 'Menus and dialogs']);
     // S08's layout keys (PerpsFrame's layoutKey), each with the keys pressed for it.
     expect(
       [...dialog.querySelectorAll('.lo-kb-row')].map((row) => [
@@ -122,6 +122,7 @@ describe('the perp desk’s settings menu', () => {
       ['Switch layout', 'Option or Alt ← →'],
       ['Jump to layout', 'Option or Alt 1–8'],
       ['New layout', 'Option or Alt N'],
+      ['Switch panel', 'Shift ↑ ↓ ← →'],
       ['Search', '/'],
       ['Open Settings', ','],
       ['Open or close these shortcuts', 'Ctrl or ⌘ /'],
@@ -423,6 +424,55 @@ describe('the settings dialog’s Chart pages', () => {
     act(() => testId('perps-settings-chart-price-reset')!.click());
     expect(held.chart?.logScale).toBe(false);
     expect(held.chart?.gridLines).toBe(false);
+  });
+
+  it('Chart colours: a square opens the palette, the pick is saved, a colour that would match the other side is refused, and Reset restores the default (#12903)', async () => {
+    draw();
+    openChart('display');
+    const square = (part: string, side: string) => testId<HTMLButtonElement>(`perps-settings-colour-${part}-${side}`)!;
+    // The default stays the app's own pair.
+    expect(square('body', 'up').dataset.colour).toBe('up');
+    expect(square('body', 'down').dataset.colour).toBe('down');
+    act(() => square('body', 'up').click());
+    expect(square('body', 'up').getAttribute('aria-expanded')).toBe('true');
+    const grid = testId('perps-settings-colour-grid')!;
+    // Our own palette, never hex values: the app's up and down and the chart colours.
+    expect([...grid.querySelectorAll('[data-testid^="perps-settings-colour-"]')].map((b) => b.getAttribute('data-testid'))).toEqual(
+      ['up', 'down', 'lime', 'white', 'amber', 'pink', 'cyan'].map((c) => `perps-settings-colour-${c}`),
+    );
+    // Down's colour is refused for up: up and down stay tellable apart.
+    const taken = testId<HTMLButtonElement>('perps-settings-colour-down')!;
+    expect(taken.disabled).toBe(true);
+    expect(taken.getAttribute('aria-label')).toContain('up and down stay apart');
+    await act(async () => testId<HTMLButtonElement>('perps-settings-colour-cyan')!.click());
+    expect(held.chart?.candleColours?.body).toEqual({ up: 'cyan', down: 'down' });
+    draw();
+    expect(square('body', 'up').dataset.colour).toBe('cyan');
+    expect(testId('perps-settings-colour-grid')).toBeNull();
+    // The other chart types have their own pair.
+    act(() => square('other', 'down').click());
+    await act(async () => testId<HTMLButtonElement>('perps-settings-colour-pink')!.click());
+    expect(held.chart?.candleColours?.other).toEqual({ up: 'up', down: 'pink' });
+    await act(async () => testId('perps-settings-chart-display-reset')!.click());
+    expect(held.chart?.candleColours).toBeUndefined();
+    draw();
+    expect(square('body', 'up').dataset.colour).toBe('up');
+    expect(square('other', 'down').dataset.colour).toBe('down');
+  });
+
+  it('Chart colours heads its own section with no note under it, and with Accessible colours on its squares are off and say why', () => {
+    draw();
+    openChart('display');
+    const section = testId('perps-settings-chart-colours')!;
+    expect(section.querySelector('legend')!.className).toBe('lo-section-title');
+    expect(section.querySelector('.lo-order-sublabel')).toBeNull();
+    act(() => savePreferences({ ...currentPreferences(), accessibleColours: true }));
+    draw();
+    openChart('display');
+    const square = testId<HTMLButtonElement>('perps-settings-colour-body-up')!;
+    expect(square.disabled).toBe(true);
+    const why = document.getElementById(square.getAttribute('aria-describedby')!)!;
+    expect(why.textContent).toContain('Accessible colours is on');
   });
 
   it('a refused write names its code, and the switch keeps what the account holds', async () => {
