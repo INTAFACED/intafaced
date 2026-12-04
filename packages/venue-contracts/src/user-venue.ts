@@ -120,13 +120,21 @@ export function orderOriginOf(order: Pick<UserVenueOrder, 'origin' | 'trigger'>)
 }
 
 /**
- * A venue order as the door shows it to its owner: its resolved origin and origin ref, and the person's own label
- * (J-derivatives-04 #2) from `labels` (by lower-case venue client order id) where the venue carries none. The door and
- * the person's browser (which reads their own orders from the venue itself) both show an order through this one function.
+ * A venue order as the door shows it to its owner: its resolved origin and origin ref, the person's own label
+ * (J-derivatives-04 #2) from `labels` (by lower-case venue client order id) where the venue carries none, and the type
+ * the person placed it as from `types`: a venue may record a market order as the limit order it was sent as.
+ * An order placed elsewhere keeps the venue's word. The door and the person's browser (which reads their own orders from
+ * the venue itself) both show an order through this one function.
  */
-export function withOwnOrderLabel(order: UserVenueOrder, labels: ReadonlyMap<string, string>): UserVenueOrder {
-  const label = order.label ?? (order.venueClientOrderId ? (labels.get(order.venueClientOrderId.toLowerCase()) ?? null) : null);
-  return { ...order, origin: orderOriginOf(order), originRef: order.originRef ?? null, label };
+export function withOwnOrderLabel(
+  order: UserVenueOrder,
+  labels: ReadonlyMap<string, string>,
+  types: ReadonlyMap<string, VenueOrderType> = new Map(),
+): UserVenueOrder {
+  const id = order.venueClientOrderId?.toLowerCase() ?? null;
+  const label = order.label ?? (id ? (labels.get(id) ?? null) : null);
+  const type = (id ? types.get(id) : undefined) ?? order.type;
+  return { ...order, type, origin: orderOriginOf(order), originRef: order.originRef ?? null, label };
 }
 
 export interface PlaceUserOrderIntent {
