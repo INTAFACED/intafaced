@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// #12979: an order against the position needs margin only for the part that opens. With a 0.5 long at 10x, a sell of
+// An order against the position needs margin only for the part that opens. With a 0.5 long at 10x, a sell of
 // 0.5 at 60,000 that is not reduce-only costs its 3 fee, not the 3,003 of a new 0.5 short; the ticket's estimated cost
 // and the review's initial margin and total to commit say the same. Half of it, and one past it, show their own part.
 // The venue's preview below prices margin for the whole size, as both venues' previews do.

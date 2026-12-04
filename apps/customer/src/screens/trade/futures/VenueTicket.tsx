@@ -752,7 +752,6 @@ export function Ticket({
   }
 
   const perp = review?.preview.value.perpetual ?? null;
-  // The venue's preview prices margin for the order's whole size; only the part that opens or adds needs it (#12979).
   const reviewOpens: OpeningOrder | null = review
     ? { reduceOnly: review.intent.reduceOnly, side: review.intent.side, size: review.intent.amount, position: heldPosition }
     : null;

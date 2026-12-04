@@ -22,7 +22,7 @@ export interface OpeningOrder {
 }
 
 /**
- * The one rule for what an order opens (#12979): only the part of an order that opens or adds to a position needs
+ * The one rule for what an order opens: only the part of an order that opens or adds to a position needs
  * margin. On the position's side, or with none held, all of it opens; against the position, only the part past it
  * opens (an order that turns a long into a short); a reduce-only order, or one no larger than the position it goes
  * against, opens nothing. Null while the size is blank, half-typed or not above zero.
