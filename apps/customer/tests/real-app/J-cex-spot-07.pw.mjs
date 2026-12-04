@@ -480,7 +480,7 @@ test(`${J} #5 requests a statement export of orders, trades and money movements 
     if (new URL(r.url()).pathname === '/api/v1/venue/statements' && r.request().method() === 'POST') asks.push(r);
   });
   await box.getByRole('button', { name: 'Make statement' }).click();
-  const ready = box.getByText(/^Ready: \d+ orders, \d+ trades and \d+ money movements\. Statement [0-9a-f-]{36}\.$/);
+  const ready = box.getByText(/^Ready: \d+ orders?, \d+ trades? and \d+ money movements?\. Statement [0-9a-f-]{36}\.$/);
   await expect(ready).toBeVisible({ timeout: 30_000 });
   // Asking again from the same dialog is the same job, not a second file.
   await box.getByRole('button', { name: 'Make statement' }).click();
@@ -537,8 +537,10 @@ test(`${J} #5 requests a statement export of orders, trades and money movements 
   expect(ids('order')).toContain(bought.order.venueClientOrderId);
   expect(ids('trade').length).toBeGreaterThan(0);
   expect(job.rows).toEqual({ orders: orders.length, trades: trades.length, movements: credits.length, liquidations: 0 });
+  // Each count is said with its noun in the form the count needs: 1 order, 2 trades.
+  const counted = (n, noun) => `${n} ${noun}${n === 1 ? '' : 's'}`;
   await expect(ready).toHaveText(
-    `Ready: ${orders.length} orders, ${trades.length} trades and ${credits.length} money movements. Statement ${job.id}.`,
+    `Ready: ${counted(orders.length, 'order')}, ${counted(trades.length, 'trade')} and ${counted(credits.length, 'money movement')}. Statement ${job.id}.`,
   );
   // An export moves nothing.
   expect(await ledgerView(s.account)).toEqual(s.ledgerStart);

@@ -15,7 +15,7 @@ import { usePreferences } from '../../shared/preferences';
 import type { Candle } from '../../data/types';
 import { legendValues, planUpdate, priceFormat } from '../trade/chart/chart-data';
 import { axisTime, tickMark } from '../trade/chart/PriceChart';
-import type { ChartApi, ChartHost, ChartLib, ChartSeries } from './chart-host';
+import { barNumber, type ChartApi, type ChartHost, type ChartLib, type ChartSeries } from './chart-host';
 import { viewKeys } from './chart-keys';
 import { DEFAULT_CHART_SETTINGS, type ChartSettings } from './chart-settings';
 import { ChartLookContext, chartLookOptions, highLowOf, mainSeriesLook, snapOf } from './chart-look';
@@ -136,8 +136,8 @@ export function WorkbenchChart({
   const element = useRef<HTMLDivElement>(null);
   const reachStart = useRef(onReachStart);
   reachStart.current = onReachStart;
-  const count = useRef(0);
-  count.current = candles.length;
+  const oldest = useRef<Candle | undefined>(undefined);
+  oldest.current = candles[0];
   // Older bars are asked for only once the person moves the chart, never by the chart's own fit on open.
   const moved = useRef(false);
   // The view keys, which start a key pressed before the chart has drawn the last one from the range that one asked for.
@@ -184,7 +184,7 @@ export function WorkbenchChart({
     },
     onCrosshairMove: (param) => setHover(param.time ?? null),
     onVisibleRangeChange: (range) => {
-      // The bars in view, as logical bar indexes (0 is the first loaded bar), so a zoom or a pan can be read back.
+      // The bars in view, as logical bar indexes (0 is the earliest bar of any market on the chart), so a zoom or a pan can be read back.
       // Written here rather than rendered, so a pan or zoom doesn't re-render the chart each frame; no range, no attribute.
       for (const [name, value] of [
         ['data-view-from', range?.from],
@@ -193,7 +193,9 @@ export function WorkbenchChart({
         if (value === undefined) element.current?.removeAttribute(name);
         else element.current?.setAttribute(name, String(value));
       }
-      if (moved.current && range && count.current > 0 && range.from < 5) reachStart.current?.();
+      const api = stage.chart.current;
+      if (!moved.current || !range || !oldest.current || !api) return;
+      if (range.from - (barNumber(api, oldest.current) ?? 0) < 5) reachStart.current?.();
     },
     series: (lib) => {
       const colors = readColors(scheme, element.current).series;
@@ -303,7 +305,10 @@ export function WorkbenchChart({
 
   // Go to date: centre the asked bar, keeping the current zoom. Only a new ask moves the view; a new series (style,
   // scheme) keeps where the person is.
-  useCentredBar(stage.chart, focus);
+  useCentredBar(stage.chart, focus, (index) => {
+    const bar = candles[index];
+    return (bar && stage.chart.current && barNumber(stage.chart.current, bar)) ?? index;
+  });
 
   /** Keyboard: arrows pan by ten bars, + and - zoom around the right edge, Home shows the newest bars again (chart-keys.ts). */
   const onKey = (event: KeyboardEvent<HTMLDivElement>) => {

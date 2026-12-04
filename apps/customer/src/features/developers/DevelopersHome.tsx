@@ -2,6 +2,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Button, Field } from '@intafaced/ui/lit';
 import { ReadingTemplate } from '@intafaced/ui/lit/templates';
+import { betaDropsLink } from '../../app/beta-links';
 import { developersCopy } from './developers-copy';
 import { createDocsSearch } from './developers-search';
 import { AUDIENCES, SECTIONS, type Section } from './developers-model';
@@ -15,7 +16,7 @@ const blockerKey = (id: string) => `blocker_${key(id)}` as BlockerKey;
 
 function sectionState(section: Section, t: PortalCopy): string | null {
   if (section.page) return null;
-  if (section.published) return t('published');
+  if (section.published) return t(betaDropsLink(section.published.href) ? 'notInBeta' : 'published');
   return section.waitsFor ? t('waitsFor', { blocker: t(blockerKey(section.id)) }) : t('unpublished');
 }
 
@@ -78,13 +79,22 @@ export function DevelopersHome() {
           </>
         }
         related={
-          <section aria-labelledby="dev-merchant">
-            <h2 id="dev-merchant">{t('merchantTitle')}</h2>
-            <p>{t('merchantBody')}</p>
-            <a className="lt-link lt-link-alone" href="/pay/developer">
-              {t('merchantOpen')} <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
-            </a>
-          </section>
+          <>
+            <section aria-labelledby="dev-merchant">
+              <h2 id="dev-merchant">{t('merchantTitle')}</h2>
+              <p>{t('merchantBody')}</p>
+              <a className="lt-link lt-link-alone" href="/pay/developer">
+                {t('merchantOpen')} <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
+              </a>
+            </section>
+            <section aria-labelledby="dev-downloads">
+              <h2 id="dev-downloads">{t('downloadsTitle')}</h2>
+              <p>{t('downloadsBody')}</p>
+              <a className="lt-link lt-link-alone" href="/trade/markets/downloads">
+                {t('downloadsOpen')} <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
+              </a>
+            </section>
+          </>
         }
       />
     </div>
