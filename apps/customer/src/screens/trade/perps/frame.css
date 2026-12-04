@@ -161,7 +161,10 @@
   color: var(--muted);
   font-size: 0.7857rem;
 }
-/* The risk totals as rows of the overview, the flatten hold under them. */
+/* The risk totals as rows under the account's value, the flatten hold under them. */
+:where(.rd) .account-risk {
+  padding-inline: 1rem;
+}
 :where(.rd) .xd-risk-row,
 :where(.rd) .xd-risk,
 :where(.rd) .xd-risk > dl {
