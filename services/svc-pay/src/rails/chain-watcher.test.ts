@@ -36,6 +36,7 @@ describe('CryptoChainWatcher — delivery mark-after-success', () => {
     return {
       refresh: vi.fn(async () => undefined),
       drainFinalized: vi.fn(drain),
+      undeliveredInbound: () => drain().map(cursorOf),
       markFinalizedEmitted: vi.fn((addr: string) => {
         marked.push(addr.toLowerCase());
       }),
@@ -140,6 +141,7 @@ describe('CryptoChainWatcher — durable cursor; crash replay does not double-cr
     const chain: ChainWatcherChain = {
       refresh: async () => undefined,
       drainFinalized: () => (marked.length ? [] : [item]),
+      undeliveredInbound: () => (marked.length ? [] : [cursorOf(item)]),
       markFinalizedEmitted: (addr) => {
         marked.push(addr.toLowerCase());
       },
@@ -164,6 +166,7 @@ describe('CryptoChainWatcher — durable cursor; crash replay does not double-cr
     const chain: ChainWatcherChain = {
       refresh: async () => undefined,
       drainFinalized: () => [item],
+      undeliveredInbound: () => [cursorOf(item)],
       markFinalizedEmitted: vi.fn(),
     };
     const watcher = new CryptoChainWatcher({
@@ -188,6 +191,7 @@ describe('CryptoChainWatcher — durable cursor; crash replay does not double-cr
         chain: {
           refresh: async () => undefined,
           drainFinalized: () => (marked.length ? [] : [item]),
+          undeliveredInbound: () => (marked.length ? [] : [cursorOf(item)]),
           markFinalizedEmitted: (addr) => {
             marked.push(addr.toLowerCase());
           },

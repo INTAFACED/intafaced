@@ -70,6 +70,17 @@ describe('components', () => {
     expect(templates).toMatch(/\n\.lt-tab \{[^}]*flex: none;[^}]*flex-shrink: 0;[^}]*white-space: nowrap;/);
   });
 
+  it('a scrolling tab row fades into the panel it sits in, never the page (#12841)', () => {
+    const templates = readFileSync(join(here, '../templates/templates.css'), 'utf8');
+    const fades = templates.match(/\.lt-tabs::after \{[^}]*\}/g) ?? [];
+    expect(fades).toHaveLength(2);
+    for (const fade of fades) expect(fade).toContain('transparent, var(--lt-ground, var(--lit-page))');
+    for (const panel of ['lt-region', 'lt-panel'])
+      expect(templates).toMatch(
+        new RegExp(`\\n\\.${panel} \\{[^}]*--lt-ground: var\\(--lit-solid-bg\\);\\s*background: var\\(--lt-ground\\);`),
+      );
+  });
+
   it('Surface is solid on the content layer by default, and glass only on nav or sheet', () => {
     expect(html(<Surface />)).toContain('data-layer="content"');
     expect(html(<Surface />)).toContain('data-material="solid"');

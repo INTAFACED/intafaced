@@ -18,7 +18,8 @@
   position: relative;
   border-radius: var(--lit-radius-panel);
   padding: var(--lit-pad-panel);
-  background: var(--lit-sheen), var(--lit-solid-bg);
+  --lt-ground: var(--lit-solid-bg);
+  background: var(--lit-sheen), var(--lt-ground);
   box-shadow: var(--lit-solid-lip), var(--lit-solid-shadow);
   isolation: isolate;
 }
@@ -38,7 +39,8 @@
 }
 .lit-surface[data-material='raised'] {
   border-radius: var(--lit-radius-tile);
-  background: var(--lit-sheen), var(--lit-solid-bg-raised);
+  --lt-ground: var(--lit-solid-bg-raised);
+  background: var(--lit-sheen), var(--lt-ground);
 }
 /* Only the corner material pools light; it reads the root glow, so nesting never dims it. */
 .lit-surface[data-material='corner'] {

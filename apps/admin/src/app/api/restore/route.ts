@@ -71,11 +71,13 @@ export async function POST(request: Request) {
   const result =
     input.action === 'start'
       ? await restoreTreasuryCall(
+          session.session.userId,
           'restore.start',
           { restoreNo: input.restoreNo, cutOff: input.cutOff, idempotencyKey: startKey(input.restoreNo) },
           accepted,
         )
       : await restoreTreasuryCall(
+          session.session.userId,
           'restore.step',
           { restoreNo: input.restoreNo, step: input.step, idempotencyKey: stepKey(input.restoreNo, input.step) },
           accepted,

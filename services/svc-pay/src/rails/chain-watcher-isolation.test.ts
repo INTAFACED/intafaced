@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   CryptoChainWatcher,
+  cursorOf,
   MemoryChainWatcherCursorStore,
   MemoryChainWatcherDeadLetterStore,
   type ChainWatcherChain,
@@ -42,6 +43,7 @@ function fakeChain(items: FinalizedInbound[]): ChainWatcherChain & { marked: str
     marked,
     refresh: async () => undefined,
     drainFinalized: () => items.filter((i) => !done.has(i)),
+    undeliveredInbound: () => items.filter((i) => !done.has(i)).map(cursorOf),
     markFinalizedEmitted: (address) => {
       marked.push(address);
       const first = items.find((i) => !done.has(i) && i.address.toLowerCase() === address.toLowerCase());
