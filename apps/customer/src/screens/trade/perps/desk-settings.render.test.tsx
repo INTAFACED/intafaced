@@ -156,6 +156,42 @@ describe('the perp desk’s settings menu', () => {
     expect(testId('perps-shortcuts')).toBeNull();
   });
 
+  it('Up, Down, Home and End move between the shortcuts’ groups, and only the chosen group is a Tab stop', () => {
+    draw();
+    openMenu();
+    act(() => testId('perps-menu-shortcuts')!.click());
+    const tabs = () => [...testId('perps-shortcuts')!.querySelectorAll<HTMLElement>('[role="tab"]')];
+    const press = (key: string, held: KeyboardEventInit = {}) =>
+      act(
+        () => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...held })),
+      );
+    /** The group's place in the list, once it is the one selected, focused and in the Tab order. */
+    const chosen = () => {
+      const at = tabs().findIndex((tab) => tab === document.activeElement);
+      expect(tabs().map((tab) => tab.getAttribute('aria-selected'))).toEqual(tabs().map((_, i) => String(i === at)));
+      expect(tabs().map((tab) => tab.tabIndex)).toEqual(tabs().map((_, i) => (i === at ? 0 : -1)));
+      return tabs()[at]?.textContent;
+    };
+    act(() => tabs()[0]!.focus());
+    expect(chosen()).toBe('General');
+    press('ArrowDown');
+    expect(chosen()).toBe('Trading');
+    press('ArrowUp');
+    expect(chosen()).toBe('General');
+    press('End');
+    expect(chosen()).toBe('Chart');
+    press('ArrowDown');
+    expect(chosen()).toBe('General');
+    press('ArrowUp');
+    expect(chosen()).toBe('Chart');
+    press('Home');
+    expect(chosen()).toBe('General');
+    // With Shift or Alt the arrows are the desk's own keys.
+    press('ArrowDown', { shiftKey: true });
+    press('ArrowRight', { altKey: true });
+    expect(chosen()).toBe('General');
+  });
+
   it('Ctrl or ⌘ with / opens the shortcuts and closes them again', () => {
     draw();
     const press = () =>
