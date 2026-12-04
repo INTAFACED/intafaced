@@ -6,6 +6,8 @@ import { Button, Segmented } from '@intafaced/ui/lit';
 import { Sheet, Table, TextField, type Column } from '@intafaced/ui/lit/templates';
 import { uiCopy } from '../../../shared/ui-copy';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
+import { usePreferences, type Preferences } from '../../../shared/preferences';
+import { stamp } from '../../../shared/time';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import {
   draftId,
@@ -985,13 +987,14 @@ const SETTLEMENTS_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
  * (J-derivatives-27 #9 #10): each as the venue records it, with its time and realised result.
  */
 function Settlements({ owner, test, arranged }: { owner: string; test: boolean; arranged: boolean }) {
+  const { timeZone } = usePreferences();
   const { t } = futuresVenueCopy.useCopy();
   const shown = useBalance();
   const venue = useVenueApi();
   const since = useMemo(() => new Date(Date.now() - SETTLEMENTS_WINDOW_MS).toISOString(), []);
   const read = useVenueRead((signal) => venue.settlements(owner, since, signal), `settlements:${owner}`, VENUE_POLL_MS);
   const rows: VenueSettlement[] = read.data?.value ?? [];
-  const sorting = useDeskTable('settlements', rows, SETTLEMENT_SORT, arranged);
+  const sorting = useDeskTable('settlements', rows, settlementSortKeys(timeZone), arranged);
   if (rows.length === 0) return null;
   return (
     <div data-testid="venue-settlements">
@@ -1045,7 +1048,7 @@ function Settlements({ owner, test, arranged }: { owner: string; test: boolean; 
           {
             key: 'time',
             label: t('Settlement time'),
-            cell: (s) => <time dateTime={s.settledAt}>{s.settledAt}</time>,
+            cell: (s) => <time dateTime={s.settledAt}>{stamp(s.settledAt, timeZone)}</time>,
             cellMarks: () => ({ 'data-cell': 'time' }),
           },
         ])}
@@ -1058,10 +1061,10 @@ function Settlements({ owner, test, arranged }: { owner: string; test: boolean; 
 }
 
 /** The settlements' sortable and filterable columns on the new perp desk. */
-const SETTLEMENT_SORT: DeskColumnKeys<VenueSettlement> = {
+const settlementSortKeys = (zone: Preferences['timeZone']): DeskColumnKeys<VenueSettlement> => ({
   market: { type: 'text', value: (s) => s.symbol },
   why: { type: 'text', value: (s) => s.kind },
   price: { type: 'decimal', value: (s) => s.price },
   realised: { type: 'decimal', value: (s) => s.realisedPnl },
-  time: { type: 'text', value: (s) => s.settledAt },
-};
+  time: { type: 'text', value: (s) => `${s.settledAt} ${stamp(s.settledAt, zone)}` },
+});
