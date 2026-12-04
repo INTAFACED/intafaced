@@ -9,6 +9,7 @@ import type { WatchlistsValue } from '@intafaced/contracts/watchlists-preference
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { TableSortsProvider } from '../../../features/trade/venue/table-sort';
 import { DeskMarkets } from './DeskMarkets';
+import { DeskIcon } from './desk-icons';
 import { tableSortsOf, type DeskSettingsRecord, type DeskSettingsValue } from './desk-settings';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import { DeskViewProvider } from '../futures/desk-view';
@@ -553,6 +554,70 @@ describe('the market search', () => {
     expect(keys()).toEqual(['Close']);
     click(button('Close'));
     expect($('[data-testid="perps-market-search"]')).toBeNull();
+  });
+
+  it('from + Add, pressing a market puts it on the list and closes; the desk keeps its market (#13057)', async () => {
+    state.lists = [
+      { id: 'mine', name: 'Majors', flag: null, sections: [{ id: 'main', title: 'Main', collapsed: false, symbols: ['BTC-PERP'] }] },
+    ] satisfies WatchlistsValue;
+    state.layoutList = 'mine';
+    render(column());
+    click($('[data-testid="perps-watchlist-add"]'));
+    const eth = search().querySelector<HTMLButtonElement>('section[aria-label="Popular"] li[data-symbol="ETH-PERP"] .pdm-hit-open')!;
+    expect(eth.getAttribute('aria-label')).toBe('Add ETH-PERP to Majors');
+    // A market already on the list is greyed out, never opened from here.
+    const btc = search().querySelector<HTMLButtonElement>('section[aria-label="Popular"] li[data-symbol="BTC-PERP"] .pdm-hit-open')!;
+    expect(btc.disabled).toBe(true);
+    expect(btc.getAttribute('aria-label')).toBe('BTC-PERP is on Majors');
+    click(eth);
+    await flush();
+    expect(chosen).toEqual([]);
+    expect($('[data-testid="perps-market-search"]')).toBeNull();
+    act(() => root!.render(column()));
+    expect(rowIds()).toEqual(['BTC-PERP', 'ETH-PERP']);
+  });
+
+  it('from + Add, a spot pair is added too, not opened on its desk', async () => {
+    state.lists = [
+      { id: 'mine', name: 'Majors', flag: null, sections: [{ id: 'main', title: 'Main', collapsed: false, symbols: [] }] },
+    ] satisfies WatchlistsValue;
+    state.layoutList = 'mine';
+    render(column());
+    click($('[data-testid="perps-watchlist-add"]'));
+    expect(search().querySelector('a')).toBeNull();
+    click(button('Add PURR-USDC to Majors'));
+    await flush();
+    expect(state.navigated).toEqual([]);
+    expect($('[data-testid="perps-market-search"]')).toBeNull();
+    act(() => root!.render(column()));
+    expect(rowIds()).toEqual(['PURR-USDC']);
+  });
+
+  it('from + Add, Escape closes the search and adds nothing', () => {
+    render(column());
+    click($('[data-testid="perps-watchlist-add"]'));
+    act(() => search().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect($('[data-testid="perps-market-search"]')).toBeNull();
+    expect(state.commits).toEqual([]);
+    expect(chosen).toEqual([]);
+  });
+
+  it('the head’s key shows a magnifier, and its search still opens a market', () => {
+    render(column());
+    expect($('[data-testid="perps-market-search-open"] svg')?.outerHTML).toBe(
+      (() => {
+        const probe = document.createElement('div');
+        const r = createRoot(probe);
+        act(() => r.render(<DeskIcon name="search" />));
+        const html = probe.innerHTML;
+        act(() => r.unmount());
+        return html;
+      })(),
+    );
+    open();
+    click(button('Open ETH-PERP'));
+    expect(chosen).toEqual(['ETH-PERP']);
+    expect(state.commits).toEqual([]);
   });
 
   it('closes on Escape', () => {
