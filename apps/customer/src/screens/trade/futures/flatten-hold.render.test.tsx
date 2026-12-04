@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueIntent, VenueMarket, VenueOrder, VenuePosition } from '../../../features/trade/venue-api';
 import type { ActionResult, RunAction } from '../../../features/trade/venue/VenueKit';
+import { savePreferences } from '../../../shared/preferences';
 import { FlattenHold } from './VenueFlatten';
 import { closeWorstPrice } from './VenueFuturesDesk';
 
@@ -172,6 +173,17 @@ describe('Flatten everything (J-derivatives-33)', () => {
     expect(verdict()?.getAttribute('data-verdict')).toBe('clear');
     expect(verdict()?.querySelector('time')?.getAttribute('dateTime')).toBe(venueReads.asOf);
     expect(onSettled).toHaveBeenCalled();
+  });
+
+  it("All clear says the time it was read in the trader's own zone, not as a UTC code (#13366)", async () => {
+    savePreferences({ timeZone: 'UTC+8' });
+    render(
+      vi.fn<RunAction>(async () => ((venueReads.positions = []), filled)),
+      [position('BTC-PERP', 'long', '0.5')],
+    );
+    await hold();
+    expect(verdict()?.querySelector('time')?.textContent).toMatch(/^28 Nov( 2026)?, 13:00 UTC\+8$/);
+    savePreferences({ timeZone: 'device' });
   });
 
   it('#3 every leg answered but the venue still lists a position: not all clear, never all clear', async () => {

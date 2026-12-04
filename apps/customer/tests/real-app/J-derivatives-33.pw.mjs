@@ -446,10 +446,15 @@ test(`${J} #3 waits for every leg to finish: "All clear" only after the venue's 
   await expect(verdict).toHaveAttribute('data-verdict', 'clear');
   await expect(verdict).toContainText('All clear');
   await expect(verdict).toContainText('reads no open position and no open order');
-  // The exact time the venue stamped its read-back, shown in the <time> element.
+  // The exact time the venue stamped its read-back is the <time> element's, its words in the trader's own clock.
   const readAt = await verdict.locator('time').getAttribute('datetime');
   expect(readAt).toBe(expectedReadAt);
-  await expect(verdict.locator('time')).toHaveText(expectedReadAt);
+  const ownClock = await page.evaluate((iso) => {
+    const at = new Date(iso);
+    const month = at.toLocaleString('en-GB', { month: 'short' });
+    return `${at.getDate()} ${month}, ${[at.getHours(), at.getMinutes()].map((n) => String(n).padStart(2, '0')).join(':')}`;
+  }, expectedReadAt);
+  await expect(verdict.locator('time')).toHaveText(ownClock);
   // The venue's own record agrees: nothing open.
   expect(await positionsOf(owner)).toEqual([]);
   expect(await openOrdersOf(owner)).toEqual([]);
