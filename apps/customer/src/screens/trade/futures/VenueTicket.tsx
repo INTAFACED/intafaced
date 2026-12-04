@@ -290,11 +290,9 @@ export function Ticket({
   const free =
     !marginAssetTaken || balances === null || backing === null ? null : (balances.find((b) => b.asset === backing)?.free ?? null);
   const bestNow = best.data?.value ?? null;
-  // The cost is in the settle asset, so only a balance of that asset backs it; any other margin asset is refused at
-  // Review, naming both, never held here by a figure in a different unit.
   const short = marginShortfall({
     cost: marginPlusOpeningFee,
-    free: marginAsset === market.quoteAsset ? free : null,
+    free,
     reduceOnly,
     side,
     size,
