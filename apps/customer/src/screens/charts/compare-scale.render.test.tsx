@@ -40,7 +40,7 @@ beforeAll(async () => {
     return new Proxy(nowhere, { get: (t, k: string) => (k in t ? t[k] : () => undefined), set: () => true });
   } as never;
   await import('../../features/trade/vendor/lightweight-charts.standalone.production.js');
-  lib = (globalThis as unknown as { LightweightCharts: Lib }).LightweightCharts;
+  lib = (globalThis as { LightweightCharts?: Lib }).LightweightCharts!;
 });
 
 const hex = (colour: string) => {
