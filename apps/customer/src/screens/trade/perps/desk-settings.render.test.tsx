@@ -52,11 +52,17 @@ function openSettings() {
   openMenu();
   act(() => testId('perps-menu-settings')!.click());
 }
-function choose(select: HTMLSelectElement, value: string) {
-  act(() => {
-    select.value = value;
-    select.dispatchEvent(new Event('change', { bubbles: true }));
-  });
+/** Picks a value from a settings list the way a person does: opens it, then presses the option. */
+function choose(list: HTMLElement, value: string) {
+  act(() => list.querySelector<HTMLButtonElement>('[role="combobox"]')!.click());
+  act(() => list.querySelector<HTMLElement>(`[role="option"][data-value="${value}"]`)!.click());
+}
+/** The values a settings list offers, in order, with their words. */
+function listed(list: HTMLElement) {
+  act(() => list.querySelector<HTMLButtonElement>('[role="combobox"]')!.click());
+  const words = [...list.querySelectorAll('[role="option"]')].map((o) => o.textContent);
+  act(() => list.querySelector<HTMLButtonElement>('[role="combobox"]')!.click());
+  return words;
 }
 
 beforeEach(() => {
@@ -208,9 +214,10 @@ describe('the settings dialog', () => {
   it('Display: the theme is dark only; accessible colours, privacy and both sounds are set, and Reset puts them back', () => {
     draw();
     openSettings();
-    const theme = q<HTMLSelectElement>('[data-testid="perps-settings-display"] select')!;
-    expect(theme.disabled).toBe(true);
-    expect([...theme.options].map((o) => o.textContent)).toEqual(['Dark']);
+    const theme = testId('perps-settings-theme')!;
+    expect(theme.querySelector<HTMLButtonElement>('[role="combobox"]')!.disabled).toBe(true);
+    expect(theme.querySelector('[role="combobox"]')!.textContent).toBe('Dark');
+    expect(theme.dataset.value).toBe('dark');
     act(() => testId('perps-settings-accessible')!.click());
     act(() => testId('perps-settings-privacy')!.click());
     act(() => testId<HTMLInputElement>('perps-settings-sound-loading')!.click());
@@ -229,22 +236,17 @@ describe('the settings dialog', () => {
     act(() => testId('perps-settings-tab-orders')!.click());
     const kinds = [...host.querySelectorAll('[data-testid="perps-settings-orders"] section')].map((s) => s.getAttribute('aria-label'));
     expect(kinds).toEqual(['Perpetuals', 'Spot', 'Options']);
-    const perp = testId<HTMLSelectElement>('perps-settings-tif-perpetual')!;
-    expect(perp.value).toBe('');
-    expect([...perp.options].map((o) => o.textContent)).toEqual([
-      'The market’s own',
-      'Good til cancelled',
-      'Immediate or cancel',
-      'Post only',
-    ]);
-    expect(testId<HTMLSelectElement>('perps-settings-unit-perpetual')!.value).toBe('base');
+    const perp = testId('perps-settings-tif-perpetual')!;
+    expect(perp.dataset.value).toBe('');
+    expect(listed(perp)).toEqual(['The market’s own', 'Good til cancelled', 'Immediate or cancel', 'Post only']);
+    expect(testId('perps-settings-unit-perpetual')!.dataset.value).toBe('base');
     choose(perp, 'IOC');
     await act(async () => undefined);
     expect(change).toHaveBeenCalledTimes(1);
     expect(held).toEqual({ chart: { mode: 'line' }, orders: { perpetual: { timeInForce: 'IOC' } } });
     draw();
-    expect(testId<HTMLSelectElement>('perps-settings-tif-perpetual')!.value).toBe('IOC');
-    choose(testId<HTMLSelectElement>('perps-settings-tif-spot')!, 'ALO');
+    expect(testId('perps-settings-tif-perpetual')!.dataset.value).toBe('IOC');
+    choose(testId('perps-settings-tif-spot')!, 'ALO');
     await act(async () => undefined);
     expect(held.orders).toEqual({ perpetual: { timeInForce: 'IOC' }, spot: { timeInForce: 'ALO' } });
     draw();
@@ -253,12 +255,33 @@ describe('the settings dialog', () => {
     expect(held).toEqual({ chart: { mode: 'line' } });
   });
 
+  it('Orders: each list is the kit’s own, not the browser’s: it opens on a press and is chosen from with the keyboard', async () => {
+    held = { chart: { mode: 'line' } };
+    draw();
+    openSettings();
+    act(() => testId('perps-settings-tab-orders')!.click());
+    const perp = testId('perps-settings-tif-perpetual')!;
+    expect(perp.querySelector('select')).toBeNull();
+    const key = perp.querySelector<HTMLButtonElement>('[role="combobox"]')!;
+    expect(key.textContent).toBe('The market’s own');
+    const down = (k: string) => act(() => key.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })));
+    down('ArrowDown');
+    expect(key.getAttribute('aria-expanded')).toBe('true');
+    expect(perp.querySelector('[role="listbox"]')).not.toBeNull();
+    down('ArrowDown');
+    down('ArrowDown');
+    down('Enter');
+    await act(async () => undefined);
+    expect(key.getAttribute('aria-expanded')).toBe('false');
+    expect(held).toEqual({ chart: { mode: 'line' }, orders: { perpetual: { timeInForce: 'IOC' } } });
+  });
+
   it('Orders: a refused write says so and keeps the saved choice; signed out, it says they stay on this device', async () => {
     change = vi.fn<DeskSettingsRecord['change']>(async () => ({ ok: false, code: 'identity.preferences_unavailable' }));
     draw();
     openSettings();
     act(() => testId('perps-settings-tab-orders')!.click());
-    choose(testId<HTMLSelectElement>('perps-settings-tif-perpetual')!, 'ALO');
+    choose(testId('perps-settings-tif-perpetual')!, 'ALO');
     await act(async () => undefined);
     expect(testId('perps-settings-orders-problem')!.textContent).toBe(
       'Not saved: identity.preferences_unavailable. Your last saved choice stands.',
