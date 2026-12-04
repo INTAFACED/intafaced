@@ -2,8 +2,9 @@
 import { test, expect } from './journey.mjs';
 import { signUp, verify } from './desk.mjs';
 import { api } from './stack.mjs';
+import { MINUTE, minuteStart } from './clock.mjs';
 import { testWalletKey } from './test-wallet.mjs';
-import { openVenueDesk, sameDecimal, venueForThisFile } from './venue.mjs';
+import { openVenueDesk, sameDecimal, testVenue, venueForThisFile } from './venue.mjs';
 
 // intafaced#12945: a resting paper option order on BTC shows on the perp desk's BTC chart as one line at its contract's
 // strike, named by the contract (TEST, a paper contract). Chart settings → Trading's "Include option orders on
@@ -14,6 +15,23 @@ const DESK = '/trade/perps?symbol=BTC-PERP';
 
 test.describe.configure({ mode: 'default' });
 venueForThisFile(test);
+
+/**
+ * TEST setup, not the flow: the simulator's BTC-PERP has no trades on a fresh stack, and a market with none shows "No
+ * trades in this period" instead of a chart. Ten TEST prints at the simulator's own 60,000 over the last ten minutes give
+ * the chart its candles; the option line is the app's own.
+ */
+async function chartCandles() {
+  const now = minuteStart(Date.now());
+  const entries = Array.from({ length: 10 }, (_, n) => ({
+    tradedAt: new Date(now - (10 - n) * MINUTE + 5_000).toISOString(),
+    price: String(59_995 + (n % 3) * 5),
+    amount: '0.001',
+    takerSide: n % 2 === 0 ? 'buy' : 'sell',
+  }));
+  const seeded = await testVenue('/test/seed-prints', { symbol: 'BTC-PERP', entries });
+  expect(seeded.status, JSON.stringify(seeded.body)).toBe(200);
+}
 
 test('a resting paper BTC call shows on the BTC chart at its strike; the switch off removes it and a reload keeps it off', async ({
   page,
@@ -41,6 +59,7 @@ test('a resting paper BTC call shows on the BTC chart at its strike; the switch 
   await page.getByRole('tab', { name: 'Orders', exact: true }).click();
   await expect(page.getByRole('button', { name: `Cancel the order for ${CONTRACT}`, exact: true })).toBeVisible();
 
+  await chartCandles();
   await page.goto(DESK);
   await expect(page.getByTestId('pc-host')).toBeVisible({ timeout: 30_000 });
 
