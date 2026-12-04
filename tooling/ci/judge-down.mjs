@@ -60,7 +60,7 @@ export function times(now = new Date()) {
 /** The issue's body: the error line, the time, the one action, and for a sign-in the exact link (OWNER 203). */
 export function issueBody({ source, line, action, signIn, signInUrl, runUrl, now = new Date() }) {
   return [
-    `The judge is down: the ${source} reviewer call failed for a reason that is not the change, so no PR gets a verdict. A PR the review can stop (a gate file, a look baseline, a journey test or shared test code) waits; any other merges on its tests and its journeys (OWNER 302). Open PRs show the pending \`judge\` status, not a red check.`,
+    `The judge is down: the ${source} reviewer call failed for a reason that is not the change, so no PR gets a verdict. A PR the review can stop (a gate file, a Customer room, a journey test or shared test code) waits; any other merges on its tests and its journeys (OWNER 302). Open PRs show the pending \`judge\` status, not a red check.`,
     '',
     `- **Error:** \`${String(line).replace(/`/g, "'")}\``,
     `- **Since:** ${times(now)}, ${runUrl}`,

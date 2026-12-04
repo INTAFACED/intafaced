@@ -216,7 +216,7 @@ export function classesTestsFind(root = TESTS) {
   const found = new Set();
   const read = (dir, all) => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      if (['node_modules', 'dist', 'look-baselines', 'render-record'].includes(entry.name)) continue;
+      if (['node_modules', 'dist', 'render-record'].includes(entry.name)) continue;
       const path = join(dir, entry.name);
       if (entry.isDirectory()) read(path, all || entry.name === 'tests');
       else if (/\.(tsx?|mjs|js)$/.test(entry.name) && (all || /\.(test|spec|pw)\.(tsx?|mjs|js)$/.test(entry.name)))
