@@ -73,6 +73,21 @@ describe('shared venue reads', () => {
     }
   });
 
+  it('funding is kept 45 s, and never past the hour it is paid at (#12839)', async () => {
+    const s = setup(true);
+    s.tick(3_600_000 - 50_000);
+    await s.venue.read({ type: 'predictedFundings' });
+    s.tick(READ_FRESH_MS.history - 1);
+    await s.venue.read({ type: 'predictedFundings' });
+    expect(s.calls).toHaveLength(1);
+    s.tick(1);
+    await s.venue.read({ type: 'predictedFundings' });
+    expect(s.calls).toHaveLength(2);
+    s.tick(5_000); // 13:00, 5 s after that read
+    await s.venue.read({ type: 'predictedFundings' });
+    expect(s.calls).toHaveLength(3);
+  });
+
   it("the account's own order or cancel drops its kept order history, so the desk shows its own action at once", async () => {
     const s = setup(true);
     await s.venue.read({ type: 'historicalOrders', user: '0xa' });

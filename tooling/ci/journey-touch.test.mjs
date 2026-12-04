@@ -407,6 +407,28 @@ test('git hooks run no journeys: nothing the journeys run executes commits, push
   assert.equal(pathKind('.githooks/pre-commit').kind, 'none');
 });
 
+test('a look baseline picture runs no journeys: nothing the journeys run executes reads one', () => {
+  const { seen } = scriptsReached();
+  const hits = [...seen].filter(
+    (f) =>
+      !f.startsWith('pnpm:') &&
+      /\.(m?[jt]sx?|cjs|mts|ya?ml|sh|json|css)$/.test(f) &&
+      existsSync(join(ROOT, f)) &&
+      /look-baselines\b(?!\.mjs)/.test(codeOf(f, readFileSync(join(ROOT, f), 'utf8'))),
+  );
+  // Both read a baseline's path, never its picture: this rule and the one definition of the path.
+  assert.deepEqual(hits.sort(), ['tooling/ci/journey-touch.mjs', 'tooling/ci/look-baselines.mjs']);
+  const png = 'apps/customer/look-baselines/venue-trade-futures/computer.png';
+  assert.deepEqual(journeyTouch([png, 'packages/ui/look-baselines/kit-buttons/phone/a.png']), { mode: 'none', full: [], files: [] });
+  assert.equal(journeyTouch([png, 'apps/customer/src/features/more/Support.tsx']).mode, 'full', 'app code beside a picture runs them');
+  for (const p of [
+    'apps/customer/look-baselines/home/room.ts',
+    'apps/customer/public/look-baselines/home/a.png',
+    'apps/customer/src/a.png',
+  ])
+    assert.equal(pathKind(p).kind, 'full', p);
+});
+
 test('a factory-only pull request (#8284’s file set) runs no journeys; app code or a journey file beside it still runs them', () => {
   const factory = [
     '.githooks/pre-commit',

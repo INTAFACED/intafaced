@@ -12,3 +12,4 @@ import '@intafaced/ui/lit/templates.css';
 import './volt.css';
 // Home's layout, in the entry so index.html's boot frame draws with it before Home's code arrives (boot-frame.pw.mjs).
 import '../features/home/screen/command.css';
+import '../features/home/screen/home-desk.css';

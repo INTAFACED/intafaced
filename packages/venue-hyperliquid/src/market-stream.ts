@@ -17,6 +17,11 @@
  *   changes, so the history comes from one REST answer (`seed`) read after the subscription went live. Every push after
  *   that keeps the series whole; a request reaching before the seeded start reads REST again and seeds the longer one.
  *   The first read waits for the subscription (`untilLive`), so it is the one that seeds.
+ * - `metaAndAssetCtxs {dex}`: every perpetual's mark, oracle, funding and volumes, the same for every desk. The
+ *   subscription (`assetCtxs`) sends a DEX's contexts every 5 to 16 s, in its listing's order, but not the listing: that
+ *   comes from the REST answer (`seed`), read again every `LISTING_FRESH_MS` and whenever the two differ in length.
+ *
+ * The first read of a market's trades also waits, for the trades sent on subscribing, and then needs no REST read.
  *
  * The socket is pinged every `PING_MS` (the venue closes a connection that sent nothing for a minute). A socket that
  * closes, errs or has answered nothing for `SILENT_MS` drops everything it held, so a read after it goes to REST until
@@ -63,6 +68,10 @@ export interface MarketStreamOptions {
 
 /** The newest book snapshot is used while it is younger than this; the venue sends one every ~3 s. */
 export const BOOK_FRESH_MS = 10_000;
+/** A DEX's contexts are used while they are younger than this; the venue sends them every 5 to 16 s (live, 4 Dec 2026). */
+export const CTXS_FRESH_MS = 30_000;
+/** How long a DEX's listing from a REST `metaAndAssetCtxs` is put beside the contexts the stream sends. */
+export const LISTING_FRESH_MS = 300_000;
 /** How many trades the REST `recentTrades` read answers (live, 28 Nov 2026). */
 export const REST_TRADES = 10;
 export const PING_MS = 15_000;
@@ -90,7 +99,7 @@ type Candle = { readonly [key: string]: Json };
 
 interface Subscription {
   readonly key: string;
-  readonly subscription: { readonly type: string; readonly coin: string; readonly interval?: string };
+  readonly subscription: { readonly type: string; readonly coin?: string; readonly interval?: string; readonly dex?: string };
   /** When the venue confirmed it; null until then. */
   liveSinceMs: number | null;
   askedMs: number;
@@ -104,6 +113,16 @@ interface Subscription {
   /** By open time; `coveredFromMs` is the earliest open time the series is whole from, null until seeded. */
   candles: Map<number, Candle>;
   coveredFromMs: number | null;
+  /** A DEX's contexts as the stream last sent them, and its listing as REST last answered it. */
+  ctxs: Part | null;
+  listing: Part | null;
+}
+
+/** One half of a `metaAndAssetCtxs` answer: its JSON text, and how many perpetuals it names. */
+interface Part {
+  readonly text: string;
+  readonly count: number;
+  readonly atMs: number;
 }
 
 const isObj = (v: unknown): v is { [key: string]: Json } => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -122,6 +141,10 @@ function subscriptionOf(body: Record<string, Json>): Asked | null {
     const type = body.type === 'l2Book' ? 'l2Book' : 'trades';
     return { key: `${type}:${body.coin}`, sub: { type, coin: body.coin } };
   }
+  if (body.type === 'metaAndAssetCtxs' && (keys === 'type' || (keys === 'dex,type' && typeof body.dex === 'string'))) {
+    const dex = typeof body.dex === 'string' ? body.dex : '';
+    return { key: `assetCtxs:${dex}`, sub: { type: 'assetCtxs', dex } };
+  }
   if (body.type === 'candleSnapshot' && keys === 'req,type' && isObj(body.req)) {
     const { coin, interval, startTime, endTime } = body.req;
     if (typeof coin !== 'string' || typeof interval !== 'string' || typeof startTime !== 'number' || typeof endTime !== 'number')
@@ -132,10 +155,24 @@ function subscriptionOf(body: Record<string, Json>): Asked | null {
 }
 
 function keyOfSubscription(s: unknown): string | null {
-  if (!isObj(s) || typeof s.type !== 'string' || typeof s.coin !== 'string') return null;
+  if (!isObj(s) || typeof s.type !== 'string') return null;
+  if (s.type === 'assetCtxs') return `assetCtxs:${typeof s.dex === 'string' ? s.dex : ''}`;
+  if (typeof s.coin !== 'string') return null;
   if (s.type === 'l2Book' || s.type === 'trades') return `${s.type}:${s.coin}`;
   if (s.type === 'candle' && typeof s.interval === 'string') return `candle:${s.coin}:${s.interval}`;
   return null;
+}
+
+/** The listing half of a REST `metaAndAssetCtxs` answer, or null when it can't be read as one. */
+function listingOf(text: string, atMs: number): Part | null {
+  let answer: unknown;
+  try {
+    answer = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const meta: unknown = Array.isArray(answer) ? answer[0] : null;
+  return isObj(meta) && Array.isArray(meta.universe) ? { text: JSON.stringify(meta), count: meta.universe.length, atMs } : null;
 }
 
 export class HyperliquidMarketStream {
@@ -154,7 +191,7 @@ export class HyperliquidMarketStream {
   private readonly subs = new Map<string, Subscription>();
   private readonly bookWatchers = new Map<string, Set<BookStreamWatcher>>();
   private readonly droppedCoins = new Set<string>();
-  /** Candle reads waiting for their subscription to be live, by its key (`untilLive`). */
+  /** Candle and trades reads waiting for their subscription, by its key (`untilLive`). */
   private readonly waiting = new Map<string, Set<() => void>>();
 
   constructor(options: MarketStreamOptions) {
@@ -200,6 +237,12 @@ export class HyperliquidMarketStream {
       return sub.book !== null && now - sub.book.atMs < BOOK_FRESH_MS ? sub.book.text : undefined;
     }
     if (sub.subscription.type === 'trades') return sub.trades === null ? undefined : JSON.stringify(sub.trades.slice(0, REST_TRADES));
+    if (sub.subscription.type === 'assetCtxs') {
+      const { ctxs, listing } = sub;
+      if (ctxs === null || listing === null || ctxs.count !== listing.count) return undefined;
+      if (now - ctxs.atMs >= CTXS_FRESH_MS || now - listing.atMs >= LISTING_FRESH_MS) return undefined;
+      return `[${listing.text},${ctxs.text}]`;
+    }
     const req = of.window;
     if (req === undefined || sub.coveredFromMs === null || req.startTime < sub.coveredFromMs) return undefined;
     const rows = [...sub.candles].filter(([t]) => t >= req.startTime && t <= req.endTime);
@@ -208,13 +251,16 @@ export class HyperliquidMarketStream {
   }
 
   /**
-   * For a candle read `answer` could not serve: resolves once its new subscription is live, so the read's REST answer seeds
-   * the series and the next desk reads nothing. Null when there is nothing to wait for; never later than `LIVE_WAIT_MS`.
+   * For a read `answer` could not serve yet: a candle read resolves once its new subscription is live, so its REST answer
+   * seeds the series and the next desk reads nothing; a trades read once the subscription has sent its trades, so `answer`
+   * serves it. Null when there is nothing to wait for; never later than `LIVE_WAIT_MS`.
    */
   untilLive(body: Record<string, Json>): Promise<void> | null {
     const of = subscriptionOf(body);
-    const sub = of?.window === undefined ? undefined : this.subs.get(of.key);
-    if (!sub || sub.liveSinceMs !== null || this.now() - sub.subscribedMs >= LIVE_WAIT_MS) return null;
+    const sub = of === null ? undefined : this.subs.get(of.key);
+    const type = sub?.subscription.type;
+    if (!sub || (type !== 'candle' && type !== 'trades')) return null;
+    if ((type === 'candle' ? sub.liveSinceMs : sub.trades) !== null || this.now() - sub.subscribedMs >= LIVE_WAIT_MS) return null;
     return new Promise((resolve) => {
       const waiters = this.waiting.get(sub.key) ?? new Set<() => void>();
       this.waiting.set(sub.key, waiters);
@@ -310,13 +356,18 @@ export class HyperliquidMarketStream {
 
   /**
    * A candle read's REST answer, begun at `startedMs`, seeds its series once its subscription is live: only an answer
-   * begun after the venue confirmed the subscription, so no push between the two is missed.
+   * begun after the venue confirmed the subscription, so no push between the two is missed. A `metaAndAssetCtxs` answer
+   * brings its DEX's listing.
    */
   seed(body: Record<string, Json>, text: string, startedMs: number): void {
     const of = subscriptionOf(body);
-    if (of === null || of.window === undefined) return;
-    const sub = this.subs.get(of.key);
-    if (!sub || sub.liveSinceMs === null || startedMs < sub.liveSinceMs || !this.socketHealthy(this.now())) return;
+    const sub = of === null ? undefined : this.subs.get(of.key);
+    if (of === null || !sub) return;
+    if (sub.subscription.type === 'assetCtxs') {
+      sub.listing = listingOf(text, startedMs);
+      return;
+    }
+    if (of.window === undefined || sub.liveSinceMs === null || startedMs < sub.liveSinceMs || !this.socketHealthy(this.now())) return;
     let rows: unknown;
     try {
       rows = JSON.parse(text);
@@ -392,6 +443,8 @@ export class HyperliquidMarketStream {
       trades: null,
       candles: new Map(),
       coveredFromMs: null,
+      ctxs: null,
+      listing: null,
     };
     this.subs.set(key, sub);
     if (this.socket.open) this.send({ method: 'subscribe', subscription });
@@ -432,6 +485,8 @@ export class HyperliquidMarketStream {
             trades: null,
             candles: new Map(),
             coveredFromMs: null,
+            ctxs: null,
+            listing: null,
           });
         }
       }
@@ -474,7 +529,8 @@ export class HyperliquidMarketStream {
 
   /** Nobody asked for it in `forMs`, and no book watcher holds it. */
   private idle(sub: Subscription, now: number, forMs: number): boolean {
-    if (sub.subscription.type === 'l2Book' && this.hasBookWatchers(sub.subscription.coin)) return false;
+    const { type, coin } = sub.subscription;
+    if (type === 'l2Book' && coin !== undefined && this.hasBookWatchers(coin)) return false;
     return now - sub.askedMs >= forMs;
   }
 
@@ -542,7 +598,7 @@ export class HyperliquidMarketStream {
         const sub = key === null ? undefined : this.subs.get(key);
         if (sub && sub.liveSinceMs === null) {
           sub.liveSinceMs = now;
-          this.release(sub.key);
+          if (sub.subscription.type === 'candle') this.release(sub.key);
         }
         return;
       }
@@ -579,6 +635,14 @@ export class HyperliquidMarketStream {
         const all = [...fresh, ...(sub.trades ?? [])];
         all.sort((a, b) => Number(b.time) - Number(a.time));
         sub.trades = all.slice(0, Math.max(REST_TRADES, 30));
+        this.release(sub.key);
+        return;
+      }
+      case 'assetCtxs': {
+        if (!isObj(payload) || !Array.isArray(payload.ctxs)) return;
+        const sub = this.subs.get(`assetCtxs:${typeof payload.dex === 'string' ? payload.dex : ''}`);
+        if (sub?.liveSinceMs == null) return;
+        sub.ctxs = { text: JSON.stringify(payload.ctxs), count: payload.ctxs.length, atMs: now };
         return;
       }
       case 'candle': {
