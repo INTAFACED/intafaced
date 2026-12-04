@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// TEST data only. Security's review dialogs (#13099): "Add passkey" says in plain words what happens next and what to
+// TEST data only. Security's review dialogs: "Add passkey" says in plain words what happens next and what to
 // press, and no review dialog shows the account's internal id, which means nothing to a person.
 const USER = '9c0d5f1e-2b3a-4c4d-8e5f-6a7b8c9d0e1f';
 const { api, none } = vi.hoisted(() => ({

@@ -566,7 +566,6 @@ export function Security() {
     if (setupFocus.current?.intent === intent) setupFocus.current.pending = true;
     void coordinated(intent, () => dispatch(intent));
   }
-  // The account id is a support reference: it is shown beside an unconfirmed request, never in a review dialog (#13099).
   function references(owner: string | undefined, request?: string, credential?: string) {
     if (!owner && !request && !credential) return null;
     return (
