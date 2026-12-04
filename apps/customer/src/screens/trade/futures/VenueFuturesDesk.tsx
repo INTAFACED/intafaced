@@ -56,6 +56,7 @@ import {
   type VenueAccount,
 } from '../../../features/trade/venue/VenueKit';
 import { VenueSessionPanel, useDeskSession } from '../../../features/trade/venue/VenueSession';
+import { AllVenuesPositions } from '../../../features/trade/positions/AllVenuesPositions';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
 import { VenueRoutes } from './VenueRoutes';
@@ -659,7 +660,7 @@ function Contracts({
     run,
     onBreakeven: (symbol: string) => void breakeven.run(symbol),
     breakevenBusy: breakeven.busy,
-    desk: { onTrade: toTicketField },
+    desk: { onTrade: toTicketField, allVenues: <AllVenuesPositions status={status} run={run} /> },
   });
   const question = betaRooms() ? <BetaMoveFromReads owner={owner} /> : null;
   const blotter = (

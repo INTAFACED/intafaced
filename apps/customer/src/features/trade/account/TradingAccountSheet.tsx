@@ -72,12 +72,14 @@ export function TradingAccountSheet({ status, onClose }: { status: VenueUp; onCl
 interface Venue {
   readonly id: string | undefined;
   readonly name: string;
+  /** The chain it pays a withdrawal on, as it declares it; null when it declares none. */
+  readonly withdrawalChainId: number | null;
 }
 
 function venuesOf(status: VenueUp): Venue[] {
   const listed = (status.venues ?? []).filter((v): v is typeof v & { venueId: string } => v.venueId !== null);
-  if (listed.length === 0) return [{ id: undefined, name: status.venue.displayName }];
-  return listed.map((v) => ({ id: v.venueId, name: v.displayName ?? v.venueId }));
+  if (listed.length === 0) return [{ id: undefined, name: status.venue.displayName, withdrawalChainId: status.withdrawalChainId ?? null }];
+  return listed.map((v) => ({ id: v.venueId, name: v.displayName ?? v.venueId, withdrawalChainId: v.withdrawalChainId ?? null }));
 }
 
 function AsOf({ iso, t }: { iso: string | null | undefined; t: T }) {

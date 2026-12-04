@@ -17,6 +17,12 @@ import { HL_TESTNET_API_URL, assertTestnetUrl } from './signing.js';
  */
 
 export const HL_TESTNET_VENUE_ID = 'hyperliquid-testnet';
+/**
+ * The chain the test network's bridge pays a withdrawal (`withdraw3`) on: Arbitrum Sepolia, where its deposits are made
+ * too. A move that forwards what arrived to a pay-in on another chain can't finish, so it is refused before anything is
+ * signed (INTAFACED/intafaced#13178).
+ */
+export const HL_TESTNET_BRIDGE_CHAIN_ID = 421_614;
 /** The most orders one `cancel_orders` names on this venue: ours, as Hyperliquid publishes none (see the descriptor). */
 export const HL_CANCELS_PER_ACTION = 20;
 /** Hyperliquid's own rules on `scheduleCancel` (exchange endpoint, "Schedule cancel (dead man's switch)"). */
@@ -407,6 +413,7 @@ export abstract class HyperliquidCore {
       ordersPerAction: HL_ORDERS_PER_ACTION,
       replacesCarryBuilderFee: false,
       withdrawalAssets: { [PERP_QUOTE]: PERP_COLLATERAL_ASSET },
+      withdrawalChainId: HL_TESTNET_BRIDGE_CHAIN_ID,
     };
     refuseTestVenueOutsideTest(this.venue, options.appEnv, options.betaPosture);
     this.fetchImpl = options.fetch ?? (globalThis.fetch as unknown as FetchLike);

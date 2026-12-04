@@ -296,8 +296,8 @@ const KINDS: readonly DeskMarketKind[] = [...DESK_MARKET_KINDS].sort((a, b) => N
 
 /**
  * Orders: one block per market kind the venue trades, each with its default time in force and amount type, then options
- * with theirs. The tickets on this desk, the spot desk's and the options room's start from them. Only the perpetual ticket
- * takes its size in dollars. Signed out, they are kept on this device.
+ * with theirs. The tickets on this desk, the spot desk's and the options room's start from them.
+ * Signed out, they are kept on this device.
  */
 function OrdersPage({ record }: { record: DeskSettingsRecord }) {
   const { t } = perpsSettingsCopy.useCopy();
@@ -350,12 +350,11 @@ function OrdersPage({ record }: { record: DeskSettingsRecord }) {
               <div className="lo-order-label">{t('Amount type')}</div>
               <OverlaySelect
                 label={`${t('Amount type')}, ${name}`}
-                value={kind === 'perpetual' && value.orders?.perpetual?.sizeUnit === 'quote' ? 'quote' : 'base'}
+                value={value.orders?.[kind]?.sizeUnit === 'quote' ? 'quote' : 'base'}
                 options={[
                   { value: 'base', label: t('Unit base') },
-                  ...(kind === 'perpetual' ? [{ value: 'quote', label: t('Unit quote') }] : []),
+                  { value: 'quote', label: t('Unit quote') },
                 ]}
-                disabled={kind !== 'perpetual'}
                 testId={`perps-settings-unit-${kind}`}
                 onChange={(next) => void write((v) => withOrderDefault(v, kind, { sizeUnit: next === 'quote' ? 'quote' : 'base' }))}
               />
