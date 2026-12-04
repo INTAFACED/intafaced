@@ -1,5 +1,5 @@
 import { keccak256, toHex } from 'viem';
-import { abs, add, compare, div, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { abs, add, compare, div, max, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   assertSignatureMatches,
   assertSignerMaySign,
@@ -353,16 +353,31 @@ function triggerWire(
   return { isMarket: intent.type === 'market', triggerPx: toWire(trigger.price), tpsl: trigger.role === 'take_profit' ? 'tp' : 'sl' };
 }
 
-function heldAgainst(state: Json | null, coin: string, side: 'buy' | 'sell'): Amount {
+/**
+ * What a new order on `side` of `coin` may still close: the position it is against, less what this account's resting
+ * opening orders on the same coin and side already close of it (`frontendOpenOrders`). Reduce-only and trigger orders
+ * hold no closing share, as on the TEST venue (`closingPart`).
+ */
+function heldAgainst(state: Json | null, openOrders: Json | null, coin: string, side: 'buy' | 'sell'): Amount {
   if (state === null) return ZERO;
+  let held = ZERO;
   for (const ap of arr(obj(state, 'clearinghouseState').assetPositions, 'assetPositions')) {
     const p = obj(obj(ap, 'assetPosition').position, 'position');
     if (str(p.coin, 'position coin') !== coin) continue;
     const szi = amt(p.szi, 'szi');
     const against = side === 'sell' ? compare(szi, ZERO) > 0 : compare(szi, ZERO) < 0;
-    return against ? abs(szi) : ZERO;
+    held = against ? abs(szi) : ZERO;
+    break;
   }
-  return ZERO;
+  if (held === ZERO || openOrders === null) return held;
+  let claimed = ZERO;
+  for (const raw of arr(openOrders, 'open orders')) {
+    const o = obj(raw, 'open order');
+    if (str(o.coin, 'open order coin') !== coin || o.reduceOnly === true || o.isTrigger === true) continue;
+    if (str(o.side, 'open order side') !== (side === 'buy' ? 'B' : 'A')) continue;
+    claimed = add(claimed, amt(o.sz, 'open order sz'));
+  }
+  return max(ZERO, sub(held, claimed));
 }
 
 /**
@@ -381,7 +396,8 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
    *
    * Our readings of the venue's rules, each to be confirmed on the live testnet run (project-state #1789):
    * - the lock: a spot buy holds its quote notional, a spot sell its base, a perp order the notional that opens or adds
-   *   to a position over the account's leverage (none to close one), as `openOrders` reports a resting order's lock;
+   *   to a position over the account's leverage (none to close one, and only what the account's resting orders on that
+   *   side do not already close), as `openOrders` reports a resting order's lock;
    * - the fee asset: spot fees in the asset received, perp fees in the perp collateral; our builder fee in the same;
    * - the role: taker when the order meets the book's resting levels now or is IOC/market, maker otherwise.
    * The venue publishes no pre-trade liquidation price, so it is `known: false`.
@@ -398,13 +414,13 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
     if (!perp && intent.reduceOnly) throw refusal(venueId, 'not_offered', 'reduce-only is for perpetuals');
 
     const user = this.user(account);
-    const [book, fees, assetData, held] = await Promise.all([
+    const dex: Record<string, Json> = m.dex ? { dex: m.dex.name } : {};
+    const [book, fees, assetData, held, resting] = await Promise.all([
       this.info({ type: 'l2Book', coin: m.coin }),
       this.info({ type: 'userFees', user }),
       perp ? this.info({ type: 'activeAssetData', user, coin: m.coin }) : Promise.resolve(null),
-      perp && !intent.reduceOnly
-        ? this.info({ type: 'clearinghouseState', user, ...(m.dex ? { dex: m.dex.name } : {}) })
-        : Promise.resolve(null),
+      perp && !intent.reduceOnly ? this.info({ type: 'clearinghouseState', user, ...dex }) : Promise.resolve(null),
+      perp && !intent.reduceOnly ? this.info({ type: 'frontendOpenOrders', user, ...dex }) : Promise.resolve(null),
     ]);
 
     // Walk the contra side's resting levels that cross the limit, best price first.
@@ -459,7 +475,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       if (!data.leverage) throw refusal(venueId, 'leverage_not_set', `${m.symbol}: the venue reports no leverage for this account`);
       const lev = obj(data.leverage, 'leverage');
       const leverageX = int(lev.value, 'leverage value');
-      const opening = intent.reduceOnly ? ZERO : sub(intent.amount, min(intent.amount, heldAgainst(held, m.coin, intent.side)));
+      const opening = intent.reduceOnly ? ZERO : sub(intent.amount, min(intent.amount, heldAgainst(held, resting, m.coin, intent.side)));
       const initialMargin = opening === ZERO ? ZERO : div(mul(intent.price, opening, 'ceil'), parseAmount(String(leverageX)), 'ceil');
       lock = { asset: PERP_COLLATERAL_ASSET, amount: initialMargin };
       perpetual = {
