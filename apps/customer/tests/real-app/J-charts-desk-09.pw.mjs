@@ -566,7 +566,10 @@ test(`${J} #2 chooses the bid, the ask or the last trade as the source, adds con
     (r) => /notify\.alerts\b/.test(r.url()) && r.request().method() === 'GET' && r.ok(),
     () => page.reload(),
   );
-  const four = alertsIn(await (await fourListed).json());
+  const fourAnswer = await fourListed;
+  const four = alertsIn(await fourAnswer.json());
+  const bearer = fourAnswer.request().headers().authorization;
+  expect(bearer, "the page's own session signs its calls").toMatch(/^Bearer /);
   const ids = watches.map(({ held }) => four.find((a) => cents(a.targetPrice) === cents(held))?.id);
   for (const id of ids) expect(id, 'each of the four is saved').toBeTruthy();
   // The sweep runs every few seconds. Right after one lands, the four moves go out together, through the same call the
@@ -574,19 +577,14 @@ test(`${J} #2 chooses the bid, the ask or the last trade as the source, adds con
   const sweptBefore = await lastSweepAt();
   await expect.poll(lastSweepAt, { timeout: SWEEP_MS, intervals: [100] }).not.toBe(sweptBefore);
   const sweptAt = await lastSweepAt();
-  const moves = await page.evaluate(
-    (edits) =>
-      Promise.all(
-        edits.map(({ id, targetPrice }) =>
-          fetch('/api/notify/trpc/notify.updateAlert', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            credentials: 'same-origin',
-            body: JSON.stringify({ id, targetPrice }),
-          }).then((r) => r.status),
-        ),
-      ),
-    watches.map(({ level }, i) => ({ id: ids[i], targetPrice: level })),
+  const moves = await Promise.all(
+    watches.map(({ level }, i) =>
+      fetch(`${EDGE}/api/notify/trpc/notify.updateAlert`, {
+        method: 'POST',
+        headers: { origin: ORIGIN, authorization: bearer, 'content-type': 'application/json' },
+        body: JSON.stringify({ id: ids[i], targetPrice: level }),
+      }).then((r) => r.status),
+    ),
   );
   expect(moves, 'the four moves were saved').toEqual([200, 200, 200, 200]);
   expect(await lastSweepAt(), 'no sweep finished while the four moved').toBe(sweptAt);
@@ -752,7 +750,9 @@ test(`${J} #7 creates one alert for every market in a watchlist; a market added 
 
   // A market added to the list later: the next sweep gives it the same alert, once. The sweep runs every few seconds, so the
   // add is made ready first and saved right after a sweep lands; the list is read straight after, before the next sweep.
+  const signed = page.waitForRequest((r) => /\/api\//.test(r.url()) && /^Bearer /.test(r.headers().authorization ?? ''));
   await page.goto(CHART);
+  const bearer = (await signed).headers().authorization;
   await expect.poll(async () => await watchlists().getAttribute('data-status'), "the person's saved lists were read").toBe('ready');
   await watchlists().getByRole('searchbox', { name: 'Add a market', exact: true }).fill('ifc');
   const add = watchlists().getByRole('button', { name: 'Add IFC/USDT', exact: true });
@@ -765,11 +765,12 @@ test(`${J} #7 creates one alert for every market in a watchlist; a market added 
   await add.click();
   await saved;
   // Still before the next sweep: the list's new market has no alert yet, so nothing but a sweep can add it.
-  const rightAfter = await page.evaluate(() =>
-    fetch(`/api/notify/trpc/notify.alerts?input=${encodeURIComponent(JSON.stringify({ limit: 100 }))}`, {
-      credentials: 'same-origin',
-    }).then((r) => r.json()),
-  );
+  const rightAfter = await fetch(`${EDGE}/api/notify/trpc/notify.alerts?input=${encodeURIComponent(JSON.stringify({ limit: 100 }))}`, {
+    headers: { origin: ORIGIN, authorization: bearer },
+  }).then((r) => {
+    expect(r.status, 'the list read right after the add').toBe(200);
+    return r.json();
+  });
   expect(await lastSweepAt(), 'no sweep ran between the add and that read').toBe(before);
   expect(
     alertsIn(rightAfter).filter((a) => cents(a.targetPrice) === cents(level)),
