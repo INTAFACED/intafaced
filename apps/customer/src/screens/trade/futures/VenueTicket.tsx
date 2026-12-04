@@ -568,10 +568,10 @@ export function Ticket({
         setProblem(r('Order above cap unsplit', { venue: status.venue.displayName, cap: split.capLabel }));
       } else if (!reduceOnly && exits.length > 0) {
         setProblemCode('trade.venue.order_above_venue_max');
-        setProblem(r('Split exits refused', { venue: status.venue.displayName, cap: split.capLabel, parts: String(split.parts.length) }));
+        setProblem(r('Split exits refused', { venue: status.venue.displayName, cap: split.capLabel, count: String(split.parts.length) }));
       } else {
         setProblemCode('trade.venue.order_above_venue_max');
-        setProblem(r('Order above cap', { venue: status.venue.displayName, cap: split.capLabel, parts: String(split.parts.length) }));
+        setProblem(r('Order above cap', { venue: status.venue.displayName, cap: split.capLabel, count: String(split.parts.length) }));
         setSplitOffer({
           parts: split.parts,
           capLabel: split.capLabel,
@@ -645,7 +645,11 @@ export function Ticket({
     if (splitOffer.parts.length > most) {
       setProblemCode('trade.venue.not_offered');
       return setProblem(
-        r('Split too many', { parts: String(splitOffer.parts.length), venue: status.venue.displayName, max: String(most) }),
+        r('Split too many', {
+          parts: r('Split order count', { count: splitOffer.parts.length }),
+          venue: status.venue.displayName,
+          max: r('Split order count', { count: most }),
+        }),
       );
     }
     const actionKey = keys.split(owner, market.symbol, draftId(Date.now(), counter.current++));
@@ -1237,20 +1241,20 @@ export function Ticket({
           <p>
             {r('Split body', {
               cap: offer.capLabel,
-              parts: String(offer.parts.length),
+              count: String(offer.parts.length),
               sizes: offer.parts.map((x) => `${x} ${market.baseAsset}`).join(', '),
               price: offer.price,
               quote: market.quoteAsset,
             })}
           </p>
           <Button tone="primary" disabled={bandRefusal !== null} onClick={() => void openSplitReview()}>
-            {r('Split button', { parts: String(offer.parts.length) })}
+            {r('Split button', { count: String(offer.parts.length) })}
           </Button>
         </section>
       ) : null}
       {splitPlaced ? (
         <div role="status" data-testid="venue-split-placed" className="lt-callout lt-stack-tight">
-          <h3 className="lt-strong">{r('Split placed heading', { parts: String(splitPlaced.count) })}</h3>
+          <h3 className="lt-strong">{r('Split placed heading', { count: String(splitPlaced.count) })}</h3>
           <ul>
             {splitPlaced.legs.map((leg, i) => (
               <li key={`${i}:${leg.size}:${leg.price}`}>

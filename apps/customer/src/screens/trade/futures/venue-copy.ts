@@ -23,12 +23,15 @@ export const MARKET_RULE_WORDS = {
   // that applies where the venue publishes none (the INTAFACED edge's own limit, as it is in force).
   'Self trade rule': 'When your order meets your own resting order',
   'Order rate': 'Order rate limit',
-  rate_edge: 'This venue publishes no order rate limit, so the INTAFACED edge limit applies: {max} requests per {window} from one address',
+  rate_edge: {
+    one: 'This venue publishes no order rate limit, so the INTAFACED edge limit applies: {count} request per {window} from one address',
+    other: 'This venue publishes no order rate limit, so the INTAFACED edge limit applies: {count} requests per {window} from one address',
+  },
   rate_edge_off: 'This venue publishes no order rate limit, and the INTAFACED edge limit is switched off, so no limit of ours applies',
   rate_edge_unknown: 'This venue publishes no order rate limit; the INTAFACED edge did not say its own limit',
   rate_loading: 'Reading the INTAFACED edge limit',
-  window_seconds: '{n} seconds',
-  window_ms: '{n} milliseconds',
+  window_seconds: { one: '{count} second', other: '{count} seconds' },
+  window_ms: { one: '{count} millisecond', other: '{count} milliseconds' },
   // A stock perpetual's home market and the venue's off-hours mode (J-derivatives-27): the venue's words, labelled.
   'Home market': 'Home market',
   session_open: '{home}: open, as the venue reports it',
@@ -107,8 +110,13 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Order kind trailingStop': 'Trailing stop',
   Flatten: 'Flatten everything',
   Flattening: 'Flattening…',
-  'Flatten how':
-    'Hold 0.65 s: cancels your {orders} open orders and closes your {positions} positions reduce-only at market, within {pct}% of the mark.',
+  'Flatten open orders': { one: '{count} open order', other: '{count} open orders' },
+  'Flatten positions': { one: '{count} position', other: '{count} positions' },
+  'Flatten how': 'Hold 0.65 s: cancels your {orders} and closes your {positions} reduce-only at market, within {pct}% of the mark.',
+  'Flatten how orders': 'Hold 0.65 s: cancels your {orders}. You hold no position to close.',
+  'Flatten how positions':
+    'Hold 0.65 s: closes your {positions} reduce-only at market, within {pct}% of the mark. You have no open order to cancel.',
+  'Flatten how nothing': 'Nothing to cancel or close.',
   'Flatten unread': 'Your positions could not be read from the venue, so Flatten waits: it never counts positions it has not read.',
   'Flatten session signs': 'Your trading session signs each one: no wallet prompt.',
   'Flatten wallet signs': 'Your wallet asks you to sign each one.',
@@ -189,8 +197,14 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Lot size': 'Lot size',
   'Lot size value': '{lot} {base} per lot',
   'Tick size': 'Tick size',
-  'Tick size figures': '{tick}, at most {figures} significant figures in a price that is not whole',
-  'Tick size figures at mark': '{tick}, at most {figures} significant figures in a price that is not whole: a step of {step} at {mark}',
+  'Tick size figures': {
+    one: '{tick}, at most {count} significant figure in a price that is not whole',
+    other: '{tick}, at most {count} significant figures in a price that is not whole',
+  },
+  'Tick size figures at mark': {
+    one: '{tick}, at most {count} significant figure in a price that is not whole: a step of {step} at {mark}',
+    other: '{tick}, at most {count} significant figures in a price that is not whole: a step of {step} at {mark}',
+  },
   'Max leverage': 'Most leverage',
   'Mark price': 'Mark price',
   Funding: 'Funding',
