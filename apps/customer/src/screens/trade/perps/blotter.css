@@ -98,6 +98,30 @@
   gap: 0.25rem;
 }
 
+/* Place again on a finished order shows over its row where a pointer can hover it, and whenever it has the
+   keyboard's focus; a touch screen, which cannot hover, always shows it. */
+@media (hover: hover) {
+  .pd-blotter tbody tr:not(:hover):not(:focus-within) td[data-cell='again'] button {
+    opacity: 0;
+  }
+}
+/* A phone's stacked card draws the Place again cell only when it holds the key, so an order with none ends at its time. */
+@container room (max-width: 599px) {
+  .pd-blotter[data-testid='perps-recent-orders'] .lt-table tbody td[data-cell='again']:not(:has(button)) {
+    display: none;
+  }
+}
+/* On a desk wide enough for the table, the button is pinned over the end edge of its row, however far the figures
+   are scrolled, as an open order's Edit and Cancel are; the figures stay readable under it until it shows. */
+@container room (min-width: 600px) {
+  .pd-blotter[data-testid='perps-recent-orders'] .lt-table tbody td[data-cell='again'] {
+    position: sticky;
+    inset-inline-end: 0;
+    padding-inline: 0.25rem;
+    background: transparent;
+  }
+}
+
 /* The panel is the box, so its lists start at its title. */
 .pd-panel-body .pd-blotter {
   container: blotter / inline-size;
@@ -299,5 +323,31 @@
     .pd-blotter .lt-table-scroll .lt-table tbody td {
       font-size: 0.8571rem;
     }
+  }
+}
+
+/* A phone, or a narrow window: each key of the order ticket and the positions takes a press 44px tall (3.1429rem at the
+   desk's 14px root) at the size it is drawn, in an unseen box that tall over it (issue 13112; the ticket's rows are
+   spaced for it in ticket.css). A disclosure's key is the kit's, already that tall, its ::after its + mark. A position's
+   keys that fold onto a second line sit 44px apart, centre to centre (each is 2rem tall), so their boxes never meet. */
+.pd {
+  --pd-touch: 3.1429rem;
+}
+@container room (max-width: 1023px) {
+  .pd
+    :is([data-testid='perps-ticket'], .pd-blotter, .lo-ticket-top)
+    :is(button, [role='tab'], [role='radio']):not(.lt-disclosure-head > button) {
+    position: relative;
+  }
+  .pd
+    :is([data-testid='perps-ticket'], .pd-blotter, .lo-ticket-top)
+    :is(button, [role='tab'], [role='radio']):not(.lt-disclosure-head > button)::after {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    inset-block: min(0rem, calc((100% - var(--pd-touch)) / 2));
+  }
+  .pd-blotter td[data-cell='actions'] > bdi {
+    row-gap: calc(var(--pd-touch) - 2rem);
   }
 }
