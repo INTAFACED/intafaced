@@ -65,6 +65,8 @@ export interface ChartLook {
   openOrders: boolean;
   orderKinds: Record<OrderKind, boolean>;
   openPositions: boolean;
+  /** Resting option orders drawn on their underlying's chart, each at its contract's strike. */
+  optionOrders: boolean;
   pnlUnit: PnlUnit;
   stackLabels: boolean;
   candleBody: boolean;
@@ -100,6 +102,7 @@ export const DEFAULT_CHART_LOOK: ChartLook = {
   openOrders: true,
   orderKinds: { market: true, limit: true, stopMarket: true, stopLimit: true, trailingStop: true },
   openPositions: true,
+  optionOrders: true,
   pnlUnit: 'amount',
   stackLabels: true,
   candleBody: true,

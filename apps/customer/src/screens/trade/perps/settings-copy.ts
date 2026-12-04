@@ -139,6 +139,9 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Time scale note': 'The times along the chart’s foot.',
   'Order button': 'Order button',
   'Order button note': 'The desk places orders from its ticket; the chart has no order button of its own.',
+  'Option orders': 'Include option orders on underlying',
+  'Option orders note':
+    'Each resting option order on this market’s asset is drawn as a dashed line at its contract’s strike, named by the contract. Paper contracts say TEST.',
   'Shortcuts title': 'Keyboard shortcuts',
   'Shortcuts close': 'Close keyboard shortcuts',
   'Shortcut groups': 'Shortcut groups',
