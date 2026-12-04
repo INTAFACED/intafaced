@@ -249,8 +249,31 @@ export const STUDIES: readonly StudyDef[] = [
 export const studyDef = (kind: StudyKind): StudyDef => STUDIES.find((s) => s.kind === kind)!;
 
 /** The colour tokens a study can take. The desk's own chart uses the same tokens. */
-export const PALETTE = ['ma-1', 'ma-2', 'ma-3', 'lime', 'up', 'down', 'fg', 'fg-2'] as const;
+export const PALETTE = ['ma-1', 'ma-2', 'ma-3', 'lime', 'up', 'down', 'fg', 'fg-2', 'link-2', 'link-3', 'link-4'] as const;
 export type PaletteToken = (typeof PALETTE)[number];
+
+/**
+ * The colours added studies take in turn, each told apart from the others and from the candles. Pink (`ma-2`) is not one:
+ * MACD's signal and Stochastic's %D are drawn in it, beside the study's own line.
+ */
+export const STUDY_COLOURS: readonly PaletteToken[] = ['ma-1', 'ma-3', 'link-2', 'fg', 'link-3', 'link-4', 'fg-2'];
+
+/** The colours the settings offer, by name. `lime` is drawn as white, so it is not offered beside it. */
+export const COLOUR_NAMES = {
+  'ma-1': 'Amber',
+  'link-3': 'Yellow',
+  'ma-2': 'Pink',
+  'link-4': 'Rose',
+  'ma-3': 'Cyan',
+  'link-2': 'Violet',
+  fg: 'White',
+  'fg-2': 'Grey',
+  up: 'Up colour',
+  down: 'Down colour',
+} as const satisfies Partial<Record<PaletteToken, string>>;
+
+/** The custom property a colour token is read from. */
+export const colourVar = (token: string): string => `--${token.startsWith('link-') ? 'lit' : 'if'}-${token}`;
 
 export const SOURCE_NAMES: readonly string[] = SOURCES;
 
