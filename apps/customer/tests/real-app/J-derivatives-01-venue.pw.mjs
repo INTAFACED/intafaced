@@ -539,9 +539,32 @@ async function closeAll(page, { owner, wallet }, afterFirst = async () => {}) {
     if (req.method() === 'POST' && req.url().endsWith('/api/v1/venue/submit'))
       submits.push(res.json().then((answer) => ({ body: req.postDataJSON(), answer })));
   });
+  // Every write the desk makes to the venue door: none may leave before the close's review is confirmed.
+  const writes = [];
+  const onWrite = (req) => {
+    if (req.method() === 'POST' && /\/api\/v1\/venue\/(prepare|submit)$/.test(req.url())) writes.push(req.url());
+  };
+  page.on('request', onWrite);
   const signed = wallet.requests.length;
   await close.getByRole('textbox').fill('40');
-  await close.getByRole('button', { name: 'Close 40%' }).evaluate((b) => {
+  await close.getByRole('button', { name: 'Close 40%' }).click();
+  // The review names the size, the side, the worst price and the fees, and nothing is prepared, signed or sent.
+  const review = page.getByTestId('venue-close-review');
+  await expect(review).toBeVisible({ timeout: 15_000 });
+  await expect(line(review, 'close-size')).toHaveAttribute('data-value', '0.04');
+  await expect(line(review, 'close-size')).toContainText('0.04 BTC');
+  await expect(line(review, 'close-side')).toHaveAttribute('data-value', 'sell');
+  await expect(line(review, 'close-side')).toContainText('Sell, reduce-only, at the market');
+  const worst = await line(review, 'worst-price').getAttribute('data-value');
+  expect(worst).toMatch(/^\d+(\.\d+)?$/);
+  await expect(line(review, 'worst-price')).toContainText('USDC');
+  await expect(line(review, 'venue-fee')).toContainText(/^\d[\d,]*(\.\d+)? USDC$/);
+  await expect(line(review, 'builder-fee')).toContainText(/^\d[\d,]*(\.\d+)? USDC$/);
+  expect(writes).toEqual([]);
+  expect(wallet.requests.length - signed).toBe(0);
+  page.off('request', onWrite);
+  // Confirm pressed twice in the same moment: one close id, one signature, one order.
+  await review.getByRole('button', { name: 'Confirm close', exact: true }).evaluate((b) => {
     b.click();
     b.click();
   });
@@ -555,6 +578,7 @@ async function closeAll(page, { owner, wallet }, afterFirst = async () => {}) {
   await afterFirst(first);
   await close.getByRole('textbox').fill('100');
   await close.getByRole('button', { name: 'Close 100%' }).click();
+  await page.getByTestId('venue-close-review').getByRole('button', { name: 'Confirm close', exact: true }).click();
   await continueInWallet(page);
   await expect(close).toHaveCount(0, { timeout: 15_000 });
   expect((await venueRecord(owner, '/positions')).value).toEqual([]);
