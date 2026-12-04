@@ -1,6 +1,6 @@
-import { node, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { node, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
-import { connectDemoWallet, LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
+import { LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
 import { DEMO_NOW, demoAnswer } from '../../../../../tests/demo-world/index.mjs';
 
 useDemoNode();
@@ -47,7 +47,7 @@ for (const [width, height] of [
       return route.fulfill({ status: answer.status, json: { ...answer.json, value } });
     });
     await page.goto('/trade/perps');
-    await connectDemoWallet(page, { signedIn: true });
+    await connectDeskWallet(page);
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 
     const ticket = page.getByTestId('perps-ticket');
@@ -80,7 +80,7 @@ for (const [width, height] of [
     // The balance unread: an unknown is never read as zero, so the same too-big order is not held on it.
     unread = true;
     await page.reload();
-    await connectDemoWallet(page, { signedIn: true });
+    await connectDeskWallet(page);
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
     await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill('59000');
     await size.fill('1');

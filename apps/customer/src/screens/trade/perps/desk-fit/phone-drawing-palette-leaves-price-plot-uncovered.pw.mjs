@@ -1,6 +1,6 @@
-import { routeDeskSettings, node, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { routeDeskSettings, node, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
-import { connectDemoWallet, LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
+import { LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
 
 useDemoNode();
 
@@ -19,7 +19,7 @@ test('desk at 390x844: the drawing palette leaves the price plot uncovered so ta
   await routeDeskSettings(page);
 
   await page.goto('/trade/perps');
-  await connectDemoWallet(page, { signedIn: true });
+  await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 
   const chart = page.getByTestId('perps-chart');

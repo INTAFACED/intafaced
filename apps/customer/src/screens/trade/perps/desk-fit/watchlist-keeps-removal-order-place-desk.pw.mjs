@@ -1,6 +1,6 @@
-import { publishLiveFigures, routeDeskSettings, node, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { publishLiveFigures, routeDeskSettings, node, showPart, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
-import { connectDemoWallet, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
+import { prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
 
 useDemoNode();
 
@@ -25,7 +25,7 @@ for (const { width, height } of [
       { id: 'majors', name: 'Majors', flag: null, sections: [{ id: 'main', title: 'Main', collapsed: false, symbols }] },
     ]);
     await page.goto('/trade/perps');
-    await connectDemoWallet(page, { signedIn: true });
+    await connectDeskWallet(page);
     if (width < 1024) await showPart(page, 'Markets');
 
     const panel = page.getByTestId('perps-markets');
