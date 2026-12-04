@@ -358,13 +358,7 @@ export function PerpsFrame(parts: DeskParts) {
           ? desk.panels.map((panel) => createPortal(<LayoutPanel {...panelProps} panel={panel} />, boxOf(boxKey(panel)), boxKey(panel)))
           : null}
         {footPair ? (
-          <div
-            className="xd-phone-bar pd-foot-pair"
-            role="group"
-            aria-label={t('Ticket')}
-            data-testid="venue-phone-bar"
-            data-obscures="bottom"
-          >
+          <div className="pd-foot-pair" role="group" aria-label={t('Ticket')} data-testid="venue-phone-bar" data-obscures="bottom">
             <Button tone="up" onClick={() => parts.toTicketOn(parts.market)('buy')}>
               {t('Long')}
             </Button>
