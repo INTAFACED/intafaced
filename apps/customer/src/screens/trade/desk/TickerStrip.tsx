@@ -43,8 +43,8 @@ function MaintenanceStat({ window, zone }: { window: NonNullable<DeskMarket['mai
       : when.kind === 'hours'
         ? when.n === 1
           ? t('Maintenance in one hour')
-          : t('Maintenance in hours', { n: when.n })
-        : t('Maintenance in minutes', { n: when.n });
+          : t('Maintenance in hours', { count: when.n })
+        : t('Maintenance in minutes', { count: when.n });
   return (
     <div data-testid="dk-maintenance">
       <dt>{text}</dt>

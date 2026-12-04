@@ -94,7 +94,7 @@ export function CancelMany({
           setOutcome(batchOutcome(result.data));
           cancelled = result.data.results.filter((row) => row.status === 'success' && row.orderId).map((row) => row.orderId as string);
         } else if (result.code === 'trade.batch_too_large') {
-          setOutcome({ kind: 'all', tone: 'bad', text: t('Cancel batch too many', { max: BATCH_CANCEL_MAX }) });
+          setOutcome({ kind: 'all', tone: 'bad', text: t('Cancel batch too many', { count: BATCH_CANCEL_MAX }) });
         } else {
           setOutcome({ kind: 'all', tone: 'bad', text: t('Cancel all uncertain') });
         }
@@ -180,7 +180,7 @@ export function CancelMany({
                 'selected',
                 chosen.length > 0 ? t('Cancel scope selected', { count: chosen.length }) : t('Cancel scope selected none'),
                 chosen.length === 0 || chosen.length > BATCH_CANCEL_MAX,
-                chosen.length > BATCH_CANCEL_MAX ? t('Cancel batch too many', { max: BATCH_CANCEL_MAX }) : undefined,
+                chosen.length > BATCH_CANCEL_MAX ? t('Cancel batch too many', { count: BATCH_CANCEL_MAX }) : undefined,
               )}
               {option('spot', t('Cancel scope spot'), false, t('Cancel scope spot note'))}
               {option('everything', t('Cancel scope everything'))}
