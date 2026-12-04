@@ -4,7 +4,6 @@ import { SessionProvider } from './features/session/session';
 import { EmbeddedWalletAnnouncer, answerSessionKeyAsks } from './features/protocol';
 import './shared/styles.css';
 import './app/redesign.css';
-import './app/shell.css';
 import './app/lit-look-styles';
 import { App } from './app/App';
 import { LitLookRoot, applyLookSurfaces } from './app/LitLookRoot';

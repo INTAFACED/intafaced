@@ -210,7 +210,7 @@ describe('chart stage', () => {
         plan: (before) => (before ? { kind: 'update', from: before.length - 1 } : { kind: 'reset' }),
         points: () => ({ points: bars.map((b) => b.t), report: null }),
       });
-      useCentredBar(stage.chart, focus);
+      useCentredBar(stage.chart, focus, (index) => index);
       return null;
     }
     const bars = [{ t: 1 }, { t: 2 }];

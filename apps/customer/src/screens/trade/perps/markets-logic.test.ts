@@ -2,20 +2,33 @@
 // search's Recent and Popular groups and its filters, and the recent picks kept in this browser.
 import { describe, expect, it } from 'vitest';
 import type { VenueMarket } from '../../../features/trade/venue-api';
+import type { TickerRow } from '../../../data';
+import { pressSort, sortRowsBy, type SortState } from '@intafaced/ui/lit/templates';
+import { sortableOf } from '../../../features/trade/venue/table-view';
 import {
   dailyFigures,
+  DESK_ROW_KEYS,
   deskPathOf,
+  FAVOURITES_LIST,
+  GAINERS_LIST,
   isVenueList,
+  listOfTab,
+  LOSERS_LIST,
+  moversOf,
   PERPS_LIST,
   SPOT_LIST,
-  pressedSort,
   readRecent,
   rememberRecent,
   rowOf,
   rowsOf,
   searchGroups,
-  sortDeskRows,
+  moversOpening,
+  tabOf,
+  type DeskRow,
 } from './markets-logic';
+
+/** The list's rows in one sort, through the desk tables' one pipe. */
+const sortDeskRows = (rows: readonly DeskRow[], sort: SortState | null) => sortRowsBy(rows, sortableOf(DESK_ROW_KEYS), sort ? [sort] : []);
 
 function market(symbol: string, kind: 'perpetual' | 'spot', fig: { mark?: string; rate?: string; oi?: string } = {}): VenueMarket {
   return {
@@ -71,6 +84,54 @@ describe('rows', () => {
   });
 });
 
+describe('the tabs', () => {
+  const day = (changePct24h: string | null) => ({ changePct24h }) as TickerRow;
+  const TICKERS = {
+    'BTC-PERP': day('0.0125'),
+    'ETH-PERP': day('-0.04'),
+    'SOL-PERP': day('0.31'),
+    'PURR-USDC': day('0'),
+  };
+  const rows = rowsOf(['BTC-PERP', 'ETH-PERP', 'SOL-PERP', 'PURR-USDC'], LISTING, TICKERS);
+  const ids = (list: { id: string }[]) => list.map((r) => r.id);
+
+  it('Gainers holds the risers only, biggest rise first; Losers the fallers, biggest fall first; unmoved in neither', () => {
+    expect(ids(sortDeskRows(moversOf(rows, 'gainers'), moversOpening('gainers')))).toEqual(['SOL-PERP', 'BTC-PERP']);
+    expect(ids(sortDeskRows(moversOf(rows, 'losers'), moversOpening('losers')))).toEqual(['ETH-PERP']);
+  });
+
+  it('a change the venue publishes none of, or that is not a decimal, is in neither list', () => {
+    const unread = rowsOf(['BTC-PERP', 'ETH-PERP'], LISTING, { 'BTC-PERP': day(null), 'ETH-PERP': day('n/a') });
+    expect(moversOf(unread, 'gainers')).toEqual([]);
+    expect(moversOf(unread, 'losers')).toEqual([]);
+  });
+
+  it('a header the person presses sorts the movers instead', () => {
+    expect(ids(sortDeskRows(moversOf(rows, 'gainers'), { columnId: 'market', direction: 'asc' }))).toEqual(['BTC-PERP', 'SOL-PERP']);
+  });
+
+  it('each tab has its own list, kept with the layout; Favourites opens the person’s first list, or an empty one', () => {
+    expect([PERPS_LIST, GAINERS_LIST, LOSERS_LIST, FAVOURITES_LIST, 'mine'].map(tabOf)).toEqual([
+      'all',
+      'gainers',
+      'losers',
+      'favourites',
+      'favourites',
+    ]);
+    expect(listOfTab('all', 'mine')).toBe(PERPS_LIST);
+    expect(listOfTab('gainers', 'mine')).toBe(GAINERS_LIST);
+    expect(listOfTab('losers', null)).toBe(LOSERS_LIST);
+    expect(listOfTab('favourites', 'mine')).toBe('mine');
+    expect(listOfTab('favourites', null)).toBe(FAVOURITES_LIST);
+  });
+
+  it('on the spot desk, All is the spot list and keeps its tab', () => {
+    expect(tabOf(SPOT_LIST)).toBe('all');
+    expect(listOfTab('all', 'mine', SPOT_LIST)).toBe(SPOT_LIST);
+    expect(listOfTab('gainers', 'mine', SPOT_LIST)).toBe(GAINERS_LIST);
+  });
+});
+
 describe('the sort', () => {
   it('ranks open interest by value: fewer bitcoin, worth more, above more ether', () => {
     const listing = [
@@ -86,12 +147,12 @@ describe('the sort', () => {
       { columnId: 'price', direction: 'desc' as const },
       { columnId: 'price', direction: 'asc' as const },
     ];
-    expect(pressedSort(null, down)).toEqual(down);
-    expect(pressedSort(down, up)).toEqual(up);
-    expect(pressedSort(up, down)).toBeNull();
+    expect(pressSort([], { columnId: 'price', type: DESK_ROW_KEYS.price!.type })).toEqual([down]);
+    expect(pressSort([down], { columnId: 'price', type: DESK_ROW_KEYS.price!.type })).toEqual([up]);
+    expect(pressSort([up], { columnId: 'price', type: DESK_ROW_KEYS.price!.type })).toEqual([]);
     const name = { columnId: 'market', direction: 'asc' as const };
-    expect(pressedSort(up, name)).toEqual(name);
-    expect(pressedSort({ ...name, direction: 'desc' }, name)).toBeNull();
+    expect(pressSort([up], { columnId: 'market', type: DESK_ROW_KEYS.market!.type })).toEqual([name]);
+    expect(pressSort([{ ...name, direction: 'desc' }], { columnId: 'market', type: DESK_ROW_KEYS.market!.type })).toEqual([]);
   });
 });
 
