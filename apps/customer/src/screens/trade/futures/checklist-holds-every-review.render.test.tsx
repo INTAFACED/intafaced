@@ -101,6 +101,7 @@ function renderSplit(reduceOnly: boolean, onConfirm: () => void) {
         run={vi.fn<RunAction>()}
         result={null}
         checklist={CHECKLIST}
+        dailyLoss={null}
         onConfirm={onConfirm}
         onClose={vi.fn()}
       />,
