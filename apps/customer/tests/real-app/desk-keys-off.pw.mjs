@@ -42,6 +42,7 @@ async function pressDeskKeys(page) {
   await page.keyboard.press('Shift+B');
   await page.keyboard.press('Shift+S');
   await page.keyboard.down('f');
+  // oxlint-disable-next-line garden/no-wait-for-timeout -- F is held past the flatten hold's 0.65 s: the hold's own length, no event to await
   await page.waitForTimeout(1_000);
   await page.keyboard.up('f');
   await page.keyboard.press(',');
