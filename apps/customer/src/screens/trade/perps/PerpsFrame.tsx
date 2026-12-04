@@ -1108,7 +1108,8 @@ function Border({
       onKeyDown={(e) => {
         const back = axis === 'cols' ? 'ArrowLeft' : 'ArrowUp';
         const on = axis === 'cols' ? 'ArrowRight' : 'ArrowDown';
-        if (e.key !== back && e.key !== on) return;
+        const shortcut = e.altKey || e.ctrlKey || e.metaKey;
+        if ((e.key !== back && e.key !== on) || shortcut) return;
         e.preventDefault();
         setDesk(moveBorder(desk, split.path, split.at + (e.key === on ? 1 : -1)));
       }}
