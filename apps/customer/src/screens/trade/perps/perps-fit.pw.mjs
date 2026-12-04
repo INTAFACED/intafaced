@@ -412,6 +412,7 @@ const OPTIONS_CATALOGUE = {
       openInterest: '845',
       volume: '312',
       chanceOfProfit: { buy: '0.2178', sell: '0.7805' },
+      delta: '0.3301',
       test: true,
       quoteReason: 'no_quote_feed',
     })),
@@ -449,14 +450,28 @@ for (const { width, height } of [
     await shot('options-chain');
     // Every figure is whole, its TEST label included.
     const cells = await contract.getByRole('cell').evaluateAll((all) => all.map((el) => [el.textContent, el.scrollWidth - el.clientWidth]));
-    expect(cells.slice(2, 5)).toEqual([
+    expect(cells.slice(2, 6)).toEqual([
       ['312 TEST', 0],
       ['845 TEST', 0],
       ['21.8% TEST', 0],
+      ['0.3301 TEST', 0],
     ]);
-    await chain.locator('[data-symbol="TEST-BTC-25DEC26-60000-C"]').getByRole('button', { name: 'Order ticket for' }).click();
+    // Side, type and expiry show above the chain with nothing pressed first.
+    await expect(chain.getByRole('group', { name: 'Buy or sell' })).toBeVisible();
+    await expect(chain.getByRole('group', { name: 'Call or put' })).toBeVisible();
+    await expect(chain.getByLabel('Expiry')).toBeVisible();
+    // A press anywhere on the row opens its ticket on one contract at the ask, with the mark and ask under the price.
+    await contract.locator('.chain-strike').click();
     const ticket = page.getByTestId('perps-option-ticket');
-    await ticket.getByLabel('Size in contracts').fill('1');
+    await expect(ticket.getByLabel('Size in contracts')).toHaveValue('1');
+    await expect(ticket.getByLabel('Limit price')).toHaveValue('1890');
+    await expect(ticket.getByTestId('perps-option-quote')).toHaveText('Mark 1,860 TEST · Ask 1,890 TEST');
+    await ticket.getByRole('button', { name: 'Close the option ticket' }).click();
+    await expect(ticket).toBeHidden();
+    // Enter on the row, as on a key, opens it too.
+    await contract.focus();
+    await page.keyboard.press('Enter');
+    await expect(ticket).toBeVisible();
     await ticket.getByLabel('Limit price').fill('500');
     await shot('option-ticket');
     const box = await ticket.boundingBox();
@@ -467,6 +482,11 @@ for (const { width, height } of [
     // Long and Short at a phone's foot fill the perpetual ticket: not while the option ticket is shown.
     await expect(page.getByTestId('venue-phone-bar')).toBeHidden();
     await ticket.getByRole('button', { name: 'Close the option ticket' }).click();
+    // / puts focus in the desk's market search.
+    await page.locator('body').click({ position: { x: 1, y: 1 } });
+    await page.keyboard.press('/');
+    await expect(page.locator('.pd-room .pd-panel-search input:visible').first()).toBeFocused();
+    await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Simulated returns', exact: true }).click();
     await expect(chain.getByText('60,500 TEST')).toBeVisible();
     const line = await chain.getByRole('img', { name: 'Line chart of the result at expiry' }).boundingBox();

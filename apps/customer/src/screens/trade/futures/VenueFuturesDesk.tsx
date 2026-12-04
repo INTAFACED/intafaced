@@ -182,6 +182,10 @@ function Desk({
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
   const markets = useVenueRead((signal) => venue.markets(signal), 'venue-markets', 5_000);
+  const lastListing = useRef<VenueMarket[] | null>(null);
+  if (markets.data) lastListing.current = markets.data.value;
+  const kept = lastListing.current;
+  const listing = markets.data?.value ?? (kept && markets.failure ? kept.map(withoutFigures) : null);
   if (!status.available) {
     return (
       <div data-testid="if-futures" className="lt-stack" data-venue="on">
@@ -191,7 +195,7 @@ function Desk({
       </div>
     );
   }
-  const perps = (markets.data?.value ?? []).filter((m) => m.kind === 'perpetual');
+  const perps = (listing ?? []).filter((m) => m.kind === 'perpetual');
   const down = markets.failure?.code === 'trade.venue.venue_down';
   const header = <VenueHeader status={status} title={t('Futures on venue')} />;
   const alerts = (
@@ -206,12 +210,12 @@ function Desk({
       {alerts}
     </>
   );
-  if (markets.data && perps.length > 0)
+  if (listing && perps.length > 0)
     return (
       <div data-testid="if-futures" className="xd" data-venue="on">
         <Contracts
           status={status}
-          listing={markets.data.value}
+          listing={listing}
           perps={perps}
           requested={requested}
           head={head}
@@ -239,6 +243,18 @@ function Desk({
       </div>
     </div>
   );
+}
+
+/** A market with every live figure taken out: its specs alone, for a desk whose markets read has gone stale. */
+function withoutFigures(market: VenueMarket): VenueMarket {
+  return {
+    ...market,
+    mark: { known: false },
+    funding: { known: false },
+    feed: { known: false },
+    ...(market.openInterest ? { openInterest: { known: false } } : {}),
+    ...(market.priceBand ? { priceBand: { known: false } } : {}),
+  };
 }
 
 /**
@@ -319,18 +335,34 @@ function Contracts({
   const { t } = futuresVenueCopy.useCopy();
   const listed = (symbol: string | null) => perps.find((m) => m.symbol === symbol)?.symbol;
   const [chosen, setChosen] = useState<string>(listed(requested) ?? perps[0]!.symbol);
+  const [unlisted, setUnlisted] = useState<string | null>(requested !== null && !listed(requested) ? requested : null);
   const [addressed, setAddressed] = useState(requested);
   if (addressed !== requested) {
     setAddressed(requested);
-    setChosen(listed(requested) ?? perps[0]!.symbol);
+    if (requested !== null && !listed(requested)) {
+      setUnlisted(requested);
+      setChosen(perps[0]!.symbol);
+    } else if (requested !== chosen) {
+      setUnlisted(null);
+      setChosen(listed(requested) ?? perps[0]!.symbol);
+    }
   }
-  const choose = (symbol: string) => {
-    setChosen(symbol);
+  if (!listed(chosen)) {
+    setUnlisted(chosen);
+    setChosen(perps[0]!.symbol);
+  }
+  const addressTo = (symbol: string, replace = false) => {
     const search = new URLSearchParams(location.search);
     search.set('symbol', symbol);
-    navigate(`${location.pathname}?${search.toString()}${location.hash}`);
+    navigate(`${location.pathname}?${search.toString()}${location.hash}`, replace);
+  };
+  const choose = (symbol: string) => {
+    setChosen(symbol);
+    setUnlisted(null);
+    addressTo(symbol);
   };
   const market = perps.find((m) => m.symbol === chosen) ?? perps[0]!;
+  useWhenSet(requested !== null && !listed(requested) ? market.symbol : null, (symbol) => addressTo(symbol, true));
   useOwnMadeWalletConnectedOnEveryDevice();
   const owner = useOwner();
   const { hideBalances, events } = useDeskView();
@@ -420,6 +452,25 @@ function Contracts({
     choose(shown.symbol);
     holdTicket();
   };
+  const heldUnlisted = unlisted ? positionsNow.find((p) => p.symbol === unlisted && parseAmount(p.size) !== 0n) : undefined;
+  const toUnlistedPosition = () => {
+    const row = heldUnlisted
+      ? document.querySelector<HTMLElement>(`[data-testid="venue-positions"] tr[data-symbol="${CSS.escape(heldUnlisted.symbol)}"]`)
+      : null;
+    if (!row) return;
+    holdInView(row);
+    (row.querySelector<HTMLElement>('button:not([disabled])') ?? row).focus({ preventScroll: true });
+  };
+  const unlistedNotice = unlisted ? (
+    <p className="lt-note lt-note-bad" role="alert" data-testid="venue-market-unlisted" data-symbol={unlisted}>
+      {t('Market not listed', { gone: unlisted, shown: market.symbol })}{' '}
+      {heldUnlisted ? (
+        <Button tone="quiet" size="sm" data-testid="venue-market-unlisted-position" onClick={toUnlistedPosition}>
+          {t('Go to unlisted position', { symbol: heldUnlisted.symbol })}
+        </Button>
+      ) : null}
+    </p>
+  ) : null;
   const toTicketField = () => {
     needTicket();
     holdTicket();
@@ -594,6 +645,7 @@ function Contracts({
           alerts: (
             <>
               {alerts}
+              {unlistedNotice}
               {entryExits}
             </>
           ),
@@ -630,6 +682,7 @@ function Contracts({
         instrument={
           <div className="lt-stack-tight">
             {head}
+            {unlistedNotice}
             {entryExits}
             <VenueTopRow {...topRow} />
           </div>

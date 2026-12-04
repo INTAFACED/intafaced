@@ -1750,6 +1750,14 @@ export interface UserVenueMarket {
   readonly kind: 'spot' | 'perpetual';
   readonly baseAsset: string;
   readonly quoteAsset: string;
+  /**
+   * The balance (`UserVenueBalance.asset`, as `balances` names it) whose free amount pays a new order's margin on this
+   * market, set by the adapter from its own name for that account: a perpetual always names one (Hyperliquid's perp
+   * account is `USDC-PERP`, never its spot `USDC`); a spot market, which takes no margin, is `null`. A screen reads
+   * the margin available from this row and never guesses it from the quote asset; a row the balances leave out is not
+   * read, never zero.
+   */
+  readonly marginBalance: string | null;
   /** What this venue offers on this market. Anything else refuses `not_offered`. */
   readonly orderTypes: readonly VenueOrderType[];
   readonly timeInForce: readonly VenueTimeInForce[];

@@ -79,6 +79,7 @@ describe('user-venue wire', () => {
       kind: 'perpetual',
       baseAsset: 'XAU',
       quoteAsset: 'USDC',
+      marginBalance: 'USDC',
       orderTypes: ['limit', 'market'],
       timeInForce: ['GTC', 'IOC'],
       marginModes: ['isolated'],
