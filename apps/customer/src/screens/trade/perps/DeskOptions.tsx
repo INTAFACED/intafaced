@@ -68,7 +68,7 @@ const chainKeptSchema = z
   .partial()
   .strict();
 export type ChainKept = z.infer<typeof chainKeptSchema>;
-export const keptChain = (value: unknown): ChainKept => {
+const keptChain = (value: unknown): ChainKept => {
   const read = chainKeptSchema.safeParse(value);
   return read.success ? read.data : {};
 };

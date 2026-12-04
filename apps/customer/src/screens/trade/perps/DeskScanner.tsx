@@ -80,7 +80,7 @@ const scanKeptSchema = savedScreenSchema
   .extend({ sort: savedScreenSchema.shape.sort.unwrap().nullable(), screen: z.string().nullable() })
   .strict();
 export type ScanKept = z.infer<typeof scanKeptSchema>;
-export const keptScan = (value: unknown): ScanKept | null => {
+const keptScan = (value: unknown): ScanKept | null => {
   const read = scanKeptSchema.safeParse(value);
   return read.success ? read.data : null;
 };
