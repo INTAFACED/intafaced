@@ -3,6 +3,7 @@ import {
   VenueRefusalError,
   type AsOf,
   type MaybeKnown,
+  type PlaceUserOrderIntent,
   type UserVenueAccount,
   type UserVenueAccountMode,
   type VenueAccountMode,
@@ -60,6 +61,7 @@ import {
   type HyperliquidTestnetOptions,
   type Json,
 } from './core.js';
+import { heldPosition, liquidationAfterFill } from './margin.js';
 import {
   BUILDER_FEE_CAP_BPS,
   DEFAULT_MAX_OPEN_ORDERS,
@@ -173,6 +175,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         mark: known(m.kind === 'perpetual' ? marks.get(m.coin) : undefined),
         funding: known(m.kind === 'perpetual' ? fundings.get(m.coin) : undefined),
         openInterest: mainDexOpenInterest(m, openInterests),
+        marginTiers: known(m.marginTiers ?? undefined),
       };
       // What this adapter does not read from the venue: `market-terms.ts`, never here. Who listed a HIP-3 market is read
       // with the listing: the DEX's own name for itself (`perpDexs` fullName).
@@ -609,9 +612,55 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         usedMargin: amt(summary.totalMarginUsed, 'totalMarginUsed'),
         maintenanceMargin: maintenance,
         marginRatio: compare(equity, ZERO) > 0 ? { known: true, value: div(maintenance, equity, 'ceil') } : { known: false },
+        crossAvailable: await this.crossAvailable(account, p),
       },
       typeof p.time === 'number' ? p.time : undefined,
     );
+  }
+
+  /**
+   * What the account's cross positions can lose before the venue liquidates them, beside `state`, the `clearinghouseState`
+   * they are in: their cross value less their maintenance requirement in standard mode; in a unified account, where spot
+   * USDC backs them, the venue's own figure for it (`tokenToAvailableAfterMaintenance`, USDC is token 0). Not known in
+   * portfolio margin, or when a read fails: it never holds up what it is shown beside.
+   */
+  protected async crossAvailable(account: UserVenueAccount, state: { [key: string]: Json }): Promise<MaybeKnown<Amount>> {
+    try {
+      const mode = await this.reportedMode(account);
+      if (mode === 'standard' && state.crossMarginSummary !== undefined) {
+        const value = amt(obj(state.crossMarginSummary, 'crossMarginSummary').accountValue, 'cross accountValue');
+        return { known: true, value: sub(value, amt(state.crossMaintenanceMarginUsed, 'crossMaintenanceMarginUsed')) };
+      }
+      if (mode === 'unified') {
+        const spot = obj(await this.info({ type: 'spotClearinghouseState', user: this.user(account) }), 'spotClearinghouseState');
+        const rows = Array.isArray(spot.tokenToAvailableAfterMaintenance) ? spot.tokenToAvailableAfterMaintenance : [];
+        const usdc = rows.find((row) => Array.isArray(row) && row[0] === 0);
+        if (Array.isArray(usdc)) return { known: true, value: amt(usdc[1], 'USDC available after maintenance') };
+      }
+    } catch (error) {
+      this.warn(`venue account: cross margin left not known: ${messageOf(error)}`);
+    }
+    return { known: false };
+  }
+
+  /** The liquidation price once the order has filled, or not known where the venue's answers lack a figure it rests on. */
+  protected async liquidationAfter(
+    account: UserVenueAccount,
+    m: HlMarket,
+    read: { intent: PlaceUserOrderIntent; state: { [key: string]: Json }; isolatedX: number | null; cost: Amount; fees: Amount },
+  ): Promise<MaybeKnown<Amount>> {
+    const { intent } = read;
+    const held = heldPosition(read.state, m.coin);
+    if (!m.marginTiers || !held) return { known: false };
+    const available: MaybeKnown<Amount> = read.isolatedX === null ? await this.crossAvailable(account, read.state) : { known: false };
+    if (read.isolatedX === null && !available.known) return { known: false };
+    return liquidationAfterFill({
+      tiers: m.marginTiers,
+      held,
+      order: { side: intent.side, amount: intent.amount, cost: read.cost, fees: read.fees, reduceOnly: intent.reduceOnly },
+      margin: available.known ? { mode: 'cross', available: available.value } : { mode: 'isolated', leverageX: read.isolatedX ?? 1 },
+      priceStep: unit(PERP_MAX_DECIMALS - m.szDecimals),
+    });
   }
 
   /**
