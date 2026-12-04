@@ -153,7 +153,7 @@ export function handshake(host, { port = 443, groups, ca = tls.rootCertificates,
 }
 
 /** A failed hybrid-only handshake that ended in a TLS alert or a TLS-layer error is the server refusing the group. */
-export const isTlsRefusal = (r) => !r.ok && /^ERR_SSL_/.test(r.code);
+export const isTlsRefusal = (r) => !r.ok && String(r.code).startsWith('ERR_SSL_');
 
 /**
  * One host: a default handshake (does it answer, and with which certificate), then one offering the hybrid group alone.
@@ -227,7 +227,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 /** A fact from a venue's public docs: null is not read; anything else must carry a URL source and a YYYY-MM-DD date. */
 export function docsFact(venueId, name, fact) {
   if (fact == null) return { status: 'not read', reason: "not yet read from the venue's public docs" };
-  if (typeof fact.source !== 'string' || !/^https:\/\//.test(fact.source) || !DATE.test(String(fact.date))) {
+  if (typeof fact.source !== 'string' || !fact.source.startsWith('https://') || !DATE.test(String(fact.date))) {
     throw new Error(`venues.json: ${venueId}.facts.${name} needs an https source and a YYYY-MM-DD date`);
   }
   if (name === 'accountSignature') {
