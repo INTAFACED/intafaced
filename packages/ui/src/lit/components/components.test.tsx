@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { components, roleNames, typeRoles } from '../contracts.js';
@@ -827,7 +828,7 @@ describe('a disabled main action', () => {
 
 describe('a tooltip’s timing', () => {
   it('opens after 500ms and closes after 200ms, as the redesign’s do', () => {
-    const provider = TooltipProvider({ children: null }) as unknown as { props: { delay: number; closeDelay: number } };
+    const provider: ReactElement<{ delay?: number; closeDelay?: number }> = TooltipProvider({ children: null });
     expect(provider.props).toMatchObject({ delay: 500, closeDelay: 200 });
   });
 });
