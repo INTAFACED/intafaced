@@ -12,6 +12,8 @@ import {
   type DeskWorkspaceV2,
 } from '@intafaced/contracts/desk-layouts-preferences';
 import { TestMark } from '../../../features/trade/venue/VenueKit';
+import type { TableViews } from '../../../features/trade/venue/table-view';
+import { readTableView, withTableView } from './table-views';
 import { useUnverified } from '../../../features/trade/venue/public-reads';
 import { useRunning } from '../../../shared/running';
 import { layoutsCopy, refusalKey } from '../desk/saved-layouts-copy';
@@ -117,7 +119,7 @@ export function PerpsFrame(parts: DeskParts) {
   const names = presetNames(t);
   const presets = presetIdsOf(parts.kind);
   const oneChart = parts.chartPanel !== undefined;
-  const { book, layouts: held, unkept, problem, hidden } = useLayoutsDesk();
+  const { book, layouts: held, unkept, problem, hidden, drawnAs } = useLayoutsDesk();
   const [first] = useState(() => book.firstOf(firstLayouts(names, markets, presets)));
   const state: PerpLayouts = held ?? first;
   const setState = (next: PerpLayouts | ((held: PerpLayouts) => PerpLayouts)) =>
@@ -150,6 +152,8 @@ export function PerpsFrame(parts: DeskParts) {
     ),
   );
   const setDesk = (next: DeskWorkspaceV2) => setState((held) => withDesk(held, next));
+  const updateDesk = (change: (now: DeskWorkspaceV2) => DeskWorkspaceV2) =>
+    setState((held) => withDesk(held, change(activeLayout(held).desk)));
   const applyLink = (change: LinkChange) => {
     setDesk(change.desk);
     if (change.order && change.order.symbol !== parts.market.symbol) parts.choose(change.order.symbol);
@@ -163,7 +167,7 @@ export function PerpsFrame(parts: DeskParts) {
   const [gallery, setGallery] = useState(false);
   const [drag, setDrag] = useState<Drag | null>(null);
   const boxOf = usePanelBoxes();
-  const boxKey = (panel: DeskPanel) => (panel.type === 'order-entry' ? panel.type : `${layout.id}:${panel.id}`);
+  const boxKey = (panel: DeskPanel) => (panel.type === 'order-entry' ? panel.type : `${drawnAs[layout.id] ?? layout.id}:${panel.id}`);
   const layer = useRef<HTMLDivElement | null>(null);
   const bell = useRef<HTMLButtonElement | null>(null);
   const order = desk.panels.find((panel) => panel.type === 'order-entry');
@@ -205,6 +209,7 @@ export function PerpsFrame(parts: DeskParts) {
     layer,
     setDesk,
     settle,
+    updateDesk,
     applyLink,
     drag,
     setDrag,
@@ -742,6 +747,7 @@ type PanelProps = {
   setDesk: (next: DeskWorkspaceV2) => void;
   /** Keeps a layout a panel was moved or resized to, then settles each panel from its old place and size. */
   settle: (next: DeskWorkspaceV2) => void;
+  updateDesk: (change: (now: DeskWorkspaceV2) => DeskWorkspaceV2) => void;
   applyLink: (change: LinkChange) => void;
   drag: Drag | null;
   setDrag: (next: Drag | null) => void;
@@ -875,6 +881,7 @@ function LayoutPanel({
   layer,
   setDesk,
   settle,
+  updateDesk,
   applyLink,
   drag,
   setDrag,
@@ -882,6 +889,15 @@ function LayoutPanel({
   panel,
 }: PanelProps & { panel: DeskPanel }) {
   const { t } = perpsCopy.useCopy();
+  const tables = panel.settings.tables;
+  const views: TableViews = {
+    of: (table) => readTableView(tables, table),
+    keep: (table, view) =>
+      updateDesk((now) => {
+        const held = now.panels.find((one) => one.id === panel.id);
+        return held ? withSettings(now, panel.id, { tables: withTableView(held.settings, table, view) }) : now;
+      }),
+  };
   const [deviceView, setDeviceView] = useChartView(panel.id);
   const chartView: ChartViewState = [
     viewOfSettings(panel.settings) ?? deviceView,
@@ -1022,6 +1038,7 @@ function LayoutPanel({
       head={head}
       testId={testId}
       type={panel.type}
+      views={views}
       account={onAccount(panel)}
       title={TITLED.includes(panel.type) ? name : undefined}
       mark={isRecent(desk, panel) ? <TestMark test={parts.status.test} /> : undefined}
