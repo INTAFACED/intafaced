@@ -97,6 +97,7 @@ export function VenueHeader({ status, title, feeLine }: { status: VenueUp; title
 
 // The wallet panel is drawn from the Volt kit in its own file, so a room that shows it draws only from the kit.
 export { WalletBar } from './WalletBar';
+export { useOwnMadeWalletConnectedOnEveryDevice } from './own-wallet';
 
 /** The connected wallet's address, lowercase, which is the venue account's owner; null until connected on the right network. */
 export function useOwner(): string | null {

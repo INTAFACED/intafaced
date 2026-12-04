@@ -321,6 +321,16 @@ function fitToWindow(el: HTMLDivElement | null) {
   return () => watch.disconnect();
 }
 
+function scrollShownTabIntoStrip(key: HTMLButtonElement | null) {
+  const tab = key?.parentElement;
+  const strip = tab?.parentElement;
+  if (!tab || !strip) return;
+  const t = tab.getBoundingClientRect();
+  const s = strip.getBoundingClientRect();
+  const past = t.right > s.right ? t.right - s.right : t.left < s.left ? t.left - s.left : 0;
+  if (past !== 0) strip.scrollBy({ left: past });
+}
+
 /**
  * The layout tabs at the start of the top bar (S10): one per layout, the shown one lit, each with its own menu (rename,
  * delete); then + opens the new-layout popover: start from scratch, or from one of the presets. + sits after the
@@ -363,6 +373,7 @@ function LayoutTabs({
                 tone="bare"
                 className="tab-main"
                 aria-current={shown ? 'true' : undefined}
+                ref={shown ? scrollShownTabIntoStrip : undefined}
                 title={i < 8 ? t('Layout key', { n: i + 1 }) : undefined}
                 onClick={() => move((held) => switchTo(held, one.id))}
               >

@@ -347,6 +347,11 @@
     block-size: auto;
     min-block-size: 2rem;
   }
+  /* One Long and Short on a phone: the book's, under the chart with its size. The bar's own two show only
+     while the book is hidden. */
+  .pdc[data-book='open'] .order-bar > :is(.buy-btn, .short-btn) {
+    display: none;
+  }
   /* The readout has its own row, with every figure. */
   .order-bar > .ohlc {
     flex: 1 0 100%;

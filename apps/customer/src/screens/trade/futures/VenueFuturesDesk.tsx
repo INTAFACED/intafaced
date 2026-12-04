@@ -41,6 +41,7 @@ import {
   keepsDraft,
   useAsOfText,
   useOwner,
+  useOwnMadeWalletConnectedOnEveryDevice,
   useTradingAddress,
   useVenueAccount,
   useVenueActions,
@@ -330,6 +331,7 @@ function Contracts({
     navigate(`${location.pathname}?${search.toString()}${location.hash}`);
   };
   const market = perps.find((m) => m.symbol === chosen) ?? perps[0]!;
+  useOwnMadeWalletConnectedOnEveryDevice();
   const owner = useOwner();
   const { hideBalances, events } = useDeskView();
   const account = useVenueAccount(owner, { positions: true });
@@ -547,12 +549,13 @@ function Contracts({
     breakevenBusy: breakeven.busy,
     desk: frame ? { onTrade: toTicketField } : undefined,
   });
+  const betaQuestion = betaRooms() ? owner ? <BetaMoveWhenTraded account={account} /> : <BetaMoveFromReads /> : null;
   const blotter = (
     <div className="lt-stack">
       {owner ? <Blotter {...blotterProps(owner)} /> : null}
       {owner && status.routes ? <PrimaryLeverageRoutes symbol={market.symbol} owner={owner} side={side} run={run} /> : null}
       {owner ? <VenueAccountPanel status={status} owner={owner} /> : null}
-      {betaRooms() ? owner ? <BetaMoveWhenTraded account={account} /> : <BetaMoveFromReads /> : null}
+      {frame ? null : betaQuestion}
     </div>
   );
   const specs = (
@@ -615,7 +618,7 @@ function Contracts({
           ) : null,
           specs,
         })}
-        {phoneBar}
+        {betaQuestion}
       </DeskSigningContext.Provider>
     );
   return (
