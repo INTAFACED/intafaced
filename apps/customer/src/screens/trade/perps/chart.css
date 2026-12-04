@@ -54,10 +54,59 @@
 .chart-header > .pd-head-search {
   margin-inline-start: -0.714285714rem;
 }
+/* A part of the row with no room for all of it goes on to a second line, which is not shown: the figures give way first
+   (the change, then the price), then the keys come closer together, and the market's name last, to its magnifier alone.
+   Each shrinks by so much more than the next that the next keeps its whole width until the one before has none to give. */
 .chart-header .pd-panel-search {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
+  block-size: 1.75rem;
+  min-inline-size: 1rem;
+  overflow: hidden;
+}
+.chart-header > .pd-head-search:focus-within {
+  flex: none;
+}
+.chart-header .pd-panel-search:focus-within {
+  flex-wrap: nowrap;
+  overflow: visible;
+}
+.chart-header > .chart-figures {
+  flex: 0 100000000 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: flex-start;
+  gap: 0.714285714rem;
+  min-inline-size: 0;
+  block-size: 1.75rem;
+  /* Empty, it takes no gap of its own. */
+  margin-inline-start: -0.714285714rem;
+  overflow: hidden;
+  white-space: nowrap;
+}
+/* The first line's own start, so the price too can go on to the second. */
+.chart-figures::before {
+  content: '';
+  block-size: 1.75rem;
+}
+.chart-figures > .chart-price {
+  flex: none;
+}
+.chart-figures > .chart-change {
+  min-inline-size: 0;
+  overflow: hidden;
+}
+/* Its five keys and the gaps between them, each key a whole 24px target at the least. */
+.chart-header > .chart-tools {
+  flex: 0 10000 auto;
+  min-inline-size: 8.857142857rem;
+}
+.chart-header .chart-tool {
+  flex: 0 1 2.071428571rem;
+  min-inline-size: 1.714285714rem;
 }
 .chart-header .chart-symbol {
   field-sizing: content;
@@ -71,13 +120,6 @@
 }
 .chart-header .search-item[aria-selected='true'] {
   background: var(--hover);
-}
-/* The change gives way first: its "since" ends in an ellipsis rather than push a tool past the panel. */
-.chart-header > .chart-change {
-  flex: 0 1 auto;
-  min-inline-size: 0;
-  white-space: nowrap;
-  overflow: hidden;
 }
 .chart-change[data-direction='down'] {
   color: var(--lit-down-text);
@@ -101,6 +143,7 @@
   flex: 1 1 0;
   align-self: stretch;
   min-inline-size: 0.5rem;
+  margin-inline-start: -0.714285714rem;
 }
 
 .order-bar > :not(.ohlc) {
@@ -414,6 +457,13 @@
   }
   .chart-header > .chart-grip {
     display: none;
+  }
+  /* The row wraps here, so the figures are parts of it and nothing is left out. */
+  .chart-header > .chart-figures {
+    display: contents;
+  }
+  .chart-figures::before {
+    content: none;
   }
   /* Large text: a row that no longer fits goes on to the next line. */
   .chart-header > .chart-tools,
