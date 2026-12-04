@@ -41,7 +41,7 @@ describe('/trade/perps, its settings on the desk', () => {
   // The Order column's venue balances and the ladder's account day P&L are balances and profit or loss too.
   it('privacy mode masks the venue balances and the account’s day and open P&L on this desk, and nothing on today’s desk', async () => {
     // The venue's own answer: J-derivatives-03's account holds 50 spot USDC before its first order.
-    mockState.balances = (await recordedVenueAccount('frozen-2026-12-04-J-derivatives-03', { afterWrites: 2 })).balances;
+    mockState.balances = (await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 2 })).balances;
     render(perps());
     const balance = (name: string) =>
       host.querySelector(`[data-testid="venue-balances"] [data-asset="USDC"] [data-cell="${name}"]`)?.textContent;

@@ -86,7 +86,7 @@ let market: VenueMarket;
 let order: VenueOrder;
 let usdc: VenueBalance;
 beforeAll(async () => {
-  venue = await recordedVenueAccount('frozen-2026-12-04-J-cex-spot-01', { afterWrites: 2 });
+  venue = await recordedVenueAccount('J-cex-spot-01-hl-venue', { afterWrites: 2 });
   market = venue.markets.find((m) => m.symbol === 'PURR-USDC')!;
   order = venue.orders[0] as VenueOrder;
   usdc = venue.balances.find((b) => b.asset === 'USDC')!;

@@ -6,9 +6,10 @@ import { describe, expect, it } from 'vitest';
 // The daily live run (.github/workflows/hl-venue-daily.yml) rewrites every `recordings/*-hl-venue.json` from the test
 // network, so a test that pins one day's answers there breaks the next day's pull request. A unit test reads a frozen copy
 // beside them, `recordings/frozen-<date>-<journey>.json`, which no run rewrites; only the journeys replay the daily files.
+// A recordings path built from a run's name (`${run}.json`) is a daily file too: map each run to its frozen copy by name.
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
-const DAILY = /[\w-]+-hl-venue(?:\.json)?['"`]/;
+const DAILY = /[\w-]+-hl-venue\.json|recordings(?:\/|['"`],\s*`)\$\{\w+\}\.json/;
 
 function testFiles(dir: string, out: string[] = []): string[] {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {

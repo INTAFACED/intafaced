@@ -112,7 +112,7 @@ async function openHome(): Promise<HTMLElement> {
 
 describe('Home for a funded person trading from their own INTAFACED wallet', () => {
   it('reads Add money done and their venue account, and never asks them to connect a wallet', async () => {
-    venue.account = await recordedVenueAccount('frozen-2026-12-04-J-derivatives-01');
+    venue.account = await recordedVenueAccount('J-derivatives-01-hl-venue');
     expect(venue.account.balances.some((balance) => /[1-9]/.test(balance.total))).toBe(true);
     expect(venue.account.positions.length + venue.account.orders.length).toBe(0);
 

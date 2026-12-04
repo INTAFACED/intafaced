@@ -19,9 +19,18 @@ import {
   type VenuePosition,
 } from '@intafaced/contracts/trade-venue-door';
 
-/** The recorded runs a desk test may play: main's 4 Dec copies in packages/venue-hyperliquid/recordings, which the daily run never rewrites. */
-export type RecordedVenueRun =
-  'frozen-2026-12-04-J-derivatives-01' | 'frozen-2026-12-04-J-derivatives-03' | 'frozen-2026-12-04-J-cex-spot-01';
+/** The recorded runs a desk test may play, as their files are named in packages/venue-hyperliquid/recordings. */
+export type RecordedVenueRun = 'J-derivatives-01-hl-venue' | 'J-derivatives-03-hl-venue' | 'J-cex-spot-01-hl-venue';
+
+/**
+ * Each run as main held it on 4 Dec: the daily live run rewrites `<run>.json`, so a desk test plays this frozen copy and
+ * keeps its figures (packages/venue-hyperliquid/src/daily-recordings-unread.test.ts).
+ */
+const FROZEN: Record<RecordedVenueRun, string> = {
+  'J-derivatives-01-hl-venue': 'frozen-2026-12-04-J-derivatives-01.json',
+  'J-derivatives-03-hl-venue': 'frozen-2026-12-04-J-derivatives-03.json',
+  'J-cex-spot-01-hl-venue': 'frozen-2026-12-04-J-cex-spot-01.json',
+};
 
 export type RecordedVenueOrder = z.infer<typeof venueOrderSchema>;
 
@@ -64,7 +73,7 @@ function wire<T>(schema: ZodType<T>, value: unknown): T {
 /** The account a recording holds after its `afterWrites`-th action (its last state when omitted), read by the real adapter. */
 export async function recordedVenueAccount(run: RecordedVenueRun, opts: { afterWrites?: number } = {}): Promise<RecordedVenueAccount> {
   // From the customer app's folder, where its tests run (a DOM test's module URL is not a file).
-  const path = join(process.cwd(), '..', '..', 'packages', 'venue-hyperliquid', 'recordings', `${run}.json`);
+  const path = join(process.cwd(), '..', '..', 'packages', 'venue-hyperliquid', 'recordings', FROZEN[run]);
   const recording = parseRecording(JSON.parse(readFileSync(path, 'utf8')));
   const replay = replayRecording(momentOf(recording, opts.afterWrites), { trader: RECORDED_OWNER });
   const reads = new HyperliquidWalletReads({ fetch: replay, warn: () => undefined });

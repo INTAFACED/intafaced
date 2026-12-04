@@ -274,7 +274,7 @@ describe('venue spot quotes, valuation note and movers (J-portfolio-01 #2 #7)', 
 describe('the perp account’s USDC counts as USDC (#12908)', () => {
   it('the venue’s recorded USDC-PERP row is valued at 1.00, in the total, and nothing is left unpriced', async () => {
     // The venue's own recorded answer, not a hand-written one: spot's 50 USDC and the perp account's 49.94879 `USDC-PERP`.
-    const { balances } = await recordedVenueAccount('frozen-2026-12-04-J-derivatives-01');
+    const { balances } = await recordedVenueAccount('J-derivatives-01-hl-venue');
     const rows = venueRows(balances, []).map((row) => ({ asset: row.asset, amount: row.total }));
     expect(rows).toEqual([
       { asset: 'USDC', amount: '50' },

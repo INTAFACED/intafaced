@@ -152,7 +152,7 @@ const STATUS: VenueUp = {
 let markets: VenueMarket[] = [];
 let market: VenueMarket;
 beforeAll(async () => {
-  const recorded = await recordedVenueAccount('frozen-2026-12-04-J-cex-spot-01');
+  const recorded = await recordedVenueAccount('J-cex-spot-01-hl-venue');
   held.account = recorded;
   // The recording's spot pair with both order types is the desk's market; a few more of each kind make the listing (the
   // whole recorded listing draws hundreds of rows, slow in a test DOM and not under test).

@@ -781,7 +781,7 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
   // The venue's own answers, played through the real adapter: J-derivatives-03's funded account after its fifth action,
   // holding an ETH long and its two exits, with spot USDC beside the perp account.
   it('on the venue’s recorded answers, a funded account reads the perp account’s free margin, not spot USDC, and Review is on (#12936)', async () => {
-    const venue = await recordedVenueAccount('frozen-2026-12-04-J-derivatives-03', { afterWrites: 5 });
+    const venue = await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 });
     mockState.markets = venue.markets.filter((m) => ['BTC-PERP', 'ETH-PERP', 'SOL-PERP'].includes(m.symbol));
     mockState.balances = venue.balances;
     mockState.positions = venue.positions;
