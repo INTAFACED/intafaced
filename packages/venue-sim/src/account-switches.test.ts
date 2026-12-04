@@ -80,7 +80,7 @@ describe('the TEST venue per-account switches', () => {
   it('failBeforeApply answers a 5xx and applies nothing; the same bytes again are applied then, one order (#13511)', async () => {
     await call(sim, '/test/account-switches', { owner: mine.address, failBeforeApply: 1 });
     const order = await signedOrder(mine, 4);
-    const cloid = (order.prepared as unknown as PreparedVenueAction).venueClientOrderId;
+    const cloid = String(order.prepared.venueClientOrderId);
     const mineOpen = async () =>
       ((await call(sim, '/open-orders', { account: acct(mine) })).out.value as { venueClientOrderId: string }[]).filter(
         (o) => o.venueClientOrderId === cloid,
