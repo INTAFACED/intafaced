@@ -32,7 +32,7 @@ import { Panel, type PanelHead } from './Panel';
 import { PANEL_WORDS, PanelGallery } from './PanelGallery';
 import { useLayoutsDesk } from './layouts-book';
 import { BookColumn, PerpsChart, settingsOfView, useChartView, viewOfSettings, type ChartViewState } from './PerpsChart';
-import { usePopover } from './popover';
+import { askedToOpen, usePopover } from './popover';
 import { useTradingKeys } from './trading-keys';
 import {
   activeLayout,
@@ -96,7 +96,7 @@ export function PerpsFrame(parts: DeskParts) {
   const { t } = perpsCopy.useCopy();
   const options = useDeskOptions();
   const { t: l } = layoutsCopy.useCopy();
-  const [alertsOpen, setAlertsOpen] = useState(false);
+  const [alertsOpen, setAlertsOpen] = useState(() => askedToOpen('alerts'));
   const [alertDialog, setAlertDialog] = useState<AlertDialogState | null>(null);
   const deskMarket: DeskLinkContext = { symbol: parts.market.symbol, venue: parts.status.venue.id, kind: 'perpetual' };
   const other = parts.perps.find((m) => m.symbol !== parts.market.symbol) ?? parts.market;

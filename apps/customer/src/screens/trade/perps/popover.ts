@@ -28,3 +28,7 @@ export function usePopover(open: boolean, close: () => void, keep?: string) {
   });
   return { id, key };
 }
+
+/** Whether the address asks for this part of the desk to start open (`?open=alerts`, from a page elsewhere in the app). */
+export const askedToOpen = (part: 'alerts' | 'settings') =>
+  typeof location !== 'undefined' && new URLSearchParams(location.search).get('open') === part;
