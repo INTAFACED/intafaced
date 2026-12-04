@@ -1,5 +1,5 @@
 /**
- * Which fired alerts pop up, and in which tab (#12909). An alert that fired shows once, in one tab, however many are open:
+ * Which fired alerts pop up, and in which tab. An alert that fired shows once, in one tab, however many are open:
  * the first tab to claim its notification id under the browser's lock writes it to the shared list and shows it; every
  * other tab finds it there and stays quiet. Only an alert that fired in the last few minutes pops up, so opening the app
  * does not replay old ones (they stay in the bell and Notifications).

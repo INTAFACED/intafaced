@@ -65,7 +65,7 @@ it('a fired alert pops up with its text and the alert tone, once across two open
     );
   }
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await vi.waitFor(() => expect(sounds).toHaveLength(1));
   });
   const shown = tabs.map(({ host }) => host.querySelectorAll('[data-slot="toast"]').length);
   expect(shown.reduce((a, b) => a + b, 0)).toBe(1);

@@ -1,5 +1,5 @@
 /**
- * The pop-up for a fired alert, on every signed-in screen (#12909): the alert's own title and text, with the alert tone,
+ * The pop-up for a fired alert, on every signed-in screen: the alert's own title and text, with the alert tone,
  * within seconds of the cross. It reads the unread fired alerts through the tab's scheduler (paused while the tab is
  * hidden) and shows each one once across tabs (`claimPopup`). The bell and Notifications still list it.
  */

@@ -338,15 +338,14 @@ const FIRE_COPY: Record<
  * operator who wants alerts stopped has the fan-out kill-switch, which stops the
  * write rather than the read.
  *
- * Three seconds, so the app's pop-up lands within 10 s of the cross (#12909): a minute here let a crossing alert first see
- * the mark already past its level and then wait for it to come back. A pass still running when the next is due is skipped
- * (`serialSweep`, sweep-driver.ts).
+ * Three seconds, so the app's pop-up lands within 10 s of the cross, and a crossing alert sees the mark on its first side
+ * before it passes the level. A pass still running when the next is due is skipped (`serialSweep`, sweep-driver.ts).
  */
 export const ALERT_SWEEP_INTERVAL_MS = 3_000;
 
 /**
  * The side of its level the mark that fired an alert is on, which its text names. Not the stored direction: a `crossing`
- * alert stores `above` as a placeholder, so a fall through its level read "crossed above 53576 (mark 53495)" (#12909).
+ * alert stores `above` as a placeholder, and a fall through its level must read "crossed below".
  */
 export function firedSide(markPrice: string, targetPrice: string): 'above' | 'below' {
   return compareDecimalStrings(markPrice, targetPrice) < 0 ? 'below' : 'above';

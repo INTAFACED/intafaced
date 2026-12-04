@@ -1,6 +1,6 @@
 /**
- * #12909: a fired alert's text names the side the mark that set it off is on. A `crossing` alert stores `above` as a
- * placeholder direction, so a fall through its level read "crossed above 53576 (mark 53495)".
+ * A fired alert's text names the side the mark that set it off is on. A `crossing` alert stores `above` as a placeholder
+ * direction, and a fall through its level must not read "crossed above 53576 (mark 53495)".
  */
 
 import { describe, expect, it } from 'vitest';
