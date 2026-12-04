@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // The routed review (several venues, J-derivatives-28) holds an opening order as the single and split reviews do: past an
 // advisory daily loss limit Confirm waits for "open it anyway", and it names the order's side, a limit's price and the
-// stop and target typed, which Confirm then attaches to the order (#13005).
+// stop and target typed, which Confirm then attaches to the order.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
