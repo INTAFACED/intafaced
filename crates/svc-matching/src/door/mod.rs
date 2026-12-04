@@ -21,7 +21,8 @@ pub mod rulebook;
 pub mod spreads;
 pub mod venue;
 
-use std::sync::{LazyLock, Mutex, PoisonError};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError, TryLockError};
 
 use service_kit::edge::{self, EdgeKey};
 use service_kit::json::{self, Json};
@@ -396,10 +397,16 @@ pub struct DoorConfig {
     pub operator_ids: Vec<String>,
 }
 
+/// How long `/health` waits for the engine's lock before it answers without the book: well inside svc-edge's 5 s read
+/// of it (`services/svc-edge/src/matching-venue-halt.ts`).
+pub const HEALTH_LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(1);
+
 /// The door.
 pub struct MatchingDoor {
     cfg: DoorConfig,
     engine: Mutex<MatchingEngine>,
+    /// The engine's venue halt, read without its lock ([`MatchingEngine::venue_halt_flag`]).
+    venue_halted: Arc<AtomicBool>,
     /// `SERVICE_NAME`, as `/health` and the scrape name the process.
     service: String,
     /// Submit, cancel and depth latency since the door was made (`OperationLatency`), carried on `/health`.
@@ -663,6 +670,7 @@ impl MatchingDoor {
         let started = (cfg.clock)();
         Ok(MatchingDoor {
             cfg,
+            venue_halted: engine.venue_halt_flag(),
             engine: Mutex::new(engine),
             service: "svc-matching".to_owned(),
             latency: Mutex::new(OperationLatency::new(started)),
@@ -781,14 +789,26 @@ impl MatchingDoor {
 
     /// `/health`, `/ready` and `/metrics`: the process's own doors.
     fn serve(&self, path: &str) -> Response {
-        let engine = self.engine();
         match path {
-            "/ready" => status::ready(&engine),
+            "/ready" => status::ready(&self.engine()),
             "/metrics" => Response {
                 status: 200,
                 body: self.metrics.render(),
             },
             _ => {
+                // Every book write holds the engine's lock through its journal sync and its bus publish. While one is
+                // slow, `/health` answers the venue halt from its own flag rather than wait behind it: svc-edge reads
+                // it before every new trade request, refusing all of them 503 when the read times out (#12973).
+                let Some(engine) = self.engine_within(HEALTH_LOCK_WAIT) else {
+                    return Response {
+                        status: 200,
+                        body: status::busy_health_body(
+                            &self.service,
+                            self.venue_halted.load(Ordering::SeqCst),
+                        )
+                        .compact(),
+                    };
+                };
                 let latency = self.latency.lock().unwrap_or_else(PoisonError::into_inner);
                 Response {
                     status: 200,
@@ -805,8 +825,25 @@ impl MatchingDoor {
     }
 
     /// The engine, for what runs beside the doors (the cold start, the tests).
-    pub fn engine(&self) -> std::sync::MutexGuard<'_, MatchingEngine> {
+    pub fn engine(&self) -> MutexGuard<'_, MatchingEngine> {
         self.engine.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The engine if its lock comes free within `wait`, else none.
+    fn engine_within(&self, wait: std::time::Duration) -> Option<MutexGuard<'_, MatchingEngine>> {
+        let deadline = std::time::Instant::now() + wait;
+        loop {
+            match self.engine.try_lock() {
+                Ok(engine) => return Some(engine),
+                Err(TryLockError::Poisoned(p)) => return Some(p.into_inner()),
+                Err(TryLockError::WouldBlock) if std::time::Instant::now() >= deadline => {
+                    return None;
+                }
+                Err(TryLockError::WouldBlock) => {
+                    std::thread::sleep(std::time::Duration::from_millis(1))
+                }
+            }
+        }
     }
 
     /// `requireService`: a verified caller on the door's list, else 401 (with why) or 403.

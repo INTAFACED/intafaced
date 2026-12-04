@@ -14,8 +14,15 @@ import { percentOf } from '../futures/venue-risk-logic';
 
 /** The list every person has: the perpetuals the venue lists here, in its order. Never stored, never edited. */
 export const PERPS_LIST = 'venue-perpetuals';
+/** The spot desk's own list: the spot pairs the venue lists here, in its order. Never stored, never edited. */
+export const SPOT_LIST = 'venue-spot';
+/** The venue's own lists, one per desk kind: a list id that is neither is a person's watchlist. */
+export const isVenueList = (id: string) => id === PERPS_LIST || id === SPOT_LIST;
+/** The desk a market of this kind opens on. */
+export const deskPathOf = (kind: 'perpetual' | 'spot', symbol: string) =>
+  `/trade/${kind === 'spot' ? 'spot' : 'futures'}/${encodeURIComponent(symbol)}`;
 
-/** The Markets panel's tabs: every perpetual, the person's own lists, and the day's risers and fallers among the perpetuals. */
+/** The Markets panel's tabs: every market of the desk's kind, the person's own lists, and the day's risers and fallers among them. */
 export type MarketsTab = 'all' | 'favourites' | 'gainers' | 'losers';
 export const MARKETS_TABS: readonly MarketsTab[] = ['all', 'favourites', 'gainers', 'losers'];
 /** The lists the Gainers and Losers tabs show, kept with the layout as a person's own list is; never stored as a watchlist. */
@@ -26,12 +33,12 @@ export const FAVOURITES_LIST = 'own-favourites';
 
 /** The tab a kept list belongs to: the built-in lists name theirs; any other id is one of the person's own lists. */
 export function tabOf(list: string): MarketsTab {
-  return list === PERPS_LIST ? 'all' : list === GAINERS_LIST ? 'gainers' : list === LOSERS_LIST ? 'losers' : 'favourites';
+  return isVenueList(list) ? 'all' : list === GAINERS_LIST ? 'gainers' : list === LOSERS_LIST ? 'losers' : 'favourites';
 }
 
-/** The list a tab opens: Favourites opens the person's first list, or the empty Favourites while they have none. */
-export function listOfTab(tab: MarketsTab, ownFirst: string | null): string {
-  if (tab === 'all') return PERPS_LIST;
+/** The list a tab opens: All opens the desk's own list (`all`, the perpetuals unless given); Favourites opens the person's first list, or the empty Favourites while they have none. */
+export function listOfTab(tab: MarketsTab, ownFirst: string | null, all: string = PERPS_LIST): string {
+  if (tab === 'all') return all;
   if (tab === 'gainers') return GAINERS_LIST;
   if (tab === 'losers') return LOSERS_LIST;
   return ownFirst ?? FAVOURITES_LIST;

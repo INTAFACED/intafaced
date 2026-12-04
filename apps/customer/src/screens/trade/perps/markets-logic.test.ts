@@ -5,12 +5,15 @@ import type { VenueMarket } from '../../../features/trade/venue-api';
 import type { TickerRow } from '../../../data';
 import {
   dailyFigures,
+  deskPathOf,
   FAVOURITES_LIST,
   GAINERS_LIST,
+  isVenueList,
   listOfTab,
   LOSERS_LIST,
   moversOf,
   PERPS_LIST,
+  SPOT_LIST,
   pressedSort,
   readRecent,
   rememberRecent,
@@ -114,6 +117,12 @@ describe('the tabs', () => {
     expect(listOfTab('losers', null)).toBe(LOSERS_LIST);
     expect(listOfTab('favourites', 'mine')).toBe('mine');
     expect(listOfTab('favourites', null)).toBe(FAVOURITES_LIST);
+  });
+
+  it('on the spot desk, All is the spot list and keeps its tab', () => {
+    expect(tabOf(SPOT_LIST)).toBe('all');
+    expect(listOfTab('all', 'mine', SPOT_LIST)).toBe(SPOT_LIST);
+    expect(listOfTab('gainers', 'mine', SPOT_LIST)).toBe(GAINERS_LIST);
   });
 });
 
@@ -232,5 +241,17 @@ describe('recent picks', () => {
         },
       }),
     ).toEqual(['A-PERP']);
+  });
+});
+
+describe('the desk a market opens on (#12915)', () => {
+  it('a perpetual on the futures desk, a spot pair on its spot desk', () => {
+    expect(deskPathOf('perpetual', 'BTC-PERP')).toBe('/trade/futures/BTC-PERP');
+    expect(deskPathOf('spot', 'PURR/USDC')).toBe('/trade/spot/PURR%2FUSDC');
+  });
+  it('each desk kind has its own venue list, and neither is a person’s watchlist', () => {
+    expect(isVenueList(PERPS_LIST)).toBe(true);
+    expect(isVenueList(SPOT_LIST)).toBe(true);
+    expect(isVenueList('my-list')).toBe(false);
   });
 });
