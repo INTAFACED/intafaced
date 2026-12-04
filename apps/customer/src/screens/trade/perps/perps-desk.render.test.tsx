@@ -2253,6 +2253,22 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     expect(short()?.getAttribute('data-short')).toBe('3154.89247');
     expect(short()?.textContent).toBe('Not enough margin for this order: it needs 3,154.90 USDC more. Add money');
     expect(button('Review long')!.disabled).toBe(true);
+    // A margin asset other than the settle asset is never weighed against the cost, which is in the settle asset: Review
+    // stays on and refuses it, naming both assets, and nothing is sent.
+    press('More order options');
+    const asset = [...ticket().querySelectorAll<HTMLSelectElement>('select')].find((el) => labelOf(el) === 'Margin asset')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(asset, 'USDC-PERP');
+      asset.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(asset.value).toBe('USDC-PERP');
+    expect(short()).toBeNull();
+    expect(button('Review long')!.disabled).toBe(false);
+    await act(async () => button('Review long')!.click());
+    expect(ticket().querySelector('[role="alert"]')?.textContent).toBe(
+      'Margin on ETH-PERP is posted in USDC; USDC-PERP cannot be used as its margin. Nothing was sent.',
+    );
+    expect(ticket().querySelector('[role="dialog"]')).toBeNull();
   });
 
   it('a size or price off the lot or tick step typed in a stepper box is still refused at Review, naming the step; nothing is asked of the venue', async () => {
