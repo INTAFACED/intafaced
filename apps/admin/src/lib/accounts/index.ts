@@ -5,4 +5,3 @@ import 'server-only';
  * (`garden/no-cross-feature-import`); a piece it needs that is not listed is exported here first.
  * This entry is for server code: the treasury holder is read with the console's token.
  */
-export { treasuryHolder } from './holds-server';
