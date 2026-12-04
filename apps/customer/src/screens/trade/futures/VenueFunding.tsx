@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { formatAmount, parseAmount } from '../../../shared/money';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
+import { useNow } from '../../../shared/outside';
 import type { VenueFundingPayment, VenueMarket } from '../../../features/trade/venue-api';
 import { TestMark, VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
 import { useBalance, useDeskView } from './desk-view';
@@ -47,7 +48,8 @@ function FundingNow({ market, test }: { market: VenueMarket; test: boolean }) {
   const { t } = venueFundingCopy.useCopy();
   const funding = market.funding.known ? market.funding.value : null;
   const inputs = funding?.inputs?.known ? funding.inputs.value : null;
-  const left = funding ? countdown(funding.nextFundingAt, Date.now()) : null;
+  const now = useNow(1_000);
+  const left = funding ? countdown(funding.nextFundingAt, now) : null;
   return (
     <section aria-label={t('Funding title', { symbol: market.symbol })} data-testid="venue-funding-now">
       <h3 className="lt-panel-title">
