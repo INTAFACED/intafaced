@@ -1,14 +1,18 @@
 import { ActionLimitWarning } from '../../../features/trade';
 import { useCallback, useContext, useMemo, useRef, useState, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
-import { DeskTemplate } from '@intafaced/ui/lit/templates';
+import { DeskTemplate, Skeleton } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../app/location';
+import { useVenueMarketStates, useVenueTickers } from '../../../data';
+import { isVerifyFirst } from '../../../shared/api';
+import { VerifyFirstNote } from '../../../shared/verify-first';
 import { VenueMarketPanel } from '../desk/VenueMarketData';
 import { WorkbenchLink } from '../desk/ChartPanel';
 import '../desk/exchange-desk.css';
 import { Button } from '@intafaced/ui/lit';
 import { parseAmount } from '../../../shared/money';
 import type { VenueMode } from '../../../features/trade/use-venue-mode';
+import { publicMarkets, UnverifiedContext, useUnverified } from '../../../features/trade/venue/public-reads';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import { useWhenSet } from '../../../shared/outside';
 import { holdInView } from '../../../shared/hold-in-view';
@@ -62,6 +66,7 @@ import type { ChartOrderLine } from '../chart/PriceChart';
 import { ChartLookContext, drawsOrderKind, orderKindOf } from '../../charts/chart-look';
 import { chartLineOf, openOrderLines } from './chart-lines';
 import type { ChartOrderHost } from '../../charts/chart-host';
+import { NextStep } from './NextStep';
 import { TicketPreview } from './TicketPreview';
 import { VenueAccount as VenueAccountPanel } from './VenueAccount';
 import { BetaMoveQuestion } from '../../../app/BetaMoveQuestion';
@@ -70,6 +75,7 @@ import { EntryExits } from './EntryExits';
 import { Ticket, type TicketFill, type TicketHandle } from './VenueTicket';
 import { useDeskView, type DeskEvents } from './desk-view';
 import { Blotter, RecentOrders } from './VenueBlotter';
+import { DeskEmpty } from '../perps/desk-empty';
 import { VenueRiskRow, VenueTopRow } from './VenueTopRow';
 import { ContractStrip, MarketRules } from './VenueContractRules';
 
@@ -119,6 +125,8 @@ export interface DeskParts {
   /** The same layers for a chart on another listed market (a second chart in its own link group). */
   chartLayersOf: (market: VenueMarket) => DeskParts['chartLayers'];
   ticket: React.ReactNode;
+  /** The one key this person presses next before they can trade (NextStep), or nothing once they can. */
+  nextStep: React.ReactNode;
   /**
    * Set by a frame whose ticket can be off the desk or hidden: shows it. Every key that brings the ticket up (the book's
    * Long and Short, a price on the ladder, an empty tab's Trade, the trading keys) calls it first, and the ticket is drawn
@@ -220,7 +228,7 @@ function Desk({
         />
       </div>
     );
-  return (
+  const refused = (
     <div data-testid="if-futures" className="lt-stack" data-venue="on">
       {head}
       {/* The contracts band: its titles and lists keep the desk's inner margin. */}
@@ -237,6 +245,55 @@ function Desk({
         <GatedList status={status} />
       </div>
     </div>
+  );
+  if (frame && !markets.data && markets.failure && isVerifyFirst(markets.failure))
+    return <UnverifiedDesk status={status} requested={requested} frame={frame} header={header} refused={refused} />;
+  return refused;
+}
+
+/**
+ * The desk for a person who has not verified their identity: the venue's public markets, chart and book, with trading closed
+ * and verification as the next step. `refused` while the public markets don't answer.
+ */
+function UnverifiedDesk({
+  status,
+  requested,
+  frame,
+  header,
+  refused,
+}: {
+  status: VenueUp;
+  requested: string | null;
+  frame: DeskFrame;
+  header: React.ReactNode;
+  refused: React.ReactNode;
+}) {
+  const states = useVenueMarketStates();
+  const tickers = useVenueTickers();
+  if (states.status === 'loading')
+    return (
+      <div role="status" aria-busy="true">
+        <Skeleton shape="chart" />
+      </div>
+    );
+  const listing = states.status === 'ready' ? publicMarkets(states.data, tickers.status === 'ready' ? tickers.data : null) : [];
+  const perps = listing.filter((m) => m.kind === 'perpetual');
+  if (perps.length === 0) return refused;
+  return (
+    <UnverifiedContext.Provider value={true}>
+      <div data-testid="if-futures" className="xd" data-venue="on">
+        <Contracts
+          status={status}
+          listing={listing}
+          perps={perps}
+          requested={requested}
+          head={header}
+          header={header}
+          alerts={null}
+          frame={frame}
+        />
+      </div>
+    </UnverifiedContext.Provider>
   );
 }
 
@@ -330,7 +387,9 @@ function Contracts({
     navigate(`${location.pathname}?${search.toString()}${location.hash}`);
   };
   const market = perps.find((m) => m.symbol === chosen) ?? perps[0]!;
-  const owner = useOwner();
+  const unverified = useUnverified();
+  const connected = useOwner();
+  const owner = unverified ? null : connected;
   const { hideBalances, events } = useDeskView();
   const account = useVenueAccount(owner, { positions: true });
   const entryExits = owner ? <EntryExits owner={owner} /> : null;
@@ -498,7 +557,11 @@ function Contracts({
       chartLines={chartLines}
     />
   );
-  const ticket = (
+  const ticket = unverified ? (
+    <div className="lt-stack" ref={watchTicket}>
+      <VerifyFirstNote />
+    </div>
+  ) : (
     <div className="lt-stack" ref={watchTicket}>
       {/* No wallet yet: the order form with its one step, connecting it; then the wallet. Connected: the ticket
           comes first, the wallet under it; with no live trading session on a venue a session signs, starting one
@@ -549,7 +612,14 @@ function Contracts({
   });
   const blotter = (
     <div className="lt-stack">
-      {owner ? <Blotter {...blotterProps(owner)} /> : null}
+      {owner ? (
+        <Blotter {...blotterProps(owner)} />
+      ) : frame ? (
+        <section className="lt-panel pd-blotter" aria-label={t('Positions')}>
+          <h2 className="lt-panel-title">{t('Positions')}</h2>
+          <DeskEmpty kind="positions" text={t('Positions show here')} asset={market.baseAsset} onTrade={toTicketField} />
+        </section>
+      ) : null}
       {owner && status.routes ? <PrimaryLeverageRoutes symbol={market.symbol} owner={owner} side={side} run={run} /> : null}
       {owner ? <VenueAccountPanel status={status} owner={owner} /> : null}
       {betaRooms() ? owner ? <BetaMoveWhenTraded account={account} /> : <BetaMoveFromReads /> : null}
@@ -601,6 +671,7 @@ function Contracts({
           chartLayers: layersFor(market),
           chartLayersOf: layersFor,
           ticket,
+          nextStep: <NextStep owner={owner} startTrading={needsSession && session.read ? toTicketField : null} />,
           openTicket,
           keys,
           blotter,

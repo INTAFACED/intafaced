@@ -257,6 +257,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   Margin: 'Margin',
   Leverage: 'Leverage',
   'No positions': 'No open position on the venue.',
+  'Positions show here': 'Your open positions show here.',
   'Close percent': 'Close percent of {symbol}',
   'Close button': 'Close {percent}%',
   'Close unlisted': 'Close waits for {symbol} in the venue’s contract list, which does not name it now. Nothing is sent.',

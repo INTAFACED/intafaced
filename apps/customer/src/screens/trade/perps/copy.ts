@@ -72,7 +72,7 @@ export const perpsCopy = defineCopy('trade.perps', {
   'Move to end': 'Move right',
   'Move up': 'Move up',
   'Move down': 'Move down',
-  'Orders no wallet': 'Connect the wallet your venue account belongs to, and its open orders show here.',
+  'Orders no wallet': 'Your orders show here once you can trade.',
   'Link group': 'Link group {n}, on {symbol}',
   'Not linked': 'Not linked, on {symbol}',
   'Link group join': 'Link to group {n}',

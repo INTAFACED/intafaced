@@ -7,6 +7,7 @@ import { DecimalInput, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { dateTimeFormatter, localeTime } from '@intafaced/i18n/display';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
 import { usePreferences } from '../../../shared/preferences';
+import { useUnverified } from '../../../features/trade/venue/public-reads';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import { useDeviceSetting } from '../../../features/trade/hooks';
 import { ReadProblem, TestMark, VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
@@ -201,6 +202,7 @@ export function PerpsChart({
   const symbol = market.symbol;
   const { interval, limit } = range ? rangeRead(range, Date.now()) : { interval: picked, limit: CANDLE_LIMIT };
   const candleKey = `venue-candles:${symbol}:${interval}${limit === CANDLE_LIMIT ? '' : `:${limit}`}`;
+  const unverified = useUnverified();
   const candles = useVenueRead((signal) => venue.candles(symbol, interval, limit, signal), candleKey, VENUE_POLL_MS);
   const clockOffsetMs = useReadClock(candles.data?.asOf ?? null);
   const tape = useVenueRead((signal) => venue.trades(symbol, TAPE_ROWS, signal), `venue-tape:${symbol}`, VENUE_POLL_MS);
@@ -251,6 +253,7 @@ export function PerpsChart({
   const last = tape.data?.value[0];
   const first = chart?.[0];
   const latest = chart?.[chart.length - 1];
+  const lastPrice = last?.price ?? (unverified ? latest?.c : undefined);
   const change = first && latest ? changeBetween(first.o, latest.c) : null;
   const since = first ? dayTime(first.t, timeZone) : '';
   const signed = (v: string) => `${v.startsWith('-') ? '−' : '+'}${displayAmount(v.replace(/^-/, ''))}`;
@@ -300,7 +303,7 @@ export function PerpsChart({
         />
         <ChartSearch head={head} />
         <span className="chart-price" aria-label={t('Last price')} data-testid="perps-chart-last" data-trade-id={last?.tradeId}>
-          {last ? displayAmount(last.price) : t('No print')}
+          {lastPrice ? displayAmount(lastPrice) : t('No print')}
         </span>
         {change ? (
           <span className="chart-change" data-direction={change.direction} title={t('Change name')} data-testid="perps-chart-change">
@@ -377,7 +380,7 @@ export function PerpsChart({
               </span>
               <div className="ohlc" ref={setReadout} />
             </div>
-            <ReadProblem failure={candles.failure ?? tape.failure} venueName={venueName} />
+            <ReadProblem failure={candles.failure ?? (unverified ? null : tape.failure)} venueName={venueName} />
             <div className="chart-body">
               {chart === null && candles.failure ? (
                 <StateBlock kind="empty" title={t('No chart from venue', { venue: venueName })} body={candles.failure.message} />
@@ -539,6 +542,7 @@ export function BookColumn({
     setSize(formatAmount(next < lot ? lot : next));
   };
   const pick = (price: string, side: 'ask' | 'bid') => layers.toTicket(side === 'ask' ? 'buy' : 'sell', { price, size });
+  const unverified = useUnverified();
   const book = useVenueRead((signal) => venue.book(symbol, BOOK_DEPTH, signal), `venue-book:${symbol}`, VENUE_POLL_MS);
   const tape = useVenueRead((signal) => venue.trades(symbol, TAPE_ROWS, signal), `venue-tape:${symbol}`, VENUE_POLL_MS);
   const levels = BOOK_ZOOM[zoom]!;
@@ -612,7 +616,7 @@ export function BookColumn({
       />
     ) : (
       <p className="lt-note" role="status">
-        {t('Reading the venue')}
+        {unverified && tape.failure ? tape.failure.message : t('Reading the venue')}
       </p>
     );
   return (
@@ -676,7 +680,7 @@ export function BookColumn({
           onChange={(x) => setTab(x as typeof tab)}
         />
       )}
-      <ReadProblem failure={book.failure ?? tape.failure} venueName={venueName} />
+      <ReadProblem failure={book.failure ?? (unverified ? null : tape.failure)} venueName={venueName} />
       {only ? (
         tab === 'book' ? (
           ladder
@@ -739,6 +743,7 @@ function PnlHead({ market, layers }: { market: VenueMarket; layers: DeskParts['c
     `venue-history:${owner ?? ''}:day`,
     HISTORY_POLL_MS,
   );
+  if (useUnverified()) return null;
   if (!owner)
     return (
       <p className="lt-note pdc-pnl" data-testid="perps-book-pnl">
