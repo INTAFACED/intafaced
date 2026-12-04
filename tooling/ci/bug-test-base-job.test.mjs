@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { mainRuleSteps, otherRedJobs } from './ci-jobs-seal.mjs';
 
 const ci = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
+const merged = readFileSync(new URL('../../.github/workflows/bug-test-merged.yml', import.meta.url), 'utf8');
 const job = (name) => {
   const at = ci.indexOf(`\n  ${name}:\n`);
   assert.notEqual(at, -1, `ci.yml has no job ${name}`);
@@ -22,43 +23,54 @@ test('a pull request that closes a bug runs its tests on the code before the fix
   assert.match(bug, /issues: read/);
   assert.match(bug, /pull-requests: read/);
   assert.match(bug, /if: steps\.bug\.outputs\.issue != ''\n\s+env:\n\s+ISSUE: \$\{\{ steps\.bug\.outputs\.issue \}\}/);
-  assert.match(bug, /BEFORE: \$\{\{ steps\.bug\.outputs\.before \}\}/);
-  assert.match(bug, /AFTER: \$\{\{ steps\.bug\.outputs\.after \}\}/);
-  assert.match(bug, /\n\s+node "\$SCRIPT" --issue "\$ISSUE" --base HEAD\^1 --before "\$BEFORE" --after "\$AFTER"\n/);
+  assert.match(bug, /run: node "\$SCRIPT" --issue "\$ISSUE" --base HEAD\^1/);
 });
 
-const merged = readFileSync(new URL('../../.github/workflows/bug-test-merged.yml', import.meta.url), 'utf8');
-
-/** Whether a merged fix's replay runs main's rules alone, under the job name and run name the escaped-bug count reads. */
+/**
+ * Whether the merged-fix replay (bug-test-merged.yml) runs main's rules alone: started by hand, on the default branch
+ * only, its tie and its judging from main's copy, nothing of the fix run as a step of its own (the test databases come
+ * before the checkout moves, the install inside the judge), the judge the last step, and no write.
+ */
 export function replayFromMain(text) {
   const on = /\non:\n([\s\S]*?)\n\S/.exec(text)?.[1] ?? '';
+  const steps = text
+    .slice(text.indexOf('\n    steps:\n'))
+    .split(/\n {6}- /)
+    .slice(1);
+  const at = (re) => steps.findIndex((s) => re.test(s));
+  const which = at(/node "\$script" --merged "\$PR" --issue "\$ISSUE"/);
+  const infra = at(/^uses: \.\/\.github\/actions\/test-infra$/);
+  const move = at(/git checkout -q --detach "\$SHA"/);
+  const judge = at(/^name: The test for issue \$\{\{ inputs\.issue \}\} on the code before the fix\n/);
   return (
     /^ {2}workflow_dispatch:$/m.test(on) &&
     !/^ {2}(?:pull_request|pull_request_target|push|schedule|workflow_run)\b/m.test(on) &&
-    text.includes(
-      `\nrun-name: "Bug test on the base: #\${{ inputs.issue }} by \${{ inputs.pr && format('#{0}', inputs.pr) || inputs.test }}"\n`,
-    ) &&
+    text.includes("\nrun-name: 'Bug test on the base: #${{ inputs.issue }} by #${{ inputs.pr }}'\n") &&
     /\n {4}name: Bug test on the base\n {4}if: github\.ref == format\('refs\/heads\/\{0\}', github\.event\.repository\.default_branch\)\n/.test(
       text,
     ) &&
     /git worktree add --detach "\$RUNNER_TEMP\/rules" HEAD\n\s+script="\$RUNNER_TEMP\/rules\/tooling\/ci\/bug-test-base\.mjs"/.test(text) &&
-    /\n\s+if \[ -n "\$PR" \]; then\n\s+node "\$script" --merged "\$PR" --issue "\$ISSUE"\n\s+else\n\s+node "\$script" --main-test "\$TEST" --issue "\$ISSUE" --before "\$BEFORE" --fix "\$FIX"\n\s+fi\n/.test(
-      text,
+    which >= 0 &&
+    which < infra &&
+    infra < move &&
+    move < judge &&
+    judge === steps.length - 1 &&
+    /SCRIPT: \$\{\{ steps\.fix\.outputs\.script \}\}\n\s+run: node "\$SCRIPT" --issue "\$ISSUE" --base HEAD\^1 --install\n?$/.test(
+      steps[judge],
     ) &&
-    /SCRIPT: \$\{\{ steps\.fix\.outputs\.script \}\}\n\s+BEFORE: \$\{\{ steps\.fix\.outputs\.before \}\}\n\s+AFTER: \$\{\{ steps\.fix\.outputs\.after \}\}\n\s+TESTS: \$\{\{ steps\.fix\.outputs\.tests \}\}\n\s+run: node "\$SCRIPT" --issue "\$ISSUE" --base HEAD\^1 --before "\$BEFORE" --after "\$AFTER" --tests "\$TESTS"\n/.test(
-      text,
-    ) &&
+    !/pnpm install/.test(text) &&
+    !/\n\s+cache: pnpm\n/.test(text) &&
     !/node tooling\/ci\/bug-test-base\.mjs/.test(text) &&
     !/run:[^\n]*\$\{\{ inputs\./.test(text) &&
     !/: write\b/.test(text)
   );
 }
 
-test("a merged fix's replay runs main's rules on its merge commit, started by hand on main alone", () => {
+test("a merged fix's replay runs main's rules on its merge commit, started by hand on main alone, its code fenced in the judge", () => {
   assert.equal(replayFromMain(merged), true);
 });
 
-test("fails (planted): a replay that runs the branch's own copy, runs on a pull request, or may write", () => {
+test("fails (planted): a replay that runs the branch's copy, runs on a pull request, may write, or runs the fix outside the judge", () => {
   const planted = [
     merged.replace('run: node "$SCRIPT" --issue', 'run: node tooling/ci/bug-test-base.mjs --issue'),
     merged.replace('git worktree add --detach "$RUNNER_TEMP/rules" HEAD', 'true'),
@@ -66,8 +78,19 @@ test("fails (planted): a replay that runs the branch's own copy, runs on a pull 
     merged.replace('on:\n  workflow_dispatch:\n', 'on:\n  pull_request:\n  workflow_dispatch:\n'),
     merged.replace('      contents: read\n', '      contents: write\n'),
     merged.replace(/\nrun-name: .*\n/, '\nrun-name: replay\n'),
-    merged.replace('node "$script" --main-test "$TEST"', 'echo "tests=$TEST" >> "$GITHUB_OUTPUT" #'),
     merged.replace('node "$script" --merged "$PR" --issue "$ISSUE"', 'echo "sha=$PR" >> "$GITHUB_OUTPUT"'),
+    // The fix's install as a step of its own, before the judge (as this workflow's first draft had it).
+    merged.replace(
+      '      - uses: ./.github/actions/test-infra\n',
+      '      - run: pnpm install --frozen-lockfile\n      - uses: ./.github/actions/test-infra\n',
+    ),
+    merged.replace(' --base HEAD^1 --install', ' --base HEAD^1'),
+    // Main's test databases set up from the fix's checkout: the action moved after the checkout does.
+    merged
+      .replace('      - uses: ./.github/actions/test-infra\n', '')
+      .replace('      - name: The test for issue', '      - uses: ./.github/actions/test-infra\n      - name: The test for issue'),
+    merged.replace('          node-version-file: .node-version\n', '          node-version-file: .node-version\n          cache: pnpm\n'),
+    `${merged}      - run: echo done\n`,
   ];
   for (const text of planted) {
     assert.notEqual(text, merged);
@@ -118,7 +141,7 @@ test("fails (planted): the wiring before, where the Affected tests job ran the p
   assert.notEqual(before, ci);
   assert.equal(mainDecides(before), false);
   // The test step running the pull request's own copy, or the which step without main's worktree.
-  assert.equal(mainDecides(ci.replace('node "$SCRIPT" --issue', 'node tooling/ci/bug-test-base.mjs --issue')), false);
+  assert.equal(mainDecides(ci.replace('run: node "$SCRIPT" --issue', 'run: node tooling/ci/bug-test-base.mjs --issue')), false);
   assert.equal(mainDecides(ci.replace('git worktree add --detach "$RUNNER_TEMP/rules" FETCH_HEAD', 'true')), false);
   // A step the seal can't read as main's (its id before its name, as this change's first draft had it).
   assert.equal(

@@ -428,18 +428,13 @@ jobs:
           path: .turbo/cache
           key: turbo-build-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-build-${{ runner.os }}-
-      # The same copy of main's script the step above read. A test added later for a closed bug runs on the commit before
-      # its fix that the pull request names, once main's copy has checked it (BEFORE); otherwise on HEAD^1.
+      # The same copy of main's script the step above read.
       - name: The test for issue ${{ steps.bug.outputs.issue }} on the code before the fix
         if: steps.bug.outputs.issue != ''
         env:
           ISSUE: ${{ steps.bug.outputs.issue }}
           SCRIPT: ${{ steps.bug.outputs.script }}
-          BEFORE: ${{ steps.bug.outputs.before }}
-          AFTER: ${{ steps.bug.outputs.after }}
-        run: |
-          if [ -n "$BEFORE" ]; then git fetch --no-tags --depth=1 origin "$BEFORE" "$AFTER"; fi
-          node "$SCRIPT" --issue "$ISSUE" --base HEAD^1 --before "$BEFORE" --after "$AFTER"
+        run: node "$SCRIPT" --issue "$ISSUE" --base HEAD^1
 
   # The Rust workspace (Cargo.toml, crates/): format, clippy with warnings as errors, and tests, the commands a builder
   # runs as one (`pnpm rust:check`). It runs when the change reaches Rust (ci-affected.mjs `rust`: a Rust file, the

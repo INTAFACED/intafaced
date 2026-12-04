@@ -2,17 +2,19 @@
 #
 # CI's Bug test on the base job (ci.yml `bug-test`) shows a fix's test failing on the code before the fix while its pull
 # request is open. A fix that merged before that job existed, or whose pull request was not linked to its bug, was never
-# shown so, though its test catches the bug. This replays one such fix: started by hand on the default branch with the
-# bug and the merged pull request, main's copy of tooling/ci/bug-test-base.mjs checks that the pull request merged and
-# is that bug's fix (`--merged`), and the same run as the open pull request's then judges its merge commit against the
-# commit before it (for a later test of a bug closed before it merged, the pre-fix commit it names). Given a test file
-# already on the default branch instead of a pull request, with the pre-fix commit (and the fix, when it took several
-# merges), it runs that test there and on the fix (`--main-test`). Wherever a pre-fix commit is named, a test counts
-# only where it fails there by its own check and passes on the fix. The job keeps the open pull request's job name, and
-# the run is named after the bug and the pull request or test, so a reader of its notices can tell what it proved. A run
-# on any other branch does nothing: the code that judges is main's, never a branch's.
+# shown so, though its test catches the bug. This replays one such fix, started by hand on the default branch with the
+# bug and the merged pull request. Main's copy of tooling/ci/bug-test-base.mjs checks that the pull request merged into
+# the default branch and that the bug's last close, as GitHub recorded it, names that pull request or its merge commit
+# (`--merged`; its body and branch are never read), and refuses a fix that changes `.github/`. The same run as the open
+# pull request's then judges the merge commit against its first parent.
+#
+# Nothing of the fix runs as a step of this job: the test databases come from main's own action before the checkout
+# moves to the merge commit, and the merge commit's install, build and tests run only inside the judge's step, their
+# output fenced (#12345), so every notice of this job is main's script's own. The job keeps the open pull request's job
+# name, and the run is named after the bug and the pull request, so a reader of its notices can tell what it proved. A
+# run on any other branch does nothing: the code that judges is main's, never a branch's.
 name: Bug test on a merged fix
-run-name: "Bug test on the base: #${{ inputs.issue }} by ${{ inputs.pr && format('#{0}', inputs.pr) || inputs.test }}"
+run-name: 'Bug test on the base: #${{ inputs.issue }} by #${{ inputs.pr }}'
 
 on:
   workflow_dispatch:
@@ -22,20 +24,8 @@ on:
         required: true
         type: string
       pr:
-        description: The merged pull request whose tests are replayed on the commit before its merge (or give test)
-        required: false
-        type: string
-      test:
-        description: Instead of a pull request, a class check already on the default branch (its path)
-        required: false
-        type: string
-      before:
-        description: With test, the pre-fix commit
-        required: false
-        type: string
-      fix:
-        description: With test, the fix commit when the fix took several merges (else the commit after the pre-fix one)
-        required: false
+        description: The merged pull request whose tests are judged on the commit before its merge
+        required: true
         type: string
 
 permissions: {}
@@ -49,7 +39,7 @@ jobs:
     permissions:
       contents: read
       issues: read # the bug's labels and its close
-      pull-requests: read # the merged pull request and the issues GitHub links to it
+      pull-requests: read # the merged pull request and its files
     services:
       postgres:
         image: postgres:16-alpine
@@ -74,39 +64,23 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      # No pnpm store cache: the merge commit's install must not save a store that main's own runs restore.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-          cache: pnpm
-      # Main's copy decides and judges, from a worktree of main; the checkout then moves to the fix's merge commit.
       - name: Which merged fix this replays (rules from main)
         id: fix
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           ISSUE: ${{ inputs.issue }}
           PR: ${{ inputs.pr }}
-          TEST: ${{ inputs.test }}
-          BEFORE: ${{ inputs.before }}
-          FIX: ${{ inputs.fix }}
         run: |
           git worktree add --detach "$RUNNER_TEMP/rules" HEAD
           script="$RUNNER_TEMP/rules/tooling/ci/bug-test-base.mjs"
           echo "script=$script" >> "$GITHUB_OUTPUT"
-          if [ -n "$PR" ]; then
-            node "$script" --merged "$PR" --issue "$ISSUE"
-          else
-            node "$script" --main-test "$TEST" --issue "$ISSUE" --before "$BEFORE" --fix "$FIX"
-          fi
-      - name: The fix's merge commit and the commit before it
-        env:
-          SHA: ${{ steps.fix.outputs.sha }}
-          BEFORE: ${{ steps.fix.outputs.before }}
-          AFTER: ${{ steps.fix.outputs.after }}
-        run: |
-          git fetch --no-tags --depth=2 origin "$SHA"
-          if [ -n "$BEFORE" ]; then git fetch --no-tags --depth=1 origin "$BEFORE" "$AFTER"; fi
-          git checkout -q --detach "$SHA"
-      - run: pnpm install --frozen-lockfile
+          node "$script" --merged "$PR" --issue "$ISSUE"
+      # Main's own action, run from main's checkout, before anything of the fix is on disk.
       - uses: ./.github/actions/test-infra
       - name: Restore turbo's cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -114,11 +88,16 @@ jobs:
           path: .turbo/cache
           key: turbo-build-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-build-${{ runner.os }}-
+      - name: The fix's merge commit and the commit before it
+        env:
+          SHA: ${{ steps.fix.outputs.sha }}
+        run: |
+          git fetch --no-tags --depth=2 origin "$SHA"
+          git checkout -q --detach "$SHA"
+      # The last step: the fix's install, build and tests run only inside it, fenced, so none can write a later step's
+      # environment or a notice of this job.
       - name: The test for issue ${{ inputs.issue }} on the code before the fix
         env:
           ISSUE: ${{ inputs.issue }}
           SCRIPT: ${{ steps.fix.outputs.script }}
-          BEFORE: ${{ steps.fix.outputs.before }}
-          AFTER: ${{ steps.fix.outputs.after }}
-          TESTS: ${{ steps.fix.outputs.tests }}
-        run: node "$SCRIPT" --issue "$ISSUE" --base HEAD^1 --before "$BEFORE" --after "$AFTER" --tests "$TESTS"
+        run: node "$SCRIPT" --issue "$ISSUE" --base HEAD^1 --install

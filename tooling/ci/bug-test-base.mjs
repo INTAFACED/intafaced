@@ -36,39 +36,21 @@
  * is its proof (#11985, the Journey words workflow's `bug` issue). Any other changed file, a test included, brings back
  * the run above in full.
  *
- * A test added later for a bug already closed has no fix in its own change, and on main, where the fix has long merged,
- * it can only pass. Its pull request names the code before that bug's fix (`Pre-fix commit: <sha>`, pre-fix commit
- * words and a commit on one line), and `--before <sha>` runs its tests there instead: the whole checkout goes to that
- * commit, the change's test paths come back from the head, and the verdict above is the same, with one more bar. On old
- * code a test of any later feature fails by its own assertion, so a test failing there shows nothing alone: each test
- * that failed by its own check runs again on the commit after it on the default branch (`--after`, the fix itself), and
- * counts only where one of its tests that failed before passes there. A fix that took several merges is named as the
- * pull request's `Fix commit: <sha>`, taken only on the default branch after the pre-fix commit and no later than the
- * bug's close. `--which` takes the named
- * commit only when GitHub shows it on the default branch, no older than the default branch when the bug was opened
- * (code from before the bug was found may lack what the test reaches, and fail for that); any other named commit fails
- * the job. A pull request for a closed bug that names none runs as before.
- *
- * A fix that merged before this job existed, or whose pull request ran it on no link to its bug, is replayed by the Bug
- * test on a merged fix workflow (.github/workflows/bug-test-merged.yml), started by hand on the default branch with the
- * bug and the merged pull request: `--merged <pr> --issue <n>` checks that the pull request merged and is that bug's fix
- * (its closing words, its claim branch, GitHub's closing link, or the bug closed by its merge commit) and names the
- * merge commit; the run above then judges that commit against its first parent, or, for a later test of a bug closed
- * before it merged, against the pre-fix commit it names, checked as `--which` checks it. The same workflow, given a test
- * file instead of a pull request (`--main-test <path> --before <sha> [--fix <sha>]`), judges a class check already on the
- * default branch that no fix or later pull request added: it runs on the pre-fix commit and must flip on the fix.
- *
- * In a run on a named pre-fix commit, the test support the change's tests reach through relative imports (a testkit,
- * fixtures, mocks or a `testing/` folder: isSupportPath) comes from the head with them, even when the change did not
- * touch it; a product module they import never does, so a test that needs one the fix added still does not load.
- *
- * It changes the checkout and puts it back at the end; files the base's build writes (`dist/`) stay, and after a
- * `--before` run that installed the old dependencies, so do they.
+ * It changes the checkout and puts the changed files back at the end; files the base's build writes (`dist/`) stay.
  * Run it on a clean checkout of the change:
  *
- *   node tooling/ci/bug-test-base.mjs --issue <n> [--base <rev>] [--before <rev> [--after <rev>]]   (base: HEAD^1)
+ *   node tooling/ci/bug-test-base.mjs --issue <n> [--base <rev>]      (default base: HEAD^1)
  *   node tooling/ci/bug-test-base.mjs --which                         (CI: which bug issue the pull request fixes)
- *   node tooling/ci/bug-test-base.mjs --merged <pr> --issue <n>       (CI: the merge commit of a merged fix)
+ *
+ * A fix that merged before this job existed, or whose pull request was not linked to its bug, was never shown so. The
+ * Bug test on a merged fix workflow (.github/workflows/bug-test-merged.yml) replays one, started by hand on the default
+ * branch with the bug and the merged pull request: `--merged` ties them only by records nobody can edit later (the
+ * bug's last close names the pull request or its merge commit), and the same run then judges the merge commit against
+ * its first parent, the code before the fix, installing it with `--install` so that nothing of the fix's runs outside
+ * this script's fenced output:
+ *
+ *   node tooling/ci/bug-test-base.mjs --merged <pr> --issue <n>       (CI: the merge commit a merged fix replays)
+ *   node tooling/ci/bug-test-base.mjs --issue <n> --base HEAD^1 --install
  */
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -107,51 +89,6 @@ export function isTestPath(path) {
     .split('/')
     .slice(0, -1)
     .some((d) => TEST_DIRS.has(d));
-}
-
-/** Test support by its name or folder (`*.testkit.ts`, `*.fixtures.ts`, `*.test-util.ts`, `testing/`): never product code. */
-const SUPPORT_NAME = /\.(?:testkit|test-?utils?|test-?helpers?|fixtures?|mocks?)\.[cm]?[jt]sx?$/;
-export const isSupportPath = (path) => isTestPath(path) || SUPPORT_NAME.test(path) || /(?:^|\/)testing\//.test(path);
-
-/** The relative modules a file names: static and dynamic imports, re-exports, require and vi.mock. Pure. */
-export function relativeImports(text) {
-  const re = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\(\s*|\bvi\.mock\(\s*)['"](\.\.?\/[^'"]+)['"]/g;
-  return [...new Set([...String(text ?? '').matchAll(re)].map((m) => m[1]))];
-}
-
-/** The files an import `spec` from `file` may name: as written, TypeScript's `.js` for `.ts`, no extension, a folder. */
-function importCandidates(file, spec) {
-  const at = join(dirname(file), spec).replaceAll('\\', '/');
-  const out = [at];
-  const ext = /\.([cm]?)jsx?$/.exec(at);
-  if (ext) out.push(at.replace(/\.[cm]?jsx?$/, `.${ext[1]}ts`), at.replace(/\.[cm]?jsx?$/, `.${ext[1]}tsx`));
-  if (!/\.[cm]?[jt]sx?$/.test(at))
-    for (const e of ['.ts', '.tsx', '.js', '.mjs', '/index.ts', '/index.tsx', '/index.js']) out.push(`${at}${e}`);
-  return out;
-}
-
-/**
- * The test support the head's tests reach through relative imports, followed through support files only: in a run on
- * the code before a past fix, these come from the head with the tests (a testkit added to main after that commit), while
- * every product module they import stays as it was there. `readAt(path)`: the file's text at the head, or null. Pure.
- */
-export function supportFiles(tests, readAt) {
-  const seen = new Set(tests);
-  const found = [];
-  const queue = [...tests];
-  while (queue.length) {
-    const file = queue.shift();
-    const text = readAt(file);
-    if (text == null) continue;
-    for (const spec of relativeImports(text)) {
-      const hit = importCandidates(file, spec).find((c) => isSupportPath(c) && readAt(c) != null);
-      if (!hit || seen.has(hit)) continue;
-      seen.add(hit);
-      found.push(hit);
-      queue.push(hit);
-    }
-  }
-  return found;
 }
 
 /**
@@ -218,116 +155,6 @@ export function linkQuery(repo, number, named = []) {
   return `query { repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { ${[self, ...each].join(' ')} } }`;
 }
 
-/** The commit a pull request names as the code before its bug's fix: on a line with pre-fix commit words. Pure. */
-export function namedPreFix(body = '') {
-  for (const line of String(body ?? '').split('\n')) {
-    if (!/\bpre-?fix\b|\bbefore (?:the|its|that|this) (?:bug's )?fix\b/i.test(line)) continue;
-    const sha = /(?<![\w/#-])([0-9a-f]{7,40})(?![\w-])/i.exec(line.replace(/#\d+/g, ''))?.[1];
-    if (sha && /[a-f]/i.test(sha)) return sha.toLowerCase();
-  }
-  return null;
-}
-
-/** The commit a pull request names as its bug's fix, where its test must pass (`Fix commit: <sha>`). Pure. */
-export function namedFix(body = '') {
-  for (const line of String(body ?? '').split('\n')) {
-    if (!/\bfix(?:ed)? (?:commit|at)\b/i.test(line) || /\bpre-?fix\b/i.test(line)) continue;
-    const sha = /(?<![\w/#-])([0-9a-f]{7,40})(?![\w-])/i.exec(line.replace(/#\d+/g, ''))?.[1];
-    if (sha && /[a-f]/i.test(sha)) return sha.toLowerCase();
-  }
-  return null;
-}
-
-/**
- * The commit a later test must pass on: `named` (a fix that took several merges) when GitHub shows it on the default
- * branch after the pre-fix commit and no later than the bug's close, so the test flips while the bug was open; else the
- * commit right after the pre-fix commit (childOn). { sha } or { error }.
- */
-export async function fixOn(named, before, issue, baseSha, get) {
-  if (!named) {
-    const sha = await childOn(before, baseSha, get);
-    return sha ? { sha } : { error: `no commit after ${before.slice(0, 12)} on the default branch, so its fix can't be run` };
-  }
-  const commit = await get(`commits/${named}`);
-  const sha = commit?.sha;
-  if (!sha) return { error: `the fix commit ${named} is not a commit of this repository` };
-  if ((await get(`compare/${before}...${sha}`))?.status !== 'ahead')
-    return { error: `the fix commit ${sha.slice(0, 12)} does not come after the pre-fix commit ${before.slice(0, 12)}` };
-  if (!['ahead', 'identical'].includes((await get(`compare/${sha}...${baseSha}`))?.status))
-    return { error: `the fix commit ${sha.slice(0, 12)} is not on the default branch` };
-  if (!(Date.parse(commit.commit?.committer?.date ?? '') <= Date.parse(issue.closed_at ?? '')))
-    return {
-      error: `the fix commit ${sha.slice(0, 12)} is later than #${issue.number}'s close, so a test passing there may pass for a later change`,
-    };
-  return { sha };
-}
-
-/**
- * Whether `named` may stand for the code before a closed bug's fix, asked of GitHub through `get(path)` (JSON, or a
- * throw): a commit on the default branch (`baseSha`, the pull request's base), not older than the default branch when the
- * bug was opened. { sha } or { error }.
- */
-export async function preFixOn(named, issue, baseSha, get) {
-  const ancestor = (status) => status === 'ahead' || status === 'identical';
-  const commit = await get(`commits/${named}`);
-  const sha = commit?.sha;
-  if (!sha) return { error: `the pre-fix commit ${named} is not a commit of this repository` };
-  if (!ancestor((await get(`compare/${sha}...${baseSha}`))?.status))
-    return { error: `the pre-fix commit ${sha.slice(0, 12)} is not on the default branch, so it is not the code the bug was in` };
-  const opened = (await get(`commits?sha=${baseSha}&until=${encodeURIComponent(issue.created_at)}&per_page=1`))?.[0]?.sha;
-  if (!opened) return { error: `no commit of the default branch is older than #${issue.number}'s opening` };
-  if (!ancestor((await get(`compare/${opened}...${sha}`))?.status))
-    return {
-      error: `the pre-fix commit ${sha.slice(0, 12)} is older than the default branch when #${issue.number} was opened (${opened.slice(0, 12)}): name a commit from there on, before its fix`,
-    };
-  return { sha };
-}
-
-/** The commit after `rev` on the default branch's first-parent line, from local history (a full clone). */
-function childOnMain(rev) {
-  const line = git(['rev-list', '--first-parent', '--reverse', '--ancestry-path', `${rev}..HEAD^1`])
-    .split('\n')[0]
-    ?.trim();
-  if (!line) throw new Error(`no commit after ${rev.slice(0, 12)} on this checkout's first-parent line; pass --after <the fix>`);
-  return line;
-}
-
-/**
- * The commit after `sha` on the default branch (`baseSha`), asked of GitHub through `get`: the one whose first parent it
- * is, among the branch's commits since it (squash merges: one line). Null when none is found within `pages` pages.
- */
-export async function childOn(sha, baseSha, get, pages = 40) {
-  const at = (await get(`commits/${sha}`))?.commit?.committer?.date;
-  if (!at) return null;
-  for (let page = 1; page <= pages; page++) {
-    const list = await get(`commits?sha=${baseSha}&since=${encodeURIComponent(at)}&per_page=100&page=${page}`);
-    const hit = list.find((c) => c.parents?.[0]?.sha === sha);
-    if (hit) return hit.sha;
-    if (list.length < 100) break;
-  }
-  return null;
-}
-
-/**
- * Whether merged pull request `pr` (REST) is bug `issue`'s fix: its closing words or claim branch name it, GitHub links
- * it as closing (`linked`), or the bug's close names its merge commit (`closedBy`). { sha: the merge commit } or { error }.
- * Pure.
- */
-export function mergedFix({ pr, issue, linked = [], closedBy = [] }) {
-  if (!pr?.merged_at || !pr.merge_commit_sha) return { error: `#${pr?.number} has not merged` };
-  if (issue?.pull_request || !(issue?.labels ?? []).some((l) => (l.name ?? l) === 'bug'))
-    return { error: `#${issue?.number} is not a \`bug\` issue` };
-  if (issue.state !== 'closed') return { error: `#${issue.number} is still open` };
-  const n = Number(issue.number);
-  const tied =
-    bugCandidates({ body: pr.body, headRef: pr.head?.ref }).includes(n) || linked.includes(n) || closedBy.includes(pr.merge_commit_sha);
-  if (!tied)
-    return {
-      error: `#${pr.number} is not linked to #${n}: no closing words, claim branch or closing link, and its merge did not close it`,
-    };
-  return { sha: pr.merge_commit_sha };
-}
-
 /** How a changed test file is run here: `vitest`, `node`, or `{ gap }` naming why it is not. Null: not a test to run. */
 export function kindOf(path, text, pkg) {
   if (JOURNEY.test(path))
@@ -389,28 +216,6 @@ export function judgeVitest(absFile, reports) {
   if (fileError) return { state: 'other-error', why: fileError };
   if (!tests.some((t) => t.status === 'passed')) return { state: 'no-tests', why: 'every test in it was skipped' };
   return { state: 'passes', why: `${tests.filter((t) => t.status === 'passed').length} test(s) passed` };
-}
-
-/** The tests of one file that failed by their own check, and those that passed, by name, from vitest's reports. */
-export function vitestNames(absFile, reports) {
-  const tests = reports
-    .flatMap((r) => r?.testResults ?? [])
-    .filter((t) => t.name === absFile)
-    .flatMap((e) => e.assertionResults ?? []);
-  return {
-    caughtNames: tests.filter((t) => t.status === 'failed' && (t.failureMessages ?? []).some(ownVitestCheck)).map((t) => t.fullName),
-    passedNames: tests.filter((t) => t.status === 'passed').map((t) => t.fullName),
-  };
-}
-
-/** The same from the node:test reporter's lines. */
-export function nodeNames(absFile, lines) {
-  const events = lines.filter((e) => !e.file || e.file === absFile);
-  const own = (e) => e.error && (e.error.code === 'ERR_ASSERTION' || OWN_CHECK.test(e.error.name));
-  return {
-    caughtNames: events.filter((e) => !e.passed && own(e)).map((e) => e.name),
-    passedNames: events.filter((e) => e.passed && !e.skipped).map((e) => e.name),
-  };
 }
 
 /** The same from the node:test reporter's lines (bug-test-base-reporter.mjs). */
@@ -500,11 +305,6 @@ export function verdict({ issue, results, testOnly = false, generated = null }) 
         'error',
         `\`${r.file}\` fails on the code before this fix only with ${r.why}, not by its own expect or assert, so it is not shown failing.`,
       );
-    else if (r.state === 'not-flipped')
-      say(
-        'error',
-        `\`${r.file}\` fails on the code before this fix by its own check, but ${r.why}, so it is not shown catching #${issue}: it fails there for something changed since.`,
-      );
     else if (r.state === 'no-tests')
       say('error', `\`${r.file}\` ran no test on the code before this fix (${r.why}), so it is not shown failing.`);
     else say('warning', `\`${r.file}\` is not run on the base here: ${r.why}. This job does not show it catches #${issue}.`);
@@ -539,6 +339,8 @@ function run(cmd, args, cwd) {
   // A run started from inside a node:test file (this script's own test) must not tell node:test it is nested.
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
+  // Nor are the runner's command files named to it: what it runs reaches the job only through the fenced output.
+  for (const name of ['GITHUB_ENV', 'GITHUB_PATH', 'GITHUB_OUTPUT', 'GITHUB_STATE', 'GITHUB_STEP_SUMMARY']) delete env[name];
   const r = spawnSync(cmd, args, { cwd, env, encoding: 'utf8', maxBuffer: 256 << 20, timeout: 15 * 60_000 });
   process.stdout.write(fenced(`${r.stdout ?? ''}${r.stderr ?? ''}`));
   console.log('::endgroup::');
@@ -622,7 +424,7 @@ function runVitestPackage(pkg, files, out) {
       );
       return readJson(report);
     });
-    results.push({ file, ...judgeVitest(join(ROOT, file), reports), ...vitestNames(join(ROOT, file), reports) });
+    results.push({ file, ...judgeVitest(join(ROOT, file), reports) });
   }
   return results;
 }
@@ -648,7 +450,7 @@ function runNode(file, out) {
         .filter(Boolean)
         .map((l) => JSON.parse(l))
     : [];
-  return { file, ...judgeNode(join(ROOT, file), lines), ...nodeNames(join(ROOT, file), lines) };
+  return { file, ...judgeNode(join(ROOT, file), lines) };
 }
 
 /**
@@ -700,235 +502,152 @@ async function which() {
     githubFetch(`https://api.github.com/repos/${repo}/issues/${n}`, { headers }),
   );
   console.log(bug ? `this pull request fixes bug #${bug}` : 'this pull request closes no `bug` issue: nothing to check');
-  let before = '';
-  let after = '';
-  const preFixNamed = bug ? namedPreFix(pr.body) : null;
-  if (preFixNamed) {
-    const get = async (path) => {
-      const res = await githubFetch(`https://api.github.com/repos/${repo}/${path}`, { headers });
-      if (!res.ok) throw new Error(`GitHub answered ${res.status} for ${path.split('?')[0]}`);
-      return res.json();
-    };
-    const issue = await get(`issues/${bug}`);
-    if (issue.state === 'closed') {
-      const at = await preFixOn(preFixNamed, issue, pr.base?.sha, get);
-      if (at.error) throw new Error(`#${bug} is closed and this pull request names its pre-fix commit, but ${at.error}`);
-      before = at.sha;
-      const fix = await fixOn(namedFix(pr.body), before, issue, pr.base?.sha, get);
-      if (fix.error) throw new Error(`#${bug} is closed and this pull request names its pre-fix commit, but ${fix.error}`);
-      after = fix.sha;
-      console.log(
-        `#${bug} is closed: its tests run on ${before}, the code before its fix this pull request names, and on ${after} after it`,
-      );
-    }
-  }
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `issue=${bug}\nbefore=${before}\nafter=${after}\n`);
-}
-
-/** Why `path` can't be a class check already on the default branch, or null: a test file the checkout holds. Pure. */
-export function mainTestRefusal(path, exists) {
-  if (!path || !TEST_NAME.test(path) || !isTestPath(path) || path.split('/').includes('..')) return `\`${path}\` is not a test file`;
-  if (!exists(path)) return `\`${path}\` is not on the default branch`;
-  return null;
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `issue=${bug}\n`);
 }
 
 /**
- * A class check already on the default branch, added by no fix and no later pull request, for closed bug `issueNumber`:
- * written to GITHUB_OUTPUT as the default branch's commit, the pre-fix commit (checked as `--which` checks a named one)
- * and the fix (fixOn), for the run that follows (`--tests`).
+ * Whether merged pull request `pr` (GitHub's pull request record) is bug `issue`'s fix, read only from records nobody can
+ * edit later: the issue's last close, as GitHub recorded it when it happened, names that pull request or its merge commit
+ * (`closer`: `{ commit, pr }`, the commit from the closed event and the pull request from the close's own link). Its body,
+ * its branch and links added since are not read. `files`: every path it changed; a fix that changes `.github/` is not
+ * judged by a run of CI it changed. Pure: `{ sha }` or `{ refusal }`.
  */
-async function mainTest(path, issueNumber, beforeNamed, fixNamed) {
-  const repo = process.env.GITHUB_REPOSITORY ?? 'INTAFACED/intafaced';
-  const headers = { authorization: `Bearer ${githubToken()}`, accept: 'application/vnd.github+json' };
-  const get = async (p) => {
-    const res = await githubFetch(`https://api.github.com/repos/${repo}/${p}`, { headers });
-    if (!res.ok) throw new Error(`GitHub answered ${res.status} for ${p.split('?')[0]}`);
-    return res.json();
-  };
-  const refused = mainTestRefusal(path, (f) => existsSync(join(ROOT, f)));
-  if (refused) throw new Error(refused);
-  if (!/^[0-9a-f]{7,40}$/i.test(beforeNamed ?? ''))
-    throw new Error('a class check on the default branch needs --before <the pre-fix commit>');
-  const issue = await get(`issues/${issueNumber}`);
-  if (issue.pull_request || !(issue.labels ?? []).some((l) => (l.name ?? l) === 'bug'))
-    throw new Error(`#${issueNumber} is not a \`bug\` issue`);
-  if (issue.state !== 'closed') throw new Error(`#${issueNumber} is still open`);
-  const head = git(['rev-parse', 'HEAD']).trim();
-  const at = await preFixOn(beforeNamed, issue, head, get);
-  if (at.error) throw new Error(at.error);
-  const fix = await fixOn(fixNamed, at.sha, issue, head, get);
-  if (fix.error) throw new Error(fix.error);
-  console.log(`\`${path}\`, on the default branch, runs on ${at.sha} before #${issueNumber}'s fix and on ${fix.sha}`);
-  if (process.env.GITHUB_OUTPUT)
-    appendFileSync(process.env.GITHUB_OUTPUT, `sha=${head}\nbefore=${at.sha}\nafter=${fix.sha}\ntests=${path}\n`);
+export function mergedFix({ pr, issue, files = [], closer = {}, main = 'main' }) {
+  const n = pr?.number;
+  if (!pr?.merged_at || !pr.merge_commit_sha) return { refusal: `#${n} is not merged` };
+  if (pr.base?.ref !== main) return { refusal: `#${n} merged into ${pr.base?.ref}, not ${main}` };
+  if (!issue || issue.pull_request) return { refusal: `#${issue?.number} is not an issue` };
+  if (!(issue.labels ?? []).some((l) => (l.name ?? l) === 'bug')) return { refusal: `#${issue.number} is not a \`bug\` issue` };
+  if (issue.state !== 'closed') return { refusal: `#${issue.number} is open: only its close ties a fix to it` };
+  const byCommit = Boolean(closer.commit) && closer.commit === pr.merge_commit_sha;
+  const byPr = closer.pr != null && Number(closer.pr) === n;
+  if (!byCommit && !byPr) {
+    const named = closer.commit
+      ? `commit ${String(closer.commit).slice(0, 12)}`
+      : closer.pr != null
+        ? `#${closer.pr}`
+        : 'no commit or pull request';
+    return { refusal: `#${issue.number}'s last close names ${named}, not #${n} or its merge commit, so #${n} is not shown to be its fix` };
+  }
+  const ci = files.filter((f) => f.startsWith('.github/'));
+  if (ci.length)
+    return { refusal: `#${n} changes ${ci.map((f) => `\`${f}\``).join(', ')}: a fix that changes CI is not judged by a run of it` };
+  return { sha: pr.merge_commit_sha };
 }
 
-/** The merge commit of merged fix `prNumber` for bug `issueNumber`, written to GITHUB_OUTPUT as `sha=<commit>`. */
+/** The GraphQL query for what GitHub recorded as closing issue `number` the last time it closed. */
+export function closerQuery(repo, number) {
+  const [owner, name] = String(repo).split('/');
+  return `query { repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { issue(number: ${Number(number)}) { timelineItems(itemTypes: [CLOSED_EVENT], last: 1) { nodes { ... on ClosedEvent { closer { __typename ... on PullRequest { number } ... on Commit { oid } } } } } } } }`;
+}
+
+/** closerQuery's answer as `{ commit, pr }`, empty where GitHub names neither. Pure. */
+export function closerOf(data) {
+  const c = data?.repository?.issue?.timelineItems?.nodes?.at(-1)?.closer;
+  if (c?.__typename === 'PullRequest') return { pr: Number(c.number) };
+  if (c?.__typename === 'Commit') return { commit: c.oid };
+  return {};
+}
+
+/**
+ * The merge commit a merged fix replays, written to GITHUB_OUTPUT as `sha=<sha>`: main's copy of this script reads the
+ * pull request, its files, the bug and its close, and refuses (`mergedFix`) unless the close ties them and the merge
+ * commit is on the default branch's history. A record it can't read stops it: nothing is judged on a guess.
+ */
 async function merged(prNumber, issueNumber) {
   const repo = process.env.GITHUB_REPOSITORY ?? 'INTAFACED/intafaced';
+  const main = process.env.DEFAULT_BRANCH || 'main';
   const headers = { authorization: `Bearer ${githubToken()}`, accept: 'application/vnd.github+json' };
   const get = async (path) => {
     const res = await githubFetch(`https://api.github.com/repos/${repo}/${path}`, { headers });
-    if (!res.ok) throw new Error(`GitHub answered ${res.status} for ${path.split('?')[0]}`);
+    if (!res.ok) throw new Error(`GitHub answered ${res.status} for ${path}`);
     return res.json();
+  };
+  const all = async (path) => {
+    const out = [];
+    for (let page = 1; ; page += 1) {
+      const got = await get(`${path}?per_page=100&page=${page}`);
+      out.push(...got);
+      if (got.length < 100) return out;
+    }
   };
   const pr = await get(`pulls/${prNumber}`);
   const issue = await get(`issues/${issueNumber}`);
-  const closedBy = [];
-  for (let page = 1; page <= 10; page++) {
-    const events = await get(`issues/${issueNumber}/events?per_page=100&page=${page}`);
-    closedBy.push(...events.filter((e) => e.event === 'closed' && e.commit_id).map((e) => e.commit_id));
-    if (events.length < 100) break;
-  }
-  let linked = [];
+  const files = (await all(`pulls/${prNumber}/files`)).map((f) => f.filename);
+  if (files.length < Number(pr.changed_files ?? 0))
+    throw new Error(`GitHub listed ${files.length} of #${prNumber}'s ${pr.changed_files} changed files, so its change is not read whole`);
+  const closed = (await all(`issues/${issueNumber}/events`)).filter((e) => e.event === 'closed').at(-1);
+  let link = {};
   try {
     const res = await githubFetch('https://api.github.com/graphql', {
       method: 'POST',
       headers,
-      body: JSON.stringify({ query: linkQuery(repo, Number(prNumber)) }),
+      body: JSON.stringify({ query: closerQuery(repo, issueNumber) }),
     });
     if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
-    linked = linkedCandidates((await res.json())?.data);
+    const answer = await res.json();
+    if (!answer?.data) throw new Error(answer?.errors?.[0]?.message ?? 'no data');
+    link = closerOf(answer.data);
   } catch (e) {
     console.log(
-      `::warning::could not read the issues GitHub links to #${prNumber} (${e.message}); its body, branch and the bug's close decide`,
+      `::warning::could not read what GitHub recorded as closing #${issueNumber} (${e.message}); only its closed event's commit can tie it`,
     );
   }
-  const fix = mergedFix({ pr, issue, linked, closedBy });
-  if (fix.error) throw new Error(fix.error);
-  // A later test for a bug closed before it merged: its tests run on the pre-fix commit it names, as its own job would.
-  let before = '';
-  let after = '';
-  const preFixNamed = namedPreFix(pr.body);
-  if (preFixNamed && Date.parse(issue.closed_at ?? '') < Date.parse(pr.merged_at)) {
-    const at = await preFixOn(preFixNamed, issue, fix.sha, get);
-    if (at.error) throw new Error(`#${prNumber} is a later test for #${issueNumber} and names its pre-fix commit, but ${at.error}`);
-    before = at.sha;
-    const fixed = await fixOn(namedFix(pr.body), before, issue, fix.sha, get);
-    if (fixed.error) throw new Error(`#${prNumber} is a later test for #${issueNumber}, but ${fixed.error}`);
-    after = fixed.sha;
-  }
+  const fix = mergedFix({ pr, issue, files, closer: { commit: closed?.commit_id ?? link.commit, pr: link.pr }, main });
+  if (fix.refusal) throw new Error(fix.refusal);
+  const onMain = await get(`compare/${main}...${fix.sha}`);
+  if (!['behind', 'identical'].includes(onMain.status))
+    throw new Error(`#${prNumber}'s merge commit ${fix.sha.slice(0, 12)} is not on ${main}'s history (${onMain.status})`);
   console.log(
-    before
-      ? `#${prNumber} merged as ${fix.sha}, a later test for bug #${issueNumber}: its tests run on ${before}, the code before its fix`
-      : `#${prNumber} merged as ${fix.sha}, the fix for bug #${issueNumber}: its tests run on its first parent`,
+    `#${prNumber} merged as ${fix.sha.slice(0, 12)} on ${main}, and #${issueNumber}'s last close names it: its tests are judged there`,
   );
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `sha=${fix.sha}\nbefore=${before}\nafter=${after}\n`);
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `sha=${fix.sha}\n`);
 }
 
-/** The tests of one run, by file: node:test files one by one, vitest files by package; `testOnly` names them unrun. */
-function runTests(tests, out, testOnly = false) {
-  const results = [];
-  const vitest = new Map();
-  for (const t of tests) {
-    const text = readFileSync(join(ROOT, t.path), 'utf8');
-    const pkg = packageOf(t.path);
-    const kind = kindOf(t.path, text, pkg.json);
-    if (kind === null) continue;
-    if (testOnly) results.push({ file: t.path });
-    else if (kind === 'node') results.push(runNode(t.path, out));
-    else if (kind === 'vitest') vitest.set(pkg.dir, { pkg, files: [...(vitest.get(pkg.dir)?.files ?? []), t.path] });
-    else results.push({ file: t.path, state: 'gap', why: kind.gap });
-  }
-  for (const { pkg, files } of vitest.values()) results.push(...runVitestPackage(pkg, files, out));
-  return results;
+/** A workflow command's message as the runner reads it: a test's name or error may hold `%` or a line break (#4322). */
+export function commandData(text) {
+  return String(text).replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
 }
 
-/**
- * A later test is shown catching the bug only where it flips on the fix itself: a test that failed by its own check on
- * the pre-fix commit must pass on the commit after it (`after`, the fix). On old code any test of a later feature fails
- * by its own assertion, so failing there alone shows nothing about this bug. Each caught result keeps its state when one
- * of its tests that failed there passes on the fix, else becomes `not-flipped`. Pure.
- */
-export function flipped(results, afterResults, after) {
-  return results.map((r) => {
-    if (r.state !== 'caught') return r;
-    const there = afterResults.find((a) => a.file === r.file);
-    const flips = (r.caughtNames ?? []).filter((n) => (there?.passedNames ?? []).includes(n));
-    if (flips.length) return { ...r, why: `${r.why}; it passes on the fix ${after.slice(0, 12)}` };
-    return {
-      ...r,
-      state: 'not-flipped',
-      why: `not one of its tests that failed there passes on the fix itself (${after.slice(0, 12)}: ${there ? `${there.state}, ${there.why}` : 'not run'})`,
-    };
-  });
-}
-
-function check(issue, base, before = null, afterRev = null, only = null) {
+function check(issue, base) {
   if (git(['status', '--porcelain', '--untracked-files=no']).trim())
     throw new Error('the checkout has changes of its own; run this on a clean checkout of the change');
-  const head = git(['rev-parse', 'HEAD']).trim();
-  const branch = spawnSync('git', ['symbolic-ref', '-q', '--short', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).stdout.trim();
-  const preFix = before ? git(['rev-parse', '--verify', `${before}^{commit}`]).trim() : null;
-  const after = preFix ? git(['rev-parse', '--verify', `${afterRev || childOnMain(preFix)}^{commit}`]).trim() : null;
-  if (only && !preFix) throw new Error('--tests runs tests already on the default branch, so it needs --before');
-  const changed = only
-    ? only.map((path) => ({ status: 'M', path }))
-    : git(['diff', '--name-status', '--no-renames', base, 'HEAD'])
-        .split('\n')
-        .filter(Boolean)
-        .map((l) => l.split('\t'))
-        .map(([status, path]) => ({ status: status[0], path }));
+  const changed = git(['diff', '--name-status', '--no-renames', base, 'HEAD'])
+    .split('\n')
+    .filter(Boolean)
+    .map((l) => l.split('\t'))
+    .map(([status, path]) => ({ status: status[0], path }));
   // Every changed file a generated list: nothing goes back and nothing runs; its own check is named (see the top).
-  const proof = preFix ? null : generatedProof(changed);
-  const code = proof || preFix ? [] : changed.filter((c) => !isTestPath(c.path));
+  const proof = generatedProof(changed);
+  const code = proof ? [] : changed.filter((c) => !isTestPath(c.path));
   const tests = proof ? [] : changed.filter((c) => c.status !== 'D' && isTestPath(c.path));
   const out = mkdtempSync(join(tmpdir(), 'bug-test-base-'));
   // The reporter runs from there: a change that adds it has it removed from the checkout below.
   copyFileSync(REPORTER, join(out, 'reporter.mjs'));
-  let results = [];
+  const results = [];
   console.log(
-    preFix
-      ? `before the fix ${preFix.slice(0, 12)}: the checkout goes there; ${tests.length} test path(s) of this change come back from the head`
-      : `base ${git(['rev-parse', '--short', base]).trim()}: ${code.length} changed file(s) go back to it; ${tests.length} test path(s) stay`,
+    `base ${git(['rev-parse', '--short', base]).trim()}: ${code.length} changed file(s) go back to it; ${tests.length} test path(s) stay`,
   );
   // Every changed file a test: nothing goes back, so the base is the head; each test is named, not run (see the top).
-  const testOnly = !proof && !preFix && code.length === 0;
-  // The dependencies installed now: the head's, until a run on another commit installs that commit's.
-  let installed = head;
-  const atHead = (path) => {
-    const r = spawnSync('git', ['show', `${head}:${path}`], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 });
-    return r.status === 0 ? r.stdout : null;
-  };
-  /** The checkout at `rev`, with the change's tests and the test support they reach from the head. */
-  const testsAt = (rev) => {
-    git(['checkout', '-q', '--force', '--detach', rev]);
-    for (const t of tests) git(['checkout', head, '--', t.path]);
-    const support = supportFiles(
-      tests.map((t) => t.path),
-      atHead,
-    );
-    for (const f of support) git(['checkout', head, '--', f]);
-    if (support.length) console.log(`test support from the head beside the tests: ${support.join(', ')}`);
-    const lock = spawnSync('git', ['diff', '--quiet', installed, rev, '--', 'pnpm-lock.yaml'], { cwd: ROOT });
-    if (lock.status !== 0) {
-      if (run('pnpm', ['install', '--frozen-lockfile'], ROOT).status !== 0)
-        throw new Error(`the dependencies of ${rev.slice(0, 12)} do not install`);
-      installed = rev;
-    }
-  };
+  const testOnly = !proof && code.length === 0;
   try {
-    if (preFix) testsAt(preFix);
     for (const c of code) {
       if (c.status === 'A') rmSync(join(ROOT, c.path), { force: true });
       else git(['checkout', base, '--', c.path]);
     }
-    results = runTests(tests, out, testOnly);
-    const caught = new Set(results.filter((r) => r.state === 'caught').map((r) => r.file));
-    if (preFix && caught.size) {
-      console.log(`the fix ${after.slice(0, 12)}: each test shown failing before it runs again there, where it must pass`);
-      testsAt(after);
-      results = flipped(
-        results,
-        runTests(
-          tests.filter((t) => caught.has(t.path)),
-          out,
-        ),
-        after,
-      );
+    const vitest = new Map();
+    for (const t of tests) {
+      const text = readFileSync(join(ROOT, t.path), 'utf8');
+      const pkg = packageOf(t.path);
+      const kind = kindOf(t.path, text, pkg.json);
+      if (kind === null) continue;
+      if (testOnly) results.push({ file: t.path });
+      else if (kind === 'node') results.push(runNode(t.path, out));
+      else if (kind === 'vitest') vitest.set(pkg.dir, { pkg, files: [...(vitest.get(pkg.dir)?.files ?? []), t.path] });
+      else results.push({ file: t.path, state: 'gap', why: kind.gap });
     }
+    for (const { pkg, files } of vitest.values()) results.push(...runVitestPackage(pkg, files, out));
   } finally {
-    if (preFix) git(['checkout', '-q', '--force', ...(branch ? [branch] : ['--detach', head])]);
     for (const c of code) {
       if (c.status === 'D') rmSync(join(ROOT, c.path), { force: true });
       else git(['checkout', 'HEAD', '--', c.path]);
@@ -937,14 +656,9 @@ function check(issue, base, before = null, afterRev = null, only = null) {
     rmSync(out, { recursive: true, force: true });
   }
   const v = verdict({ issue, results, testOnly, generated: proof && { files: changed.map((c) => c.path), checks: proof } });
-  const summary = [
-    preFix
-      ? `### A test for #${issue}, run on ${preFix.slice(0, 12)}, the code before its fix that this pull request names, and on the fix ${after.slice(0, 12)}`
-      : `### A test for #${issue}, run on the code before the fix`,
-    '',
-  ];
+  const summary = [`### A test for #${issue}, run on the code before the fix`, ''];
   for (const l of v.lines) {
-    console.log(`::${l.level}::${l.text}`);
+    console.log(`::${l.level}::${commandData(l.text)}`);
     summary.push(`- ${l.level === 'notice' && !testOnly && !proof ? 'shown failing' : l.level}: ${l.text}`);
   }
   summary.push(
@@ -969,21 +683,24 @@ async function main(argv) {
     return i >= 0 ? argv[i + 1] : undefined;
   };
   const issue = arg('--issue');
-  const usage =
-    'usage: node tooling/ci/bug-test-base.mjs --issue <n> [--base <rev>] [--before <rev> [--after <rev>] [--tests <a,b>]] | --which | --merged <pr> --issue <n> | --main-test <path> --issue <n> --before <sha> [--fix <sha>]';
-  if (!/^\d+$/.test(issue ?? '')) throw new Error(usage);
+  if (!/^\d+$/.test(issue ?? ''))
+    throw new Error(
+      'usage: node tooling/ci/bug-test-base.mjs --issue <n> [--base <rev>] [--install] | --which | --merged <pr> --issue <n>',
+    );
   if (argv.includes('--merged')) {
-    if (!/^\d+$/.test(arg('--merged') ?? '')) throw new Error(usage);
-    return merged(Number(arg('--merged')), Number(issue));
+    const pr = arg('--merged');
+    if (!/^\d+$/.test(pr ?? '')) throw new Error("--merged takes the merged pull request's number");
+    return merged(Number(pr), Number(issue));
   }
-  if (argv.includes('--main-test')) return mainTest(arg('--main-test'), Number(issue), arg('--before'), arg('--fix') || null);
-  const only = arg('--tests') ? arg('--tests').split(',').filter(Boolean) : null;
-  if (!check(Number(issue), arg('--base') ?? 'HEAD^1', arg('--before') || null, arg('--after') || null, only)) process.exitCode = 1;
+  // A merged fix's install runs here, its output fenced, never as a step of its own that could write the job's commands.
+  if (argv.includes('--install') && run('pnpm', ['install', '--frozen-lockfile'], ROOT).status !== 0)
+    throw new Error("the fix's merge commit does not install");
+  if (!check(Number(issue), arg('--base') ?? 'HEAD^1')) process.exitCode = 1;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   main(process.argv.slice(2)).catch((e) => {
-    console.log(`::error::bug-test-base: ${e.message}`);
+    console.log(`::error::bug-test-base: ${commandData(e.message)}`);
     process.exitCode = 1;
   });
 }
