@@ -26,7 +26,7 @@ const sheets = (dir = PROTOCOL): string[] =>
   );
 
 /**
- * The names the desk's kit replaced (#13339): `--color-*`, `--font-sans`, `--text-*`, `--spacing-*`, and the `--if-*`
+ * The names the desk’s kit replaced: `--color-*`, `--font-sans`, `--text-*`, `--spacing-*`, and the `--if-*`
  * names for colour, text size, line height, font and radius. The `--if-space-*` steps and motion names stay.
  */
 const OLD_NAME =

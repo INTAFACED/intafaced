@@ -34,6 +34,6 @@ export function sweepRoutes() {
   // `/pay/onboarding` is built from a slug array in `src/app/rooms/pay.ts` (`/pay/${slug}`), so the literal matcher
   // above misses it; listed here so the look gate photographs and holds a baseline for the first setup step.
   // The wallet's pages take their addresses from one map (`WALLET_SECTIONS` in src/features/protocol/routes.ts) and the
-  // room table builds them from it, so no literal names them; listed here so the gate shoots the wallet (#13339).
+  // room table builds them from it, so no literal names them; listed here so the gate shoots the wallet.
   return [...new Set([...named, '/trade/spot/BTC-USDT', '/coin/BTC', '/pay/onboarding', ...WALLET_PAGES, ...QUANT_TABS])].sort();
 }
