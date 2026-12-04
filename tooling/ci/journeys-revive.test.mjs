@@ -18,6 +18,8 @@ import {
   heldChecksTick,
   heldOnly,
   heldTick,
+  HEAD_PAGES,
+  runsOnHeads,
   isRefusal,
   issueTitle,
   mainInputOnly,
@@ -236,14 +238,14 @@ function prIo({
   newer = [],
   budget = { limit: 15000, used: 100, remaining: 14900, reset: 1794452400 },
 } = {}) {
-  const calls = { rerun: [], logs: 0 };
+  const calls = { rerun: [], logs: 0, pulls: 0 };
   return {
     calls,
     io: {
       listRuns: async () => main,
       hasReport: async (r) => reports.has(r.id),
       listPrRuns: async () => runs,
-      pull: async () => ({ state: 'open', draft: false, head: { sha: 'dcfd924764' }, ...pr }),
+      openPulls: async () => (calls.pulls++, [{ number: 7990, state: 'open', draft: false, head: { sha: 'dcfd924764' }, ...pr }]),
       headRuns: async () => newer,
       budget: async () => budget,
       jobs: async () => jobs,
@@ -494,8 +496,8 @@ const heldPull = (over = {}) => ({
 });
 
 /** main: [{ run, rows }] (newest last is fine; heldTick sorts); prs: [{ pr, run, rows, jobs? }]. */
-function heldIo({ main, prs, update = 202, message, changed = new Set(), mergeable = true }) {
-  const calls = { updated: [], rebased: [], logs: [], changedReads: [] };
+function heldIo({ main, prs, update = 202, message, changed = new Set(), mergeable = true, listed = true }) {
+  const calls = { updated: [], rebased: [], logs: [], changedReads: [], headReads: [] };
   const logs = new Map();
   const jobsOf = new Map();
   for (const m of main) {
@@ -517,7 +519,12 @@ function heldIo({ main, prs, update = 202, message, changed = new Set(), mergeab
     io: {
       listRuns: async () => main.map((m) => m.run),
       openPulls: async () => prs.map((p) => p.pr),
-      headRuns: async (sha) => prs.filter((p) => p.run.head_sha === sha).map((p) => p.run),
+      headRuns: async (sha) => (calls.headReads.push(sha), prs.filter((p) => p.run.head_sha === sha).map((p) => p.run)),
+      // The workflow's newest runs, one page (runsOnHeads); `listed: false` lists none, so every head is read alone.
+      workflowRuns: async (file, page) => (
+        assert.equal(file, 'real-app-journeys.yml'),
+        listed && page === 1 ? prs.map((p) => p.run).sort((a, b) => b.run_number - a.run_number) : []
+      ),
       jobs: async (r) => jobsOf.get(r.id),
       jobLog: async (j) => (calls.logs.push(j.id), logs.get(j.id) ?? ''),
       updateBranch: async (pr) => (calls.updated.push(pr.number), { ok: update >= 200 && update < 300, status: update, message }),
@@ -1014,15 +1021,24 @@ const c13070 = (over = {}) =>
   });
 
 /** main: [[run, failedSteps]]; prs: [{ pr, runs, jobs? }] (jobs: the Money browser checks run's). */
-function checksIo({ main = C_MAIN, prs, update = 202, mergeable = true, holds = false }) {
-  const calls = { updated: [], rebased: [], jobsRead: [], contains: [] };
+function checksIo({ main = C_MAIN, prs, update = 202, mergeable = true, holds = false, listed = true }) {
+  const calls = { updated: [], rebased: [], jobsRead: [], contains: [], headReads: [] };
   const jobsOf = new Map(main.map(([r, failed]) => [r.id, moneyJobs(failed)]));
   for (const p of prs) for (const r of p.runs) if (r.name === HELD_CHECKS[0].workflow) jobsOf.set(r.id, p.jobs ?? moneyJobs([PERP]));
   return {
     calls,
     io: {
       openPulls: async () => prs.map((p) => p.pr),
-      allHeadRuns: async (sha) => prs.find((p) => p.pr.head.sha === sha)?.runs ?? [],
+      allHeadRuns: async (sha) => (calls.headReads.push(sha), prs.find((p) => p.pr.head.sha === sha)?.runs ?? []),
+      // The check's newest pull request runs, one page (runsOnHeads); `listed: false` lists none.
+      workflowRuns: async (file, page, event) => (
+        assert.deepEqual([file, event], ['customer-money-browser.yml', 'pull_request']),
+        listed && page === 1
+          ? prs
+              .flatMap((p) => p.runs.map((r) => ({ head_sha: p.pr.head.sha, ...r })))
+              .filter((r) => r.name === HELD_CHECKS[0].workflow && r.event === 'pull_request')
+          : []
+      ),
       checkRuns: async (file) => (assert.equal(file, 'customer-money-browser.yml'), main.map(([r]) => r)),
       jobs: async (r) => (calls.jobsRead.push(r.id), jobsOf.get(r.id)),
       pull: async (n) => ({ number: n, mergeable }),
@@ -1149,4 +1165,158 @@ test("GPT's read of #13196: a dispatch, a seal still running, another base or a 
   assert.match((await heldChecksTick({ repo: REPO, now: C_NOW, io: holds.io }))[0], /already holds main's recovery in run 7370/);
   assert.deepEqual(holds.calls.updated, []);
   assert.deepEqual(holds.calls.contains, [[C_MAIN[4][0].head_sha, C_SHA]]);
+});
+
+// ── #13393: the passes read what many pull requests share once ────────────
+test('#13393 prTick reads the open pull requests once, not once per red run, and judges each run as before', async () => {
+  // Three red runs of the same open pull request, one of a pull request no longer open: one list read for all four.
+  const runs = [
+    prRun(),
+    prRun({ id: 1, run_number: 4040, head_sha: 'old1' }),
+    prRun({ id: 2, run_number: 4041, head_sha: 'old2' }),
+    prRun({ id: 3, run_number: 4042, pull_requests: [{ number: 7001 }] }),
+  ];
+  const { io, calls } = prIo({ runs });
+  const lines = await prTick({ repo: REPO, now: PR_NOW, io });
+  assert.equal(calls.pulls, 1);
+  assert.deepEqual(calls.rerun, [43113864635], 'only the run on the open head, as a read per run re-ran');
+  assert.equal(lines.length, 1);
+  // No candidate: the list is not read at all.
+  const none = prIo({ runs: [] });
+  await prTick({ repo: REPO, now: PR_NOW, io: none.io });
+  assert.equal(none.calls.pulls, 0);
+});
+
+test('#13393 runsOnHeads stops once every head is found, stops at a short page, and leaves an unlisted head to its own read', async () => {
+  const pages = {
+    1: Array.from({ length: 100 }, (_, i) => ({ id: 1000 - i, head_sha: i === 5 ? 'a' : `x${i}` })),
+    2: [
+      { id: 800, head_sha: 'b' },
+      { id: 799, head_sha: 'a' },
+    ],
+  };
+  const asked = [];
+  const io = { workflowRuns: async (file, page, event) => (asked.push([file, page, event]), pages[page] ?? []) };
+  const both = await runsOnHeads(io, 'real-app-journeys.yml', ['a', 'b']);
+  assert.deepEqual(
+    asked.map((a) => a[1]),
+    [1, 2],
+  );
+  assert.deepEqual(
+    both.get('a').map((r) => r.id),
+    [995, 799],
+  );
+  assert.deepEqual(
+    both.get('b').map((r) => r.id),
+    [800],
+  );
+  asked.length = 0;
+  const onlyA = await runsOnHeads(io, 'real-app-journeys.yml', ['a'], 'pull_request');
+  assert.deepEqual(asked, [['real-app-journeys.yml', 1, 'pull_request']], 'every head found on page 1: page 2 is never read');
+  assert.equal(onlyA.get('a').length, 1);
+  asked.length = 0;
+  const missing = await runsOnHeads(io, 'real-app-journeys.yml', ['a', 'nowhere']);
+  assert.deepEqual(
+    asked.map((a) => a[1]),
+    [1, 2],
+    'page 2 is short: no page 3',
+  );
+  assert.equal(missing.has('nowhere'), false);
+  asked.length = 0;
+  const full = {
+    workflowRuns: async (f, page) => (asked.push(page), Array.from({ length: 100 }, (_, i) => ({ id: page * 1000 + i, head_sha: 'z' }))),
+  };
+  await runsOnHeads(full, 'f.yml', ['nowhere']);
+  assert.deepEqual(
+    asked,
+    Array.from({ length: HEAD_PAGES }, (_, i) => i + 1),
+    'at most HEAD_PAGES pages',
+  );
+  assert.equal((await runsOnHeads(full, 'f.yml', [])).size, 0);
+});
+
+test('#13393 heldTick: a listed head is not read alone, an unlisted one is, and every verdict is what a read per head gave', async () => {
+  const prs = [
+    { pr: heldPull(), run: heldPrRun(), rows: CAMPAIGN_ROWS },
+    {
+      pr: heldPull({ number: 8170, head: { sha: 'f'.repeat(40), repo: { full_name: REPO } } }),
+      run: heldPrRun({ id: 5, run_number: 4495, head_sha: 'f'.repeat(40), conclusion: 'success' }),
+      rows: [],
+    },
+  ];
+  const listed = heldIo({ main: [RED_MAIN, GREEN_MAIN], prs });
+  const alone = heldIo({ main: [RED_MAIN, GREEN_MAIN], prs, listed: false });
+  const a = await heldTick({ repo: REPO, now: H_NOW, io: listed.io });
+  const b = await heldTick({ repo: REPO, now: H_NOW, io: alone.io });
+  assert.deepEqual(a, b);
+  assert.deepEqual(listed.calls.updated, [8165]);
+  assert.deepEqual(alone.calls.updated, [8165]);
+  assert.deepEqual(listed.calls.headReads, [], 'both heads were in the listing');
+  assert.deepEqual(alone.calls.headReads, [PR_SHA, 'f'.repeat(40)]);
+});
+
+test('#13393 heldChecksTick: a head whose newest check run is not red costs no read of its own; a red or unlisted one is read whole as before', async () => {
+  const green = c13070Runs().map((r) => (r.name === 'Customer Money browser checks' ? { ...r, conclusion: 'success' } : r));
+  const g = checksIo({ prs: [{ pr: c13070(), runs: green }] });
+  assert.deepEqual(await heldChecksTick({ repo: REPO, now: C_NOW, io: g.io }), []);
+  assert.deepEqual(g.calls.headReads, [], 'a green head is passed over from the listing');
+  // The same planted cases as a read per head: every answer is the same, listed or not.
+  const cases = [
+    { pr: c13070(), runs: c13070Runs() },
+    { pr: c13070(), runs: green },
+    { pr: c13070(), runs: [headRun(1, 29700, 'CI', '2026-12-04T09:00:00Z', 'failure'), ...c13070Runs()] },
+    {
+      pr: c13070(),
+      runs: [
+        { ...headRun(3, 7400, 'Customer Money browser checks', '2026-12-04T09:00:00Z', 'failure'), event: 'workflow_dispatch' },
+        ...c13070Runs(),
+      ],
+    },
+    {
+      pr: c13070(),
+      runs: [headRun(4, 7401, 'Customer Money browser checks', '2026-12-04T09:00:00Z', null, 'in_progress'), ...c13070Runs()],
+    },
+    { pr: c13070(), jobs: moneyJobs([PERP, 'Money screen in the harness']), runs: c13070Runs() },
+  ];
+  for (const p of cases) {
+    const listed = checksIo({ prs: [p] });
+    const alone = checksIo({ prs: [p], listed: false });
+    const a = await heldChecksTick({ repo: REPO, now: C_NOW, io: listed.io });
+    const b = await heldChecksTick({ repo: REPO, now: C_NOW, io: alone.io });
+    assert.deepEqual(a, b, JSON.stringify(p.runs[0]).slice(0, 120));
+    assert.deepEqual(listed.calls.updated, alone.calls.updated);
+    assert.deepEqual(alone.calls.headReads, [C_SHA]);
+  }
+});
+
+test("#13393 githubIo: open pull requests are read page after page; one page of a workflow's runs names its event", async () => {
+  const realFetch = globalThis.fetch;
+  const realToken = process.env.GH_TOKEN;
+  process.env.GH_TOKEN = 'job-token';
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    const u = new URL(url);
+    asked.push(`${u.pathname}?${u.searchParams}`);
+    if (u.pathname.endsWith('/pulls')) {
+      const n = u.searchParams.get('page') === '1' ? 100 : 7;
+      return new Response(JSON.stringify(Array.from({ length: n }, (_, i) => ({ number: i }))), { status: 200 });
+    }
+    return new Response(JSON.stringify({ workflow_runs: [{ id: 1 }] }), { status: 200 });
+  };
+  try {
+    const io = githubIo(REPO);
+    assert.equal((await io.openPulls()).length, 107);
+    assert.deepEqual(await io.workflowRuns('customer-money-browser.yml', 2, 'pull_request'), [{ id: 1 }]);
+    await io.workflowRuns('real-app-journeys.yml', 1);
+    assert.deepEqual(asked, [
+      '/repos/INTAFACED/intafaced/pulls?state=open&per_page=100&page=1',
+      '/repos/INTAFACED/intafaced/pulls?state=open&per_page=100&page=2',
+      '/repos/INTAFACED/intafaced/actions/workflows/customer-money-browser.yml/runs?event=pull_request&per_page=100&page=2',
+      '/repos/INTAFACED/intafaced/actions/workflows/real-app-journeys.yml/runs?per_page=100&page=1',
+    ]);
+  } finally {
+    globalThis.fetch = realFetch;
+    if (realToken === undefined) delete process.env.GH_TOKEN;
+    else process.env.GH_TOKEN = realToken;
+  }
 });
