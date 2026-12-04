@@ -12,7 +12,7 @@ import {
   type DeskWorkspaceV2,
 } from '@intafaced/contracts/desk-layouts-preferences';
 import { TestMark } from '../../../features/trade/venue/VenueKit';
-import { TableViewsProvider, type TableViews } from '../../../features/trade/venue/table-view';
+import type { TableViews } from '../../../features/trade/venue/table-view';
 import { readTableView, withTableView } from './table-views';
 import { useUnverified } from '../../../features/trade/venue/public-reads';
 import { useRunning } from '../../../shared/running';
@@ -51,7 +51,6 @@ import {
   createLayout,
   cycle,
   deleteLayout,
-  DESK_PERP_PRESET_IDS,
   firstLayouts,
   joinColour,
   jump,
@@ -63,6 +62,8 @@ import {
   moveTo,
   onAccount,
   neighbour,
+  panelTypesOf,
+  presetIdsOf,
   removePanel,
   renameLayout,
   resetBorder,
@@ -108,23 +109,25 @@ export function PerpsFrame(parts: DeskParts) {
   const { t: l } = layoutsCopy.useCopy();
   const [alertsOpen, setAlertsOpen] = useState(() => askedToOpen('alerts'));
   const [alertDialog, setAlertDialog] = useState<AlertDialogState | null>(null);
-  const deskMarket: DeskLinkContext = { symbol: parts.market.symbol, venue: parts.status.venue.id, kind: 'perpetual' };
+  const deskMarket: DeskLinkContext = { symbol: parts.market.symbol, venue: parts.status.venue.id, kind: parts.kind };
   const other = parts.perps.find((m) => m.symbol !== parts.market.symbol) ?? parts.market;
   const markets: Markets = { desk: deskMarket, other: { ...deskMarket, symbol: other.symbol } };
   const names = presetNames(t);
+  const presets = presetIdsOf(parts.kind);
+  const oneChart = parts.chartPanel !== undefined;
   const { book, layouts: held, unkept, problem, hidden } = useLayoutsDesk();
-  const [first] = useState(() => book.firstOf(firstLayouts(names, markets)));
+  const [first] = useState(() => book.firstOf(firstLayouts(names, markets, presets)));
   const state: PerpLayouts = held ?? first;
   const setState = (next: PerpLayouts | ((held: PerpLayouts) => PerpLayouts)) =>
     book.change(typeof next === 'function' ? next : () => next, first);
-  const { symbol, venue } = deskMarket;
+  const { symbol, venue, kind } = deskMarket;
   useRunning(
     useMemo(
       () => ({
-        start: () => book.change((now) => showing(now, { symbol, venue, kind: 'perpetual' }), first),
+        start: () => book.change((now) => showing(now, { symbol, venue, kind }), first),
         stop: () => undefined,
       }),
-      [book, first, symbol, venue],
+      [book, first, symbol, venue, kind],
     ),
   );
   const layout = activeLayout(state);
@@ -205,7 +208,7 @@ export function PerpsFrame(parts: DeskParts) {
     <RoomFrame
       template="desk"
       mode="pro"
-      title={t(place === 'journal' ? 'Place journal' : place === 'rules' ? 'Place rules' : 'Perpetuals')}
+      title={t(place === 'journal' ? 'Place journal' : place === 'rules' ? 'Place rules' : parts.kind === 'spot' ? 'Spot' : 'Perpetuals')}
       state={{ kind: 'ready' }}
     >
       <div className="pd-room rd" ref={fit}>
@@ -223,6 +226,7 @@ export function PerpsFrame(parts: DeskParts) {
               adding={adding}
               setAdding={setAdding}
               create={create}
+              presets={presets}
               names={names}
               markets={markets}
               layer={layer}
@@ -233,7 +237,9 @@ export function PerpsFrame(parts: DeskParts) {
               desk={desk}
               open={gallery}
               setOpen={setGallery}
-              add={(type: PerpPanelType) => setDesk(addPanel(desk, type, deskMarket))}
+              types={panelTypesOf(parts.kind)}
+              oneChart={oneChart}
+              add={(type: PerpPanelType) => setDesk(addPanel(desk, type, deskMarket, oneChart))}
             />
           }
           layer={layer}
@@ -454,6 +460,7 @@ function LayoutTabs({
   adding,
   setAdding,
   create,
+  presets,
   names,
   markets,
   layer,
@@ -464,6 +471,8 @@ function LayoutTabs({
   adding: boolean;
   setAdding: (open: boolean) => void;
   create: (from: DeskPerpPresetId | 'scratch') => void;
+  /** The presets the desk's kind offers (`presetIdsOf`). */
+  presets: readonly DeskPerpPresetId[];
   names: Record<DeskPerpPresetId, string>;
   markets: Markets;
   layer: React.RefObject<HTMLDivElement | null>;
@@ -536,7 +545,7 @@ function LayoutTabs({
                 <ScratchArt />
               </span>
             </Button>
-            {DESK_PERP_PRESET_IDS.map((preset) => (
+            {presets.map((preset) => (
               <Button
                 key={preset}
                 tone="bare"
@@ -869,7 +878,8 @@ function LayoutPanel({
     onSelect: () => applyLink(joinColour(desk, panel.id, each, deskMarket)),
     testId: `${testId}-link-${each}`,
   }));
-  const free = isChart || panel.type === 'depth' || panel.type === 'tape';
+  const bound = isChart && parts.chartPanel !== undefined;
+  const free = (isChart && !bound) || panel.type === 'depth' || panel.type === 'tape';
   const unlinkItem =
     free && colour !== undefined
       ? [
@@ -913,7 +923,7 @@ function LayoutPanel({
     link: colour
       ? { group: String(COLOUR_NUMBER[colour]), label: t('Link group', { symbol: shown.symbol, n: COLOUR_NUMBER[colour] }) }
       : { group: 'none', label: t('Not linked', { symbol: shown.symbol }) },
-    items: [...(onAccount(panel) ? [] : [...linkItems, ...unlinkItem]), ...moveItems, removeItem],
+    items: [...(onAccount(panel) || bound ? [] : [...linkItems, ...unlinkItem]), ...moveItems, removeItem],
     grip: {
       title: t('Drag panel'),
       onPointerDown: (e) => {
@@ -931,11 +941,19 @@ function LayoutPanel({
       onPointerCancel: () => setDrag(null),
     },
   };
-  const totals = panel === totalsHost(desk) ? <div data-testid="perps-totals">{parts.totals}</div> : null;
+  const hostsTotals = panel === totalsHost(desk);
+  const totals = hostsTotals ? <div data-testid="perps-totals">{parts.totals}</div> : null;
+  const totalsHere = hostsTotals && parts.account && panel.type !== 'account' ? parts.account(totals) : totals;
   if (isChart && options.contract !== null && holdsOptions(desk) && same[0] === panel)
     return (
       <Panel name={name} head={head} testId={testId} type={panel.type}>
         <ContractChart options={options} base={shown.baseAsset} />
+      </Panel>
+    );
+  if (bound)
+    return (
+      <Panel name={name} head={head} testId={testId} type={panel.type}>
+        {parts.chartPanel}
       </Panel>
     );
   if (isChart)
@@ -972,6 +990,7 @@ function LayoutPanel({
       head={head}
       testId={testId}
       type={panel.type}
+      views={views}
       account={onAccount(panel)}
       title={TITLED.includes(panel.type) ? name : undefined}
       mark={isRecent(desk, panel) ? <TestMark test={parts.status.test} /> : undefined}
@@ -984,94 +1003,95 @@ function LayoutPanel({
         ) : undefined
       }
     >
-      <TableViewsProvider value={views}>
+      {panel.type === 'watchlist' ? (
         <PortalContainer container={layer}>
-          {panel.type === 'watchlist' ? (
-            <PortalContainer container={layer}>
-              <DeskMarkets
-                status={parts.status}
-                listing={parts.listing}
-                perps={parts.perps}
-                market={parts.market}
-                choose={parts.choose}
-                keys={keys}
-                list={typeof panel.settings.list === 'string' ? panel.settings.list : undefined}
-                showList={(list) => setDesk(withSettings(desk, panel.id, { list }))}
-              />
-            </PortalContainer>
-          ) : panel.type === 'scanner' ? (
-            <PortalContainer container={layer}>
-              <DeskScanner
-                status={parts.status}
-                perps={parts.perps}
-                market={parts.market}
-                choose={head.choose}
-                keys={keys}
-                kept={panel.settings.scan}
-                keep={(scan) => setDesk(withSettings(desk, panel.id, { scan }))}
-              />
-            </PortalContainer>
-          ) : panel.type === 'asset' ? (
-            <DeskAsset test={parts.status.test} market={shown} toTicket={parts.toTicketOn(shown)} />
-          ) : panel.type === 'positions' ? (
-            <>
-              {parts.blotter}
-              {totals}
-              {parts.header}
-              {parts.specs}
-            </>
-          ) : panel.type === 'pnl' ? (
-            <AccountPnl status={parts.status} owner={parts.owner} />
-          ) : panel.type === 'closed-trades' ? (
-            <ClosedTrades status={parts.status} owner={parts.owner} />
-          ) : panel.type === 'option-chain' ? (
-            <OptionChain
-              options={options}
-              under={shown}
-              choose={(base) => {
-                const next = parts.perps.find((m) => m.baseAsset === base);
-                if (next) head.choose(next.symbol);
-              }}
-              bar={bar}
-              layer={layer}
-              kept={panel.settings.chain}
-              keep={(chain) => setDesk(withSettings(desk, panel.id, { chain }))}
-            />
-          ) : panel.type === 'option-payoff' ? (
-            <OptionPayoff options={options} />
-          ) : panel.type === 'orders' ? (
-            <>
-              {(isRecent(desk, panel) ? parts.recentOrders : parts.orders) ?? <p className="lt-note">{t('Orders no wallet')}</p>}
-              {totals}
-            </>
-          ) : panel.type === 'account' ? (
-            <AccountInfo
-              status={parts.status}
-              owner={parts.owner}
-              nextStep={parts.nextStep}
-              figures={totals}
-              warning={<AccountDailyLoss owner={parts.owner} />}
-            />
-          ) : panel.type === 'depth' || panel.type === 'tape' ? (
-            <WithLayers parts={parts} shown={shown}>
-              {(layers) => (
-                <BookColumn
-                  id={bookId}
-                  market={shown}
-                  venueName={parts.status.venue.displayName}
-                  layers={layers}
-                  only={panel.type === 'depth' ? 'book' : 'tape'}
-                />
-              )}
-            </WithLayers>
-          ) : (
-            <>
-              {parts.ticket}
-              {totals}
-            </>
-          )}
+          <DeskMarkets
+            status={parts.status}
+            listing={parts.listing}
+            perps={parts.perps}
+            market={parts.market}
+            choose={parts.choose}
+            kind={parts.kind}
+            keys={keys}
+            list={typeof panel.settings.list === 'string' ? panel.settings.list : undefined}
+            showList={(list) => setDesk(withSettings(desk, panel.id, { list }))}
+          />
         </PortalContainer>
-      </TableViewsProvider>
+      ) : panel.type === 'scanner' ? (
+        <PortalContainer container={layer}>
+          <DeskScanner
+            status={parts.status}
+            perps={parts.perps}
+            market={parts.market}
+            choose={head.choose}
+            keys={keys}
+            kept={panel.settings.scan}
+            keep={(scan) => setDesk(withSettings(desk, panel.id, { scan }))}
+          />
+        </PortalContainer>
+      ) : panel.type === 'asset' ? (
+        <DeskAsset test={parts.status.test} market={shown} toTicket={parts.toTicketOn(shown)} />
+      ) : panel.type === 'positions' ? (
+        <>
+          {parts.blotter}
+          {totalsHere}
+          {parts.header}
+          {parts.specs}
+        </>
+      ) : panel.type === 'pnl' ? (
+        <AccountPnl status={parts.status} owner={parts.owner} />
+      ) : panel.type === 'closed-trades' ? (
+        <ClosedTrades status={parts.status} owner={parts.owner} />
+      ) : panel.type === 'option-chain' ? (
+        <OptionChain
+          options={options}
+          under={shown}
+          choose={(base) => {
+            const next = parts.perps.find((m) => m.baseAsset === base);
+            if (next) head.choose(next.symbol);
+          }}
+          bar={bar}
+          layer={layer}
+          kept={panel.settings.chain}
+          keep={(chain) => setDesk(withSettings(desk, panel.id, { chain }))}
+        />
+      ) : panel.type === 'option-payoff' ? (
+        <OptionPayoff options={options} />
+      ) : panel.type === 'orders' ? (
+        <>
+          {(isRecent(desk, panel) ? parts.recentOrders : parts.orders) ?? <p className="lt-note">{t('Orders no wallet')}</p>}
+          {totalsHere}
+        </>
+      ) : panel.type === 'account' ? (
+        parts.account ? (
+          parts.account(totals)
+        ) : (
+          <AccountInfo
+            status={parts.status}
+            owner={parts.owner}
+            nextStep={parts.nextStep}
+            figures={totals}
+            warning={<AccountDailyLoss owner={parts.owner} />}
+          />
+        )
+      ) : panel.type === 'depth' || panel.type === 'tape' ? (
+        <WithLayers parts={parts} shown={shown}>
+          {(layers) => (
+            <BookColumn
+              id={bookId}
+              market={shown}
+              venueName={parts.status.venue.displayName}
+              layers={layers}
+              only={panel.type === 'depth' ? 'book' : 'tape'}
+            />
+          )}
+        </WithLayers>
+      ) : (
+        <>
+          {parts.ticket}
+          {totalsHere}
+        </>
+      )}
     </Panel>
   );
 }

@@ -40,6 +40,9 @@ import { usePopover } from './popover';
 import {
   DESK_ROW_KEYS,
   PERPS_LIST,
+  SPOT_LIST,
+  deskPathOf,
+  isVenueList,
   readRecent,
   rememberRecent,
   rowsOf,
@@ -49,6 +52,7 @@ import {
   type SearchHit,
   type Tickers,
 } from './markets-logic';
+import type { DeskKind } from './layouts';
 import './markets.css';
 
 type Lists = ReturnType<typeof useWatchlists>;
@@ -75,21 +79,28 @@ export function DeskMarkets({
   market,
   choose,
   keys = null,
-  list: listId = PERPS_LIST,
+  kind = 'perpetual',
+  list,
   showList: setListId,
 }: {
   status: VenueUp;
   listing: VenueMarket[];
+  /** The markets of the desk's kind, in the venue's order: its own list. */
   perps: readonly VenueMarket[];
   market: VenueMarket;
   choose: (symbol: string) => void;
   /** The place for the search key in the panel's row; absent, it sits beside the list's name. */
   keys?: HTMLElement | null;
-  /** The list the panel shows, kept with the layout; the venue's perpetuals when none was picked. */
+  /** The desk's market kind: a row of it opens on this desk, a row of the other kind on its own desk. */
+  kind?: DeskKind;
+  /** The list the panel shows, kept with the layout; the venue's markets of the desk's kind when none was picked. */
   list?: string;
   showList: (id: string) => void;
 }) {
   const { t } = deskMarketsCopy.useCopy();
+  const builtIn = kind === 'spot' ? SPOT_LIST : PERPS_LIST;
+  const builtInName = kind === 'spot' ? t('Spot') : t('Perpetuals');
+  const listId = list === undefined || isVenueList(list) ? builtIn : list;
   const { userId } = useSession();
   const lists = useWatchlists();
   const [searching, setSearching] = useState<'openFromHead' | 'addFromAddKey' | null>(null);
@@ -102,8 +113,8 @@ export function DeskMarkets({
 
   const saved = lists.status === 'ready' ? lists.value : [];
   const shown = saved.find((l) => l.id === listId) ?? null;
-  const opening = listId !== PERPS_LIST && lists.status === 'loading';
-  const title = shown?.name ?? (opening ? t('New list name') : t('Perpetuals'));
+  const opening = listId !== builtIn && lists.status === 'loading';
+  const title = shown?.name ?? (opening ? t('New list name') : builtInName);
   const symbols = useMemo(() => (shown ? symbolsOf(shown) : opening ? [] : perps.map((m) => m.symbol)), [shown, opening, perps]);
   const read = useVenueTickers();
   const tickers = useMemo(() => {
@@ -111,7 +122,7 @@ export function DeskMarkets({
     return prices.status === 'ready' ? prices.data : NO_TICKERS;
   }, [read]);
   const listed = useMemo(() => rowsOf(symbols, listing, tickers), [symbols, listing, tickers]);
-  const arranged = useDeskTable(`watchlist:${shown?.id ?? PERPS_LIST}`, listed, DESK_ROW_KEYS, true, null, []);
+  const arranged = useDeskTable(`watchlist:${shown?.id ?? builtIn}`, listed, DESK_ROW_KEYS, true, null, []);
   const rows = arranged.rows;
   const ownOrder = arranged.sorts.length === 0 && rows.length === listed.length;
   const addTarget = shown ?? saved[0] ?? null;
@@ -119,10 +130,10 @@ export function DeskMarkets({
 
   const pick = (symbol: string) => {
     const row = rows.find((r) => r.id === symbol) ?? rowsOf([symbol], listing)[0]!;
-    if (row.kind === 'perpetual') {
+    if (row.kind === kind) {
       choose(symbol);
       setRecent(rememberRecent(symbol));
-    } else if (row.kind === 'spot') navigate(`/trade/spot/${encodeURIComponent(symbol)}`);
+    } else if (row.kind !== 'unlisted') navigate(deskPathOf(row.kind, symbol));
     else setNotice(t('Not listed', { symbol, venue }));
   };
 
@@ -222,7 +233,8 @@ export function DeskMarkets({
             id={listMenu}
             lists={lists}
             signedIn={userId !== null}
-            current={shown?.id ?? PERPS_LIST}
+            current={shown?.id ?? builtIn}
+            builtIn={{ id: builtIn, name: builtInName }}
             currentName={shown?.name ?? null}
             onCreate={createNamed}
             onRename={renameShown}
@@ -365,6 +377,7 @@ export function DeskMarkets({
           <MarketSearch
             anchor={head}
             listing={listing}
+            kind={kind}
             recent={recent}
             venue={venue}
             listName={canAdd ? targetName : null}
@@ -431,6 +444,7 @@ function ListMenu({
   lists,
   signedIn,
   current,
+  builtIn,
   currentName,
   onCreate,
   onRename,
@@ -440,6 +454,8 @@ function ListMenu({
   lists: Lists;
   signedIn: boolean;
   current: string;
+  /** The venue's own list of the desk's kind, first in the menu. */
+  builtIn: { id: string; name: string };
   /** The person's own list on screen, which can be renamed; null on the venue's perpetuals. */
   currentName: string | null;
   onCreate: (name: string) => Promise<boolean>;
@@ -460,7 +476,7 @@ function ListMenu({
     if (await (naming === 'new' ? onCreate : onRename)(name)) setNaming(null);
   };
   const here = typeof location === 'undefined' ? '/trade/perps' : location.pathname + location.search;
-  const items = [{ id: PERPS_LIST, name: t('Perpetuals') }, ...(lists.status === 'ready' ? lists.value : [])];
+  const items = [builtIn, ...(lists.status === 'ready' ? lists.value : [])];
   return (
     <div
       id={id}
@@ -537,6 +553,7 @@ function ListMenu({
 function MarketSearch({
   anchor,
   listing,
+  kind,
   recent,
   venue,
   listName,
@@ -549,6 +566,8 @@ function MarketSearch({
   /** The column's head: the popover opens under it, from its start. */
   anchor: React.RefObject<HTMLDivElement | null>;
   listing: readonly VenueMarket[];
+  /** The desk's market kind: a hit of it opens here, one of the other kind on its own desk. */
+  kind: DeskKind;
   recent: readonly string[];
   venue: string;
   /** The list an add key puts a market on; null: no add keys. */
@@ -590,7 +609,7 @@ function MarketSearch({
             <HitName hit={hit} />
           </Button>
         )
-      ) : hit.kind === 'perpetual' ? (
+      ) : hit.kind === kind ? (
         <Button
           tone="quiet"
           size="sm"
@@ -605,8 +624,8 @@ function MarketSearch({
           tone="quiet"
           size="sm"
           className="pdm-hit-open"
-          aria-label={t('Open spot', { symbol: hit.symbol })}
-          href={`/trade/spot/${encodeURIComponent(hit.symbol)}`}
+          aria-label={t(hit.kind === 'spot' ? 'Open spot' : 'Open perp', { symbol: hit.symbol })}
+          href={deskPathOf(hit.kind, hit.symbol)}
         >
           <HitName hit={hit} />
         </ButtonLink>
