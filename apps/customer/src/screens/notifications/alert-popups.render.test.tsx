@@ -7,7 +7,10 @@ import { createPoller } from '../../data/poll';
 
 const sounds = vi.hoisted(() => [] as string[]);
 const fired = vi.hoisted(() => ({ items: [] as unknown[] }));
-vi.mock('../trade/perps/desk-sounds', () => ({ playDeskSound: async (sound: string) => void sounds.push(sound) }));
+vi.mock('../../shared/tone', async (original) => ({
+  ...(await original<typeof import('../../shared/tone')>()),
+  playTone: async (notes: readonly number[]) => void sounds.push(notes.join(',')),
+}));
 vi.mock('./notify-api', async (original) => ({
   ...(await original<typeof import('./notify-api')>()),
   listNotifications: async () => ({ ok: true, data: { items: fired.items, nextCursor: null } }),
@@ -70,7 +73,7 @@ it('a fired alert pops up with its text and the alert tone, once across two open
   const shown = tabs.map(({ host }) => host.querySelectorAll('[data-slot="toast"]').length);
   expect(shown.reduce((a, b) => a + b, 0)).toBe(1);
   expect(document.body.textContent).toContain('BTC-PERP crossed above 53576 (mark 53590)');
-  expect(sounds).toEqual(['alert']);
+  expect(sounds).toEqual(['880,1175,880']);
 });
 
 it('signed out, it asks for nothing and shows nothing', async () => {

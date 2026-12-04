@@ -347,7 +347,7 @@ export const ALERT_SWEEP_INTERVAL_MS = 3_000;
  * The side of its level the mark that fired an alert is on, which its text names. Not the stored direction: a `crossing`
  * alert stores `above` as a placeholder, and a fall through its level must read "crossed below".
  */
-export function firedSide(markPrice: string, targetPrice: string): 'above' | 'below' {
+function firedSide(markPrice: string, targetPrice: string): 'above' | 'below' {
   return compareDecimalStrings(markPrice, targetPrice) < 0 ? 'below' : 'above';
 }
 

@@ -6,7 +6,7 @@
 import { useMemo } from 'react';
 import { useToast } from '@intafaced/ui/lit';
 import { useWhenSet } from '../../shared/outside';
-import { playDeskSound } from '../trade/perps/desk-sounds';
+import { ALERT_TONE, playTone } from '../../shared/tone';
 import { useDataEnv, useSource } from './data';
 import { listNotifications, type Notification } from './notify-api';
 import { ALERT_POPUP_INTERVAL_MS, ALERT_POPUP_SHOW_MS, claimPopup, isFiredAlert, popupCandidates } from './alert-popups';
@@ -40,7 +40,7 @@ function FiredAlertWatch() {
       void claimPopup(alert.id).then((mine) => {
         if (!mine) return;
         toast.add({ title: alert.title, description: alert.body, timeout: ALERT_POPUP_SHOW_MS });
-        void playDeskSound('alert');
+        void playTone(ALERT_TONE);
       });
     }
   });
