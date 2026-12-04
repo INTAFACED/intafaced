@@ -270,7 +270,7 @@ const MAX_TIMER_MS = 2_147_483_647;
  * so a token refreshed a minute ago is still good there.
  */
 const MIN_REFRESH_GAP_MS = 60_000;
-export const REPLACED_TOKEN_WAIT_MS = 1_000;
+const REPLACED_TOKEN_WAIT_MS = 1_000;
 
 /**
  * The sign-in, held in memory only: the access token lives in this closure and nowhere else (no storage, no cookie the

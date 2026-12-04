@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sleep } from '@intafaced/contracts/sleep';
 import {
   REFRESH_RETRY_MS,
-  REPLACED_TOKEN_WAIT_MS,
   REFRESH_TIMEOUT_MS,
   createSessionController,
   createSessionRefresher,
@@ -12,6 +11,8 @@ import {
   type LockManagerLike,
 } from './session-restore';
 
+/** Longer than the wait for another tab's word on a refused token, plus one refresh. */
+const WORD_AND_REFRESH_MS = 2_000;
 const USER = '11111111-1111-4111-8111-111111111111';
 const SECRET = 'rt-secret-that-must-never-reach-the-page';
 type Call = { url: string; init: RequestInit };
@@ -1023,7 +1024,7 @@ describe('acting as a sub-account in this tab (auth.subAccountSession)', () => {
     expect(controller.getState().session).toMatchObject({ accessToken: 'sub-of-main2', subAccountId: SUB });
     await controller.leaveSubAccount();
     controller.unauthorized('main3');
-    await vi.advanceTimersByTimeAsync(REPLACED_TOKEN_WAIT_MS);
+    await vi.advanceTimersByTimeAsync(WORD_AND_REFRESH_MS);
     expect(calls).toHaveLength(4);
     expect(controller.getState().session).toBeNull();
     controller.stop();
@@ -1411,7 +1412,7 @@ describe('a tab whose token another tab replaced (#13272)', () => {
     world.server.ended = true;
     desk.controller.unauthorized(desk.controller.getState().session!.accessToken);
     expect(desk.controller.getState().session).not.toBeNull();
-    await vi.advanceTimersByTimeAsync(REPLACED_TOKEN_WAIT_MS + 1_000);
+    await vi.advanceTimersByTimeAsync(WORD_AND_REFRESH_MS);
     expect(desk.controller.getState()).toMatchObject({ session: null, notice: null });
     desk.unload();
   });
@@ -1425,13 +1426,13 @@ describe('a tab whose token another tab replaced (#13272)', () => {
     const first = desk.controller.getState().session!.accessToken;
     await vi.advanceTimersByTimeAsync(5_000);
     desk.controller.unauthorized(first);
-    await vi.advanceTimersByTimeAsync(REPLACED_TOKEN_WAIT_MS + 1_000);
+    await vi.advanceTimersByTimeAsync(WORD_AND_REFRESH_MS);
     const second = desk.controller.getState().session?.accessToken;
     expect(second).toBeDefined();
     expect(second).not.toBe(first);
     const asked = world.refreshes();
     desk.controller.unauthorized(second);
-    await vi.advanceTimersByTimeAsync(REPLACED_TOKEN_WAIT_MS + 1_000);
+    await vi.advanceTimersByTimeAsync(WORD_AND_REFRESH_MS);
     expect(desk.controller.getState().session).toBeNull();
     expect(world.refreshes()).toBe(asked);
     desk.unload();
@@ -1449,7 +1450,7 @@ describe('a tab whose token another tab replaced (#13272)', () => {
     // The server has rotated (the other tab's request is half way): the desk's old token is refused before the word comes.
     await vi.advanceTimersByTimeAsync(220);
     desk.controller.unauthorized(old);
-    await vi.advanceTimersByTimeAsync(REPLACED_TOKEN_WAIT_MS + 1_000);
+    await vi.advanceTimersByTimeAsync(WORD_AND_REFRESH_MS);
     expect(desk.controller.getState().session?.accessToken).toBe(world.server.live);
     expect(world.refreshes()).toBe(before + 1);
     other.unload();
