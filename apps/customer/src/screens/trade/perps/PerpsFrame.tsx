@@ -130,8 +130,6 @@ export function PerpsFrame(parts: DeskParts) {
   const path = useLocation();
   const ordersPlace = ordersPlaceOf(path);
   const ordersTitle = useVenueOrdersTitle(path);
-  // `/trade/orders` and an order's address show a layout holding the Orders panel, once each time the address asks for it:
-  // the person may then move to any layout. It is drawn on the market the desk is on, so the address keeps no `?symbol`.
   useWhenSet(ordersPlace ? 'orders' : null, () =>
     setState((held) => {
       const next = showingOrders(held, t('Orders layout'), markets);
