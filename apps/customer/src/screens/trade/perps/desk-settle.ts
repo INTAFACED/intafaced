@@ -17,7 +17,7 @@ export function measurePanels(room: HTMLElement | null): PanelPlaces {
 }
 
 /** The settle's duration in milliseconds (the build may write the token in seconds) and its curve, from the room's tokens; 0 under reduced motion. */
-export function settleTiming(room: HTMLElement): { duration: number; easing: string } {
+function settleTiming(room: HTMLElement): { duration: number; easing: string } {
   const style = getComputedStyle(room);
   const written = style.getPropertyValue('--if-dur-100').trim();
   const length = Number.parseFloat(written) || 0;
