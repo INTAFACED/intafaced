@@ -1,5 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { z } from 'zod';
+import { savedScreenSchema } from '@intafaced/contracts/watchlists-preferences';
 import { Button, ButtonLink, MarketTable, Popover, PopoverContent, PopoverTrigger, type MarketRow } from '@intafaced/ui/lit';
 import { fmtAmount, fmtPct, fmtPrice, useVenueTickers, venuePrices, type MarketRow as ListedMarket, type TickerRow } from '../../../data';
 import { useSession } from '../../../features/session/session';
@@ -69,6 +71,20 @@ const priced = (perps: readonly VenueMarket[], read: Readonly<Record<string, Tic
     }),
   );
 
+/**
+ * What a scanner panel keeps in its own layout settings, so a layout switch or a reload draws the scan as it was left: its
+ * filters, its order and the saved screen open. Each panel keeps its own; a value that does not read counts as absent.
+ */
+const scanKeptSchema = savedScreenSchema
+  .pick({ filters: true })
+  .extend({ sort: savedScreenSchema.shape.sort.unwrap().nullable(), screen: z.string().nullable() })
+  .strict();
+export type ScanKept = z.infer<typeof scanKeptSchema>;
+const keptScan = (value: unknown): ScanKept | null => {
+  const read = scanKeptSchema.safeParse(value);
+  return read.success ? read.data : null;
+};
+
 interface ScanRow extends MarketRow {
   funding: string | null;
 }
@@ -99,6 +115,8 @@ export function DeskScanner({
   market,
   choose,
   keys,
+  kept,
+  keep,
 }: {
   status: VenueUp;
   perps: readonly VenueMarket[];
@@ -106,20 +124,34 @@ export function DeskScanner({
   choose: (symbol: string) => void;
   /** Where the panel's row takes the filter key; absent, the filter opens from the scan alone. */
   keys?: HTMLElement | null;
+  /** The scan this panel kept in its layout settings (`keptScan` reads it); absent, the panel starts with no scan. */
+  kept?: unknown;
+  /** Keeps the scan in the panel's layout settings, on every change to it. */
+  keep?: (scan: ScanKept) => void;
 }) {
   const { t } = scannerCopy.useCopy();
   const s = screenerCopy.useCopy().t;
   const { userId } = useSession();
   const lists = useWatchlists();
   const head = useRef<HTMLButtonElement>(null);
-  const [filters, setFilters] = useState<ScreenFilters>(EVERY_PERPETUAL);
-  const [sort, setSort] = useState<ScreenSort | undefined>();
+  const [held] = useState(() => keptScan(kept));
+  const [filters, setFilters] = useState<ScreenFilters>(held?.filters ?? EVERY_PERPETUAL);
+  const [sort, setSort] = useState<ScreenSort | undefined>(held?.sort ?? undefined);
   const [filtering, setFiltering] = useState(false);
+  const saves = useScreenSaves(() => ({ filters, columns: COLUMNS, changeTimeframe: '24h', ...(sort ? { sort } : {}) }), {
+    openId: held?.screen ?? null,
+    opened: (screen) => keep?.({ filters, sort: sort ?? null, screen }),
+  });
+  const scan = (next: { filters?: ScreenFilters; sort?: ScreenSort | undefined; screen?: string | null }) => {
+    const shown = { filters, sort, screen: saves.openId, ...next };
+    if ('filters' in next) setFilters(shown.filters);
+    if ('sort' in next) setSort(shown.sort);
+    keep?.({ filters: shown.filters, sort: shown.sort ?? null, screen: shown.screen });
+  };
   const { draft, setDraft, bad, submit } = useFilterDraft(filters, (next) => {
-    setFilters(next);
+    scan({ filters: next });
     setFiltering(false);
   });
-  const saves = useScreenSaves(() => ({ filters, columns: COLUMNS, changeTimeframe: '24h', ...(sort ? { sort } : {}) }));
   const read = useVenueTickers();
   const tickers = useMemo(() => venuePrices(read), [read]);
 
@@ -136,13 +168,12 @@ export function DeskScanner({
   const narrowed = filters.universe === 'list' ? [list ? s('appliedOverList', { name: list.name }) : s('listGone'), ...only] : only;
   const open = (id: string) => {
     const saved = saves.open(id);
-    if (!saved) return;
-    setFilters(saved.filters);
+    if (!saved) return scan({ screen: null });
     setDraft(draftOf(saved.filters));
-    setSort(saved.sort);
+    scan({ filters: saved.filters, sort: saved.sort, screen: saved.id });
   };
   const clear = () => {
-    setFilters(EVERY_PERPETUAL);
+    scan({ filters: EVERY_PERPETUAL });
     setDraft(draftOf(EVERY_PERPETUAL));
   };
   const start = startOf(sort);
@@ -155,7 +186,7 @@ export function DeskScanner({
           tone="bare"
           className="scan-chip"
           aria-pressed={start === one}
-          onClick={() => setSort(start === one ? undefined : SCREEN_STARTS[one])}
+          onClick={() => scan({ sort: start === one ? undefined : SCREEN_STARTS[one] })}
         >
           {t(`Top ${one}`)}
         </Button>
