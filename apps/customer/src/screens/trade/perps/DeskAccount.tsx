@@ -12,6 +12,9 @@ import { ACCOUNT_RANGES, READ_OF, cutRange, type AccountRange } from './account-
 import { DeskIcon } from './desk-icons';
 import { deskMarketsCopy } from './markets-copy';
 
+/** The coin a venue balance is held in: the venue calls a perpetual account's USDC "USDC-PERP", and a person holds USDC. */
+export const coinOf = (asset: string) => asset.replace(/-PERP$/, '');
+
 export type Range = 'day' | 'week' | 'month' | 'all';
 /** A venue that publishes no account history: the chart says so in its empty line, not as a read problem. */
 export const NOT_OFFERED = 'trade.venue.not_offered';
@@ -95,7 +98,7 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
   const whole = all.data?.value.accountValue;
   const ranges = ACCOUNT_RANGES.filter((r) => READ_OF[r] !== 'all' || r === 'ALL' || (whole?.known && cutRange(whole.value, r, now)));
   const points = history?.accountValue.known ? (cutRange(history.accountValue.value, range, now) ?? []) : [];
-  const asset = history?.asset ?? equity?.asset ?? '';
+  const asset = coinOf(history?.asset ?? equity?.asset ?? '');
   const rows = equity
     ? [
         [t('Free to trade'), equity.free],
@@ -107,7 +110,7 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
     <>
       <p className="account-balance lt-num">
         <span className="lt-sr">{t('Equity')} </span>
-        <span data-testid="perps-account-equity">{equity ? `${shown(displayAmount(equity.equity, 2))} ${equity.asset}` : '—'}</span>
+        <span data-testid="perps-account-equity">{equity ? `${shown(displayAmount(equity.equity, 2))} ${coinOf(equity.asset)}` : '—'}</span>
       </p>
       {today === null ? (
         <p className="account-change" data-testid="perps-account-today">

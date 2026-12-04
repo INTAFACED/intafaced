@@ -3454,8 +3454,9 @@ a.lit-button {
 [data-lit-segmented='title'] > .lit-segmented {
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 0 0.7143rem;
+  gap: 0 0.4286rem;
   padding: 0;
+  padding-inline-end: 1.7857rem;
   border: 0;
   border-radius: 0;
   background: transparent;

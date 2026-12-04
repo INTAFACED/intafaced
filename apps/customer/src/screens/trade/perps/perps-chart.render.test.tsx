@@ -139,7 +139,7 @@ beforeEach(() => {
     },
     [`venue-history:${OWNER}:day`]: {
       range: 'day',
-      asset: 'USDC',
+      asset: 'USDC-PERP',
       accountValue: { known: false },
       pnl: {
         known: true,
@@ -201,7 +201,7 @@ describe('the perp chart panel', () => {
 
   it('asks the venue for exactly the range picked, at the interval that spans it', () => {
     draw(layers());
-    expect(asked).toContain('venue-candles:BTC-PERP:15m');
+    expect(asked).toContain('venue-candles:BTC-PERP:5m');
     const week = [...byId('perps-chart-ranges').querySelectorAll('button')].find((b) => b.textContent === '1W')!;
     press(week);
     expect(week.getAttribute('aria-pressed')).toBe('true');
@@ -209,9 +209,9 @@ describe('the perp chart panel', () => {
     expect(byId('perps-chart-interval').textContent).toContain('1h');
   });
 
-  it('keeps the interval picked for the next visit on this device: a reload opens at 1h, not 15m (#12252, J-charts-desk-01)', () => {
+  it('keeps the interval picked for the next visit on this device: a reload opens at 1h, not 5m (#12252, J-charts-desk-01)', () => {
     draw(layers());
-    expect(asked).toContain('venue-candles:BTC-PERP:15m');
+    expect(asked).toContain('venue-candles:BTC-PERP:5m');
     press(byId('perps-chart-interval'));
     press(document.querySelector('[data-testid="perps-chart-interval-1h"]')!);
     expect(byId('perps-chart-interval').textContent).toContain('1h');
@@ -222,7 +222,7 @@ describe('the perp chart panel', () => {
     draw(layers());
     expect(byId('perps-chart-interval').textContent).toContain('1h');
     expect(asked).toContain('venue-candles:BTC-PERP:1h');
-    expect(asked).not.toContain('venue-candles:BTC-PERP:15m');
+    expect(asked).not.toContain('venue-candles:BTC-PERP:5m');
   });
 
   it('collapses the book and trades column and opens it again', () => {

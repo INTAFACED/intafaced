@@ -4,6 +4,7 @@ import { Minimize } from 'lucide-react';
 import { Button, Field, Menu, PortalContainer, SplitBorder, SplitCell, SplitGrid } from '@intafaced/ui/lit';
 import { Dialog, RoomFrame } from '@intafaced/ui/lit/templates';
 import {
+  DESK_GRID_COLUMNS,
   DESK_LINK_COLOURS,
   type DeskLinkColour,
   type DeskLinkContext,
@@ -61,6 +62,7 @@ import {
   resetBorders,
   sharesOf,
   showing,
+  stackOf,
   startFrom,
   switchTo,
   leavesBookShut,
@@ -89,8 +91,8 @@ import {
  * removed from its ⋮ menu. Each change is kept with the account, or on this device signed out (`layouts-book.ts`).
  *
  * On a computer the frame is the whole window: the app's own bar gives way, its links, notifications and account drawn in
- * this one (`bar-slots.ts`), each panel scrolls on its own and the page never does. On a phone the app's bar stays and the
- * panels stack in the page.
+ * this one (`bar-slots.ts`), each panel scrolls on its own and the page never does. On a phone the panels stack in the page,
+ * the chart first, and the bar is one row: the app's links and the layouts, the rest in its menu.
  */
 export function PerpsFrame(parts: DeskParts) {
   const { t } = perpsCopy.useCopy();
@@ -137,7 +139,8 @@ export function PerpsFrame(parts: DeskParts) {
   const layer = useRef<HTMLDivElement | null>(null);
   const bell = useRef<HTMLButtonElement | null>(null);
   const order = desk.panels.find((panel) => panel.type === 'order-entry');
-  const ticket = useFloatingTicket(layer, order?.id, () => setDesk(addPanel(desk, 'order-entry', deskMarket)));
+  const ticket = useFloatingTicket(layer, order?.id);
+  const wide = useMediaQuery(WIDE);
   useImperativeHandle(parts.openTicket, () => () => {
     ticket.show();
   });
@@ -157,6 +160,7 @@ export function PerpsFrame(parts: DeskParts) {
   useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (e) => layoutKey(e, move, setAdding));
   useTradingKeys(parts.keys);
   const tree = treeOf(desk);
+  const placeOf = (panel: DeskPanel) => boxOf(ticket.open && panel === order ? 'ticket-away' : boxKey(panel));
   const panelProps = {
     parts,
     options,
@@ -175,6 +179,7 @@ export function PerpsFrame(parts: DeskParts) {
         <TopBar
           parts={parts}
           alertsOpen={alertsOpen}
+          galleryOpen={gallery}
           toggleAlerts={() => setAlertsOpen((open) => !open)}
           bell={bell}
           tabs={
@@ -239,16 +244,14 @@ export function PerpsFrame(parts: DeskParts) {
             </Button>
           </p>
         ) : null}
-        {tree ? (
-          <Node
-            tree={tree}
-            root
-            below={belowOf(desk)}
-            box={(panel) => boxOf(ticket.open && panel === order ? 'ticket-away' : boxKey(panel))}
-            drag={drag}
-            desk={desk}
-            setDesk={setDesk}
-          />
+        {tree && !wide ? (
+          <div className="pd-frame" data-testid="perps-frame">
+            {stackOf(desk).map((panel) => (
+              <Node key={panel.id} tree={{ kind: 'panel', panel }} box={placeOf} drag={drag} desk={desk} setDesk={setDesk} />
+            ))}
+          </div>
+        ) : tree ? (
+          <Node tree={tree} root below={belowOf(desk)} box={placeOf} drag={drag} desk={desk} setDesk={setDesk} />
         ) : (
           <p role="alert">{t('Layout not drawable')}</p>
         )}
@@ -259,6 +262,9 @@ export function PerpsFrame(parts: DeskParts) {
     </RoomFrame>
   );
 }
+
+/** A window whose panels sit side by side; narrower, they stack (the stylesheets' `room` container has the same edge). */
+const WIDE = '(min-width: 1024px)';
 
 /**
  * A box for each panel, which its place in the columns takes in: the panel is drawn once into it, so it keeps what it holds
@@ -687,6 +693,9 @@ function Node({
   );
 }
 
+/** The least chart panel, in pixels, that holds the candles and the book side by side. */
+const BOOK_BESIDE = 760;
+
 const wordsOf = (panel: DeskPanel) => PANEL_WORDS[panel.type as PerpPanelType];
 
 /** Beside the positions, whose tabs hold the open orders, the orders panel is the recent ones; alone, the open ones to act on. */
@@ -739,6 +748,7 @@ function LayoutPanel({
   const layers = shown.symbol === parts.market.symbol ? parts.chartLayers : parts.chartLayersOf(shown);
   const colour = desk.links?.members[panel.id];
   const isChart = panel.type === 'chart';
+  const roomForBook = useMediaQuery(`(min-width: ${Math.ceil((BOOK_BESIDE * DESK_GRID_COLUMNS) / panel.grid.w)}px)`);
   const same = desk.panels.filter((one) => one.type === panel.type);
   const testId = same[0] !== panel ? `perps-${panel.id}` : wordsOf(panel).testId;
   const bookId = useId();
@@ -825,7 +835,7 @@ function LayoutPanel({
         head={head}
         name={name}
         testId={testId}
-        bookStartsOpen={same.length === 1 && !leavesBookShut(desk)}
+        bookStartsOpen={roomForBook && same.length === 1 && !leavesBookShut(desk)}
         alertItems={[
           {
             key: 'alert',
@@ -844,6 +854,7 @@ function LayoutPanel({
       type={panel.type}
       account={onAccount(panel)}
       title={TITLED.includes(panel.type) ? name : undefined}
+      mark={isRecent(desk, panel) ? <TestMark test={parts.status.test} /> : undefined}
       figures={panel.type === 'option-chain' ? <span ref={setBar} /> : undefined}
       tools={
         panel.type === 'account' ? (
@@ -1006,11 +1017,13 @@ function Border({
 /**
  * The desk's top bar, the redesign's: the logo with the app's links behind it, the layout tabs, the venue and its network
  * in the middle (the venue's own name, TEST on a test stack), and at the end Add panel, the price alerts, the app's
- * notifications, the settings (DeskSettings.tsx), full screen and the account.
+ * notifications, the settings (DeskSettings.tsx), full screen and the account. On a phone all but the links and the layouts
+ * is in the bar's menu.
  */
 function TopBar({
   parts,
   alertsOpen,
+  galleryOpen,
   toggleAlerts,
   bell,
   tabs,
@@ -1019,6 +1032,7 @@ function TopBar({
 }: {
   parts: DeskParts;
   alertsOpen: boolean;
+  galleryOpen: boolean;
   toggleAlerts: () => void;
   bell: React.RefObject<HTMLButtonElement | null>;
   tabs: React.ReactNode;
@@ -1026,7 +1040,10 @@ function TopBar({
   layer: React.RefObject<HTMLDivElement | null>;
 }) {
   const { t } = perpsCopy.useCopy();
-  const wide = useMediaQuery('(min-width: 1024px)');
+  const wide = useMediaQuery(WIDE);
+  const [more, setMore] = useState(false);
+  const partOverMenu = alertsOpen || galleryOpen;
+  const { id: menu, key: menuKey } = usePopover(more && !partOverMenu, () => setMore(false), '[role="menu"]');
   const full = useSyncExternalStore(onFullscreen, isFullscreen, () => false);
   const toggle = useCallback(() => {
     if (typeof document === 'undefined') return;
@@ -1036,40 +1053,57 @@ function TopBar({
   return (
     <header className="topbar" data-testid="perps-bar">
       <div className="topbar-left">
-        {wide ? <span className="topbar-place" ref={barSlot.links} /> : null}
+        <span className="topbar-place" ref={barSlot.links} />
         {tabs}
       </div>
-      <p className="market-closed" role="status" aria-label={t('Market status')} data-testid="perps-market-status">
-        <DeskIcon name="market" />
-        <span>{t('Venue live', { venue: parts.status.venue.displayName })}</span> <TestMark test={parts.status.test} />
-      </p>
-      <div className="topbar-right">
-        {gallery}
+      {wide ? null : (
         <Button
-          ref={bell}
+          ref={menuKey}
           tone="bare"
-          className="topbar-icon"
-          aria-label={t('Alerts')}
-          title={t('Alerts')}
-          aria-expanded={alertsOpen}
-          aria-pressed={alertsOpen}
-          onClick={toggleAlerts}
-          data-testid="perps-alerts-bell"
+          className="topbar-icon topbar-more"
+          aria-label={t('Desk menu')}
+          title={t('Desk menu')}
+          aria-expanded={more}
+          aria-controls={menu}
+          onClick={() => setMore(!more)}
+          data-testid="perps-bar-more"
         >
-          <DeskIcon name="bell" size={18} />
+          <DeskIcon name="kebab" size={18} />
         </Button>
-        {wide ? <span className="topbar-place" ref={barSlot.notices} /> : null}
-        <DeskSettingsKey container={layer} />
-        <Button
-          tone="bare"
-          className="topbar-icon"
-          aria-label={full ? t('Leave full screen') : t('Full screen')}
-          title={full ? t('Leave full screen') : t('Full screen')}
-          onClick={toggle}
-        >
-          {full ? <Minimize aria-hidden="true" /> : <DeskIcon name="fullscreen" size={18} />}
-        </Button>
-        {wide ? <span className="topbar-place topbar-account" ref={barSlot.account} /> : null}
+      )}
+      <div className="topbar-rest" id={menu} hidden={!wide && !more}>
+        <p className="market-closed" role="status" aria-label={t('Market status')} data-testid="perps-market-status">
+          <DeskIcon name="market" />
+          <span>{t('Venue live', { venue: parts.status.venue.displayName })}</span> <TestMark test={parts.status.test} />
+        </p>
+        <div className="topbar-right">
+          {gallery}
+          <Button
+            ref={bell}
+            tone="bare"
+            className="topbar-icon"
+            aria-label={t('Alerts')}
+            title={t('Alerts')}
+            aria-expanded={alertsOpen}
+            aria-pressed={alertsOpen}
+            onClick={toggleAlerts}
+            data-testid="perps-alerts-bell"
+          >
+            <DeskIcon name="bell" size={18} />
+          </Button>
+          <span className="topbar-place" ref={barSlot.notices} />
+          <DeskSettingsKey container={layer} />
+          <Button
+            tone="bare"
+            className="topbar-icon"
+            aria-label={full ? t('Leave full screen') : t('Full screen')}
+            title={full ? t('Leave full screen') : t('Full screen')}
+            onClick={toggle}
+          >
+            {full ? <Minimize aria-hidden="true" /> : <DeskIcon name="fullscreen" size={18} />}
+          </Button>
+          <span className="topbar-place topbar-account" ref={barSlot.account} />
+        </div>
       </div>
     </header>
   );

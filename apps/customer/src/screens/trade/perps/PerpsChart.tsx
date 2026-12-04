@@ -46,6 +46,7 @@ import { perpsChartCopy } from './chart-copy';
 import { perpsCopy } from './copy';
 import { usePanelItems, type PanelHead } from './Panel';
 import { ChartSearch } from './ChartSearch';
+import { coinOf } from './DeskAccount';
 import { RdIcon, RdTriangle } from './redesign/icons';
 import { under } from './redesign/place';
 import { DeskChartTools, MENU_WIDTH_REM, PERP_DESK, type DeskChartMenu } from './DeskChartTools';
@@ -86,7 +87,9 @@ export interface ChartView {
   picked: ChartInterval;
 }
 export type ChartViewState = readonly [ChartView, (next: ChartView) => void];
-const FIRST_VIEW: ChartView = { range: null, picked: '15m' };
+const FIRST_VIEW: ChartView = { range: null, picked: '5m' };
+/** The candles the chart opens on, as the redesign's does; a range shows its whole span. */
+const OPENS_ON = 100;
 const VIEW_KEY = 'intafaced.customer.perps.chart-view.v1:';
 
 const isChartView = (value: unknown): value is ChartView =>
@@ -154,7 +157,7 @@ export function PerpsChart({
   /** The panel's name, when the layout has two charts ("Chart 2"); absent, "Chart". */
   name?: string;
   testId?: string;
-  /** Whether the book and trades column starts open: a half-width chart (Two charts) starts it closed. */
+  /** Whether the book and trades column is open until the person opens or closes it: not while the panel can't hold both. */
   bookStartsOpen?: boolean;
   /**
    * The interval and range, held by the panel around the chart: the chart mounts afresh on each market, and a market
@@ -168,7 +171,8 @@ export function PerpsChart({
   const { timeZone } = usePreferences();
   const ownView = useChartView(testId);
   const [{ range, picked }, setView] = heldView ?? ownView;
-  const [bookOpen, setBookOpen] = useState(bookStartsOpen);
+  const [bookPicked, setBookOpen] = useState<boolean | null>(null);
+  const bookOpen = bookPicked ?? bookStartsOpen;
   const bookId = useId();
   const menuId = useId();
   const [host, setHost] = useState<ChartHost | null>(null);
@@ -329,7 +333,7 @@ export function PerpsChart({
             aria-expanded={bookOpen}
             aria-controls={bookId}
             data-testid="venue-book-tape-toggle"
-            onClick={() => setBookOpen((open) => !open)}
+            onClick={() => setBookOpen(!bookOpen)}
           >
             <RdIcon name="book" />
           </Button>
@@ -393,7 +397,7 @@ export function PerpsChart({
                   mode={look.mode}
                   colourToken={chartColourToken(look)}
                   interval={interval}
-                  resetKey={`${symbol}:${interval}:${limit}`}
+                  resetKey={`${symbol}:${interval}:${limit}:${range ?? ''}`}
                   tickSize={market.tickSize}
                   orderLines={chartLines}
                   fills={[]}
@@ -403,6 +407,8 @@ export function PerpsChart({
                   symbol={symbol}
                   view={switches}
                   legendAt={readout}
+                  bare
+                  opensOn={range ? undefined : OPENS_ON}
                 />
               )}
               <CandleCountdown host={host} bars={chart ?? NO_BARS} interval={interval} offsetMs={clockOffsetMs} />
@@ -747,7 +753,7 @@ function PnlHead({ market, layers }: { market: VenueMarket; layers: DeskParts['c
     );
   const series = history.data?.value?.pnl;
   const day = series?.known ? dayPnl(series.value) : null;
-  const quote = history.data?.value?.asset ?? market.quoteAsset;
+  const quote = coinOf(history.data?.value?.asset ?? market.quoteAsset);
   const money = (v: string) =>
     hideBalances ? HIDDEN_MASK : `${v.startsWith('-') ? '−' : '+'}${displayAmount(v.replace(/^-/, ''), 2)} ${quote}`;
   const direction = (v: string) => (hideBalances ? undefined : v.startsWith('-') ? 'down' : /[1-9]/.test(v) ? 'up' : 'flat');

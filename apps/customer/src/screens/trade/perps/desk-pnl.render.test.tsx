@@ -34,7 +34,7 @@ vi.mock('../../../features/session', () => ({
 vi.mock('../../../features/trade/venue/VenueKit', async (original) => ({
   ...(await original<typeof import('../../../features/trade/venue/VenueKit')>()),
   useVenueApi: () => ({
-    accountSummary: () => answer({ ok: true, data: { asOf: AT, value: { asset: 'USDC', equity: '1769.417' } } }),
+    accountSummary: () => answer({ ok: true, data: { asOf: AT, value: { asset: 'USDC-PERP', equity: '1769.417' } } }),
     accountHistory: (_owner: string, range: string) => answer(state.history[range]),
   }),
 }));
@@ -52,7 +52,7 @@ const series = (values: string[] | null) =>
   values ? { known: true, value: values.map((value, i) => ({ at: `2026-12-01T0${i}:00:00Z`, value })) } : { known: false };
 const history = (range: string, value: string[] | null, pnl: string[] | null): Answer => ({
   ok: true,
-  data: { asOf: AT, value: venueAccountHistorySchema.parse({ range, asset: 'USDC', accountValue: series(value), pnl: series(pnl) }) },
+  data: { asOf: AT, value: venueAccountHistorySchema.parse({ range, asset: 'USDC-PERP', accountValue: series(value), pnl: series(pnl) }) },
 });
 function trade(tradeId: string, netPnl: string | null): JournalTrade {
   const fill = {

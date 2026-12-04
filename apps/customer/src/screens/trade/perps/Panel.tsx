@@ -44,6 +44,7 @@ export function Panel({
   testId,
   type,
   title,
+  mark,
   account = false,
   figures,
   tools,
@@ -56,6 +57,8 @@ export function Panel({
   type?: string;
   /** The title under the row; absent, the panel's body brings its own. */
   title?: string;
+  /** The TEST mark of what the panel lists, on the title's line. */
+  mark?: React.ReactNode;
   /** A panel on the whole account: no market to search or link. */
   account?: boolean;
   /** What sits right after the market's search field. */
@@ -108,7 +111,11 @@ export function Panel({
           />
         </span>
       </header>
-      {title ? <h2 className="widget-title">{title}</h2> : null}
+      {title ? (
+        <h2 className="widget-title">
+          {title} {mark}
+        </h2>
+      ) : null}
       <div className="pd-panel-body">{children}</div>
     </section>
   );

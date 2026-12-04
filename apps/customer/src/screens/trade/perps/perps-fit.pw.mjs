@@ -157,6 +157,8 @@ test('desk at 1440x900: the ladder keeps its size stepper between Long and Short
   await connectDemoWallet(page, { signedIn: true });
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 
+  // At this width the book starts closed, so the chart fills its panel; its key opens it.
+  await page.getByTestId('venue-book-tape-toggle').click();
   const column = page.getByTestId('perps-chart').getByTestId('venue-book-tape');
   await expect(column.getByTestId('perps-book-row').first()).toBeVisible();
   const col = await column.boundingBox();
@@ -1360,7 +1362,7 @@ for (const [width, height, place] of [
 
     // Chart focus has the ticket in the window; Trade has it below, so an order opens it over the desk.
     if (place === 'docked') await page.getByTestId('perps-layouts').getByRole('button', { name: 'Chart focus', exact: true }).click();
-    else await page.getByTestId('perps-book-long').click();
+    else await page.getByTestId('perps-chart-long').click();
     await expect(page.getByTestId('perps-floating-ticket')).toHaveCount(place === 'docked' ? 0 : 1);
     const ticket = page.getByTestId('perps-ticket');
     await ticket.getByRole('group', { name: 'Order types' }).getByRole('button', { name: 'Limit', exact: true }).click();
@@ -1754,7 +1756,7 @@ test('desk at 1440x900: panels added from the gallery are all drawn, and one dra
 
 // On a 390x844 phone (issue 12724): the top bar's keys (Add panel, alerts, settings, full screen) and the venue's state
 // share one row inside the window with none overlapping another, and Add panel keeps its spoken name.
-test('desk at 390x844: Add panel and the venue state share one row in the top bar', async ({ page }) => {
+test('desk at 390x844: the bar’s menu holds the venue state and Add panel, its keys on one row', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await prepareDemoPage(page, {
     signedIn: true,
@@ -1767,6 +1769,8 @@ test('desk at 390x844: Add panel and the venue state share one row in the top ba
 
   const add = page.getByTestId('perps-panel-add');
   const state = page.getByTestId('perps-market-status');
+  await expect(state).toBeHidden();
+  await page.getByTestId('perps-bar-more').click();
   await expect(add).toBeVisible();
   await expect(add).toHaveAccessibleName('Add panel');
   await expect(state).toBeVisible();
@@ -1801,7 +1805,8 @@ test('desk at 390x844: Add panel and the venue state share one row in the top ba
     expect(item.left, `${item.id} starts inside the window: ${JSON.stringify(row)}`).toBeGreaterThanOrEqual(-0.5);
     expect(item.right, `${item.id} ends inside the window: ${JSON.stringify(row)}`).toBeLessThanOrEqual(390.5);
   }
-  expect(Math.abs(middle(row.state) - middle(row.add)), `venue state on Add panel row: ${JSON.stringify(row)}`).toBeLessThanOrEqual(4);
+  expect(row.state.left, 'the venue state starts inside the window').toBeGreaterThanOrEqual(-0.5);
+  expect(row.state.right, 'the venue state ends inside the window').toBeLessThanOrEqual(390.5);
   for (let i = 1; i < row.items.length; i += 1) {
     expect(row.items[i].left, `${row.items[i].id} starts after ${row.items[i - 1].id}: ${JSON.stringify(row)}`).toBeGreaterThanOrEqual(
       row.items[i - 1].right - 0.5,
@@ -1834,6 +1839,8 @@ async function openDesk(page, width, height, answers = async () => {}) {
 // Issue 12827: parts of the desk that were cut or cramped at a 1440x900 computer.
 test('desk at 1440x900: the book’s tabs, side keys and foot, and the markets’ figures, are whole', async ({ page }) => {
   await openDesk(page, 1440, 900);
+  // At this width the book starts closed, so the chart fills its panel; its key opens it.
+  await page.getByTestId('venue-book-tape-toggle').click();
   const column = page.getByTestId('perps-chart').getByTestId('venue-book-tape');
   await expect(column.getByTestId('perps-book-row').first()).toBeVisible();
 
@@ -1910,4 +1917,60 @@ test('desk at 390x844: one open order’s names are drawn once, and nothing show
     return bar.contains(between);
   });
   expect(seen, 'the bar’s own surface fills the gap above the dock').toBe(true);
+});
+
+// Issue 12846: the chart comes first on a phone, under one row of keys, and the ticket opens over the desk.
+test('desk at 390x844: one row of keys, then the chart, the positions and orders, the account and the markets; Short opens the ticket over them', async ({
+  page,
+}) => {
+  await openDesk(page, 390, 844);
+  const top = async (id) => (await page.getByTestId(id).first().boundingBox()).y;
+  await expect(page.getByTestId('tb')).toHaveCount(0);
+  expect((await page.getByTestId('perps-bar').boundingBox()).height).toBeLessThanOrEqual(56);
+  expect(await top('pc-host'), 'the candles start in the first screen').toBeLessThan(500);
+  const order = ['perps-bar', 'perps-chart', 'perps-blotter', 'perps-orders', 'perps-ticket', 'perps-account', 'perps-markets'];
+  const tops = await Promise.all(order.map(top));
+  expect(tops).toEqual([...tops].sort((a, b) => a - b));
+
+  // Tapped where it is: a locator's own click scrolls the page to the sticky bar first.
+  const short = await page.getByTestId('venue-phone-bar').getByRole('button', { name: 'Short', exact: true }).boundingBox();
+  await page.mouse.click(short.x + short.width / 2, short.y + short.height / 2);
+  const ticket = page.getByTestId('perps-floating-ticket');
+  await expect(ticket).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => scrollY), 'the page stays where it was').toBe(0);
+  await expect(ticket.locator('[data-lit-part="sides"] button[aria-pressed="true"]')).toHaveText('Short');
+  await ticket.getByRole('button', { name: 'Close order ticket' }).click();
+  await expect(ticket).toHaveCount(0);
+});
+
+// Issue 12846: at 1440 the chart fills its panel and each table's TEST mark ends its title's line; wider, the book opens.
+test('desk at 1440x900 and 1710x985: the chart fills its panel until the book fits too, and both tables start under their titles', async ({
+  page,
+}) => {
+  await openDesk(page, 1440, 900);
+  const chart = page.getByTestId('perps-chart');
+  const book = chart.getByTestId('venue-book-tape');
+  await expect(book).toBeHidden();
+  expect((await chart.getByTestId('pc-host').boundingBox()).width).toBeGreaterThanOrEqual((await chart.boundingBox()).width - 2);
+  const middle = async (part) => {
+    const box = await part.boundingBox();
+    return box.y + box.height / 2;
+  };
+  for (const [id, title] of [
+    ['perps-orders', page.getByTestId('perps-orders').locator('.widget-title')],
+    ['perps-blotter', page.getByTestId('perps-blotter').getByRole('button', { name: 'Positions', exact: true })],
+  ]) {
+    const panel = page.getByTestId(id);
+    const mark = panel.getByTestId('venue-test').first();
+    await expect(mark).toBeInViewport({ ratio: 1 });
+    expect(Math.abs((await middle(mark)) - (await middle(title))), `${id}: the mark is on the title's line`).toBeLessThanOrEqual(6);
+    const head = await panel.locator('thead').first().boundingBox();
+    expect(head.y - (await panel.boundingBox()).y, `${id}: where its table starts`).toBeLessThanOrEqual(112);
+  }
+
+  await page.setViewportSize({ width: 1710, height: 985 });
+  await expect(book).toBeVisible();
+  const tabs = page.getByRole('navigation', { name: 'Layouts' });
+  await expect(tabs.getByRole('button', { name: 'Options', exact: true })).toBeInViewport({ ratio: 1 });
+  expect(await tabs.evaluate((strip) => strip.scrollWidth - strip.clientWidth), 'every layout shows whole').toBeLessThanOrEqual(0);
 });

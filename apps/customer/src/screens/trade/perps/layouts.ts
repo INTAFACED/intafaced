@@ -188,6 +188,15 @@ const isBelow = (panel: DeskPanel) => panel.grid.y >= DESK_PERP_ROWS;
 /** The panel below the window, a whole window high, that the last column scrolls to; null with none. */
 export const belowOf = (desk: DeskWorkspaceV2): DeskPanel | null => desk.panels.find(isBelow) ?? null;
 
+/** What comes after the layout's other panels on a phone, in this order. */
+const STACKED_AFTER = ['orders', 'order-entry', 'account', 'watchlist'];
+
+/** The panels one under another, as a phone draws them: the chart first, then the positions and orders, then the account and the markets. */
+export function stackOf(desk: DeskWorkspaceV2): DeskPanel[] {
+  const place = (panel: DeskPanel) => STACKED_AFTER.indexOf(panel.type);
+  return [...desk.panels].sort((a, b) => place(a) - place(b) || a.grid.x - b.grid.x || a.grid.y - b.grid.y);
+}
+
 const has = (desk: DeskWorkspaceV2, type: string) => desk.panels.some((panel) => panel.type === type);
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 

@@ -47,17 +47,15 @@
 .pd-box {
   block-size: 100%;
 }
-/* A column with a panel below the window: it scrolls from the docked panels to it, and comes to rest on a whole one, so
-   the ticket's keys at its foot are never left just under the window. */
+/* A column with a panel below the window: it scrolls from the docked panels to it, and comes to rest on a whole one
+   (PerpsFrame's restWhole), so the ticket's keys at its foot are never left just under the window. */
 .pd-column {
   flex: 1 1 0;
   min-block-size: 0;
   overflow-y: auto;
-  scroll-snap-type: y proximity;
   scrollbar-width: none;
 }
 .pd-column-window {
-  scroll-snap-align: start;
   block-size: 100%;
   display: flex;
   flex-direction: column;
@@ -312,19 +310,40 @@
     height: auto;
     flex-wrap: wrap;
   }
-  /* The recent orders come after the positions: as cards they are long. */
-  .pd-split > .lt-split-cell:has([data-type='orders']):not(:has([data-type='positions'])) {
-    order: 1;
-  }
-  /* The bar takes two rows: the layouts, then the keys; the venue's name folds away after its mark. */
+  /* The bar is one row, kept in view: the app's links, the layouts and the menu that holds the rest. */
   :where(.rd) .topbar {
+    position: sticky;
+    inset-block-start: var(--if-banner-offset, 0rem);
+    z-index: 45;
     display: flex;
     flex: none;
-    flex-wrap: wrap;
     height: auto;
-    justify-content: space-between;
-    column-gap: 0.2857rem;
+    gap: 0.2857rem;
     padding-block: 0.2857rem;
+    padding-inline: 0.5714rem;
+  }
+  :where(.rd) .topbar-left {
+    flex: 1;
+  }
+  :where(.rd) .topbar-more {
+    flex: none;
+  }
+  :where(.rd) .topbar-rest {
+    position: absolute;
+    inset-block-start: 100%;
+    inset-inline: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.2857rem;
+    padding-block: 0.2857rem;
+    padding-inline: 1rem 0.5714rem;
+    border-block-end: 1px solid var(--border);
+    background: var(--panel);
+  }
+  :where(.rd) .topbar-account {
+    margin-inline-start: 0.2857rem;
   }
   :where(.rd) .plus-btn {
     margin-inline-start: 0;

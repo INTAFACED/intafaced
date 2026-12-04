@@ -22,6 +22,7 @@ import {
 import { DeskIcon } from './desk-icons';
 import { BestPrice, DailyFigure, shownValue } from './market-figures';
 import { deskMarketsCopy } from './markets-copy';
+import { usePopover } from './popover';
 import {
   PERPS_LIST,
   pressedSort,
@@ -81,6 +82,7 @@ export function DeskMarkets({
   const [searching, setSearching] = useState(false);
   const head = useRef<HTMLDivElement>(null);
   const [switching, setSwitching] = useState(false);
+  const { id: listMenu, key: listKey } = usePopover(switching, () => setSwitching(false));
   const [notice, setNotice] = useState<string | null>(null);
   const [recent, setRecent] = useState<string[]>(() => readRecent());
   const venue = status.venue.displayName;
@@ -147,6 +149,7 @@ export function DeskMarkets({
       <div className="pdm" data-testid="perps-watchlist">
         <div className="pdm-head" ref={head}>
           <Button
+            ref={listKey}
             tone="bare"
             className="watchlist-title"
             aria-haspopup="menu"
@@ -162,6 +165,7 @@ export function DeskMarkets({
         </div>
         {switching ? (
           <ListMenu
+            id={listMenu}
             lists={lists}
             signedIn={userId !== null}
             current={shown?.id ?? PERPS_LIST}
@@ -169,7 +173,6 @@ export function DeskMarkets({
               setListId(id);
               setSwitching(false);
             }}
-            close={() => setSwitching(false)}
           />
         ) : null}
         {notice ? (
@@ -354,30 +357,23 @@ function RowKeys({
 
 /** The list switcher: the venue's perpetuals, then each saved watchlist; signed out, a way to sign in. */
 function ListMenu({
+  id,
   lists,
   signedIn,
   current,
   onPick,
-  close,
 }: {
+  id: string;
   lists: Lists;
   signedIn: boolean;
   current: string;
   onPick: (id: string) => void;
-  close: () => void;
 }) {
   const { t } = deskMarketsCopy.useCopy();
   const here = typeof location === 'undefined' ? '/trade/perps' : location.pathname + location.search;
   const items = [{ id: PERPS_LIST, name: t('Perpetuals') }, ...(lists.status === 'ready' ? lists.value : [])];
   return (
-    <div
-      className="pdm-menu"
-      data-lit-keys="menu"
-      role="menu"
-      aria-label={t('Watchlists')}
-      data-testid="perps-watchlist-menu"
-      onKeyDown={escape(close)}
-    >
+    <div id={id} className="pdm-menu" data-lit-keys="menu" role="menu" aria-label={t('Watchlists')} data-testid="perps-watchlist-menu">
       {items.map((item, i) => (
         <Button
           key={item.id}
@@ -560,9 +556,3 @@ function HitName({ hit }: { hit: SearchHit }) {
     </>
   );
 }
-
-const escape = (close: () => void) => (event: React.KeyboardEvent) => {
-  if (event.key !== 'Escape') return;
-  event.stopPropagation();
-  close();
-};
