@@ -265,8 +265,8 @@ export function EmbeddedWalletRoom() {
           variant: 'unreachable',
           title: t('readFailedTitle'),
           body: t('readFailedBody'),
-          reference: codeOf(failure) ?? failure.reason,
-          action: { label: t('tryAgain'), href: '/wallet/embedded' },
+          reference: codeOf(failure),
+          action: { label: t('tryAgain'), href: '/wallet/embedded', onPress: status.reload },
         },
       };
     }
