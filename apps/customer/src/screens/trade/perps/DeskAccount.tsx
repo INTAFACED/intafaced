@@ -44,9 +44,9 @@ export function AccountEdit({ container }: { container: React.RefObject<HTMLElem
 }
 
 /**
- * The desk's account panel, the redesign's: the venue account's equity large, today's change, its value over a range, then
- * the overview (what it can still use, and `figures`, the desk's risk totals and the flatten hold). Every figure is the
- * venue's own; one it doesn't publish says so. Privacy mode masks every figure; the line keeps its shape.
+ * The desk's account panel, the redesign's: the venue account's equity large, today's change, `figures` (the desk's risk
+ * totals and the flatten hold, seen with nothing scrolled), its value over a range, then the overview (what it can still
+ * use). Every figure is the venue's own; one it doesn't publish says so. Privacy mode masks every figure; the line keeps its shape.
  */
 export function AccountInfo({ status, owner, figures }: { status: VenueUp; owner: string | null; figures?: React.ReactNode }) {
   const { t } = deskMarketsCopy.useCopy();
@@ -126,6 +126,7 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
           <span className="muted">{t('Today')}</span>
         </p>
       )}
+      <div className="account-risk">{figures}</div>
       <ReadProblem failure={summary.failure} venueName={status.venue.displayName} />
       <ReadProblem failure={ranged.failure?.code === NOT_OFFERED ? null : ranged.failure} venueName={status.venue.displayName} />
       <div className="account-line">
@@ -158,7 +159,6 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
             </span>
           </div>
         ))}
-        {figures}
       </div>
     </>
   );
