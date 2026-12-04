@@ -93,13 +93,36 @@ export const OWN_AGENT = 'TEST helper';
  */
 export async function createOwnAgent(page, { cap = '1', name = OWN_AGENT } = {}) {
   await page.goto('/agents');
-  await page.getByRole('main').getByRole('link', { name: 'New agent', exact: true }).click(UNBUILT);
+  await clickNewAgent(page);
   const picker = page.getByRole('region', { name: 'Templates', exact: true });
   await picker.getByRole('button', { name: 'Use the service starter', exact: true }).click(UNBUILT);
   const builder = page.getByRole('form', { name: 'Agent builder', exact: true });
   await builder.getByRole('textbox', { name: /^Name/ }).fill(name);
   await builder.getByRole('textbox', { name: /^Spend cap per session/ }).fill(cap);
   await saveDraft(builder);
+}
+
+/** The page a signed-in person meets when the app's sign-in check at load got no answer (SessionRetryPanel). */
+const SIGN_IN_UNCHECKED = 'We could not check your sign-in';
+/**
+ * How long the app may take to get past that page by itself: it asks again 5 s after the outage, then 10 s, 20 s, each
+ * ask up to 5 s, retried once 1.5 s later (session-restore.ts BACKOFF_FIRST_MS, REFRESH_TIMEOUT_MS, REFRESH_RETRY_MS).
+ */
+const SIGN_IN_RECOVERY = { timeout: 60_000 };
+
+/**
+ * Clicks "New agent" on /agents once the app has checked the sign-in. A page load whose sign-in check gets no answer
+ * shows "We could not check your sign-in" and asks again by itself after 5 s, so the link can come only after the 5 s
+ * an unbuilt part is given (UNBUILT); that wait is the app's own recovery, not an unbuilt room. As J-agents-11's start
+ * met it on main in run 47204360915. The link itself still has only UNBUILT once the room is drawn.
+ */
+export async function clickNewAgent(page) {
+  const main = page.getByRole('main');
+  const link = main.getByRole('link', { name: 'New agent', exact: true });
+  const unchecked = main.getByRole('heading', { name: SIGN_IN_UNCHECKED, exact: true });
+  await expect(link.or(unchecked).first()).toBeVisible();
+  if (await unchecked.isVisible()) await expect(unchecked).toBeHidden(SIGN_IN_RECOVERY);
+  await link.click(UNBUILT);
 }
 
 /** Saves the builder's draft and waits for its "Draft saved." answer, whatever other status the form shows meanwhile. */

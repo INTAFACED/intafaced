@@ -214,7 +214,7 @@
   position: relative;
 }
 :where(.rd) .topbar-icon.has-dot::after {
-  content: "";
+  content: '';
   position: absolute;
   inset-inline-end: 0.571428571rem;
   inset-block-end: 0.5rem;
@@ -530,6 +530,7 @@
   color: var(--text);
 }
 :where(.rd) .chart-panel {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -957,7 +958,7 @@
   cursor: pointer;
 }
 :where(.rd) .search-item:hover,
-:where(.rd) .search-item[aria-selected="true"] {
+:where(.rd) .search-item[aria-selected='true'] {
   background: var(--hover);
 }
 :where(.rd) .search-item[hidden] {

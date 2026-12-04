@@ -35,7 +35,7 @@ export const PERP_DESK = FEATURESETS['perp-desk'];
 const STUDIES_AT = 'perp-desk';
 
 export type DeskChartMenu = 'drawings' | 'studies' | 'compare';
-/** Each menu's width, as `overlays.css` draws it. */
+/** Each menu's width, as `redesign/chart-menus.css` draws it. */
 export const MENU_WIDTH_REM: Record<DeskChartMenu, number> = { drawings: 12.428571429, studies: 25.142857143, compare: 25.142857143 };
 /** How many markets the comparisons search lists at once. */
 const FOUND_MAX = 8;

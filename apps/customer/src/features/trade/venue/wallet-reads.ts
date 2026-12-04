@@ -14,7 +14,7 @@ import type { ZodType } from 'zod';
 import type { ApiResult } from '../../../shared/api';
 
 /**
- * A person's own fills, balances, positions, account mode, value history, open orders, orders by client id and order
+ * A person's own fills, balances, positions, account mode, margin summary, value history, open orders, orders by client id and order
  * history on the venue, read from their own browser.
  *
  * The test network limits each IP by the weight of its reads a minute. Through svc-trade's door, every desk's own-wallet
@@ -35,7 +35,15 @@ export interface WalletReadsTarget {
 
 /** The reads made from the browser: the ones each open desk polls. */
 export type WalletRead =
-  'fills' | 'balances' | 'positions' | 'accountMode' | 'accountHistory' | 'openOrders' | 'orderByClientId' | 'orderHistory';
+  | 'fills'
+  | 'balances'
+  | 'positions'
+  | 'accountMode'
+  | 'accountSummary'
+  | 'accountHistory'
+  | 'openOrders'
+  | 'orderByClientId'
+  | 'orderHistory';
 
 /** An order-history read's filters and page marker, as the door's `/orders/history` takes them (`parseHistoryQuery`). */
 export type WalletHistoryQuery = Readonly<Record<string, string | undefined>>;
@@ -112,6 +120,7 @@ export function walletReader(
           value = await reads.fills(account, from);
         } else if (read === 'balances') value = await reads.balances(account);
         else if (read === 'accountMode') value = await reads.accountMode(account);
+        else if (read === 'accountSummary') value = await reads.accountSummary(account);
         else if (read === 'accountHistory') {
           const range = USER_VENUE_HISTORY_RANGES.find((r) => r === arg);
           if (!range) return refused('error', 'trade.venue_request_invalid', 'range is day, week, month or all', 400);

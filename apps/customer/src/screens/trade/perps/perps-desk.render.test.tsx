@@ -14,6 +14,7 @@ import { VenueFuturesDesk } from '../futures/VenueFuturesDesk';
 import { savePreferences } from '../../../shared/preferences';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import PerpsScreen from '.';
+import FuturesScreen from '../futures';
 import { LAYOUTS_KEY } from './layouts-book';
 import { betaHides, betaRoomList } from '../../../app/beta-volt';
 import { findRoom, rooms } from '../../../app/navigation';
@@ -88,7 +89,7 @@ vi.mock('../../../features/trade/venue/shared-read', () => ({
       return { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.leverage }, failure: null, reload: vi.fn() };
     if (key.startsWith('venue-recent-orders:'))
       return { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.recent }, failure: null, reload: vi.fn() };
-    if (key.startsWith('venue-history:') && key.endsWith(':day'))
+    if (key.startsWith('perps-account-history:') && key.endsWith(':day'))
       return {
         data: {
           asOf: '2026-11-24T00:00:00Z',
@@ -579,9 +580,12 @@ describe('/trade/perps, the new perp desk', () => {
     act(() => root!.unmount());
     mockState.mode = { mode: 'off' };
     root = createRoot(host);
+    history.replaceState(null, '', '/trade/futures?symbol=ETH-PERP');
     act(() => root!.render(perps()));
     expect(host.querySelector('[data-state="refused"]')?.textContent).toContain('Perpetuals trade on your own venue account');
-    expect(host.querySelector('a[href^="/login"]')?.getAttribute('href')).toBe('/login?redirect=%2Ftrade%2Fperps');
+    // Back to the address they are on: the beta hides /trade/perps.
+    expect(host.querySelector('a[href^="/login"]')?.getAttribute('href')).toBe('/login?redirect=%2Ftrade%2Ffutures%3Fsymbol%3DETH-PERP');
+    history.replaceState(null, '', '/');
     // No house desk: neither the venue ticket nor today's own-book desk.
     expect(host.querySelector('[data-testid="venue-ticket"], [data-screen="futures"]')).toBeNull();
   });
@@ -654,6 +658,28 @@ describe('/trade/perps, the new perp desk', () => {
       [true, false].flatMap((signedIn) => tabSpecs(mode, signedIn).flatMap((tab) => [tab.href, ...tab.items.map((item) => item.href)])),
     );
     expect(links.filter((href) => href.startsWith('/trade/perps'))).toEqual([]);
+  });
+});
+
+describe('/trade/futures with the venue on (intafaced issue 11379)', () => {
+  const futures = () => <FuturesScreen path="/trade/futures" search={location.search} params={{}} />;
+  afterEach(() => history.replaceState(null, '', '/'));
+
+  it('opens this desk, on the address’s market', () => {
+    history.replaceState(null, '', '/trade/futures?symbol=ETH-PERP');
+    render(futures());
+    expect(host.querySelector('[data-screen="perps"] [data-testid="perps-bar"]')).not.toBeNull();
+    expect(found(host, { kind: 'text', name: 'ETH-PERP' })).toBe(true);
+    expect(document.querySelector('[data-testid="perps-alerts"], [data-testid="perps-settings"]')).toBeNull();
+  });
+
+  it.each([
+    ['alerts', 'perps-alerts'],
+    ['settings', 'perps-settings'],
+  ])('the %s link from elsewhere in the app opens the desk with that part open', (part, id) => {
+    history.replaceState(null, '', `/trade/futures?open=${part}`);
+    render(futures());
+    expect(document.querySelector(`[data-testid="${id}"]`)).not.toBeNull();
   });
 });
 
