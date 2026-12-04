@@ -65,7 +65,7 @@ export function parseKeptWithdrawal(text: string | null): KeptWithdrawal | null 
  */
 export type Arrival = { at: 'arrived'; amount: string } | { at: 'failed' } | { at: 'unknown' } | { at: 'waiting' };
 
-export function arrivalOf(w: VenueWithdrawal | null, rise: bigint | null, tokenDecimals: number): Arrival {
+function arrivalOf(w: VenueWithdrawal | null, rise: bigint | null, tokenDecimals: number): Arrival {
   if (!w) return { at: 'waiting' };
   if (w.status === 'failed') return { at: 'failed' };
   if (w.status === 'done' && w.networkFee.known) {
@@ -79,7 +79,7 @@ export function arrivalOf(w: VenueWithdrawal | null, rise: bigint | null, tokenD
 }
 
 /** The wallet's rise in the pay-in token since `before`, in token units; null when either balance is not known. */
-export function riseSince(before: string | null, now: bigint | null): bigint | null {
+function riseSince(before: string | null, now: bigint | null): bigint | null {
   return before === null || now === null ? null : now - BigInt(before);
 }
 
