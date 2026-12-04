@@ -10,7 +10,7 @@ import PerpsScreen from '.';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 /** How many times each part was drawn. */
-const drawn = { frame: 0 };
+const drawn = { frame: 0, ticket: 0 };
 
 const STATUS: VenueUp = {
   enabled: true,
@@ -102,7 +102,10 @@ const { venueApi, venue } = vi.hoisted(() => {
     {
       get: (_target, method: string) => async () => {
         venue.asked.push(method);
-        if (method in venue.held) return { ok: true, data: { asOf: new Date().toISOString(), value: structuredClone(venue.held[method]) } };
+        if (method in venue.held) {
+          const held = venue.held[method];
+          return { ok: true, data: { asOf: new Date().toISOString(), value: structuredClone(typeof held === 'function' ? held() : held) } };
+        }
         venue.request += 1;
         return {
           ok: false,
@@ -138,6 +141,16 @@ vi.mock('./PerpsFrame', async (original) => {
     PerpsFrame: (parts: Parameters<typeof real.PerpsFrame>[0]) => {
       drawn.frame += 1;
       return real.PerpsFrame(parts);
+    },
+  };
+});
+vi.mock('../futures/VenueTicket', async (original) => {
+  const real = await original<typeof import('../futures/VenueTicket')>();
+  return {
+    ...real,
+    Ticket: (props: React.ComponentProps<typeof real.Ticket>) => {
+      drawn.ticket += 1;
+      return <real.Ticket {...props} />;
     },
   };
 });
@@ -188,6 +201,7 @@ beforeEach(() => {
   venue.asked.length = 0;
   venue.held = HELD;
   drawn.frame = 0;
+  drawn.ticket = 0;
 });
 
 afterEach(() => {
@@ -225,5 +239,50 @@ describe('the perp desk at rest', () => {
     const asOfAfter = host.querySelector('[data-testid="venue-gated-as-of"]')?.textContent;
     expect(asOfAfter).toBeTruthy();
     expect(asOfAfter).not.toBe(asOfBefore);
+  });
+
+  it('a position whose price moves redraws the panels that show the account, not the desk', async () => {
+    let mark = 60_000;
+    venue.held = {
+      ...HELD,
+      positions: () => {
+        mark += 10;
+        return [{ ...POSITION, markPrice: String(mark), unrealisedPnl: String((mark - 59_000) / 2) }];
+      },
+    };
+    root = createRoot(host);
+    const mounted = root;
+    act(() => mounted.render(<PerpsScreen path="/trade/perps" search="?symbol=BTC-PERP" params={{}} />));
+    await pass(3_000);
+    const markBefore = host.querySelector('[data-cell="mark"]')?.textContent;
+    const framesBefore = drawn.frame;
+
+    await pass(10_000);
+
+    // The positions read answered a new price about five times; the list shows the newest.
+    const markAfter = host.querySelector('[data-cell="mark"]')?.textContent;
+    expect(markBefore).toBeTruthy();
+    expect(markAfter).not.toBe(markBefore);
+    expect(Number(markAfter)).toBe(mark);
+    // The desk itself is not drawn again for it (on main, once per new price).
+    expect(drawn.frame - framesBefore).toBe(0);
+  });
+
+  it("opening the desk's alerts redraws the frame, not the ticket", async () => {
+    root = createRoot(host);
+    const mounted = root;
+    act(() => mounted.render(<PerpsScreen path="/trade/perps" search="?symbol=BTC-PERP" params={{}} />));
+    await pass(3_000);
+    const bell = host.querySelector<HTMLButtonElement>('[data-testid="perps-alerts-bell"]');
+    expect(bell).not.toBeNull();
+    const framesBefore = drawn.frame;
+    const ticketsBefore = drawn.ticket;
+
+    act(() => bell!.click());
+
+    expect(bell!.getAttribute('aria-expanded')).toBe('true');
+    // On main the whole desk is drawn again with it, the ticket included.
+    expect(drawn.ticket - ticketsBefore).toBe(0);
+    expect(drawn.frame - framesBefore).toBe(1);
   });
 });
