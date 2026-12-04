@@ -590,6 +590,21 @@ describe('the settings dialog’s Chart pages', () => {
     expect(held.chart).toEqual({ gridLines: false });
   });
 
+  it('Trading: option orders on the underlying are on by default; off is written to the account, Reset turns them back on', () => {
+    held = { chart: { gridLines: false } };
+    draw();
+    openChart('trading');
+    expect(sw('optionOrders').getAttribute('aria-checked')).toBe('true');
+    expect(document.body.textContent).toContain('Include option orders on underlying');
+    expect(document.body.textContent).not.toContain('There are no options here');
+    act(() => sw('optionOrders').click());
+    expect(held.chart).toEqual({ gridLines: false, optionOrders: false });
+    draw();
+    expect(sw('optionOrders').getAttribute('aria-checked')).toBe('false');
+    act(() => testId('perps-settings-chart-trading-reset')!.click());
+    expect(held.chart).toEqual({ gridLines: false });
+  });
+
   it('asks a signed-out person to sign in', () => {
     draw('signed-out');
     openChart('display');
