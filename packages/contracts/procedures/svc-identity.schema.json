@@ -35848,6 +35848,9 @@
                           "openPositions": {
                             "type": "boolean"
                           },
+                          "optionOrders": {
+                            "type": "boolean"
+                          },
                           "pnlUnit": {
                             "type": "string",
                             "enum": ["amount", "percent"]
@@ -39345,6 +39348,9 @@
                             "additionalProperties": false
                           },
                           "openPositions": {
+                            "type": "boolean"
+                          },
+                          "optionOrders": {
                             "type": "boolean"
                           },
                           "pnlUnit": {

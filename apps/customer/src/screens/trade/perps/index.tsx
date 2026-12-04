@@ -43,6 +43,7 @@ export default function PerpsScreen({ search, venue: readByOpener }: ScreenProps
       data-screen="perps"
       data-palette="lime-a"
       data-lit-segmented="fold"
+      data-lit-react="layer"
       data-lit-down="dark"
       className="pd"
       data-accessible-colours={accessibleColours ? 'on' : undefined}
