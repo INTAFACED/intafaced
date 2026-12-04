@@ -30,7 +30,7 @@ import { useSession } from '../../../features/session/session';
 import { rebaseAndWrite, type RecordIo } from '../../../features/watchlists';
 import { useRunning } from '../../../shared/running';
 import { DESK_LAYOUTS_RECORD } from '../desk/saved-layouts';
-import { drawable, freeName, leftOn, readLayouts, withSettings, type PerpLayout, type PerpLayouts } from './layouts';
+import { drawable, freeName, leftOn, readLayouts, withCurrentPreset, withSettings, type PerpLayout, type PerpLayouts } from './layouts';
 
 /** Where this device keeps the perp desk's layouts of nobody signed in; an account's copy is under this and its id. */
 export const LAYOUTS_KEY = 'intafaced.trade.perps.layouts';
@@ -244,7 +244,10 @@ export function createLayoutsBook({
     const held: DeviceCopy = copy ?? { layouts: [], active: stored?.active ?? '', pending: {} };
     const pending = Object.fromEntries(Object.entries(held.pending).filter(([id, change]) => change !== sent[id]));
     const merged = mergeLayouts(stored, { ...held, pending });
-    const layouts = merged.layouts.filter((one) => drawable(one.desk)).map(({ id, name, desk }) => ({ id, name, desk }));
+    const layouts = merged.layouts
+      .map((one) => ({ ...one, desk: withCurrentPreset(one.desk) }))
+      .filter((one) => drawable(one.desk))
+      .map(({ id, name, desk }) => ({ id, name, desk }));
     view = { ...view, hidden: merged.layouts.length - layouts.length };
     if (layouts.length === 0) return;
     copy = { layouts, active: layouts.some((one) => one.id === merged.active) ? merged.active! : layouts[0]!.id, pending };

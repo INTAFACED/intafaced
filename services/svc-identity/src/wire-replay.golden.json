@@ -143,6 +143,7 @@
     { "path": "auth.logoutAll", "type": "mutation", "caller": "person" },
     { "path": "auth.oauthComplete", "type": "mutation", "caller": "public" },
     { "path": "auth.oauthStart", "type": "mutation", "caller": "public" },
+    { "path": "auth.ownerProofOptions", "type": "mutation", "caller": "person" },
     { "path": "auth.passwordResetChannel", "type": "query", "caller": "public" },
     { "path": "auth.passwordResetLimits", "type": "query", "caller": "public" },
     { "path": "auth.refresh", "type": "mutation", "caller": "public" },

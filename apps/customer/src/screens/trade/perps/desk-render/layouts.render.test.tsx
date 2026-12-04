@@ -16,13 +16,14 @@ const panelMarket = (testId: string) => host.querySelector<HTMLInputElement>(`[d
 const kept = () => JSON.parse(localStorage.getItem(LAYOUTS_KEY) ?? 'null') as { layouts: { id: string; name: string }[]; active: string };
 
 describe("/trade/perps's layouts", () => {
-  it('shows the presets as layout tabs, each drawing its own panels; Alt with the arrows or a number switches', () => {
+  // Six presets drawn in turn: about a second alone, past 5s when one job runs every test file.
+  it('shows the presets as layout tabs, each drawing its own panels; Alt with the arrows or a number switches', { timeout: 60_000 }, () => {
     render(perps());
     expect(tabs()).toEqual(['Trade', 'Chart focus', 'Two charts', 'Scanner', 'P&L', 'Options']);
     expect(shownTab()).toBe('Trade');
     const panels = () =>
       [...host.querySelectorAll('[data-testid="perps-frame"] section.pd-panel')].map((el) => el.getAttribute('data-testid'));
-    expect(panels()).toEqual(['perps-account', 'perps-markets', 'perps-chart', 'perps-orders', 'perps-blotter', 'perps-ticket']);
+    expect(panels()).toEqual(['perps-account', 'perps-markets', 'perps-chart', 'perps-blotter', 'perps-ticket', 'perps-orders']);
     press(host.querySelector('[data-testid="perps-layout-chart-focus"] .tab-main'));
     expect(shownTab()).toBe('Chart focus');
     expect(panels()).toEqual(['perps-chart', 'perps-blotter', 'perps-ticket']);
@@ -192,6 +193,30 @@ describe("/trade/perps's layouts", () => {
     render(perps());
     expect(frame().style.gridTemplateColumns).toMatch(/^17fr .* 7fr$/);
     act(() => host.querySelector('[aria-label="Resize the order column"]')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
+    expect(frame().style.gridTemplateColumns).toMatch(/^18fr .* 6fr$/);
+  });
+
+  it('Option, Ctrl or Cmd with an arrow on a focused border leaves the border where it is: Option switches the layout (#13056)', () => {
+    render(perps());
+    const frame = () => host.querySelector<HTMLElement>('[data-testid="perps-frame"]')!;
+    expect(frame().style.gridTemplateColumns).toMatch(/^18fr .* 6fr$/);
+    const ticketBorder = host.querySelector<HTMLElement>('[aria-label="Resize the order column"]')!;
+    act(() => ticketBorder.focus());
+    act(() =>
+      ticketBorder.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight', altKey: true, bubbles: true })),
+    );
+    expect(shownTab()).toBe('Chart focus');
+    key({ key: 'ArrowLeft', code: 'ArrowLeft', altKey: true });
+    expect(shownTab()).toBe('Trade');
+    expect(frame().style.gridTemplateColumns).toMatch(/^18fr .* 6fr$/);
+    for (const mod of [{ ctrlKey: true }, { metaKey: true }]) {
+      const border = host.querySelector<HTMLElement>('[aria-label="Resize the order column"]')!;
+      act(() => border.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, ...mod })));
+      expect(frame().style.gridTemplateColumns, JSON.stringify(mod)).toMatch(/^18fr .* 6fr$/);
+    }
+    act(() => root!.unmount());
+    setRoot(null);
+    render(perps());
     expect(frame().style.gridTemplateColumns).toMatch(/^18fr .* 6fr$/);
   });
 

@@ -1,4 +1,4 @@
-import { Suspense, createContext, lazy, useContext, type ReactNode } from 'react';
+import { Suspense, createContext, useContext, type ReactNode } from 'react';
 import { Surface } from '@intafaced/ui/lit';
 import { classifyRefusal } from '../../../data/refusal-codes';
 import { networkLabel } from '../../protocol';
@@ -9,12 +9,13 @@ import { WalletBar } from '../../trade';
 import type { VenueUp } from '../../trade';
 import { useVenueMode } from '../../trade';
 import { usePreferences } from '../../../shared/preferences';
+import { lazyRoom } from '../../../shared/lazy-room';
 import { usePartnerStanding, useStanding } from '../../money';
 import { StandingTotal } from '../../money';
 import { standingCopy } from '../../money';
 import type { Loadable } from './deps';
 
-const PayYourself = lazy(() => import('./PayYourself'));
+const PayYourself = lazyRoom(() => import('./PayYourself'));
 
 /**
  * The launch model on Home (OWNER 226; J-home-ia-01 #1): with svc-trade's user-venue door on, Home's total is where the

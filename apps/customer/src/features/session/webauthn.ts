@@ -1,6 +1,6 @@
 import { authoredRefusal, type ApiClient, type ApiResult, callAs } from '../../shared/api';
 import { sessionSchema, type Session } from './session';
-import { IDENTITY_AUTH_STEP_UP_OPTIONS } from '@intafaced/contracts/identity-auth-procedures';
+import { IDENTITY_AUTH_OWNER_PROOF_OPTIONS, IDENTITY_AUTH_STEP_UP_OPTIONS } from '@intafaced/contracts/identity-auth-procedures';
 import {
   IDENTITY_WEBAUTHN_AUTH_OPTIONS,
   IDENTITY_WEBAUTHN_AUTH_VERIFY,
@@ -176,6 +176,20 @@ export async function requestPasskeyAssertion(api: ApiClient, signal?: AbortSign
   const options = await api.call(IDENTITY_AUTH_STEP_UP_OPTIONS, undefined, { signal });
   if (!options.ok) return options;
   return signAssertion(options.data, signal);
+}
+
+/**
+ * Asks the person's passkey where a form takes their password. Signed out, the challenge is the sign-in page's for the name
+ * they typed; signed in, it is their own session's. Fails as `requestPasskeyAssertion` does.
+ */
+export async function requestOwnerPasskey(api: ApiClient, identifier?: string): Promise<ApiResult<PasskeyAssertion>> {
+  if (!window.isSecureContext || !window.PublicKeyCredential || !navigator.credentials?.get)
+    return passkeyFailure('portal.passkey_unavailable', 'not_supported');
+  const options =
+    identifier === undefined
+      ? await api.call(IDENTITY_AUTH_OWNER_PROOF_OPTIONS, undefined)
+      : await api.call(IDENTITY_WEBAUTHN_AUTH_OPTIONS, { identifier });
+  return options.ok ? signAssertion(options.data) : options;
 }
 
 /** Asks the browser to sign options the service already issued. Shared by every passkey confirmation. */
