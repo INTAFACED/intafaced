@@ -43,6 +43,7 @@ import {
   type PreparedVenueAction,
   type UserVenue,
   type UserVenueAccount,
+  type UserVenueDescriptor,
   type UserVenueOrder,
   type UserVenueDepositRoute,
   type UserVenueWithdrawalTerms,
@@ -61,12 +62,13 @@ import {
   type VenueCandleInterval,
   withOwnOrderLabel,
   triggerChangeRule,
+  type VenueOrderType,
 } from '@intafaced/venue-contracts';
 import { requireMarketSlippageCapBps } from '../spot/risk.js';
 import { TradeError, type PublicTapePrint } from '../spot/types.js';
 import { ANALYTICS_MAX_PRINTS, computeAnalytics, parseAnalyticsWindow } from '../spot/market-analytics.js';
 import type { MarketMaintenanceBoard } from '../market-maintenance-read.js';
-import type { PreparedActionStore, StoredVenueAction } from './prepared-action-store.js';
+import type { OwnOrderNotes, PreparedActionStore, StoredVenueAction } from './prepared-action-store.js';
 import { VenueRouteRefusal, type ListedVenueMarket, type VenueRouteRefusalCode, type VenueRoutingGate } from './venue-listing.js';
 import { BuilderFeeVersionError, builderFeeOf, type BuilderFeeBook } from './builder-fee-versions.js';
 import { requireCloseSlippageBps } from './close-slippage.js';
@@ -325,6 +327,7 @@ export type UserVenueDoorCode =
   | 'trade.venue_together_owner_only'
   | 'trade.venue_order_not_resting'
   | 'trade.venue_order_amount_raise'
+  | 'trade.replace_not_offered'
   | 'trade.venue_order_is_trigger'
   // J-derivatives-04 #6: a whole-position take profit and stop loss rest, and another whole close was asked for.
   | 'trade.venue_whole_close_taken'
@@ -1001,6 +1004,15 @@ function assertTogetherIntent(intent: PlaceUserOrdersIntent, signer: { role?: un
   }
 }
 
+/**
+ * How many orders the desk may sign together on `venue` (status `ordersPerAction`). Only the owner's wallet signs orders
+ * together (`assertTogetherIntent`), so on a venue whose orders a trading session's key signs (Hyperliquid), the desk
+ * signs each order on its own, whatever the venue takes in one action: it never offers what this door would refuse.
+ */
+function deskOrdersTogether(venue: UserVenueDescriptor): number {
+  return tradesSignedByOf(venue) === 'session_key' ? 1 : ordersTakenTogether(venue);
+}
+
 const CLIENT_ID_RE = /^\S{1,128}$/;
 
 /**
@@ -1168,11 +1180,12 @@ export class UserVenueDoor {
       enabled: true,
       available: true,
       venue: { id: venue.venue.id, displayName: venue.venue.displayName, proofLevel: venue.venue.proofLevel },
-      // How many orders the venue takes in one signed action (J-derivatives-03 #9): above 1, a reverse is signed once.
-      ordersPerAction: ordersTakenTogether(venue.venue),
+      // How many orders the desk may sign together (J-derivatives-03 #9): 1 where a session key signs (`deskOrdersTogether`).
+      ordersPerAction: deskOrdersTogether(venue.venue),
       // How the venue changes and cancels resting orders (J-cex-spot-05): in place or by cancel-and-replace signed once,
       // and how many it cancels in one signed action (0: one cancel per signature).
       amendsInPlace: venue.venue.amendsInPlace === true,
+      replacesCarryBuilderFee: venue.venue.replacesCarryBuilderFee !== false,
       // Whether a resting stop or target moves in place (J-derivatives-32): dragged on the chart only where it does.
       movesTriggersInPlace: venue.venue.movesTriggersInPlace === true,
       cancelsPerAction: cancelsTakenTogether(venue.venue),
@@ -2613,6 +2626,13 @@ export class UserVenueDoor {
     }
     let finalIntent: VenueIntent = intent;
     finalIntent = await eachOrder(finalIntent, (order) => this.withBuilderFee(venue, order));
+    if (finalIntent.kind === 'replace_order' && finalIntent.order.builderFee && venue.venue.replacesCarryBuilderFee === false) {
+      throw new UserVenueDoorError(
+        `${venue.venue.displayName} takes no builder fee on a one-action replacement: cancel the order, then place the new one. Nothing was signed or sent`,
+        'trade.replace_not_offered',
+        409,
+      );
+    }
     await this.assertEligible(principal, venue, finalIntent);
     if (intent.kind === 'approve_builder_fee') {
       // An approval needs our fee published; a revoke (zero) needs only our address, so a person can always withdraw it.
@@ -3141,9 +3161,9 @@ export class UserVenueDoor {
     return { orders, nextCursor: rows.length > size ? encodeCursor(page[page.length - 1]!) : null };
   }
 
-  /** Attach resolved origin, originRef and this person's own label to a venue order. */
-  private enrichOrder(order: UserVenueOrder, labels: ReadonlyMap<string, string>): UserVenueOrder {
-    return withOwnOrderLabel(order, labels);
+  /** Attach resolved origin, originRef, this person's own label and the type they placed it as to a venue order. */
+  private enrichOrder(order: UserVenueOrder, notes: OwnOrderNotes): UserVenueOrder {
+    return withOwnOrderLabel(order, notes.labels, notes.types);
   }
 
   /** Open orders on `account`, enriched with origin and this person's own order labels (J-derivatives-04 #1 #2). */
@@ -3157,10 +3177,16 @@ export class UserVenueDoor {
    * This person's own labels on the orders they signed for `owner`'s main account (J-derivatives-04 #2), from our record
    * only: nothing is read from the venue. A browser that reads its own orders from the venue adds them from this.
    */
-  async orderLabelsOf(principal: Principal, owner: string): Promise<{ labels: { venueClientOrderId: string; label: string }[] }> {
+  async orderLabelsOf(
+    principal: Principal,
+    owner: string,
+  ): Promise<{ labels: { venueClientOrderId: string; label: string }[]; types: { venueClientOrderId: string; type: VenueOrderType }[] }> {
     const account = await this.account(owner);
-    const labels = await this.deps.store.orderLabels(principal.userId, account);
-    return { labels: [...labels].map(([venueClientOrderId, label]) => ({ venueClientOrderId, label })) };
+    const notes = await this.deps.store.orderLabels(principal.userId, account);
+    return {
+      labels: [...notes.labels].map(([venueClientOrderId, label]) => ({ venueClientOrderId, label })),
+      types: [...notes.types].map(([venueClientOrderId, type]) => ({ venueClientOrderId, type })),
+    };
   }
 
   /** One order by client id on `account`, enriched with origin and this person's own label (J-derivatives-04 #2). */

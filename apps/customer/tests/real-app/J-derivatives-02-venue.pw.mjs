@@ -21,6 +21,7 @@ import {
   venueRunState,
   walletDoorAct,
 } from './venue.mjs';
+import { moreOrderOptions } from './ticket-more.mjs';
 
 // J-derivatives-02 on the person's own venue account (launch money model: the venue holds the margin and sets the
 // risk rules), in the running app against the stack's TEST venue simulator. All eight steps (#1 to #8) are proven here
@@ -365,6 +366,7 @@ test(`${J} #4 selects an asset the venue doesn't accept as margin: refused namin
   await ticket.getByRole('option', { name: 'Limit', exact: true }).click();
   await ticket.getByRole('textbox', { name: `Size (${m.baseAsset})`, exact: true }).fill('1');
   await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill('100');
+  await moreOrderOptions(ticket);
   await ticket.getByRole('combobox', { name: 'Margin asset', exact: true }).selectOption('BTC');
   await ticket.getByRole('button', { name: 'Review long', exact: true }).click();
   await expect(ticket.getByRole('alert')).toHaveText(
@@ -500,6 +502,7 @@ test(`${J} #5 previews above the order cap and outside the price band: split off
     await ticket.getByRole('button', { name: 'Long', exact: true }).click();
     await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
     await ticket.getByRole('option', { name: 'Market', exact: true }).click();
+    await moreOrderOptions(ticket);
     await expect(ticket.getByTestId('venue-slippage-cap')).toHaveAttribute('data-code', 'trade.slippage_cap_unset', {
       timeout: 30_000,
     });
@@ -702,6 +705,7 @@ test(`${J} #7 opens beyond the venue's open-interest limit: refused with the ven
     await ticket.getByRole('option', { name: 'Limit', exact: true }).click();
     await ticket.getByRole('textbox', { name: `Size (${m.baseAsset})`, exact: true }).fill(size);
     await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill('100');
+    await moreOrderOptions(ticket);
     await ticket.getByRole('combobox', { name: 'Margin asset', exact: true }).selectOption('USDC');
     await ticket.getByRole('button', { name: 'Review long', exact: true }).click();
     // Refused in the venue's words, with the room left under its cap, before the wallet is asked.
