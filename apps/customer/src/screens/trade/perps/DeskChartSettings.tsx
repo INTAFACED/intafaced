@@ -4,9 +4,12 @@
  * candle's parts, high and low markers, the markers of the main market, compared markets and indicators, open-order
  * lines by kind, the open position's result unit and stacked labels). Held with the account (`trade.desk.settings`),
  * the nine carried over from this device's on the first read; the desk's charts and the full chart draw them. A switch
- * the desk's chart does not draw is shown off with the reason, never hidden and never pretending.
+ * the desk's chart does not draw is shown off with the reason, never hidden and never pretending. Drawn as the redesign's
+ * pages: no notes under the sections, and a group of choices under its switch has no heading of its own (its name is
+ * still its fieldset's, for a screen reader). The chart's type, which the redesign sets from the chart itself, stays
+ * here, last on Display, until the desk's chart has a key of its own for it.
  */
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { ORDER_KINDS, type ChartLook, type OrderKind } from '../../charts/chart-look';
 import { useDeskChartSwitches, type ChartSwitch } from './desk-chart-switches';
@@ -117,7 +120,6 @@ export function ChartSettingsPage({ page }: { page: ChartPage }) {
       {page === 'chart-price' ? <PricePage {...parts} /> : null}
       {page === 'chart-data' ? <DataPage {...parts} /> : null}
       {page === 'chart-trading' ? <TradingPage {...parts} /> : null}
-      <p className="lo-disclosure">{t('Chart kept')}</p>
       {problem ? (
         <p role="alert" className="lo-disclosure" data-testid="perps-settings-chart-problem">
           {problem}
@@ -204,7 +206,10 @@ function Checks({ t, chart, look, ids, off }: Parts & { ids: readonly { id: Look
   );
 }
 
-/** One choice of a few, as radio buttons in a fieldset. */
+/**
+ * One choice of a few, as radio buttons in a fieldset. `heading`: its name heads it, as a section's does; otherwise it
+ * sits under the switch that turns it on, and its name is only for a screen reader.
+ */
 function Choice<V extends string>({
   t,
   name,
@@ -213,7 +218,7 @@ function Choice<V extends string>({
   labels,
   onPick,
   disabled = false,
-  note,
+  heading = false,
 }: {
   t: Copy;
   name: string;
@@ -222,11 +227,11 @@ function Choice<V extends string>({
   labels: Record<V, Key>;
   onPick: (value: V) => void;
   disabled?: boolean;
-  note?: ReactNode;
+  heading?: boolean;
 }) {
   return (
     <fieldset className="lo-field" disabled={disabled} data-testid={`perps-settings-chart-${name}`}>
-      <legend className="lo-field-label">{t(legend)}</legend>
+      <legend className={heading ? 'lo-section-title' : 'lit-sr'}>{t(legend)}</legend>
       <div className={disabled ? 'lo-radios is-disabled' : 'lo-radios'}>
         {(Object.keys(labels) as V[]).map((option) => {
           const word: Key = labels[option];
@@ -244,7 +249,6 @@ function Choice<V extends string>({
           );
         })}
       </div>
-      {note}
     </fieldset>
   );
 }
@@ -255,7 +259,57 @@ function DisplayPage(parts: Parts) {
   return (
     <>
       <div className="lo-settings-part">
-        <Choice t={t} name="mode" legend="Chart type" value={chart.look.mode} labels={MODE_LABELS} onPick={(mode) => look({ mode })} />
+        <Choice t={t} name="zoom" legend="Zoom" heading value={chart.look.zoom} labels={ZOOM_LABELS} onPick={(zoom) => look({ zoom })} />
+      </div>
+      <div className="lo-settings-part">
+        <LookSwitchRow {...parts} id="snap" label="Snap" note="Snap note" />
+        <Choice
+          t={t}
+          name="snapTo"
+          legend="Snap target"
+          value={chart.look.snapTo}
+          labels={SNAP_LABELS}
+          onPick={(snapTo) => look({ snapTo })}
+          disabled={!chart.look.snap}
+        />
+      </div>
+      <div className="lo-settings-part">
+        <SwitchRow {...parts} id="gridLines" label="Gridlines" note="Gridlines note" />
+        <Choice
+          t={t}
+          name="gridMode"
+          legend="Gridline mode"
+          value={chart.look.gridMode}
+          labels={GRID_LABELS}
+          onPick={(gridMode) => look({ gridMode })}
+          disabled={!chart.switches.gridLines}
+        />
+      </div>
+      <fieldset className="lo-field lo-settings-part">
+        <legend className="lo-section-title">{t('Candles')}</legend>
+        <Checks
+          {...parts}
+          off={false}
+          ids={[
+            { id: 'candleBody', label: 'Candle body' },
+            { id: 'candleBorder', label: 'Candle border' },
+            { id: 'candleWick', label: 'Candle wicks' },
+          ]}
+        />
+      </fieldset>
+      <div className="lo-settings-part">
+        <SwitchRow {...parts} id="alertLevels" label="Show alerts" note="Show alerts note" />
+      </div>
+      <div className="lo-settings-part">
+        <Choice
+          t={t}
+          name="mode"
+          legend="Chart type"
+          heading
+          value={chart.look.mode}
+          labels={MODE_LABELS}
+          onPick={(mode) => look({ mode })}
+        />
         {chart.look.mode === 'line' ? (
           <Choice
             {...colour}
@@ -282,49 +336,6 @@ function DisplayPage(parts: Parts) {
           />
         ) : null}
       </div>
-      <div className="lo-settings-part">
-        <Choice t={t} name="zoom" legend="Zoom" value={chart.look.zoom} labels={ZOOM_LABELS} onPick={(zoom) => look({ zoom })} />
-      </div>
-      <div className="lo-settings-part">
-        <LookSwitchRow {...parts} id="snap" label="Snap" note="Snap note" />
-        <Choice
-          t={t}
-          name="snapTo"
-          legend="Snap target"
-          value={chart.look.snapTo}
-          labels={SNAP_LABELS}
-          onPick={(snapTo) => look({ snapTo })}
-          disabled={!chart.look.snap}
-        />
-      </div>
-      <div className="lo-settings-part">
-        <SwitchRow {...parts} id="gridLines" label="Gridlines" note="Gridlines note" />
-        <Choice
-          t={t}
-          name="gridMode"
-          legend="Gridline mode"
-          value={chart.look.gridMode}
-          labels={GRID_LABELS}
-          onPick={(gridMode) => look({ gridMode })}
-          disabled={!chart.switches.gridLines}
-        />
-      </div>
-      <fieldset className="lo-field">
-        <legend className="lo-field-label">{t('Candles')}</legend>
-        <Checks
-          {...parts}
-          off={false}
-          ids={[
-            { id: 'candleBody', label: 'Candle body' },
-            { id: 'candleBorder', label: 'Candle border' },
-            { id: 'candleWick', label: 'Candle wicks' },
-          ]}
-        />
-        <p className="lo-disclosure">{t('Candles note')}</p>
-      </fieldset>
-      <div className="lo-settings-part">
-        <SwitchRow {...parts} id="alertLevels" label="Show alerts" note="Show alerts note" />
-      </div>
     </>
   );
 }
@@ -339,10 +350,10 @@ function PricePage(parts: Parts) {
           t={t}
           name="highLow"
           legend="High and low"
+          heading
           value={chart.look.highLow ? 'on' : 'off'}
           labels={{ on: 'On', off: 'Off' }}
           onPick={(v) => look({ highLow: v === 'on' })}
-          note={<p className="lo-disclosure">{t('High and low note')}</p>}
         />
       </div>
       <div className="lo-settings-part">
@@ -401,7 +412,6 @@ function DataPage(parts: Parts) {
         <h3 className="lo-section-title">{t('Scales')}</h3>
         <SwitchRow {...parts} id="timeScale" label="Time scale" note="Time scale note" />
       </div>
-      <p className="lo-disclosure">{t('Data note')}</p>
     </>
   );
 }
@@ -426,7 +436,6 @@ function TradingPage(parts: Parts) {
             </CheckRow>
           ))}
         </div>
-        <p className="lo-disclosure">{t('Order kinds note')}</p>
       </div>
       <div className="lo-settings-part">
         <LookSwitchRow {...parts} id="openPositions" label="Show open positions" note="Show open positions note" />
@@ -438,14 +447,12 @@ function TradingPage(parts: Parts) {
           labels={PNL_LABELS}
           onPick={(pnlUnit) => look({ pnlUnit })}
           disabled={!openPositions}
-          note={<p className="lo-disclosure">{t('Pnl percent note')}</p>}
         />
         <LookSwitchRow {...parts} id="stackLabels" label="Stack labels" note="Stack labels note" />
       </div>
       <div className="lo-settings-part">
         <SwitchRow {...parts} id="orderButton" label="Order button" note="Order button note" drawn={false} />
       </div>
-      <p className="lo-disclosure">{t('Trading note')}</p>
     </>
   );
 }
