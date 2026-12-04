@@ -4,8 +4,7 @@ import { defineConfig, loadEnv, runnerImport, type Plugin } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
 import { homeBoot } from './src/app/boot';
 import { testBanner } from './deployment/test-banner.mjs';
-import { localWorkers } from '../../tooling/scripts/local-jobs.mjs';
-import { nodeStorageOff, testResults } from '../../tooling/vitest/budget.mjs';
+import { TEST_BUDGET } from '../../tooling/vitest/budget.mjs';
 
 /**
  * Production guard. `VITE_LOCAL_TEST=1` turns on the dev-only screens (`/dev/features`) in a build. It no longer changes
@@ -176,10 +175,8 @@ export default defineConfig(({ mode }) => {
       assetsInlineLimit,
       rolldownOptions: { treeshake: { moduleSideEffects: (id: string) => (FEATURE_ENTRY.test(id) ? false : undefined) } },
     },
-    // vitest reads this config too: on a shared machine at most INTAFACED_LOCAL_JOBS workers (tooling/scripts/local-jobs.mjs),
-    // and on Node 25+ the workers' own localStorage off, so happy-dom's stands (tooling/vitest/budget.mjs nodeStorageOff),
-    // and in CI's Tests job the reporter that records what failed (tooling/vitest/budget.mjs testResults).
+    // vitest reads this config too, so its tests take the one shared budget here (tooling/vitest/budget.mjs).
     // vitest.render.config.ts merges this, its own execArgv added after.
-    test: { ...localWorkers(), ...nodeStorageOff(), ...testResults() },
+    test: { ...TEST_BUDGET },
   };
 });
