@@ -237,7 +237,8 @@ function GridWizard({
   // so does a signature the wallet did not give: the bot waits in signing, and the same key finds it again.
   const failure = guard.failure;
   useEffect(() => {
-    if (failure && failure.reason !== 'uncertain' && !WALLET_CODES.has(failure.code ?? '')) setRequestKey(newRequestKey());
+    if (failure && failure.reason !== 'uncertain' && failure.reason !== 'aborted' && !WALLET_CODES.has(failure.code ?? ''))
+      setRequestKey(newRequestKey());
   }, [failure]);
 
   return (

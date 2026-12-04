@@ -4,7 +4,7 @@ import { add, dec, str } from '../../../data/decimal';
 import { displayAmount } from '../../../shared/money';
 import { useResource } from '../../../shared/resource';
 import { useWallet } from '../../../features/protocol/wallet/WalletProvider';
-import { TestMark, WalletBar, useOwner, useVenueApi } from '../../../features/trade/venue/VenueKit';
+import { TestMark, WalletBar, useOwner, useVenueApi, useWhenConnected } from '../../../features/trade/venue/VenueKit';
 import { draftId, keys, preparedAnswerSchema, walletTypedData, type PreparedAnswer, type VenueUp } from '../../../features/trade/venue-api';
 import type { ApiResult } from '../../../shared/api';
 import type { createRoomApi, GridBot, GridRequest } from './api';
@@ -71,6 +71,7 @@ export function useVenueGrid(api: RoomApi, status: VenueUp, symbol: string) {
   const venue = useVenueApi();
   const owner = useOwner();
   const sign = useSigner();
+  const connected = useWhenConnected(owner ?? '');
   // The draft this wizard's builder approval is asked under (keys.builderApproval).
   const [approvalDraft] = useState(() => draftId());
   const markets = useResource((signal) => venue.markets(signal), 'grid-venue-markets');
@@ -94,31 +95,31 @@ export function useVenueGrid(api: RoomApi, status: VenueUp, symbol: string) {
   async function approveBuilder(): Promise<Failure | null> {
     const builder = status.builder;
     if (!builder || !owner) return failed('trade.bots_grid_builder_fee_unapproved');
-    const prepared = await venue.prepare({
-      owner,
-      intent: { kind: 'approve_builder_fee', builder: builder.address, maxFeeBps: builder.feeBps },
-      actionKey: keys.builderApproval(owner, builder.address, builder.feeBps, undefined, approvalDraft),
-    });
+    const prepared = await connected(() =>
+      venue.prepare({
+        owner,
+        intent: { kind: 'approve_builder_fee', builder: builder.address, maxFeeBps: builder.feeBps },
+        actionKey: keys.builderApproval(owner, builder.address, builder.feeBps, undefined, approvalDraft),
+      }),
+    );
     if (!prepared.ok) return prepared;
     if (prepared.data.lastOutcome?.definite && prepared.data.lastOutcome.accepted) return null;
     const signed = await sign(prepared.data.prepared.typedData);
     if (!signed.ok) return signed.failure;
-    const sent = await venue.submit(prepared.data.actionKey, {
-      digest: prepared.data.prepared.digest,
-      signature: signed.signature,
-      signedBy: owner,
-    });
+    const signature = { digest: prepared.data.prepared.digest, signature: signed.signature, signedBy: owner };
+    const sent = await connected(() => venue.submit(prepared.data.actionKey, signature));
     if (!sent.ok) return sent;
     return sent.data.outcome.definite && sent.data.outcome.accepted ? null : failed('trade.bots_grid_builder_fee_unapproved');
   }
 
   const create = async (input: GridRequest): Promise<ApiResult<GridBot>> => {
     if (!owner) return failed('trade.bots_grid_wallet_required');
-    let made = await api.gridCreate({ ...input, owner });
+    const send = () => connected(() => api.gridCreate({ ...input, owner }));
+    let made = await send();
     if (!made.ok && made.code === 'trade.bots_grid_builder_fee_unapproved') {
       const refused = await approveBuilder();
       if (refused) return refused;
-      made = await api.gridCreate({ ...input, owner });
+      made = await send();
     }
     if (!made.ok) return made;
     return signPermission(api, sign, made.data, owner);
