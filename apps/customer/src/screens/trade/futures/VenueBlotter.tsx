@@ -205,6 +205,7 @@ export function Blotter({
       {tab === 'positions' ? (
         <PositionsTable
           positions={positions}
+          failure={account.positions.failure}
           perps={perps}
           owner={owner}
           run={run}
@@ -297,6 +298,7 @@ export function Blotter({
 
 function PositionsTable({
   positions,
+  failure,
   perps,
   owner,
   run,
@@ -310,6 +312,8 @@ function PositionsTable({
   desk,
 }: {
   positions: AsOf<VenuePosition[]> | null;
+  /** The positions read's last failure: with no rows it is said in place of "no positions"; with rows, beside them. */
+  failure: { message: string; code?: string } | null;
   perps: readonly VenueMarket[];
   owner: string;
   run: RunAction;
@@ -412,7 +416,14 @@ function PositionsTable({
   return (
     <div data-testid="venue-positions" data-lit-keys="row">
       <TestMark test={test} />
-      {rows.length === 0 ? (
+      <ReadProblem failure={failure} venueName={venueName} />
+      {rows.length === 0 && !positions ? (
+        failure ? null : (
+          <p className="lt-quiet" role="status" data-testid="venue-positions-loading">
+            {t('Positions loading', { venue: venueName })}
+          </p>
+        )
+      ) : rows.length === 0 ? (
         (desk?.empty ?? <p className="lt-quiet">{t('No positions')}</p>)
       ) : (
         <Table

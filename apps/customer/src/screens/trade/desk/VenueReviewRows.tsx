@@ -3,7 +3,7 @@ import { displayAmount } from '../../../shared/money';
 import { type AsOf, type OrderIntent, type VenuePreview, type VenueSelfTradeMode, type VenueUp } from '../../../features/trade/venue-api';
 import { Known, TestMark, word } from '../../../features/trade/venue/VenueKit';
 import { rateShown } from '../../../features/trade/venue/fee-rates';
-import { bpsPercent, carriesBuilderFee, requiredBuilderFeeBps } from '../../../features/trade/venue/VenueReview';
+import { BuilderFeeAmount, bpsPercent, carriesBuilderFee, requiredBuilderFeeBps } from '../../../features/trade/venue/VenueReview';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { spotVenueCopy } from './venue-copy';
 import { useClock } from './VenueAccountPanel';
@@ -75,7 +75,7 @@ export function VenueReviewRows({
   const v = venueCopy.useCopy().t;
   const clock = useClock();
   const p = preview.value;
-  const carries = carriesBuilderFee(p.builderFee);
+  const carries = carriesBuilderFee(p);
   const requiredBps = requiredBuilderFeeBps(status, p);
   return (
     <div data-testid="venue-review" className="lt-stack">
@@ -97,13 +97,10 @@ export function VenueReviewRows({
         <div>
           <dt>{t('Our builder fee')}</dt>
           <dd className="lt-num" data-line="builder-fee">
-            {!carries ? (
-              v('Builder none spot buy')
-            ) : status.builder ? (
+            {!carries || status.builder ? (
               <>
-                <Known value={p.builderFee.known ? { known: true, value: p.builderFee.value.amount } : { known: false }} />{' '}
-                {p.builderFee.known ? p.builderFee.value.asset : ''}
-                {approved === false && requiredBps ? ` · ${v('Builder not approved', { bps: requiredBps })}` : ''}
+                <BuilderFeeAmount preview={p} />
+                {carries && approved === false && requiredBps ? ` · ${v('Builder not approved', { bps: requiredBps })}` : ''}
               </>
             ) : (
               <span role="alert">{v('Builder fee owner blank')}</span>
