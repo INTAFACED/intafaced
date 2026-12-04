@@ -600,6 +600,10 @@ const FILL_SORT: DeskColumnKeys<FillTableRow> = {
   realised: { type: 'decimal', value: (r) => fillOf(r).realisedPnl },
 };
 
+/** The venue answers oldest first, so trades of one moment are turned round too. */
+const newestFirst = (fills: readonly VenueFill[]): VenueFill[] =>
+  [...fills].reverse().sort((a, b) => Date.parse(b.filledAt) - Date.parse(a.filledAt));
+
 export function FillsTable({
   fills,
   test,
@@ -630,11 +634,7 @@ export function FillsTable({
   const hidden = useHidden(hiddenProp);
   const shown = (text: string) => (hidden ? HIDDEN_MASK : text);
   const time = useEventTime();
-  // Newest first, as every other list; the venue answers oldest first, so trades of one moment are turned round too.
-  const rows = (fills?.value ?? [])
-    .filter((f) => !symbol || f.symbol === symbol)
-    .reverse()
-    .sort((a, b) => Date.parse(b.filledAt) - Date.parse(a.filledAt));
+  const rows = newestFirst(fills?.value ?? []).filter((f) => !symbol || f.symbol === symbol);
   const showType = Boolean(orders) || groupByOrder;
   const orderOf = (id: string | null): VenueOrder | undefined => (id ? orders?.get(id.toLowerCase()) : undefined);
   const typeWordOf = (id: string | null): string | null => {
@@ -761,11 +761,7 @@ export function FillsTable({
               key: 'realised',
               label: t('Realised result'),
               align: 'end',
-              cell: (r) =>
-                shown(
-                  // None: a trade that only opens a position, or a spot trade, realises nothing.
-                  (r.kind === 'fill' ? r.fill.realisedPnl : r.group.realisedPnl) ?? '—',
-                ),
+              cell: (r) => shown((r.kind === 'fill' ? r.fill.realisedPnl : r.group.realisedPnl) ?? '—'),
               cellMarks: () => ({ 'data-cell': 'realised' }),
             },
             ...(tagOf
