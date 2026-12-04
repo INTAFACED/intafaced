@@ -216,9 +216,16 @@ export const belowOf = (desk: DeskWorkspaceV2): DeskPanel | null => desk.panels.
 /** What comes after the layout's other panels on a phone, in this order. */
 const STACKED_AFTER = ['orders', 'order-entry', 'account', 'watchlist'];
 
-/** The panels one under another, as a phone draws them: the chart first, then the positions and orders, then the account and the markets. */
-export function stackOf(desk: DeskWorkspaceV2): DeskPanel[] {
-  const place = (panel: DeskPanel) => STACKED_AFTER.indexOf(panel.type);
+/**
+ * The panels one under another, as a phone draws them: the chart first, then the positions and orders, then the account and
+ * the markets. A person with a step to take before they can trade (verify, or a wallet: `stepFirst`) has no positions or
+ * orders yet, so the account panel, whose main key is that step, comes straight after the chart, in the first screen.
+ */
+export function stackOf(desk: DeskWorkspaceV2, stepFirst = false): DeskPanel[] {
+  const chart = desk.panels.find((panel) => panel.type === 'chart');
+  const account = desk.panels.find((panel) => panel.type === 'account');
+  const ahead = stepFirst && chart && account ? [chart, account] : [];
+  const place = (panel: DeskPanel) => (ahead.includes(panel) ? ahead.indexOf(panel) - ahead.length - 1 : STACKED_AFTER.indexOf(panel.type));
   return [...desk.panels].sort((a, b) => place(a) - place(b) || a.grid.x - b.grid.x || a.grid.y - b.grid.y);
 }
 
