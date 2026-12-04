@@ -28,7 +28,14 @@ describe('embedded wallet refusals', () => {
     const down = embeddedRefusal(failed('wallet.embedded_provider_down'), TEST, t);
     expect(down.variant).toBe('unreachable');
     expect(down.body).toBe('TEST wallet provider is not answering. Nothing was made, signed or sent. Try again in a moment.');
-    expect(clientRefusal('down', TEST, t)).toMatchObject({ body: down.body, reference: 'wallet.embedded_provider_down' });
+    // Down before the passkey: nothing was signed or sent, in the same words.
+    expect(clientRefusal('down', TEST, t, true)).toMatchObject({ body: down.body, reference: 'wallet.embedded_provider_down' });
+    // Down after it, the provider's answer lost: never said to have done nothing.
+    const lost = clientRefusal('down', TEST, t);
+    expect(lost).toMatchObject({ variant: 'unreachable', reference: 'wallet.embedded_provider_down' });
+    expect(lost.body).toBe(
+      'TEST wallet provider stopped answering after your passkey, so whether it signed or sent anything is not known. Check your wallet before you try again.',
+    );
   });
 
   it('#1 a blocked region names its reason', () => {
@@ -110,7 +117,8 @@ describe('the TEST provider client', () => {
     expect(await noPasskey.signMessage('w1', 'm')).toEqual({ ok: false, failure: 'passkey' });
     expect(calls).toEqual(['challenge']);
     const down = testProviderClient({ post: async () => null, assert: async () => ({ ok: true, data: ASSERTION }) });
-    expect(await down.signMessage('w1', 'm')).toEqual({ ok: false, failure: 'down' });
+    // No answer to the challenge: the provider was never asked to sign, so nothing was.
+    expect(await down.signMessage('w1', 'm')).toEqual({ ok: false, failure: 'down', nothingSent: true });
     const unreachable = testProviderClient({
       post: record(502, { error: 'provider_unreachable' }),
       assert: async () => ({ ok: true, data: ASSERTION }),

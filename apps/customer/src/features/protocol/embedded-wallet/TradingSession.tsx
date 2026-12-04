@@ -291,7 +291,7 @@ export function TradingSession(props: {
   userId: string;
   wallet: ProtocolEmbeddedWalletRecord;
   client: EmbeddedWalletClient | null;
-  providerFailure: (failure: ClientFailure) => string;
+  providerFailure: (failure: ClientFailure, nothingSent?: boolean) => string;
   t: T;
 }) {
   const { api, userId, wallet, client, providerFailure, t } = props;
@@ -451,7 +451,7 @@ export function TradingSession(props: {
       }
       const signed = await client.signTypedData(wallet.providerWalletId, prepared.prepared.typedData);
       if (!signed.ok) {
-        setSaid({ tone: 'alert', text: providerFailure(signed.failure) });
+        setSaid({ tone: 'alert', text: providerFailure(signed.failure, signed.nothingSent) });
         return { status: 'failed' };
       }
       signature = { digest: prepared.prepared.digest, signature: signed.data.signature, signedBy: signed.data.address.toLowerCase() };

@@ -41,7 +41,7 @@ export function VenueDeposit(props: {
   wallet: ProtocolEmbeddedWalletRecord;
   client: EmbeddedWalletClient | null;
   gasSponsorCode: string;
-  providerFailure: (failure: ClientFailure) => string;
+  providerFailure: (failure: ClientFailure, nothingSent?: boolean) => string;
 }) {
   const { api, wallet, client, gasSponsorCode, providerFailure } = props;
   const { t } = venueDepositCopy.useCopy();
@@ -123,12 +123,19 @@ export function VenueDeposit(props: {
       if (nonce === null) return setSaid(t('nonceUnread'));
       setBusy('signing');
       const done = await client.sendTransaction(wallet.providerWalletId, depositTransaction(route, owner, checked.units, nonce));
-      if (!done.ok) return setSaid(done.failure === 'chain' ? t('chainRefused') : providerFailure(done.failure));
+      if (!done.ok) return setSaid(sendFailure(done.failure, done.nothingSent === true));
       setSent({ hash: done.data.hash });
     } finally {
       inFlight.current = false;
       setBusy(null);
     }
+  }
+
+  function sendFailure(failure: ClientFailure, nothingSent: boolean): string {
+    if (failure === 'chain') return t('chainRefused');
+    if (failure === 'in_doubt') return t('sendInDoubt');
+    if (failure === 'down' && !nothingSent) return t('sendNotKnown');
+    return providerFailure(failure, nothingSent);
   }
 
   const stopped = stop ? stopText(stop) : null;
