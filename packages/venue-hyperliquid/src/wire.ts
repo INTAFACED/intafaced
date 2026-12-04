@@ -61,6 +61,16 @@ export function unit(decimals: number): Amount {
   return parseAmount(decimals <= 0 ? '1' : `0.${'0'.repeat(decimals - 1)}1`);
 }
 
+/**
+ * The mark a position was valued at: its `positionValue` over its size, to the finest price a perpetual has. The rounding
+ * only drops the float noise the venue sends on some sizes (`2624817.1000000001`).
+ */
+export function markOfPosition(value: Amount, size: Amount): Amount {
+  const step = unit(PERP_MAX_DECIMALS);
+  const nearest = div(value, size) + step / 2n;
+  return nearest - (nearest % step);
+}
+
 const TEN = parseAmount('10');
 const HUNDRED = parseAmount('100');
 const TEN_THOUSAND = parseAmount('10000');

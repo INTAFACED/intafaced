@@ -377,6 +377,20 @@ test(`${J} #4 closes a position, moves its stop and cancels an order while stopp
   await expect.poll(async () => (await stopAt('2300')).length, { timeout: 15_000 }).toBe(1);
   const armed = dialog.locator('li[data-kind="stop_loss"][data-status="armed"]');
   await expect(armed).toHaveCount(1, { timeout: 15_000 });
+  // A move to a trigger above the mark (a long's stop must rest below it) is refused before the old stop is cancelled:
+  // nothing is signed or sent, and the stop at 2300 still rests on the venue.
+  const beforeWrongMove = { signed: signatures(wallet), sent: sent.length };
+  await armed.getByTestId('protection-move').getByRole('textbox', { name: 'New trigger price', exact: true }).fill('5000');
+  await armed.getByTestId('protection-move').getByRole('button', { name: 'Move', exact: true }).click();
+  const wrongMove = armed.getByTestId('protection-refusal');
+  await expect(wrongMove).toContainText('it must be below it. Nothing was cancelled: your stop loss at 2300 still rests.', {
+    timeout: 15_000,
+  });
+  await expect(wrongMove).toContainText('trade.protection_wrong_side');
+  expect(signatures(wallet) - beforeWrongMove.signed).toBe(0);
+  expect(sent.length - beforeWrongMove.sent).toBe(0);
+  expect(await stopAt('2300')).toHaveLength(1);
+  await expect(dialog.locator('li[data-kind="stop_loss"][data-status="armed"]')).toHaveCount(1);
   const beforeMove = { signed: signatures(wallet), sent: sent.length };
   await armed.getByTestId('protection-move').getByRole('textbox', { name: 'New trigger price', exact: true }).fill('2400');
   await armed.getByTestId('protection-move').getByRole('button', { name: 'Move', exact: true }).click();

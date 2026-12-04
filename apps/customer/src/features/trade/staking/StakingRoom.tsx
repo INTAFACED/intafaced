@@ -75,9 +75,8 @@ function bpsPercent(bps: number): string {
 /** A span of seconds in words: whole days, else whole hours; `null` is not published. */
 function spanText(t: T, seconds: number | null): string {
   if (seconds === null) return t('notPublished');
-  if (seconds === DAY_S) return t('oneDay');
-  if (seconds % DAY_S === 0) return t('days', { n: String(seconds / DAY_S) });
-  return t('hours', { n: String(Math.round(seconds / 3600)) });
+  if (seconds % DAY_S === 0) return t('days', { count: String(seconds / DAY_S) });
+  return t('hours', { count: String(Math.round(seconds / 3600)) });
 }
 
 const spotOf = (rows: readonly { asset: string; free: string }[] | null | undefined, asset: string) =>
@@ -670,7 +669,7 @@ function Done({
       {line}
       {atLimit ? (
         <p data-testid="staking-limit-refused" data-limit={terms.maxPendingWithdrawals ?? ''}>
-          {t('limitRefused', { venue, n: String(terms.maxPendingWithdrawals) })}
+          {t('limitRefused', { venue, count: String(terms.maxPendingWithdrawals) })}
         </p>
       ) : null}
       {stage.again && stage.result.kind === 'outcome' && stage.result.reused ? (
