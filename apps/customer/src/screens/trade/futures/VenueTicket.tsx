@@ -43,7 +43,7 @@ import { useEntryExits } from './EntryExits';
 import { venueProtectCopy } from './venue-protect-copy';
 import { NotOfferedChips } from '../desk/VenueOrderOptions';
 import { ticketSummary } from './ticket-summary';
-import { sizeFromValue, sizingPrice, type ValueSize } from './value-size';
+import { sizeBelowMinimum, sizeFromValue, sizingPrice, type ValueSize } from './value-size';
 import { centsUp, marginShortfall, openingShare, type OpeningOrder } from './margin-short';
 import { sizeFromRisk, type RiskFees, type RiskSize } from './risk-strip';
 import { ChecklistSettings, ChecklistTicks } from './PreTradeChecklist';
@@ -267,6 +267,15 @@ export function Ticket({
     builderFeeBps: status.builder?.feeBps ?? null,
   });
   const quoted = (value: string | null) => (value === null ? t('At review') : `${displayAmount(value)} ${market.quoteAsset}`);
+  const smallSize =
+    bought || sized || reduceOnly || entry === null
+      ? null
+      : sizeBelowMinimum({
+          size,
+          price: sizingPrice(type, side, entry, best.data?.value.bid ?? null),
+          lot: market.lotSize,
+          minNotional: market.minOrderNotional ?? null,
+        });
   const balance = useBalance();
   const marginPlusOpeningFee = summary?.margin != null && summary.fee !== null ? sumDecimals([summary.margin, summary.fee]) : null;
   const balances = account.balances.data?.value ?? null;
@@ -512,6 +521,14 @@ export function Ticket({
       return setProblem(`${belowMinimumText(t, boughtNow, market)} ${t('Nothing sent')}`);
     }
     const askedSize = boughtNow ? boughtNow.size : canonicalDecimal(size);
+    const smallNow =
+      boughtNow || sized || reduceOnly
+        ? null
+        : sizeBelowMinimum({ size: askedSize, price: sizedAt, lot: market.lotSize, minNotional: market.minOrderNotional ?? null });
+    if (smallNow) {
+      setProblemCode('trade.below_min_notional');
+      return setProblem(`${belowMinimumText(t, smallNow, market)} ${t('Nothing sent')}`);
+    }
     const worth = deskTicket ? valueOf(askedSize, sizedAt) : null;
 
     const split = planSplitOrders(askedSize, effectivePrice, market);
@@ -911,6 +928,11 @@ export function Ticket({
             {bought.ok
               ? t('Sized from value', { size: bought.size, base: market.baseAsset, lot: market.lotSize })
               : belowMinimumText(t, bought, market)}
+          </p>
+        ) : null}
+        {smallSize && problemCode !== 'trade.below_min_notional' ? (
+          <p className="lt-note" role="status" data-testid="venue-ticket-below-minimum">
+            {belowMinimumText(t, smallSize, market)}
           </p>
         ) : null}
         {short !== null ? (

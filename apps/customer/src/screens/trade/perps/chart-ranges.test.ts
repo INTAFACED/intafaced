@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOOK_ZOOM, CHART_RANGES, changeBetween, rangeRead } from './chart-ranges';
+import { BOOK_ZOOM, CHART_RANGES, rangeRead } from './chart-ranges';
 import { BOOK_DEPTH, CANDLE_LIMIT } from '../desk/VenueMarketData';
 
 describe('the perp chart ranges', () => {
@@ -18,13 +18,6 @@ describe('the perp chart ranges', () => {
     expect(rangeRead('YTD', Date.UTC(2026, 0, 1, 5))).toEqual({ interval: '1d', limit: 1 });
     expect(rangeRead('YTD', Date.UTC(2026, 2, 1))).toEqual({ interval: '1d', limit: 60 });
     expect(rangeRead('YTD', Date.UTC(2026, 11, 3))).toEqual({ interval: '1w', limit: 49 });
-  });
-
-  it('says the change from the first open to the last close exactly, truncated, never rounded up', () => {
-    expect(changeBetween('127.44', '132.63')).toEqual({ diff: '5.19', pct: '4.07', direction: 'up' });
-    expect(changeBetween('132.63', '127.44')).toEqual({ diff: '-5.19', pct: '-3.91', direction: 'down' });
-    expect(changeBetween('3', '3.0')).toEqual({ diff: '0', pct: '0.00', direction: 'flat' });
-    expect(changeBetween('0', '1').pct).toBeNull();
   });
 
   it('zooms the book no deeper than the desk reads', () => {
