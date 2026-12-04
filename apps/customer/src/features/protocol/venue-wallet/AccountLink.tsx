@@ -22,11 +22,11 @@ export function accountLinkOf(
   now: number,
   made: VenueMadeWallet | null = null,
 ): AccountLink {
+  const found = connections.find((c) => c.address.toLowerCase() === address.toLowerCase());
+  if (found?.status === 'blocked') return 'blocked';
   if (made && made.address.toLowerCase() === address.toLowerCase())
     return made.status === 'live' ? 'live' : made.status === 'blocked' ? 'blocked' : 'none';
-  const found = connections.find((c) => c.address.toLowerCase() === address.toLowerCase());
   if (!found) return 'none';
-  if (found.status === 'blocked') return 'blocked';
   if (found.status === 'expired' || Date.parse(found.expiresAt) <= now) return 'expired';
   return 'live';
 }

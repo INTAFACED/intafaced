@@ -35,6 +35,9 @@ describe('a browser wallet and the account (the grant needs the account’s reco
       renderToStaticMarkup(<AccountLinkNote link={accountLinkOf([], ADDRESS, NOW, made('disconnected'))} href="/wallet/venue" t={t} />),
     ).not.toContain('Connected to your account');
     expect(accountLinkOf([], ADDRESS, NOW, made('blocked'))).toBe('blocked');
+    // A live made wallet with an expired signed connection is still live; a blocked row stays blocked.
+    expect(accountLinkOf([conn({ status: 'expired' })], ADDRESS, NOW, made('live'))).toBe('live');
+    expect(accountLinkOf([conn({ status: 'blocked' })], ADDRESS, NOW, made('live'))).toBe('blocked');
     // Another wallet's verdict says nothing about this one: its own record decides.
     expect(accountLinkOf([conn({})], ADDRESS, NOW, { address: '0x' + 'cd'.repeat(20), status: 'disconnected' })).toBe('live');
     expect(accountLinkOf([], ADDRESS, NOW, { address: '0x' + 'cd'.repeat(20), status: 'live' })).toBe('none');
