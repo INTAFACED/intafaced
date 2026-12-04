@@ -6,13 +6,13 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 
 const css = [
-  '../../../../../../packages/ui/src/theme/tokens.css',
-  '../../../../../../packages/ui/src/lit/lit.css',
-  '../../../../../../packages/ui/src/lit/components/components.css',
-  '../../../../../../packages/ui/src/lit/templates/templates.css',
-  './overlays.css',
-  './perps.css',
-  './redesign/chart-menus.css',
+  '../../../../../../../packages/ui/src/theme/tokens.css',
+  '../../../../../../../packages/ui/src/lit/lit.css',
+  '../../../../../../../packages/ui/src/lit/components/components.css',
+  '../../../../../../../packages/ui/src/lit/templates/templates.css',
+  '../overlays.css',
+  '../perps.css',
+  '../redesign/chart-menus.css',
 ]
   .map((path) => readFileSync(new URL(path, import.meta.url), 'utf8'))
   .join('\n');

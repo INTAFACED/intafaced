@@ -9,17 +9,14 @@ const out = process.env.PERPS_FIT_DIST ?? join(tmpdir(), 'intafaced-perps-fit-di
 
 /**
  * The perp desk's docked frame on the demo world (apps/customer/tests/demo-world: every /api call answered or refused, no
- * service, the clock frozen), in a production build. Beside it, how the desk's overlays move (desk-motion.pw.mjs): each
- * part's duration, curve and start offset, read from the stylesheets the app ships, with and without reduced motion; and
- * how a panel moved settles and an order sent shows (desk-moves.pw.mjs).
- * The packages the app reads must be built first:
+ * service, the clock frozen), in a production build. The packages the app reads must be built first:
  *   pnpm exec turbo run build --filter=@intafaced/customer^...
  *   pnpm exec playwright test --config apps/customer/src/screens/trade/perps/perps-fit.playwright.config.mjs
  * PERPS_FIT_CHROMIUM names a Chromium binary when the one Playwright expects is not installed.
  */
 const config = defineConfig({
   testDir: here,
-  testMatch: ['perps-fit.pw.mjs', 'desk-motion.pw.mjs', 'desk-moves.pw.mjs'],
+  testMatch: 'desk-fit/*.pw.mjs',
   workers: 1,
   retries: 0,
   timeout: 60000,

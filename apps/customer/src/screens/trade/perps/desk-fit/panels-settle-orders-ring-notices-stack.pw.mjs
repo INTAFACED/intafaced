@@ -7,13 +7,14 @@
 // the glide also on the demo world's desk, in a production build.
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { connectDemoWallet, LOADING, prepareDemoPage, startDemoNode } from '../../../../tests/demo-world/page.mjs';
+import { node, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { connectDemoWallet, LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
 
 const css = [
-  '../../../../../../packages/ui/src/theme/tokens.css',
-  '../../../../../../packages/ui/src/lit/lit.css',
-  '../../../../../../packages/ui/src/lit/components/components.css',
-  './perps.css',
+  '../../../../../../../packages/ui/src/theme/tokens.css',
+  '../../../../../../../packages/ui/src/lit/lit.css',
+  '../../../../../../../packages/ui/src/lit/components/components.css',
+  '../perps.css',
 ]
   .map((path) => readFileSync(new URL(path, import.meta.url), 'utf8'))
   .join('\n');
@@ -165,13 +166,7 @@ test.describe('the desk moves as the redesign does when a panel moves and an ord
 });
 
 test.describe('on the desk', () => {
-  let node;
-  test.beforeAll(async () => {
-    node = await startDemoNode();
-  });
-  test.afterAll(async () => {
-    await node?.close();
-  });
+  useDemoNode();
 
   /**
    * The demo world's desk, every animation a panel's place plays and every transition the drop target runs written down
