@@ -358,7 +358,8 @@ function triggerWire(
  * opening orders on the same coin and side already close of it (`frontendOpenOrders`). Reduce-only and trigger orders
  * hold no closing share, as on the TEST venue (`closingPart`).
  */
-function heldAgainst(state: Json | null, openOrders: Json | null, coin: string, side: 'buy' | 'sell'): Amount {
+function heldAgainst(reads: { state: Json | null; openOrders: Json | null }, coin: string, side: 'buy' | 'sell'): Amount {
+  const { state, openOrders } = reads;
   if (state === null) return ZERO;
   let held = ZERO;
   for (const ap of arr(obj(state, 'clearinghouseState').assetPositions, 'assetPositions')) {
@@ -475,7 +476,9 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       if (!data.leverage) throw refusal(venueId, 'leverage_not_set', `${m.symbol}: the venue reports no leverage for this account`);
       const lev = obj(data.leverage, 'leverage');
       const leverageX = int(lev.value, 'leverage value');
-      const opening = intent.reduceOnly ? ZERO : sub(intent.amount, min(intent.amount, heldAgainst(held, resting, m.coin, intent.side)));
+      const opening = intent.reduceOnly
+        ? ZERO
+        : sub(intent.amount, min(intent.amount, heldAgainst({ state: held, openOrders: resting }, m.coin, intent.side)));
       const initialMargin = opening === ZERO ? ZERO : div(mul(intent.price, opening, 'ceil'), parseAmount(String(leverageX)), 'ceil');
       lock = { asset: PERP_COLLATERAL_ASSET, amount: initialMargin };
       perpetual = {
