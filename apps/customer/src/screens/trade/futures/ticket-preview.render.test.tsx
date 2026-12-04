@@ -176,9 +176,9 @@ function renderFramed() {
             <button
               type="button"
               data-testid="ladder-ask"
-              onClick={() => parts.chartLayers.toTicket('buy', { size: '0.006', price: '60010' })}
+              onClick={() => parts.toTicketOn(parts.market)('buy', { size: '0.006', price: '60010' })}
             />
-            <button type="button" data-testid="ladder-short" onClick={() => parts.chartLayers.toTicket('sell', { size: '0.006' })} />
+            <button type="button" data-testid="ladder-short" onClick={() => parts.toTicketOn(parts.market)('sell', { size: '0.006' })} />
             <button type="button" data-testid="key-buy-limit" onClick={() => parts.keys.trade('buy', 'limit')} />
             <button type="button" data-testid="key-sell-market" onClick={() => parts.keys.trade('sell', 'market')} />
             <button type="button" data-testid="key-size" onClick={() => parts.keys.focusSize()} />

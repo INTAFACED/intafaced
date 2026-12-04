@@ -4,7 +4,7 @@ import { direction, fmtAmount, fmtPct, fmtPrice, UNKNOWN, useVenueDays, useVenue
 import type { VenueMarket } from '../../../features/trade/venue-api';
 import { TestMark, VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
-import type { DeskParts } from '../futures/VenueFuturesDesk';
+import type { ChartLayers } from '../futures/VenueFuturesDesk';
 import { assetName, marketsCopy } from '../markets/copy';
 import { assetCopy } from './asset-copy';
 import { averageSwing, averageVolume, largestMoves, missingOf, rangeOf, spanOf, type Missing, type PriceRange } from './asset-figures';
@@ -22,15 +22,7 @@ type Tab = (typeof TABS)[number];
  * under them (the same read as the ticket's), keys that bring the order
  * ticket up on a side, its 24-hour and 52-week ranges and its volume; then how much it moves, and its contract.
  */
-export function DeskAsset({
-  test,
-  market,
-  toTicket,
-}: {
-  test: boolean;
-  market: VenueMarket;
-  toTicket: DeskParts['chartLayers']['toTicket'];
-}) {
+export function DeskAsset({ test, market, toTicket }: { test: boolean; market: VenueMarket; toTicket: ChartLayers['toTicket'] }) {
   const { t } = assetCopy.useCopy();
   const names = marketsCopy.useCopy();
   const [tab, setTab] = useState<Tab>('Summary');
