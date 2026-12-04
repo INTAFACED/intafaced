@@ -670,7 +670,6 @@ export function SignSheet({
           </div>
         ))}
       </dl>
-      {/* Closed: the plain facts come first and the buttons stay in sight; the exact data is one press away (#13369). */}
       <details>
         <summary>{t('sheetExact')}</summary>
         <pre className="lt-code lt-wrap" data-sheet-payload>
