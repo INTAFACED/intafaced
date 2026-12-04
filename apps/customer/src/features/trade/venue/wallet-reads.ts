@@ -9,6 +9,7 @@ import {
   withOwnOrderLabel,
   type UserVenueAccount,
   type UserVenueOrder,
+  type VenueOrderType,
 } from '@intafaced/venue-contracts';
 import type { ZodType } from 'zod';
 import type { ApiResult } from '../../../shared/api';
@@ -60,10 +61,13 @@ export interface WalletReader {
 }
 
 /**
- * The person's own order labels for `owner` (J-derivatives-04 #2), by lower-case venue client order id: the venue does
- * not know them, so they come from the door's record (`trade.venueOrderLabels.list`), which reads nothing at the venue.
+ * The person's own order labels for `owner` (J-derivatives-04 #2) and the type each order was placed as, by
+ * lower-case venue client order id: the venue knows neither, so they come from the door's record
+ * (`trade.venueOrderLabels.list`), which reads nothing at the venue.
  */
-export type OwnOrderLabels = (owner: string) => Promise<ApiResult<ReadonlyMap<string, string>>>;
+export type OwnOrderLabels = (
+  owner: string,
+) => Promise<ApiResult<{ readonly labels: ReadonlyMap<string, string>; readonly types: ReadonlyMap<string, VenueOrderType> }>>;
 
 /**
  * Built once per target: the adapter keeps the venue's listing (coin names to symbols) for a minute. An order read adds
@@ -73,25 +77,28 @@ export type OwnOrderLabels = (owner: string) => Promise<ApiResult<ReadonlyMap<st
 export function walletReader(
   target: WalletReadsTarget,
   fetchImpl: typeof fetch = globalThis.fetch.bind(globalThis),
-  labels: OwnOrderLabels = async () => ({ ok: true, data: new Map() }),
+  labels: OwnOrderLabels = async () => ({ ok: true, data: { labels: new Map(), types: new Map() } }),
 ): WalletReader {
   const reads = new HyperliquidWalletReads({
     fetch: (input, init) => fetchImpl(input, init),
     perpDexs: target.perpDexs,
     warn: (message) => console.warn(message),
   });
-  const keptLabels = new Map<string, { labels: ReadonlyMap<string, string>; seen: Set<string> }>();
+  const keptLabels = new Map<
+    string,
+    { notes: { labels: ReadonlyMap<string, string>; types: ReadonlyMap<string, VenueOrderType> }; seen: Set<string> }
+  >();
   const labelled = async (owner: string, orders: readonly UserVenueOrder[]): Promise<ApiResult<UserVenueOrder[]>> => {
     const ids = orders.flatMap((o) => (o.venueClientOrderId ? [o.venueClientOrderId.toLowerCase()] : []));
     let kept = keptLabels.get(owner);
     if (!kept || ids.some((id) => !kept!.seen.has(id))) {
       const read = await labels(owner);
       if (!read.ok) return read;
-      kept = { labels: read.data, seen: new Set(ids) };
+      kept = { notes: read.data, seen: new Set(ids) };
       keptLabels.set(owner, kept);
     }
-    const map = kept.labels;
-    return { ok: true, data: orders.map((o) => withOwnOrderLabel(o, map)) };
+    const notes = kept.notes;
+    return { ok: true, data: orders.map((o) => withOwnOrderLabel(o, notes.labels, notes.types)) };
   };
   return {
     venueId: target.venueId,
