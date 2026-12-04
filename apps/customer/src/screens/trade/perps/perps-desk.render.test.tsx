@@ -1170,8 +1170,7 @@ describe('/trade/perps, its settings on the desk', () => {
     expect(cell('size')).toBe(HIDDEN_MASK);
     expect(cell('entry')).toBe(HIDDEN_MASK);
     expect(cell('liquidation')).toBe(HIDDEN_MASK);
-    // The mark is grouped and held to the market's tick, as Recent orders shows its prices (issue 12900).
-    expect(cell('mark')).toBe('60,000.0');
+    expect(cell('mark')).toBe('60000');
     act(() => root!.unmount());
     render(today());
     expect(cell('unrealised')).not.toBe(HIDDEN_MASK);
@@ -1443,8 +1442,9 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
     const cell = (symbol: string, name: string) => positions.querySelector(`tr[data-symbol="${symbol}"] td[data-cell="${name}"]`)!;
     // 0.5 at 60,000 is 30,000; 500 on a cost of 0.5 at 59,000 is +1.69%.
     expect(cell('BTC-PERP', 'value').textContent).toBe('30,000.00');
-    expect(cell('BTC-PERP', 'entry').textContent).toBe('59,000.0');
-    expect(cell('BTC-PERP', 'unrealised').textContent).toBe('500.00');
+    // The venue's own figures stay its exact decimals (J-derivatives-01 #9's words); the worked-out ones are grouped.
+    expect(cell('BTC-PERP', 'entry').textContent).toBe('59000');
+    expect(cell('BTC-PERP', 'unrealised').textContent).toBe('500');
     expect(cell('BTC-PERP', 'unrealised-pct').textContent).toBe('+1.69%');
     expect(cell('BTC-PERP', 'unrealised-pct').getAttribute('data-sign')).toBe('up');
     expect(cell('ETH-PERP', 'unrealised-pct').textContent).toBe('−0.33%');

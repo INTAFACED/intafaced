@@ -384,7 +384,6 @@ function PositionsTable({
     </>
   );
   const tickOf = (symbol: string) => perps.find((m) => m.symbol === symbol)?.tickSize ?? null;
-  const price = (symbol: string, value: string) => fmtPrice(value, tickOf(symbol));
   const money = (value: string | null) => shown(fmtPrice(value, '0.01'));
   const pct = (ratio: string | null) => shown(fmtPct(ratio));
   const deskColumns: Column<VenuePosition>[] = [
@@ -394,7 +393,7 @@ function PositionsTable({
       key: 'size',
       label: t('Quantity column'),
       align: 'end',
-      cell: (row) => shown(displayAmount(row.size)),
+      cell: (row) => shown(row.size),
       cellMarks: () => ({ 'data-cell': 'size' }),
     },
     {
@@ -408,14 +407,14 @@ function PositionsTable({
       key: 'mark',
       label: t('Mark'),
       align: 'end',
-      cell: (row) => price(row.symbol, row.markPrice),
+      cell: (row) => row.markPrice,
       cellMarks: () => ({ 'data-cell': 'mark' }),
     },
     {
       key: 'entry',
       label: t('Average price'),
       align: 'end',
-      cell: (row) => shown(price(row.symbol, row.entryPrice)),
+      cell: (row) => shown(row.entryPrice),
       cellMarks: () => ({ 'data-cell': 'entry' }),
     },
     {
@@ -429,7 +428,7 @@ function PositionsTable({
       key: 'unrealised',
       label: t('Open result'),
       align: 'end',
-      cell: (row) => money(row.unrealisedPnl),
+      cell: (row) => shown(row.unrealisedPnl),
       cellMarks: (row) => ({ 'data-cell': 'unrealised', ...signOf(row.unrealisedPnl) }),
     },
     {
@@ -439,7 +438,7 @@ function PositionsTable({
       cell: (row) => pct(openResultRatio(row)),
       cellMarks: (row) => ({ 'data-cell': 'unrealised-pct', ...signOf(row.unrealisedPnl) }),
     },
-    { key: 'margin', label: t('Margin'), align: 'end', cell: (row) => money(row.margin), cellMarks: () => ({ 'data-cell': 'margin' }) },
+    { key: 'margin', label: t('Margin'), align: 'end', cell: (row) => shown(row.margin), cellMarks: () => ({ 'data-cell': 'margin' }) },
     {
       key: 'leverage',
       label: t('Leverage'),
@@ -451,7 +450,7 @@ function PositionsTable({
       key: 'liquidation',
       label: t('Liquidation price'),
       align: 'end',
-      cell: (row) => <Known value={row.liquidationPrice} render={(value) => shown(price(row.symbol, value))} />,
+      cell: (row) => <Known value={row.liquidationPrice} render={shown} />,
       cellMarks: () => ({ 'data-cell': 'liquidation' }),
     },
     { key: 'keys', label: '', cell: keysOf, cellMarks: () => ({ 'data-cell': 'keys' }) },
