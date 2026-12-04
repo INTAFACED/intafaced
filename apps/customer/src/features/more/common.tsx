@@ -126,7 +126,6 @@ export type ActionControls = Pick<ReturnType<typeof useAction>, 'stage' | 'disab
 export function useAction(room: string, recovery?: { recover: (reference: string) => Promise<ApiResult<unknown>>; done?: () => void }) {
   const action = useActionState(room, recovery);
   const {
-    userId,
     language,
     running,
     failure,
@@ -221,11 +220,6 @@ export function useAction(room: string, recovery?: { recover: (reference: string
   const dialog = request ? (
     <Dialog title={<PresentedCopy value={request.title} />} onClose={() => dismiss(request)}>
       <PresentedCopy value={request.content} />
-      <p className="lt-muted">
-        <Text k="common.acting.as.account" />
-        <code lang="zxx">{userId}</code>
-        <Text k="common.the.service.enforces.your.scope.and.jurisdiction" />
-      </p>
       <div className="lt-actions">
         <Button variant="secondary" onClick={() => dismiss(request)}>
           <Text k="common.back" />
