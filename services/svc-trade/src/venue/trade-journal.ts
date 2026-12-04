@@ -183,8 +183,9 @@ export function roundTo(a: Amount, places: number): Amount {
 
 /**
  * The stop and target the trade opened with: the first stop-loss and take-profit trigger orders on its market that close
- * it, attached to the order of its first fill, else placed before its second fill. `laterStops` are the stop-loss
- * trigger prices placed after that stop and before the close: where the person moved it (J-portfolio-19).
+ * it, attached to its entry order (the order of its first fill), else placed before another order's first fill.
+ * `laterStops` are the stop-loss trigger prices placed after that stop and before the close: where the person moved it
+ * (J-portfolio-19).
  */
 export function plannedLevels(
   trip: RoundTrip,
@@ -219,16 +220,20 @@ function levelOrders(trip: RoundTrip, orders: readonly UserVenueOrderRecord[], r
     .sort((a, b) => a.placedAt.getTime() - b.placedAt.getTime());
 }
 
-/** The one the trade opened with: attached to the order of its first fill, else placed before its second fill. */
+/**
+ * The one the trade opened with: attached to its entry order, else placed before the first fill of another order. The
+ * venue may fill the entry order in several pieces, at one time or over minutes: none of them ends the search.
+ * An entry sent without a client order id is told apart by time alone: its pieces filled at once share the first's.
+ */
 function firstLevel(
   trip: RoundTrip,
   orders: readonly UserVenueOrderRecord[],
   role: 'stop_loss' | 'take_profit',
 ): UserVenueOrderRecord | null {
-  const [firstPart, secondPart] = trip.parts;
-  const entryOrder = firstPart?.venueClientOrderId ?? null;
+  const entryOrder = trip.parts[0]?.venueClientOrderId ?? null;
   const openedAt = trip.openedAt.getTime();
-  const before = secondPart ? secondPart.filledAt.getTime() : trip.closedAt.getTime();
+  const nextOrder = trip.parts.find((p) => p.filledAt.getTime() > openedAt && (entryOrder === null || p.venueClientOrderId !== entryOrder));
+  const before = (nextOrder?.filledAt ?? trip.closedAt).getTime();
   const list = levelOrders(trip, orders, role);
   const attached = entryOrder ? list.find((r) => r.order.parentClientOrderId === entryOrder) : undefined;
   const atOpen = list.find((r) => r.placedAt.getTime() >= openedAt && r.placedAt.getTime() < before);
