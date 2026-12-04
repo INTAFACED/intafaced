@@ -1153,9 +1153,12 @@
   background: var(--lit-line-strong);
 }
 
-/* ---- charts drawings: a price alert's handle on the chart, by the price axis, dotted, dragged to a new level ---- */
+/* ---- charts drawings: a price alert's handle on the chart, on its line, dotted, dragged to a new level ---- */
+/* On its line from the inline start, clear of the line titles the chart draws by its price axis; a room sets `x` past
+   any other label at its height. Never wrapped, so its price reads whole. */
 .lt-chart-mark[data-mark='alert'] {
-  inset-inline-end: 4.5rem;
+  inset-inline-start: 8px;
+  white-space: nowrap;
   border-style: dotted;
   pointer-events: auto;
   cursor: ns-resize;
