@@ -416,6 +416,7 @@ test(`${J} #4 closes a position, moves its stop and cancels an order while stopp
   const close = row(page).getByTestId('venue-close');
   await close.getByRole('textbox').fill('100');
   await close.getByRole('button', { name: 'Close 100%', exact: true }).click();
+  await page.getByTestId('venue-close-review').getByRole('button', { name: 'Confirm close', exact: true }).click();
   await continueInWallet(page);
   await expect(close).toHaveCount(0, { timeout: 20_000 });
   expect(await positionOf(owner)).toBeNull();
