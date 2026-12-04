@@ -2077,6 +2077,28 @@ describe("public market data: best prices, prints and candles, no account (the d
     ]);
   });
 
+  it("spot days: each listed pair's 24h volumes from spotMetaAndAssetCtxs by the pair each context names; no high or low (#12980)", async () => {
+    const fake = fakeVenue();
+    let asked: Record<string, unknown> = {};
+    // Contexts name their own pair; one we do not list (`@7`) is left out, and an unpublished figure is left out too.
+    fake.info.spotMetaAndAssetCtxs = (b) => {
+      asked = b;
+      return [
+        SPOT_META,
+        [
+          { coin: '@7', markPx: '1', dayNtlVlm: '9', dayBaseVlm: '9' },
+          { coin: 'PURR/USDC', markPx: '0.2', prevDayPx: '0.19', dayNtlVlm: '5086.25', dayBaseVlm: '25431.0' },
+        ],
+      ];
+    };
+    const read = await venueWith(fake).spotDays();
+    expect(asked).toEqual({ type: 'spotMetaAndAssetCtxs' });
+    expect(read.value).toEqual([{ symbol: 'PURR-USDC', baseVolume: a('25431'), volume: a('5086.25') }]);
+
+    fake.info.spotMetaAndAssetCtxs = () => [SPOT_META, [{ coin: 'PURR/USDC', markPx: '0.2' }]];
+    expect((await venueWith(fake).spotDays()).value).toEqual([{ symbol: 'PURR-USDC' }]);
+  });
+
   it('prints: newest first, at most limit, the taker side named, the id kept exact (a hash past a safe number)', async () => {
     const fake = fakeVenue();
     let asked: Record<string, unknown> = {};

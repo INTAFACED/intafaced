@@ -13,7 +13,8 @@ import { VenueAccount } from './VenueAccount';
 
 let ratioShown: { known: false } | { known: true; value: string } = { known: false };
 
-vi.mock('../../../features/trade/venue/shared-read', () => ({
+vi.mock('../../../features/trade/venue/shared-read', async (original) => ({
+  ...(await original<typeof import('../../../features/trade/venue/shared-read')>()),
   useVenueRead: (_fn: unknown, key: string) => {
     const read = (value: unknown) => ({ data: { asOf: '2026-12-02T00:00:00Z', value }, failure: null, reload: vi.fn() });
     if (key.startsWith('acct-bal:')) return read([{ asset: 'USDC', free: '3000', locked: '0', total: '3000' }]);

@@ -53,7 +53,8 @@ vi.mock('../../../data', async (original) => ({
   ...(await original<typeof import('../../../data')>()),
   useVenueTickers: () => ({ status: 'ready', asOf: 0, data: { value: state.tickers } }),
 }));
-vi.mock('../../../features/trade/venue/shared-read', () => ({
+vi.mock('../../../features/trade/venue/shared-read', async (original) => ({
+  ...(await original<typeof import('../../../features/trade/venue/shared-read')>()),
   useVenueRead: (_load: unknown, key: string) => ({
     data: state.polled[key] ?? null,
     failure: state.polledFailure[key] ?? null,
