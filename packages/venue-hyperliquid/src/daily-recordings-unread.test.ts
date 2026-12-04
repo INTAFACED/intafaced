@@ -8,14 +8,14 @@ import { describe, expect, it } from 'vitest';
 // beside them, `recordings/frozen-<date>-<journey>.json`, which no run rewrites; only the journeys replay the daily files.
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
-const DAILY = /[\w-]+-hl-venue\.json/;
+const DAILY = /[\w-]+-hl-venue(?:\.json)?['"`]/;
 
 function testFiles(dir: string, out: string[] = []): string[] {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     if (entry.name === 'node_modules' || entry.name === 'dist' || entry.name.startsWith('.')) continue;
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) testFiles(full, out);
-    else if (/\.test\.(?:ts|tsx|mts|mjs)$/.test(entry.name)) out.push(full);
+    else if (/\.(?:test|testkit)\.(?:ts|tsx|mts|mjs)$/.test(entry.name)) out.push(full);
   }
   return out;
 }

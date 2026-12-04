@@ -19,8 +19,9 @@ import {
   type VenuePosition,
 } from '@intafaced/contracts/trade-venue-door';
 
-/** The recorded runs a desk test may play, as their files are named in packages/venue-hyperliquid/recordings. */
-export type RecordedVenueRun = 'J-derivatives-01-hl-venue' | 'J-derivatives-03-hl-venue' | 'J-cex-spot-01-hl-venue';
+/** The recorded runs a desk test may play: main's 4 Dec copies in packages/venue-hyperliquid/recordings, which the daily run never rewrites. */
+export type RecordedVenueRun =
+  'frozen-2026-12-04-J-derivatives-01' | 'frozen-2026-12-04-J-derivatives-03' | 'frozen-2026-12-04-J-cex-spot-01';
 
 export type RecordedVenueOrder = z.infer<typeof venueOrderSchema>;
 

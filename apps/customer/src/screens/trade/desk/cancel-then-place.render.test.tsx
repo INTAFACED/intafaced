@@ -33,7 +33,7 @@ let market: VenueMarket;
 let owner: string;
 let status: VenueUp;
 beforeAll(async () => {
-  const venue = await recordedVenueAccount('J-cex-spot-01-hl-venue', { afterWrites: 2 });
+  const venue = await recordedVenueAccount('frozen-2026-12-04-J-cex-spot-01', { afterWrites: 2 });
   order = venue.orders[0] as VenueOrder;
   market = venue.markets.find((m) => m.symbol === order.symbol)!;
   owner = venue.owner;

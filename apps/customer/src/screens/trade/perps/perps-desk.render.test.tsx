@@ -1325,7 +1325,7 @@ describe('/trade/perps, its settings on the desk', () => {
   // The Order column's venue balances and the ladder's account day P&L are balances and profit or loss too.
   it('privacy mode masks the venue balances and the account’s day and open P&L on this desk, and nothing on today’s desk', async () => {
     // The venue's own answer: J-derivatives-03's account holds 50 spot USDC before its first order.
-    mockState.balances = (await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 2 })).balances;
+    mockState.balances = (await recordedVenueAccount('frozen-2026-12-04-J-derivatives-03', { afterWrites: 2 })).balances;
     render(perps());
     const balance = (name: string) =>
       host.querySelector(`[data-testid="venue-balances"] [data-asset="USDC"] [data-cell="${name}"]`)?.textContent;
@@ -2166,7 +2166,7 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
   // The venue's own answers, played through the real adapter: J-derivatives-03's funded account after its fifth action,
   // holding an ETH long and its two exits, with spot USDC beside the perp account.
   it('on the venue’s recorded answers, a funded account reads the perp account’s free margin, not spot USDC, and Review is on (#12936)', async () => {
-    const venue = await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 });
+    const venue = await recordedVenueAccount('frozen-2026-12-04-J-derivatives-03', { afterWrites: 5 });
     mockState.markets = venue.markets.filter((m) => ['BTC-PERP', 'ETH-PERP', 'SOL-PERP'].includes(m.symbol));
     mockState.balances = venue.balances;
     mockState.positions = venue.positions;

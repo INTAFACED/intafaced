@@ -127,7 +127,7 @@ let parts: DeskParts | null = null;
 beforeAll(async () => {
   // The venue's own answer: J-derivatives-03's account after its fifth action holds an ETH long. That recorded long,
   // moved onto this desk's market as a 0.5 long at 10x, is the position the sells below go against.
-  const venue = await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 });
+  const venue = await recordedVenueAccount('frozen-2026-12-04-J-derivatives-03', { afterWrites: 5 });
   const long = venue.positions.find((p) => p.side === 'long');
   if (!long) throw new Error('the recording holds no long after its fifth action');
   held.balances = venue.balances;
