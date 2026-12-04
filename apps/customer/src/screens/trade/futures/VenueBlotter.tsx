@@ -1,6 +1,7 @@
 import { venueBound } from '@intafaced/contracts/venue-price';
 import { useBalance, useDeskView } from './desk-view';
 import { useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Button, Segmented } from '@intafaced/ui/lit';
 import { Sheet, Table, TextField, type Column } from '@intafaced/ui/lit/templates';
 import { uiCopy } from '../../../shared/ui-copy';
@@ -58,23 +59,35 @@ import { VenueCalculator } from './VenueCalculator';
 import { exitLinesCopy } from './exit-lines-copy';
 import { VenueFunding } from './VenueFunding';
 import { DeskEmpty, type DeskEmptyKind } from '../perps/desk-empty';
+import { useDeskPlace } from '../perps/places';
+import { usePanelKeys } from '../perps/panel-keys';
 import type { TicketFill } from './VenueTicket';
 
 /** When a venue charges by tier and leaves `market.takerFeeBps` unknown on the public listing, fill from `/venue/fees` (new-account tier). */
 function VenueCalculatorWithFees({
   market,
+  owner,
   venueId,
   venueName,
   builderFeeBps,
   test,
 }: {
   market: VenueMarket;
+  owner: string;
   venueId: string;
   venueName: string;
   builderFeeBps: string | null;
   test: boolean;
 }) {
   const venue = useVenueApi();
+  const drawsOnDeployersAccount = market.listedBy?.known === true && market.listedBy.value.kind === 'hip3';
+  const account = market.marginModes.includes('cross') && !drawsOnDeployersAccount ? owner : null;
+  const summary = useVenueRead(
+    (signal) => (account ? venue.accountSummary(account, signal, venueId) : Promise.resolve(null)),
+    `calc-account-summary:${venueId}:${account ?? ''}`,
+    60_000,
+  );
+  const cross = summary.data?.value.crossAvailable;
   const needRates = !market.takerFeeBps.known;
   const published = useVenueRead(
     (signal) => (needRates ? venue.publicFees(signal, venueId) : Promise.resolve(null)),
@@ -87,7 +100,15 @@ function VenueCalculatorWithFees({
     if (!listed?.takerFeeBps.known) return market;
     return { ...market, takerFeeBps: listed.takerFeeBps, makerFeeBps: listed.makerFeeBps };
   }, [market, needRates, published.data]);
-  return <VenueCalculator market={resolved} venueName={venueName} builderFeeBps={builderFeeBps} test={test} />;
+  return (
+    <VenueCalculator
+      market={resolved}
+      venueName={venueName}
+      builderFeeBps={builderFeeBps}
+      crossAvailable={cross?.known ? cross.value : null}
+      test={test}
+    />
+  );
 }
 
 /**
@@ -98,6 +119,11 @@ function VenueCalculatorWithFees({
 export interface BlotterDesk {
   /** Takes the person to the order ticket (an empty list's "Trade BTC"). */
   onTrade: () => void;
+  /**
+   * The All venues tab: every connected venue's positions with their totals, close all and the sub-accounts
+   * (AllVenuesPositions, what /trade/positions was). The address opens on it with `?open=positions`.
+   */
+  allVenues?: React.ReactNode;
 }
 
 /**
@@ -157,7 +183,10 @@ export function Blotter({
   const { t } = futuresVenueCopy.useCopy();
   const { hideBalances } = useDeskView();
   const s = spotVenueCopy.useCopy().t;
-  const [tab, setTab] = useState<'positions' | 'orders' | 'history' | 'funding' | 'calculator'>(only ?? 'positions');
+  const place = useDeskPlace();
+  const [tab, setTab] = useState<'positions' | 'orders' | 'history' | 'funding' | 'calculator' | 'venues'>(
+    () => only ?? (desk?.allVenues && place === 'positions' ? 'venues' : 'positions'),
+  );
   const keysHeld = useMemo(() => heldKeys(owner), [owner]);
   const tags = useMemo(() => heldTags(owner), [owner]);
   const open = account.openOrders.data?.value ?? [];
@@ -169,6 +198,18 @@ export function Blotter({
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const positions = account.positions.data;
   const v = venueCopy.useCopy().t;
+  const headKeys = usePanelKeys();
+  const venuesKey = desk?.allVenues ? (
+    <Button
+      tone="bare"
+      size="sm"
+      aria-pressed={tab === 'venues'}
+      onClick={() => setTab(tab === 'venues' ? 'positions' : 'venues')}
+      data-testid="perps-blotter-venues"
+    >
+      {t('All venues')}
+    </Button>
+  ) : null;
   const empty = (kind: DeskEmptyKind, text: string) =>
     desk ? { empty: <DeskEmpty kind={kind} text={text} asset={market.baseAsset} onTrade={desk.onTrade} /> } : undefined;
   return (
@@ -185,17 +226,21 @@ export function Blotter({
             { value: 'history', label: t('History') },
             { value: 'funding', label: t('Funding') },
             { value: 'calculator', label: t('Calculator') },
+            ...(tab === 'venues' ? [{ value: 'venues', label: t('All venues') }] : []),
           ]}
           value={tab}
           onChange={(x) => setTab(x as typeof tab)}
           label={t('Positions')}
         />
       )}
+      {venuesKey && headKeys ? createPortal(venuesKey, headKeys) : headKeys === undefined ? venuesKey : null}
+      {tab === 'venues' ? desk?.allVenues : null}
       {tab === 'funding' ? <VenueFunding market={market} owner={owner} venueName={status.venue.displayName} test={status.test} /> : null}
       {tab === 'calculator' ? (
         <VenueCalculatorWithFees
           key={market.symbol}
           market={market}
+          owner={owner}
           venueId={status.venue.id}
           venueName={status.venue.displayName}
           builderFeeBps={status.builder?.feeBps ?? null}
@@ -205,6 +250,7 @@ export function Blotter({
       {tab === 'positions' ? (
         <PositionsTable
           positions={positions}
+          failure={account.positions.failure}
           market={market}
           perps={perps}
           owner={owner}
@@ -285,7 +331,7 @@ export function Blotter({
             />
           ) : null}
         </>
-      ) : tab === 'funding' || tab === 'calculator' ? null : (
+      ) : tab === 'funding' || tab === 'calculator' || tab === 'venues' ? null : (
         <>
           <Settlements owner={owner} test={status.test} arranged={Boolean(desk)} />
           {desk ? <RecentOrders owner={owner} fills={account.fills.data?.value ?? null} test={status.test} /> : null}
@@ -298,6 +344,7 @@ export function Blotter({
 
 function PositionsTable({
   positions,
+  failure,
   market,
   perps,
   owner,
@@ -312,6 +359,8 @@ function PositionsTable({
   desk,
 }: {
   positions: AsOf<VenuePosition[]> | null;
+  /** The positions read's last failure: with no rows it is said in place of "no positions"; with rows, beside them. */
+  failure: { message: string; code?: string } | null;
   market: VenueMarket;
   perps: readonly VenueMarket[];
   owner: string;
@@ -416,7 +465,14 @@ function PositionsTable({
   return (
     <div data-testid="venue-positions" data-lit-keys="row">
       <TestMark test={test} />
-      {rows.length === 0 ? (
+      <ReadProblem failure={failure} venueName={venueName} />
+      {rows.length === 0 && !positions ? (
+        failure ? null : (
+          <p className="lt-quiet" role="status" data-testid="venue-positions-loading">
+            {t('Positions loading', { venue: venueName })}
+          </p>
+        )
+      ) : rows.length === 0 ? (
         (desk?.empty ?? <p className="lt-quiet">{t('No positions')}</p>)
       ) : (
         <Table
@@ -471,6 +527,12 @@ const POSITION_SORT: DeskColumnKeys<VenuePosition> = {
   liquidation: { type: 'decimal', value: (row) => (row.liquidationPrice.known ? row.liquidationPrice.value : null) },
 };
 
+function closePart(percent: string): number | null {
+  if (!/^\d+$/.test(percent.trim())) return null;
+  const part = Number(percent);
+  return part >= 1 && part <= 100 ? part : null;
+}
+
 /**
  * Close part of a position: one reduce-only order at the market with its own close id, sent only once the person has
  * confirmed its review (size, side, worst price and fees, read from svc-trade's own preview of the order, the same check
@@ -500,6 +562,7 @@ function CloseControl({
   const { t: ui, languageFor: uiLanguage } = uiCopy.useCopy();
   const venue = useVenueApi();
   const [percent, setPercent] = useState('40');
+  const part = closePart(percent);
   const [result, setResult] = useState<{ amount: string; asset: string; result: ActionResult } | null>(null);
   const [review, setReview] = useState<{ intent: OrderIntent; preview: AsOf<VenuePreview>; asset: string; quote: string } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -512,9 +575,7 @@ function CloseControl({
   const unknown = read && read.clientOrderId !== settledId ? read : null;
 
   async function reviewClose() {
-    if (unknown || !market) return;
-    const p = Number(percent);
-    if (!Number.isInteger(p) || p < 1 || p > 100) return;
+    if (unknown || !market || part === null) return;
     setProblem(null);
     // One close id per (percent, size) until a definite answer: a second press is the same close.
     const type = market.orderTypes.includes('market') ? 'market' : 'limit';
@@ -532,7 +593,7 @@ function CloseControl({
             : Promise.resolve(closeWorstPrice(position, market.tickSize, closeSlippageBps)),
       };
     const { id, price } = draft.current;
-    const amount = p === 100 ? position.size : partOf(position.size, p, market.lotSize);
+    const amount = part === 100 ? position.size : partOf(position.size, part, market.lotSize);
     const intent: OrderIntent = {
       kind: 'place_order',
       symbol: position.symbol,
@@ -572,9 +633,11 @@ function CloseControl({
         aria-label={t('Close percent', { symbol: position.symbol })}
         value={percent}
         onChange={setPercent}
+        aria-invalid={part === null || undefined}
+        hint={part === null ? t('Close percent range') : undefined}
       />
-      <Button tone="secondary" disabled={unknown !== null || market === null} onClick={() => void reviewClose()}>
-        {t('Close button', { percent })}
+      <Button tone="secondary" disabled={unknown !== null || market === null || part === null} onClick={() => void reviewClose()}>
+        {part === null ? t('Close button no percent') : t('Close button', { percent: String(part) })}
       </Button>
       {problem ? (
         <p className="lt-callout lt-callout-bad" role="alert" data-testid="venue-close-refused">

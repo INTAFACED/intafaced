@@ -145,6 +145,7 @@ export function keylessStandIn(revoked: string, nonce: string): string {
 export {
   FILLS_GRID_MS,
   FILLS_PAGE_CAP,
+  HL_TESTNET_BRIDGE_CHAIN_ID,
   HL_TESTNET_VENUE_ID,
   InMemoryNonceSource,
   PERP_COLLATERAL_ASSET,
@@ -205,6 +206,34 @@ export function classifyVenueError(venueId: string, text: string, asOf: Date): V
                   ? 'unknown_market'
                   : 'venue_rejected';
   return { definite: true, accepted: false, refusal: { venueId, code, detail: text }, asOf };
+}
+
+/**
+ * The venue's refusal text as a trader can read it: its market by name, never the venue's own number for it ("asset=3"),
+ * and a price it will not take said with what can be done about it. The typed code is untouched.
+ */
+function traderWords(text: string, about: VenueIntent | VenueSymbol): string {
+  const order = 'kind' in about && about.kind === 'replace_order' ? about.order : about;
+  const symbol = 'symbol' in order ? order.symbol : null;
+  if (symbol !== null && /(too far|away) from (the )?(oracle|reference)/i.test(text)) {
+    return 'type' in order && order.type === 'market'
+      ? `The prices in the ${symbol} order book are too far from the venue's reference price for a market order. Place a limit order nearer the reference price, or wait for the book to come back to it.`
+      : `The order's price is too far from the venue's reference price for ${symbol}. Place a limit order nearer the reference price, or wait for it to move.`;
+  }
+  const said = text.replace(/\s*\basset=\d+/gi, '').trim();
+  return said === text || symbol === null ? said : `${symbol}: ${said}`;
+}
+
+type VenueSymbol = { readonly symbol: string };
+
+/** Every refusal in a submit's answer, its own and each leg's, in `traderWords`. */
+function inTraderWords(outcome: VenueSubmitOutcome, intent: VenueIntent): VenueSubmitOutcome {
+  const reworded = (leg: VenueLegOutcome, about: VenueIntent | VenueSymbol): VenueLegOutcome =>
+    leg.accepted ? leg : { ...leg, refusal: { ...leg.refusal, detail: traderWords(leg.refusal.detail, about) } };
+  if (!outcome.definite) return outcome;
+  if (!outcome.accepted || !outcome.legs) return reworded(outcome, intent);
+  const each = intent.kind === 'place_orders' || intent.kind === 'cancel_orders' ? intent.orders : [];
+  return { ...outcome, legs: outcome.legs.map((leg, i) => reworded(leg, each[i] ?? intent)) };
 }
 
 /** What the venue said about one order or cancel in an `ok` answer. */
@@ -532,7 +561,8 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
    *   side do not already close), as `openOrders` reports a resting order's lock;
    * - the fee asset: spot fees in the asset received, perp fees in the perp collateral; our builder fee in the same;
    * - the role: taker when the order meets the book's resting levels now or is IOC/market, maker otherwise.
-   * The venue publishes no pre-trade liquidation price, so it is `known: false`.
+   * The venue publishes no pre-trade liquidation price: it is worked out from its margin tiers (`margin.ts`) as
+   * if the order fills in full, what meets the book now at its prices and the rest at the limit, or not known.
    */
   async preview(account: UserVenueAccount, intent: PlaceUserOrderIntent): Promise<AsOf<VenueOrderPreview>> {
     this.checkAccount(account);
@@ -551,7 +581,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       this.info({ type: 'l2Book', coin: m.coin }),
       this.info({ type: 'userFees', user }),
       perp ? this.info({ type: 'activeAssetData', user, coin: m.coin }) : Promise.resolve(null),
-      perp && !intent.reduceOnly ? this.info({ type: 'clearinghouseState', user, ...dex }) : Promise.resolve(null),
+      perp ? this.info({ type: 'clearinghouseState', user, ...dex }) : Promise.resolve(null),
       perp && !intent.reduceOnly ? this.info({ type: 'frontendOpenOrders', user, ...dex }) : Promise.resolve(null),
     ]);
 
@@ -600,6 +630,8 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
     // builder-codes page, read 9 Nov 2026; project-state #1888).
     const builderRate: MaybeKnown<Amount> = { known: true, value: intent.builderFee && !feeInBase ? intent.builderFee.feeBps : ZERO };
 
+    const venueFee = line(taker, maker);
+    const builderFee = line(builderRate, builderRate);
     let lock: VenueAssetAmount;
     let perpetual: VenueOrderPreview['perpetual'] = null;
     if (perp) {
@@ -616,7 +648,16 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
         leverageBps: leverageX * BPS_PER_X,
         marginMode: lev.type === 'isolated' ? 'isolated' : 'cross',
         initialMargin: { known: true, value: initialMargin },
-        liquidationPrice: { known: false },
+        liquidationPrice:
+          venueFee.known && builderFee.known
+            ? await this.liquidationAfter(account, m, {
+                intent,
+                state: obj(held, 'clearinghouseState'),
+                isolatedX: lev.type === 'isolated' ? leverageX : null,
+                cost: takes.reduce((sum, t) => add(sum, mul(t.price, t.qty, 'ceil')), mul(intent.price, left, 'ceil')),
+                fees: add(venueFee.value.amount, builderFee.value.amount),
+              })
+            : { known: false },
       };
     } else {
       lock =
@@ -629,8 +670,8 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       kind: m.kind,
       lock,
       role,
-      venueFee: line(taker, maker),
-      builderFee: line(builderRate, builderRate),
+      venueFee,
+      builderFee,
       // The account's own rates from `userFees`, as the venue charges them now (J-cex-spot-10 #1).
       rates: { makerFeeBps: maker, takerFeeBps: taker },
       perpetual,
@@ -1100,7 +1141,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
     if (prepared.intent.kind === 'cancel_orders') {
       // The client ids as sent: `prepare` lower-cases each.
       const cloids = prepared.intent.orders.map((o) => o.venueClientOrderId.toLowerCase());
-      return cancelsOutcome(venueId, sent.json, {
+      const answered = await cancelsOutcome(venueId, sent.json, {
         cloids,
         asOf,
         gone: (cloid, text) =>
@@ -1111,10 +1152,11 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
             asOf,
           }),
       });
+      return inTraderWords(answered, prepared.intent);
     }
     if (prepared.intent.kind === 'place_orders') {
       const cloids = prepared.intent.orders.map((o) => venueClientOrderId(venueId, o.clientOrderKey));
-      return ordersOutcome(venueId, sent.json, {
+      const answered = await ordersOutcome(venueId, sent.json, {
         cloids,
         asOf,
         placed: (cloid, line) =>
@@ -1124,6 +1166,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
             gapMs: this.readBackGapMs,
           }),
       });
+      return inTraderWords(answered, prepared.intent);
     }
     let line: StatusLine;
     try {
@@ -1135,7 +1178,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       // An answer we cannot read after the bytes went out is not an answer.
       return { definite: false, reason: 'venue_error_after_send' };
     }
-    return this.outcomeOf(prepared, line, asOf);
+    return inTraderWords(await this.outcomeOf(prepared, line, asOf), prepared.intent);
   }
 
   private async outcomeOf(prepared: PreparedVenueAction, line: StatusLine, asOf: Date): Promise<VenueSubmitOutcome> {

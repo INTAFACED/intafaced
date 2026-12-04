@@ -4,16 +4,18 @@ import { useWhenSet } from '../../../shared/outside';
 
 /**
  * The trading pages that are parts of the desk, one workspace, and the address that opens each: `/trade/journal` the P&L layout's Closed trades panel (`?trade=`, `?replay=` and `?view=equity` as before),
- * `/trade/risk/rules` the settings' Daily loss limit page, and `?open=whos-trading` the market details panel's Who's
- * trading tab (where `/trade/analytics/:pair` sends a perpetual). Each opens again after a reload, from the address alone.
+ * `/trade/risk/rules` the settings' Daily loss limit page, `?open=whos-trading` the market details panel's Who's
+ * trading tab (where `/trade/analytics/:pair` sends a perpetual), and `/trade/positions` (or `?open=positions`) the
+ * Positions panel's All venues tab. Each opens again after a reload, from the address alone.
  */
-export type DeskPlace = 'journal' | 'rules' | 'whos-trading' | null;
+export type DeskPlace = 'journal' | 'rules' | 'whos-trading' | 'positions' | null;
 
 export function placeOf(path: string): DeskPlace {
   const url = new URL(path, 'http://desk.invalid');
   const pathname = url.pathname.replace(/\/+$/, '');
   if (pathname === '/trade/journal') return 'journal';
   if (pathname === '/trade/risk/rules') return 'rules';
+  if (pathname === '/trade/positions' || url.searchParams.get('open') === 'positions') return 'positions';
   if (url.searchParams.get('open') === 'whos-trading') return 'whos-trading';
   return null;
 }

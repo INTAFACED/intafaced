@@ -19,39 +19,51 @@ export function VenueCalculator({
   market,
   venueName,
   builderFeeBps,
+  crossAvailable = null,
   test,
 }: {
   market: VenueMarket;
   venueName: string;
   builderFeeBps: string | null;
+  /** What the account's cross positions can lose before liquidation, as the venue reports it; null: no cross to work out. */
+  crossAvailable?: string | null;
   test: boolean;
 }) {
   const { t } = venueCalculatorCopy.useCopy();
   const [side, setSide] = useState<'long' | 'short'>('long');
+  const [mode, setMode] = useState<'isolated' | 'cross'>('isolated');
   const [size, setSize] = useState('');
   const [entryPrice, setEntryPrice] = useState(market.mark.known ? market.mark.value : '');
   const [exitPrice, setExitPrice] = useState('');
   const [leverage, setLeverage] = useState('');
-  const [shown, setShown] = useState<{ side: 'long' | 'short'; result: VenueCalcResult } | null>(null);
+  const [shown, setShown] = useState<{ side: 'long' | 'short'; cross: boolean; result: VenueCalcResult } | null>(null);
 
   const sizePlaces = Math.min(18, fractionDigits(market.lotSize) ?? 6);
   const pricePlaces = Math.min(18, fractionDigits(market.tickSize) ?? 2);
   const quote = market.quoteAsset;
-  const candidate = calculateVenueMargin(market, { side, size, entryPrice, exitPrice, leverage }, builderFeeBps);
+  const backing = mode === 'cross' ? crossAvailable : null;
+  const candidate = calculateVenueMargin(
+    market,
+    { side, size, entryPrice, exitPrice, leverage, ...(backing === null ? {} : { crossAvailable: backing }) },
+    builderFeeBps,
+  );
 
   const touch = () => setShown(null);
   const run = () => {
     if (!candidate) return;
-    setShown({ side, result: candidate });
+    setShown({ side, cross: backing !== null, result: candidate });
   };
 
   const money = (value: string | null, fallback: string) => (value === null ? fallback : `${displayAmount(value)} ${quote}`);
   const notPublished = t('Not published', { venue: venueName });
   const notEntered = t('Not entered');
 
-  const formulas = (r: VenueCalcResult, s: 'long' | 'short'): string[] => {
+  const formulas = (r: VenueCalcResult, s: 'long' | 'short', cross: boolean): string[] => {
     const lines = [t('Formula notional'), t('Formula initial margin')];
-    if (r.tier) {
+    if (r.maintenanceAtMark) {
+      lines.push(t('Formula maintenance mark', { venue: venueName }));
+      lines.push(cross ? t('Formula liquidation cross') : t('Formula liquidation isolated'));
+    } else if (r.tier) {
       lines.push(t('Formula maintenance tier', { tier: String(r.tier.index), rate: percentOf(r.tier.maintenanceRate), venue: venueName }));
       lines.push(s === 'long' ? t('Formula liquidation long') : t('Formula liquidation short'));
     } else if (r.maintenanceRate !== null) {
@@ -101,6 +113,20 @@ export function VenueCalculator({
             { value: 'short', label: t('Short') },
           ]}
         />
+        {crossAvailable !== null ? (
+          <Segmented
+            label={t('Margin mode')}
+            value={mode}
+            onChange={(v) => {
+              setMode(v as 'isolated' | 'cross');
+              touch();
+            }}
+            options={[
+              { value: 'isolated', label: t('Isolated') },
+              { value: 'cross', label: t('Cross') },
+            ]}
+          />
+        ) : null}
         <div className="lt-cols-2">
           <DecimalInput
             label={t('Size')}
@@ -209,7 +235,7 @@ export function VenueCalculator({
           ) : null}
           <h4 className="lt-strong lt-small">{t('Formulas heading')}</h4>
           <ul aria-label={t('Formulas list')} data-testid="venue-calculator-formulas" className="lt-list lt-note">
-            {formulas(shown.result, shown.side).map((line) => (
+            {formulas(shown.result, shown.side, shown.cross).map((line) => (
               <li key={line}>{line}</li>
             ))}
           </ul>

@@ -184,6 +184,7 @@ const layers = (patch: Partial<ChartLayers> = {}): ChartLayers => ({
   orderLines: [],
   owner: OWNER,
   position: LONG,
+  positionUnread: false,
   openOrders: 2,
   toTicket: vi.fn(),
   ...patch,
@@ -411,6 +412,12 @@ describe('the perp chart panel', () => {
     expect(byId('perps-book-day-pnl').dataset.direction).toBeUndefined();
     expect(byId('perps-book-open-pnl').textContent).toBe('—');
     expect(byId('perps-book-orders').textContent).toContain('No position');
+  });
+
+  it('with the positions read unanswered, says the position was not read, never "No position" (#12914)', () => {
+    draw(layers({ position: null, positionUnread: true }));
+    expect(byId('perps-book-orders').textContent).toContain('Position not read');
+    expect(byId('perps-book-orders').textContent).not.toContain('No position');
   });
 
   it("labels the figure as the account's day P&L wherever it shows it, so it is never read as this market's (#13059)", () => {

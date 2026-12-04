@@ -248,12 +248,17 @@ export function ownRed(jobs) {
 export async function prTick({ repo, now, io }) {
   const out = [];
   let back = null;
+  // The open pull requests, read once (one page per 100), not one read per red run: a day's red runs name the same few
+  // dozen pull requests again and again, and the read per run was most of this pass's calls (#13393). One not in the
+  // list is closed or merged, as a read of it would have said.
+  let open = null;
   for (const run of prCandidates(await io.listPrRuns(), { repo, now })) {
     const name = `pull request run ${run.run_number} (${run.id}) attempt ${run.run_attempt}`;
     const n = run.pull_requests?.[0]?.number;
     if (!n) continue;
-    const pr = await io.pull(n);
-    if (pr.state !== 'open' || pr.draft || pr.head?.sha !== run.head_sha) continue;
+    open ??= new Map((await io.openPulls()).map((p) => [p.number, p]));
+    const pr = open.get(n);
+    if (!pr || pr.state !== 'open' || pr.draft || pr.head?.sha !== run.head_sha) continue;
     const newer = (await io.headRuns(run.head_sha)).some((r) => r.run_number > run.run_number);
     if (newer) continue;
     const jobs = await io.jobs(run);
@@ -380,15 +385,24 @@ export function heldOnly({ repo, pr, run, jobs, rows, main, changed = null }) {
 export async function heldTick({ repo, now, io }) {
   const out = [];
   let main;
-  for (const pr of await io.openPulls()) {
+  const pulls = await io.openPulls();
+  const armed = (pr) => !pr.draft && pr.auto_merge && pr.head?.repo?.full_name === repo && !heldLabel(pr);
+  // Each armed head's journeys runs from a few pages of the workflow's newest runs, shared by every pull request; a head
+  // not in them is read alone, as before (#13393).
+  const listed = await runsOnHeads(
+    io,
+    JOURNEYS_FILE,
+    pulls.filter(armed).map((pr) => pr.head.sha),
+  );
+  for (const pr of pulls) {
     if (pr.draft || !pr.auto_merge || pr.head?.repo?.full_name !== repo) continue;
     // Held by the factory, as the pull holds it (project-state tooling/pull/next.mjs): a fresh head would only spend runs.
-    const label = (pr.labels ?? []).map((l) => l?.name ?? l).find((l) => HELD_LABELS.includes(l));
+    const label = heldLabel(pr);
     if (label) {
       out.push(`#${pr.number}: labelled ${label}, left as it is`);
       continue;
     }
-    const runs = (await io.headRuns(pr.head.sha)).sort((a, b) => b.run_number - a.run_number);
+    const runs = [...(listed.get(pr.head.sha) ?? (await io.headRuns(pr.head.sha)))].sort((a, b) => b.run_number - a.run_number);
     const run = runs[0];
     if (!run || run.status !== 'completed' || run.conclusion !== 'failure') continue;
     const jobs = await io.jobs(run);
@@ -493,23 +507,34 @@ export async function heldChecksTick({ repo, now, io, check = HELD_CHECKS[0] }) 
   if (!main) return [`main's newest ${check.workflow} run is not green, or none was red in the window: nothing read`];
   if (now - Date.parse(main.recovered.created_at) > RECOVERY_HOURS * 3600_000)
     return [`main recovered in run ${main.recovered.run_number}, over ${RECOVERY_HOURS} h ago: nothing read`];
-  for (const pr of await io.openPulls()) {
+  const pulls = await io.openPulls();
+  const armed = (pr) => !pr.draft && pr.auto_merge && pr.head?.repo?.full_name === repo && pr.base?.ref === 'main' && !heldLabel(pr);
+  // The check's own pull request runs on each armed head, from a few pages of its newest runs shared by every pull
+  // request: a head whose newest run of the check is not red is passed over with no read of its own. Every other head
+  // reads all its runs, as before (#13393: this read per armed pull request was most of the pass's calls).
+  const checkKey = `.github/workflows/${check.file} pull_request`;
+  const listed = await runsOnHeads(
+    io,
+    check.file,
+    pulls.filter(armed).map((pr) => pr.head.sha),
+    'pull_request',
+  );
+  for (const pr of pulls) {
     // GitHub's update merges the pull request's own base: only one into main is brought onto main.
     if (pr.draft || !pr.auto_merge || pr.head?.repo?.full_name !== repo || pr.base?.ref !== 'main') continue;
-    const label = (pr.labels ?? []).map((l) => l?.name ?? l).find((l) => HELD_LABELS.includes(l));
+    const label = heldLabel(pr);
     if (label) {
       out.push(`#${pr.number}: labelled ${label}, left as it is`);
       continue;
     }
-    // The newest run of each workflow file and trigger on its head, so a dispatch never stands in for the pull request's run.
-    const key = (r) => `${r.path ?? r.name} ${r.event}`;
-    const newest = new Map();
-    for (const r of await io.allHeadRuns(pr.head.sha)) {
-      const o = newest.get(key(r));
-      if (!o || Date.parse(r.created_at) > Date.parse(o.created_at) || (r.created_at === o.created_at && r.id > o.id))
-        newest.set(key(r), r);
+    const seen = listed.get(pr.head.sha);
+    if (seen) {
+      const own = newestByKey(seen).get(checkKey);
+      if (!own || own.status !== 'completed' || own.conclusion !== 'failure') continue;
     }
-    const run = newest.get(`.github/workflows/${check.file} pull_request`);
+    // The newest run of each workflow file and trigger on its head, so a dispatch never stands in for the pull request's run.
+    const newest = newestByKey(await io.allHeadRuns(pr.head.sha));
+    const run = newest.get(checkKey);
     if (!run || run.status !== 'completed' || run.conclusion !== 'failure') continue;
     const said = `#${pr.number}: ${check.workflow} run ${run.run_number}`;
     // The seal's finished red only follows the others'; a seal still running is waited for.
@@ -555,6 +580,44 @@ export async function heldChecksTick({ repo, now, io, check = HELD_CHECKS[0] }) 
  * PR #3428; the pull's hold on it went in project-state #3444).
  */
 export const HELD_LABELS = ['blocked', 'parked', 'factory-fix'];
+const heldLabel = (pr) => (pr.labels ?? []).map((l) => l?.name ?? l).find((l) => HELD_LABELS.includes(l));
+
+/** The newest run of each workflow file and trigger among `runs` (newest by created_at, then id). */
+export function newestByKey(runs) {
+  const key = (r) => `${r.path ?? r.name} ${r.event}`;
+  const newest = new Map();
+  for (const r of runs) {
+    const o = newest.get(key(r));
+    if (!o || Date.parse(r.created_at) > Date.parse(o.created_at) || (r.created_at === o.created_at && r.id > o.id)) newest.set(key(r), r);
+  }
+  return newest;
+}
+
+/** Pages of a workflow's newest runs the held passes read before reading a head alone (#13393). */
+export const HEAD_PAGES = 4;
+const RUNS_PAGE = 100;
+
+/**
+ * A workflow's runs on each of `heads`, from at most HEAD_PAGES pages of its newest runs (of `event`, or every event),
+ * stopping once every head is found: Map head -> its runs. A head missing from the map was not in those pages, and its
+ * caller reads it alone, as it did before. A head in the map has every run of its newer than the oldest one listed: a
+ * newer run was created later, so it is listed nearer the top. Measured on 4 Dec 2026 at 18:20 UTC: of 64 armed heads,
+ * three pages of the journeys runs held 59, and four of the Money browser checks' pull request runs held 55.
+ */
+export async function runsOnHeads(io, file, heads, event) {
+  const want = new Set(heads);
+  const found = new Map();
+  for (let page = 1; page <= HEAD_PAGES && found.size < want.size; page++) {
+    const runs = (await io.workflowRuns(file, page, event)) ?? [];
+    for (const r of runs) {
+      if (!want.has(r.head_sha)) continue;
+      if (!found.has(r.head_sha)) found.set(r.head_sha, []);
+      if (!found.get(r.head_sha).some((x) => x.id === r.id)) found.get(r.head_sha).push(r);
+    }
+    if (runs.length < RUNS_PAGE) break;
+  }
+  return found;
+}
 
 /** Why GitHub did not update a branch, from its answer: a 422 says a conflict or a head that moved. */
 export function notUpdated(r) {
@@ -647,7 +710,19 @@ export function githubIo(repo, { writeToken } = {}) {
     // GET /rate_limit spends no budget.
     budget: async () => (await gh('GET', '/rate_limit')).json.resources.core,
     jobLog: async (job) => (await gh('GET', `/repos/${repo}/actions/jobs/${job.id}/logs`, undefined, true)).text,
-    openPulls: async () => (await gh('GET', `/repos/${repo}/pulls?state=open&per_page=100`)).json,
+    // Every open pull request, every page.
+    openPulls: async () => {
+      const out = [];
+      for (let page = 1; ; page++) {
+        const list = (await gh('GET', `/repos/${repo}/pulls?state=open&per_page=100&page=${page}`)).json ?? [];
+        out.push(...list);
+        if (list.length < 100) return out;
+      }
+    },
+    // One page of a workflow's newest runs, of one event or of every event (runsOnHeads).
+    workflowRuns: async (file, page, event) =>
+      (await gh('GET', `/repos/${repo}/actions/workflows/${file}/runs?${event ? `event=${event}&` : ''}per_page=${RUNS_PAGE}&page=${page}`))
+        .json.workflow_runs,
     allHeadRuns: async (sha) => (await gh('GET', `/repos/${repo}/actions/runs?head_sha=${sha}&per_page=100`)).json.workflow_runs,
     // Whether `head` holds commit `base` (the compare from base to head is ahead or identical).
     contains: async (base, head) =>

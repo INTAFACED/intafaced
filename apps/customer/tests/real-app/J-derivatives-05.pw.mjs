@@ -21,7 +21,8 @@ import { TEST_VENUE, TEST_VENUE_B, continueInWallet, otherTraderKey, testVenueAt
 // second). Every figure the page shows is checked against the TEST venue's own record, read straight from the venue by
 // the venue fixture (`venueRecord`), never through our door; the ledger is read before and after to show it posts nothing. Every figure is TEST.
 const J = 'J-derivatives-05';
-const ROOM = '/trade/positions';
+// The desk's Positions panel, its All venues tab: what /trade/positions opens (one workspace).
+const ROOM = '/trade/futures?open=positions';
 const BTC = 'BTC-PERP';
 const STOCK = 'XSTK-PERP';
 const FUNDS = '5000';
@@ -172,7 +173,8 @@ async function rowsMatchVenues(rows, v, owner) {
 /** The totals row equals the sum of the rows above it, column by column. */
 async function totalsAddUp(table, rows) {
   const total = table.locator('tbody tr[data-row="total"]');
-  await expect(total).toContainText(`Total (${rows.length} positions)`);
+  // One position is said in the singular.
+  await expect(total).toContainText(`Total (${rows.length} ${rows.length === 1 ? 'position' : 'positions'})`);
   for (const name of ['notional', 'margin', 'unrealised'])
     expect(same(await cellText(total, name), sum(rows.map((r) => r[name]))), `total ${name}`).toBe(true);
 }
@@ -209,12 +211,16 @@ async function startsLine(browser) {
 test(`${J} #1 opens /trade/positions: positions on every connected venue with product tags and the venue named; totals equal the sum of rows`, async ({
   page,
   browser,
+  stepPicture,
 }) => {
   test.setTimeout(600_000);
   await startsLine(browser);
   const s = state();
   const v = await venuesNow();
-  await openRoom(page, s);
+  // The step's address, /trade/positions, opens the desk on its Positions panel's All venues tab, the address kept.
+  await openRoom(page, s, '/trade/positions');
+  await expect(page).toHaveURL(/\/trade\/positions(?:\?|$)/);
+  await expect(page.getByTestId('perps-blotter-venues')).toHaveAttribute('aria-pressed', 'true');
   const table = page.getByTestId('positions-all');
   await expect(table.locator('tbody tr:not([data-row="total"])')).toHaveCount(3, { timeout: 30_000 });
   // Every row is the venue's own position, the venue named; the page and the venues are read until they agree (a mark
@@ -234,6 +240,10 @@ test(`${J} #1 opens /trade/positions: positions on every connected venue with pr
   await expect(async () => {
     await totalsAddUp(table, await shownRows(table));
   }).toPass({ timeout: 20_000 });
+  // The desk's panels scroll on their own, and connecting the wallet may have left the last column on the ticket below the
+  // window: the picture shows the table with its totals, as a person scrolls to it.
+  await table.scrollIntoViewIfNeeded();
+  await stepPicture(page);
   await ledgerUntouched(s);
 });
 
@@ -541,6 +551,7 @@ test(`${J} #5 closes all positions: a reviewed list, then each position closed o
 
 test(`${J} #6 opens sub-account positions as the main wallet: each venue sub-account's positions with totals; a sibling's id is refused`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(300_000);
   const s = state();
@@ -599,7 +610,7 @@ test(`${J} #6 opens sub-account positions as the main wallet: each venue sub-acc
   const otherOwner = other.address.toLowerCase();
   await signedOn(v.a, other, { kind: 'create_sub_account', name: 'TEST sibling', subAccountKey: `own:sub-account:${otherOwner}:sibling` });
   const sibling = (await record(v.a, otherOwner, '/sub-accounts'))[0].subAccount;
-  await page.goto(`${ROOM}?subAccount=${sibling}`);
+  await page.goto(`${ROOM}&subAccount=${sibling}`);
   await connectWhenAsked(page, page.getByTestId('venue-wallet-address'));
   const addressed = page.getByTestId('positions-addressed');
   await expect(addressed.locator('[data-refusal="trade.venue_sub_account_not_own"]')).toContainText(
@@ -607,6 +618,9 @@ test(`${J} #6 opens sub-account positions as the main wallet: each venue sub-acc
     { timeout: 20_000 },
   );
   await expect(addressed.locator('li')).toHaveCount(0);
+  // The refusal for the sibling's id, in the panel's own scroll, on screen for the picture.
+  await addressed.scrollIntoViewIfNeeded();
+  await stepPicture(page);
   // The door itself refuses the read, for every account read.
   const client = await api(s.account);
   for (const path of ['positions', 'balances']) {

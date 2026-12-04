@@ -75,7 +75,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { githubFetch, githubToken } from './github-fetch.mjs';
-import { runJobs } from './run-jobs.mjs';
+import { runJobs, runJobsUntil } from './run-jobs.mjs';
 import {
   BASELINE_PATH,
   JOURNEYS_ARTIFACT,
@@ -2690,20 +2690,23 @@ export async function recheckTargets({ finished, pulls, sha, repo, oldTitle = ''
 
 /**
  * Whether merge-seal.yml already gave a verdict on `sha`, and whether one is green: the latest-attempt `CI merge seal`
- * jobs of its finished pull_request_target runs there.
+ * jobs of its finished pull_request_target runs there. `want` ('any' for --seal-now, 'green' for the re-check) stops
+ * at the first run that answers it, newest first: a head an edit or an arming re-sealed holds a run for each, and each is
+ * one jobs read (intafaced#13349). An answer it stops at is the one reading every run gives; with no `want`, every run is read.
  */
-export async function readVerdicts({ get, repo, sha }) {
+export async function readVerdicts({ get, repo, sha, want }) {
   const runs = (await get(`/repos/${repo}/actions/workflows/merge-seal.yml/runs?head_sha=${sha}&event=pull_request_target&per_page=100`))
     ?.workflow_runs;
   if (!Array.isArray(runs)) throw new Error(`merge-seal.yml runs on ${sha}: not a list`);
   const out = { any: false, green: false };
-  for (const r of runs.filter((x) => x?.head_sha === sha)) {
+  for (const r of runs.filter((x) => x?.head_sha === sha).sort((a, b) => b.id - a.id)) {
     const jobs = await runJobs(`/repos/${repo}/actions/runs/${r.id}/jobs?filter=latest`, get);
     if (!Array.isArray(jobs)) throw new Error(`run ${r.id}'s jobs: not a list`);
     for (const j of jobs.filter((x) => x?.name === SEAL)) {
       out.any = true;
       if (j.status === 'completed' && j.conclusion === 'success') out.green = true;
     }
+    if (out[want]) return out;
   }
   return out;
 }
@@ -2730,10 +2733,40 @@ const pureIo = (get, repo) => ({
  * judge for every pull request: the head's finished CI review runs' jobs are read, newest first, until one actually
  * reviewed (review-marker.mjs reviewRan). It stops at the first input found still going: every caller asks only whether one
  * is, and reading the rest on each push, edit and poll was the hourly API budget's largest spender (intafaced#13213).
+ *
+ * It reads no more than that answer needs (intafaced#13349: the re-check was the budget's largest caller, 1,531 calls in
+ * the 18 minutes after the 15:42 UTC reset on 4 Dec 2026). The journeys run is read only once a pull request needs it
+ * (needsJourneys; inputsGoing passes it over otherwise), and before the judge-down and Model check reads, which only add
+ * a reason to wait. A run still going is settled from its jobs until one job other than START_JOB is still going
+ * (runJobsUntil), which is all settledRun needs to read it as going; its whole list is read only when it may be settled.
+ * A run's whole jobs list is read once. `filesOf(n)` reads a pull request's changed paths (a caller that has read them
+ * passes its own). Each early answer is one the whole read would give too: inputsGoing counts the same inputs, and only
+ * its lines name fewer of them.
  */
-export async function readGoing({ get, repo, sha, pulls, settle = true, unstarted = true }) {
+export async function readGoing({ get, repo, sha, pulls, settle = true, unstarted = true, filesOf = (n) => pullFiles(get, repo, n) }) {
   const runsOf = {};
-  for (const { workflow, event } of SEAL_INPUTS) {
+  const whole = new Map();
+  const jobsOf = (id) => {
+    if (!whole.has(id))
+      whole.set(
+        id,
+        runJobs(`/repos/${repo}/actions/runs/${id}/jobs?filter=latest`, get).then((jobs) => {
+          if (!Array.isArray(jobs)) throw new Error(`run ${id}'s jobs: not a list`);
+          return jobs;
+        }),
+      );
+    return whole.get(id);
+  };
+  // settledRun reads a run as going whenever a job other than START_JOB is: the first page that shows one answers.
+  const stillGoing = (j) => j?.name !== START_JOB && j?.status !== 'completed';
+  const settledOf = async (r) => {
+    if (whole.has(r.id)) return settledRun(r, await jobsOf(r.id));
+    const got = await runJobsUntil(`/repos/${repo}/actions/runs/${r.id}/jobs?filter=latest`, get, stillGoing);
+    if (!Array.isArray(got?.jobs)) throw new Error(`run ${r.id}'s jobs: not a list`);
+    if (got.whole) whole.set(r.id, Promise.resolve(got.jobs));
+    return settledRun(r, got.jobs);
+  };
+  const read = async ({ workflow, event }) => {
     const runs = (
       await get(`/repos/${repo}/actions/workflows/${workflow}/runs?head_sha=${sha}${event ? `&event=${event}` : ''}&per_page=100`)
     )?.workflow_runs;
@@ -2741,27 +2774,17 @@ export async function readGoing({ get, repo, sha, pulls, settle = true, unstarte
     const onHead = runs.filter((r) => r?.head_sha === sha);
     // settle false (the seal's WAIT_STEP): a run counts as going until its START_JOB has ended too, so that job's re-check
     // finds the seal still waiting and leaves it (recheckStep), and the seal gives the one verdict.
-    runsOf[workflow] = !settle
-      ? onHead
-      : await settleRuns(onHead, async (id) => {
-          const jobs = await runJobs(`/repos/${repo}/actions/runs/${id}/jobs?filter=latest`, get);
-          if (!Array.isArray(jobs)) throw new Error(`run ${id}'s jobs: not a list`);
-          return jobs;
-        });
+    if (!settle) return onHead;
+    const out = [];
+    for (const r of onHead) out.push(r?.status === 'completed' ? r : await settledOf(r));
+    return out;
+  };
+  for (const input of SEAL_INPUTS) {
+    // The journeys run counts only for a pull request that needs it, read below.
+    if (input.journeys) continue;
+    runsOf[input.workflow] = await read(input);
     const going = inputsGoing({ sha, runsOf, needJourneys: false, unstarted });
     if (going.length) return going;
-  }
-  // A deferred journeys run ran nothing and is re-run later (main-first.mjs): the newest on the head, finished with its
-  // touch job's DEFER_MARK, counts as going (inputsGoing), never as a finished run that reports no step (intafaced #7996).
-  {
-    const { workflow } = SEAL_INPUTS.find((i) => i.journeys);
-    const newest = [...runsOf[workflow]].sort((a, b) => b.id - a.id)[0];
-    if (newest?.status === 'completed') {
-      const jobs = await runJobs(`/repos/${repo}/actions/runs/${newest.id}/jobs?filter=latest`, get);
-      if (!Array.isArray(jobs)) throw new Error(`run ${newest.id}'s jobs: not a list`);
-      const touch = jobs.find((j) => j?.name === TOUCH_JOB);
-      newest.deferred = (touch?.steps ?? []).some((st) => st?.name === DEFER_MARK && st?.conclusion === 'success');
-    }
   }
   let needJourneys = false;
   // A down judge holds only a pull request whose change needs its verdict (review-marker.mjs requiredChecks: a gate
@@ -2773,13 +2796,26 @@ export async function readGoing({ get, repo, sha, pulls, settle = true, unstarte
   let needJudge = false;
   for (const p of pulls ?? []) {
     if (needJourneys && needJudge) break;
-    const files = await pullFiles(get, repo, p.number);
+    const files = await filesOf(p.number);
     // A pure revert (pureRevert) is judged on no journeys, so the seal does not wait for its journeys run.
     needJourneys ||=
       needsJourneys(p, files) && !(await readPureRevert({ io: pureIo(get, repo), repo, pull: p, number: p.number, paths: files }))?.ok;
     needJudge ||= requiredChecks(files).length > 0;
   }
-  {
+  if (needJourneys) {
+    const journeys = SEAL_INPUTS.find((i) => i.journeys);
+    runsOf[journeys.workflow] = await read(journeys);
+    // A deferred journeys run ran nothing and is re-run later (main-first.mjs): the newest on the head, finished with its
+    // touch job's DEFER_MARK, counts as going (inputsGoing), never as a finished run that reports no step (intafaced #7996).
+    const newest = [...runsOf[journeys.workflow]].sort((a, b) => b.id - a.id)[0];
+    if (newest?.status === 'completed') {
+      const touch = (await jobsOf(newest.id)).find((j) => j?.name === TOUCH_JOB);
+      newest.deferred = (touch?.steps ?? []).some((st) => st?.name === DEFER_MARK && st?.conclusion === 'success');
+    }
+    const going = inputsGoing({ sha, runsOf, needJourneys, unstarted });
+    if (going.length) return going;
+  }
+  if (needJudge) {
     const { workflow, event } = SEAL_INPUTS.find((i) => i.judge);
     // The newest finished run that actually reviewed: a title or body edit's run, whose job is skipped (reviewRan), is
     // passed over, so it neither hides a down run nor stands for one. At most REVIEW_RUNS_READ runs' jobs are read.
@@ -2787,13 +2823,13 @@ export async function readGoing({ get, repo, sha, pulls, settle = true, unstarte
       .filter((r) => r?.head_sha === sha && r?.event === event && r?.status === 'completed')
       .sort((a, b) => b.id - a.id);
     for (const run of finished.slice(0, REVIEW_RUNS_READ)) {
-      const jobs = await runJobs(`/repos/${repo}/actions/runs/${run.id}/jobs?filter=latest`, get);
-      if (!Array.isArray(jobs)) throw new Error(`run ${run.id}'s jobs: not a list`);
-      const job = jobs.find(reviewRan);
+      const job = (await jobsOf(run.id)).find(reviewRan);
       if (!job) continue;
       run.judgeDown = isJudgeDown(job);
       break;
     }
+    const going = inputsGoing({ sha, runsOf, needJourneys, needJudge, unstarted });
+    if (going.length) return going;
   }
   // The Model check's newest finished run on the head: one that could not check (isModelDown) is no verdict.
   for (const { workflow, event } of SEAL_INPUTS.filter((i) => i.down)) {
@@ -2801,9 +2837,7 @@ export async function readGoing({ get, repo, sha, pulls, settle = true, unstarte
       .filter((r) => r?.head_sha === sha && r?.event === event && r?.status === 'completed')
       .sort((a, b) => b.id - a.id)[0];
     if (!newest) continue;
-    const jobs = await runJobs(`/repos/${repo}/actions/runs/${newest.id}/jobs?filter=latest`, get);
-    if (!Array.isArray(jobs)) throw new Error(`run ${newest.id}'s jobs: not a list`);
-    newest.judgeDown = jobs.some(isModelDown);
+    newest.judgeDown = (await jobsOf(newest.id)).some(isModelDown);
   }
   return inputsGoing({ sha, runsOf, needJourneys, needJudge, unstarted });
 }
@@ -2833,13 +2867,14 @@ async function sealNowStep({ repo, token }) {
   } catch (e) {
     console.log(`::warning title=Ruleset not read::${e.message}; a change under .github/ seals at once`);
   }
-  const going = await readGoing({ get, repo, sha: HEAD_SHA, pulls: [pull] });
+  // The changed paths just read are the ones readGoing would read again (intafaced#13349).
+  const going = await readGoing({ get, repo, sha: HEAD_SHA, pulls: [pull], filesOf: async () => files });
   const v = sealNow({
     files,
     headCi,
     going,
     appOnly,
-    verdict: going.length ? (await readVerdicts({ get, repo, sha: HEAD_SHA })).any : false,
+    verdict: going.length ? (await readVerdicts({ get, repo, sha: HEAD_SHA, want: 'any' })).any : false,
   });
   console.log(`${v.now ? 'seals now' : 'waits'}: ${v.why}`);
   if (GITHUB_OUTPUT) writeFileSync(GITHUB_OUTPUT, `now=${v.now}\n`, { flag: 'a' });
@@ -2954,6 +2989,12 @@ async function recheck({ repo, token, sha = process.env.SHA, carriedFrom = null 
   if (!SHA40.test(SHA ?? '')) throw new Error('recheck needs SHA');
   const get = (path) => api(path, token);
   const post = poster(token);
+  // A pull request's changed paths, read once for recheckTargets and readGoing (intafaced#13349).
+  const files = new Map();
+  const filesOf = (n) => {
+    if (!files.has(n)) files.set(n, pullFiles(get, repo, n));
+    return files.get(n);
+  };
   const pulls = PR_NUMBER
     ? [await get(`/repos/${repo}/pulls/${PR_NUMBER}`)]
     : await get(`/repos/${repo}/commits/${SHA}/pulls?per_page=100`);
@@ -2980,7 +3021,7 @@ async function recheck({ repo, token, sha = process.env.SHA, carriedFrom = null 
     repo,
     oldTitle: OLD_TITLE,
     oldBody: OLD_BODY,
-    filesOf: (n) => pullFiles(get, repo, n),
+    filesOf,
   });
   if (!named.length)
     return console.log(
@@ -2997,11 +3038,11 @@ async function recheck({ repo, token, sha = process.env.SHA, carriedFrom = null 
   // that input's own end starts this re-check again; so the seal gives one verdict, once they have all finished.
   // A CI review run not yet started is not waited for (inputsGoing `unstarted`): its end may start nothing, and the seal
   // started now waits for it in WAIT_STEP.
-  const going = await readGoing({ get, repo, sha: SHA, pulls: named, unstarted: false });
+  const going = await readGoing({ get, repo, sha: SHA, pulls: named, unstarted: false, filesOf });
   for (const { workflow, event } of sealsToRecheck(FINISHED)) {
     if (
       workflow !== CI_WORKFLOW &&
-      whileGoing({ going, green: going.length ? (await readVerdicts({ get, repo, sha: SHA })).green : false }) === 'leave'
+      whileGoing({ going, green: going.length ? (await readVerdicts({ get, repo, sha: SHA, want: 'green' })).green : false }) === 'leave'
     ) {
       outcomes.push(`${workflow}: not re-run: waiting for ${going.join(', ')}; its end starts the seal`);
       continue;
