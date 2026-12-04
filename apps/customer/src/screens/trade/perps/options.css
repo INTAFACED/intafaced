@@ -172,10 +172,6 @@
   inline-size: 0.8571rem;
   block-size: 0.8571rem;
 }
-/* The phone's Long and Short fill the perpetual ticket: not while the option ticket is the one shown. */
-.pd:has([data-testid='perps-option-ticket']) [data-testid='venue-phone-bar'] {
-  display: none;
-}
 /* A phone's panels stack, and the ticket sits at its foot, over the bar. */
 @container room (max-width: 1023px) {
   .pdo-layer.rd {

@@ -2586,6 +2586,20 @@ test('#1574 readGoing: the re-check leaves the seal alone while an input on the 
   await assert.rejects(readGoing({ get: async () => ({}), repo: 'o/r', sha: HEAD, pulls: [] }), /not a list/);
 });
 
+test('#13213 readGoing: CI still going answers alone, so a push, an edit or a poll reads no other input', async () => {
+  const { readGoing } = await import('./journey-seal.mjs');
+  const reads = [];
+  const get = async (path) => {
+    reads.push(path);
+    if (path.includes('/workflows/ci.yml/runs'))
+      return { workflow_runs: [{ id: 1, head_sha: HEAD, event: 'pull_request', status: 'in_progress' }] };
+    throw new Error(`read more than it needs: ${path}`);
+  };
+  const going = await readGoing({ get, repo: 'o/r', sha: HEAD, pulls: [{ number: 3, title: 'docs: a' }], settle: false });
+  assert.deepEqual(going, ['CI run 1 (in_progress)']);
+  assert.equal(reads.length, 1);
+});
+
 test('project-state #2548: the re-check never leaves the seal for a CI review run that has not started (#8574, 363a0e9b)', async () => {
   const { readGoing, inputsGoing } = await import('./journey-seal.mjs');
   // #8574 at 02:05:07 UTC, 16 Nov 2026: `gh pr ready` and an edit started two CI review runs on one head. 663 reviewed and

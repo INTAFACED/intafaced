@@ -197,7 +197,7 @@ export function WithdrawalView({ amount, record, t }: { amount: string; record: 
  * same jurisdiction guard as Connect, so the room says the region refusal in words, with its reason, and keeps Connect
  * (which the service refuses the same way); any other failure is a read that failed.
  */
-export function readFailedState(failure: Failed, refusal: Refusal | null, t: T): RoomState {
+export function readFailedState(failure: Failed, refusal: Refusal | null, t: T, retry?: () => void): RoomState {
   if (codeOf(failure) === 'denied.region_blocked') return { kind: 'ready', partial: { missing: refusal ?? venueRefusal(failure, t) } };
   return {
     kind: 'refused',
@@ -205,8 +205,8 @@ export function readFailedState(failure: Failed, refusal: Refusal | null, t: T):
       variant: 'unreachable',
       title: t('readFailedTitle'),
       body: t('readFailedBody'),
-      reference: codeOf(failure) ?? failure.reason,
-      action: { label: t('tryAgain'), href: '/wallet/venue' },
+      reference: codeOf(failure),
+      action: { label: t('tryAgain'), href: '/wallet/venue', onPress: retry },
     },
   };
 }
@@ -647,10 +647,10 @@ export function VenueWalletRoom() {
         },
       };
     if (status.resource.status === 'loading') return { kind: 'loading' };
-    if (status.resource.status === 'failed') return readFailedState(status.resource.failure, refusal, t);
+    if (status.resource.status === 'failed') return readFailedState(status.resource.failure, refusal, t, status.reload);
     if (refusal) return { kind: 'ready', partial: { missing: refusal } };
     return { kind: 'ready' };
-  }, [userId, status.resource, refusal, t]);
+  }, [userId, status.resource, status.reload, refusal, t]);
 
   const current = connection && !expired && !blocked ? 2 : message ? 1 : 0;
   const time = (iso: string) => localeDateTime(new Date(iso));

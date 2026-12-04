@@ -207,13 +207,22 @@ function Locked({ shape, label }: { shape: GhostShape; label?: string }) {
 
 // ---- state views -------------------------------------------------------------------------------------------
 
+function pressOf(action: NonNullable<Refusal['action']>): React.MouseEventHandler<HTMLAnchorElement> | undefined {
+  const { onPress } = action;
+  if (!onPress) return undefined;
+  return (event) => {
+    event.preventDefault();
+    onPress();
+  };
+}
+
 export function RefusalBox({ refusal: copy }: { refusal: Refusal }) {
   return (
     <div className="lt-refusal" data-refusal={copy.variant} role={copy.variant === 'unreachable' ? 'alert' : undefined}>
       <p className="lt-refusal-title">{copy.title}</p>
       <p className="lt-refusal-body">{copy.body}</p>
       {copy.action ? (
-        <a className="lt-button lt-button-secondary" href={copy.action.href}>
+        <a className="lt-button lt-button-secondary" href={copy.action.href} onClick={pressOf(copy.action)}>
           {copy.action.label}
         </a>
       ) : null}
@@ -454,7 +463,7 @@ function RoomGate({ state, children }: { state: Extract<RoomState, { kind: 'gate
       body={state.refusal.body}
       action={
         state.refusal.action ? (
-          <a className="lt-button lt-button-primary" href={state.refusal.action.href}>
+          <a className="lt-button lt-button-primary" href={state.refusal.action.href} onClick={pressOf(state.refusal.action)}>
             {state.refusal.action.label}
           </a>
         ) : undefined

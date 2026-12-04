@@ -59,8 +59,8 @@ describe('lit tokens: lit.ts and lit.css cannot drift', () => {
     expect(css).toBe(await formattedLitCss(join(here, 'lit.css')));
   });
 
-  // The phone dock is drawn in rem, so at 200% text it is twice as tall; a dock height in px leaves a desk's sticky
-  // Long and Short bar (exchange-desk.css, inset by dock-h) under the dock at 200% text.
+  // The phone dock is drawn in rem, so at 200% text it is twice as tall; a dock height in px leaves a bar
+  // inset by dock-h under the dock at 200% text.
   it('the phone dock height grows with text size, as the dock does', () => {
     expect(lit['dock-h']).toMatch(/^\d+(\.\d+)?rem$/);
     expect(css).toContain(`--lit-dock-h: ${lit['dock-h']};`);

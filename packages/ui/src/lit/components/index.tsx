@@ -433,7 +433,21 @@ export function RefusalBox({ refusal, className }: { refusal: Refusal; className
           </FinePrint>
         )}
         {refusal.action && (
-          <a className="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" href={refusal.action.href}>
+          <a
+            className="lit-button"
+            data-slot="button"
+            data-variant="ghost"
+            data-tone="quiet"
+            href={refusal.action.href}
+            onClick={
+              refusal.action.onPress
+                ? (event) => {
+                    event.preventDefault();
+                    refusal.action?.onPress?.();
+                  }
+                : undefined
+            }
+          >
             {refusal.action.label}
           </a>
         )}

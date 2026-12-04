@@ -4,6 +4,7 @@ import { defineCopy } from '../../../shared/i18n';
 // written here: each name is the one its own source gives. Every figure is its source's own, with its time.
 export const tradingAccountCopy = defineCopy('trade.account', {
   title: 'Trading account',
+  close: 'Close the trading account',
   lead: 'Your trading money on your venue accounts and your spending money at your partner bank, each as its own source reports it. INTAFACED holds neither and never adds them into one balance.',
   liquidationLine: 'Liquidation only ever uses your trading account. Your spending balances are never used.',
   signedOutTitle: 'Sign in to see your trading account',
