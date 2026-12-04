@@ -427,6 +427,7 @@
   color: var(--lit-text-1);
 }
 .pdc-intervals {
+  flex-wrap: wrap;
   gap: 0.142857143rem;
 }
 .pdc-spot-tools {
