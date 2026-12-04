@@ -130,6 +130,8 @@ export interface DeskParts {
   recentOrders: React.ReactNode;
   /** The contract's fixed specs, the gated list, the market's rules and its margin tiers. */
   specs: React.ReactNode;
+  /** The beta's closing question once the tester has closed a trade, else null: a strip the frame draws above its panels. */
+  question: React.ReactNode;
 }
 
 /**
@@ -599,12 +601,13 @@ function Contracts({
     breakevenBusy: breakeven.busy,
     desk: frame ? { onTrade: toTicketField } : undefined,
   });
+  const question = betaRooms() ? <BetaMoveFromReads owner={owner} strip={Boolean(frame)} /> : null;
   const blotter = (
     <div className="lt-stack">
       {owner ? <BlotterRead {...blotterProps(owner)} /> : null}
       {owner && status.routes ? <PrimaryLeverageRoutes symbol={market.symbol} owner={owner} side={side} run={run} /> : null}
       {owner ? <VenueAccountPanel status={status} owner={owner} /> : null}
-      {betaRooms() ? <BetaMoveFromReads owner={owner} /> : null}
+      {frame ? null : question}
     </div>
   );
   const specs = (
@@ -668,6 +671,7 @@ function Contracts({
               />
             ) : null,
             specs,
+            question,
           }}
         />
         {phoneBar}
@@ -806,22 +810,20 @@ function FillSounds({ owner, events }: { owner: string; events: DeskEvents }) {
 }
 
 /**
- * The beta's closing question, once the trading wallet has an order, a position or a fill on the venue. Reading and
- * answering it signs nothing, so it is asked whichever network the wallet is on: with no wallet on the venue's
- * network, the trading wallet's own read-only reads decide.
+ * The beta's closing question, once the trading wallet has closed a trade on the venue: a fill that closed or reduced a
+ * position, the one kind the venue reports a realised P&L for (an opening fill's is null). Reading and answering it signs
+ * nothing, so it is asked whichever network the wallet is on: with no wallet on the venue's network, the trading
+ * wallet's own read-only reads decide.
  */
-function BetaMoveWhenTraded({ account }: { account: Pick<VenueAccount, 'openOrders' | 'positions' | 'fills'> }) {
-  const traded =
-    (account.openOrders.data?.value.length ?? 0) > 0 ||
-    (account.positions.data?.value.length ?? 0) > 0 ||
-    (account.fills.data?.value.length ?? 0) > 0;
-  return traded ? <BetaMoveQuestion /> : null;
+function BetaMoveWhenClosed({ account, strip }: { account: Pick<VenueAccount, 'fills'>; strip: boolean }) {
+  const closed = (account.fills.data?.value ?? []).some((fill) => fill.realisedPnl !== null);
+  return closed ? <BetaMoveQuestion strip={strip} /> : null;
 }
 
-function BetaMoveFromReads({ owner }: { owner: string | null }) {
+function BetaMoveFromReads({ owner, strip }: { owner: string | null; strip: boolean }) {
   const trading = useTradingAddress();
   const account = useVenueAccount(owner ?? trading, { positions: true });
-  return <BetaMoveWhenTraded account={account} />;
+  return <BetaMoveWhenClosed account={account} strip={strip} />;
 }
 
 /** The venues strip, with the leverage the person set on the primary venue for "set here" on the others (J-derivatives-28). */

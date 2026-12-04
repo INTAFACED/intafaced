@@ -70,6 +70,7 @@ describe('the spot grid on the venue (J-copy-bots-otc-14)', { timeout: 60_000 },
   );
 
   let door: UserVenueDoor;
+  let listings: MemoryVenueListingStore;
   let grid: VenueGrid;
   let freeze: MemoryFreezeRead;
   let n = 0;
@@ -122,7 +123,7 @@ describe('the spot grid on the venue (J-copy-bots-otc-14)', { timeout: 60_000 },
       body: JSON.stringify({ symbol: SYM, baseAsset: BASE, quoteAsset: 'USDC', maxOrderQty: null, maxOrderNotional: null }),
     });
     expect(added.status).toBe(200);
-    const listings = new MemoryVenueListingStore();
+    listings = new MemoryVenueListingStore();
     await listings.appendListing({
       venueId,
       symbol: SYM,
@@ -293,6 +294,54 @@ describe('the spot grid on the venue (J-copy-bots-otc-14)', { timeout: 60_000 },
     const second = await create({ lowerPrice: '101', upperPrice: '109', gridCount: 9, investment: '100' });
     expect(second.status).not.toBe('signing');
     expect(second.next).toBeNull();
+  });
+
+  it('a level order our own door refuses (routing stopped) is never shown open: the bot stops with the reason in words', async () => {
+    await approveBuilder();
+    const made = await sign(await create());
+    await outsideCancel(maker, bidKey);
+    // A seller takes our top buy (104) whole: its sell one level up (105) is due on the next pass.
+    const top = made.orders.find((o) => o.price === '104')!;
+    await outside(taker, {
+      symbol: SYM,
+      side: 'sell',
+      type: 'limit',
+      amount: a(top.qty),
+      price: a('104'),
+      timeInForce: 'IOC',
+      clientOrderKey: `order:taker:${id('s')}`,
+    });
+    // An operator stops routing new orders to the market before that pass.
+    expect(
+      await listings.appendListing({
+        venueId,
+        symbol: SYM,
+        version: 2,
+        change: 'routing',
+        opensAt: new Date('2026-01-01T00:00:00.000Z'),
+        delistsAt: null,
+        routing: 'stop',
+        approvalId: `test-routing-stop:${venueId}:${SYM}`,
+        proposerId: 'TEST fixture',
+        approverId: 'TEST fixture approval',
+        executorId: 'TEST fixture',
+        reason: 'TEST fixture routing stop',
+        recordedAt: new Date(),
+      }),
+    ).toBe('written');
+    await grid.tickAll();
+    const stopped = await grid.get(person, made.botId);
+    expect(stopped).toMatchObject({ status: 'stopped', statusReason: `INTAFACED stopped routing new orders to ${SYM}` });
+    // The sell never reached the venue and is not shown open; the bot's other buys were cancelled there.
+    const sell = stopped.orders.find((o) => o.side === 'sell')!;
+    expect(sell).toMatchObject({ price: '105', status: 'cancelled' });
+    expect(await door.stored(person, sell.clientOrderId)).toBeNull();
+    expect(stopped.orders.filter((o) => o.status === 'open')).toEqual([]);
+    expect(await ourOpen()).toEqual([]);
+    // A stopped bot places nothing on later passes.
+    await grid.tickAll();
+    expect(await ourOpen()).toEqual([]);
+    expect((await grid.get(person, made.botId)).orders).toHaveLength(stopped.orders.length);
   });
 
   it('closes two level pairs from the venue’s fills: grid profit is their sum net of the venue’s fee and our builder fee', async () => {
