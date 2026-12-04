@@ -2,7 +2,7 @@
 import { Component, Suspense, act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BUILD_RELOAD_KEY, lazyRoom, loadWithRetry, reloadIntoNewBuild } from './lazy-room';
+import { BUILD_RELOAD_KEY, lazyRoom, loadWithRetry, reloadIntoNewBuild, retryFailedRooms } from './lazy-room';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -121,6 +121,53 @@ describe('a tab left open while a new build goes out', () => {
     await vi.waitFor(async () => {
       await act(async () => undefined);
       expect(host.querySelector('[role="alert"]')?.textContent).toContain('/assets/Room-old.js');
+    });
+    expect(reload).not.toHaveBeenCalled();
+  });
+});
+
+// Safari keeps a room broken once a file it imports failed: every later request for the room fails without asking.
+describe('Try again on a file the browser will not ask for again', () => {
+  const failure = () => host.querySelector('[role="alert"]');
+  async function openThenTryAgain(servedEntry: () => Promise<string | null>) {
+    const load = vi.fn(gone);
+    const reload = vi.fn();
+    const Room = lazyRoom(load, { delays: [], servedEntry, reload });
+    const show = (key: string) =>
+      act(async () =>
+        root.render(
+          <Catch key={key}>
+            <Suspense fallback={<p>Opening room</p>}>
+              <Room />
+            </Suspense>
+          </Catch>,
+        ),
+      );
+    await show('first');
+    await vi.waitFor(async () => {
+      await act(async () => undefined);
+      expect(failure()).not.toBeNull();
+    });
+    expect(reload).not.toHaveBeenCalled();
+    retryFailedRooms();
+    await show('again');
+    await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(2));
+    await act(async () => undefined);
+    return reload;
+  }
+
+  it('loads the page again when the file still fails and the app can be reached', async () => {
+    sessionStorage.setItem(BUILD_RELOAD_KEY, RUNNING); // the build this tab already reloaded into
+    const reload = await openThenTryAgain(async () => RUNNING);
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(failure()).toBeNull();
+  });
+
+  it('shows the failure instead while the app cannot be reached', async () => {
+    const reload = await openThenTryAgain(async () => Promise.reject(new Error('offline')));
+    await vi.waitFor(async () => {
+      await act(async () => undefined);
+      expect(failure()).not.toBeNull();
     });
     expect(reload).not.toHaveBeenCalled();
   });
