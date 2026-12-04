@@ -43,7 +43,7 @@ export function sortableOf<Row>(keys: DeskColumnKeys<Row>): SortableColumn<Row>[
 }
 
 /** The kit's words for an arranged table, in this desk's copy. */
-export function useTableViewWords(): TableViewWords {
+function useTableViewWords(): TableViewWords {
   const { t } = tableViewCopy.useCopy();
   return useMemo(
     () => ({

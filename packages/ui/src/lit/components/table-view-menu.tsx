@@ -55,9 +55,9 @@ export interface ViewColumn {
 }
 
 /** A column's width steps and limits, in CSS pixels. */
-export const WIDTH_STEP = 16;
-export const WIDTH_MIN = 48;
-export const WIDTH_MAX = 640;
+const WIDTH_STEP = 16;
+const WIDTH_MIN = 48;
+const WIDTH_MAX = 640;
 export const clampWidth = (px: number) => Math.min(WIDTH_MAX, Math.max(WIDTH_MIN, Math.round(px)));
 
 export interface TableViewMenuProps {

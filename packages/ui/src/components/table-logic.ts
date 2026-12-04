@@ -137,7 +137,7 @@ export function sortRowsBy<Row>(rows: readonly Row[], columns: readonly Sortable
 }
 
 /** The most sort keys a table holds at once. */
-export const MAX_SORT_KEYS = 3;
+const MAX_SORT_KEYS = 3;
 
 /** One header press: the column, how it sorts, and whether it adds the next key (Shift, or the menu's "then by"). */
 export interface SortPress {
