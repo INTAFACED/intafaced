@@ -300,9 +300,10 @@
   .pd [data-testid='perps-ticket'] :is([data-testid='venue-order-types'], .xd-switch-row) {
     min-block-size: var(--pd-touch);
   }
-  /* The Long/Short switch keeps its drawn pill: the room around it is margin. */
-  .pd [data-testid='perps-ticket'] .pdt-fields > .lit-segmented {
-    margin-block: calc((var(--pd-touch) - var(--pdt-control-h)) / 2);
+  /* The Long/Short switch keeps its drawn pill and the kit's own styles: the row after it stands off by the room its
+     keys' unseen boxes reach under it (above it, the section's own gap gives that room). */
+  .pd [data-testid='perps-ticket'] .pdt-fields > [data-lit-part='sides'] + * {
+    margin-block-start: calc((var(--pd-touch) - var(--pdt-control-h)) / 2);
   }
   /* The size and price steppers' unseen boxes reach past their row's rounded box, which therefore no longer clips: the
      end key rounds its own end corners as the box did. */
