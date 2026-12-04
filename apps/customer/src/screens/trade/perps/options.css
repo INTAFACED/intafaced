@@ -12,6 +12,16 @@
   overflow-y: auto;
   scrollbar-width: thin;
 }
+.pdo .chain-row {
+  cursor: pointer;
+}
+.pdo .chain-row:hover {
+  background: color-mix(in srgb, var(--lit-text-1) 3%, transparent);
+}
+.pdo .chain-row:focus-visible {
+  outline: 0.1429rem solid var(--lit-line-strong);
+  outline-offset: -0.1429rem;
+}
 .pdo .chain-row[data-picked] {
   background: var(--lit-solid-bg-raised);
 }
@@ -180,4 +190,29 @@
   .pdo-page {
     overflow: visible;
   }
+}
+/* The ticket's + and − keys, stacked at the end of their field as the redesign draws them. */
+.pdo-layer .lo-stepper-btns {
+  position: absolute;
+  inset-block: 0.0714rem;
+  inset-inline-end: 0.0714rem;
+  inline-size: 1.5714rem;
+  display: flex;
+  flex-direction: column;
+  border-inline-start: 1px solid var(--lit-line);
+}
+.pdo-layer .lo-step-btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: 0.7857rem;
+  line-height: 1;
+}
+.pdo-layer .lo-step-btn:hover {
+  background: var(--lit-solid-bg-raised);
+  color: var(--lit-text-1);
 }

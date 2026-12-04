@@ -112,12 +112,10 @@ const press = (el: Element | null | undefined) => {
   if (!el) throw new Error('nothing to press');
   return act(async () => (el as HTMLElement).click());
 };
-const choose = (id: string, value: string) =>
-  act(async () => {
-    const select = q<HTMLSelectElement>(`[data-testid="${id}"]`);
-    select.value = value;
-    select.dispatchEvent(new Event('change', { bubbles: true }));
-  });
+const choose = async (id: string, value: string) => {
+  await press(q(`[data-testid="${id}"] [role="combobox"]`));
+  await press(q(`[data-testid="${id}"] [role="option"][data-value="${value}"]`));
+};
 async function ordersPage() {
   await press(q('[data-testid="perps-settings-key"]'));
   await press(q('[data-testid="perps-menu-settings"]'));
@@ -186,8 +184,8 @@ describe('what the desk keeps with the account, on a second device', () => {
     await choose('perps-settings-tif-option', 'FOK');
     await open();
     await ordersPage();
-    expect(q<HTMLSelectElement>('[data-testid="perps-settings-unit-perpetual"]').value).toBe('quote');
-    expect(q<HTMLSelectElement>('[data-testid="perps-settings-tif-option"]').value).toBe('FOK');
+    expect(q('[data-testid="perps-settings-unit-perpetual"]').dataset.value).toBe('quote');
+    expect(q('[data-testid="perps-settings-tif-option"]').dataset.value).toBe('FOK');
   });
 
   it('an account’s older settings still open, and a change keeps them', async () => {
