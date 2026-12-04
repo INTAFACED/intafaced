@@ -32,7 +32,7 @@
     width: 1rem;
     height: 1rem;
     margin: 0;
-    accent-color: var(--if-accent);
+    accent-color: var(--lit-accent);
   }
   .news-list {
     list-style: none;
