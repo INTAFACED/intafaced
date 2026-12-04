@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { roleNames, roleVar, templateSlots, templates, typeRoles, type Role } from './contracts.js';
 import { formattedLitCss } from './format.js';
 import { looks } from '../theme/tokens.js';
-import { flat, flatTypeMap, limeA, lit, litLight, pro } from './tokens.js';
+import { flat, flatTypeMap, limeA, lit, litLight, litType, pro } from './tokens.js';
 import { contrastRatio, deltaE2000, hue, toHex } from './colour.js';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -114,13 +114,13 @@ describe('lit tokens: lit.ts and lit.css cannot drift', () => {
     for (const k of Object.keys(litLight)) expect(known.has(k), k).toBe(true);
   });
 
-  it('draws Volt on the root with no switch: no direction or accent selector is left in lit.css', () => {
+  it('draws Lime A on the root with no switch: no direction or accent selector is left in lit.css', () => {
     expect(css).not.toMatch(/data-direction|data-accent/);
     expect(css.toLowerCase()).toContain(`--lit-accent: ${lit.accent.toLowerCase()};`);
-    // Volt's lime is the main action's (primary-bg) and the older rooms' primary fill; the accent family is bone.
-    expect(lit['primary-bg']).toBe('#E0F83A');
-    expect(lit['accent-fill']).toBe('#E0F83A');
-    expect(lit.accent).toBe('#F3F2EC');
+    // Lime is the main action's (primary-bg) and the older rooms' primary fill; the accent family is ink.
+    expect(lit['primary-bg']).toBe('#A6D94E');
+    expect(lit['accent-fill']).toBe('#A6D94E');
+    expect(lit.accent).toBe('#EDF0F7');
   });
 
   it("today's medium and large radii are box radii, never the control's pill (a tall box drawn with a pill clips into an ellipse)", () => {
@@ -208,7 +208,7 @@ describe('lit tokens: contrast at the worst point (text sits on opaque surfaces)
   });
 });
 
-describe('Volt: the chartreuse spark (intafaced issue 9302)', () => {
+describe('the one lime key (intafaced issues 9302, 12740)', () => {
   const dark = lit;
   const light = { ...lit, ...litLight };
   const stops = (gradient: string) => [...gradient.matchAll(/#[0-9A-F]{6}/gi)].map((m) => m[0]);
@@ -223,15 +223,15 @@ describe('Volt: the chartreuse spark (intafaced issue 9302)', () => {
     expect(deltaE2000('#FAF33E', '#FFC452')).toBeCloseTo(17.5, 1);
   });
 
-  it('is chartreuse, not lemon: its hue sits on the green side of yellow, as in the references', () => {
+  it('is lime, not lemon: its hue sits on the green side of yellow, as the owner picked it', () => {
     expect(hue(dark['primary-bg'])).toBeGreaterThanOrEqual(64);
-    expect(hue(dark['primary-bg'])).toBeLessThanOrEqual(80);
+    expect(hue(dark['primary-bg'])).toBeLessThanOrEqual(90);
     expect(hue('#FAF33E')).toBeLessThan(64);
   });
 
-  it('keeps lime on the one main action: in dark, a link, a current step, a checked box and a chart line are bone', () => {
+  it('keeps lime on the one main action: in dark, a link, a current step, a checked box and a chart line are ink', () => {
     for (const role of ['accent', 'accent-text', 'accent-pair'] as const) expect(dark[role], role).toBe(dark['text-1']);
-    expect(dark['primary-bg']).toBe('#E0F83A');
+    expect(dark['primary-bg']).toBe('#A6D94E');
   });
 
   it('reads as another colour than the warning and the gain, in both schemes (CIEDE2000 at least 20)', () => {
@@ -390,18 +390,25 @@ describe('the kit draws the arrows its faces lack', () => {
   });
 });
 
-describe("Volt's material is the owner's pick (1A, 2B, 3A)", () => {
-  it('sets type and figures in Manrope, cents dimmed on the line, a black page, a flat lime primary and unpainted panels', () => {
+describe("the look's material: the owner's faces and cents, on the desk redesign's panels", () => {
+  it('sets type and figures in Manrope, cents dimmed on the line, a flat lime primary and painted panels inside one line', () => {
     expect(lit['font-figure'].startsWith("'Manrope Variable'")).toBe(true);
     expect(lit['cents-size']).toBe('0.6em');
     expect(lit['cents-shift']).toBe('0');
     expect(lit['cents-tone']).toBe('var(--lit-text-3)');
-    expect(lit.page).toBe('#000000');
-    expect(lit['primary-bg']).toBe('#E0F83A');
-    expect(lit['solid-bg']).toBe('#000000');
-    // An unpainted panel keeps one even hairline, as the picked samples draw it, so a panel still has an edge on black.
+    expect(lit.page).toBe('#07080C');
+    expect(lit['primary-bg']).toBe('#A6D94E');
+    expect(lit['solid-bg']).toBe('#0F1117');
+    expect(lit['solid-rim']).toBe(lit.line);
     expect(lit['solid-rim']).toBe(lit['solid-rim-dim']);
-    expect(lit['solid-rim']).not.toMatch(/,\s*0\)$/);
+  });
+  it("takes the redesign's measures: 32px keys (44px on a phone), 12px panels, 13px words, 17px titles, a 28px total", () => {
+    expect(lit['control-h']).toBe('44px');
+    expect(css).toMatch(/@media \(min-width: 48rem\) \{\n {2}:root:where\(\[data-look='lit'\]\) \{\n {4}--lit-control-h: 32px;/);
+    expect([lit['radius-panel'], lit['radius-control'], lit['pad-panel'], lit['row-h']]).toEqual(['12px', '6px', '14px', '41px']);
+    expect([litType.body.size, litType.heading.size, litType.hero.size]).toEqual(['13px', '17px', '28px']);
+    // Today's text styles follow, so a room not yet on a template reads at the same sizes.
+    expect(css).toContain('--if-text-base: 13px;');
   });
   it("draws every big figure at the figure weight (the owner's pick: Manrope 300), never a fixed bold", () => {
     const css = readFileSync(join(here, 'components/components.css'), 'utf8');
@@ -412,14 +419,13 @@ describe("Volt's material is the owner's pick (1A, 2B, 3A)", () => {
   });
   it('draws flat tiles in Pro and on a board that asks for them', () => {
     const css = readFileSync(join(here, 'lit.css'), 'utf8');
-    expect(css).toMatch(/\[data-panels='tiles'\] \{\n {2}--lit-solid-bg: #0d0e0e;/i);
-    expect(pro['solid-bg']).toBe('#0D0E0E');
+    expect(css).toMatch(/\[data-panels='tiles'\] \{\n {2}--lit-radius-panel: 6px;/i);
     expect(pro['radius-panel']).toBe('6px');
     expect(pro['solid-rim']).toMatch(/,\s*0\)$/);
   });
 });
 
-describe("Lime A: the new perp desk's palette, scoped to the desk (intafaced issue 11365)", () => {
+describe("Lime A: the app's palette, kept by the perp desk in its own scope (intafaced issues 11365, 12740)", () => {
   const m = { ...lit, ...limeA };
   const scope = (() => {
     const start = css.indexOf("[data-palette='lime-a'] {");
@@ -472,7 +478,7 @@ describe("Lime A: the new perp desk's palette, scoped to the desk (intafaced iss
         expect(contrast(m[t], m[s]), `${t} on ${s}`).toBeGreaterThanOrEqual(4.5);
   });
 
-  it('re-values only known roles and is emitted only inside its scope, never on the root', () => {
+  it("re-values only known roles, on the root and inside the perp desk's scope", () => {
     const known = new Set<string>(roleNames);
     for (const k of Object.keys(limeA)) expect(known.has(k), k).toBe(true);
     expect(css).toContain(":where([data-look='lit']) [data-palette='lime-a'] {");
@@ -480,11 +486,13 @@ describe("Lime A: the new perp desk's palette, scoped to the desk (intafaced iss
       const value = limeA[role];
       if (value) expect(scope, role).toContain(`${roleVar(role)}: ${value.toLowerCase()};`);
     }
-    // Volt still holds the root: the look's page stays black outside the scope.
-    expect(css).toMatch(/:root:where\(\[data-look='lit'\]\) \{\n {2}--lit-page: #000000;/);
+    expect(css).toMatch(/:root:where\(\[data-look='lit'\]\) \{\n {2}--lit-page: #07080c;/);
+    // The redesign tints no head and glows along no edge: only the desk's scope keeps those two.
+    for (const role of roleNames)
+      if (limeA[role] && role !== 'top-glow' && role !== 'header-tint') expect(lit[role], role).toBe(limeA[role]);
   });
 
-  it("re-declares today's names inside the scope, so a widget written on --if-* draws Lime A, not Volt", () => {
+  it("re-declares today's names inside the scope, so a widget written on --if-* draws Lime A there", () => {
     for (const name of ['--if-bg', '--if-panel', '--if-raised', '--if-fg', '--if-fg-2', '--if-line', '--if-lime', '--color-surface'])
       expect(scope, name).toMatch(new RegExp(`\\n {2}${name}: `));
   });

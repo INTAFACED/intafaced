@@ -362,8 +362,7 @@ export function Account() {
                       </div>
                     </header>
                     <div className="lt-hint">
-                      <Copy k="boundary" />
-                      <Copy k="window" params={{ limit }} />
+                      <Copy k="boundary" /> <Copy k="window" params={{ limit }} />
                     </div>
                     {resource.status === 'loading' ? (
                       <Loading />

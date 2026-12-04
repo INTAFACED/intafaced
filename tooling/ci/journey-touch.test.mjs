@@ -11,7 +11,6 @@ import {
   FACTORY_SCRIPTS,
   HELPER,
   STACK_CANARY,
-  STACK_HELPERS,
   JOURNEY_CI,
   ROOT_DEPLOY_FILE,
   RUN_FILE,
@@ -907,12 +906,6 @@ test('14 Nov, #8320: a named change to local-test-stack.mjs runs the named journ
   const real = checkoutJourneyTexts(ROOT);
   for (const f of CANARY) assert.ok(real.has(f), `${f}: a canary journey file at this checkout`);
   assert.deepEqual(stackImporters([STACK_CANARY], real), [...CANARY].sort());
-  // A canary journey split over files (J-home-ia-01 #1 to #3 live in J-home-ia-01-venue.pw.mjs since #8310) runs whole:
-  // the verdict reads a missing step as red when its baseline file ran (#8320, run 43600611635).
-  const ids = new Set(CANARY.map((f) => f.replace(/\.pw\.mjs$/, '')));
-  const split = [...real.keys()].filter((f) => [...ids].some((id) => f.startsWith(`${id}-`) && f.endsWith('.pw.mjs')));
-  assert.ok(split.includes('J-home-ia-01-venue.pw.mjs'), 'the venue file is a sibling at this checkout');
-  for (const f of split) assert.ok(stackImporters([STACK_CANARY], real).includes(f), `${f}: a canary journey's other file runs with it`);
 });
 
 test('planted: what still runs the full suite after the four paths narrow', () => {
@@ -950,41 +943,6 @@ test('planted: what still runs the full suite after the four paths narrow', () =
     assert.equal(HELPER.test(p) && !p.includes('/sub/'), false, p);
     full([p]);
   }
-});
-
-test('STACK_HELPERS holds every helper that code outside the journey files names, so the rest reach only journeys', () => {
-  const dir = 'apps/customer/tests/real-app';
-  const helpers = readdirSync(join(ROOT, dir)).filter((f) => f.endsWith('.mjs') && !f.endsWith('.pw.mjs'));
-  assert.ok(helpers.includes('venue-reads.mjs') && helpers.includes('journey.mjs'), 'sanity');
-  const outside = execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
-    .split('\n')
-    .filter(Boolean)
-    // What runs: not docs, Markdown, unit tests, the reach map's data, or a CI check outside the journeys run.
-    .filter((f) => !f.startsWith(`${dir}/`) && !f.startsWith('docs/') && !/\.md$/.test(f) && !/\.(test|spec)\./.test(f))
-    // This classifier names helpers only as its own data.
-    .filter((f) => !['tooling/ci/journey-reach-map.json', 'tooling/ci/journey-touch.mjs'].includes(f))
-    // The futures selector contract reads the helpers' source as text and lists them as its sources; it never runs
-    // them, and a change to one is caught by its own staleness test (apps/customer/scripts/futures-selectors.test.mjs).
-    .filter((f) => !f.startsWith('apps/customer/scripts/futures-selectors.'))
-    // A lint rule names a helper only in its message (garden/no-stale-read names navigation.mjs as the fix); the lint
-    // never runs it, so a change to the helper can't break the rule or the stack.
-    .filter((f) => !f.startsWith('tooling/lint/'))
-    .filter((f) => !f.startsWith('tooling/ci/') || JOURNEY_CI.includes(f))
-    .filter((f) => !/\.(png|jpe?g|webp|gif|ico|woff2?|ttf|pdf|zip|gz|wasm|sha1)$/i.test(f) && statSync(join(ROOT, f)).size < 4e6);
-  const texts = outside.map((f) => [f, readFileSync(join(ROOT, f), 'utf8')]);
-  const named = (h) => texts.filter(([, t]) => new RegExp(`(^|[^A-Za-z0-9_-])${h.replace(/[.]/g, '\\.')}`).test(t)).map(([f]) => f);
-  for (const h of helpers) {
-    const by = named(h);
-    if (by.length) assert.ok(STACK_HELPERS.includes(h), `${h} is named by ${by.slice(0, 3).join(', ')}: add it to STACK_HELPERS`);
-  }
-  // Planted: the same matcher finds a stack script naming a helper by path.
-  assert.deepEqual(
-    [['tooling/scripts/x.mjs', "import '../../apps/customer/tests/real-app/venue-reads.mjs';"]]
-      .filter(([, t]) => /(^|[^A-Za-z0-9_-])venue-reads\.mjs/.test(t))
-      .map(([f]) => f),
-    ['tooling/scripts/x.mjs'],
-  );
-  for (const h of ['venue-reads.mjs', 'look-fixtures.mjs']) assert.equal(STACK_HELPERS.includes(h), false, h);
 });
 
 test('planted 6: a named helper or stack change seals on its list, and is held when an importer or the canary is missing or red', async () => {

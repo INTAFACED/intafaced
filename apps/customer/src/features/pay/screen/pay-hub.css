@@ -5,13 +5,13 @@
  * come only from the kit's role tokens.
  */
 
-/* Dense panels: tighter padding, the tile radius and the sunken panel ground. */
+/* Dense panels: tighter padding, the tile radius and the panel ground. */
 .pay-hub
   .lt-region:is([data-region='hero'], [data-region='needs-you'], [data-region='watching'], [data-region='step'], [data-region='summary']) {
   padding-block: 1rem;
   padding-inline: 1.25rem;
   border-radius: var(--lit-radius-tile);
-  background: var(--lit-solid-bg-sunken);
+  background: var(--lit-solid-bg);
 }
 
 /* The card's tab row is its panel head: on a hairline, with the tab's bar sitting on it. */

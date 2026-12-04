@@ -250,6 +250,7 @@ test("the tooling tests a push runs: each changed tooling test and each changed 
     'tooling/ci/b.test.mjs',
     'tooling/lint/deep-entries.test.mjs',
     'tooling/ci/gone.test.mjs',
+    'tooling/ci/parts.test.mjs',
   ]);
   const has = (f) => there.has(f);
   assert.deepEqual(
@@ -258,6 +259,7 @@ test("the tooling tests a push runs: each changed tooling test and each changed 
         'tooling/ci/a.mjs', // its own test is there
         'tooling/ci/b.test.mjs', // a changed test
         'tooling/ci/c.mjs', // no test of its own
+        'tooling/ci/parts/d.mjs', // no test of its own, but its folder has one
         'tooling/ci/gone.mjs', // deleted, its test still there: CI runs it, so the push does
         'tooling/lint/deep-entries.mjs', // its test reads the Customer app's build: CI's build job runs it
         'tooling/ci/x.test.mjs', // a deleted test
@@ -267,7 +269,7 @@ test("the tooling tests a push runs: each changed tooling test and each changed 
       has,
       NEEDS_BUILD,
     ),
-    ['tooling/ci/a.test.mjs', 'tooling/ci/b.test.mjs', 'tooling/ci/gone.test.mjs'],
+    ['tooling/ci/a.test.mjs', 'tooling/ci/b.test.mjs', 'tooling/ci/gone.test.mjs', 'tooling/ci/parts.test.mjs'],
   );
   const [check] = plan({ changed: ['tooling/ci/a.mjs'], present: [], formatExts: [], registries: [], has });
   assert.deepEqual(check.cmd, ['node', '--test', '--test-concurrency=1', 'tooling/ci/a.test.mjs']);

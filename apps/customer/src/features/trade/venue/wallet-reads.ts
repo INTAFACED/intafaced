@@ -1,5 +1,6 @@
 import { HyperliquidWalletReads } from '@intafaced/venue-hyperliquid/wallet-reads';
 import {
+  USER_VENUE_HISTORY_RANGES,
   VenueHistoryQueryError,
   VenueRefusalError,
   encodeVenueWire,
@@ -13,8 +14,8 @@ import type { ZodType } from 'zod';
 import type { ApiResult } from '../../../shared/api';
 
 /**
- * A person's own fills, balances, positions, account mode, open orders, orders by client id and order history on the
- * venue, read from their own browser.
+ * A person's own fills, balances, positions, account mode, value history, open orders, orders by client id and order
+ * history on the venue, read from their own browser.
  *
  * The test network limits each IP by the weight of its reads a minute. Through svc-trade's door, every desk's own-wallet
  * reads left from the box's one IP, and one trading tester spent more than all of it. Where the door names the venue's
@@ -33,7 +34,8 @@ export interface WalletReadsTarget {
 }
 
 /** The reads made from the browser: the ones each open desk polls. */
-export type WalletRead = 'fills' | 'balances' | 'positions' | 'accountMode' | 'openOrders' | 'orderByClientId' | 'orderHistory';
+export type WalletRead =
+  'fills' | 'balances' | 'positions' | 'accountMode' | 'accountHistory' | 'openOrders' | 'orderByClientId' | 'orderHistory';
 
 /** An order-history read's filters and page marker, as the door's `/orders/history` takes them (`parseHistoryQuery`). */
 export type WalletHistoryQuery = Readonly<Record<string, string | undefined>>;
@@ -41,8 +43,8 @@ export type WalletHistoryQuery = Readonly<Record<string, string | undefined>>;
 export interface WalletReader {
   readonly venueId: string;
   /**
-   * `arg` is the start time of a fills read (`since`), the client order id of an `orderByClientId` read, and the filters
-   * and page marker of an `orderHistory` read.
+   * `arg` is the start time of a fills read (`since`), the client order id of an `orderByClientId` read, the range of an
+   * `accountHistory` read, and the filters and page marker of an `orderHistory` read.
    */
   read<T>(read: WalletRead, owner: string, schema: ZodType<T>, arg?: string | WalletHistoryQuery): Promise<ApiResult<T>>;
   /** After the person's own signed action: what this page kept of their reads is read again. */
@@ -110,7 +112,11 @@ export function walletReader(
           value = await reads.fills(account, from);
         } else if (read === 'balances') value = await reads.balances(account);
         else if (read === 'accountMode') value = await reads.accountMode(account);
-        else if (read === 'openOrders') {
+        else if (read === 'accountHistory') {
+          const range = USER_VENUE_HISTORY_RANGES.find((r) => r === arg);
+          if (!range) return refused('error', 'trade.venue_request_invalid', 'range is day, week, month or all', 400);
+          value = await reads.accountHistory(account, range);
+        } else if (read === 'openOrders') {
           const open = await reads.openOrders(account);
           const shown = await labelled(account.owner, open.value);
           if (!shown.ok) return shown;

@@ -49,9 +49,14 @@
   flex-direction: row;
   gap: 0.5rem;
   font-size: var(--lit-type-label-size);
-  block-size: 2.75rem;
+  block-size: var(--lit-control-h);
   padding-block: 0;
   padding-inline: 0.75rem;
+  border: 1px solid transparent;
+  border-radius: var(--if-r-xs);
+}
+.hm .lt-page-grid.hm-desk .hm-hero .lt-action:not([data-primary]) {
+  border-color: var(--lit-line-strong);
 }
 .hm .lt-page-grid.hm-desk .hm-markets > .lt-panel-head {
   padding-inline: 0;

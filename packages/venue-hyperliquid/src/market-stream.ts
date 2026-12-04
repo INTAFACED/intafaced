@@ -16,10 +16,12 @@
  * - `candleSnapshot {req: {coin, interval, startTime, endTime}}`: a candle subscription sends only the candle a trade
  *   changes, so the history comes from one REST answer (`seed`) read after the subscription went live. Every push after
  *   that keeps the series whole; a request reaching before the seeded start reads REST again and seeds the longer one.
+ *   The first read waits for the subscription (`untilLive`), so it is the one that seeds.
  *
  * The socket is pinged every `PING_MS` (the venue closes a connection that sent nothing for a minute). A socket that
  * closes, errs or has answered nothing for `SILENT_MS` drops everything it held, so a read after it goes to REST until
- * a new subscription is live again. A subscription nobody asked for in `IDLE_MS` is dropped.
+ * a new subscription is live again. A subscription nobody asked for in `IDLE_MS` is dropped; a candle series of
+ * `KEPT_INTERVALS` in `KEPT_IDLE_MS`.
  */
 import { messageOf, type Json } from './core.js';
 
@@ -68,6 +70,15 @@ export const PING_MS = 15_000;
 export const SILENT_MS = 40_000;
 /** A subscription nobody asked for in this long is dropped. */
 export const IDLE_MS = 120_000;
+/**
+ * The candle series kept subscribed for a day after the last ask. Each costs one REST read of 20 or more to seed again and
+ * few pushes to keep, and every tester's desk and market list asks for the same ones: dropped after `IDLE_MS`, each new
+ * pair of testers paid about 280 weight to read them again (beta, 3 Dec 2026 22:03 UTC).
+ */
+const KEPT_INTERVALS: ReadonlySet<string> = new Set(['15m', '30m', '1h', '2h', '4h', '8h', '12h', '1d', '3d', '1w', '1M']);
+export const KEPT_IDLE_MS = 86_400_000;
+/** How long a candle read waits for its new subscription to be confirmed (live: 0.1 s, or 0.4 s with the socket to open). */
+export const LIVE_WAIT_MS = 1_000;
 /** At most this many subscriptions at once (the venue allows 1,000 per IP); past it, reads go to REST. */
 const MAX_SUBSCRIPTIONS = 200;
 /** After a socket closes, a new one is opened no sooner than this. */
@@ -83,6 +94,8 @@ interface Subscription {
   /** When the venue confirmed it; null until then. */
   liveSinceMs: number | null;
   askedMs: number;
+  /** When it was first asked of the venue: a candle read waits for it only `LIVE_WAIT_MS` from here. */
+  readonly subscribedMs: number;
   /** True when a REST caller asked `answer()` for this subscription (not push-only). */
   fromAnswer: boolean;
   book: { text: string; atMs: number } | null;
@@ -141,6 +154,8 @@ export class HyperliquidMarketStream {
   private readonly subs = new Map<string, Subscription>();
   private readonly bookWatchers = new Map<string, Set<BookStreamWatcher>>();
   private readonly droppedCoins = new Set<string>();
+  /** Candle reads waiting for their subscription to be live, by its key (`untilLive`). */
+  private readonly waiting = new Map<string, Set<() => void>>();
 
   constructor(options: MarketStreamOptions) {
     this.url = options.url;
@@ -193,6 +208,34 @@ export class HyperliquidMarketStream {
   }
 
   /**
+   * For a candle read `answer` could not serve: resolves once its new subscription is live, so the read's REST answer seeds
+   * the series and the next desk reads nothing. Null when there is nothing to wait for; never later than `LIVE_WAIT_MS`.
+   */
+  untilLive(body: Record<string, Json>): Promise<void> | null {
+    const of = subscriptionOf(body);
+    const sub = of?.window === undefined ? undefined : this.subs.get(of.key);
+    if (!sub || sub.liveSinceMs !== null || this.now() - sub.subscribedMs >= LIVE_WAIT_MS) return null;
+    return new Promise((resolve) => {
+      const waiters = this.waiting.get(sub.key) ?? new Set<() => void>();
+      this.waiting.set(sub.key, waiters);
+      let stop: (() => void) | null = null;
+      const done = () => {
+        waiters.delete(done);
+        stop?.();
+        resolve();
+      };
+      waiters.add(done);
+      stop = this.after(LIVE_WAIT_MS, done);
+    });
+  }
+
+  private release(key: string): void {
+    const waiters = this.waiting.get(key);
+    this.waiting.delete(key);
+    for (const done of Array.from(waiters ?? [])) done();
+  }
+
+  /**
    * Push every `l2Book` update for `coin` to `watcher`, and report a dropped or silent socket through `onRefusal`
    * rather than leaving a stale book up. Reconnects while at least one watcher stays attached.
    */
@@ -211,6 +254,7 @@ export class HyperliquidMarketStream {
     const now = this.now();
     const existing = this.subs.get(key);
     if (!existing) {
+      this.makeRoom(now);
       if (this.subs.size >= MAX_SUBSCRIPTIONS) {
         watcher.onRefusal('venue market stream subscription limit reached');
       } else if (this.socket === null && now - this.closedAtMs < this.reconnectMs) {
@@ -330,6 +374,7 @@ export class HyperliquidMarketStream {
     now: number,
   ): Subscription | null {
     const { key, subscription, fromAnswer } = spec;
+    this.makeRoom(now);
     if (this.subs.size >= MAX_SUBSCRIPTIONS) return null;
     if (this.socket === null) {
       if (now - this.closedAtMs < this.reconnectMs) return null;
@@ -341,6 +386,7 @@ export class HyperliquidMarketStream {
       subscription,
       liveSinceMs: null,
       askedMs: now,
+      subscribedMs: now,
       fromAnswer,
       book: null,
       trades: null,
@@ -380,6 +426,7 @@ export class HyperliquidMarketStream {
             subscription: { type: 'l2Book', coin },
             liveSinceMs: null,
             askedMs: openedAt,
+            subscribedMs: openedAt,
             fromAnswer: false,
             book: null,
             trades: null,
@@ -414,10 +461,8 @@ export class HyperliquidMarketStream {
       return;
     }
     for (const sub of this.subs.values()) {
-      if (sub.subscription.type === 'l2Book' && this.hasBookWatchers(sub.subscription.coin)) continue;
-      if (now - sub.askedMs < IDLE_MS) continue;
-      this.subs.delete(sub.key);
-      if (this.socket.open) this.send({ method: 'unsubscribe', subscription: sub.subscription });
+      const kept = KEPT_INTERVALS.has(sub.subscription.interval ?? '');
+      if (this.idle(sub, now, kept ? KEPT_IDLE_MS : IDLE_MS)) this.unsubscribe(sub);
     }
     if (this.subs.size === 0 && !this.hasAnyBookWatchers()) {
       this.drop('venue market stream idle', false);
@@ -425,6 +470,24 @@ export class HyperliquidMarketStream {
       return;
     }
     if (this.socket.open) this.send({ method: 'ping' });
+  }
+
+  /** Nobody asked for it in `forMs`, and no book watcher holds it. */
+  private idle(sub: Subscription, now: number, forMs: number): boolean {
+    if (sub.subscription.type === 'l2Book' && this.hasBookWatchers(sub.subscription.coin)) return false;
+    return now - sub.askedMs >= forMs;
+  }
+
+  private unsubscribe(sub: Subscription): void {
+    this.subs.delete(sub.key);
+    if (this.socket?.open) this.send({ method: 'unsubscribe', subscription: sub.subscription });
+  }
+
+  /** At the cap, a new subscription takes the place of the one idle longest: a kept series never shuts out a market on screen. */
+  private makeRoom(now: number): void {
+    if (this.subs.size < MAX_SUBSCRIPTIONS) return;
+    const [oldest] = [...this.subs.values()].filter((s) => this.idle(s, now, IDLE_MS)).sort((a, b) => a.askedMs - b.askedMs);
+    if (oldest) this.unsubscribe(oldest);
   }
 
   private notifyAllBookWatchers(reason: string): void {
@@ -438,6 +501,7 @@ export class HyperliquidMarketStream {
     const socket = this.socket;
     this.socket = null;
     this.subs.clear();
+    for (const key of Array.from(this.waiting.keys())) this.release(key);
     this.stopTicks?.();
     this.stopTicks = null;
     this.closedAtMs = this.now();
@@ -476,7 +540,10 @@ export class HyperliquidMarketStream {
         if (!isObj(payload) || payload.method !== 'subscribe') return;
         const key = keyOfSubscription(payload.subscription);
         const sub = key === null ? undefined : this.subs.get(key);
-        if (sub && sub.liveSinceMs === null) sub.liveSinceMs = now;
+        if (sub && sub.liveSinceMs === null) {
+          sub.liveSinceMs = now;
+          this.release(sub.key);
+        }
         return;
       }
       case 'l2Book': {

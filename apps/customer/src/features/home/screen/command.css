@@ -92,6 +92,8 @@
 }
 .hm-chart-note p {
   position: relative;
+  padding-inline: 0.5rem;
+  background: var(--lit-solid-bg);
 }
 
 /* The markets panel. */
@@ -266,7 +268,7 @@
   flex: 1;
   font-size: var(--lit-type-label-size);
   font-weight: 500;
-  color: var(--lit-text-2);
+  color: var(--lit-text-1);
 }
 .hm-started-next {
   display: grid;
@@ -333,8 +335,14 @@
 
 /* Side panels' titles: Home A's quiet panel heads, not page headings. */
 .hm-rail-sec h2 {
-  font-size: 1.0625rem;
-  line-height: 1.4;
+  font-size: var(--lit-type-heading-size);
+  line-height: var(--lit-type-heading-line);
+  font-weight: var(--lit-type-heading-weight);
+  letter-spacing: var(--lit-type-heading-tracking);
+}
+.hm-rail-sec h3 {
+  font-size: var(--lit-type-body-size);
+  line-height: var(--lit-type-body-line);
   font-weight: 600;
   letter-spacing: 0;
 }

@@ -55,6 +55,7 @@ describe('shared venue reads', () => {
       ['openOrders', READ_FRESH_MS.heavy],
       ['meta', READ_FRESH_MS.slow],
       ['historicalOrders', READ_FRESH_MS.history],
+      ['portfolio', READ_FRESH_MS.history],
       ['userFees', READ_FRESH_MS.rare],
       ['maxBuilderFee', READ_FRESH_MS.rare],
       ['extraAgents', READ_FRESH_MS.rare],
