@@ -57,7 +57,17 @@
  */
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { appendFileSync, copyFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
@@ -212,7 +222,8 @@ export function judgeVitest(absFile, reports) {
   const tests = entries.flatMap((e) => e.assertionResults ?? []);
   const failed = tests.filter((t) => t.status === 'failed');
   const caught = failed.find((t) => (t.failureMessages ?? []).some(ownVitestCheck));
-  if (caught) return { state: 'caught', why: `${caught.fullName}: ${firstLine(caught.failureMessages.find(ownVitestCheck))}` };
+  if (caught)
+    return { state: 'caught', why: `${caught.fullName}: ${firstLine(caught.failureMessages.find(ownVitestCheck))}`, case: caught.fullName };
   const fileError = entries.map((e) => firstLine(e.message)).find(Boolean);
   if (fileError && !tests.length) return { state: 'not-loaded', why: fileError };
   if (failed.length)
@@ -228,7 +239,7 @@ export function judgeNode(absFile, lines) {
   const own = (e) => e.error && (e.error.code === 'ERR_ASSERTION' || OWN_CHECK.test(e.error.name));
   // A skipped or TODO test's failure is not a check: node:test lets it fail and the run pass.
   const caught = events.find((e) => !e.passed && !e.skipped && own(e));
-  if (caught) return { state: 'caught', why: `${caught.name}: ${caught.error.name}: ${caught.error.message}` };
+  if (caught) return { state: 'caught', why: `${caught.name}: ${caught.error.name}: ${caught.error.message}`, case: caught.name };
   const failed = events.filter((e) => !e.passed && !e.skipped);
   // A file that could not load is one failure named after the file, and no test of it ran.
   const fileLevel = failed.find((e) => absFile.endsWith(`/${e.name}`) || e.name === absFile);
@@ -263,7 +274,10 @@ export function agreed(result, statuses) {
  * where a failure no single run vouches for is not shown failing. Pure.
  */
 export function judgeVitestRuns(absFile, runs) {
-  const caught = runs.map((r) => agreed(judgeVitest(absFile, [r.report]), [r.status])).find((r) => r.state === 'caught');
+  // The config whose run caught it is kept: a replay runs that config again on the fix (passedOnFix).
+  const caught = runs
+    .map((r, config) => ({ ...agreed(judgeVitest(absFile, [r.report]), [r.status]), config }))
+    .find((r) => r.state === 'caught');
   if (caught) return caught;
   return agreed(
     judgeVitest(
@@ -416,15 +430,36 @@ export function buildFilter(name, isApp) {
   return `${name}${isApp ? '^' : ''}...`;
 }
 
-function runVitestPackage(pkg, files, out) {
-  const results = [];
+/** What a package's tests import: its dependencies' dist (an app's tests run from source), built from the checkout. */
+function buildFor(pkg) {
   const isApp = relative(ROOT, pkg.dir).startsWith('apps/');
   const name = pkg.json.name;
-  if (name && pkg.dir !== ROOT) {
-    // What its tests import: its dependencies' dist (an app's tests run from source), built from the base.
-    const build = run('pnpm', ['turbo', 'run', 'build', `--filter=${buildFilter(name, isApp)}`], ROOT);
-    if (build.status !== 0) return files.map((file) => ({ file, state: 'not-loaded', why: 'the base does not build' }));
-  }
+  if (!name || pkg.dir === ROOT) return true;
+  return run('pnpm', ['turbo', 'run', 'build', `--filter=${buildFilter(name, isApp)}`], ROOT).status === 0;
+}
+
+/** One vitest run of one file under one config (none: the package's default), with its JSON report and exit status. */
+function vitestRun(pkg, rel, config, report) {
+  const r = run(
+    'pnpm',
+    [
+      'exec',
+      'vitest',
+      'run',
+      ...(config ? ['--config', config] : []),
+      '--passWithNoTests',
+      '--reporter=json',
+      `--outputFile=${report}`,
+      rel,
+    ],
+    pkg.dir,
+  );
+  return { report: readJson(report), status: r.status };
+}
+
+function runVitestPackage(pkg, files, out) {
+  const results = [];
+  if (!buildFor(pkg)) return files.map((file) => ({ file, state: 'not-loaded', why: 'the base does not build' }));
   const tsconfig = ['tsconfig.test.json', 'tsconfig.json'].find((c) => existsSync(join(pkg.dir, c)));
   const configs = vitestConfigs(pkg.json.scripts?.test);
   for (const file of files) {
@@ -447,30 +482,14 @@ function runVitestPackage(pkg, files, out) {
         rmSync(probe, { force: true });
       }
     }
-    const runs = configs.map((config, i) => {
-      const report = join(out, `${file.replaceAll('/', '_')}.${i}.json`);
-      const r = run(
-        'pnpm',
-        [
-          'exec',
-          'vitest',
-          'run',
-          ...(config ? ['--config', config] : []),
-          '--passWithNoTests',
-          '--reporter=json',
-          `--outputFile=${report}`,
-          rel,
-        ],
-        pkg.dir,
-      );
-      return { report: readJson(report), status: r.status };
-    });
-    results.push({ file, ...judgeVitestRuns(join(ROOT, file), runs), statuses: runs.map((r) => r.status) });
+    const runs = configs.map((config, i) => vitestRun(pkg, rel, config, join(out, `${file.replaceAll('/', '_')}.${i}.json`)));
+    results.push({ file, ...judgeVitestRuns(join(ROOT, file), runs) });
   }
   return results;
 }
 
-function runNode(file, out) {
+/** One node:test run of one file, with its reporter's lines and exit status. */
+function nodeRun(file, out) {
   const reporter = join(out, 'reporter.mjs');
   const report = join(out, `${file.replaceAll('/', '_')}.node.jsonl`);
   const r = run(
@@ -491,7 +510,12 @@ function runNode(file, out) {
         .filter(Boolean)
         .map((l) => JSON.parse(l))
     : [];
-  return { file, ...agreed(judgeNode(join(ROOT, file), lines), [r.status]), statuses: [r.status] };
+  return { lines, status: r.status };
+}
+
+function runNode(file, out) {
+  const { lines, status } = nodeRun(file, out);
+  return { file, ...agreed(judgeNode(join(ROOT, file), lines), [status]) };
 }
 
 /**
@@ -727,6 +751,7 @@ function check(issue, base, { onFix = false } = {}) {
   const proof = generatedProof(changed);
   const code = proof ? [] : changed.filter((c) => !isTestPath(c.path));
   const tests = proof ? [] : changed.filter((c) => c.status !== 'D' && isTestPath(c.path));
+  const head = git(['rev-parse', 'HEAD']).trim();
   const out = mkdtempSync(join(tmpdir(), 'bug-test-base-'));
   // The reporter runs from there: a change that adds it has it removed from the checkout below.
   copyFileSync(REPORTER, join(out, 'reporter.mjs'));
@@ -737,34 +762,41 @@ function check(issue, base, { onFix = false } = {}) {
   // Every changed file a test: nothing goes back, so the base is the head; each test is named, not run (see the top).
   const testOnly = !proof && code.length === 0;
   try {
-    for (const c of code) {
-      if (c.status === 'A') rmSync(join(ROOT, c.path), { force: true });
-      else git(['checkout', base, '--', c.path]);
+    try {
+      for (const c of code) {
+        if (c.status === 'A') rmSync(join(ROOT, c.path), { force: true });
+        else git(['checkout', base, '--', c.path]);
+      }
+      const vitest = new Map();
+      for (const t of tests) {
+        const text = readFileSync(join(ROOT, t.path), 'utf8');
+        const pkg = packageOf(t.path);
+        const kind = kindOf(t.path, text, pkg.json);
+        if (kind === null) continue;
+        if (testOnly) results.push({ file: t.path });
+        else if (kind === 'node') results.push(runNode(t.path, out));
+        else if (kind === 'vitest') vitest.set(pkg.dir, { pkg, files: [...(vitest.get(pkg.dir)?.files ?? []), t.path] });
+        else results.push({ file: t.path, state: 'gap', why: kind.gap });
+      }
+      for (const { pkg, files } of vitest.values()) results.push(...runVitestPackage(pkg, files, out));
+    } finally {
+      for (const c of code) {
+        if (c.status === 'D') rmSync(join(ROOT, c.path), { force: true });
+        else git(['checkout', 'HEAD', '--', c.path]);
+      }
+      git(['reset', '--quiet']);
     }
-    const vitest = new Map();
-    for (const t of tests) {
-      const text = readFileSync(join(ROOT, t.path), 'utf8');
-      const pkg = packageOf(t.path);
-      const kind = kindOf(t.path, text, pkg.json);
-      if (kind === null) continue;
-      if (testOnly) results.push({ file: t.path });
-      else if (kind === 'node') results.push(runNode(t.path, out));
-      else if (kind === 'vitest') vitest.set(pkg.dir, { pkg, files: [...(vitest.get(pkg.dir)?.files ?? []), t.path] });
-      else results.push({ file: t.path, state: 'gap', why: kind.gap });
+    if (onFix) {
+      // A merged fix's replay (--install) runs an old merge commit on today's runtime: a test that has rotted since (a date,
+      // a runtime, a setup it no longer gets) fails on both sides by its own check. So each caught file runs again on the
+      // fix itself, the merge commit whole and nothing of the first run left, and stays caught only if the very case that
+      // caught it passes there, in the config that caught it (the stuck ruling on #4322; GPT's first read of #13270).
+      isolate(head);
+      const fixOut = join(out, 'fix');
+      mkdirSync(fixOut);
+      copyFileSync(REPORTER, join(fixOut, 'reporter.mjs'));
+      for (let i = 0; i < results.length; i += 1) results[i] = onTheFix(results[i], fixOut);
     }
-    for (const { pkg, files } of vitest.values()) results.push(...runVitestPackage(pkg, files, out));
-  } finally {
-    for (const c of code) {
-      if (c.status === 'D') rmSync(join(ROOT, c.path), { force: true });
-      else git(['checkout', 'HEAD', '--', c.path]);
-    }
-    git(['reset', '--quiet']);
-  }
-  try {
-    // A merged fix's replay (--install) runs an old merge commit on today's runtime: a test that has rotted since (a date,
-    // a runtime, a setup it no longer gets) fails on both sides by its own check. So each caught file runs again on the
-    // fix itself, the checkout as it now stands, and stays caught only if it passes there (the stuck ruling on #4322).
-    if (onFix) for (let i = 0; i < results.length; i += 1) results[i] = onTheFix(results[i], out);
   } finally {
     rmSync(out, { recursive: true, force: true });
   }
@@ -790,21 +822,63 @@ function check(issue, base, { onFix = false } = {}) {
   return v.ok;
 }
 
-/** A result caught on the code before the fix, judged again by running its file on the fix: caught only if it passes there. */
-function onTheFix(result, out) {
-  if (result.state !== 'caught') return result;
-  const pkg = packageOf(result.file);
-  const kind = kindOf(result.file, readFileSync(join(ROOT, result.file), 'utf8'), pkg.json);
-  const again = kind === 'node' ? runNode(result.file, out) : runVitestPackage(pkg, [result.file], out)[0];
-  return passedOnFix(result, again);
+/**
+ * The checkout made the fix's own commit again after the run on the code before it, for a replay only: every tracked file
+ * back as `head` has it, and every untracked or ignored file gone (a `dist` the base's build wrote, a file a test wrote),
+ * but the merge commit's install (`node_modules`), less the caches a run writes there. It throws if the tree is not then
+ * exactly `head`.
+ */
+function isolate(head) {
+  git(['reset', '--quiet', '--hard', head]);
+  git(['clean', '-ffdxq', '-e', 'node_modules']);
+  const dirs = new Set(['.', ...git(['ls-files', '*package.json']).split('\n').filter(Boolean).map(dirname)]);
+  for (const dir of dirs)
+    for (const cache of ['.vite', '.vitest', '.cache']) rmSync(join(ROOT, dir, 'node_modules', cache), { recursive: true, force: true });
+  const now = git(['rev-parse', 'HEAD']).trim();
+  const left = git(['status', '--porcelain', '--untracked-files=all']).trim();
+  if (now !== head || left)
+    throw new Error(`the checkout is not the fix's own commit ${head.slice(0, 12)} after the run on the code before it`);
 }
 
-/** `again`: the same file's result on the fix. It passes there only by its runner's word and every run's own exit 0. Pure. */
+/** A result caught on the code before the fix, judged again by running the case that caught it on the fix itself. */
+function onTheFix(result, out) {
+  if (result.state !== 'caught') return result;
+  const abs = join(ROOT, result.file);
+  const pkg = packageOf(result.file);
+  const kind = kindOf(result.file, readFileSync(abs, 'utf8'), pkg.json);
+  if (kind === 'node') {
+    const { lines, status } = nodeRun(result.file, out);
+    const cases = lines.filter((e) => !e.file || e.file === abs).map((e) => ({ name: e.name, passed: e.passed && !e.skipped }));
+    return passedOnFix(result, { cases, statuses: [status] });
+  }
+  const config = vitestConfigs(pkg.json.scripts?.test)[result.config];
+  if (!Number.isInteger(result.config) || config === undefined)
+    return passedOnFix(result, { why: 'the config that caught it is not known' });
+  if (!buildFor(pkg)) return passedOnFix(result, { why: 'the fix does not build' });
+  const { report, status } = vitestRun(pkg, relative(pkg.dir, abs), config, join(out, `${result.file.replaceAll('/', '_')}.fix.json`));
+  const cases = (report?.testResults ?? [])
+    .filter((t) => t.name === abs)
+    .flatMap((t) => t.assertionResults ?? [])
+    .map((t) => ({ name: t.fullName, passed: t.status === 'passed' }));
+  return passedOnFix(result, { cases, statuses: [status] });
+}
+
+/**
+ * `again`: the run on the fix of the config that caught `result`, as `{ cases: [{ name, passed }], statuses }`. The case
+ * that caught it (`result.case`) must have run and passed there, every time it ran, not skipped, and the run exited 0: a
+ * pass of the file as a whole, another case's or another config's, is not it. Pure.
+ */
 export function passedOnFix(result, again) {
   const statuses = again?.statuses ?? [];
-  if (again?.state === 'passes' && statuses.length && statuses.every((s) => s === 0)) return { ...result, onFix: true };
+  const mine = result.case == null ? [] : (again?.cases ?? []).filter((c) => c.name === result.case);
+  if (mine.length && mine.every((c) => c.passed) && statuses.length && statuses.every((s) => s === 0)) return { ...result, onFix: true };
   const why =
-    again?.state === 'passes' ? 'its run on the fix did not exit cleanly' : `on the fix: ${again?.why ?? again?.state ?? 'not run'}`;
+    again?.why ??
+    (!mine.length
+      ? `on the fix, its case "${result.case}" did not run`
+      : !mine.every((c) => c.passed)
+        ? `on the fix, its case "${result.case}" did not pass`
+        : 'its run on the fix did not exit cleanly');
   return { ...result, state: 'fails-on-fix', why };
 }
 
