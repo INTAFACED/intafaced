@@ -29,6 +29,7 @@ import {
   type RunAction,
 } from '../../../features/trade/venue/VenueKit';
 import { futuresRoutesCopy } from './routes-copy';
+import { BuilderFeeAmount, carriesBuilderFee } from '../../../features/trade/venue/VenueReview';
 import { approvalAtConfirm, approvalState } from './venue-routes-logic';
 import { useChecklistHold } from './PreTradeChecklist';
 import type { Checklist } from './pre-trade-checklist';
@@ -367,7 +368,7 @@ export function RoutedReview({
   const venue = useVenueApi();
   const chosen = route.chosen;
   const p = chosen?.preview.value ?? null;
-  const carries = p ? !(p.builderFee.known && /^0(\.0+)?$/.test(p.builderFee.value.amount)) : false;
+  const carries = p ? carriesBuilderFee(p) : false;
   const approval = useVenueRead(
     (signal) => (chosen && carries ? venue.builderFeeApproval(owner, signal, chosen.venueId) : Promise.resolve(null)),
     `route-approval:${chosen?.venueId ?? ''}:${owner}`,
@@ -499,14 +500,7 @@ export function RoutedReview({
               <div>
                 <dt>{t('Our builder fee')}</dt>
                 <dd className="lt-num" data-line="builder-fee">
-                  {!carries ? (
-                    t('Builder none spot buy')
-                  ) : (
-                    <>
-                      <Known value={p!.builderFee.known ? { known: true, value: p!.builderFee.value.amount } : { known: false }} />{' '}
-                      {p!.builderFee.known ? p!.builderFee.value.asset : ''}
-                    </>
-                  )}
+                  <BuilderFeeAmount preview={p!} />
                 </dd>
               </div>
               <div>
