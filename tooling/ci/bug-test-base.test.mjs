@@ -1007,3 +1007,80 @@ test("a merged fix's replay judges a comments-only fix as the live job does: the
     r.done();
   }
 });
+
+// The stuck ruling on #4322: a replay runs an old merge commit on today's runtime, so its caught tests run on the fix too.
+const passedOnFix = added('passedOnFix');
+const replay = (r, bin) =>
+  spawnSync('node', [SCRIPT, '--issue', '9', '--base', 'HEAD^1', '--install'], {
+    cwd: r.dir,
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+  });
+const withPnpm = () => {
+  const bin = mkdtempSync(join(tmpdir(), 'bug-test-base-bin-'));
+  // The merge commit's install, stood in for: the replay installs before it judges (--install).
+  writeFileSync(join(bin, 'pnpm'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  return bin;
+};
+const BOTH = /fails on the code before this fix and passes on the fix, by its own check/;
+
+test("a replayed fix's caught test is run on the fix too, and is shown in the replay's words only when it passes there", () => {
+  const r = repo();
+  const bin = withPnpm();
+  try {
+    r.commit(
+      { ...FIX, 'lib/sum.test.mjs': `${header}import { sum } from './sum.mjs';\ntest('sum', () => assert.equal(sum(1, 2), 3));\n` },
+      'fix',
+    );
+    const out = replay(r, bin);
+    assert.equal(out.status, 0, out.stdout + out.stderr);
+    assert.match(
+      out.stdout,
+      /::notice::`lib\/sum\.test\.mjs` fails on the code before this fix and passes on the fix, by its own check \(sum: AssertionError/,
+    );
+    assert.equal(r.git('status', '--porcelain'), '');
+    // The open pull request's job is unchanged: no run on the fix, the live words.
+    const live = r.run();
+    assert.equal(live.status, 0, live.stdout);
+    assert.match(live.stdout, /::notice::`lib\/sum\.test\.mjs` fails on the code before this fix, by its own check \(sum: AssertionError/);
+    assert.doesNotMatch(live.stdout, BOTH);
+  } finally {
+    rmSync(bin, { recursive: true, force: true });
+    r.done();
+  }
+});
+
+test('planted: a replayed test that fails by its own assertion before the fix and after it is not credited', () => {
+  const r = repo();
+  const bin = withPnpm();
+  try {
+    // Rotted: it asks for 5, the code before the fix gives 4 and the fix gives 3, so it fails by its own assertion on both.
+    r.commit(
+      { ...FIX, 'lib/sum.test.mjs': `${header}import { sum } from './sum.mjs';\ntest('sum', () => assert.equal(sum(1, 2), 5));\n` },
+      'fix whose test fails on both sides',
+    );
+    const out = replay(r, bin);
+    assert.equal(out.status, 1, out.stdout + out.stderr);
+    assert.doesNotMatch(out.stdout, BOTH);
+    assert.doesNotMatch(out.stdout, /::notice::`lib\/sum\.test\.mjs` fails on the code before this fix/);
+    assert.match(
+      out.stdout,
+      /::error::`lib\/sum\.test\.mjs` fails on the code before this fix by its own check, but does not pass on the fix itself \(on the fix: sum: AssertionError/,
+    );
+    assert.equal(r.git('status', '--porcelain'), '');
+  } finally {
+    rmSync(bin, { recursive: true, force: true });
+    r.done();
+  }
+});
+
+test('a test passes on the fix only by its runner and every run exiting 0', () => {
+  const caught = { file: 'a.test.mjs', state: 'caught', why: 'sum: AssertionError: 4 !== 3' };
+  assert.deepEqual(passedOnFix(caught, { state: 'passes', statuses: [0] }), { ...caught, onFix: true });
+  assert.equal(passedOnFix(caught, { state: 'passes', statuses: [0, null] }).state, 'fails-on-fix', 'a run with no exit status');
+  assert.equal(passedOnFix(caught, { state: 'passes', statuses: [1] }).state, 'fails-on-fix', 'a report that says passed beside a red run');
+  assert.equal(passedOnFix(caught, { state: 'passes', statuses: [] }).state, 'fails-on-fix', 'no run');
+  assert.equal(passedOnFix(caught, { state: 'caught', why: 'x', statuses: [1] }).state, 'fails-on-fix');
+  assert.equal(passedOnFix(caught, { state: 'other-error', why: 'x: TypeError', statuses: [1] }).state, 'fails-on-fix');
+  assert.equal(passedOnFix(caught, undefined).state, 'fails-on-fix');
+});

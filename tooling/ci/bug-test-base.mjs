@@ -326,7 +326,14 @@ export function verdict({ issue, results, testOnly = false, generated = null }) 
     return { ok: true, lines };
   }
   for (const r of results) {
-    if (r.state === 'caught') say('notice', `\`${r.file}\` fails on the code before this fix, by its own check (${r.why}).`);
+    if (r.state === 'caught' && r.onFix)
+      say('notice', `\`${r.file}\` fails on the code before this fix and passes on the fix, by its own check (${r.why}).`);
+    else if (r.state === 'caught') say('notice', `\`${r.file}\` fails on the code before this fix, by its own check (${r.why}).`);
+    else if (r.state === 'fails-on-fix')
+      say(
+        'error',
+        `\`${r.file}\` fails on the code before this fix by its own check, but does not pass on the fix itself (${r.why}), so it is not shown to catch #${issue}: a test that fails on both proves nothing.`,
+      );
     else if (r.state === 'passes')
       say('error', `\`${r.file}\` passes on the code before this fix, so it does not catch #${issue}. Make it fail on the base.`);
     else if (r.state === 'not-loaded')
@@ -458,7 +465,7 @@ function runVitestPackage(pkg, files, out) {
       );
       return { report: readJson(report), status: r.status };
     });
-    results.push({ file, ...judgeVitestRuns(join(ROOT, file), runs) });
+    results.push({ file, ...judgeVitestRuns(join(ROOT, file), runs), statuses: runs.map((r) => r.status) });
   }
   return results;
 }
@@ -484,7 +491,7 @@ function runNode(file, out) {
         .filter(Boolean)
         .map((l) => JSON.parse(l))
     : [];
-  return { file, ...agreed(judgeNode(join(ROOT, file), lines), [r.status]) };
+  return { file, ...agreed(judgeNode(join(ROOT, file), lines), [r.status]), statuses: [r.status] };
 }
 
 /**
@@ -702,7 +709,7 @@ export function commentOnly(base, changedStatus) {
   });
 }
 
-function check(issue, base) {
+function check(issue, base, { onFix = false } = {}) {
   if (git(['status', '--porcelain', '--untracked-files=no']).trim())
     throw new Error('the checkout has changes of its own; run this on a clean checkout of the change');
   const changed = git(['diff', '--name-status', '--no-renames', base, 'HEAD'])
@@ -752,6 +759,13 @@ function check(issue, base) {
       else git(['checkout', 'HEAD', '--', c.path]);
     }
     git(['reset', '--quiet']);
+  }
+  try {
+    // A merged fix's replay (--install) runs an old merge commit on today's runtime: a test that has rotted since (a date,
+    // a runtime, a setup it no longer gets) fails on both sides by its own check. So each caught file runs again on the
+    // fix itself, the checkout as it now stands, and stays caught only if it passes there (the stuck ruling on #4322).
+    if (onFix) for (let i = 0; i < results.length; i += 1) results[i] = onTheFix(results[i], out);
+  } finally {
     rmSync(out, { recursive: true, force: true });
   }
   const v = verdict({ issue, results, testOnly, generated: proof && { files: changed.map((c) => c.path), checks: proof } });
@@ -774,6 +788,24 @@ function check(issue, base) {
   // The summary holds test names and errors: fenced, so none of their lines is read as a command (#4322).
   process.stdout.write(fenced(summary.join('\n')));
   return v.ok;
+}
+
+/** A result caught on the code before the fix, judged again by running its file on the fix: caught only if it passes there. */
+function onTheFix(result, out) {
+  if (result.state !== 'caught') return result;
+  const pkg = packageOf(result.file);
+  const kind = kindOf(result.file, readFileSync(join(ROOT, result.file), 'utf8'), pkg.json);
+  const again = kind === 'node' ? runNode(result.file, out) : runVitestPackage(pkg, [result.file], out)[0];
+  return passedOnFix(result, again);
+}
+
+/** `again`: the same file's result on the fix. It passes there only by its runner's word and every run's own exit 0. Pure. */
+export function passedOnFix(result, again) {
+  const statuses = again?.statuses ?? [];
+  if (again?.state === 'passes' && statuses.length && statuses.every((s) => s === 0)) return { ...result, onFix: true };
+  const why =
+    again?.state === 'passes' ? 'its run on the fix did not exit cleanly' : `on the fix: ${again?.why ?? again?.state ?? 'not run'}`;
+  return { ...result, state: 'fails-on-fix', why };
 }
 
 async function main(argv) {
@@ -801,7 +833,7 @@ async function main(argv) {
     if (deps.length) throw new Error(`the fix changes ${deps.join(', ')}: the code before it would run on the fix's dependencies`);
     if (run('pnpm', ['install', '--frozen-lockfile'], ROOT).status !== 0) throw new Error("the fix's merge commit does not install");
   }
-  if (!check(Number(issue), arg('--base') ?? 'HEAD^1')) process.exitCode = 1;
+  if (!check(Number(issue), arg('--base') ?? 'HEAD^1', { onFix: argv.includes('--install') })) process.exitCode = 1;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
