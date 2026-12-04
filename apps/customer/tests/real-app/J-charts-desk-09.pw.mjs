@@ -11,7 +11,8 @@ import { answerAfterNavigation } from './navigation.mjs';
 // TEST prices worked from what Edge serves for BTC/USDT, never typed in.
 const J = 'J-charts-desk-09';
 const ALERTS = '/notifications?view=alerts';
-// svc-notify sweeps every minute (ALERT_SWEEP_INTERVAL_MS, services/svc-notify/src/alerts/service.ts).
+// svc-notify sweeps every 3 s (ALERT_SWEEP_INTERVAL_MS, services/svc-notify/src/alerts/service.ts); this is the wait a
+// step allows for a sweep to come round, with room for a slow stack.
 const SWEEP_MS = 60_000;
 
 test.describe.configure({ mode: 'serial' });
@@ -706,37 +707,32 @@ test(`${J} #7 creates one alert for every market in a watchlist; a market added 
   await expect(rule).toHaveAttribute('data-status', 'active');
   await expect(rule).toContainText(`At or above ${level} · ETH/USDT, BTC/USDT`);
 
-  // A market added to the list later: the next sweep gives it the same alert, once. The add is made right after a sweep
-  // has finished, so it lands well inside one sweep interval and "the next sweep" is the next one svc-notify finishes.
-  const sweptFirst = await lastSweepAt();
-  await expect.poll(lastSweepAt, { timeout: SWEEP_MS + 15_000, intervals: [1_000] }).not.toBe(sweptFirst);
-  const before = await lastSweepAt();
+  // A market added to the list later: the next sweep gives it the same alert, once. The sweep runs every few seconds, so
+  // "the next sweep" is the first one to start after the add: a sweep already running when the add landed may have read
+  // the list before it, so that one finishes first and the next one finishes second.
+  const addedFrom = Date.now();
   await addToWatchlist('IFC/USDT');
-  // Still before the next sweep: the list's new market has no alert yet, so nothing but a sweep can add it.
-  await page.goto(ALERTS);
-  await expect(marketSelect()).toBeEnabled();
-  await expect(ruleRows()).toHaveCount(2);
-  expect(await lastSweepAt(), 'no sweep ran between the add and that read').toBe(before);
-  // The next sweep finishes.
-  await expect.poll(lastSweepAt, { timeout: SWEEP_MS + 15_000, intervals: [1_000] }).not.toBe(before);
+  const afterAdd = await lastSweepAt();
+  await expect.poll(lastSweepAt, { timeout: SWEEP_MS + 15_000, intervals: [250] }).not.toBe(afterAdd);
+  const first = await lastSweepAt();
+  await expect.poll(lastSweepAt, { timeout: SWEEP_MS + 15_000, intervals: [250] }).not.toBe(first);
   const next = await lastSweepAt();
-  // Read right after that one sweep, before another can run: the service now holds three alerts of the rule, and the
-  // one for the added market was made by that sweep (after the sweep before it, no later than its end).
+  // The service now holds three alerts of the rule; the one for the added market was made after the add, by the next sweep.
   const listed = await answerAfterNavigation(
     page,
     (r) => /notify\.alerts\b/.test(r.url()) && r.request().method() === 'GET' && r.ok(),
-    () => page.reload(),
+    () => page.goto(ALERTS),
   );
   const ofRule = alertsIn(await (await listed).json()).filter((a) => cents(a.targetPrice) === cents(level));
-  expect(await lastSweepAt(), 'read before the sweep after it').toBe(next);
   expect(ofRule, 'one alert per market of the list').toHaveLength(3);
-  const added = ofRule.filter((a) => Date.parse(a.createdAt) > Date.parse(before));
-  expect(added, 'exactly one alert made since the sweep before the add').toHaveLength(1);
+  const added = ofRule.filter((a) => Date.parse(a.createdAt) >= addedFrom);
+  expect(added, 'exactly one alert made since the add').toHaveLength(1);
   // On a market of its own: the two first alerts' markets are the list's first two, so this one is the added market.
   const earlier = ofRule.filter((a) => a !== added[0]).map((a) => a.marketId);
   expect(new Set(earlier).size, 'the first two alerts are on two markets').toBe(2);
   expect(earlier, `the new alert's market (${added[0].marketId}) is not one of the first two`).not.toContain(added[0].marketId);
   expect(Date.parse(added[0].createdAt), `made by the sweep that finished at ${next}`).toBeLessThanOrEqual(Date.parse(next));
+  await expect(marketSelect()).toBeEnabled();
   expect(added[0].status).toBe('active');
   await expect(ruleRows()).toHaveCount(3);
   expect(await marketsOfRule()).toEqual(['BTC/USDT', 'ETH/USDT', 'IFC/USDT']);
