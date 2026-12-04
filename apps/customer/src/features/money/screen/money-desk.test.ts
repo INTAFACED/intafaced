@@ -29,4 +29,9 @@ describe('Money draws on the desk kit only', () => {
     expect(read('./TaxEffects.tsx')).toContain('className="lt-stack money-tax-effect"');
     expect(read('./pnl/time-line.tsx')).toContain('className="lt-actions money-range"');
   });
+
+  it('never caps a column of the Assets page, so Movers shows whole when scrolled to (J-portfolio-01 #7)', () => {
+    const css = read('./money-desk.css').replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(css).not.toMatch(/lt-page-(?:grid|col)/);
+  });
 });

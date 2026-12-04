@@ -3,23 +3,6 @@
  * rows, heads, controls and faces are the kit's own parts; this sheet only places them. Unlayered, as the kit's sheets are.
  */
 
-/* Assets on a computer: the two rails dock beside the middle column as the desk's panels do, each the screen's height and
-   scrolling on its own, so neither runs on far below the middle. */
-@container lt-page (min-width: 80rem) {
-  :root .lt-page-grid[data-template='assets'] {
-    align-items: start;
-  }
-  :root .lt-page-grid[data-template='assets'] > .lt-page-col[data-span='all'],
-  :root .lt-page-grid[data-template='assets'] > .lt-page-col:last-child:not([data-span]) {
-    position: sticky;
-    inset-block-start: calc(var(--lit-topbar-h) + 0.5rem);
-    max-block-size: calc(100dvh - var(--lit-topbar-h) - 1rem);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scrollbar-width: thin;
-  }
-}
-
 /* Activity: the filters are one toolbar row, as the desk's tables have, each control the kit's height; a window too
    narrow for them all scrolls the row sideways instead of wrapping it. */
 @media (min-width: 64em) {
