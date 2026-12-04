@@ -424,7 +424,7 @@ describe('/trade/perps, the new perp desk', () => {
     act(() => root!.unmount());
     root = null;
     render(perps());
-    // The desk's ticket opens on Limit, as the redesign does (#12898); today's opens on Market, so its worst price is one press away.
+    // The desk's ticket opens on Limit, as the redesign does; today's opens on Market, so its worst price is one press away.
     const shownOnLimit = shownToday.filter((e) => found(host, e));
     press([...host.querySelectorAll('[data-testid="venue-order-types"] button')].find((b) => b.textContent === 'Market'));
     const missing = shownToday
