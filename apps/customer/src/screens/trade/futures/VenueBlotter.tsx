@@ -521,7 +521,6 @@ const POSITION_SORT: DeskSortKeys<VenuePosition> = {
   liquidation: { type: 'decimal', value: (row) => (row.liquidationPrice.known ? row.liquidationPrice.value : null) },
 };
 
-/** The share of a position the percent box asks to close: a whole number from 1 to 100, or null for anything else. */
 function closePart(percent: string): number | null {
   if (!/^\d+$/.test(percent.trim())) return null;
   const part = Number(percent);
