@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { VenueMarket } from '../../../features/trade/venue-api';
 import { venueMarketSchema } from '../../../features/trade/venue-api';
 import { VenueMarketRules } from './VenueMarketRules';
-import { bpsAsPercent, intentOf, ticketProblem, unpublishedRules, type TicketFields } from './venue-desk';
+import { bpsAsPercent, intentOf, ticketProblem, unpublishedRules, valuedAt, type TicketFields } from './venue-desk';
 
 // J-cex-spot-04 #2 #6 on the venue spot desk: the market's rules as the venue publishes them, with the venue named, and a
 // spot ticket that takes no order while the venue publishes no smallest order value, band or open-order cap. TEST figures.
@@ -106,5 +106,33 @@ describe('orders below the venue’s smallest order value are refused before pre
     expect(intentOf(smallBuy, MARKET, '20', 'order:0xowner:rul-usdc:mb', true)).toBeNull();
     const lowBoundSell: TicketFields = { side: 'sell', type: 'market', price: '', amount: '0.75' };
     expect(ticketProblem(lowBoundSell, MARKET, '0.1', true)).toBeNull();
+  });
+});
+
+describe('a buy priced above the market is judged at the price it fills at, as the venue judges it (#13529)', () => {
+  // TEST figures from the report: buy 2 at 5.1 (10.2 USDC) while the best ask is 4.5795 (9.159 USDC): the venue refuses it.
+  const above: TicketFields = { side: 'buy', type: 'limit', price: '5.1', amount: '2' };
+
+  it('refuses a limit buy worth the minimum at its own price but under it at the best ask, and builds no order to fund or sign', () => {
+    expect(ticketProblem(above, MARKET, null, true, '4.5795')).toBe('below_min');
+    expect(intentOf(above, MARKET, null, 'order:0xowner:rul-usdc:above', true, '4.5795')).toBeNull();
+  });
+
+  it('admits the same buy once it is worth the minimum at the ask, and a buy resting below the ask at its own price', () => {
+    expect(ticketProblem(above, MARKET, null, true, '5.0')).toBeNull();
+    expect(ticketProblem({ ...above, price: '5' }, MARKET, null, true, '5.2')).toBeNull();
+    expect(ticketProblem({ ...above, price: '4.9' }, MARKET, null, true, '5.2')).toBe('below_min');
+  });
+
+  it('judges a market buy at the best ask, not its worst price', () => {
+    const marketBuy: TicketFields = { side: 'buy', type: 'market', price: '', amount: '2' };
+    expect(ticketProblem(marketBuy, MARKET, '5.1', true, '4.5795')).toBe('below_min');
+    expect(ticketProblem(marketBuy, MARKET, '5.1', true, '5.0')).toBeNull();
+  });
+
+  it('leaves a sell at its own price, the least it fills at', () => {
+    expect(ticketProblem({ ...above, side: 'sell' }, MARKET, null, true, '4.5795')).toBeNull();
+    expect(valuedAt('sell', '5.1', '4.5795')).toBe('5.1');
+    expect(valuedAt('buy', '5.1', null)).toBe('5.1');
   });
 });

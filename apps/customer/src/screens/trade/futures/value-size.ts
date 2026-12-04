@@ -22,15 +22,26 @@ export function sizingPrice(type: 'limit' | 'market', side: 'buy' | 'sell', pric
   return bid !== null && best !== null && (worst === null || best > worst) ? bid : price;
 }
 
-export function sizeFromValue(input: { value: string; price: string | null; lot: string; minNotional: string | null }): ValueSize {
+/**
+ * The size a typed value buys at `price`. `worthAt` is the price the venue values the order at for its smallest order
+ * (`valuedAt`: a buy above the best ask is worth what it fills at); it is `price` when not given.
+ */
+export function sizeFromValue(input: {
+  value: string;
+  price: string | null;
+  lot: string;
+  minNotional: string | null;
+  worthAt?: string | null;
+}): ValueSize {
   const { value, price, lot, minNotional } = input;
   if (positive(value) === null) return { ok: false, reason: 'no_value' };
   if (price === null || positive(price) === null) return { ok: false, reason: 'no_price' };
+  const judged = input.worthAt != null && positive(input.worthAt) !== null ? input.worthAt : price;
   const size = amountForValue(value, price, lot);
-  const worth = size === null ? null : positive(valueOf(size, price));
+  const worth = size === null ? null : positive(valueOf(size, judged));
   const min = positive(minNotional);
   if (size !== null && (min === null || (worth !== null && worth >= min))) return { ok: true, size };
-  return smallestOrder(price, lot, min);
+  return smallestOrder(judged, lot, min);
 }
 
 function smallestOrder(price: string, lot: string, min: bigint | null): Extract<ValueSize, { reason: 'below_minimum' }> {

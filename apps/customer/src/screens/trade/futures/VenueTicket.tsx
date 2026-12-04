@@ -37,7 +37,7 @@ import {
 import { ReviewDialog } from '../../../features/trade/venue/VenueReview';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
-import { slippageLimit, valueOf } from '../desk/venue-desk';
+import { slippageLimit, valueOf, valuedAt } from '../desk/venue-desk';
 import { useReveal } from '../../../shared/reveal';
 import { RoutedReview } from './VenueRoutes';
 import { refusalOf, useApproveProtectionAgent, useExitSigner, useSignPrepared } from './VenueProtect';
@@ -258,7 +258,13 @@ export function Ticket({
   const deskTicket = view.perpDeskTicketBeforeCutover === true;
   const value = deskTicket && unit === 'quote' && !fromRisk ? typedValue : null;
   const bought =
-    value === null ? null : sizeOfValue(value, entry === null ? null : sizingPrice(type, side, entry, best.data?.value.bid ?? null));
+    value === null
+      ? null
+      : sizeOfValue(
+          value,
+          entry === null ? null : sizingPrice(type, side, entry, best.data?.value.bid ?? null),
+          best.data?.value.ask ?? null,
+        );
   const size = bought ? (bought.ok ? bought.size : '') : sizeOf(sized);
   const sizeId = useId();
   // Desk A's ticket summary: what this order would be, before the venue's own review; an unknown figure waits for it.
@@ -281,7 +287,7 @@ export function Ticket({
       ? null
       : sizeBelowMinimum({
           size,
-          price: sizingPrice(type, side, entry, best.data?.value.bid ?? null),
+          price: valuedAt(side, sizingPrice(type, side, entry, best.data?.value.bid ?? null), best.data?.value.ask ?? null),
           lot: market.lotSize,
           minNotional: market.minOrderNotional ?? null,
         });
@@ -355,9 +361,15 @@ export function Ticket({
   }
   const offer = splitOffer && splitOffer.request === request.current ? splitOffer : null;
 
-  function sizeOfValue(typed: string, at: string | null): ValueSize {
+  function sizeOfValue(typed: string, at: string | null, ask: string | null): ValueSize {
     const openingOrderMinimum = market.minOrderNotional ?? null;
-    return sizeFromValue({ value: typed, price: at, lot: market.lotSize, minNotional: reduceOnly ? null : openingOrderMinimum });
+    return sizeFromValue({
+      value: typed,
+      price: at,
+      lot: market.lotSize,
+      minNotional: reduceOnly ? null : openingOrderMinimum,
+      worthAt: valuedAt(side, at, ask),
+    });
   }
 
   function clearChecks() {
@@ -544,7 +556,8 @@ export function Ticket({
     }
 
     const sizedAt = sizingPrice(type, side, effectivePrice, now?.ok ? now.data.value.bid : (best.data?.value.bid ?? null));
-    const boughtNow = value === null ? null : sizeOfValue(value, sizedAt);
+    const askNow = now?.ok ? now.data.value.ask : (best.data?.value.ask ?? null);
+    const boughtNow = value === null ? null : sizeOfValue(value, sizedAt, askNow);
     if (boughtNow && !boughtNow.ok) {
       if (boughtNow.reason !== 'below_minimum') return setProblem(v(boughtNow.reason === 'no_value' ? 'Enter amount' : 'Enter price'));
       setProblemCode('trade.below_min_notional');
@@ -554,7 +567,12 @@ export function Ticket({
     const smallNow =
       boughtNow || sized || reduceOnly
         ? null
-        : sizeBelowMinimum({ size: askedSize, price: sizedAt, lot: market.lotSize, minNotional: market.minOrderNotional ?? null });
+        : sizeBelowMinimum({
+            size: askedSize,
+            price: valuedAt(side, sizedAt, askNow),
+            lot: market.lotSize,
+            minNotional: market.minOrderNotional ?? null,
+          });
     if (smallNow) {
       setProblemCode('trade.below_min_notional');
       return setProblem(`${belowMinimumText(t, smallNow, market)} ${t('Nothing sent')}`);

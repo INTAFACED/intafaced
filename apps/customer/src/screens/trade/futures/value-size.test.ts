@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { valuedAt } from '../desk/venue-desk';
 import { sizeBelowMinimum, sizeFromValue, sizingPrice } from './value-size';
 
 const at = (value: string, price: string | null = '90000', minNotional: string | null = null) =>
@@ -60,5 +61,34 @@ describe('a size typed in the base asset, or carried from the book', () => {
     expect(small('')).toBeNull();
     expect(small('0.00001', null)).toBeNull();
     expect(sizeBelowMinimum({ size: '0.00001', price: null, lot: '0.00001', minNotional: '10' })).toBeNull();
+  });
+});
+
+describe('a perp buy priced above the market is judged at the best ask, as the venue judges it (#13529)', () => {
+  // TEST figures from the report: buy 0.0002 at 95,000 (19 USDC) with the best ask near 48,300 (9.66 USDC): refused.
+  it('names the smallest order at the ask for a typed size', () => {
+    const price = valuedAt('buy', sizingPrice('limit', 'buy', '95000', '48290'), '48300');
+    expect(price).toBe('48300');
+    expect(sizeBelowMinimum({ size: '0.0002', price, lot: '0.00001', minNotional: '10' })).toEqual({
+      ok: false,
+      reason: 'below_minimum',
+      minSize: '0.00021',
+      minValue: '10.143',
+    });
+    expect(sizeBelowMinimum({ size: '0.00021', price, lot: '0.00001', minNotional: '10' })).toBeNull();
+  });
+
+  it('refuses a typed value that buys a size worth less than the minimum at the ask', () => {
+    // 10 USDC at 95,000 buys 0.00010 BTC, worth 4.83 USDC at the ask.
+    expect(sizeFromValue({ value: '10', price: '95000', lot: '0.00001', minNotional: '10', worthAt: '48300' })).toEqual({
+      ok: false,
+      reason: 'below_minimum',
+      minSize: '0.00021',
+      minValue: '10.143',
+    });
+    expect(sizeFromValue({ value: '20', price: '95000', lot: '0.00001', minNotional: '10', worthAt: '48300' })).toEqual({
+      ok: true,
+      size: '0.00021',
+    });
   });
 });
