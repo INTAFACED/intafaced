@@ -55,19 +55,23 @@ describe('closed trades on the perp desk read from the venue (#12905)', () => {
   it("lists each recorded ETH round trip with its result, the venue's funding read and booked as none", async () => {
     const { venue, misses } = await recordedJournalVenue(loadRecording());
     const account = { venueId: venue.venue.id, owner: TRADER, subAccount: null };
-    const journal = tradeJournalSchema.parse(
-      await readTradeJournal(
-        {
-          venue: async () => venue,
-          account: async () => account,
-          ownWallets: async () => [account],
-          store: new InMemoryTradeJournalStore(),
-          now: () => NOW,
-        },
-        { owner: TRADER, since: '2026-12-01T00:00:00.000Z', limit: 50 },
-        'user-1',
-      ),
+    const read = await readTradeJournal(
+      {
+        venue: async () => venue,
+        account: async () => account,
+        ownWallets: async () => [account],
+        store: new InMemoryTradeJournalStore(),
+        now: () => NOW,
+      },
+      { owner: TRADER, since: '2026-12-01T00:00:00.000Z', limit: 50 },
+      'user-1',
+    ).then(
+      (answer) => ({ answer, refusal: null }),
+      (err: unknown) => ({ answer: null, refusal: err instanceof Error ? err.message : String(err) }),
     );
+    // The journal answers: no read of the venue, funding included, refuses it.
+    expect(read.refusal).toBeNull();
+    const journal = tradeJournalSchema.parse(read.answer);
     expect(misses()).toEqual([]);
     expect(
       journal.trades.map((t) => [t.symbol, t.side, t.entryPrice, t.exitPrice, t.realisedPnl, t.funding, t.fundingPayments, t.netPnl]),
