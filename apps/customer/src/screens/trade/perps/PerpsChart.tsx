@@ -53,8 +53,7 @@ import { useDeskChartSwitches } from './desk-chart-switches';
 import { DeskChartAlerts } from './DeskChartAlerts';
 import { ChartSession } from './ChartSession';
 import './redesign/shell.css';
-import './redesign/overlays.css';
-import './redesign/chart-controls.css';
+import './redesign/chart-menus.css';
 import './chart.css';
 
 const NO_MARKETS: readonly DeskMarket[] = [];
