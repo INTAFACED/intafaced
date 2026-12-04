@@ -4,6 +4,7 @@ import { defineCopy } from '../../../shared/i18n';
 // written here: each name is the one its own source gives. Every figure is its source's own, with its time.
 export const tradingAccountCopy = defineCopy('trade.account', {
   title: 'Trading account',
+  close: 'Close the trading account',
   lead: 'Your trading money on your venue accounts and your spending money at your partner bank, each as its own source reports it. INTAFACED holds neither and never adds them into one balance.',
   liquidationLine: 'Liquidation only ever uses your trading account. Your spending balances are never used.',
   signedOutTitle: 'Sign in to see your trading account',
@@ -51,6 +52,12 @@ export const tradingAccountCopy = defineCopy('trade.account', {
   moveDepositing: 'Confirm the deposit in your wallet…',
   moveCrediting: 'Waiting for {venue} to credit it…',
   moveDone: 'Done: {venue} credited {amount} {asset}.',
+  moveWaiting: 'Sent {amount} {asset} to {venue}, waiting for it to credit it.',
+  moveNotCredited: '{venue} reports it did not credit the {amount} {asset} sent to it.',
+  moveCheckAgain: 'Check again',
+  moveRecording: 'Sent from your wallet, and not recorded against this move.',
+  moveRecordIt: 'Record it',
+  moveAlreadyAsked: 'Your wallet is already being asked for this deposit, so it was not asked again.',
   moveSendAgain: 'Send this move again',
   moveAgainSame: 'Already sent: nothing more was sent. This is the first result.',
   moveFinish: 'Deposit to {venue}',

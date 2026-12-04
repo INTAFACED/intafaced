@@ -223,6 +223,7 @@ for (const { width, height } of [
       ['700', true, false, false],
       ['400', false, true, false],
       ['400', false, true, false],
+      ['400', false, true, false],
     ]);
     // The scan's title 21/400, its empty words 15, its chips 24 tall at 13/700: each whole inside the panel, a phone's too.
     await scanner.scrollIntoViewIfNeeded();

@@ -14,7 +14,9 @@ for (const [width, height] of [
     page,
   }) => {
     await openDesk(page, width, height);
-    // Trade has the docked ticket below the window (or stacked, on a phone), so an order opens it over the desk.
+    // Options keeps its docked ticket below the window (Trade's is in the window: issue 13097), and a phone stacks it,
+    // so an order opens it over the desk.
+    if (width > 390) await page.getByTestId('perps-layouts').getByRole('button', { name: 'Options', exact: true }).click();
     await page.getByTestId('perps-chart-long').click();
     const card = page.getByTestId('perps-floating-ticket');
     await expect(card).toBeInViewport({ ratio: 0.5 });
@@ -99,7 +101,7 @@ for (const [width, height] of [
     expect(look.card).toEqual({ radius: '4px', padding: '4px 16px 8px', blur: expect.stringContaining('blur(') });
     expect(look.title).toEqual({ size: '16.5px', gap: '8px', market: '700' });
     expect(look.sides).toEqual({ height: 32, padding: '4px', gap: '0px', chosen: [24, '700'], other: ['400', look.text2] });
-    expect(look.fields).toEqual({ gap: '12px', name: look.text1, control: 32, radius: '4px' });
+    expect(look.fields).toEqual({ gap: width < 1024 ? '0px' : '12px', name: look.text1, control: 32, radius: '4px' });
     expect(look.ring, 'the focused price wears a 2px ring').toEqual(['solid', '2px', look.focus]);
     expect(look.bidAsk).toEqual({ underName: true, size: '10.5px', color: look.text2 });
     expect(look.estimate).toEqual(['700', look.text2]);

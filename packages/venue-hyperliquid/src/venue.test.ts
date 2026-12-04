@@ -12,10 +12,14 @@ import {
   type PreparedVenueAction,
   type UserVenue,
   type UserVenueAccount,
+  type ScheduleCancelIntent,
+  type SignedScheduledCancels,
+  signedScheduledCancelsOf,
   type VenueIntent,
   type VenueRefusalCode,
   type VenueSignature,
   type VenueSigner,
+  type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
 import {
   actionHash,
@@ -793,9 +797,27 @@ describe("the dead man's switch: one signed `scheduleCancel` (J-cex-spot-07, #13
     });
     return { venue, clock };
   }
-  const read = async (venue: UserVenue) => {
+  /** svc-trade's record of the scheduled cancels signed through its door, as its store keeps them. */
+  function signedLog() {
+    const sent: { preparedAt: Date; intent: ScheduleCancelIntent; outcome: VenueSubmitOutcome | null }[] = [];
+    return {
+      /** Signs and sends one change, recording it before it goes out and its answer once it comes, as svc-trade does. */
+      async send(venue: UserVenue, intent: VenueIntent, preparedAt = new Date(NOW)) {
+        const prepared = await venue.prepare(account, agentSigner, intent);
+        const row = { preparedAt, intent: prepared.intent as ScheduleCancelIntent, outcome: null as VenueSubmitOutcome | null };
+        sent.push(row);
+        const outcome = await venue.submit(prepared, await sign(agentKey, prepared));
+        row.outcome = outcome;
+        return { prepared, outcome, row };
+      },
+      get signed(): SignedScheduledCancels {
+        return signedScheduledCancelsOf(sent);
+      },
+    };
+  }
+  const read = async (venue: UserVenue, signed: SignedScheduledCancels) => {
     if (!venue.scheduledCancel) throw new Error('the adapter reads no scheduled cancel');
-    return (await venue.scheduledCancel(account)).value;
+    return (await venue.scheduledCancel(account, signed)).value;
   };
 
   it("the descriptor declares the venue's own rules: at least 5 seconds ahead, at most 10 firings a day", () => {
@@ -841,14 +863,23 @@ describe("the dead man's switch: one signed `scheduleCancel` (J-cex-spot-07, #13
   it('set, the read names its time; removed, it names none, and the removal sends no time', async () => {
     const fake = fakeVenue();
     const venue = venueWith(fake);
-    expect(await read(venue)).toEqual({ cancelsAt: null, lastFired: null });
-    const set = await venue.prepare(account, agentSigner, arm(30));
-    await venue.submit(set, await sign(agentKey, set));
-    expect(await read(venue)).toEqual({ cancelsAt: new Date(NOW + 30_000), lastFired: null });
-    const removed = await venue.prepare(account, agentSigner, off);
-    expect((await venue.submit(removed, await sign(agentKey, removed))).definite).toBe(true);
+    const log = signedLog();
+    expect(await read(venue, log.signed)).toEqual({ cancelsAt: null, lastFired: null });
+    await log.send(venue, arm(30));
+    expect(await read(venue, log.signed)).toEqual({ cancelsAt: new Date(NOW + 30_000), lastFired: null });
+    expect((await log.send(venue, off)).outcome.definite).toBe(true);
     expect(fake.exchangeBodies.at(-1)!.action).toEqual({ type: 'scheduleCancel' });
-    expect(await read(venue)).toEqual({ cancelsAt: null, lastFired: null });
+    expect(await read(venue, log.signed)).toEqual({ cancelsAt: null, lastFired: null });
+  });
+
+  it('a restart, or a second instance, given the same record reads the same schedule; with no record it is not known (#13209)', async () => {
+    const fake = fakeVenue();
+    const log = signedLog();
+    await log.send(venueWith(fake), arm(30));
+    const restarted = venueWith(fake);
+    expect(await read(restarted, log.signed)).toEqual({ cancelsAt: new Date(NOW + 30_000), lastFired: null });
+    const refused = await refusedWith(restarted.scheduledCancel!(account), 'venue_down');
+    expect(refused.refusal.detail).toMatch(/not known/);
   });
 
   it('refused before anything is signed: under 5 seconds ahead, a removal with a timeout, a time that is not one, a negative timeout', async () => {
@@ -866,32 +897,34 @@ describe("the dead man's switch: one signed `scheduleCancel` (J-cex-spot-07, #13
   it("an account the venue refuses it to gets the venue's own reason, and its schedule is as it was", async () => {
     const fake = fakeVenue();
     const venue = venueWith(fake);
+    const log = signedLog();
     const words = 'Cannot set scheduled cancel time until enough volume traded';
-    const set = await venue.prepare(account, agentSigner, arm(30));
     fake.exchange.push(err(words));
-    const outcome = await venue.submit(set, await sign(agentKey, set));
+    const { outcome } = await log.send(venue, arm(30));
     expect(outcome).toEqual({
       definite: true,
       accepted: false,
       refusal: { venueId: HL_TESTNET_VENUE_ID, code: 'venue_rejected', detail: words },
       asOf: new Date(NOW),
     });
-    expect(await read(venue)).toEqual({ cancelsAt: null, lastFired: null });
+    expect(await read(venue, log.signed)).toEqual({ cancelsAt: null, lastFired: null });
   });
 
   it('an answer that is lost leaves the schedule not known: the read refuses in words, never guesses, until one is answered', async () => {
     for (const lost of ['timeout', 'drop', { status: 502, body: 'bad gateway' }, { status: 200, body: '<html>' }] as const) {
       const fake = fakeVenue();
       const venue = venueWith(fake);
-      const set = await venue.prepare(account, agentSigner, arm(30));
+      const log = signedLog();
       fake.exchange.push(lost);
-      const outcome = await venue.submit(set, await sign(agentKey, set));
+      const { prepared, outcome, row } = await log.send(venue, arm(30));
       expect(outcome.definite, JSON.stringify(lost)).toBe(false);
-      const refused = await refusedWith(read(venue), 'venue_down');
+      const refused = await refusedWith(read(venue, log.signed), 'venue_down');
       expect(refused.refusal.detail).toMatch(/not known/);
       // The same signed bytes sent again and answered: the schedule is known again.
-      expect((await venue.submit(set, await sign(agentKey, set))).definite).toBe(true);
-      expect(await read(venue)).toEqual({ cancelsAt: new Date(NOW + 30_000), lastFired: null });
+      const again = await venue.submit(prepared, await sign(agentKey, prepared));
+      row.outcome = again;
+      expect(again.definite).toBe(true);
+      expect(await read(venue, log.signed)).toEqual({ cancelsAt: new Date(NOW + 30_000), lastFired: null });
     }
   });
 
@@ -928,17 +961,55 @@ describe("the dead man's switch: one signed `scheduleCancel` (J-cex-spot-07, #13
       const fake = fakeVenue();
       fake.info.historicalOrders = () => history;
       const { venue, clock } = movable(fake);
-      const set = await venue.prepare(account, agentSigner, arm(30));
-      await venue.submit(set, await sign(agentKey, set));
+      const log = signedLog();
+      await log.send(venue, arm(30));
       clock.now = NOW + 31_000;
       // Not yet settled: the time stands, and the history is not read.
-      expect(await read(venue)).toEqual({ cancelsAt: new Date(NOW + 30_000), lastFired: null });
+      expect(await read(venue, log.signed)).toEqual({ cancelsAt: new Date(NOW + 30_000), lastFired: null });
       expect(fake.infoTypes).not.toContain('historicalOrders');
       clock.now = NOW + 40_000;
-      expect(await read(venue)).toEqual({ cancelsAt: null, lastFired });
-      expect(await read(venue)).toEqual({ cancelsAt: null, lastFired });
+      expect(await read(venue, log.signed)).toEqual({ cancelsAt: null, lastFired });
+      expect(await read(venue, log.signed)).toEqual({ cancelsAt: null, lastFired });
       expect(fake.infoTypes.filter((t) => t === 'historicalOrders')).toHaveLength(1);
+      // A restart reads the same firing from the venue's history again.
+      const restarted = movable(fake);
+      restarted.clock.now = NOW + 40_000;
+      expect(await read(restarted.venue, log.signed)).toEqual({ cancelsAt: null, lastFired });
     }
+  });
+
+  it('a time moved on before it came is not read as a firing; the last firing stands after a later time passes with none (#13209)', async () => {
+    const entry = (oid: number, at: number) => ({
+      order: {
+        coin: 'ETH',
+        side: 'B',
+        limitPx: '2000',
+        sz: '0.5',
+        origSz: '0.5',
+        oid,
+        timestamp: NOW - 60_000,
+        orderType: 'Limit',
+        tif: 'Gtc',
+        reduceOnly: false,
+      },
+      status: 'scheduledCancel',
+      statusTimestamp: at,
+    });
+    const fake = fakeVenue();
+    const { venue, clock } = movable(fake);
+    const log = signedLog();
+    // Set for NOW + 30s, then moved on to NOW + 90s before it came: the first time never stood when it came.
+    await log.send(venue, arm(30));
+    await log.send(venue, arm(70, NOW + 90_000), new Date(NOW + 20_000));
+    // The venue's history lists an order cancelled at NOW + 30.4s (not ours to claim) and two at NOW + 90.4s.
+    fake.info.historicalOrders = () => [entry(1, NOW + 30_400), entry(2, NOW + 90_400), entry(3, NOW + 90_400)];
+    clock.now = NOW + 100_000;
+    const fired = { firedAt: new Date(NOW + 90_400), canceled: 2 };
+    expect(await read(venue, log.signed)).toEqual({ cancelsAt: null, lastFired: fired });
+    // Armed again for NOW + 200s, which passes with nothing listed after it: the last firing is still the one at 90.4s.
+    await log.send(venue, arm(30, NOW + 200_000), new Date(NOW + 170_000));
+    clock.now = NOW + 210_000;
+    expect(await read(venue, log.signed)).toEqual({ cancelsAt: null, lastFired: fired });
   });
 });
 
@@ -1186,6 +1257,30 @@ describe('outcome classification', () => {
     expect(await code(orderStatus({ error: 'Builder fee has not been approved.' }))).toBe('builder_fee_not_approved');
     expect(await code(err('User or API Wallet 0xabc does not exist.'))).toBe('signer_not_authorised');
     expect(await code(orderStatus({ error: 'Order must have minimum value of $10.' }))).toBe('venue_rejected');
+  });
+
+  it('#13409: a refusal names the market, never "asset=", and a price too far from the reference says what can be done', async () => {
+    const said = async (answer: Answer, intent?: VenueIntent) => {
+      const { outcome } = await submitWith(answer, intent);
+      if (!outcome.definite || outcome.accepted) throw new Error('expected a definite refusal');
+      expect(outcome.refusal.detail).not.toMatch(/asset=/i);
+      return outcome.refusal;
+    };
+    const far = 'Price too far from oracle asset=1';
+    for (const answer of [orderStatus({ error: far }), err(far)]) {
+      expect(await said(answer, order({ type: 'market', timeInForce: 'IOC' }))).toMatchObject({
+        code: 'venue_rejected',
+        detail:
+          "The prices in the ETH-PERP order book are too far from the venue's reference price for a market order. Place a limit order nearer the reference price, or wait for the book to come back to it.",
+      });
+    }
+    expect((await said(orderStatus({ error: far }))).detail).toBe(
+      "The order's price is too far from the venue's reference price for ETH-PERP. Place a limit order nearer the reference price, or wait for it to move.",
+    );
+    expect(await said(orderStatus({ error: 'Insufficient margin to place order. asset=1' }))).toMatchObject({
+      code: 'insufficient_balance',
+      detail: 'ETH-PERP: Insufficient margin to place order.',
+    });
   });
 
   it('#11051: "User has pending agent removal" is agent_removal_pending, keeping the venue words', async () => {
@@ -3139,6 +3234,137 @@ describe('the account mode and a move between spot and perps (J-derivatives-29)'
     expect(unified.refusal.detail).toMatch(/unified mode/);
     await refusedWith(venueWith(withAccount('somethingNew')).prepare(account, ownerSigner, move), 'venue_rejected');
   });
+
+  // The venue's `userSetAbstraction`: the mode switch the owner's wallet signs, read back before it is called done.
+  const toUnified = { kind: 'set_account_mode', mode: 'unified', changeKey: 'account-mode:test-user:unified:1' } as const;
+  /** The venue reports each of `modes` in turn on its `userAbstraction` read, the last one from then on. */
+  const reporting = (...modes: string[]) => {
+    const fake = withAccount(null);
+    const left = [...modes];
+    fake.info.userAbstraction = () => (left.length > 1 ? left.shift() : left[0]);
+    return fake;
+  };
+
+  it("the switch: the owner signs userSetAbstraction for the account's own address, and it is done once the venue reads it", async () => {
+    const fake = reporting('unifiedAccount');
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, toUnified);
+    const typed = prepared.typedData as UserSignedTypedData;
+    expect(typed.primaryType).toBe('HyperliquidTransaction:UserSetAbstraction');
+    expect(typed.types[typed.primaryType]).toEqual([
+      { name: 'hyperliquidChain', type: 'string' },
+      { name: 'user', type: 'address' },
+      { name: 'abstraction', type: 'string' },
+      { name: 'nonce', type: 'uint64' },
+    ]);
+    expect(typed.domain.chainId).toBe(84532);
+    expect(typed.message).toEqual({ hyperliquidChain: 'Testnet', user: OWNER, abstraction: 'unifiedAccount', nonce: BigInt(NOW) });
+    expect(prepared.builderFee).toBeNull();
+    // Nothing reaches the venue before the signature.
+    expect(fake.exchangeBodies).toEqual([]);
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    expect(outcome).toMatchObject({ definite: true, accepted: true, venueRef: null, order: null });
+    expect(fake.exchangeBodies).toHaveLength(1);
+    expect(fake.exchangeBodies[0]).toEqual({
+      action: {
+        type: 'userSetAbstraction',
+        signatureChainId: '0x14a34',
+        hyperliquidChain: 'Testnet',
+        user: OWNER,
+        abstraction: 'unifiedAccount',
+        nonce: NOW,
+      },
+      nonce: NOW,
+      signature: expect.objectContaining({ v: expect.any(Number) }),
+      vaultAddress: null,
+      expiresAfter: null,
+    });
+    expect(fake.infoTypes.filter((t) => t === 'userAbstraction')).toHaveLength(1);
+  });
+
+  it('each of our modes is the venue word it sets: standard is disabled, portfolio margin is portfolioMargin', async () => {
+    const venue = venueWith(withAccount('default'));
+    const words: Record<string, string> = {};
+    for (const mode of ['standard', 'unified', 'portfolio_margin'] as const) {
+      const prepared = await venue.prepare(account, ownerSigner, { ...toUnified, mode, changeKey: `account-mode:test-user:${mode}:1` });
+      words[mode] = String((prepared.typedData as UserSignedTypedData).message.abstraction);
+    }
+    expect(words).toEqual({ standard: 'disabled', unified: 'unifiedAccount', portfolio_margin: 'portfolioMargin' });
+  });
+
+  it("a record that lags the venue's answer is read again, fresh, until it names the new mode", async () => {
+    const fake = reporting('default', 'default', 'unifiedAccount');
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, toUnified);
+    expect(await venue.submit(prepared, await sign(ownerKey, prepared))).toMatchObject({ definite: true, accepted: true });
+    expect(fake.infoTypes.filter((t) => t === 'userAbstraction')).toHaveLength(3);
+  });
+
+  it("a mode the venue refuses for this account is refused in the venue's own words, and nothing says it changed", async () => {
+    const fake = reporting('default');
+    fake.exchange.push(err('Cannot switch to portfolio margin: account value is below the minimum.'));
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, {
+      ...toUnified,
+      mode: 'portfolio_margin',
+      changeKey: 'account-mode:test-user:portfolio_margin:1',
+    });
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    expect(outcome).toMatchObject({
+      definite: true,
+      accepted: false,
+      refusal: {
+        venueId: HL_TESTNET_VENUE_ID,
+        code: 'venue_rejected',
+        detail: 'Cannot switch to portfolio margin: account value is below the minimum.',
+      },
+    });
+    expect(fake.infoTypes).not.toContain('userAbstraction');
+  });
+
+  it('an unknown answer is never "changed": a timeout, an unreadable answer, a read that never shows the mode, or a failed read', async () => {
+    const run = async (fake: Fake) => {
+      const venue = venueWith(fake);
+      const prepared = await venue.prepare(account, ownerSigner, toUnified);
+      return venue.submit(prepared, await sign(ownerKey, prepared));
+    };
+    const timedOut = reporting('unifiedAccount');
+    timedOut.exchange.push('timeout');
+    expect(await run(timedOut)).toEqual({ definite: false, reason: 'timeout' });
+
+    const garbled = reporting('unifiedAccount');
+    garbled.exchange.push({ status: 200, body: 'not json' });
+    expect(await run(garbled)).toEqual({ definite: false, reason: 'venue_error_after_send' });
+
+    // The venue said ok, but its record still names the old mode after every read back: not known, not "changed".
+    const stale = reporting('default');
+    expect(await run(stale)).toEqual({ definite: false, reason: 'venue_error_after_send' });
+    expect(stale.infoTypes.filter((t) => t === 'userAbstraction')).toHaveLength(4);
+
+    const unreadable = reporting('default');
+    delete unreadable.info.userAbstraction;
+    expect(await run(unreadable)).toEqual({ definite: false, reason: 'venue_error_after_send' });
+  });
+
+  it('refuses a switch on a sub-account or by a session key, before anything is signed or sent', async () => {
+    const fake = withAccount('default');
+    const venue = venueWith(fake);
+    await refusedWith(
+      venue.prepare({ ...account, subAccount: '0x1719884eb866cb12b2287399b15f7db5e7d775ea' }, ownerSigner, toUnified),
+      'not_offered',
+    );
+    await refusedWith(venue.prepare(account, agentSigner, toUnified), 'agent_not_permitted');
+    expect(fake.exchangeBodies).toEqual([]);
+  });
+
+  it('a switch edited after prepare is refused at submit: the rebuilt action no longer matches what was signed', async () => {
+    const fake = reporting('unifiedAccount');
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, toUnified);
+    const signature = await sign(ownerKey, prepared);
+    await refusedWith(venue.submit({ ...prepared, intent: { ...toUnified, mode: 'portfolio_margin' } }, signature), 'signature_mismatch');
+    expect(fake.exchangeBodies).toEqual([]);
+  });
 });
 
 describe('several orders in one signature (#13102): one signed `order` action, each order answered on its own', () => {
@@ -3252,7 +3478,11 @@ describe('several orders in one signature (#13102): one signed `order` action, e
       accepted: false,
       refusal: { code: 'venue_rejected', detail: 'Order must have minimum value of $10.' },
     });
-    expect(unfunded).toMatchObject({ definite: true, accepted: false, refusal: { code: 'insufficient_balance' } });
+    expect(unfunded).toMatchObject({
+      definite: true,
+      accepted: false,
+      refusal: { code: 'insufficient_balance', detail: `${btcSell.symbol}: Insufficient margin to place order.` },
+    });
   });
 
   it('a whole-action error refuses them all; an answer that is lost, unreadable, short, or names a used client id is no answer', async () => {

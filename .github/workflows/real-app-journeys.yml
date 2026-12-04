@@ -1092,7 +1092,10 @@ jobs:
       # flaky step's service-side cause goes with the runner (#8044: svc-ledger did not answer, and nothing kept why).
       # A step that failed and passed on its retry counts as `flaky`, not `unexpected`, so both print (#9235: two
       # J-cex-spot-16 sign-ins waited over 5 s on identity, and no log was kept). 200 lines covered about a minute of
-      # identity, too little to reach a failure minutes before the shard ended (#8299), so each log keeps 2000.
+      # identity, too little to reach a failure minutes before the shard ended (#8299), so each log keeps 2000. Even 2000
+      # began 15 and 6 minutes after two early flaky steps (#13083), so each log first prints its lines from a minute
+      # before to a minute after every failed attempt, timed from the shard's own report (tooling/ci/stack-log-window.mjs).
+      # It prints to this job's output, which masks secrets; no log goes into an artifact, which would not.
       - name: Stack logs on failure
         if: always()
         env:
@@ -1101,10 +1104,13 @@ jobs:
           if [ "$JOB_STATUS" = success ] && ! jq -e '((.stats.unexpected // 0) + (.stats.flaky // 0)) > 0' "$JOURNEY_REPORT" >/dev/null 2>&1; then
             exit 0
           fi
-          for f in "$LOCAL_STACK_STATE"/logs/*.log; do
-            [ -f "$f" ] || continue
-            echo "::group::$f"; tail -2000 "$f" || true; echo "::endgroup::"
-          done
+          node tooling/ci/stack-log-window.mjs "$JOURNEY_REPORT" "$LOCAL_STACK_STATE/logs" || {
+            echo "::warning::stack-log-window.mjs failed; printing each log's last 2000 lines"
+            for f in "$LOCAL_STACK_STATE"/logs/*.log; do
+              [ -f "$f" ] || continue
+              echo "::group::$f"; tail -2000 "$f" || true; echo "::endgroup::"
+            done
+          }
 
       - name: Stop the stack
         if: always()
@@ -1390,7 +1396,7 @@ jobs:
     needs: [touch, release, early-break, release-after-dispatch, build, journeys, scoreboard, drop, stop, carry-wait]
     if: ${{ !cancelled() && github.ref != 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 6 # healthy run: seconds; waiting out a seal that is already running takes up to 4 minutes
+    timeout-minutes: 70 # healthy run: seconds; up to 4 minutes for a seal already running, up to 61 for a spent API budget's reset
     permissions:
       contents: read
       actions: write # start or re-run merge-seal.yml's seal on this head through the Actions API
@@ -1403,6 +1409,7 @@ jobs:
           path: .base # every other checkout here is the head's; this one is the default branch's script alone
       - name: Start the seal
         env:
+          API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: wait for its reset (tooling/ci/api-budget.mjs)
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.event.pull_request.head.sha || github.sha }}

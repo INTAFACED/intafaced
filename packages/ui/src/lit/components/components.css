@@ -3352,6 +3352,22 @@ a.lit-button {
   padding-inline: 0.75rem;
   white-space: nowrap;
 }
+/* Small keys (the desk's lists, redesign of 1 Dec): an empty list's key and a search's filter chips 24px tall in the
+   body size, bold; the chips 4px apart. */
+[data-lit-keys='small'] .lit-button[data-size='sm'] {
+  min-block-size: 24px;
+  padding-inline: 8px;
+}
+[data-lit-keys='small'] :is(.lit-button[data-size='sm'], .lit-chips button) {
+  font-size: var(--lit-type-body-size);
+  font-weight: 700;
+}
+[data-lit-keys='small'] .lit-chips {
+  gap: 4px;
+}
+[data-lit-keys='small'] .lit-chips button {
+  min-block-size: 24px;
+}
 /* Step keys stacked at a field's end (a price's + and −): two to the field's height. */
 [data-lit-keys='step'] .lit-button {
   min-block-size: 0;
@@ -3507,10 +3523,9 @@ a.lit-button {
   font-weight: 600;
   letter-spacing: 0.0071rem;
 }
+/* The chosen range is the text colour with no edge or fill, never lime: lime is for keys. */
 [data-lit-segmented='ranges'] > .lit-segmented > button[aria-pressed='true'] {
-  border-color: color-mix(in srgb, var(--lit-up) 80%, transparent);
-  background: color-mix(in srgb, var(--lit-up) 4%, transparent);
-  color: var(--lit-up);
+  color: var(--lit-text-1);
 }
 /* Fields with their words beside the control: the words in a 5rem column (or --fields-words), the control filling the rest, the hint under
    the words, an error across both. In a narrow room each field stacks, its words above its control. */
@@ -3614,4 +3629,34 @@ a.lit-button {
 }
 [data-lit-ticket='dense'] [data-lit-part='go'] .lit-button {
   font-weight: 700;
+}
+
+/* A room that reacts with one layer (data-lit-react='layer' on its wrapper, the perp desk): the room lays a see-through
+   layer of text 1 over a control under the pointer and pressed, so a part's own hover gives way and keeps its fill, edge
+   and words as at rest. Last in the file, so it wins over each part's own hover. */
+[data-lit-react='layer'] .lit-button[data-tone='primary']:hover:not(:disabled) {
+  background-color: var(--lit-primary-bg);
+}
+[data-lit-react='layer'] .lit-button[data-tone='secondary']:hover:not(:disabled) {
+  background-color: var(--lit-secondary-bg);
+  box-shadow: inset 0 0 0 1px var(--lit-line-strong);
+}
+[data-lit-react='layer'] .lit-button[data-tone='quiet']:hover:not(:disabled) {
+  background-color: transparent;
+}
+[data-lit-react='layer'] .lit-button[data-tone='up']:hover:not(:disabled) {
+  background-color: var(--lit-up);
+}
+[data-lit-react='layer'] .lit-button[data-tone='down']:hover:not(:disabled) {
+  background-color: var(--lit-down);
+}
+[data-lit-react='layer'] .lit-segmented button:not([aria-pressed='true'], [aria-selected='true']):hover,
+[data-lit-react='layer'] .lit-chips button:not([aria-pressed='true']):hover {
+  color: var(--lit-text-2);
+}
+[data-lit-react='layer'] .lit-chips button:hover {
+  box-shadow: inset 0 0 0 1px var(--lit-line-strong);
+}
+[data-lit-react='layer'] [data-lit-segmented='ranges'] > .lit-segmented > button:not([aria-pressed='true']):hover {
+  color: var(--lit-text-3);
 }

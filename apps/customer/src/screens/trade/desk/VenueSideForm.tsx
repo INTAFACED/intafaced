@@ -371,10 +371,7 @@ export function VenueSideForm({
       setProblem(notEnoughFree(lacking));
       return;
     }
-    if (
-      carriesBuilderFee(now.data.value.builderFee) &&
-      builderApproved(account, status, requiredBuilderFeeBps(status, now.data.value)) !== true
-    ) {
+    if (carriesBuilderFee(now.data.value) && builderApproved(account, status, requiredBuilderFeeBps(status, now.data.value)) !== true) {
       sending.current = false;
       setMoved(false);
       setReviewProblem(null);
@@ -669,7 +666,7 @@ export function VenueSideForm({
                 tone={side === 'buy' ? 'up' : 'down'}
                 size="md"
                 disabled={
-                  carriesBuilderFee(review.preview.value.builderFee) &&
+                  carriesBuilderFee(review.preview.value) &&
                   builderApproved(account, status, requiredBuilderFeeBps(status, review.preview.value)) !== true
                 }
                 onClick={() => void confirm()}
@@ -705,13 +702,13 @@ export function VenueSideForm({
               <AgentPermission owner={owner} />
             </>
           ) : null}
-          {carriesBuilderFee(review.preview.value.builderFee) &&
+          {carriesBuilderFee(review.preview.value) &&
           builderApproved(account, status, requiredBuilderFeeBps(status, review.preview.value)) === false ? (
             <Button tone="secondary" size="md" onClick={() => void approve()}>
               {v('Approve in wallet')}
             </Button>
           ) : null}
-          <OutcomeLine result={approving} owner={owner} />
+          <OutcomeLine result={approving} owner={owner} approval={{ confirm: side === 'buy' ? t('Confirm buy') : t('Confirm sell') }} />
         </Sheet>
       ) : null}
     </form>

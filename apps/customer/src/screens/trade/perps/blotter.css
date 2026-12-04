@@ -98,11 +98,14 @@
   gap: 0.25rem;
 }
 
-/* Place again on a finished order shows over its row where a pointer can hover it, and whenever it has the
-   keyboard's focus; a touch screen, which cannot hover, always shows it. */
+/* On a desk wide enough for the table, Place again on a finished order shows over its row where a pointer can hover
+   it, and whenever it has the keyboard's focus; a touch screen, which cannot hover, always shows it. A phone-width
+   card always shows it, since its key has a line of its own and hiding it leaves that line blank. */
 @media (hover: hover) {
-  .pd-blotter tbody tr:not(:hover):not(:focus-within) td[data-cell='again'] button {
-    opacity: 0;
+  @container room (min-width: 600px) {
+    .pd-blotter tbody tr:not(:hover):not(:focus-within) td[data-cell='again'] button {
+      opacity: 0;
+    }
   }
 }
 /* A phone's stacked card draws the Place again cell only when it holds the key, so an order with none ends at its time. */
@@ -198,8 +201,18 @@
     margin-inline: -1rem;
     max-inline-size: none;
   }
+  /* The redesign's lists: the first cell 16px in from the panel's edge (the list's own 1px edge counted), and the first
+     header's words, a sort key, 8px further in. */
   .pd-blotter .lt-table-scroll .lt-table :is(th, td):first-child {
-    padding-inline-start: 1rem;
+    padding-inline-start: calc(1.1429rem - 1px);
+  }
+  .pd-blotter .lt-table-scroll .lt-table thead th:first-child .lt-sort {
+    padding-inline-start: 0.5714rem;
+  }
+  /* With the table's settings key in the header's start corner, the first header keeps the redesign's start: its words,
+     16px + 8px in, already clear the 1.375rem key, so the kit's wider room for the key is not needed here. */
+  .pd-blotter .lt-table-view:has(.lt-table-tools[data-corner]) .lt-table[data-view] > thead > tr > th:first-child {
+    padding-inline-start: calc(1.1429rem - 1px);
   }
   .pd-blotter [data-testid='venue-positions'] .lt-table :is(thead, tbody) tr {
     grid-template-columns: 6.5rem 3.5rem 4.5rem 5.5rem 5.5rem 7.5rem 5.5rem 7rem 7rem;
@@ -216,9 +229,11 @@
   }
 }
 /* A panel too narrow for a position's nine figures on one line draws them on two, under headers on two, so the result and
-   the liquidation price show without a sideways scroll. A longer figure breaks inside its own column. */
+   the liquidation price show without a sideways scroll. A longer figure breaks inside its own column. The nine columns
+   take 52.5rem, the first holding the table's 1rem start; a panel under 53rem wide drew them on one line past its end,
+   the liquidation price scrolled out of view (issue 13097: Trade's positions under the chart, 720px at a 1440 window). */
 @container room (min-width: 600px) {
-  @container blotter (max-width: 48rem) {
+  @container blotter (max-width: 53rem) {
     .pd-blotter [data-testid='venue-positions'] .lt-table :is(thead, tbody) tr {
       grid-template-columns: repeat(24, minmax(0, 1fr));
       grid-auto-rows: auto;
@@ -248,6 +263,60 @@
     /* A heading, at the redesign's 13px bold, wraps between its words, never inside one ("Sid e"). */
     .pd-blotter [data-testid='venue-positions'] .lt-table thead th {
       overflow-wrap: normal;
+    }
+  }
+}
+/* History in a panel too narrow for a fill's ten figures on one line (they take about 62.5rem): a closed position's headers
+   wrap between their words, and a fill takes two lines under headers on two, so each result and fee shows without a
+   sideways scroll. */
+@container room (min-width: 600px) {
+  @container blotter (max-width: 65rem) {
+    .pd-blotter [data-testid='venue-history'] > .lt-table-scroll .lt-table th {
+      white-space: normal;
+    }
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table,
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table :is(thead, tbody) {
+      display: block;
+    }
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table :is(thead, tbody) tr {
+      display: grid;
+      grid-template-columns: repeat(24, minmax(0, 1fr));
+      align-items: center;
+      row-gap: 0.2857rem;
+      block-size: auto;
+      padding-block: 0.5rem;
+      border-block-end: 1px solid var(--lit-line);
+    }
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table tr > * {
+      grid-column: span 5;
+      block-size: auto;
+      padding-block: 0;
+      border: 0;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table tr > :first-child {
+      grid-column: span 7;
+    }
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table tr > :nth-child(3) {
+      grid-column: span 3;
+    }
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table tr > :is(:nth-child(5), :nth-child(9)) {
+      grid-column: span 4;
+    }
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table thead th {
+      overflow-wrap: normal;
+    }
+  }
+}
+/* Where the first cell stands in from the panel's edge, the second line starts under it. */
+@container room (min-width: 1024px) {
+  @container blotter (max-width: 65rem) {
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table tr > :nth-child(6) {
+      padding-inline-start: calc(1.1429rem - 1px);
+    }
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table thead th:nth-child(6) {
+      padding-inline-start: calc(1.7143rem - 1px);
     }
   }
 }
@@ -301,9 +370,10 @@
   padding-inline: 1.5rem;
   text-align: center;
 }
+/* The redesign's empty list: a 16x20 icon; its key is the kit's small key (data-lit-keys='small'). */
 .pd-empty-icon {
-  inline-size: 1.6rem;
-  block-size: 1.6rem;
+  inline-size: 1.1429rem;
+  block-size: 1.4286rem;
   color: var(--lit-text-3);
 }
 .pd-empty-text {

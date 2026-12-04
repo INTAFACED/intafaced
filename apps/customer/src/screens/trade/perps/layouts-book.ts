@@ -30,7 +30,7 @@ import { useSession } from '../../../features/session/session';
 import { rebaseAndWrite, type RecordIo } from '../../../features/watchlists';
 import { useRunning } from '../../../shared/running';
 import { DESK_LAYOUTS_RECORD } from '../desk/saved-layouts';
-import { drawable, freeName, leftOn, readLayouts, withSettings, type PerpLayout, type PerpLayouts } from './layouts';
+import { drawable, freeName, leftOn, readLayouts, withCurrentPreset, withSettings, type PerpLayout, type PerpLayouts } from './layouts';
 
 /** Where this device keeps the perp desk's layouts of nobody signed in; an account's copy is under this and its id. */
 export const LAYOUTS_KEY = 'intafaced.trade.perps.layouts';
@@ -98,11 +98,17 @@ function mergeLayouts(stored: DeskPerpsValue | undefined, copy: DeviceCopy): Des
   return { layouts: kept, active };
 }
 
-/** A preset as it ships: its name and its panels where they were. The markets and intervals it shows are no arrangement. */
+/**
+ * A preset as it ships: its name, its panels where they were and its tables as they ship. The markets and
+ * intervals it shows are no arrangement.
+ */
 function untouched({ name, desk }: PerpLayout, names: Record<DeskPerpPresetId, string>, presets: readonly DeskPerpPresetId[]): boolean {
   const preset = presets.find((one) => one === desk.preset);
   if (!preset || name !== names[preset]) return false;
-  const arranged = (one: DeskWorkspaceV2) => [one.panels.map((panel) => [panel.id, panel.type, panel.grid]), one.links?.members];
+  const arranged = (one: DeskWorkspaceV2) => [
+    one.panels.map((panel) => [panel.id, panel.type, panel.grid, panel.settings.tables ?? null]),
+    one.links?.members,
+  ];
   return same(arranged(desk), arranged(DESK_PERP_PRESETS[preset]));
 }
 
@@ -119,6 +125,11 @@ export interface LayoutsView {
   problem: null | { kind: 'unread' } | { kind: 'unsaved'; code: string };
   /** Layouts the account keeps that this desk can't draw (a newer desk's), left out of the tabs and kept. */
   hidden: number;
+  /**
+   * The layout the account's copy put in the place of the one on screen, by its id, and the id its panels were drawn under:
+   * drawn under it still, they keep what the person has open in them (a tab, a half-typed order change).
+   */
+  drawnAs: Readonly<Record<string, string>>;
 }
 
 export interface LayoutsBook {
@@ -217,7 +228,9 @@ export function createLayoutsBook({
     unkept: false,
     problem: null,
     hidden: 0,
+    drawnAs: {},
   };
+  let shownBeforeAnyKept: string | null = null;
   const show = (next: Partial<LayoutsView>) => {
     view = { ...view, layouts: copy, ...next };
     for (const listener of listeners) listener();
@@ -244,10 +257,16 @@ export function createLayoutsBook({
     const held: DeviceCopy = copy ?? { layouts: [], active: stored?.active ?? '', pending: {} };
     const pending = Object.fromEntries(Object.entries(held.pending).filter(([id, change]) => change !== sent[id]));
     const merged = mergeLayouts(stored, { ...held, pending });
-    const layouts = merged.layouts.filter((one) => drawable(one.desk)).map(({ id, name, desk }) => ({ id, name, desk }));
+    const layouts = merged.layouts
+      .map((one) => ({ ...one, desk: withCurrentPreset(one.desk) }))
+      .filter((one) => drawable(one.desk))
+      .map(({ id, name, desk }) => ({ id, name, desk }));
     view = { ...view, hidden: merged.layouts.length - layouts.length };
     if (layouts.length === 0) return;
+    const before = copy?.active ?? shownBeforeAnyKept;
     copy = { layouts, active: layouts.some((one) => one.id === merged.active) ? merged.active! : layouts[0]!.id, pending };
+    if (before !== null && !layouts.some((one) => one.id === before))
+      view = { ...view, drawnAs: { [copy.active]: view.drawnAs[before] ?? before } };
     keep();
   };
 
@@ -339,6 +358,7 @@ export function createLayoutsBook({
     firstOf: (first, at = now()) =>
       userId ? { layouts: first.layouts.map((one) => ({ ...one, id: own(one.id, at) })), active: own(first.active, at) } : first,
     change(update, first) {
+      shownBeforeAnyKept = first.active;
       const held: DeviceCopy = copy ?? { ...first, pending: {} };
       if (!copy && userId) for (const { id } of first.layouts) held.pending[id] = { op: 'seed', at: moment(id) };
       const next = update(held);

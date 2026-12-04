@@ -135,12 +135,12 @@
   text-transform: uppercase;
 }
 
-/* The link to the full chart sits in the space the redesign leaves before the interval. */
+/* The link to the full chart sits in the space the redesign leaves before the interval, a whole 24px target. */
 .chart-footer > .position-pill {
   flex: none;
-  inline-size: 1.571428571rem;
-  block-size: 1.571428571rem;
-  margin-inline: -0.857142857rem;
+  inline-size: 1.714285714rem;
+  block-size: 1.714285714rem;
+  margin-inline: -0.928571429rem;
 }
 .chart-footer > .position-pill + .interval {
   margin-inline-start: 0;
@@ -241,9 +241,6 @@
 /* The interval list is placed by its positioner. */
 .lo-root .cc-interval-menu {
   position: static;
-}
-.cc-interval-option[data-highlighted] {
-  background: var(--hover);
 }
 /* The workbench's studies bar is the menu's own rows here, not a band with its own rule and spacing. */
 .lo-flyover .st {

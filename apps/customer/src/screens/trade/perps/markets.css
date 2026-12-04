@@ -1,7 +1,7 @@
 /*
  * The perp desk's markets column (DeskMarkets.tsx), measured from the redesign's watchlist panel and symbol search: a 34px head with the list's name, an
- * 11px header row, 41px rows with a quiet rank, the picked row tinted with a bar at its start, "+ Add" at the foot; the
- * search a 320px panel with 26px chips, 11.5px group titles and 32px rows. Sizes in rem (the desk's 14px root). Every
+ * 11px header row, 41px rows with a quiet 13px rank, the picked row tinted in the panel's link colour, "+ Add" at the foot; the
+ * search a 324.5px panel 4px under its key, one key in its field, 24px chips 4 apart, 13px bold group titles and 32px rows. Sizes in rem (the desk's 14px root). Every
  * colour is a role token; the desk's root re-values them to Lime A, and colour sits only on figures.
  */
 
@@ -83,10 +83,28 @@
   block-size: 2.8571rem;
   cursor: pointer;
 }
-.pdm-table .lt-table tbody tr:hover {
-  background: var(--lit-header-tint);
-}
 .pdm-table .lt-table tbody tr[data-selected] {
+  background: var(--lit-solid-bg-raised);
+}
+/* The redesign's chosen market: its row tinted about 13% in the colour of the panel's link square. */
+[data-type='watchlist']:has(.color-chip[data-group='1']) {
+  --pdm-pick: var(--lit-link-3);
+}
+[data-type='watchlist']:has(.color-chip[data-group='2']) {
+  --pdm-pick: var(--lit-link-2);
+}
+[data-type='watchlist']:has(.color-chip[data-group='3']) {
+  --pdm-pick: var(--lit-link-1);
+}
+[data-type='watchlist']:has(.color-chip[data-group='4']) {
+  --pdm-pick: var(--lit-link-4);
+}
+[data-type='watchlist'] .pdm-table .lt-table tbody tr[data-selected],
+[data-type='watchlist'] .pdm-table .lt-table tbody tr[data-selected] td {
+  background: color-mix(in srgb, var(--pdm-pick) 13%, var(--lit-solid-bg));
+}
+[data-type='watchlist']:has(.color-chip[data-group='none']) .pdm-table .lt-table tbody tr[data-selected],
+[data-type='watchlist']:has(.color-chip[data-group='none']) .pdm-table .lt-table tbody tr[data-selected] td {
   background: var(--lit-solid-bg-raised);
 }
 .pdm-table .lt-market-pick {
@@ -95,7 +113,8 @@
   align-items: center;
 }
 .pdm-table .lt-market-rank {
-  font-size: 0.786rem;
+  color: var(--lit-text-3);
+  font-size: 0.9286rem;
 }
 /* The redesign's watchlist: the market, its day change in money and percent, the mark and the volume lie whole in the
    column with a live venue's figures; the rest scroll in from its end. */
@@ -135,7 +154,7 @@
     min-inline-size: 9.4cqi;
   }
   .pdm-table .lt-table-dense th:nth-child(2) {
-    min-inline-size: 23cqi;
+    min-inline-size: 22.4cqi;
   }
   .pdm-table .lt-table-dense th:nth-child(3) {
     min-inline-size: 17.1cqi;
@@ -153,7 +172,7 @@
     padding-inline-end: 0.25rem;
   }
   .pdm-table .lt-table-dense :is(th, td):first-child {
-    padding-inline-start: 1rem;
+    padding-inline-start: 1.1429rem;
   }
   .pdm-table .lt-table-dense :is(th, td):last-child {
     padding-inline-end: 1rem;
@@ -251,7 +270,7 @@
 .pdm-search {
   display: flex;
   flex-direction: column;
-  inline-size: min(22.86rem, calc(100vw - 1rem));
+  inline-size: min(23.1786rem, calc(100vw - 1rem));
   max-inline-size: none;
   max-block-size: min(31.4rem, var(--available-height, 70vh));
   overflow: hidden;
@@ -260,7 +279,6 @@
 .pdm-search-field {
   display: flex;
   align-items: center;
-  gap: 0.25rem;
   margin: 0.7rem;
 }
 .pdm-chips {
@@ -268,6 +286,7 @@
   padding-block-end: 0.6rem;
   border-block-end: 1px solid var(--lit-line);
 }
+
 .pdm-results {
   flex: 1 1 auto;
   min-block-size: 4.3rem;
@@ -282,8 +301,8 @@
   margin: 0;
   padding-block: 0.4rem 0.15rem;
   padding-inline: 0.6rem;
-  color: var(--lit-text-3);
-  font-size: 0.821rem;
+  color: var(--lit-text-1);
+  font-size: 0.9286rem;
   font-weight: 700;
 }
 .pdm-group-note {
@@ -308,11 +327,12 @@
 }
 .pdm-hit-symbol {
   flex: 0 0 auto;
-  font-weight: 500;
+  font-weight: 400;
 }
 .pdm-hit-kind {
   overflow: hidden;
-  color: var(--lit-text-3);
+  color: var(--lit-text-2);
+  font-weight: 400;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
