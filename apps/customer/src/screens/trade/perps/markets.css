@@ -83,9 +83,6 @@
   block-size: 2.8571rem;
   cursor: pointer;
 }
-.pdm-table .lt-table tbody tr:hover {
-  background: var(--lit-header-tint);
-}
 .pdm-table .lt-table tbody tr[data-selected] {
   background: var(--lit-solid-bg-raised);
 }
