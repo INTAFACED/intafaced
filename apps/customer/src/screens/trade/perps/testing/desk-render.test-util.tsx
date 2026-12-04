@@ -4,7 +4,15 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, vi } from 'vitest';
-import type { VenueFill, VenueGatedContract, VenueMarket, VenueOrder, VenuePosition, VenueUp } from '../../../../features/trade/venue-api';
+import type {
+  VenueFeeRates,
+  VenueFill,
+  VenueGatedContract,
+  VenueMarket,
+  VenueOrder,
+  VenuePosition,
+  VenueUp,
+} from '../../../../features/trade/venue-api';
 import type { VenueBalance } from '@intafaced/contracts/trade-venue-door';
 import type { ChartOrderLine } from '../../chart/PriceChart';
 import { VenueFuturesDesk } from '../../futures/VenueFuturesDesk';
@@ -46,7 +54,13 @@ export const mockState: {
   contractCandles: Record<string, unknown[]>;
   /** Every read the desk made through `useResource`, by key. */
   resources: string[];
+  /** The account's own perpetual rates (`acct-tier:<venue>:<owner>`), from a recorded run; null reads as not answered. */
+  perpetualRates: VenueFeeRates | null;
+  /** Every call the desk made on the venue's door, by name, and every signed action it ran. */
+  venueCalls: string[];
 } = {
+  perpetualRates: null,
+  venueCalls: [],
   options: null,
   contractCandles: {},
   resources: [],
@@ -103,6 +117,12 @@ vi.mock('../../../../features/trade/venue/shared-read', async (original) => ({
           value: { symbol: key.slice(5), ...mockState.best },
           slippageCapBps: { known: true, value: '50' },
         },
+        failure: null,
+        reload: vi.fn(),
+      };
+    if (key.startsWith('acct-tier:') && mockState.perpetualRates)
+      return {
+        data: { asOf: '2026-11-24T00:00:00Z', value: { account: { perpetual: mockState.perpetualRates } } },
         failure: null,
         reload: vi.fn(),
       };
@@ -165,12 +185,23 @@ vi.mock('../../../../features/trade/venue/VenueKit', async (original) => {
       reload: vi.fn(),
     }),
     // A signed action never settles here: the sweep below only opens what each press opens.
-    useVenueActions: () => ({ run: vi.fn(() => new Promise(() => undefined)), resend: vi.fn() }),
+    useVenueActions: () => ({
+      run: vi.fn(() => {
+        mockState.venueCalls.push('run');
+        return new Promise(() => undefined);
+      }),
+      resend: vi.fn(),
+    }),
     // Every venue read and preview answers as a venue that is down: nothing is sent, and each dialog still opens.
     useVenueApi: () =>
       new Proxy(
         {},
-        { get: () => async () => ({ ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'TEST down' }) },
+        {
+          get: (_venue, name) => async () => {
+            mockState.venueCalls.push(String(name));
+            return { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'TEST down' };
+          },
+        },
       ),
   };
 });
@@ -311,9 +342,11 @@ beforeEach(() => {
   mockState.balances = [];
   mockState.best = null;
   mockState.leverage = null;
+  mockState.perpetualRates = null;
   mockState.marketsStale = false;
   mockState.bookAsOf = null;
   mockState.recent = [];
+  mockState.venueCalls = [];
   mockState.fills = [];
   savePreferences({ hideBalances: false, accessibleColours: false });
   // A held long and a resting order, so the positions and orders tabs draw their rows and row actions.

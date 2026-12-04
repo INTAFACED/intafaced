@@ -98,6 +98,7 @@ import {
   alwaysRun,
   builtMap,
   headWanted,
+  isTest,
   loadMap,
   mapProblem,
   newerMap,
@@ -278,6 +279,10 @@ const NONE_RULES = [
   (p) => p.startsWith('.githooks/'),
   (p) => p.startsWith('tooling/ci/') && !JOURNEY_CI.includes(p),
   (p) => /^(apps|services|packages)\//.test(p) && /\.(test|spec)\.[cm]?[jt]sx?$/.test(p) && !p.startsWith('apps/customer/tests/real-app/'),
+  // A test inside the customer source (journey-reach-map.mjs isTest, the map's own rule): a Playwright file or config there
+  // runs by its own config. (#13110, 4 Dec 2026: its new desk-fit/*.pw.mjs was read as product code no record covers, so
+  // the whole change was full and the seal asked for 49 journey files.)
+  (p) => p.startsWith('apps/customer/src/') && isTest(p),
   // Markdown at the repository root (AGENTS.md, CLAUDE.md, CONTRIBUTING.md, README.md): no journey, stack script or
   // harness file reads it (U6 on project-state#1574: an AGENTS.md-only PR paid for a full run, 42547155694).
   (p) => /^[^/]+\.md$/.test(p),
@@ -291,9 +296,6 @@ const NONE_RULES = [
   // (packages/sdk-ts/src/drift.test.ts) and the generator (tooling/scripts/sdk-from-openapi.ts) are their judges.
   // (#8321 ran all 32 shards for sdks/python/openapi/payments.openapi.json, a path no rule placed, 14 Nov 2026.)
   (p) => p.startsWith('sdks/'),
-  // A look baseline's picture: CI's look gate and the CI review read it; no journey, stack script or app build does.
-  // (#12819, 3 Dec 2026: a push of 470 pictures and no code paid a full run of 33 minutes.)
-  (p) => /^(apps|packages)\/[^/]+\/look-baselines\/[^/]+\/.+\.png$/.test(p),
 ];
 
 const PRODUCT = 'product code, and no map recorded from real runs says which journeys reach it yet';

@@ -431,7 +431,7 @@ const CUSTOMER_DIR = 'apps/customer/src/';
 /** A test no journeys run runs, so it loads nothing into a journey: a unit test (vitest, node:test) or a helper only unit
  *  tests import (`*.test-util.ts`), and a Playwright file or config inside the customer source (each run by its own
  *  config; the journeys' config runs tests/real-app). */
-const isTest = (f) =>
+export const isTest = (f) =>
   /\.(test|spec|test-util)\.[cm]?[jt]sx?$/.test(f) || (f.startsWith(CUSTOMER_DIR) && /(\.pw\.mjs|playwright\.config\.[cm]?[jt]s)$/.test(f));
 /** The files whose text can name another file to load: scripts, style sheets and pages. */
 const GRAPH_FILE = /\.(?:[cm]?[jt]sx?|mts|cts|css|html?)$/;
