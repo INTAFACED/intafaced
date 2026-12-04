@@ -9,7 +9,7 @@ import { HyperliquidTestnetUserVenue } from './venue.js';
 // A chart's Funding rate study on the perp desk reads the venue's `fundingHistory`, else the door answers 422
 // `not_offered`. Read from the venue's own answer, captured live by scripts/record-funding.ts, never a hand-written one.
 
-const recording = parseRecording(JSON.parse(fs.readFileSync(new URL('../recordings/funding-btc-perp.json', import.meta.url), 'utf8')));
+const recording = parseRecording(JSON.parse(fs.readFileSync(new URL('./fixtures/funding-btc-perp.json', import.meta.url), 'utf8')));
 const call = recording.calls.find((c) => (c.request as { type?: string }).type === 'fundingHistory')!;
 /** The perpetual the recording read, and the start of the day it asked for (its request's `startTime`). */
 const FUNDING_RECORDED_SYMBOL = 'BTC-PERP';

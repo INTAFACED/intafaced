@@ -1,8 +1,8 @@
 /**
- * RECORD THE FUNDING HISTORY — writes `recordings/funding-btc-perp.json`, the answers the adapter's `fundingHistory`
+ * RECORD THE FUNDING HISTORY — writes `src/fixtures/funding-btc-perp.json`, the answers the adapter's `fundingHistory`
  * test plays back (src/funding-history.recorded.test.ts). Never mainnet; every figure is TEST.
  *
- *   APP_ENV=test pnpm --filter @intafaced/venue-hyperliquid record:funding && pnpm exec prettier --write packages/venue-hyperliquid/recordings/funding-btc-perp.json
+ *   APP_ENV=test pnpm --filter @intafaced/venue-hyperliquid record:funding && pnpm exec prettier --write packages/venue-hyperliquid/src/fixtures/funding-btc-perp.json
  *
  * Every call goes to the live test network and is kept as the venue answered it (`source: testnet`): the listing the
  * adapter reads to find the perpetual, then the venue's `fundingHistory` on BTC over the day before the recording's
@@ -15,7 +15,7 @@ import type { FetchLike } from '../src/core.js';
 import { recordingFetch, type HlRecordedCall, type HlRecording } from '../src/recorded.js';
 import { FUNDING_RECORDED_NOW_MS, FUNDING_RECORDED_SINCE_MS, FUNDING_RECORDED_SYMBOL } from '../src/funding-recorded.js';
 
-const OUT = new URL('../recordings/funding-btc-perp.json', import.meta.url);
+const OUT = new URL('../src/fixtures/funding-btc-perp.json', import.meta.url);
 const SPOT_PAIRS_KEPT = 8;
 
 const live: FetchLike = (url, init) => globalThis.fetch(url, init);
@@ -51,5 +51,5 @@ const recording: HlRecording = {
 fs.mkdirSync(new URL('.', OUT), { recursive: true });
 fs.writeFileSync(OUT, `${JSON.stringify(recording, null, 1)}\n`);
 process.stdout.write(
-  `record-funding: ${calls.length} calls, ${read.value.length} funding rows written to recordings/funding-btc-perp.json\n`,
+  `record-funding: ${calls.length} calls, ${read.value.length} funding rows written to src/fixtures/funding-btc-perp.json\n`,
 );
