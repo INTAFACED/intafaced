@@ -91,11 +91,7 @@ function VenueCalculatorWithFees({
   return <VenueCalculator market={resolved} venueName={venueName} builderFeeBps={builderFeeBps} test={test} />;
 }
 
-/**
- * The new perp desk's look for the blotter (screens/trade/perps): sortable headers, sides in the up and
- * down colours, a cancelled order as an outlined chip, and an empty list as one icon, one sentence and a key to the
- * ticket. Absent, the blotter is today's.
- */
+/** What the blotter asks of the desk that draws it. */
 export interface BlotterDesk {
   /** Takes the person to the order ticket (an empty list's "Trade BTC"). */
   onTrade: () => void;
@@ -151,7 +147,7 @@ export function Blotter({
   /** Breakeven on a position's row (J-derivatives-32 #5). */
   onBreakeven: (symbol: string) => void;
   breakevenBusy: boolean;
-  desk?: BlotterDesk;
+  desk: BlotterDesk;
   /** One list alone, with no tabs (the perp desk's orders panel). */
   only?: 'orders';
 }) {
@@ -170,14 +166,11 @@ export function Blotter({
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const positions = account.positions.data;
   const v = venueCopy.useCopy().t;
-  const empty = (kind: DeskEmptyKind, text: string) =>
-    desk ? { empty: <DeskEmpty kind={kind} text={text} asset={market.baseAsset} onTrade={desk.onTrade} /> } : undefined;
+  const empty = (kind: DeskEmptyKind, text: string) => ({
+    empty: <DeskEmpty kind={kind} text={text} asset={market.baseAsset} onTrade={desk.onTrade} />,
+  });
   return (
-    <section
-      className={desk ? 'lt-panel pd-blotter' : 'lt-panel'}
-      data-testid={only ? `venue-blotter-${only}` : 'venue-blotter'}
-      data-lit-segmented={desk ? 'title' : undefined}
-    >
+    <section className="lt-panel pd-blotter" data-testid={only ? `venue-blotter-${only}` : 'venue-blotter'} data-lit-segmented="title">
       {only ? null : (
         <Segmented
           options={[
@@ -289,7 +282,7 @@ export function Blotter({
       ) : tab === 'funding' || tab === 'calculator' ? null : (
         <>
           <Settlements owner={owner} test={status.test} />
-          {desk ? <RecentOrders owner={owner} fills={account.fills.data?.value ?? null} test={status.test} /> : null}
+          <RecentOrders owner={owner} fills={account.fills.data?.value ?? null} test={status.test} />
           <History fills={account.fills.data} test={status.test} desk={empty('history', v('No fills'))} />
         </>
       )}
@@ -326,8 +319,8 @@ function PositionsTable({
   onDone: () => void;
   onBreakeven: (symbol: string) => void;
   breakevenBusy: boolean;
-  /** The new perp desk's look: sortable headers, the side in the up or down colour, its own empty state. */
-  desk?: { empty: React.ReactNode };
+  /** What it says with no position open. */
+  desk: { empty: React.ReactNode };
 }) {
   const { t } = futuresVenueCopy.useCopy();
   const shown = useBalance();
@@ -339,7 +332,7 @@ function PositionsTable({
   const [open, setOpen] = useState<{ kind: 'protect' | 'reverse'; position: VenuePosition } | null>(null);
   const liveOf = (symbol: string) => rows.find((r) => r.symbol === symbol && parseAmount(r.size) > 0n) ?? null;
   const dialogMarket = open && open.position.symbol === market.symbol ? market : null;
-  const sorting = useDeskSort('positions', rows, POSITION_SORT, Boolean(desk));
+  const sorting = useDeskSort('positions', rows, POSITION_SORT, true);
   const actions = (row: VenuePosition) => (
     <>
       <CloseControl
@@ -362,17 +355,17 @@ function PositionsTable({
         <>
           <Button
             tone="secondary"
-            aria-label={desk ? p('Protect button', { symbol: row.symbol }) : undefined}
+            aria-label={p('Protect button', { symbol: row.symbol })}
             onClick={() => setOpen({ kind: 'protect', position: row })}
           >
-            {desk ? p('Protect key') : p('Protect button', { symbol: row.symbol })}
+            {p('Protect key')}
           </Button>{' '}
           <Button
             tone="secondary"
-            aria-label={desk ? p('Reverse button', { symbol: row.symbol }) : undefined}
+            aria-label={p('Reverse button', { symbol: row.symbol })}
             onClick={() => setOpen({ kind: 'reverse', position: row })}
           >
-            {desk ? p('Reverse key') : p('Reverse button', { symbol: row.symbol })}
+            {p('Reverse key')}
           </Button>
         </>
       ) : null}
@@ -418,8 +411,8 @@ function PositionsTable({
     <div data-testid="venue-positions" data-lit-keys="row">
       <TestMark test={test} />
       {rows.length === 0 ? (
-        (desk?.empty ?? <p className="lt-quiet">{t('No positions')}</p>)
-      ) : desk ? (
+        desk.empty
+      ) : (
         <Table
           caption={t('Positions')}
           dense
@@ -430,55 +423,6 @@ function PositionsTable({
           rowKey={(row) => row.symbol}
           rowMarks={(row) => ({ 'data-symbol': row.symbol })}
         />
-      ) : (
-        <div className="lt-table-scroll" tabIndex={0} role="region" aria-label={t('Positions')}>
-          <table className="lt-table lt-table-dense">
-            <thead>
-              <tr>
-                <th scope="col">{v('Market')}</th>
-                <th scope="col">{v('Side')}</th>
-                <th scope="col">{t('Size column')}</th>
-                <th scope="col">{t('Entry')}</th>
-                <th scope="col">{t('Mark')}</th>
-                <th scope="col">{t('Unrealised')}</th>
-                <th scope="col">{t('Margin')}</th>
-                <th scope="col">{t('Leverage')}</th>
-                <th scope="col">{t('Liquidation price')}</th>
-                <th scope="col">{''}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.symbol} data-symbol={row.symbol}>
-                  <td>{row.symbol}</td>
-                  <td>{word(v, 'side', row.side)}</td>
-                  <td className="lt-num" data-cell="size">
-                    {shown(row.size)}
-                  </td>
-                  <td className="lt-num" data-cell="entry">
-                    {shown(row.entryPrice)}
-                  </td>
-                  <td className="lt-num" data-cell="mark">
-                    {row.markPrice}
-                  </td>
-                  <td className="lt-num" data-cell="unrealised">
-                    {shown(row.unrealisedPnl)}
-                  </td>
-                  <td className="lt-num" data-cell="margin">
-                    {shown(row.margin)}
-                  </td>
-                  <td className="lt-num" data-cell="leverage">
-                    {`${leverageTimes(row.leverageBps)}x ${t(`mode_${row.marginMode}`)}`}
-                  </td>
-                  <td className="lt-num" data-cell="liquidation">
-                    <Known value={row.liquidationPrice} render={shown} />
-                  </td>
-                  <td>{actions(row)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
       )}
       <AsOfLine of={positions} />
       {open && dialogMarket && open.kind === 'protect' ? (
@@ -713,16 +657,16 @@ function CloseControl({
 }
 
 /** History: the closed positions' realised result and fees, summed from the venue's fills, then every fill. */
-function History({ fills, test, desk }: { fills: AsOf<VenueFill[]> | null; test: boolean; desk?: { empty: React.ReactNode } }) {
+function History({ fills, test, desk }: { fills: AsOf<VenueFill[]> | null; test: boolean; desk: { empty: React.ReactNode } }) {
   const { t } = futuresVenueCopy.useCopy();
   const shown = useBalance();
   const { hideBalances } = useDeskView();
   const v = venueCopy.useCopy().t;
   const closed: ClosedRow[] = useMemo(() => closedPositionsOf(fills?.value ?? []), [fills]);
-  const sorting = useDeskSort('closed', closed, CLOSED_SORT, Boolean(desk));
+  const sorting = useDeskSort('closed', closed, CLOSED_SORT, true);
   return (
     <div data-testid="venue-history">
-      {closed.length > 0 && desk ? (
+      {closed.length > 0 ? (
         <Table
           caption={t('Closed positions')}
           dense
@@ -756,35 +700,6 @@ function History({ fills, test, desk }: { fills: AsOf<VenueFill[]> | null; test:
           rowKey={(r) => `${r.symbol}:${r.closedAt}`}
           rowMarks={(r) => ({ 'data-closed': r.symbol, 'data-closed-at': r.closedAt })}
         />
-      ) : closed.length > 0 ? (
-        <div className="lt-table-scroll" tabIndex={0} role="region" aria-label={t('Closed positions')}>
-          <table className="lt-table lt-table-dense">
-            <thead>
-              <tr>
-                <th scope="col">{v('Market')}</th>
-                <th scope="col">{v('Realised result')}</th>
-                <th scope="col">{v('Venue fee')}</th>
-                <th scope="col">{v('Our builder fee')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {closed.map((r) => (
-                <tr key={`${r.symbol}:${r.closedAt}`} data-closed={r.symbol} data-closed-at={r.closedAt}>
-                  <td>{r.symbol}</td>
-                  <td className="lt-num" data-cell="realised">
-                    {shown(r.realised)}
-                  </td>
-                  <td className="lt-num" data-cell="venue-fees">
-                    {shown(r.venueFee)}
-                  </td>
-                  <td className="lt-num" data-cell="builder-fees">
-                    {shown(r.builderFee)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
       ) : null}
       <FillsTable fills={fills} test={test} desk={desk} hidden={hideBalances} />
     </div>

@@ -4,6 +4,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { chooseType, ticketField } from './ticket.test-util';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
 
@@ -182,7 +183,6 @@ function render(status: VenueUp = STATUS) {
 }
 
 const ticket = () => host.querySelector<HTMLElement>('[data-testid="venue-ticket"]')!;
-const field = (label: string) => ticket().querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
 const button = (scope: HTMLElement, text: string) =>
   [...scope.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === text)!;
 
@@ -198,7 +198,6 @@ async function press(b: HTMLButtonElement) {
     b.click();
   });
 }
-const typesGroup = () => ticket().querySelector<HTMLElement>('[data-testid="venue-order-types"]')!;
 
 const ENTRY_CLOID = '0x0e17';
 
@@ -235,11 +234,11 @@ const exit = (over: object) => ({
 
 async function placeRestingLong() {
   render();
-  await press(button(typesGroup(), 'Limit'));
-  type(field('Size (BTC)'), '0.8');
-  type(field('Price'), '89000');
-  type(field('Stop loss (optional)'), '85000');
-  type(field('Take profit (optional)'), '95000');
+  await chooseType('Limit');
+  type(ticketField('Size (BTC)'), '0.8');
+  type(ticketField('Price'), '89000');
+  type(ticketField('Stop loss (optional)'), '85000');
+  type(ticketField('Take profit (optional)'), '95000');
   await press(button(ticket(), 'Review long'));
   const review = document.querySelector<HTMLElement>('[data-testid="venue-review"]')!;
   const confirm = [...review.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === 'Open long')!;

@@ -683,7 +683,7 @@ function Contracts({
     run,
     onBreakeven: (symbol: string) => void breakeven.run(symbol),
     breakevenBusy: breakeven.busy,
-    desk: frame ? { onTrade: toTicketField } : undefined,
+    desk: { onTrade: toTicketField },
   });
   const question = betaRooms() ? <BetaMoveFromReads owner={owner} strip={Boolean(frame)} /> : null;
   const blotter = (
