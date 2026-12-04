@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useMemo, useRef, useState, type FormEvent, type Ref } from 'react';
+import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type FormEvent, type Ref } from 'react';
 import { displayAmount, parseAmount } from '../../../shared/money';
 import {
   draftId,
@@ -76,6 +76,13 @@ export interface TicketHandle {
   pick: (pick: TicketPick) => void;
   /** A book level or a print clicked: its price on a limit ticket, the size kept, nothing reviewed or sent. */
   price: (at: string) => void;
+  /**
+   * A desk's trading key: a limit at `at` or a market order bounded by `worst`, with the size the ticket holds, its review
+   * opened. Never sent from here, whatever instant placement says; nothing while an order has no answer yet.
+   */
+  key: (type: VenueOrderType, at: string, worst: string | null) => void;
+  /** Puts focus on the size field. */
+  focus: () => void;
 }
 
 type Live =
@@ -159,6 +166,8 @@ export function VenueSideForm({
   // The unit flag: the person types the size in the base asset (Amount) or in the quote asset (Total, or Spend on a
   // market buy); the other field follows. A typed value is dropped when the order type changes (J-cex-spot-03 #1, #9).
   const [unit, setUnit] = useState<'base' | 'quote'>('base');
+  const amountId = useId();
+  const valueId = useId();
   const [value, setValue] = useState('');
   const [tag, setTag] = useState('');
   const [ownId, setOwnId] = useState('');
@@ -286,36 +295,39 @@ export function VenueSideForm({
     setReview({ intent, preview: answer.data });
   }
 
-  // Flatten: a market sell of `amount`, typed into this ticket and reviewed at once, under the key the draft holds for it,
-  // so every retry of the same flatten sends the same client order id.
+  // A ladder click, a chart Buy or Sell or one-click close (J-charts-desk-14): the ticket shows the draft, and it is
+  // reviewed, or with instant placement on (a limit only) checked with the venue and sent at once. Either way it is the
+  // desk's own venue order: one key held for the draft, so one client order id and one signature however often it is
+  // pressed. Nothing is reviewed or sent without a size.
+  const take = ({ type: kind, price: at, amount: size, worst: worstNow, instant }: TicketPick) => {
+    setUnit('base');
+    setValue('');
+    setPrice(kind === 'limit' ? at : '');
+    setAmount(size);
+    setResult(null);
+    setProblem(null);
+    if (size.trim() === '') return;
+    const f: TicketFields = { side, type: kind, price: kind === 'limit' ? at : '', amount: size, tif: venueTifOf(tif) };
+    // A good-till-date order is never placed at once: its expiry and our engine's cancel are reviewed first.
+    if (kind === 'limit' && tif === 'GTD' && expireAt === null) return;
+    if (cancelOnly || sessionClosed) return;
+    if (!draft || !owner || access !== 'verified' || waiting || ticketProblem(f, market, worstNow, capSet) !== null) return;
+    const hold = draft.hold(f, worstNow);
+    const order = intentOf(f, market, hold.worst, hold.key, capSet);
+    if (!order) return;
+    void (instant && kind === 'limit' && tif !== 'GTD' ? sendNow(order) : reviewOf(order));
+  };
   useImperativeHandle(handle, () => ({
-    // A ladder click, a chart Buy or Sell or one-click close (J-charts-desk-14): the ticket shows the draft, and it is
-    // reviewed, or with instant placement on (a limit only) checked with the venue and sent at once. Either way it is the
-    // desk's own venue order: one key held for the draft, so one client order id and one signature however often it is
-    // pressed. Nothing is reviewed or sent without a size.
-    pick({ type: kind, price: at, amount: size, worst: worstNow, instant }: TicketPick) {
-      setUnit('base');
-      setValue('');
-      setPrice(kind === 'limit' ? at : '');
-      setAmount(size);
-      setResult(null);
-      setProblem(null);
-      if (size.trim() === '') return;
-      const f: TicketFields = { side, type: kind, price: kind === 'limit' ? at : '', amount: size, tif: venueTifOf(tif) };
-      // A good-till-date order is never placed at once: its expiry and our engine's cancel are reviewed first.
-      if (kind === 'limit' && tif === 'GTD' && expireAt === null) return;
-      if (cancelOnly || sessionClosed) return;
-      if (!draft || !owner || access !== 'verified' || waiting || ticketProblem(f, market, worstNow, capSet) !== null) return;
-      const hold = draft.hold(f, worstNow);
-      const order = intentOf(f, market, hold.worst, hold.key, capSet);
-      if (!order) return;
-      void (instant && kind === 'limit' && tif !== 'GTD' ? sendNow(order) : reviewOf(order));
-    },
+    pick: take,
+    key: (kind, at, worstNow) => take({ type: kind, price: at, amount: sizedAmount, worst: worstNow, instant: false }),
+    focus: () => document.getElementById(unit === 'quote' ? valueId : amountId)?.focus(),
     price(at: string) {
       setPrice(at);
       setResult(null);
       setProblem(null);
     },
+    // Flatten: a market sell of `amount`, typed into this ticket and reviewed at once, under the key the draft holds for it,
+    // so every retry of the same flatten sends the same client order id.
     flatten(all: string, worstNow: string | null) {
       // The ticket shows the same market sell the review holds, so its draft keeps the one key for it.
       setUnit('base');
@@ -509,6 +521,7 @@ export function VenueSideForm({
         }
       />
       <DecimalInput
+        id={amountId}
         label={d('Amount')}
         value={sizedAmount}
         onValueChange={(next) => edit(() => setAmount(next))}
@@ -519,6 +532,7 @@ export function VenueSideForm({
         aria-label={d('Amount')}
       />
       <DecimalInput
+        id={valueId}
         label={valueLabel}
         value={unit === 'quote' ? value : (valueOf(amount, sizedAt) ?? '')}
         onValueChange={(next) => edit(() => setValue(next))}
