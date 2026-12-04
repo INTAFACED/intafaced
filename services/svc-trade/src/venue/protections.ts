@@ -10,9 +10,12 @@ import {
   VenueRefusalError,
   type PreparedVenueAction,
   type PlaceUserOrderIntent,
+  type UserVenue,
   type UserVenueAccount,
+  type UserVenueFill,
   type UserVenueMarket,
   type UserVenueOrder,
+  type UserVenuePosition,
   type VenueSignature,
   openingFeesOf,
   venueClientOrderId,
@@ -335,6 +338,55 @@ export function stopWorstPrice(
 }
 
 /** Whether an entry still rests on the venue, so it may fill further. */
+/** One account's positions now, signed (a long above zero, a short below), and its fills since `since`, oldest first. */
+interface HeldPositions {
+  readonly signed: ReadonlyMap<string, Amount>;
+  /** `null` when the positions moved while the fills were read: the fills are judged again on the next pass. */
+  readonly fills: readonly UserVenueFill[] | null;
+}
+
+const signedPositions = (positions: readonly UserVenuePosition[]) =>
+  new Map(positions.filter((p) => p.size !== ZERO).map((p) => [p.symbol, p.side === 'long' ? p.size : -p.size]));
+
+const samePositions = (a: ReadonlyMap<string, Amount>, b: ReadonlyMap<string, Amount>) =>
+  a.size === b.size && [...a].every(([symbol, size]) => b.get(symbol) === size);
+
+/**
+ * The positions read on both sides of the fills, so the fills are exactly the ones that made the positions read: a fill
+ * landing between the reads changes the second, and the fills are then left for the next pass.
+ */
+async function heldPositions(venue: UserVenue, account: UserVenueAccount, since: Date): Promise<HeldPositions> {
+  const before = signedPositions((await venue.positions(account)).value);
+  const fills = (await venue.fills(account, since)).value;
+  const after = signedPositions((await venue.positions(account)).value);
+  if (!samePositions(before, after)) return { signed: after, fills: null };
+  const ordered = fills.map((f, i) => [f, i] as const).sort(([a, i], [b, j]) => a.filledAt.getTime() - b.filledAt.getTime() || i - j);
+  return { signed: after, fills: ordered.map(([f]) => f) };
+}
+
+/**
+ * Whether the position an engine stop was set on has ended (#13399): none is held on its side now (closed, or reversed
+ * to the other side), or the fills since the stop was armed, undone newest first, pass through no position on its side
+ * before reaching one held on its side again: the position was closed and another opened after it. The earliest state the
+ * fills reach is the one the stop was set on and is not judged, so an opening fill the venue stamps a moment after the
+ * stop's own clock never reads as a close.
+ */
+export function positionEnded(row: Pick<EngineProtection, 'symbol' | 'side' | 'createdAt'>, held: HeldPositions): boolean {
+  const onSide = (size: Amount) => (row.side === 'sell' ? size > ZERO : size < ZERO);
+  let size = held.signed.get(row.symbol) ?? ZERO;
+  if (!onSide(size)) return true;
+  if (held.fills === null) return false;
+  const after = held.fills.filter((f) => f.symbol === row.symbol && f.filledAt.getTime() > row.createdAt.getTime());
+  let wentOff = false;
+  for (let i = after.length - 1; i >= 0; i -= 1) {
+    const f = after[i]!;
+    size = f.side === 'buy' ? size - f.amount : size + f.amount;
+    if (!onSide(size)) wentOff = true;
+    else if (wentOff) return true;
+  }
+  return false;
+}
+
 export const restsStill = (order: UserVenueOrder) => order.status === 'open' || order.status === 'partially_filled';
 
 /** The protection key's signature over a prepared action, as the door takes it. */
@@ -986,7 +1038,9 @@ export class VenueProtections {
   async tick(): Promise<{ readonly fired: number }> {
     let fired = 0;
     const markets = new Map<string, Map<string, UserVenueMarket>>();
-    for (const row of await this.deps.store.live()) {
+    const live = await this.deps.store.live();
+    const held = new Map<string, Promise<HeldPositions>>();
+    for (const row of live) {
       try {
         if (row.status === 'firing') {
           await this.send(row);
@@ -994,6 +1048,19 @@ export class VenueProtections {
         }
         const account: UserVenueAccount = { venueId: row.venueId, owner: row.owner, subAccount: null };
         const venue = await this.deps.door.venue();
+        const heldKey = `${row.venueId}\u0000${row.owner}`;
+        let positions = held.get(heldKey);
+        if (!positions) {
+          const since = live
+            .filter((r) => r.status === 'armed' && r.venueId === row.venueId && r.owner === row.owner)
+            .reduce((at, r) => (r.createdAt < at ? r.createdAt : at), row.createdAt);
+          positions = heldPositions(venue, account, since);
+          held.set(heldKey, positions);
+        }
+        if (positionEnded(row, await positions)) {
+          await this.deps.store.move(row.id, 'armed', 'cancelled', this.deps.now(), { cancelReason: 'position_closed' });
+          continue;
+        }
         let byVenue = markets.get(row.venueId);
         if (!byVenue) {
           byVenue = new Map((await venue.markets(account)).value.map((m) => [m.symbol, m]));

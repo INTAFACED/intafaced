@@ -266,7 +266,7 @@ export function PerpsChart({
     `protections:${owner ?? ''}`,
     VENUE_POLL_MS,
   );
-  const engineLines = engineProtectionLines(symbol, protections.data?.protections ?? [], look, ft);
+  const engineLines = engineProtectionLines(symbol, protections.data?.protections ?? [], layers.position, look, ft);
   const { hideBalances } = useDeskView();
   const accountLines = hideBalances ? [] : [...layers.lines, ...layers.orderLines, ...engineLines];
   const chartLines = [...accountLines, ...extremeLines];
