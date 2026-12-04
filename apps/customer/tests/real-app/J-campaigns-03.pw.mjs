@@ -376,8 +376,7 @@ test(`${J} #1 opens /uc/promotion with no activity: an honest empty state, no in
   const me = person(`jc03me${tag}`.slice(0, 20));
   await signUpInBrowser(page, me);
   await signOutBrowser(page.context());
-  // Basic is what trading and the claims need; the withdraw form #5 opens needs Full.
-  await verifyAs(page, me, 'Basic');
+  // Full is what the withdraw form #5 opens needs; trading and the claims need less.
   await verifyAs(page, me, 'Full');
   expect(fund(me.email, 'USDT', '500').tx).toBeTruthy();
   // Starts: a wallet connected. The person's own TEST wallet (a key kept in this run's state, holding nothing real).

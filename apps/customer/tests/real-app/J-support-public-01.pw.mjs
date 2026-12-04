@@ -247,6 +247,7 @@ test(`${J} #4 a search lists the labelled answer first, and the typed words surv
     const prompt = main.getByTestId('request-sign-in');
     await expect(prompt.getByRole('link')).toHaveAttribute('href', `/login?redirect=${encodeURIComponent(`/support?q=${word}`)}`);
     await prompt.getByRole('link').click();
+    await usePassword(page);
     await page.fill('input[name=identifier]', who.email);
     await page.fill('input[name=password]', who.password);
     await page.getByRole('button', { name: /^sign in$/i }).click();
@@ -353,6 +354,7 @@ test(`${J} #6 a link to a signed-in-only answer asks the visitor to sign in and 
 
     // Signed in, the same link reads the answer.
     await prompt.getByRole('link').click();
+    await usePassword(page);
     await page.fill('input[name=identifier]', who.email);
     await page.fill('input[name=password]', who.password);
     await page.getByRole('button', { name: /^sign in$/i }).click();

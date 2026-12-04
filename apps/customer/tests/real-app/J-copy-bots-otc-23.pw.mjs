@@ -15,7 +15,7 @@ import {
   tool,
   toUnits,
 } from './stack.mjs';
-import { free, fundedTrader, held, openOrders, signIn, signUp } from './desk.mjs';
+import { free, fundedTrader, held, openOrders, signIn, signUp, verifyBasic } from './desk.mjs';
 import { bodyRows, tableIn } from './tables.mjs';
 import { botPass } from './job-pass.mjs';
 
@@ -138,13 +138,7 @@ test(`${J} #2 creates a TWAP below the owner's tier: refused as tier insufficien
   test.setTimeout(300_000);
   // Verified at basic, funded; the TEST bot verification level is full.
   const basic = await signUp(page, 'jeb');
-  await page.goto('/verification');
-  await page.getByLabel('Level to request').selectOption({ label: 'Basic' });
-  await page.getByLabel('Country code').fill('DE');
-  await page.getByRole('button', { name: 'Review request' }).click();
-  await page.getByRole('button', { name: 'Submit this request' }).click();
-  await expect(page.getByText('Your reviewed request')).toBeVisible();
-  tool('local-test-gates.mjs', 'verify');
+  await verifyBasic(basic);
   fund(basic.email, 'USDT', '1000');
   await signOutBrowser(page.context());
   await signIn(page, basic);

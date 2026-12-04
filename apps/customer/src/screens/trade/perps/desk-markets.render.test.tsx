@@ -542,6 +542,20 @@ describe('the market search', () => {
     expect($('[data-testid="perps-market-search"]')).toBeNull();
   });
 
+  it('holds one key in its field: Close with nothing typed, Clear search once something is, which empties the field', () => {
+    render(column());
+    open();
+    const keys = () => [...search().querySelectorAll('.pdm-search-field button')].map((b) => b.getAttribute('aria-label'));
+    expect(keys()).toEqual(['Close']);
+    type(search().querySelector('input')!, 'eth');
+    expect(keys()).toEqual(['Clear search']);
+    click(button('Clear search'));
+    expect(search().querySelector('input')?.value).toBe('');
+    expect(keys()).toEqual(['Close']);
+    click(button('Close'));
+    expect($('[data-testid="perps-market-search"]')).toBeNull();
+  });
+
   it('from + Add, pressing a market puts it on the list and closes; the desk keeps its market (#13057)', async () => {
     state.lists = [
       { id: 'mine', name: 'Majors', flag: null, sections: [{ id: 'main', title: 'Main', collapsed: false, symbols: ['BTC-PERP'] }] },

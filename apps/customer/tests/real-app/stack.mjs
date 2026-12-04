@@ -254,6 +254,18 @@ const run = (script, args, timeout) =>
   });
 
 /**
+ * Gives `fetch` a new connection pool, so the next request opens its own socket. Edge closes an idle kept-alive socket
+ * after 72 s; a worker blocked in a stack tool does not see it, and a request sent as the block ends goes out on the
+ * closed socket ("other side closed"). Requests already in flight finish on the old pool. Node has no
+ * public name for its own pool; real-app-fresh-sockets.test.mjs fails if a Node release moves it.
+ */
+function freshSockets() {
+  const pool = Symbol.for('undici.globalDispatcher.1');
+  // Unset until the process's first fetch: there is no old socket to leave behind.
+  if (globalThis[pool]) globalThis[pool] = new globalThis[pool].constructor();
+}
+
+/**
  * A stack tool, as `node tooling/scripts/<script> ...args`; returns its output. A failure, a timeout included, carries
  * the tool's own stdout and stderr.
  */
@@ -263,6 +275,8 @@ export function tool(script, ...args) {
     return run(script, args, TOOL_CAP_MS);
   } catch (error) {
     throw toolError(error, script, args);
+  } finally {
+    freshSockets();
   }
 }
 
@@ -497,8 +511,28 @@ export async function signUpInBrowser(page, who, { country = 'DE', dateOfBirth =
     dateOfBirth,
     accountType,
   });
+  // The page restores the session as it loads and the answer sets new cookies: a sign-out before it would be undone.
+  const restored = page.waitForResponse((res) => res.url().includes('auth.refresh'));
   await page.goto('/home');
+  await restored;
   return trading;
+}
+
+/**
+ * These TEST people's accounts, made while the owner's sanctions list is blank, so the trading checks could not run and
+ * the accounts hold no level. Each is signed out again; `restart` World.
+ */
+export async function signUpUnchecked(page, ...people) {
+  await restartService('identity', { LOCAL_STACK_IDENTITY_SANCTIONS_LIST: 'off' });
+  try {
+    for (const who of people) {
+      const { state } = await signUpInBrowser(page, who);
+      if (state !== 'not_run') throw new Error(`the trading checks answered "${state}" for ${who.email} with the list blank`);
+      await signOutBrowser(page.context());
+    }
+  } finally {
+    await restartService('identity', { LOCAL_STACK_IDENTITY_SANCTIONS_LIST: undefined });
+  }
 }
 
 /** TEST funding through the real ledger; `ref` makes a replay of the same deposit. */

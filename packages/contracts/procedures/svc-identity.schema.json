@@ -290,16 +290,108 @@
       "refusals": {},
       "input": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "type": "object",
-        "properties": {
-          "password": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "password": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            },
+            "required": ["password"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "passkey": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "rawId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "type": {
+                    "type": "string",
+                    "const": "public-key"
+                  },
+                  "response": {
+                    "type": "object",
+                    "properties": {
+                      "clientDataJSON": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "authenticatorData": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "signature": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "userHandle": {
+                        "type": ["string", "null"]
+                      }
+                    },
+                    "required": ["clientDataJSON", "authenticatorData", "signature"]
+                  },
+                  "clientExtensionResults": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "$ref": "#/$defs/__schema0"
+                    }
+                  }
+                },
+                "required": ["id", "rawId", "type", "response"]
+              }
+            },
+            "required": ["passkey"],
+            "additionalProperties": false
           }
-        },
-        "required": ["password"],
-        "additionalProperties": false
+        ],
+        "$defs": {
+          "__schema0": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              }
+            ]
+          }
+        }
       },
       "output": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -345,16 +437,108 @@
       "refusals": {},
       "input": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "type": "object",
-        "properties": {
-          "password": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "password": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            },
+            "required": ["password"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "passkey": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "rawId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "type": {
+                    "type": "string",
+                    "const": "public-key"
+                  },
+                  "response": {
+                    "type": "object",
+                    "properties": {
+                      "clientDataJSON": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "authenticatorData": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "signature": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "userHandle": {
+                        "type": ["string", "null"]
+                      }
+                    },
+                    "required": ["clientDataJSON", "authenticatorData", "signature"]
+                  },
+                  "clientExtensionResults": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "$ref": "#/$defs/__schema0"
+                    }
+                  }
+                },
+                "required": ["id", "rawId", "type", "response"]
+              }
+            },
+            "required": ["passkey"],
+            "additionalProperties": false
           }
-        },
-        "required": ["password"],
-        "additionalProperties": false
+        ],
+        "$defs": {
+          "__schema0": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              }
+            ]
+          }
+        }
       },
       "output": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -589,39 +773,154 @@
       "refusals": {},
       "input": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "type": "object",
-        "properties": {
-          "controls": {
-            "maxItems": 4,
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": ["known_locations", "trusted_contacts", "secret_qr", "video_fallback"]
-            }
-          },
-          "allowance": {
+        "anyOf": [
+          {
             "type": "object",
             "properties": {
-              "amount": {
-                "type": "string",
-                "pattern": "^\\s*(?:(?:0|[1-9]\\d{0,17})(?:\\.\\d{1,8})?)\\s*$"
+              "controls": {
+                "maxItems": 4,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": ["known_locations", "trusted_contacts", "secret_qr", "video_fallback"]
+                }
               },
-              "assetId": {
+              "allowance": {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "type": "string",
+                    "pattern": "^\\s*(?:(?:0|[1-9]\\d{0,17})(?:\\.\\d{1,8})?)\\s*$"
+                  },
+                  "assetId": {
+                    "type": "string",
+                    "enum": ["USDT", "USDC"]
+                  }
+                },
+                "required": ["amount", "assetId"],
+                "additionalProperties": false
+              },
+              "password": {
                 "type": "string",
-                "enum": ["USDT", "USDC"]
+                "minLength": 1,
+                "maxLength": 200
               }
             },
-            "required": ["amount", "assetId"],
+            "required": ["controls", "allowance", "password"],
             "additionalProperties": false
           },
-          "password": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200
+          {
+            "type": "object",
+            "properties": {
+              "controls": {
+                "maxItems": 4,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": ["known_locations", "trusted_contacts", "secret_qr", "video_fallback"]
+                }
+              },
+              "allowance": {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "type": "string",
+                    "pattern": "^\\s*(?:(?:0|[1-9]\\d{0,17})(?:\\.\\d{1,8})?)\\s*$"
+                  },
+                  "assetId": {
+                    "type": "string",
+                    "enum": ["USDT", "USDC"]
+                  }
+                },
+                "required": ["amount", "assetId"],
+                "additionalProperties": false
+              },
+              "passkey": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "rawId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "type": {
+                    "type": "string",
+                    "const": "public-key"
+                  },
+                  "response": {
+                    "type": "object",
+                    "properties": {
+                      "clientDataJSON": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "authenticatorData": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "signature": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "userHandle": {
+                        "type": ["string", "null"]
+                      }
+                    },
+                    "required": ["clientDataJSON", "authenticatorData", "signature"]
+                  },
+                  "clientExtensionResults": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "$ref": "#/$defs/__schema0"
+                    }
+                  }
+                },
+                "required": ["id", "rawId", "type", "response"]
+              }
+            },
+            "required": ["controls", "allowance", "passkey"],
+            "additionalProperties": false
           }
-        },
-        "required": ["controls", "allowance", "password"],
-        "additionalProperties": false
+        ],
+        "$defs": {
+          "__schema0": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              }
+            ]
+          }
+        }
       },
       "output": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -716,7 +1015,7 @@
       },
       "checks": {
         "allowance_amount_holds": {
-          "at": "input.allowance.amount",
+          "at": ["input|0.allowance.amount", "input|1.allowance.amount"],
           "says": "more than zero"
         }
       },
@@ -1178,29 +1477,134 @@
       "refusals": {},
       "input": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "type": "object",
-        "properties": {
-          "identifier": {
-            "type": "string",
-            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,318}\\S)\\s*$"
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "identifier": {
+                "type": "string",
+                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,318}\\S)\\s*$"
+              },
+              "text": {
+                "type": "string",
+                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
+              },
+              "clientRequestId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "password": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024
+              }
+            },
+            "required": ["identifier", "text", "clientRequestId", "password"],
+            "additionalProperties": false
           },
-          "password": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 1024
-          },
-          "text": {
-            "type": "string",
-            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
-          },
-          "clientRequestId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128
+          {
+            "type": "object",
+            "properties": {
+              "identifier": {
+                "type": "string",
+                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,318}\\S)\\s*$"
+              },
+              "text": {
+                "type": "string",
+                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
+              },
+              "clientRequestId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "passkey": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "rawId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "type": {
+                    "type": "string",
+                    "const": "public-key"
+                  },
+                  "response": {
+                    "type": "object",
+                    "properties": {
+                      "clientDataJSON": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "authenticatorData": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "signature": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "userHandle": {
+                        "type": ["string", "null"]
+                      }
+                    },
+                    "required": ["clientDataJSON", "authenticatorData", "signature"]
+                  },
+                  "clientExtensionResults": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "$ref": "#/$defs/__schema0"
+                    }
+                  }
+                },
+                "required": ["id", "rawId", "type", "response"]
+              }
+            },
+            "required": ["identifier", "text", "clientRequestId", "passkey"],
+            "additionalProperties": false
           }
-        },
-        "required": ["identifier", "password", "text", "clientRequestId"],
-        "additionalProperties": false
+        ],
+        "$defs": {
+          "__schema0": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              }
+            ]
+          }
+        }
       },
       "output": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -18131,6 +18535,67 @@
         }
       ]
     },
+    "identity.auth.ownerProofOptions": {
+      "service": "svc-identity",
+      "module": "identity",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "auth.ownerProofOptions",
+      "access": {
+        "caller": "person"
+      },
+      "refusals": {},
+      "input": null,
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "challenge": {
+            "type": "string"
+          },
+          "timeout": {
+            "type": "number"
+          },
+          "rpId": {
+            "type": "string"
+          },
+          "allowCredentials": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string",
+                  "const": "public-key"
+                },
+                "transports": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": ["id", "type"],
+              "additionalProperties": false
+            }
+          },
+          "userVerification": {
+            "type": "string",
+            "enum": ["required", "preferred", "discouraged"]
+          }
+        },
+        "required": ["challenge"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept"
+        }
+      ]
+    },
     "identity.auth.passwordResetLimits": {
       "service": "svc-identity",
       "module": "identity",
@@ -18476,19 +18941,116 @@
       "refusals": {},
       "input": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "type": "object",
-        "properties": {
-          "reason": {
-            "type": "string",
-            "enum": ["compromise", "temporary", "personal"]
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "reason": {
+                "type": "string",
+                "enum": ["compromise", "temporary", "personal"]
+              },
+              "password": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            },
+            "required": ["reason", "password"],
+            "additionalProperties": false
           },
-          "password": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200
+          {
+            "type": "object",
+            "properties": {
+              "reason": {
+                "type": "string",
+                "enum": ["compromise", "temporary", "personal"]
+              },
+              "passkey": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "rawId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "type": {
+                    "type": "string",
+                    "const": "public-key"
+                  },
+                  "response": {
+                    "type": "object",
+                    "properties": {
+                      "clientDataJSON": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "authenticatorData": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "signature": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "userHandle": {
+                        "type": ["string", "null"]
+                      }
+                    },
+                    "required": ["clientDataJSON", "authenticatorData", "signature"]
+                  },
+                  "clientExtensionResults": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "$ref": "#/$defs/__schema0"
+                    }
+                  }
+                },
+                "required": ["id", "rawId", "type", "response"]
+              }
+            },
+            "required": ["reason", "passkey"],
+            "additionalProperties": false
           }
-        },
-        "required": ["reason", "password"]
+        ],
+        "$defs": {
+          "__schema0": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              }
+            ]
+          }
+        }
       },
       "output": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -31707,21 +32269,118 @@
       "refusals": {},
       "input": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "type": "object",
-        "properties": {
-          "identifier": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 320
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "identifier": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 320
+              },
+              "password": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            },
+            "required": ["identifier", "password"],
+            "additionalProperties": false
           },
-          "password": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200
+          {
+            "type": "object",
+            "properties": {
+              "identifier": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 320
+              },
+              "passkey": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "rawId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "type": {
+                    "type": "string",
+                    "const": "public-key"
+                  },
+                  "response": {
+                    "type": "object",
+                    "properties": {
+                      "clientDataJSON": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "authenticatorData": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "signature": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "userHandle": {
+                        "type": ["string", "null"]
+                      }
+                    },
+                    "required": ["clientDataJSON", "authenticatorData", "signature"]
+                  },
+                  "clientExtensionResults": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "$ref": "#/$defs/__schema0"
+                    }
+                  }
+                },
+                "required": ["id", "rawId", "type", "response"]
+              }
+            },
+            "required": ["identifier", "passkey"],
+            "additionalProperties": false
           }
-        },
-        "required": ["identifier", "password"],
-        "additionalProperties": false
+        ],
+        "$defs": {
+          "__schema0": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              }
+            ]
+          }
+        }
       },
       "output": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",

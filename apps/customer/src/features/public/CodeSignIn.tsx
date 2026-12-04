@@ -11,6 +11,7 @@ import { publicAuthContext } from './auth-context';
 import { validAuthSession } from './public-auth-guards';
 import { secondsLeft } from './sign-up';
 import { codeSignInCode } from './code-sign-in';
+import { mfaResetCopy } from './mfa-reset-copy';
 import { codeSignInCopy } from './code-sign-in-copy';
 import { DeviceApproval } from './DeviceApproval';
 import { RecoveryCodeUsed } from './RecoveryCodeUsed';
@@ -29,8 +30,9 @@ type Pending = { flowId: string; name: string; resendAt: number };
  * code too when the account asks for its second step. The codes are read from the form when it is sent and never kept
  * in state, storage or logs.
  */
-export function CodeSignIn() {
+export function CodeSignIn({ onLostAuthenticator }: { onLostAuthenticator: (name: string) => void }) {
   const { t } = codeSignInCopy.useCopy();
+  const reset = mfaResetCopy.useCopy();
   const { api, commit, restoring } = useSession();
   const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false);
@@ -216,6 +218,11 @@ export function CodeSignIn() {
             >
               {t('differentName')}
             </Button>
+            {needsTotp && (
+              <Button tone="quiet" disabled={busy} lang={reset.languageFor('lost')} onClick={() => onLostAuthenticator(pending.name)}>
+                {reset.t('lost')}
+              </Button>
+            )}
           </div>
           {wait > 0 && <small className="lt-muted">{t('resendIn', { seconds: wait })}</small>}
         </form>

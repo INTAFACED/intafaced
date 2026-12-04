@@ -387,6 +387,17 @@ export const webauthnShape = z.object({
   clientExtensionResults: z.record(z.string(), jsonValueSchema).optional(),
 });
 
+/**
+ * A call's own fields beside the person's proof that the account is theirs: its password, or the answer of one of its
+ * passkeys. Signed in, the challenge comes from `auth.ownerProofOptions`; signed out, from `webauthn.authOptions`.
+ */
+export function withOwnerProof<Shape extends z.core.$ZodLooseShape>(shape: Shape, passwordMax = 200) {
+  return z.union([
+    z.object({ ...shape, password: z.string().min(1).max(passwordMax) }).strict(),
+    z.object({ ...shape, passkey: webauthnShape }).strict(),
+  ]);
+}
+
 export const completeInput = z
   .object({
     challengeId: z.string().guid(),

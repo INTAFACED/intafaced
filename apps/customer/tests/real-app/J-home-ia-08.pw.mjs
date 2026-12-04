@@ -203,7 +203,7 @@ test(`${J} #4 switching back returns the last Exchange room; a device with no hi
   await expectWeb3(fresh);
   await expect(switcher(fresh).getByRole('link', { name: 'Exchange' })).toHaveAttribute('href', '/');
   await switcher(fresh).getByRole('link', { name: 'Exchange' }).click();
-  await expect(fresh).toHaveURL(new RegExp(`^${ORIGIN}/?$`));
+  await expect(fresh).toHaveURL(/\/trade\/futures$/);
   await context.close();
 
   // Signed out on a phone there is no account menu, so the Exchange bar keeps the switch itself.

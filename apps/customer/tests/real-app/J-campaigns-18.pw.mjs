@@ -5,7 +5,7 @@ import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { ADMIN, founderSignIn } from './admin.mjs';
-import { chosePro, signIn, signUp } from './desk.mjs';
+import { chosePro, signIn, signUp, verifyBasic } from './desk.mjs';
 import { CHAIN_ID, TOKEN_USD, fundOnTestChain, testChain } from './dex.mjs';
 import { ROOT, STACK_PORTS, api, journeyState, restartWith, staffFreeze, staffRestore, tool } from './stack.mjs';
 import { installTestWallet, TEST_WALLET } from './test-wallet.mjs';
@@ -139,17 +139,6 @@ async function shareOf(campaignId, accountId, { timeout = 240_000 } = {}) {
   return rewardRow(key);
 }
 
-/** Basic verification through the verification room, granted by the stack's TEST reviewer. */
-async function verifyBasic(page) {
-  await page.goto('/verification');
-  await page.getByLabel('Level to request').selectOption({ label: 'Basic' });
-  await page.getByLabel('Country code').fill('DE');
-  await page.getByRole('button', { name: 'Review request' }).click();
-  await page.getByRole('button', { name: 'Submit this request' }).click();
-  await expect(page.getByText('Your reviewed request')).toBeVisible();
-  tool('local-test-gates.mjs', 'verify');
-}
-
 const walletKeyOf = (who) => keccak256(toHex(`intafaced TEST risk wallet ${J} ${RUN} ${who.handle}`));
 const sheet = (page) => page.locator('[data-sheet="sign"]');
 
@@ -172,7 +161,7 @@ async function person(browser, prefix) {
   const page = await context.newPage();
   await chosePro(page);
   const who = await signUp(page, prefix);
-  await verifyBasic(page);
+  await verifyBasic(who);
   const key = walletKeyOf(who);
   const wallet = privateKeyToAccount(key).address.toLowerCase();
   fundOnTestChain(wallet, 'venue');

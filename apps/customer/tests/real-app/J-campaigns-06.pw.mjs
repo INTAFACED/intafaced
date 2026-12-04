@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect } from './journey.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
-import { aboutYou, reachAboutYou, sheet } from './way-in.mjs';
+import { aboutYou, reachAboutYou, readHandle, sheet } from './way-in.mjs';
 import { actedAs, api, fund, journeyState, restartWithSetting, signOutBrowser, tool } from './stack.mjs';
 import { privateKeyToAccount } from 'viem/accounts';
 import { CHAIN_ID, fundOnTestChain, testChain } from './dex.mjs';
@@ -121,6 +121,7 @@ async function signUpFromInvitation(page, token) {
   await sheet(page).getByRole('button', { name: 'Close' }).first().click();
   await expect(sheet(page)).toHaveCount(0);
   await expect(page).toHaveURL(`/invite?token=${token}`);
+  await readHandle(who);
   return who;
 }
 

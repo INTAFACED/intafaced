@@ -1,6 +1,7 @@
 // World: restart, stack
 import { test, expect } from './journey.mjs';
-import { restartService, signUpInBrowser, testPerson } from './stack.mjs';
+import { signIn } from './desk.mjs';
+import { signUpUnchecked, testPerson } from './stack.mjs';
 import { sheet } from './way-in.mjs';
 
 // J-cex-spot-12, in the running app: the Buy room before the trading checks have cleared the person (#8). The TEST person is
@@ -13,15 +14,11 @@ test(`${J} #8 tries to buy before passing the trading checks: plain words, and "
 }) => {
   test.setTimeout(240_000);
   const who = testPerson('cs12');
-  await restartService('identity', { LOCAL_STACK_IDENTITY_SANCTIONS_LIST: 'off' });
-  try {
-    expect((await signUpInBrowser(page, who)).state).toBe('not_run');
-  } finally {
-    await restartService('identity', { LOCAL_STACK_IDENTITY_SANCTIONS_LIST: undefined });
-  }
+  await signUpUnchecked(page, who);
+  await signIn(page, who);
   await page.goto('/trade/buy');
   await page.getByLabel('Amount in USD').fill('10');
-  const refused = page.locator('[data-slot="state-block"][data-kind="refused"]');
+  const refused = page.locator('[data-refusal="refused"]');
   await expect(refused).toContainText('Verify your identity first', { timeout: 30_000 });
   await expect(refused).not.toContainText(/\b[a-z]+(?:\.[a-z_]+)+\b|[a-z]_[a-z]/);
   await expect(page.getByRole('button', { name: /^Review/ }).first()).toBeDisabled();

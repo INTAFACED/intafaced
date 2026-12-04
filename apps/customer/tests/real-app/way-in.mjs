@@ -1,5 +1,5 @@
 import { expect } from './journey.mjs';
-import { mailedCodes, nextMailedCode } from './stack.mjs';
+import { api, mailedCodes, nextMailedCode } from './stack.mjs';
 
 // The way in as a person drives it: one sheet over the page, its email, its code, then "About you" (J-identity-01).
 
@@ -54,6 +54,11 @@ export async function aboutYou(
     await card.getByRole('radio', { name: usPerson ? 'I am a US person' : 'I am not a US person', exact: true }).check();
   await card.getByLabel('Password', { exact: true }).fill(password);
   await card.getByRole('button', { name: 'Continue', exact: true }).click();
+}
+
+/** An account made on the sheet has a handle identity made; the stack's tools know a person by it. */
+export async function readHandle(who) {
+  who.handle = (await (await api(who)).get('/api/identity/trpc/me')).body.result.data.handle;
 }
 
 /** After "Sign in" was pressed on a page: the sheet opened over it, and the person picks their password (J-identity-02 #1). */

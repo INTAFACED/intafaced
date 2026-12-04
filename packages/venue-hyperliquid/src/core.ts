@@ -28,18 +28,6 @@ export const HL_SCHEDULED_CANCEL = {
 } as const;
 
 /**
- * An account's scheduled cancel as signed through this adapter: Hyperliquid answers the action but publishes no read of
- * the schedule it holds, so the time it cancels at is the time in the signed action it accepted.
- */
-export interface ScheduledCancelRecord {
-  /** The time the venue cancels at; `null` once removed, or once the time has passed and its firing was read. */
-  cancelsAt: Date | null;
-  /** A signed change went out and its answer is not known (lost, or not read yet): the schedule is not known. */
-  inFlight: boolean;
-  /** The last firing read from the venue's order history (orders it cancelled as `scheduledCancel`). */
-  lastFired: { readonly firedAt: Date; readonly canceled: number } | null;
-}
-/**
  * The most orders one `place_orders` signs together on this venue, declared as the descriptor's `ordersPerAction`.
  * Hyperliquid's `order` action takes a list of orders, signed once and each answered on its own, with grouping `na`,
  * which links none of them (so a stop or target is never sent beside its entry). It publishes no cap on orders in one
@@ -383,8 +371,14 @@ export abstract class HyperliquidCore {
    * destination in the signed bytes the venue ran under that nonce.
    */
   protected readonly withdrawalDestinations = new Map<string, string>();
-  /** Each account's scheduled cancel as signed through this instance and answered, by the address it acts on. */
-  protected readonly scheduledCancels = new Map<string, ScheduledCancelRecord>();
+  /**
+   * The last firing of each account's scheduled cancel read from the venue's order history, by the address it acts on,
+   * with the latest due time it was read for: read again only once a later time has come.
+   */
+  protected readonly scheduledCancelFirings = new Map<
+    string,
+    { readonly due: number; readonly lastFired: { readonly firedAt: Date; readonly canceled: number } | null }
+  >();
   /** Monotonic book sequence per symbol, shared by `book()` and `watchBook()`. */
   private readonly bookSequences = new Map<string, { lastTimeMs: number; sequence: number; digest: string; dropped: boolean }>();
   /** The wallet's chain: every user-signed action is signed under it (`walletChainId`). */

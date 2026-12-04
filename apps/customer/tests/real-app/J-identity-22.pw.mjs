@@ -103,10 +103,12 @@ test(`${J} #1 with the blocked-countries list switched off for one restart, sign
   await signOutBrowser(page.context());
   const newcomer = testPerson('jn');
 
+  // A newcomer on "About you" when the list goes blank. (After it, the sheet's first screen refuses them already.)
+  await reachAboutYou(page, newcomer);
+
   identityList('unset');
   try {
     // Sign-up: refused on "About you" with the reason and its code, and no account is made.
-    await reachAboutYou(page, newcomer);
     await aboutYou(page, newcomer);
     await expect(sheetRefusal(page)).toContainText('Sign-up is paused: the blocked-countries list is not set. Nothing was created.', {
       timeout: 15_000,

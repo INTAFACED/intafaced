@@ -3,7 +3,7 @@ import { test, expect } from './journey.mjs';
 import { randomBytes } from 'node:crypto';
 import { EDGE, ORIGIN, api, journeyState, restartWith, tool, signOutBrowser } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
-import { aboutYou, reachAboutYou, sheet } from './way-in.mjs';
+import { aboutYou, reachAboutYou, readHandle, sheet } from './way-in.mjs';
 
 // J-campaigns-05, in the running app (docs/roadmap/journeys.json): I get my referral link and bring a friend. One test
 // per step, titled "J-campaigns-05 #<n>", run in order. The referrer is a verified TEST account; the friend signs up from
@@ -59,6 +59,7 @@ async function signUpFromInvitation(page, token) {
   await sheet(page).getByRole('button', { name: 'Close' }).first().click();
   await expect(sheet(page)).toHaveCount(0);
   await expect(page).toHaveURL(`/invite?token=${token}`);
+  await readHandle(who);
   return who;
 }
 

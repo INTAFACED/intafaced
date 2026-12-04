@@ -12,10 +12,14 @@ import {
   type PreparedVenueAction,
   type UserVenue,
   type UserVenueAccount,
+  type ScheduleCancelIntent,
+  type SignedScheduledCancels,
+  signedScheduledCancelsOf,
   type VenueIntent,
   type VenueRefusalCode,
   type VenueSignature,
   type VenueSigner,
+  type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
 import {
   actionHash,
@@ -793,9 +797,27 @@ describe("the dead man's switch: one signed `scheduleCancel` (J-cex-spot-07, #13
     });
     return { venue, clock };
   }
-  const read = async (venue: UserVenue) => {
+  /** svc-trade's record of the scheduled cancels signed through its door, as its store keeps them. */
+  function signedLog() {
+    const sent: { preparedAt: Date; intent: ScheduleCancelIntent; outcome: VenueSubmitOutcome | null }[] = [];
+    return {
+      /** Signs and sends one change, recording it before it goes out and its answer once it comes, as svc-trade does. */
+      async send(venue: UserVenue, intent: VenueIntent, preparedAt = new Date(NOW)) {
+        const prepared = await venue.prepare(account, agentSigner, intent);
+        const row = { preparedAt, intent: prepared.intent as ScheduleCancelIntent, outcome: null as VenueSubmitOutcome | null };
+        sent.push(row);
+        const outcome = await venue.submit(prepared, await sign(agentKey, prepared));
+        row.outcome = outcome;
+        return { prepared, outcome, row };
+      },
+      get signed(): SignedScheduledCancels {
+        return signedScheduledCancelsOf(sent);
+      },
+    };
+  }
+  const read = async (venue: UserVenue, signed: SignedScheduledCancels) => {
     if (!venue.scheduledCancel) throw new Error('the adapter reads no scheduled cancel');
-    return (await venue.scheduledCancel(account)).value;
+    return (await venue.scheduledCancel(account, signed)).value;
   };
 
   it("the descriptor declares the venue's own rules: at least 5 seconds ahead, at most 10 firings a day", () => {
@@ -841,14 +863,23 @@ describe("the dead man's switch: one signed `scheduleCancel` (J-cex-spot-07, #13
   it('set, the read names its time; removed, it names none, and the removal sends no time', async () => {
     const fake = fakeVenue();
     const venue = venueWith(fake);
-    expect(await read(venue)).toEqual({ cancelsAt: null, lastFired: null });
-    const set = await venue.prepare(account, agentSigner, arm(30));
-    await venue.submit(set, await sign(agentKey, set));
-    expect(await read(venue)).toEqual({ cancelsAt: new Date(NOW + 30_000), lastFired: null });
-    const removed = await venue.prepare(account, agentSigner, off);
-    expect((await venue.submit(removed, await sign(agentKey, removed))).definite).toBe(true);
+    const log = signedLog();
+    expect(await read(venue, log.signed)).toEqual({ cancelsAt: null, lastFired: null });
+    await log.send(venue, arm(30));
+    expect(await read(venue, log.signed)).toEqual({ cancelsAt: new Date(NOW + 30_000), lastFired: null });
+    expect((await log.send(venue, off)).outcome.definite).toBe(true);
     expect(fake.exchangeBodies.at(-1)!.action).toEqual({ type: 'scheduleCancel' });
-    expect(await read(venue)).toEqual({ cancelsAt: null, lastFired: null });
+    expect(await read(venue, log.signed)).toEqual({ cancelsAt: null, lastFired: null });
+  });
+
+  it('a restart, or a second instance, given the same record reads the same schedule; with no record it is not known (#13209)', async () => {
+    const fake = fakeVenue();
+    const log = signedLog();
+    await log.send(venueWith(fake), arm(30));
+    const restarted = venueWith(fake);
+    expect(await read(restarted, log.signed)).toEqual({ cancelsAt: new Date(NOW + 30_000), lastFired: null });
+    const refused = await refusedWith(restarted.scheduledCancel!(account), 'venue_down');
+    expect(refused.refusal.detail).toMatch(/not known/);
   });
 
   it('refused before anything is signed: under 5 seconds ahead, a removal with a timeout, a time that is not one, a negative timeout', async () => {
@@ -866,32 +897,34 @@ describe("the dead man's switch: one signed `scheduleCancel` (J-cex-spot-07, #13
   it("an account the venue refuses it to gets the venue's own reason, and its schedule is as it was", async () => {
     const fake = fakeVenue();
     const venue = venueWith(fake);
+    const log = signedLog();
     const words = 'Cannot set scheduled cancel time until enough volume traded';
-    const set = await venue.prepare(account, agentSigner, arm(30));
     fake.exchange.push(err(words));
-    const outcome = await venue.submit(set, await sign(agentKey, set));
+    const { outcome } = await log.send(venue, arm(30));
     expect(outcome).toEqual({
       definite: true,
       accepted: false,
       refusal: { venueId: HL_TESTNET_VENUE_ID, code: 'venue_rejected', detail: words },
       asOf: new Date(NOW),
     });
-    expect(await read(venue)).toEqual({ cancelsAt: null, lastFired: null });
+    expect(await read(venue, log.signed)).toEqual({ cancelsAt: null, lastFired: null });
   });
 
   it('an answer that is lost leaves the schedule not known: the read refuses in words, never guesses, until one is answered', async () => {
     for (const lost of ['timeout', 'drop', { status: 502, body: 'bad gateway' }, { status: 200, body: '<html>' }] as const) {
       const fake = fakeVenue();
       const venue = venueWith(fake);
-      const set = await venue.prepare(account, agentSigner, arm(30));
+      const log = signedLog();
       fake.exchange.push(lost);
-      const outcome = await venue.submit(set, await sign(agentKey, set));
+      const { prepared, outcome, row } = await log.send(venue, arm(30));
       expect(outcome.definite, JSON.stringify(lost)).toBe(false);
-      const refused = await refusedWith(read(venue), 'venue_down');
+      const refused = await refusedWith(read(venue, log.signed), 'venue_down');
       expect(refused.refusal.detail).toMatch(/not known/);
       // The same signed bytes sent again and answered: the schedule is known again.
-      expect((await venue.submit(set, await sign(agentKey, set))).definite).toBe(true);
-      expect(await read(venue)).toEqual({ cancelsAt: new Date(NOW + 30_000), lastFired: null });
+      const again = await venue.submit(prepared, await sign(agentKey, prepared));
+      row.outcome = again;
+      expect(again.definite).toBe(true);
+      expect(await read(venue, log.signed)).toEqual({ cancelsAt: new Date(NOW + 30_000), lastFired: null });
     }
   });
 
@@ -928,17 +961,55 @@ describe("the dead man's switch: one signed `scheduleCancel` (J-cex-spot-07, #13
       const fake = fakeVenue();
       fake.info.historicalOrders = () => history;
       const { venue, clock } = movable(fake);
-      const set = await venue.prepare(account, agentSigner, arm(30));
-      await venue.submit(set, await sign(agentKey, set));
+      const log = signedLog();
+      await log.send(venue, arm(30));
       clock.now = NOW + 31_000;
       // Not yet settled: the time stands, and the history is not read.
-      expect(await read(venue)).toEqual({ cancelsAt: new Date(NOW + 30_000), lastFired: null });
+      expect(await read(venue, log.signed)).toEqual({ cancelsAt: new Date(NOW + 30_000), lastFired: null });
       expect(fake.infoTypes).not.toContain('historicalOrders');
       clock.now = NOW + 40_000;
-      expect(await read(venue)).toEqual({ cancelsAt: null, lastFired });
-      expect(await read(venue)).toEqual({ cancelsAt: null, lastFired });
+      expect(await read(venue, log.signed)).toEqual({ cancelsAt: null, lastFired });
+      expect(await read(venue, log.signed)).toEqual({ cancelsAt: null, lastFired });
       expect(fake.infoTypes.filter((t) => t === 'historicalOrders')).toHaveLength(1);
+      // A restart reads the same firing from the venue's history again.
+      const restarted = movable(fake);
+      restarted.clock.now = NOW + 40_000;
+      expect(await read(restarted.venue, log.signed)).toEqual({ cancelsAt: null, lastFired });
     }
+  });
+
+  it('a time moved on before it came is not read as a firing; the last firing stands after a later time passes with none (#13209)', async () => {
+    const entry = (oid: number, at: number) => ({
+      order: {
+        coin: 'ETH',
+        side: 'B',
+        limitPx: '2000',
+        sz: '0.5',
+        origSz: '0.5',
+        oid,
+        timestamp: NOW - 60_000,
+        orderType: 'Limit',
+        tif: 'Gtc',
+        reduceOnly: false,
+      },
+      status: 'scheduledCancel',
+      statusTimestamp: at,
+    });
+    const fake = fakeVenue();
+    const { venue, clock } = movable(fake);
+    const log = signedLog();
+    // Set for NOW + 30s, then moved on to NOW + 90s before it came: the first time never stood when it came.
+    await log.send(venue, arm(30));
+    await log.send(venue, arm(70, NOW + 90_000), new Date(NOW + 20_000));
+    // The venue's history lists an order cancelled at NOW + 30.4s (not ours to claim) and two at NOW + 90.4s.
+    fake.info.historicalOrders = () => [entry(1, NOW + 30_400), entry(2, NOW + 90_400), entry(3, NOW + 90_400)];
+    clock.now = NOW + 100_000;
+    const fired = { firedAt: new Date(NOW + 90_400), canceled: 2 };
+    expect(await read(venue, log.signed)).toEqual({ cancelsAt: null, lastFired: fired });
+    // Armed again for NOW + 200s, which passes with nothing listed after it: the last firing is still the one at 90.4s.
+    await log.send(venue, arm(30, NOW + 200_000), new Date(NOW + 170_000));
+    clock.now = NOW + 210_000;
+    expect(await read(venue, log.signed)).toEqual({ cancelsAt: null, lastFired: fired });
   });
 });
 

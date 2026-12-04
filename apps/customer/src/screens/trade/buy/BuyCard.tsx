@@ -347,7 +347,7 @@ function BuyForm({
     [unit, amount, price, market, limitRow, quote],
   );
 
-  // Before the trading checks have passed, the service's own refusal is the answer, never the balance (J-cex-spot-12 #8).
+  // Before the trading checks have passed, that is the answer, never the balance (J-cex-spot-12 #8).
   const uncleared = useTradeAccess()?.kind === 'verify';
   // The one cheap check before asking the service: more than the whole balance can never work.
   const insufficient = useMemo(() => {
@@ -367,11 +367,13 @@ function BuyForm({
   }, [insufficient, spendAsset, available.value]);
 
   const request: OrderRequest | null =
-    plan.ok && !insufficient && session && note.state === 'none' ? { symbol: market.symbol, side, base: plan.base } : null;
-  const estimate = useEstimate(tradeApi, request, {
+    plan.ok && !insufficient && !uncleared && session && note.state === 'none' ? { symbol: market.symbol, side, base: plan.base } : null;
+  const asked = useEstimate(tradeApi, request, {
     asset: spendAsset,
     available: available.value === null ? undefined : fmtAmount(available.value, { places: 8, round: 'down' }),
   });
+  const estimate: typeof asked =
+    uncleared && plan.ok ? { state: 'refused', copy: refusalCopy('tier.insufficient'), code: 'tier.insufficient' } : asked;
 
   const reset = () => {
     setProblem(null);

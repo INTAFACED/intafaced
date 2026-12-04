@@ -41,11 +41,14 @@ import { deepStrictEqual } from 'node:assert/strict';
 import { privateKeyToAccount } from 'viem/accounts';
 import { compare, formatAmount, type Amount } from '@intafaced/ledger-client/money';
 import {
+  signedScheduledCancelsOf,
   venueClientOrderId,
   type PlaceUserOrderIntent,
   type PreparedVenueAction,
+  type ScheduleCancelIntent,
   type UserVenueAccount,
   type VenueIntent,
+  type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
 import { defineUserVenueConformance, type ConformanceWallet } from '@intafaced/venue-sim';
 import { HL_TESTNET_VENUE_ID, HyperliquidTestnetUserVenue, typedDataDigest, type HlTypedData, type L1TypedData } from '../src/index.js';
@@ -279,11 +282,16 @@ async function main(): Promise<void> {
  * printed, which is what such a tester sees; a lost or unreadable answer, or a read that disagrees, fails.
  */
 async function deadManProbe(venue: HyperliquidTestnetUserVenue, account: UserVenueAccount, wallet: ConformanceWallet): Promise<boolean> {
+  const sent: { preparedAt: Date; intent: ScheduleCancelIntent; outcome: VenueSubmitOutcome | null }[] = [];
   const send = async (intent: VenueIntent) => {
     const prepared = await venue.prepare(account, wallet.signer, intent);
-    return venue.submit(prepared, await wallet.sign(prepared));
+    const row = { preparedAt: new Date(), intent: prepared.intent as ScheduleCancelIntent, outcome: null as VenueSubmitOutcome | null };
+    sent.push(row);
+    const outcome = await venue.submit(prepared, await wallet.sign(prepared));
+    row.outcome = outcome;
+    return outcome;
   };
-  const read = async () => (await venue.scheduledCancel(account)).value;
+  const read = async () => (await venue.scheduledCancel(account, signedScheduledCancelsOf(sent))).value;
   const time = new Date(Date.now() + 60_000).toISOString();
   const set = await send({ kind: 'schedule_cancel', timeoutSec: 60, time });
   process.stdout.write(`dead man set (${time}): ${show(set)}\n`);

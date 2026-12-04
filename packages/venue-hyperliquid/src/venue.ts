@@ -1063,7 +1063,6 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
     // The venue weighs an action 1, plus 1 per 40 orders or cancels it carries.
     const batch = [built.action.orders, built.action.cancels].reduce<number>((n, l) => n + (Array.isArray(l) ? l.length : 0), 0);
     this.spend(`exchange:${String(built.action.type)}`, 1 + Math.floor(batch / 40));
-    if (prepared.intent.kind === 'schedule_cancel') this.scheduledCancelSending(prepared.account);
     const sent = await this.post(body, accounts, String(built.action.type));
     if (sent.kind === 'unknown') return { definite: false, reason: sent.reason };
     const asOf = this.clock();
@@ -1105,9 +1104,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       // An answer we cannot read after the bytes went out is not an answer.
       return { definite: false, reason: 'venue_error_after_send' };
     }
-    const outcome = await this.outcomeOf(prepared, line, asOf);
-    if (prepared.intent.kind === 'schedule_cancel') this.scheduledCancelAnswered(prepared.account, prepared.intent, outcome);
-    return outcome;
+    return this.outcomeOf(prepared, line, asOf);
   }
 
   private async outcomeOf(prepared: PreparedVenueAction, line: StatusLine, asOf: Date): Promise<VenueSubmitOutcome> {
