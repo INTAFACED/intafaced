@@ -395,7 +395,7 @@ test('native ceremony cancellation sends no account registration', async ({ page
   });
   await login(page);
   await add(page);
-  await expect(page.locator('#main')).toContainText('The browser ceremony stopped');
+  await expect(page.locator('#main')).toContainText('Adding the passkey was cancelled, so nothing changed on your account.');
   expect(writeCount(state, 'webauthn.registerVerify')).toBe(0);
   expect(await journal(page)).toBeNull();
 });
