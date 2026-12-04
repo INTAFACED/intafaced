@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
-// The perp chart's own controls from the redesign (#12903): the interval menu by long names with every interval the
+// The perp chart's own controls from the redesign: the interval menu by long names with every interval the
 // venue serves, the auto-scale switch that shows whether it is on, the Range menu, the Volume fold kept with the panel,
 // and the bell on the last price's label that opens the alert form at that price. The chart library is a stand-in
 // that hands over a host: the price axis's auto-scale is its own state, turned off as a drag on the axis turns it off.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { VenueMarket, VenuePosition, VenueUp } from '../../../features/trade/venue-api';
+import type { VenueMarket } from '../../../features/trade/venue-api';
 import type { ChartLayers } from '../futures/VenueFuturesDesk';
 import { DeskViewProvider } from '../futures/desk-view';
 import { PerpsChart } from './PerpsChart';
@@ -19,15 +19,6 @@ const OWNER = '0x1111111111111111111111111111111111111111';
 const AS_OF = '2026-12-01T08:00:00.000Z';
 /** 00:00 UTC of AS_OF's day: where the account's day P&L starts. */
 const DAY_START = '2026-12-01T00:00:00.000Z';
-const STATUS: VenueUp = {
-  enabled: true,
-  available: true,
-  venue: { id: 'test-venue', displayName: 'TEST Venue', proofLevel: 'simulator' },
-  chainId: 84532,
-  builder: null,
-  test: true,
-  routes: false,
-};
 const BTC: VenueMarket = {
   symbol: 'BTC-PERP',
   kind: 'perpetual',
@@ -51,18 +42,6 @@ const BTC: VenueMarket = {
   mark: { known: true, value: '60000' },
   funding: { known: false },
 };
-const LONG: VenuePosition = {
-  symbol: 'BTC-PERP',
-  side: 'long',
-  size: '0.5',
-  entryPrice: '59000',
-  markPrice: '60000',
-  unrealisedPnl: '500.25',
-  marginMode: 'isolated',
-  margin: '3000',
-  leverageBps: 100000,
-  liquidationPrice: { known: false },
-};
 const level = (price: string) => ({ price, amount: '1.5' });
 const candle = (hour: number, open: string, close: string) => ({
   openAt: `2026-12-01T0${hour}:00:00.000Z`,
@@ -73,11 +52,10 @@ const candle = (hour: number, open: string, close: string) => ({
   baseVolume: '3',
 });
 
-// The venue's own 24h move, the one the markets list shows: the head shows this, not a move it works out.
-let dayTicker: Record<string, unknown> | undefined;
+// The venue publishes no 24h move here: the head shows none.
 vi.mock('../../../data', async (original) => ({
   ...(await original<typeof import('../../../data')>()),
-  useVenueTickers: () => ({ status: 'ready', asOf: 0, data: { value: dayTicker ? { 'BTC-PERP': dayTicker } : {} } }),
+  useVenueTickers: () => ({ status: 'ready', asOf: 0, data: { value: {} } }),
 }));
 let reads: Record<string, unknown>;
 let asked: string[];
@@ -180,7 +158,7 @@ const layers = (patch: Partial<ChartLayers> = {}): ChartLayers => ({
   lines: [],
   orderLines: [],
   owner: OWNER,
-  position: LONG,
+  position: null,
   openOrders: 2,
   toTicket: vi.fn(),
   ...patch,
@@ -264,7 +242,7 @@ const reload = () => {
   draw();
 };
 
-describe("the perp chart's controls (#12903)", () => {
+describe("the perp chart's controls", () => {
   beforeEach(() => {
     axisAutoScale = true;
     chartProps.length = 0;
@@ -296,7 +274,7 @@ describe("the perp chart's controls (#12903)", () => {
         markets: [],
         deskMarkets: [],
       },
-    } as unknown as VenueMarketsRead;
+    };
     draw();
     press(byId('perps-chart-interval'));
     const listed = [...document.querySelectorAll('[data-testid^="perps-chart-interval-"]')].map((el) => el.textContent?.trim());

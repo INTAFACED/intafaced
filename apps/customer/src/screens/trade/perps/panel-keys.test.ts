@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The desk's widget keys (#12903, the redesign's S08): Shift with an arrow moves the focus to the next or previous panel
+// The desk's widget keys (the redesign's S08): Shift with an arrow moves the focus to the next or previous panel
 // in reading order, round from the last to the first. It presses nothing, does nothing with Alt, Ctrl or ⌘ held, and
 // nothing while the person types in a field.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

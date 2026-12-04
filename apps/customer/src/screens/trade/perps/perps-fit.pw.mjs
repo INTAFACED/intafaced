@@ -2442,7 +2442,7 @@ for (const [width, height] of DESK_SIZES) {
   });
 }
 
-// The redesign's chart controls (#12903), in a real browser: auto-scale shows on, off after a drag on the price axis and
+// The redesign's chart controls, in a real browser: auto-scale shows on, off after a drag on the price axis and
 // on again from a press; a candle colour picked in Chart settings is kept after a reload; Shift with an arrow moves the
 // focus between panels and does nothing while the person types in a field; a narrow chart shows one Range menu.
 async function openChartDesk(page, { width, height }) {
