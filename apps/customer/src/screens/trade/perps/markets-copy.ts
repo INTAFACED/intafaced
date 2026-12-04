@@ -59,6 +59,8 @@ export const deskMarketsCopy = defineCopy('trade.perps.markets', {
   'Favourites signed out': 'Sign in to keep your favourite markets.',
   'No gainers': 'No perpetual on {venue} is up over 24 hours, or the venue publishes no change.',
   'No losers': 'No perpetual on {venue} is down over 24 hours, or the venue publishes no change.',
+  'No spot gainers': 'No spot pair on {venue} is up over 24 hours, or the venue publishes no change.',
+  'No spot losers': 'No spot pair on {venue} is down over 24 hours, or the venue publishes no change.',
   All: 'All',
   Perps: 'Perps',
   Spot: 'Spot',

@@ -131,7 +131,7 @@ function render(node: React.ReactElement) {
   act(() => mounted.render(node));
 }
 /** The column as the desk's frame holds it: the list it shows is the layout's, kept where a reload finds it. */
-function Column({ selected }: { selected: VenueMarket }) {
+function Column({ selected, kind }: { selected: VenueMarket; kind?: 'perpetual' | 'spot' }) {
   const [list, setList] = useState<string | undefined>(state.layoutList);
   const showList = (id: string) => {
     state.layoutList = id;
@@ -144,6 +144,7 @@ function Column({ selected }: { selected: VenueMarket }) {
       perps={PERPS}
       market={selected}
       choose={(s) => chosen.push(s)}
+      kind={kind}
       list={list}
       showList={showList}
     />
@@ -530,6 +531,19 @@ describe('the tabs: All, Favourites, Gainers and Losers (#13043)', () => {
     expect(empty()).toBe('No perpetual on TEST Venue is up over 24 hours, or the venue publishes no change.');
     click(tab('Losers'));
     expect(empty()).toBe('No perpetual on TEST Venue is down over 24 hours, or the venue publishes no change.');
+  });
+
+  it('on the spot desk, All is the spot list and an empty Gainers or Losers names spot pairs, not perpetuals', () => {
+    state.layoutList = 'venue-spot';
+    render(<Column selected={BTC} kind="spot" />);
+    expect(pressed()).toEqual(['All']);
+    click(tab('Gainers'));
+    expect(state.layoutList).toBe('venue-gainers');
+    expect(empty()).toBe('No spot pair on TEST Venue is up over 24 hours, or the venue publishes no change.');
+    click(tab('Losers'));
+    expect(empty()).toBe('No spot pair on TEST Venue is down over 24 hours, or the venue publishes no change.');
+    click(tab('All'));
+    expect(state.layoutList).toBe('venue-spot');
   });
 
   it('Favourites opens the person’s first list, its own rows and keys', () => {

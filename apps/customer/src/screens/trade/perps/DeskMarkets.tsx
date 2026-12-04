@@ -156,9 +156,9 @@ export function DeskMarkets({
   }, [symbols, listing, tickers, sort, movers]);
   const emptyNote =
     movers === 'gainers'
-      ? t('No gainers', { venue })
+      ? t(kind === 'spot' ? 'No spot gainers' : 'No gainers', { venue })
       : movers === 'losers'
-        ? t('No losers', { venue })
+        ? t(kind === 'spot' ? 'No spot losers' : 'No losers', { venue })
         : noOwnList
           ? userId === null
             ? t('Favourites signed out')
