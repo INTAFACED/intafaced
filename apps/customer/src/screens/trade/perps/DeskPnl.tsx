@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { ButtonLink, Segmented } from '@intafaced/ui/lit';
 import { Table, TimeLine, type TimePoint } from '@intafaced/ui/lit/templates';
 import {
@@ -15,6 +15,7 @@ import { useLocation } from '../../../app/location';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import type { VenueUp } from '../../../features/trade/venue-api';
 import { ReadProblem, TestMark, VENUE_POLL_MS } from '../../../features/trade/venue/VenueKit';
+import { useDeskTable, type DeskColumnKeys } from '../../../features/trade/venue/table-view';
 import { displayAmount } from '../../../shared/money';
 import { useBalance, useDeskView } from '../futures/desk-view';
 import {
@@ -30,9 +31,12 @@ import {
   useAccountSummary,
   type Range,
 } from './DeskAccount';
+import { DayCalendar } from './DeskCalendar';
 import { deskMarketsCopy } from './markets-copy';
 import { pnlCopy } from './pnl-copy';
 import { useDeskPlace, useScrolledTo } from './places';
+
+export type PnlView = 'lines' | 'calendar';
 
 const signOf = (value: string) => (value.startsWith('-') ? 'down' : /[1-9]/.test(value) ? 'up' : 'flat');
 const withSign = (value: string) => (value.startsWith('-') ? value : `+${value}`);
@@ -42,15 +46,44 @@ const pointsOf = (series: { known: true; value: readonly TimePoint[] } | { known
 /**
  * The P&L layout's account panel: the venue account's value now, and its value and P&L over a day, a week, a month or all
  * time, each the venue's own series and worked out as the account panel does. A series the venue doesn't publish says so,
- * never a zero. Privacy mode masks every figure and the P&L's colour; each line keeps its shape.
+ * never a zero. Its other view is the calendar of daily results (DeskCalendar.tsx). Privacy mode masks every figure and the P&L's colour; each line keeps its shape.
  */
-export function AccountPnl({ status, owner }: { status: VenueUp; owner: string | null }) {
+export function AccountPnl({
+  status,
+  owner,
+  asset,
+  view,
+  showView,
+}: {
+  status: VenueUp;
+  owner: string | null;
+  /** The asset daily results are counted in; null where the venue doesn't settle its perpetuals in one. */
+  asset: string | null;
+  /** Which view the panel shows, kept with the layout. */
+  view: PnlView;
+  showView: (view: PnlView) => void;
+}) {
   const { t } = pnlCopy.useCopy();
   if (!owner) return <p className="pdl-note">{t('Pnl no wallet')}</p>;
-  return <OwnPnl status={status} owner={owner} />;
+  const viewKeys = (
+    <Segmented<PnlView>
+      label={t('Pnl views')}
+      value={view}
+      onChange={showView}
+      options={[
+        { value: 'lines', label: t('View lines') },
+        { value: 'calendar', label: t('View calendar') },
+      ]}
+    />
+  );
+  return view === 'calendar' ? (
+    <DayCalendar status={status} owner={owner} asset={asset} viewKeys={viewKeys} />
+  ) : (
+    <OwnPnl status={status} owner={owner} viewKeys={viewKeys} />
+  );
 }
 
-function OwnPnl({ status, owner }: { status: VenueUp; owner: string }) {
+function OwnPnl({ status, owner, viewKeys }: { status: VenueUp; owner: string; viewKeys: ReactNode }) {
   const { t } = pnlCopy.useCopy();
   const words = deskMarketsCopy.useCopy().t;
   const shown = useBalance();
@@ -71,6 +104,7 @@ function OwnPnl({ status, owner }: { status: VenueUp; owner: string }) {
   return (
     <div className="pdl">
       <div className="pdl-bar">
+        {viewKeys}
         <Segmented<Range>
           label={t('Pnl ranges')}
           value={range}
@@ -152,6 +186,16 @@ const DAY_MS = 86_400_000;
 /** The journal refuses a start past its limit: five minutes inside it, for a clock a little behind the service's. */
 const CLOCK_MS = 300_000;
 
+const NO_TRADES: JournalTrade[] = [];
+
+/** The closed trades' sortable and filterable columns: the market, its side, when it closed and its net result. */
+const TRADE_SORT: DeskColumnKeys<JournalTrade> = {
+  market: { type: 'text', value: (r) => r.symbol },
+  side: { type: 'text', value: (r) => r.side },
+  closed: { type: 'text', value: (r) => r.closedAt },
+  net: { type: 'decimal', value: (r) => r.netPnl },
+};
+
 function OwnTrades({ status, owner, masked }: { status: VenueUp; owner: string; masked: boolean }) {
   const { t } = pnlCopy.useCopy();
   const api = useApi();
@@ -166,6 +210,7 @@ function OwnTrades({ status, owner, masked }: { status: VenueUp; owner: string; 
     VENUE_POLL_MS,
   );
   const journal = read.data;
+  const sorting = useDeskTable('closed-trades', journal?.trades ?? NO_TRADES, TRADE_SORT, true);
   const rules = useMemo(() => (journal && journal.trades.length > 0 ? equityOf(journal) : null), [journal]);
   const words = journalCopy.useCopy().t;
   const net = (trade: JournalTrade) =>
@@ -183,19 +228,24 @@ function OwnTrades({ status, owner, masked }: { status: VenueUp; owner: string; 
       {journal ? (
         <>
           <p className="pdl-note">
-            {t('Trades bound', { max: TRADE_JOURNAL_MAX_TRADES, days: TRADE_JOURNAL_MAX_DAYS })} <TestMark test={journal.venue.test} />
+            {t('Trades bound', {
+              trades: t('Trades bound trades', { count: TRADE_JOURNAL_MAX_TRADES }),
+              days: t('Trades bound days', { count: TRADE_JOURNAL_MAX_DAYS }),
+            })}{' '}
+            <TestMark test={journal.venue.test} />
           </p>
           <Table
             caption={t('Closed trades')}
             dense
             scroll
-            columns={[
-              { key: 'market', label: t('Market'), cell: (r) => r.symbol },
+            {...sorting.tableProps}
+            columns={sorting.columns([
+              { key: 'market', label: t('Market'), cell: (r: JournalTrade) => r.symbol },
               { key: 'side', label: t('Side'), cell: (r) => (r.side === 'long' ? t('Long') : t('Short')) },
               { key: 'closed', label: t('Closed'), cell: (r) => timeText(r.closedAt) },
               { key: 'net', label: t('Net result'), align: 'end', cell: net, cellMarks: () => ({ 'data-cell': 'net' }) },
-            ]}
-            rows={journal.trades}
+            ])}
+            rows={sorting.rows}
             rowKey={(r) => r.tradeId}
             rowHref={(r) => `/trade/journal?trade=${encodeURIComponent(r.tradeId)}`}
             rowMarks={(r) => ({ 'data-testid': 'perps-closed-trade', 'data-trade': r.tradeId })}

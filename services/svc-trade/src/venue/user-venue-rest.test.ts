@@ -161,6 +161,8 @@ describe('/api/v1/venue/*', () => {
       label: 'TEST',
       chainId: 84532,
       builder: null,
+      // The in-process simulator names no chain it pays a withdrawal on.
+      withdrawalChainId: null,
     });
     const intent = { kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: 50_000, marginMode: 'isolated' };
     const prep = await app.inject({

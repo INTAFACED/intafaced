@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { useVenueMode, type VenueMode } from '../../trade';
+import { useVenueMode, VenueReconnecting, type VenueMode } from '../../trade';
 import { FillsTable as VenueFillsTable, OrdersTable as VenueOrdersTable } from '../../trade';
 import {
   OutcomeLine,
@@ -177,7 +177,13 @@ function OwnerVenueFills({ owner, test, asset }: { owner: string; test: boolean;
 
 export function OrdersPanel() {
   const mode = useVenueMode();
-  if (mode.mode === 'checking') return <Skeleton shape="rows" count={4} />;
+  if (mode.mode === 'checking')
+    return (
+      <>
+        <VenueReconnecting mode={mode} />
+        <Skeleton shape="rows" count={4} />
+      </>
+    );
   if (mode.mode === 'on') return <VenueOrders mode={mode} />;
   return <CustodialOrdersPanel />;
 }

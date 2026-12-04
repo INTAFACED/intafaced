@@ -898,16 +898,27 @@ export function budgetRetry(call, { wait = pause, waitFor = ghResetWait, log = c
     return call();
   }
 }
-const ghPages = (path, key) => {
+/**
+ * Every item of a GitHub list, pages of 100. `most`: the most items GitHub serves for this list. Once that many are read,
+ * the next page is empty by GitHub's own rule, so it is not asked for (intafaced#13394).
+ */
+const ghPages = (path, key, { most = Infinity } = {}) => {
   const out = [];
   for (let page = 1; page <= 20; page++) {
     const body = ghApi(`${path}${path.includes('?') ? '&' : '?'}per_page=100&page=${page}`);
     const items = key ? body[key] : body;
     out.push(...items);
-    if (items.length < 100) return out;
+    if (items.length < 100 || out.length >= most) return out;
   }
   throw new Error(`${path}: more than 20 pages`);
 };
+/**
+ * GitHub serves at most 1,000 runs for a workflow's runs listed with `branch`, `status` or `created` (REST docs, "List
+ * workflow runs for a workflow"). Main's history listing since the named run asks all three: on 4 Dec 2026 it held 2,500
+ * runs, pages 1 to 10 came back full and page 11 came back empty with a total_count of 0, in every verdict and every seal
+ * step (intafaced#13394). Stopping at 1,000 reads exactly the runs the empty page 11 left it with, one call fewer.
+ */
+const FILTERED_RUNS_MOST = 1000;
 /** True only when `gh run download` failed because the run has no such artifact. Any other failure (a refused or
  *  rate-limited call, a network or server error) is not "no artifact": the list is unreadable, and unreadable is red. */
 export function missingArtifact(stderr) {
@@ -1075,6 +1086,7 @@ export function fetchInputs({
   let passedSince = {};
   const issues = {};
   const shas = {};
+  let judged = null;
   try {
     named = reportOf(baseline.run.id);
   } catch (e) {
@@ -1083,10 +1095,12 @@ export function fetchInputs({
   try {
     const namedRun = once(`run ${baseline.run.id}`, () => get(`/repos/${repo}/actions/runs/${baseline.run.id}`));
     const run = thisRun ?? get(`/repos/${repo}/actions/runs/${thisRunId}`);
+    judged = run;
     const all = once(`main since ${namedRun.created_at}`, () =>
       pages(
         `/repos/${repo}/actions/workflows/${JOURNEYS_FILE}/runs?branch=main&status=completed&created=${encodeURIComponent(`>=${namedRun.created_at}`)}`,
         'workflow_runs',
+        { most: FILTERED_RUNS_MOST },
       ),
     );
     shas[namedRun.run_number] = namedRun.head_sha;
@@ -1138,7 +1152,7 @@ export function fetchInputs({
       issues[n] = { problem: e.message.split('\n')[0] };
     }
   }
-  return { named, passedSince, issues, problems, shas, skipped, entries, leftOut };
+  return { named, passedSince, issues, problems, shas, skipped, entries, leftOut, run: judged };
 }
 
 function main() {
@@ -1173,9 +1187,12 @@ function main() {
     number: Number(arg('--run-number') ?? process.env.GITHUB_RUN_NUMBER) || null,
     at: arg('--now') ?? new Date().toISOString(),
   };
+  // This run as fetchInputs read it, so the set-aside list below reads it no second time (intafaced#13349).
+  let current = null;
   if (fetch) {
     const got = fetchInputs({ repo, baseline, thisRunId: process.env.GITHUB_RUN_ID });
     ({ named, passedSince, issues, skipped, entries, leftOut = [] } = got);
+    if (String(got.run?.id) === String(process.env.GITHUB_RUN_ID)) current = got.run;
     for (const why of got.problems) problem(why);
   } else {
     try {
@@ -1221,7 +1238,7 @@ function main() {
       carry(list.incomplete ? { unreadable: true } : { steps: list.steps ?? [], previous: true }, 'in the given file');
     } else if (fetch) {
       assertFullHistory();
-      const current = ghApi(`/repos/${repo}/actions/runs/${process.env.GITHUB_RUN_ID}`);
+      current ??= ghApi(`/repos/${repo}/actions/runs/${process.env.GITHUB_RUN_ID}`);
       thisRun = { number: current.run_number, at: current.created_at };
       const recent = ghApi(`/repos/${repo}/actions/workflows/${JOURNEYS_FILE}/runs?branch=main&status=completed&per_page=30`).workflow_runs;
       const found = priorSetAside(

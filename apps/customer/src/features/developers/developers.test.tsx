@@ -56,6 +56,11 @@ describe('developer portal pages', () => {
     expect(shown).not.toContain('Page in this portal');
     expect(shown).not.toMatch(/DV-[a-z-]+-\d{2}/);
   });
+  it('home links the market data downloads, which sit under Developers rather than the Trade menu', () => {
+    const html = renderToString(<DevelopersRoutes path="/developers" />);
+    expect(html).toContain('href="/trade/markets/downloads"');
+    expect(visible(html)).toContain('Open data downloads');
+  });
   it('hosts page reads the published hosts before it draws a row, and writes no address of its own', () => {
     const html = renderToString(
       <SessionProvider>
