@@ -3,28 +3,28 @@
   .web3-switch {
     display: inline-flex;
     flex: none;
-    border: 1px solid var(--tb-line);
-    border-radius: var(--if-r-pill);
+    border: 1px solid var(--lit-line-strong);
+    border-radius: var(--lit-radius-key);
     overflow: hidden;
-    font-size: var(--if-text-sm);
+    font-size: var(--lit-type-label-size);
   }
   .web3-switch a {
     padding: var(--if-space-1) var(--if-space-3);
-    color: var(--tb-fg-2);
+    color: var(--lit-text-2);
     text-decoration: none;
   }
   .web3-switch a:hover {
-    color: var(--tb-fg);
+    color: var(--lit-text-1);
   }
   .web3-switch a[aria-current='page'] {
-    background: var(--tb-hover);
-    color: var(--tb-fg);
+    background: var(--lit-solid-bg-raised);
+    color: var(--lit-text-1);
   }
   /* Signed out below 1280 px there is no account menu, so the switch sits in a row of its own under the bar. */
   .tb-switch-row {
     display: flex;
     padding: var(--if-space-2) var(--if-space-4);
-    background: var(--tb-bg);
-    border-bottom: 1px solid var(--tb-line);
+    background: var(--lit-page);
+    border-block-end: 1px solid var(--lit-line-strong);
   }
 }
