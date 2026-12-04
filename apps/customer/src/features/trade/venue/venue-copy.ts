@@ -202,10 +202,12 @@ export const venueCopy = defineCopy('trade.venue', {
   'Session line none': 'No trading session is on, so no order can be sent.',
   'Session line live': 'Trading session on until {time}. Orders are signed on this device with no wallet prompt.',
   'Session line live open': 'Trading session on. Orders are signed on this device with no wallet prompt.',
+  'Session line unsigned':
+    "Your wallet hasn't signed this session's approval, so nothing was sent. Start trading session asks your wallet again.",
   'Session line pending':
     'Your approval for this session has no answer from the venue. Start trading session sends the same approval again.',
   'Session line elsewhere':
-    'A trading session is on for this wallet, but its key is not in this tab (it was started in another tab or before a sign-in). Start one here to trade from this tab.',
+    "A trading session is on for this wallet, but its key isn't in this tab: the page was reloaded, or the session was started in another tab or before a sign-in. Start one here to trade from this tab.",
   'Session line expired': 'Your trading session ended at its expiry. Start a new one to trade.',
   'Session line ended': 'Your trading session was ended. Start a new one to trade.',
   'Session line replaced': 'A newer trading session, started in another tab or device, replaced this one. Start a new one here to trade.',

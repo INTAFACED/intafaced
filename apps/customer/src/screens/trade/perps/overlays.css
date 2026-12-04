@@ -1036,6 +1036,19 @@
 
 /* A phone, or a narrow window. */
 @container room (max-width: 1023px) {
+  /* The ticket stands along the window's foot, over the app's dock. */
+  .pd .lo-ticket {
+    --pdt-foot: calc(var(--lit-dock-h, 0rem) + env(safe-area-inset-bottom, 0rem) + 0.5rem);
+    --pdt-room: calc(100dvh - var(--if-banner-offset, 0rem) - var(--pdt-foot) - 4.5rem);
+    position: fixed;
+    inset-block: auto var(--pdt-foot) !important;
+    inset-inline: 0.5rem !important;
+    z-index: 44;
+    inline-size: auto;
+  }
+  .pd .lo-ticket .lo-drag {
+    visibility: hidden;
+  }
   .pd .lo-presets {
     inset-inline-start: 0.5rem;
     max-inline-size: calc(100% - 1rem);
