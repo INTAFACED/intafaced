@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DESK_PERP_PRESET_IDS, type DeskWorkspaceV2 } from '@intafaced/contracts/desk-layouts-preferences';
+import { DESK_PERP_PRESET_IDS, DESK_SPOT_PRESET_IDS, type DeskWorkspaceV2 } from '@intafaced/contracts/desk-layouts-preferences';
 import {
   checkDeskLayoutGrowth,
   DESK_LAYOUT_CAP_EXCEEDED,
@@ -162,6 +162,36 @@ describe('saved desk layouts: the owner limits', () => {
     expect(growth(one, value({ layouts: [layout('a')] }))).toBeNull();
     expect(growth(value({ layouts: [layout('a')], perps: perps(2) }), one)).toBe(DESK_LAYOUT_CAP_EXCEEDED);
     expect(growth(value({ layouts: [layout('a'), layout('b')], perps: perps(1) }), one)).toBe(DESK_LAYOUT_CAP_EXCEEDED);
+  });
+
+  it("accepts the venue Spot desk's own list beside the perp desk's, and counts both, each desk's presets aside (#12916)", () => {
+    const list = (prefix: string, n: number) => ({
+      layouts: Array.from({ length: n }, (_, i) => ({ id: `${prefix}${i}`, name: `P${i}`, desk: freeForm, savedAt: NOW.toISOString() })),
+      active: null,
+    });
+    const perps = (n: number) => list('p', DESK_PERP_PRESET_IDS.length + n);
+    const spot = (n: number) => list('s', DESK_SPOT_PRESET_IDS.length + n);
+    const growth = (next: DeskLayoutsValue, stored: DeskLayoutsValue | null, limits: DeskLayoutLimits = LIMITS) =>
+      codeOf(() => checkDeskLayoutGrowth(next, stored, limits, NOW));
+    // A record with only the perp desk's list reads exactly as stored.
+    const perpsOnly = { layouts: [], active: null, deleted: [], perps: perps(1) };
+    expect(parseDeskLayoutsShape(structuredClone(perpsOnly))).toEqual(perpsOnly);
+    // Both lists are one record: the same names on both desks, each desk's presets counting for none.
+    const both = value({ perps: perps(1), spot: spot(1) });
+    expect(both.spot?.layouts).toHaveLength(DESK_SPOT_PRESET_IDS.length + 1);
+    expect(growth(value({ perps: perps(0), spot: spot(0) }), null, NO_DESK_LAYOUT_LIMITS)).toBeNull();
+    expect(growth(value({ spot: spot(1) }), null, NO_DESK_LAYOUT_LIMITS)).toBe(DESK_LAYOUT_CAP_UNSET);
+    expect(growth(both, value({ perps: perps(1) }))).toBeNull();
+    // A Spot layout past the cap is refused, as one on either other desk is.
+    expect(growth(value({ perps: perps(1), spot: spot(2) }), both)).toBe(DESK_LAYOUT_CAP_EXCEEDED);
+    expect(growth(value({ layouts: [layout('a')], spot: spot(2) }), value({ spot: spot(1) }))).toBe(DESK_LAYOUT_CAP_EXCEEDED);
+    // A change on the Spot list that adds nothing passes with every limit blank.
+    const renamed = { ...spot(1), layouts: spot(1).layouts.map((one, i) => (i === 0 ? { ...one, name: 'Swing' } : one)) };
+    expect(growth(value({ perps: perps(1), spot: renamed }), both, NO_DESK_LAYOUT_LIMITS)).toBeNull();
+    // A Spot list that breaks the shape is refused as invalid, as a perp list is.
+    expect(codeOf(() => parseDeskLayoutsShape({ layouts: [], active: null, deleted: [], spot: { layouts: [], active: 'x' } }))).toBe(
+      'identity.preferences_value_invalid',
+    );
   });
 
   it('a delete keeps the layout for restoring, within the restore list, and needs both restore limits', () => {
