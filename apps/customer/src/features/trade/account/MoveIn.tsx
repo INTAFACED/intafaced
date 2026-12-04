@@ -150,7 +150,7 @@ export function MoveIn({
     const sent = canonicalAmount(amount);
     const decimals = route?.tokenDecimals ?? 6;
     if (sent === null || toTokenUnits(amount, decimals) === null)
-      return setRefusal({ body: t('moveBadAmount', { decimals: String(decimals) }) });
+      return setRefusal({ body: t('moveBadAmount', { count: String(decimals) }) });
     setStage({ at: 'review', moveId: crypto.randomUUID(), amount: sent });
   };
 

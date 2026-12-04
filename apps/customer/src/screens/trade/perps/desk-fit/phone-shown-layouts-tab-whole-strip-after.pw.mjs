@@ -1,6 +1,6 @@
-import { node, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { node, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
-import { connectDemoWallet, LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
+import { LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
 
 useDemoNode();
 
@@ -14,7 +14,7 @@ test('desk at 390x844: the shown layout’s tab is whole in the strip after a sw
     refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
   });
   await page.goto('/trade/perps');
-  await connectDemoWallet(page, { signedIn: true });
+  await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
   const layouts = page.getByRole('navigation', { name: 'Layouts' });
   await expect(layouts.locator('[aria-current="true"]')).toHaveCount(1);
@@ -35,7 +35,7 @@ test('desk at 390x844: the shown layout’s tab is whole in the strip after a sw
   await page.keyboard.press(`Alt+Digit${tabs.length}`);
   await expect.poll(shown, { timeout: 10_000 }).toEqual({ name: last, whole: true });
   await page.reload();
-  await connectDemoWallet(page, { signedIn: true });
+  await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
   await expect.poll(shown, { timeout: 10_000 }).toEqual({ name: last, whole: true });
   if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/shown-tab-390.png` });

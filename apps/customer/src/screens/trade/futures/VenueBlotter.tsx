@@ -66,18 +66,28 @@ import type { TicketFill } from './VenueTicket';
 /** When a venue charges by tier and leaves `market.takerFeeBps` unknown on the public listing, fill from `/venue/fees` (new-account tier). */
 function VenueCalculatorWithFees({
   market,
+  owner,
   venueId,
   venueName,
   builderFeeBps,
   test,
 }: {
   market: VenueMarket;
+  owner: string;
   venueId: string;
   venueName: string;
   builderFeeBps: string | null;
   test: boolean;
 }) {
   const venue = useVenueApi();
+  const drawsOnDeployersAccount = market.listedBy?.known === true && market.listedBy.value.kind === 'hip3';
+  const account = market.marginModes.includes('cross') && !drawsOnDeployersAccount ? owner : null;
+  const summary = useVenueRead(
+    (signal) => (account ? venue.accountSummary(account, signal, venueId) : Promise.resolve(null)),
+    `calc-account-summary:${venueId}:${account ?? ''}`,
+    60_000,
+  );
+  const cross = summary.data?.value.crossAvailable;
   const needRates = !market.takerFeeBps.known;
   const published = useVenueRead(
     (signal) => (needRates ? venue.publicFees(signal, venueId) : Promise.resolve(null)),
@@ -90,7 +100,15 @@ function VenueCalculatorWithFees({
     if (!listed?.takerFeeBps.known) return market;
     return { ...market, takerFeeBps: listed.takerFeeBps, makerFeeBps: listed.makerFeeBps };
   }, [market, needRates, published.data]);
-  return <VenueCalculator market={resolved} venueName={venueName} builderFeeBps={builderFeeBps} test={test} />;
+  return (
+    <VenueCalculator
+      market={resolved}
+      venueName={venueName}
+      builderFeeBps={builderFeeBps}
+      crossAvailable={cross?.known ? cross.value : null}
+      test={test}
+    />
+  );
 }
 
 /**
@@ -222,6 +240,7 @@ export function Blotter({
         <VenueCalculatorWithFees
           key={market.symbol}
           market={market}
+          owner={owner}
           venueId={status.venue.id}
           venueName={status.venue.displayName}
           builderFeeBps={status.builder?.feeBps ?? null}
@@ -508,6 +527,12 @@ const POSITION_SORT: DeskColumnKeys<VenuePosition> = {
   liquidation: { type: 'decimal', value: (row) => (row.liquidationPrice.known ? row.liquidationPrice.value : null) },
 };
 
+function closePart(percent: string): number | null {
+  if (!/^\d+$/.test(percent.trim())) return null;
+  const part = Number(percent);
+  return part >= 1 && part <= 100 ? part : null;
+}
+
 /**
  * Close part of a position: one reduce-only order at the market with its own close id, sent only once the person has
  * confirmed its review (size, side, worst price and fees, read from svc-trade's own preview of the order, the same check
@@ -537,6 +562,7 @@ function CloseControl({
   const { t: ui, languageFor: uiLanguage } = uiCopy.useCopy();
   const venue = useVenueApi();
   const [percent, setPercent] = useState('40');
+  const part = closePart(percent);
   const [result, setResult] = useState<{ amount: string; asset: string; result: ActionResult } | null>(null);
   const [review, setReview] = useState<{ intent: OrderIntent; preview: AsOf<VenuePreview>; asset: string; quote: string } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -549,9 +575,7 @@ function CloseControl({
   const unknown = read && read.clientOrderId !== settledId ? read : null;
 
   async function reviewClose() {
-    if (unknown || !market) return;
-    const p = Number(percent);
-    if (!Number.isInteger(p) || p < 1 || p > 100) return;
+    if (unknown || !market || part === null) return;
     setProblem(null);
     // One close id per (percent, size) until a definite answer: a second press is the same close.
     const type = market.orderTypes.includes('market') ? 'market' : 'limit';
@@ -569,7 +593,7 @@ function CloseControl({
             : Promise.resolve(closeWorstPrice(position, market.tickSize, closeSlippageBps)),
       };
     const { id, price } = draft.current;
-    const amount = p === 100 ? position.size : partOf(position.size, p, market.lotSize);
+    const amount = part === 100 ? position.size : partOf(position.size, part, market.lotSize);
     const intent: OrderIntent = {
       kind: 'place_order',
       symbol: position.symbol,
@@ -609,9 +633,11 @@ function CloseControl({
         aria-label={t('Close percent', { symbol: position.symbol })}
         value={percent}
         onChange={setPercent}
+        aria-invalid={part === null || undefined}
+        hint={part === null ? t('Close percent range') : undefined}
       />
-      <Button tone="secondary" disabled={unknown !== null || market === null} onClick={() => void reviewClose()}>
-        {t('Close button', { percent })}
+      <Button tone="secondary" disabled={unknown !== null || market === null || part === null} onClick={() => void reviewClose()}>
+        {part === null ? t('Close button no percent') : t('Close button', { percent: String(part) })}
       </Button>
       {problem ? (
         <p className="lt-callout lt-callout-bad" role="alert" data-testid="venue-close-refused">
