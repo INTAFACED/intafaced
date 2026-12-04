@@ -375,8 +375,6 @@ function HomeSimple() {
           </PageColumn>
           <PageColumn className="hm-main">
             {hero}
-            {/* The centre column, as on the trading desk: the markets, then the open positions and orders and the recent
-                activity under them, so it runs as far down as its neighbours. On a phone the rail's order is kept. */}
             <div className="hm-centre" data-testid="home-centre">
               {shown.has('markets') ? marketsPanel : null}
               <OpenPositions hidden={hideBalances} />
