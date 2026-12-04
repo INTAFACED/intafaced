@@ -23,7 +23,9 @@ vi.mock('../../../data', async (original) => ({
   useVenueYear: () => reads.year,
 }));
 // The desk's shared read of a market's best prices, the one its ticket uses (a perpetual's ticker carries no bid or ask).
-vi.mock('../../../features/trade/venue/shared-read', () => ({
+// The module's own useFreshAsOf and useFreshStep stay: the desk's panels read their clocks through them.
+vi.mock('../../../features/trade/venue/shared-read', async (original) => ({
+  ...(await original<typeof import('../../../features/trade/venue/shared-read')>()),
   useVenueRead: (_fn: unknown, key: string) => {
     best.reads.push(key);
     return key === 'best:BTC-PERP' && best.value
