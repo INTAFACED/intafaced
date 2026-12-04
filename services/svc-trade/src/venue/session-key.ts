@@ -56,7 +56,7 @@ export const SESSION_KEY_NAME = 'trading-session';
 
 /** At most this many named agents on a main account (Hyperliquid, "Nonces and API wallets"; the TEST simulator's
  * `MAX_NAMED_AGENTS_MAIN`). An expired agent holds no place. */
-export const MAX_NAMED_AGENTS = 3;
+const MAX_NAMED_AGENTS = 3;
 
 /** An agent's name as the venue lists it, without the expiry the venue reads out of it (`<name> valid_until <ms>`). */
 const baseName = (name: string) => name.replace(/ valid_until \d+$/, '').trim();
