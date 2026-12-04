@@ -1,9 +1,10 @@
-import { createL1ActionHash, signUserSignedAction } from '@nktkas/hyperliquid/signing';
+import { canonicalize, createL1ActionHash, signUserSignedAction } from '@nktkas/hyperliquid/signing';
 import {
   ApproveAgentTypes,
   ApproveBuilderFeeTypes,
   SendAssetTypes,
   SpotSendTypes,
+  UpdateIsolatedMarginRequest,
   UsdClassTransferTypes,
   UsdSendTypes,
   Withdraw3Types,
@@ -40,6 +41,11 @@ const LIBRARY_TYPES: Readonly<Record<string, Record<string, readonly { name: str
   'HyperliquidTransaction:ApproveBuilderFee': ApproveBuilderFeeTypes,
 };
 
+/** The library's own schema for each L1 action the cross-check rebuilds from it rather than from our object. */
+const L1_ACTION_SCHEMAS: Readonly<Record<string, Parameters<typeof canonicalize>[0]>> = {
+  updateIsolatedMargin: UpdateIsolatedMarginRequest.entries.action,
+};
+
 // A well-formed placeholder the capturing wallet answers with: the library parses it, nothing ever submits it.
 const PLACEHOLDER_SIGNATURE = `0x${'11'.repeat(64)}1b` as const;
 
@@ -53,8 +59,22 @@ export interface CrossCheckInput {
 export async function assertSigningAgrees(built: CrossCheckInput): Promise<void> {
   if (built.typedData.primaryType === 'Agent') {
     const ours = (built.typedData as L1TypedData).message.connectionId.toLowerCase();
+    // An action the library has its own schema for is rebuilt in the library's key order, refusing a key it does not
+    // know or one it requires that is missing: the hash then checks our key order and fields, not only our msgpack.
+    const schema = L1_ACTION_SCHEMAS[String(built.action.type)];
+    let action: Record<string, unknown> = built.action;
+    if (schema) {
+      try {
+        action = canonicalize(schema, built.action);
+      } catch (error) {
+        throw new SigningCrossCheckError(`${String(built.action.type)} fields: ${(error as Error).message}`);
+      }
+      // The schema's `Integer` would turn a string into a number; the library's own signer parses first, so ours must already be one.
+      if ('ntli' in action && !Number.isSafeInteger(action.ntli))
+        throw new SigningCrossCheckError(`${String(built.action.type)} ntli is not a whole number`);
+    }
     const theirs = createL1ActionHash({
-      action: built.action,
+      action,
       nonce: Number(built.nonce),
       ...(built.vaultAddress ? { vaultAddress: built.vaultAddress as Hex } : {}),
     }).toLowerCase();
