@@ -206,7 +206,6 @@ export function Blotter({
       {tab === 'positions' ? (
         <PositionsTable
           positions={positions}
-          market={market}
           perps={perps}
           owner={owner}
           run={run}
@@ -299,7 +298,6 @@ export function Blotter({
 
 function PositionsTable({
   positions,
-  market,
   perps,
   owner,
   run,
@@ -313,7 +311,6 @@ function PositionsTable({
   desk,
 }: {
   positions: AsOf<VenuePosition[]> | null;
-  market: VenueMarket;
   perps: readonly VenueMarket[];
   owner: string;
   run: RunAction;
@@ -338,13 +335,14 @@ function PositionsTable({
   // The open dialog, with the position as it was when it was opened: it stays open when the position closes.
   const [open, setOpen] = useState<{ kind: 'protect' | 'reverse'; position: VenuePosition } | null>(null);
   const liveOf = (symbol: string) => rows.find((r) => r.symbol === symbol && parseAmount(r.size) > 0n) ?? null;
-  const dialogMarket = open && open.position.symbol === market.symbol ? market : null;
+  const marketOf = (symbol: string) => perps.find((m) => m.symbol === symbol) ?? null;
+  const dialogMarket = open ? marketOf(open.position.symbol) : null;
   const sorting = useDeskSort('positions', rows, POSITION_SORT, Boolean(desk));
   const actions = (row: VenuePosition) => (
     <>
       <CloseControl
         position={row}
-        market={perps.find((m) => m.symbol === row.symbol) ?? null}
+        market={marketOf(row.symbol)}
         owner={owner}
         run={run}
         closeSlippageBps={closeSlippageBps}
@@ -358,24 +356,22 @@ function PositionsTable({
       >
         {x('Breakeven')}
       </Button>{' '}
-      {row.symbol === market.symbol ? (
-        <>
-          <Button
-            tone="secondary"
-            aria-label={desk ? p('Protect button', { symbol: row.symbol }) : undefined}
-            onClick={() => setOpen({ kind: 'protect', position: row })}
-          >
-            {desk ? p('Protect key') : p('Protect button', { symbol: row.symbol })}
-          </Button>{' '}
-          <Button
-            tone="secondary"
-            aria-label={desk ? p('Reverse button', { symbol: row.symbol }) : undefined}
-            onClick={() => setOpen({ kind: 'reverse', position: row })}
-          >
-            {desk ? p('Reverse key') : p('Reverse button', { symbol: row.symbol })}
-          </Button>
-        </>
-      ) : null}
+      <Button
+        tone="secondary"
+        disabled={marketOf(row.symbol) === null}
+        aria-label={desk ? p('Protect button', { symbol: row.symbol }) : undefined}
+        onClick={() => setOpen({ kind: 'protect', position: row })}
+      >
+        {desk ? p('Protect key') : p('Protect button', { symbol: row.symbol })}
+      </Button>{' '}
+      <Button
+        tone="secondary"
+        disabled={marketOf(row.symbol) === null}
+        aria-label={desk ? p('Reverse button', { symbol: row.symbol }) : undefined}
+        onClick={() => setOpen({ kind: 'reverse', position: row })}
+      >
+        {desk ? p('Reverse key') : p('Reverse button', { symbol: row.symbol })}
+      </Button>
     </>
   );
   const deskColumns: Column<VenuePosition>[] = [
