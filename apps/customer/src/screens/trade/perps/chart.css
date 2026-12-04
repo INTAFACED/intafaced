@@ -170,6 +170,11 @@
   font-weight: 500;
   pointer-events: none;
 }
+.chart-body > .volume-line > span {
+  padding-inline: 0.285714286rem;
+  border-radius: var(--lit-radius-key);
+  background: var(--lit-solid-bg-raised);
+}
 .chart-body > .volume-line > .volume-fold {
   display: grid;
   place-items: center;
