@@ -4,7 +4,8 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
+import type { VenueUp } from '../../../features/trade/venue-api';
+import { recordedVenueAccount } from '../../../shared/recorded-venue.testkit';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
 import { flatFrame } from './flat-frame.test-util';
 
@@ -75,59 +76,20 @@ const STATUS: VenueUp = {
   closeSlippageBps: 50,
 };
 
-const BTC: VenueMarket = {
-  symbol: 'BTC-PERP',
-  kind: 'perpetual',
-  baseAsset: 'BTC',
-  quoteAsset: 'USDC',
-  orderTypes: ['market', 'limit'],
-  timeInForce: ['GTC', 'IOC'],
-  marginModes: ['isolated'],
-  maxLeverageBps: 100000,
-  tickSize: '1',
-  lotSize: '0.0001',
-  makerFeeBps: { known: true, value: '1' },
-  takerFeeBps: { known: true, value: '3' },
-  listedBy: { known: true, value: { kind: 'venue', name: 'TEST Venue' } },
-  oracleRule: { known: false },
-  markRule: { known: false },
-  tradingHours: { known: true, value: '24/7' },
-  feed: { known: false },
-  session: { known: false },
-  contractSize: { known: true, value: '1' },
-  mark: { known: true, value: '90000' },
-  funding: { known: false },
-};
-const ETH: VenueMarket = {
-  ...BTC,
-  symbol: 'ETH-PERP',
-  baseAsset: 'ETH',
-  tickSize: '0.1',
-  lotSize: '0.001',
-  mark: { known: true, value: '3000' },
-};
-
-const ETH_LONG = {
-  symbol: 'ETH-PERP',
-  side: 'long',
-  size: '0.053',
-  entryPrice: '3000',
-  markPrice: '3000',
-  unrealisedPnl: '0',
-  marginMode: 'isolated',
-  margin: '15.9',
-  leverageBps: 100000,
-  liquidationPrice: { known: false },
-};
-
 let host: HTMLDivElement;
 let root: Root | null = null;
+let first = '';
+let second = '';
 
-beforeEach(() => {
+beforeEach(async () => {
   host = document.createElement('div');
   document.body.append(host);
-  mockState.markets = [BTC, ETH];
-  mockState.positions = [{ ...ETH_LONG, symbol: 'BTC-PERP', entryPrice: '90000', markPrice: '90000' }, ETH_LONG];
+  const recorded = await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 });
+  const held = recorded.positions[0]!;
+  first = held.symbol;
+  second = recorded.markets.find((m) => m.kind === 'perpetual' && m.symbol !== first)!.symbol;
+  mockState.markets = recorded.markets;
+  mockState.positions = [held, { ...held, symbol: second }];
   breakeven.mockReset();
 });
 afterEach(() => {
@@ -145,14 +107,12 @@ async function pressBreakeven(symbol: string) {
 describe('Breakeven is answered on the row it was pressed on (#13408)', () => {
   it('pressed on the second of two positions, its refusal and then its acceptance show in that row only', async () => {
     root = createRoot(host);
-    act(() =>
-      root!.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />),
-    );
+    act(() => root!.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol={first} frame={flatFrame} />));
     breakeven.mockResolvedValueOnce({ ok: false, code: 'trade.protection_wrong_side', message: 'TEST the mark has not passed it' });
-    await pressBreakeven('ETH-PERP');
-    expect(breakeven.mock.calls[0]![0]).toMatchObject({ symbol: 'ETH-PERP' });
+    await pressBreakeven(second);
+    expect(breakeven.mock.calls[0]![0]).toMatchObject({ symbol: second });
     expect(notes()).toHaveLength(1);
-    expect(row('ETH-PERP').contains(notes()[0]!)).toBe(true);
+    expect(row(second).contains(notes()[0]!)).toBe(true);
     expect(notes()[0]!.dataset).toMatchObject({ tone: 'bad', code: 'trade.protection_wrong_side' });
     expect(notes()[0]!.textContent).toBe('TEST the mark has not passed it');
 
@@ -160,9 +120,9 @@ describe('Breakeven is answered on the row it was pressed on (#13408)', () => {
       ok: true,
       data: { steps: [], next: 'done', triggerPrice: '3002.1', entryPrice: '3000', closeFeeBps: '3' },
     });
-    await pressBreakeven('ETH-PERP');
+    await pressBreakeven(second);
     expect(notes()).toHaveLength(1);
-    expect(row('ETH-PERP').contains(notes()[0]!)).toBe(true);
+    expect(row(second).contains(notes()[0]!)).toBe(true);
     expect(notes()[0]!.dataset.tone).toBe('good');
     expect(notes()[0]!.textContent).toContain('Your stop rests at breakeven, 3,002.1');
   });
