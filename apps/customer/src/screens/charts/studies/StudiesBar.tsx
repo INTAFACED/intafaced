@@ -45,6 +45,7 @@ import { IndicatorDialog, StudySettings, type StudyChanges } from './StudyDialog
 import { useStudyDraw } from './useStudyDraw';
 import { useWords, type StudiesWords } from './words';
 import type { Print } from './math';
+import { PaneLabels } from './PaneLabels';
 import './studies.css';
 
 export interface StudiesBarProps {
@@ -651,6 +652,27 @@ export function StudiesBar({
           </div>,
           treeSlot,
         )}
+      {menu && host ? (
+        <PaneLabels
+          element={host.element}
+          heights={() => host.chart.panes().map((pane) => pane.getHeight())}
+          labels={paneOrder.flatMap((id) => {
+            const study = store.studies.find((x) => x.id === id);
+            const result = resultFor(id);
+            if (!study || result?.status !== 'ready') return [];
+            const at = cursor ?? lastTime;
+            return [
+              {
+                id,
+                name: chipText(study, word),
+                values: result.series
+                  .filter((x) => x.pane === 'sub')
+                  .map((x) => ({ name: word(x.name), text: (at === null ? null : valueAt(x, at)) ?? '—' })),
+              },
+            ];
+          })}
+        />
+      ) : null}
       {menu?.rows(
         store.studies.map((s) => ({ id: s.id, name: nameOf(s), open: () => setEditing(s.id) })),
         () => setAdding(true),
