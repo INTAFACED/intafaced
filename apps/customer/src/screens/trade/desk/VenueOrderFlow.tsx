@@ -263,7 +263,7 @@ function VenueQueueRow({
           ? t('My queue venue basis', {
               traded: size(chance.tradedThrough),
               asset: market.base,
-              seconds: chance.windowSeconds,
+              count: chance.windowSeconds,
               toFill: size(chance.sizeToFill),
             })
           : !fillWindow.ok && fillWindow.why === 'unavailable'

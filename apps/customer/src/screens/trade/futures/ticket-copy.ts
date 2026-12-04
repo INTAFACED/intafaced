@@ -52,18 +52,24 @@ export const ticketCopy = defineCopy('trade.futures.ticket', {
   'Max order': 'Max order value',
   'Not set': 'Not set',
   'Split title': 'Place as smaller orders',
-  'Split body':
-    'One order can be worth at most {max}. This one can go as {parts} orders: {sizes}. Each is checked and held on its own; all of them are checked together first.',
-  'Split button': 'Place as {parts} orders',
+  'Split body': {
+    one: 'One order can be worth at most {max}. This one can go as {count} order: {sizes}. It is checked and held on its own.',
+    other:
+      'One order can be worth at most {max}. This one can go as {count} orders: {sizes}. Each is checked and held on its own; all of them are checked together first.',
+  },
+  'Split button': { one: 'Place as {count} order', other: 'Place as {count} orders' },
   'Split row': 'Placed as',
-  'Split as': '{parts} orders within the max order value',
-  'Split placed title': 'Placed as {parts} orders',
+  'Split as': { one: '{count} order within the max order value', other: '{count} orders within the max order value' },
+  'Split placed title': { one: 'Placed as {count} order', other: 'Placed as {count} orders' },
   'Split child resting': '{qty} rests at {price}',
   'Split child filled': '{filled} of {qty} filled',
   'Split stopped title': '{placed} orders placed, then one was refused',
   'Split stopped body': 'The orders below are live. The rest of the size was not placed: {reason}',
-  'Split partly found':
-    '{count} of its orders are on the book, not the whole size. Sending the same request again places only the rest; none is placed twice.',
+  'Split partly found': {
+    one: '{count} of its orders is on the book, not the whole size. Sending the same request again places only the rest; none is placed twice.',
+    other:
+      '{count} of its orders are on the book, not the whole size. Sending the same request again places only the rest; none is placed twice.',
+  },
   'Type limit': 'Limit',
   'Type stop market': 'Stop market',
   'Type stop limit': 'Stop limit',
