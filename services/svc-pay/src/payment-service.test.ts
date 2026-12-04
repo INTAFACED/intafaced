@@ -128,6 +128,9 @@ const migrations = [
   // Every payment says whose custody its money is in, and the business's own receiving wallet (J-merchant-04).
   '20261114093115_pay_merchant_own_wallet_acceptance.sql',
   '20261202102441_pay_affiliate_accruals.sql',
+  // A capture on a link reads the invoice that points at it, and records a payment past the link's last use.
+  '0084_pay_merchant_invoices.sql',
+  '20261204021634_pay_link_overpayments.sql',
 ].map((f) => readFileSync(join(here, '..', 'drizzle', f), 'utf8'));
 
 const SECRET = 'svc-pay-test-secret-at-least-32-characters';

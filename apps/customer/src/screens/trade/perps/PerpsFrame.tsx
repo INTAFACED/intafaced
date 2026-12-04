@@ -33,7 +33,7 @@ import { PANEL_WORDS, PanelGallery } from './PanelGallery';
 import { useLayoutsDesk } from './layouts-book';
 import { BookColumn, PerpsChart, settingsOfView, useChartView, viewOfSettings, type ChartViewState } from './PerpsChart';
 import { askedToOpen, usePopover } from './popover';
-import { useTradingKeys } from './trading-keys';
+import { useSearchKey, useTradingKeys } from './trading-keys';
 import {
   activeLayout,
   addPanel,
@@ -156,6 +156,7 @@ export function PerpsFrame(parts: DeskParts) {
   };
   useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (e) => layoutKey(e, move, setAdding));
   useTradingKeys(parts.keys);
+  useSearchKey(layer);
   const tree = treeOf(desk);
   const panelProps = {
     parts,
@@ -319,6 +320,23 @@ function fitToWindow(el: HTMLDivElement | null) {
   const watch = new ResizeObserver(fit);
   watch.observe(document.documentElement);
   return () => watch.disconnect();
+}
+
+/**
+ * The column with a panel below the window rests on its docked panels or on that panel, never between them with a strip
+ * of it at the window's edge: a scroll that ends between them goes on the way it was going.
+ */
+function restWhole(column: HTMLDivElement | null) {
+  if (!column) return;
+  let rested = column.scrollTop;
+  const settle = () => {
+    const end = column.scrollHeight - column.clientHeight;
+    const at = column.scrollTop;
+    if (at > 1 && at < end - 1) column.scrollTo({ top: at > rested ? end : 0 });
+    else rested = at;
+  };
+  column.addEventListener('scrollend', settle);
+  return () => column.removeEventListener('scrollend', settle);
 }
 
 /**
@@ -630,7 +648,7 @@ function Node({
   const part = (inner: Tree) => <Node tree={inner} box={box} drag={drag} desk={desk} setDesk={setDesk} />;
   if (below && !(tree.kind === 'split' && tree.axis === 'cols'))
     return (
-      <div className={root ? 'pd-column pd-frame' : 'pd-column'} data-testid={root ? 'perps-frame' : undefined}>
+      <div className={root ? 'pd-column pd-frame' : 'pd-column'} data-testid={root ? 'perps-frame' : undefined} ref={restWhole}>
         <div className="pd-column-window">{part(tree)}</div>
         <div className="pd-column-window">{part({ kind: 'panel', panel: below })}</div>
       </div>
@@ -875,7 +893,6 @@ function LayoutPanel({
             if (next) head.choose(next.symbol);
           }}
           bar={bar}
-          keys={keys}
           layer={layer}
         />
       ) : panel.type === 'option-payoff' ? (

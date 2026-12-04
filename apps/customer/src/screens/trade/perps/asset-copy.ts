@@ -7,6 +7,7 @@ export const assetCopy = defineCopy('trade.perps.asset', {
   'Ticket long': 'Start a long order on {symbol}',
   'Ticket short': 'Start a short order on {symbol}',
   'Change unknown': 'Change not published',
+  'Bid and ask': 'Bid {bid} · Ask {ask}',
   'Asset detail': '{symbol} detail',
   Summary: 'Summary',
   Volatility: 'Volatility',

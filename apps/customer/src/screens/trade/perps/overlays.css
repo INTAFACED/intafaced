@@ -972,6 +972,13 @@
 .pd .lo-select-wrap > select:disabled {
   opacity: 1;
 }
+.pd .lo-select-wrap > .lt-select {
+  inline-size: 100%;
+}
+.pd .lo-select-wrap .lt-select-button {
+  min-block-size: 2.2857rem;
+  font-size: 0.9286rem;
+}
 .pd .lo-select-wrap > span {
   position: absolute;
   inline-size: 0.0625rem;
