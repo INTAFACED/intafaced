@@ -20,7 +20,7 @@ const HAND = [
   '',
 ].join('\n');
 const RECORDED = [
-  "import { recordedVenueAccount } from '../../../features/trade/venue/recorded-venue.testkit';",
+  "import { recordedVenueAccount } from '../../../shared/recorded-venue.testkit';",
   "const venue = await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 });",
   "export const bigger = [{ ...venue.positions[0], size: '1' }];",
   "export const side = { side: 'buy', size: '0.1' };",

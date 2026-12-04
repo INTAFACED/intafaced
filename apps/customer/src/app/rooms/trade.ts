@@ -303,6 +303,7 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     description: 'Your closed futures trades from the venue, and what you made beside keeping your own rules',
     door: 'Trade',
     area: 'trade',
+    screen: 'trade/futures',
   },
   {
     path: '/trade/risk/rules',
@@ -310,6 +311,7 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     description: 'A daily loss limit on your venue account that warns you or stops new trades, and never stops an exit',
     door: 'Trade',
     area: 'trade',
+    screen: 'trade/futures',
   },
   {
     // The trading account is the desk's Account panel and its move-money sheet now: the old address opens the desk with both open.
