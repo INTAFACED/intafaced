@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MarketRow, TickerRow } from './deps';
@@ -109,5 +110,21 @@ describe("Home's Popular list with the venue on (intafaced issue 12748)", () => 
   it('keeps a favourite perpetual on the watchlist', () => {
     shown.favorites = ['ETH-PERP'];
     expect(tradeLinks()).toEqual(['/trade/futures/ETH-PERP']);
+  });
+});
+
+describe("Home's boot frame (intafaced issue 12858)", () => {
+  it("draws Home's own page grid, so Home's layout places the frame's boxes", () => {
+    shown.catalogue = {
+      source: 'venue',
+      markets: { status: 'loading' },
+      perpetuals: { status: 'loading' },
+      tickers: { status: 'loading' },
+    };
+    const grid = /<div class="lt-page-grid[^>]*>/;
+    const frame = readFileSync(new URL('../../../../index.html', import.meta.url), 'utf8');
+    const home = renderToString(<Home />).match(grid)?.[0];
+    expect(home).toContain('data-layout=');
+    expect(frame.match(grid)?.[0]).toBe(home);
   });
 });

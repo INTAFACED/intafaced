@@ -154,9 +154,12 @@ describe('Hyperliquid book pushed through svc-trade /api/v1/venue/public-book/st
         check();
       });
 
-    // Wait for Hyperliquid market stream socket to open, then push two updates.
+    // Wait for the Hyperliquid market stream to ask for the book (its socket may open first for market prices), then push
+    // two updates.
     await expect.poll(() => sockets.length, { timeout: 2_000 }).toBe(1);
     sockets[0]!.onopen?.();
+    const book = { method: 'subscribe', subscription: { type: 'l2Book', coin: 'BTC' } };
+    await expect.poll(() => sockets[0]!.sent, { timeout: 2_000 }).toContainEqual(book);
     sockets[0]!.confirmAll();
     sockets[0]!.push('l2Book', hlBook(1_762_000_010_000, '60510.0'));
     await waitFor(1);
