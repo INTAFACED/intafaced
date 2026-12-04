@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { takeCoverage } from './coverage-read.mjs';
+import { ranWhileStuck, takeCoverage } from './coverage-read.mjs';
 import { BROWSER_HOOK_TIMEOUT, BROWSER_TEST_TIMEOUT, launchTestBrowser } from './test-browser.mjs';
 
 // The coverage read (journey.mjs readCoverage) on planted pages in a real Chromium: a page whose script never yields gets
@@ -43,6 +43,26 @@ describe('the coverage read', { timeout: BROWSER_TEST_TIMEOUT }, () => {
     );
     expect(error?.stuck).toBe(true);
     expect(Date.now() - started).toBeLessThan(5_000);
+    await close();
+  });
+
+  it('a frozen page: the function its script loops in is named, with its calls', async (ctx) => {
+    if (!browser) return ctx.skip(why);
+    const { page, cdp, close } = await coveredPage();
+    const spinning = page.waitForEvent('console', (msg) => msg.text() === 'spinning');
+    await page.addScriptTag({
+      content:
+        'function looped() { return Math.random(); } function spin() { console.log("spinning"); for (;;) looped(); }\n//# sourceURL=http://app.test/looping.js',
+    });
+    void page.evaluate(() => window.spin()).catch(() => {});
+    await spinning;
+    const error = await takeCoverage(cdp, { within: 1_000 }).then(
+      () => null,
+      (e) => e,
+    );
+    expect(error?.stuck).toBe(true);
+    const ran = await ranWhileStuck(cdp, error.asked, { where: (url) => new URL(url).pathname });
+    expect(ran).toMatch(/called most: looped \d{4,}x \(\/looping\.js\)/);
     await close();
   });
 
