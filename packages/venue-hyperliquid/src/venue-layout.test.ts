@@ -59,13 +59,6 @@ const NOT_OFFERED_INTENTS: { readonly [K in keyof typeof NOT_OFFERED]: Extract<V
     amount: a('1'),
     moveKey: 'move:owner:2',
   },
-  update_isolated_margin: {
-    kind: 'update_isolated_margin',
-    symbol: 'ETH-PERP',
-    direction: 'add',
-    amount: a('1'),
-    changeKey: 'change:owner:1',
-  },
   place_orders: { kind: 'place_orders', orders: [ORDER], actionKey: 'action:owner:1' },
   set_account_mode: { kind: 'set_account_mode', mode: 'unified', changeKey: 'change:owner:2' },
   set_position_mode: { kind: 'set_position_mode', symbol: 'ETH-PERP', mode: 'hedge', changeKey: 'change:owner:3' },
