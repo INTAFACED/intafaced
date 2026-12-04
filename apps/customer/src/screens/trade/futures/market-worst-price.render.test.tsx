@@ -403,3 +403,39 @@ describe('the ticket refuses an exit on the wrong side of the mark before it sen
     expect(preview).toHaveBeenCalledTimes(1);
   });
 });
+
+// #13400: a limit order that will rest arms its exits when it fills, at its own price, so they are judged on that price.
+describe('a resting limit order’s exits are judged on its own limit price', () => {
+  async function reviewAt(side: 'long' | 'short', price: string, exits: { takeProfit?: string; stopLoss?: string }) {
+    mockState.markets = [{ ...BTC, triggerSources: ['mark'], mark: { known: true, value: '1563.5' } }];
+    mockState.best = { bid: '1563', ask: '1564' };
+    render();
+    await press(button(typesGroup(), 'Limit'));
+    if (side === 'short') await press(button(ticket(), 'Short'));
+    type(field('Price'), price);
+    type(field('Size (BTC)'), '0.01');
+    if (exits.takeProfit) type(field('Take profit (optional)'), exits.takeProfit);
+    if (exits.stopLoss) type(field('Stop loss (optional)'), exits.stopLoss);
+    await press(button(ticket(), `Review ${side}`));
+    return ticket().querySelector('[role="alert"][data-code="trade.protection_wrong_side"]')?.textContent ?? null;
+  }
+
+  it.each([
+    ['long', '1500', { takeProfit: '1545', stopLoss: '1450' }],
+    ['long', '1200', { takeProfit: '1400' }],
+    ['short', '1650', { takeProfit: '1600', stopLoss: '1700' }],
+  ] as const)('accepts a %s at %s with %o', async (side, price, exits) => {
+    expect(await reviewAt(side, price, exits)).toBeNull();
+    expect(preview).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['long', '1500', { stopLoss: '1540' }, 'a long’s stop loss must sit below the order’s limit price, 1,500 USDC'],
+    ['short', '1650', { stopLoss: '1600' }, 'a short’s stop loss must sit above the order’s limit price, 1,650 USDC'],
+    // Priced through the book it fills at once, so the mark judges it.
+    ['long', '1600', { stopLoss: '1580' }, 'a long’s stop loss must sit below the mark, 1,563.5 USDC, or it could never arm'],
+  ] as const)('refuses a %s at %s with %o, and sends nothing', async (side, price, exits, words) => {
+    expect(await reviewAt(side, price, exits)).toBe(`Refused: ${words}. Nothing was sent.`);
+    expect(preview).not.toHaveBeenCalled();
+  });
+});
