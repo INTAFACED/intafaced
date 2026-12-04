@@ -36,9 +36,9 @@ export function createCompromiseRouter(auth: AuthService, privilegedUserIds: rea
       async ({ ctx, input }) => {
         try {
           const opened = await auth.startCompromise({
+            ...input,
             userId: ctx.principal.userId,
             actor: factorActor(ctx.principal, privilegedUserIds),
-            password: input.password,
           });
           return { caseId: opened.caseId, openedAt: opened.openedAt.toISOString(), changed: opened.changed };
         } catch (err) {

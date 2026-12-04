@@ -297,6 +297,39 @@ describe("the perp desk's layouts, kept with the account", () => {
   });
 });
 
+describe('a Trade the account kept as it shipped before issue 13097', () => {
+  it("opens in Trade's arrangement now, its ticket on the first screen, with nothing written; one arranged since stays", async () => {
+    // Trade as accounts kept it before: the order ticket a window high below the last column.
+    const BEFORE: Record<string, { x: number; y: number; w: number; h: number }> = {
+      account: { x: 0, y: 0, w: 6, h: 10 },
+      markets: { x: 0, y: 10, w: 6, h: 14 },
+      chart: { x: 6, y: 0, w: 12, h: 24 },
+      orders: { x: 18, y: 0, w: 6, h: 11 },
+      positions: { x: 18, y: 11, w: 6, h: 13 },
+      order: { x: 18, y: 24, w: 6, h: 24 },
+    };
+    const savedAt = '2026-12-01T00:00:00.000Z';
+    const shipped = first().layouts.map(({ id, name, desk }) => ({
+      id,
+      name,
+      savedAt,
+      desk: id === 'trade' ? { ...desk, panels: desk.panels.map((p) => ({ ...p, grid: BEFORE[p.id]! })) } : desk,
+    }));
+    const theirs = { ...shipped[0]!, id: 'mine', name: 'Mine', desk: moveBorder(shipped[0]!.desk, '', 17) };
+    const a = account(deskLayoutsValueSchema.parse({ ...EMPTY_DESK_LAYOUTS, perps: { layouts: [...shipped, theirs], active: 'trade' } }));
+    const book = await device().open('a', a.io);
+    const trade = named(book, 'Trade').desk;
+    for (const one of trade.panels) expect(one.grid, one.id).toEqual(first().layouts[0]!.desk.panels.find((p) => p.id === one.id)!.grid);
+    expect(trade.panels.find((p) => p.id === 'order')!.grid).toMatchObject({ y: 0 });
+    // Theirs, arranged since, as they left it: its ticket still below the window.
+    expect(named(book, 'Mine').desk).toEqual(theirs.desk);
+    expect(named(book, 'Mine').desk.panels.find((p) => p.id === 'orders')!.grid).toMatchObject({ x: 17, y: 0 });
+    expect(named(book, 'Mine').desk.panels.find((p) => p.id === 'order')!.grid).toMatchObject({ y: 24 });
+    // Read, not rewritten: the account keeps what it had.
+    expect(a.held.writes).toBe(0);
+  });
+});
+
 describe("a layout the account keeps that this desk can't draw (#12925)", () => {
   it('is counted, left out of the tabs, and kept with the account through a change', async () => {
     const preset = first().layouts[0]!;
