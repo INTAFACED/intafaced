@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { sleep } from '@intafaced/contracts/sleep';
 import {
   REFRESH_RETRY_MS,
+  REPLACED_TOKEN_WAIT_MS,
   REFRESH_TIMEOUT_MS,
   createSessionController,
   createSessionRefresher,
@@ -1006,9 +1008,10 @@ describe('acting as a sub-account in this tab (auth.subAccountSession)', () => {
     controller.stop();
   });
 
-  it('a 401 on the sub-account token asks again instead of signing out; on the main account it signs out as before', async () => {
+  it('a 401 on the sub-account token asks again instead of signing out; on the main account identity’s refusal signs out', async () => {
     const { controller, ask, calls } = build(
-      (n) => ok(session('main' + n)),
+      // The fourth refresh is the cookie asked after the main token's 401: identity refuses it.
+      (n) => (n === 4 ? refusal(401, 'auth.session_invalid') : ok(session('main' + n))),
       async (main) =>
         main.accessToken === 'main1' && ask.mock.calls.length > 1 ? { ok: false, reason: 'unauthorized', message: 'rotated' } : asked(main),
     );
@@ -1020,6 +1023,8 @@ describe('acting as a sub-account in this tab (auth.subAccountSession)', () => {
     expect(controller.getState().session).toMatchObject({ accessToken: 'sub-of-main2', subAccountId: SUB });
     await controller.leaveSubAccount();
     controller.unauthorized('main3');
+    await vi.advanceTimersByTimeAsync(REPLACED_TOKEN_WAIT_MS);
+    expect(calls).toHaveLength(4);
     expect(controller.getState().session).toBeNull();
     controller.stop();
   });
@@ -1264,5 +1269,190 @@ describe('acting as a sub-account in this tab (auth.subAccountSession)', () => {
     await controller.logout();
     expect(tab.value).toBeNull();
     controller.stop();
+  });
+});
+
+describe('a tab whose token another tab replaced (#13272)', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+  /** BroadcastChannel stand-in: a message reaches every other open channel, never the sender. */
+  function bus() {
+    const open = new Set<ChannelLike>();
+    return () => {
+      const channel: ChannelLike = {
+        onmessage: null,
+        postMessage(message) {
+          for (const other of open) if (other !== channel) other.onmessage?.({ data: message });
+        },
+        close() {
+          open.delete(channel);
+        },
+      };
+      open.add(channel);
+      return channel;
+    };
+  }
+  /** Seeded, so a failure replays exactly. */
+  function random(seed: number) {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const POLL_MS = 300;
+  /**
+   * identity as it behaves: a refresh rotates the sign-in, which ends every access token of the old one at once; the
+   * just-rotated cookie is answered again with its successor for 10 s (the reuse grace), and refused after. One browser:
+   * one cookie jar, one Web Lock manager, one channel. A tab's request is judged when it reaches the server, halfway
+   * through its trip; a tab unloaded before the answer is back never sees it, and its cookie is not set.
+   */
+  function browser(seed: number) {
+    const rnd = random(seed);
+    const latency = () => 20 + Math.floor(rnd() * 400);
+    const server = { gen: 1, refresh: 'r1', previous: '', rotatedAt: Number.NEGATIVE_INFINITY, live: 't1', ended: false };
+    const jar = { cookie: 'r1' };
+    const locks = fakeLocks().manager;
+    const open = bus();
+    let refreshes = 0;
+    function tab() {
+      const page = { alive: true };
+      const fetcher = (async () => {
+        refreshes += 1;
+        const trip = latency();
+        await sleep(trip / 2);
+        if (!page.alive) throw new Error('unloaded');
+        let reply: Response;
+        if (server.ended) reply = refusal(401, 'auth.session_invalid');
+        else if (jar.cookie === server.refresh) {
+          server.gen += 1;
+          server.previous = server.refresh;
+          server.refresh = 'r' + server.gen;
+          server.rotatedAt = Date.now();
+          server.live = 't' + server.gen;
+          reply = ok(session(server.live));
+        } else if (jar.cookie === server.previous && Date.now() - server.rotatedAt <= 10_000) reply = ok(session(server.live));
+        else reply = refusal(401, 'auth.session_reused');
+        const cookie = reply.ok ? server.refresh : jar.cookie;
+        await sleep(trip / 2);
+        if (!page.alive) throw new Error('unloaded');
+        jar.cookie = cookie;
+        return reply;
+      }) as typeof fetch;
+      const controller = createSessionController({
+        refresher: createSessionRefresher({ fetch: fetcher, locks, retryDelayMs: 0 }),
+        logout: async () => ({ ok: true as const, data: { ok: true as const } }),
+        openChannel: open,
+        tabMemory: { read: () => null, write: () => undefined },
+      });
+      return { controller, page, unload: () => ((page.alive = false), controller.stop()) };
+    }
+    /** The desk's reads: one every 300 ms on the tab's current token, a 401 for a token the server no longer accepts. */
+    function poll(at: ReturnType<typeof tab>) {
+      const tick = async () => {
+        while (at.page.alive) {
+          const token = at.controller.getState().session?.accessToken;
+          if (token) {
+            const trip = latency();
+            void (async () => {
+              await sleep(trip / 2);
+              const refused = server.ended || token !== server.live;
+              await sleep(trip / 2);
+              if (refused && at.page.alive) at.controller.unauthorized(token);
+            })();
+          }
+          await sleep(POLL_MS);
+        }
+      };
+      void tick();
+    }
+    return { rnd, server, tab, poll, refreshes: () => refreshes };
+  }
+
+  it('the desk polling in one tab stays signed in while the other tab reloads 30 times, some cut off mid-refresh', async () => {
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const world = browser(seed);
+      const desk = world.tab();
+      void desk.controller.start();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(desk.controller.getState().session?.accessToken).toBe('t2');
+      let signedOut = 0;
+      desk.controller.subscribe(() => {
+        if (!desk.controller.getState().session) signedOut += 1;
+      });
+      world.poll(desk);
+      let other = world.tab();
+      void other.controller.start();
+      for (let reload = 0; reload < 30; reload += 1) {
+        // Most reloads let the page load; about one in five comes while its sign-in answer is still on its way.
+        await vi.advanceTimersByTimeAsync(world.rnd() < 0.2 ? Math.floor(world.rnd() * 200) : 1_000 + Math.floor(world.rnd() * 5_000));
+        other.unload();
+        other = world.tab();
+        void other.controller.start();
+      }
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect({ seed, signedOut }).toEqual({ seed, signedOut: 0 });
+      // The desk ends on the token the server accepts, and asked the cookie itself only when no tab told it.
+      expect(desk.controller.getState().session?.accessToken).toBe(world.server.live);
+      expect(world.refreshes()).toBeLessThan(31 * 2 + 20);
+      other.unload();
+      desk.unload();
+    }
+  });
+
+  it('a sign-in the server ended still signs the tab out: the cookie is refused (sign out everywhere, freeze)', async () => {
+    const world = browser(11);
+    const desk = world.tab();
+    void desk.controller.start();
+    await vi.advanceTimersByTimeAsync(1_000);
+    world.server.ended = true;
+    desk.controller.unauthorized(desk.controller.getState().session!.accessToken);
+    expect(desk.controller.getState().session).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(REPLACED_TOKEN_WAIT_MS + 1_000);
+    expect(desk.controller.getState()).toMatchObject({ session: null, notice: null });
+    desk.unload();
+  });
+
+  it('a token the cookie just gave, refused again with no newer one from any tab, signs out at once', async () => {
+    // The server answers the cookie but accepts none of its access tokens: one ask of the cookie, then signed out.
+    const world = browser(12);
+    const desk = world.tab();
+    void desk.controller.start();
+    await vi.advanceTimersByTimeAsync(1_000);
+    const first = desk.controller.getState().session!.accessToken;
+    await vi.advanceTimersByTimeAsync(5_000);
+    desk.controller.unauthorized(first);
+    await vi.advanceTimersByTimeAsync(REPLACED_TOKEN_WAIT_MS + 1_000);
+    const second = desk.controller.getState().session?.accessToken;
+    expect(second).toBeDefined();
+    expect(second).not.toBe(first);
+    const asked = world.refreshes();
+    desk.controller.unauthorized(second);
+    await vi.advanceTimersByTimeAsync(REPLACED_TOKEN_WAIT_MS + 1_000);
+    expect(desk.controller.getState().session).toBeNull();
+    expect(world.refreshes()).toBe(asked);
+    desk.unload();
+  });
+
+  it('takes the token another tab shares instead of asking the cookie, once that tab’s refresh is done', async () => {
+    const world = browser(13);
+    const desk = world.tab();
+    void desk.controller.start();
+    await vi.advanceTimersByTimeAsync(1_000);
+    const before = world.refreshes();
+    const old = desk.controller.getState().session!.accessToken;
+    const other = world.tab();
+    void other.controller.start();
+    // The server has rotated (the other tab's request is half way): the desk's old token is refused before the word comes.
+    await vi.advanceTimersByTimeAsync(220);
+    desk.controller.unauthorized(old);
+    await vi.advanceTimersByTimeAsync(REPLACED_TOKEN_WAIT_MS + 1_000);
+    expect(desk.controller.getState().session?.accessToken).toBe(world.server.live);
+    expect(world.refreshes()).toBe(before + 1);
+    other.unload();
+    desk.unload();
   });
 });
