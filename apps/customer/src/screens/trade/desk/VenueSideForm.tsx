@@ -21,6 +21,7 @@ import {
 } from '../../../features/trade/venue/VenueKit';
 import { builderApproved, carriesBuilderFee, requiredBuilderFeeBps } from '../../../features/trade/venue/VenueReview';
 import { useExitSigner, useSignPrepared } from '../futures/VenueProtect';
+import { useBalance } from '../futures/desk-view';
 import { AgentPermission } from './VenueConditionalOrders';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { deskCopy } from './copy';
@@ -232,6 +233,7 @@ export function VenueSideForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [owner, signature, venue]);
 
+  const notEnoughFree = useNotEnoughFree();
   const verb = side === 'buy' ? d('Buy asset', { asset: market.baseAsset }) : d('Sell asset', { asset: market.baseAsset });
   // The venue's own figures: what this order locks against what the venue account has free (J-cex-spot-02 #6).
   // In standard mode a spot order pays from the spot balance, apart from perps (J-derivatives-29 #2): the shortfall is
@@ -354,7 +356,7 @@ export function VenueSideForm({
     const lacking = balances ? lockShortfall(now.data.value, balances) : null;
     if (lacking) {
       sending.current = false;
-      setProblem(t('Not enough free', { asset: lacking.asset, lock: displayAmount(lacking.lock), free: displayAmount(lacking.free) }));
+      setProblem(notEnoughFree(lacking));
       return;
     }
     if (
@@ -608,7 +610,7 @@ export function VenueSideForm({
           </p>
         ) : short && !spotOffer ? (
           <p className="lt-note lt-note-bad" role="alert" data-testid="venue-ticket-short">
-            {t('Not enough free', { asset: short.asset, lock: displayAmount(short.lock), free: displayAmount(short.free) })}
+            {notEnoughFree(short)}
           </p>
         ) : null}
         {spotOffer && owner ? (
@@ -703,10 +705,20 @@ export function VenueSideForm({
 }
 
 /**
+ * The words for an order the venue account can't pay for: what it locks against what is free. In privacy mode (the
+ * desk's) the free balance shows as the mask; the check itself reads the real figures.
+ */
+export function useNotEnoughFree(): (short: { asset: string; lock: string; free: string }) => string {
+  const { t } = spotVenueCopy.useCopy();
+  const balance = useBalance();
+  return (short) => t('Not enough free', { asset: short.asset, lock: displayAmount(short.lock), free: balance(displayAmount(short.free)) });
+}
+
+/**
  * What the venue's definite answer means for the order just sent (J-cex-spot-03 #4, #6): one that ended at once with
  * nothing filled traded nothing, and the venue released its lock; a post-only order the venue refused was never placed.
  */
-function TicketOutcome({
+export function TicketOutcome({
   result,
   sent,
   base,
@@ -718,6 +730,7 @@ function TicketOutcome({
   expireAt: string | null;
 }) {
   const { t } = spotVenueCopy.useCopy();
+  const balance = useBalance();
   if (result.kind !== 'outcome' || !sent) return null;
   const o = result.outcome;
   if (o.accepted && expireAt && sent.clientOrderKey.startsWith('spot-cond:')) {
@@ -743,7 +756,7 @@ function TicketOutcome({
   }
   return (
     <p className="lt-note" data-testid="venue-ticket-outcome" data-outcome={filled === 0n ? 'nothing-traded' : 'partly-traded'}>
-      {filled === 0n ? t('Nothing traded') : t('Partly traded', { filled: displayAmount(o.order.filled), asset: base })}
+      {filled === 0n ? t('Nothing traded') : t('Partly traded', { filled: balance(displayAmount(o.order.filled)), asset: base })}
     </p>
   );
 }

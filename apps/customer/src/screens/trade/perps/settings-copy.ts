@@ -17,6 +17,7 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Group app': 'App',
   'Page display': 'Display',
   'Page orders': 'Orders',
+  'Page daily loss': 'Daily loss limit',
   Theme: 'Theme',
   'Theme dark': 'Dark',
   'Theme note': 'The desk is dark only for now.',
