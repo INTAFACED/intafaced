@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * Convert on the person's own trading account puts its form first (#13337): the card, then the wallet and the trading
+ * Convert on the person's own trading account puts its form first: the card, then the wallet and the trading
  * session, so on a phone the form is in the first view; the page may place the wallet and session in its side column.
  * The From and To rows are one grid's rows, so they line up. The pair, balances and owner are TEST fixtures; the venue
  * reads are stubs.
