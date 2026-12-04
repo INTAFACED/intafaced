@@ -642,7 +642,6 @@ export class CopyService {
               throw new CopyCloseError('Nothing copied is left open to close in this market', 'trade.copy_position_closed');
             }
           }
-          // The limit holds new buys only: a copied sell closes what is copied and is never held by it (#12975).
           if (!closeOnly && prior.side === 'buy' && follow.envelope.maxConcurrent !== undefined) {
             assertCopyConcurrency(await this.countOpenCopies(store, follow), follow.envelope.maxConcurrent);
           }
