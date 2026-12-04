@@ -107,8 +107,8 @@ function stubHost() {
   return {
     lib: { LineSeries: 'LineSeries', HistogramSeries: 'HistogramSeries' },
     chart,
-    // The price series: the chart's trading overlay asks which pane it is in.
-    main: { getPane: () => ({ paneIndex: () => 0 }) },
+    // The price series: the chart's trading overlay asks which pane it is in and where its price scale sits.
+    main: { getPane: () => ({ paneIndex: () => 0 }), coordinateToPrice: () => null },
     element: document.createElement('div'),
     tickSize: '0.01',
     symbol: 'BTC/USDT',
