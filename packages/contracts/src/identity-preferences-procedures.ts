@@ -115,9 +115,21 @@ export const IDENTITY_PREFERENCES_GET = defineProcedure({
     chart_templates_value_holds: { at: 'output|10.value', says: 'each template name once; each template id once' },
     chart_template_holds: { at: 'output|10.value.templates[]', says: 'each study id once' },
     template_drawings_holds: { at: 'output|10.value.templates[].drawings', says: 'each drawing id once' },
-    desk_comparisons_holds: { at: 'output|11.value.chart.compare', says: 'each compared market once, never the market itself' },
-    desk_drawings_holds: { at: 'output|11.value.chart.drawings{value}', says: 'each drawing id once' },
-    desk_studies_holds: { at: 'output|11.value.chart.studies', says: 'each indicator id once' },
+    desk_comparisons_holds: {
+      at: ['output|11.value.chart.compare', 'output|11.value.chart.panels{value}.compare'],
+      says: 'each compared market once, never the market itself',
+    },
+    desk_drawings_holds: {
+      at: ['output|11.value.chart.drawings{value}', 'output|11.value.chart.panels{value}.drawings{value}'],
+      says: 'each drawing id once',
+    },
+    desk_studies_holds: {
+      at: ['output|11.value.chart.studies', 'output|11.value.chart.panels{value}.studies'],
+      says: 'each indicator id once',
+    },
+    desk_chart_panels_holds: { at: 'output|11.value.chart.panels', says: 'too many charts' },
+    desk_interval_favourites_holds: { at: 'output|11.value.chart.intervalFavourites', says: 'each interval once' },
+    desk_keys_holds: { at: 'output|11.value.keys', says: 'each key one its action may take; each key held by one action' },
     desk_sorts_holds: { at: 'output|11.value.sorts', says: 'too many tables' },
   },
   samples: [
@@ -210,9 +222,21 @@ export const IDENTITY_PREFERENCES_SET = defineProcedure({
     chart_templates_value_holds: { at: 'output|10.value', says: 'each template name once; each template id once' },
     chart_template_holds: { at: 'output|10.value.templates[]', says: 'each study id once' },
     template_drawings_holds: { at: 'output|10.value.templates[].drawings', says: 'each drawing id once' },
-    desk_comparisons_holds: { at: 'output|11.value.chart.compare', says: 'each compared market once, never the market itself' },
-    desk_drawings_holds: { at: 'output|11.value.chart.drawings{value}', says: 'each drawing id once' },
-    desk_studies_holds: { at: 'output|11.value.chart.studies', says: 'each indicator id once' },
+    desk_comparisons_holds: {
+      at: ['output|11.value.chart.compare', 'output|11.value.chart.panels{value}.compare'],
+      says: 'each compared market once, never the market itself',
+    },
+    desk_drawings_holds: {
+      at: ['output|11.value.chart.drawings{value}', 'output|11.value.chart.panels{value}.drawings{value}'],
+      says: 'each drawing id once',
+    },
+    desk_studies_holds: {
+      at: ['output|11.value.chart.studies', 'output|11.value.chart.panels{value}.studies'],
+      says: 'each indicator id once',
+    },
+    desk_chart_panels_holds: { at: 'output|11.value.chart.panels', says: 'too many charts' },
+    desk_interval_favourites_holds: { at: 'output|11.value.chart.intervalFavourites', says: 'each interval once' },
+    desk_keys_holds: { at: 'output|11.value.keys', says: 'each key one its action may take; each key held by one action' },
     desk_sorts_holds: { at: 'output|11.value.sorts', says: 'too many tables' },
   },
   samples: [
