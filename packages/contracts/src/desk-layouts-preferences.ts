@@ -10,7 +10,9 @@
  * `readDeskWorkspace` is the one migration: it reads either version as v2 and leaves the stored value as it is, so a
  * stored v1 layout loads unchanged; `legacyDeskOf` gives a v2 workspace back as v1 when today's desk can draw it.
  *
- * The perp desk's layouts are their own list in the same record (`perps`).
+ * The perp desk's layouts are their own list in the same record (`perps`), and the venue Spot desk's are another (`spot`),
+ * of the same shape: a save on one desk never reads or changes the other's. Neither is the top-level `layouts`, which belong
+ * to our own book's desk (J-charts-desk-07).
  *
  * Kept through the identity preferences door (`preferences.get` / `preferences.set`, compare-and-set on `version`) so they
  * follow the person to every device. The owner's limits (layouts per account, how many deleted layouts are kept and for
@@ -33,6 +35,9 @@ export const DESK_V1_PRESET_IDS = ['classic', 'advanced'] as const;
 /** The perp desk's presets (/trade/perps), each a v2 workspace (`DESK_PERP_PRESETS`). */
 export const DESK_PERP_PRESET_IDS = ['trade', 'chart-focus', 'two-charts', 'scanner', 'pnl', 'options'] as const;
 export type DeskPerpPresetId = (typeof DESK_PERP_PRESET_IDS)[number];
+/** The venue Spot desk's presets, on the same new desk: one chart, and the chart focus. No preset of Futures' own markets. */
+export const DESK_SPOT_PRESET_IDS = ['trade', 'chart-focus'] as const satisfies readonly DeskPerpPresetId[];
+export type DeskSpotPresetId = (typeof DESK_SPOT_PRESET_IDS)[number];
 /** Every preset a layout may name: a v1 desk only today's spot desk's, a v2 workspace any of them. */
 export const DESK_PRESET_IDS = [...DESK_V1_PRESET_IDS, ...DESK_PERP_PRESET_IDS] as const;
 /** The chart intervals a layout may name: the desk chart's own list. */
@@ -433,7 +438,10 @@ export const deskPerpLayoutSchema = z
   .strict();
 export type SavedPerpLayout = z.infer<typeof deskPerpLayoutSchema>;
 
-/** The perp desk's own list (/trade/perps), beside the spot desk's: neither desk reads or names the other's. */
+/**
+ * One new desk's own list: the perp desk's (`perps`, /trade/perps) or the venue Spot desk's (`spot`), each beside our own
+ * book's desk's top-level `layouts`: no desk reads or names another's.
+ */
 export const deskPerpsSchema = z
   .object({
     layouts: z.array(deskPerpLayoutSchema).max(DESK_LAYOUTS_HARD_MAX),
@@ -449,9 +457,13 @@ export const deskPerpsSchema = z
   .refine((perps) => perps.active === null || perps.layouts.some((layout) => layout.id === perps.active), 'active names a perp layout');
 export type DeskPerpsValue = z.infer<typeof deskPerpsSchema>;
 
-/** The layouts a person has made, on both desks: the perp desk's first ones, its presets, are ours and count for none. */
+/** The layouts of a new desk's list that a person made: its first ones, the desk's presets, are ours and count for none. */
+const madeOn = (list: DeskPerpsValue | undefined, presets: readonly string[]): number =>
+  Math.max(0, (list?.layouts.length ?? 0) - presets.length);
+
+/** The layouts a person has made, on every desk together. */
 export const deskLayoutCount = (value: DeskLayoutsValue): number =>
-  value.layouts.length + Math.max(0, (value.perps?.layouts.length ?? 0) - DESK_PERP_PRESET_IDS.length);
+  value.layouts.length + madeOn(value.perps, DESK_PERP_PRESET_IDS) + madeOn(value.spot, DESK_SPOT_PRESET_IDS);
 
 export const deskLayoutsValueSchema = z
   .object({
@@ -465,6 +477,8 @@ export const deskLayoutsValueSchema = z
       .refine((defaults) => Object.keys(defaults).length <= DESK_DEFAULTS_HARD_MAX, 'too many desks')
       .optional(),
     perps: deskPerpsSchema.optional(),
+    /** The venue Spot desk's own list, the same shape as `perps`. */
+    spot: deskPerpsSchema.optional(),
   })
   .strict()
   .refine((value) => new Set(value.layouts.map((layout) => layout.id)).size === value.layouts.length, 'each layout id once')
