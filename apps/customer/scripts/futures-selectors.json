@@ -227,7 +227,6 @@
       "from": ["apps/customer/tests/real-app/J-derivatives-03-entry-exits.pw.mjs"]
     },
     { "kind": "role", "role": "button", "name": "/^Buy /", "from": ["project-state:tooling/beta/tester.mjs"] },
-    { "kind": "role", "role": "button", "name": "/^Confirm and close \\d+/", "from": ["project-state:tooling/beta/tester.mjs"] },
     { "kind": "role", "role": "button", "name": "/^Connect INTAFACED wallet/", "from": ["project-state:tooling/beta/tester.mjs"] },
     { "kind": "role", "role": "button", "name": "/^Retry /", "from": ["apps/customer/tests/real-app/J-derivatives-33.pw.mjs"] },
     { "kind": "role", "role": "button", "name": "/^XSTD-PERP · /", "from": ["apps/customer/tests/real-app/J-derivatives-27.pw.mjs"] },
@@ -415,12 +414,7 @@
     { "kind": "role", "role": "button", "name": "Close 40%", "from": ["apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs"] },
     { "kind": "role", "role": "button", "name": "Close 50%", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
     { "kind": "role", "role": "button", "name": "Close DOM", "from": ["apps/customer/tests/real-app/J-charts-desk-14.pw.mjs"] },
-    {
-      "kind": "role",
-      "role": "button",
-      "name": "Close all positions",
-      "from": ["apps/customer/tests/real-app/J-derivatives-05.pw.mjs", "project-state:tooling/beta/tester.mjs"]
-    },
+    { "kind": "role", "role": "button", "name": "Close all positions", "from": ["apps/customer/tests/real-app/J-derivatives-05.pw.mjs"] },
     {
       "kind": "role",
       "role": "button",
@@ -508,7 +502,8 @@
       "from": [
         "apps/customer/tests/real-app/J-wallet-26.pw.mjs",
         "apps/customer/tests/real-app/venue-wallet-room.mjs",
-        "apps/customer/tests/real-app/venue.mjs"
+        "apps/customer/tests/real-app/venue.mjs",
+        "project-state:tooling/beta/tester.mjs"
       ]
     },
     {
@@ -541,7 +536,12 @@
         "apps/customer/tests/real-app/J-derivatives-35.pw.mjs"
       ]
     },
-    { "kind": "role", "role": "button", "name": "Flatten everything", "from": ["apps/customer/tests/real-app/J-derivatives-33.pw.mjs"] },
+    {
+      "kind": "role",
+      "role": "button",
+      "name": "Flatten everything",
+      "from": ["apps/customer/tests/real-app/J-derivatives-33.pw.mjs", "project-state:tooling/beta/tester.mjs"]
+    },
     { "kind": "role", "role": "button", "name": "Funding", "from": ["apps/customer/tests/real-app/J-derivatives-08.pw.mjs"] },
     { "kind": "role", "role": "button", "name": "Futures", "from": ["apps/customer/tests/real-app/J-derivatives-04-custodial.pw.mjs"] },
     {
@@ -1110,7 +1110,8 @@
         "apps/customer/tests/real-app/J-derivatives-27.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-31.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-34.pw.mjs",
-        "apps/customer/tests/real-app/venue.mjs"
+        "apps/customer/tests/real-app/venue.mjs",
+        "project-state:tooling/beta/tester.mjs"
       ]
     },
     { "kind": "role", "role": "dialog", "name": "Exit orders for ${symbol}", "from": ["apps/customer/tests/real-app/venue-exits.mjs"] },
@@ -1274,9 +1275,7 @@
       "name": "Fund an account on this venue from your wallet",
       "from": ["apps/customer/tests/real-app/J-derivatives-28.pw.mjs"]
     },
-    { "kind": "role", "role": "link", "name": "Home", "from": ["project-state:tooling/beta/tester.mjs"] },
     { "kind": "role", "role": "link", "name": "Money", "from": ["project-state:tooling/beta/tester.mjs"] },
-    { "kind": "role", "role": "link", "name": "Open the desk", "from": ["project-state:tooling/beta/tester.mjs"] },
     { "kind": "role", "role": "link", "name": "Replay this trade", "from": ["apps/customer/tests/real-app/J-charts-desk-20.pw.mjs"] },
     { "kind": "role", "role": "link", "name": "Trading permissions", "from": ["apps/customer/tests/real-app/J-derivatives-30.pw.mjs"] },
     { "kind": "role", "role": "list", "name": "Formulas", "from": ["apps/customer/tests/real-app/J-derivatives-02-custodial.pw.mjs"] },
@@ -2070,15 +2069,10 @@
         "apps/customer/tests/real-app/J-derivatives-06-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-07.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-33.pw.mjs",
-        "apps/customer/tests/real-app/venue-door.mjs",
-        "project-state:tooling/beta/tester.mjs"
+        "apps/customer/tests/real-app/venue-door.mjs"
       ]
     },
-    {
-      "kind": "testid",
-      "name": "positions-close-all-review",
-      "from": ["apps/customer/tests/real-app/J-derivatives-05.pw.mjs", "project-state:tooling/beta/tester.mjs"]
-    },
+    { "kind": "testid", "name": "positions-close-all-review", "from": ["apps/customer/tests/real-app/J-derivatives-05.pw.mjs"] },
     { "kind": "testid", "name": "positions-mode-switch", "from": ["apps/customer/tests/real-app/J-derivatives-05.pw.mjs"] },
     { "kind": "testid", "name": "positions-modes", "from": ["apps/customer/tests/real-app/J-derivatives-05.pw.mjs"] },
     { "kind": "testid", "name": "positions-move-margin", "from": ["apps/customer/tests/real-app/J-derivatives-05.pw.mjs"] },
@@ -2334,9 +2328,21 @@
     { "kind": "testid", "name": "venue-family", "from": ["apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs"] },
     { "kind": "testid", "name": "venue-feed-state", "from": ["apps/customer/tests/real-app/J-derivatives-27.pw.mjs"] },
     { "kind": "testid", "name": "venue-fills", "from": ["apps/customer/tests/real-app/J-derivatives-01-venue.pw.mjs"] },
-    { "kind": "testid", "name": "venue-flatten", "from": ["apps/customer/tests/real-app/J-derivatives-33.pw.mjs"] },
-    { "kind": "testid", "name": "venue-flatten-legs", "from": ["apps/customer/tests/real-app/J-derivatives-33.pw.mjs"] },
-    { "kind": "testid", "name": "venue-flatten-verdict", "from": ["apps/customer/tests/real-app/J-derivatives-33.pw.mjs"] },
+    {
+      "kind": "testid",
+      "name": "venue-flatten",
+      "from": ["apps/customer/tests/real-app/J-derivatives-33.pw.mjs", "project-state:tooling/beta/tester.mjs"]
+    },
+    {
+      "kind": "testid",
+      "name": "venue-flatten-legs",
+      "from": ["apps/customer/tests/real-app/J-derivatives-33.pw.mjs", "project-state:tooling/beta/tester.mjs"]
+    },
+    {
+      "kind": "testid",
+      "name": "venue-flatten-verdict",
+      "from": ["apps/customer/tests/real-app/J-derivatives-33.pw.mjs", "project-state:tooling/beta/tester.mjs"]
+    },
     {
       "kind": "testid",
       "name": "venue-funding",
@@ -2680,7 +2686,6 @@
     },
     { "kind": "text", "name": "Margin tier", "from": ["apps/customer/tests/real-app/J-derivatives-02-custodial.pw.mjs"] },
     { "kind": "text", "name": "Mark price", "from": ["apps/customer/tests/real-app/J-derivatives-01-custodial.pw.mjs"] },
-    { "kind": "text", "name": "No open positions on any connected venue.", "from": ["project-state:tooling/beta/tester.mjs"] },
     { "kind": "text", "name": "Nothing has filled.", "from": ["apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs"] },
     {
       "kind": "text",
