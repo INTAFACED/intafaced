@@ -269,6 +269,47 @@ export function stackOf(desk: DeskWorkspaceV2, stepFirst = false): DeskPanel[] {
   return [...desk.panels].sort((a, b) => place(a) - place(b) || a.grid.x - b.grid.x || a.grid.y - b.grid.y);
 }
 
+/** On a phone the desk shows one part of the layout at a time; these are the parts, in the order its bar lists them. */
+const PHONE_TABS = ['chart', 'order', 'book', 'positions', 'markets', 'options'] as const;
+export type PhoneTab = (typeof PHONE_TABS)[number];
+/** The part each panel type is shown in on a phone; a new panel type fails the type check here until it has one. */
+const TAB_OF = {
+  chart: 'chart',
+  'order-entry': 'order',
+  depth: 'book',
+  tape: 'book',
+  positions: 'positions',
+  orders: 'positions',
+  account: 'positions',
+  pnl: 'positions',
+  'closed-trades': 'positions',
+  watchlist: 'markets',
+  scanner: 'markets',
+  asset: 'markets',
+  'option-chain': 'options',
+  'option-payoff': 'options',
+} as const satisfies Record<PerpPanelType, PhoneTab>;
+const tabOfType = (type: string): PhoneTab => (TAB_OF as Partial<Record<string, PhoneTab>>)[type] ?? 'positions';
+
+/**
+ * The phone's parts that the layout has, in the bar's order, each with its panels in `stackOf`'s order. A person with a
+ * step to take before they can trade has the account panel, whose main key is that step, on the chart's part, under it.
+ */
+export function phoneTabs(desk: DeskWorkspaceV2, stepFirst = false): { tab: PhoneTab; panels: DeskPanel[] }[] {
+  const stack = stackOf(desk, stepFirst);
+  const chart = stack.find((panel) => panel.type === 'chart');
+  const tabOf = (panel: DeskPanel): PhoneTab => (stepFirst && chart && panel.type === 'account' ? 'chart' : tabOfType(panel.type));
+  return PHONE_TABS.map((tab) => ({ tab, panels: stack.filter((panel) => tabOf(panel) === tab) })).filter((one) => one.panels.length > 0);
+}
+
+/** The part a layout opens on: its chart, else its positions, else its first. */
+export const firstTab = (tabs: readonly { tab: PhoneTab }[]): PhoneTab =>
+  (['chart', 'positions'] as const).find((tab) => tabs.some((one) => one.tab === tab)) ?? tabs[0]?.tab ?? 'chart';
+
+/** The part a panel of this type is shown in. */
+export const phoneTabOf = (desk: DeskWorkspaceV2, type: string, stepFirst = false): PhoneTab =>
+  phoneTabs(desk, stepFirst).find((one) => one.panels.some((panel) => panel.type === type))?.tab ?? tabOfType(type);
+
 const has = (desk: DeskWorkspaceV2, type: string) => desk.panels.some((panel) => panel.type === type);
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 

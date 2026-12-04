@@ -127,7 +127,7 @@ describe('Economic calendar', () => {
     expect(rows[0]!.querySelector('td[data-surprise]')?.getAttribute('data-surprise')).toBe('above');
     expect(rows[1]!.textContent).toContain('not published');
     expect(rows[1]!.querySelector('td[data-surprise]')?.getAttribute('data-surprise')).toBe('none');
-    expect(host.textContent).toContain('1 events have no release time and are not placed on the timeline.');
+    expect(host.textContent).toContain('1 event has no release time and is not placed on the timeline.');
   });
 
   it('turns the colouring off and filters by priority', async () => {

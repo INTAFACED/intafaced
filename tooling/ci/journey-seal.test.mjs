@@ -2650,6 +2650,100 @@ test('#13213 readGoing: CI still going answers alone, so a push, an edit or a po
   assert.equal(reads.length, 1);
 });
 
+test('#13349 readGoing reads what its answer needs: the journeys run only for a change that needs it, one page of a run still going', async () => {
+  const { readGoing } = await import('./journey-seal.mjs');
+  const done = (id, over = {}) => ({ id, head_sha: HEAD, event: 'pull_request', status: 'completed', ...over });
+  // #13275 at 845d91c8 on 4 Dec 2026: CI and the review done, the journeys run (75 jobs) still in its shards.
+  const shards = Array.from({ length: 75 }, (_, i) => ({ id: i + 1, name: `shard ${i}`, status: i === 20 ? 'in_progress' : 'completed' }));
+  const at = (files) => {
+    const reads = [];
+    const get = async (path) => {
+      reads.push(path);
+      if (path.includes('/workflows/ci.yml/runs')) return { workflow_runs: [done(1)] };
+      if (path.includes('/workflows/ci-review.yml/runs')) return { workflow_runs: [done(2, { event: 'pull_request_target' })] };
+      if (path.includes('/workflows/customer-money-browser.yml/runs')) return { workflow_runs: [] };
+      if (path.includes('/workflows/model-check.yml/runs')) return { workflow_runs: [done(5)] };
+      if (path.includes('/workflows/real-app-journeys.yml/runs')) return { workflow_runs: [done(30, { status: 'in_progress' })] };
+      if (path.includes('/runs/30/jobs')) {
+        const page = Number(new URL(path, 'https://x').searchParams.get('page'));
+        return { total_count: shards.length, jobs: shards.slice((page - 1) * 30, page * 30) };
+      }
+      if (path.includes('/runs/2/jobs')) return { jobs: [{ name: 'CI review', status: 'completed', conclusion: 'success' }] };
+      if (path.includes('/runs/5/jobs')) return { jobs: [{ name: 'Model check', status: 'completed', conclusion: 'success' }] };
+      if (path.includes('/files')) return files.map((filename) => ({ filename }));
+      throw new Error(path);
+    };
+    return { reads, get };
+  };
+  const pulls = [{ number: 3, title: 'svc-a: J-a-01 #1' }];
+  let gh = at(['services/svc-a/src/a.ts']);
+  assert.deepEqual(await readGoing({ get: gh.get, repo: 'o/r', sha: HEAD, pulls, unstarted: false }), [
+    'Real-app journeys run 30 (in_progress)',
+  ]);
+  // One page of its jobs (a shard still going there), and neither the review's nor the Model check's jobs: they only add
+  // a reason to wait. Before, all 3 pages and both runs' jobs: 11 reads, now 7.
+  assert.deepEqual(
+    gh.reads.filter((r) => r.includes('/jobs')),
+    ['/repos/o/r/actions/runs/30/jobs?filter=latest&per_page=30&page=1'],
+  );
+  assert.equal(gh.reads.length, 7);
+  // The same answer the seal's own wait gives, which settles nothing.
+  gh = at(['services/svc-a/src/a.ts']);
+  assert.deepEqual(await readGoing({ get: gh.get, repo: 'o/r', sha: HEAD, pulls, settle: false }), [
+    'Real-app journeys run 30 (in_progress)',
+  ]);
+  // A change that needs no journeys run never reads one, and waits for nothing here.
+  gh = at(['docs/a.md']);
+  assert.deepEqual(await readGoing({ get: gh.get, repo: 'o/r', sha: HEAD, pulls: [{ number: 3, title: 'docs: a' }] }), []);
+  assert.equal(gh.reads.filter((r) => r.includes('real-app-journeys') || r.includes('/runs/30/')).length, 0);
+  // Planted: the journeys run done but for its Start the seal is read whole and settles, as before: nothing going.
+  shards[20] = { id: 21, name: 'shard 20', status: 'completed', conclusion: 'success' };
+  shards.push({ id: 76, name: 'Start the seal', status: 'in_progress' });
+  gh = at(['services/svc-a/src/a.ts']);
+  assert.deepEqual(await readGoing({ get: gh.get, repo: 'o/r', sha: HEAD, pulls, unstarted: false }), []);
+  // Its whole list read once settles it and finds its touch job (not deferred): three pages, no second read.
+  assert.equal(gh.reads.filter((r) => r.includes('/runs/30/jobs')).length, 3);
+  // The files a caller already read are not read again.
+  gh = at([]);
+  await readGoing({ get: gh.get, repo: 'o/r', sha: HEAD, pulls, unstarted: false, filesOf: async () => ['services/svc-a/src/a.ts'] });
+  assert.equal(gh.reads.filter((r) => r.includes('/files')).length, 0);
+});
+
+test('#13349 readVerdicts stops at the run that answers what its caller asks, newest first, with the answer a whole read gives', async () => {
+  const { readVerdicts } = await import('./journey-seal.mjs');
+  const at = (seals) => {
+    const reads = [];
+    const get = async (path) => {
+      reads.push(path);
+      if (path.includes('/workflows/merge-seal.yml/runs'))
+        return { workflow_runs: Object.keys(seals).map((id) => ({ id: Number(id), head_sha: HEAD })) };
+      const id = /runs\/(\d+)\/jobs/.exec(path)[1];
+      return {
+        jobs: seals[id] ? [{ name: SEAL, status: 'completed', conclusion: seals[id] }] : [{ name: 'Does the seal wait for its inputs' }],
+      };
+    };
+    return { reads, get };
+  };
+  const jobReads = (gh) => gh.reads.filter((r) => r.includes('/jobs')).length;
+  // An arming and two edits re-sealed one head: the newest run is green.
+  let gh = at({ 5: null, 6: 'failure', 7: 'success' });
+  assert.deepEqual(await readVerdicts({ get: gh.get, repo: 'o/r', sha: HEAD, want: 'green' }), { any: true, green: true });
+  assert.equal(jobReads(gh), 1);
+  gh = at({ 5: null, 6: 'failure', 7: 'success' });
+  assert.equal((await readVerdicts({ get: gh.get, repo: 'o/r', sha: HEAD, want: 'any' })).any, true);
+  assert.equal(jobReads(gh), 1);
+  // Planted: a green further back is still found, and no green reads every run, as a whole read does.
+  gh = at({ 5: 'success', 6: 'failure', 7: null });
+  assert.equal((await readVerdicts({ get: gh.get, repo: 'o/r', sha: HEAD, want: 'green' })).green, true);
+  assert.equal(jobReads(gh), 3);
+  gh = at({ 5: null, 6: 'failure', 7: null });
+  assert.deepEqual(await readVerdicts({ get: gh.get, repo: 'o/r', sha: HEAD, want: 'green' }), { any: true, green: false });
+  assert.equal(jobReads(gh), 3);
+  gh = at({ 5: 'success', 6: 'failure', 7: 'success' });
+  assert.deepEqual(await readVerdicts({ get: gh.get, repo: 'o/r', sha: HEAD }), { any: true, green: true });
+  assert.equal(jobReads(gh), 3, 'with nothing asked, every run is read');
+});
+
 test('project-state #2548: the re-check never leaves the seal for a CI review run that has not started (#8574, 363a0e9b)', async () => {
   const { readGoing, inputsGoing } = await import('./journey-seal.mjs');
   // #8574 at 02:05:07 UTC, 16 Nov 2026: `gh pr ready` and an edit started two CI review runs on one head. 663 reviewed and
