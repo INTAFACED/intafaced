@@ -600,7 +600,9 @@
       "from": [
         "apps/customer/tests/real-app/J-derivatives-01-custodial.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-02-custodial.pw.mjs",
-        "apps/customer/tests/real-app/J-derivatives-04-custodial.pw.mjs"
+        "apps/customer/tests/real-app/J-derivatives-04-custodial.pw.mjs",
+        "project-state:tooling/beta/ready.mjs",
+        "project-state:tooling/beta/tester.mjs"
       ]
     },
     { "kind": "role", "role": "button", "name": "Liquidation", "from": ["apps/customer/tests/real-app/J-derivatives-07.pw.mjs"] },
@@ -656,7 +658,16 @@
         "project-state:tooling/beta/tester.mjs"
       ]
     },
-    { "kind": "role", "role": "button", "name": "Market", "from": ["apps/customer/tests/real-app/J-derivatives-01-custodial.pw.mjs"] },
+    {
+      "kind": "role",
+      "role": "button",
+      "name": "Market",
+      "from": [
+        "apps/customer/tests/real-app/J-derivatives-01-custodial.pw.mjs",
+        "project-state:tooling/beta/ready.mjs",
+        "project-state:tooling/beta/tester.mjs"
+      ]
+    },
     {
       "kind": "role",
       "role": "button",
@@ -1302,6 +1313,7 @@
       "name": "Fund an account on this venue from your wallet",
       "from": ["apps/customer/tests/real-app/J-derivatives-28.pw.mjs"]
     },
+    { "kind": "role", "role": "link", "name": "Money", "from": ["project-state:tooling/beta/tester.mjs"] },
     { "kind": "role", "role": "link", "name": "Replay this trade", "from": ["apps/customer/tests/real-app/J-charts-desk-20.pw.mjs"] },
     { "kind": "role", "role": "link", "name": "Trading permissions", "from": ["apps/customer/tests/real-app/J-derivatives-30.pw.mjs"] },
     { "kind": "role", "role": "list", "name": "Formulas", "from": ["apps/customer/tests/real-app/J-derivatives-02-custodial.pw.mjs"] },
