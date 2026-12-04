@@ -265,14 +265,14 @@ export function EmbeddedWalletRoom() {
           variant: 'unreachable',
           title: t('readFailedTitle'),
           body: t('readFailedBody'),
-          reference: codeOf(failure) ?? failure.reason,
-          action: { label: t('tryAgain'), href: '/wallet/embedded' },
+          reference: codeOf(failure),
+          action: { label: t('tryAgain'), href: '/wallet/embedded', onPress: status.reload },
         },
       };
     }
     if (refusal) return { kind: 'ready', partial: { missing: refusal } };
     return { kind: 'ready' };
-  }, [userId, status.resource, refusal, t]);
+  }, [userId, status.resource, status.reload, refusal, t]);
 
   const time = (iso: string) => localeDateTime(new Date(iso));
   const current = wallet ? 2 : busy ? 1 : 0;
