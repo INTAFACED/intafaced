@@ -143,7 +143,7 @@ test(`${J} #2 publishes with a verified record: vetting passes once and the stat
   const done = page.getByRole('region', { name: 'Published signal' });
   await expect(done.getByRole('status')).toContainText(`Published ${title}`);
   await expect(done).toContainText(
-    /Vetting passed on \d{4}-\d{2}-\d{2}: verification Full, [1-9]\d* trades of your own \(needed Full and 1\)/,
+    /Vetting passed on \d{4}-\d{2}-\d{2}: verification Full, (?:1 trade|(?:[2-9]|[1-9]\d+) trades) of your own \(needed Full and 1\)/,
   );
 
   // Vetting passed once, against the criteria in force and the provider's own record; the signal is published.
