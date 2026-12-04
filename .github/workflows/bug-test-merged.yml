@@ -44,6 +44,10 @@ jobs:
       pull-requests: read # the merged pull request and its files
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The merged code under test runs in this checkout: no token stays in .git/config for it to read. The repository
+          # is public, so the fetch of the merge commit below needs none.
+          persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       # No pnpm store cache: the merge commit's install must not save a store that main's own runs restore.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0

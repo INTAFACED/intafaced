@@ -72,7 +72,10 @@ export function replayFromMain(text) {
     !/\n\s+cache: pnpm\n/.test(text) &&
     !/node tooling\/ci\/bug-test-base\.mjs/.test(text) &&
     !/run:[^\n]*\$\{\{ inputs\./.test(text) &&
-    !/: write\b/.test(text)
+    !/: write\b/.test(text) &&
+    // The merged code reads .git/config: the checkout keeps no token there (CI review note on #13088).
+    /uses: actions\/checkout@[0-9a-f]{40}[^\n]*\n\s+with:\n(?:\s+#[^\n]*\n)*\s+persist-credentials: false\n/.test(text) &&
+    (text.match(/uses: actions\/checkout@/g) ?? []).length === 1
   );
 }
 
@@ -97,6 +100,9 @@ test("fails (planted): a replay that runs the branch's copy, runs on a pull requ
     merged.replace('    steps:\n', '    services:\n      postgres:\n        image: postgres:16-alpine\n    steps:\n'),
     merged.replace('          node-version-file: .node-version\n', '          node-version-file: .node-version\n          cache: pnpm\n'),
     `${merged}      - run: echo done\n`,
+    // A checkout that leaves the job's token in .git/config, where the merged code under test can read it.
+    merged.replace('          persist-credentials: false\n', ''),
+    merged.replace('persist-credentials: false', 'persist-credentials: true'),
   ];
   for (const text of planted) {
     assert.notEqual(text, merged);
