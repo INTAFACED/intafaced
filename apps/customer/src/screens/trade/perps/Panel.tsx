@@ -35,8 +35,8 @@ export function usePanelItems(head: PanelHead): MenuItemSpec[] {
 }
 
 /**
- * One panel in the redesign's chrome: a thin row with its link group's square, the market it follows behind a search key,
- * its own keys and a ⋮ menu, then its title; its body scrolls. The row drags the panel.
+ * One panel in the redesign's chrome: a thin row with its link group's square and the market it follows behind a search
+ * key, each in a cell of its own closed by a divider, then its own keys and a ⋮ menu, then its title; its body scrolls. The row drags the panel.
  */
 export function Panel({
   name,
@@ -91,14 +91,20 @@ export function Panel({
         }}
       >
         {account ? null : (
-          <span
-            className="color-chip"
-            role="img"
-            aria-label={head.link?.label ?? t('Link group', { symbol, n: 1 })}
-            data-group={head.link?.group ?? '1'}
-          />
+          <span className="pd-head-cell pd-head-link">
+            <span
+              className="color-chip"
+              role="img"
+              aria-label={head.link?.label ?? t('Link group', { symbol, n: 1 })}
+              data-group={head.link?.group ?? '1'}
+            />
+          </span>
         )}
-        {account || type === 'watchlist' || type === 'scanner' ? null : <MarketSearch head={head} />}
+        {account || type === 'watchlist' || type === 'scanner' ? null : (
+          <span className="pd-head-cell pd-head-search">
+            <MarketSearch head={head} />
+          </span>
+        )}
         {figures}
         <span className="chrome-actions">
           {tools}
