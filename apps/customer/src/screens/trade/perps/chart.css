@@ -390,7 +390,7 @@
   text-align: center;
 }
 /* Prices sit in the ladder's middle, on either side of the spread. */
-.pdc-book [data-testid='perps-book-price'] {
+.pdc-book .lt-book [data-testid='perps-book-price'] {
   text-align: center;
 }
 .pdc-book-foot {
@@ -409,9 +409,66 @@
   inline-size: 1rem;
   block-size: 1rem;
 }
-.pdc-zoom {
+
+/*
+ * The ladder panel, as the redesign's ladder picture (S18) measures it: a 16px inset with its P&L lines 8 under the
+ * head's rule, each 13px on 18 with its figure before its name, the position and the open orders stacked at the end;
+ * Long, the size and Short in three equal columns 8 apart, a rule 12 under them from edge to edge; a price every 28px,
+ * centred in the body font; the last price in a 21px bold pill. The keys' look is the kit's (ladder, track, joined).
+ */
+[data-type='depth'] > .pd-panel-body {
+  padding-inline: 1.1429rem;
+}
+.pdc-book[data-only='book'] {
+  padding-block-start: 0.5714rem;
+}
+.pdc-book[data-only='book'] .pdc-pnl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0 0.5714rem;
+  font-size: 0.9286rem;
+  line-height: 1.2857rem;
+}
+.pdc-book[data-only='book'] .pdc-pnl-figures {
+  gap: 0;
+}
+.pdc-book[data-only='book'] .pdc-pnl-figures > div {
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+}
+.pdc-book[data-only='book'] .pdc-orders {
+  color: var(--lit-text-2);
+  text-align: end;
+}
+.pdc-book[data-only='book'] .pdc-orders > span {
+  display: block;
+}
+.pdc-book[data-only='book'] .pdc-sides {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5714rem;
+  margin-inline: -1.1429rem;
+  padding-inline: 1.1429rem;
+  padding-block-end: 0.8571rem;
+  border-block-end: 1px solid var(--lit-line);
+}
+.pdc-book[data-only='book'] .lt-book {
+  font-family: var(--lit-font-ui);
+  font-size: 0.9286rem;
+}
+.pdc-book[data-only='book'] .lt-book th:first-child {
+  text-align: center;
+}
+.pdc-book[data-only='book'] .lt-book-pick {
+  line-height: 2rem;
+}
+.pdc-book[data-only='book'] .lt-book-last-price {
   display: inline-flex;
-  gap: 0.1rem;
+  align-items: center;
+  block-size: 1.5rem;
+  padding-inline: 0.5714rem;
+  border-radius: 0.2857rem;
+  font-weight: 700;
 }
 
 /* A phone, or a narrow window: the book column goes under the chart, and the plot keeps a readable height. */
