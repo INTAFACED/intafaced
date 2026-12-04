@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { FetchLike, Json, VenueWeightMinute } from './core.js';
-import { BOOK_FRESH_MS, IDLE_MS, PING_MS, REST_TRADES, SILENT_MS, type MarketStreamSocket } from './market-stream.js';
+import {
+  BOOK_FRESH_MS,
+  IDLE_MS,
+  KEPT_IDLE_MS,
+  LIVE_WAIT_MS,
+  PING_MS,
+  REST_TRADES,
+  SILENT_MS,
+  type MarketStreamSocket,
+} from './market-stream.js';
 import { HyperliquidTestnetUserVenue } from './venue.js';
 
 /**
@@ -65,7 +74,8 @@ const CANDLE = (t: number, n: number, c = '60534.0') => ({
   n,
 });
 
-function setup() {
+/** `confirms`: the venue confirms a subscription while the candle read waits for it; else that wait runs out at once. */
+function setup({ confirms = false } = {}) {
   let now = Date.parse('2026-11-28T03:30:10.000Z');
   const calls: Array<Record<string, Json>> = [];
   const restAnswers: Record<string, Json> = {};
@@ -95,6 +105,11 @@ function setup() {
       every: (_ms, tick) => {
         ticks.push(tick);
         return () => ticks.splice(ticks.indexOf(tick), 1);
+      },
+      after: (ms, run) => {
+        expect(ms).toBe(LIVE_WAIT_MS);
+        if (!confirms) queueMicrotask(run);
+        return () => {};
       },
     },
   });
@@ -186,6 +201,78 @@ describe('the public market stream', () => {
     s.restAnswers.candleSnapshot = [CANDLE(t0 - 60_000, 2), CANDLE(t0, 5)];
     await s.venue.read(req(t0 - 60_000));
     expect(s.calls).toHaveLength(3);
+  });
+
+  const DAY = 86_400_000;
+  const year = (coin: string, now: number) => {
+    const endTime = (Math.floor(now / DAY) + 1) * DAY - 1;
+    return { type: 'candleSnapshot', req: { coin, interval: '1d', startTime: endTime + 1 - 365 * DAY, endTime } };
+  };
+  const DAILY = (t: number, coin = 'BTC') => ({ ...CANDLE(t, 9), T: t + DAY - 1, s: coin, i: '1d' });
+
+  it("a market's first candle read waits for its subscription, so one REST read serves every desk, hours later too (#12839)", async () => {
+    const s = setup({ confirms: true });
+    const today = Math.floor(s.now() / DAY) * DAY;
+    s.restAnswers.candleSnapshot = [DAILY(today - DAY), DAILY(today)];
+    const first = s.venue.read(year('BTC', s.now()));
+    const second = s.venue.read(year('BTC', s.now()));
+    s.socket().onopen?.();
+    expect(s.calls).toHaveLength(0);
+    s.socket().confirmAll();
+    expect(await first).toEqual([DAILY(today - DAY), DAILY(today)]);
+    expect(await second).toEqual(await first);
+    // The next tester, past the 15 s a REST answer is kept, and one hours after the last desk closed.
+    for (const later of [20_000, IDLE_MS, 6 * 3_600_000]) {
+      s.tick(later);
+      s.socket().push('pong', null);
+      s.runTicks();
+      expect(await s.venue.read(year('BTC', s.now()))).toEqual(await first);
+    }
+    expect(s.calls).toHaveLength(1);
+    s.tick(KEPT_IDLE_MS);
+    s.socket().push('pong', null);
+    const open = s.socket();
+    s.runTicks();
+    expect(open.sent).toContainEqual({ method: 'unsubscribe', subscription: { type: 'candle', coin: 'BTC', interval: '1d' } });
+  });
+
+  it('a socket that closes while a candle read waits sends that read to REST', async () => {
+    const s = setup({ confirms: true });
+    const read = s.venue.read(year('BTC', s.now()));
+    s.socket().onclose?.();
+    expect(await read).toEqual([]);
+    expect(s.calls).toHaveLength(1);
+  });
+
+  it('a subscription the venue never confirms delays only the first read', async () => {
+    const s = setup();
+    await s.venue.read(year('BTC', s.now()));
+    s.tick(15_001);
+    await s.venue.read(year('BTC', s.now()));
+    expect(s.calls).toHaveLength(2);
+  });
+
+  it('kept candle series never shut out a market on screen: at the cap, the one idle longest makes room', async () => {
+    const s = setup({ confirms: true });
+    for (let i = 0; i < 200; i += 1) {
+      const read = s.venue.read(year(`C${i}`, s.now()));
+      if (i === 0) s.socket().onopen?.();
+      const sent = s.socket().sent.at(-1);
+      s.socket().push('subscriptionResponse', sent);
+      await read;
+      s.tick(1);
+    }
+    // None idle yet: a new market reads REST, as at the cap before.
+    await s.venue.read({ type: 'l2Book', coin: 'BTC' });
+    const book = { method: 'subscribe', subscription: { type: 'l2Book', coin: 'BTC' } };
+    expect(s.socket().sent).not.toContainEqual(book);
+    s.tick(IDLE_MS);
+    s.socket().push('pong', null);
+    await s.venue.read({ type: 'l2Book', coin: 'BTC' });
+    expect(s.socket().sent.slice(-2)).toEqual([
+      { method: 'unsubscribe', subscription: { type: 'candle', coin: 'C0', interval: '1d' } },
+      book,
+    ]);
   });
 
   it('counts what it answered in the minute line, weighing nothing, with its live subscriptions', async () => {

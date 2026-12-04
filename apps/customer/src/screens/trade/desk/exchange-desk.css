@@ -324,6 +324,10 @@
   justify-items: end;
   gap: 0.25rem;
 }
+/* The totals note takes its own line height; the perp desk sets its strip on its own grid. */
+.xd-risk-row:not(.pd *) p.xd-risk-note {
+  line-height: var(--lit-type-micro-line);
+}
 .xd-flatten ul {
   margin: 0;
   padding: 0;

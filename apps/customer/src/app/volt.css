@@ -1,6 +1,6 @@
 /*
- * Volt's shell, the customer app's only look (on the root; the beta is dark only). Matte black and stone, a floating pill tab bar on phone, Archivo for type and
- * its widest cut for figures. Role tokens only (--lit-*); colour lives in packages/ui/src/lit/tokens.ts.
+ * The app's shell in the customer app's only look (on the root; the beta is dark only): Lime A in the desk redesign's
+ * measures, a floating pill tab bar on phone and tabular figures. Role tokens only (--lit-*); colour lives in packages/ui/src/lit/tokens.ts.
  */
 :root body {
   background: var(--lit-field), var(--lit-page);
@@ -11,8 +11,8 @@
   font-family: var(--lit-font-ui);
 }
 
-/* The top bar, the app's and the public pages' alike, as the owner picked it (25 Nov 12:17 WITA, "1A, 2B, 3A"): the
-   page's own black with no rule under it, the open door a pill (the family pages' one top bar, 25 Nov) (the root is 14px, so 1rem = 14px). Its inline padding is the page gutter of the kit's PageGrid, so the bar's edges line
+/* The top bar, the app's and the public pages' alike, drawn as the desk's own top bar (issue 12740): the
+   panel's paint with one line under it, the open door a raised tab (the root is 14px, so 1rem = 14px). Its inline padding is the page gutter of the kit's PageGrid, so the bar's edges line
    up with the panels below; from 2000px of screen it draws 1.2 times larger, as PageGrid's page does. */
 :root :is(.tb, .public-header) {
   position: sticky;
@@ -26,8 +26,8 @@
   gap: 1.7143rem;
   padding-block: 0;
   padding-inline: clamp(1rem, 2vw, 2.5rem);
-  background: var(--lit-page);
-  border-block-end: 1px solid transparent;
+  background: var(--lit-solid-bg);
+  border-block-end: 1px solid var(--lit-line);
   box-shadow: none;
 }
 @media (min-width: 125rem) {
@@ -55,9 +55,9 @@
   align-items: center;
   block-size: 2.5714rem;
   padding-inline: 0.8571rem;
-  border-radius: 50rem;
+  border-radius: var(--if-r-sm);
   color: var(--lit-text-2);
-  font-size: 1rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 500;
 }
 :root .public-header > nav a:hover {
@@ -71,8 +71,8 @@
   block-size: 2.2857rem;
   padding-block: 0;
   padding-inline: 0.8571rem;
-  border-radius: 50rem;
-  font-size: 0.9286rem;
+  border-radius: var(--if-r-sm);
+  font-size: var(--lit-type-label-size);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -105,11 +105,11 @@
 }
 :root .tb-tab {
   align-self: center;
-  block-size: 2.4286rem;
-  border-radius: 50rem;
+  block-size: 2.5714rem;
+  border-radius: var(--if-r-sm);
   padding-inline: 0.8571rem;
   color: var(--lit-text-2);
-  font-size: 1rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 500;
   transition:
     background-color var(--lit-t-quick) var(--lit-ease),
@@ -123,7 +123,7 @@
   color: var(--lit-text-1);
   background: var(--lit-secondary-bg);
 }
-/* The open door is a pill (the family pages' one top bar, 25 Nov), not an underline. */
+/* The open door is a raised tab, as the desk's open layout is, not an underline. */
 :root .tb-tab[aria-current='page']::after {
   display: none;
 }
@@ -132,7 +132,7 @@
 }
 :root .tb-search {
   block-size: 2.2857rem;
-  border-radius: 50rem;
+  border-radius: var(--if-r-sm);
   background: var(--lit-secondary-bg);
   box-shadow: var(--lit-secondary-shadow);
 }
@@ -168,8 +168,8 @@
   block-size: 2.2857rem;
   padding-inline: 0.8571rem;
   border: 0;
-  border-radius: 50rem;
-  font-size: 0.9286rem;
+  border-radius: var(--if-r-sm);
+  font-size: var(--lit-type-label-size);
   font-weight: 600;
 }
 :root .tb-login {
@@ -186,7 +186,7 @@
   align-items: stretch;
   padding: 0.1429rem;
   border: 0;
-  border-radius: 50rem;
+  border-radius: var(--if-r-sm);
   background: var(--lit-solid-bg-sunken);
   box-shadow: inset 0 0 0 1px var(--lit-line);
   font-size: 0.9286rem;
@@ -197,7 +197,7 @@
   align-items: center;
   padding-block: 0;
   padding-inline: 0.7143rem;
-  border-radius: 50rem;
+  border-radius: calc(var(--if-r-sm) - 0.1429rem);
   color: var(--lit-text-2);
 }
 /* One option on show (the beta hides Web3): a plain raised pill, not a track around a single key. */
@@ -248,6 +248,25 @@
 }
 :root .tb-account-menu {
   max-block-size: calc(100dvh - var(--lit-topbar-h) - var(--if-banner-offset, 0rem) - 2rem);
+}
+
+/* A heading no sheet sizes takes the look's titles, never the browser's own. */
+@layer base {
+  :where(.if-app, .public-shell) :where(h1) {
+    font-size: var(--lit-type-title-size);
+    line-height: var(--lit-type-title-line);
+    font-weight: var(--lit-type-title-weight);
+  }
+  :where(.if-app, .public-shell) :where(h2, h3) {
+    font-size: var(--lit-type-heading-size);
+    line-height: var(--lit-type-heading-line);
+    font-weight: var(--lit-type-heading-weight);
+  }
+  :where(.if-app, .public-shell) :where(h4) {
+    font-size: var(--lit-type-body-size);
+    line-height: var(--lit-type-body-line);
+    font-weight: 600;
+  }
 }
 
 /* Every money figure in the wide grotesk. */
@@ -322,7 +341,7 @@
   background: var(--lit-primary-bg);
   color: var(--lit-primary-fg);
   box-shadow: var(--lit-primary-shadow);
-  border-radius: var(--lit-radius-key);
+  border-radius: var(--if-r-xs);
   font-weight: 600;
 }
 

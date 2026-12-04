@@ -332,13 +332,13 @@ test('portfolio from the bank at 1440x900: numbers, layout, words, keyboard path
     ),
   );
   expect([...tops].sort((a, b) => a - b)).toEqual(tops);
-  // Geometry: the room takes the page's content width, and the hero is the kit's hero type (56/56).
+  // Geometry: the room takes the page's content width, and the hero is the kit's hero type (28/34).
   expect(Math.round((await root.boundingBox()).width)).toBe(Math.round(await page.locator('#main').evaluate((node) => node.clientWidth)));
   expect(
     await page
       .locator('[data-slot="hero-number"] [data-slot="money"]')
       .evaluate((node) => getComputedStyle(node).fontSize + '/' + getComputedStyle(node).lineHeight),
-  ).toBe('56px/56px');
+  ).toBe('28px/34px');
 
   // Plain words only, and every money figure has a money shape (the hero's figure is read whole, above).
   expect(await root.innerText()).not.toMatch(forbidden);
@@ -727,7 +727,7 @@ test('Pro Money: Available and In orders columns, the kit rows, the kit hero, Bu
     await page
       .locator('[data-slot="hero-number"] [data-slot="money"]')
       .evaluate((node) => getComputedStyle(node).fontSize + '/' + getComputedStyle(node).lineHeight),
-  ).toBe('56px/56px');
+  ).toBe('28px/34px');
   expect(await seen(page.locator('#crypto > [data-testid="money-table"] thead th'))).toEqual([
     'Coin',
     'Amount',

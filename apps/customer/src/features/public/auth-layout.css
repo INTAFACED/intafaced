@@ -13,7 +13,6 @@
 .lt-page-grid[data-stage][data-template] {
   --lit-radius-panel: var(--lit-radius-control);
   --lit-radius-tile: var(--lit-radius-control);
-  --lit-control-h: 2.25rem;
   --lit-gap-item: var(--if-space-2-5);
   --lit-pad-panel: var(--if-space-5);
   --lit-type-title-size: var(--if-text-lg);
@@ -34,6 +33,7 @@
   border-block-end: 1px solid var(--lit-line);
 }
 .lt-page-grid[data-stage][data-template] .lt-display {
+  font-weight: var(--lit-type-hero-weight);
   font-size: clamp(1.75rem, 2.2cqi, 2.5rem);
 }
 .lt-page-grid[data-stage][data-template] .lt-auth-stage .lt-tile-row[data-min] {
@@ -52,6 +52,13 @@
 .lt-page-grid[data-stage][data-template] .lt-auth-panel select {
   block-size: var(--lit-control-h);
   padding-block: 0;
+}
+
+/* On a phone the ways to continue stack, so each keeps its words on one line. */
+@container lt-page (max-width: 40rem) {
+  .lt-page-grid[data-stage][data-template] .lt-auth-panel .lt-tile-row[data-min='narrow'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* ---- the rail ---- */

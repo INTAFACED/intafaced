@@ -27,10 +27,10 @@ describe('Volt is the default and only look, dark, with no flag', () => {
     const root = new DOMParser().parseFromString(page, 'text/html').documentElement;
     expect(root.getAttribute('data-look')).toBe('lit');
     for (const attribute of ['data-direction', 'data-accent', 'data-theme']) expect(root.hasAttribute(attribute), attribute).toBe(false);
-    expect(page).toContain('<meta name="theme-color" content="#07080C" />');
+    expect(page).toContain('<meta name="theme-color" content="#0F1117" />');
   });
 
-  it("the look's block on the root is dark: Lime A's page, ink and lime key, in Manrope (the owner's picks)", () => {
+  it("the look's block on the root is Lime A, dark: its page, ink, lime key and Manrope (the owner's picks)", () => {
     const dark = block(":root:where([data-look='lit'])");
     expect(dark['--lit-page']).toBe('#07080c');
     expect(dark['--lit-text-1']).toBe('#edf0f7');

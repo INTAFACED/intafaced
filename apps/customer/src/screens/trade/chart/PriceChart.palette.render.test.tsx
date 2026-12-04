@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 // A chart reads its colours from its own box, not the page root (intafaced issue 11370): inside the new perp desk's
-// palette (data-palette='lime-a') the candles are Lime A's up and down, outside they are the app's, and the red-for-up
-// preference still swaps the pair inside the palette. The page's real sheets are loaded, so the values come from them,
+// palette (data-palette='lime-a') the candles are Lime A's up and down, as on the page itself since issue 12740, and the
+// red-for-up preference still swaps the pair inside it; accessible colours re-value the loss on the box alone, which is
+// what tells the box from the root. The page's real sheets are loaded, so the values come from them,
 // and custom properties inherit as in a browser (inheritedStyle).
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -151,10 +152,9 @@ describe('the trade chart draws the colours of the box it is in (intafaced issue
     expect(lower(await drawnCandles('lime-a'))).toEqual({ up: '#a6d94e', down: '#ff4d6a', wickUp: '#a6d94e', wickDown: '#ff4d6a' });
   });
 
-  it("outside it, its candles are the app's up and down, Lime A too", async () => {
+  it("outside it, its candles are the page's up and down", async () => {
     const up = lit.up.toLowerCase();
     const down = lit.down.toLowerCase();
-    expect([up, down]).toEqual(['#a6d94e', '#ff4d6a']);
     expect(lower(await drawnCandles(null))).toEqual({ up, down, wickUp: up, wickDown: down });
   });
 
