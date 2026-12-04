@@ -579,9 +579,12 @@ describe('/trade/perps, the new perp desk', () => {
     act(() => root!.unmount());
     mockState.mode = { mode: 'off' };
     root = createRoot(host);
+    history.replaceState(null, '', '/trade/futures?symbol=ETH-PERP');
     act(() => root!.render(perps()));
     expect(host.querySelector('[data-state="refused"]')?.textContent).toContain('Perpetuals trade on your own venue account');
-    expect(host.querySelector('a[href^="/login"]')?.getAttribute('href')).toBe('/login?redirect=%2Ftrade%2Fperps');
+    // Back to the address they are on: the beta hides /trade/perps.
+    expect(host.querySelector('a[href^="/login"]')?.getAttribute('href')).toBe('/login?redirect=%2Ftrade%2Ffutures%3Fsymbol%3DETH-PERP');
+    history.replaceState(null, '', '/');
     // No house desk: neither the venue ticket nor today's own-book desk.
     expect(host.querySelector('[data-testid="venue-ticket"], [data-screen="futures"]')).toBeNull();
   });
