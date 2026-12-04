@@ -16,6 +16,7 @@ import type {
 import type { VenueBalance } from '@intafaced/contracts/trade-venue-door';
 import type { ChartOrderLine } from '../../chart/PriceChart';
 import { VenueFuturesDesk } from '../../futures/VenueFuturesDesk';
+import { flatFrame } from '../../futures/flat-frame.test-util';
 import { savePreferences } from '../../../../shared/preferences';
 import PerpsScreen from '..';
 
@@ -421,7 +422,8 @@ export function render(node: React.ReactElement) {
   act(() => mounted.render(node));
 }
 
-export const today = () => <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" />;
+/** The futures widgets with no perp desk around them: no desk settings, no account order defaults. */
+export const today = () => <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />;
 
 export const perps = () => <PerpsScreen path="/trade/perps" search="?symbol=BTC-PERP" params={{}} />;
 

@@ -265,7 +265,6 @@ export function SpotDeskFrame({
         {figures}
       </div>
     ),
-    chart,
     chartPanel: chart,
     layersFor: () => layers,
     toTicketOn: () => toTicket,
