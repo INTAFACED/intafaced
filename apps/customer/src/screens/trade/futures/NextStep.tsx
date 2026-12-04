@@ -33,7 +33,6 @@ export function WalletStep({ testId }: { testId: string }) {
  * can trade: the trading session is asked for at the first order, never before.
  */
 export function NextStep({ owner }: { owner: string | null }) {
-  const { t } = ticketPreviewCopy.useCopy();
   const ui = uiCopy.useCopy().t;
   const unverified = useUnverified();
   const problem = useWallet().problem;

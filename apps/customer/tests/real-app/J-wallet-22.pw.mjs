@@ -166,7 +166,8 @@ test(`${J} #1 reads the choice on "Your wallet" and presses Create with a passke
   });
   // Closed without one, the same choice is on Wallet.
   await sheet(page).getByRole('button', { name: 'Close', exact: true }).first().click();
-  await page.goto('/wallet/embedded');
+  await page.goto('/wallet');
+  await page.getByRole('link', { name: 'Open My wallet', exact: true }).click();
   await expect(panel(page).getByRole('button', { name: 'Create with a passkey', exact: true })).toBeEnabled();
 });
 

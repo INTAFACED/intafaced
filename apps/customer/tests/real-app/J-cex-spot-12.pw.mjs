@@ -1,6 +1,6 @@
 // World: restart, stack
 import { test, expect } from './journey.mjs';
-import { restartWith, signUpInBrowser, testPerson } from './stack.mjs';
+import { restartService, signUpInBrowser, testPerson } from './stack.mjs';
 import { sheet } from './way-in.mjs';
 
 // J-cex-spot-12, in the running app: the Buy room before the trading checks have cleared the person (#8). The TEST person is
@@ -13,11 +13,11 @@ test(`${J} #8 tries to buy before passing the trading checks: plain words, and "
 }) => {
   test.setTimeout(240_000);
   const who = testPerson('cs12');
-  restartWith('identity', 'LOCAL_STACK_IDENTITY_SANCTIONS_LIST', false);
+  await restartService('identity', { LOCAL_STACK_IDENTITY_SANCTIONS_LIST: 'off' });
   try {
     expect((await signUpInBrowser(page, who)).state).toBe('not_run');
   } finally {
-    restartWith('identity', 'LOCAL_STACK_IDENTITY_SANCTIONS_LIST', true);
+    await restartService('identity', { LOCAL_STACK_IDENTITY_SANCTIONS_LIST: undefined });
   }
   await page.goto('/trade/buy');
   await page.getByLabel('Amount in USD').fill('10');

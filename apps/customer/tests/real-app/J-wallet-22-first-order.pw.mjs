@@ -44,7 +44,8 @@ test(`${J} #8 #5 the first Buy asks "Let the desk place your orders", then shows
     .click({ timeout: 30_000 });
 
   // TEST setup.
-  await page.goto('/wallet/embedded');
+  await page.goto('/wallet');
+  await page.getByRole('link', { name: 'Open My wallet', exact: true }).click();
   await page.getByRole('button', { name: 'Export my key', exact: true }).click();
   const shown = page.locator('[data-exported-key]');
   await expect(shown).toHaveText(/^0x[0-9a-f]{64}$/, { timeout: 20_000 });
@@ -69,7 +70,11 @@ test(`${J} #8 #5 the first Buy asks "Let the desk place your orders", then shows
     const at = new URL(r.url()).pathname;
     if (at.startsWith('/__test-wallet-provider/client/sign')) prompts.push(at);
   });
-  await page.goto(`/trade/futures?symbol=${SYMBOL}`);
+  await page.goto('/trade/futures');
+  await page
+    .getByRole('button', { name: /^BTC-PERP · / })
+    .first()
+    .click({ timeout: 30_000 });
   const ticket = page.getByTestId('venue-ticket');
   const ask = page.getByRole('dialog', { name: 'Let the desk place your orders', exact: true });
   const review = page.getByTestId('venue-review');

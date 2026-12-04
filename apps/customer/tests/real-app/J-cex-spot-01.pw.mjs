@@ -2,7 +2,7 @@
 import { randomBytes } from 'node:crypto';
 import { test, expect } from './journey.mjs';
 import path from 'node:path';
-import { api, fromUnits, journeyState, ROOT, signUpInBrowser, toUnits, signOutBrowser, restartWith } from './stack.mjs';
+import { api, fromUnits, journeyState, ROOT, signUpInBrowser, toUnits, signOutBrowser, restartService } from './stack.mjs';
 import { confirm, deskPath, held, openDesk, reviewSheet, signIn } from './desk.mjs';
 import { addAuthenticator, nextCode } from './identity-factors.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
@@ -117,18 +117,18 @@ test(`${J} #1 opens the app signed out: the live trading desk, with the venue's 
   await expect(chart).toBeAttached();
 });
 
-test(`${J} #2 an account the trading checks have not cleared tries a TEST limit buy: refused in plain words, nothing held and no order; "About you" opens over the desk for the name and country alone, and the desk then accepts orders with no second sign-in`, async ({
+test(`${J} #2 an account the trading checks have not cleared tries a TEST limit buy on BTC-USDC: refused in plain words, nothing held and no order; "About you" opens over the desk for the name and country alone, and the desk then accepts orders with no second sign-in`, async ({
   page,
 }) => {
   test.setTimeout(300_000);
   // Made while the owner's sanctions list was blank, so the checks could not run.
   const who = person('jt');
   run.reset({ account: who });
-  restartWith('identity', 'LOCAL_STACK_IDENTITY_SANCTIONS_LIST', false);
+  await restartService('identity', { LOCAL_STACK_IDENTITY_SANCTIONS_LIST: 'off' });
   try {
     expect((await signUpInBrowser(page, who)).state).toBe('not_run');
   } finally {
-    restartWith('identity', 'LOCAL_STACK_IDENTITY_SANCTIONS_LIST', true);
+    await restartService('identity', { LOCAL_STACK_IDENTITY_SANCTIONS_LIST: undefined });
   }
   await signOutBrowser(page.context());
   await venueStatus(who);
@@ -347,7 +347,7 @@ test(`${J} #3 passes the trading checks on "About you" while signing up (no ID d
   }
 
   // With the owner's sanctions list blank, the check refuses kyc.screening_list_unset and clears nothing.
-  restartWith('identity', 'LOCAL_STACK_IDENTITY_SANCTIONS_LIST', false);
+  await restartService('identity', { LOCAL_STACK_IDENTITY_SANCTIONS_LIST: 'off' });
   const blankContext = await browser.newContext();
   try {
     const blankPage = await blankContext.newPage();
@@ -358,10 +358,10 @@ test(`${J} #3 passes the trading checks on "About you" while signing up (no ID d
     expect((await (await finished).json()).result.data.trading).toEqual({ state: 'not_run', code: 'kyc.screening_list_unset' });
     await backOnTheDesk(blankPage);
     // Asked again from Verification, the check refuses with the same typed code, in words.
+    await blankPage.goto('/verification');
     const answered = blankPage.waitForResponse(
       (r) => r.request().method() === 'POST' && /\/api\/identity\//.test(r.url()) && /tradingChecks\.run/i.test(r.url()),
     );
-    await blankPage.goto('/verification');
     await runChecks(blankPage.locator('main'), { legalName: `TEST Trader ${other.handle}`, country: 'DE' });
     expect(JSON.stringify(await (await answered).json())).toContain('kyc.screening_list_unset');
     await expect(blankPage.locator('[data-code="kyc.screening_list_unset"]')).toBeVisible();
@@ -369,7 +369,7 @@ test(`${J} #3 passes the trading checks on "About you" while signing up (no ID d
     await expect(blankPage.getByTestId('trade-access')).toHaveAttribute('data-state', 'verify');
   } finally {
     await blankContext.close();
-    restartWith('identity', 'LOCAL_STACK_IDENTITY_SANCTIONS_LIST', true);
+    await restartService('identity', { LOCAL_STACK_IDENTITY_SANCTIONS_LIST: undefined });
   }
 });
 
