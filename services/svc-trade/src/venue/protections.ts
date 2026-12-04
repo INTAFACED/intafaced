@@ -337,11 +337,10 @@ export function stopWorstPrice(
   });
 }
 
-/** Whether an entry still rests on the venue, so it may fill further. */
 /** One account's positions now, signed (a long above zero, a short below), and its fills since `since`, oldest first. */
 interface HeldPositions {
   readonly signed: ReadonlyMap<string, Amount>;
-  /** `null` when the positions moved while the fills were read: the fills are judged again on the next pass. */
+  /** `null` when the fills could not be read, or the positions moved while they were: the fills wait for the next pass. */
   readonly fills: readonly UserVenueFill[] | null;
 }
 
@@ -353,11 +352,17 @@ const samePositions = (a: ReadonlyMap<string, Amount>, b: ReadonlyMap<string, Am
 
 /**
  * The positions read on both sides of the fills, so the fills are exactly the ones that made the positions read: a fill
- * landing between the reads changes the second, and the fills are then left for the next pass.
+ * landing between the reads changes the second, and the fills are then left for the next pass. A fills read that fails
+ * leaves the fills for the next pass too: a stop is then judged on the positions alone, so a venue whose fills cannot be
+ * read never holds back a stop whose price has crossed.
  */
 async function heldPositions(venue: UserVenue, account: UserVenueAccount, since: Date): Promise<HeldPositions> {
   const before = signedPositions((await venue.positions(account)).value);
-  const fills = (await venue.fills(account, since)).value;
+  const fills = await venue.fills(account, since).then(
+    (read) => read.value,
+    () => null,
+  );
+  if (fills === null) return { signed: before, fills: null };
   const after = signedPositions((await venue.positions(account)).value);
   if (!samePositions(before, after)) return { signed: after, fills: null };
   const ordered = fills.map((f, i) => [f, i] as const).sort(([a, i], [b, j]) => a.filledAt.getTime() - b.filledAt.getTime() || i - j);
@@ -386,6 +391,7 @@ export function positionEnded(row: Pick<EngineProtection, 'symbol' | 'side' | 'c
   return false;
 }
 
+/** Whether an entry still rests on the venue, so it may fill further. */
 export const restsStill = (order: UserVenueOrder) => order.status === 'open' || order.status === 'partially_filled';
 
 /** The protection key's signature over a prepared action, as the door takes it. */

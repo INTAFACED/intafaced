@@ -467,6 +467,20 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       expect(positionEnded(row, { signed: new Map([[ETH, -a('1')]]), fills: [] })).toBe(true);
     });
 
+    it("a venue whose fills can't be read never holds back a stop whose price has crossed", async () => {
+      const stop = await trailing('50');
+      const fills = vi.spyOn(sim, 'fills').mockRejectedValue(new Error('TEST: the fills read is down'));
+      try {
+        sim.setMark(ETH, a('2940'));
+        await p.tick();
+        expect(fills).toHaveBeenCalled();
+      } finally {
+        fills.mockRestore();
+      }
+      expect((await store.get(USER, stop.id))!.status).toBe('fired');
+      expect(await position()).toBeUndefined();
+    });
+
     it('a long added to, never closed, keeps its stop armed, and the stop still fires', async () => {
       const kept = await trailing('50');
       await long('1');
