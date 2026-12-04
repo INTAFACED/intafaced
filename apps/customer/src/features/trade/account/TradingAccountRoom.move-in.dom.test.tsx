@@ -5,12 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BANK_OWN_MOVES_LIST, BANK_OWN_MOVES_RECORD_DEPOSIT } from '@intafaced/contracts/bank-own-moves-procedures';
 import { recordedVenueAccount } from '../venue/recorded-venue.testkit';
 
-// The move into the trading account's second leg: the wallet's own deposit to the venue is asked of the wallet
+// The trading account room's move in, its second leg: the wallet's own deposit to the venue is asked of the wallet
 // once per move, whether svc-bank's record of it fails, the button is pressed twice, or two tabs press it; and the room
 // says the venue credited it only when the venue's own deposit record for the sent hash says so.
 
 const OWNER = '0x1111111111111111111111111111111111111111';
-const VENUE = { id: undefined, name: 'TEST venue simulator' };
 const HASH = `0x${'ab'.repeat(32)}`;
 const ROUTE = {
   chainId: 84532,
@@ -71,7 +70,19 @@ const api = {
     return refused('not.in.this.test');
   }),
 };
-const venueApi = { balances: vi.fn(async () => world.balances) };
+// Every other venue read the room makes answers that the venue is down; the move in's balance read answers the world's.
+const venueApi = new Proxy(
+  {},
+  { get: (_, name) => (name === 'then' ? undefined : async () => (name === 'balances' ? world.balances : refused('venue_down'))) },
+);
+const STATUS = {
+  enabled: true,
+  available: true,
+  test: true,
+  chainId: null,
+  venue: { id: 'test-venue', displayName: 'TEST venue simulator', proofLevel: 'simulator' },
+  venues: [],
+};
 
 vi.mock('../../session', async (original) => ({
   ...(await original<typeof import('../../session')>()),
@@ -80,7 +91,16 @@ vi.mock('../../session', async (original) => ({
 vi.mock('../venue/VenueKit', async (original) => ({
   ...(await original<typeof import('../venue/VenueKit')>()),
   useVenueApi: () => venueApi,
+  useOwner: () => OWNER,
+  useVenueActions: () => ({ run: vi.fn() }),
+  WalletBar: () => null,
 }));
+vi.mock('../use-venue-mode', () => ({ useVenueMode: () => ({ mode: 'on', status: STATUS, reload: () => {} }) }));
+vi.mock('../venue/volt/VoltVenue', async (original) => ({
+  ...(await original<typeof import('../venue/volt/VoltVenue')>()),
+  VenueFrame: ({ children }: { children: unknown }) => children,
+}));
+vi.mock('./TradingStatement', () => ({ TradingStatement: () => null }));
 vi.mock('../../protocol', async (original) => ({
   ...(await original<typeof import('../../protocol')>()),
   useWallet: () => ({
@@ -99,7 +119,7 @@ vi.mock('../../../shared/preferences', async (original) => {
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const { MoveIn } = await import('./MoveIn');
+const { TradingAccountRoom } = await import('./TradingAccountRoom');
 const recorded = await recordedVenueAccount('J-derivatives-03-hl-venue');
 
 /** Web Locks across the tabs of one browser: a lock asked for "if available" while held answers null. */
@@ -144,7 +164,7 @@ async function openTab() {
   document.body.append(host);
   const root = createRoot(host);
   tabs.push({ host, root });
-  await act(async () => root.render(<MoveIn owner={OWNER} venue={VENUE} partner="TEST partner" onMoved={() => {}} />));
+  await act(async () => root.render(<TradingAccountRoom />));
   await advance(10);
   return host;
 }
