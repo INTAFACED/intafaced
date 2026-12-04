@@ -119,9 +119,14 @@ test(`${J} #1 in Simple then in Pro the dropdowns are complete: /bank is its own
   await page.goto('/bank');
   await expect(page).toHaveURL(/\/bank$/);
   await expect(page.locator('main h1').first()).toHaveText('Bank');
+  // Its own Overview: the Bank's overview room, whose rooms list names this page Overview.
+  await expect(page.locator('main [data-template="overview"]').first()).toBeVisible();
+  const bankRooms = page.getByRole('navigation', { name: 'Bank rooms', exact: true });
+  await expect(bankRooms.getByRole('link', { name: 'Overview', exact: true })).toHaveAttribute('href', '/bank');
   await page.goto('/money');
   await expect(page).toHaveURL(/\/money$/);
   await expect(page.locator('main h1').first()).not.toHaveText('Bank');
+  await expect(page.getByRole('navigation', { name: 'Bank rooms', exact: true })).toHaveCount(0);
 
   // Simple: the same rows in every door, the advanced ones under their own Advanced heading.
   await chooseLayout(page, 'Simple');
