@@ -365,7 +365,7 @@ async function heldPositions(venue: UserVenue, account: UserVenueAccount, since:
 }
 
 /**
- * Whether the position an engine stop was set on has ended (#13399): none is held on its side now (closed, or reversed
+ * Whether the position an engine stop was set on has ended: none is held on its side now (closed, or reversed
  * to the other side), or the fills since the stop was armed, undone newest first, pass through no position on its side
  * before reaching one held on its side again: the position was closed and another opened after it. The earliest state the
  * fills reach is the one the stop was set on and is not judged, so an opening fill the venue stamps a moment after the
@@ -378,8 +378,7 @@ export function positionEnded(row: Pick<EngineProtection, 'symbol' | 'side' | 'c
   if (held.fills === null) return false;
   const after = held.fills.filter((f) => f.symbol === row.symbol && f.filledAt.getTime() > row.createdAt.getTime());
   let wentOff = false;
-  for (let i = after.length - 1; i >= 0; i -= 1) {
-    const f = after[i]!;
+  for (const f of [...after].reverse()) {
     size = f.side === 'buy' ? size - f.amount : size + f.amount;
     if (!onSide(size)) wentOff = true;
     else if (wentOff) return true;
