@@ -12,7 +12,7 @@ import {
 } from '@intafaced/contracts/notify-security-page-procedures';
 
 /** Readings ahead of the service clock by more than this are refused. */
-export const SECURITY_READING_SKEW_MS = 60_000;
+const SECURITY_READING_SKEW_MS = 60_000;
 
 export type SecurityRefusalCode = (typeof SECURITY_PAGE_REFUSALS)[keyof typeof SECURITY_PAGE_REFUSALS];
 
