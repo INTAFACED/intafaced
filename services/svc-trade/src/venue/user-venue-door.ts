@@ -12,7 +12,7 @@ import {
 import { createHash } from 'node:crypto';
 import { hashTypedData, type Hex, type TypedDataDefinition } from 'viem';
 import { recoverInThread, type RecoverSigner } from './signer-recovery.js';
-import { add, compare, div, formatAmount, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { compare, div, formatAmount, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { AuthError, isApiKeyPrincipal, requireTradeTier, TIER_ORDER, tradeTier, type Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
 import { upcomingMaintenanceFor } from '@intafaced/contracts/market-maintenance';
@@ -181,8 +181,11 @@ export const AGENT_ACCOUNT_INTENTS: ReadonlySet<VenueIntent['kind']> = new Set<V
  * A perpetual's ticker row from the venue's published prices: its mark, its index, its price 24 hours ago and the move
  * since then (mark minus that price, and that over it as a ratio). It has no last print, high, low, bid or ask here.
  */
+/** A figure the venue published, as text; null where it published none. */
+const published = (value: Amount | undefined): string | null => (value === undefined ? null : formatAmount(value));
+
 function perpetualTicker(p: VenuePerpetualPrice): VenueTickerRow {
-  const fmt = (value: Amount | undefined) => (value === undefined ? null : formatAmount(value));
+  const fmt = published;
   const change = p.openPrice === undefined ? undefined : sub(p.markPrice, p.openPrice);
   const changePct = change === undefined || p.openPrice === undefined || p.openPrice === ZERO ? undefined : div(change, p.openPrice);
   return {
@@ -1924,48 +1927,42 @@ export class UserVenueDoor {
   }
 
   /**
-   * Public venue tickers (J-cex-spot-14 #8): every listed spot market's from the venue's own book and 24h prints, and
-   * every listed perpetual's from the venue's own published prices, read once for all of them (`perpetualPrices`). A
-   * venue that publishes none leaves the perpetuals out, and their rows show no price.
+   * Public venue tickers (J-cex-spot-14 #8): every listed spot market's last print and best prices from the venue's own
+   * tape and book, and its day's figures as the venue publishes them (`spotDays`); every listed perpetual's from the
+   * venue's own published prices (`perpetualPrices`); each published read once for all of them. A day's figure is never
+   * summed from the tape, which may answer only the newest trades (Hyperliquid's answers 10): a venue that
+   * publishes none, or a read that fails, leaves it null. A venue that publishes no perpetual prices leaves the
+   * perpetuals out, and their rows show no price.
    */
   async publicTickers() {
     const venue = await this.venue();
     const listed = await this.markets();
     const spots = listed.value.filter((m) => m.kind === 'spot');
-    const cutoffMs = listed.asOf.getTime() - 24 * 60 * 60_000;
     const rows: Record<string, VenueTickerRow> = {};
     let asOf = listed.asOf;
+    const days = spots.length > 0 && venue.spotDays ? await venue.spotDays().catch(() => null) : null;
+    if (days && days.asOf.getTime() > asOf.getTime()) asOf = days.asOf;
+    const dayOf = new Map((days?.value ?? []).map((d) => [d.symbol, d]));
     await Promise.all(
       spots.map(async (m) => {
         const [best, tape] = await Promise.all([
           venue.bestPrices ? venue.bestPrices(m.symbol) : Promise.resolve(null),
-          venue.trades ? venue.trades(m.symbol, ANALYTICS_MAX_PRINTS) : Promise.resolve(null),
+          venue.trades ? venue.trades(m.symbol, 1) : Promise.resolve(null),
         ]);
         if (best && best.asOf.getTime() > asOf.getTime()) asOf = best.asOf;
         if (tape && tape.asOf.getTime() > asOf.getTime()) asOf = tape.asOf;
         const bid = best?.value.bid ?? null;
         const ask = best?.value.ask ?? null;
         const spread = bid !== null && ask !== null ? sub(ask, bid) : null;
-        const prints = tape?.value ?? [];
-        const last = prints[0]?.price ?? null;
-        let high: Amount | null = null;
-        let low: Amount | null = null;
-        let baseVol: Amount = ZERO;
-        let quoteVol: Amount = ZERO;
-        for (const p of prints) {
-          if (p.tradedAt.getTime() < cutoffMs) continue;
-          if (high === null || compare(p.price, high) > 0) high = p.price;
-          if (low === null || compare(p.price, low) < 0) low = p.price;
-          baseVol = add(baseVol, p.amount);
-          quoteVol = add(quoteVol, mul(p.price, p.amount, 'floor'));
-        }
+        const last = tape?.value[0]?.price ?? null;
+        const day = dayOf.get(m.symbol);
         rows[m.symbol] = {
           symbol: m.symbol,
           last: last === null ? null : formatAmount(last),
-          high: high === null ? null : formatAmount(high),
-          low: low === null ? null : formatAmount(low),
-          baseVolume: formatAmount(baseVol),
-          quoteVolume: formatAmount(quoteVol),
+          high: published(day?.highPrice),
+          low: published(day?.lowPrice),
+          baseVolume: published(day?.baseVolume),
+          quoteVolume: published(day?.volume),
           bid: bid === null ? null : formatAmount(bid),
           ask: ask === null ? null : formatAmount(ask),
           spread: spread === null ? null : formatAmount(spread),
