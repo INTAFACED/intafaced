@@ -293,8 +293,19 @@ export function useExitSignerChoice(owner: string): () => ExitSigner | { needs: 
   return useCallback(() => chooseSigner('place_order', owner, signing), [owner, signing]);
 }
 
-export function useWhenConnected(owner: string): <T>(call: () => Promise<ApiResult<T>>) => Promise<ApiResult<T>> {
-  const connect = useConnectWallet(useWallet().sign);
+export function useWhenConnected(
+  owner: string,
+  onSigning?: (signing: boolean) => void,
+): <T>(call: () => Promise<ApiResult<T>>) => Promise<ApiResult<T>> {
+  const { sign } = useWallet();
+  const ask = useCallback<typeof sign>(
+    (request) => {
+      onSigning?.(true);
+      return sign(request).finally(() => onSigning?.(false));
+    },
+    [sign, onSigning],
+  );
+  const connect = useConnectWallet(ask);
   const { t } = venueCopy.useCopy();
   return useCallback(
     async (call) => {

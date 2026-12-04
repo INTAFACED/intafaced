@@ -38,6 +38,7 @@ interface Series {
 }
 let series: Series[];
 let chartApplied: Record<string, unknown>[];
+let chartMade: { layout?: { background?: unknown } } = {};
 
 function fakeSeries(kind: unknown): Series & Record<string, unknown> {
   const s: Series & Record<string, unknown> = {
@@ -64,16 +65,19 @@ beforeEach(() => {
   series = [];
   chartApplied = [];
   win.LightweightCharts = {
-    createChart: () => ({
-      addSeries: (kind: unknown) => fakeSeries(kind),
-      removeSeries: () => undefined,
-      panes: () => [{ setStretchFactor: () => undefined }, { setStretchFactor: () => undefined }],
-      subscribeCrosshairMove: () => undefined,
-      unsubscribeCrosshairMove: () => undefined,
-      applyOptions: (o: Record<string, unknown>) => void chartApplied.push(o),
-      timeScale: () => ({ fitContent: () => undefined }),
-      remove: () => undefined,
-    }),
+    createChart: (_host: unknown, options: typeof chartMade) => {
+      chartMade = options;
+      return {
+        addSeries: (kind: unknown) => fakeSeries(kind),
+        removeSeries: () => undefined,
+        panes: () => [{ setStretchFactor: () => undefined }, { setStretchFactor: () => undefined }],
+        subscribeCrosshairMove: () => undefined,
+        unsubscribeCrosshairMove: () => undefined,
+        applyOptions: (o: Record<string, unknown>) => void chartApplied.push(o),
+        timeScale: () => ({ fitContent: () => undefined }),
+        remove: () => undefined,
+      };
+    },
     CandlestickSeries: CANDLES,
     LineSeries: { line: true },
     AreaSeries: { area: true },
@@ -145,6 +149,16 @@ describe('the desk chart draws the account’s chart look', () => {
     await draw(look(patch), mode);
     expect(main().kind).toEqual(kind);
     expect(lastMain()).toMatchObject(colours);
+  });
+
+  it('its canvas takes the colour of the panel it sits in, and the page colour outside one (#12841)', async () => {
+    await draw(DEFAULT_CHART_LOOK);
+    expect(chartMade.layout?.background).toEqual({ type: 'solid', color: 'rgb(0, 0, 0)' });
+    act(() => root.unmount());
+    host.style.setProperty('--lt-ground', 'rgb(77, 77, 77)');
+    root = createRoot(host);
+    await draw(DEFAULT_CHART_LOOK);
+    expect(chartMade.layout?.background).toEqual({ type: 'solid', color: 'rgb(77, 77, 77)' });
   });
 
   it('with the default look, draws as before: a free crosshair, both gridlines, zoom at the pointer, the price line and label', async () => {

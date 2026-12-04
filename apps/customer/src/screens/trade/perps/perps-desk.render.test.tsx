@@ -14,6 +14,7 @@ import { VenueFuturesDesk } from '../futures/VenueFuturesDesk';
 import { savePreferences } from '../../../shared/preferences';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import PerpsScreen from '.';
+import FuturesScreen from '../futures';
 import { LAYOUTS_KEY } from './layouts-book';
 import { betaHides, betaRoomList } from '../../../app/beta-volt';
 import { findRoom, rooms } from '../../../app/navigation';
@@ -28,13 +29,16 @@ const mockState: {
   gated: VenueGatedContract[];
   owner: string | null;
   mode: unknown;
+  /** How many parts of the page asked for the venue's status. */
+  statusReaders: number;
   positions: VenuePosition[];
   orders: VenueOrder[];
   recent: Array<{ order: VenueOrder; placedAt: string }>;
   fills: VenueFill[];
   /** Every venue read the desk asked for, by key (the ticket's best prices are `best:<symbol>`). */
   reads: string[];
-  balances: VenueBalance[];
+  /** The venue account's balances; null reads as not answered yet. */
+  balances: VenueBalance[] | null;
   /** The ticket's best prices (`best:<symbol>`); null reads as not answered yet. */
   best: { bid: string | null; ask: string | null } | null;
   /** The venue's candles by market; none unless a test sets them, so the chart reads as loading. */
@@ -58,6 +62,7 @@ const mockState: {
   balances: [],
   owner: '0x1111111111111111111111111111111111111111',
   mode: { mode: 'checking' },
+  statusReaders: 0,
 };
 
 vi.mock('../../../features/trade/risk/daily-loss-source', async (original) => ({
@@ -130,7 +135,11 @@ vi.mock('../../../features/trade/venue/VenueKit', async (original) => {
     WalletBar: () => <div data-testid="venue-wallet" />,
     useOwner: () => mockState.owner,
     useVenueAccount: () => ({
-      balances: { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.balances }, failure: null, reload: vi.fn() },
+      balances: {
+        data: mockState.balances === null ? null : { asOf: '2026-11-24T00:00:00Z', value: mockState.balances },
+        failure: null,
+        reload: vi.fn(),
+      },
       positions: { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.positions }, failure: null, reload: vi.fn() },
       openOrders: { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.orders }, failure: null, reload: vi.fn() },
       fills: { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.fills }, failure: null, reload: vi.fn() },
@@ -163,7 +172,15 @@ vi.mock('../../../data', async (original) => ({
   useVenueTickers: () => ({ status: 'empty' }),
 }));
 vi.mock('../../../features/trade', () => ({ ActionLimitWarning: () => null }));
-vi.mock('../../../features/trade/use-venue-mode', () => ({ useVenueMode: () => mockState.mode }));
+vi.mock('../../../features/trade/use-venue-mode', async () => {
+  const { useState } = await import('react');
+  return {
+    useVenueMode: (skip = false) => {
+      useState(() => void (mockState.statusReaders += skip ? 0 : 1));
+      return skip ? { mode: 'off' } : mockState.mode;
+    },
+  };
+});
 // One session for every render, as the app's is: a new api object per render would re-run every store's first read.
 // A read the desk's chart parts start (a study's venue funding) is asked and never answered.
 const { session, plainApi } = vi.hoisted(() => ({
@@ -657,6 +674,35 @@ describe('/trade/perps, the new perp desk', () => {
       [true, false].flatMap((signedIn) => tabSpecs(mode, signedIn).flatMap((tab) => [tab.href, ...tab.items.map((item) => item.href)])),
     );
     expect(links.filter((href) => href.startsWith('/trade/perps'))).toEqual([]);
+  });
+});
+
+describe('/trade/futures with the venue on (intafaced issue 11379)', () => {
+  const futures = () => <FuturesScreen path="/trade/futures" search={location.search} params={{}} />;
+  afterEach(() => history.replaceState(null, '', '/'));
+
+  it('opens this desk, on the address’s market', () => {
+    history.replaceState(null, '', '/trade/futures?symbol=ETH-PERP');
+    render(futures());
+    expect(host.querySelector('[data-screen="perps"] [data-testid="perps-bar"]')).not.toBeNull();
+    expect(found(host, { kind: 'text', name: 'ETH-PERP' })).toBe(true);
+    expect(document.querySelector('[data-testid="perps-alerts"], [data-testid="perps-settings"]')).toBeNull();
+  });
+
+  it('reads the venue’s status once for the whole page', () => {
+    mockState.statusReaders = 0;
+    render(futures());
+    expect(host.querySelector('[data-testid="perps-bar"]')).not.toBeNull();
+    expect(mockState.statusReaders).toBe(1);
+  });
+
+  it.each([
+    ['alerts', 'perps-alerts'],
+    ['settings', 'perps-settings'],
+  ])('the %s link from elsewhere in the app opens the desk with that part open', (part, id) => {
+    history.replaceState(null, '', `/trade/futures?open=${part}`);
+    render(futures());
+    expect(document.querySelector(`[data-testid="${id}"]`)).not.toBeNull();
   });
 });
 
@@ -1826,7 +1872,7 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     type(box('perps-ticket-price'), '60000');
     // 0.1 at 60,000 is 6,000; at the position's 10x that is 600 of margin; a resting buy pays the maker 1 bp, 0.6.
     expect(cost().getAttribute('data-value')).toBe('600.6');
-    expect(cost().textContent).toBe('600.6 USDC');
+    expect(cost().textContent).toBe('600.60 USDC');
     const marginRow = () =>
       [...ticket().querySelectorAll('[data-testid="venue-ticket-summary"] .lt-kv-row, [data-testid="venue-ticket-summary"] div')].find(
         (row) => row.textContent?.startsWith('Margin at 10x'),
@@ -1849,6 +1895,48 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     expect(cost().textContent).toBe('At review');
   });
 
+  it('an order that costs more margin than is free warns under its size and turns Review off; a reduce or an unread balance is never held (#12898)', () => {
+    mockState.best = { bid: '59999.9', ask: '60000.1' };
+    mockState.balances = [{ asset: 'USDC', free: '600.6', locked: '0', total: '600.6' }];
+    render(perps());
+    press('Limit');
+    const short = () => ticket().querySelector('[data-testid="venue-margin-short"]');
+    const review = () => button('Review long')!;
+    type(box('perps-ticket-price'), '60000');
+    // Just affordable: 0.1 at 60,000 at 10x is 600 of margin, plus the maker's 0.6, exactly the 600.6 free.
+    type(box('perps-ticket-size'), '0.1');
+    expect(short()).toBeNull();
+    expect(review().disabled).toBe(false);
+    // Too big: 0.11 costs 660.66, 60.06 more than is free.
+    type(box('perps-ticket-size'), '0.11');
+    expect(short()?.getAttribute('data-short')).toBe('60.06');
+    expect(short()?.textContent).toBe('Not enough margin for this order: it needs 60.06 USDC more. Add money');
+    expect(short()?.querySelector('a')?.getAttribute('href')).toBe('/trade/account');
+    expect(review().disabled).toBe(true);
+    // Reduce-only needs no new margin.
+    act(() => (ticket().querySelector('[role="checkbox"], input[type="checkbox"]') as HTMLElement).click());
+    expect(short()).toBeNull();
+    expect(review().disabled).toBe(false);
+    act(() => root!.unmount());
+    // A short against the held 0.5 long only reduces it: no new margin.
+    render(perps());
+    press('Limit');
+    press('Short');
+    type(box('perps-ticket-price'), '60000');
+    type(box('perps-ticket-size'), '0.5');
+    expect(short()).toBeNull();
+    expect(button('Review short')!.disabled).toBe(false);
+    act(() => root!.unmount());
+    // A balance the venue has not answered is not a zero one: nothing is held.
+    mockState.balances = null;
+    render(perps());
+    press('Limit');
+    type(box('perps-ticket-price'), '60000');
+    type(box('perps-ticket-size'), '0.11');
+    expect(short()).toBeNull();
+    expect(review().disabled).toBe(false);
+  });
+
   // The first order on a market, with no position yet, takes the leverage the person signed on the desk.
   it('with no position, the leverage set on the market gives the margin and the estimated cost before the review', () => {
     mockState.best = { bid: '59999.9', ask: '60000.1' };
@@ -1862,7 +1950,7 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     const cost = ticket().querySelector('[data-testid="perps-ticket-cost"]')!;
     // 0.01 at 59,000 is 590; at the 5x set that is 118 of margin; a resting buy pays the maker 1 bp, 0.059.
     expect(cost.getAttribute('data-value')).toBe('118.059');
-    expect(cost.textContent).toBe('118.059 USDC');
+    expect(cost.textContent).toBe('118.06 USDC');
     const summary = ticket().querySelector('[data-testid="venue-ticket-summary"]')!.textContent;
     expect(summary).toContain('Margin at 5x118 USDC');
     expect(ticket().querySelector('[data-testid="perps-ticket-available"]')?.textContent).toBe('Margin available 3,000 USDC');

@@ -145,7 +145,7 @@ export default function MarginScreen(_props: ScreenProps) {
   ];
 
   return (
-    <div className="flex min-w-0 flex-col" data-screen="margin">
+    <div className="flex min-w-0 flex-col [container:room/inline-size]" data-screen="margin">
       {/* The Trade bar sits in the content column below, under the title, so it lines up with the room. */}
       <div className="mx-auto flex w-full max-w-(--if-container-max) flex-col gap-8 px-(--if-gutter) py-6">
         <header className="lt-stack">

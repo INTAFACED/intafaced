@@ -17,7 +17,7 @@ import {
   submitAgentAction,
   type AgentAccount,
 } from '../../../features/more/agent-connect-api';
-import { useVenueApi, WalletBar } from '../../../features/trade/venue/VenueKit';
+import { useVenueApi, useWhenConnected, WalletBar } from '../../../features/trade/venue/VenueKit';
 import { draftId, keys, walletTypedData, type PreparedAnswer, type VenueUp } from '../../../features/trade/venue-api';
 import type { Failure } from './guard';
 import type { CopyDesk, FollowRequest, LeaderRow, RoomApi } from './api';
@@ -99,6 +99,7 @@ export function VenueFollowWizard({
   // While the wallet asks, its own "Check before you sign" sheet is the only thing on screen: this modal would hide it from
   // the accessibility tree and block pointer input to it. The wizard keeps its state and comes back once the wallet answers.
   const [signing, setSigning] = useState(false);
+  const connected = useWhenConnected(owner ?? '', setSigning);
   const [touched, setTouched] = useState(false);
   const state = deskState(desk);
 
@@ -226,11 +227,9 @@ export function VenueFollowWizard({
         setFailure(failed(signed.status === 'rejected' ? 'trade.copy_venue_wallet_rejected' : 'trade.copy_venue_wallet_failed'));
         return null;
       }
-      const sent = await submitAgentAction(transport, view.accountId, next.actionKey, {
-        digest: next.prepared.digest,
-        signature: signed.signature,
-        signedBy: view.owner,
-      });
+      const { accountId: id, owner: signedBy } = view;
+      const signature = { digest: next.prepared.digest, signature: signed.signature, signedBy };
+      const sent = await connected(() => submitAgentAction(transport, id, next.actionKey, signature));
       if (!sent.ok) return (setFailure(sent), null);
       view = sent.data;
     }
@@ -241,12 +240,14 @@ export function VenueFollowWizard({
   /** Our builder fee rides on every copy: the wallet approves it once on the follow's sub-account, sent once. */
   async function approveBuilder(account: AgentAccount): Promise<boolean> {
     if (!builder || !owner || !account.subAccount) return true;
-    const prepared = await venue.prepare({
-      owner,
-      subAccount: account.subAccount,
-      intent: { kind: 'approve_builder_fee', builder: builder.address, maxFeeBps: builder.feeBps },
-      actionKey: `${keys.builderApproval(owner, builder.address, builder.feeBps, undefined, approvalDraft)}:${account.subAccount}`,
-    });
+    const prepared = await connected(() =>
+      venue.prepare({
+        owner,
+        subAccount: account.subAccount,
+        intent: { kind: 'approve_builder_fee', builder: builder.address, maxFeeBps: builder.feeBps },
+        actionKey: `${keys.builderApproval(owner, builder.address, builder.feeBps, undefined, approvalDraft)}:${account.subAccount}`,
+      }),
+    );
     if (!prepared.ok) return (setFailure(prepared), false);
     if (prepared.data.lastOutcome?.definite && prepared.data.lastOutcome.accepted) return true;
     const signed = await walletSigns(prepared.data.prepared.typedData);
@@ -254,11 +255,8 @@ export function VenueFollowWizard({
       setFailure(failed(signed.status === 'rejected' ? 'trade.copy_venue_wallet_rejected' : 'trade.copy_venue_wallet_failed'));
       return false;
     }
-    const sent = await venue.submit(prepared.data.actionKey, {
-      digest: prepared.data.prepared.digest,
-      signature: signed.signature,
-      signedBy: owner,
-    });
+    const signature = { digest: prepared.data.prepared.digest, signature: signed.signature, signedBy: owner };
+    const sent = await connected(() => venue.submit(prepared.data.actionKey, signature));
     if (!sent.ok) return (setFailure(sent), false);
     if (!sent.data.outcome.definite || !sent.data.outcome.accepted) return (setFailure(failed('trade.copy_venue_refused')), false);
     return true;
@@ -308,9 +306,10 @@ export function VenueFollowWizard({
     setAsking(false);
     setBusy(true);
     try {
-      const created = await createAgentAccount(transport, ask(), stepUpApprovalId);
+      const created = await connected(() => createAgentAccount(transport, ask(), stepUpApprovalId));
       if (!created.ok) {
         setFailure(created);
+        if (created.reason === 'aborted') await abandonAgentAccount(transport, accountId);
         // A definite refusal ends this request; one whose answer was lost keeps its id, so the retry is the same account.
         if (created.reason !== 'uncertain') newRequest();
         return;

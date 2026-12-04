@@ -3,7 +3,8 @@
  * pressed anywhere along it, a tick box and a radio row, and a choice from a list.
  */
 import { useId, type ReactNode } from 'react';
-import { Button, DateOrInput, Select } from '@intafaced/ui/lit';
+import { Button, DateOrInput } from '@intafaced/ui/lit';
+import { ListSelect } from '@intafaced/ui/lit/templates';
 import './overlays.css';
 
 const ICONS = {
@@ -159,7 +160,7 @@ export function RadioRow({
   );
 }
 
-/** One choice from a list, named by `label`, which the row beside it shows. */
+/** One choice from a list, named by `label`, which the row beside it shows: the kit's own list, opened and moved with the keyboard. */
 export function OverlaySelect({
   testId,
   ...props
@@ -172,7 +173,11 @@ export function OverlaySelect({
   title?: string;
   testId: string;
 }) {
-  return <Select {...props} className="lo-select-wrap" data-testid={testId} />;
+  return (
+    <div className="lo-select-wrap" data-testid={testId} data-value={props.value}>
+      <ListSelect {...props} options={props.options.map((o) => ({ ...o, data: { 'data-value': o.value } }))} size="sm" />
+    </div>
+  );
 }
 
 /** The foot of a settings page: its rule and the key that puts the page back. */

@@ -42882,6 +42882,7 @@
         "module": "pay"
       },
       "refusals": {
+        "pay.sandbox_looks_live": "FORBIDDEN",
         "pay.identity_admission_conflict": "CONFLICT",
         "pay.identity_admission_denied": "FORBIDDEN",
         "pay.identity_admission_unavailable": "PRECONDITION_FAILED",
@@ -43182,6 +43183,7 @@
         "module": "pay"
       },
       "refusals": {
+        "pay.sandbox_looks_live": "FORBIDDEN",
         "pay.capture_exceeds_authorized": "CONFLICT",
         "pay.identity_admission_conflict": "CONFLICT",
         "pay.identity_admission_denied": "FORBIDDEN",
@@ -43857,7 +43859,8 @@
         "module": "pay"
       },
       "refusals": {
-        "pay.payment_not_found": "NOT_FOUND"
+        "pay.payment_not_found": "NOT_FOUND",
+        "pay.sandbox_looks_live": "FORBIDDEN"
       },
       "input": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -44217,7 +44220,8 @@
       },
       "refusals": {
         "pay.payment_history_limit_unset": "PRECONDITION_FAILED",
-        "pay.payment_not_found": "NOT_FOUND"
+        "pay.payment_not_found": "NOT_FOUND",
+        "pay.sandbox_looks_live": "FORBIDDEN"
       },
       "input": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -44797,6 +44801,7 @@
         "module": "pay"
       },
       "refusals": {
+        "pay.sandbox_looks_live": "FORBIDDEN",
         "pay.identity_admission_conflict": "CONFLICT",
         "pay.identity_admission_denied": "FORBIDDEN",
         "pay.identity_admission_unavailable": "PRECONDITION_FAILED",

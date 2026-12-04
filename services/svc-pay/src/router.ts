@@ -50,6 +50,7 @@ import { ControlError } from './control/errors.js';
 import { toTrpcError as controlToTrpcError } from './namespaces/control-errors.js';
 import { PayError, type PayService } from './payment-service.js';
 import { openingTxIdFromDetail } from './payment-service/internal.js';
+import { assertSandboxKeyDoesNotLookLive } from './sandbox-key-routing.js';
 import { merchantFeeView, type MerchantStarterFee } from './starter-fee.js';
 import { DestinationKindError } from './payout-destination.js';
 import {
@@ -948,6 +949,7 @@ export function createPayRouter(
           wrap(async () => {
             const payment = await pay.getPayment(input.paymentId);
             await assertPaymentAccess(ctx.principal?.userId, input.paymentId, payment.merchantId, 'trpc.payment.authorize');
+            assertSandboxKeyDoesNotLookLive(ctx.principal?.key_env, payment.railAdapter);
             return paymentOut(
               await pay.authorize(input.paymentId, { identityAuthority: credentialAuthority(ctx.principal) }),
               'owner',
@@ -963,6 +965,7 @@ export function createPayRouter(
           wrap(async () => {
             const payment = await pay.getPayment(input.paymentId);
             await assertPaymentAccess(ctx.principal?.userId, input.paymentId, payment.merchantId, 'trpc.payment.capture');
+            assertSandboxKeyDoesNotLookLive(ctx.principal?.key_env, payment.railAdapter);
             return paymentOut(
               await pay.capture(input.paymentId, {
                 ...(input.amount === undefined ? {} : { amount: parseAmount(input.amount) }),
@@ -983,6 +986,7 @@ export function createPayRouter(
           wrap(async () => {
             const payment = await pay.getPayment(input.paymentId);
             await assertPaymentAccess(ctx.principal?.userId, input.paymentId, payment.merchantId, 'trpc.payment.refund');
+            assertSandboxKeyDoesNotLookLive(ctx.principal?.key_env, payment.railAdapter);
             return paymentOut(
               await pay.refund(input.paymentId, parseAmount(input.amount), {
                 refundId: input.refundId,
@@ -1006,6 +1010,7 @@ export function createPayRouter(
             // the caller has the object. Attempts are read only after that.
             const payment = await pay.getPayment(input.paymentId);
             const audience = await assertPaymentRead(ctx.principal.userId, input.paymentId, payment.merchantId);
+            assertSandboxKeyDoesNotLookLive(ctx.principal.key_env, payment.railAdapter);
             const [attempts, confirmations] = await Promise.all([
               pay.listPaymentAttempts(input.paymentId),
               payment.status === 'created' ? pay.paymentConfirmations(input.paymentId) : null,
@@ -1022,7 +1027,11 @@ export function createPayRouter(
         ({ ctx, input }) =>
           wrap(async () => {
             const audience = await assertRead(ctx.principal.userId, input.merchantId, 'trpc.payment.list', 'payments.read');
-            const page = await pay.listPayments({ ...input, searchRailRef: seesClearRailRef(audience) });
+            const page = await pay.listPayments({
+              ...input,
+              ...(ctx.principal.key_env === 'sandbox' ? { railMode: 'sandbox' as const } : {}),
+              searchRailRef: seesClearRailRef(audience),
+            });
             // M-adv-payments-core-01: the payer email is masked for every role (`payment.unmask` shows one clear value,
             // audited), and a role that cannot unmask reads the rail reference masked (`railRefFor`).
             const emails = paymentPrivacy
@@ -1061,6 +1070,7 @@ export function createPayRouter(
             // A team role gets the allowlisted projection. The owner keeps the payload.
             const payment = await pay.getPayment(input.paymentId);
             const audience = await assertPaymentRead(ctx.principal.userId, input.paymentId, payment.merchantId);
+            assertSandboxKeyDoesNotLookLive(ctx.principal.key_env, payment.railAdapter);
             const events = await pay.history(input.paymentId, input.limit);
             if (audience === 'owner') {
               return events.map((e) => ({
@@ -2457,6 +2467,7 @@ export function toTrpcError(err: unknown): unknown {
        * is wrong, which is the only thing that is actually true.
        */
       case 'pay.link_exhausted':
+      case 'pay.link_payment_waiting':
       case 'pay.payment_not_in_our_custody':
       case 'pay.checkout_session_closed':
       case 'pay.merchant_parent_present':
@@ -2578,6 +2589,8 @@ export function toTrpcError(err: unknown): unknown {
       case 'pay.merchant_forbidden':
       case 'pay.destination_step_up_required':
       case 'pay.destination_api_key_refused':
+      case 'pay.sandbox_key_refused':
+      case 'pay.sandbox_looks_live':
       case 'pay.destination_session_required':
       case 'pay.destination_role_forbidden':
       case 'pay.submerchant_permission_denied':

@@ -6,7 +6,7 @@ import type { recurringRuleSchema } from '@intafaced/contracts/trade-recurring-p
 import { useApi, useSession } from '../../../features/session/session';
 import { useWallet } from '../../../features/protocol/wallet/WalletProvider';
 import { useVenueMode } from '../../../features/trade/use-venue-mode';
-import { WalletBar, useOwner, useVenueApi } from '../../../features/trade/venue/VenueKit';
+import { WalletBar, useOwner, useVenueApi, useWhenConnected } from '../../../features/trade/venue/VenueKit';
 import { TestMark, VenueFrame } from '../../../features/trade/venue/volt/VoltVenue';
 import { draftId, keys, preparedAnswerSchema, walletTypedData, type VenueUp } from '../../../features/trade/venue-api';
 import type { ApiResult } from '../../../shared/api';
@@ -83,6 +83,7 @@ function useWalletSteps(api: RoomApi, status: VenueUp, onSigning: (signing: bool
   const wallet = useWallet();
   const venue = useVenueApi();
   const owner = useOwner();
+  const connected = useWhenConnected(owner ?? '', onSigning);
   const [approvalDraft] = useState(() => draftId());
 
   async function sign(typed: unknown): Promise<{ ok: true; signature: string } | { ok: false; failure: Failure }> {
@@ -100,20 +101,19 @@ function useWalletSteps(api: RoomApi, status: VenueUp, onSigning: (signing: bool
   async function approveBuilder(): Promise<Failure | null> {
     const builder = status.builder;
     if (!builder || !owner) return failed('trade.recurring_builder_fee_unapproved');
-    const prepared = await venue.prepare({
-      owner,
-      intent: { kind: 'approve_builder_fee', builder: builder.address, maxFeeBps: builder.feeBps },
-      actionKey: keys.builderApproval(owner, builder.address, builder.feeBps, undefined, approvalDraft),
-    });
+    const prepared = await connected(() =>
+      venue.prepare({
+        owner,
+        intent: { kind: 'approve_builder_fee', builder: builder.address, maxFeeBps: builder.feeBps },
+        actionKey: keys.builderApproval(owner, builder.address, builder.feeBps, undefined, approvalDraft),
+      }),
+    );
     if (!prepared.ok) return prepared;
     if (prepared.data.lastOutcome?.definite && prepared.data.lastOutcome.accepted) return null;
     const signed = await sign(prepared.data.prepared.typedData);
     if (!signed.ok) return signed.failure;
-    const sent = await venue.submit(prepared.data.actionKey, {
-      digest: prepared.data.prepared.digest,
-      signature: signed.signature,
-      signedBy: owner,
-    });
+    const signature = { digest: prepared.data.prepared.digest, signature: signed.signature, signedBy: owner };
+    const sent = await connected(() => venue.submit(prepared.data.actionKey, signature));
     if (!sent.ok) return sent;
     return sent.data.outcome.definite && sent.data.outcome.accepted ? null : failed('trade.recurring_builder_fee_unapproved');
   }
@@ -130,7 +130,7 @@ function useWalletSteps(api: RoomApi, status: VenueUp, onSigning: (signing: bool
     });
   }
 
-  return { owner, approveBuilder, permit };
+  return { owner, connected, approveBuilder, permit };
 }
 
 /** On a coin page: the button that opens the recurring buy form with the page's coin as the first row. */
@@ -276,10 +276,11 @@ function RecurringEditor({
       frequency,
       maxInvestment,
     };
-    let made = await api.recurringCreate(input);
+    const send = () => steps.connected(() => api.recurringCreate(input));
+    let made = await send();
     if (!made.ok && made.code === 'trade.recurring_builder_fee_unapproved' && steps.owner) {
       const refused = await steps.approveBuilder();
-      made = refused ?? (await api.recurringCreate(input));
+      made = refused ?? (await send());
     }
     if (made.ok) made = await steps.permit(made.data);
     setBusy(false);
@@ -294,7 +295,8 @@ function RecurringEditor({
       const n = rows.findIndex((r) => r.lowest !== '' && r.highest !== '' && Number(r.lowest) >= Number(r.highest));
       if (n >= 0) setDetail(t('Coin {n}: the lowest price must be below the highest price.', { n: String(n + 1) }));
     }
-    if (made.reason !== 'uncertain' && made.code !== 'trade.recurring_wallet_rejected' && made.code !== 'trade.recurring_wallet_failed')
+    const unfinished = made.reason === 'uncertain' || made.reason === 'aborted';
+    if (!unfinished && made.code !== 'trade.recurring_wallet_rejected' && made.code !== 'trade.recurring_wallet_failed')
       setRequestId(newRequestKey());
   }
 

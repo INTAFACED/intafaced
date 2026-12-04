@@ -1,7 +1,7 @@
 import { DeskTemplate, Skeleton } from '@intafaced/ui/lit/templates';
 import type { ScreenProps } from '../../../app/screen-types';
 import { useSession } from '../../../features/session/session';
-import { useVenueMode } from '../../../features/trade/use-venue-mode';
+import { useVenueMode, type VenueMode } from '../../../features/trade/use-venue-mode';
 import { VenueFuturesDesk } from '../futures/VenueFuturesDesk';
 import { DeskViewProvider } from '../futures/desk-view';
 import { usePreferences } from '../../../shared/preferences';
@@ -21,15 +21,16 @@ import './ticket.css';
 import './pnl.css';
 
 /**
- * The new perp desk (/trade/perps), built around today's futures widgets in Desk 1's docked columns and Lime A's
- * colours, which its root scopes (`data-palette='lime-a'`). Hidden from the beta build and from the menus until
- * /trade/futures is pointed at it. Venue gating as /trade/futures: while the venue door is read, a skeleton that takes
+ * The perp desk /trade/futures opens with the venue on, built around the futures widgets in Desk 1's docked columns and
+ * Lime A's colours, which its root scopes (`data-palette='lime-a'`). /trade/perps opens it too, hidden from the beta build
+ * and from the menus. Venue gating as /trade/futures: while the venue door is read, a skeleton that takes
  * no order, as while the account's layouts are; on, the venue desk; off, an honest refusal. There is no house desk here. The desk's settings (DeskSettings.tsx)
  * reach the venue widgets through `DeskViewProvider`: privacy mode masks their balances, and the account's perpetual
  * order defaults set the ticket's time in force and size unit; the tables' sorting is kept there too. Accessible colours re-value the loss colour (desk-settings.css).
  */
-export default function PerpsScreen({ search }: ScreenProps) {
-  const venue = useVenueMode();
+export default function PerpsScreen({ search, venue: readByOpener }: ScreenProps & { venue?: VenueMode }) {
+  const ownRead = useVenueMode(readByOpener !== undefined);
+  const venue = readByOpener ?? ownRead;
   const { hideBalances, accessibleColours } = usePreferences();
   const settings = useDeskSettings();
   const { t } = perpsCopy.useCopy();
