@@ -382,8 +382,6 @@
 :where(.rd) .lo-stepper {
   width: 11.428571429rem;
   flex: 0 0 11.428571429rem;
-}
-:where(.rd) .lo-stepper {
   position: relative;
   display: block;
 }

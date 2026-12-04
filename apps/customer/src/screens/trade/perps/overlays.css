@@ -121,6 +121,7 @@
   display: flex;
 }
 :where(.pd) .lo-settings-nav {
+  position: relative;
   flex: 0 0 10rem;
   width: 10rem;
   padding-block: 1.1429rem 1.7143rem;
@@ -162,9 +163,6 @@
 :where(.pd) .lo-nav-btn.is-active {
   background: color-mix(in srgb, var(--lit-text-1) 4%, var(--lit-solid-bg-raised));
   color: var(--lo-text);
-}
-:where(.pd) .lo-settings-nav {
-  position: relative;
 }
 :where(.pd) .lo-settings-content {
   flex: 1;
