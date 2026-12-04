@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BANK_OWN_MOVES_LIST, BANK_OWN_MOVES_RECORD_DEPOSIT } from '@intafaced/contracts/bank-own-moves-procedures';
-import { recordedVenueAccount } from '../venue/recorded-venue.testkit';
+import { recordedVenueAccount } from '../../../shared/recorded-venue.testkit';
 
 // The trading account room's move in, its second leg: the wallet's own deposit to the venue is asked of the wallet
 // once per move, whether svc-bank's record of it fails, the button is pressed twice, or two tabs press it; and the room
