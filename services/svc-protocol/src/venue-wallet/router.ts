@@ -26,6 +26,7 @@ import {
   checkVenueWalletLive,
   connectionStatus,
   issueVenueChallenge,
+  madeWalletVerdict,
   openVenueConnection,
   screenVenueWalletAddress,
   type VenueConnectionDeps,
@@ -114,7 +115,10 @@ export function createVenueWalletRouter(deps: VenueWalletRouterDeps) {
       guarded(async () => {
         const at = now();
         const rows = await deps.store.list(ctx.principal.userId, deps.chainId());
-        return { connections: rows.map((row) => out(row, at, deps.sanctions())) };
+        // The made wallet's verdict comes from the same check a signed action runs (#13081): a disconnected one is not
+        // listed above, and without this the page could not tell it from one that never needed a row.
+        const made = await madeWalletVerdict(deps, ctx.principal.userId, at);
+        return { connections: rows.map((row) => out(row, at, deps.sanctions())), made };
       }),
     ),
     disconnect: mountProtocolRecord(PROTOCOL_VENUE_WALLET_DISCONNECT, ({ ctx, input }) =>
