@@ -45,7 +45,7 @@ describe.skipIf(!reachable)('PqAccountFactory on chain (J-wallet-27)', () => {
       keys,
       now: at ?? (await chainNow()),
     });
-    const signature = await signer.signTypedData(typedData);
+    const signature = await signer.signTypedData<Record<string, unknown>, string>(typedData);
     return { ...keys, deadline, signature };
   }
   const turnOn = (owner: Person, input: Awaited<ReturnType<typeof signed>>) =>
