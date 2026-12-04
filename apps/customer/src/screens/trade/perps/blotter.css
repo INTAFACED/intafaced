@@ -238,6 +238,9 @@
 }
 /* A narrow panel's TEST mark ends the title's line too, in the room the kit's title tabs leave. */
 @container blotter (max-width: 32rem) {
+  [data-type='positions'] .pd-blotter > :first-child {
+    padding-block-start: 1.5714rem;
+  }
   .pd-blotter [data-testid='venue-positions'] > [data-testid='venue-test'] {
     position: absolute;
     inset-block-start: 1.9286rem;
