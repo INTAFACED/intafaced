@@ -16,7 +16,7 @@ const out = process.env.PERPS_FIT_DIST ?? join(tmpdir(), 'intafaced-perps-fit-di
  */
 const config = defineConfig({
   testDir: here,
-  testMatch: 'perps-fit.pw.mjs',
+  testMatch: 'desk-fit/*.pw.mjs',
   workers: 1,
   retries: 0,
   timeout: 60000,
