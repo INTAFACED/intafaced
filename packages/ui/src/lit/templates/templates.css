@@ -1636,6 +1636,14 @@ button.lt-tab:focus-visible {
   max-block-size: 85vh;
 }
 
+/* A sheet or dialog wraps its own lines wherever it is opened from. It is drawn in the top layer but inherits from the
+   element that holds it, so one opened from a dense table's cell (white-space: nowrap) ran its sentences off its side:
+   the position close review's note on a phone. */
+.lt-sheet,
+.lt-dialog {
+  white-space: normal;
+}
+
 /* An open sheet or dialog taller than its room keeps its head (the title and Close) and its buttons in place, and only
    its body scrolls: when the whole box scrolled, an entry brought into view at the end of a long list took the title
    and the first entries out of the top (J-derivatives-03 #4's picture). Only while open: a closed dialog stays hidden.
