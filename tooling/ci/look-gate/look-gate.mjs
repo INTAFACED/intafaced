@@ -31,7 +31,7 @@
  * The key rooms are shot a second time with the venue on, as the beta runs it (`venue /trade`, `venue signed-out /`;
  * venueTargets): answered by the demo world `pnpm shots` draws on (apps/customer/tests/demo-world/page.mjs), at the
  * recording's time, with the seeded trader's TEST wallet; their shots are `shots/venue-<room>/`. The perp desk is shot
- * once more as a new tester opens it, signed in with no wallet (`venue new-tester /trade/futures`, NEW_TESTER_ROOMS).
+ * once more as a new tester opens it, signed in with no wallet (`venue new-tester /trade/perps`, NEW_TESTER_ROOMS).
  *
  * The founder console (apps/admin) is shot too, signed in as a TEST founder against a stand-in Edge (admin.mjs), at a
  * phone and a computer with no variants. Rooms whose calls have no
@@ -149,7 +149,7 @@ export const roomName = policy.roomName;
  * tester sees there (the account panel's next step, and on a phone the order of the stack around it), so a change to it
  * (#13111) reached no picture and the CI review never saw it.
  */
-export const NEW_TESTER_ROOMS = ['/trade/futures'];
+export const NEW_TESTER_ROOMS = ['/trade/perps'];
 
 /**
  * The key rooms again on the demo world (apps/customer/tests/demo-world), with the venue on as the beta runs it: the
@@ -1844,10 +1844,10 @@ async function selfTest() {
     'the key rooms run again venue-on, each named and placed as its own room',
   );
   eq(
-    venueTargets(['/trade/futures'], 'http://127.0.0.1:1/demo-node').map((t) => [t.name, t.room, t.venue.node !== null, t.venue.wallet]),
+    venueTargets(['/trade/perps'], 'http://127.0.0.1:1/demo-node').map((t) => [t.name, t.room, t.venue.node !== null, t.venue.wallet]),
     [
-      ['venue /trade/futures', 'venue-trade-futures', true, true],
-      ['venue new-tester /trade/futures', 'venue-new-tester-trade-futures', false, false],
+      ['venue /trade/perps', 'venue-trade-perps', true, true],
+      ['venue new-tester /trade/perps', 'venue-new-tester-trade-perps', false, false],
     ],
     'the signed-in desk is drawn as the seeded trader and as a new tester with no wallet',
   );
