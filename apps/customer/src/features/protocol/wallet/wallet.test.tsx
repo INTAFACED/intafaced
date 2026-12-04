@@ -208,6 +208,23 @@ describe('wallet provider', () => {
     expect(text).not.toContain('moves no funds');
   });
 
+  // #13369: on a phone the sheet opened on the exact data, and Continue sat far below the fold. Its buttons are the
+  // sheet's footer, which stays in place while only the body scrolls; the exact data is one press away, closed.
+  it('opens with Continue and Cancel in the footer that never scrolls, and the exact data closed but one press away', async () => {
+    await connected();
+    await openSheet({ kind: 'typedData', typedData: PERMIT });
+    const sheet = document.body.querySelector('dialog')!;
+    const foot = sheet.querySelector(':scope > .lt-sheet-foot');
+    expect(foot).not.toBeNull();
+    expect(foot!.contains(press('Continue in wallet'))).toBe(true);
+    expect(foot!.contains(press('Cancel'))).toBe(true);
+    expect(sheet.querySelector(':scope > .lt-sheet-body')!.contains(press('Continue in wallet'))).toBe(false);
+    const exact = sheet.querySelector('details')!;
+    expect(exact.open).toBe(false);
+    expect(exact.querySelector('summary')!.textContent).toBe('Exact data');
+    expect(exact.querySelector('[data-sheet-payload]')!.textContent).toContain('Permit');
+  });
+
   it('a double press of Continue asks the wallet once', async () => {
     await connected();
     await openSheet();
