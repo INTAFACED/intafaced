@@ -93,9 +93,14 @@ const MODES: readonly VenueMarginMode[] = ['isolated', 'cross'];
  * the new perp desk (/trade/perps, screens/trade/perps) docks them in its own columns. Neither changes a widget.
  */
 export interface DeskParts {
+  /** The kind of market the desk trades: the venue's perpetuals (the futures desk) or its spot pairs (the spot desk). */
+  kind: 'perpetual' | 'spot';
   status: VenueUp;
   market: VenueMarket;
-  /** Every perpetual the venue lists, to pick the desk's market from. */
+  /**
+   * The markets of the desk's kind the venue lists, to pick the desk's market from: every perpetual on the futures desk,
+   * every spot pair on the spot desk. (Named `perps` while the perp desk's open work lands; renamed after.)
+   */
   perps: readonly VenueMarket[];
   /** Moves the desk, every panel with it, to the market with this symbol. */
   choose: (symbol: string) => void;
@@ -109,7 +114,17 @@ export interface DeskParts {
   owner: string | null;
   /** The risk strip, the breakeven note and the flatten hold (VenueRiskRow): the account panel's totals. */
   totals: React.ReactNode;
+  /**
+   * The desk's own account panel, drawn with the totals: on a layout with no account panel, the panel that holds the
+   * totals draws it. Absent, the frame's account panel (AccountInfo) with the totals.
+   */
+  account?: (figures: React.ReactNode) => React.ReactNode;
   chart: React.ReactNode;
+  /**
+   * The desk's own chart, bound to its one market: when set, the frame draws it in its one chart panel instead of its own
+   * chart, and refuses a second chart.
+   */
+  chartPanel?: React.ReactNode;
   /**
    * The layers a chart on `shown` draws, from the account's record as it is `now`. A panel that draws them reads the
    * record itself (`useDeskLayers`), so a change to it redraws that panel, not the desk.
@@ -726,6 +741,7 @@ function Contracts({
         <FrameHost
           frame={frame}
           parts={{
+            kind: 'perpetual',
             status,
             market,
             perps,
@@ -798,7 +814,7 @@ function Contracts({
  * frame, not `Contracts` and every part with it. It is called, not mounted by its type, so a frame passed inline keeps its
  * state across the desk's redraws.
  */
-function FrameHost({ frame, parts }: { frame: DeskFrame; parts: DeskParts }) {
+export function FrameHost({ frame, parts }: { frame: DeskFrame; parts: DeskParts }) {
   return <>{frame(parts)}</>;
 }
 
