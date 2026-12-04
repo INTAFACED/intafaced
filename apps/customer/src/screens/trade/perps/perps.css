@@ -11,6 +11,11 @@
   gap: 0;
 }
 
+/* The desk is calm as the redesign's is: overlays move, data does not, so its loading bars stand still. */
+.pd .lt-ghost .lt-ghost-item {
+  animation: none;
+}
+
 /* The frame fills the window below where it starts, less the space the page keeps under it (PerpsFrame's fitToWindow sets
    --pd-top and --pd-below); each panel scrolls alone. */
 .pd-room {
