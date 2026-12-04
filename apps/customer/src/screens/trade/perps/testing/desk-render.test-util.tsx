@@ -49,6 +49,10 @@ export const mockState: {
   marketsStale: boolean;
   /** The markets read not answered yet: no data, no failure. */
   marketsPending: boolean;
+  /** A test's own answer to a venue read, by key, before every answer here; undefined leaves it to them. */
+  read?: (key: string) => unknown;
+  /** The venue's public market list (`/venue/market-states`); undefined reads as empty. */
+  publicStates?: import('../../../../data/types').Loadable<import('../../../../data').VenueMarketStates>;
   /** The positions read: answered; not yet (`loading`); failed with nothing kept; or failed with the last rows kept. */
   positionsRead: 'ok' | 'loading' | 'failed' | 'failed-kept';
   /** The book (`venue-book:<symbol>`) as of this time; null reads as not answered yet. */
@@ -99,6 +103,8 @@ vi.mock('../../../../features/trade/venue/shared-read', async (original) => ({
   ...(await original<typeof import('../../../../features/trade/venue/shared-read')>()),
   useVenueRead: (_fn: unknown, key: string) => {
     mockState.reads.push(key);
+    const own = mockState.read?.(key);
+    if (own) return own;
     const candles = mockState.candles[key.split(':')[1] ?? ''];
     if (key.startsWith('venue-candles:') && candles)
       return { data: { asOf: '2026-12-01T04:00:00.000Z', value: candles }, failure: null, reload: vi.fn() };
@@ -241,6 +247,7 @@ vi.mock('../../../charts/owner-values', async (original) => ({
 vi.mock('../../../../data', async (original) => ({
   ...(await original<typeof import('../../../../data')>()),
   useVenueTickers: () => ({ status: 'empty' }),
+  useVenueMarketStates: () => mockState.publicStates ?? { status: 'empty' },
 }));
 
 vi.mock('../../../../features/trade', () => ({ ActionLimitWarning: () => null }));
@@ -363,6 +370,7 @@ beforeEach(() => {
   mockState.perpetualRates = null;
   mockState.marketsStale = false;
   mockState.marketsPending = false;
+  mockState.read = mockState.publicStates = undefined;
   mockState.positionsRead = 'ok';
   mockState.bookAsOf = null;
   mockState.recent = [];
