@@ -573,6 +573,11 @@ export interface SimOptions {
   readonly ordersPerAction?: number;
   /** True when this TEST venue lowers a resting order's amount in place (`amend_order`), as its descriptor declares it. */
   readonly amendsInPlace?: boolean;
+  /**
+   * False when this TEST venue's cancel-and-replace (`replace_order`) carries no builder fee, as its descriptor declares
+   * it: a replacement that carries one is refused, as Hyperliquid's `modify` is (#12904). Default: none declared.
+   */
+  readonly replacesCarryBuilderFee?: boolean;
   /** The most orders this TEST venue cancels in one signed action (`cancel_orders`). Default: none declared. */
   readonly cancelsPerAction?: number;
   /**
@@ -961,6 +966,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       ...(options.positionMoves ? { positionMoves: true } : {}),
       ...(options.ordersPerAction !== undefined ? { ordersPerAction: options.ordersPerAction } : {}),
       ...(options.amendsInPlace ? { amendsInPlace: true } : {}),
+      ...(options.replacesCarryBuilderFee === false ? { replacesCarryBuilderFee: false } : {}),
       // The TEST venue moves a resting trigger order's price in place (J-derivatives-32); Hyperliquid's adapter does not
       // offer it, as its modify carries no builder fee (venue-hyperliquid not-offered.ts).
       movesTriggersInPlace: true,
@@ -2214,6 +2220,8 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
           refuse(this.venue.id, 'not_offered', 'a trigger order is not placed as a replacement');
         if (venueClientOrderId(this.venue.id, intent.order.clientOrderKey) === intent.venueClientOrderId)
           refuse(this.venue.id, 'venue_rejected', 'the replacement has a client id of its own');
+        if (this.venue.replacesCarryBuilderFee === false && intent.order.builderFee)
+          refuse(this.venue.id, 'not_offered', 'a replacement carries no builder fee on this venue');
         this.market(intent.symbol);
         this.validate(account, signer, intent.order);
         return;

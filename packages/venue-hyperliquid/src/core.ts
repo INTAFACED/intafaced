@@ -378,6 +378,9 @@ export abstract class HyperliquidCore {
       // Hyperliquid publishes no cap on cancels in one action, only their weight (1, plus 1 per 40); this adapter declares
       // ours: up to 20, which weighs 1.
       cancelsPerAction: HL_CANCELS_PER_ACTION,
+      // `replace_order`: Hyperliquid's `modify` carries no builder field, so a replacement that carries our fee is refused
+      // (venue.ts); the desk changes such an order by a cancel and then a place, each signed (#12904).
+      replacesCarryBuilderFee: false,
       withdrawalAssets: { [PERP_QUOTE]: PERP_COLLATERAL_ASSET },
     };
     refuseTestVenueOutsideTest(this.venue, options.appEnv, options.betaPosture);

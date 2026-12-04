@@ -324,6 +324,8 @@ export type UserVenueDoorCode =
   | 'trade.venue_together_owner_only'
   | 'trade.venue_order_not_resting'
   | 'trade.venue_order_amount_raise'
+  // #12904: the venue's one-action cancel-and-replace carries no builder fee, and this replacement would carry ours.
+  | 'trade.replace_not_offered'
   // J-derivatives-04 #6: a whole-position take profit and stop loss rest, and another whole close was asked for.
   | 'trade.venue_whole_close_taken'
   | 'trade.equity_licence_unset'
@@ -1171,6 +1173,8 @@ export class UserVenueDoor {
       // How the venue changes and cancels resting orders (J-cex-spot-05): in place or by cancel-and-replace signed once,
       // and how many it cancels in one signed action (0: one cancel per signature).
       amendsInPlace: venue.venue.amendsInPlace === true,
+      // Whether a replacement carries our builder fee (#12904): where it does not, the desk cancels and then places.
+      replacesCarryBuilderFee: venue.venue.replacesCarryBuilderFee !== false,
       // Whether a resting stop or target moves in place (J-derivatives-32): dragged on the chart only where it does.
       movesTriggersInPlace: venue.venue.movesTriggersInPlace === true,
       cancelsPerAction: cancelsTakenTogether(venue.venue),
@@ -2604,6 +2608,15 @@ export class UserVenueDoor {
     }
     let finalIntent: VenueIntent = intent;
     finalIntent = await eachOrder(finalIntent, (order) => this.withBuilderFee(venue, order));
+    // #12904: a venue whose cancel-and-replace carries no builder fee (Hyperliquid's `modify`) would refuse this one at
+    // the adapter; it is refused here in our words, before anything is signed. The app cancels, then places, instead.
+    if (finalIntent.kind === 'replace_order' && finalIntent.order.builderFee && venue.venue.replacesCarryBuilderFee === false) {
+      throw new UserVenueDoorError(
+        `${venue.venue.displayName} takes no builder fee on a one-action replacement: cancel the order, then place the new one. Nothing was signed or sent`,
+        'trade.replace_not_offered',
+        409,
+      );
+    }
     await this.assertEligible(principal, venue, finalIntent);
     if (intent.kind === 'approve_builder_fee') {
       // An approval needs our fee published; a revoke (zero) needs only our address, so a person can always withdraw it.
