@@ -64,6 +64,7 @@ import { VenueRoutes } from './VenueRoutes';
 import { VenueCollateral, VenueTiers } from './VenueRisk';
 import { ExitLines } from './ExitLines';
 import { feeBasis, netAt } from './exit-figures';
+import { withOwnRates } from './own-rates';
 import { useBreakeven } from './use-breakeven';
 import { positionLines, restingLines } from './risk-strip';
 import type { ChartOrderLine } from '../chart/PriceChart';
@@ -417,7 +418,7 @@ function tellAnswer(events: DeskEvents | undefined, intent: VenueIntent, answer:
 function Contracts({
   status,
   listing,
-  perps,
+  perps: listedPerps,
   requested,
   head,
   header,
@@ -434,23 +435,23 @@ function Contracts({
   frame?: DeskFrame;
 }) {
   const { t } = futuresVenueCopy.useCopy();
-  const listed = (symbol: string | null) => perps.find((m) => m.symbol === symbol)?.symbol;
-  const [chosen, setChosen] = useState<string>(listed(requested) ?? perps[0]!.symbol);
+  const listed = (symbol: string | null) => listedPerps.find((m) => m.symbol === symbol)?.symbol;
+  const [chosen, setChosen] = useState<string>(listed(requested) ?? listedPerps[0]!.symbol);
   const [unlisted, setUnlisted] = useState<string | null>(requested !== null && !listed(requested) ? requested : null);
   const [addressed, setAddressed] = useState(requested);
   if (addressed !== requested) {
     setAddressed(requested);
     if (requested !== null && !listed(requested)) {
       setUnlisted(requested);
-      setChosen(perps[0]!.symbol);
+      setChosen(listedPerps[0]!.symbol);
     } else if (requested !== chosen) {
       setUnlisted(null);
-      setChosen(listed(requested) ?? perps[0]!.symbol);
+      setChosen(listed(requested) ?? listedPerps[0]!.symbol);
     }
   }
   if (!listed(chosen)) {
     setUnlisted(chosen);
-    setChosen(perps[0]!.symbol);
+    setChosen(listedPerps[0]!.symbol);
   }
   const addressTo = (symbol: string, replace = false) => {
     const search = new URLSearchParams(location.search);
@@ -462,12 +463,14 @@ function Contracts({
     setUnlisted(null);
     addressTo(symbol);
   };
-  const market = perps.find((m) => m.symbol === chosen) ?? perps[0]!;
-  useWhenSet(requested !== null && !listed(requested) ? market.symbol : null, (symbol) => addressTo(symbol, true));
+  const shownSymbol = (listedPerps.find((m) => m.symbol === chosen) ?? listedPerps[0]!).symbol;
+  useWhenSet(requested !== null && !listed(requested) ? shownSymbol : null, (symbol) => addressTo(symbol, true));
   useOwnMadeWalletConnectedOnEveryDevice();
   const unverified = useUnverified();
   const connected = useOwner();
   const owner = unverified ? null : connected;
+  const perps = useOwnRates(listedPerps, owner, status.venue.id);
+  const market = perps.find((m) => m.symbol === shownSymbol) ?? perps[0]!;
   const { hideBalances, events } = useDeskView();
   const reloadAccount = useCallback(() => reloadVenueAccount(owner, { positions: true }), [owner]);
   const entryExits = owner ? <EntryExits owner={owner} /> : null;
@@ -786,6 +789,23 @@ function Contracts({
  */
 function FrameHost({ frame, parts }: { frame: DeskFrame; parts: DeskParts }) {
   return <>{frame(parts)}</>;
+}
+
+/**
+ * The listed perpetuals with the person's own fee rates where the listing names none (`own-rates.ts`): read from the
+ * venue's `/fee-tier` answer for their address, the same read the account panel's fees tab shares.
+ */
+function useOwnRates(perps: VenueMarket[], owner: string | null, venueId: string): VenueMarket[] {
+  const venue = useVenueApi();
+  const needed = owner !== null && perps.some((m) => !m.makerFeeBps.known || !m.takerFeeBps.known);
+  const tier = useVenueRead(
+    (signal) => (needed && owner ? venue.feeTier(owner, signal, venueId) : Promise.resolve(null)),
+    needed ? `acct-tier:${venueId}:${owner}` : 'acct-tier:off',
+    // A tier moves with days of volume, not seconds: once a minute is enough.
+    60_000,
+  );
+  const own = needed ? (tier.data?.value.account?.perpetual ?? null) : null;
+  return useMemo(() => withOwnRates(perps, own), [perps, own]);
 }
 
 /** A position's fee basis from the account's fills and the market it is on (J-derivatives-32). */

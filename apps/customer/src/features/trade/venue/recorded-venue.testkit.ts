@@ -10,11 +10,13 @@ import { HyperliquidWalletReads } from '@intafaced/venue-hyperliquid/wallet-read
 import { parseRecording, replayRecording, type HlRecording } from '@intafaced/venue-hyperliquid';
 import { encodeVenueWire, type UserVenueAccount } from '@intafaced/venue-contracts';
 import {
+  feeRatesSchema,
   venueBalanceSchema,
   venueMarketSchema,
   venueOrderSchema,
   venuePositionSchema,
   type VenueBalance,
+  type VenueFeeRates,
   type VenueMarket,
   type VenuePosition,
 } from '@intafaced/contracts/trade-venue-door';
@@ -31,6 +33,8 @@ export interface RecordedVenueAccount {
   readonly balances: VenueBalance[];
   readonly positions: VenuePosition[];
   readonly orders: RecordedVenueOrder[];
+  /** The account's own perpetual rates, as the venue's `userFees` answered for its address (the door's `/fee-tier`). */
+  readonly perpetualRates: VenueFeeRates;
 }
 
 /** The address the recordings' `<trader>` is played back as. */
@@ -68,17 +72,21 @@ export async function recordedVenueAccount(run: RecordedVenueRun, opts: { afterW
   const replay = replayRecording(momentOf(recording, opts.afterWrites), { trader: RECORDED_OWNER });
   const reads = new HyperliquidWalletReads({ fetch: replay, warn: () => undefined });
   const account: UserVenueAccount = { venueId: 'hyperliquid-testnet', owner: RECORDED_OWNER, subAccount: null };
-  const [markets, balances, positions, orders] = await Promise.all([
+  const [markets, balances, positions, orders, fees] = await Promise.all([
     reads.markets(null),
     reads.balances(account),
     reads.positions(account),
     reads.openOrders(account),
+    reads.feeStatus(account),
   ]);
+  const own = fees.value.account;
+  if (!own) throw new Error('the venue answered no rates for the recorded account');
   return {
     owner: RECORDED_OWNER,
     markets: wire(z.array(venueMarketSchema), markets.value),
     balances: wire(z.array(venueBalanceSchema), balances.value),
     positions: wire(z.array(venuePositionSchema), positions.value),
     orders: wire(z.array(venueOrderSchema), orders.value),
+    perpetualRates: wire(feeRatesSchema, own.perpetual),
   };
 }

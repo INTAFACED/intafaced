@@ -45,7 +45,7 @@ import { NotOfferedChips } from '../desk/VenueOrderOptions';
 import { ticketSummary } from './ticket-summary';
 import { sizeBelowMinimum, sizeFromValue, sizingPrice, type ValueSize } from './value-size';
 import { centsUp, marginShortfall, openingShare, type OpeningOrder } from './margin-short';
-import { sizeFromRisk, type RiskFees, type RiskSize } from './risk-strip';
+import { riskFees, sizeFromRisk, type RiskSize } from './risk-strip';
 import { ChecklistSettings, ChecklistTicks } from './PreTradeChecklist';
 import { deviceStore, firstUnticked, holdsOrder, readChecklist, type Checklist } from './pre-trade-checklist';
 import { VenueSplitReview, type SplitReviewData } from './VenueSplitReview';
@@ -1480,14 +1480,6 @@ export function Ticket({
       ) : null}
     </section>
   );
-}
-
-/** The fee rates a size from risk is worked out with: the venue's own published rates and our builder fee. */
-function riskFees(market: VenueMarket, builderBps: string | null): RiskFees {
-  const maker = market.makerFeeBps.known ? market.makerFeeBps.value : null;
-  const taker = market.takerFeeBps.known ? market.takerFeeBps.value : null;
-  const higher = maker === null || taker === null ? null : parseAmount(maker) > parseAmount(taker) ? maker : taker;
-  return { venueInBps: higher, venueOutBps: taker, builderBps };
 }
 
 /**
