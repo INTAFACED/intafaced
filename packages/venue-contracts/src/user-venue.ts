@@ -811,6 +811,22 @@ export class VenueRefusalError extends Error {
   }
 }
 
+/**
+ * A read not sent because the venue's rate limit holds reads for a while (a 429 answered, its hold not over yet). The venue
+ * is up: the read waits. It stays a `venue_down` refusal for every caller that only knows that code; a reader that can wait
+ * tells it apart by this class and reads again once `heldForMs` has passed.
+ */
+export class VenueReadsHeldError extends VenueRefusalError {
+  constructor(
+    venueId: string,
+    detail: string,
+    readonly heldForMs: number,
+  ) {
+    super({ venueId, code: 'venue_down', detail });
+    this.name = 'VenueReadsHeldError';
+  }
+}
+
 // ════════════════════════════════════════════════════════════════════════════
 // READS — the venue's record, each with its as-of time
 // ════════════════════════════════════════════════════════════════════════════

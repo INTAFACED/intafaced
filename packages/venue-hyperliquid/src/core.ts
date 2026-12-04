@@ -1,5 +1,6 @@
 import { parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
+  VenueReadsHeldError,
   VenueRefusalError,
   refuseTestVenueOutsideTest,
   type AsOf,
@@ -630,10 +631,10 @@ export abstract class HyperliquidCore {
       // The read a 429 refused is the one sent when its hold ends (`held`), whatever the clock says by then.
       const heldMs = held ? 0 : this.readsHeldUntilMs - this.clock().getTime();
       if (heldMs > 0) {
-        throw refusal(
+        throw new VenueReadsHeldError(
           this.venue.id,
-          'venue_down',
           `info ${String(body.type)} not sent: the venue's rate limit holds reads for ${Math.ceil(heldMs / 1000)} s more`,
+          heldMs,
         );
       }
       const res = await this.fetchImpl(`${this.baseUrl}/info`, {
@@ -660,6 +661,12 @@ export abstract class HyperliquidCore {
           return await this.readOnce(body, false, true);
         }
       }
+      if (res.status === 429)
+        throw new VenueReadsHeldError(
+          this.venue.id,
+          `info ${String(body.type)} answered HTTP 429`,
+          this.readsHeldUntilMs - this.clock().getTime(),
+        );
       if (!res.ok) throw refusal(this.venue.id, 'venue_down', `info ${String(body.type)} answered HTTP ${res.status}`);
       if (answer === undefined) throw new Error('the answer is not JSON');
       return text;

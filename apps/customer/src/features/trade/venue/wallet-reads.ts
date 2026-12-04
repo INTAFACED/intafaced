@@ -2,6 +2,7 @@ import { HyperliquidWalletReads } from '@intafaced/venue-hyperliquid/wallet-read
 import {
   USER_VENUE_HISTORY_RANGES,
   VenueHistoryQueryError,
+  VenueReadsHeldError,
   VenueRefusalError,
   encodeVenueWire,
   historyPage,
@@ -13,6 +14,7 @@ import {
 } from '@intafaced/venue-contracts';
 import type { ZodType } from 'zod';
 import type { ApiResult } from '../../../shared/api';
+import { READS_HELD } from './poll';
 
 /**
  * A person's own fills, balances, positions, account mode, margin summary, value history, open orders, orders by client id and order
@@ -149,6 +151,7 @@ export function walletReader(
       } catch (err) {
         // The door answers an unusable filter or page marker 400 in the same words (user-venue-door.ts `orderHistory`).
         if (err instanceof VenueHistoryQueryError) return refused('error', err.code, err.message, 400);
+        if (err instanceof VenueReadsHeldError) return refused('unreachable', READS_HELD, '', 429);
         if (err instanceof VenueRefusalError) {
           const down = err.refusal.code === 'venue_down';
           return refused(down ? 'unreachable' : 'error', `trade.venue.${err.refusal.code}`, err.refusal.detail, down ? 503 : 422);
