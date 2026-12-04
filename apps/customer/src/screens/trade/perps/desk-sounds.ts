@@ -3,10 +3,10 @@ import type { ActionResult } from '../../../features/trade/venue/VenueKit';
 import { currentPreferences } from '../../../shared/preferences';
 import type { DeskEvents } from '../futures/desk-view';
 
-export type DeskSound = 'ready' | 'filled' | 'refused';
+export type DeskSound = 'ready' | 'filled' | 'refused' | 'alert';
 
 /** Each sound's notes, in hertz, played one after the other. */
-const NOTES: Record<DeskSound, readonly number[]> = { ready: [587], filled: [659, 988], refused: [294, 208] };
+const NOTES: Record<DeskSound, readonly number[]> = { ready: [587], filled: [659, 988], refused: [294, 208], alert: [880, 1175, 880] };
 const NOTE_SECONDS = 0.11;
 const LOUDNESS = 0.12;
 /** A browser that holds audio back until a press would play a sound late; one later than this is dropped. */
