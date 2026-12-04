@@ -12,10 +12,13 @@ import {
   type DeskWorkspaceV2,
 } from '@intafaced/contracts/desk-layouts-preferences';
 import { TestMark } from '../../../features/trade/venue/VenueKit';
+import type { TableViews } from '../../../features/trade/venue/table-view';
+import { readTableView, withTableView } from './table-views';
 import { useUnverified } from '../../../features/trade/venue/public-reads';
 import { useRunning } from '../../../shared/running';
 import { layoutsCopy, refusalKey } from '../desk/saved-layouts-copy';
 import { useSession } from '../../../features/session/session';
+import { useLocation } from '../../../app/location';
 import { barSlot } from '../../../shared/bar-slots';
 import { useEventListener, useMediaQuery, useWhenSet } from '../../../shared/outside';
 import { useWhenNear } from '../../../shared/when-near';
@@ -24,8 +27,9 @@ import { perpsCopy, presetNames } from './copy';
 import { DeskSettingsKey } from './DeskSettings';
 import { DeskNews } from './DeskNews';
 import { useNewsUnseen } from './desk-news';
+import { collateralOf } from './day-results';
 import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
-import { AccountDailyLoss, AccountEdit, AccountInfo } from './DeskAccount';
+import { AccountDailyLoss, AccountEdit, AccountInfo, AccountSheet, accountSheetAsked } from './DeskAccount';
 import { DeskIcon, type DeskIconName } from './desk-icons';
 import { DeskMarkets } from './DeskMarkets';
 import { AccountPnl, ClosedTrades } from './DeskPnl';
@@ -114,7 +118,7 @@ export function PerpsFrame(parts: DeskParts) {
   const names = presetNames(t);
   const presets = presetIdsOf(parts.kind);
   const oneChart = parts.chartPanel !== undefined;
-  const { book, layouts: held, unkept, problem, hidden } = useLayoutsDesk();
+  const { book, layouts: held, unkept, problem, hidden, drawnAs } = useLayoutsDesk();
   const [first] = useState(() => book.firstOf(firstLayouts(names, markets, presets)));
   const state: PerpLayouts = held ?? first;
   const setState = (next: PerpLayouts | ((held: PerpLayouts) => PerpLayouts)) =>
@@ -130,7 +134,8 @@ export function PerpsFrame(parts: DeskParts) {
     ),
   );
   const layout = activeLayout(state);
-  const desk = layout.desk;
+  const accountAsked = accountSheetAsked(useLocation());
+  const desk = accountAsked ? withAccountPanel(layout.desk, deskMarket) : layout.desk;
   const place = useDeskPlace();
   useWhenSet<PerpPanelType>(place === 'journal' || place === 'whos-trading' ? PLACE_PANEL[place] : null, (wanted) =>
     showHolding(
@@ -146,6 +151,8 @@ export function PerpsFrame(parts: DeskParts) {
     ),
   );
   const setDesk = (next: DeskWorkspaceV2) => setState((held) => withDesk(held, next));
+  const updateDesk = (change: (now: DeskWorkspaceV2) => DeskWorkspaceV2) =>
+    setState((held) => withDesk(held, change(activeLayout(held).desk)));
   const applyLink = (change: LinkChange) => {
     setDesk(change.desk);
     if (change.order && change.order.symbol !== parts.market.symbol) parts.choose(change.order.symbol);
@@ -159,7 +166,7 @@ export function PerpsFrame(parts: DeskParts) {
   const [gallery, setGallery] = useState(false);
   const [drag, setDrag] = useState<Drag | null>(null);
   const boxOf = usePanelBoxes();
-  const boxKey = (panel: DeskPanel) => (panel.type === 'order-entry' ? panel.type : `${layout.id}:${panel.id}`);
+  const boxKey = (panel: DeskPanel) => (panel.type === 'order-entry' ? panel.type : `${drawnAs[layout.id] ?? layout.id}:${panel.id}`);
   const layer = useRef<HTMLDivElement | null>(null);
   const bell = useRef<HTMLButtonElement | null>(null);
   const order = desk.panels.find((panel) => panel.type === 'order-entry');
@@ -211,6 +218,7 @@ export function PerpsFrame(parts: DeskParts) {
     deskMarket,
     layer,
     setDesk,
+    updateDesk,
     applyLink,
     drag,
     setDrag,
@@ -267,6 +275,7 @@ export function PerpsFrame(parts: DeskParts) {
           bell={bell}
         />
         <FloatingTicket float={ticket} room={layer} market={parts.market} box={ticketBox} />
+        <AccountSheet status={parts.status} owner={parts.owner} />
         {!order && ticket.spot
           ? createPortal(
               <section
@@ -720,6 +729,7 @@ type PanelProps = {
   /** The room's root inside the palette scope, where the menus' lists are drawn so they keep Lime A. */
   layer: React.RefObject<HTMLDivElement | null>;
   setDesk: (next: DeskWorkspaceV2) => void;
+  updateDesk: (change: (now: DeskWorkspaceV2) => DeskWorkspaceV2) => void;
   applyLink: (change: LinkChange) => void;
   drag: Drag | null;
   setDrag: (next: Drag | null) => void;
@@ -848,6 +858,7 @@ function LayoutPanel({
   deskMarket,
   layer,
   setDesk,
+  updateDesk,
   applyLink,
   drag,
   setDrag,
@@ -855,6 +866,15 @@ function LayoutPanel({
   panel,
 }: PanelProps & { panel: DeskPanel }) {
   const { t } = perpsCopy.useCopy();
+  const tables = panel.settings.tables;
+  const views: TableViews = {
+    of: (table) => readTableView(tables, table),
+    keep: (table, view) =>
+      updateDesk((now) => {
+        const held = now.panels.find((one) => one.id === panel.id);
+        return held ? withSettings(now, panel.id, { tables: withTableView(held.settings, table, view) }) : now;
+      }),
+  };
   const [deviceView, setDeviceView] = useChartView(panel.id);
   const chartView: ChartViewState = [
     viewOfSettings(panel.settings) ?? deviceView,
@@ -995,6 +1015,7 @@ function LayoutPanel({
       head={head}
       testId={testId}
       type={panel.type}
+      views={views}
       account={onAccount(panel)}
       title={TITLED.includes(panel.type) ? name : undefined}
       mark={isRecent(desk, panel) ? <TestMark test={parts.status.test} /> : undefined}
@@ -1044,7 +1065,13 @@ function LayoutPanel({
             {parts.specs}
           </>
         ) : panel.type === 'pnl' ? (
-          <AccountPnl status={parts.status} owner={parts.owner} />
+          <AccountPnl
+            status={parts.status}
+            owner={parts.owner}
+            asset={collateralOf(parts.listing)}
+            view={panel.settings.view === 'calendar' ? 'calendar' : 'lines'}
+            showView={(view) => setDesk(withSettings(desk, panel.id, { view }))}
+          />
         ) : panel.type === 'closed-trades' ? (
           <ClosedTrades status={parts.status} owner={parts.owner} />
         ) : panel.type === 'option-chain' ? (
@@ -1104,6 +1131,13 @@ function LayoutPanel({
 
 /** The panels whose market the trading keys act on while one is in use: the chart, the ladder and the asset panel. */
 const KEY_PANELS: readonly string[] = ['chart', 'depth', 'asset'];
+
+/**
+ * The desk with an Account panel, for an address that asks for the trading account (`?open=account`, where `/trade/account`
+ * forwards): as it is when it has one, else with one added where Add panel puts it, kept once the person changes the layout.
+ */
+const withAccountPanel = (desk: DeskWorkspaceV2, deskMarket: DeskLinkContext): DeskWorkspaceV2 =>
+  desk.panels.some((panel) => panel.type === 'account') ? desk : addPanel(desk, 'account', deskMarket);
 
 /**
  * On a stacked desk (a phone, a narrow window) a panel's body is drawn once it comes within a screen of view, or when the

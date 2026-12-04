@@ -21,7 +21,7 @@ import { useSession } from '../../../features/session/session';
 import { displayAmount } from '../../../shared/money';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { TestMark } from '../../../features/trade/venue/VenueKit';
-import { useTableSort } from '../../../features/trade/venue/table-sort';
+import { useDeskTable } from '../../../features/trade/venue/table-view';
 import {
   addSymbol,
   createList,
@@ -38,16 +38,15 @@ import { BestPrice, DailyFigure, shownValue } from './market-figures';
 import { deskMarketsCopy } from './markets-copy';
 import { usePopover } from './popover';
 import {
+  DESK_ROW_KEYS,
   PERPS_LIST,
   SPOT_LIST,
   deskPathOf,
   isVenueList,
-  pressedSort,
   readRecent,
   rememberRecent,
   rowsOf,
   searchGroups,
-  sortDeskRows,
   type DeskRow,
   type SearchFilter,
   type SearchHit,
@@ -114,7 +113,6 @@ export function DeskMarkets({
 
   const saved = lists.status === 'ready' ? lists.value : [];
   const shown = saved.find((l) => l.id === listId) ?? null;
-  const [sort, setSort] = useTableSort(`watchlist:${shown?.id ?? builtIn}`);
   const opening = listId !== builtIn && lists.status === 'loading';
   const title = shown?.name ?? (opening ? t('New list name') : builtInName);
   const symbols = useMemo(() => (shown ? symbolsOf(shown) : opening ? [] : perps.map((m) => m.symbol)), [shown, opening, perps]);
@@ -123,7 +121,10 @@ export function DeskMarkets({
     const prices = venuePrices(read);
     return prices.status === 'ready' ? prices.data : NO_TICKERS;
   }, [read]);
-  const rows = useMemo(() => sortDeskRows(rowsOf(symbols, listing, tickers), sort), [symbols, listing, tickers, sort]);
+  const listed = useMemo(() => rowsOf(symbols, listing, tickers), [symbols, listing, tickers]);
+  const arranged = useDeskTable(`watchlist:${shown?.id ?? builtIn}`, listed, DESK_ROW_KEYS, true, null, []);
+  const rows = arranged.rows;
+  const ownOrder = arranged.sorts.length === 0 && rows.length === listed.length;
   const addTarget = shown ?? saved[0] ?? null;
   const targetName = addTarget?.name ?? t('New list name');
 
@@ -330,8 +331,7 @@ export function DeskMarkets({
                 cell: (r) => <span className="lt-num">{shownValue(r.openInterest)}</span>,
               },
             ]}
-            sort={sort}
-            onSort={(asked) => setSort(pressedSort(sort, asked))}
+            view={arranged.tableProps.view}
             action={(r) => (
               <RowKeys
                 symbol={r.id}
@@ -339,8 +339,8 @@ export function DeskMarkets({
                   shown
                     ? {
                         list: shown.name,
-                        up: sort === null && r.id !== symbols[0],
-                        down: sort === null && r.id !== symbols[symbols.length - 1],
+                        up: ownOrder && r.id !== symbols[0],
+                        down: ownOrder && r.id !== symbols[symbols.length - 1],
                         move: (by) => void save((latest) => moveSymbol(latest, shown.id, r.id, by)),
                         remove: () => void save((latest) => removeSymbol(latest, shown.id, r.id)),
                       }

@@ -222,7 +222,7 @@ function DisplayPage() {
   return (
     <div data-testid="perps-settings-display">
       <div className="lo-field">
-        <div className="lo-field-label">{t('Theme')}</div>
+        <div className="lo-section-title">{t('Theme')}</div>
         <OverlaySelect
           label={t('Theme')}
           value="dark"
