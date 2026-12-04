@@ -13,14 +13,14 @@ import { HyperliquidWalletReads } from './wallet-reads.js';
 
 const TRADER = '0x00000000000000000000000000000000000000ab';
 const recording = (file: string) => parseRecording(JSON.parse(fs.readFileSync(new URL(`../recordings/${file}`, import.meta.url), 'utf8')));
-const desk = recording('J-derivatives-01-hl-venue.json');
+const desk = recording('frozen-2026-12-04-J-derivatives-01.json');
 // A non-unified account with perp margin and no spot balance, whose two reads the daily recording no longer holds:
 // kept from the 27 Nov live recording, so the parity still covers that account's shape.
 const OTHER = '0x116d8f7751e72306d499dd61ae826e46a726c632';
 const perpMargin = parseRecording(JSON.parse(fs.readFileSync(new URL('./fixtures/perp-margin-account.json', import.meta.url), 'utf8')));
 // J-derivatives-03's live run opens a position and closes it with its last order: every read answered before that
 // close holds it open, so the parity covers a live position.
-const run = recording('J-derivatives-03-hl-venue.json').calls;
+const run = recording('frozen-2026-12-04-J-derivatives-03.json').calls;
 const closing = run.findLastIndex((c) => (c.request as { action?: { type?: string } }).action?.type === 'order');
 const opened = run.slice(0, closing);
 
