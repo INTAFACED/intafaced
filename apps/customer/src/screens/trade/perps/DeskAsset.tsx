@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { direction, fmtAmount, fmtPct, fmtPrice, UNKNOWN, useVenueDays, useVenueTickers, useVenueYear, venuePrices } from '../../../data';
 import type { VenueMarket } from '../../../features/trade/venue-api';
-import { TestMark } from '../../../features/trade/venue/VenueKit';
+import { TestMark, VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
+import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
 import { assetName, marketsCopy } from '../markets/copy';
 import { assetCopy } from './asset-copy';
@@ -17,7 +18,7 @@ type Tab = (typeof TABS)[number];
 
 /**
  * The market the scanner's panels are on (the redesign's asset panel): its price and change, the venue's best bid and ask
- * under them, keys that bring the order
+ * under them (the same read as the ticket's), keys that bring the order
  * ticket up on a side, its 24-hour and 52-week ranges and its volume; then how much it moves, and its contract.
  */
 export function DeskAsset({
@@ -36,6 +37,9 @@ export function DeskAsset({
   const read = useVenueTickers();
   const tickers = useMemo(() => venuePrices(read), [read]);
   const ticker = tickers.status === 'ready' ? tickers.data[symbol] : undefined;
+  const venue = useVenueApi();
+  const best = useVenueRead((signal) => venue.bestPrices(symbol, signal), `best:${symbol}`, VENUE_POLL_MS);
+  const quote = best.failure ? null : (best.data?.value ?? null);
   const days = useVenueDays([symbol]);
   const day = days.status === 'ready' ? days.data[symbol] : undefined;
   const yearRead = useVenueYear(symbol);
@@ -65,7 +69,7 @@ export function DeskAsset({
           )}
         </div>
         <div className="scan-quote lt-num" data-testid="perps-asset-quote">
-          {t('Bid and ask', { bid: price(ticker?.bid ?? null), ask: price(ticker?.ask ?? null) })}
+          {t('Bid and ask', { bid: price(quote?.bid ?? null), ask: price(quote?.ask ?? null) })}
         </div>
         <div className="scan-trade-row">
           <Button

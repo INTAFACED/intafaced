@@ -253,7 +253,11 @@ function Chain({
             ['buy', o('Buy')],
             ['sell', o('Sell')],
           ]}
-          onPick={(next) => setEntry((held) => ({ ...held, side: next }))}
+          onPick={(next) => {
+            const picked = options.contract === null ? undefined : quotes.get(options.contract);
+            const price = next === 'buy' ? picked?.ask : picked?.bid;
+            setEntry((held) => ({ ...held, side: next, price: price ?? held.price }));
+          }}
         />
         <Pair
           label={o('Call or put')}

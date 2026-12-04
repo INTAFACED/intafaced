@@ -229,6 +229,14 @@ describe("the perp desk's Options layout", () => {
       expect(part(TICKET).textContent).toContain('70,000');
       await click(host.querySelector('[aria-label="Close the option ticket"]'));
     }
+    // The same contract, reopened after the side changes, opens at the new side's price.
+    await click(row(contract)!.querySelector('.chain-strike'));
+    await click(host.querySelector('[aria-label="Close the option ticket"]'));
+    await click(button('Sell', part('chain')));
+    await click(row(contract)!.querySelector('.chain-strike'));
+    expect(typed()).toEqual(['1', '1830']);
+    await click(host.querySelector('[aria-label="Close the option ticket"]'));
+    await click(button('Buy', part('chain')));
     // Picked to sell, a contract opens at its bid.
     await click(button('Sell', part('chain')));
     await act(async () => void row(contract)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));

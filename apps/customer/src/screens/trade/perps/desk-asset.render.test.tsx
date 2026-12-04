@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-// The scanner's asset summary: under the price and its change, the venue's best bid and ask from the desk's one read of
-// every market; a side the venue doesn't publish shows a dash, never a figure of ours.
+// The scanner's asset summary: under the price and its change, the venue's best bid and ask from the desk's best-price
+// read of the market; a side the venue doesn't publish shows a dash, never a figure of ours.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,13 +9,25 @@ import { DeskAsset } from './DeskAsset';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const tickers = vi.hoisted(() => ({ value: {} as Record<string, { bid: string | null; ask: string | null }> }));
+const best = vi.hoisted(() => ({ value: null as { bid: string | null; ask: string | null } | null, reads: [] as string[] }));
 vi.mock('../../../data', async (original) => ({
   ...(await original<typeof import('../../../data')>()),
-  useVenueTickers: () => ({ status: 'ready' }),
-  venuePrices: () => ({ status: 'ready', data: tickers.value }),
+  useVenueTickers: () => ({ status: 'empty' }),
   useVenueDays: () => ({ status: 'empty' }),
   useVenueYear: () => ({ status: 'empty' }),
+}));
+// The desk's shared read of a market's best prices, the one its ticket uses (a perpetual's ticker carries no bid or ask).
+vi.mock('../../../features/trade/venue/shared-read', () => ({
+  useVenueRead: (_fn: unknown, key: string) => {
+    best.reads.push(key);
+    return key === 'best:BTC-PERP' && best.value
+      ? { data: { asOf: '2026-12-04T00:00:00Z', value: { symbol: 'BTC-PERP', ...best.value } }, failure: null, reload: vi.fn() }
+      : { data: null, failure: null, reload: vi.fn() };
+  },
+}));
+vi.mock('../../../features/trade/venue/VenueKit', async (original) => ({
+  ...(await original<typeof import('../../../features/trade/venue/VenueKit')>()),
+  useVenueApi: () => ({}),
 }));
 
 const BTC: VenueMarket = {
@@ -61,14 +73,15 @@ const quote = () => {
 
 describe("the scanner's asset summary", () => {
   it("shows the venue's best bid and ask under the price", () => {
-    tickers.value = { 'BTC-PERP': { bid: '59990', ask: '60010' } };
+    best.value = { bid: '59990', ask: '60010' };
     expect(quote()).toBe('Bid 59,990 · Ask 60,010');
+    expect(best.reads).toContain('best:BTC-PERP');
   });
 
   it("shows a dash for a side the venue doesn't publish", () => {
-    tickers.value = { 'BTC-PERP': { bid: null, ask: '60010' } };
+    best.value = { bid: null, ask: '60010' };
     expect(quote()).toBe('Bid — · Ask 60,010');
-    tickers.value = {};
+    best.value = null;
     expect(quote()).toBe('Bid — · Ask —');
   });
 });
