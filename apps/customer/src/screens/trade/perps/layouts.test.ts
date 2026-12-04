@@ -38,7 +38,8 @@ import {
   removePanel,
   renameLayout,
   resetBorder,
-  resetBorders,
+  resetLayout,
+  resetStateOf,
   sharesOf,
   stackOf,
   startFrom,
@@ -186,7 +187,65 @@ describe('borders', () => {
     const moved = moveBorder(moveBorder(trade, '', 15), 'a', 7);
     expect(panel(resetBorder(moved, ''), 'orders').grid.x).toBe(18);
     expect(panel(resetBorder(moved, ''), 'markets').grid.w).toBe(7);
-    expect(resetBorders(moved).panels).toEqual(trade.panels);
+    expect(resetLayout(moved, BTC).panels).toEqual(trade.panels);
+  });
+
+  it('Reset layout puts a preset back after a panel was added, one removed, one moved and a border dragged (#13358)', () => {
+    // The beta's walk: Chart focus, a border dragged, then the ladder added; Reset stayed greyed out for good.
+    const focus = startFrom('chart-focus', MARKETS);
+    const dragged = moveBorder(focus, '', 16);
+    expect(resetStateOf(dragged)).toBe('can');
+    const ladder = addPanel(dragged, 'depth', BTC);
+    expect(ladder.panels.map((p) => p.id)).toContain('depth');
+    expect(resetStateOf(ladder)).toBe('can');
+    const back = resetLayout(ladder, BTC);
+    expect(back.panels.map(({ id, type, grid }) => ({ id, type, grid }))).toEqual(
+      DESK_PERP_PRESETS['chart-focus'].panels.map(({ id, type, grid }) => ({ id, type, grid })),
+    );
+    expect(back.links).toEqual(focus.links);
+    expect(resetStateOf(back)).toBe('at-preset');
+    expect(resetLayout(back, BTC)).toBe(back);
+
+    // All four on Trade: a panel added, one removed, one moved and a border dragged; the chart keeps its own settings.
+    let desk = startFrom('trade', MARKETS);
+    desk = { ...desk, panels: desk.panels.map((p) => (p.id === 'chart' ? { ...p, settings: { interval: '4h' } } : p)) };
+    desk = addPanel(desk, 'tape', BTC);
+    desk = removePanel(desk, 'markets', BTC);
+    desk = movePanel(desk, 'orders', 'chart', 'swap');
+    desk = moveBorder(desk, '', 15);
+    const reset = resetLayout(desk, BTC);
+    expect(reset.panels.map(({ id, type, grid }) => ({ id, type, grid }))).toEqual(
+      DESK_PERP_PRESETS.trade.panels.map(({ id, type, grid }) => ({ id, type, grid })),
+    );
+    expect(reset.panels.find((p) => p.id === 'chart')!.settings).toEqual({ interval: '4h' });
+    expect(reset.links!.members).toEqual(DESK_PERP_PRESETS.trade.links!.members);
+    expect(reset.links!.groups.green).toEqual(BTC);
+    expect(drawable(reset)).toBe(true);
+  });
+
+  it("Reset layout brings back Two charts' second chart in its own group, and the order ticket on the desk's market", () => {
+    let desk = startFrom('two-charts', MARKETS);
+    desk = removePanel(desk, 'chart-2', BTC);
+    desk = removePanel(desk, 'order', BTC);
+    expect(desk.links!.groups.blue).toBeUndefined();
+    const reset = resetLayout(desk, SOL);
+    expect(reset.panels.map((p) => p.id).sort()).toEqual(['chart', 'chart-2', 'order', 'positions']);
+    expect(reset.links!.members).toEqual(DESK_PERP_PRESETS['two-charts'].links!.members);
+    expect(reset.links!.groups.green).toEqual(SOL);
+    expect(
+      marketOf(
+        reset,
+        reset.panels.find((p) => p.id === 'order')!,
+        SOL,
+      ),
+    ).toEqual(SOL);
+  });
+
+  it('Reset layout says why it can do nothing: the layout is as its preset, or it started from scratch', () => {
+    for (const preset of DESK_PERP_PRESET_IDS) expect(resetStateOf(startFrom(preset, MARKETS))).toBe('at-preset');
+    const scratch = addPanel(startFrom('scratch', MARKETS), 'chart', BTC);
+    expect(resetStateOf(scratch)).toBe('scratch');
+    expect(resetLayout(scratch, BTC)).toBe(scratch);
   });
 });
 
@@ -438,6 +497,14 @@ describe('panels added, removed and moved', () => {
       }
       const state = { layouts: [{ id: 'mine', name: 'Mine', desk }], active: 'mine' };
       expect(readLayouts(JSON.stringify(state), first)).toEqual(state);
+      // Whatever was done, a layout made from a preset resets to the preset's panels, places and sizes.
+      if (from === 'scratch') continue;
+      const reset = resetLayout(desk, BTC);
+      expect(reset.panels.map(({ id, type, grid }) => ({ id, type, grid }))).toEqual(
+        DESK_PERP_PRESETS[from].panels.map(({ id, type, grid }) => ({ id, type, grid })),
+      );
+      expect(drawable(reset)).toBe(true);
+      expect(resetStateOf(reset)).toBe('at-preset');
     }
   });
 });

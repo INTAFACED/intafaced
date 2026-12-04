@@ -131,14 +131,14 @@ describe('/trade/perps, the new perp desk', () => {
     act(() => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
     act(() => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     for (const head of heads()) expect(head.querySelector('input')!.value).toBe('ETH-PERP');
-    // The menu's one action puts every border back where it started.
+    // The menu's Reset layout puts every border back where the preset has it.
     const frame = host.querySelector<HTMLElement>('[data-testid="perps-frame"]')!;
     const start = frame.style.gridTemplateColumns;
     const border = host.querySelector<HTMLElement>('[aria-label="Resize the order column"]')!;
     act(() => border.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })));
     expect(frame.style.gridTemplateColumns).not.toBe(start);
     act(() => heads()[0]!.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!.click());
-    const reset = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.textContent === 'Put the borders back');
+    const reset = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.textContent === 'Reset layout');
     expect(reset?.closest('[data-palette="lime-a"]')).not.toBeNull();
     act(() => reset!.click());
     expect(frame.style.gridTemplateColumns).toBe(start);
