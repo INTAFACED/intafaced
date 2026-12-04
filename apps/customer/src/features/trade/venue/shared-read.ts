@@ -126,6 +126,14 @@ function restart(entry: Entry) {
   start(entry);
 }
 
+/** Reads each of `keys` again now, for every panel showing it, as each one's `reload` does; a key nobody shows is skipped. */
+export function reloadVenueReads(...keys: string[]) {
+  for (const key of keys) {
+    const entry = entries.get(key);
+    if (entry) restart(entry);
+  }
+}
+
 /** The shortest interval any subscriber asked for. */
 function every(entry: Entry): number {
   let shortest = Infinity;
