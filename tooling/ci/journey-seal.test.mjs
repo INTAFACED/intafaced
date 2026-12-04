@@ -3946,3 +3946,78 @@ test('earlierReports: an earlier attempt whose artifact holds no report.json rep
     globalThis.fetch = real;
   }
 });
+
+test('waitInputs: a poll GitHub could not answer counts as waiting; a refusal stops at once (#12878)', async () => {
+  const { waitInputs, httpError, unanswered, getTried, WAIT_POLLS } = await import('./journey-seal.mjs');
+  const SHA = 'a'.repeat(40);
+  const res = (status) => ({ status, ok: false, headers: { get: () => null } });
+  const jobs = '/repos/o/r/actions/runs/9/jobs?filter=latest';
+  const run = async (answer) => {
+    const lines = [];
+    let polls = 0;
+    let sleeps = 0;
+    const get = async (path) => {
+      if (path === '/repos/o/r/pulls/5') polls++;
+      return answer(path, polls);
+    };
+    const out = await waitInputs({ get, repo: 'o/r', sha: SHA, number: '5', sleep: async () => sleeps++, log: (l) => lines.push(l) })
+      .then(() => null)
+      .catch((e) => e);
+    return { error: out, lines, polls, sleeps };
+  };
+
+  // Seal job 144728644000 on 4 Dec 2026: the jobs read got a 502; the next poll was answered and the seal judged.
+  const once = await run((path, polls) => {
+    if (path === '/repos/o/r/pulls/5') return { number: 5, state: polls === 1 ? 'open' : 'closed', head: { sha: SHA } };
+    if (polls === 1) throw httpError(jobs, res(502));
+    if (path.includes('/actions/workflows/')) return { workflow_runs: [] };
+    if (path.startsWith('/repos/o/r/pulls/5/files')) return [];
+    throw new Error(`unexpected read ${path}`);
+  });
+  assert.equal(once.error, null, 'a 502 followed by a readable poll goes on to judge');
+  assert.equal(once.polls, 2);
+  assert.ok(
+    once.lines.some((l) => /poll 1 of 12 could not be read \(GET .*HTTP 502\); it counts as waiting/.test(l)),
+    once.lines.join('\n'),
+  );
+  assert.ok(once.lines.some((l) => l.startsWith('judging now: #5 is no longer open')));
+
+  // GitHub down for the whole hour: the last allowed poll still fails, and the seal fails closed with GitHub's error.
+  const always = await run(() => {
+    throw httpError(jobs, res(502));
+  });
+  assert.equal(always.polls, WAIT_POLLS);
+  assert.equal(always.sleeps, WAIT_POLLS - 1);
+  assert.match(always.error.message, /HTTP 502 on the last of 12 polls; the seal fails closed/);
+
+  // A refusal is no outage: it stops on the first poll, as before.
+  for (const status of [403, 404, 429]) {
+    const refused = await run(() => {
+      throw httpError('/repos/o/r/pulls/5', res(status));
+    });
+    assert.equal(refused.polls, 1, `HTTP ${status} stops at once`);
+    assert.equal(refused.sleeps, 0);
+    assert.match(refused.error.message, new RegExp(`HTTP ${status}$`));
+  }
+  // An answer the seal can't use is no outage either.
+  const shape = await run((path) =>
+    path.startsWith('/repos/o/r/pulls/') ? { number: 5, state: 'open', head: { sha: SHA } } : { workflow_runs: 'x' },
+  );
+  assert.equal(shape.polls, 1);
+  assert.match(shape.error.message, /not a list/);
+
+  // A request that failed every try (Node's "fetch failed") is GitHub not answering; a 502 answered three times is too.
+  const failed = await getTried(
+    'https://api.github.com/x',
+    {},
+    {
+      fetchImpl: async () => {
+        throw new TypeError('fetch failed');
+      },
+      sleep: async () => {},
+    },
+  ).catch((e) => e);
+  assert.equal(unanswered(failed), true);
+  assert.equal(unanswered(httpError('/x', res(503))), true);
+  assert.equal(unanswered(new Error("run 9's jobs: not a list")), false);
+});
