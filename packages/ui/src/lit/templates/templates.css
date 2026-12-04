@@ -2018,6 +2018,207 @@ button.lt-tab:focus-visible {
   font-size: var(--lit-type-micro-size);
 }
 
+/* An arranged table: a sort key's place when several sort the rows, the edge a header's width is dragged by,
+   and the line above the table with the filters in force, the count they leave and the table's settings key. */
+.lt-sort-rank {
+  font-size: var(--lit-type-micro-size);
+  color: var(--lit-text-3);
+}
+.lt-table[data-view] th {
+  position: relative;
+}
+.lt-col-edge {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  inline-size: 0.375rem;
+  cursor: col-resize;
+  touch-action: none;
+}
+.lt-col-edge:hover {
+  background: var(--lit-line-strong);
+}
+.lt-table-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.375rem;
+  min-inline-size: 0;
+  padding-block: 0.125rem;
+}
+.lt-table-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: 0;
+  margin-inline-end: auto;
+  padding: 0;
+  list-style: none;
+  min-inline-size: 0;
+}
+.lt-table-chips button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  max-inline-size: 100%;
+  padding-block: 0.125rem;
+  padding-inline: 0.5rem 0.375rem;
+  border: 1px solid var(--lit-line-strong);
+  border-radius: var(--if-r-xs);
+  background: none;
+  color: var(--lit-text-1);
+  font: inherit;
+  font-size: var(--lit-type-micro-size);
+  overflow-wrap: anywhere;
+  text-align: start;
+  cursor: pointer;
+}
+.lt-table-chip-x::before {
+  content: '×';
+  color: var(--lit-text-3);
+}
+.lt-table-count {
+  color: var(--lit-text-3);
+  font-size: var(--lit-type-micro-size);
+}
+/* Wide, with no filter in force, the key takes the header row's start corner instead of a row of its own, so the table
+   starts where it did; the first header keeps the room the key covers. */
+@container room (min-width: 600px) {
+  :is(.lt-table-view, .lt-table-scroll):has(> .lt-table-tools[data-corner]) {
+    position: relative;
+  }
+  .lt-table-tools[data-corner] {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    z-index: 1;
+    block-size: var(--lit-table-head-h);
+    padding-block: 0;
+  }
+  .lt-table-tools[data-corner] .lt-table-key {
+    inline-size: 1.375rem;
+    block-size: 1.5rem;
+  }
+  .lt-table-view:has(.lt-table-tools[data-corner]) .lt-table[data-view] > thead > tr > th:first-child {
+    padding-inline-start: 1.375rem;
+  }
+}
+.lt-table-key,
+.lt-table-menu-text,
+.lt-table-menu-keys button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--if-r-xs);
+  background: none;
+  color: var(--lit-text-2);
+  font: inherit;
+  cursor: pointer;
+}
+.lt-table-key,
+.lt-table-menu-keys button {
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+}
+.lt-table-key svg,
+.lt-table-menu-keys svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+.lt-table-key:hover,
+.lt-table-menu-keys button:hover:not(:disabled),
+.lt-table-menu-text:hover:not(:disabled) {
+  color: var(--lit-text-1);
+}
+.lt-table-menu-keys button:disabled,
+.lt-table-menu-text:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.lt-table-menu-text {
+  padding-block: 0.25rem;
+  font-size: var(--lit-type-micro-size);
+  text-decoration: underline;
+}
+:is(.lt-table-key, .lt-table-menu-text, .lt-table-menu-keys button, .lt-table-chips button):focus-visible {
+  outline: 0.125rem solid var(--lit-focus);
+  outline-offset: 0.0625rem;
+}
+.lt-pop.lt-table-menu {
+  max-block-size: min(var(--available-height, 70vh), 32rem);
+}
+.lt-table-menu-group {
+  display: grid;
+  gap: 0.375rem;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  padding-block-end: 0.75rem;
+  border: 0;
+}
+.lt-table-menu-group legend {
+  padding: 0;
+  padding-block-end: 0.375rem;
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-micro-size);
+}
+.lt-table-menu-group :is(ul, ol) {
+  display: grid;
+  gap: 0.125rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lt-table-menu-group li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-inline-size: 0;
+}
+.lt-table-menu-group li > :first-child {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.lt-table-menu-keys {
+  display: inline-flex;
+  flex: none;
+}
+.lt-table-menu-range {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+/* A finger's keys: no hover, no dragged edge (a column is sized from the settings), each key a finger's size. */
+@media (pointer: coarse) {
+  .lt-col-edge {
+    display: none;
+  }
+  .lt-table-key,
+  .lt-table-menu-keys button {
+    inline-size: 2.75rem;
+    block-size: 2.75rem;
+  }
+}
+/* Sized columns hold their widths from a computer's width up; a phone's stacked rows take none. */
+@container room (min-width: 600px) {
+  .lt-table[data-sized] {
+    table-layout: fixed;
+  }
+  .lt-table[data-sized] :is(th, td) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+@container room (max-width: 599px) {
+  .lt-col-edge {
+    display: none;
+  }
+}
+
 /* An empty table's message wraps within its row, even in a dense table whose figures keep to one line: stacked on a
    phone, one long line would run past its box. */
 .lt-table tr[data-empty] td {

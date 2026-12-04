@@ -209,6 +209,11 @@
   .pd-blotter .lt-table-scroll .lt-table thead th:first-child .lt-sort {
     padding-inline-start: 0.5714rem;
   }
+  /* With the table's settings key in the header's start corner, the first header keeps the redesign's start: its words,
+     16px + 8px in, already clear the 1.375rem key, so the kit's wider room for the key is not needed here. */
+  .pd-blotter .lt-table-view:has(.lt-table-tools[data-corner]) .lt-table[data-view] > thead > tr > th:first-child {
+    padding-inline-start: calc(1.1429rem - 1px);
+  }
   .pd-blotter [data-testid='venue-positions'] .lt-table :is(thead, tbody) tr {
     grid-template-columns: 6.5rem 3.5rem 4.5rem 5.5rem 5.5rem 7.5rem 5.5rem 7rem 7rem;
   }
@@ -258,6 +263,60 @@
     /* A heading, at the redesign's 13px bold, wraps between its words, never inside one ("Sid e"). */
     .pd-blotter [data-testid='venue-positions'] .lt-table thead th {
       overflow-wrap: normal;
+    }
+  }
+}
+/* History in a panel too narrow for a fill's ten figures on one line (they take about 62.5rem): a closed position's headers
+   wrap between their words, and a fill takes two lines under headers on two, so each result and fee shows without a
+   sideways scroll. */
+@container room (min-width: 600px) {
+  @container blotter (max-width: 65rem) {
+    .pd-blotter [data-testid='venue-history'] > .lt-table-scroll .lt-table th {
+      white-space: normal;
+    }
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table,
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table :is(thead, tbody) {
+      display: block;
+    }
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table :is(thead, tbody) tr {
+      display: grid;
+      grid-template-columns: repeat(24, minmax(0, 1fr));
+      align-items: center;
+      row-gap: 0.2857rem;
+      block-size: auto;
+      padding-block: 0.5rem;
+      border-block-end: 1px solid var(--lit-line);
+    }
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table tr > * {
+      grid-column: span 5;
+      block-size: auto;
+      padding-block: 0;
+      border: 0;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table tr > :first-child {
+      grid-column: span 7;
+    }
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table tr > :nth-child(3) {
+      grid-column: span 3;
+    }
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table tr > :is(:nth-child(5), :nth-child(9)) {
+      grid-column: span 4;
+    }
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table thead th {
+      overflow-wrap: normal;
+    }
+  }
+}
+/* Where the first cell stands in from the panel's edge, the second line starts under it. */
+@container room (min-width: 1024px) {
+  @container blotter (max-width: 65rem) {
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table tr > :nth-child(6) {
+      padding-inline-start: calc(1.1429rem - 1px);
+    }
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table thead th:nth-child(6) {
+      padding-inline-start: calc(1.7143rem - 1px);
     }
   }
 }

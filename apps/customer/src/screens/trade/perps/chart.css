@@ -225,9 +225,6 @@
 .lo-root .cc-interval-menu {
   position: static;
 }
-.cc-interval-option[data-highlighted] {
-  background: var(--hover);
-}
 /* The workbench's studies bar is the menu's own rows here, not a band with its own rule and spacing. */
 .lo-flyover .st {
   display: block;

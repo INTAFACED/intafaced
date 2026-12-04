@@ -83,6 +83,7 @@ export const perpsChartCopy = defineCopy('trade.perps.chart', {
   'Open P&L': 'Open P&L before fees',
   'Day P&L': 'Account day P&L',
   'No position': 'No position',
+  'Position not read': 'Position not read',
   'Open orders': '{count} open orders',
   'Not published': 'Not published',
   'Not read': 'Not read from the venue',
@@ -118,4 +119,6 @@ export const perpsChartCopy = defineCopy('trade.perps.chart', {
   'Chart of': 'Price chart of {symbol}',
   'High line': 'High',
   'Low line': 'Low',
+  'Option order lines': 'Option orders on this chart',
+  'Option order line': '{contract} at {price}',
 });
