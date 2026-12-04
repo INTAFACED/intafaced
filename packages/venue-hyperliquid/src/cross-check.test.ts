@@ -86,7 +86,7 @@ describe('the runtime cross-check refuses any disagreement', () => {
   it('a mode switch (userSetAbstraction): both builds agree for every mode, and a changed mode or account is refused', async () => {
     const user = '0x2222222222222222222222222222222222222222';
     for (const abstraction of ['disabled', 'unifiedAccount', 'portfolioMargin'] as const) {
-      const built = userSetAbstractionAction({ user: user, abstraction: abstraction, nonce: 1700000000000n, signatureChainId: '0x14a34' });
+      const built = userSetAbstractionAction({ user, abstraction, nonce: 1700000000000n, signatureChainId: '0x14a34' });
       await expect(
         assertSigningAgrees({ action: built.action, vaultAddress: null, nonce: '1700000000000', typedData: built.typedData }),
       ).resolves.toBeUndefined();

@@ -319,7 +319,7 @@ describe('Hyperliquid signing vectors (official Python SDK)', () => {
       { name: 'nonce', type: 'uint64' },
     ]);
     for (const abstraction of ['disabled', 'unifiedAccount', 'portfolioMargin'] as const) {
-      expect(typedDataDigest(userSetAbstractionAction({ user: DEST, abstraction: abstraction, nonce: 1_700_000_000_789n }).typedData)).toBe(
+      expect(typedDataDigest(userSetAbstractionAction({ user: DEST, abstraction, nonce: 1_700_000_000_789n }).typedData)).toBe(
         handDigest(
           'HyperliquidTransaction:UserSetAbstraction(string hyperliquidChain,address user,string abstraction,uint64 nonce)',
           ['bytes32', 'address', 'bytes32', 'uint256'],
