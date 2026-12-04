@@ -232,6 +232,16 @@ describe('the watchlist', () => {
     expect($$('th[aria-sort]').every((th) => th.getAttribute('aria-sort') === 'none')).toBe(true);
   });
 
+  it('a press outside closes the watchlist menu', () => {
+    render(column());
+    const menu = () => $('[data-testid="perps-watchlist-menu"]');
+    click($('[data-testid="perps-watchlist-switch"]'));
+    act(() => void menu()!.dispatchEvent(new Event('pointerdown', { bubbles: true, composed: true })));
+    expect(menu()).not.toBeNull();
+    act(() => void document.body.dispatchEvent(new Event('pointerdown', { bubbles: true, composed: true })));
+    expect(menu()).toBeNull();
+  });
+
   it('gives the list’s own order back on a header’s third press', () => {
     render(column());
     const press = () => click(button('Sort by Open interest'));
@@ -281,6 +291,7 @@ describe('the watchlist', () => {
       '52-week range',
       'Funding',
       'Open interest',
+      'Market actions',
     ]);
     expect(['24h chg', '24h %', 'Mark', 'Volume'].map((c) => cell('BTC-PERP', c))).toEqual(['−3,813.5', '−3.78%', '97,000.5', '1.3B']);
     expect(['24h chg', '24h %', 'Mark', 'Volume'].map((c) => cell('ETH-PERP', c))).toEqual(['+12.5', '+0.40%', '3,100', '—']);
@@ -585,14 +596,14 @@ describe('the account panel', () => {
   const summary = {
     venueId: 'test-venue',
     asOf: '2026-12-01T08:00:00Z',
-    value: { asset: 'USDC', equity: '1769.417', free: '1', usedMargin: '0', maintenanceMargin: '0', marginRatio: { known: false } },
+    value: { asset: 'USDC-PERP', equity: '1769.417', free: '1', usedMargin: '0', maintenanceMargin: '0', marginRatio: { known: false } },
   };
   const history = (range: string, value: string[] | null, pnl: string[] | null) => ({
     venueId: 'test-venue',
     asOf: '2026-12-01T08:00:00Z',
     value: {
       range,
-      asset: 'USDC',
+      asset: 'USDC-PERP',
       accountValue: value ? { known: true, value: value.map((v, i) => ({ at: `2026-12-01T0${i}:00:00Z`, value: v })) } : { known: false },
       pnl: pnl ? { known: true, value: pnl.map((v, i) => ({ at: `2026-12-01T0${i}:00:00Z`, value: v })) } : { known: false },
     },
@@ -650,6 +661,27 @@ describe('the account panel', () => {
     expect(readout.textContent).toContain(HIDDEN_MASK);
     const text = host.textContent ?? '';
     for (const figure of ['1,769.417', '1769.417', '69.417', '1,700', '1700']) expect(text).not.toContain(figure);
+  });
+
+  it('names the perpetual account it shows, its figures in USDC, never the venue account whole in USDC-PERP (#12978)', () => {
+    state.polled[`perps-account-summary:${OWNER}`] = { ...summary, value: { ...summary.value, asset: 'USDC-PERP', equity: '0' } };
+    state.polled[`perps-account-history:${OWNER}:day`] = {
+      ...history('day', ['0', '0'], ['0', '0']),
+      value: { ...history('day', ['0', '0'], ['0', '0']).value, asset: 'USDC-PERP' },
+    };
+    render(<AccountInfo status={STATUS} owner={OWNER} />);
+    expect(host.querySelector('h2')?.textContent).toBe('Perp account TEST');
+    expect($('[data-testid="perps-account-equity"]')?.textContent).toBe('0.00 USDC');
+    expect(host.textContent).not.toContain('USDC-PERP');
+  });
+
+  it('today’s change still being read, or not read, never says the venue publishes none (#12978)', () => {
+    state.polled[`perps-account-summary:${OWNER}`] = summary;
+    render(<AccountInfo status={STATUS} owner={OWNER} />);
+    expect($('[data-testid="perps-account-today"]')?.textContent).toBe('Reading today’s change…');
+    state.polledFailure[`perps-account-history:${OWNER}:day`] = { ok: false, code: 'trade.venue.venue_down', message: 'down' };
+    render(<AccountInfo status={STATUS} owner={OWNER} />);
+    expect($('[data-testid="perps-account-today"]')?.textContent).toBe('Today’s change was not read from the venue.');
   });
 
   it('with no wallet it says what would show', () => {

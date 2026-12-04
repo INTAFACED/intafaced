@@ -1567,6 +1567,25 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect([purr.contractSize, purr.mark, purr.funding]).toEqual([{ known: false }, { known: false }, { known: false }]);
   });
 
+  // The desk's watchlist and asset panel show open interest: the venue publishes it with the mark, in
+  // base units, on `metaAndAssetCtxs`. The main DEX publishes no cap, so none is named; spot has none.
+  it('markets: a main-DEX perp carries the venue open interest in base units with no cap named; one it omits, and spot, stay not known', async () => {
+    const fake = fakeVenue();
+    fake.info.metaAndAssetCtxs = () => [META, [{ markPx: '62620', openInterest: '28412.53' }, { markPx: '2010' }, { markPx: '1' }]];
+    const list = (await venueWith(fake).markets(null)).value;
+    expect(list.find((m) => m.symbol === 'BTC-PERP')!.openInterest).toEqual({ known: true, value: { size: a('28412.53'), capSize: null } });
+    expect(list.find((m) => m.symbol === 'ETH-PERP')!.openInterest).toEqual({ known: false });
+    expect(list.find((m) => m.symbol === 'PURR-USDC')!.openInterest).toEqual({ known: false });
+  });
+
+  // The venue's price rule: a non-whole price takes at most 5 significant figures, so the desk can name
+  // the step a price really moves by, never only the finest decimal.
+  it('markets: every market names the venue cap of 5 significant figures beside its finest tick', async () => {
+    const list = (await venueWith(fakeVenue()).markets(null)).value;
+    expect(list.map((m) => m.priceSignificantFigures)).toEqual(list.map(() => 5));
+    expect(list.find((m) => m.symbol === 'BTC-PERP')!.tickSize).toEqual(a('0.1'));
+  });
+
   it('markets: a failed mark or funding read leaves those figures not known and the listing up', async () => {
     const fake = fakeVenue();
     // Neither read has an answer: the venue refuses both (HTTP 400).

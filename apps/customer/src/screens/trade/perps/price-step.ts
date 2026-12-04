@@ -29,3 +29,19 @@ const scaled = (value: string, places: number) => {
   const [whole = '0', fraction = ''] = value.split('.');
   return BigInt(whole + fraction.padEnd(places, '0'));
 };
+
+/**
+ * The step a price really moves by at `price`: the market's finest tick, coarsened by the venue's cap on significant
+ * figures (`priceSignificantFigures`) in a price that is not a whole number, where a whole number is always taken. With
+ * a cap of 5, BTC at 54,731 steps by 1 though its tick is 0.1; 0.012345 steps by 0.000001. Null with a cap and no price.
+ */
+export function stepAt(tick: string, significantFigures: number | null | undefined, price: string | null): string | null {
+  if (!significantFigures) return tick;
+  if (price === null || !isPrice(price) || !isPrice(tick)) return null;
+  const [whole = '0', fraction = ''] = price.trim().split('.');
+  const wholeDigits = whole.replace(/^0+/, '').length;
+  const places = wholeDigits > 0 ? significantFigures - wholeDigits : (fraction.match(/^0*/)?.[0].length ?? 0) + significantFigures;
+  const capped = places <= 0 ? '1' : `0.${'0'.repeat(places - 1)}1`;
+  const common = Math.max(fractionOf(capped).length, fractionOf(tick).length);
+  return scaled(capped, common) > scaled(tick, common) ? capped : tick;
+}

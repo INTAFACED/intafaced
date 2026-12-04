@@ -7,7 +7,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BOOK_ROW } from '../../../../../../tooling/ci/desk-perf/desk-perf.mjs';
 import type { VenueMarket, VenuePosition, VenueUp } from '../../../features/trade/venue-api';
-import type { DeskParts } from '../futures/VenueFuturesDesk';
+import type { ChartLayers } from '../futures/VenueFuturesDesk';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import { DeskViewProvider } from '../futures/desk-view';
 import { AccountInfo } from './DeskAccount';
@@ -158,7 +158,7 @@ beforeEach(() => {
     },
     [`perps-account-history:${OWNER}:day`]: {
       range: 'day',
-      asset: 'USDC',
+      asset: 'USDC-PERP',
       accountValue: { known: false },
       pnl: {
         known: true,
@@ -178,7 +178,7 @@ afterEach(() => {
   host.remove();
 });
 
-const layers = (patch: Partial<DeskParts['chartLayers']> = {}): DeskParts['chartLayers'] => ({
+const layers = (patch: Partial<ChartLayers> = {}): ChartLayers => ({
   orders: undefined,
   lines: [],
   orderLines: [],
@@ -188,7 +188,7 @@ const layers = (patch: Partial<DeskParts['chartLayers']> = {}): DeskParts['chart
   toTicket: vi.fn(),
   ...patch,
 });
-const draw = (l: DeskParts['chartLayers'], hideBalances = false) =>
+const draw = (l: ChartLayers, hideBalances = false) =>
   act(() =>
     root.render(
       <div data-palette="lime-a">
@@ -227,7 +227,7 @@ describe('the perp chart panel', () => {
 
   it('asks the venue for exactly the range picked, at the interval that spans it', () => {
     draw(layers());
-    expect(asked).toContain('venue-candles:BTC-PERP:15m');
+    expect(asked).toContain('venue-candles:BTC-PERP:5m');
     const week = [...byId('perps-chart-ranges').querySelectorAll('button')].find((b) => b.textContent === '1W')!;
     press(week);
     expect(week.getAttribute('aria-pressed')).toBe('true');
@@ -235,9 +235,9 @@ describe('the perp chart panel', () => {
     expect(byId('perps-chart-interval').textContent).toContain('1h');
   });
 
-  it('keeps the interval picked for the next visit on this device: a reload opens at 1h, not 15m (#12252, J-charts-desk-01)', () => {
+  it('keeps the interval picked for the next visit on this device: a reload opens at 1h, not 5m (#12252, J-charts-desk-01)', () => {
     draw(layers());
-    expect(asked).toContain('venue-candles:BTC-PERP:15m');
+    expect(asked).toContain('venue-candles:BTC-PERP:5m');
     press(byId('perps-chart-interval'));
     press(document.querySelector('[data-testid="perps-chart-interval-1h"]')!);
     expect(byId('perps-chart-interval').textContent).toContain('1h');
@@ -248,7 +248,7 @@ describe('the perp chart panel', () => {
     draw(layers());
     expect(byId('perps-chart-interval').textContent).toContain('1h');
     expect(asked).toContain('venue-candles:BTC-PERP:1h');
-    expect(asked).not.toContain('venue-candles:BTC-PERP:15m');
+    expect(asked).not.toContain('venue-candles:BTC-PERP:5m');
   });
 
   it('collapses the book and trades column and opens it again', () => {
@@ -340,6 +340,12 @@ describe('the perp chart panel', () => {
     expect(byId('perps-book-day-pnl').textContent).toBe('−12.50 USDC');
     expect(byId('perps-book-day-pnl').dataset.direction).toBe('down');
     expect(byId('perps-book-orders').textContent).toContain('2 open orders');
+  });
+
+  it("names its open P&L as before fees, so it is never read as the risk strip's after-fee one (#12978)", () => {
+    draw(layers());
+    const figure = byId('perps-book-open-pnl').closest('div')!;
+    expect(figure.querySelector('dt')?.textContent).toBe('Open P&L before fees');
   });
 
   it("the book column's day P&L and the account panel's Today are one read, so a fill moves both at once (#12871)", () => {

@@ -1,7 +1,20 @@
 import { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowDown, ArrowUp, Check, Plus, Search, X } from 'lucide-react';
-import { Button, ButtonLink, MarketTable, Pct, Popover, PopoverContent, PopoverTrigger, SearchField, ToggleChips } from '@intafaced/ui/lit';
+import {
+  Button,
+  ButtonLink,
+  MarketTable,
+  Menu,
+  Pct,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+  SearchField,
+  ToggleChips,
+  type MenuItemSpec,
+} from '@intafaced/ui/lit';
+import { TextField } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../app/location';
 import { fmtPct, useVenueTickers, venuePrices } from '../../../data';
 import { useSession } from '../../../features/session/session';
@@ -16,12 +29,14 @@ import {
   hasSymbol,
   moveSymbol,
   removeSymbol,
+  renameList,
   symbolsOf,
   useWatchlists,
 } from '../../../features/watchlists';
 import { DeskIcon } from './desk-icons';
 import { BestPrice, DailyFigure, shownValue } from './market-figures';
 import { deskMarketsCopy } from './markets-copy';
+import { usePopover } from './popover';
 import {
   PERPS_LIST,
   pressedSort,
@@ -81,6 +96,7 @@ export function DeskMarkets({
   const [searching, setSearching] = useState(false);
   const head = useRef<HTMLDivElement>(null);
   const [switching, setSwitching] = useState(false);
+  const { id: listMenu, key: listKey } = usePopover(switching, () => setSwitching(false));
   const [notice, setNotice] = useState<string | null>(null);
   const [recent, setRecent] = useState<string[]>(() => readRecent());
   const venue = status.venue.displayName;
@@ -129,8 +145,47 @@ export function DeskMarkets({
     if (saved && added) setListId(added);
   };
 
-  const onList = (symbol: string) => (addTarget ? hasSymbol(addTarget, symbol) : false);
   const canAdd = userId !== null && lists.status === 'ready';
+  const addTo = (symbol: string, listId: string) =>
+    void save((latest) => {
+      const into = latest.find((l) => l.id === listId);
+      return into ? addSymbol(latest, into.id, defaultSectionOf(into).id, symbol) : latest;
+    });
+  const createNamed = async (name: string) => {
+    let made: string | null = null;
+    const ok = await save((latest) => {
+      const all = createList(latest, name);
+      made = all[all.length - 1]!.id;
+      return all;
+    });
+    if (ok && made) {
+      setListId(made);
+      setSwitching(false);
+    }
+    return ok;
+  };
+  const renameShown = async (name: string) => {
+    if (!shown) return false;
+    const ok = await save((latest) => renameList(latest, shown.id, name));
+    if (ok) setSwitching(false);
+    return ok;
+  };
+  const rowItems = (symbol: string): MenuItemSpec[] =>
+    !canAdd
+      ? [{ key: 'signed-out', label: t('Lists signed out'), disabled: true, onSelect: () => undefined }]
+      : saved.length === 0
+        ? [{ key: 'add', label: t('Add to named', { list: t('New list name') }), onSelect: () => void add(symbol) }]
+        : saved.map((l) =>
+            hasSymbol(l, symbol)
+              ? {
+                  key: `remove-${l.id}`,
+                  label: t('Remove from named', { list: l.name }),
+                  onSelect: () => void save((latest) => removeSymbol(latest, l.id, symbol)),
+                }
+              : { key: `add-${l.id}`, label: t('Add to named', { list: l.name }), onSelect: () => addTo(symbol, l.id) },
+          );
+
+  const onList = (symbol: string) => (addTarget ? hasSymbol(addTarget, symbol) : false);
 
   const searchKey = (
     <PopoverTrigger
@@ -147,6 +202,7 @@ export function DeskMarkets({
       <div className="pdm" data-testid="perps-watchlist">
         <div className="pdm-head" ref={head}>
           <Button
+            ref={listKey}
             tone="bare"
             className="watchlist-title"
             aria-haspopup="menu"
@@ -162,14 +218,17 @@ export function DeskMarkets({
         </div>
         {switching ? (
           <ListMenu
+            id={listMenu}
             lists={lists}
             signedIn={userId !== null}
             current={shown?.id ?? PERPS_LIST}
+            currentName={shown?.name ?? null}
+            onCreate={createNamed}
+            onRename={renameShown}
             onPick={(id) => {
               setListId(id);
               setSwitching(false);
             }}
-            close={() => setSwitching(false)}
           />
         ) : null}
         {notice ? (
@@ -261,20 +320,23 @@ export function DeskMarkets({
             ]}
             sort={sort}
             onSort={(asked) => setSort(pressedSort(sort, asked))}
-            action={
-              shown
-                ? (r) => (
-                    <RowKeys
-                      symbol={r.id}
-                      list={shown.name}
-                      up={sort === null && r.id !== symbols[0]}
-                      down={sort === null && r.id !== symbols[symbols.length - 1]}
-                      move={(by) => void save((latest) => moveSymbol(latest, shown.id, r.id, by))}
-                      remove={() => void save((latest) => removeSymbol(latest, shown.id, r.id))}
-                    />
-                  )
-                : undefined
-            }
+            action={(r) => (
+              <RowKeys
+                symbol={r.id}
+                own={
+                  shown
+                    ? {
+                        list: shown.name,
+                        up: sort === null && r.id !== symbols[0],
+                        down: sort === null && r.id !== symbols[symbols.length - 1],
+                        move: (by) => void save((latest) => moveSymbol(latest, shown.id, r.id, by)),
+                        remove: () => void save((latest) => removeSymbol(latest, shown.id, r.id)),
+                      }
+                    : null
+                }
+                menu={rowItems(r.id)}
+              />
+            )}
             actionLabel={t('Edit list')}
             selected={market.symbol}
             onSelect={pick}
@@ -320,63 +382,89 @@ export function DeskMarkets({
   );
 }
 
-/** What a person does to a row of their own list: move it one place up or down, or take it off. */
+/** What a person does to a row: on their own list, move it one place up or down or take it off; on any list, its menu. */
 function RowKeys({
   symbol,
-  list,
-  up,
-  down,
-  move,
-  remove,
+  own,
+  menu,
 }: {
   symbol: string;
-  list: string;
-  up: boolean;
-  down: boolean;
-  move: (by: 1 | -1) => void;
-  remove: () => void;
+  own: { list: string; up: boolean; down: boolean; move: (by: 1 | -1) => void; remove: () => void } | null;
+  menu: readonly MenuItemSpec[];
 }) {
   const { t } = deskMarketsCopy.useCopy();
   return (
     <span className="pdm-row-keys">
-      <Button tone="quiet" size="sm" disabled={!up} aria-label={t('Move up', { symbol })} onClick={() => move(-1)}>
-        <ArrowUp aria-hidden="true" />
-      </Button>
-      <Button tone="quiet" size="sm" disabled={!down} aria-label={t('Move down', { symbol })} onClick={() => move(1)}>
-        <ArrowDown aria-hidden="true" />
-      </Button>
-      <Button tone="quiet" size="sm" aria-label={t('Remove symbol', { symbol, list })} onClick={remove}>
-        <X aria-hidden="true" />
-      </Button>
+      {own ? (
+        <>
+          <Button tone="quiet" size="sm" disabled={!own.up} aria-label={t('Move up', { symbol })} onClick={() => own.move(-1)}>
+            <ArrowUp aria-hidden="true" />
+          </Button>
+          <Button tone="quiet" size="sm" disabled={!own.down} aria-label={t('Move down', { symbol })} onClick={() => own.move(1)}>
+            <ArrowDown aria-hidden="true" />
+          </Button>
+          <Button tone="quiet" size="sm" aria-label={t('Remove symbol', { symbol, list: own.list })} onClick={own.remove}>
+            <X aria-hidden="true" />
+          </Button>
+        </>
+      ) : null}
+      <Menu
+        tone="quiet"
+        size="sm"
+        align="end"
+        triggerLabel={t('Row menu', { symbol })}
+        label={<DeskIcon name="kebab" />}
+        testId="perps-watchlist-row-menu"
+        items={menu}
+      />
     </span>
   );
 }
 
 /** The list switcher: the venue's perpetuals, then each saved watchlist; signed out, a way to sign in. */
 function ListMenu({
+  id,
   lists,
   signedIn,
   current,
+  currentName,
+  onCreate,
+  onRename,
   onPick,
-  close,
 }: {
+  id: string;
   lists: Lists;
   signedIn: boolean;
   current: string;
+  /** The person's own list on screen, which can be renamed; null on the venue's perpetuals. */
+  currentName: string | null;
+  onCreate: (name: string) => Promise<boolean>;
+  onRename: (name: string) => Promise<boolean>;
   onPick: (id: string) => void;
-  close: () => void;
 }) {
   const { t } = deskMarketsCopy.useCopy();
+  const [naming, setNaming] = useState<'new' | 'rename' | null>(null);
+  const [name, setName] = useState('');
+  const editable = signedIn && lists.status === 'ready';
+  const startNaming = (kind: 'new' | 'rename') => {
+    setNaming(kind);
+    setName(kind === 'rename' ? (currentName ?? '') : '');
+  };
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (name.trim() === '' || naming === null) return;
+    if (await (naming === 'new' ? onCreate : onRename)(name)) setNaming(null);
+  };
   const here = typeof location === 'undefined' ? '/trade/perps' : location.pathname + location.search;
   const items = [{ id: PERPS_LIST, name: t('Perpetuals') }, ...(lists.status === 'ready' ? lists.value : [])];
   return (
     <div
+      id={id}
       className="pdm-menu"
       data-lit-keys="menu"
-      role="menu"
+      role={naming === null ? 'menu' : 'dialog'}
       aria-label={t('Watchlists')}
       data-testid="perps-watchlist-menu"
-      onKeyDown={escape(close)}
     >
       {items.map((item, i) => (
         <Button
@@ -391,6 +479,31 @@ function ListMenu({
           {item.name}
         </Button>
       ))}
+      {editable && naming === null ? (
+        <>
+          <Button tone="quiet" size="sm" role="menuitem" onClick={() => startNaming('new')} data-testid="perps-watchlist-new">
+            <Plus aria-hidden="true" /> {t('New list')}
+          </Button>
+          {currentName !== null ? (
+            <Button tone="quiet" size="sm" role="menuitem" onClick={() => startNaming('rename')} data-testid="perps-watchlist-rename">
+              {t('Rename list', { name: currentName })}
+            </Button>
+          ) : null}
+        </>
+      ) : null}
+      {editable && naming !== null ? (
+        <form className="pdm-name" data-lit-fields="fill" onSubmit={(event) => void submit(event)} data-testid="perps-watchlist-name">
+          <TextField label={t('List name')} value={name} onChange={setName} maxLength={40} autoFocus autoComplete="off" />
+          <span className="pdm-name-keys">
+            <Button tone="primary" size="sm" type="submit" disabled={name.trim() === ''}>
+              {t('Save name')}
+            </Button>
+            <Button tone="quiet" size="sm" type="button" onClick={() => setNaming(null)}>
+              {t('Cancel')}
+            </Button>
+          </span>
+        </form>
+      ) : null}
       {!signedIn ? (
         <p className="pdm-menu-note">
           {t('Lists signed out')}{' '}
@@ -560,9 +673,3 @@ function HitName({ hit }: { hit: SearchHit }) {
     </>
   );
 }
-
-const escape = (close: () => void) => (event: React.KeyboardEvent) => {
-  if (event.key !== 'Escape') return;
-  event.stopPropagation();
-  close();
-};

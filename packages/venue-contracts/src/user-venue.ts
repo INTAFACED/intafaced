@@ -1533,6 +1533,21 @@ export interface UserVenueTransfer {
   readonly settledAt: Date;
 }
 
+/**
+ * One signed `update_isolated_margin` the venue applied, by its nonce: the venue's own record of the change, what a
+ * change whose answer was lost is settled from (J-derivatives-06 #4).
+ */
+export interface UserVenueMarginChange {
+  /** The nonce of the signed change, the only id the venue knows it by. */
+  readonly nonce: string;
+  readonly symbol: string;
+  readonly direction: UpdateIsolatedMarginIntent['direction'];
+  /** What the venue moved between free collateral and the position's margin. */
+  readonly amount: Amount;
+  /** The venue's own time for the change. */
+  readonly appliedAt: Date;
+}
+
 /** Every read is a snapshot of the venue's record at the venue's own time. */
 export interface AsOf<T> {
   readonly venueId: string;
@@ -1763,7 +1778,13 @@ export interface UserVenueMarket {
   readonly timeInForce: readonly VenueTimeInForce[];
   readonly marginModes: readonly VenueMarginMode[];
   readonly maxLeverageBps: number | null;
+  /** The finest price step the venue takes on this market. */
   readonly tickSize: Amount;
+  /**
+   * The most significant figures the venue takes in a price that is not a whole number, so the step coarsens as the
+   * price grows (Hyperliquid: 5, so BTC at 54,731 steps by 1, not by its tick of 0.1). Absent or null: no such cap.
+   */
+  readonly priceSignificantFigures?: number | null;
   readonly lotSize: Amount;
   /** The venue's published fee for this account, or `known: false`. */
   readonly makerFeeBps: MaybeKnown<Amount>;
@@ -2518,6 +2539,12 @@ export interface UserVenue {
    * Refuses `venue_rejected` with no isolated position open there. Optional: a venue that reads none leaves it out.
    */
   isolatedMargin?(account: UserVenueAccount, symbol: string): Promise<AsOf<UserVenueIsolatedMargin>>;
+  /**
+   * One signed `update_isolated_margin` by its nonce, as the venue applied it. `null` is a confirmed miss: the venue
+   * applied no change under that nonce. Optional: a venue that reads none leaves it out, and a change whose answer was
+   * lost stays unsettled.
+   */
+  marginChange?(account: UserVenueAccount, nonce: string): Promise<AsOf<UserVenueMarginChange | null>>;
   /** The account's margin summary as the venue reports it (J-derivatives-06 #1). Optional: absent, not read. */
   accountSummary?(account: UserVenueAccount): Promise<AsOf<UserVenueAccountSummary>>;
   /**

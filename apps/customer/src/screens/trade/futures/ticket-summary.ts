@@ -1,6 +1,7 @@
 import { formatAmount, parseAmount } from '../../../shared/money';
 import type { VenueMarket, VenuePosition } from '../../../features/trade/venue-api';
 import { calculateVenueMargin } from './venue-calculator-logic';
+import { openingShare } from './margin-short';
 
 // Desk A's ticket summary: what this order would be, before the venue's own review. Every figure comes from the
 // calculator's exact formulas over the venue's published rules; a figure the desk cannot know yet is null, never guessed.
@@ -10,6 +11,7 @@ export interface TicketSummary {
   readonly value: string;
   /** The account's leverage on this market, from its open position there or else the leverage it set; null until the venue reports one. */
   readonly leverage: string | null;
+  /** The margin of the part of the order that opens or adds to a position (`openingShare`); zero for one that only closes. */
   readonly margin: string | null;
   /** Isolated margin only: a cross position's liquidation depends on the whole account. */
   readonly liquidation: string | null;
@@ -59,6 +61,9 @@ export function ticketSummary(input: {
   entry: string | null;
   /** The open position on this market, or with none the leverage and margin mode the account set there. */
   position: Pick<VenuePosition, 'leverageBps' | 'marginMode'> | undefined;
+  /** The position held on this market, if any: an order against it opens only the part past it. */
+  held: Pick<VenuePosition, 'side' | 'size'> | undefined;
+  reduceOnly: boolean;
   builderFeeBps: string | null;
 }): TicketSummary | null {
   if (!input.entry) return null;
@@ -79,7 +84,9 @@ export function ticketSummary(input: {
   return {
     value: calc.notional,
     leverage,
-    margin: leverage ? calc.initialMargin : null,
+    margin: leverage
+      ? openingShare(calc.initialMargin, { reduceOnly: input.reduceOnly, side: input.side, size: input.size, position: input.held })
+      : null,
     // The formula is isolated margin's; a cross position's liquidation rests on the whole account, so it waits for review.
     liquidation: leverage && input.position?.marginMode === 'isolated' ? calc.liquidationPrice : null,
     fee,
