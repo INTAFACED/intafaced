@@ -101,21 +101,7 @@ function warnUnparseable<Row>(rows: readonly Row[], read: (row: Row) => string |
 
 /** Returns a new array sorted by the active column. Stable. Missing values stay at the end in both directions. */
 export function sortRows<Row>(rows: readonly Row[], columns: readonly SortableColumn<Row>[], sort: SortState | null): Row[] {
-  if (!sort) return [...rows];
-  const column = columns.find((c) => c.id === sort.columnId);
-  const read = column?.sortValue ?? column?.value;
-  if (!column || !read) return [...rows];
-  const type = column.sortType ?? 'text';
-  const sign = sort.direction === 'asc' ? 1 : -1;
-  if (type === 'decimal') warnUnparseable(rows, read, column.id);
-  return rows
-    .map((row, index) => ({ row, index, value: read(row) }))
-    .sort((x, y) => {
-      const { order, missing } = compareValues(x.value, y.value, type);
-      if (order !== 0) return missing ? order : order * sign;
-      return x.index - y.index;
-    })
-    .map((entry) => entry.row);
+  return sortRowsBy(rows, columns, sort ? [sort] : []);
 }
 
 /**
@@ -127,6 +113,177 @@ export function nextSort(current: SortState | null, columnId: string, type: Sort
     return { columnId, direction: current.direction === 'asc' ? 'desc' : 'asc' };
   }
   return { columnId, direction: type === 'decimal' ? 'desc' : 'asc' };
+}
+
+/** Several sort keys, read once per row: the first decides, each next one breaks the ties before it; missing values last. */
+export function sortRowsBy<Row>(rows: readonly Row[], columns: readonly SortableColumn<Row>[], sorts: readonly SortState[]): Row[] {
+  const keys = sorts.flatMap((s) => {
+    const column = columns.find((c) => c.id === s.columnId);
+    const read = column?.sortValue ?? column?.value;
+    return column && read ? [{ id: column.id, read, type: column.sortType ?? 'text', sign: s.direction === 'asc' ? 1 : -1 }] : [];
+  });
+  if (keys.length === 0) return [...rows];
+  for (const k of keys) if (k.type === 'decimal') warnUnparseable(rows, k.read, k.id);
+  return rows
+    .map((row, index) => ({ row, index, values: keys.map((k) => k.read(row)) }))
+    .sort((x, y) => {
+      for (const [i, key] of keys.entries()) {
+        const { order, missing } = compareValues(x.values[i] ?? null, y.values[i] ?? null, key.type);
+        if (order !== 0) return missing ? order : order * key.sign;
+      }
+      return x.index - y.index;
+    })
+    .map((entry) => entry.row);
+}
+
+/** The most sort keys a table holds at once. */
+const MAX_SORT_KEYS = 3;
+
+/** One header press: the column, how it sorts, and whether it adds the next key (Shift, or the menu's "then by"). */
+export interface SortPress {
+  columnId: string;
+  type?: SortType | undefined;
+  add?: boolean;
+}
+
+/**
+ * A header press. Alone, three steps on one column: its natural way (figures largest first, text A to Z), the other way,
+ * then none (the table's own order). With `add` (Shift, or the menu's "then by") the column becomes the next key after the
+ * ones in force, stepping the same three ways in its place; past `MAX_SORT_KEYS` keys the newest is dropped.
+ */
+export function pressSort(current: readonly SortState[], press: SortPress): SortState[] {
+  const { columnId, type = 'text', add = false } = press;
+  const natural: SortDirection = type === 'decimal' ? 'desc' : 'asc';
+  const other: SortDirection = natural === 'asc' ? 'desc' : 'asc';
+  const was = current.find((s) => s.columnId === columnId);
+  const next: SortState | null = !was
+    ? { columnId, direction: natural }
+    : was.direction === natural
+      ? { columnId, direction: other }
+      : null;
+  if (!add) {
+    if (current[0]?.columnId !== columnId) return [{ columnId, direction: natural }];
+    return next ? [next] : [];
+  }
+  if (!next) return current.filter((s) => s.columnId !== columnId);
+  return was ? current.map((s) => (s.columnId === columnId ? next : s)) : [...current, next].slice(0, MAX_SORT_KEYS);
+}
+
+/** A sort key as a table's kept view writes it: the column's key, `-` before it for the other way (`-mark`). */
+export function encodeSort(sort: SortState): string {
+  return sort.direction === 'desc' ? `-${sort.columnId}` : sort.columnId;
+}
+
+export function decodeSort(text: string): SortState | null {
+  const columnId = text.startsWith('-') ? text.slice(1) : text;
+  return columnId === '' ? null : { columnId, direction: text.startsWith('-') ? 'desc' : 'asc' };
+}
+
+/** One column's filter: its text contains (`has`), its figure lies within (`min`, `max`, either open), or it is one of (`in`). */
+export type ColumnFilter = { has: string } | { min?: string; max?: string } | { in: readonly string[] };
+
+/**
+ * How a person has arranged one table, as it is kept: the free columns' order, the hidden ones, widths in CSS pixels, the
+ * sort keys (`encodeSort`, first decides) and the filters by column. Every field optional: a field left out is the
+ * table's own default. `sort: []` is "no sort", kept as such (not the default sort).
+ */
+export interface TableView {
+  order?: readonly string[];
+  hide?: readonly string[];
+  w?: Readonly<Record<string, number>>;
+  sort?: readonly string[];
+  filter?: Readonly<Record<string, ColumnFilter>>;
+}
+
+/** The kept view's sort keys, or `fallback` when it keeps none. */
+export function sortsOf(view: TableView, fallback: readonly SortState[] = []): SortState[] {
+  if (!view.sort) return [...fallback];
+  return view.sort.flatMap((s) => {
+    const sort = decodeSort(s);
+    return sort ? [sort] : [];
+  });
+}
+
+/**
+ * The columns in the kept order, the hidden ones left out. A column the table gained since keeps its place after the one
+ * before it; a `fixed` column never moves or hides (`start` before every free one, `end` after).
+ */
+export function arrangeColumns<C extends { key: string; fixed?: 'start' | 'end' }>(
+  columns: readonly C[],
+  order: readonly string[] = [],
+  hidden: readonly string[] = [],
+): C[] {
+  const free = columns.filter((c) => !c.fixed);
+  const rank = new Map(order.map((key, i) => [key, i]));
+  const placed = free.filter((c) => rank.has(c.key)).sort((a, b) => (rank.get(a.key) ?? 0) - (rank.get(b.key) ?? 0));
+  free.forEach((c, i) => {
+    if (rank.has(c.key)) return;
+    const before = free
+      .slice(0, i)
+      .reverse()
+      .find((p) => placed.includes(p));
+    placed.splice(before ? placed.indexOf(before) + 1 : 0, 0, c);
+  });
+  return [
+    ...columns.filter((c) => c.fixed === 'start'),
+    ...placed.filter((c) => !hidden.includes(c.key)),
+    ...columns.filter((c) => c.fixed === 'end'),
+  ];
+}
+
+/** A free column moved one place among the free columns (`by` -1: earlier, 1: later); the whole order, as it is kept. */
+export function moveColumn(freeKeys: readonly string[], key: string, by: -1 | 1): string[] {
+  const keys = [...freeKeys];
+  const at = keys.indexOf(key);
+  const to = at + by;
+  const other = keys[to];
+  if (at < 0 || other === undefined) return keys;
+  keys[at] = other;
+  keys[to] = key;
+  return keys;
+}
+
+/** Whether a filter asks anything: an empty text, an empty choice or two blank bounds ask nothing. */
+export function filterAsks(filter: ColumnFilter): boolean {
+  if ('has' in filter) return filter.has.trim() !== '';
+  if ('in' in filter) return filter.in.length > 0;
+  return boundOf(filter.min) !== null || boundOf(filter.max) !== null;
+}
+
+const boundOf = (text: string | undefined): string | null => (text !== undefined && parseDecimal(text) ? text.trim() : null);
+
+/**
+ * The rows every filter keeps. Text matches without case; a range compares exact decimals (a bound that is not a plain
+ * decimal asks nothing, and a row whose figure is unknown is not in any range); a choice matches the value whole.
+ */
+export function filterRows<Row>(
+  rows: readonly Row[],
+  columns: readonly SortableColumn<Row>[],
+  filters: Readonly<Record<string, ColumnFilter>>,
+): Row[] {
+  const tests = Object.entries(filters).flatMap(([id, filter]): ((row: Row) => boolean)[] => {
+    const column = columns.find((c) => c.id === id);
+    const read = column?.sortValue ?? column?.value;
+    if (!read || !filterAsks(filter)) return [];
+    if ('has' in filter) {
+      const needle = filter.has.trim().toLocaleLowerCase();
+      return [(row) => (read(row) ?? '').toLocaleLowerCase().includes(needle)];
+    }
+    if ('in' in filter) {
+      const among = new Set(filter.in);
+      return [(row) => among.has(read(row) ?? '')];
+    }
+    const min = boundOf(filter.min);
+    const max = boundOf(filter.max);
+    return [
+      (row) => {
+        const v = read(row)?.trim() ?? null;
+        if (v === null || parseDecimal(v) === null) return false;
+        return (min === null || compareDecimal(v, min) >= 0) && (max === null || compareDecimal(v, max) <= 0);
+      },
+    ];
+  });
+  return tests.length === 0 ? [...rows] : rows.filter((row) => tests.every((t) => t(row)));
 }
 
 export function ariaSortOf(sort: SortState | null, columnId: string): 'ascending' | 'descending' | 'none' {
