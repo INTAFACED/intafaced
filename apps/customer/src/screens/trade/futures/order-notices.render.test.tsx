@@ -309,4 +309,26 @@ describe('the desk’s stack of notices', () => {
     await act(async () => void vi.advanceTimersByTime(1));
     expect(notices()).toHaveLength(0);
   });
+
+  it('a notice on its way out leaves the page when its way out has played, even if that animation never ends', async () => {
+    vi.useFakeTimers();
+    const sheet = document.createElement('style');
+    sheet.textContent = '[data-slot="toast"] { --toast-out: 200ms; }';
+    document.head.append(sheet);
+    try {
+      stack();
+      await act(async () => void raise({ title: 'filled', timeout: 1000 }));
+      await act(async () => void vi.advanceTimersByTime(1000));
+      expect(
+        notices().map((n) => n.hasAttribute('data-leaving')),
+        'its time is up: it is on its way out',
+      ).toEqual([true]);
+      await act(async () => void vi.advanceTimersByTime(200));
+      expect(notices(), 'still drawn while its way out plays').toHaveLength(1);
+      await act(async () => void vi.advanceTimersByTime(800));
+      expect(notices(), 'no animationend came, and it is gone all the same').toHaveLength(0);
+    } finally {
+      sheet.remove();
+    }
+  });
 });

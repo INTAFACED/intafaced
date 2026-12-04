@@ -109,6 +109,12 @@ export type ToastProviderProps = {
   stack?: boolean;
 };
 
+/**
+ * The longest a stacked toast's way out may take, in milliseconds (its --toast-out is the kit's 200ms, or 0). close() also
+ * removes a toast once this has passed, so one whose animation never ends (a hidden region, a sheet not loaded) still goes.
+ */
+const WAY_OUT_BOUND_MS = 1000;
+
 export function ToastProvider({ children, closeLabel, timeout = 5000, limit = 3, stack = false }: ToastProviderProps) {
   const [toasts, setToasts] = React.useState<readonly Shown[]>([]);
   const [open, setOpen] = React.useState(false);
@@ -122,6 +128,7 @@ export function ToastProvider({ children, closeLabel, timeout = 5000, limit = 3,
       const way = out ? getComputedStyle(out).getPropertyValue('--toast-out').trim() : '';
       if (way === '' || /^0m?s$/.test(way)) return remove(id);
       setToasts((now) => now.map((t) => (id === undefined || t.id === id ? { ...t, leaving: true } : t)));
+      setTimeout(() => remove(id), WAY_OUT_BOUND_MS);
     },
     [stack, remove],
   );
