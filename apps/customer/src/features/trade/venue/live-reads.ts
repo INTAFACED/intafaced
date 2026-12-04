@@ -2,7 +2,7 @@
  * How the venue's live stream (`live-market.ts`) goes into the desk's shared reads (`shared-read.ts`): the book and the
  * best prices from the market's live book, the chart from its live candle. Each read keeps every field the door's answer
  * carries (the venue, TEST, the owner's price protection) and takes only the stream's prices, stamped with when they
- * came. Every panel that reads one key passes the same one of these.
+ * came. A key read with a live channel is live for every panel on it.
  */
 import type { z } from 'zod';
 import type { VenueBookRead, VenueCandle, venueBestPricesReadSchema, venueCandlesReadSchema } from '../venue-api';

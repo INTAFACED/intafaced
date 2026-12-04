@@ -2,7 +2,6 @@ import { useRef, useState, type ReactNode } from 'react';
 import { fmtAmount } from '../../../data';
 import { useVenueApi } from '../../../features/trade/venue/VenueKit';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
-import { useVenueBest } from '../../../features/trade/venue/live-reads';
 import { useInView } from '../../../shared/in-view';
 import { displayAmount } from '../../../shared/money';
 import { deskMarketsCopy } from './markets-copy';
@@ -39,7 +38,7 @@ export const BestPrice = (props: { symbol: string; side: Side }) => (
 );
 function BestPriceRead({ symbol, side }: { symbol: string; side: Side }) {
   const venue = useVenueApi();
-  const { data, failure } = useVenueBest(symbol, BEST_MS);
+  const { data, failure } = useVenueRead((signal) => venue.bestPrices(symbol, signal), `best:${symbol}`, BEST_MS);
   return displayAmount(failure ? null : data?.value[side]);
 }
 

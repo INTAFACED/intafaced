@@ -3,7 +3,6 @@ import { useMemo, useRef, useState } from 'react';
 import './exchange-desk.css';
 import { usePreferences } from '../../../shared/preferences';
 import { maintenanceOf } from '../../../shared/market-maintenance';
-import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import { useVenueBest } from '../../../features/trade/venue/live-reads';
 import { draftId, keys, type OrderIntent, type VenueMarket, type VenueOrder, type VenueUp } from '../../../features/trade/venue-api';
 import {
@@ -11,14 +10,12 @@ import {
   OrdersTable,
   OutcomeLine,
   ReadProblem,
-  VENUE_POLL_MS,
   VenueHeader,
   heldKeys,
   heldTags,
   useOwner,
   useVenueAccount,
   useVenueActions,
-  useVenueApi,
   word,
   type ActionResult,
 } from '../../../features/trade/venue/VenueKit';
@@ -83,7 +80,6 @@ export function VenueSpotDesk({
   const d = deskCopy.useCopy().t;
   const orders = venueOrdersCopy.useCopy().t;
   const owner = useOwner();
-  const venue = useVenueApi();
   const account = useVenueAccount(owner);
   const { run, resend, keptSignature } = useVenueActions(owner);
   const access = useTradeAccess();
