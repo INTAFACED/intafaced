@@ -623,10 +623,10 @@ describe('/trade/perps, the new perp desk', () => {
     rect.mockRestore();
   });
 
-  // The sweep presses every button the desk holds, the chart's indicator, comparison and drawing menus' too: about 12 s
-  // alone, 31.6 s on a busy CI runner where 30 s cut it short. 95 s is three times the worst seen; it presses every
-  // button still.
-  it('keeps Lime A on every dialog and popover opened from the desk', { timeout: 95_000 }, () => {
+  // The sweep presses every button the desk holds, the chart's indicator, comparison and drawing menus' too, and each
+  // table's settings and every key in them: about 13 s alone, 71 s on a busy CI runner running the whole app's tests in
+  // one job. 210 s is three times the worst seen; it presses every button still.
+  it('keeps Lime A on every dialog and popover opened from the desk', { timeout: 210_000 }, () => {
     // The comparisons menu's Print asks the browser to print, which this test page cannot.
     window.print = vi.fn();
     render(perps());
@@ -873,7 +873,9 @@ function typeInto(input: HTMLInputElement, value: string) {
 const kept = () => JSON.parse(localStorage.getItem(LAYOUTS_KEY) ?? 'null') as { layouts: { id: string; name: string }[]; active: string };
 
 describe("/trade/perps's layouts", () => {
-  it('shows the presets as layout tabs, each drawing its own panels; Alt with the arrows or a number switches', () => {
+  // Six layouts drawn in turn, every panel of each: about 1.2 s alone, past 5 s on a busy CI runner running the whole
+  // app's tests in one job. 20 s is about three times the worst seen; it checks every layout still.
+  it('shows the presets as layout tabs, each drawing its own panels; Alt with the arrows or a number switches', { timeout: 20_000 }, () => {
     render(perps());
     expect(tabs()).toEqual(['Trade', 'Chart focus', 'Two charts', 'Scanner', 'P&L', 'Options']);
     expect(shownTab()).toBe('Trade');
