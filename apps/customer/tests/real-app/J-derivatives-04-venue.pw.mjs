@@ -653,7 +653,7 @@ test(`${J} #4 cancels by id, by instrument and by label, singly and in a batch: 
   await page.getByRole('button', { name: 'Cancel selected (1)', exact: true }).click();
   await expect(ask).toContainText('Cancel the orders you selected?');
   asked = signatures(wallet);
-  await ask.getByRole('button', { name: 'Cancel 1 orders', exact: true }).click();
+  await ask.getByRole('button', { name: 'Cancel 1 order', exact: true }).click();
   await continueInWallet(page);
   await expect(ask.locator(`li[data-client-order-id="${x3}"]`)).toContainText(`${PERP} ${x3}: cancelled on the venue`, { timeout: 20_000 });
   expect(signatures(wallet)).toBe(asked + 1);
@@ -681,7 +681,7 @@ test(`${J} #4 cancels by id, by instrument and by label, singly and in a batch: 
   });
   await page.getByRole('button', { name: `Cancel all in ${PERP} (1)`, exact: true }).click();
   await expect(ask).toContainText(`Cancel every open order in ${PERP}?`);
-  await ask.getByRole('button', { name: 'Cancel 1 orders', exact: true }).click();
+  await ask.getByRole('button', { name: 'Cancel 1 order', exact: true }).click();
   await continueInWallet(page);
   await expect(ask.locator(`li[data-client-order-id="${x4}"]`)).toContainText(`${PERP} ${x4}: cancelled on the venue`, { timeout: 20_000 });
   await ask.getByRole('button', { name: 'Close', exact: true }).click();
