@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 /** The switch the beta's stack sets (tooling/beta/beta-host.mjs stackEnv); unset on every other stack. */
 export const BUILD_SCOPE_SWITCH = 'LOCAL_STACK_BUILD_SCOPE';
 /** A build's CPU and IO weight: T3's agents' (app-t3code.slice) and far under the beta's 1000. */
-export const BUILD_WEIGHT = '10';
+const BUILD_WEIGHT = '10';
 
 const systemdRunOnPath = () => spawnSync('sh', ['-c', 'command -v systemd-run'], { encoding: 'utf8' }).stdout?.trim() || '';
 
