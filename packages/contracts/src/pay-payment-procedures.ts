@@ -123,6 +123,7 @@ export const PAY_PAYMENT_AUTHORIZE = defineProcedure({
   path: 'payment.authorize',
   access: { caller: 'scope', scope: 'pay:write', module: 'pay' },
   refusals: {
+    'pay.sandbox_looks_live': 'FORBIDDEN',
     'pay.identity_admission_conflict': 'CONFLICT',
     'pay.identity_admission_denied': 'FORBIDDEN',
     'pay.identity_admission_unavailable': 'PRECONDITION_FAILED',
@@ -143,6 +144,7 @@ export const PAY_PAYMENT_CAPTURE = defineProcedure({
   path: 'payment.capture',
   access: { caller: 'scope', scope: 'pay:write', module: 'pay' },
   refusals: {
+    'pay.sandbox_looks_live': 'FORBIDDEN',
     'pay.capture_exceeds_authorized': 'CONFLICT',
     'pay.identity_admission_conflict': 'CONFLICT',
     'pay.identity_admission_denied': 'FORBIDDEN',
@@ -234,6 +236,7 @@ export const PAY_PAYMENT_REFUND = defineProcedure({
   path: 'payment.refund',
   access: { caller: 'scope', scope: 'pay:refund', module: 'pay' },
   refusals: {
+    'pay.sandbox_looks_live': 'FORBIDDEN',
     'pay.identity_admission_conflict': 'CONFLICT',
     'pay.identity_admission_denied': 'FORBIDDEN',
     'pay.identity_admission_unavailable': 'PRECONDITION_FAILED',

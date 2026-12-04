@@ -50,7 +50,7 @@ import { ControlError } from './control/errors.js';
 import { toTrpcError as controlToTrpcError } from './namespaces/control-errors.js';
 import { PayError, type PayService } from './payment-service.js';
 import { openingTxIdFromDetail } from './payment-service/internal.js';
-import { assertSandboxKeyDoesNotLookLive, refuseSandboxKey } from './sandbox-key-routing.js';
+import { assertSandboxKeyDoesNotLookLive } from './sandbox-key-routing.js';
 import { merchantFeeView, type MerchantStarterFee } from './starter-fee.js';
 import { DestinationKindError } from './payout-destination.js';
 import {
@@ -727,7 +727,6 @@ export function createPayRouter(
         PAY_MERCHANT_CREATE_LINK,
         ({ ctx, input }) =>
           wrap(async () => {
-            refuseSandboxKey(ctx.principal?.key_env);
             await assertAccess(ctx.principal?.userId, input.merchantId, 'trpc.merchant.createLink');
             if (input.idempotencyKey !== undefined) {
               const key = input.idempotencyKey.trim();
@@ -761,7 +760,6 @@ export function createPayRouter(
         PAY_MERCHANT_LIST_LINKS,
         ({ ctx, input }) =>
           wrap(async () => {
-            refuseSandboxKey(ctx.principal?.key_env);
             await assertAccess(ctx.principal?.userId, input.merchantId, 'trpc.merchant.listLinks');
             return pay.listPaymentLinks(input.merchantId, input);
           }),
@@ -777,7 +775,6 @@ export function createPayRouter(
         PAY_MERCHANT_GET_LINK,
         ({ ctx, input }) =>
           wrap(async () => {
-            refuseSandboxKey(ctx.principal?.key_env);
             await assertAccess(ctx.principal?.userId, input.merchantId, 'trpc.merchant.getLink');
             return pay.getPaymentLink(input.merchantId, input.linkId);
           }),
@@ -788,7 +785,6 @@ export function createPayRouter(
         PAY_MERCHANT_DEACTIVATE_LINK,
         ({ ctx, input }) =>
           wrap(async () => {
-            refuseSandboxKey(ctx.principal?.key_env);
             await assertAccess(ctx.principal?.userId, input.merchantId, 'trpc.merchant.deactivateLink');
             return pay.deactivatePaymentLink(input.merchantId, input.linkId, input.message);
           }),
@@ -806,7 +802,6 @@ export function createPayRouter(
         PAY_MERCHANT_BALANCES,
         ({ ctx, input }) =>
           wrap(async () => {
-            refuseSandboxKey(ctx.principal?.key_env);
             await assertAccess(ctx.principal?.userId, input.merchantId, 'trpc.merchant.balances');
             return {
               clearing: formatAmount(await pay.clearingBalance(input.merchantId, input.assetId)),
@@ -954,6 +949,7 @@ export function createPayRouter(
           wrap(async () => {
             const payment = await pay.getPayment(input.paymentId);
             await assertPaymentAccess(ctx.principal?.userId, input.paymentId, payment.merchantId, 'trpc.payment.authorize');
+            assertSandboxKeyDoesNotLookLive(ctx.principal?.key_env, payment.railAdapter);
             return paymentOut(
               await pay.authorize(input.paymentId, { identityAuthority: credentialAuthority(ctx.principal) }),
               'owner',
@@ -969,6 +965,7 @@ export function createPayRouter(
           wrap(async () => {
             const payment = await pay.getPayment(input.paymentId);
             await assertPaymentAccess(ctx.principal?.userId, input.paymentId, payment.merchantId, 'trpc.payment.capture');
+            assertSandboxKeyDoesNotLookLive(ctx.principal?.key_env, payment.railAdapter);
             return paymentOut(
               await pay.capture(input.paymentId, {
                 ...(input.amount === undefined ? {} : { amount: parseAmount(input.amount) }),
@@ -989,6 +986,7 @@ export function createPayRouter(
           wrap(async () => {
             const payment = await pay.getPayment(input.paymentId);
             await assertPaymentAccess(ctx.principal?.userId, input.paymentId, payment.merchantId, 'trpc.payment.refund');
+            assertSandboxKeyDoesNotLookLive(ctx.principal?.key_env, payment.railAdapter);
             return paymentOut(
               await pay.refund(input.paymentId, parseAmount(input.amount), {
                 refundId: input.refundId,

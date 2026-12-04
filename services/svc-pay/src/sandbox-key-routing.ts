@@ -1,3 +1,14 @@
+import type { Principal } from '@intafaced/auth';
+import {
+  PAY_PAYMENT_AUTHORIZE,
+  PAY_PAYMENT_CAPTURE,
+  PAY_PAYMENT_CREATE,
+  PAY_PAYMENT_GET,
+  PAY_PAYMENT_HISTORY,
+  PAY_PAYMENT_LIST,
+  PAY_PAYMENT_REFUND,
+} from '@intafaced/contracts/pay-payment-procedures';
+import { TRPCError } from '@intafaced/contracts/trpc';
 import { PayError } from './payment-service.js';
 
 /**
@@ -105,4 +116,32 @@ export function resolveMerchantRail(input: { keyEnv: KeyEnv | undefined; request
   }
 
   return requested;
+}
+
+/** The tRPC calls that scope their record by the key's mode, so a sandbox key may make them: the payment calls, as on REST. */
+export const SANDBOX_SCOPED_CALLS: ReadonlySet<string> = new Set(
+  [
+    PAY_PAYMENT_CREATE,
+    PAY_PAYMENT_AUTHORIZE,
+    PAY_PAYMENT_CAPTURE,
+    PAY_PAYMENT_REFUND,
+    PAY_PAYMENT_GET,
+    PAY_PAYMENT_LIST,
+    PAY_PAYMENT_HISTORY,
+  ].map((record) => record.path),
+);
+
+/**
+ * The sandbox fence on svc-pay's tRPC door, applied once where each request's context is made: a request from a sandbox
+ * key that names any call outside `SANDBOX_SCOPED_CALLS` is refused whole, before any call runs. A new call is fenced
+ * unless it is added to that set, and a call is added only once it scopes its record by mode.
+ */
+export function fenceSandboxKeyCalls<C extends { principal: Principal | null }>(ctx: C, calls: readonly { path: string }[] | undefined): C {
+  if (ctx.principal?.key_env !== 'sandbox') return ctx;
+  if (calls && calls.length > 0 && calls.every((call) => SANDBOX_SCOPED_CALLS.has(call.path))) return ctx;
+  const refusal = new PayError(
+    'A sandbox API key can make only the payment calls, which keep sandbox and live apart. Use a live key. NOTHING WAS ATTEMPTED.',
+    'pay.sandbox_key_refused',
+  );
+  throw new TRPCError({ code: 'FORBIDDEN', message: `${refusal.code}: ${refusal.message}`, cause: refusal });
 }
