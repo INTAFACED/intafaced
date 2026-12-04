@@ -651,22 +651,25 @@ function MarketSearch({
           value={query}
           autoComplete="off"
           onChange={(e) => setQuery(e.target.value)}
+          after={
+            <Button tone="quiet" size="sm" aria-label={typed ? t('Clear search') : t('Close')} onClick={typed ? () => setQuery('') : close}>
+              <X aria-hidden="true" />
+            </Button>
+          }
         />
-        <Button tone="quiet" size="sm" aria-label={typed ? t('Clear search') : t('Close')} onClick={typed ? () => setQuery('') : close}>
-          <X aria-hidden="true" />
-        </Button>
       </div>
-      <ToggleChips<SearchFilter>
-        className="pdm-chips"
-        label={t('Filter markets')}
-        value={filter}
-        onChange={(next) => setFilter(next ?? 'all')}
-        options={[
-          { value: 'all', label: t('All') },
-          { value: 'perpetual', label: t('Perps') },
-          { value: 'spot', label: t('Spot') },
-        ]}
-      />
+      <div className="pdm-chips" data-lit-keys="small">
+        <ToggleChips<SearchFilter>
+          label={t('Filter markets')}
+          value={filter}
+          onChange={(next) => setFilter(next ?? 'all')}
+          options={[
+            { value: 'all', label: t('All') },
+            { value: 'perpetual', label: t('Perps') },
+            { value: 'spot', label: t('Spot') },
+          ]}
+        />
+      </div>
       <div className="pdm-results">
         {typed ? (
           groups.matches.length > 0 ? (

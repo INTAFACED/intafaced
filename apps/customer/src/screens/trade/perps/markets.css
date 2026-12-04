@@ -280,37 +280,16 @@
   padding: 0;
 }
 .pdm-search-field {
-  position: relative;
   display: flex;
   align-items: center;
   margin: 0.7rem;
 }
-.pdm-search-field > .lit-field-control {
-  flex: 1 1 auto;
-  min-inline-size: 0;
-}
-/* The one key inside the field's end: it clears what is typed, or closes the search when nothing is. The box keeps room
-   for it, so the words end before it. */
-.pdm-search-field .lit-field-control [data-part='box'] {
-  padding-inline-end: 3rem;
-}
-.pdm-search-field > .lit-button {
-  position: absolute;
-  inset-inline-end: 0.1429rem;
-}
 .pdm-chips {
-  gap: 0.2857rem;
   padding-inline: 0.7rem;
   padding-block-end: 0.6rem;
   border-block-end: 1px solid var(--lit-line);
 }
-/* The redesign's filter chips: 24px tall, 13px bold. */
-.pdm-chips > button {
-  min-block-size: 1.7143rem;
-  padding-block: 0;
-  font-size: 0.9286rem;
-  font-weight: 700;
-}
+
 .pdm-results {
   flex: 1 1 auto;
   min-block-size: 4.3rem;
@@ -356,6 +335,7 @@
 .pdm-hit-kind {
   overflow: hidden;
   color: var(--lit-text-2);
+  font-weight: 400;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

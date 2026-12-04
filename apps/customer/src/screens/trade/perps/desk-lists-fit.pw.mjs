@@ -142,6 +142,8 @@ for (const [width, height] of COMPUTERS) {
           kind: getComputedStyle(kind).color,
           second: drawn(kind, 'var(--lit-text-2)'),
           symbolWeight: getComputedStyle(symbol).fontWeight,
+          kindWeight: getComputedStyle(kind).fontWeight,
+          rowHeight: popup.querySelector('.pdm-hit').getBoundingClientRect().height,
         };
       },
       { drawn: drawn.toString(), words: words.toString() },
@@ -159,6 +161,8 @@ for (const [width, height] of COMPUTERS) {
     expect(seen.title, all).toEqual({ size: 13, weight: '700', colour: seen.first });
     expect(seen.kind, all).toBe(seen.second);
     expect(seen.symbolWeight, all).toBe('400');
+    expect(seen.kindWeight, all).toBe('400');
+    expect(seen.rowHeight, all).toBeCloseTo(32, 0);
     if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/search-${width}.png` });
 
     // Typed into, the one key clears; with nothing typed, the same key closes the search.

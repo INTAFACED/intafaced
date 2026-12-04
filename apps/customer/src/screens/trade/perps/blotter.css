@@ -282,18 +282,11 @@
   padding-inline: 1.5rem;
   text-align: center;
 }
-/* The redesign's empty list: a 16x20 icon and a 24px key in 13px bold. */
+/* The redesign's empty list: a 16x20 icon; its key is the kit's small key (data-lit-keys='small'). */
 .pd-empty-icon {
   inline-size: 1.1429rem;
   block-size: 1.4286rem;
   color: var(--lit-text-3);
-}
-.pd-empty .lit-button[data-size='sm'] {
-  min-block-size: 1.7143rem;
-  padding-block: 0;
-  padding-inline: 0.5714rem;
-  font-size: 0.9286rem;
-  font-weight: 700;
 }
 .pd-empty-text {
   max-inline-size: 16rem;
