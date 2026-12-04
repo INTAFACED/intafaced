@@ -86,6 +86,16 @@ const SHAPES = {
       </>
     ),
   },
+  news: {
+    box: '0 0 16 16',
+    shape: (
+      <>
+        <path d="M2.2 6.2v3.4h2.6l5.4 3V3.2l-5.4 3H2.2Z" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinejoin="round" />
+        <path d="M4.9 9.8 5.7 13h1.5" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M12.5 6a2.6 2.6 0 0 1 0 3.8" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" />
+      </>
+    ),
+  },
   gear: {
     box: '0 0 16 16',
     shape: (

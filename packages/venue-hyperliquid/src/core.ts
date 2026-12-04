@@ -19,6 +19,33 @@ import { HL_TESTNET_API_URL, assertTestnetUrl } from './signing.js';
 export const HL_TESTNET_VENUE_ID = 'hyperliquid-testnet';
 /** The most orders one `cancel_orders` names on this venue: ours, as Hyperliquid publishes none (see the descriptor). */
 export const HL_CANCELS_PER_ACTION = 20;
+/** Hyperliquid's own rules on `scheduleCancel` (exchange endpoint, "Schedule cancel (dead man's switch)"). */
+export const HL_SCHEDULED_CANCEL = {
+  /** "The time must be at least 5 seconds after the current time." */
+  minLeadMs: 5_000,
+  /** "The max number of triggers per day is 10. This trigger count is reset at 00:00 UTC." */
+  firesPerDay: 10,
+} as const;
+
+/**
+ * An account's scheduled cancel as signed through this adapter: Hyperliquid answers the action but publishes no read of
+ * the schedule it holds, so the time it cancels at is the time in the signed action it accepted.
+ */
+export interface ScheduledCancelRecord {
+  /** The time the venue cancels at; `null` once removed, or once the time has passed and its firing was read. */
+  cancelsAt: Date | null;
+  /** A signed change went out and its answer is not known (lost, or not read yet): the schedule is not known. */
+  inFlight: boolean;
+  /** The last firing read from the venue's order history (orders it cancelled as `scheduledCancel`). */
+  lastFired: { readonly firedAt: Date; readonly canceled: number } | null;
+}
+/**
+ * The most orders one `place_orders` signs together on this venue, declared as the descriptor's `ordersPerAction`.
+ * Hyperliquid's `order` action takes a list of orders, signed once and each answered on its own, with grouping `na`,
+ * which links none of them (so a stop or target is never sent beside its entry). It publishes no cap on orders in one
+ * action, only their weight (1, plus 1 per 40); this cap is ours: up to 10, which weighs 1.
+ */
+export const HL_ORDERS_PER_ACTION = 10;
 
 /**
  * The perpetual account's USDC, reported apart from spot USDC: on this venue
@@ -356,6 +383,8 @@ export abstract class HyperliquidCore {
    * destination in the signed bytes the venue ran under that nonce.
    */
   protected readonly withdrawalDestinations = new Map<string, string>();
+  /** Each account's scheduled cancel as signed through this instance and answered, by the address it acts on. */
+  protected readonly scheduledCancels = new Map<string, ScheduledCancelRecord>();
   /** Monotonic book sequence per symbol, shared by `book()` and `watchBook()`. */
   private readonly bookSequences = new Map<string, { lastTimeMs: number; sequence: number; digest: string; dropped: boolean }>();
   /** The wallet's chain: every user-signed action is signed under it (`walletChainId`). */
@@ -380,6 +409,8 @@ export abstract class HyperliquidCore {
       // Hyperliquid publishes no cap on cancels in one action, only their weight (1, plus 1 per 40); this adapter declares
       // ours: up to 20, which weighs 1.
       cancelsPerAction: HL_CANCELS_PER_ACTION,
+      scheduledCancel: { minLeadMs: HL_SCHEDULED_CANCEL.minLeadMs, firesPerDay: HL_SCHEDULED_CANCEL.firesPerDay },
+      ordersPerAction: HL_ORDERS_PER_ACTION,
       replacesCarryBuilderFee: false,
       withdrawalAssets: { [PERP_QUOTE]: PERP_COLLATERAL_ASSET },
     };
