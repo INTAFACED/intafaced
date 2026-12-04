@@ -24,6 +24,9 @@
  * below the book and a reduce-only buy on an account with no short, which the venue
  * refuses on its own, must come back as three answers, each its own. Then the dead man's switch
  * (`deadManProbe`): the venue's own scheduled cancel set a minute ahead, read back and removed.
+ * Then the trader's account mode is switched once (`userSetAbstraction`), to unified from standard (else to standard),
+ * and back to where it was. Each switch passes only when the venue takes it and its own read names the new mode; a
+ * refusal prints the venue's words and fails.
  *
  * Keys: `HL_TESTNET_KEY_FILE` is the PATH of a JSON file
  * `{ "trader": "0x…", "agent": "0x…", "other": "0x…", "third": "0x…" }` holding
@@ -47,6 +50,7 @@ import {
   type PreparedVenueAction,
   type ScheduleCancelIntent,
   type UserVenueAccount,
+  type VenueAccountMode,
   type VenueIntent,
   type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
@@ -215,7 +219,35 @@ async function main(): Promise<void> {
   });
   process.stdout.write(`together probe cleanup cancel: ${show(await venue.submit(cleanup, await trader.sign(cleanup)))}\n`);
   const deadManPassed = await deadManProbe(venue, traderAccount, trader);
-  const probesPassed = probePassed && togetherPassed && deadManPassed;
+
+  const modeSwitch = async (): Promise<boolean> => {
+    const before = (await venue.accountMode(traderAccount)).value.mode;
+    if (before === null) {
+      process.stdout.write('mode switch: FAIL (the venue reports no mode this adapter knows)\n');
+      return false;
+    }
+    const day = new Date().toISOString().slice(0, 10);
+    const switchTo = async (mode: VenueAccountMode, leg: string): Promise<boolean> => {
+      const prepared = await venue.prepare(traderAccount, trader.signer, {
+        kind: 'set_account_mode',
+        mode,
+        changeKey: `account-mode:live-probe:${traderAccount.owner}:${day}:${leg}`,
+      });
+      const outcome = await venue.submit(prepared, await trader.sign(prepared));
+      const after = (await venue.accountMode(traderAccount)).value.mode;
+      const passed = outcome.definite && outcome.accepted && after === mode;
+      process.stdout.write(
+        `mode switch ${leg} to ${mode}: ${show(outcome)}; the venue reads ${String(after)}; ${passed ? 'PASS' : 'FAIL'}\n`,
+      );
+      return passed;
+    };
+    const target: VenueAccountMode = before === 'standard' ? 'unified' : 'standard';
+    const there = await switchTo(target, 'there');
+    const back = await switchTo(before, 'back');
+    return there && back;
+  };
+  const modePassed = await modeSwitch();
+  const probesPassed = probePassed && togetherPassed && deadManPassed && modePassed;
 
   // ── the shared suite ──
   if (!keys.agent || !keys.other || !keys.third) {
@@ -271,7 +303,7 @@ async function main(): Promise<void> {
     }
   }
   process.stdout.write(
-    `${tests.length} checks: ${failed} failed, ${tests.filter((t) => t.skip).length} skipped; probes ${probesPassed ? 'PASS' : 'FAIL'}\n`,
+    `${tests.length} checks: ${failed} failed, ${tests.filter((t) => t.skip).length} skipped; probes ${probesPassed ? 'PASS' : 'FAIL'} (mode switch ${modePassed ? 'PASS' : 'FAIL'})\n`,
   );
   process.exit(failed === 0 && probesPassed ? 0 : 1);
 }

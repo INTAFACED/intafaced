@@ -13,7 +13,7 @@ import { DeskIcon } from './desk-icons';
 import { tableSortsOf, type DeskSettingsRecord, type DeskSettingsValue } from './desk-settings';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import { DeskViewProvider } from '../futures/desk-view';
-import { AccountInfo, todayChange } from './DeskAccount';
+import { AccountInfo, accountSheetAsked, accountSheetHref, todayChange } from './DeskAccount';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -24,6 +24,7 @@ const state = vi.hoisted(() => ({
   commits: [] as unknown[],
   commitOutcome: { ok: true } as { ok: true } | { ok: false; code: string },
   navigated: [] as string[],
+  here: '/trade/futures' as string,
   layoutList: undefined as string | undefined,
   tickers: {} as Record<string, unknown>,
   polled: {} as Record<string, unknown>,
@@ -31,7 +32,7 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock('../../../features/session/session', () => ({ useSession: () => state.session }));
-vi.mock('../../../app/location', () => ({ navigate: (to: string) => state.navigated.push(to) }));
+vi.mock('../../../app/location', () => ({ navigate: (to: string) => state.navigated.push(to), useLocation: () => state.here }));
 vi.mock('../../../features/watchlists', async (original) => {
   const real = await original<typeof import('../../../features/watchlists')>();
   return {
@@ -823,7 +824,8 @@ describe('the account panel', () => {
     expect(panel.querySelector('[aria-label^="Account value over"]')?.getAttribute('aria-label')).toBe('Account value over One week');
     expect(panel.querySelector('figure')?.getAttribute('data-empty')).toBeNull();
     expect($$('.overview-row').map((row) => row.textContent)).toEqual(['Free to trade1.00 USDC', 'Margin in use0.00 USDC']);
-    expect(button('Deposit')?.getAttribute('href')).toBe('/trade/account');
+    // Deposit opens the trading account's move-money sheet over the desk: the desk's own address, asking for it.
+    expect(button('Deposit')?.getAttribute('href')).toBe('/trade/futures?open=account');
   });
 
   it('offers 3M, YTD and 1Y only where the venue’s whole history shows them truly', () => {
@@ -887,6 +889,31 @@ describe('the account panel', () => {
     render(<AccountInfo status={STATUS} owner={null} />);
     expect(host.textContent).toContain('Connect the wallet your venue account belongs to');
     expect($('[data-testid="perps-account-equity"]')).toBeNull();
+  });
+
+  it('Deposit keeps the desk’s market and asks for the move-money sheet; with no wallet yet the panel says the sheet waits for one', () => {
+    state.here = '/trade/futures?symbol=ETH-PERP';
+    render(<AccountInfo status={STATUS} owner={null} />);
+    expect(button('Deposit')?.getAttribute('href')).toBe('/trade/futures?symbol=ETH-PERP&open=account');
+    expect($('[data-testid="perps-account-move-waits"]')).toBeNull();
+    state.here = '/trade/futures?symbol=ETH-PERP&open=account';
+    render(<AccountInfo status={STATUS} owner={null} />);
+    expect($('[data-testid="perps-account-move-waits"]')?.textContent).toBe(
+      'Connect the wallet your venue account belongs to, and your trading account opens to move money.',
+    );
+    render(<AccountInfo status={STATUS} owner={OWNER} />);
+    expect($('[data-testid="perps-account-move-waits"]')).toBeNull();
+    state.here = '/trade/futures';
+  });
+
+  it('the move-money sheet is asked for by `?open=account` alone, and closing it takes only that off the address', () => {
+    expect(accountSheetAsked('/trade/futures?open=account')).toBe(true);
+    expect(accountSheetAsked('/trade/futures?symbol=BTC-PERP&open=account')).toBe(true);
+    expect(accountSheetAsked('/trade/futures?open=alerts')).toBe(false);
+    expect(accountSheetAsked('/trade/futures')).toBe(false);
+    expect(accountSheetHref('/trade/futures', true)).toBe('/trade/futures?open=account');
+    expect(accountSheetHref('/trade/futures?symbol=BTC-PERP&open=account', false)).toBe('/trade/futures?symbol=BTC-PERP');
+    expect(accountSheetHref('/trade/futures?open=account', false)).toBe('/trade/futures');
   });
 
   it('today’s change is the P&L since 00:00 UTC of the series’ own last day, exact; no point near the start, no figure (#12971)', () => {

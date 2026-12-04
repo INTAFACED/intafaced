@@ -98,11 +98,14 @@
   gap: 0.25rem;
 }
 
-/* Place again on a finished order shows over its row where a pointer can hover it, and whenever it has the
-   keyboard's focus; a touch screen, which cannot hover, always shows it. */
+/* On a desk wide enough for the table, Place again on a finished order shows over its row where a pointer can hover
+   it, and whenever it has the keyboard's focus; a touch screen, which cannot hover, always shows it. A phone-width
+   card always shows it, since its key has a line of its own and hiding it leaves that line blank. */
 @media (hover: hover) {
-  .pd-blotter tbody tr:not(:hover):not(:focus-within) td[data-cell='again'] button {
-    opacity: 0;
+  @container room (min-width: 600px) {
+    .pd-blotter tbody tr:not(:hover):not(:focus-within) td[data-cell='again'] button {
+      opacity: 0;
+    }
   }
 }
 /* A phone's stacked card draws the Place again cell only when it holds the key, so an order with none ends at its time. */
@@ -255,6 +258,60 @@
     /* A heading, at the redesign's 13px bold, wraps between its words, never inside one ("Sid e"). */
     .pd-blotter [data-testid='venue-positions'] .lt-table thead th {
       overflow-wrap: normal;
+    }
+  }
+}
+/* History in a panel too narrow for a fill's ten figures on one line (they take about 62.5rem): a closed position's headers
+   wrap between their words, and a fill takes two lines under headers on two, so each result and fee shows without a
+   sideways scroll. */
+@container room (min-width: 600px) {
+  @container blotter (max-width: 65rem) {
+    .pd-blotter [data-testid='venue-history'] > .lt-table-scroll .lt-table th {
+      white-space: normal;
+    }
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table,
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table :is(thead, tbody) {
+      display: block;
+    }
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table :is(thead, tbody) tr {
+      display: grid;
+      grid-template-columns: repeat(24, minmax(0, 1fr));
+      align-items: center;
+      row-gap: 0.2857rem;
+      block-size: auto;
+      padding-block: 0.5rem;
+      border-block-end: 1px solid var(--lit-line);
+    }
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table tr > * {
+      grid-column: span 5;
+      block-size: auto;
+      padding-block: 0;
+      border: 0;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table tr > :first-child {
+      grid-column: span 7;
+    }
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table tr > :nth-child(3) {
+      grid-column: span 3;
+    }
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table tr > :is(:nth-child(5), :nth-child(9)) {
+      grid-column: span 4;
+    }
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table thead th {
+      overflow-wrap: normal;
+    }
+  }
+}
+/* Where the first cell stands in from the panel's edge, the second line starts under it. */
+@container room (min-width: 1024px) {
+  @container blotter (max-width: 65rem) {
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table tr > :nth-child(6) {
+      padding-inline-start: calc(1.1429rem - 1px);
+    }
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table thead th:nth-child(6) {
+      padding-inline-start: calc(1.7143rem - 1px);
     }
   }
 }
