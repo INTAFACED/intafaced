@@ -442,6 +442,8 @@ for (const { width, height } of [
     await page.route(/\/api\/v1\/markets(\?|$)/, (route) => route.fulfill({ json: testChain }));
     await page.route(/\/options\.policy(\?|$)/, (route) => route.fulfill({ json: { result: { data: OPTIONS_POLICY } } }));
     await page.route(/\/options\.catalogue(\?|$)/, (route) => route.fulfill({ json: { result: { data: OPTIONS_CATALOGUE } } }));
+    // The paper contracts have never traded: svc-trade's candles for them are none.
+    await page.route(/\/api\/v1\/ohlcv\/TEST-BTC-/, (route) => route.fulfill({ json: [] }));
     await page.goto('/trade/perps');
     await connectDemoWallet(page, { signedIn: true });
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
@@ -498,6 +500,15 @@ for (const { width, height } of [
     const panel = await chain.boundingBox();
     await shot('option-returns');
     expect(line.y + line.height).toBeLessThanOrEqual(panel.y + panel.height + 0.5);
+    // The chart is now the contract's own: with no trade it draws nothing and says so; Sell to open brings the ticket
+    // up at the bid.
+    const contractChart = page.getByTestId('perps-contract-chart');
+    await expect(contractChart).toContainText('No trade on this contract, so there is no price history to draw.');
+    await expect(contractChart.locator('svg')).toHaveCount(0);
+    await shot('contract-chart');
+    await contractChart.getByRole('button', { name: /^Sell to open/ }).click();
+    await expect(ticket.getByLabel('Limit price')).toHaveValue('1830');
+    await ticket.getByRole('button', { name: 'Close the option ticket' }).click();
   });
 
 // On a phone the positions stack as cards, and the headers they hide must still leave a sort key a finger can

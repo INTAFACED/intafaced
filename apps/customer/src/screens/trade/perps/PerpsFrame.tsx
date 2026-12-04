@@ -25,6 +25,7 @@ import { DeskIcon, type DeskIconName } from './desk-icons';
 import { DeskMarkets } from './DeskMarkets';
 import { AccountPnl, ClosedTrades } from './DeskPnl';
 import { DeskAsset } from './DeskAsset';
+import { ContractChart } from './ContractChart';
 import { OptionChain, OptionPayoff, useDeskOptions, type DeskOptions } from './DeskOptions';
 import { DeskScanner } from './DeskScanner';
 import { FloatingTicket, useFloatingTicket } from './FloatingTicket';
@@ -77,6 +78,7 @@ import {
   type Place,
   type Refusal,
   type Tree,
+  holdsOptions,
 } from './layouts';
 
 /**
@@ -819,6 +821,12 @@ function LayoutPanel({
     },
   };
   const totals = panel === totalsHost(desk) ? <div data-testid="perps-totals">{parts.totals}</div> : null;
+  if (isChart && options.contract !== null && holdsOptions(desk) && same[0] === panel)
+    return (
+      <Panel name={name} head={head} testId={testId} type={panel.type}>
+        <ContractChart options={options} base={shown.baseAsset} />
+      </Panel>
+    );
   if (isChart)
     return (
       <PerpsChart

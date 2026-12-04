@@ -16,6 +16,7 @@ import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import PerpsScreen from '.';
 import FuturesScreen from '../futures';
 import { LAYOUTS_KEY } from './layouts-book';
+import { testChain } from '../options/fixtures';
 import { betaHides, betaRoomList } from '../../../app/beta-volt';
 import { findRoom, rooms } from '../../../app/navigation';
 import { tabSpecs } from '../../../app/menus';
@@ -51,7 +52,16 @@ const mockState: {
   marketsStale: boolean;
   /** The book (`venue-book:<symbol>`) as of this time; null reads as not answered yet. */
   bookAsOf: string | null;
+  /** The options room's contracts and their figures by symbol; null reads them as the room does. */
+  options: { markets: unknown[]; quotes: Map<string, unknown> } | null;
+  /** svc-trade's candles for an option contract (`contract-candles:<symbol>:<interval>`); absent reads as loading. */
+  contractCandles: Record<string, unknown[]>;
+  /** Every read the desk made through `useResource`, by key. */
+  resources: string[];
 } = {
+  options: null,
+  contractCandles: {},
+  resources: [],
   leverage: null,
   marketsStale: false,
   bookAsOf: null,
@@ -215,7 +225,22 @@ vi.mock('./desk-settings', async (original) => ({
     change: vi.fn(async (next: unknown) => (deskState.changes.push(next), { ok: true })),
   }),
 }));
-vi.mock('../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
+vi.mock('../../../shared/resource', () => ({
+  useResource: (_load: unknown, key: string) => {
+    mockState.resources.push(key);
+    const rows = Object.entries(mockState.contractCandles).find(([at]) => key.startsWith(`contract-candles:${at}`))?.[1];
+    return { resource: rows ? { status: 'ready', data: rows } : { status: 'loading' }, reload: vi.fn() };
+  },
+}));
+vi.mock('../options/data', async (original) => {
+  const real = await original<typeof import('../options/data')>();
+  return {
+    ...real,
+    useOptionMarkets: () =>
+      mockState.options ? { status: 'ready', asOf: 1_797_000_000_000, data: mockState.options.markets } : real.useOptionMarkets(),
+    useOptionQuotes: (base: string) => mockState.options?.quotes ?? real.useOptionQuotes(base),
+  };
+});
 
 const STATUS: VenueUp = {
   enabled: true,
@@ -264,6 +289,9 @@ beforeEach(() => {
   localStorage.clear();
   mockState.reads = [];
   mockState.candles = {};
+  mockState.options = null;
+  mockState.contractCandles = {};
+  mockState.resources = [];
   mockState.chartLines = [];
   mockState.markets = [makePerp('BTC-PERP'), makePerp('ETH-PERP'), makePerp('SOL-PERP')];
   mockState.gated = [
@@ -2196,5 +2224,65 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     expect(document.activeElement).not.toBe(box('perps-ticket-size'));
     await pressKey('KeyF');
     expect(flatten.hasAttribute('data-holding')).toBe(false);
+  });
+});
+
+describe("/trade/perps, the option contract picked in the Options layout's chain", () => {
+  const CONTRACT = 'TEST-BTC-25DEC26-60000-C';
+  const open = (quotes: Map<string, unknown> = new Map()) => {
+    mockState.options = { markets: testChain, quotes };
+    render(perps());
+    press(host.querySelector('[data-testid="perps-layout-options"] .tab-main'));
+    press(host.querySelector(`[data-symbol="${CONTRACT}"] .chain-strike`));
+    press(host.querySelector('[aria-label="Close the option ticket"]'));
+  };
+  const chart = () => host.querySelector<HTMLElement>('[data-testid="perps-contract-chart"]');
+  const quoteLine = () => host.querySelector('[data-testid="perps-contract-quote"]')?.textContent;
+  const button = (name: string) => [...(chart()?.querySelectorAll('button') ?? [])].find((b) => b.textContent === name);
+  const typed = () =>
+    [...host.querySelectorAll<HTMLInputElement>('[data-testid="perps-option-ticket"] .lo-input')].map((input) => input.value);
+
+  it("turns the chart into the contract's own, drawn from its own hourly trades, with the last candle's figures", () => {
+    mockState.contractCandles = {
+      [CONTRACT]: [
+        [1_797_000_000_000, '1800', '1900', '1790', '1850', '2'],
+        [1_797_003_600_000, '1850', '1880', '1700', '1720', '1'],
+      ],
+    };
+    open();
+    expect(chart()?.querySelector('h2')?.textContent).toContain('60,000');
+    expect(mockState.resources).toContain(`contract-candles:${CONTRACT}:1h`);
+    expect(chart()!.querySelectorAll('[data-testid="perps-contract-candle"]')).toHaveLength(2);
+    expect(chart()!.querySelectorAll('[data-rising="false"]')).toHaveLength(1);
+    expect(quoteLine()).toBe('O 1,850 TEST H 1,880 TEST L 1,700 TEST C 1,720 TEST Bid — · Ask —');
+  });
+
+  it('with no trade it draws nothing and says so, naming the quote when there is one', () => {
+    mockState.contractCandles = { [CONTRACT]: [] };
+    open(new Map([[CONTRACT, { bid: '1830', ask: '1890', test: true }]]));
+    expect(chart()?.querySelector('svg')).toBeNull();
+    expect(chart()?.textContent).toContain('No trade on this contract, so there is no price history to draw.');
+    expect(quoteLine()).toBe('Bid 1,830 TEST · Ask 1,890 TEST');
+  });
+
+  it('with no trade and no quote it says there is nothing to draw', () => {
+    mockState.contractCandles = { [CONTRACT]: [] };
+    open();
+    expect(chart()?.textContent).toContain('No trade and no quote on this contract, so there is nothing to draw.');
+  });
+
+  it("Buy to open and Sell to open bring the ticket up on that side at its price; Back returns the market's chart", () => {
+    mockState.contractCandles = { [CONTRACT]: [] };
+    open(new Map([[CONTRACT, { bid: '1830', ask: '1890', test: true }]]));
+    press(button('Sell to open'));
+    expect(host.querySelector('[data-testid="perps-option-ticket"] h2')?.textContent).toBe('Sell to open');
+    expect(typed()).toEqual(['1', '1830']);
+    press(host.querySelector('[aria-label="Close the option ticket"]'));
+    press(button('Buy to open'));
+    expect(typed()).toEqual(['1', '1890']);
+    press(host.querySelector('[aria-label="Close the option ticket"]'));
+    press(button('Back to the market chart'));
+    expect(chart()).toBeNull();
+    expect(host.querySelector('[data-testid="perps-chart"]')).not.toBeNull();
   });
 });

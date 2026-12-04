@@ -216,3 +216,39 @@
   background: var(--lit-solid-bg-raised);
   color: var(--lit-text-1);
 }
+/* The chosen contract's own chart in the chart panel: its name and the way back, its quote, its candles and the two keys. */
+.pdo-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5714rem;
+  padding: 0.8571rem 1.1429rem;
+  min-block-size: 0;
+}
+.pdo-chart-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5714rem;
+}
+.pdo-chart-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.pdo-chart-back {
+  color: var(--muted);
+  font-size: 0.8571rem;
+}
+.pdo-chart-quote {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8571rem;
+}
+.pdo-chart .lt-candles {
+  flex: 1;
+  min-block-size: 8rem;
+}
+.pdo-chart-sides {
+  display: flex;
+  gap: 0.5714rem;
+}
