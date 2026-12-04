@@ -365,7 +365,7 @@
     block-size: auto;
   }
   .chart-body > .lt-stack-tight {
-    min-block-size: 22rem;
+    min-block-size: 20.5rem;
   }
   .chart-footer {
     flex: none;
