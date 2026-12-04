@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { moversOf } from './movers-model';
-import { recordedVenueAccount } from '../../trade/venue/recorded-venue.testkit';
+import { recordedVenueAccount } from '../../../shared/recorded-venue.testkit';
 import { venueRows } from './where-it-sits';
 import { quoteFromCandles, shownUsd, standing, type PartInput, type VenueMarketQuotes } from './standing';
 

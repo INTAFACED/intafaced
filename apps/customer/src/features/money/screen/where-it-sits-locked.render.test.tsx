@@ -1,7 +1,7 @@
 import { Window } from 'happy-dom';
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { recordedVenueAccount } from '../../trade/venue/recorded-venue.testkit';
+import { recordedVenueAccount } from '../../../shared/recorded-venue.testkit';
 import type { VenueRead } from './standing-data';
 import { venueRows } from './where-it-sits';
 

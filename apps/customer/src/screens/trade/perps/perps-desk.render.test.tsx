@@ -17,7 +17,7 @@ import PerpsScreen from '.';
 import FuturesScreen from '../futures';
 import { LAYOUTS_KEY } from './layouts-book';
 import { testChain } from '../options/fixtures';
-import { recordedVenueAccount } from '../../../features/trade/venue/recorded-venue.testkit';
+import { recordedVenueAccount } from '../../../shared/recorded-venue.testkit';
 import { betaHides, betaRoomList } from '../../../app/beta-volt';
 import { findRoom, rooms } from '../../../app/navigation';
 import { tabSpecs } from '../../../app/menus';
