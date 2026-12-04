@@ -3504,7 +3504,7 @@ a.lit-button {
   font-weight: 600;
   letter-spacing: 0.0071rem;
 }
-/* The chosen range is the text colour with no edge or fill, never lime: lime is for keys (#13051). */
+/* The chosen range is the text colour with no edge or fill, never lime: lime is for keys. */
 [data-lit-segmented='ranges'] > .lit-segmented > button[aria-pressed='true'] {
   color: var(--lit-text-1);
 }

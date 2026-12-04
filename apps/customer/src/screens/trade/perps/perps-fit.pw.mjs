@@ -2809,7 +2809,7 @@ async function reactionOf(page, control, spot) {
   return { rest, over, pressed };
 }
 
-// The redesign's one reaction (#13051): under the pointer a layer of text 1 at 10% goes over a control, pressed 15%, at
+// The redesign's one reaction: under the pointer a layer of text 1 at 10% goes over a control, pressed 15%, at
 // once; its words and icons keep their colour and keep their contrast. A ticked box, a solid text-1 fill, thins to 68%
 // and 56% of text 1 instead.
 test('desk at 1440x900: a top-bar icon, a positions row, a menu item and a ticked box take the overlay under the pointer and a press', async ({

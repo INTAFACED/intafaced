@@ -43,7 +43,7 @@
   outline: 2px solid var(--lit-focus);
   outline-offset: 1px;
 }
-/* The desk's one reaction to the pointer and a press (#13051). Under the pointer a layer of text 1 at 10% goes over a
+/* The desk's one reaction to the pointer and a press. Under the pointer a layer of text 1 at 10% goes over a
    button, menu item, option, tab, tick box or data row, and 15% while it is pressed, at once with no fade. The layer is
    a background image, so a control's own fill stays under it and the two stack. Icons and words keep their colour. A
    disabled control keeps its fill, takes text 3 and the normal pointer, and doesn't react. */
