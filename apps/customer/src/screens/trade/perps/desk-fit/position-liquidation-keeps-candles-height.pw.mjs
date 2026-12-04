@@ -42,6 +42,16 @@ test('desk at 1440x900: a far liquidation price stays out of the price scale, wi
   await expect(page.getByTestId('perps-chart').getByTestId('exit-line-entry')).toBeVisible();
 
   const shown = await scaleOf(page);
+  if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/liquidation-1440.png` });
+  // The entry's label, low on the candles' scale, is set beside the chart's attribution logo, never over it.
+  const logo = await page.getByTestId('perps-chart').locator('#tv-attr-logo').boundingBox();
+  const label = await page.getByTestId('exit-line-entry').boundingBox();
+  const apart =
+    label.x >= logo.x + logo.width ||
+    logo.x >= label.x + label.width ||
+    label.y >= logo.y + logo.height ||
+    logo.y >= label.y + label.height;
+  expect(apart).toBe(true);
   // The entry is on the chart to read and drag; the liquidation price is below the scale's bottom.
   expect(shown.low).toBeLessThanOrEqual(entry);
   expect(shown.high).toBeGreaterThanOrEqual(entry);
@@ -53,6 +63,7 @@ test('desk at 1440x900: a far liquidation price stays out of the price scale, wi
   await page.getByTestId('perps-settings-chart-openPositions').click();
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('perps-chart').getByTestId('exit-line-entry')).toHaveCount(0);
+  if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/liquidation-off-1440.png` });
 
   // Positions off: the candles' own scale, with nothing of the position in it. The demo world's entry sits inside the
   // candles' range, so the candles keep their height with the position on: the two scales span the same prices, give or

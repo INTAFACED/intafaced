@@ -56,6 +56,19 @@ function money(t: T, value: string | null, quote: string): string {
   return `${value.startsWith('-') ? '' : '+'}${displayAmount(value, 2)} ${quote}`;
 }
 
+/**
+ * The chart's attribution logo (the library's own link, which the licence keeps on the chart), as a label already set
+ * on its row: a line's label near that row is set after the logo, never over it.
+ */
+function attributionLabel(chart: HTMLElement): PlacedLabel[] {
+  const logo = chart.querySelector('#tv-attr-logo');
+  if (!logo) return [];
+  const box = logo.getBoundingClientRect();
+  if (box.width === 0 || box.height === 0) return [];
+  const frame = chart.getBoundingClientRect();
+  return [{ y: box.top - frame.top + box.height / 2, start: box.left - frame.left, end: box.right - frame.left }];
+}
+
 export interface ExitLinesProps {
   host: ChartOrderHost | null;
   market: VenueMarket;
@@ -300,7 +313,7 @@ export function ExitLines({
     if (!held) return null;
     return drag?.kind === kind ? drag.y : yOf(held);
   };
-  const placed: PlacedLabel[] = [];
+  const placed: PlacedLabel[] = attributionLabel(host.element);
   const place = (key: 'stop' | 'target' | 'entry', y: number | null) =>
     y === null ? LABEL_START_PX : placeLabel(placed, y, sizes[key]?.w ?? 0, look.stackLabels);
   const stopX = place('stop', lineY('stop', shownStop));
