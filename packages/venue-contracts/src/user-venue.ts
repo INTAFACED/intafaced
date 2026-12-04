@@ -2306,8 +2306,8 @@ export function positionModesOf(venue: UserVenueDescriptor): readonly VenuePosit
 
 /** The venue's scheduled cancel as it records it for one account: when it cancels, and what it last did. */
 /**
- * The scheduled cancels signed for one account through svc-trade's door and the venue's answers, from svc-trade's store
- * (#13209): kept across restarts and shared by every instance, unlike anything an adapter holds in memory.
+ * The scheduled cancels signed for one account through svc-trade's door and the venue's answers, from svc-trade's store:
+ * kept across restarts and shared by every instance, unlike anything an adapter holds in memory.
  */
 export interface SignedScheduledCancels {
   /** A signed change whose answer is not known, with no answered change after it: the schedule is not known. */

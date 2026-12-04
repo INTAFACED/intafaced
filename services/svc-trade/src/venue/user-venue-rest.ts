@@ -1125,9 +1125,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         });
       return venue.fundingPayments(a, since);
     },
-    // J-cex-spot-07: the venue's own scheduled cancel for this account; a venue that offers none refuses not_offered. The
-    // venue is given this person's signed scheduled cancels from our store: a venue that publishes no read of its schedule
-    // answers from them, so a restart never reads "none" while one stands (#13209).
+    // J-cex-spot-07: the venue's own scheduled cancel for this account; a venue that offers none refuses not_offered.
     '/api/v1/venue/scheduled-cancel': async (d, _q, { account: a, principal: p }) => {
       const venue = await d.venue();
       if (!venue.venue.scheduledCancel || !venue.scheduledCancel)

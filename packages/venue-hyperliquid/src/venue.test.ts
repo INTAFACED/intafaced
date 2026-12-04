@@ -797,7 +797,7 @@ describe("the dead man's switch: one signed `scheduleCancel` (J-cex-spot-07, #13
     });
     return { venue, clock };
   }
-  /** svc-trade's record of the scheduled cancels signed through its door, as its store keeps them (#13209). */
+  /** svc-trade's record of the scheduled cancels signed through its door, as its store keeps them. */
   function signedLog() {
     const sent: { preparedAt: Date; intent: ScheduleCancelIntent; outcome: VenueSubmitOutcome | null }[] = [];
     return {

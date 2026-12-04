@@ -126,7 +126,7 @@ export interface PreparedActionStore {
 
   /**
    * The signed scheduled cancels (`schedule_cancel`) this person stored on `account`, oldest first, with the venue's
-   * answers: the record of the schedule for a venue that publishes no read of it (#13209).
+   * answers: the record of the schedule for a venue that publishes no read of it.
    */
   signedScheduledCancels(
     userId: string,
@@ -794,12 +794,22 @@ export class SqlPreparedActionStore implements PreparedActionStore {
       account.subAccount === null
         ? this.sql`(prepared #>> '{account,subAccount}') IS NULL`
         : this.sql`lower(prepared #>> '{account,subAccount}') = lower(${account.subAccount})`;
-    const rows = await this.sql<Row[]>`
+    const StoredRow = z.object({
+      user_id: z.string(),
+      business_key: z.string(),
+      created_at: z.date(),
+      prepared: z.unknown(),
+      signature: z.unknown(),
+      last_outcome: z.unknown(),
+    });
+    const rows = StoredRow.array().parse(
+      await this.sql`
       SELECT user_id, business_key, created_at, prepared, signature, last_outcome FROM trade.user_venue_actions
       WHERE user_id = ${userId} AND venue_id = ${account.venueId} AND signature IS NOT NULL AND kind = 'schedule_cancel'
         AND lower(prepared #>> '{account,owner}') = lower(${account.owner})
         AND ${subMatch}
-      ORDER BY created_at, business_key`;
+      ORDER BY created_at, business_key`,
+    );
     return rows.map(fromRow);
   }
 }

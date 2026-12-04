@@ -1277,7 +1277,7 @@ export class UserVenueDoor {
 
   /**
    * The scheduled cancels this person signed for `account` through this door, and the venue's answers, from the store
-   * (J-cex-spot-07, #13209): what a venue that publishes no read of its schedule answers the read from, so a restart or a
+   * (J-cex-spot-07): what a venue that publishes no read of its schedule answers the read from, so a restart or a
    * second instance reads the same schedule.
    */
   async signedScheduledCancels(principal: Principal, account: UserVenueAccount): Promise<SignedScheduledCancels> {

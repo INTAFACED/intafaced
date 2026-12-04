@@ -282,7 +282,6 @@ async function main(): Promise<void> {
  * printed, which is what such a tester sees; a lost or unreadable answer, or a read that disagrees, fails.
  */
 async function deadManProbe(venue: HyperliquidTestnetUserVenue, account: UserVenueAccount, wallet: ConformanceWallet): Promise<boolean> {
-  // svc-trade's record of what was signed and answered, which the venue's read answers from (#13209).
   const sent: { preparedAt: Date; intent: ScheduleCancelIntent; outcome: VenueSubmitOutcome | null }[] = [];
   const send = async (intent: VenueIntent) => {
     const prepared = await venue.prepare(account, wallet.signer, intent);

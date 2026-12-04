@@ -756,7 +756,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   /**
    * The account's scheduled cancel (J-cex-spot-07). Hyperliquid publishes no read of the schedule it holds, so the time
    * is the one in the last scheduled cancel the venue accepted, from `signed`: svc-trade's own record of the ones signed
-   * through its door, which outlives this process (#13209). Without that record, or while a signed change has no known
+   * through its door, which outlives this process. Without that record, or while a signed change has no known
    * answer, the schedule is not known, and the read refuses in words rather than guess. Once a time has passed, the
    * venue's order history says what it cancelled then: the orders it lists as `scheduledCancel` from that time on (one
    * `historicalOrders` read per time that came, kept).
@@ -779,37 +779,38 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     const came = (at: Date) => now >= at.getTime() + SCHEDULED_CANCEL_SETTLE_MS;
     const accepted = signed.accepted;
     const last = accepted.at(-1)?.cancelsAt ?? null;
-    // Each time that stood when it came: no later change was prepared before it.
-    const due = accepted.flatMap((c, i) => {
+    const stoodWhenItCame = accepted.flatMap((c, i) => {
       const at = c.cancelsAt;
       const next = accepted[i + 1];
       return at !== null && came(at) && (!next || next.preparedAt.getTime() > at.getTime()) ? [at.getTime()] : [];
     });
     return this.asOf({
       cancelsAt: last !== null && !came(last) ? last : null,
-      lastFired: due.length > 0 ? await this.lastFiring(account, due) : null,
+      lastFired: await this.lastFiring(account, stoodWhenItCame),
     });
   }
 
   /**
    * The last firing among the times `due` (oldest first): the orders the venue's history lists as `scheduledCancel` from
-   * the latest time it fired at to the next time; read once per latest time.
+   * the latest time it fired at to the next time; read once per latest time, none read when no time is due.
    */
   private async lastFiring(account: UserVenueAccount, due: readonly number[]): Promise<UserVenueScheduledCancel['lastFired']> {
+    const latest = due.at(-1);
+    if (latest === undefined) return null;
     const key = this.user(account);
-    const latest = due[due.length - 1]!;
     const kept = this.scheduledCancelFirings.get(key);
     if (kept && kept.due === latest) return kept.lastFired;
     const raw = arr(await this.info({ type: 'historicalOrders', user: key }), 'historical orders');
     const fired = latestEntryPerOrder(raw).flatMap((e) =>
       e.status === 'scheduledCancel' && typeof e.statusTimestamp === 'number' ? [e.statusTimestamp] : [],
     );
+    const windows = due.map((from, i) => ({ from, until: due[i + 1] ?? Number.POSITIVE_INFINITY })).reverse();
     let lastFired: UserVenueScheduledCancel['lastFired'] = null;
-    for (let i = due.length - 1; i >= 0 && lastFired === null; i--) {
-      const from = due[i]!;
-      const until = due[i + 1] ?? Number.POSITIVE_INFINITY;
+    for (const { from, until } of windows) {
       const then = fired.filter((t) => t >= from && t < until);
-      if (then.length > 0) lastFired = { firedAt: new Date(Math.max(...then)), canceled: then.length };
+      if (then.length === 0) continue;
+      lastFired = { firedAt: new Date(Math.max(...then)), canceled: then.length };
+      break;
     }
     this.scheduledCancelFirings.set(key, { due: latest, lastFired });
     return lastFired;
