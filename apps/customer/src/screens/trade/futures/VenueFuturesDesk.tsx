@@ -56,6 +56,7 @@ import {
   type VenueAccount,
 } from '../../../features/trade/venue/VenueKit';
 import { VenueSessionPanel, useDeskSession } from '../../../features/trade/venue/VenueSession';
+import { AllVenuesPositions } from '../../../features/trade/positions/AllVenuesPositions';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
 import { VenueRoutes } from './VenueRoutes';
@@ -167,6 +168,8 @@ export interface ChartLayers {
   orderLines: readonly ChartOrderLine[];
   owner: string | null;
   position: VenuePosition | null;
+  /** The positions read has no answer (loading, or failed with nothing kept): "no position" would be a guess. */
+  positionUnread: boolean;
   openOrders: number;
   /** Brings the ticket up on a side; with a fill, its size too, and with a price, a limit order there in review. */
   toTicket: (side: 'buy' | 'sell', fill?: TicketFill) => void;
@@ -175,6 +178,8 @@ export interface ChartLayers {
 /** The account's record the chart's layers are drawn from. */
 export interface AccountNow {
   positions: VenuePosition[];
+  /** False while the positions read has no answer: `positions` is then empty because nothing was read, not because none are held. */
+  positionsAnswered: boolean;
   orders: VenueOrder[];
   fills: VenueFill[];
 }
@@ -182,6 +187,7 @@ export interface AccountNow {
 const NONE = Object.freeze([]) as never[];
 const nowOf = (account: Pick<VenueAccount, 'positions' | 'openOrders' | 'fills'>): AccountNow => ({
   positions: account.positions.data?.value ?? NONE,
+  positionsAnswered: account.positions.data !== null,
   orders: account.openOrders.data?.value ?? NONE,
   fills: account.fills.data?.value ?? NONE,
 });
@@ -292,8 +298,24 @@ function Desk({
       </div>
     </div>
   );
+  if (!markets.data && !markets.failure)
+    return (
+      <div data-testid="if-futures" className="lt-stack" data-venue="on">
+        {alerts}
+        <div role="status" aria-busy="true" data-testid="venue-markets-reading">
+          <Skeleton shape="chart" />
+        </div>
+      </div>
+    );
   if (!markets.data && markets.failure && isVerifyFirst(markets.failure))
     return <UnverifiedDesk status={status} requested={requested} frame={frame} header={header} refused={refused} />;
+  if (!markets.data)
+    return (
+      <div data-testid="if-futures" className="lt-stack" data-venue="on">
+        {alerts}
+        <GatedList status={status} />
+      </div>
+    );
   return refused;
 }
 
@@ -536,7 +558,10 @@ function Contracts({
     flattenHold,
   };
   const look = useContext(ChartLookContext);
-  const layersFor = (shown: VenueMarket, { positions: positionsNow, orders: ordersNow, fills: fillsNow }: AccountNow): ChartLayers => {
+  const layersFor = (
+    shown: VenueMarket,
+    { positions: positionsNow, positionsAnswered, orders: ordersNow, fills: fillsNow }: AccountNow,
+  ): ChartLayers => {
     const heldThere = positionsNow.find((p) => p.symbol === shown.symbol && parseAmount(p.size) > 0n) ?? null;
     const position = positionsNow.find((p) => p.symbol === shown.symbol);
     return {
@@ -575,6 +600,7 @@ function Contracts({
       orderLines: openOrderLines(shown.symbol, position, ordersNow, look, t),
       owner,
       position: heldThere,
+      positionUnread: !positionsAnswered,
       openOrders: ordersNow.filter((o) => o.symbol === shown.symbol).length,
       toTicket: toTicketOn(shown),
     };
@@ -625,7 +651,7 @@ function Contracts({
     onBreakeven: (symbol: string) => void breakeven.run(symbol, 'row'),
     breakevenBusy: breakeven.busy,
     breakevenNote: (symbol: string) => breakeven.noteAt('row', symbol),
-    desk: { onTrade: toTicketField },
+    desk: { onTrade: toTicketField, allVenues: <AllVenuesPositions status={status} run={run} /> },
   });
   const question = betaRooms() ? <BetaMoveFromReads owner={owner} /> : null;
   const blotter = (
@@ -746,7 +772,7 @@ function AccountRow(base: AccountRowBase) {
   return (
     <VenueRiskRow
       {...base}
-      positions={now.positions}
+      positions={now.positionsAnswered ? now.positions : null}
       orders={now.orders}
       netAt={(p, price) => netAt(p, price, basisOf(p))}
       whyUnknown={(p) => {

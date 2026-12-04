@@ -215,6 +215,11 @@
   .pd-blotter .lt-table-scroll .lt-table thead th:first-child .lt-sort {
     padding-inline-start: 0.5714rem;
   }
+  /* With the table's settings key in the header's start corner, the first header keeps the redesign's start: its words,
+     16px + 8px in, already clear the 1.375rem key, so the kit's wider room for the key is not needed here. */
+  .pd-blotter .lt-table-view:has(.lt-table-tools[data-corner]) .lt-table[data-view] > thead > tr > th:first-child {
+    padding-inline-start: calc(1.1429rem - 1px);
+  }
   .pd-blotter [data-testid='venue-positions'] .lt-table :is(thead, tbody) tr {
     grid-template-columns: 6.5rem 3.5rem 4.5rem 5.5rem 5.5rem 7.5rem 5.5rem 7rem 7rem;
   }
