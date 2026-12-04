@@ -424,6 +424,7 @@ export function RoutedReview({
         {
           actionKey: keys.builderApproval(owner, status.builder.address, status.builder.feeBps, chosen.venueId, approvalDraft),
           venueId: chosen.venueId,
+          resendLostWithSameSignature: true,
         },
       );
       setApproving(answer);
