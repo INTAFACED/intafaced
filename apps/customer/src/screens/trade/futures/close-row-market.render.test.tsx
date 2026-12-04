@@ -281,7 +281,6 @@ describe('a position close is sent only after its review is confirmed', () => {
   });
 });
 
-// #13407: the box took any text, the key read "Close 150%" or "Close abc%", and a press did nothing and said nothing.
 describe('the Close key is off, with the reason beside it, unless the percent is a whole number from 1 to 100', () => {
   const RANGE = 'Enter a whole number from 1 to 100.';
   async function typed(value: string) {
