@@ -257,7 +257,7 @@ export function ProtectDialog({
    */
   async function refusalOnMarkNow(p: ProtectionView, trigger: string): Promise<Refusal | null> {
     if (p.triggerSource !== 'mark') return null;
-    const held = { kind: kindWords(t, p.kind).toLowerCase(), from: p.triggerPrice ?? '' };
+    const held = { kind: kindWords(t, p.kind).toLowerCase(), from: canonical(p.triggerPrice ?? '') };
     const read = await venue.markets();
     if (!read.ok) return { message: t('Move mark unread', { detail: read.message, ...held }), code: read.code ?? null };
     const mark = read.data.value.find((m) => m.symbol === p.symbol)?.mark;
@@ -267,7 +267,7 @@ export function ProtectDialog({
     if (!exitWrongSide(entry, leg, trigger, mark.value)) return null;
     const above = (leg === 'take_profit') === (entry === 'buy');
     return {
-      message: t(above ? 'Move wrong side above' : 'Move wrong side below', { mark: mark.value, ...held }),
+      message: t(above ? 'Move wrong side above' : 'Move wrong side below', { mark: canonical(mark.value), ...held }),
       code: 'trade.protection_wrong_side',
     };
   }
