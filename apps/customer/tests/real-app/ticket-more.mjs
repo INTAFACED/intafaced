@@ -7,7 +7,9 @@ export async function moreOrderOptions(ticket) {
     .getByRole('button', { name: /^Review (long|short)$/ })
     .first()
     .waitFor();
-  const key = ticket.getByRole('button', { name: 'More order options', exact: true });
-  if ((await key.count()) === 0) return;
-  if ((await key.getAttribute('aria-expanded')) !== 'true') await key.click();
+  // The key's name ends in its open-close mark (More order options +), so it is matched from its start.
+  const key = ticket.getByRole('button', { name: /^More order options\b/ });
+  if ((await key.count()) > 0 && (await key.getAttribute('aria-expanded')) !== 'true') await key.click();
+  // Either way the fields it keeps are shown now; a key this helper failed to find fails here, not steps later.
+  await ticket.getByRole('combobox', { name: 'Margin asset', exact: true }).waitFor();
 }
