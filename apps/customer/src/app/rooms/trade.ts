@@ -238,12 +238,13 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     hidden: true,
   },
   {
+    // The futures desk's address while it was being built: old links and bookmarks open the desk on the market they name.
     path: '/trade/perps',
-    title: 'Perpetuals',
-    description: 'Perpetual futures on your own venue account',
+    title: 'Futures',
+    description: 'Perpetual and dated contracts',
     door: 'Trade',
     area: 'trade',
-    screen: 'trade/perps',
+    alias: '/trade/futures',
     hidden: true,
   },
   {

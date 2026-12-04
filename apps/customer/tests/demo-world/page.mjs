@@ -27,8 +27,6 @@ export const DEMO_ROOMS = [
   { path: '/trade', signedIn: true },
   { path: '/trade/spot/PURR-USDC', signedIn: true },
   { path: '/trade/futures', signedIn: true },
-  // The new perp desk, hidden from the beta until /trade/futures is pointed at it: judged with the venue on too.
-  { path: '/trade/perps', signedIn: true },
   { path: '/money', signedIn: true },
   { path: '/uc/recharge', signedIn: true },
   { path: '/verification', signedIn: true },

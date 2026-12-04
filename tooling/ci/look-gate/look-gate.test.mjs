@@ -452,23 +452,23 @@ test('loading: a room still behind its loader after the wait fails as not settle
 });
 
 // #13124: the signed-in desk as a new tester opens it (signed in, no wallet in the browser, as perps-fit's openNewTester).
-// Before it, the gate drew /trade/perps only as the seeded trader with the TEST wallet connected, so a change to what a
+// Before it, the gate drew /trade/futures only as the seeded trader with the TEST wallet connected, so a change to what a
 // new tester sees there (#13111: the phone stack's order around the account panel's next step) reached no picture.
 test('the perp desk is drawn as a new tester too: signed in, with no wallet installed or connected, as its own room', () => {
   const node = 'http://127.0.0.1:1/demo-node';
-  const desk = venueTargets(['/trade/perps'], node);
-  const fresh = desk.find((t) => t.name === 'venue new-tester /trade/perps');
+  const desk = venueTargets(['/trade/futures'], node);
+  const fresh = desk.find((t) => t.name === 'venue new-tester /trade/futures');
   assert.ok(fresh, `no new tester's desk among ${desk.map((t) => t.name).join(', ')}`);
   assert.deepEqual(fresh.venue, { signedIn: true, node: null, wallet: false });
-  assert.equal(fresh.room, 'venue-new-tester-trade-perps');
+  assert.equal(fresh.room, 'venue-new-tester-trade-futures');
   assert.equal(fresh.customer, true);
-  assert.deepEqual(placeOf(fresh.name), { surface: 'customer', room: 'venue-new-tester-trade-perps' });
+  assert.deepEqual(placeOf(fresh.name), { surface: 'customer', room: 'venue-new-tester-trade-futures' });
   // The seeded trader's desk stays as it was: the TEST wallet on the demo node, connected on landing.
-  const trader = desk.find((t) => t.name === 'venue /trade/perps');
+  const trader = desk.find((t) => t.name === 'venue /trade/futures');
   assert.deepEqual(trader.venue, { signedIn: true, node, wallet: true });
   // A run narrowed to other rooms draws no desk.
   assert.equal(
-    venueTargets(['/money'], node).some((t) => t.path === '/trade/perps'),
+    venueTargets(['/money'], node).some((t) => t.path === '/trade/futures'),
     false,
   );
 });
