@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { direction, fmtAmount, fmtChangeLine, fmtPct, fmtPctPoints, fmtPrice, fmtUsd, fmtUsdChange, UNKNOWN } from './format';
+import { direction, fmtAmount, fmtChangeLine, fmtPct, fmtPctPoints, fmtPrice, fmtUsd, fmtUsdChange, priceAtTick, UNKNOWN } from './format';
 
 describe('fmtUsd', () => {
   it('shows 2 decimals with grouping', () => {
@@ -49,6 +49,18 @@ describe('fmtUsd', () => {
     expect(fmtUsd('')).toBe(UNKNOWN);
     expect(fmtUsd('abc')).toBe(UNKNOWN);
     expect(fmtUsdChange(null)).toBe(UNKNOWN);
+  });
+});
+
+describe('priceAtTick', () => {
+  it("rounds a worked-out price to its market's digits, adding none (#13410)", () => {
+    expect(priceAtTick('42428.2818565401', '1')).toBe('42428');
+    expect(priceAtTick('3670.1647058824', '0.1')).toBe('3670.2');
+    expect(priceAtTick('54000', '0.01')).toBe('54000');
+  });
+  it('keeps the price as sent when the tick is unknown or it would read 0', () => {
+    expect(priceAtTick('42428.2818565401', undefined)).toBe('42428.2818565401');
+    expect(priceAtTick('0.004', '0.01')).toBe('0.004');
   });
 });
 

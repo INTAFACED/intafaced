@@ -9,7 +9,7 @@
  */
 import { displayLocale, formatMoney, formatNumber, formatPercent } from '@intafaced/i18n';
 import { SCALE } from '@intafaced/money-math';
-import { dec, decOrNull, fractionDigits, ratio, roundScaled, toFixedString, type Scaled } from './decimal';
+import { dec, decOrNull, fractionDigits, ratio, roundScaled, str, toFixedString, type Scaled } from './decimal';
 import type { Decimal } from './types';
 
 export const UNKNOWN = '—';
@@ -104,6 +104,18 @@ export function fmtPrice(value: Maybe, tickSize: Maybe, options: LocaleOption = 
   if (rounded === 0n && abs !== 0n)
     return `${sign}${formatNumber(toFixedString(abs, 18).replace(/0+$/, ''), locale, { maxFractionDigits: 18 })}`;
   return `${sign}${formatNumber(toFixedString(rounded, places), locale, { minFractionDigits: places, maxFractionDigits: places })}`;
+}
+
+/**
+ * A price rounded to the number of decimals its market's tick has, ungrouped and with no padding: a worked-out price
+ * ("42428.2818565401" on tick 0.1) reads "42428.3". Unknown tick, or a non-zero price that would read 0: as sent.
+ */
+export function priceAtTick(value: Decimal, tickSize: Maybe): Decimal {
+  const parsed = dec(value);
+  const places = fractionDigits(tickSize);
+  if (parsed === null || places === null) return value;
+  const rounded = roundScaled(parsed, places);
+  return rounded === 0n && parsed !== 0n ? value : str(rounded);
 }
 
 export interface AmountOptions extends LocaleOption {

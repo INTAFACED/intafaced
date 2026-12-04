@@ -5,6 +5,7 @@ import { displayAmount } from '../../../shared/money';
 import type { VenueMarket } from '../../../features/trade/venue-api';
 import { TestMark } from '../../../features/trade/venue/VenueKit';
 import { fractionDigits } from '../../../data/decimal';
+import { fmtPctPoints, priceAtTick } from '../../../data/format';
 import { calculateVenueMargin, type VenueCalcResult } from './venue-calculator-logic';
 import { venueCalculatorCopy } from './venue-calculator-copy';
 import { percentOf } from './venue-risk-logic';
@@ -166,11 +167,17 @@ export function VenueCalculator({
                   : t('Tier not published', { venue: venueName }),
               },
               { label: t('Maintenance margin'), value: money(shown.result.maintenanceMargin, notPublished) },
-              { label: t('Liquidation price'), value: money(shown.result.liquidationPrice, notPublished) },
+              {
+                label: t('Liquidation price'),
+                value: money(
+                  shown.result.liquidationPrice === null ? null : priceAtTick(shown.result.liquidationPrice, market.tickSize),
+                  notPublished,
+                ),
+              },
               { label: t('P&L at exit'), value: money(shown.result.pnl, notEntered) },
               {
                 label: t('Return on margin'),
-                value: shown.result.roePercent === null ? notEntered : `${displayAmount(shown.result.roePercent, 2)}%`,
+                value: shown.result.roePercent === null ? notEntered : fmtPctPoints(shown.result.roePercent, { signed: false }),
               },
               {
                 label: t('Estimated fees'),

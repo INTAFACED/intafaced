@@ -5,6 +5,7 @@ import { Button, Segmented } from '@intafaced/ui/lit';
 import { Sheet, Table, TextField, type Column } from '@intafaced/ui/lit/templates';
 import { uiCopy } from '../../../shared/ui-copy';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
+import { priceAtTick } from '../../../data/format';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import {
   draftId,
@@ -338,6 +339,11 @@ function PositionsTable({
   // The open dialog, with the position as it was when it was opened: it stays open when the position closes.
   const [open, setOpen] = useState<{ kind: 'protect' | 'reverse'; position: VenuePosition } | null>(null);
   const liveOf = (symbol: string) => rows.find((r) => r.symbol === symbol && parseAmount(r.size) > 0n) ?? null;
+  const price = (row: VenuePosition, value: string, show = shown) => {
+    const text = priceAtTick(value, perps.find((m) => m.symbol === row.symbol)?.tickSize);
+    return <span title={show(text) === text ? value : undefined}>{show(text)}</span>;
+  };
+  const markPrice = (row: VenuePosition) => price(row, row.markPrice, (text) => text);
   const dialogMarket = open && open.position.symbol === market.symbol ? market : null;
   const sorting = useDeskSort('positions', rows, POSITION_SORT, Boolean(desk));
   const actions = (row: VenuePosition) => (
@@ -388,8 +394,14 @@ function PositionsTable({
       cell: (row) => shown(row.size),
       cellMarks: () => ({ 'data-cell': 'size' }),
     },
-    { key: 'entry', label: t('Entry'), align: 'end', cell: (row) => shown(row.entryPrice), cellMarks: () => ({ 'data-cell': 'entry' }) },
-    { key: 'mark', label: t('Mark'), align: 'end', cell: (row) => row.markPrice, cellMarks: () => ({ 'data-cell': 'mark' }) },
+    {
+      key: 'entry',
+      label: t('Entry'),
+      align: 'end',
+      cell: (row) => price(row, row.entryPrice),
+      cellMarks: () => ({ 'data-cell': 'entry' }),
+    },
+    { key: 'mark', label: t('Mark'), align: 'end', cell: markPrice, cellMarks: () => ({ 'data-cell': 'mark' }) },
     {
       key: 'unrealised',
       label: t('Unrealised'),
@@ -409,7 +421,7 @@ function PositionsTable({
       key: 'liquidation',
       label: t('Liquidation price'),
       align: 'end',
-      cell: (row) => <Known value={row.liquidationPrice} render={shown} />,
+      cell: (row) => <Known value={row.liquidationPrice} render={(x) => price(row, x)} />,
       cellMarks: () => ({ 'data-cell': 'liquidation' }),
     },
     { key: 'actions', label: '', cell: actions, cellMarks: () => ({ 'data-cell': 'actions' }) },
@@ -456,10 +468,10 @@ function PositionsTable({
                     {shown(row.size)}
                   </td>
                   <td className="lt-num" data-cell="entry">
-                    {shown(row.entryPrice)}
+                    {price(row, row.entryPrice)}
                   </td>
                   <td className="lt-num" data-cell="mark">
-                    {row.markPrice}
+                    {markPrice(row)}
                   </td>
                   <td className="lt-num" data-cell="unrealised">
                     {shown(row.unrealisedPnl)}
@@ -471,7 +483,7 @@ function PositionsTable({
                     {`${leverageTimes(row.leverageBps)}x ${t(`mode_${row.marginMode}`)}`}
                   </td>
                   <td className="lt-num" data-cell="liquidation">
-                    <Known value={row.liquidationPrice} render={shown} />
+                    <Known value={row.liquidationPrice} render={(x) => price(row, x)} />
                   </td>
                   <td>{actions(row)}</td>
                 </tr>

@@ -6,6 +6,7 @@ import { signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import {
   continueInWallet,
+  expectPositionPrice,
   openVenueDesk,
   sameDecimal,
   testDeposit,
@@ -223,7 +224,7 @@ test(`${J} #2 opens a position within the cap: the venue position with entry, ma
   await expect(row.locator('[data-cell="entry"]')).toHaveText(p.entryPrice);
   await expect(row.locator('[data-cell="mark"]')).toHaveText(p.markPrice);
   expect(p.liquidationPrice.known).toBe(true);
-  await expect(row.locator('[data-cell="liquidation"]')).toHaveText(p.liquidationPrice.value);
+  await expectPositionPrice(row.locator('[data-cell="liquidation"]'), owner, SYMBOL, p.liquidationPrice.value);
   run.write({ opened: { entry: p.entryPrice, mark: p.markPrice } });
 });
 
