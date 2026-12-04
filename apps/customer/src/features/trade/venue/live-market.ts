@@ -14,9 +14,9 @@ import { LinkedDepth } from '../depth';
 
 /** The intervals svc-ws streams candles for (svc-ws `MUX_INTERVALS`); any other interval stays on its poll. */
 export const LIVE_CANDLE_INTERVALS: readonly string[] = ['1m', '5m', '15m', '1h', '4h', '1d'];
-export const LIVE_RECONNECT_MS = 2_000;
+const LIVE_RECONNECT_MS = 2_000;
 /** A socket nobody watches any more is closed this long after the last panel left, so a market switch keeps it. */
-export const LIVE_LINGER_MS = 5_000;
+const LIVE_LINGER_MS = 5_000;
 
 export type LiveChannel =
   { readonly ch: 'book'; readonly market: string } | { readonly ch: 'candles'; readonly market: string; readonly interval: string };
