@@ -953,7 +953,7 @@ function LayoutPanel({
             {totals}
           </>
         ) : panel.type === 'account' ? (
-          <AccountInfo status={parts.status} owner={parts.owner} figures={totals} />
+          <AccountInfo status={parts.status} owner={parts.owner} nextStep={parts.nextStep} figures={totals} />
         ) : panel.type === 'depth' || panel.type === 'tape' ? (
           <WithLayers parts={parts} shown={shown}>
             {(layers) => (

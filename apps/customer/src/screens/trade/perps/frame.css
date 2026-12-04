@@ -157,6 +157,12 @@
 :where(.rd) .account-change .triangle {
   width: 0.5714rem;
 }
+:where(.rd) .account-step {
+  margin: 0.5714rem 1rem;
+}
+:where(.rd) .account-step:empty {
+  display: none;
+}
 :where(.rd) .account-note {
   margin: 0.5714rem 1rem;
   color: var(--lit-text-2);
