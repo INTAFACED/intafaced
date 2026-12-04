@@ -15,6 +15,10 @@
  * (DISPATCH_FULL) is also deferred while DISPATCH_CAP other hand-dispatched full runs run, and each of those, when it
  * ends, lets the deferred ones go too.
  *
+ * A pull request's run that finds the hourly API budget spent is deferred too (budgetSpent), targeted or not: its pick read
+ * nothing, so it would run only the CANARY, which the seal, judging its own pick, never accepts (#13110's run 47314023784
+ * did so on both attempts, 4 Dec 2026, and its seal asked for journeys no run had been given).
+ *
  *   REPO=owner/name [TARGETED=true] [DISPATCH_FULL=true RUN_ID=…] node tooling/ci/main-first.mjs   (writes deferred=true|false)
  *   REPO=owner/name node tooling/ci/main-first.mjs --release                                  (re-runs deferred runs)
  *   CI sets GH_TOKEN; run by hand, it reads through the logged-in gh (github-fetch.mjs).
@@ -38,6 +42,7 @@
 import { runJobs } from './run-jobs.mjs';
 import { realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { isBudgetResponse } from './api-budget.mjs';
 import { githubFetch, githubToken } from './github-fetch.mjs';
 
 export const WORKFLOW = 'real-app-journeys.yml';
@@ -148,6 +153,11 @@ export async function toRelease(runs, jobsOf, now = Date.now()) {
   return out;
 }
 
+/** Why a pull request's pick can't be trusted: GitHub answers one read (`ask()`, a Response) that the hourly budget is spent. */
+export async function budgetSpent(ask) {
+  return isBudgetResponse(await ask()) ? "GitHub's hourly API budget is spent, so what this pull request touches couldn't be read" : null;
+}
+
 async function api(repo, path, token, method = 'GET') {
   const res = await githubFetch(`https://api.github.com/repos/${repo}${path}`, {
     method,
@@ -167,9 +177,12 @@ const get = (repo, path, token) => api(repo, path, token);
  * (dispatchBusy), or null when this is not a hand-dispatched full run. A re-run (`attempt` past 1) is one the release let
  * go once main's shards were queued, and main's shards are then exactly the jobs still waiting, so it doesn't wait for
  * main again (it would defer every time, and nothing would release it until the next main run). The cap still holds.
- * A targeted run (`targeted`) never waits for main either: main's wait is for full runs only.
+ * A targeted run (`targeted`) never waits for main either: main's wait is for full runs only. `budget()` (budgetSpent, a
+ * pull request's run only) comes first and holds a re-run too: the pick is made afresh on each attempt.
  */
-export async function deferWhy({ attempt = 1, main, cap = null, targeted = false }) {
+export async function deferWhy({ attempt = 1, main, cap = null, targeted = false, budget = null }) {
+  const spent = budget ? await budget() : null;
+  if (spent) return spent;
   const why = targeted || Number(attempt) > 1 ? null : await main();
   return why || (cap ? await cap() : null);
 }
@@ -198,6 +211,16 @@ async function main() {
     deferWhy({
       attempt: RUN_ATTEMPT,
       targeted: TARGETED === 'true',
+      budget:
+        process.env.GITHUB_EVENT_NAME === 'pull_request'
+          ? () =>
+              budgetSpent(() =>
+                githubFetch(`https://api.github.com/repos/${REPO}`, {
+                  headers: { authorization: `Bearer ${GH_TOKEN}`, accept: 'application/vnd.github+json' },
+                  signal: AbortSignal.timeout(30_000),
+                }),
+              )
+          : null,
       main: async () => {
         const lists = await Promise.all(
           ['queued', 'in_progress'].map((s) =>
