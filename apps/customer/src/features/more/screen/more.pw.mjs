@@ -13,7 +13,7 @@ const tiles = [
   ['buy', '/trade/buy', 'Buy and sell', 'Buy crypto in a few steps'],
   ['convert', '/trade/convert', 'Convert', 'Swap one asset for another'],
   ['futures', '/trade/futures', 'Futures', 'Perpetual and dated contracts'],
-  ['trading-account', '/trade/account', 'Trading account', 'Your trading funds and venue transfers'],
+  ['trading-account', '/trade/futures?open=account', 'Trading account', 'Your trading funds and venue transfers'],
   ['activity', '/money/activity', 'Activity', 'Trades, orders and transfers'],
   ['pnl', '/money/pnl', 'Profit and loss', 'What your trades have made or lost'],
   ['orders', '/trade/orders', 'Order history', 'Past orders with their fills and fees'],

@@ -76,7 +76,7 @@ test(`${J} #1 in Simple then in Pro the dropdowns are complete: /bank is its own
       ['/trade/spot/BTC-USDT'],
       ['/trade/buy'],
       ['/trade/convert'],
-      ['/trade/account'],
+      ['/trade/futures?open=account'],
       ['/trade/margin', true],
       ['/trade/futures', true],
       ['/trade/options', true],

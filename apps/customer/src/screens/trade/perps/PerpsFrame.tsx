@@ -16,13 +16,14 @@ import { useUnverified } from '../../../features/trade/venue/public-reads';
 import { useRunning } from '../../../shared/running';
 import { layoutsCopy, refusalKey } from '../desk/saved-layouts-copy';
 import { useSession } from '../../../features/session/session';
+import { useLocation } from '../../../app/location';
 import { barSlot } from '../../../shared/bar-slots';
 import { useEventListener, useMediaQuery } from '../../../shared/outside';
 import { WithLayers, type DeskParts } from '../futures/VenueFuturesDesk';
 import { perpsCopy, presetNames } from './copy';
 import { DeskSettingsKey } from './DeskSettings';
 import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
-import { AccountEdit, AccountInfo } from './DeskAccount';
+import { AccountEdit, AccountInfo, AccountSheet, accountSheetAsked } from './DeskAccount';
 import { DeskIcon, type DeskIconName } from './desk-icons';
 import { DeskMarkets } from './DeskMarkets';
 import { AccountPnl, ClosedTrades } from './DeskPnl';
@@ -123,7 +124,8 @@ export function PerpsFrame(parts: DeskParts) {
     ),
   );
   const layout = activeLayout(state);
-  const desk = layout.desk;
+  const accountAsked = accountSheetAsked(useLocation());
+  const desk = accountAsked ? withAccountPanel(layout.desk, deskMarket) : layout.desk;
   const setDesk = (next: DeskWorkspaceV2) => setState((held) => withDesk(held, next));
   const applyLink = (change: LinkChange) => {
     setDesk(change.desk);
@@ -220,6 +222,7 @@ export function PerpsFrame(parts: DeskParts) {
           bell={bell}
         />
         <FloatingTicket float={ticket} room={layer} market={parts.market} box={ticketBox} />
+        <AccountSheet status={parts.status} owner={parts.owner} />
         {!order && ticket.spot
           ? createPortal(
               <section
@@ -973,6 +976,13 @@ function LayoutPanel({
     </Panel>
   );
 }
+
+/**
+ * The desk with an Account panel, for an address that asks for the trading account (`?open=account`, where `/trade/account`
+ * forwards): as it is when it has one, else with one added where Add panel puts it, kept once the person changes the layout.
+ */
+const withAccountPanel = (desk: DeskWorkspaceV2, deskMarket: DeskLinkContext): DeskWorkspaceV2 =>
+  desk.panels.some((panel) => panel.type === 'account') ? desk : addPanel(desk, 'account', deskMarket);
 
 /** The panel that holds the risk totals and the flatten hold: the account's, else the first of these the desk has. */
 const totalsHost = (desk: DeskWorkspaceV2) =>
