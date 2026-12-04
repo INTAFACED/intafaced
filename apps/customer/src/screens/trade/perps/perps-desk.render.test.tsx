@@ -482,6 +482,16 @@ const drawnText = (scope: Element) =>
 const entries = (selectors as { entries: Entry[] }).entries.filter((e) => !(e.name ?? '').includes('${'));
 
 describe('/trade/perps, the new perp desk', () => {
+  it('with no wallet, the account panel carries the key that makes one; with a wallet, it is gone (#12856)', () => {
+    const keys = () => [...host.querySelectorAll('[data-testid="perps-account"] :is(a, button)')].map(textOf);
+    mockState.owner = null;
+    render(perps());
+    expect(keys()).toContain('Make a wallet to trade');
+    mockState.owner = '0x1111111111111111111111111111111111111111';
+    act(() => root!.render(<PerpsScreen key="connected" path="/trade/perps" search="?symbol=BTC-PERP" params={{}} />));
+    expect(keys()).not.toContain('Make a wallet to trade');
+  });
+
   it('shows on its default preset every name of the selector contract that today’s venue desk shows, none in a hidden tab', () => {
     render(today());
     const shownToday = entries.filter((e) => found(host, e));
