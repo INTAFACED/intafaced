@@ -54,7 +54,7 @@ export async function deviceKeyByFingerprint(fingerprint: string): Promise<Store
   return ((await run('readonly', (store) => store.get(fingerprint))) as StoredDeviceKey | undefined | null) ?? null;
 }
 
-/** Name a kept key by the id identity gave it. */
+/** Name a kept key by the id identity gave it: at the add, and again on each read, as a lost add reply leaves it unnamed. */
 export async function nameDeviceKey(fingerprint: string, keyId: string): Promise<void> {
   const key = await deviceKeyByFingerprint(fingerprint);
   if (key && key.keyId !== keyId) await saveDeviceKey({ ...key, keyId });

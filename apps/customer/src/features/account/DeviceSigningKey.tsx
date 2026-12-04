@@ -47,7 +47,9 @@ export function DeviceSigningKey() {
     if (!userId) return { ok: true as const, data: null };
     const view = await api.call(IDENTITY_DEVICE_KEY_VIEW, undefined, { signal });
     if (!view.ok) return view;
-    const here = view.data.key ? (await deviceKeyById(view.data.key.id)) !== null : false;
+    const { key } = view.data;
+    if (key) await nameDeviceKey(key.fingerprint, key.id);
+    const here = key ? (await deviceKeyById(key.id)) !== null : false;
     return { ok: true as const, data: { ...view.data, here } };
   }, `device-signing-key:${userId}`);
 
@@ -88,7 +90,10 @@ export function DeviceSigningKey() {
         : approval;
       if (answer.ok && answer.data.key) await nameDeviceKey(fingerprint, answer.data.key.id);
       if (!mounted.current) return;
-      if (!answer.ok) return setFailure(answer);
+      if (!answer.ok) {
+        if (approval.ok) reload();
+        return setFailure(answer);
+      }
       setMaking(false);
       setNote(t('made'));
       reload();
