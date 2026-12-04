@@ -425,3 +425,11 @@ function canonical(value) {
 }
 /** The payload hash svc-trade binds an operator's two-person change to (`sha256:` over the canonical body). */
 export const tradePayloadHash = (body) => `sha256:${createHash('sha256').update(canonical(body)).digest('hex')}`;
+
+/**
+ * An action signed by what signs it: on the simulator (`sessionVenue` false) the wallet's "Check before you sign" sheet
+ * is passed; on Hyperliquid (live or replayed) the trading session key signed it already, so no sheet opens.
+ */
+export async function signedByWhatSigns(page, sessionVenue) {
+  if (!sessionVenue) await continueInWallet(page);
+}
