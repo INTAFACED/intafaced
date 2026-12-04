@@ -32,9 +32,9 @@ const inWindow = (el: Element | null | undefined) => {
 
 /**
  * Whether an order opens the ticket over the desk, and where. It does when the layout has no Order panel or that panel is
- * below the window; a phone's panels stack, so there the page scrolls to the panel instead.
+ * outside the window; on a phone the stylesheet places it, along the window's foot.
  */
-export function useFloatingTicket(room: React.RefObject<HTMLDivElement | null>, panel: string | undefined, addPanel: () => void) {
+export function useFloatingTicket(room: React.RefObject<HTMLDivElement | null>, panel: string | undefined) {
   const [spot, setSpot] = useState<Spot | null>(null);
   const [open, setOpen] = useState(false);
   const { id, key } = usePopover(open, () => setOpen(false));
@@ -42,10 +42,6 @@ export function useFloatingTicket(room: React.RefObject<HTMLDivElement | null>, 
   const show = () => {
     const el = room.current;
     if (open || !el) return;
-    if (el.clientWidth < STACKED_BELOW) {
-      if (!panel) addPanel();
-      return;
-    }
     if (panel && inWindow(el.querySelector(`[data-panel="${CSS.escape(panel)}"]`))) return;
     const now = document.activeElement;
     key.current = now instanceof HTMLButtonElement ? now : null;
@@ -93,6 +89,7 @@ export function FloatingTicket({
         onPointerDown={(e) => {
           const ticket = e.currentTarget.parentElement;
           if (e.button !== 0 || !ticket || !room.current || (e.target as Element).closest('button')) return;
+          if (room.current.clientWidth < STACKED_BELOW) return;
           e.currentTarget.setPointerCapture?.(e.pointerId);
           const at = ticket.getBoundingClientRect();
           setHeld({ start: e.clientX - at.left, top: e.clientY - at.top });

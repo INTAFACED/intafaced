@@ -59,6 +59,9 @@ const same = (a: unknown, b: unknown) => text(a) === text(b);
 /** The time of a change nobody timed: the device's copy of a layout the account no longer has at all. */
 const UNTIMED = new Date(0).toISOString();
 
+/** Identity's refusals of a list holding more layouts than the account may keep. */
+const OVER_CAP: ReadonlySet<string> = new Set(['identity.desk_layout_cap_exceeded', 'identity.desk_layout_cap_unset']);
+
 /** The account's list with this device's changes in it. Run again on a newer list, it gives the same change there. */
 function mergeLayouts(stored: DeskPerpsValue | undefined, copy: DeviceCopy): DeskPerpsValue {
   const before = stored?.layouts ?? [];
@@ -234,28 +237,36 @@ export function createLayoutsBook({
     return record;
   };
 
+  const problemWriting = async (base: NonNullable<typeof record>, sent: DeviceCopy): Promise<LayoutsView['problem']> => {
+    if (same(mergeLayouts(base.value.perps, sent), base.value.perps)) return null;
+    const put = (value: DeskLayoutsValue) => ({ ...value, perps: mergeLayouts(value.perps, sent) });
+    const written = await rebaseAndWrite(base, io!, put, EMPTY_DESK_LAYOUTS);
+    if (written.record) record = written.record;
+    if (written.outcome.ok) return null;
+    if (written.outcome.code === REPLY_UNKNOWN) {
+      const found = await latest();
+      if (found && same(mergeLayouts(found.value.perps, sent), found.value.perps)) return null;
+    }
+    return { kind: 'unsaved', code: written.outcome.code };
+  };
+
   const save = async () => {
     clearTimeout(saving);
     if (!io || writing || !copy) return;
     writing = true;
     const sent = copy;
-    let problem: LayoutsView['problem'] = null;
+    let saved: Pending | null = null;
     const base = record ?? (await latest());
-    if (!base) problem = { kind: 'unread' };
-    else if (!same(mergeLayouts(base.value.perps, sent), base.value.perps)) {
-      const put = (value: DeskLayoutsValue) => ({ ...value, perps: mergeLayouts(value.perps, sent) });
-      const written = await rebaseAndWrite(base, io, put, EMPTY_DESK_LAYOUTS);
-      if (written.record) record = written.record;
-      if (!written.outcome.ok) {
-        problem = { kind: 'unsaved', code: written.outcome.code };
-        if (written.outcome.code === REPLY_UNKNOWN) {
-          const found = await latest();
-          if (found && same(mergeLayouts(found.value.perps, sent), found.value.perps)) problem = null;
-        }
-      }
+    let problem: LayoutsView['problem'] = base ? await problemWriting(base, sent) : { kind: 'unread' };
+    if (!problem) saved = sent.pending;
+    else if (base && problem.kind === 'unsaved' && OVER_CAP.has(problem.code)) {
+      const editsAndDeletions = Object.fromEntries(Object.entries(sent.pending).filter(([, change]) => change.op !== 'new'));
+      const withoutNewLayouts = await problemWriting(record ?? base, { ...sent, pending: editsAndDeletions });
+      if (!withoutNewLayouts) saved = editsAndDeletions;
+      else if (withoutNewLayouts.kind !== 'unsaved' || !OVER_CAP.has(withoutNewLayouts.code)) problem = withoutNewLayouts;
     }
     writing = false;
-    if (!problem) adopt(sent.pending);
+    if (saved) adopt(saved);
     show({ problem });
     if (Object.entries(copy.pending).some(([id, change]) => change !== sent.pending[id])) later();
   };

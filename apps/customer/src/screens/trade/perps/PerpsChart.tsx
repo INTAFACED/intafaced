@@ -7,6 +7,7 @@ import { DecimalInput, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { dateTimeFormatter, localeTime } from '@intafaced/i18n/display';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
 import { usePreferences } from '../../../shared/preferences';
+import { useUnverified } from '../../../features/trade/venue/public-reads';
 import { useFreshAsOf, useFreshStep, useVenueRead } from '../../../features/trade/venue/shared-read';
 import { useDeviceSetting } from '../../../features/trade/hooks';
 import { ReadProblem, TestMark, VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
@@ -84,7 +85,9 @@ export interface ChartView {
   picked: ChartInterval;
 }
 export type ChartViewState = readonly [ChartView, (next: ChartView) => void];
-const FIRST_VIEW: ChartView = { range: null, picked: '15m' };
+const FIRST_VIEW: ChartView = { range: null, picked: '5m' };
+/** The candles the chart opens on, as the redesign's does; a range shows its whole span. */
+const OPENS_ON = 100;
 const VIEW_KEY = 'intafaced.customer.perps.chart-view.v1:';
 
 const isChartView = (value: unknown): value is ChartView =>
@@ -152,7 +155,7 @@ export function PerpsChart({
   /** The panel's name, when the layout has two charts ("Chart 2"); absent, "Chart". */
   name?: string;
   testId?: string;
-  /** Whether the book and trades column starts open: a half-width chart (Two charts) starts it closed. */
+  /** Whether the book and trades column is open until the person opens or closes it: not while the panel can't hold both. */
   bookStartsOpen?: boolean;
   /**
    * The interval and range, held by the panel around the chart: the chart mounts afresh on each market, and a market
@@ -166,7 +169,8 @@ export function PerpsChart({
   const { timeZone } = usePreferences();
   const ownView = useChartView(testId);
   const [{ range, picked }, setView] = heldView ?? ownView;
-  const [bookOpen, setBookOpen] = useState(bookStartsOpen);
+  const [bookPicked, setBookOpen] = useState<boolean | null>(null);
+  const bookOpen = bookPicked ?? bookStartsOpen;
   const bookId = useId();
   const menuId = useId();
   const [host, setHost] = useState<ChartHost | null>(null);
@@ -199,6 +203,7 @@ export function PerpsChart({
   const symbol = market.symbol;
   const { interval, limit } = range ? rangeRead(range, Date.now()) : { interval: picked, limit: CANDLE_LIMIT };
   const candleKey = `venue-candles:${symbol}:${interval}${limit === CANDLE_LIMIT ? '' : `:${limit}`}`;
+  const unverified = useUnverified();
   const candles = useVenueRead((signal) => venue.candles(symbol, interval, limit, signal), candleKey, VENUE_POLL_MS);
   const clockOffsetMs = useReadClock(candles.data?.asOf ?? null);
   const tape = useVenueRead((signal) => venue.trades(symbol, TAPE_ROWS, signal), `venue-tape:${symbol}`, VENUE_POLL_MS);
@@ -251,6 +256,7 @@ export function PerpsChart({
   const tickerRead = useVenueTickers();
   const tickers = useMemo(() => venuePrices(tickerRead), [tickerRead]);
   const latest = chart?.[chart.length - 1];
+  const lastPrice = last?.price ?? (unverified ? latest?.c : undefined);
   const ticker = tickers.status === 'ready' ? tickers.data[symbol] : undefined;
   const dayDiff = ticker?.change24h ?? null;
   const dayPct = ticker?.changePct24h ?? null;
@@ -303,7 +309,7 @@ export function PerpsChart({
         />
         <ChartSearch head={head} />
         <span className="chart-price" aria-label={t('Last price')} data-testid="perps-chart-last" data-trade-id={last?.tradeId}>
-          {last ? displayAmount(last.price) : t('No print')}
+          {lastPrice ? displayAmount(lastPrice) : t('No print')}
         </span>
         {change ? (
           <span className="chart-change" data-direction={change.direction} title={t('Change name')} data-testid="perps-chart-change">
@@ -334,7 +340,7 @@ export function PerpsChart({
             aria-expanded={bookOpen}
             aria-controls={bookId}
             data-testid="venue-book-tape-toggle"
-            onClick={() => setBookOpen((open) => !open)}
+            onClick={() => setBookOpen(!bookOpen)}
           >
             <RdIcon name="book" />
           </Button>
@@ -382,7 +388,7 @@ export function PerpsChart({
               </span>
               <div className="ohlc" ref={setReadout} />
             </div>
-            <ReadProblem failure={candles.failure ?? tape.failure} venueName={venueName} />
+            <ReadProblem failure={candles.failure ?? (unverified ? null : tape.failure)} venueName={venueName} />
             <div className="chart-body">
               {chart === null && candles.failure ? (
                 <StateBlock kind="empty" title={t('No chart from venue', { venue: venueName })} body={candles.failure.message} />
@@ -398,7 +404,7 @@ export function PerpsChart({
                   mode={look.mode}
                   colourToken={chartColourToken(look)}
                   interval={interval}
-                  resetKey={`${symbol}:${interval}:${limit}`}
+                  resetKey={`${symbol}:${interval}:${limit}:${range ?? ''}`}
                   tickSize={market.tickSize}
                   orderLines={chartLines}
                   fills={[]}
@@ -408,6 +414,8 @@ export function PerpsChart({
                   symbol={symbol}
                   view={switches}
                   legendAt={readout}
+                  bare
+                  opensOn={range ? undefined : OPENS_ON}
                 />
               )}
               <CandleCountdown host={host} bars={chart ?? NO_BARS} interval={interval} offsetMs={clockOffsetMs} />
@@ -544,6 +552,7 @@ export function BookColumn({
     setSize(formatAmount(next < lot ? lot : next));
   };
   const pick = (price: string, side: 'ask' | 'bid') => layers.toTicket(side === 'ask' ? 'buy' : 'sell', { price, size });
+  const unverified = useUnverified();
   const book = useVenueRead((signal) => venue.book(symbol, BOOK_DEPTH, signal), `venue-book:${symbol}`, VENUE_POLL_MS);
   const tape = useVenueRead((signal) => venue.trades(symbol, TAPE_ROWS, signal), `venue-tape:${symbol}`, VENUE_POLL_MS);
   const bookAt = useFreshAsOf(book.data);
@@ -622,7 +631,7 @@ export function BookColumn({
       />
     ) : (
       <p className="lt-note" role="status">
-        {t('Reading the venue')}
+        {unverified && tape.failure ? tape.failure.message : t('Reading the venue')}
       </p>
     );
   return (
@@ -686,7 +695,7 @@ export function BookColumn({
           onChange={(x) => setTab(x as typeof tab)}
         />
       )}
-      <ReadProblem failure={book.failure ?? tape.failure} venueName={venueName} />
+      <ReadProblem failure={book.failure ?? (unverified ? null : tape.failure)} venueName={venueName} />
       {only ? (
         tab === 'book' ? (
           ladder
@@ -744,6 +753,7 @@ function PnlHead({ market, layers }: { market: VenueMarket; layers: ChartLayers 
   const { hideBalances } = useDeskView();
   const owner = layers.owner;
   const history = useAccountHistory(owner, 'day');
+  if (useUnverified()) return null;
   if (!owner)
     return (
       <p className="lt-note pdc-pnl" data-testid="perps-book-pnl">
