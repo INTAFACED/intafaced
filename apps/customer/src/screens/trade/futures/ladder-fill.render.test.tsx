@@ -9,6 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { VenueFuturesDesk, type DeskParts } from './VenueFuturesDesk';
 import type { ChartLayers } from './VenueFuturesDesk';
+import { parseAmount } from '../../../shared/money';
+import { BookColumn } from '../perps/PerpsChart';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -53,6 +55,24 @@ vi.mock('../../../features/trade/venue/shared-read', async (original) => ({
           asOf: ASOF,
           value: { symbol: key.slice('best:'.length), ...bestOf(key.slice('best:'.length)) },
           slippageCapBps: { known: true, value: '50' },
+        },
+        failure: null,
+        reload: vi.fn(),
+      };
+    if (key === 'venue-book:BTC-PERP')
+      return {
+        data: {
+          asOf: ASOF,
+          value: {
+            asks: [
+              { price: '62500', amount: '1' },
+              { price: '62600', amount: '1' },
+            ],
+            bids: [
+              { price: '62499', amount: '1' },
+              { price: '58000', amount: '1' },
+            ],
+          },
         },
         failure: null,
         reload: vi.fn(),
@@ -281,6 +301,81 @@ describe('a price picked on the perp desk’s book ladder', () => {
     expect(preview).not.toHaveBeenCalled();
     expect(review()).toBeNull();
     expect(run).not.toHaveBeenCalled();
+  });
+});
+
+describe('the book’s starting size', () => {
+  const FINE: VenueMarket = { ...BTC, lotSize: '0.00001', minOrderNotional: '10', mark: { known: true, value: '62500' } };
+  const layers = (p: DeskParts): ChartLayers => ({
+    orders: undefined,
+    lines: [],
+    orderLines: [],
+    owner: null,
+    position: null,
+    openOrders: 0,
+    toTicket: p.toTicketOn(p.market),
+  });
+  const draw = () => {
+    mockState.markets = [FINE];
+    mockState.best = { bid: '62499', ask: '62500' };
+    root = createRoot(host);
+    const mounted = root;
+    const frame = (p: DeskParts) => (
+      <>
+        <BookColumn id="book" market={p.market} venueName="TEST Venue" layers={layers(p)} />
+        {p.ticket}
+      </>
+    );
+    act(() => mounted.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={frame} />));
+  };
+  const bookSize = () => host.querySelector<HTMLInputElement>('[data-testid="perps-book-size"] input')!;
+  const price = (text: string) =>
+    [...host.querySelectorAll('[data-testid="perps-book-price"]')].find((p) => p.textContent === text)!.querySelector('button')!;
+  const bookKey = (name: string) => host.querySelector<HTMLButtonElement>(`[data-testid="venue-book-tape"] [aria-label="${name}"]`)!;
+
+  // 10 USDC at 62,500 is exactly 16 lots; at the best bid, 62,499, it takes 17, and at 58,000 18.
+  it.each([
+    ['62,500', 'buy', '62500', '0.00016'],
+    ['62,499', 'sell', '62499', '0.00017'],
+    ['58,000', 'sell', '58000', '0.00018'],
+  ])('a press on %s with the untouched size places the smallest order the venue takes there', async (text, side, at, amount) => {
+    draw();
+    expect(bookSize().value).toBe('0.00017');
+    await press(price(text));
+    expect(preview.mock.calls[0]![1]).toMatchObject({ side, type: 'limit', price: at, amount });
+    // As the venue does: an order worth less than 10 USDC is refused.
+    run.mockImplementation(async (order: { price: string; amount: string }) => ({
+      kind: 'outcome',
+      outcome: {
+        definite: true,
+        accepted: parseAmount(order.price) * parseAmount(order.amount) >= parseAmount('10') * parseAmount('1'),
+        legs: [],
+      },
+    }));
+    await press(button(review()!, side === 'buy' ? 'Open long' : 'Open short'));
+    expect(run.mock.calls[0]![0]).toMatchObject({ kind: 'place_order', side, price: at, amount });
+    expect(await run.mock.results[0]!.value).toMatchObject({ outcome: { accepted: true } });
+  });
+
+  it('lowered one lot below it, the press is refused in words and nothing is asked or sent', async () => {
+    draw();
+    await press(bookKey('Less BTC'));
+    expect(bookSize().value).toBe('0.00016');
+    await press(price('62,499'));
+    expect(ticket().querySelector('[data-code="trade.below_min_notional"]')?.textContent).toBe(
+      'Under the venue’s smallest order: 0.00017 BTC, which is 10.62483 USDC at this price. Nothing was sent.',
+    );
+    expect(preview).not.toHaveBeenCalled();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('a market buy is held to the minimum at the book, not at its higher worst price', async () => {
+    draw();
+    await press(bookKey('Less BTC'));
+    await press(host.querySelector<HTMLButtonElement>('[data-testid="perps-book-long"]')!);
+    await press(button(ticket(), 'Review long'));
+    expect(ticket().querySelector('[data-code="trade.below_min_notional"]')).not.toBeNull();
+    expect(preview).not.toHaveBeenCalled();
   });
 });
 

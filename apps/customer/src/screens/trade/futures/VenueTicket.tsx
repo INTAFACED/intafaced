@@ -43,7 +43,7 @@ import { useEntryExits } from './EntryExits';
 import { venueProtectCopy } from './venue-protect-copy';
 import { NotOfferedChips } from '../desk/VenueOrderOptions';
 import { ticketSummary } from './ticket-summary';
-import { sizeBelowMinimum, sizeFromValue, sizingPrice, type ValueSize } from './value-size';
+import { minimumPrice, sizeBelowMinimum, sizeFromValue, sizingPrice, type ValueSize } from './value-size';
 import { centsUp, marginShortfall, openingShare, type OpeningOrder } from './margin-short';
 import { sizeFromRisk, type RiskFees, type RiskSize } from './risk-strip';
 import { ChecklistSettings, ChecklistTicks } from './PreTradeChecklist';
@@ -278,7 +278,7 @@ export function Ticket({
       ? null
       : sizeBelowMinimum({
           size,
-          price: sizingPrice(type, side, entry, best.data?.value.bid ?? null),
+          price: minimumPrice(type, entry, best.data?.value.bid ?? null),
           lot: market.lotSize,
           minNotional: market.minOrderNotional ?? null,
         });
@@ -532,7 +532,8 @@ export function Ticket({
       }
     }
 
-    const sizedAt = sizingPrice(type, side, effectivePrice, now?.ok ? now.data.value.bid : (best.data?.value.bid ?? null));
+    const bidNow = now?.ok ? now.data.value.bid : (best.data?.value.bid ?? null);
+    const sizedAt = sizingPrice(type, side, effectivePrice, bidNow);
     const boughtNow = value === null ? null : sizeOfValue(value, sizedAt);
     if (boughtNow && !boughtNow.ok) {
       if (boughtNow.reason !== 'below_minimum') return setProblem(v(boughtNow.reason === 'no_value' ? 'Enter amount' : 'Enter price'));
@@ -543,7 +544,12 @@ export function Ticket({
     const smallNow =
       boughtNow || sized || reduceOnly
         ? null
-        : sizeBelowMinimum({ size: askedSize, price: sizedAt, lot: market.lotSize, minNotional: market.minOrderNotional ?? null });
+        : sizeBelowMinimum({
+            size: askedSize,
+            price: minimumPrice(type, effectivePrice, bidNow),
+            lot: market.lotSize,
+            minNotional: market.minOrderNotional ?? null,
+          });
     if (smallNow) {
       setProblemCode('trade.below_min_notional');
       return setProblem(`${belowMinimumText(t, smallNow, market)} ${t('Nothing sent')}`);

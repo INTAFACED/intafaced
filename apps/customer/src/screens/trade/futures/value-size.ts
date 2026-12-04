@@ -22,6 +22,14 @@ export function sizingPrice(type: 'limit' | 'market', side: 'buy' | 'sell', pric
   return bid !== null && best !== null && (worst === null || best > worst) ? bid : price;
 }
 
+export function minimumPrice(type: 'limit' | 'market', price: string, bid: string | null): string {
+  return type === 'market' && bid !== null && positive(bid) !== null ? bid : price;
+}
+
+export function smallestSize(price: string | null, lot: string, minNotional: string | null): string {
+  return price === null || positive(price) === null ? lot : smallestOrder(price, lot, positive(minNotional)).minSize;
+}
+
 export function sizeFromValue(input: { value: string; price: string | null; lot: string; minNotional: string | null }): ValueSize {
   const { value, price, lot, minNotional } = input;
   if (positive(value) === null) return { ok: false, reason: 'no_value' };
