@@ -45,7 +45,8 @@ import { OneClickBar } from './OneClick';
 import { floorToLot } from './order-math';
 import type { Reference, Side } from './order-math';
 import { EmailProofNotice } from '../../../features/account/EmailProofNotice';
-import { useVenueMode } from '../../../features/trade/use-venue-mode';
+import { useVenueMode, type VenueMode } from '../../../features/trade/use-venue-mode';
+import { useVenueLoading } from '../../../features/trade/venue-loading';
 import { VenueSpotGate } from './VenueSpotGate';
 
 function PairPicker({ selected }: { selected: string }) {
@@ -357,14 +358,15 @@ function Desk({ market, markets, side }: { market: DeskMarket; markets: DeskMark
 /** The desk with its data in: a ready room (each panel says its own loading, stale or refused state). */
 const READY: RoomState = { kind: 'ready' };
 
-function DeskSkeleton() {
+function DeskSkeleton({ venue = { mode: 'checking' } }: { venue?: VenueMode }) {
   const { t } = deskCopy.useCopy();
+  const loading = useVenueLoading(venue);
   return (
     <div data-testid="if-desk" role="status" aria-busy="true">
       <DeskTemplate
         title={t('Spot desk')}
         mode="pro"
-        state={{ kind: 'loading' }}
+        state={loading}
         instrument={
           <div data-testid="dk-ticker">
             <Skeleton shape="figure" />
@@ -406,7 +408,7 @@ export default function TradeDeskScreen(props: ScreenProps) {
   const venue = useVenueMode();
   // While venue mode is still being read, a neutral skeleton: never today's desk, which could take a custodial order in
   // the window before the venue desk appears.
-  if (venue.mode === 'checking') return <DeskSkeleton />;
+  if (venue.mode === 'checking') return <DeskSkeleton venue={venue} />;
   const today = <TodayDeskScreen {...props} />;
   if (venue.mode !== 'on') return today;
   return <VenueSpotGate mode={venue} pair={normalizePair(props.params.pair ?? defaultDeskPair)} search={props.search} fallback={today} />;

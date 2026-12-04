@@ -29,7 +29,8 @@ import { DeskNews } from './DeskNews';
 import { useNewsUnseen } from './desk-news';
 import { collateralOf } from './day-results';
 import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
-import { AccountDailyLoss, AccountEdit, AccountInfo, AccountSheet, accountSheetAsked } from './DeskAccount';
+import { AccountDailyLoss, AccountEdit, AccountInfo, AccountSheet } from './DeskAccount';
+import { accountSheetAsked } from './account-sheet-address';
 import { DeskIcon, type DeskIconName } from './desk-icons';
 import { DeskMarkets } from './DeskMarkets';
 import { AccountPnl, ClosedTrades } from './DeskPnl';
@@ -45,7 +46,7 @@ import { BookColumn, PerpsChart, settingsOfView, useChartView, viewOfSettings, t
 import { askedToOpen, usePopover } from './popover';
 import { PLACE_PANEL, useDeskPlace } from './places';
 import { PanelKeysProvider } from './panel-keys';
-import { useSearchKey, useTradingKeys } from './trading-keys';
+import { dialogOpen, useSearchKey, useTradingKeys } from './trading-keys';
 import {
   activeLayout,
   addPanel,
@@ -426,10 +427,11 @@ function usePanelBoxes() {
 
 /**
  * The layout keys (S08): Option or Alt with ← and → for the previous and next layout, 1 to 8 to jump to one, N for a
- * new one. Not while the person is typing in a field.
+ * new one. Not while the person is typing in a field, nor while a dialog is open over the desk: an order review open
+ * would otherwise lose its place as the layout moved the order panel under it, and with it its modality.
  */
 function layoutKey(e: KeyboardEvent, move: (update: (held: PerpLayouts) => PerpLayouts) => void, setAdding: (open: boolean) => void) {
-  if (!e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || typing(e.target)) return;
+  if (!e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || typing(e.target) || dialogOpen(e.target, document)) return;
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
     e.preventDefault();
     move((held) => cycle(held, e.key === 'ArrowRight' ? 1 : -1));
@@ -697,7 +699,7 @@ function RenameDialog({ layout, close, rename }: { layout: PerpLayout; close: ()
   const [name, setName] = useState(layout.name);
   const [refused, setRefused] = useState<Refusal | null>(null);
   const words =
-    refused && refused in REFUSAL_WORDS ? t(REFUSAL_WORDS[refused as keyof typeof REFUSAL_WORDS], { max: LAYOUT_NAME_MAX }) : undefined;
+    refused && refused in REFUSAL_WORDS ? t(REFUSAL_WORDS[refused as keyof typeof REFUSAL_WORDS], { count: LAYOUT_NAME_MAX }) : undefined;
   return (
     <Dialog title={t('Rename title', { name: layout.name })} closeLabel={t('Close')} onClose={close} data-testid="perps-rename">
       <form
