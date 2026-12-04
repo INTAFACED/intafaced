@@ -408,7 +408,7 @@ function DataPage(parts: Parts) {
 
 function TradingPage(parts: Parts) {
   const { t, chart, look } = parts;
-  const { openOrders, openPositions, orderKinds } = chart.look;
+  const { openOrders, orderKinds } = chart.look;
   return (
     <>
       <div className="lo-settings-part">

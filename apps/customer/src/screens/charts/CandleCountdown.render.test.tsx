@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The countdown under the price label, or in its place with the label off: its own setting (#13058), placed by the chart's own paint,
+// The countdown under the price label, or in its place with the label off: its own setting, placed by the chart's own paint,
 // and redrawn each second without a call to the chart.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';

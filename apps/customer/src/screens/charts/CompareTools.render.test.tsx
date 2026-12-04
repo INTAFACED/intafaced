@@ -107,7 +107,7 @@ describe('compare lines', () => {
   it('keeps the remaining line drawn with its own data after an earlier market is removed', () => {
     const { host, alive } = fakeHost();
     const markets = ['BTC/USDT', 'ETH/USDT', 'SOL/USDT'].map(market);
-    // Each line is told apart by the name on its label, which a person turns on (it starts off, #13058).
+    // Each line is told apart by the name on its label, which a person turns on (it starts off).
     act(() => {
       root = createRoot(container);
       root.render(
