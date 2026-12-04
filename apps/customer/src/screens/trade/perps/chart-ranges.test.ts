@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOOK_ZOOM, CHART_RANGES, changeBetween, dayPnl, rangeRead } from './chart-ranges';
+import { BOOK_ZOOM, CHART_RANGES, changeBetween, rangeRead } from './chart-ranges';
 import { BOOK_DEPTH, CANDLE_LIMIT } from '../desk/VenueMarketData';
 
 describe('the perp chart ranges', () => {
@@ -25,12 +25,6 @@ describe('the perp chart ranges', () => {
     expect(changeBetween('132.63', '127.44')).toEqual({ diff: '-5.19', pct: '-3.91', direction: 'down' });
     expect(changeBetween('3', '3.0')).toEqual({ diff: '0', pct: '0.00', direction: 'flat' });
     expect(changeBetween('0', '1').pct).toBeNull();
-  });
-
-  it("takes the day's P&L from the venue's series, and none when it published none", () => {
-    expect(dayPnl([{ value: '0' }, { value: '-3.5' }, { value: '12.25' }])).toBe('12.25');
-    expect(dayPnl([{ value: '10' }, { value: '4' }])).toBe('-6');
-    expect(dayPnl([])).toBeNull();
   });
 
   it('zooms the book no deeper than the desk reads', () => {

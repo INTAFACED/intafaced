@@ -41,9 +41,10 @@ import type { DeskParts } from '../futures/VenueFuturesDesk';
 import { useDeskView } from '../futures/desk-view';
 import { engineProtectionLines } from '../futures/chart-lines';
 import { futuresVenueCopy } from '../futures/venue-copy';
-import { BOOK_ZOOM, CHART_RANGES, rangeRead, changeBetween, dayPnl, type ChartRange } from './chart-ranges';
+import { BOOK_ZOOM, CHART_RANGES, rangeRead, changeBetween, type ChartRange } from './chart-ranges';
 import { perpsChartCopy } from './chart-copy';
 import { perpsCopy } from './copy';
+import { dayPnl, useAccountHistory } from './DeskAccount';
 import { usePanelItems, type PanelHead } from './Panel';
 import { ChartSearch } from './ChartSearch';
 import { RdIcon, RdTriangle } from './redesign/icons';
@@ -75,9 +76,6 @@ function deskMarketOf(market: VenueMarket, listed: readonly DeskMarket[]): DeskM
     }
   );
 }
-
-/** The account's day P&L changes slowly: read it far less often than the book. */
-const HISTORY_POLL_MS = 30_000;
 
 /** The chart's interval as picked and the range, when one is picked, that reads its own interval. */
 export interface ChartView {
@@ -730,22 +728,16 @@ export function BookColumn({
 /** The position's open P&L on this market, its open orders, and the account's P&L over the day, each the venue's own. */
 function PnlHead({ market, layers }: { market: VenueMarket; layers: DeskParts['chartLayers'] }) {
   const { t } = perpsChartCopy.useCopy();
-  const venue = useVenueApi();
   const { hideBalances } = useDeskView();
   const owner = layers.owner;
-  const history = useVenueRead(
-    (signal) => (owner ? venue.accountHistory(owner, 'day', signal) : Promise.resolve(null)),
-    `venue-history:${owner ?? ''}:day`,
-    HISTORY_POLL_MS,
-  );
+  const history = useAccountHistory(owner, 'day');
   if (!owner)
     return (
       <p className="lt-note pdc-pnl" data-testid="perps-book-pnl">
         {t('No wallet')}
       </p>
     );
-  const series = history.data?.value?.pnl;
-  const day = series?.known ? dayPnl(series.value) : null;
+  const day = dayPnl(history.data?.value.pnl ?? null);
   const quote = history.data?.value?.asset ?? market.quoteAsset;
   const money = (v: string) =>
     hideBalances ? HIDDEN_MASK : `${v.startsWith('-') ? '−' : '+'}${displayAmount(v.replace(/^-/, ''), 2)} ${quote}`;
