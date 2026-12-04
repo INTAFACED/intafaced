@@ -29,6 +29,8 @@ const mockState: {
   gated: VenueGatedContract[];
   owner: string | null;
   mode: unknown;
+  /** How many parts of the page asked for the venue's status. */
+  statusReaders: number;
   positions: VenuePosition[];
   orders: VenueOrder[];
   recent: Array<{ order: VenueOrder; placedAt: string }>;
@@ -59,6 +61,7 @@ const mockState: {
   balances: [],
   owner: '0x1111111111111111111111111111111111111111',
   mode: { mode: 'checking' },
+  statusReaders: 0,
 };
 
 vi.mock('../../../features/trade/risk/daily-loss-source', async (original) => ({
@@ -164,7 +167,15 @@ vi.mock('../../../data', async (original) => ({
   useVenueTickers: () => ({ status: 'empty' }),
 }));
 vi.mock('../../../features/trade', () => ({ ActionLimitWarning: () => null }));
-vi.mock('../../../features/trade/use-venue-mode', () => ({ useVenueMode: () => mockState.mode }));
+vi.mock('../../../features/trade/use-venue-mode', async () => {
+  const { useState } = await import('react');
+  return {
+    useVenueMode: (skip = false) => {
+      useState(() => void (mockState.statusReaders += skip ? 0 : 1));
+      return skip ? { mode: 'off' } : mockState.mode;
+    },
+  };
+});
 // One session for every render, as the app's is: a new api object per render would re-run every store's first read.
 // A read the desk's chart parts start (a study's venue funding) is asked and never answered.
 const { session, plainApi } = vi.hoisted(() => ({
@@ -671,6 +682,13 @@ describe('/trade/futures with the venue on (intafaced issue 11379)', () => {
     expect(host.querySelector('[data-screen="perps"] [data-testid="perps-bar"]')).not.toBeNull();
     expect(found(host, { kind: 'text', name: 'ETH-PERP' })).toBe(true);
     expect(document.querySelector('[data-testid="perps-alerts"], [data-testid="perps-settings"]')).toBeNull();
+  });
+
+  it('reads the venue’s status once for the whole page', () => {
+    mockState.statusReaders = 0;
+    render(futures());
+    expect(host.querySelector('[data-testid="perps-bar"]')).not.toBeNull();
+    expect(mockState.statusReaders).toBe(1);
   });
 
   it.each([
