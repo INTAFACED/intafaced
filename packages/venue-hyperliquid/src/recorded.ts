@@ -33,7 +33,8 @@ import type { FetchLike } from './core.js';
  * (within one unit in the last place shown): the same rule on the same venue's book, from the other poll. Or it stands so
  * to a book the replay answered in an earlier epoch as the recorded one to a book recorded in that same epoch: a price
  * read once and used for several orders (a journey's opening order, its take profit and stop loss) came from the book
- * of the epoch it was read in, live and in the replay alike.
+ * of the epoch it was read in, live and in the replay alike. Once such a write is answered, the venue's later answers
+ * name its order by the price the replay sent (`limitPx`, `triggerPx`), as they name it by the client id it sent.
  * A request with no answer is never sent on and never given another request's answer: the fetch throws
  * `NotRecordedError` (the adapter reads it as the venue down, or a submit's answer lost) and the request is kept in the
  * replay's `misses`, so a run can fail on it by name.
@@ -226,6 +227,22 @@ function withoutPrices(request: unknown): unknown {
   return isRecord(request) && isRecord(request.action) ? { ...request, action: walk(request.action) } : request;
 }
 
+/** The venue's order-price fields in its answers (an open order's, a status's, a history entry's). */
+const ANSWER_PRICE_KEYS = new Set(['limitPx', 'triggerPx']);
+
+/** `value` with each order price the replay sent in place of a recorded one (`moved`, by its scaled value) swapped in. */
+function swapOrderPrices(value: unknown, moved: ReadonlyMap<string, string>): unknown {
+  if (moved.size === 0) return value;
+  if (Array.isArray(value)) return value.map((v) => swapOrderPrices(v, moved));
+  if (!isRecord(value)) return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([k, v]) => {
+      if (!ANSWER_PRICE_KEYS.has(k) || typeof v !== 'string') return [k, swapOrderPrices(v, moved)];
+      return [k, moved.get(String(amountOf(v))) ?? v];
+    }),
+  );
+}
+
 /** A plain decimal string as the scaled bigint (`parseAmount`), or null when it is none. */
 function amountOf(text: string): bigint | null {
   try {
@@ -298,6 +315,7 @@ export function replayRecording(recording: HlRecording, opts: { trader?: string 
   /** The read keys that are a market's book (`l2Book`), and the book each was last answered with. */
   const books = new Set<string>();
   const servedBook = new Map<string, HlRecordedCall>();
+  const movedPrices = new Map<string, string>();
   const servedIn = new Map<string, { epoch: number; call: HlRecordedCall }[]>();
   const seen = new Set<string>();
   const named = new Set<string>();
@@ -374,6 +392,11 @@ export function replayRecording(recording: HlRecording, opts: { trader?: string 
           toCurrent.set(recorded, current);
           toRecorded.set(current, recorded);
         }
+        const sentPrices = orderPrices(request) ?? [];
+        (orderPrices(next.call.request) ?? []).forEach((was, i) => {
+          const now = sentPrices[i];
+          if (now !== undefined && now !== was && amountOf(was) !== null) movedPrices.set(String(amountOf(was)), now);
+        });
         epoch += 1;
         found = next.call;
       }
@@ -393,7 +416,9 @@ export function replayRecording(recording: HlRecording, opts: { trader?: string 
       throw new NotRecordedError(path, request);
     }
     const swapped = swapNumbers(
-      swapStrings(found.answer, (s) => (CLOID_RE.test(s) || ADDRESS_RE.test(s) ? (toCurrent.get(s.toLowerCase()) ?? s) : s)),
+      swapStrings(swapOrderPrices(found.answer, movedPrices), (s) =>
+        CLOID_RE.test(s) || ADDRESS_RE.test(s) ? (toCurrent.get(s.toLowerCase()) ?? s) : s,
+      ),
       (n) => expiryNow.get(n) ?? n,
     );
     return answer({ ...found, answer: show(swapped) });

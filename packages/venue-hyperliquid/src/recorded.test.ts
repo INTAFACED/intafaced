@@ -477,4 +477,24 @@ describe('replaying a write priced from a book that moved between two polls', ()
     expect(across.answer).toBeInstanceOf(NotRecordedError);
     expect(across.misses).toBe(1);
   });
+
+  it("names the order by the price it was sent at in the venue's later answers, not the recorded one", async () => {
+    const OPEN = { type: 'frontendOpenOrders', user: `0x${'ab'.repeat(20)}` };
+    const listed = (limitPx: string) => [{ coin: 'ETH', limitPx, triggerPx: '0.0', oid: 7, cloid: `0x${'e7'.repeat(16)}` }];
+    const replay = replayRecording({
+      label: 'TEST',
+      note: 'TEST',
+      calls: [
+        call('/info', BOOK, book('1627.9', '1628.8')),
+        call('/info', BOOK, book('1627.5', '1628.8')),
+        call('/exchange', close('1465.2'), FILLED),
+        call('/info', OPEN, listed('1465.2')),
+      ],
+    });
+    await replay(INFO, sent(BOOK));
+    await replay(EXCHANGE, sent(close('1464.8')));
+    const open = JSON.parse(await (await replay(INFO, sent(OPEN))).text()) as ReturnType<typeof listed>;
+    expect(open[0]!.limitPx).toBe('1464.8');
+    expect(open[0]!.triggerPx).toBe('0.0');
+  });
 });
