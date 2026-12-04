@@ -476,8 +476,9 @@ for (const { width, height } of [
   });
 
 // On a phone the positions stack as cards, and the headers they hide must still leave a sort key a finger can
-// reach: the Size key is drawn on screen, a real tap (no force) lands on it, and the column turns sorted with its arrow.
-test('desk at 390x844: the positions can be sorted by Size with a tap (a real pointer click, no force)', async ({ page }) => {
+// reach: the Qty key (the size; the redesign's name, issue 12900) is drawn on screen, a real tap (no force) lands on it,
+// and the column turns sorted with its arrow.
+test('desk at 390x844: the positions can be sorted by Qty with a tap (a real pointer click, no force)', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await prepareDemoPage(page, {
     signedIn: true,
@@ -490,15 +491,15 @@ test('desk at 390x844: the positions can be sorted by Size with a tap (a real po
 
   const positions = page.getByTestId('perps-blotter').getByTestId('venue-positions');
   await expect(positions.getByRole('row').filter({ hasText: 'BTC-PERP' }).first()).toBeVisible();
-  const size = positions.locator('thead').getByRole('button', { name: /^Size/ });
+  const size = positions.locator('thead').getByRole('button', { name: /^Qty/ });
   await size.scrollIntoViewIfNeeded();
   const box = await size.boundingBox();
-  expect(box, 'the Size sort key has a box on screen').not.toBeNull();
+  expect(box, 'the Qty sort key has a box on screen').not.toBeNull();
   // A key a finger can find: not clipped to nothing.
   expect(box.width).toBeGreaterThanOrEqual(16);
   expect(box.height).toBeGreaterThanOrEqual(16);
   await size.click({ timeout: 5_000 });
-  const head = positions.locator('thead th').filter({ has: page.getByRole('button', { name: /^Size/ }) });
+  const head = positions.locator('thead th').filter({ has: page.getByRole('button', { name: /^Qty/ }) });
   await expect(head).toHaveAttribute('aria-sort', 'descending');
   await expect(head.locator('.lt-arrow-down')).toHaveCount(1);
 });
@@ -1012,8 +1013,9 @@ test('desk at 1440x900: the stop and target totals and Flatten show whole in the
   for (const one of seen.parts) expect(one.bottom, `${one.id}: ${JSON.stringify(seen)}`).toBeLessThanOrEqual(seen.bottom + 0.5);
 });
 
-// Every key on a position's own row lies inside the positions panel, none cut at its edge: the narrow column of the
-// default layout at 1440 wide, and Chart focus at 1440 and at 1920.
+// Every key on a position's own row shows whole and uncovered inside the positions panel once the row is scrolled to it:
+// the narrow column of the default layout at 1440 wide, and Chart focus at 1440 and at 1920. The row is one line that
+// scrolls sideways (the redesign, issue 12900), its Close key held at the end, so no key may sit under it.
 for (const { width, height, tab } of [
   { width: 1440, height: 900, tab: 'Trade' },
   { width: 1440, height: 900, tab: 'Chart focus' },
@@ -1031,20 +1033,28 @@ for (const { width, height, tab } of [
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
     await page.getByRole('navigation', { name: 'Layouts' }).getByRole('button', { name: tab, exact: true }).click();
     const panel = page.getByTestId('perps-blotter');
-    await expect(panel.getByRole('button', { name: 'Reverse' }).first()).toBeVisible();
-    const cut = await panel.evaluate((box) => {
-      const edge = box.getBoundingClientRect();
-      return [...box.querySelectorAll('tr[data-symbol] button')]
-        .filter((key) => key.getClientRects().length > 0)
-        .map((key) => ({ name: key.textContent, left: key.getBoundingClientRect().left, right: key.getBoundingClientRect().right }))
-        .filter((key) => key.left < edge.left - 0.5 || key.right > edge.right + 0.5);
-    });
+    await expect(panel.getByRole('button', { name: 'Reverse' }).first()).toBeAttached();
+    const keys = panel.locator('tr[data-symbol] button');
+    const cut = [];
+    for (let i = 0; i < (await keys.count()); i++) {
+      const key = keys.nth(i);
+      await key.scrollIntoViewIfNeeded();
+      const seen = await key.evaluate((el) => {
+        const box = el.closest('[data-testid="perps-blotter"]').getBoundingClientRect();
+        const b = el.getBoundingClientRect();
+        const at = document.elementFromPoint((b.left + b.right) / 2, (b.top + b.bottom) / 2);
+        const whole = b.left >= box.left - 0.5 && b.right <= box.right + 0.5;
+        return { name: el.textContent, whole, uncovered: at !== null && el.contains(at) };
+      });
+      if (!seen.whole || !seen.uncovered) cut.push(seen);
+    }
     expect(cut).toEqual([]);
   });
 
-// The Trade layout's narrow column shows every position's result and liquidation price, with their headers, as the desk
-// opens: nothing scrolled, no figure on another, and what is drawn at each figure's place is that figure (issue 12820).
-test('desk at 1440x900: each position shows its unrealised result and liquidation price with nothing scrolled', async ({ page }) => {
+// The Trade layout's narrow column draws each position on one line under one header line (the redesign, issue 12900,
+// which replaced issue 12820's two lines): as the desk opens nothing is scrolled, and every figure, its header with it,
+// shows whole and uncovered once the table is scrolled sideways to it, never under the Close key held at the row's end.
+test('desk at 1440x900: each position is one line, and every figure shows once scrolled to', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await prepareDemoPage(page, {
     signedIn: true,
@@ -1058,42 +1068,47 @@ test('desk at 1440x900: each position shows its unrealised result and liquidatio
   await expect(positions.locator('tbody tr')).toHaveCount(2);
   if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/positions-1440.png` });
 
-  const seen = await positions.evaluate((list) => {
+  const lines = await positions.evaluate((list) => {
     const body = list.closest('.pd-panel-body');
     const region = list.querySelector('.lt-table-scroll');
-    const edge = body.getBoundingClientRect();
-    const words = (cell) => {
-      const range = document.createRange();
-      range.selectNodeContents(cell);
-      const b = range.getBoundingClientRect();
-      return { left: b.left, right: b.right, top: b.top, bottom: b.bottom };
+    // One line: the middles of every word drawn in the row lie within half a line of each other, and the row is no
+    // taller than the desk's row with its keys (2.75rem).
+    const oneLine = (tr) => {
+      const middles = [...tr.children].flatMap((cell) => {
+        const range = document.createRange();
+        range.selectNodeContents(cell);
+        return [...range.getClientRects()].filter((r) => r.width > 0).map((r) => r.top + r.height / 2);
+      });
+      return Math.max(...middles) - Math.min(...middles) <= 8 && tr.getBoundingClientRect().height <= 2.75 * 16 + 0.5;
     };
-    const heads = [...list.querySelectorAll('thead th')].filter((th) => th.getClientRects().length > 0);
-    const cells = [...heads, ...list.querySelectorAll('tbody td:not([data-cell="actions"])')];
-    const parts = cells.map((cell) => {
-      const box = words(cell);
-      const at = document.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2);
-      const inside =
-        box.left >= edge.left - 0.5 && box.right <= edge.right + 0.5 && box.top >= edge.top - 0.5 && box.bottom <= edge.bottom + 0.5;
-      const row = cell.closest('tr').getAttribute('data-symbol') ?? 'header';
-      return { name: `${row} ${cell.dataset.cell ?? ''} ${cell.textContent}`, ...box, seen: inside && at !== null && cell.contains(at) };
-    });
     return {
       scrolled: [body.scrollTop, region.scrollLeft],
-      results: [...list.querySelectorAll('tbody [data-cell="unrealised"], tbody [data-cell="liquidation"]')].length,
-      hidden: parts.filter((one) => !one.seen).map((one) => one.name),
-      overlaps: parts.flatMap((a, i) =>
-        parts
-          .slice(i + 1)
-          .filter(
-            (b) =>
-              Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5,
-          )
-          .map((b) => `${a.name} on ${b.name}`),
-      ),
+      header: oneLine(list.querySelector('thead tr')),
+      rows: [...list.querySelectorAll('tbody tr')].map(oneLine),
     };
   });
-  expect(seen).toEqual({ scrolled: [0, 0], results: 4, hidden: [], overlaps: [] });
+  expect(lines).toEqual({ scrolled: [0, 0], header: true, rows: [true, true] });
+
+  const figures = positions.locator('thead th:not(:empty), tbody td:not([data-cell="actions"]):not([data-cell="keys"])');
+  const hidden = [];
+  for (let i = 0; i < (await figures.count()); i++) {
+    const cell = figures.nth(i);
+    await cell.scrollIntoViewIfNeeded();
+    const seen = await cell.evaluate((el) => {
+      const edge = el.closest('.lt-table-scroll').getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const b = range.getBoundingClientRect();
+      const at = document.elementFromPoint((b.left + b.right) / 2, (b.top + b.bottom) / 2);
+      const inside = b.left >= edge.left - 0.5 && b.right <= edge.right + 0.5;
+      return {
+        name: `${el.closest('tr').getAttribute('data-symbol') ?? 'header'} ${el.textContent}`,
+        ok: inside && at !== null && el.contains(at),
+      };
+    });
+    if (!seen.ok) hidden.push(seen.name);
+  }
+  expect(hidden).toEqual([]);
 });
 
 // The positions panel's tabs hold still under the pointer: the chosen one is larger, so a hover that shrank it moved it

@@ -1170,7 +1170,8 @@ describe('/trade/perps, its settings on the desk', () => {
     expect(cell('size')).toBe(HIDDEN_MASK);
     expect(cell('entry')).toBe(HIDDEN_MASK);
     expect(cell('liquidation')).toBe(HIDDEN_MASK);
-    expect(cell('mark')).toBe('60000');
+    // The mark is grouped and held to the market's tick, as Recent orders shows its prices (issue 12900).
+    expect(cell('mark')).toBe('60,000.0');
     act(() => root!.unmount());
     render(today());
     expect(cell('unrealised')).not.toBe(HIDDEN_MASK);
@@ -1396,7 +1397,9 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
     render(perps());
     const positions = blotter().querySelector('[data-testid="venue-positions"]')!;
     expect(rowOrder(positions)).toEqual(['BTC-PERP', 'ETH-PERP']);
-    const head = () => [...positions.querySelectorAll('th')].find((th) => th.textContent?.startsWith('Unrealised'))!;
+    // The redesign's column names (issue 12900): the unrealised result is the open P&L, the size the quantity.
+    const head = () =>
+      [...positions.querySelectorAll('th')].find((th) => th.textContent?.startsWith('Open P&L') && !th.textContent.includes('%'))!;
     expect(head().getAttribute('aria-sort')).toBe('none');
     // A figure sorts largest first, then flips: -20 below 500, never compared as text ("-20" < "500" either way, so the
     // size column, "0.5" against "2", is checked too).
@@ -1407,11 +1410,57 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
     act(() => head().querySelector('button')!.click());
     expect(head().getAttribute('aria-sort')).toBe('ascending');
     expect(rowOrder(positions)).toEqual(['ETH-PERP', 'BTC-PERP']);
-    const size = [...positions.querySelectorAll('th')].find((th) => th.textContent?.startsWith('Size'))!;
+    const size = [...positions.querySelectorAll('th')].find((th) => th.textContent?.startsWith('Qty'))!;
     act(() => size.querySelector('button')!.click());
     expect(rowOrder(positions)).toEqual(['ETH-PERP', 'BTC-PERP']);
     // The row's actions stay on the row it belongs to.
     expect(positions.querySelector('tr[data-symbol="ETH-PERP"] [aria-label*="ETH-PERP"]')).not.toBeNull();
+  });
+
+  // Issue 12900: the redesign's columns, its figures grouped, and the table opening sorted by market with its arrow.
+  it('shows each position in the redesign’s columns, its figures grouped, opening sorted by market', () => {
+    mockState.positions = [ETH_SHORT, ...mockState.positions];
+    render(perps());
+    const positions = blotter().querySelector('[data-testid="venue-positions"]')!;
+    const heads = [...positions.querySelectorAll('thead th')].map((th) => th.textContent?.replace(/[▲▼]/g, '').trim());
+    expect(heads.slice(0, 12)).toEqual([
+      'Market',
+      'Side',
+      'Qty',
+      'Mkt val',
+      'Mark',
+      'Avg price',
+      'Last',
+      'Open P&L',
+      'Open P&L %',
+      'Margin',
+      'Leverage',
+      'Liquidation price',
+    ]);
+    const market = [...positions.querySelectorAll('th')].find((th) => th.textContent?.startsWith('Market'))!;
+    expect(market.getAttribute('aria-sort')).toBe('ascending');
+    expect(rowOrder(positions)).toEqual(['BTC-PERP', 'ETH-PERP']);
+    const cell = (symbol: string, name: string) => positions.querySelector(`tr[data-symbol="${symbol}"] td[data-cell="${name}"]`)!;
+    // 0.5 at 60,000 is 30,000; 500 on a cost of 0.5 at 59,000 is +1.69%.
+    expect(cell('BTC-PERP', 'value').textContent).toBe('30,000.00');
+    expect(cell('BTC-PERP', 'entry').textContent).toBe('59,000.0');
+    expect(cell('BTC-PERP', 'unrealised').textContent).toBe('500.00');
+    expect(cell('BTC-PERP', 'unrealised-pct').textContent).toBe('+1.69%');
+    expect(cell('BTC-PERP', 'unrealised-pct').getAttribute('data-sign')).toBe('up');
+    expect(cell('ETH-PERP', 'unrealised-pct').textContent).toBe('−0.33%');
+    expect(cell('ETH-PERP', 'unrealised').getAttribute('data-sign')).toBe('down');
+    // The venue publishes no last print for a perpetual here: a dash, never a guess.
+    expect(cell('BTC-PERP', 'last').textContent).toBe('—');
+    // Nothing for today's result: the venue publishes no price at the start of the day.
+    expect(heads.join(' ')).not.toMatch(/today|1D/i);
+  });
+
+  it('keeps the positions table’s header line when there is no position, its words under it', () => {
+    mockState.positions = [];
+    render(perps());
+    const positions = blotter().querySelector('[data-testid="venue-positions"]')!;
+    expect(positions.querySelectorAll('thead th').length).toBeGreaterThan(10);
+    expect(positions.querySelector('tbody tr[data-empty] [data-testid="perps-empty-positions"]')).not.toBeNull();
   });
 
   it('draws each side in the market’s up or down colour, with its word', () => {
@@ -1445,9 +1494,9 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
     expect(chip?.textContent).not.toBe('');
     expect(orders.querySelector('tr[data-client-order-id="0xabc"] td[data-status="open"]')).not.toBeNull();
     const css = readFileSync(join(process.cwd(), 'src/screens/trade/perps/blotter.css'), 'utf8');
-    expect(css).toMatch(
-      /\.pd-blotter td\[data-status='canceled'\] > bdi \{[^}]*border-radius: 0\.7143rem;[^}]*color: var\(--lit-down-text\);/,
-    );
+    // Every status is the redesign's pill (issue 12900); a cancelled one is drawn in the down colour.
+    expect(css).toMatch(/\.pd-blotter td\[data-cell='status'\] > bdi \{[^}]*border-radius: 0\.7143rem;/);
+    expect(css).toMatch(/\.pd-blotter td\[data-status='canceled'\] > bdi,[^{]*\{[^}]*color: var\(--lit-down-text\);/);
   });
 
   it('lists a cancelled limit order in History’s recent orders, as a Cancelled chip (#12197)', () => {
@@ -1671,6 +1720,16 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
     expect(partialFills.avg).toBe('—');
     expect(partialFills.limit).toBe('—');
     expect(partialFills.row.textContent).not.toContain('100.6');
+
+    // Total cost (issue 12900): what filled at its average fill price, a dash until both are known; a realised result
+    // only where the fills carry one, and these carry none.
+    const total = (id: string, name = 'total') =>
+      recent.querySelector(`tr[data-client-order-id="${id}"] td[data-cell="${name}"]`)?.textContent?.trim();
+    expect(headers).toContain('Total cost');
+    expect(total('0x00000000000000000000000000000105')).toBe('20.04');
+    expect(total('0x00000000000000000000000000000106')).toBe('—');
+    expect(total('0x00000000000000000000000000000104')).toBe('—');
+    expect(total('0x00000000000000000000000000000105', 'realised')).toBe('—');
   });
 
   it('sorts History’s recent orders by Status and by decimal figures, with the arrow on the sorted header (#12598)', () => {

@@ -2,7 +2,7 @@ import { useVenueRead } from './shared-read';
 import { createContext, useCallback, useContext, useRef, type ReactNode } from 'react';
 import { EmailProofNotice } from '../../account';
 import { Button, Checkbox, HIDDEN_MASK, Tag } from '@intafaced/ui/lit';
-import { Table, sortRows, type Column, type SortType } from '@intafaced/ui/lit/templates';
+import { Table, sortRows, type Column, type SortState, type SortType } from '@intafaced/ui/lit/templates';
 import { useTableSort } from './table-sort';
 import type { ApiResult } from '../../../shared/api';
 import { displayAmount } from '../../../shared/money';
@@ -563,8 +563,14 @@ export type DeskSortKeys<Row> = Readonly<Record<string, { type: SortType; value:
  * Sorting for a desk table: off, the rows and columns as given; on, the rows in the header's order (money compared as
  * decimals, never floats) and each listed column given its header button. The desk remembers the order by `table`.
  */
-export function useDeskSort<Row>(table: string, rows: readonly Row[], keys: DeskSortKeys<Row>, on: boolean) {
-  const [sort, setSort] = useTableSort(table);
+export function useDeskSort<Row>(
+  table: string,
+  rows: readonly Row[],
+  keys: DeskSortKeys<Row>,
+  on: boolean,
+  opening: SortState | null = null,
+) {
+  const [sort, setSort] = useTableSort(table, opening);
   const sorted = on
     ? sortRows(
         rows,
