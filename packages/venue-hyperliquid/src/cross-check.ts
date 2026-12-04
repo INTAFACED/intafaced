@@ -7,6 +7,7 @@ import {
   UpdateIsolatedMarginRequest,
   UsdClassTransferTypes,
   UsdSendTypes,
+  UserSetAbstractionTypes,
   Withdraw3Types,
 } from '@nktkas/hyperliquid/api/exchange';
 import type { Hex } from 'viem';
@@ -39,6 +40,7 @@ const LIBRARY_TYPES: Readonly<Record<string, Record<string, readonly { name: str
   'HyperliquidTransaction:UsdClassTransfer': UsdClassTransferTypes,
   'HyperliquidTransaction:ApproveAgent': ApproveAgentTypes,
   'HyperliquidTransaction:ApproveBuilderFee': ApproveBuilderFeeTypes,
+  'HyperliquidTransaction:UserSetAbstraction': UserSetAbstractionTypes,
 };
 
 /** The library's own schema for each L1 action the cross-check rebuilds from it rather than from our object. */
