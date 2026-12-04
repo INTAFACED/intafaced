@@ -13,6 +13,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
+import { z } from 'zod';
 import type { Principal } from '@intafaced/auth';
 import { div, formatAmount, parseAmount, sub, type Amount } from '@intafaced/ledger-client';
 import { requireCopyFollowId } from './copy-lifecycle.js';
@@ -49,6 +50,8 @@ export interface MirrorEventLog {
   append(draft: MirrorEventDraft): Promise<'inserted' | 'replay'>;
   /** This follow's `skipped` steps, newest first, at most `limit`. */
   listSkips(followId: string, limit: number): Promise<MirrorSkipRecord[]>;
+  /** This leader fill's `skipped` step under this follow, or null: a skipped fill is never copied. */
+  findSkip(followId: string, leaderFillId: string): Promise<MirrorSkipRecord | null>;
 }
 
 interface MemoryRow extends MirrorEventDraft {
@@ -74,6 +77,11 @@ export class MemoryMirrorEventLog implements MirrorEventLog {
       .slice(0, limit)
       .map((row) => ({ leaderFillId: row.leaderFillId, code: row.code ?? null, at: row.at }));
   }
+
+  async findSkip(followId: string, leaderFillId: string): Promise<MirrorSkipRecord | null> {
+    const row = this.rows.find((r) => r.followId === followId && r.leaderFillId === leaderFillId && r.kind === 'skipped');
+    return row ? { leaderFillId: row.leaderFillId, code: row.code ?? null, at: row.at } : null;
+  }
 }
 
 function sameEvent(row: MirrorEventDraft, draft: MirrorEventDraft): boolean {
@@ -81,6 +89,8 @@ function sameEvent(row: MirrorEventDraft, draft: MirrorEventDraft): boolean {
   if (draft.kind === 'partial' || draft.kind === 'filled') return row.followerFillId === draft.followerFillId;
   return true;
 }
+
+const SkipRow = z.object({ leader_fill_id: z.string(), code: z.string().nullable(), occurred_at: z.coerce.date() });
 
 export class SqlMirrorEventLog implements MirrorEventLog {
   constructor(private readonly sql: Sql) {}
@@ -122,6 +132,18 @@ export class SqlMirrorEventLog implements MirrorEventLog {
       code: row.code,
       at: row.occurred_at instanceof Date ? row.occurred_at : new Date(row.occurred_at),
     }));
+  }
+
+  async findSkip(followId: string, leaderFillId: string): Promise<MirrorSkipRecord | null> {
+    const [row] = SkipRow.array().parse(
+      await this.sql`
+        SELECT leader_fill_id, code, occurred_at
+          FROM copy_mirror_events
+         WHERE follow_id = ${followId} AND leader_fill_id = ${leaderFillId} AND kind = 'skipped'
+         LIMIT 1
+      `,
+    );
+    return row ? { leaderFillId: row.leader_fill_id, code: row.code, at: row.occurred_at } : null;
   }
 }
 

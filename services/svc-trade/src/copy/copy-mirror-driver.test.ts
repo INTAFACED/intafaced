@@ -19,7 +19,8 @@ import { VenueRefusalError } from '@intafaced/venue-contracts';
 import { copyMirrorClientOrderId, type PlaceFollowerOrderInput } from './auto-mirror-place.js';
 import type { CopyNotices } from './copy-notices.js';
 import { CopyService, type LeaderFill } from './copy-service.js';
-import { SqlCopyFollowStore } from './follow-store.js';
+import { MemoryCopyFollowStore, SqlCopyFollowStore } from './follow-store.js';
+import { parseCopyOwnerDay } from './follow-rules.js';
 import type { CopyFeeShareLaw, CopyJurisdictionLaw } from './index.js';
 import { dropFollowSessionKey } from './session-key.js';
 
@@ -74,6 +75,7 @@ function setup(
     place?: (userId: string, input: PlaceFollowerOrderInput) => void;
     notices?: CopyNotices;
     readResultFigure?: () => Promise<{ figure: bigint | null; missing: string | null }>;
+    store?: MemoryCopyFollowStore;
   } = {},
 ) {
   const placed: Array<{ userId: string; qty: bigint; price: bigint; clientOrderId: string }> = [];
@@ -87,6 +89,8 @@ function setup(
     inspectMarket: async () => ({ paper: false, lotSize: parseAmount('0.00001') }),
     ...(opts.readResultFigure ? { readResultFigure: opts.readResultFigure } : {}),
     ...(opts.notices ? { notices: opts.notices } : {}),
+    ...(opts.store ? { store: opts.store } : {}),
+    ownerDay: parseCopyOwnerDay('0'),
     placeFollowerOrder: async (p, input) => {
       opts.place?.(p.userId, input);
       placed.push({ userId: p.userId, qty: input.qty, price: input.price, clientOrderId: input.clientOrderId });
@@ -100,14 +104,17 @@ function setup(
         .filter((f) => f.at.getTime() > after.at.getTime() || (f.at.getTime() === after.at.getTime() && f.fillId > (after.fillId ?? '')))
         .slice(0, limit),
   });
-  const follow = async (who: Principal = principal, extra: { maxLoss?: string } = {}) => {
+  const follow = async (
+    who: Principal = principal,
+    extra: { maxLoss?: string; maxAggregateExposure?: string; maxNotionalPerOrder?: string } = {},
+  ) => {
     return svc.follow(who, {
-      ...extra,
       leaderId: LEADER,
       region: 'SG',
       permittedMarkets: ['BTC/USDT'],
       maxNotionalPerOrder: '100',
       maxAggregateExposure: '500',
+      ...extra,
       fixedOrderSize: '20',
       expiresAt: '2026-12-01T00:00:00.000Z',
     });
@@ -368,6 +375,123 @@ describe('a copy the venue or the copy account refuses (#12976)', () => {
       expect(told).toEqual([]);
     });
   }
+});
+
+describe('a copy refused at placing gives back what its plan took (#12985)', () => {
+  const ids = [1, 2, 3].map((n) => `12985000-0000-4000-8000-00000000000${n}`);
+  const [FIRST, SECOND, THIRD] = ids as [string, string, string];
+  const closed = () => new AgentAccountError('agents.account_not_open', 'agent account a1 is closed; nothing is placed', 409);
+  // Each copy is 20 USDT on the 0.00001 lot step at 45,000: 0.00044, so 19.8 USDT. Two fit in 40; three do not.
+  const COPY = parseAmount('19.8');
+
+  /** Three leader trades; placing the first is refused for good while `refusing()` holds. */
+  async function threeTrades(
+    limits: { maxAggregateExposure?: string; maxPerMarket?: string; maxPerDay?: string },
+    opts: { refusing?: () => boolean; notices?: CopyNotices; store?: MemoryCopyFollowStore } = {},
+  ) {
+    let followId = '';
+    const refusing = opts.refusing ?? (() => true);
+    const store = opts.store ?? new MemoryCopyFollowStore();
+    const ctx = setup(
+      ids.map((id) => fill(id)),
+      {
+        store,
+        ...(opts.notices ? { notices: opts.notices } : {}),
+        place: (_userId, input) => {
+          if (refusing() && input.clientOrderId === copyMirrorClientOrderId(followId, FIRST)) throw closed();
+        },
+      },
+    );
+    const follow = await ctx.follow(
+      principal,
+      limits.maxAggregateExposure
+        ? { maxAggregateExposure: limits.maxAggregateExposure, maxNotionalPerOrder: limits.maxAggregateExposure }
+        : {},
+    );
+    followId = follow.followId;
+    if (limits.maxPerMarket || limits.maxPerDay) {
+      await ctx.svc.amendFollow(principal, {
+        followId,
+        ...(limits.maxPerMarket ? { maxPerMarket: limits.maxPerMarket } : {}),
+        ...(limits.maxPerDay ? { maxPerDay: limits.maxPerDay } : {}),
+      });
+    }
+    await ctx.svc.grantSessionKey(principal, { followId });
+    const copied = () => ctx.placed.map((p) => p.clientOrderId);
+    const clientId = (fillId: string) => copyMirrorClientOrderId(followId, fillId);
+    return { ctx, store, followId, copied, clientId };
+  }
+
+  const caps: Array<[string, { maxAggregateExposure?: string; maxPerMarket?: string; maxPerDay?: string }]> = [
+    ['most in total', { maxAggregateExposure: '40' }],
+    ['most per contract', { maxPerMarket: '40' }],
+    ['most per day', { maxPerDay: '40' }],
+  ];
+
+  for (const [cap, limits] of caps) {
+    it(`a follow whose ${cap} fits two copies copies the two trades after the refused one`, async () => {
+      const { ctx, store, followId, copied, clientId } = await threeTrades(limits);
+      expect(await ctx.svc.runMirrorSweep()).toEqual({ placed: 2, refused: 1, failed: 0 });
+      expect(copied()).toEqual([clientId(SECOND), clientId(THIRD)]);
+      // The refused copy holds nothing: no plan, and the caps count only the two copies placed.
+      expect(await store.getMirroredFill(followId, FIRST)).toBeNull();
+      expect(await store.getExposure(followId)).toBe(COPY * 2n);
+      expect(await store.sumCopiedBuys(followId, {})).toBe(COPY * 2n);
+      const log = await ctx.svc.skipLog(principal, { followId });
+      expect(log.items.map((r) => r.leaderFillId)).toEqual([FIRST]);
+    });
+  }
+
+  it('a sweep stopped after the skip row and before the cursor moves places nothing for that fill once the refusal clears', async () => {
+    let refusing = true;
+    let fail = true;
+    const told: string[] = [];
+    const notices: CopyNotices = {
+      skipped: async (n) => {
+        if (fail) {
+          fail = false;
+          throw new Error('process stopped');
+        }
+        told.push(n.leaderFillId);
+      },
+      stopped: async () => {},
+    };
+    const { ctx, store, followId, copied, clientId } = await threeTrades({}, { refusing: () => refusing, notices });
+    expect(await ctx.svc.runMirrorSweep()).toEqual({ placed: 0, refused: 1, failed: 1 });
+    expect(copied()).toEqual([]);
+    refusing = false;
+    expect(await ctx.svc.runMirrorSweep()).toEqual({ placed: 2, refused: 0, failed: 0 });
+    // The skipped fill is never placed late, at its old price; its notice is told again, under the same key.
+    expect(copied()).toEqual([clientId(SECOND), clientId(THIRD)]);
+    expect(told).toEqual([FIRST]);
+    expect(await store.getMirroredFill(followId, FIRST)).toBeNull();
+    expect(await store.getExposure(followId)).toBe(COPY * 2n);
+  });
+
+  it('a sweep stopped after the skip row and before the plan is given back gives it back on the next sweep, once', async () => {
+    let refusing = true;
+    class StopsOnce extends MemoryCopyFollowStore {
+      stop = true;
+      override async releaseRefusedMirror(followId: string, fillId: string): Promise<bigint> {
+        if (this.stop) {
+          this.stop = false;
+          throw new Error('process stopped');
+        }
+        return super.releaseRefusedMirror(followId, fillId);
+      }
+    }
+    const store = new StopsOnce();
+    const { ctx, followId, copied, clientId } = await threeTrades({ maxAggregateExposure: '40' }, { refusing: () => refusing, store });
+    expect(await ctx.svc.runMirrorSweep()).toEqual({ placed: 0, refused: 1, failed: 1 });
+    expect(await store.getExposure(followId)).toBe(COPY);
+    refusing = false;
+    expect(await ctx.svc.runMirrorSweep()).toEqual({ placed: 2, refused: 0, failed: 0 });
+    expect(copied()).toEqual([clientId(SECOND), clientId(THIRD)]);
+    expect(await store.getMirroredFill(followId, FIRST)).toBeNull();
+    expect(await store.getExposure(followId)).toBe(COPY * 2n);
+    expect(await ctx.svc.runMirrorSweep()).toEqual({ placed: 0, refused: 0, failed: 0 });
+    expect(await store.getExposure(followId)).toBe(COPY * 2n);
+  });
 });
 
 describe('the automatic-copying grant on Postgres', () => {

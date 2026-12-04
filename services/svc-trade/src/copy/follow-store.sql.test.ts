@@ -7,6 +7,7 @@ import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client';
 import { CopyError } from './errors.js';
 import { SqlCopyFollowStore, type StoredPlacedMirror, type StoredSettledFeeShare } from './follow-store.js';
+import { SqlMirrorEventLog } from './mirror-events.js';
 import { truncateTradeExceptOrderEvents } from '../orders/order-events.js';
 import type { CopyFollow } from './follows.js';
 
@@ -546,6 +547,80 @@ describe('SqlCopyFollowStore fee-share claim-before-post', () => {
       `;
       expect(rows[0]?.order_id).toBe('order-sql-place-1');
       expect((await store.getPlacedMirror(FOLLOW_A, PLACE_FILL))?.price).toBe(parseAmount('5000'));
+    });
+  });
+
+  describe('a copy refused at placing gives its plan back (#12985)', () => {
+    const claim = (store: SqlCopyFollowStore, followId: string, fillId: string, notional: string) =>
+      store.claimMirrorFill({
+        followId,
+        fillId,
+        maxAggregate: parseAmount('1000'),
+        plan: {
+          fillId,
+          followId,
+          followerId: FOLLOWER,
+          leaderId: LEADER,
+          marketId: 'BTC-USDT',
+          side: 'buy',
+          qty: parseAmount('0.001'),
+          notional: parseAmount(notional),
+        },
+      });
+
+    it('gives back a refused plan once, and never a placed one', async () => {
+      const store = new SqlCopyFollowStore(db!.sql);
+      await store.saveFollow(follow(FOLLOW_A, LEADER));
+      await claim(store, FOLLOW_A, 'f-refused', '20');
+      await claim(store, FOLLOW_A, 'f-placed', '15');
+      await store.runPlaceMirrorOnce(FOLLOW_A, 'f-placed', async () => placedMirror(FOLLOW_A, 'f-placed'));
+      expect(await store.getExposure(FOLLOW_A)).toBe(parseAmount('35'));
+
+      // Under the follow's lock, as the copy driver calls it: the plan goes, and exposure falls by its notional.
+      expect(await store.runFollowExclusive(FOLLOW_A, (locked) => locked.releaseRefusedMirror(FOLLOW_A, 'f-refused'))).toBe(
+        parseAmount('20'),
+      );
+      expect(await store.getMirroredFill(FOLLOW_A, 'f-refused')).toBeNull();
+      expect(await store.getExposure(FOLLOW_A)).toBe(parseAmount('15'));
+      expect(await store.sumCopiedBuys(FOLLOW_A, {})).toBe(parseAmount('15'));
+
+      // Again, after a crash: nothing more is given back.
+      expect(await store.releaseRefusedMirror(FOLLOW_A, 'f-refused')).toBe(0n);
+      expect(await store.getExposure(FOLLOW_A)).toBe(parseAmount('15'));
+
+      // A plan whose copy was placed holds an order: it stays, and so does its exposure.
+      expect(await store.releaseRefusedMirror(FOLLOW_A, 'f-placed')).toBe(0n);
+      expect(await store.getMirroredFill(FOLLOW_A, 'f-placed')).not.toBeNull();
+      expect(await store.getExposure(FOLLOW_A)).toBe(parseAmount('15'));
+    });
+
+    it('the migration gives back the stored plans of skipped, unplaced copies and nothing else', async () => {
+      const store = new SqlCopyFollowStore(db!.sql);
+      const events = new SqlMirrorEventLog(db!.sql);
+      await store.saveFollow(follow(FOLLOW_A, LEADER));
+      await store.saveFollow(follow(FOLLOW_B, LEADER_B));
+      const at = new Date('2026-12-04T00:00:00.000Z');
+      // FOLLOW_A: one refused plan with its skip row, one placed copy (with a skip row too), one plain plan.
+      await claim(store, FOLLOW_A, 'm-refused', '20');
+      await claim(store, FOLLOW_A, 'm-placed', '15');
+      await claim(store, FOLLOW_A, 'm-plain', '5');
+      await store.runPlaceMirrorOnce(FOLLOW_A, 'm-placed', async () => placedMirror(FOLLOW_A, 'm-placed'));
+      await events.append({ followId: FOLLOW_A, leaderFillId: 'm-refused', kind: 'skipped', code: 'refused', at });
+      await events.append({ followId: FOLLOW_A, leaderFillId: 'm-placed', kind: 'skipped', code: 'refused', at });
+      // FOLLOW_B: a plan with no skip row.
+      await claim(store, FOLLOW_B, 'm-refused', '30');
+
+      const file = readdirSync(drizzle).find((f) => f.endsWith('_copy_release_refused_plans.sql'));
+      await db!.sql.unsafe(readFileSync(join(drizzle, file!), 'utf8'));
+
+      expect(await store.getMirroredFill(FOLLOW_A, 'm-refused')).toBeNull();
+      expect(await store.getMirroredFill(FOLLOW_A, 'm-placed')).not.toBeNull();
+      expect(await store.getMirroredFill(FOLLOW_A, 'm-plain')).not.toBeNull();
+      expect(await store.getExposure(FOLLOW_A)).toBe(parseAmount('20'));
+      expect(await store.getMirroredFill(FOLLOW_B, 'm-refused')).not.toBeNull();
+      expect(await store.getExposure(FOLLOW_B)).toBe(parseAmount('30'));
+      // The skip rows stay, so those fills stay skipped.
+      expect(await events.findSkip(FOLLOW_A, 'm-refused')).toMatchObject({ code: 'refused' });
     });
   });
 });
