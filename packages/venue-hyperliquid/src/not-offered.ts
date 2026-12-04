@@ -9,6 +9,7 @@ export type BuiltIntentKind =
   | 'amend_order'
   | 'replace_order'
   | 'update_leverage'
+  | 'update_isolated_margin'
   | 'withdraw'
   | 'spot_perps_transfer'
   | 'approve_builder_fee'
@@ -28,8 +29,6 @@ export const NOT_OFFERED: Readonly<Record<Exclude<VenueIntent['kind'], BuiltInte
   create_sub_account: 'sub-accounts are not offered by this adapter yet',
   sub_account_transfer: 'sub-accounts are not offered by this adapter yet',
   market_margin_transfer: "a HIP-3 deployer's own margin account is not offered by this adapter yet",
-  // Hyperliquid has one (`updateIsolatedMargin`); this adapter does not build it or read its limit yet.
-  update_isolated_margin: "changing an isolated position's margin is not offered by this adapter yet",
   // Hyperliquid has one (`userSetAbstraction`); this adapter does not build it yet.
   set_account_mode: 'changing the account mode is not offered by this adapter yet',
   // The venue holds one net position per contract and moves no open position between accounts: there is nothing to build.
