@@ -1,6 +1,6 @@
 {
   "label": "TEST",
-  "note": "TEST answers of the Hyperliquid test network, recorded live by LOCAL_STACK_USER_VENUE=hl-testnet for J-derivatives-03-hl-venue.",
+  "note": "TEST answers of the Hyperliquid test network, recorded live by LOCAL_STACK_USER_VENUE=hl-testnet for J-derivatives-03-hl-venue. The one userFunding answer (source documented-shape, #12905) was not captured live: it is the venue's documented answer for this account, an empty list, as each of its perpetual round trips opened and closed within one funding hour and it held no position across one.",
   "trader": "<trader>",
   "calls": [
     {
@@ -123886,6 +123886,17 @@
         }
       ],
       "source": "testnet"
+    },
+    {
+      "path": "/info",
+      "request": {
+        "type": "userFunding",
+        "user": "<trader>",
+        "startTime": 1795730400000
+      },
+      "status": 200,
+      "answer": [],
+      "source": "documented-shape"
     },
     {
       "path": "/info",
