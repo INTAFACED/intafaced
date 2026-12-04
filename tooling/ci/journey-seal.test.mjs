@@ -4021,3 +4021,38 @@ test('waitInputs: a poll GitHub could not answer counts as waiting; a refusal st
   assert.equal(unanswered(httpError('/x', res(503))), true);
   assert.equal(unanswered(new Error("run 9's jobs: not a list")), false);
 });
+
+test('--wait-inputs: a 502 on one poll waits for the next, which judges (#12878, seal job 144728644000)', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const SHA = 'b'.repeat(40);
+  // The real step, its fetch stubbed and its waits made instant: the first poll's runs read gets GitHub's 502 every try,
+  // the second poll finds the pull request closed and every list empty, so the step judges.
+  const stub = `
+    let pulls = 0;
+    const json = (x, status = 200) => new Response(JSON.stringify(x), { status, headers: { 'content-type': 'application/json' } });
+    globalThis.fetch = async (url) => {
+      const path = new URL(String(url)).pathname;
+      if (path === '/repos/o/r/pulls/5') return json({ number: 5, state: ++pulls === 1 ? 'open' : 'closed', head: { sha: '${SHA}' } });
+      if (pulls === 1) return json({ message: 'Bad Gateway' }, 502);
+      if (path.includes('/actions/workflows/')) return json({ total_count: 0, workflow_runs: [] });
+      if (path === '/repos/o/r/pulls/5/files') return json([]);
+      return json({ message: 'unexpected ' + path }, 418);
+    };
+    const later = globalThis.setTimeout;
+    globalThis.setTimeout = (fn, _ms, ...args) => later(fn, 0, ...args);
+  `;
+  const r = spawnSync(
+    process.execPath,
+    [
+      '--import',
+      `data:text/javascript,${encodeURIComponent(stub)}`,
+      fileURLToPath(new URL('./journey-seal.mjs', import.meta.url)),
+      '--wait-inputs',
+    ],
+    { encoding: 'utf8', env: { ...process.env, GH_TOKEN: 't', REPO: 'o/r', HEAD_SHA: SHA, PR_NUMBER: '5', API_BUDGET_WAIT_MIN: '' } },
+  );
+  const out = `${r.stdout}\n${r.stderr}`;
+  assert.equal(r.status, 0, `the step waited out GitHub's 502 and judged:\n${out}`);
+  assert.match(out, /poll 1 of 12 could not be read \(GET .*HTTP 502\); it counts as waiting/);
+  assert.match(out, /judging now: #5 is no longer open/);
+});
