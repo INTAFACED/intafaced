@@ -2110,6 +2110,14 @@ export class UserVenueDoor {
     }
   }
 
+  /**
+   * A new order on the venue in use, judged now by our listing, routing state, dates and largest order, with nothing
+   * prepared: our engine asks before it takes down an order this one would replace. Throws what `prepare` would.
+   */
+  async admitNewOrder(intent: PlaceUserOrderIntent): Promise<void> {
+    await this.admitPlace((await this.venue()).venue.id, intent);
+  }
+
   /** Refuse an optional ISO-8601 caller deadline that has already passed (J-cex-spot-04 #7). */
   assertRequestDeadline(requestDeadline: string | null | undefined): void {
     assertRequestDeadline(requestDeadline, this.deps.now());
@@ -2605,7 +2613,10 @@ export class UserVenueDoor {
         finalIntent,
         async (order) => (await this.withFeeDiscount(principal, order, order.clientOrderKey, 'read')).intent,
       );
-      return this.reuse(existing, account, signer, finalIntent);
+      const again = this.reuse(existing, account, signer, finalIntent);
+      if (existing.signature !== null) return again;
+      const warned = await this.dailyLossAdmits({ principal, venue, account, intent: finalIntent, caller: opts });
+      return warned.length > 0 ? { ...again, warnings: warned } : again;
     }
     if (finalIntent.kind === 'sub_account_transfer' && key.startsWith(OWN_MOVE_PREFIX)) {
       await this.assertOwnSubAccount(principal, venue, account, finalIntent.subAccount);
@@ -2619,16 +2630,7 @@ export class UserVenueDoor {
     finalIntent = await eachOrder(finalIntent, (order) => this.admitPlace(venue.venue.id, order));
     // The person's own daily loss limit, on a fresh opening order of theirs. An agent account's orders keep its own
     // daily-loss cap on its own sub-account (agent-orders.ts #18). Refused here, before the venue prepares anything.
-    const warnings =
-      this.deps.dailyLoss && !opts.agentAccount
-        ? await this.deps.dailyLoss.admit({
-            principal,
-            venue,
-            account,
-            intent: finalIntent,
-            kindOf: (symbol) => this.marketKind(venue, symbol),
-          })
-        : [];
+    const warnings = await this.dailyLossAdmits({ principal, venue, account, intent: finalIntent, caller: opts });
 
     // A new market order is bounded before the venue is asked to prepare it. A stored one was bounded when it was
     // prepared, and its retry returns those same bytes, so a moved book never changes the intent sent for a key.
@@ -2700,6 +2702,19 @@ export class UserVenueDoor {
         403,
       );
     }
+  }
+
+  /** The person's own daily loss limit, checked on each opening order of theirs until it is signed. */
+  private async dailyLossAdmits(check: {
+    readonly principal: Principal;
+    readonly venue: UserVenue;
+    readonly account: UserVenueAccount;
+    readonly intent: VenueIntent;
+    readonly caller: DoorCaller | undefined;
+  }): Promise<readonly DailyLossWarning[]> {
+    const { principal, venue, account, intent, caller } = check;
+    if (!this.deps.dailyLoss || caller?.agentAccount) return [];
+    return this.deps.dailyLoss.admit({ principal, venue, account, intent, kindOf: (symbol) => this.marketKind(venue, symbol) });
   }
 
   private reuse(row: StoredVenueAction, account: UserVenueAccount, signer: VenueSigner, intent: VenueIntent): PreparedAnswer {
@@ -2959,6 +2974,10 @@ export class UserVenueDoor {
     }
     if (!row.signature) await this.assertIdentityAdmits(principal.userId, row.prepared.intent);
     if (!row.signature) await eachOrder(row.prepared.intent, (order) => this.admitPlace(row.prepared.venueId, order));
+    if (!row.signature) {
+      const venue = await this.venue();
+      await this.dailyLossAdmits({ principal, venue, account: row.prepared.account, intent: row.prepared.intent, caller });
+    }
     if (!row.signature) {
       assertSignatureMatches(row.prepared, signature);
       await assertSignatureRecovers(row.prepared, signature, this.deps.recoverSigner ?? recoverInThread);

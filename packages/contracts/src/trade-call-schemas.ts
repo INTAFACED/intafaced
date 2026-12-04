@@ -1140,6 +1140,8 @@ export const optionsCatalogueAnswer = z.object({
       openInterest: z.string().nullable(),
       volume: z.string().nullable(),
       chanceOfProfit: z.object({ buy: z.string(), sell: z.string() }).nullable(),
+      /** Signed: a put's is below zero. */
+      delta: z.string().nullable(),
       test: z.boolean(),
       quoteReason: z.literal('no_quote_feed'),
     }),
