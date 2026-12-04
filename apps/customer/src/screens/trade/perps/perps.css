@@ -44,6 +44,10 @@
   .pd-room.rd {
     background: var(--bg);
   }
+  /* Stacked, a panel shows all it holds: nothing in it is cut at its edge. */
+  .pd-room .pd-panel {
+    overflow: visible;
+  }
   :where(.pd-room) > .topbar {
     background: var(--panel);
     border-block-end: 1px solid var(--border);

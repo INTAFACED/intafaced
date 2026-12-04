@@ -63,8 +63,7 @@
   font-size: 0.857rem;
 }
 
-/* The list: a 13px bold header row and 40px rows with no rules, the rank quiet, the picked row tinted with a bar
-   at its start. */
+/* The list: a 13px bold header row and 40px rows with no rules, the rank quiet, the picked row tinted with no bar. */
 .pdm-table {
   flex: 1 1 auto;
   min-block-size: 0;
@@ -94,12 +93,6 @@
   min-block-size: 1.75rem;
   min-inline-size: 1.75rem;
   align-items: center;
-}
-.pdm-table .lt-table tbody tr > td:first-child {
-  border-inline-start: 0.15rem solid transparent;
-}
-.pdm-table .lt-table tbody tr[data-selected] > td:first-child {
-  border-inline-start-color: var(--lit-accent);
 }
 .pdm-table .lt-market-rank {
   font-size: 0.786rem;
