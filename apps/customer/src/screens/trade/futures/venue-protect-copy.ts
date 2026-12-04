@@ -72,6 +72,12 @@ export const venueProtectCopy = defineCopy('trade.futures.venue.protect', {
   Move: 'Move',
   'Move busy': 'Another exit order is being sent; try again when it answers.',
   'Move engine': 'This exit order runs on our engine: cancel it and arm a new one.',
+  'Move wrong side above':
+    'That price is on the wrong side of the mark price (now {mark}): it must be above it. Nothing was cancelled: your {kind} at {from} still rests.',
+  'Move wrong side below':
+    'That price is on the wrong side of the mark price (now {mark}): it must be below it. Nothing was cancelled: your {kind} at {from} still rests.',
+  'Move mark unread':
+    'The mark price could not be read to check the new trigger: {detail}. Nothing was cancelled: your {kind} at {from} still rests.',
   'Move unprotected': 'The old stop was cancelled, and the new one was not placed: {detail}. The position has no stop until you arm one.',
   side_long: 'long',
   side_short: 'short',
