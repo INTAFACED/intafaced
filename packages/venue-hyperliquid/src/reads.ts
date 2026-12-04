@@ -58,6 +58,7 @@ import {
   type HlBook,
   type HlBookLevel,
   type HlMarket,
+  HOUR_MS,
   type HyperliquidTestnetOptions,
   type Json,
 } from './core.js';
@@ -129,6 +130,11 @@ const HL_CANDLE_INTERVALS: ReadonlySet<VenueCandleInterval> = new Set([
 function mainDexOpenInterest(m: HlMarket, openInterests: ReadonlyMap<string, Amount>): UserVenueMarket['openInterest'] {
   const size = m.kind === 'perpetual' && m.dex === null ? openInterests.get(m.coin) : undefined;
   return size === undefined ? { known: false } : { known: true, value: { size, capSize: null } };
+}
+
+function firstChargeAfter(nowMs: number, publishedMs: number, intervalMs: number): Date {
+  const chargesSincePublished = Math.max(0, Math.floor((nowMs - publishedMs) / intervalMs) + 1);
+  return new Date(publishedMs + chargesSincePublished * intervalMs);
 }
 
 /** The zero address: every account with no volume of its own shares its fee schedule. */
@@ -251,9 +257,11 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         const f = Array.isArray(own) && own[1] && typeof own[1] === 'object' && !Array.isArray(own[1]) ? own[1] : null;
         if (!f || typeof f.fundingRate !== 'string' || typeof f.nextFundingTime !== 'number' || typeof f.fundingIntervalHours !== 'number')
           continue;
+        if (f.fundingIntervalHours <= 0) continue;
         const rate = this.figure(() => amt(f.fundingRate, 'fundingRate'), `funding for ${row[0]}`);
         if (rate === undefined) continue;
-        fundings.set(row[0], { rate, intervalSeconds: f.fundingIntervalHours * 3600, nextFundingAt: new Date(f.nextFundingTime) });
+        const nextFundingAt = firstChargeAfter(this.clock().getTime(), f.nextFundingTime, f.fundingIntervalHours * HOUR_MS);
+        fundings.set(row[0], { rate, intervalSeconds: f.fundingIntervalHours * 3600, nextFundingAt });
       }
     }
     return { marks, fundings, openInterests };
