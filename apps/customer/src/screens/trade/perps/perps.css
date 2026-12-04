@@ -257,6 +257,7 @@
   outline-offset: -1px;
 }
 [data-type='order-entry'] > .widget-title,
+[data-type='orders'] > .widget-title,
 [data-type='scanner'] > .widget-title {
   margin-block-end: 0.5714rem;
 }
