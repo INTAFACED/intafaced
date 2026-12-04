@@ -43,7 +43,7 @@ import { TEST_VENUE_FIGURE_STALE_AFTER_MS, TestVenueSimulator, type SimMarketCon
  *        /builder-fee-approval {account,builder}, /builder-totals {builder}, /builder-claims {builder},
  *        /builder-account-mode {builder}   the address's account mode and the mode required to accrue builder fees
  *        /leverage {account,symbol}, /leverage-change {account,symbol,leverageBps,marginMode},
- *        /isolated-margin {account,symbol}, /account-summary {account}, /account-history {account,range}, /account-mode {account}, /vaults, /vault-holdings {account}, /book {symbol,depth},
+ *        /isolated-margin {account,symbol}, /margin-change {account,nonce}, /account-summary {account}, /account-history {account,range}, /account-mode {account}, /vaults, /vault-holdings {account}, /book {symbol,depth},
  *        /position-mode {account,symbol}   the position mode the account holds one perpetual in (J-derivatives-05 #3)
  *        /fee-status {account?}   the published fee tiers, and with an account its tier, counted volume and rates
  *        /sub-accounts {account}, /transfer {account,nonce}   (UserVenueSubAccountReads, on the main account)
@@ -914,6 +914,8 @@ async function route(
     }
     case '/isolated-margin':
       return sim.isolatedMargin(account(body), str(body, 'symbol'));
+    case '/margin-change':
+      return sim.marginChange(account(body), str(body, 'nonce'));
     case '/account-summary':
       return sim.accountSummary(account(body));
     case '/account-history': {

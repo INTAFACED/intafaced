@@ -96,6 +96,7 @@ import {
   type UserVenueSubAccountReads,
   type UserVenueTransfer,
   type UserVenueWithdrawal,
+  type UserVenueMarginChange,
   type VenueAssetAmount,
   type VenueIntent,
   type VenueBook,
@@ -609,6 +610,8 @@ interface AccountState {
   readonly valueAtFills: UserVenueHistoryPoint[];
   readonly positions: Map<string, PositionState>;
   readonly withdrawals: Map<string, UserVenueWithdrawal>; // by nonce
+  /** Every signed isolated margin change the venue applied, by its nonce (`marginChange`). */
+  readonly marginChanges: Map<string, UserVenueMarginChange>;
   readonly builderApprovals: Map<string, Amount>;
   readonly agents: Map<string, UserVenueAgent>;
   readonly deposits: Set<string>;
@@ -2775,6 +2778,11 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     return this.asOf(this.account(account).withdrawals.get(nonce) ?? null);
   }
 
+  async marginChange(account: UserVenueAccount, nonce: string): Promise<AsOf<UserVenueMarginChange | null>> {
+    this.up();
+    return this.asOf(this.account(account).marginChanges.get(nonce) ?? null);
+  }
+
   /**
    * The published fee tiers, and with an account its tier, the volume the venue counted for it and the rates it charges
    * it now (J-cex-spot-10 #2 #6). The tier is the one the venue's last update placed the account in
@@ -3997,6 +4005,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         valueAtFills: [],
         positions: new Map(),
         withdrawals: new Map(),
+        marginChanges: new Map(),
         builderApprovals: new Map(),
         agents: new Map(),
         deposits: new Set(),
@@ -4565,6 +4574,13 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
           usdc.free = add(usdc.free, intent.amount);
           position.margin = sub(position.margin, intent.amount);
         }
+        state.marginChanges.set(prepared.nonce, {
+          nonce: prepared.nonce,
+          symbol: intent.symbol,
+          direction: intent.direction,
+          amount: intent.amount,
+          appliedAt: this.clock(),
+        });
         return accepted(prepared.nonce, null);
       }
       case 'approve_builder_fee':
