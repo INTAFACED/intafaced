@@ -82,6 +82,9 @@ const mockState: {
   statusReaders: 0,
 };
 
+// Every signed action the desk asks for; it never settles unless a test answers it.
+const { signed } = vi.hoisted(() => ({ signed: vi.fn() }));
+
 vi.mock('../../../features/trade/risk/daily-loss-source', async (original) => ({
   ...(await original<typeof import('../../../features/trade/risk/daily-loss-source')>()),
   useDailyLoss: () => ({ status: 'empty' }),
@@ -174,8 +177,8 @@ vi.mock('../../../features/trade/venue/VenueKit', async (original) => {
       fills: { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.fills }, failure: null, reload: vi.fn() },
       reload: vi.fn(),
     }),
-    // A signed action never settles here: the sweep below only opens what each press opens.
-    useVenueActions: () => ({ run: vi.fn(() => new Promise(() => undefined)), resend: vi.fn() }),
+    // A signed action never settles here unless a test answers it: the sweep below only opens what each press opens.
+    useVenueActions: () => ({ run: signed, resend: vi.fn() }),
     // Every venue read and preview answers as a venue that is down: nothing is sent, and each dialog still opens.
     useVenueApi: () =>
       new Proxy(
@@ -290,6 +293,8 @@ beforeEach(() => {
   document.body.append(host);
   localStorage.clear();
   mockState.reads = [];
+  signed.mockReset();
+  signed.mockImplementation(() => new Promise(() => undefined));
   mockState.candles = {};
   mockState.options = null;
   mockState.contractCandles = {};
@@ -1075,6 +1080,112 @@ describe("/trade/perps's layouts", () => {
     act(() => first.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
     expect(panelMarket('perps-chart')).toBe('ETH-PERP');
     expect(panelMarket('perps-ticket')).toBe('SOL-PERP');
+  });
+
+  describe('the trading keys act on the market of the chart, ladder or asset panel in use (#13061)', () => {
+    const ETH_LONG: VenuePosition = {
+      symbol: 'ETH-PERP',
+      side: 'long',
+      size: '2',
+      entryPrice: '2900',
+      markPrice: '3000',
+      unrealisedPnl: '200',
+      marginMode: 'isolated',
+      margin: '600',
+      leverageBps: 100000,
+      liquidationPrice: { known: true, value: '2700' },
+      maintenanceMargin: { known: true, value: '60' },
+    };
+    // A resting ETH limit buy, beside the BTC one every test here starts with.
+    const ethOrder = (): VenueOrder => ({
+      ...mockState.orders[0]!,
+      symbol: 'ETH-PERP',
+      venueOrderId: '8',
+      venueClientOrderId: '0xdef',
+      price: '2800',
+      amount: '1',
+      remaining: '1',
+    });
+    /** The Two charts layout, its second chart (its own link group) moved to ETH, and that chart pointed at. */
+    function ethChartInUse() {
+      mockState.positions = [mockState.positions[0]!, ETH_LONG];
+      mockState.orders = [mockState.orders[0]!, ethOrder()];
+      history.replaceState(null, '', '/trade/perps?symbol=BTC-PERP');
+      render(perps());
+      key({ key: '¡', code: 'Digit3', altKey: true });
+      const second = host.querySelector<HTMLInputElement>('[data-testid="perps-chart-2"] .pd-panel-search input')!;
+      act(() => second.dispatchEvent(new FocusEvent('focus')));
+      typeInto(second, 'eth');
+      act(() => second.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+      act(() => second.blur());
+      expect(panelMarket('perps-chart-2')).toBe('ETH-PERP');
+      expect(panelMarket('perps-chart')).toBe('BTC-PERP');
+      act(() => host.querySelector('[data-testid="perps-chart-2"]')!.dispatchEvent(new Event('pointerover', { bubbles: true })));
+    }
+    async function holdF() {
+      vi.useFakeTimers();
+      try {
+        await act(async () => {
+          window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF', key: 'f', bubbles: true, cancelable: true }));
+          await vi.advanceTimersByTimeAsync(700);
+        });
+        await act(async () => {
+          window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyF', key: 'f', bubbles: true }));
+          await vi.advanceTimersByTimeAsync(0);
+        });
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+    const legs = () =>
+      [...host.querySelectorAll('[data-testid="venue-flatten-legs"] li')].map(
+        (li) => `${li.getAttribute('data-leg')} ${li.getAttribute('data-symbol')}`,
+      );
+
+    it('holding F over the ETH chart cancels and closes ETH alone; the BTC position and order are not touched', async () => {
+      signed.mockResolvedValue({ kind: 'rejected', reason: 'TEST: not sent on' });
+      ethChartInUse();
+      await holdF();
+      expect(legs()).toEqual(['cancel ETH-PERP', 'close ETH-PERP']);
+      // The ETH order's cancel is offered no venue door on this TEST status (no cancels per action): only the close signs.
+      expect(signed.mock.calls.map(([intent]) => intent)).toEqual([
+        expect.objectContaining({ kind: 'place_order', symbol: 'ETH-PERP', side: 'sell', amount: '2', reduceOnly: true }),
+      ]);
+    });
+
+    it('with no chart, ladder or asset panel in use, F acts on the desk’s own market alone', async () => {
+      signed.mockResolvedValue({ kind: 'rejected', reason: 'TEST: not sent on' });
+      mockState.positions = [mockState.positions[0]!, ETH_LONG];
+      mockState.orders = [mockState.orders[0]!, ethOrder()];
+      history.replaceState(null, '', '/trade/perps?symbol=BTC-PERP');
+      render(perps());
+      await holdF();
+      expect(legs()).toEqual(['cancel BTC-PERP', 'close BTC-PERP']);
+      expect(
+        signed.mock.calls.every(([intent]) => JSON.stringify(intent).includes('BTC-PERP') && !JSON.stringify(intent).includes('ETH-PERP')),
+      ).toBe(true);
+    });
+
+    it('the shortcuts sheet’s F line names the market it acts on', () => {
+      ethChartInUse();
+      key({ key: '/', code: 'Slash', ctrlKey: true });
+      press(document.querySelector('[data-testid="perps-shortcuts-tab-trading"]'));
+      const line = [...document.querySelectorAll('[data-testid="perps-shortcuts"] .lo-kb-label')].map((el) => el.textContent);
+      expect(line).toContain('Hold to close and cancel open on ETH-PERP: the chart, ladder or asset panel in use, else the desk’s market');
+    });
+
+    it('B over the ETH chart brings the ticket up on ETH, moving the desk there, and fills a market buy there', () => {
+      mockState.best = { bid: '2999', ask: '3000' };
+      ethChartInUse();
+      const ticketText = () => host.querySelector('[data-testid="perps-ticket"]')?.textContent ?? '';
+      expect(ticketText()).not.toContain('Enter an amount.');
+      key({ key: 'b', code: 'KeyB' });
+      expect(panelMarket('perps-ticket')).toBe('ETH-PERP');
+      expect(new URLSearchParams(location.search).get('symbol')).toBe('ETH-PERP');
+      // The key reached the ETH ticket: a market buy, whose review asks first for the size none was typed for.
+      expect(ticketText()).toContain('Size (ETH)');
+      expect(ticketText()).toContain('Enter an amount.');
+    });
   });
 
   it('a market picked in the scanner moves its whole link group: the chart, the ticket and the address (#12705)', () => {

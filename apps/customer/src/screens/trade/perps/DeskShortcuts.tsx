@@ -11,12 +11,13 @@ import { perpsSettingsCopy } from './settings-copy';
 
 type Copy = ReturnType<typeof perpsSettingsCopy.useCopy>['t'];
 /** Every word without a value to fill in. */
-type Key = Exclude<Parameters<Copy>[0], 'Not saved'>;
+type Key = Exclude<Parameters<Copy>[0], 'Not saved' | 'Key flatten'>;
 type Tab = 'general' | 'trading' | 'chart';
 
 /** One shortcut: its words, and the ways to press it (each a list of keys pressed together). */
 interface Shortcut {
-  what: Key;
+  /** Its words; the flatten key's name the market it acts on. */
+  what: Key | 'Key flatten';
   ways: readonly (readonly string[])[];
 }
 interface Group {
@@ -101,7 +102,8 @@ const TABS: readonly { id: Tab; label: Key }[] = [
   { id: 'chart', label: 'Tab chart' },
 ];
 
-export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
+/** `keyMarket`: the market the trading keys act on now (the chart, ladder or asset panel in use, else the desk's). */
+export function ShortcutsDialog({ keyMarket, onClose }: { keyMarket: string; onClose: () => void }) {
   const { t } = perpsSettingsCopy.useCopy();
   const [tab, setTab] = useState<Tab>('general');
   return (
@@ -129,7 +131,7 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
               <dl>
                 {group.keys.map((key) => (
                   <div key={key.what} className="lo-kb-row">
-                    <dt className="lo-kb-label">{t(key.what)}</dt>
+                    <dt className="lo-kb-label">{key.what === 'Key flatten' ? t('Key flatten', { symbol: keyMarket }) : t(key.what)}</dt>
                     <dd className="lo-keys">
                       {key.ways.map((way, index) => (
                         <Fragment key={way.join('+')}>

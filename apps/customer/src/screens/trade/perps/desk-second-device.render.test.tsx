@@ -76,7 +76,7 @@ function Desk({ menu }: { menu: DeskChartMenu }) {
     <DeskSettingsProvider value={settings}>
       <TableSortsProvider value={tableSortsOf(settings)}>
         <output>{JSON.stringify(keptSettings(settings.record))}</output>
-        <DeskSettingsKey />
+        <DeskSettingsKey keyMarket="BTC-PERP" />
         {['positions', 'orders', 'watchlist:venue-perpetuals'].map((table) => (
           <Sorted key={table} table={table} />
         ))}

@@ -185,10 +185,14 @@ export function WithLayers({
 }
 
 export interface DeskKeys {
-  /** A market order, or a limit at the best price it meets, on the ticket with its review open. */
-  trade: (side: 'buy' | 'sell', type: 'market' | 'limit') => void;
+  /**
+   * A market order, or a limit at the best price it meets, on the ticket with its review open; with `on`, on that market
+   * (the chart, ladder or asset panel in use), the desk moving to it first as the ladder's prices do.
+   */
+  trade: (side: 'buy' | 'sell', type: 'market' | 'limit', on?: VenueMarket) => void;
   focusSize: () => void;
-  holdFlatten: () => void;
+  /** The flatten hold; with a market, that market's open orders and position alone (#13061). */
+  holdFlatten: (only?: string) => void;
   letGoFlatten: () => void;
 }
 
@@ -446,13 +450,14 @@ function Contracts({
   const breakeven = useBreakeven(owner ?? '', reloadAccount);
   // A phone: the ticket is far below the chart, so Long and Short wait at the bottom and bring it into view.
   const ticketHandle = useRef<TicketHandle | null>(null);
-  const pendingFill = useRef<{ side: 'buy' | 'sell'; fill: TicketFill } | null>(null);
+  // What the ticket does once it is drawn on the market the desk is moving to (a ladder's price, a trading key over another panel).
+  const pendingTicket = useRef<((h: TicketHandle) => void) | null>(null);
   const takeTicket = useCallback((h: TicketHandle | null) => {
     ticketHandle.current = h;
-    const pending = pendingFill.current;
+    const pending = pendingTicket.current;
     if (!h || !pending) return;
-    pendingFill.current = null;
-    h.fill(pending.side, pending.fill);
+    pendingTicket.current = null;
+    pending(h);
   }, []);
   const toTicket = (s: 'buy' | 'sell', fill?: TicketFill) => {
     needTicket();
@@ -462,9 +467,15 @@ function Contracts({
   };
   const flattenHold = useRef<FlattenHoldHandle | null>(null);
   const keys: DeskKeys = {
-    trade: (s, type) => {
+    trade: (s, type, on) => {
       needTicket();
       setSide(s);
+      if (on && on.symbol !== market.symbol) {
+        pendingTicket.current = (h) => h.key(s, type);
+        choose(on.symbol);
+        holdTicket();
+        return;
+      }
       holdTicket();
       ticketHandle.current?.key(s, type);
     },
@@ -473,13 +484,13 @@ function Contracts({
       holdTicket();
       ticketHandle.current?.focusSize();
     },
-    holdFlatten: () => flattenHold.current?.start(),
+    holdFlatten: (only) => flattenHold.current?.start(only ?? market.symbol),
     letGoFlatten: () => flattenHold.current?.stop(),
   };
   const toTicketOn = (shown: VenueMarket) => (s: 'buy' | 'sell', fill?: TicketFill) => {
     if (shown.symbol === market.symbol) return toTicket(s, fill);
     needTicket();
-    pendingFill.current = fill ? { side: s, fill } : null;
+    pendingTicket.current = fill ? (h) => h.fill(s, fill) : null;
     setSide(s);
     choose(shown.symbol);
     holdTicket();

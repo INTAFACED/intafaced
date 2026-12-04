@@ -38,7 +38,8 @@ type Page = 'display' | 'orders' | ChartPage;
  * settings in its desk settings (`trade.desk.settings`).
  */
 /** `container`: the desk's own layer, so the menu keeps the desk's palette. */
-export function DeskSettingsKey({ container }: { container?: React.RefObject<HTMLElement | null> }) {
+/** `keyMarket`: the market the trading keys act on now, which the shortcuts sheet names. */
+export function DeskSettingsKey({ container, keyMarket }: { container?: React.RefObject<HTMLElement | null>; keyMarket: string }) {
   const record = useDeskSettingsRecord();
   const { t } = perpsSettingsCopy.useCopy();
   const { hideBalances } = usePreferences();
@@ -89,7 +90,7 @@ export function DeskSettingsKey({ container }: { container?: React.RefObject<HTM
         ]}
       />
       {open ? <SettingsDialog page={open} setPage={setOpen} onClose={() => setOpen(null)} record={record} /> : null}
-      {shortcuts ? <ShortcutsDialog onClose={() => setShortcuts(false)} /> : null}
+      {shortcuts ? <ShortcutsDialog keyMarket={keyMarket} onClose={() => setShortcuts(false)} /> : null}
     </>
   );
 }
