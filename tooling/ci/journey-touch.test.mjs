@@ -416,8 +416,8 @@ test('a look baseline picture runs no journeys: nothing the journeys run execute
       existsSync(join(ROOT, f)) &&
       /look-baselines\b(?!\.mjs)/.test(codeOf(f, readFileSync(join(ROOT, f), 'utf8'))),
   );
-  // Both read a baseline's path, never its picture: this rule and the one definition of the path.
-  assert.deepEqual(hits.sort(), ['tooling/ci/journey-touch.mjs', 'tooling/ci/look-baselines.mjs']);
+  // Only this rule reads a baseline's path, never its picture.
+  assert.deepEqual(hits.sort(), ['tooling/ci/journey-touch.mjs']);
   const png = 'apps/customer/look-baselines/venue-trade-futures/computer.png';
   assert.deepEqual(journeyTouch([png, 'packages/ui/look-baselines/kit-buttons/phone/a.png']), { mode: 'none', full: [], files: [] });
   assert.equal(journeyTouch([png, 'apps/customer/src/features/more/Support.tsx']).mode, 'full', 'app code beside a picture runs them');
