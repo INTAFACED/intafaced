@@ -166,8 +166,11 @@
   order: 2;
 }
 
+/* Every panel names the colour it is painted in as --lt-ground, so what must match it (a tab row's fade, a chart's
+   canvas) reads that and never guesses the page's (issue 12841). A region that draws no panel keeps its parent's. */
 .lt-region {
-  background: var(--lit-solid-bg);
+  --lt-ground: var(--lit-solid-bg);
+  background: var(--lt-ground);
   border: 1px solid var(--lit-line);
   border-radius: var(--lit-radius-panel);
   box-shadow: var(--lit-solid-lip), var(--lit-solid-shadow);
@@ -186,6 +189,7 @@
     [data-region='meta'],
     [data-region='rooms']
   ):not(:has(> .lt-locked)) {
+  --lt-ground: inherit;
   background: none;
   border: 0;
   box-shadow: none;
@@ -669,6 +673,7 @@
 
 /* A whole-room state sits on the page in its own card, not in a card inside a card. */
 .lt-region[data-holds-state] {
+  --lt-ground: inherit;
   background: none;
   border: 0;
   box-shadow: none;
@@ -1377,10 +1382,10 @@ pre.lt-code {
       inline-size: 2.5rem;
       margin-inline-start: -2.5rem;
       pointer-events: none;
-      background: linear-gradient(to right, transparent, var(--lit-page)); /* look-drift-allow: LTR end of the row */
+      background: linear-gradient(to right, transparent, var(--lt-ground, var(--lit-page))); /* look-drift-allow: LTR end of the row */
     }
     [dir='rtl'] .lt-tabs::after {
-      background: linear-gradient(to left, transparent, var(--lit-page)); /* look-drift-allow: RTL end of the row */
+      background: linear-gradient(to left, transparent, var(--lt-ground, var(--lit-page))); /* look-drift-allow: RTL end of the row */
     }
   }
 }
@@ -2914,7 +2919,8 @@ button.lt-tab:focus-visible {
   padding: var(--lit-pad-panel);
   border: 1px solid var(--lit-line);
   border-radius: var(--lit-radius-tile);
-  background: var(--lit-solid-bg);
+  --lt-ground: var(--lit-solid-bg);
+  background: var(--lt-ground);
 }
 .lt-panel-head {
   display: flex;
@@ -3764,6 +3770,7 @@ td > :is(.lt-stack-tight, .lt-lines) > * {
   display: flex;
   flex-direction: column;
   gap: var(--lit-gap-section);
+  --lt-ground: inherit;
   background: none;
   border: 0;
   box-shadow: none;
@@ -3778,7 +3785,8 @@ td > :is(.lt-stack-tight, .lt-lines) > * {
   padding: var(--lit-pad-panel);
   border: 1px solid var(--lit-line);
   border-radius: var(--lit-radius-panel);
-  background: var(--lit-solid-bg);
+  --lt-ground: var(--lit-solid-bg);
+  background: var(--lt-ground);
   box-shadow: var(--lit-solid-lip), var(--lit-solid-shadow);
 }
 
