@@ -15,8 +15,10 @@ const missing = () => '';
 
 test('under the beta with systemd-run, a build runs in its own scope at CPU and IO weight 10', () => {
   assert.deepEqual(buildCommand('pnpm', ['--filter', '@intafaced/customer...', 'build'], { env: beta, systemdRun: found }), [
-    '/usr/bin/systemd-run',
+    '/usr/bin/env',
     [
+      'XDG_RUNTIME_DIR=/run/user/1000',
+      '/usr/bin/systemd-run',
       '--user',
       '--scope',
       '--quiet',
@@ -33,8 +35,10 @@ test('under the beta with systemd-run, a build runs in its own scope at CPU and 
     ],
   ]);
   assert.deepEqual(buildCommand('/home/x/.cargo/bin/cargo', ['build', '--release'], { env: beta, systemdRun: found }), [
-    '/usr/bin/systemd-run',
+    '/usr/bin/env',
     [
+      'XDG_RUNTIME_DIR=/run/user/1000',
+      '/usr/bin/systemd-run',
       '--user',
       '--scope',
       '--quiet',
@@ -65,18 +69,24 @@ test('everywhere else the command is untouched, and systemd-run is not even look
   assert.deepEqual(buildCommand('pnpm', ['build'], { env: beta, systemdRun: missing }), same, 'no systemd-run (macOS)');
 });
 
-test('a wrapped build keeps its exit status, folder and environment (a scope runs the command itself)', () => {
+test('a wrapped build keeps its exit status, folder and environment, and systemd-run gets the user manager from a bare env', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'build-scope-'));
-  // A stand-in systemd-run: records its options, then runs what follows `--`, as `systemd-run --scope` does.
+  // A stand-in systemd-run: refuses without a user manager to ask, as the real one does, records its options, then runs
+  // what follows `--`, as `systemd-run --scope` does.
   const fake = path.join(dir, 'systemd-run');
-  fs.writeFileSync(fake, `#!/bin/sh\nprintf '%s\\n' "$@" > "${dir}/args"\nwhile [ "$1" != "--" ]; do shift; done\nshift\nexec "$@"\n`, {
-    mode: 0o755,
-  });
+  fs.writeFileSync(
+    fake,
+    `#!/bin/sh\n[ -n "$XDG_RUNTIME_DIR" ] || exit 70\nprintf '%s\\n' "$@" > "${dir}/args"\nwhile [ "$1" != "--" ]; do shift; done\nshift\nexec "$@"\n`,
+    {
+      mode: 0o755,
+    },
+  );
   const [cmd, args] = buildCommand('sh', ['-c', 'pwd > out; printf %s "$BUILD_MARK" >> out; exit 3'], {
     env: beta,
     systemdRun: () => fake,
   });
-  const r = spawnSync(cmd, args, { cwd: dir, env: { ...process.env, BUILD_MARK: 'kept' } });
+  // What the stack hands a build: its baseEnv(), with nothing from the caller's shell, so no XDG_RUNTIME_DIR.
+  const r = spawnSync(cmd, args, { cwd: dir, env: { PATH: process.env.PATH, BUILD_MARK: 'kept' } });
   assert.equal(r.status, 3, 'a failed build still fails');
   assert.equal(fs.readFileSync(path.join(dir, 'out'), 'utf8'), `${fs.realpathSync(dir)}\nkept`);
   assert.match(
