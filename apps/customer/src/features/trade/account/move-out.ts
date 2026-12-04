@@ -30,7 +30,8 @@ export function moveOutWithdrawal(asset: string, amount: string, owner: string, 
 /**
  * A withdrawal the room asked for, kept by the venue's nonce from the moment the venue takes it, so a reload, a lost
  * answer or the end of the room's wait never drops it: it is followed again by its nonce. `before` is the
- * wallet's balance of the partner's pay-in token, in token units, read before the withdrawal was signed (`null`: not read).
+ * wallet's balance of the partner's pay-in token, in token units, before the withdrawal was signed (`null`: not read);
+ * while others are kept it is theirs (`keepWithdrawal`), so every rise is measured from one point.
  */
 export interface KeptWithdrawal {
   readonly nonce: string;
@@ -38,19 +39,51 @@ export interface KeptWithdrawal {
   readonly before: string | null;
 }
 
-/** Where the room keeps the withdrawal it is following for this wallet. */
+/** Where the room keeps the withdrawals it is following for this wallet, oldest first. */
 export const keptWithdrawalKey = (owner: string) => `intafaced:trading-move-out:w:${owner.toLowerCase()}`;
 
-export function parseKeptWithdrawal(text: string | null): KeptWithdrawal | null {
-  if (!text) return null;
+function parseOne(raw: unknown): KeptWithdrawal | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const r = raw as Partial<KeptWithdrawal>;
+  if (typeof r.nonce !== 'string' || !r.nonce || typeof r.amount !== 'string') return null;
+  const before = typeof r.before === 'string' && /^\d+$/.test(r.before) ? r.before : null;
+  return { nonce: r.nonce, amount: r.amount, before };
+}
+
+/** The kept withdrawals, oldest first; a single one kept before the room kept a list reads as a list of one. */
+export function parseKeptWithdrawals(text: string | null): KeptWithdrawal[] {
+  if (!text) return [];
   try {
-    const raw = JSON.parse(text) as Partial<KeptWithdrawal>;
-    if (typeof raw.nonce !== 'string' || !raw.nonce || typeof raw.amount !== 'string') return null;
-    const before = typeof raw.before === 'string' && /^\d+$/.test(raw.before) ? raw.before : null;
-    return { nonce: raw.nonce, amount: raw.amount, before };
+    const raw: unknown = JSON.parse(text);
+    const list = (Array.isArray(raw) ? raw : [raw]).map(parseOne).filter((k): k is KeptWithdrawal => k !== null);
+    return list.filter((k, i) => list.findIndex((o) => o.nonce === k.nonce) === i);
   } catch {
-    return null;
+    return [];
   }
+}
+
+/**
+ * The list with a new withdrawal kept at its end. While others are kept, it takes their `before`: the wallet's balance
+ * then already holds any of theirs that arrived, and a send on of theirs takes it out again, so only one starting point
+ * counts every arrival once (`followWithdrawal`'s `ahead`).
+ */
+export function keepWithdrawal(list: readonly KeptWithdrawal[], kept: KeptWithdrawal): KeptWithdrawal[] {
+  const others = list.filter((k) => k.nonce !== kept.nonce);
+  const base = others[0]?.before ?? null;
+  return [...others, base === null ? kept : { ...kept, before: base }];
+}
+
+export const dropWithdrawal = (list: readonly KeptWithdrawal[], nonce: string): KeptWithdrawal[] => list.filter((k) => k.nonce !== nonce);
+
+/**
+ * What the kept withdrawals older than `nonce` may still bring to the wallet and the room has not sent on (`sent`: it
+ * has): the part of the wallet's rise that is theirs before any is this one's, so two on their way never both claim one
+ * arrival.
+ */
+export function aheadOf(list: readonly KeptWithdrawal[], nonce: string, sent: (nonce: string) => boolean): string {
+  const at = list.findIndex((k) => k.nonce === nonce);
+  const older = at < 0 ? list : list.slice(0, at);
+  return formatAmount(older.filter((k) => !sent(k.nonce)).reduce((sum, k) => sum + parseAmount(k.amount), 0n));
 }
 
 /**
@@ -65,7 +98,7 @@ export function parseKeptWithdrawal(text: string | null): KeptWithdrawal | null 
  */
 export type Arrival = { at: 'arrived'; amount: string } | { at: 'failed' } | { at: 'unknown' } | { at: 'waiting' };
 
-function arrivalOf(w: VenueWithdrawal | null, rise: bigint | null, tokenDecimals: number): Arrival {
+function arrivalOf(w: VenueWithdrawal | null, rise: bigint | null, tokenDecimals: number, ahead: bigint): Arrival {
   if (!w) return { at: 'waiting' };
   if (w.status === 'failed') return { at: 'failed' };
   if (w.status === 'done' && w.networkFee.known) {
@@ -73,7 +106,8 @@ function arrivalOf(w: VenueWithdrawal | null, rise: bigint | null, tokenDecimals
     return left > 0n ? { at: 'arrived', amount: formatAmount(left) } : { at: 'unknown' };
   }
   if (rise === null || rise <= 0n) return { at: 'waiting' };
-  const seen = parseAmount(exactUnits(rise.toString(), tokenDecimals));
+  const seen = parseAmount(exactUnits(rise.toString(), tokenDecimals)) - ahead;
+  if (seen <= 0n) return { at: 'waiting' };
   const asked = parseAmount(w.amount);
   return { at: 'arrived', amount: formatAmount(seen < asked ? seen : asked) };
 }
@@ -87,11 +121,13 @@ function riseSince(before: string | null, now: bigint | null): bigint | null {
  * Follows a withdrawal by its nonce until it has arrived, failed or the room's wait ends (`waiting`, with the withdrawal
  * still kept, to be followed again). `read` is the venue's own record of the withdrawal; `balance` the wallet's balance
  * of the pay-in token now, read from its chain, asked only while the venue's record alone does not say what arrived.
+ * `ahead` is what older kept withdrawals may still bring (`aheadOf`): the rise counts for this one only past it.
  */
 export async function followWithdrawal(io: {
   read: () => Promise<VenueWithdrawal | null>;
   balance: () => Promise<bigint | null>;
   before: string | null;
+  ahead?: string;
   tokenDecimals: number;
   pause: (ms: number) => Promise<void>;
   waitMs: number;
@@ -100,12 +136,13 @@ export async function followWithdrawal(io: {
 }): Promise<{ arrival: Arrival; w: VenueWithdrawal | null }> {
   const now = io.now ?? Date.now;
   const until = now() + io.waitMs;
+  const ahead = io.ahead ? parseAmount(io.ahead) : 0n;
   let w: VenueWithdrawal | null = null;
   for (;;) {
     w = await io.read();
     const fromVenue = w !== null && (w.status === 'failed' || (w.status === 'done' && w.networkFee.known));
     const rise = w === null || fromVenue ? null : riseSince(io.before, await io.balance());
-    const arrival = arrivalOf(w, rise, io.tokenDecimals);
+    const arrival = arrivalOf(w, rise, io.tokenDecimals, ahead);
     if (arrival.at !== 'waiting' || now() >= until) return { arrival, w };
     await io.pause(io.everyMs);
   }
