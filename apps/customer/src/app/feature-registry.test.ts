@@ -16,7 +16,11 @@ describe('feature registry (UI-SPEC 3.4)', () => {
   it('lists only real routes: every concrete registry path is a room', () => {
     for (const feature of features)
       for (const path of feature.paths) {
-        const sample = path.replace(/:[A-Za-z]+/g, 'x').replace(/\/\*$/, '');
+        // A pattern gated by its query (/trade/futures?open=account) still names a room by its path.
+        const sample = path
+          .split('?')[0]!
+          .replace(/:[A-Za-z]+/g, 'x')
+          .replace(/\/\*$/, '');
         expect(findRoom(sample), `${feature.id}: ${path}`).toBeDefined();
       }
   });
