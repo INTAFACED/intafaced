@@ -13,7 +13,7 @@ import { perpsCopy } from './copy';
  * and from the menus. Venue gating as /trade/futures: while the venue door is read, a skeleton that takes
  * no order, as while the account's layouts are; on, the venue desk; off, an honest refusal. There is no house desk here. The desk's settings (DeskSettings.tsx)
  * reach the venue widgets through `DeskViewProvider` (DeskShell.tsx, the shell Spot shares): privacy mode masks their balances, and the account's perpetual
- * order defaults set the ticket's time in force and size unit; the tables' sorting is kept there too. Accessible colours re-value the loss colour (desk-settings.css).
+ * order defaults set the ticket's time in force and size unit; each table's columns, sort and filters are kept with the layout (table-views.ts). Accessible colours re-value the loss colour (desk-settings.css).
  */
 export default function PerpsScreen({ search, venue: readByOpener }: ScreenProps & { venue?: VenueMode }) {
   const ownRead = useVenueMode(readByOpener !== undefined);

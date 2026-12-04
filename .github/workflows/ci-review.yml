@@ -741,4 +741,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          # The run that closed the issue always scans; a re-run attempt may leave its scan to a later re-run whose catch-up
+          # is still to come (judge-down.mjs catchUpTakers, intafaced#13276).
+          CLOSED_HERE: ${{ needs.review.outputs.judge-closed }}
         run: node tooling/ci/judge-down.mjs back "CI review" catchup

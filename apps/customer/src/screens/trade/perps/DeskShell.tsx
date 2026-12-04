@@ -1,10 +1,9 @@
 import { Skeleton } from '@intafaced/ui/lit/templates';
 import { useMemo, useState, type ReactNode } from 'react';
 import { usePreferences } from '../../../shared/preferences';
-import { TableSortsProvider } from '../../../features/trade/venue/table-sort';
 import { ChartLookContext, chartLookOf } from '../../charts/chart-look';
 import { DeskViewProvider } from '../futures/desk-view';
-import { DeskSettingsProvider, keptSettings, tableSortsOf, useDeskSettings } from './desk-settings';
+import { DeskSettingsProvider, keptSettings, useDeskSettings } from './desk-settings';
 import { deskSounds } from './desk-sounds';
 import { PerpLayoutsProvider, usePerpLayouts, type LayoutsList } from './layouts-book';
 import { deviceChartSettings } from './PerpsChart';
@@ -18,7 +17,7 @@ import './pnl.css';
 /**
  * The new desk's outer shell, one for Futures (/trade/futures, /trade/perps) and Spot (/trade/spot/:pair with the venue
  * on): Lime A's colours, which its root scopes (`data-palette='lime-a'`); the account's desk settings and the chart look
- * they set; the tables' sorting; the desk's view (privacy mode masks balances; the perpetual order defaults and the
+ * they set; the desk's view (privacy mode masks balances; the perpetual order defaults and the
  * desk's sounds reach Futures alone); and the person's layouts for `list`, each desk naming only its own list, so opening Spot never writes Futures'
  * layouts. While `checking` or while the account's layouts are read, a skeleton that takes no order; `off`, when given, is
  * drawn at once in their place; else `children`, given the market the layouts open on.
@@ -54,19 +53,17 @@ export function DeskShell({
     >
       <DeskSettingsProvider value={settings}>
         <ChartLookContext.Provider value={look}>
-          <TableSortsProvider value={tableSortsOf(settings)}>
-            <DeskViewProvider value={view}>
-              {checking || (off === undefined && layouts.waiting) ? (
-                <div role="status" aria-busy="true">
-                  <Skeleton shape="chart" />
-                </div>
-              ) : off !== undefined ? (
-                off
-              ) : (
-                <PerpLayoutsProvider value={layouts}>{children(layouts.opening)}</PerpLayoutsProvider>
-              )}
-            </DeskViewProvider>
-          </TableSortsProvider>
+          <DeskViewProvider value={view}>
+            {checking || (off === undefined && layouts.waiting) ? (
+              <div role="status" aria-busy="true">
+                <Skeleton shape="chart" />
+              </div>
+            ) : off !== undefined ? (
+              off
+            ) : (
+              <PerpLayoutsProvider value={layouts}>{children(layouts.opening)}</PerpLayoutsProvider>
+            )}
+          </DeskViewProvider>
         </ChartLookContext.Provider>
       </DeskSettingsProvider>
     </div>
