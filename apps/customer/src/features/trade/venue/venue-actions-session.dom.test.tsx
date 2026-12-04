@@ -172,7 +172,10 @@ describe('the desk signs with a live trading session key', () => {
     const first = await act(() => actions.run(cancel));
     expect(first).toMatchObject({ kind: 'unknown', cancel: true });
     const { outcomeText } = await import('./venue-words');
-    expect(outcomeText((k) => k, first)).toBe('Outcome unknown cancel');
+    const { venueCopy } = await import('./venue-copy');
+    const { t } = venueCopy.forLocale('en');
+    expect(outcomeText(t, first)).toBe(t('Outcome unknown cancel'));
+    expect(outcomeText(t, first)).toContain('Press again to send a new cancel');
     // The door gives the next press a new try under its own key: fresh, unsigned. It is signed here and reaches the venue.
     venue.prepare.mockImplementationOnce(async (input) => answer('cancel:order:sl:retry:2', input.signer));
     const second = await act(() => actions.run(cancel));
@@ -182,7 +185,7 @@ describe('the desk signs with a live trading session key', () => {
     venue.submit.mockResolvedValueOnce({ ok: false, reason: 'uncertain', message: 'lost' } as never);
     const placed = await act(() => actions.run(order('order:h')));
     expect(placed).toEqual({ kind: 'unknown', clientOrderId: '0xcloid', nonce: '7' });
-    expect(outcomeText((k) => k, placed)).toBe('Outcome unknown');
+    expect(outcomeText(t, placed)).toBe(t('Outcome unknown'));
   });
 
   it('a stored agent action whose key is no longer this tab’s live key is not signed', async () => {
