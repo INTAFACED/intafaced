@@ -183,7 +183,8 @@ async function totalsAddUp(table, rows) {
  * takes, and whether the market's name sits inside the table's own region and the window. */
 async function cellLayout(table) {
   return table.evaluate((root) => {
-    const region = root.querySelector('[role="region"]');
+    // The table's own scrolling region: the box that holds the table.
+    const region = root.querySelector('table').parentElement;
     const box = region.getBoundingClientRect();
     const out = [];
     for (const cell of root.querySelectorAll('tbody [data-cell]')) {
