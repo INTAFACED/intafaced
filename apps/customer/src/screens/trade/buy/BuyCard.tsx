@@ -30,6 +30,7 @@ import { useSession } from '../../../features/session/session';
 import { usePreferences } from '../../../shared/preferences';
 import { useRefreshPrivate } from '../desk/data';
 import { KitState, LinkButton, typedDecimal } from '../kit-parts';
+import { useTradeAccess } from '../markets/TradeAccess';
 import {
   buildDraft,
   checkOrder,
@@ -346,14 +347,16 @@ function BuyForm({
     [unit, amount, price, market, limitRow, quote],
   );
 
+  // Before the trading checks have passed, the service's own refusal is the answer, never the balance (J-cex-spot-12 #8).
+  const uncleared = useTradeAccess()?.kind === 'verify';
   // The one cheap check before asking the service: more than the whole balance can never work.
   const insufficient = useMemo(() => {
-    if (available.state !== 'ready' || !plan.ok) return false;
+    if (uncleared || available.state !== 'ready' || !plan.ok) return false;
     const have = dec(available.value);
     if (have === null) return false;
     const needs = buying ? dec(plan.notional) : plan.baseScaled;
     return needs !== null && needs > have;
-  }, [available, plan, buying]);
+  }, [uncleared, available, plan, buying]);
   const insufficientText = useMemo(() => {
     if (!insufficient) return null;
     const words = refusalCopy('ledger.insufficient_funds', {

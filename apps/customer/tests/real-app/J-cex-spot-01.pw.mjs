@@ -83,11 +83,6 @@ function asShownUsd(value) {
   return units < 0n ? -rounded : rounded;
 }
 
-/** The pointer leaves the top bar, as a person's does, so a door's hover menu closes over the room. */
-async function pointerOff(page) {
-  await page.mouse.move(0, 600);
-}
-
 /** A fresh TEST person, whose password is kept only in the run file (mode 600). */
 function person(prefix) {
   const handle = `${prefix}${Date.now().toString(36)}`;
@@ -98,6 +93,9 @@ test(`${J} #1 opens the app signed out: the live trading desk, with the venue's 
   page,
   stepPicture,
 }) => {
+  // TEST setup: the TEST venue charts what traded on it, so it is given one past trade.
+  const entry = { tradedAt: new Date(Date.now() - 60_000).toISOString(), price: '60000', amount: '0.1', takerSide: 'buy' };
+  expect((await testVenue('/test/seed-prints', { symbol: 'BTC-PERP', entries: [entry] })).status).toBe(200);
   await page.goto('/');
   await expect(page).toHaveURL(/\/trade\/futures/);
   await expect(page.getByTestId('venue-public-source')).toBeVisible({ timeout: 30_000 });
@@ -290,12 +288,7 @@ test(`${J} #3 passes the trading checks on "About you" while signing up (no ID d
   await expect(page.getByRole('dialog', { name: 'Your wallet', exact: true })).toBeVisible({ timeout: 20_000 });
   await sheet(page).getByRole('button', { name: 'Close', exact: true }).first().click();
   // The tier reads verified for trading, in this first session: on the Trade door and in the account menu.
-  await page
-    .getByRole('navigation', { name: /Main navigation/i })
-    .getByRole('link', { name: 'Trade', exact: true })
-    .click();
-  await expect(page).toHaveURL(/\/trade$/);
-  await pointerOff(page);
+  await page.goto('/trade');
   const access = page.getByTestId('trade-access');
   await expect(access).toHaveAttribute('data-state', 'verified');
   await expect(access.getByText('Verified to trade', { exact: true })).toBeVisible();

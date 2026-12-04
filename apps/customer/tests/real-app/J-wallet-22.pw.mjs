@@ -150,6 +150,8 @@ test(`${J} #1 reads the choice on "Your wallet" and presses Create with a passke
 
   // Served, with the provider set: the choice in plain words, where the key is kept and that only the person can sign with it.
   const { who, phone } = await newOnCard(page, 'jwallet22');
+  // Identity makes the handle; the stack's operators approve a person by it.
+  who.handle = (await (await api(who)).get('/api/identity/trpc/me')).body.result.data.handle;
   run.reset({ who });
   await expect(card(page).getByText('Your money stays in a wallet only you control. We never hold it.', { exact: true })).toBeVisible();
   await expect(card(page).getByText('No seed phrase to lose', { exact: true })).toBeVisible();
@@ -168,7 +170,7 @@ test(`${J} #1 reads the choice on "Your wallet" and presses Create with a passke
   await sheet(page).getByRole('button', { name: 'Close', exact: true }).first().click();
   await page.goto('/wallet');
   await page.getByRole('link', { name: 'Open My wallet', exact: true }).click();
-  await expect(panel(page).getByRole('button', { name: 'Create with a passkey', exact: true })).toBeEnabled();
+  await expect(page.getByRole('main').getByRole('button', { name: 'Create with a passkey', exact: true })).toBeEnabled();
 });
 
 test(`${J} #2 creates it with a passkey: an address on the venue's network, labelled TEST; no seed phrase; INTAFACED records the address and the provider's wallet id, never key material`, async ({
