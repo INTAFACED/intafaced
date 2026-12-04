@@ -403,7 +403,7 @@
      as the page measures it), and the chart takes what its part's other panels leave, so no empty band lies between the
      chart and the dock (issue 13514). */
   .pd-room:has(> .pd-phone > .pd-phone-part[data-tab='chart']:not([hidden])) {
-    min-block-size: calc(100dvh - var(--pd-top, 0rem) - var(--a11y-obscured-bottom, var(--pd-foot)));
+    min-block-size: calc(100dvh - var(--pd-top, 0rem) - var(--a11y-obscured-bottom, env(safe-area-inset-bottom, 0rem)));
   }
   .pd-room > .pd-phone:has(> .pd-phone-part[data-tab='chart']:not([hidden])) {
     padding-block-end: 0;
