@@ -75,18 +75,12 @@ export function TradeRoutes({ path }: { path: string }) {
   if (pathname === '/copy/lead/apply') return <LeadApplyRoom />;
   const analytics = /^\/trade\/analytics\/([^/]+)$/.exec(pathname);
   if (analytics) return <MarketAnalyticsRoom pair={decodedSegment(analytics[1]!)} />;
-  // The person's own venue orders are the desk's Orders panel (`?product=venue`, and the plain address the menus open when
-  // venue trading is on, J-cex-spot-06); a venue order's address, its venue client order id, opens the panel with that
-  // order's side sheet (screens/trade/perps/orders-place.ts). The custodial halves stay pages while the custody layer is
-  // off: `?product=futures` and its order pages, `?product=spot` and an engine order's page, until the spot desk (#12918).
   const product = new URL(path, location.origin).searchParams.get('product');
   const futures = product === 'futures';
   if (pathname === '/trade/orders') {
     if (product === 'venue') return <OrdersOnDesk path={path} />;
     if (futures) return <FuturesOrdersRoom path={path} />;
     if (product === 'spot') return <OrderHistoryRoom path={path} />;
-    // The plain address the menus open (Trade > Orders, More > Order history): the desk's Orders panel with venue
-    // trading on, else the spot order history.
     return <OrdersOnDesk path={path} off={<OrderHistoryRoom path={path} />} />;
   }
   const orderMatch = /^\/trade\/orders\/([^/]+)$/.exec(pathname);
