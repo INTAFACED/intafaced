@@ -35074,6 +35074,68 @@
                           "candleWick": {
                             "type": "boolean"
                           },
+                          "candleColours": {
+                            "type": "object",
+                            "properties": {
+                              "body": {
+                                "type": "object",
+                                "properties": {
+                                  "up": {
+                                    "type": "string",
+                                    "enum": ["up", "down", "lime", "white", "amber", "pink", "cyan"]
+                                  },
+                                  "down": {
+                                    "type": "string",
+                                    "enum": ["up", "down", "lime", "white", "amber", "pink", "cyan"]
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "border": {
+                                "type": "object",
+                                "properties": {
+                                  "up": {
+                                    "type": "string",
+                                    "enum": ["up", "down", "lime", "white", "amber", "pink", "cyan"]
+                                  },
+                                  "down": {
+                                    "type": "string",
+                                    "enum": ["up", "down", "lime", "white", "amber", "pink", "cyan"]
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "wick": {
+                                "type": "object",
+                                "properties": {
+                                  "up": {
+                                    "type": "string",
+                                    "enum": ["up", "down", "lime", "white", "amber", "pink", "cyan"]
+                                  },
+                                  "down": {
+                                    "type": "string",
+                                    "enum": ["up", "down", "lime", "white", "amber", "pink", "cyan"]
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "other": {
+                                "type": "object",
+                                "properties": {
+                                  "up": {
+                                    "type": "string",
+                                    "enum": ["up", "down", "lime", "white", "amber", "pink", "cyan"]
+                                  },
+                                  "down": {
+                                    "type": "string",
+                                    "enum": ["up", "down", "lime", "white", "amber", "pink", "cyan"]
+                                  }
+                                },
+                                "additionalProperties": false
+                              }
+                            },
+                            "additionalProperties": false
+                          },
                           "interval": {
                             "type": "string",
                             "enum": ["1m", "5m", "15m", "1h", "4h", "1d", "3m", "30m", "2h", "6h", "12h", "1w"]
@@ -37731,6 +37793,68 @@
                           },
                           "candleWick": {
                             "type": "boolean"
+                          },
+                          "candleColours": {
+                            "type": "object",
+                            "properties": {
+                              "body": {
+                                "type": "object",
+                                "properties": {
+                                  "up": {
+                                    "type": "string",
+                                    "enum": ["up", "down", "lime", "white", "amber", "pink", "cyan"]
+                                  },
+                                  "down": {
+                                    "type": "string",
+                                    "enum": ["up", "down", "lime", "white", "amber", "pink", "cyan"]
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "border": {
+                                "type": "object",
+                                "properties": {
+                                  "up": {
+                                    "type": "string",
+                                    "enum": ["up", "down", "lime", "white", "amber", "pink", "cyan"]
+                                  },
+                                  "down": {
+                                    "type": "string",
+                                    "enum": ["up", "down", "lime", "white", "amber", "pink", "cyan"]
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "wick": {
+                                "type": "object",
+                                "properties": {
+                                  "up": {
+                                    "type": "string",
+                                    "enum": ["up", "down", "lime", "white", "amber", "pink", "cyan"]
+                                  },
+                                  "down": {
+                                    "type": "string",
+                                    "enum": ["up", "down", "lime", "white", "amber", "pink", "cyan"]
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "other": {
+                                "type": "object",
+                                "properties": {
+                                  "up": {
+                                    "type": "string",
+                                    "enum": ["up", "down", "lime", "white", "amber", "pink", "cyan"]
+                                  },
+                                  "down": {
+                                    "type": "string",
+                                    "enum": ["up", "down", "lime", "white", "amber", "pink", "cyan"]
+                                  }
+                                },
+                                "additionalProperties": false
+                              }
+                            },
+                            "additionalProperties": false
                           },
                           "interval": {
                             "type": "string",

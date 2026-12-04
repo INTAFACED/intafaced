@@ -15,7 +15,7 @@ import { useChartOptionsInPlace } from '../../../shared/chart-stage';
 import type { Candle } from '../../../data/types';
 import type { ChartInterval } from './candles';
 import type { ChartApi, ChartHost, ChartSeries } from '../../charts/chart-host';
-import { ChartLookContext, chartLookOptions, mainSeriesLook, type DeskChartMode } from '../../charts/chart-look';
+import { ChartLookContext, candleColoursIn, chartLookOptions, mainSeriesLook, type DeskChartMode } from '../../charts/chart-look';
 import { SERIES_KIND, seriesOptions } from '../../charts/chart-style';
 import {
   fillMarkers,
@@ -148,7 +148,12 @@ export interface PriceChartProps {
   view?: ChartView;
   /** Where the readout is drawn, when the room has a bar for it (null until that bar is there); absent, above the plot. */
   legendAt?: HTMLElement | null;
+  /** Whether the volume pane shows; folded, its bars are hidden and its pane shrinks to almost nothing. Absent, it shows. */
+  showVolume?: boolean;
 }
+
+/** The folded volume pane's share of the chart's height, against the price pane's 3. */
+const VOLUME_FOLDED = 0.001;
 
 export interface ChartView {
   showTime: boolean;
@@ -198,6 +203,7 @@ export function PriceChart({
   symbol = '',
   view = SHOW_ALL,
   legendAt,
+  showVolume = true,
 }: PriceChartProps) {
   const { upColor, accessibleColours, language } = usePreferences();
   const host = useRef<HTMLDivElement>(null);
@@ -422,12 +428,24 @@ export function PriceChart({
     ready > 0,
     () => {
       const c = readColors(host.current);
+      const parts = candleColoursIn(look, boxColours(host.current), accessibleColours);
+      const own = ownColour();
       return {
-        ...(mode === 'candles' ? {} : seriesColours(mode, c, ownColour())),
-        ...mainSeriesLook(look, symbol, mode === 'candles' ? { up: c.up, down: c.down } : null),
+        ...(mode === 'candles' ? {} : seriesColours(mode, mode === 'bars' && !own ? { ...c, ...parts.other } : c, own)),
+        ...mainSeriesLook(look, symbol, mode === 'candles' ? { up: c.up, down: c.down, parts } : null),
       };
     },
-    JSON.stringify([ready, mode, colourToken, symbol, lookKey]),
+    JSON.stringify([ready, mode, colourToken, symbol, lookKey, accessibleColours]),
+  );
+
+  useChartOptionsInPlace(
+    volume,
+    ready > 0,
+    () => {
+      chart.current?.panes()[1]?.setStretchFactor(showVolume ? 1 : VOLUME_FOLDED);
+      return { visible: showVolume };
+    },
+    JSON.stringify([ready, showVolume]),
   );
 
   const byTime = useMemo(() => new Map(candles.map((c) => [Math.floor(c.t / 1000), c])), [candles]);

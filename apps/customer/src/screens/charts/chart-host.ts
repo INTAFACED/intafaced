@@ -82,6 +82,8 @@ export interface ChartApi {
   unsubscribeClick(handler: (param: { time?: number; point?: { x: number; y: number }; logical?: number }) => void): void;
   applyOptions(options: Record<string, unknown>): void;
   options(): Record<string, unknown>;
+  /** A price scale by its side: whether it fits itself to the bars in view (the library turns that off on an axis drag). */
+  priceScale(id: 'left' | 'right'): { options(): { autoScale?: boolean } };
   takeScreenshot(): HTMLCanvasElement;
   remove(): void;
 }
