@@ -1553,6 +1553,9 @@ for (const { width, height } of [
 
     const keys = rows.nth(1).locator('.pdm-row-keys');
     const remove = keys.getByRole('button', { name: 'Remove XSTK-PERP from Majors' });
+    // On a phone the page scrolls: the row in the middle of the window, as a person scrolls to it, so its whole card is
+    // on screen before the pointer.
+    if (width < 1024) await rows.nth(1).evaluate((row) => row.scrollIntoView({ block: 'center' }));
     await rows
       .nth(1)
       .getByRole('button', { name: /^XSTK-PERP · / })
