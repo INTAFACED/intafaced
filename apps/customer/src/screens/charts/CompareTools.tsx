@@ -65,10 +65,10 @@ function useSharedScale(host: ChartHost | null, bars: readonly Candle[], desk: b
   const from = useSyncExternalStore(scrolled, () => (host && on ? (host.chart.timeScale().getVisibleRange()?.from ?? 0) : 0));
   const first = on ? firstInView(bars, (bar) => toSeconds(bar.t), from) : undefined;
   const zero = first ? chartValue(first.c) : 0;
-  const tickSize = host?.tickSize ?? '0.01';
+  const tickSize = host?.tickSize;
   const scale = useMemo<SharedScale | null>(
     () =>
-      zero > 0
+      tickSize && zero > 0
         ? {
             from,
             base: zero,
@@ -83,8 +83,8 @@ function useSharedScale(host: ChartHost | null, bars: readonly Candle[], desk: b
   const main = useMemo(() => ({ current: host?.main ?? null }), [host]);
   useChartOptionsInPlace(
     main,
-    desk,
-    { priceFormat: scale?.priceFormat ?? priceFormat(tickSize, language) },
+    desk && host !== null,
+    () => ({ priceFormat: scale?.priceFormat ?? priceFormat(host!.tickSize, language) }),
     JSON.stringify([scale?.base, tickSize, language]),
   );
   return scale;
