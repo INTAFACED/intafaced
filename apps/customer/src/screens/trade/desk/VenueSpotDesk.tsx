@@ -24,7 +24,6 @@ import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { deskCopy } from './copy';
 import { Button, DateInput } from '@intafaced/ui/lit';
 import { DeskTemplate, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
-import { navigate } from '../../../app/location';
 import { useDeviceSetting } from '../../../features/trade/hooks';
 import { ChartTrade, clickAmountOk, type ChartPick, type RefusedChartType } from './ChartTrade';
 import { OneClickBar, cancelOutcome, type CancelOutcome } from './OneClick';
