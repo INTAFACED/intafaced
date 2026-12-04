@@ -1,7 +1,7 @@
 import { useCallback, useId, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { Minimize } from 'lucide-react';
-import { Button, Field, Menu, PortalContainer, SplitBorder, SplitCell, SplitGrid } from '@intafaced/ui/lit';
+import { Button, Field, Menu, PortalContainer, SplitBorder, SplitCell, SplitGrid, ToastProvider } from '@intafaced/ui/lit';
 import { Dialog, RoomFrame } from '@intafaced/ui/lit/templates';
 import {
   DESK_GRID_COLUMNS,
@@ -34,6 +34,7 @@ import { FloatingTicket, useFloatingTicket } from './FloatingTicket';
 import { Panel, type PanelHead } from './Panel';
 import { PANEL_WORDS, PanelGallery } from './PanelGallery';
 import { useLayoutsDesk } from './layouts-book';
+import { dropBox, measurePanels, settlePanels } from './desk-settle';
 import { BookColumn, PerpsChart, settingsOfView, useChartView, viewOfSettings, type ChartViewState } from './PerpsChart';
 import { askedToOpen, usePopover } from './popover';
 import { useSearchKey, useTradingKeys } from './trading-keys';
@@ -166,6 +167,11 @@ export function PerpsFrame(parts: DeskParts) {
   useSearchKey(layer);
   const tree = treeOf(desk);
   const placeOf = (panel: DeskPanel) => boxOf(ticket.open && panel === order ? 'ticket-away' : boxKey(panel));
+  const settle = (next: DeskWorkspaceV2) => {
+    const before = measurePanels(layer.current);
+    flushSync(() => setDesk(next));
+    settlePanels(layer.current, before);
+  };
   const panelProps = {
     parts,
     options,
@@ -173,6 +179,7 @@ export function PerpsFrame(parts: DeskParts) {
     deskMarket,
     layer,
     setDesk,
+    settle,
     applyLink,
     drag,
     setDrag,
@@ -180,97 +187,124 @@ export function PerpsFrame(parts: DeskParts) {
   };
   return (
     <RoomFrame template="desk" mode="pro" title={t('Perpetuals')} state={{ kind: 'ready' }}>
-      <div className="pd-room rd" ref={fit}>
-        <TopBar
-          parts={parts}
-          alertsOpen={alertsOpen}
-          galleryOpen={gallery}
-          toggleAlerts={() => setAlertsOpen((open) => !open)}
-          bell={bell}
-          tabs={
-            <LayoutTabs
-              state={state}
-              setState={setState}
-              move={move}
-              adding={adding}
-              setAdding={setAdding}
-              create={create}
-              names={names}
-              markets={markets}
-              layer={layer}
-            />
-          }
-          gallery={
-            <PanelGallery
-              desk={desk}
-              open={gallery}
-              setOpen={setGallery}
-              add={(type: PerpPanelType) => setDesk(addPanel(desk, type, deskMarket))}
-            />
-          }
-          layer={layer}
-        />
-        <DeskAlerts
-          market={parts.market}
-          perps={parts.perps}
-          panel={alertsOpen}
-          closePanel={() => setAlertsOpen(false)}
-          dialog={alertDialog}
-          setDialog={setAlertDialog}
-          bell={bell}
-        />
-        <FloatingTicket float={ticket} room={layer} market={parts.market} box={ticketBox} />
-        {!order && ticket.spot
-          ? createPortal(
-              <section
-                className="pd-panel"
-                aria-label={t('Order')}
-                data-testid="perps-ticket"
-                data-type="order-entry"
-                data-lit-ticket="dense"
-              >
-                <div className="pd-panel-body">{parts.ticket}</div>
-              </section>,
-              ticketBox,
-              'floating-ticket',
-            )
-          : null}
-        {parts.alerts}
-        {parts.question}
-        {unkept ? (
-          <p className="pd-unkept" role="status" data-testid="perps-layouts-unkept">
-            {t('Layouts not kept')}
-          </p>
-        ) : null}
-        {hidden > 0 ? (
-          <p className="pd-unkept" role="status" data-testid="perps-layouts-hidden" data-count={hidden}>
-            {t('Layouts hidden', { count: String(hidden) })}
-          </p>
-        ) : null}
-        {problem ? (
-          <p className="pd-unkept" role="status" data-testid="perps-layouts-problem">
-            {problem.kind === 'unread' ? t('Layouts not read') : `${t('Layouts not saved')} ${l(refusalKey(problem.code))}`}{' '}
-            <Button tone="quiet" size="sm" onClick={book.retry}>
-              {t('Try again')}
-            </Button>
-          </p>
-        ) : null}
-        {tree && !wide ? (
-          <div className="pd-frame" data-testid="perps-frame">
-            {stackOf(desk, stepFirst).map((panel) => (
-              <Node key={panel.id} tree={{ kind: 'panel', panel }} box={placeOf} drag={drag} desk={desk} setDesk={setDesk} />
-            ))}
-          </div>
-        ) : tree ? (
-          <Node tree={tree} root below={belowOf(desk)} box={placeOf} drag={drag} desk={desk} setDesk={setDesk} />
-        ) : (
-          <p role="alert">{t('Layout not drawable')}</p>
-        )}
-        {tree
-          ? desk.panels.map((panel) => createPortal(<LayoutPanel {...panelProps} panel={panel} />, boxOf(boxKey(panel)), boxKey(panel)))
-          : null}
-      </div>
+      <ToastProvider stack closeLabel={t('Dismiss notice')}>
+        <div className="pd-room rd" ref={fit}>
+          <TopBar
+            parts={parts}
+            alertsOpen={alertsOpen}
+            galleryOpen={gallery}
+            toggleAlerts={() => setAlertsOpen((open) => !open)}
+            bell={bell}
+            tabs={
+              <LayoutTabs
+                state={state}
+                setState={setState}
+                move={move}
+                adding={adding}
+                setAdding={setAdding}
+                create={create}
+                names={names}
+                markets={markets}
+                layer={layer}
+              />
+            }
+            gallery={
+              <PanelGallery
+                desk={desk}
+                open={gallery}
+                setOpen={setGallery}
+                add={(type: PerpPanelType) => setDesk(addPanel(desk, type, deskMarket))}
+              />
+            }
+            layer={layer}
+          />
+          <DeskAlerts
+            market={parts.market}
+            perps={parts.perps}
+            panel={alertsOpen}
+            closePanel={() => setAlertsOpen(false)}
+            dialog={alertDialog}
+            setDialog={setAlertDialog}
+            bell={bell}
+          />
+          <FloatingTicket float={ticket} room={layer} market={parts.market} box={ticketBox} />
+          {!order && ticket.spot
+            ? createPortal(
+                <section
+                  className="pd-panel"
+                  aria-label={t('Order')}
+                  data-testid="perps-ticket"
+                  data-type="order-entry"
+                  data-lit-ticket="dense"
+                >
+                  <div className="pd-panel-body">{parts.ticket}</div>
+                </section>,
+                ticketBox,
+                'floating-ticket',
+              )
+            : null}
+          {parts.alerts}
+          {parts.question}
+          {unkept ? (
+            <p className="pd-unkept" role="status" data-testid="perps-layouts-unkept">
+              {t('Layouts not kept')}
+            </p>
+          ) : null}
+          {hidden > 0 ? (
+            <p className="pd-unkept" role="status" data-testid="perps-layouts-hidden" data-count={hidden}>
+              {t('Layouts hidden', { count: String(hidden) })}
+            </p>
+          ) : null}
+          {problem ? (
+            <p className="pd-unkept" role="status" data-testid="perps-layouts-problem">
+              {problem.kind === 'unread' ? t('Layouts not read') : `${t('Layouts not saved')} ${l(refusalKey(problem.code))}`}{' '}
+              <Button tone="quiet" size="sm" onClick={book.retry}>
+                {t('Try again')}
+              </Button>
+            </p>
+          ) : null}
+          {tree && !wide ? (
+            <div className="pd-frame" data-testid="perps-frame">
+              {stackOf(desk, stepFirst).map((panel) => (
+                <Node
+                  key={panel.id}
+                  tree={{ kind: 'panel', panel }}
+                  box={placeOf}
+                  drag={drag}
+                  desk={desk}
+                  setDesk={setDesk}
+                  settle={settle}
+                />
+              ))}
+            </div>
+          ) : tree ? (
+            <Node tree={tree} root below={belowOf(desk)} box={placeOf} drag={drag} desk={desk} setDesk={setDesk} settle={settle} />
+          ) : (
+            <p role="alert">{t('Layout not drawable')}</p>
+          )}
+          {tree
+            ? desk.panels.map((panel) => createPortal(<LayoutPanel {...panelProps} panel={panel} />, boxOf(boxKey(panel)), boxKey(panel)))
+            : null}
+          {drag?.over ? <DropTarget over={drag.over} /> : null}
+        </div>
+      </ToastProvider>
     </RoomFrame>
+  );
+}
+
+/**
+ * Where a dragged panel would land, lit: one box over the desk that glides from place to place as the pointer moves
+ * (perps.css, .pd-drop), drawn only while the panel is over a place.
+ */
+function DropTarget({ over }: { over: NonNullable<Drag['over']> }) {
+  const box = over.box;
+  return (
+    <div
+      className="pd-drop"
+      aria-hidden="true"
+      data-testid="perps-drop"
+      style={{ '--pd-drop-x': box.x, '--pd-drop-y': box.y, '--pd-drop-w': box.w, '--pd-drop-h': box.h } as React.CSSProperties}
+    />
   );
 }
 
@@ -627,6 +661,8 @@ type PanelProps = {
   /** The room's root inside the palette scope, where the menus' lists are drawn so they keep Lime A. */
   layer: React.RefObject<HTMLDivElement | null>;
   setDesk: (next: DeskWorkspaceV2) => void;
+  /** Keeps a layout a panel was moved or resized to, then settles each panel from its old place and size. */
+  settle: (next: DeskWorkspaceV2) => void;
   applyLink: (change: LinkChange) => void;
   drag: Drag | null;
   setDrag: (next: Drag | null) => void;
@@ -635,7 +671,7 @@ type PanelProps = {
 };
 
 /** A panel held by its name: the panel it is over, and where on it it would land. */
-type Drag = { id: string; over: { id: string; to: Place } | null };
+type Drag = { id: string; over: { id: string; to: Place; box: { x: number; y: number; w: number; h: number } } | null };
 
 /** Where a point lands on the panel under it: against a side when it is near one, else in the panel's place. */
 function dropAt(x: number, y: number, moved: string): Drag['over'] {
@@ -648,7 +684,8 @@ function dropAt(x: number, y: number, moved: string): Drag['over'] {
   const box = slot.getBoundingClientRect();
   const across = (x - box.left) / box.width;
   const down = (y - box.top) / box.height;
-  const near = getComputedStyle(slot).direction === 'rtl' ? 1 - across : across;
+  const rtl = getComputedStyle(slot).direction === 'rtl';
+  const near = rtl ? 1 - across : across;
   const sides = [
     ['start', near],
     ['end', 1 - near],
@@ -656,7 +693,8 @@ function dropAt(x: number, y: number, moved: string): Drag['over'] {
     ['bottom', 1 - down],
   ] as const;
   const [side, gap] = sides.reduce((least, one) => (one[1] < least[1] ? one : least));
-  return { id, to: gap < 0.25 ? side : 'swap' };
+  const to = gap < 0.25 ? side : 'swap';
+  return { id, to, box: dropBox(box, to, rtl) };
 }
 
 /** One part of the tree: a panel's place, or two parts with the border between them. */
@@ -668,6 +706,7 @@ function Node({
   drag,
   desk,
   setDesk,
+  settle,
 }: {
   tree: Tree;
   root?: boolean;
@@ -678,8 +717,9 @@ function Node({
   drag: Drag | null;
   desk: DeskWorkspaceV2;
   setDesk: (next: DeskWorkspaceV2) => void;
+  settle: (next: DeskWorkspaceV2) => void;
 }) {
-  const part = (inner: Tree) => <Node tree={inner} box={box} drag={drag} desk={desk} setDesk={setDesk} />;
+  const part = (inner: Tree) => <Node tree={inner} box={box} drag={drag} desk={desk} setDesk={setDesk} settle={settle} />;
   if (below && !(tree.kind === 'split' && tree.axis === 'cols'))
     return (
       <div className={root ? 'pd-column pd-frame' : 'pd-column'} data-testid={root ? 'perps-frame' : undefined} ref={restWhole}>
@@ -715,9 +755,9 @@ function Node({
       <SplitCell col={0} row={0}>
         {part(tree.a)}
       </SplitCell>
-      <Border split={tree} desk={desk} setDesk={setDesk} />
+      <Border split={tree} desk={desk} setDesk={setDesk} settle={settle} />
       <SplitCell col={cols ? 1 : 0} row={cols ? 0 : 1}>
-        <Node tree={tree.b} below={below} box={box} drag={drag} desk={desk} setDesk={setDesk} />
+        <Node tree={tree.b} below={below} box={box} drag={drag} desk={desk} setDesk={setDesk} settle={settle} />
       </SplitCell>
     </SplitGrid>
   );
@@ -755,6 +795,7 @@ function LayoutPanel({
   deskMarket,
   layer,
   setDesk,
+  settle,
   applyLink,
   drag,
   setDrag,
@@ -807,7 +848,7 @@ function LayoutPanel({
           {
             key: `move-${side}`,
             label: t(word),
-            onSelect: () => setDesk(movePanel(desk, panel.id, next.id, 'swap')),
+            onSelect: () => settle(movePanel(desk, panel.id, next.id, 'swap')),
             testId: `${testId}-move-${side}`,
           },
         ]
@@ -844,8 +885,8 @@ function LayoutPanel({
         if (drag?.id === panel.id) setDrag({ id: panel.id, over: dropAt(e.clientX, e.clientY, panel.id) });
       },
       onPointerUp: () => {
-        if (drag?.id === panel.id && drag.over) setDesk(movePanel(desk, panel.id, drag.over.id, drag.over.to));
         setDrag(null);
+        if (drag?.id === panel.id && drag.over) settle(movePanel(desk, panel.id, drag.over.id, drag.over.to));
       },
       onPointerCancel: () => setDrag(null),
     },
@@ -1050,10 +1091,13 @@ function Border({
   split,
   desk,
   setDesk,
+  settle,
 }: {
   split: Extract<Tree, { kind: 'split' }>;
   desk: DeskWorkspaceV2;
   setDesk: (next: DeskWorkspaceV2) => void;
+  /** A border let go, put back or moved by a key: the panels settle into their new sizes (never while the pointer is down). */
+  settle: (next: DeskWorkspaceV2) => void;
 }) {
   const label = useBorderLabel(desk, split);
   const held = useRef<BorderDrag | null>(null);
@@ -1098,7 +1142,7 @@ function Border({
       onPointerUp={() => {
         const d = held.current;
         held.current = null;
-        if (d?.moved) setDesk(d.desk);
+        if (d?.moved) settle(d.desk);
       }}
       onPointerCancel={() => {
         const d = held.current;
@@ -1106,13 +1150,13 @@ function Border({
         if (d?.kept) setDesk(d.start);
         else if (d?.moved) drawSplits(d.room, desk);
       }}
-      onDoubleClick={() => setDesk(resetBorder(desk, split.path))}
+      onDoubleClick={() => settle(resetBorder(desk, split.path))}
       onKeyDown={(e) => {
         const back = axis === 'cols' ? 'ArrowLeft' : 'ArrowUp';
         const on = axis === 'cols' ? 'ArrowRight' : 'ArrowDown';
         if (e.key !== back && e.key !== on) return;
         e.preventDefault();
-        setDesk(moveBorder(desk, split.path, split.at + (e.key === on ? 1 : -1)));
+        settle(moveBorder(desk, split.path, split.at + (e.key === on ? 1 : -1)));
       }}
     />
   );
