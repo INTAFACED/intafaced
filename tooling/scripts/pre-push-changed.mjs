@@ -10,6 +10,7 @@
  *   format              prettier --check on the changed files                      `pnpm format:check`
  *   dead-code           knip on the workspaces the push changes (dead-code.mjs --changed)  the dead-code gate (Doctrine gates)
  *   procedure registry  each package's procedure-registry.mjs --check              procedure-registry.test.ts
+ *   futures selectors   the selector list's own staleness test, when a journey test or helper changes   the Tests job
  *   recorded calls, ui tokens, ops-desk catalog: the one test file, after the turbo-cached build its
  *                       package's tests need                                       the Tests job
  *   render record       render.compare.tsx, only on the parts the change most likely redraws (at most MAX_PARTS)
@@ -122,6 +123,21 @@ export function plan({ changed, present, formatExts, registries, has, base, need
     cmd: VITEST.concat('run', file, ...extra),
     fix: `${fix}; check again: pnpm --filter ${pkg} exec vitest run ${file}`,
   });
+  // The futures desk's selector list is written from the journey tests and helpers beside them (futures-selectors.mjs):
+  // a change to one leaves it stale, the first cause of a lost push in 7 journey PRs in 7 days (weed project-state#4302).
+  // CI's own staleness test, which reads source only and builds nothing, so a push of journey files alone still builds nothing.
+  if (
+    tests &&
+    under(changed, /^apps\/customer\/(?:tests\/real-app\/|scripts\/futures-selectors\.)/) &&
+    has('apps/customer/scripts/futures-selectors.test.mjs')
+  )
+    checks.push({
+      id: 'futures selectors',
+      vitest: true,
+      cwd: 'apps/customer',
+      cmd: VITEST.concat('run', 'scripts/futures-selectors.test.mjs'),
+      fix: 'node apps/customer/scripts/futures-selectors.mjs --write, then commit futures-selectors.json; check again: pnpm --filter @intafaced/customer exec vitest run scripts/futures-selectors.test.mjs',
+    });
   if ((customer || contracts) && has('apps/customer/src/app/recorded-calls.test.ts'))
     checks.push(
       vitest(
