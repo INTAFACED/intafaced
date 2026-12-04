@@ -21,6 +21,7 @@ import {
   cycle,
   deleteLayout,
   DESK_PERP_PRESET_IDS,
+  DESK_SPOT_PRESET_IDS,
   drawable,
   firstLayouts,
   joinColour,
@@ -31,6 +32,8 @@ import {
   movePanel,
   neighbour,
   PERP_PANEL_TYPES,
+  panelTypesOf,
+  presetIdsOf,
   readLayouts,
   removePanel,
   renameLayout,
@@ -383,6 +386,41 @@ describe('panels added, removed and moved', () => {
       const state = { layouts: [{ id: 'mine', name: 'Mine', desk }], active: 'mine' };
       expect(readLayouts(JSON.stringify(state), first)).toEqual(state);
     }
+  });
+});
+
+describe('a spot desk (#12915)', () => {
+  const PURR: DeskLinkContext = { symbol: 'PURR-USDC', venue: 'hyperliquid', kind: 'spot' };
+  const SPOT = { desk: PURR, other: PURR };
+
+  it('starts on Trade, one chart, and offers Chart focus alone: no Options, Two charts, Scanner or P&L', () => {
+    expect(presetIdsOf('spot')).toEqual(['trade', 'chart-focus']);
+    const state = firstLayouts(NAMES, SPOT, DESK_SPOT_PRESET_IDS);
+    expect(state.layouts.map((one) => one.id)).toEqual(['trade', 'chart-focus']);
+    expect(activeLayout(state).id).toBe('trade');
+    for (const one of state.layouts) {
+      expect(one.desk.panels.filter((p) => p.type === 'chart')).toHaveLength(1);
+      expect(one.desk.panels.every((p) => panelTypesOf('spot').includes(p.type as never))).toBe(true);
+      expect(Object.values(one.desk.links?.groups ?? {})).toEqual([PURR]);
+    }
+  });
+
+  it('the futures desk keeps its six presets and every panel type', () => {
+    expect(presetIdsOf('perpetual')).toEqual(DESK_PERP_PRESET_IDS);
+    expect(firstLayouts(NAMES, MARKETS).layouts.map((one) => one.id)).toEqual([...DESK_PERP_PRESET_IDS]);
+    expect(panelTypesOf('perpetual')).toEqual(PERP_PANEL_TYPES);
+  });
+
+  it('draws no panel that reads perpetual figures or draws Long and Short', () => {
+    expect(panelTypesOf('spot')).toEqual(['chart', 'order-entry', 'positions', 'orders', 'watchlist', 'account']);
+  });
+
+  it('a desk whose one chart is bound to its market refuses a second; without the binding a second chart is added', () => {
+    const desk = startFrom('chart-focus', SPOT);
+    expect(addRefusal(desk, 'chart', true)).toBe('there');
+    expect(addPanel(desk, 'chart', PURR, true)).toBe(desk);
+    expect(addRefusal(desk, 'chart')).toBeNull();
+    expect(addPanel(desk, 'chart', PURR).panels.filter((p) => p.type === 'chart')).toHaveLength(2);
   });
 });
 
