@@ -121,7 +121,11 @@ export function Ticket({
   const limitTif =
     chosenTif !== null && market.timeInForce.includes(chosenTif) ? chosenTif : limitTimeInForce(view.orders, market.timeInForce);
   const [routed, setRouted] = useState<{ intent: OrderIntent; route: RoutePreview; worth: string | null } | null>(null);
-  const [type, setType] = useState<'limit' | 'market'>(market.orderTypes.includes('market') ? 'market' : 'limit');
+  const [type, setType] = useState<'limit' | 'market'>(
+    (view.perpDeskTicketBeforeCutover === true && market.orderTypes.includes('limit')) || !market.orderTypes.includes('market')
+      ? 'limit'
+      : 'market',
+  );
   const [typedSize, setSize] = useState('');
   const [chosenUnit, setUnit] = useState<'base' | 'quote' | null>(null);
   const unit = chosenUnit ?? (view.orders?.sizeUnit === 'quote' ? 'quote' : 'base');
@@ -210,7 +214,14 @@ export function Ticket({
     best.data && best.data.slippageCapBps.known
       ? slippageLimit(on, best.data.value, best.data.slippageCapBps.value, market.tickSize)
       : null;
-  const price = type === 'market' && !priceTyped && typedPrice === '' ? (marketBound(side) ?? '') : typedPrice;
+  const bookPrice = (on: 'buy' | 'sell') => (on === 'buy' ? best.data?.value.ask : best.data?.value.bid) ?? null;
+  const untouched = !priceTyped && typedPrice === '';
+  const price =
+    type === 'market' && untouched
+      ? (marketBound(side) ?? '')
+      : type === 'limit' && untouched && view.perpDeskTicketBeforeCutover === true
+        ? (bookPrice(side) ?? '')
+        : typedPrice;
   const resetPrice = (next: string) => {
     setPrice(next);
     setPriceTyped(false);
