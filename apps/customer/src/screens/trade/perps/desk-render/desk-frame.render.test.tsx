@@ -144,6 +144,30 @@ describe('/trade/perps, the new perp desk', () => {
     expect(frame.style.gridTemplateColumns).toBe(start);
   });
 
+  it('puts the preset back from the menu after a panel was removed and a border moved, not greyed out for good (#13358)', () => {
+    render(perps());
+    const frame = host.querySelector<HTMLElement>('[data-testid="perps-frame"]')!;
+    const start = frame.style.gridTemplateColumns;
+    const panels = () => [...frame.querySelectorAll('section.pd-panel')].map((el) => el.getAttribute('data-testid')).sort();
+    const preset = panels();
+    const menuOf = (testId: string) => {
+      act(() => host.querySelector<HTMLButtonElement>(`[data-testid="${testId}"] button[aria-haspopup="menu"]`)!.click());
+      return [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+    };
+    // A border moved, then the recent orders removed from their own menu.
+    const border = host.querySelector<HTMLElement>('[aria-label="Resize the order column"]')!;
+    act(() => border.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })));
+    const remove = menuOf('perps-orders').find((el) => el.textContent === 'Remove panel')!;
+    act(() => remove.click());
+    expect(host.querySelector('[data-testid="perps-orders"]')).toBeNull();
+    // The menu's last item, the reset, can still act, and puts the preset's panels and borders back.
+    const reset = menuOf('perps-chart').at(-1)!;
+    expect(reset.getAttribute('aria-disabled')).not.toBe('true');
+    act(() => reset.click());
+    expect(panels()).toEqual(preset);
+    expect(frame.style.gridTemplateColumns).toBe(start);
+  });
+
   it('fits the window: its height leaves out the space the page keeps below the frame, so the page never scrolls', () => {
     // At 1440×900 the frame starts 126px down and the desk template keeps its 24px gutter under it, inside the app's main.
     const TOP = 126;
