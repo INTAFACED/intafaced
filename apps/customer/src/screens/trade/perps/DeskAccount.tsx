@@ -9,6 +9,8 @@ import { ReadProblem, TestMark, VENUE_POLL_MS, useVenueApi } from '../../../feat
 import { displayAmount } from '../../../shared/money';
 import { savePreferences, usePreferences } from '../../../shared/preferences';
 import { useBalance } from '../futures/desk-view';
+import { DeskDailyLoss } from '../../../features/trade/risk/DailyLossParts';
+import { counted, useDailyLoss } from '../../../features/trade/risk/daily-loss-source';
 import { ACCOUNT_RANGES, READ_OF, cutRange, type AccountRange } from './account-ranges';
 import { DeskIcon } from './desk-icons';
 import { deskMarketsCopy } from './markets-copy';
@@ -60,12 +62,15 @@ export function AccountInfo({
   owner,
   nextStep,
   figures,
+  warning,
 }: {
   status: VenueUp;
   owner: string | null;
   /** What the person does next before they can trade, the panel's main key. */
   nextStep?: React.ReactNode;
   figures?: React.ReactNode;
+  /** The daily loss limit's warning (AccountDailyLoss), under the next step. */
+  warning?: React.ReactNode;
 }) {
   const { t } = deskMarketsCopy.useCopy();
   const unverified = useUnverified();
@@ -80,6 +85,7 @@ export function AccountInfo({
         </ButtonLink>
       </div>
       <div className="account-step">{nextStep}</div>
+      {warning}
       {owner ? (
         <Summary status={status} owner={owner} figures={figures} />
       ) : unverified ? null : (
@@ -87,6 +93,15 @@ export function AccountInfo({
       )}
     </>
   );
+}
+
+/**
+ * The Account panel's daily loss limit warning once today's loss has reached it (J-derivatives-35), as the ticket shows
+ * it: the ticket's read, shared, so it asks nothing more.
+ */
+export function AccountDailyLoss({ owner }: { owner: string | null }) {
+  const read = useDailyLoss(owner, { terms: true });
+  return <DeskDailyLoss view={read.status === 'ready' ? counted(read.data) : null} where="account" />;
 }
 
 export function useAccountSummary(owner: string | null) {
