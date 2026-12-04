@@ -19,7 +19,6 @@ import { useSession } from '../../../features/session/session';
 import { useLocation } from '../../../app/location';
 import { barSlot } from '../../../shared/bar-slots';
 import { useEventListener, useMediaQuery, useWhenSet } from '../../../shared/outside';
-import { useLocation } from '../../../app/location';
 import { useVenueOrdersTitle, VenueOrdersPanel } from '../../../features/trade/orders/VenueOrders';
 import { useWhenNear } from '../../../shared/when-near';
 import { WithLayers, type DeskParts } from '../futures/VenueFuturesDesk';
