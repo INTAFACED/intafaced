@@ -222,6 +222,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Key not offered': '{venue} takes no {type} orders on {symbol}.',
   'Order types': 'Order types',
   'Order type': 'Order type',
+  'More order options': 'More order options',
   Size: 'Size ({asset})',
   'Size column': 'Size',
   'Size in': 'Size in',

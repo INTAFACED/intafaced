@@ -14,6 +14,7 @@ import {
   venueInfo,
   venueRecord,
 } from './venue.mjs';
+import { moreOrderOptions } from './ticket-more.mjs';
 
 // J-derivatives-21: I trade a gold perpetual around the clock, on the user's own venue account, in the running app against
 // the stack's TEST venue simulator. Its TEST gold perpetual XAU-PERP is listed by a TEST HIP-3 deployer and priced by the
@@ -110,6 +111,7 @@ async function reviewLong(page) {
   await ticket.getByRole('option', { name: 'Market', exact: true }).click();
   await ticket.getByRole('textbox', { name: 'Size (XAU)' }).fill(OPEN.size);
   await ticket.getByRole('textbox', { name: 'Worst price (slippage limit)' }).fill(OPEN.worst);
+  await moreOrderOptions(ticket);
   await ticket.getByRole('combobox', { name: 'Margin asset' }).selectOption('USDC');
   await ticket.getByRole('button', { name: 'Review long' }).click();
   return ticket;

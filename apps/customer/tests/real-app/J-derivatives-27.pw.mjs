@@ -14,6 +14,7 @@ import {
   venueInfo,
   venueRecord,
 } from './venue.mjs';
+import { moreOrderOptions } from './ticket-more.mjs';
 
 // J-derivatives-27: I trade a stock perpetual around the clock, on the user's own venue account, in the running app
 // against the stack's TEST venue simulator. Its TEST stock perpetual XSTK-PERP is listed by a TEST HIP-3 deployer, priced
@@ -157,6 +158,7 @@ async function reviewLong(page) {
   await ticket.getByRole('option', { name: 'Market', exact: true }).click();
   await ticket.getByRole('textbox', { name: 'Size (XSTK)' }).fill(OPEN.size);
   await ticket.getByRole('textbox', { name: 'Worst price (slippage limit)' }).fill(OPEN.worst);
+  await moreOrderOptions(ticket);
   await ticket.getByRole('combobox', { name: 'Margin asset' }).selectOption('USDC');
   await ticket.getByRole('button', { name: 'Review long' }).click();
   return ticket;
@@ -622,6 +624,7 @@ test(`${J} #8 tries an open that would pass the market's open-interest cap: refu
     await ticket.getByRole('option', { name: 'Market', exact: true }).click();
     await ticket.getByRole('textbox', { name: `Size (${m.baseAsset})` }).fill(size);
     await ticket.getByRole('textbox', { name: 'Worst price (slippage limit)' }).fill('105');
+    await moreOrderOptions(ticket);
     await ticket.getByRole('combobox', { name: 'Margin asset' }).selectOption('USDC');
     await ticket.getByRole('button', { name: 'Review long' }).click();
     // Refused by the venue, its cap named, before the wallet is asked.
@@ -652,6 +655,7 @@ async function placeLong(page, { size, limit = null }) {
   await ticket.getByRole('option', { name: limit ? 'Limit' : 'Market', exact: true }).click();
   await ticket.getByRole('textbox', { name: 'Size (XSTD)' }).fill(size);
   await ticket.getByRole('textbox', { name: limit ? 'Price' : 'Worst price (slippage limit)', exact: true }).fill(limit ?? '105');
+  await moreOrderOptions(ticket);
   await ticket.getByRole('combobox', { name: 'Margin asset' }).selectOption('USDC');
   await ticket.getByRole('button', { name: 'Review long' }).click();
   const sheet = page.getByTestId('venue-review');
