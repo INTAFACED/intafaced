@@ -229,31 +229,40 @@ const entryOf = (m: Listed): VenueMarket | undefined => (m && m !== 'unread' ? m
 function PositionCells({ row, market }: { row: Row; market: Listed }) {
   const { t } = positionsCopy.useCopy();
   const p = row.position;
+  // A figure or a market's name never breaks over two lines (#13532): the table scrolls in its region instead.
   return (
     <>
-      <td data-cell="venue">{row.venue.name}</td>
-      <td data-cell="product">{t(`product_${market === null ? 'reading' : market === 'unread' ? 'unread' : productOf(market)}`)}</td>
-      <td data-cell="market">{p.symbol}</td>
-      <td data-cell="side">{t(`side_${p.side}`)}</td>
-      <td className="lt-mono" data-cell="size">
+      <td className="lt-nowrap" data-cell="venue">
+        {row.venue.name}
+      </td>
+      <td className="lt-nowrap" data-cell="product">
+        {t(`product_${market === null ? 'reading' : market === 'unread' ? 'unread' : productOf(market)}`)}
+      </td>
+      <td className="lt-nowrap" data-cell="market">
+        {p.symbol}
+      </td>
+      <td className="lt-nowrap" data-cell="side">
+        {t(`side_${p.side}`)}
+      </td>
+      <td className="lt-mono lt-nowrap" data-cell="size">
         {p.size}
       </td>
-      <td className="lt-mono" data-cell="entry">
+      <td className="lt-mono lt-nowrap" data-cell="entry">
         {p.entryPrice}
       </td>
-      <td className="lt-mono" data-cell="mark">
+      <td className="lt-mono lt-nowrap" data-cell="mark">
         {p.markPrice}
       </td>
-      <td className="lt-mono" data-cell="notional">
+      <td className="lt-mono lt-nowrap" data-cell="notional">
         {notional(p)}
       </td>
-      <td className="lt-mono" data-cell="margin">
+      <td className="lt-mono lt-nowrap" data-cell="margin">
         {p.margin}
       </td>
-      <td className="lt-mono" data-cell="unrealised">
+      <td className="lt-mono lt-nowrap" data-cell="unrealised">
         {p.unrealisedPnl}
       </td>
-      <td className="lt-mono" data-cell="leverage">
+      <td className="lt-mono lt-nowrap" data-cell="leverage">
         {t('leverageCell', { times: String(leverageTimes(p.leverageBps)), mode: t(`mode_${p.marginMode}`) })}
       </td>
     </>
@@ -286,13 +295,13 @@ function TotalRow({ rows, extra = 0 }: { rows: readonly VenuePosition[]; extra?:
       <th scope="row" colSpan={7}>
         {t('totalRow', { count: String(total.count) })}
       </th>
-      <td className="lt-mono" data-cell="notional">
+      <td className="lt-mono lt-nowrap" data-cell="notional">
         {total.notional}
       </td>
-      <td className="lt-mono" data-cell="margin">
+      <td className="lt-mono lt-nowrap" data-cell="margin">
         {total.margin}
       </td>
-      <td className="lt-mono" data-cell="unrealised">
+      <td className="lt-mono lt-nowrap" data-cell="unrealised">
         {total.unrealisedPnl}
       </td>
       <td colSpan={1 + extra} />
