@@ -97,6 +97,7 @@ test(`${J} #4 picks a contract: a strip with family, settle asset, contract size
     expect(Number(rateShown[2]) * 3600).toBe(intervalSeconds);
     await expect(strip.getByTestId('venue-funding-next')).toHaveAttribute('dateTime', nextFundingAt, { timeout: 2_000 });
   }).toPass({ timeout: 20_000 });
+  await strip.scrollIntoViewIfNeeded();
   await stepPicture();
   // Picking a contract signs and sends nothing.
   expect(wallet.requests).toHaveLength(0);

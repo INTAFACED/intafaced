@@ -336,6 +336,8 @@ test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, 
     /^As of (\d{1,2} [A-Z][a-z]{2,3} \d{4}, \d{2}:\d{2}:\d{2}|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z)$/,
   );
   await expect(room.getByTestId('venue-test').first()).toHaveText('TEST');
+  // The desk's right column opens on the ticket: the picture is of the positions panel under it.
+  await row(page).scrollIntoViewIfNeeded();
   await stepPicture();
 });
 
@@ -455,6 +457,11 @@ test(`${J} #10 closes 40 percent, then the rest: the venue's split results sum t
     }
   }
   expect(await person.balances()).toEqual(ledgerBefore);
+  // The picture is of the two closes' own results, below the recent orders in the panel.
+  await page
+    .getByTestId('venue-fills')
+    .locator(`tr[data-fill="${closing.at(-1).fillId}"]`)
+    .scrollIntoViewIfNeeded();
   await stepPicture();
 });
 
@@ -479,5 +486,6 @@ test(`${J} #11 opens History: the closed position with its realised result, the 
   await expect.poll(async () => sameDecimal(await closed.locator('[data-cell="builder-fees"]').innerText(), builderFees)).toBe(true);
   expect(toUnits(builderFees) > 0n).toBe(true);
   for (const f of fills) await expect(page.getByTestId('venue-fills').locator(`tr[data-fill="${f.fillId}"]`)).toBeVisible();
+  await closed.scrollIntoViewIfNeeded();
   await stepPicture();
 });
