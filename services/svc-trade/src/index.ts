@@ -733,10 +733,13 @@ const marginUseLevelsSet = (() => {
     return null;
   }
 })();
+/** The venue's margin readings our door and the margin-use watch keep, for a founder's ratio history (J-derivatives-26 #8). */
+const venueMarginSamples = new VenueMarginSamples(sql, (err) => app.log.warn({ err }, 'venue margin sample not kept'));
 const marginUseWatch = new MarginUseWatch({
   venue: userVenue ? () => userVenue.venue() : null,
   accounts: (venueId) => userVenueStore.ownerSignedAccountsAll(venueId),
   store: new SqlMarginUseStore(sql),
+  keepForMarginHistory: (account, read) => venueMarginSamples.keep(account, read),
   publish: async (w) => {
     await bus.publish('venueMarginUseWarned', w, { idempotencyKey: w.alertKey });
   },
@@ -1150,8 +1153,6 @@ const leadDesk = new LeadDesk({
   },
   ownerDay: copyOwnerDay,
 });
-/** The venue's margin readings our door keeps, for a founder's ratio history (J-derivatives-26 #8). */
-const venueMarginSamples = new VenueMarginSamples(sql, (err) => app.log.warn({ err }, 'venue margin sample not kept'));
 export const appRouter = createTradeRouter(
   trade,
   otc,
