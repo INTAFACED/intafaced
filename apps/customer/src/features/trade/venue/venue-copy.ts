@@ -121,6 +121,7 @@ export const venueCopy = defineCopy('trade.venue', {
   'Builder approved': 'Signed, up to {bps} bps',
   'Builder approval not needed': 'Not needed: this order carries no builder fee',
   'Builder none spot buy': 'None: the venue charges no builder fee on a spot buy',
+  'Builder none no fill': 'None: at this price the order would fill nothing now',
   'Builder fee discount': 'Builder fee discount',
   'Builder discount coupon': 'Coupon {code}: {pct}% off our builder fee, never the venue’s',
   'Builder discount rank': 'Your rank: {pct}% off our builder fee, never the venue’s',
@@ -135,6 +136,9 @@ export const venueCopy = defineCopy('trade.venue', {
   'Outcome partly': 'Partly filled on the venue.',
   'Outcome cancelled': 'Cancelled on the venue; its lock is released.',
   'Outcome done': 'The venue accepted it.',
+  'Outcome fee approved': 'Our builder fee is approved. Your order is not sent: press {confirm} to send it.',
+  'Outcome fee approved plain': 'Our builder fee is approved. Your order is not sent.',
+  'Outcome fee refused': 'The venue refused the builder fee approval: {detail}. Your order is not sent.',
   'Outcome refused': 'The venue refused it: {detail}',
   'Outcome id conflict':
     'Refused before your wallet was asked: this client order id was already used for a different order. That order is untouched; nothing was signed or sent.',

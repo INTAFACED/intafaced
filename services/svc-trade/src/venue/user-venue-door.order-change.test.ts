@@ -246,7 +246,10 @@ describe('UserVenueDoor: a replacement on a venue whose replace carries no build
   beforeAll(async () => {
     const recording = parseRecording(
       JSON.parse(
-        readFileSync(new URL('../../../../packages/venue-hyperliquid/recordings/J-derivatives-03-hl-venue.json', import.meta.url), 'utf8'),
+        readFileSync(
+          new URL('../../../../packages/venue-hyperliquid/recordings/frozen-2026-12-04-J-derivatives-03.json', import.meta.url),
+          'utf8',
+        ),
       ),
     );
     const started = await startHyperliquidVenueServer({

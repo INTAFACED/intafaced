@@ -71,6 +71,11 @@
   flex: 1 1 0;
   min-block-size: 0;
 }
+@media (max-width: 767px) {
+  .pd-room {
+    --pd-foot: calc(var(--lit-dock-h, 0rem) + env(safe-area-inset-bottom, 0rem));
+  }
+}
 /* A panel's place, and the box it is drawn in: both the size of the cell. While a panel is dragged over it, the part it
    would take is lit (.pd-drop). While panels settle into a new layout (desk-settle.ts), each is drawn whole. */
 .pd-slot {
@@ -369,10 +374,49 @@
   block-size: 8rem;
 }
 
+/* The top bar and, on a phone, the bar of the desk's parts under it: one head. A computer draws only the top bar. */
+.pd-head {
+  display: contents;
+}
+
 /* A phone, or a narrow window: the panels stack and the page scrolls. */
 @container room (max-width: 1023px) {
   .pd-room {
     block-size: auto;
+    --pd-foot: env(safe-area-inset-bottom, 0rem);
+  }
+  /* One part of the layout at a time: the head stays at the top, the shown part under it, Long and Short at the foot. */
+  .pd-head {
+    position: sticky;
+    inset-block-start: var(--if-banner-offset, 0rem);
+    z-index: 45;
+    display: block;
+    background: var(--panel);
+  }
+  :where(.rd) .pd-head > .topbar {
+    position: relative;
+    inset-block-start: auto;
+  }
+  /* A layout with more parts than the window is wide scrolls its bar, never the page. */
+  .pd-phone-tabs {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .pd-phone-part[hidden] {
+    display: none !important;
+  }
+  .pd-room:has(> .pd-foot-pair) {
+    padding-block-end: 5rem;
+  }
+  .pd-room > .pd-foot-pair {
+    position: fixed;
+    inset-inline: 0.75rem;
+    inset-block-end: calc(var(--pd-foot) + 0.5rem);
+    z-index: 44;
+    margin-inline: 0;
+  }
+  .pd-room:has(:is(input, textarea, select, [contenteditable='true']):focus) > .pd-foot-pair {
+    display: none;
   }
   /* A panel not drawn yet holds a panel's height, so the ones after it stay below the screen until it is drawn. */
   .pd-later {
