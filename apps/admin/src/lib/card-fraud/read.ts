@@ -1,7 +1,7 @@
 import 'server-only';
 import { BANK_OPS_FRAUD_PREVIEW, type FraudPreviewView } from '@intafaced/contracts/bank-credit-preview-procedures';
 import { edgeCall, parseWith, partFrom, type Part } from '@/lib/desk';
-import { treasuryTransport } from '@/lib/ledger';
+import { treasuryReadTransport } from '@/lib/ledger';
 
 /**
  * The card fraud risk preview (BK-cops-09, J-bank-12 #5): svc-bank `ops.fraudPreview`, TEST rows only. It asks for
@@ -12,7 +12,7 @@ import { treasuryTransport } from '@/lib/ledger';
 export type FraudPreview = FraudPreviewView;
 
 export async function readFraudPreview(): Promise<Part<FraudPreview>> {
-  const transport = treasuryTransport();
+  const transport = treasuryReadTransport();
   const result =
     'reason' in transport
       ? ({ kind: 'unavailable', uncertain: false, requestId: null } as const)

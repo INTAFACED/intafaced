@@ -71,7 +71,7 @@ const hasEmptyColour = (c: Colors) =>
 function readColors(box: Element | null): Colors {
   const v = boxColours(box);
   return {
-    bg: v('--if-bg'),
+    bg: v('--lt-ground') || v('--if-bg'),
     text: v('--if-fg-2'),
     grid: v('--if-grid'),
     line: v('--if-line'),

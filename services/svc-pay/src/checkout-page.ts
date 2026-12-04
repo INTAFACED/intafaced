@@ -119,6 +119,7 @@ export type CheckoutPageState =
   | { kind: 'inactive'; message: string }
   | { kind: 'expired' }
   | { kind: 'exhausted' }
+  | { kind: 'payment_waiting' }
   /** No rail on this deployment can honestly take a public payment. */
   | { kind: 'unavailable' }
   | { kind: 'busy' }
@@ -264,6 +265,17 @@ export function renderCheckoutPage(
         html: pageShell(
           errorBody('Link already used', 'This payment link has already been paid. Ask the merchant for a new one.'),
           'Link already used',
+        ),
+      };
+    case 'payment_waiting':
+      return {
+        status: 409,
+        html: pageShell(
+          errorBody(
+            'Payment already started',
+            'A payment on this link was already started and is waiting to be paid. Use the payment details you were given, or ask the merchant for a new link.',
+          ),
+          'Payment already started',
         ),
       };
     case 'unavailable':
@@ -767,6 +779,8 @@ export function stateForError(err: unknown): CheckoutPageState {
       return { kind: 'expired' };
     case 'pay.link_exhausted':
       return { kind: 'exhausted' };
+    case 'pay.link_payment_waiting':
+      return { kind: 'payment_waiting' };
     case 'pay.checkout_busy':
       return { kind: 'busy' };
     // Live acquiring refuses that still reached this switch as a 500. Each

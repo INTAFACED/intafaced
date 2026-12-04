@@ -6,7 +6,7 @@ import { migrateOutreach } from './db/migrate.js';
 import { OutreachCrm } from './outreach/crm.js';
 import { OutreachError } from './outreach/config.js';
 import { createFounderAuthority, operatorAuthorityFrom } from './outreach/authority.js';
-import { createClientIpResolver } from './outreach/client-ip.js';
+import { assertIntakeProxyTrusted, createClientIpResolver } from './outreach/client-ip.js';
 import { SqlConsoleModeStore } from './console-mode/store.js';
 import { StaffHoldDesk } from './staff-holds/desk.js';
 import { createStaffHoldLedger } from './staff-holds/ledger.js';
@@ -286,6 +286,7 @@ const appRouter = createOpsRouter(
 );
 const edgeContext = buildEdgeContext(env);
 
+assertIntakeProxyTrusted(process.env.OPS_OUTREACH_CONFIG, process.env.OPS_TRUSTED_PROXY_CIDRS);
 const resolveClientIp = createClientIpResolver(process.env.OPS_TRUSTED_PROXY_CIDRS);
 const app = Fastify({ logger: { level: env.LOG_LEVEL }, maxParamLength: 5_000, trustProxy: false });
 

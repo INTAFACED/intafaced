@@ -693,7 +693,7 @@ export async function finishBookedCapture(
   await tx`UPDATE pay.payments SET status = 'captured', updated_at = now() WHERE id = ${row.id}`;
   // Same transaction as the capture. A hosted checkout that says "paid" out of
   // step with the book is the failure this feature exists to avoid.
-  await completeCheckoutSession(tx, row.id);
+  await completeCheckoutSession(tx, { id: row.id, amount: booked.amount, currency: row.currency });
   return svc.view(tx, { ...row, status: 'captured' });
 }
 
