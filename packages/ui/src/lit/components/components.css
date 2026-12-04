@@ -3352,6 +3352,22 @@ a.lit-button {
   padding-inline: 0.75rem;
   white-space: nowrap;
 }
+/* Small keys (the desk's lists, redesign of 1 Dec): an empty list's key and a search's filter chips 24px tall in the
+   body size, bold; the chips 4px apart. */
+[data-lit-keys='small'] .lit-button[data-size='sm'] {
+  min-block-size: 24px;
+  padding-inline: 8px;
+}
+[data-lit-keys='small'] :is(.lit-button[data-size='sm'], .lit-chips button) {
+  font-size: var(--lit-type-body-size);
+  font-weight: 700;
+}
+[data-lit-keys='small'] .lit-chips {
+  gap: 4px;
+}
+[data-lit-keys='small'] .lit-chips button {
+  min-block-size: 24px;
+}
 /* Step keys stacked at a field's end (a price's + and −): two to the field's height. */
 [data-lit-keys='step'] .lit-button {
   min-block-size: 0;

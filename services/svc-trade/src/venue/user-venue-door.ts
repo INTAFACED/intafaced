@@ -34,6 +34,8 @@ import {
   type ReplaceUserOrderIntent,
   type CancelUserOrdersIntent,
   type ScheduleCancelIntent,
+  type SignedScheduledCancels,
+  signedScheduledCancelsOf,
   type AgentCapPending,
   type PendingAgentOrder,
   venueClientOrderId,
@@ -1271,6 +1273,26 @@ export class UserVenueDoor {
           (r.prepared.account.subAccount ?? null) === (account.subAccount ?? null),
       )
       .map((r) => r.prepared.nonce);
+  }
+
+  /**
+   * The scheduled cancels this person signed for `account` through this door, and the venue's answers, from the store
+   * (J-cex-spot-07): what a venue that publishes no read of its schedule answers the read from, so a restart or a
+   * second instance reads the same schedule.
+   */
+  async signedScheduledCancels(principal: Principal, account: UserVenueAccount): Promise<SignedScheduledCancels> {
+    const rows = await this.deps.store.signedScheduledCancels(principal.userId, {
+      venueId: account.venueId,
+      owner: account.owner,
+      subAccount: account.subAccount ?? null,
+    });
+    return signedScheduledCancelsOf(
+      rows.flatMap((r) =>
+        r.prepared.intent.kind === 'schedule_cancel'
+          ? [{ preparedAt: r.createdAt, intent: r.prepared.intent, outcome: r.lastOutcome }]
+          : [],
+      ),
+    );
   }
 
   async account(owner: string, subAccount?: string | null): Promise<UserVenueAccount> {

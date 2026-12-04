@@ -57,6 +57,20 @@ describe('the recorded TEST order (hl-recorded)', () => {
 });
 
 describe('the venue protocol over HTTP (answerUserVenue)', () => {
+  it("the scheduled-cancel read takes svc-trade's record of the signed ones over the wire, its times as times (#13209)", async () => {
+    const at = new Date(RECORDED_ORDER_NOW_MS + 60_000);
+    const signed = { unanswered: false, accepted: [{ preparedAt: new Date(RECORDED_ORDER_NOW_MS), cancelsAt: at }] };
+    const [status, body] = await post(recorded(), '/scheduled-cancel', { account: RECORDED_ORDER_ACCOUNT, signed });
+    expect(status).toBe(200);
+    expect(decodeVenueWire<{ value: unknown }>(body).value).toEqual({ cancelsAt: at, lastFired: null });
+    const [without, refused] = await post(recorded(), '/scheduled-cancel', { account: RECORDED_ORDER_ACCOUNT });
+    expect(without).toBe(422);
+    expect((refused as { refusal: { code: string; detail: string } }).refusal).toMatchObject({
+      code: 'venue_down',
+      detail: expect.stringMatching(/not known/),
+    });
+  });
+
   it('GET /venue names the descriptor, the wallet chain and no deposit route; every read in USER_VENUE_READS has a route', async () => {
     const venue = recorded();
     const [status, body] = await answerUserVenue(venue, info, { method: 'GET', path: '/venue', rawBody: '' });

@@ -21,6 +21,7 @@ import {
   type VenueSubmitOutcome,
   type VenueTimeInForce,
   type VenueLegOutcome,
+  type VenueAccountMode,
   triggerChangeRule,
 } from '@intafaced/venue-contracts';
 import {
@@ -50,6 +51,7 @@ import { HyperliquidReads } from './reads.js';
 import {
   HL_TESTNET_CHAIN,
   USER_SIGNED_TYPES,
+  type HlAbstraction,
   actionHash,
   l1TypedData,
   recoverTypedDataSigner,
@@ -61,6 +63,22 @@ import {
   type UserSignedTypedData,
 } from './signing.js';
 import { bpsToPercentString, bpsToTenths, priceProblem, rateToBps, sizeProblem, toWire, usdIntOf, USD_INT_DECIMALS } from './wire.js';
+
+/**
+ * Our account modes as the venue's `userSetAbstraction` sets them (J-derivatives-29 #7 #8): standard keeps spot and perps
+ * apart (`disabled`). The owner's wallet signs it; it carries no builder field, so the venue takes no builder fee on it.
+ * Whether the venue lets an account into a mode is its own rule, refused in its own words, which the person sees.
+ */
+const MODE_ABSTRACTION: Readonly<Record<VenueAccountMode, HlAbstraction>> = {
+  standard: 'disabled',
+  unified: 'unifiedAccount',
+  portfolio_margin: 'portfolioMargin',
+};
+/**
+ * How many more times a switch the venue took is read back, fresh, for a record that lags its answer: each weighs 2. It is
+ * done only once the venue's own read names the new mode; a read that never shows it, or fails, leaves it unknown.
+ */
+const MODE_READ_BACKS = 3;
 
 /** "The expiration can be at most 180 days in the future." */
 const AGENT_EXPIRY_MAX_MS = 180 * 24 * 60 * 60 * 1000;
@@ -922,6 +940,19 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
           'nonce',
         );
       }
+      case 'set_account_mode': {
+        if (account.subAccount !== null)
+          throw refusal(venueId, 'not_offered', "changing a sub-account's mode is not offered by this adapter yet");
+        const abstraction = Object.hasOwn(MODE_ABSTRACTION, intent.mode) ? MODE_ABSTRACTION[intent.mode] : undefined;
+        if (abstraction === undefined)
+          throw refusal(venueId, 'venue_rejected', `account mode "${String(intent.mode)}" is not one the venue sets`);
+        return userSigned(
+          'HyperliquidTransaction:UserSetAbstraction',
+          'userSetAbstraction',
+          { user: account.owner.toLowerCase(), abstraction },
+          'nonce',
+        );
+      }
       case 'approve_builder_fee': {
         const f = bpsToTenths(intent.maxFeeBps);
         if (f === null || f < 0)
@@ -1063,7 +1094,6 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
     // The venue weighs an action 1, plus 1 per 40 orders or cancels it carries.
     const batch = [built.action.orders, built.action.cancels].reduce<number>((n, l) => n + (Array.isArray(l) ? l.length : 0), 0);
     this.spend(`exchange:${String(built.action.type)}`, 1 + Math.floor(batch / 40));
-    if (prepared.intent.kind === 'schedule_cancel') this.scheduledCancelSending(prepared.account);
     const sent = await this.post(body, accounts, String(built.action.type));
     if (sent.kind === 'unknown') return { definite: false, reason: sent.reason };
     const asOf = this.clock();
@@ -1105,9 +1135,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       // An answer we cannot read after the bytes went out is not an answer.
       return { definite: false, reason: 'venue_error_after_send' };
     }
-    const outcome = await this.outcomeOf(prepared, line, asOf);
-    if (prepared.intent.kind === 'schedule_cancel') this.scheduledCancelAnswered(prepared.account, prepared.intent, outcome);
-    return outcome;
+    return this.outcomeOf(prepared, line, asOf);
   }
 
   private async outcomeOf(prepared: PreparedVenueAction, line: StatusLine, asOf: Date): Promise<VenueSubmitOutcome> {
@@ -1126,6 +1154,19 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       return classifyVenueError(venueId, line.text, asOf);
     }
     if (line.kind === 'error') return classifyVenueError(venueId, line.text, asOf);
+    if (intent.kind === 'set_account_mode') {
+      for (let n = 0; n <= MODE_READ_BACKS; n++) {
+        if (n > 0 && this.readBackGapMs > 0) await new Promise((r) => setTimeout(r, this.readBackGapMs));
+        let mode: VenueAccountMode | null;
+        try {
+          mode = await this.reportedMode(prepared.account, { fresh: true });
+        } catch {
+          return { definite: false, reason: 'venue_error_after_send' };
+        }
+        if (mode === intent.mode) return { definite: true, accepted: true, venueRef: null, order: null, asOf: this.clock() };
+      }
+      return { definite: false, reason: 'venue_error_after_send' };
+    }
     if (intent.kind === 'replace_order' || intent.kind === 'amend_order') {
       // The venue took the one modify: the original was cancelled and the order now rests as changed. Its record is read
       // back by the client id it holds now; a read that finds nothing yet leaves the detail to the next read.

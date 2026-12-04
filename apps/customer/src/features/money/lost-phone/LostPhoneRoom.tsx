@@ -12,7 +12,7 @@ import {
 import { defineCopy } from '../../../shared/i18n';
 import type { ApiResult } from '../../../shared/api';
 import { useResource } from '../../../shared/resource';
-import { useSession } from '../../session';
+import { OwnerPasskey, useSession, type PasskeyAssertion } from '../../session';
 import {
   IDENTITY_ACCOUNT_SAFETY_READ,
   IDENTITY_ACCOUNT_SAFETY_SET_EXTRA_CONTROLS,
@@ -53,6 +53,7 @@ const copy = defineCopy('money.lost-phone', {
   allowanceLabel: 'Allowance',
   assetLabel: 'Asset',
   passwordLabel: 'Your password',
+  passkeyReady: 'Your passkey answered. Now save or remove the checks.',
   saveExtras: 'Save extra checks',
   removeExtras: 'Remove extra checks',
   extrasOn: 'On: a send to another person above {amount} {asset} waits.',
@@ -71,7 +72,7 @@ const copy = defineCopy('money.lost-phone', {
   locationTurnedOff: 'Location sharing is off, and the kept regions were deleted.',
   summaryTitle: 'What these do',
   summarySecure: 'Securing the account does not move money and is not undone by signing in again.',
-  summaryExtras: 'Changing or removing extra checks takes your password.',
+  summaryExtras: 'Changing or removing extra checks takes your password or a passkey.',
   summaryLocation: 'Only the region is kept, never your exact place.',
   signedOutTitle: 'Sign in to continue',
   signedOutBody: 'These settings belong to your account.',
@@ -127,6 +128,10 @@ export function LostPhoneRoom() {
   const [amount, setAmount] = useState<string | null>(null);
   const [asset, setAsset] = useState<(typeof EXTRA_CONTROLS_ASSETS)[number] | null>(null);
   const [password, setPassword] = useState('');
+  const [passkey, setPasskey] = useState<PasskeyAssertion | null>(null);
+  const proof = passkey ? { passkey } : { password };
+
+  const proven = passkey !== null || password !== '';
 
   const controls = picked ?? safety?.extraControls.controls ?? [];
   const allowance = amount ?? safety?.extraControls.allowance?.amount ?? '';
@@ -139,6 +144,7 @@ export function LostPhoneRoom() {
     setNotice('');
     const out = await callAs(api, procedure, body, safetyChangeOutputSchema);
     setBusy(false);
+    setPasskey(null);
     if (!out.ok) {
       setRefusal(refusalOf(out, t));
       return;
@@ -156,7 +162,7 @@ export function LostPhoneRoom() {
     e.preventDefault();
     void change(
       IDENTITY_ACCOUNT_SAFETY_SET_EXTRA_CONTROLS,
-      { controls, allowance: { amount: allowance.trim(), assetId: allowanceAsset }, password },
+      { controls, allowance: { amount: allowance.trim(), assetId: allowanceAsset }, ...proof },
       t('extrasSaved'),
     );
   }
@@ -260,15 +266,16 @@ export function LostPhoneRoom() {
                   onChange={(e) => setPassword(e.target.value)}
                 />
               </label>
-              <Button type="submit" tone="primary" aria-busy={busy || undefined} disabled={busy || !password || !allowance.trim()}>
+              {passkey ? <p role="status">{t('passkeyReady')}</p> : <OwnerPasskey disabled={busy} onAnswer={setPasskey} />}
+              <Button type="submit" tone="primary" aria-busy={busy || undefined} disabled={busy || !proven || !allowance.trim()}>
                 {t('saveExtras')}
               </Button>
               {savedAllowance ? (
                 <Button
                   tone="primary"
                   type="button"
-                  disabled={busy || !password}
-                  onClick={() => void change(IDENTITY_ACCOUNT_SAFETY_CLEAR_EXTRA_CONTROLS, { password }, t('extrasRemoved'))}
+                  disabled={busy || !proven}
+                  onClick={() => void change(IDENTITY_ACCOUNT_SAFETY_CLEAR_EXTRA_CONTROLS, proof, t('extrasRemoved'))}
                 >
                   {t('removeExtras')}
                 </Button>

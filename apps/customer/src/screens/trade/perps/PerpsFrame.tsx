@@ -16,15 +16,18 @@ import { useUnverified } from '../../../features/trade/venue/public-reads';
 import { useRunning } from '../../../shared/running';
 import { layoutsCopy, refusalKey } from '../desk/saved-layouts-copy';
 import { useSession } from '../../../features/session/session';
+import { useLocation } from '../../../app/location';
 import { barSlot } from '../../../shared/bar-slots';
 import { useEventListener, useMediaQuery, useWhenSet } from '../../../shared/outside';
+import { useWhenNear } from '../../../shared/when-near';
 import { WithLayers, type DeskParts } from '../futures/VenueFuturesDesk';
 import { perpsCopy, presetNames } from './copy';
 import { DeskSettingsKey } from './DeskSettings';
 import { DeskNews } from './DeskNews';
 import { useNewsUnseen } from './desk-news';
+import { collateralOf } from './day-results';
 import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
-import { AccountDailyLoss, AccountEdit, AccountInfo } from './DeskAccount';
+import { AccountDailyLoss, AccountEdit, AccountInfo, AccountSheet, accountSheetAsked } from './DeskAccount';
 import { DeskIcon, type DeskIconName } from './desk-icons';
 import { DeskMarkets } from './DeskMarkets';
 import { AccountPnl, ClosedTrades } from './DeskPnl';
@@ -90,8 +93,8 @@ import {
 
 /**
  * The perp desk's frame, the redesign's: one slim top bar with the layouts, then the shown layout's panels in docked
- * columns (`layouts.ts`). The presets are Trade (the account over the markets, a tall chart, the recent orders over the
- * positions, the order ticket below them), Chart focus, Two charts (a second chart in its own link group), Scanner, P&L and
+ * columns (`layouts.ts`). The presets are Trade (the account over the markets, the chart over the positions, the order
+ * ticket over the recent orders), Chart focus, Two charts (a second chart in its own link group), Scanner, P&L and
  * Options (the chain, payoff and ticket, DeskOptions.tsx).
  * Every border between panels is dragged (or moved with the arrow keys) a grid step at a time; a double click puts it back
  * where the layout's preset has it. Add panel opens the gallery; a panel is dragged by its head onto another, or moved and
@@ -129,7 +132,8 @@ export function PerpsFrame(parts: DeskParts) {
     ),
   );
   const layout = activeLayout(state);
-  const desk = layout.desk;
+  const accountAsked = accountSheetAsked(useLocation());
+  const desk = accountAsked ? withAccountPanel(layout.desk, deskMarket) : layout.desk;
   const place = useDeskPlace();
   useWhenSet<PerpPanelType>(place === 'journal' || place === 'whos-trading' ? PLACE_PANEL[place] : null, (wanted) =>
     showHolding(
@@ -249,6 +253,7 @@ export function PerpsFrame(parts: DeskParts) {
           bell={bell}
         />
         <FloatingTicket float={ticket} room={layer} market={parts.market} box={ticketBox} />
+        <AccountSheet status={parts.status} owner={parts.owner} />
         {!order && ticket.spot
           ? createPortal(
               <section
@@ -942,31 +947,33 @@ function LayoutPanel({
     );
   if (isChart)
     return (
-      <WithLayers key={shown.symbol} parts={parts} shown={shown}>
-        {(layers) => (
-          <PerpsChart
-            view={chartView}
-            market={shown}
-            test={parts.status.test}
-            venueId={parts.status.venue.id}
-            venueName={parts.status.venue.displayName}
-            layers={layers}
-            head={head}
-            name={name}
-            testId={testId}
-            bookStartsOpen={roomForBook && same.length === 1 && !leavesBookShut(desk)}
-            onAlertAt={(price) => openAlert(shown.symbol, price)}
-            alertItems={[
-              {
-                key: 'alert',
-                label: t('Chart alert', { symbol: shown.symbol }),
-                onSelect: () => openAlert(shown.symbol),
-                testId: `${testId}-alert`,
-              },
-            ]}
-          />
-        )}
-      </WithLayers>
+      <WhenNear always={false} tall>
+        <WithLayers key={shown.symbol} parts={parts} shown={shown}>
+          {(layers) => (
+            <PerpsChart
+              view={chartView}
+              market={shown}
+              test={parts.status.test}
+              venueId={parts.status.venue.id}
+              venueName={parts.status.venue.displayName}
+              layers={layers}
+              head={head}
+              name={name}
+              testId={testId}
+              bookStartsOpen={roomForBook && same.length === 1 && !leavesBookShut(desk)}
+              onAlertAt={(price) => openAlert(shown.symbol, price)}
+              alertItems={[
+                {
+                  key: 'alert',
+                  label: t('Chart alert', { symbol: shown.symbol }),
+                  onSelect: () => openAlert(shown.symbol),
+                  testId: `${testId}-alert`,
+                },
+              ]}
+            />
+          )}
+        </WithLayers>
+      </WhenNear>
     );
   return (
     <Panel
@@ -986,97 +993,128 @@ function LayoutPanel({
         ) : undefined
       }
     >
-      {panel.type === 'watchlist' ? (
-        <PortalContainer container={layer}>
-          <DeskMarkets
-            status={parts.status}
-            listing={parts.listing}
-            perps={parts.perps}
-            market={parts.market}
-            choose={parts.choose}
-            kind={parts.kind}
-            keys={keys}
-            list={typeof panel.settings.list === 'string' ? panel.settings.list : undefined}
-            showList={(list) => setDesk(withSettings(desk, panel.id, { list }))}
-          />
-        </PortalContainer>
-      ) : panel.type === 'scanner' ? (
-        <PortalContainer container={layer}>
-          <DeskScanner
-            status={parts.status}
-            perps={parts.perps}
-            market={parts.market}
-            choose={head.choose}
-            keys={keys}
-            kept={panel.settings.scan}
-            keep={(scan) => setDesk(withSettings(desk, panel.id, { scan }))}
-          />
-        </PortalContainer>
-      ) : panel.type === 'asset' ? (
-        <DeskAsset test={parts.status.test} market={shown} toTicket={parts.toTicketOn(shown)} />
-      ) : panel.type === 'positions' ? (
-        <>
-          {parts.blotter}
-          {totalsHere}
-          {parts.header}
-          {parts.specs}
-        </>
-      ) : panel.type === 'pnl' ? (
-        <AccountPnl status={parts.status} owner={parts.owner} />
-      ) : panel.type === 'closed-trades' ? (
-        <ClosedTrades status={parts.status} owner={parts.owner} />
-      ) : panel.type === 'option-chain' ? (
-        <OptionChain
-          options={options}
-          under={shown}
-          choose={(base) => {
-            const next = parts.perps.find((m) => m.baseAsset === base);
-            if (next) head.choose(next.symbol);
-          }}
-          bar={bar}
-          layer={layer}
-          kept={panel.settings.chain}
-          keep={(chain) => setDesk(withSettings(desk, panel.id, { chain }))}
-        />
-      ) : panel.type === 'option-payoff' ? (
-        <OptionPayoff options={options} />
-      ) : panel.type === 'orders' ? (
-        <>
-          {(isRecent(desk, panel) ? parts.recentOrders : parts.orders) ?? <p className="lt-note">{t('Orders no wallet')}</p>}
-          {totalsHere}
-        </>
-      ) : panel.type === 'account' ? (
-        parts.account ? (
-          parts.account(totals)
-        ) : (
-          <AccountInfo
+      <WhenNear always={panel.type === 'order-entry' || panel === totalsHost(desk)}>
+        {panel.type === 'watchlist' ? (
+          <PortalContainer container={layer}>
+            <DeskMarkets
+              status={parts.status}
+              listing={parts.listing}
+              perps={parts.perps}
+              market={parts.market}
+              choose={parts.choose}
+              kind={parts.kind}
+              keys={keys}
+              list={typeof panel.settings.list === 'string' ? panel.settings.list : undefined}
+              showList={(list) => setDesk(withSettings(desk, panel.id, { list }))}
+            />
+          </PortalContainer>
+        ) : panel.type === 'scanner' ? (
+          <PortalContainer container={layer}>
+            <DeskScanner
+              status={parts.status}
+              perps={parts.perps}
+              market={parts.market}
+              choose={head.choose}
+              keys={keys}
+              kept={panel.settings.scan}
+              keep={(scan) => setDesk(withSettings(desk, panel.id, { scan }))}
+            />
+          </PortalContainer>
+        ) : panel.type === 'asset' ? (
+          <DeskAsset test={parts.status.test} market={shown} toTicket={parts.toTicketOn(shown)} />
+        ) : panel.type === 'positions' ? (
+          <>
+            {parts.blotter}
+            {totalsHere}
+            {parts.header}
+            {parts.specs}
+          </>
+        ) : panel.type === 'pnl' ? (
+          <AccountPnl
             status={parts.status}
             owner={parts.owner}
-            nextStep={parts.nextStep}
-            figures={totals}
-            warning={<AccountDailyLoss owner={parts.owner} />}
+            asset={collateralOf(parts.listing)}
+            view={panel.settings.view === 'calendar' ? 'calendar' : 'lines'}
+            showView={(view) => setDesk(withSettings(desk, panel.id, { view }))}
           />
-        )
-      ) : panel.type === 'depth' || panel.type === 'tape' ? (
-        <WithLayers parts={parts} shown={shown}>
-          {(layers) => (
-            <BookColumn
-              id={bookId}
-              market={shown}
-              venueName={parts.status.venue.displayName}
-              layers={layers}
-              only={panel.type === 'depth' ? 'book' : 'tape'}
+        ) : panel.type === 'closed-trades' ? (
+          <ClosedTrades status={parts.status} owner={parts.owner} />
+        ) : panel.type === 'option-chain' ? (
+          <OptionChain
+            options={options}
+            under={shown}
+            choose={(base) => {
+              const next = parts.perps.find((m) => m.baseAsset === base);
+              if (next) head.choose(next.symbol);
+            }}
+            bar={bar}
+            layer={layer}
+            kept={panel.settings.chain}
+            keep={(chain) => setDesk(withSettings(desk, panel.id, { chain }))}
+          />
+        ) : panel.type === 'option-payoff' ? (
+          <OptionPayoff options={options} />
+        ) : panel.type === 'orders' ? (
+          <>
+            {(isRecent(desk, panel) ? parts.recentOrders : parts.orders) ?? <p className="lt-note">{t('Orders no wallet')}</p>}
+            {totalsHere}
+          </>
+        ) : panel.type === 'account' ? (
+          parts.account ? (
+            parts.account(totals)
+          ) : (
+            <AccountInfo
+              status={parts.status}
+              owner={parts.owner}
+              nextStep={parts.nextStep}
+              figures={totals}
+              warning={<AccountDailyLoss owner={parts.owner} />}
             />
-          )}
-        </WithLayers>
-      ) : (
-        <>
-          {parts.ticket}
-          {totalsHere}
-        </>
-      )}
+          )
+        ) : panel.type === 'depth' || panel.type === 'tape' ? (
+          <WithLayers parts={parts} shown={shown}>
+            {(layers) => (
+              <BookColumn
+                id={bookId}
+                market={shown}
+                venueName={parts.status.venue.displayName}
+                layers={layers}
+                only={panel.type === 'depth' ? 'book' : 'tape'}
+              />
+            )}
+          </WithLayers>
+        ) : (
+          <>
+            {parts.ticket}
+            {totalsHere}
+          </>
+        )}
+      </WhenNear>
     </Panel>
   );
+}
+
+/**
+ * The desk with an Account panel, for an address that asks for the trading account (`?open=account`, where `/trade/account`
+ * forwards): as it is when it has one, else with one added where Add panel puts it, kept once the person changes the layout.
+ */
+const withAccountPanel = (desk: DeskWorkspaceV2, deskMarket: DeskLinkContext): DeskWorkspaceV2 =>
+  desk.panels.some((panel) => panel.type === 'account') ? desk : addPanel(desk, 'account', deskMarket);
+
+/**
+ * On a stacked desk (a phone, a narrow window) a panel's body is drawn once it comes within a screen of view, or when the
+ * page is next idle, and is never undrawn; until then it holds its place at a panel's height. `always` draws it at once
+ * (the order ticket, which every key that brings it up fills, and the risk totals with the flatten hold). On a computer
+ * every panel is drawn at once.
+ */
+function WhenNear({ always, tall = false, children }: { always: boolean; tall?: boolean; children: React.ReactNode }) {
+  const stacked = !useMediaQuery(WIDE);
+  const [drawn, setDrawn] = useState(!stacked);
+  if (!stacked && !drawn) setDrawn(true);
+  const [place, setPlace] = useState<HTMLDivElement | null>(null);
+  const waiting = !always && !drawn;
+  useWhenNear(place, waiting, () => setDrawn(true));
+  return waiting ? <div ref={setPlace} className="pd-later" data-tall={tall || undefined} aria-busy="true" /> : <>{children}</>;
 }
 
 /** The panel that holds the risk totals and the flatten hold: the account's, else the first of these the desk has. */

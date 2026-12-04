@@ -12,7 +12,7 @@
  * limit exceeded". A secondary limit, a missing permission or any other 403 is NOT this: it stays a refusal as before.
  * The check still fails closed, and only its words change, except in a step that allows a wait (resetWait).
  *
- * The wait: a step that sets API_BUDGET_WAIT_MIN (the merge seal's job, merge-seal.yml) waits for a reset at most that
+ * The wait: a step that sets API_BUDGET_WAIT_MIN (the merge seal's job, and each `Start the seal`) waits for a reset at most that
  * many minutes away and asks once more, through github-fetch.mjs and journey-verdict.mjs's `gh` reads. The answer after
  * the wait is used as it is, so a budget still spent, or a reset further off, fails closed with the same words as before.
  * Why: run 44981346475's third attempt (#9601, 22 Nov 2026 04:11 UTC) failed on the budget 11 minutes before its reset,
