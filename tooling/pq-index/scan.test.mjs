@@ -11,18 +11,13 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import {
-  HYBRID_GROUP,
-  certSignatureAlgorithm,
-  clientOffersHybrid,
-  docsFact,
-  markdown,
-  passkeyFromOptions,
-  runScan,
-  scanHost,
-  scanVenue,
-  score,
-} from './scan.mjs';
+
+// Loaded, not imported: before #12995 there was no scan, and each test below then fails by its own assertion saying so.
+const scan = await import('./scan.mjs').catch(() => null);
+function need() {
+  assert.ok(scan, 'tooling/pq-index/scan.mjs is missing: there is no post-quantum exposure scan of venues (#12995)');
+  return scan;
+}
 
 let dir;
 let key;
@@ -72,10 +67,12 @@ async function server(groups) {
 }
 
 test("this Node can offer the hybrid group, so a refusal is the server's, never the client's", () => {
+  const { clientOffersHybrid } = need();
   assert.equal(clientOffersHybrid(), true);
 });
 
 test('a host that refuses X25519MLKEM768 is recorded as refusing it, with its certificate still read', async () => {
+  const { scanHost } = need();
   const h = await scanHost('localhost', 'api', await server('X25519'));
   assert.equal(h.read, true);
   assert.equal(h.keyExchange.hybrid, 'refuses');
@@ -88,6 +85,7 @@ test('a host that refuses X25519MLKEM768 is recorded as refusing it, with its ce
 });
 
 test('a host that offers X25519MLKEM768 is recorded as accepting it', async () => {
+  const { HYBRID_GROUP, scanHost } = need();
   const h = await scanHost('localhost', 'web', await server(`${HYBRID_GROUP}:X25519`));
   assert.equal(h.keyExchange.hybrid, 'accepts');
   assert.equal(h.keyExchange.group, HYBRID_GROUP);
@@ -95,6 +93,7 @@ test('a host that offers X25519MLKEM768 is recorded as accepting it', async () =
 });
 
 test('a path whose certificate the public roots do not trust is not read, and the venue gets no score', async () => {
+  const { scanVenue } = need();
   const { ca: _ownCa, ...opts } = await server(`${HYBRID_GROUP}:X25519`);
   const v = await scanVenue(
     { id: 'x', name: 'X', hosts: { web: ['localhost'] }, passkeyOptionsUrl: null, facts: { accountSignature: null, roadmap: null } },
@@ -110,6 +109,7 @@ test('a path whose certificate the public roots do not trust is not read, and th
 });
 
 test('a venue read over TLS is scored on what was read: a classical certificate fails, the rest stay not read', async () => {
+  const { HYBRID_GROUP, markdown, scanVenue } = need();
   const opts = await server('X25519');
   const v = await scanVenue(
     {
@@ -140,6 +140,7 @@ test('a venue read over TLS is scored on what was read: a classical certificate 
 });
 
 test('the certificate reader names an ML-DSA signature as post-quantum', () => {
+  const { certSignatureAlgorithm } = need();
   // SEQUENCE { SEQUENCE {} (tbs), SEQUENCE { OID 2.16.840.1.101.3.4.3.18 }, BIT STRING {} }
   const oid = [0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x12];
   const der = Buffer.from([0x30, 2 + 2 + oid.length + 2, 0x30, 0x00, 0x30, oid.length, ...oid, 0x03, 0x00]);
@@ -148,6 +149,7 @@ test('the certificate reader names an ML-DSA signature as post-quantum', () => {
 });
 
 test('WebAuthn options pass only when they offer ML-DSA (COSE -48, -49 or -50)', () => {
+  const { passkeyFromOptions } = need();
   assert.equal(passkeyFromOptions({ publicKey: { pubKeyCredParams: [{ type: 'public-key', alg: -49 }, { alg: -7 }] } }).status, 'pass');
   const classical = passkeyFromOptions({ pubKeyCredParams: [{ alg: -7 }, { alg: -257 }] });
   assert.equal(classical.status, 'fail');
@@ -156,6 +158,7 @@ test('WebAuthn options pass only when they offer ML-DSA (COSE -48, -49 or -50)',
 });
 
 test('a docs fact without a source and date is refused; with them it scores', () => {
+  const { docsFact, score } = need();
   assert.equal(docsFact('v', 'roadmap', null).status, 'not read');
   assert.throws(() => docsFact('v', 'accountSignature', { scheme: 'secp256k1 ECDSA', postQuantum: false }), /https source/);
   const sig = docsFact('v', 'accountSignature', {
@@ -180,6 +183,7 @@ test('a docs fact without a source and date is refused; with them it scores', ()
 });
 
 test('a bad docs fact stops the run before any host is reached', async () => {
+  const { runScan } = need();
   await assert.rejects(
     runScan({ venues: [{ id: 'bad', name: 'Bad', hosts: { web: ['unreachable.invalid'] }, facts: { roadmap: { published: true } } }] }),
     /bad\.facts\.roadmap needs an https source/,
@@ -187,6 +191,7 @@ test('a bad docs fact stops the run before any host is reached', async () => {
 });
 
 test('the committed venue list reads: at least 10 venues, each with a host, and every docs fact valid', () => {
+  const { docsFact } = need();
   const { venues } = JSON.parse(readFileSync(new URL('./venues.json', import.meta.url), 'utf8'));
   assert.ok(venues.length >= 10, `${venues.length} venues`);
   assert.equal(new Set(venues.map((v) => v.id)).size, venues.length);
