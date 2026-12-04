@@ -16,6 +16,7 @@ export const whereCopy = defineCopy('money.where', {
   'Venue title': 'In your venue account on {venue}',
   'Venue source': 'The venue’s own figures.',
   'Venue empty': 'Your venue account holds nothing.',
+  'Perp account': 'Perp account',
   Delegated: 'Delegated {amount}',
   Unstaking: 'Unstaking {amount}',
   'Staking rewards': 'Staking rewards {venue} paid you: {amount} {asset}, as {venue} reports them.',
