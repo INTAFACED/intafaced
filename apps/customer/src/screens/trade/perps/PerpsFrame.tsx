@@ -708,6 +708,7 @@ function Node({
       cols={cols ? shares : [1]}
       rows={cols ? [1] : shares}
       data-testid={root ? 'perps-frame' : undefined}
+      data-split={tree.path}
     >
       <SplitCell col={0} row={0}>
         {part(tree.a)}
@@ -948,7 +949,7 @@ function LayoutPanel({
           {totals}
         </>
       ) : panel.type === 'account' ? (
-        <AccountInfo status={parts.status} owner={parts.owner} figures={totals} />
+        <AccountInfo status={parts.status} owner={parts.owner} nextStep={parts.nextStep} figures={totals} />
       ) : panel.type === 'depth' || panel.type === 'tape' ? (
         <WithLayers parts={parts} shown={shown}>
           {(layers) => (
@@ -1002,8 +1003,46 @@ function useBorderLabel(desk: DeskWorkspaceV2, split: Extract<Tree, { kind: 'spl
 }
 
 /**
+ * Draws each split of `desk` onto its grid in `room` as Node's hairline SplitGrid draws it (b2-controls.tsx `tracks`,
+ * a 1px border), without a render; false when a split has no grid there (the tree changed shape).
+ */
+function drawSplits(room: HTMLElement | null, desk: DeskWorkspaceV2): boolean {
+  let drawn = true;
+  const walk = (tree: Tree | null) => {
+    if (!tree || tree.kind !== 'split') return;
+    const grid = room?.querySelector<HTMLElement>(`[data-split="${CSS.escape(tree.path)}"]`);
+    if (!grid) drawn = false;
+    else {
+      const tracks = sharesOf(tree)
+        .map((share) => `${share}fr`)
+        .join(' 1px ');
+      const prop = tree.axis === 'cols' ? 'gridTemplateColumns' : 'gridTemplateRows';
+      if (grid.style[prop] !== tracks) grid.style[prop] = tracks;
+    }
+    walk(tree.a);
+    walk(tree.b);
+  };
+  walk(treeOf(desk));
+  return drawn;
+}
+
+/** A border's drag: where it was pressed, the split's place then, the grid's size, the desk it draws and the room it draws in. */
+type BorderDrag = {
+  from: number;
+  at: number;
+  size: number;
+  start: DeskWorkspaceV2;
+  desk: DeskWorkspaceV2;
+  moved: boolean;
+  kept: boolean;
+  room: HTMLElement | null;
+};
+
+/**
  * A border between two parts: dragged with the pointer or moved with the arrow keys, a grid step at a time, as far as
- * each panel keeps its least size; a double click puts it back where the layout's preset has it.
+ * each panel keeps its least size; a double click puts it back where the layout's preset has it. A drag draws the panels'
+ * sizes straight onto their grids as the pointer moves and keeps the layout once, when it is let go; a drag cancelled puts
+ * back what was there.
  */
 function Border({
   split,
@@ -1015,7 +1054,7 @@ function Border({
   setDesk: (next: DeskWorkspaceV2) => void;
 }) {
   const label = useBorderLabel(desk, split);
-  const [drag, setDrag] = useState<{ from: number; at: number; size: number } | null>(null);
+  const held = useRef<BorderDrag | null>(null);
   const axis = split.axis;
   const along = (e: React.PointerEvent) => (axis === 'cols' ? e.clientX : e.clientY);
   const [a, b] = sharesOf(split);
@@ -1032,14 +1071,39 @@ function Border({
       onPointerDown={(e) => {
         const box = e.currentTarget.parentElement?.getBoundingClientRect();
         e.currentTarget.setPointerCapture?.(e.pointerId);
-        setDrag({ from: along(e), at: split.at, size: box ? (axis === 'cols' ? box.width : box.height) : 0 });
+        held.current = {
+          from: along(e),
+          at: split.at,
+          size: box ? (axis === 'cols' ? box.width : box.height) : 0,
+          start: desk,
+          desk,
+          moved: false,
+          kept: false,
+          room: e.currentTarget.closest<HTMLElement>('.pd-room'),
+        };
       }}
       onPointerMove={(e) => {
-        if (!drag || !(drag.size > 0)) return;
-        setDesk(moveBorder(desk, split.path, drag.at + ((along(e) - drag.from) / drag.size) * span));
+        const d = held.current;
+        if (!d || !(d.size > 0)) return;
+        const next = moveBorder(desk, split.path, d.at + ((along(e) - d.from) / d.size) * span);
+        if (next === d.desk) return;
+        d.desk = next;
+        d.moved = true;
+        if (drawSplits(d.room, next)) return;
+        d.kept = true;
+        setDesk(next);
       }}
-      onPointerUp={() => setDrag(null)}
-      onPointerCancel={() => setDrag(null)}
+      onPointerUp={() => {
+        const d = held.current;
+        held.current = null;
+        if (d?.moved) setDesk(d.desk);
+      }}
+      onPointerCancel={() => {
+        const d = held.current;
+        held.current = null;
+        if (d?.kept) setDesk(d.start);
+        else if (d?.moved) drawSplits(d.room, desk);
+      }}
       onDoubleClick={() => setDesk(resetBorder(desk, split.path))}
       onKeyDown={(e) => {
         const back = axis === 'cols' ? 'ArrowLeft' : 'ArrowUp';

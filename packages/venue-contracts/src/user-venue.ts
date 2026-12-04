@@ -963,6 +963,16 @@ export interface UserVenueOrderTrigger extends VenueTrigger {
   readonly failure: string | null;
 }
 
+/**
+ * Why a resting trigger order is never amended or replaced: rebuilt as a plain limit it would trade at once
+ * where its trigger waits (a long's stop below the mark sells now). The one sentence the door and every adapter refuse
+ * with, saying how such an order does change.
+ */
+export function triggerChangeRule(role: VenueTrigger['role']): string {
+  const name = role === 'take_profit' ? 'a take profit' : 'a stop loss';
+  return `${name} changes only by moving its trigger (move_trigger, where the venue offers it), or by cancelling it and placing a new one; it is never amended or replaced as a plain order`;
+}
+
 export interface UserVenuePosition {
   readonly symbol: string;
   readonly side: 'long' | 'short';
@@ -1739,15 +1749,16 @@ export interface UserVenueFundingInputs {
 /**
  * One funding payment on one of the account's positions, as the venue booked it when it closed a funding period
  * (J-derivatives-08 #3 #4 #5): the period it closed (`periodAt`), the position's side and size then, the mark it charged
- * against, the period's signed rate and the signed amount (positive: the account received it; negative: it paid it), in
- * the venue's settle asset. The venue's figures, never recomputed by us; our ledger holds none of it.
+ * against (null where the venue names none with the payment, never derived), the period's signed rate and the signed
+ * amount (positive: the account received it; negative: it paid it), in the venue's settle asset. The venue's figures,
+ * never recomputed by us; our ledger holds none of it.
  */
 export interface UserVenueFundingPayment {
   readonly paymentId: string;
   readonly symbol: string;
   readonly side: 'long' | 'short';
   readonly size: Amount;
-  readonly markPrice: Amount;
+  readonly markPrice: Amount | null;
   readonly rate: Amount;
   readonly amount: Amount;
   readonly asset: string;

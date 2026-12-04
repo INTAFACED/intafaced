@@ -965,6 +965,82 @@ test('desk at 390x844: a position card keeps its percentage field and its Close 
   expect(past).toBeLessThanOrEqual(0);
 });
 
+for (const [width, height] of [
+  [1440, 900],
+  [390, 844],
+]) {
+  test(`desk at ${width}x${height} with no wallet: the account panel's key makes one, in the first screen, and Positions shows positions`, async ({
+    page,
+  }) => {
+    await openNewTester(page, width, height);
+    const go = page.getByTestId('perps-account').getByRole('link', { name: 'Make a wallet to trade', exact: true });
+    await expect(go).toBeInViewport({ ratio: 1 });
+    await expect(go).toHaveAttribute('href', '/wallet/embedded');
+
+    const blotter = page.getByTestId('perps-blotter');
+    const empty = await blotter.getByTestId('perps-empty-positions').boundingBox();
+    const facts = await blotter.getByTestId('venue-header').boundingBox();
+    expect(empty.y + empty.height, 'the contract facts come after the positions').toBeLessThanOrEqual(facts.y);
+    if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/no-wallet-${width}.png` });
+  });
+
+  test(`desk at ${width}x${height}, not verified: the chart shows, and the account panel's key opens verification`, async ({ page }) => {
+    await openNewTester(page, width, height, () => refuseUnverified(page));
+    await expect(page.getByTestId('perps-chart').getByTestId('pc-host').locator('canvas').first()).toBeVisible();
+    await expect(page.getByTestId('perps-chart-last')).toHaveText(/\d/);
+    const account = page.getByTestId('perps-account');
+    const go = account.getByRole('link', { name: 'Verify now', exact: true });
+    await expect(go).toBeInViewport({ ratio: 1 });
+    // One step at a time: no wallet is asked for yet, and no read is called a failure.
+    await expect(page.getByText(/wallet to trade|Connect (the|a) wallet/)).toHaveCount(0);
+    await expect(page.getByTestId('venue-read-problem')).toHaveCount(0);
+    if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/unverified-${width}.png` });
+    await go.click();
+    await expect(page).toHaveURL(/\/verification$/);
+  });
+}
+
+test('desk at 1440x900 with a wallet and no trading session: the account panel’s key brings up the session’s own', async ({ page }) => {
+  await openDesk(page, 1440, 900);
+  const start = page.getByRole('button', { name: 'Start trading session', exact: true });
+  await expect(start).not.toBeInViewport();
+  await page.getByTestId('perps-account').getByRole('button', { name: 'Start trading', exact: true }).click();
+  await expect(start).toBeInViewport({ ratio: 1 });
+  await expect(start).toBeFocused();
+});
+
+/** The desk as a new tester opens it: signed in, with no wallet in the browser. */
+async function openNewTester(page, width, height, routes = async () => {}) {
+  await page.setViewportSize({ width, height });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await routes();
+  await page.goto('/trade/perps');
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+}
+
+/** svc-trade's answers for a person below the trading level: its private reads refuse, its public ones answer. */
+async function refuseUnverified(page) {
+  await page.route(/\/api\/v1\/venue\/(markets|book|trades|candles|best-prices)(\?|$)/, (route) =>
+    route.fulfill({
+      status: 403,
+      json: {
+        code: 'PermissionDenied',
+        message: 'Verification tier "basic" required for trade in GB',
+        intafacedCode: 'denied.kyc_required',
+        requiredTier: 'basic',
+      },
+    }),
+  );
+  await page.route(/\/api\/v1\/venue\/chart-candles\?/, (route) => {
+    const r = route.request();
+    const answer = demoAnswer(r.url().replace('chart-candles', 'candles'), 'GET', null, { signedIn: true, now: DEMO_NOW });
+    return route.fulfill({ status: answer.status, json: { ...answer.json, depth: 720 } });
+  });
+}
+
 // The account panel (intafaced issue 12294): part of the desk's default layout, so nothing opens it. Its heading, its
 // Deposit key and its first words lie inside the window and are what a pointer hits there, on a 390x844 phone too; before
 // a wallet is connected it says to connect one, and with one it shows the equity.
@@ -1313,9 +1389,10 @@ test('desk at 1440x900: the chart head keeps the market, price, change and every
   const middle = (b) => (b.top + b.bottom) / 2;
   const line = middle(row.search);
   const parts = [...row.figures, ...row.keys];
-  // One line: every part's middle within a few pixels of the market's, and the head no taller than a slim row.
+  // One line: every part's middle within a few pixels of the market's, and the head no taller than a slim row: the
+  // redesign's panel head, 44 with its rule.
   for (const part of parts) expect(Math.abs(middle(part) - line), JSON.stringify(row)).toBeLessThanOrEqual(4);
-  expect(row.head.bottom - row.head.top, JSON.stringify(row.head)).toBeLessThanOrEqual(40);
+  expect(row.head.bottom - row.head.top, JSON.stringify(row.head)).toBeLessThanOrEqual(44);
   // Nothing past the panel's end: the last key (the panel's menu) ends inside the head.
   expect(row.keys.at(-1).right).toBeLessThanOrEqual(row.head.right + 0.5);
   // The keys sit after the figures, at the row's end.
@@ -2552,6 +2629,69 @@ for (const [width, height] of DESK_SIZES) {
     );
   });
 }
+
+// At a 1440 window the chart shares its panel with the book and the recent orders take a quarter of the width: the chart
+// footer's ranges, interval and Auto-scale lie whole inside the chart's own column, none cut or running into the book,
+// and the recent orders' Market, Status, Side, Type, Amount and Filled headers and the Filled figures lie whole inside
+// their panel with nothing scrolled.
+test('desk at 1440x900: the chart footer and the recent orders up to Filled lie whole inside their panels', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await page.goto('/trade/perps');
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+
+  const chart = page.getByTestId('perps-chart');
+  await expect(chart.locator('.chart-footer')).toBeVisible();
+  const footer = await chart.evaluate((panel) => {
+    const column = panel.querySelector('.pdc-main').getBoundingClientRect();
+    const row = panel.querySelector('.chart-footer');
+    const parts = [...row.children]
+      .filter((el) => el.getClientRects().length > 0)
+      .map((el) => {
+        const box = el.getBoundingClientRect();
+        return { text: el.textContent.trim(), left: box.left, right: box.right, cut: el.scrollWidth > el.clientWidth + 1 };
+      });
+    return { start: column.left, end: column.right, spill: row.scrollWidth - row.clientWidth, parts };
+  });
+  expect(footer.spill, JSON.stringify(footer)).toBeLessThanOrEqual(0);
+  const autoscale = footer.parts.find((part) => part.text.includes('Auto-scale'));
+  expect(autoscale, JSON.stringify(footer)).toBeTruthy();
+  for (const part of footer.parts) {
+    expect(part.cut, `${part.text} cut: ${JSON.stringify(footer)}`).toBe(false);
+    expect(part.left, `${part.text}: ${JSON.stringify(footer)}`).toBeGreaterThanOrEqual(footer.start - 0.5);
+    expect(part.right, `${part.text}: ${JSON.stringify(footer)}`).toBeLessThanOrEqual(footer.end + 0.5);
+  }
+
+  const orders = page.getByTestId('perps-recent-orders');
+  await expect(orders.locator('tbody tr').first()).toBeVisible();
+  const table = await orders.evaluate((panel) => {
+    const region = panel.querySelector('.lt-table-scroll');
+    const edge = region.getBoundingClientRect();
+    const heads = [...region.querySelectorAll('thead th')].map((th) => th.textContent.trim());
+    const filled = heads.findIndex((text) => text.startsWith('Filled'));
+    const ends = (cell) => {
+      const range = document.createRange();
+      range.selectNodeContents(cell);
+      return Math.max(cell.getBoundingClientRect().right, range.getBoundingClientRect().right);
+    };
+    return {
+      scrolled: region.scrollLeft,
+      end: edge.right,
+      heads: [...region.querySelectorAll('thead th')].slice(0, filled + 1).map((th) => ({ text: th.textContent.trim(), end: ends(th) })),
+      filled: [...region.querySelectorAll('tbody tr')].map((tr) => ends(tr.children[filled])),
+    };
+  });
+  expect(table.scrolled).toBe(0);
+  expect(table.heads.map((head) => head.text)).toEqual(['Market', 'Status', 'Side', 'Type', 'Amount', 'Filled']);
+  for (const head of table.heads) expect(head.end, `${head.text}: ${JSON.stringify(table)}`).toBeLessThanOrEqual(table.end + 0.5);
+  expect(table.filled.length).toBeGreaterThan(0);
+  for (const end of table.filled) expect(end, `a Filled figure: ${JSON.stringify(table)}`).toBeLessThanOrEqual(table.end + 0.5);
+});
 
 // The order ticket warns before Review when an order costs more margin than the account has free, at the two computer
 // sizes the redesign is drawn at: too big shows the warning and its Add money link in view with Review held; an order the
