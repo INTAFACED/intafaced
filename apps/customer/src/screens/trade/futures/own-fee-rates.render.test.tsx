@@ -13,7 +13,7 @@ import { parseRecording, replayRecording } from '@intafaced/venue-hyperliquid';
 import { encodeVenueWire } from '@intafaced/venue-contracts';
 import { feeRatesSchema } from '@intafaced/contracts/trade-venue-door';
 import type { VenueFeeRates, VenueMarket, VenueUp } from '../../../features/trade/venue-api';
-import { recordedVenueAccount } from '../../../features/trade/venue/recorded-venue.testkit';
+import { recordedVenueAccount } from '../../../shared/recorded-venue.testkit';
 import { closeFeeBpsOf } from './exit-figures';
 import { sizeFromRisk } from './risk-strip';
 import { str } from '../../../data/decimal';

@@ -6,7 +6,7 @@
 import { host, labelOf, mockState, render, root } from './testing/desk-render.test-util';
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
-import { recordedBestPrices, recordedVenueAccount } from '../../../features/trade/venue/recorded-venue.testkit';
+import { recordedBestPrices, recordedVenueAccount } from '../../../shared/recorded-venue.testkit';
 import PerpsScreen from './';
 
 const ticket = () => host.querySelector<HTMLElement>('[data-testid="venue-ticket"]')!;
