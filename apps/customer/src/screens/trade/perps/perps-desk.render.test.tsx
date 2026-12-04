@@ -47,8 +47,14 @@ const mockState: {
   chartLines: Array<readonly ChartOrderLine[]>;
   /** The leverage the account set on a market (`lev:<owner>:<symbol>`), with no position needed; null reads as none set. */
   leverage: { symbol: string; leverageBps: number; marginMode: 'isolated' | 'cross' } | null;
+  /** The markets read past its age limit: no data, its failure (#12925). */
+  marketsStale: boolean;
+  /** The book (`venue-book:<symbol>`) as of this time; null reads as not answered yet. */
+  bookAsOf: string | null;
 } = {
   leverage: null,
+  marketsStale: false,
+  bookAsOf: null,
   best: null,
   reads: [],
   candles: {},
@@ -75,8 +81,19 @@ vi.mock('../../../features/trade/venue/shared-read', () => ({
     const candles = mockState.candles[key.split(':')[1] ?? ''];
     if (key.startsWith('venue-candles:') && candles)
       return { data: { asOf: '2026-12-01T04:00:00.000Z', value: candles }, failure: null, reload: vi.fn() };
+    if (key === 'venue-markets' && mockState.marketsStale)
+      return { data: null, failure: { ok: false, reason: 'unreachable', code: 'trade.venue.read_stale', message: '' }, reload: vi.fn() };
     if (key === 'venue-markets')
       return { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.markets }, failure: null, reload: vi.fn() };
+    if (key.startsWith('venue-book:') && mockState.bookAsOf)
+      return {
+        data: {
+          asOf: mockState.bookAsOf,
+          value: { symbol: key.slice(11), asks: [{ price: '60000.1', amount: '1' }], bids: [{ price: '59999.9', amount: '1' }] },
+        },
+        failure: null,
+        reload: vi.fn(),
+      };
     if (key === 'venue-gated-list')
       return { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.gated }, failure: null, reload: vi.fn() };
     if (key.startsWith('best:') && mockState.best)
@@ -259,6 +276,8 @@ beforeEach(() => {
   mockState.balances = [];
   mockState.best = null;
   mockState.leverage = null;
+  mockState.marketsStale = false;
+  mockState.bookAsOf = null;
   mockState.recent = [];
   mockState.fills = [];
   savePreferences({ hideBalances: false, accessibleColours: false });
@@ -665,6 +684,70 @@ describe('/trade/perps, the new perp desk', () => {
     render(atAddress());
     expect(ticketMarket()).toBe('BTC-PERP');
     expect(chartMarket()).toBe('BTC-PERP');
+  });
+
+  // #12925: the market on screen gone from the venue's list is said, never swapped silently for another.
+  it('a market the venue stops listing is named, the desk shows another, the address is put right and what was typed for it goes (#12925)', () => {
+    history.replaceState(null, '', '/trade/perps?symbol=ETH-PERP');
+    mockState.positions = [
+      ...mockState.positions,
+      { ...mockState.positions[0]!, symbol: 'ETH-PERP', entryPrice: '3000', markPrice: '3000' },
+    ];
+    const atAddress = () => <PerpsScreen path={location.pathname} search={location.search} params={{}} />;
+    const ticketMarket = () => host.querySelector<HTMLInputElement>('[data-testid="perps-ticket"] .pd-panel-search input')?.value;
+    const box = (testId: string) => host.querySelector<HTMLInputElement>(`[data-testid="venue-ticket"] [data-testid="${testId}"]`)!;
+    const notice = () => host.querySelector('[data-testid="venue-market-unlisted"]');
+    render(atAddress());
+    expect(ticketMarket()).toBe('ETH-PERP');
+    expect(notice()).toBeNull();
+    typeInto(box('perps-ticket-size'), '0.2');
+    expect(box('perps-ticket-size').value).toBe('0.2');
+
+    mockState.markets = mockState.markets.filter((m) => m.symbol !== 'ETH-PERP');
+    act(() => root!.render(atAddress()));
+    expect(notice()?.textContent).toContain('ETH-PERP isn’t listed now. Showing BTC-PERP.');
+    expect(ticketMarket()).toBe('BTC-PERP');
+    expect(location.pathname + location.search).toBe('/trade/perps?symbol=BTC-PERP');
+    expect(box('perps-ticket-size').value).toBe('');
+    expect(host.querySelector('[data-testid="venue-market-unlisted-position"]')?.textContent).toBe('Your ETH-PERP position');
+    // The router draws the address the desk put right: the notice stays until a market is picked.
+    act(() => root!.render(atAddress()));
+    expect(notice()?.textContent).toContain('ETH-PERP isn’t listed now.');
+    act(() => host.querySelector<HTMLButtonElement>('[data-testid="venue-contract-list"] button[aria-label^="SOL-PERP "]')!.click());
+    expect(ticketMarket()).toBe('SOL-PERP');
+    expect(notice()).toBeNull();
+  });
+
+  it('an old link to a market that is not listed says so and puts the address right (#12925)', () => {
+    history.replaceState(null, '', '/trade/perps?symbol=DOGE-PERP');
+    render(<PerpsScreen path={location.pathname} search={location.search} params={{}} />);
+    expect(host.querySelector('[data-testid="venue-market-unlisted"]')?.textContent).toContain(
+      'DOGE-PERP isn’t listed now. Showing BTC-PERP.',
+    );
+    expect(host.querySelector('[data-testid="venue-market-unlisted-position"]')).toBeNull();
+    expect(location.pathname + location.search).toBe('/trade/perps?symbol=BTC-PERP');
+  });
+
+  // #12925: past its age limit the markets read has no data; the desk stays, its live figures go and the failure shows.
+  it('a markets read gone stale keeps the desk and what is typed, with the mark price gone and the silence named (#12925)', () => {
+    mockState.markets = mockState.markets.map((m) => ({ ...m, mark: { known: true, value: '61234.5' } }));
+    render(today());
+    const size = () =>
+      host.querySelector<HTMLInputElement>('[data-testid="venue-ticket"] input[name="size"], [data-testid="venue-ticket"] input')!;
+    typeInto(size(), '0.3');
+    expect(host.textContent).toContain('61,234.5');
+    mockState.marketsStale = true;
+    act(() => root!.render(today()));
+    expect(host.querySelector('[data-testid="venue-ticket"]')).not.toBeNull();
+    expect(size().value).toBe('0.3');
+    expect(host.textContent).not.toContain('61,234.5');
+    expect(host.querySelector('[data-testid="venue-read-problem"]')?.textContent).toContain('hasn’t answered for a while');
+  });
+
+  it('the book’s "As of" carries its date when it is not today’s (#12925)', () => {
+    mockState.bookAsOf = '2026-11-24T04:35:24Z';
+    render(perps());
+    expect(host.querySelector('[data-testid="perps-book-as-of"]')?.textContent).toMatch(/24 Nov 2026/);
   });
 
   it('is hidden from the beta build and from every menu', () => {
