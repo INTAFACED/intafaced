@@ -5,7 +5,7 @@ import { displayAmount } from '../../../shared/money';
 import type { VenueMarket } from '../../../features/trade/venue-api';
 import { TestMark } from '../../../features/trade/venue/VenueKit';
 import { fractionDigits } from '../../../data/decimal';
-import { fmtPctPoints, priceAtTick } from '../../../data/format';
+import { fmtPctPoints, fmtPrice } from '../../../data/format';
 import { calculateVenueMargin, type VenueCalcResult } from './venue-calculator-logic';
 import { venueCalculatorCopy } from './venue-calculator-copy';
 import { percentOf } from './venue-risk-logic';
@@ -195,10 +195,10 @@ export function VenueCalculator({
               { label: t('Maintenance margin'), value: money(shown.result.maintenanceMargin, notPublished) },
               {
                 label: t('Liquidation price'),
-                value: money(
-                  shown.result.liquidationPrice === null ? null : priceAtTick(shown.result.liquidationPrice, market.tickSize),
-                  notPublished,
-                ),
+                value:
+                  shown.result.liquidationPrice === null
+                    ? notPublished
+                    : `${fmtPrice(shown.result.liquidationPrice, market.tickSize)} ${quote}`,
               },
               { label: t('P&L at exit'), value: money(shown.result.pnl, notEntered) },
               {
