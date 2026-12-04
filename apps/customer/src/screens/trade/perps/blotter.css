@@ -170,6 +170,18 @@
     block-size: auto;
     padding-block: 0;
   }
+  /* Each heading and figure stays inside its own column: a heading wider than its column wraps between its words and a
+     longer figure breaks inside the column, never running on over the next one (issue 13516: "Unrealised result" over
+     "Margin", and the liquidation price under the close-size box, on the P&L and Two charts layouts). */
+  .pd-blotter [data-testid='venue-positions'] .lt-table thead th {
+    min-inline-size: 0;
+    white-space: normal;
+  }
+  .pd-blotter [data-testid='venue-positions'] .lt-table tbody td:not([data-cell='actions']) {
+    min-inline-size: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   .pd-blotter [data-testid='venue-positions'] .lt-table th:last-child {
     display: none;
   }
