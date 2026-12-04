@@ -22,20 +22,45 @@ export function sizingPrice(type: 'limit' | 'market', side: 'buy' | 'sell', pric
   return bid !== null && best !== null && (worst === null || best > worst) ? bid : price;
 }
 
-export function sizeFromValue(input: { value: string; price: string | null; lot: string; minNotional: string | null }): ValueSize {
+export function minimumPrice(
+  type: 'limit' | 'market',
+  side: 'buy' | 'sell',
+  price: string,
+  book: { readonly bid: string | null; readonly ask: string | null },
+): string {
+  if (type === 'limit') return price;
+  if (side === 'sell') return sizingPrice(type, side, price, book.bid);
+  const worst = positive(price);
+  const best = positive(book.ask);
+  return book.ask !== null && best !== null && worst !== null && best < worst ? book.ask : price;
+}
+
+export function sizeFromValue(input: {
+  value: string;
+  price: string | null;
+  lot: string;
+  minNotional: string | null;
+  minAt?: string | null;
+}): ValueSize {
   const { value, price, lot, minNotional } = input;
   if (positive(value) === null) return { ok: false, reason: 'no_value' };
   if (price === null || positive(price) === null) return { ok: false, reason: 'no_price' };
+  const minAt = input.minAt != null && positive(input.minAt) !== null ? input.minAt : price;
   const size = amountForValue(value, price, lot);
-  const worth = size === null ? null : positive(valueOf(size, price));
+  const worth = size === null ? null : positive(valueOf(size, minAt));
   const min = positive(minNotional);
   if (size !== null && (min === null || (worth !== null && worth >= min))) return { ok: true, size };
-  return smallestOrder(price, lot, min);
+  return smallestOrder(price, lot, min, minAt);
 }
 
-function smallestOrder(price: string, lot: string, min: bigint | null): Extract<ValueSize, { reason: 'below_minimum' }> {
+function smallestOrder(
+  price: string,
+  lot: string,
+  min: bigint | null,
+  minAt: string = price,
+): Extract<ValueSize, { reason: 'below_minimum' }> {
   const step = parseAmount(lot.trim());
-  const stepWorth = positive(valueOf(lot, price));
+  const stepWorth = positive(valueOf(lot, minAt));
   const steps = min === null || stepWorth === null || min <= stepWorth ? 1n : (min + stepWorth - 1n) / stepWorth;
   const minSize = formatAmount(steps * step);
   return { ok: false, reason: 'below_minimum', minSize, minValue: valueOf(minSize, price) ?? '0' };
