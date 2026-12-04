@@ -102,7 +102,7 @@ export function PerpsFrame(parts: DeskParts) {
   const other = parts.perps.find((m) => m.symbol !== parts.market.symbol) ?? parts.market;
   const markets: Markets = { desk: deskMarket, other: { ...deskMarket, symbol: other.symbol } };
   const names = presetNames(t);
-  const { book, layouts: held, unkept, problem } = useLayoutsDesk();
+  const { book, layouts: held, unkept, problem, hidden } = useLayoutsDesk();
   const [first] = useState(() => book.firstOf(firstLayouts(names, markets)));
   const state: PerpLayouts = held ?? first;
   const setState = (next: PerpLayouts | ((held: PerpLayouts) => PerpLayouts)) =>
@@ -230,6 +230,11 @@ export function PerpsFrame(parts: DeskParts) {
         {unkept ? (
           <p className="pd-unkept" role="status" data-testid="perps-layouts-unkept">
             {t('Layouts not kept')}
+          </p>
+        ) : null}
+        {hidden > 0 ? (
+          <p className="pd-unkept" role="status" data-testid="perps-layouts-hidden" data-count={hidden}>
+            {t('Layouts hidden', { count: String(hidden) })}
           </p>
         ) : null}
         {problem ? (
