@@ -43,7 +43,7 @@ import {
 } from '../desk/VenueMarketData';
 import { zoneName } from '../desk/time';
 import { direction, fmtPct, useVenueTickers, venuePrices } from '../../../data';
-import type { ChartLayers } from '../futures/VenueFuturesDesk';
+import type { ChartLayers, SpotChart } from '../futures/VenueFuturesDesk';
 import { useDeskView } from '../futures/desk-view';
 import { engineProtectionLines } from '../futures/chart-lines';
 import { futuresVenueCopy } from '../futures/venue-copy';
@@ -952,21 +952,6 @@ function PnlHead({ market, layers }: { market: VenueMarket; layers: ChartLayers 
       </p>
     </div>
   );
-}
-
-/**
- * The spot desk's chart: the redesign's chart with Buy and Sell where futures says Long and Short, the venue's
- * last price, best bid and ask and their time over the candles, the interval keys, no position figures (a spot desk holds
- * none), and the book's and trades' rows marked as the spot journeys read them. Buy and Sell only bring the ticket up;
- * nothing on the chart sends an order but "Trade from the chart" with instant placement on, as before.
- */
-export interface SpotChart {
-  /** On the chart's own bar: the chart's market and the DOM's key (J-charts-desk-14). */
-  tools?: ReactNode;
-  /** Under the chart: "Trade from the chart" and the DOM, when it is open (J-charts-desk-14). */
-  below?: ReactNode;
-  /** A book level or a print clicked: its price on the limit tickets, the sizes kept, nothing reviewed or sent. */
-  onPickPrice?: (price: string) => void;
 }
 
 /** The venue's own last price, best bid and ask, and the book's as-of time on the person's clock (J-cex-spot-01 #5). */

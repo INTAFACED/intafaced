@@ -397,7 +397,7 @@
   gap: 0.1rem;
 }
 
-/* The spot desk's strip under the order bar (#12919): the venue's figures, the interval keys and the chart's market and DOM. */
+/* The spot desk's strip under the order bar: the venue's figures, the interval keys and the chart's market and DOM. */
 .pdc-spot {
   display: flex;
   flex: none;

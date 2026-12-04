@@ -1,5 +1,4 @@
 import { ActionLimitWarning } from '../../../features/trade';
-import type { SpotChart } from '../perps/PerpsChart';
 import { useCallback, useContext, useMemo, useRef, useState, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { Skeleton } from '@intafaced/ui/lit/templates';
@@ -174,6 +173,21 @@ export interface ChartLayers {
   openOrders: number;
   /** Brings the ticket up on a side; with a fill, its size too, and with a price, a limit order there in review. */
   toTicket: (side: 'buy' | 'sell', fill?: TicketFill) => void;
+}
+
+/**
+ * The spot desk's chart: the redesign's chart with Buy and Sell where futures says Long and Short, the venue's
+ * last price, best bid and ask and their time over the candles, the interval keys, no position figures (a spot desk holds
+ * none), and the book's and trades' rows marked as the spot journeys read them. Buy and Sell only bring the ticket up;
+ * nothing on the chart sends an order but "Trade from the chart" with instant placement on, as before.
+ */
+export interface SpotChart {
+  /** On the chart's own bar: the chart's market and the DOM's key (J-charts-desk-14). */
+  tools?: React.ReactNode;
+  /** Under the chart: "Trade from the chart" and the DOM, when it is open (J-charts-desk-14). */
+  below?: React.ReactNode;
+  /** A book level or a print clicked: its price on the limit tickets, the sizes kept, nothing reviewed or sent. */
+  onPickPrice?: (price: string) => void;
 }
 
 /** The account's record the chart's layers are drawn from. */

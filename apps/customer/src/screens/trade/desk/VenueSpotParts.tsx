@@ -15,7 +15,7 @@ import {
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { venueOrdersCopy } from '../../../features/trade/orders/venue-orders-copy';
 import { navigate } from '../../../app/location';
-import { FrameHost, type ChartLayers, type DeskFrame, type DeskKeys, type DeskParts } from '../futures/VenueFuturesDesk';
+import { FrameHost, type ChartLayers, type DeskFrame, type DeskKeys, type DeskParts, type SpotChart } from '../futures/VenueFuturesDesk';
 import { RecentOrders } from '../futures/VenueBlotter';
 import type { CancelOutcome } from './OneClick';
 import { VenueCancelMany, VenueEditOrder } from './VenueOrderChanges';
@@ -27,7 +27,6 @@ import { flowCopy } from './order-flow-copy';
 import type { VenueOrderType, VenueSide } from './venue-desk';
 import type { TicketHandle } from './VenueSideForm';
 import type { ChartOrderHost } from '../../charts/chart-host';
-import type { SpotChart } from '../perps/PerpsChart';
 import type { TicketFill } from '../futures/VenueTicket';
 
 type SpotTab = 'open' | 'history' | 'positions';
