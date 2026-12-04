@@ -70,7 +70,7 @@ export default function FuturesScreen(props: ScreenProps) {
       </div>
     );
   }
-  if (venue.mode === 'on') return <PerpsScreen {...props} />;
+  if (venue.mode === 'on') return <PerpsScreen {...props} venue={venue} />;
   return <OffFuturesScreen {...props} />;
 }
 

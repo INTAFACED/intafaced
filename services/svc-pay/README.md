@@ -216,6 +216,8 @@ PAY_CRYPTO_SIGNER=testnet     # test chains only; a provider signer is injected 
 PAY_CRYPTO_ASSETS=ETH:native  # or ETH:native,USDT:0x…:6
 ```
 
+With the custody layer off (`LEDGER_CUSTODY_LAYER` unset or `off`, the launch model), the signer and the deposit source may be left unset: the chain is then **watch-only**. It watches a business's own receiving wallet and the watcher captures payments there; every send refuses `pay.signer_unset` before any claim, and every address of ours (`acceptanceAddress`, customer deposits) refuses `pay.deposit_source_unset`. With custody on, a missing signer or source still refuses to boot.
+
 That builds `EvmLiveChain` (`src/rails/evm-chain.ts`, `posture: 'live'`), starts the in-process watcher that POSTs signed webhooks with `PAY_CRYPTO_WEBHOOK_SECRET`, and makes `crypto-native` a live rail. Staging/prod then **omit** `card-sandbox` by default (`shouldRegisterCardSandbox`) so the boot posture gate can pass without `PAY_ALLOW_SANDBOX_RAILS`.
 
 **Why sandbox gates still matter.** A withdrawal settled against a sandbox rail debits the user's real ledger balance, writes a fabricated reference into `withdrawals.rail_ref`, and answers `status: 'sent'`. The books still balance — only custody reconciliation can see the lie.

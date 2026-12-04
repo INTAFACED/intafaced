@@ -18,7 +18,7 @@ import { PayError, type PayService, type PaymentStatus } from './payment-service
 import { SandboxRailRefusal } from './rails/posture.js';
 import { PayGuardRefusal } from './seams/guards.js';
 import { fingerprintRequest, MemoryRestIdempotencyStore, type RestIdempotencyStore } from './rest-idempotency.js';
-import { assertSandboxKeyDoesNotLookLive, paymentModeFromRail, resolveMerchantRail } from './sandbox-key-routing.js';
+import { assertSandboxKeyDoesNotLookLive, paymentModeFromRail, refuseSandboxKey, resolveMerchantRail } from './sandbox-key-routing.js';
 
 /**
  * `pay.public-api` — the merchant REST surface.
@@ -351,6 +351,7 @@ function statusFor(code: string): number {
     case 'pay.category_prohibited':
     case 'pay.reserve_terms_unset':
     case 'pay.category_rail_refused':
+    case 'pay.sandbox_key_refused':
       return 403;
     case 'pay.invalid_transition':
     case 'pay.identity_admission_conflict':
@@ -518,7 +519,7 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
    * An unsigned or absent principal is anonymous. Missing scope and missing
    * auth both land as 401 — from the caller's side the next action is the same.
    */
-  async function principalOf(req: FastifyRequest, reply: FastifyReply, scope: Scope): Promise<Principal | null> {
+  async function modeScopedPrincipalOf(req: FastifyRequest, reply: FastifyReply, scope: Scope): Promise<Principal | null> {
     const ctx = edge({ headers: req.headers } as EdgeRequest);
     try {
       if (!ctx.principal) throw new Error('anonymous');
@@ -536,6 +537,18 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
       }
     }
     return ctx.principal;
+  }
+
+  async function principalOf(req: FastifyRequest, reply: FastifyReply, scope: Scope): Promise<Principal | null> {
+    const principal = await modeScopedPrincipalOf(req, reply, scope);
+    if (!principal) return null;
+    try {
+      refuseSandboxKey(principal.key_env);
+    } catch (err) {
+      send(reply, err);
+      return null;
+    }
+    return principal;
   }
 
   function requireIdempotencyKey(req: FastifyRequest, reply: FastifyReply): string | null {
@@ -628,7 +641,7 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
       },
     },
     async (req: FastifyRequest<{ Params: { id: string } }>, reply) => {
-      const principal = await principalOf(req, reply, 'pay:read');
+      const principal = await modeScopedPrincipalOf(req, reply, 'pay:read');
       if (!principal) return reply;
       try {
         const payment = await deps.pay.getPayment(req.params.id);
@@ -701,7 +714,7 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
       }>,
       reply,
     ) => {
-      const principal = await principalOf(req, reply, 'pay:read');
+      const principal = await modeScopedPrincipalOf(req, reply, 'pay:read');
       if (!principal) return reply;
       try {
         const audience = await allowMerchantRead({
@@ -809,7 +822,7 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
       },
     },
     async (req: FastifyRequest<{ Body: CreateBody }>, reply) => {
-      const principal = await principalOf(req, reply, 'pay:write');
+      const principal = await modeScopedPrincipalOf(req, reply, 'pay:write');
       if (!principal) return reply;
       const key = requireIdempotencyKey(req, reply);
       if (!key) return reply;
@@ -869,7 +882,7 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
       },
     },
     async (req: FastifyRequest<{ Params: { id: string }; Body?: Record<string, never> }>, reply) => {
-      const principal = await principalOf(req, reply, 'pay:write');
+      const principal = await modeScopedPrincipalOf(req, reply, 'pay:write');
       if (!principal) return reply;
       const key = requireIdempotencyKey(req, reply);
       if (!key) return reply;
@@ -910,7 +923,7 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
       },
     },
     async (req: FastifyRequest<{ Params: { id: string }; Body: { amount?: unknown } }>, reply) => {
-      const principal = await principalOf(req, reply, 'pay:write');
+      const principal = await modeScopedPrincipalOf(req, reply, 'pay:write');
       if (!principal) return reply;
       const key = requireIdempotencyKey(req, reply);
       if (!key) return reply;
@@ -956,7 +969,7 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
       },
     },
     async (req: FastifyRequest<{ Params: { id: string }; Body: { amount: unknown; refundId?: string } }>, reply) => {
-      const principal = await principalOf(req, reply, 'pay:refund');
+      const principal = await modeScopedPrincipalOf(req, reply, 'pay:refund');
       if (!principal) return reply;
       const key = requireIdempotencyKey(req, reply);
       if (!key) return reply;

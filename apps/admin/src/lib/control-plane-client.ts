@@ -17,6 +17,8 @@ export type {
   ToggleResult,
 } from './control-plane-contract';
 import { describeUnconfigured, readConsoleStatus, type Authority } from '@/lib/console-status';
+import { treasuryWriteTransport } from '@/lib/ledger';
+import type { RefusalView } from '@/lib/refusal-copy';
 
 /**
  * THE WIRE FROM THIS CONSOLE TO THE PLATFORM (§14.6).
@@ -188,15 +190,17 @@ export async function setFreeze(frozen: boolean, reason?: string): Promise<Freez
  * svc-ledger hashes the trimmed text.
  */
 export async function sendFreezeWithApproval(
+  founderUserId: string,
   frozen: boolean,
   reason: string | undefined,
   approval: { approvalId: string; operationId: string },
 ): Promise<
   | { readonly reached: true; readonly status: number; readonly body: unknown }
-  | { readonly reached: false; readonly sent: boolean; readonly detail: string }
+  | { readonly reached: false; readonly sent: true; readonly detail: string }
+  | { readonly reached: false; readonly sent: false; readonly detail: string; readonly refusal: RefusalView; readonly status: number }
 > {
-  const cfg = config('treasury');
-  if (!isConfigured(cfg)) return { reached: false, sent: false, detail: cfg.reason };
+  const cfg = treasuryWriteTransport(founderUserId);
+  if ('blocked' in cfg) return { reached: false, sent: false, ...cfg.blocked };
   try {
     const res = await fetch(`${cfg.edgeUrl}/admin/ledger/${frozen ? 'freeze' : 'unfreeze'}`, {
       method: 'POST',

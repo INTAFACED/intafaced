@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { decodeLifecycleExecute, decodeRunExecute } from './reconciliation-run';
 import { CONTROL_ID, controlView, runView } from './reconciliation-fixtures.test-util';
+import { explainRefusal } from '@/lib/refusal-copy';
 
 describe('a run’s answer', () => {
   it('2xx counts only when it is a run of the control asked for', () => {
@@ -42,7 +43,12 @@ describe('a run’s answer', () => {
       ok: false,
       refusal: { changed: 'unknown' },
     });
-    expect(decodeRunExecute({ reached: false, sent: false, detail: 'x' }, CONTROL_ID)).toMatchObject({
+    expect(
+      decodeRunExecute(
+        { reached: false, sent: false, detail: 'x', refusal: explainRefusal('admin.ledger_unconfigured', 503, false), status: 503 },
+        CONTROL_ID,
+      ),
+    ).toMatchObject({
       ok: false,
       refusal: { code: 'admin.ledger_unconfigured', changed: 'no' },
     });
@@ -67,7 +73,11 @@ describe('a lifecycle move’s answer', () => {
     );
     expect(refused.ok).toBe(false);
     if (!refused.ok) expect(refused.refusal.code).toBe('ops.control_state_illegal');
-    const unsent = decodeLifecycleExecute({ reached: false, sent: false, detail: 'no token' }, CONTROL_ID, 'pause');
+    const unsent = decodeLifecycleExecute(
+      { reached: false, sent: false, detail: 'no token', refusal: explainRefusal('admin.ledger_unconfigured', 503, false), status: 503 },
+      CONTROL_ID,
+      'pause',
+    );
     expect(unsent.ok).toBe(false);
   });
 });

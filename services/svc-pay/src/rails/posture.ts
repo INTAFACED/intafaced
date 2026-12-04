@@ -1,6 +1,6 @@
 import { MemoryBroadcastStore, type BroadcastStore } from './broadcast-store.js';
 import { MemoryDepositAddressStore, type DepositAddressStore } from './deposit-address-store.js';
-import { parseAmount, type Amount } from '@intafaced/ledger-client';
+import { parseAmount, parseCustodyLayer, type Amount } from '@intafaced/ledger-client';
 import { MemoryChain, UnconfiguredChain, type CryptoChainPort, type MemoryChainPace } from './chain-port.js';
 import { parseEvmAssets } from './evm-assets.js';
 import { EvmLiveChain } from './evm-chain.js';
@@ -701,6 +701,12 @@ function depositSourceFromEnv(env: Record<string, string | undefined>, appEnv: s
   return TestnetDepositAddresses.default();
 }
 
+/**
+ * The live chain from settings, or null with no node URL. With the custody layer off (the launch model; unset is off, as
+ * svc-ledger reads it) and no signer or deposit source chosen, the chain is watch-only: it watches a business's own
+ * wallet, every send refuses `pay.signer_unset` and every address of ours `pay.deposit_source_unset`. A signer or source
+ * that is chosen is checked as before, and with custody on a missing one refuses to boot.
+ */
 export function tryLiveChainFromEnv(
   env: Record<string, string | undefined> = process.env,
   broadcasts?: BroadcastStore,
@@ -755,8 +761,9 @@ export function tryLiveChainFromEnv(
     );
   }
 
-  const signer = injectedSigner ?? signerFromEnv(env, appEnv);
-  const deposits = injectedDeposits ?? depositSourceFromEnv(env, appEnv);
+  const watchOnly = parseCustodyLayer(env.LEDGER_CUSTODY_LAYER) === 'off';
+  const signer = injectedSigner ?? (watchOnly && !env.PAY_CRYPTO_SIGNER?.trim() ? null : signerFromEnv(env, appEnv));
+  const deposits = injectedDeposits ?? (watchOnly && !env.PAY_CRYPTO_DEPOSIT_SOURCE?.trim() ? null : depositSourceFromEnv(env, appEnv));
 
   return new EvmLiveChain({
     rpcUrl,

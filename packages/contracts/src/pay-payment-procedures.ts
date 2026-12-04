@@ -34,7 +34,7 @@ export const PAY_PAYMENT_GET = defineProcedure({
   kind: 'query',
   path: 'payment.get',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: { 'pay.payment_not_found': 'NOT_FOUND' },
+  refusals: { 'pay.payment_not_found': 'NOT_FOUND', 'pay.sandbox_looks_live': 'FORBIDDEN' },
   input: z.object({ paymentId: z.string().guid() }),
   output: paymentView.extend({
     attempts: z.array(payPaymentAttemptSchema),
@@ -54,7 +54,11 @@ export const PAY_PAYMENT_HISTORY = defineProcedure({
   kind: 'query',
   path: 'payment.history',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: { 'pay.payment_history_limit_unset': 'PRECONDITION_FAILED', 'pay.payment_not_found': 'NOT_FOUND' },
+  refusals: {
+    'pay.payment_history_limit_unset': 'PRECONDITION_FAILED',
+    'pay.payment_not_found': 'NOT_FOUND',
+    'pay.sandbox_looks_live': 'FORBIDDEN',
+  },
   input: z.object({
     paymentId: z.string().guid(),
     /**
@@ -119,6 +123,7 @@ export const PAY_PAYMENT_AUTHORIZE = defineProcedure({
   path: 'payment.authorize',
   access: { caller: 'scope', scope: 'pay:write', module: 'pay' },
   refusals: {
+    'pay.sandbox_looks_live': 'FORBIDDEN',
     'pay.identity_admission_conflict': 'CONFLICT',
     'pay.identity_admission_denied': 'FORBIDDEN',
     'pay.identity_admission_unavailable': 'PRECONDITION_FAILED',
@@ -139,6 +144,7 @@ export const PAY_PAYMENT_CAPTURE = defineProcedure({
   path: 'payment.capture',
   access: { caller: 'scope', scope: 'pay:write', module: 'pay' },
   refusals: {
+    'pay.sandbox_looks_live': 'FORBIDDEN',
     'pay.capture_exceeds_authorized': 'CONFLICT',
     'pay.identity_admission_conflict': 'CONFLICT',
     'pay.identity_admission_denied': 'FORBIDDEN',
@@ -230,6 +236,7 @@ export const PAY_PAYMENT_REFUND = defineProcedure({
   path: 'payment.refund',
   access: { caller: 'scope', scope: 'pay:refund', module: 'pay' },
   refusals: {
+    'pay.sandbox_looks_live': 'FORBIDDEN',
     'pay.identity_admission_conflict': 'CONFLICT',
     'pay.identity_admission_denied': 'FORBIDDEN',
     'pay.identity_admission_unavailable': 'PRECONDITION_FAILED',

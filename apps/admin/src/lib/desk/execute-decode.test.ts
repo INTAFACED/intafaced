@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ToggleResult } from '@/lib/control-plane-contract';
 import { decodeFreezeExecute, decodeKillExecute } from './execute-decode';
+import { explainRefusal } from '@/lib/refusal-copy';
 
 const snap = (killed: boolean) => ({ disabledModules: killed ? (['trade'] as const) : [], reasons: {}, audit: [] });
 const intent = { module: 'trade', disabled: true, reason: 'market integrity incident' } as const;
@@ -82,7 +83,10 @@ describe('the ledger’s answer to an approved freeze or unfreeze', () => {
     ).toBe('no');
     const dropped = decodeFreezeExecute({ reached: false, sent: true, detail: 'x' }, true);
     expect(!dropped.ok && dropped.refusal.changed).toBe('unknown');
-    const unconfigured = decodeFreezeExecute({ reached: false, sent: false, detail: 'x' }, true);
+    const unconfigured = decodeFreezeExecute(
+      { reached: false, sent: false, detail: 'x', refusal: explainRefusal('admin.ledger_unconfigured', 503, false), status: 503 },
+      true,
+    );
     expect(!unconfigured.ok && unconfigured.refusal.changed).toBe('no');
   });
   it('leaves a ledger freeze unresolved when the outbox publish fails after commit', () => {
