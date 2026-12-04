@@ -48,9 +48,11 @@ const SLOW_READS = new Set(['meta', 'spotMeta', 'perpDexs']);
  * An account's order history (`historicalOrders`, 20 a read and more with its orders): what is live on a desk (its open
  * orders, fills and positions) is read apart, and the account's own order or cancel drops it, so it is kept 45 s. Money's
  * activity polls it every few seconds on each open page; kept 15 s, five testers' pages were 140 a minute. Its value and
- * P&L series (`portfolio`) are polled by the desk the same way, and are kept the same way.
+ * P&L series (`portfolio`) are polled by the desk the same way, and are kept the same way. So is each market's funding
+ * (`predictedFundings`), which is paid once an hour: an answer kept from before the hour turned is read again (`info`).
  */
-const HISTORY_READS = new Set(['historicalOrders', 'portfolio']);
+const HISTORY_READS = new Set(['historicalOrders', 'portfolio', 'predictedFundings']);
+const HOUR_MS = 3_600_000;
 /**
  * An account's reads that change only by its own signed action of another kind than an order or a cancel: its fee
  * rates (`userFees`, by its volume over days), its builder approval (`maxBuilderFee`), its session keys (`extraAgents`)
@@ -431,7 +433,8 @@ export abstract class HyperliquidCore {
     const type = String(body.type);
     const now = this.clock().getTime();
     const kept = this.kept.get(key);
-    if (!fresh && kept && now - kept.atMs < freshFor(type)) return parseJson(kept.text);
+    const paidSince = type === 'predictedFundings' && kept && Math.floor(now / HOUR_MS) !== Math.floor(kept.atMs / HOUR_MS);
+    if (!fresh && kept && !paidSince && now - kept.atMs < freshFor(type)) return parseJson(kept.text);
     let inFlight = fresh ? undefined : this.reading.get(key);
     if (!inFlight) {
       const epoch = this.epochOf(user, type);
@@ -441,7 +444,13 @@ export abstract class HyperliquidCore {
         return this.readOnce(body, true);
       };
       const live = this.marketStream?.untilLive(body) ?? null;
-      const read: Promise<string> = (live === null ? send() : live.then(send))
+      const onceLive = () => {
+        const text = this.marketStream?.answer(body);
+        if (text === undefined) return send();
+        this.streamed(type);
+        return text;
+      };
+      const read: Promise<string> = (live === null ? send() : live.then(onceLive))
         .then((text) => {
           this.marketStream?.seed(body, text, startedMs);
           if (epoch === this.epochOf(user, type)) this.keep(key, { text, user, type });

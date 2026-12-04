@@ -292,6 +292,9 @@ const NONE_RULES = [
   // (packages/sdk-ts/src/drift.test.ts) and the generator (tooling/scripts/sdk-from-openapi.ts) are their judges.
   // (#8321 ran all 32 shards for sdks/python/openapi/payments.openapi.json, a path no rule placed, 14 Nov 2026.)
   (p) => p.startsWith('sdks/'),
+  // A look baseline's picture: CI's look gate and the CI review read it; no journey, stack script or app build does.
+  // (#12819, 3 Dec 2026: a push of 470 pictures and no code paid a full run of 33 minutes.)
+  (p) => /^(apps|packages)\/[^/]+\/look-baselines\/[^/]+\/.+\.png$/.test(p),
 ];
 
 const PRODUCT = 'product code, and no map recorded from real runs says which journeys reach it yet';
