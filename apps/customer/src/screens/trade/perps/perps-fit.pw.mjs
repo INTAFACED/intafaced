@@ -964,6 +964,82 @@ test('desk at 390x844: a position card keeps its percentage field and its Close 
   expect(past).toBeLessThanOrEqual(0);
 });
 
+for (const [width, height] of [
+  [1440, 900],
+  [390, 844],
+]) {
+  test(`desk at ${width}x${height} with no wallet: the account panel's key makes one, in the first screen, and Positions shows positions`, async ({
+    page,
+  }) => {
+    await openNewTester(page, width, height);
+    const go = page.getByTestId('perps-account').getByRole('link', { name: 'Make a wallet to trade', exact: true });
+    await expect(go).toBeInViewport({ ratio: 1 });
+    await expect(go).toHaveAttribute('href', '/wallet/embedded');
+
+    const blotter = page.getByTestId('perps-blotter');
+    const empty = await blotter.getByTestId('perps-empty-positions').boundingBox();
+    const facts = await blotter.getByTestId('venue-header').boundingBox();
+    expect(empty.y + empty.height, 'the contract facts come after the positions').toBeLessThanOrEqual(facts.y);
+    if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/no-wallet-${width}.png` });
+  });
+
+  test(`desk at ${width}x${height}, not verified: the chart shows, and the account panel's key opens verification`, async ({ page }) => {
+    await openNewTester(page, width, height, () => refuseUnverified(page));
+    await expect(page.getByTestId('perps-chart').getByTestId('pc-host').locator('canvas').first()).toBeVisible();
+    await expect(page.getByTestId('perps-chart-last')).toHaveText(/\d/);
+    const account = page.getByTestId('perps-account');
+    const go = account.getByRole('link', { name: 'Verify now', exact: true });
+    await expect(go).toBeInViewport({ ratio: 1 });
+    // One step at a time: no wallet is asked for yet, and no read is called a failure.
+    await expect(page.getByText(/wallet to trade|Connect (the|a) wallet/)).toHaveCount(0);
+    await expect(page.getByTestId('venue-read-problem')).toHaveCount(0);
+    if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/unverified-${width}.png` });
+    await go.click();
+    await expect(page).toHaveURL(/\/verification$/);
+  });
+}
+
+test('desk at 1440x900 with a wallet and no trading session: the account panel’s key brings up the session’s own', async ({ page }) => {
+  await openDesk(page, 1440, 900);
+  const start = page.getByRole('button', { name: 'Start trading session', exact: true });
+  await expect(start).not.toBeInViewport();
+  await page.getByTestId('perps-account').getByRole('button', { name: 'Start trading', exact: true }).click();
+  await expect(start).toBeInViewport({ ratio: 1 });
+  await expect(start).toBeFocused();
+});
+
+/** The desk as a new tester opens it: signed in, with no wallet in the browser. */
+async function openNewTester(page, width, height, routes = async () => {}) {
+  await page.setViewportSize({ width, height });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await routes();
+  await page.goto('/trade/perps');
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+}
+
+/** svc-trade's answers for a person below the trading level: its private reads refuse, its public ones answer. */
+async function refuseUnverified(page) {
+  await page.route(/\/api\/v1\/venue\/(markets|book|trades|candles|best-prices)(\?|$)/, (route) =>
+    route.fulfill({
+      status: 403,
+      json: {
+        code: 'PermissionDenied',
+        message: 'Verification tier "basic" required for trade in GB',
+        intafacedCode: 'denied.kyc_required',
+        requiredTier: 'basic',
+      },
+    }),
+  );
+  await page.route(/\/api\/v1\/venue\/chart-candles\?/, (route) => {
+    const r = route.request();
+    const answer = demoAnswer(r.url().replace('chart-candles', 'candles'), 'GET', null, { signedIn: true, now: DEMO_NOW });
+    return route.fulfill({ status: answer.status, json: { ...answer.json, depth: 720 } });
+  });
+}
+
 // The account panel (intafaced issue 12294): part of the desk's default layout, so nothing opens it. Its heading, its
 // Deposit key and its first words lie inside the window and are what a pointer hits there, on a 390x844 phone too; before
 // a wallet is connected it says to connect one, and with one it shows the equity.
@@ -2585,3 +2661,59 @@ for (const [width, height] of [
     await expect(short).toHaveCount(0);
   });
 }
+
+// A table the person arranges, kept: in the Markets list at a 1440x900 computer, its settings key hides Funding and moves
+// Volume earlier, a header press sorts by Mark and a Shift press then by 24h %, and a filter keeps the markets marked at
+// 1,000 or more. After a reload the list opens arranged just so: all four kept, in the layout.
+test('desk at 1440x900: the Markets list keeps a hidden column, a moved one, two sort keys and a filter across a reload', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await publishLiveFigures(page);
+  await page.goto('/trade/perps');
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+
+  const markets = page.getByTestId('venue-contract-list');
+  const table = markets.getByRole('grid', { name: 'Markets' });
+  await expect(table.getByRole('row').filter({ hasText: 'XDEV-PERP' })).toBeVisible();
+  const heads = () => table.locator('thead th').evaluateAll((ths) => ths.map((th) => th.dataset.colKey));
+  const symbols = () =>
+    table.locator('tbody tr').evaluateAll((rows) => rows.map((r) => r.textContent.match(/(BTC|ETH|X[A-Z]{3})-PERP/)?.[0]).filter(Boolean));
+  const head = (key) => table.locator(`thead th[data-col-key="${key}"]`);
+
+  await markets.getByRole('button', { name: 'Arrange Markets' }).click();
+  const menu = page.getByRole('dialog', { name: 'Arrange Markets' });
+  await menu.getByRole('checkbox', { name: 'Funding' }).click();
+  await menu.getByRole('button', { name: 'Move Volume earlier' }).click();
+  await menu.getByLabel('Mark from').fill('1000');
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await head('price').locator('.lt-sort').click();
+  await head('dayChangePct')
+    .locator('.lt-sort')
+    .click({ modifiers: ['Shift'] });
+
+  const arranged = async () => {
+    const shown = await heads();
+    expect(shown, 'Funding is hidden').not.toContain('funding');
+    expect(shown.indexOf('dayVolume'), `Volume moved before Mark: ${shown}`).toBeLessThan(shown.indexOf('price'));
+    await expect(head('price')).toHaveAttribute('aria-sort', 'descending');
+    await expect(head('dayChangePct').locator('.lt-sort-rank')).toHaveText('2');
+    await expect(markets.locator('.lt-table-count')).toHaveText(/^2 of 11 shown$/);
+    expect(await symbols()).toEqual(['BTC-PERP', 'ETH-PERP']);
+  };
+  await arranged();
+  if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/arranged-1440.png` });
+
+  await page.reload();
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+  await expect(table.getByRole('row').filter({ hasText: 'BTC-PERP' })).toBeVisible();
+  await expect(arranged).toPass({ timeout: 10_000 });
+});

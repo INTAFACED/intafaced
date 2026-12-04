@@ -12,6 +12,8 @@ import {
   type DeskWorkspaceV2,
 } from '@intafaced/contracts/desk-layouts-preferences';
 import { TestMark } from '../../../features/trade/venue/VenueKit';
+import { TableViewsProvider, type TableViews } from '../../../features/trade/venue/table-view';
+import { readTableView, withTableView } from './table-views';
 import { useRunning } from '../../../shared/running';
 import { layoutsCopy, refusalKey } from '../desk/saved-layouts-copy';
 import { useSession } from '../../../features/session/session';
@@ -124,6 +126,8 @@ export function PerpsFrame(parts: DeskParts) {
   const layout = activeLayout(state);
   const desk = layout.desk;
   const setDesk = (next: DeskWorkspaceV2) => setState((held) => withDesk(held, next));
+  const updateDesk = (change: (now: DeskWorkspaceV2) => DeskWorkspaceV2) =>
+    setState((held) => withDesk(held, change(activeLayout(held).desk)));
   const applyLink = (change: LinkChange) => {
     setDesk(change.desk);
     if (change.order && change.order.symbol !== parts.market.symbol) parts.choose(change.order.symbol);
@@ -171,6 +175,7 @@ export function PerpsFrame(parts: DeskParts) {
     deskMarket,
     layer,
     setDesk,
+    updateDesk,
     applyLink,
     drag,
     setDrag,
@@ -625,6 +630,7 @@ type PanelProps = {
   /** The room's root inside the palette scope, where the menus' lists are drawn so they keep Lime A. */
   layer: React.RefObject<HTMLDivElement | null>;
   setDesk: (next: DeskWorkspaceV2) => void;
+  updateDesk: (change: (now: DeskWorkspaceV2) => DeskWorkspaceV2) => void;
   applyLink: (change: LinkChange) => void;
   drag: Drag | null;
   setDrag: (next: Drag | null) => void;
@@ -753,6 +759,7 @@ function LayoutPanel({
   deskMarket,
   layer,
   setDesk,
+  updateDesk,
   applyLink,
   drag,
   setDrag,
@@ -760,6 +767,15 @@ function LayoutPanel({
   panel,
 }: PanelProps & { panel: DeskPanel }) {
   const { t } = perpsCopy.useCopy();
+  const tables = panel.settings.tables;
+  const views: TableViews = {
+    of: (table) => readTableView(tables, table),
+    keep: (table, view) =>
+      updateDesk((now) => {
+        const held = now.panels.find((one) => one.id === panel.id);
+        return held ? withSettings(now, panel.id, { tables: withTableView(held.settings, table, view) }) : now;
+      }),
+  };
   const [deviceView, setDeviceView] = useChartView(panel.id);
   const chartView: ChartViewState = [
     viewOfSettings(panel.settings) ?? deviceView,
@@ -900,74 +916,78 @@ function LayoutPanel({
         ) : undefined
       }
     >
-      {panel.type === 'watchlist' ? (
+      <TableViewsProvider value={views}>
         <PortalContainer container={layer}>
-          <DeskMarkets
-            status={parts.status}
-            listing={parts.listing}
-            perps={parts.perps}
-            market={parts.market}
-            choose={parts.choose}
-            keys={keys}
-            list={typeof panel.settings.list === 'string' ? panel.settings.list : undefined}
-            showList={(list) => setDesk(withSettings(desk, panel.id, { list }))}
-          />
-        </PortalContainer>
-      ) : panel.type === 'scanner' ? (
-        <PortalContainer container={layer}>
-          <DeskScanner status={parts.status} perps={parts.perps} market={parts.market} choose={head.choose} keys={keys} />
-        </PortalContainer>
-      ) : panel.type === 'asset' ? (
-        <DeskAsset test={parts.status.test} market={shown} toTicket={parts.toTicketOn(shown)} />
-      ) : panel.type === 'positions' ? (
-        <>
-          {parts.blotter}
-          {totals}
-          {parts.header}
-          {parts.specs}
-        </>
-      ) : panel.type === 'pnl' ? (
-        <AccountPnl status={parts.status} owner={parts.owner} />
-      ) : panel.type === 'closed-trades' ? (
-        <ClosedTrades status={parts.status} owner={parts.owner} />
-      ) : panel.type === 'option-chain' ? (
-        <OptionChain
-          options={options}
-          under={shown}
-          choose={(base) => {
-            const next = parts.perps.find((m) => m.baseAsset === base);
-            if (next) head.choose(next.symbol);
-          }}
-          bar={bar}
-          layer={layer}
-        />
-      ) : panel.type === 'option-payoff' ? (
-        <OptionPayoff options={options} />
-      ) : panel.type === 'orders' ? (
-        <>
-          {(isRecent(desk, panel) ? parts.recentOrders : parts.orders) ?? <p className="lt-note">{t('Orders no wallet')}</p>}
-          {totals}
-        </>
-      ) : panel.type === 'account' ? (
-        <AccountInfo status={parts.status} owner={parts.owner} figures={totals} />
-      ) : panel.type === 'depth' || panel.type === 'tape' ? (
-        <WithLayers parts={parts} shown={shown}>
-          {(layers) => (
-            <BookColumn
-              id={bookId}
-              market={shown}
-              venueName={parts.status.venue.displayName}
-              layers={layers}
-              only={panel.type === 'depth' ? 'book' : 'tape'}
+          {panel.type === 'watchlist' ? (
+            <PortalContainer container={layer}>
+              <DeskMarkets
+                status={parts.status}
+                listing={parts.listing}
+                perps={parts.perps}
+                market={parts.market}
+                choose={parts.choose}
+                keys={keys}
+                list={typeof panel.settings.list === 'string' ? panel.settings.list : undefined}
+                showList={(list) => setDesk(withSettings(desk, panel.id, { list }))}
+              />
+            </PortalContainer>
+          ) : panel.type === 'scanner' ? (
+            <PortalContainer container={layer}>
+              <DeskScanner status={parts.status} perps={parts.perps} market={parts.market} choose={head.choose} keys={keys} />
+            </PortalContainer>
+          ) : panel.type === 'asset' ? (
+            <DeskAsset test={parts.status.test} market={shown} toTicket={parts.toTicketOn(shown)} />
+          ) : panel.type === 'positions' ? (
+            <>
+              {parts.blotter}
+              {totals}
+              {parts.header}
+              {parts.specs}
+            </>
+          ) : panel.type === 'pnl' ? (
+            <AccountPnl status={parts.status} owner={parts.owner} />
+          ) : panel.type === 'closed-trades' ? (
+            <ClosedTrades status={parts.status} owner={parts.owner} />
+          ) : panel.type === 'option-chain' ? (
+            <OptionChain
+              options={options}
+              under={shown}
+              choose={(base) => {
+                const next = parts.perps.find((m) => m.baseAsset === base);
+                if (next) head.choose(next.symbol);
+              }}
+              bar={bar}
+              layer={layer}
             />
+          ) : panel.type === 'option-payoff' ? (
+            <OptionPayoff options={options} />
+          ) : panel.type === 'orders' ? (
+            <>
+              {(isRecent(desk, panel) ? parts.recentOrders : parts.orders) ?? <p className="lt-note">{t('Orders no wallet')}</p>}
+              {totals}
+            </>
+          ) : panel.type === 'account' ? (
+            <AccountInfo status={parts.status} owner={parts.owner} nextStep={parts.nextStep} figures={totals} />
+          ) : panel.type === 'depth' || panel.type === 'tape' ? (
+            <WithLayers parts={parts} shown={shown}>
+              {(layers) => (
+                <BookColumn
+                  id={bookId}
+                  market={shown}
+                  venueName={parts.status.venue.displayName}
+                  layers={layers}
+                  only={panel.type === 'depth' ? 'book' : 'tape'}
+                />
+              )}
+            </WithLayers>
+          ) : (
+            <>
+              {parts.ticket}
+              {totals}
+            </>
           )}
-        </WithLayers>
-      ) : (
-        <>
-          {parts.ticket}
-          {totals}
-        </>
-      )}
+        </PortalContainer>
+      </TableViewsProvider>
     </Panel>
   );
 }
