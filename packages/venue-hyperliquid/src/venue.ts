@@ -207,6 +207,34 @@ export function classifyVenueError(venueId: string, text: string, asOf: Date): V
   return { definite: true, accepted: false, refusal: { venueId, code, detail: text }, asOf };
 }
 
+/**
+ * The venue's refusal text as a trader can read it: its market by name, never the venue's own number for it ("asset=3"),
+ * and a price it will not take said with what can be done about it. The typed code is untouched.
+ */
+function traderWords(text: string, about: VenueIntent | VenueSymbol): string {
+  const order = 'kind' in about && about.kind === 'replace_order' ? about.order : about;
+  const symbol = 'symbol' in order ? order.symbol : null;
+  if (symbol !== null && /(too far|away) from (the )?(oracle|reference)/i.test(text)) {
+    return 'type' in order && order.type === 'market'
+      ? `The prices in the ${symbol} order book are too far from the venue's reference price for a market order. Place a limit order nearer the reference price, or wait for the book to come back to it.`
+      : `The order's price is too far from the venue's reference price for ${symbol}. Place a limit order nearer the reference price, or wait for it to move.`;
+  }
+  const said = text.replace(/\s*\basset=\d+/gi, '').trim();
+  return said === text || symbol === null ? said : `${symbol}: ${said}`;
+}
+
+type VenueSymbol = { readonly symbol: string };
+
+/** Every refusal in a submit's answer, its own and each leg's, in `traderWords`. */
+function inTraderWords(outcome: VenueSubmitOutcome, intent: VenueIntent): VenueSubmitOutcome {
+  const reworded = (leg: VenueLegOutcome, about: VenueIntent | VenueSymbol): VenueLegOutcome =>
+    leg.accepted ? leg : { ...leg, refusal: { ...leg.refusal, detail: traderWords(leg.refusal.detail, about) } };
+  if (!outcome.definite) return outcome;
+  if (!outcome.accepted || !outcome.legs) return reworded(outcome, intent);
+  const each = intent.kind === 'place_orders' || intent.kind === 'cancel_orders' ? intent.orders : [];
+  return { ...outcome, legs: outcome.legs.map((leg, i) => reworded(leg, each[i] ?? intent)) };
+}
+
 /** What the venue said about one order or cancel in an `ok` answer. */
 type StatusLine = { kind: 'accepted'; venueRef: string | null; placed?: 'resting' | 'filled' } | { kind: 'error'; text: string };
 
@@ -1100,7 +1128,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
     if (prepared.intent.kind === 'cancel_orders') {
       // The client ids as sent: `prepare` lower-cases each.
       const cloids = prepared.intent.orders.map((o) => o.venueClientOrderId.toLowerCase());
-      return cancelsOutcome(venueId, sent.json, {
+      const answered = await cancelsOutcome(venueId, sent.json, {
         cloids,
         asOf,
         gone: (cloid, text) =>
@@ -1111,10 +1139,11 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
             asOf,
           }),
       });
+      return inTraderWords(answered, prepared.intent);
     }
     if (prepared.intent.kind === 'place_orders') {
       const cloids = prepared.intent.orders.map((o) => venueClientOrderId(venueId, o.clientOrderKey));
-      return ordersOutcome(venueId, sent.json, {
+      const answered = await ordersOutcome(venueId, sent.json, {
         cloids,
         asOf,
         placed: (cloid, line) =>
@@ -1124,6 +1153,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
             gapMs: this.readBackGapMs,
           }),
       });
+      return inTraderWords(answered, prepared.intent);
     }
     let line: StatusLine;
     try {
@@ -1135,7 +1165,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       // An answer we cannot read after the bytes went out is not an answer.
       return { definite: false, reason: 'venue_error_after_send' };
     }
-    return this.outcomeOf(prepared, line, asOf);
+    return inTraderWords(await this.outcomeOf(prepared, line, asOf), prepared.intent);
   }
 
   private async outcomeOf(prepared: PreparedVenueAction, line: StatusLine, asOf: Date): Promise<VenueSubmitOutcome> {
