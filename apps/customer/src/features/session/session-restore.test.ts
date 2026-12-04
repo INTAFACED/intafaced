@@ -641,6 +641,20 @@ describe('tabs talking over the session channel', () => {
     a.controller.stop();
     b.controller.stop();
   });
+  it('a reload in one tab gives the other tab the new token, so the replaced one never signs it out (#13272)', async () => {
+    const open = bus();
+    const a = tab(open, () => ok(session('first')));
+    await a.controller.start();
+    await vi.advanceTimersByTimeAsync(1_000);
+    // The reloaded tab's boot refresh rotates the sign-in: the server refuses 'first' from here on.
+    const reloaded = tab(open, () => ok(session('second')));
+    await reloaded.controller.start();
+    a.controller.unauthorized('first');
+    expect(a.controller.getState().session?.accessToken).toBe('second');
+    expect(a.calls).toHaveLength(1);
+    a.controller.stop();
+    reloaded.controller.stop();
+  });
   it('adopts a newer token for the same user and ignores another user, an older expiry and junk', async () => {
     const open = bus();
     const a = tab(open, () => ok(session('a', 900_000)));
@@ -714,7 +728,7 @@ describe('tabs talking over the session channel', () => {
     await a.controller.start();
     await vi.advanceTimersByTimeAsync(31_000);
     await a.controller.logout();
-    expect(posted.map((m) => (m as { type: string }).type)).toEqual(['session', 'logout']);
+    expect(posted.map((m) => (m as { type: string }).type)).toEqual(['session', 'session', 'logout']);
     expect(JSON.stringify(posted)).not.toContain(SECRET);
     a.controller.stop();
     expect(closed).toBe(true);
@@ -934,7 +948,10 @@ describe('acting as a sub-account in this tab (auth.subAccountSession)', () => {
     await vi.advanceTimersByTimeAsync(SILENT);
     expect(controller.getState().session).toMatchObject({ accessToken: 'sub-of-main2', subAccountId: SUB });
     expect(controller.getState().subAccountWaiting).toBeUndefined();
-    expect(posted).toEqual([{ type: 'session', session: expect.objectContaining({ accessToken: 'main2' }) }]);
+    expect(posted).toEqual([
+      { type: 'session', session: expect.objectContaining({ accessToken: 'main1' }) },
+      { type: 'session', session: expect.objectContaining({ accessToken: 'main2' }) },
+    ]);
     controller.stop();
   });
 
