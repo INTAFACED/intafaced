@@ -29,9 +29,11 @@ import type { FetchLike } from './core.js';
  * An order write may differ from the next recorded one in its prices alone (`repriced`): live, a price can come from a
  * book the service still kept from an earlier poll, which reached no network and so is in no recording, while the replay
  * answers the epoch's last book. Such a write is the recorded one when each price that differs stands to the book the
- * replay last answered exactly as the recorded price stood to another book recorded since the last write that carried a
- * price, and at least in this epoch or the one before (within one unit in the last place shown): the same rule on the
- * same venue's book, from the other poll.
+ * replay last answered exactly as the recorded price stood to another book recorded in this epoch or the one before
+ * (within one unit in the last place shown): the same rule on the same venue's book, from the other poll. Or it stands so
+ * to a book the replay answered in an earlier epoch as the recorded one to a book recorded in that same epoch: a price
+ * read once and used for several orders (a journey's opening order, its take profit and stop loss) came from the book
+ * of the epoch it was read in, live and in the replay alike.
  * A request with no answer is never sent on and never given another request's answer: the fetch throws
  * `NotRecordedError` (the adapter reads it as the venue down, or a submit's answer lost) and the request is kept in the
  * replay's `misses`, so a run can fail on it by name.
@@ -296,6 +298,7 @@ export function replayRecording(recording: HlRecording, opts: { trader?: string 
   /** The read keys that are a market's book (`l2Book`), and the book each was last answered with. */
   const books = new Set<string>();
   const servedBook = new Map<string, HlRecordedCall>();
+  const servedIn = new Map<string, { epoch: number; call: HlRecordedCall }[]>();
   const seen = new Set<string>();
   const named = new Set<string>();
   for (const call of recording.calls) {
@@ -322,32 +325,33 @@ export function replayRecording(recording: HlRecording, opts: { trader?: string 
   let epoch = 0;
   /**
    * Whether `request` is the next recorded write `next` with only its prices moved, each priced from the book the replay
-   * last answered as the recorded one was from another book recorded since the last priced write (the module comment).
+   * last answered as the recorded one was from another book recorded in this epoch or the one before, or from a book it
+   * answered in an earlier epoch as the recorded one was from a book recorded in that epoch (the module comment).
    */
   const repriced = (request: unknown, next: (typeof writes)[number]): boolean => {
     const now = orderPrices(request);
     const then = orderPrices(next.call.request);
     if (now === null || then === null || now.length !== then.length) return false;
     if (requestKey('/exchange', withoutPrices(request), (c) => toRecorded.get(c)) !== next.unpriced) return false;
-    const pricedBefore = writes.slice(0, epoch).findLastIndex((w) => orderPrices(w.call.request) !== null);
-    const from = Math.min(pricedBefore + 1, epoch - 1);
     return now.every((price, i) => {
       const recorded = then[i];
       if (recorded === undefined) return false;
       if (price === recorded) return true;
-      for (const book of books) {
-        const served = servedBook.get(book);
-        if (!served) continue;
+      const stands = (served: HlRecordedCall, earlier: HlRecordedCall) => {
         const touchNow = touchOf(served.answer);
-        for (const entry of reads.get(book) ?? []) {
-          if (entry.epoch < from || entry.epoch > epoch) continue;
-          const touchThen = touchOf(entry.call.answer);
-          for (const side of [0, 1] as const) {
-            const s = touchNow[side];
-            const t = touchThen[side];
-            if (s !== null && t !== null && samePricing({ current: price, recorded, served: s, earlier: t })) return true;
-          }
-        }
+        const touchThen = touchOf(earlier.answer);
+        return ([0, 1] as const).some((side) => {
+          const s = touchNow[side];
+          const t = touchThen[side];
+          return s !== null && t !== null && samePricing({ current: price, recorded, served: s, earlier: t });
+        });
+      };
+      for (const book of books) {
+        const entries = reads.get(book) ?? [];
+        const last = servedBook.get(book);
+        if (last && entries.some((e) => (e.epoch === epoch || e.epoch === epoch - 1) && stands(last, e.call))) return true;
+        for (const served of servedIn.get(book) ?? [])
+          if (entries.some((e) => e.epoch === served.epoch && stands(served.call, e.call))) return true;
       }
       return false;
     });
@@ -375,7 +379,13 @@ export function replayRecording(recording: HlRecording, opts: { trader?: string 
       }
     } else {
       for (const entry of reads.get(key) ?? []) if (entry.epoch <= epoch) found = entry.call;
-      if (found && books.has(key)) servedBook.set(key, found);
+      const served = found;
+      if (served && books.has(key)) {
+        servedBook.set(key, served);
+        const list = servedIn.get(key) ?? [];
+        if (!list.some((e) => e.epoch === epoch && e.call === served)) list.push({ epoch, call: served });
+        servedIn.set(key, list);
+      }
     }
     if (!found) {
       const otherAccount = user !== null && earlier.has(user) && !named.has(user);
