@@ -50,7 +50,7 @@ afterEach(() => {
 });
 
 const ROOMS: Array<[string, () => ReactElement]> = [
-  // `/trade/account` is the futures desk with the trading account's sheet asked for (`?open=account`) since #13161.
+  // `/trade/account` opens the futures desk with the trading account's sheet asked for (`?open=account`).
   ['/trade/account', () => <FuturesScreen path="/trade/futures" search="?open=account" params={{}} />],
   ['/trade/positions', () => <PositionsRoom path="/trade/positions" />],
   ['/trade/staking', () => <StakingRoom />],

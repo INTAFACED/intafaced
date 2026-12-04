@@ -64,7 +64,6 @@ type Tab = 'positions' | 'orders' | 'history' | 'funding' | 'adl' | 'calls' | 't
 export default function FuturesScreen(props: ScreenProps) {
   const venue = useVenueMode();
   // While venue mode is still being read, a neutral skeleton: never today's desk, which could take an order in that window.
-  // While the read is retrying, it says it is reconnecting (#13031); `/trade/account` forwards here too.
   if (venue.mode === 'checking') {
     return (
       <>
