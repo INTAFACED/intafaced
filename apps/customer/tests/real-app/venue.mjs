@@ -3,7 +3,7 @@ import { createPublicClient, erc20Abi, http, keccak256, toHex } from 'viem';
 import { GATE_URL } from '../../../../tooling/scripts/local-test-facts.mjs';
 import { privateKeyToAccount } from 'viem/accounts';
 import { expect } from './journey.mjs';
-import { api, fromUnits, ORIGIN, restartWithSetting, stackUrl, toUnits } from './stack.mjs';
+import { api, ORIGIN, restartWithSetting, stackUrl, toUnits } from './stack.mjs';
 import { signIn } from './desk.mjs';
 import { installTestWallet } from './test-wallet.mjs';
 import { connectWhenAsked } from './dex.mjs';
@@ -336,18 +336,6 @@ export async function shownBalance(page, asset) {
   await expect(row).toBeVisible();
   const cell = async (name) => (await row.locator(`[data-cell="${name}"]`).innerText()).replace(/,/g, '');
   return { free: await cell('free'), used: await cell('used'), total: await cell('total') };
-}
-
-/**
- * A price cell of the positions table: the venue's exact figure in its title, and on screen that figure at the digits of the
- * market's own tick.
- */
-export async function expectPositionPrice(cell, owner, symbol, exact) {
-  const market = (await venueRecord(owner, '/markets')).value.find((m) => m.symbol === symbol);
-  const places = (market.tickSize.split('.')[1] ?? '').replace(/0+$/, '').length;
-  const unit = 10n ** BigInt(18 - places);
-  await expect(cell.locator('[title]')).toHaveAttribute('title', exact);
-  await expect(cell).toHaveText(fromUnits(((toUnits(exact) + unit / 2n) / unit) * unit));
 }
 
 /** A decimal string's exact value, so "1000" and "1000.0" compare equal. */
