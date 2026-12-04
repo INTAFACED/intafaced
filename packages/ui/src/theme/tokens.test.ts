@@ -87,7 +87,17 @@ describe('UI-SPEC 2 tokens: tokens.ts and tokens.css cannot drift', () => {
 
   it('turns every motion token to 0 ms under prefers-reduced-motion', () => {
     const block = /@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n\}/.exec(css)![1]!;
-    for (const name of ['--if-t-fast', '--if-t-menu', '--if-t-tab', '--if-t-flash']) {
+    for (const name of [
+      '--if-t-fast',
+      '--if-t-menu',
+      '--if-t-tab',
+      '--if-t-flash',
+      '--if-dur-50',
+      '--if-dur-100',
+      '--if-dur-200',
+      '--if-dur-300',
+      '--if-dur-600',
+    ]) {
       expect(block).toContain(`${name}: 0ms;`);
     }
   });
