@@ -493,15 +493,16 @@ function fitToWindow(el: HTMLDivElement | null) {
  * The layout strip uses the bar's free room before it hides a tab, and a mouse wheel reaches the hidden ones (issue
  * 13360). The bar centres the venue's name between two equal columns while the tabs and the bar's keys each fit their
  * half; when either needs more, `data-tabs-first` gives the tabs every pixel the name and the keys leave (frame.css).
- * What the strip needs is read from its content (`scrollWidth`), not from the column it was given, so the choice never
- * flips back and forth. A wheel turned up or down over a strip that runs past its edge moves it sideways.
+ * Centred, the tabs need more when the strip runs past its edge; given the room first, they take their whole width (a
+ * fit-content column) plus whatever still runs past, so the choice never flips back and forth. A wheel turned up or down
+ * over a strip that runs past its edge moves it sideways.
  */
 function fitLayoutStrip(strip: HTMLElement | null) {
   const bar = strip?.closest<HTMLElement>('.topbar');
   const left = strip?.closest<HTMLElement>('.topbar-left');
   if (!strip || !bar || !left || typeof window === 'undefined') return;
-  const extent = (box: Element) => {
-    const parts = [...box.children].map((part) => part.getBoundingClientRect()).filter((one) => one.width > 0);
+  const spanOfParts = (box: Element) => {
+    const parts = [...box.children].filter((part) => part.getClientRects().length > 0).map((part) => part.getBoundingClientRect());
     return parts.length ? Math.max(...parts.map((one) => one.right)) - Math.min(...parts.map((one) => one.left)) : 0;
   };
   const fit = () => {
@@ -511,8 +512,9 @@ function fitLayoutStrip(strip: HTMLElement | null) {
     const keys = bar.querySelector<HTMLElement>('.topbar-right');
     const gap = parseFloat(style.columnGap) || 0;
     const half = (bar.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd) - name - 2 * gap) / 2;
-    const tabs = extent(left) - strip.clientWidth + strip.scrollWidth;
-    bar.toggleAttribute('data-tabs-first', tabs > half + 0.5 || (keys ? extent(keys) : 0) > half + 0.5);
+    const past = strip.scrollWidth - strip.clientWidth;
+    const tabs = bar.hasAttribute('data-tabs-first') ? left.getBoundingClientRect().width + past > half + 0.5 : past > 0.5;
+    bar.toggleAttribute('data-tabs-first', tabs || (keys ? spanOfParts(keys) : 0) > half + 0.5);
   };
   const wheel = (e: WheelEvent) => {
     if (e.ctrlKey || Math.abs(e.deltaX) >= Math.abs(e.deltaY) || strip.scrollWidth <= strip.clientWidth) return;
