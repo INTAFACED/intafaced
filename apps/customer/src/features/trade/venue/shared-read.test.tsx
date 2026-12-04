@@ -348,15 +348,15 @@ describe('useVenueRead with a live channel', () => {
     await tick();
     await tick();
     await tick();
-    expect(load).toHaveBeenCalledTimes(3);
+    expect(load).toHaveBeenCalledTimes(2);
     act(() => watchers[0]!.watcher.update(book('8')));
     expect(seen.get('book')?.data).toBe(8);
     await act(async () => watchers[0]!.watcher.down());
     await flush();
-    expect(load).toHaveBeenCalledTimes(4);
+    expect(load).toHaveBeenCalledTimes(3);
     expect(seen.get('book')).toMatchObject({ data: 1, live: false });
     await tick();
-    expect(load).toHaveBeenCalledTimes(5);
+    expect(load).toHaveBeenCalledTimes(4);
     await act(async () => root.render(<></>));
     expect(watchers[0]!.stopped).toBe(true);
   });

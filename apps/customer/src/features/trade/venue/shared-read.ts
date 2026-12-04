@@ -225,6 +225,11 @@ function takeLive(entry: Entry, live: NonNullable<Entry['live']>, update: LiveUp
   const next = live.read.apply(entry.snapshot.data, update);
   if (next === undefined) return;
   live.up = true;
+  if (entry.timer !== undefined) {
+    clearTimeout(entry.timer);
+    entry.timer = undefined;
+    entry.parked = true;
+  }
   entry.goodAt = Date.now();
   arm(entry);
   publish(entry, next, null);
