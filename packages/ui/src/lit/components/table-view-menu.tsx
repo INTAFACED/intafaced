@@ -12,7 +12,9 @@ import { Checkbox, Field, Select } from './index.js';
 
 /** The words of a table the person arranges. Each names its column, so every key says what it does on its own. */
 export interface TableViewWords {
-  /** The settings key's name, given the table's caption ("Arrange Positions"). */
+  /** The settings key's name, the same on every table ("Customise view"): no table's own words, which a key named by them would share. */
+  key: string;
+  /** The settings' title and the key's description, given the table's caption ("Arrange Positions"). */
   open: (table: string) => string;
   columns: string;
   earlier: (column: string) => string;
@@ -114,7 +116,7 @@ export function TableViewMenu({ caption, columns, freeOrder, value, sorts, filte
   const typeOf = (key: string): SortType => columns.find((c) => c.key === key)?.sortType ?? 'text';
   return (
     <Popover>
-      <PopoverTrigger className="lt-table-key" aria-label={name} title={name} data-table-key="">
+      <PopoverTrigger className="lt-table-key" aria-label={words.key} title={name} data-table-key="">
         <SlidersHorizontal aria-hidden="true" />
       </PopoverTrigger>
       <PopoverContent size="wide" align="end" className="lt-table-menu" aria-labelledby={`${id}-title`}>

@@ -47,6 +47,7 @@ function useTableViewWords(): TableViewWords {
   const { t } = tableViewCopy.useCopy();
   return useMemo(
     () => ({
+      key: t('Customise view'),
       open: (table) => t('Arrange', { table }),
       columns: t('Columns'),
       earlier: (column) => t('Earlier', { column }),

@@ -1,6 +1,7 @@
 import { defineCopy } from '../../../shared/i18n';
 
 export const tableViewCopy = defineCopy('trade.table-view', {
+  'Customise view': 'Customise view',
   Arrange: 'Arrange {table}',
   Columns: 'Columns',
   Earlier: 'Move {column} earlier',

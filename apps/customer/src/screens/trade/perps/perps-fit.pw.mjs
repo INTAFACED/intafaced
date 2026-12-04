@@ -2751,7 +2751,7 @@ test('desk at 1440x900: the Markets list keeps a hidden column, a moved one, two
     table.locator('tbody tr').evaluateAll((rows) => rows.map((r) => r.textContent.match(/(BTC|ETH|X[A-Z]{3})-PERP/)?.[0]).filter(Boolean));
   const head = (key) => table.locator(`thead th[data-col-key="${key}"]`);
 
-  await markets.getByRole('button', { name: 'Arrange Markets' }).click();
+  await markets.getByRole('button', { name: 'Customise view' }).click();
   const menu = page.getByRole('dialog', { name: 'Arrange Markets' });
   await menu.getByRole('checkbox', { name: 'Funding' }).click();
   await menu.getByRole('button', { name: 'Move Volume earlier' }).click();

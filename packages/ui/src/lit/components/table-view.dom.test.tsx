@@ -37,6 +37,7 @@ const SORTABLE = [
   { id: 'pnl', sortType: 'decimal' as const, value: (r: Row) => r.pnl },
 ];
 const WORDS: TableViewWords = {
+  key: 'Customise view',
   open: (table) => `Arrange ${table}`,
   columns: 'Columns',
   earlier: (c) => `Move ${c} earlier`,
@@ -125,7 +126,7 @@ const type = (input: HTMLInputElement | null, text: string) => {
   });
 };
 async function openSettings() {
-  await act(async () => byName('Arrange Positions')!.click());
+  await act(async () => byName('Customise view')!.click());
 }
 
 describe('a table the person arranges', () => {
