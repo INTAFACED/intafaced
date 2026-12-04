@@ -9,6 +9,11 @@ const testQuote = z
     openInterest: decimal,
     volume: decimal,
     chanceOfProfit: z.object({ buy: decimal, sell: decimal }).strict(),
+    /** The contract's delta, signed: a put's is below zero. Optional, so a stack's older figures still boot without one. */
+    delta: z
+      .string()
+      .regex(/^-?(?:0(?:\.\d{1,18})?|1(?:\.0{1,18})?)$/, 'delta is a signed decimal string between -1 and 1')
+      .optional(),
   })
   .strict();
 

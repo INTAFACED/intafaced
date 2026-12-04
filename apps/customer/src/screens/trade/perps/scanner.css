@@ -113,3 +113,9 @@
     overflow: visible;
   }
 }
+/* The venue's best bid and ask under the price, as the redesign's summary draws its quote line. */
+.pd-own .scan-quote {
+  margin-block-start: 0.2857rem;
+  color: var(--muted);
+  font-size: 0.8571rem;
+}
