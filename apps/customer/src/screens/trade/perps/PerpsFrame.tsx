@@ -17,12 +17,14 @@ import { useRunning } from '../../../shared/running';
 import { layoutsCopy, refusalKey } from '../desk/saved-layouts-copy';
 import { useSession } from '../../../features/session/session';
 import { barSlot } from '../../../shared/bar-slots';
-import { useEventListener, useMediaQuery } from '../../../shared/outside';
+import { useEventListener, useMediaQuery, useWhenSet } from '../../../shared/outside';
 import { WithLayers, type DeskParts } from '../futures/VenueFuturesDesk';
 import { perpsCopy, presetNames } from './copy';
 import { DeskSettingsKey } from './DeskSettings';
+import { DeskNews } from './DeskNews';
+import { useNewsUnseen } from './desk-news';
 import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
-import { AccountEdit, AccountInfo } from './DeskAccount';
+import { AccountDailyLoss, AccountEdit, AccountInfo } from './DeskAccount';
 import { DeskIcon, type DeskIconName } from './desk-icons';
 import { DeskMarkets } from './DeskMarkets';
 import { AccountPnl, ClosedTrades } from './DeskPnl';
@@ -36,6 +38,7 @@ import { PANEL_WORDS, PanelGallery } from './PanelGallery';
 import { useLayoutsDesk } from './layouts-book';
 import { BookColumn, PerpsChart, settingsOfView, useChartView, viewOfSettings, type ChartViewState } from './PerpsChart';
 import { askedToOpen, usePopover } from './popover';
+import { PLACE_PANEL, useDeskPlace } from './places';
 import { useSearchKey, useTradingKeys } from './trading-keys';
 import {
   activeLayout,
@@ -124,6 +127,20 @@ export function PerpsFrame(parts: DeskParts) {
   );
   const layout = activeLayout(state);
   const desk = layout.desk;
+  const place = useDeskPlace();
+  useWhenSet<PerpPanelType>(place === 'journal' || place === 'whos-trading' ? PLACE_PANEL[place] : null, (wanted) =>
+    showHolding(
+      wanted,
+      desk,
+      move,
+      (held) => {
+        const preset = wanted === 'asset' ? 'scanner' : 'pnl';
+        const next = createLayout(held, preset, names[preset], markets);
+        return typeof next === 'string' ? held : next;
+      },
+      deskMarket,
+    ),
+  );
   const setDesk = (next: DeskWorkspaceV2) => setState((held) => withDesk(held, next));
   const applyLink = (change: LinkChange) => {
     setDesk(change.desk);
@@ -179,7 +196,12 @@ export function PerpsFrame(parts: DeskParts) {
     openAlert: (symbol: string) => setAlertDialog({ mode: 'create', symbol }),
   };
   return (
-    <RoomFrame template="desk" mode="pro" title={t('Perpetuals')} state={{ kind: 'ready' }}>
+    <RoomFrame
+      template="desk"
+      mode="pro"
+      title={t(place === 'journal' ? 'Place journal' : place === 'rules' ? 'Place rules' : 'Perpetuals')}
+      state={{ kind: 'ready' }}
+    >
       <div className="pd-room rd" ref={fit}>
         <TopBar
           parts={parts}
@@ -272,6 +294,25 @@ export function PerpsFrame(parts: DeskParts) {
       </div>
     </RoomFrame>
   );
+}
+
+/**
+ * An address that opens a page of the desk (places.ts) shows a layout holding its panel, as pressing that layout's tab
+ * does: the one shown when it holds it, else the first that does, else the preset it lives in, made again. Once for each
+ * place the address asks for: the person may then move to any layout.
+ */
+function showHolding(
+  wanted: PerpPanelType,
+  desk: DeskWorkspaceV2,
+  move: (update: (held: PerpLayouts) => PerpLayouts) => void,
+  made: (held: PerpLayouts) => PerpLayouts,
+  deskMarket: DeskLinkContext,
+) {
+  if (desk.panels.some((panel) => panel.type === wanted)) return;
+  move((held) => {
+    const there = held.layouts.find((one) => one.desk.panels.some((panel) => panel.type === wanted));
+    return showing(there ? switchTo(held, there.id) : made(held), deskMarket);
+  });
 }
 
 /** A window whose panels sit side by side; narrower, they stack (the stylesheets' `room` container has the same edge). */
@@ -951,7 +992,13 @@ function LayoutPanel({
           {totals}
         </>
       ) : panel.type === 'account' ? (
-        <AccountInfo status={parts.status} owner={parts.owner} nextStep={parts.nextStep} figures={totals} />
+        <AccountInfo
+          status={parts.status}
+          owner={parts.owner}
+          nextStep={parts.nextStep}
+          figures={totals}
+          warning={<AccountDailyLoss owner={parts.owner} />}
+        />
       ) : panel.type === 'depth' || panel.type === 'tape' ? (
         <WithLayers parts={parts} shown={shown}>
           {(layers) => (
@@ -1110,7 +1157,8 @@ function Border({
       onKeyDown={(e) => {
         const back = axis === 'cols' ? 'ArrowLeft' : 'ArrowUp';
         const on = axis === 'cols' ? 'ArrowRight' : 'ArrowDown';
-        if (e.key !== back && e.key !== on) return;
+        const shortcut = e.altKey || e.ctrlKey || e.metaKey;
+        if ((e.key !== back && e.key !== on) || shortcut) return;
         e.preventDefault();
         setDesk(moveBorder(desk, split.path, split.at + (e.key === on ? 1 : -1)));
       }}
@@ -1120,9 +1168,9 @@ function Border({
 
 /**
  * The desk's top bar, the redesign's: the logo with the app's links behind it, the layout tabs, the venue and its network
- * in the middle (the venue's own name, TEST on a test stack), and at the end Add panel, the price alerts, the app's
- * notifications, the settings (DeskSettings.tsx), full screen and the account. On a phone all but the links and the layouts
- * is in the bar's menu.
+ * in the middle (the venue's own name, TEST on a test stack), and at the end Add panel, the price alerts, what's new (DeskNews.tsx), the
+ * app's notifications, the settings (DeskSettings.tsx), full screen and the account. On a phone all but the links and the
+ * layouts is in the bar's menu, whose key carries what's new's dot until the list is opened.
  */
 function TopBar({
   parts,
@@ -1146,7 +1194,9 @@ function TopBar({
   const { t } = perpsCopy.useCopy();
   const wide = useMediaQuery(WIDE);
   const [more, setMore] = useState(false);
-  const partOverMenu = alertsOpen || galleryOpen;
+  const [newsOpen, setNewsOpen] = useState(false);
+  const newsUnseen = useNewsUnseen();
+  const partOverMenu = alertsOpen || galleryOpen || newsOpen;
   const { id: menu, key: menuKey } = usePopover(more && !partOverMenu, () => setMore(false), '[role="menu"]');
   const full = useSyncExternalStore(onFullscreen, isFullscreen, () => false);
   const toggle = useCallback(() => {
@@ -1164,7 +1214,7 @@ function TopBar({
         <Button
           ref={menuKey}
           tone="bare"
-          className="topbar-icon topbar-more"
+          className={newsUnseen ? 'topbar-icon topbar-more has-dot' : 'topbar-icon topbar-more'}
           aria-label={t('Desk menu')}
           title={t('Desk menu')}
           aria-expanded={more}
@@ -1195,8 +1245,9 @@ function TopBar({
           >
             <DeskIcon name="bell" size={18} />
           </Button>
+          <DeskNews open={newsOpen} setOpen={setNewsOpen} />
           <span className="topbar-place" ref={barSlot.notices} />
-          <DeskSettingsKey container={layer} />
+          <DeskSettingsKey container={layer} owner={parts.owner} />
           <Button
             tone="bare"
             className="topbar-icon"
