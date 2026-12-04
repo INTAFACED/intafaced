@@ -53,7 +53,7 @@ afterEach(() => {
 });
 
 describe('useVenueMode', () => {
-  it('settles to off at once on a transient unreachable read, then retries in the background and switches on', async () => {
+  it('stays checking on a transient unreachable read, never off, then switches on when a retry answers (#12857)', async () => {
     venueStatus
       .mockResolvedValueOnce(authoredRefusal('unreachable', { key: 'serviceUnreachable' }))
       .mockResolvedValueOnce({ ok: true, data: VENUE_UP });
@@ -62,7 +62,7 @@ describe('useVenueMode', () => {
     await flush();
 
     expect(venueStatus).toHaveBeenCalledTimes(1);
-    expect(latest).toEqual({ mode: 'off' });
+    expect(latest).toEqual({ mode: 'checking', retrying: true });
 
     await act(async () => void vi.advanceTimersByTime(999));
     expect(venueStatus).toHaveBeenCalledTimes(1);
@@ -81,7 +81,7 @@ describe('useVenueMode', () => {
     act(() => root.render(<Probe />));
     await flush();
     expect(venueStatus).toHaveBeenCalledTimes(1);
-    expect(latest).toEqual({ mode: 'off' });
+    expect(latest).toEqual({ mode: 'checking', retrying: true });
 
     for (const [index, wait] of [1_000, 2_000, 4_000, 8_000, 15_000].entries()) {
       await act(async () => void vi.advanceTimersByTime(wait - 1));
@@ -89,7 +89,7 @@ describe('useVenueMode', () => {
       await act(async () => void vi.advanceTimersByTime(1));
       await flush();
       expect(venueStatus).toHaveBeenCalledTimes(index + 2);
-      expect(latest).toEqual({ mode: 'off' });
+      expect(latest).toEqual(index < 4 ? { mode: 'checking', retrying: true } : { mode: 'off' });
     }
 
     // Retries are exhausted after 5 background tries (6 calls total); no further calls fire.
@@ -110,7 +110,7 @@ describe('useVenueMode', () => {
 
     act(() => root.render(<Probe />));
     await flush();
-    expect(latest).toEqual({ mode: 'off' });
+    expect(latest).toEqual({ mode: 'checking', retrying: true });
 
     for (const wait of [1_000, 2_000, 4_000, 8_000, 15_000]) {
       await act(async () => void vi.advanceTimersByTime(wait));

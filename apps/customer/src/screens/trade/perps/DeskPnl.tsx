@@ -121,7 +121,7 @@ export function ClosedTrades({ status, owner }: { status: VenueUp; owner: string
     return (
       <div className="pdl">
         <p className="pdl-note">{t('Trades signed out')}</p>
-        <ButtonLink tone="secondary" size="sm" href={`/login?redirect=${encodeURIComponent('/trade/perps')}`}>
+        <ButtonLink tone="secondary" size="sm" href={`/login?redirect=${encodeURIComponent(location.pathname + location.search)}`}>
           {t('Sign in')}
         </ButtonLink>
       </div>
