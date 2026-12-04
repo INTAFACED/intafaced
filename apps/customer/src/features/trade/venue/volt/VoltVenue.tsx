@@ -86,12 +86,23 @@ export function ReadBack({
   );
 }
 
-export function OutcomeLine({ result, owner, venueId }: { result: ActionResult | null; owner: string | null; venueId?: string }) {
+export function OutcomeLine({
+  result,
+  owner,
+  venueId,
+  approval,
+}: {
+  result: ActionResult | null;
+  owner: string | null;
+  venueId?: string;
+  /** The result is the builder fee approval asked before an order, whose `confirm` button sends it (#13368). */
+  approval?: { confirm?: string };
+}) {
   const { t } = venueCopy.useCopy();
   if (!result) return null;
   return (
     <div role="status" data-testid="venue-outcome" data-code={result.kind === 'refused' ? (result.code ?? '') : undefined}>
-      <p>{outcomeText(t, result)}</p>
+      <p>{outcomeText(t, result, approval)}</p>
       {result.kind === 'unknown' && result.clientOrderId && owner ? (
         <ReadBack owner={owner} clientOrderId={result.clientOrderId} {...(venueId ? { venueId } : {})} />
       ) : null}

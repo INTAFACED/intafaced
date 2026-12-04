@@ -572,7 +572,7 @@ export function RoutedReview({
                 {t('Approval limit words', { venue: chosen.displayName, detail: approvalLimit(approving) ?? '' })}
               </p>
             ) : (
-              <OutcomeLine result={approving} owner={owner} venueId={chosen.venueId} />
+              <OutcomeLine result={approving} owner={owner} venueId={chosen.venueId} approval={{}} />
             )}
           </section>
         ) : null}

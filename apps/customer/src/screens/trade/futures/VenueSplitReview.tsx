@@ -232,7 +232,7 @@ export function VenueSplitReview({
             {v('Approve in wallet')}
           </Button>
         ) : null}
-        <OutcomeLine result={approving} owner={owner} />
+        <OutcomeLine result={approving} owner={owner} approval={{ confirm: confirmLabel }} />
         {needsTier && data.tier && perp ? (
           <VenueTierConfirm
             symbol={market.symbol}
