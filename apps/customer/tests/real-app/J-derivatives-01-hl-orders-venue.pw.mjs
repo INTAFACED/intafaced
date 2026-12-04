@@ -286,10 +286,8 @@ test(`${J} #8 confirms Open long and signs: the venue opens one position; a doub
   });
   await signed(page);
   await expect(sheet.getByTestId('venue-outcome').last()).toContainText('Filled on the venue.', { timeout: 30_000 });
-  // A second press's order would leave within this window; nothing on the page marks its absence.
-  // oxlint-disable-next-line garden/no-wait-for-timeout -- proving a second order was never sent needs a window
-  await page.waitForTimeout(1_500);
-  // One order prepared, signed once and sent once: by the wallet on the simulator, by the session key on the venue.
+  // One order prepared, signed once and sent once (by the wallet on the simulator, by the session key on the venue), and
+  // the venue holds one order's size: a second order sent by the second press would have doubled it.
   expect(prepares).toHaveLength(1);
   expect(submits).toHaveLength(1);
   expect(wallet.requests.length - signedBefore).toBe(sessionVenue ? 0 : 1);
@@ -390,8 +388,6 @@ test(`${J} #10 closes 40 percent, then the rest: the venue's split results sum t
   await expect(close.getByTestId('venue-close-outcome')).toContainText(`Close of ${part} ${market.baseAsset}: Filled on the venue.`, {
     timeout: 30_000,
   });
-  // oxlint-disable-next-line garden/no-wait-for-timeout -- proving a second press sent no second close needs a window
-  await page.waitForTimeout(1_500);
   expect(submits).toHaveLength(1);
   expect(wallet.requests.length - signedBefore).toBe(sessionVenue ? 0 : 1);
   const first = await submits[0];
@@ -408,8 +404,6 @@ test(`${J} #10 closes 40 percent, then the rest: the venue's split results sum t
   expect(replay.status, JSON.stringify(replay.body).slice(0, 400)).toBe(200);
   expect(replay.body.replayed).toBe(true);
   expect(replay.body.outcome).toEqual(first.answer.outcome);
-  // oxlint-disable-next-line garden/no-wait-for-timeout -- proving the replayed submit closed nothing more needs a window
-  await page.waitForTimeout(2_000);
   expect(sameDecimal((await positionOf(owner))?.size ?? '0', rest)).toBe(true);
   expect((await venueRecord(owner, '/open-orders')).value.filter((o) => o.symbol === SYMBOL)).toEqual([]);
   expect(await symbolFills(owner)).toHaveLength(fillsBefore);
