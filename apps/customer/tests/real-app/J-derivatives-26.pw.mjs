@@ -2,7 +2,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
-import { journeyState, toUnits } from './stack.mjs';
+import { fromUnits, journeyState, toUnits } from './stack.mjs';
 import { ledgerRead } from './ledger-door.mjs';
 import { MINUTE, minuteStart, utcDay } from './clock.mjs';
 import { signUp, verify } from './desk.mjs';
@@ -221,10 +221,10 @@ test(`${J} #1 waits while the TEST mark moves against the long, to below the acc
   const venue = await venueNow();
   await expect(alert).toContainText(`Margin call on your trading account at ${venue.name}`);
   await expect(cross).toHaveAttribute('data-state', 'margin_call');
-  // The margin ratio shown is the venue's, exact.
+  // The margin ratio shown is the venue's, exact: its fraction as a percent to the last digit, as /trade/positions shows it.
   expect(venueSays.marginRatio.known).toBe(true);
   await expect(cross.locator('[data-line="ratio"]')).toHaveAttribute('data-value', venueSays.marginRatio.value);
-  await expect(cross.locator('[data-line="ratio"] dd')).toHaveText(venueSays.marginRatio.value);
+  await expect(cross.locator('[data-line="ratio"] dd')).toHaveText(`${fromUnits(toUnits(venueSays.marginRatio.value) * 100n)}%`);
   await expect(cross.locator('[data-line="equity"]')).toHaveAttribute('data-value', venueSays.equity);
   await expect(cross.locator('[data-line="maintenance"]')).toHaveAttribute('data-value', venueSays.maintenanceMargin);
   // The venue's margin-call reading, for the founder's ratio history in #8.

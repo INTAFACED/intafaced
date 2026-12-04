@@ -30,6 +30,7 @@ import { TestMark, VenueFrame } from '../venue/volt/VoltVenue';
 import { tradingAccountCopy } from './trading-account-copy';
 import { AccountModePanel } from './AccountMode';
 import { MarginModePanel } from './MarginMode';
+import { percentOf } from '../positions/positions-math';
 import { CrossCollateral, CrossPositions } from './CrossAccount';
 import { TradingStatement } from './TradingStatement';
 import { MoveOut } from './MoveOut';
@@ -283,7 +284,7 @@ function CrossMargin({
         <CrossLine
           name="ratio"
           label={t('crossRatio')}
-          value={cross.marginRatio.known ? cross.marginRatio.value : t('notReported')}
+          value={cross.marginRatio.known ? `${percentOf(cross.marginRatio.value)}%` : t('notReported')}
           raw={cross.marginRatio.known ? cross.marginRatio.value : ''}
         />
         <CrossLine name="liquidation" label={t('crossLiquidation')} value={`${cross.liquidationEquity} ${s.asset}`} />

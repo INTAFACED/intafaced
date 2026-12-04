@@ -11,6 +11,8 @@ import { VenueAccount } from './VenueAccount';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+let ratioShown: { known: false } | { known: true; value: string } = { known: false };
+
 vi.mock('../../../features/trade/venue/shared-read', async (original) => ({
   ...(await original<typeof import('../../../features/trade/venue/shared-read')>()),
   useVenueRead: (_fn: unknown, key: string) => {
@@ -23,7 +25,7 @@ vi.mock('../../../features/trade/venue/shared-read', async (original) => ({
         free: '3000',
         usedMargin: '0',
         maintenanceMargin: '0',
-        marginRatio: { known: false },
+        marginRatio: ratioShown,
       });
     return { data: null, failure: null, reload: vi.fn() };
   },
@@ -52,6 +54,7 @@ beforeEach(() => {
   root = createRoot(host);
 });
 afterEach(() => {
+  ratioShown = { known: false };
   act(() => root.unmount());
   host.remove();
 });
@@ -89,5 +92,18 @@ describe('Your venue accounts → Account under privacy mode', () => {
     expect(cell('locked')).toBe('0');
     expect(cell('total')).toBe('3000');
     expect(host.querySelector('[data-line="equity"]')?.textContent).toBe('3000 USDC');
+  });
+});
+
+describe('Your venue accounts → Account: margin ratio', () => {
+  it("shows the venue's fraction as a percent, exact, as /trade/positions does (#12998)", () => {
+    ratioShown = { known: true, value: '0.012133' };
+    openAccount(false);
+    expect(host.querySelector('[data-line="ratio"]')?.textContent).toBe('1.2133%');
+  });
+
+  it('reads Not reported when the venue reports no ratio', () => {
+    openAccount(false);
+    expect(host.querySelector('[data-line="ratio"]')?.textContent).not.toContain('%');
   });
 });
