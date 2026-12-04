@@ -1372,62 +1372,68 @@ test('desk at 1440x900: the order ticket’s Order type list shows every option 
   for (const o of seen.options) expect(o, o.text ?? '').toMatchObject({ lines: 1, inList: true, inWindow: true, tall: true });
 });
 
-// The Trade layout at a 1440x900 computer: a limit order filled in, the ticket at its top. Its foot, Clear and
+// The Trade layout at 1710x985 and 1440x900 computers: a limit order filled in, the ticket at its top. Its foot, Clear and
 // Review long, sits inside the panel's visible body with nothing drawn under it, the fields scrolling above (issue 12329).
-test('desk at 1440x900: the order ticket shows Clear and Review long at its visible foot with nothing scrolled', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await prepareDemoPage(page, {
-    signedIn: true,
-    node: node.url,
-    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
-  });
-  await page.goto('/trade/perps');
-  await connectDemoWallet(page, { signedIn: true });
-  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+for (const [width, height] of [
+  [1710, 985],
+  [1440, 900],
+])
+  test(`desk at ${width}x${height}: the order ticket shows Clear and Review long at its visible foot with nothing scrolled`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await prepareDemoPage(page, {
+      signedIn: true,
+      node: node.url,
+      refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+    });
+    await page.goto('/trade/perps');
+    await connectDemoWallet(page, { signedIn: true });
+    await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 
-  const ticket = page.getByTestId('perps-ticket');
-  await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
-  await ticket.getByRole('option', { name: 'Limit', exact: true }).click();
-  await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill('59000');
-  await ticket.getByRole('textbox', { name: /^Size/ }).fill('0.01');
-  const clear = ticket.getByTestId('perps-ticket-clear');
-  const review = ticket.getByRole('button', { name: 'Review long' });
-  await expect(clear).toBeAttached();
-  await expect(review).toBeAttached();
-  // The ticket at its top: the order panel scrolled to the ticket's first line, its fields unscrolled. A live trading
-  // session puts the ticket first in the column; the demo world's trader has none, so the offer to start one sits above.
-  await ticket.evaluate((panel) => {
-    const body = panel.querySelector('.pd-panel-body');
-    for (const box of panel.querySelectorAll('.pdt-fields')) box.scrollTop = 0;
-    body.scrollTop += panel.querySelector('[data-testid="venue-ticket"]').getBoundingClientRect().top - body.getBoundingClientRect().top;
-    return new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
-  });
+    const ticket = page.getByTestId('perps-ticket');
+    await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
+    await ticket.getByRole('option', { name: 'Limit', exact: true }).click();
+    await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill('59000');
+    await ticket.getByRole('textbox', { name: /^Size/ }).fill('0.01');
+    const clear = ticket.getByTestId('perps-ticket-clear');
+    const review = ticket.getByRole('button', { name: 'Review long' });
+    await expect(clear).toBeAttached();
+    await expect(review).toBeAttached();
+    // The ticket at its top: the order panel scrolled to the ticket's first line, its fields unscrolled. A live trading
+    // session puts the ticket first in the column; the demo world's trader has none, so the offer to start one sits above.
+    await ticket.evaluate((panel) => {
+      const body = panel.querySelector('.pd-panel-body');
+      for (const box of panel.querySelectorAll('.pdt-fields')) box.scrollTop = 0;
+      body.scrollTop += panel.querySelector('[data-testid="venue-ticket"]').getBoundingClientRect().top - body.getBoundingClientRect().top;
+      return new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+    });
 
-  const fit = await ticket.evaluate((panel) => {
-    const body = panel.querySelector('.pd-panel-body').getBoundingClientRect();
-    const keys = [
-      panel.querySelector('[data-testid="perps-ticket-clear"]'),
-      [...panel.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Review long'),
-    ];
-    return {
-      body: { top: body.top, bottom: body.bottom },
-      window: innerHeight,
-      keys: keys.map((key) => {
-        const r = key.getBoundingClientRect();
-        // What is drawn at the key's centre is the key itself: no field or note lies under or over it.
-        const hit = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
-        return { name: key.textContent.trim(), top: r.top, bottom: r.bottom, own: !!hit && key.contains(hit) };
-      }),
-    };
+    const fit = await ticket.evaluate((panel) => {
+      const body = panel.querySelector('.pd-panel-body').getBoundingClientRect();
+      const keys = [
+        panel.querySelector('[data-testid="perps-ticket-clear"]'),
+        [...panel.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Review long'),
+      ];
+      return {
+        body: { top: body.top, bottom: body.bottom },
+        window: innerHeight,
+        keys: keys.map((key) => {
+          const r = key.getBoundingClientRect();
+          // What is drawn at the key's centre is the key itself: no field or note lies under or over it.
+          const hit = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+          return { name: key.textContent.trim(), top: r.top, bottom: r.bottom, own: !!hit && key.contains(hit) };
+        }),
+      };
+    });
+    for (const key of fit.keys) {
+      expect(key.top, `${key.name} starts inside the order panel: ${JSON.stringify(fit)}`).toBeGreaterThanOrEqual(fit.body.top - 0.5);
+      expect(key.bottom, `${key.name} ends inside the order panel's visible body: ${JSON.stringify(fit)}`).toBeLessThanOrEqual(
+        Math.min(fit.body.bottom, fit.window) + 0.5,
+      );
+      expect(key.own, `${key.name} is the one thing drawn at its centre: ${JSON.stringify(fit)}`).toBe(true);
+    }
   });
-  for (const key of fit.keys) {
-    expect(key.top, `${key.name} starts inside the order panel: ${JSON.stringify(fit)}`).toBeGreaterThanOrEqual(fit.body.top - 0.5);
-    expect(key.bottom, `${key.name} ends inside the order panel's visible body: ${JSON.stringify(fit)}`).toBeLessThanOrEqual(
-      Math.min(fit.body.bottom, fit.window) + 0.5,
-    );
-    expect(key.own, `${key.name} is the one thing drawn at its centre: ${JSON.stringify(fit)}`).toBe(true);
-  }
-});
 
 // An order the venue refuses twice over, a price outside its band and a size above its largest order: with both refusals
 // and the split offer showing, the ticket's fields keep a usable height and take a click, so the price can be moved to the
@@ -2355,5 +2361,89 @@ for (const [width, height] of DESK_SIZES) {
     await expect(ticket.getByTestId('venue-ticket-below-minimum')).toHaveText(
       'Under the venue’s smallest order: 0.00017 BTC, which is 10.00926 USDC at this price.',
     );
+  });
+}
+
+// The order ticket warns before Review when an order costs more margin than the account has free, at the two computer
+// sizes the redesign is drawn at: too big shows the warning and its Add money link in view with Review held; an order the
+// free margin covers, an order that only reduces, and an account whose balance could not be read show none.
+for (const [width, height] of [
+  [1710, 985],
+  [1440, 900],
+]) {
+  test(`desk at ${width}x${height}: the order ticket warns of short margin before Review, and only then`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await prepareDemoPage(page, {
+      signedIn: true,
+      node: node.url,
+      refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+    });
+    // TEST: 100 USDC of free perp margin, so a 1 BTC order is far past it and a 0.01 BTC one well inside.
+    let unread = false;
+    await page.route(/\/api\/v1\/venue\/balances(\?|$)/, (route) => {
+      const r = route.request();
+      if (unread) return route.fulfill({ status: 503, json: { code: 'venue.unavailable', message: 'The venue did not answer.' } });
+      const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn: true, now: DEMO_NOW });
+      if (!answer) return route.fallback();
+      const value = answer.json.value.map((b) => (b.asset === 'USDC-PERP' ? { ...b, free: '100', total: '100' } : b));
+      return route.fulfill({ status: answer.status, json: { ...answer.json, value } });
+    });
+    // TEST: the wallet signs each order, so Review is open without a trading session, and BTC-PERP publishes its fees, so
+    // the order's whole cost (margin plus the opening fee) and the free margin are known.
+    await page.route(/\/api\/v1\/venue\/status(\?|$)/, (route) => {
+      const r = route.request();
+      const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn: true, now: DEMO_NOW });
+      if (!answer) return route.fallback();
+      return route.fulfill({ status: answer.status, json: { ...answer.json, tradesSignedBy: 'owner_wallet' } });
+    });
+    await page.route(/\/api\/v1\/venue\/markets(\?|$)/, (route) => {
+      const r = route.request();
+      const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn: true, now: DEMO_NOW });
+      if (!answer) return route.fallback();
+      // The venue names the balance that backs a perpetual's margin, as the venue adapters do; the recording predates it.
+      const fees = { marginBalance: 'USDC-PERP', makerFeeBps: { known: true, value: '1' }, takerFeeBps: { known: true, value: '3' } };
+      const value = answer.json.value.map((m) => (m.symbol === 'BTC-PERP' ? { ...m, ...fees } : m));
+      return route.fulfill({ status: answer.status, json: { ...answer.json, value } });
+    });
+    await page.goto('/trade/perps');
+    await connectDemoWallet(page, { signedIn: true });
+    await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+
+    const ticket = page.getByTestId('perps-ticket');
+    const short = ticket.getByTestId('venue-margin-short');
+    const review = ticket.getByRole('button', { name: 'Review long' });
+    const size = ticket.getByRole('textbox', { name: /^Size/ });
+    await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill('59000');
+
+    // Too big: the warning names what is missing and offers Add money, in view, and Review waits.
+    await size.fill('1');
+    await expect(short).toBeVisible();
+    await short.scrollIntoViewIfNeeded();
+    await expect(short).toBeInViewport({ ratio: 1 });
+    await expect(short).toContainText(/Not enough margin for this order: it needs .+ more\./);
+    await expect(short.getByRole('link', { name: 'Add money' })).toHaveAttribute('href', '/trade/account');
+    await expect(review).toBeDisabled();
+
+    // Reduce-only: the order adds no margin, so nothing is held.
+    const reduceOnly = ticket.getByRole('checkbox', { name: 'Reduce-only' });
+    await reduceOnly.click();
+    await expect(short).toHaveCount(0);
+    await reduceOnly.click();
+    await expect(short).toBeVisible();
+
+    // Just affordable: the free margin covers it.
+    await size.fill('0.01');
+    await expect(short).toHaveCount(0);
+    await expect(review).toBeEnabled();
+
+    // The balance unread: an unknown is never read as zero, so the same too-big order is not held on it.
+    unread = true;
+    await page.reload();
+    await connectDemoWallet(page, { signedIn: true });
+    await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+    await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill('59000');
+    await size.fill('1');
+    await expect(review).toBeEnabled();
+    await expect(short).toHaveCount(0);
   });
 }
