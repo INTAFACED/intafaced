@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { withOwnerProof } from './identity-call-schemas.js';
 import { kycReasonCodeSchema } from './identity-kyc-cases.js';
 
 /**
@@ -43,17 +44,17 @@ export const appealSubmitInputSchema = z
 export type AppealSubmitInput = z.infer<typeof appealSubmitInputSchema>;
 
 /**
- * A staff-frozen person's appeal, filed signed out: the sign-in name and password prove the account (counted on the
- * sign-in lockout, the same answer for an unknown name and a wrong password), and the appeal names the staff freeze.
+ * A staff-frozen person's appeal, filed signed out: the sign-in name and the password or a passkey prove the account (a
+ * password counts on the sign-in lockout; the same answer for an unknown name and a wrong proof), and the appeal names the staff freeze.
  */
-export const appealSubmitSignedOutInputSchema = z
-  .object({
+export const appealSubmitSignedOutInputSchema = withOwnerProof(
+  {
     identifier: z.string().trim().min(1).max(320),
-    password: z.string().min(1).max(1024),
     text: z.string().trim().min(1).max(APPEAL_TEXT_MAX),
     clientRequestId: z.string().min(1).max(128),
-  })
-  .strict();
+  },
+  1024,
+);
 export type AppealSubmitSignedOutInput = z.infer<typeof appealSubmitSignedOutInputSchema>;
 
 /** The owner's words for a decision code; null when the code is no longer on the list. */
