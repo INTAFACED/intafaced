@@ -155,6 +155,13 @@ function build(host: ChartHost, series: readonly SeriesOut[], tickSize: string, 
   return drawn;
 }
 
+function keepingCandlesInView(host: ChartHost, redraw: () => void): void {
+  const scale = host.chart.timeScale();
+  const range = scale.getVisibleLogicalRange();
+  redraw();
+  if (range) scale.setVisibleLogicalRange(range);
+}
+
 function teardown(drawn: Drawn): void {
   const { host, apis, panes } = drawn;
   const { chart } = host;
@@ -197,7 +204,10 @@ export function useStudyDraw(
   useEffect(() => {
     const current = drawn.current;
     if (!host || series.length === 0) {
-      if (current) teardown(current);
+      if (current) {
+        if (current.host === host) keepingCandlesInView(host, () => teardown(current));
+        else teardown(current);
+      }
       drawn.current = null;
       return;
     }
@@ -211,8 +221,11 @@ export function useStudyDraw(
       }
       return;
     }
-    if (current) teardown(current);
-    drawn.current = build(host, series, tickSize, latest.current, marks);
+    const redraw = () => {
+      if (current) teardown(current);
+      drawn.current = build(host, series, tickSize, latest.current, marks);
+    };
+    keepingCandlesInView(host, redraw);
   }, [host, series, tickSize, onMainKey, look]);
   // Sizes, collapse and maximise: only the stretch factors change.
   useEffect(() => {
