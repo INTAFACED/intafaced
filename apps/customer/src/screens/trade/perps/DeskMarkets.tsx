@@ -11,6 +11,7 @@ import {
   PopoverContent,
   PopoverTrigger,
   SearchField,
+  Segmented,
   ToggleChips,
   type MenuItemSpec,
 } from '@intafaced/ui/lit';
@@ -38,6 +39,10 @@ import { BestPrice, DailyFigure, shownValue } from './market-figures';
 import { deskMarketsCopy } from './markets-copy';
 import { usePopover } from './popover';
 import {
+  FAVOURITES_LIST,
+  listOfTab,
+  MARKETS_TABS,
+  moversOf,
   PERPS_LIST,
   pressedSort,
   readRecent,
@@ -48,6 +53,8 @@ import {
   type DeskRow,
   type SearchFilter,
   type SearchHit,
+  tabOf,
+  type MarketsTab,
   type Tickers,
 } from './markets-logic';
 import './markets.css';
@@ -55,6 +62,10 @@ import './markets.css';
 type Lists = ReturnType<typeof useWatchlists>;
 
 const NO_TICKERS: Tickers = {};
+const TAB_WORDS = { all: 'All', favourites: 'Favourites', gainers: 'Gainers', losers: 'Losers' } as const satisfies Record<
+  MarketsTab,
+  string
+>;
 /** A signed move in the price's own digits ("+12.5"); null when unknown. */
 const signed = (change: string | null) =>
   change === null ? null : change.startsWith('-') ? `−${displayAmount(change.slice(1))}` : `+${displayAmount(change)}`;
@@ -102,17 +113,46 @@ export function DeskMarkets({
   const venue = status.venue.displayName;
 
   const saved = lists.status === 'ready' ? lists.value : [];
+  const tab = tabOf(listId);
+  const movers = tab === 'gainers' || tab === 'losers' ? tab : null;
+  const noOwnList = listId === FAVOURITES_LIST;
   const shown = saved.find((l) => l.id === listId) ?? null;
-  const [sort, setSort] = useTableSort(`watchlist:${shown?.id ?? PERPS_LIST}`);
-  const opening = listId !== PERPS_LIST && lists.status === 'loading';
-  const title = shown?.name ?? (opening ? t('New list name') : t('Perpetuals'));
-  const symbols = useMemo(() => (shown ? symbolsOf(shown) : opening ? [] : perps.map((m) => m.symbol)), [shown, opening, perps]);
+  const [sort, setSort] = useTableSort(`watchlist:${shown?.id ?? (movers ? listId : PERPS_LIST)}`);
+  const opening = tab === 'favourites' && !noOwnList && lists.status === 'loading';
+  const title =
+    shown?.name ??
+    (opening
+      ? t('New list name')
+      : movers === 'gainers'
+        ? t('Gainers')
+        : movers === 'losers'
+          ? t('Losers')
+          : noOwnList
+            ? t('Favourites')
+            : t('Perpetuals'));
+  const symbols = useMemo(
+    () => (shown ? symbolsOf(shown) : opening || noOwnList ? [] : perps.map((m) => m.symbol)),
+    [shown, opening, noOwnList, perps],
+  );
   const read = useVenueTickers();
   const tickers = useMemo(() => {
     const prices = venuePrices(read);
     return prices.status === 'ready' ? prices.data : NO_TICKERS;
   }, [read]);
-  const rows = useMemo(() => sortDeskRows(rowsOf(symbols, listing, tickers), sort), [symbols, listing, tickers, sort]);
+  const rows = useMemo(() => {
+    const listed = rowsOf(symbols, listing, tickers);
+    return movers ? moversOf(listed, movers, sort) : sortDeskRows(listed, sort);
+  }, [symbols, listing, tickers, sort, movers]);
+  const emptyNote =
+    movers === 'gainers'
+      ? t('No gainers', { venue })
+      : movers === 'losers'
+        ? t('No losers', { venue })
+        : noOwnList
+          ? userId === null
+            ? t('Favourites signed out')
+            : t('No favourites')
+          : t('Empty list');
   const addTarget = shown ?? saved[0] ?? null;
   const targetName = addTarget?.name ?? t('New list name');
 
@@ -216,6 +256,18 @@ export function DeskMarkets({
           </Button>
           {keys ? createPortal(searchKey, keys) : searchKey}
         </div>
+        <Segmented<MarketsTab>
+          className="pdm-tabs"
+          label={t('Market tabs')}
+          marks={{ 'data-testid': 'perps-markets-tabs' }}
+          options={MARKETS_TABS.map((value) => ({ value, label: t(TAB_WORDS[value]) }))}
+          value={tab}
+          onChange={(next) => {
+            setSwitching(false);
+            setNotice(null);
+            setListId(listOfTab(next, saved[0]?.id ?? null));
+          }}
+        />
         {switching ? (
           <ListMenu
             id={listMenu}
@@ -342,7 +394,7 @@ export function DeskMarkets({
             onSelect={pick}
             pickLabel={(r) => t('Contract on venue', { symbol: r.id, venue })}
             rowMarks={(r) => ({ 'data-symbol': r.id, 'data-kind': r.kind })}
-            empty={<p className="pdm-empty">{t('Empty list')}</p>}
+            empty={<p className="pdm-empty">{emptyNote}</p>}
             dense
             scroll
             mode="pro"

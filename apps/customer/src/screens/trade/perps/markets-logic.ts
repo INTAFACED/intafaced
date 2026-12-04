@@ -15,6 +15,52 @@ import { percentOf } from '../futures/venue-risk-logic';
 /** The list every person has: the perpetuals the venue lists here, in its order. Never stored, never edited. */
 export const PERPS_LIST = 'venue-perpetuals';
 
+/** The Markets panel's tabs: every perpetual, the person's own lists, and the day's risers and fallers among the perpetuals. */
+export type MarketsTab = 'all' | 'favourites' | 'gainers' | 'losers';
+export const MARKETS_TABS: readonly MarketsTab[] = ['all', 'favourites', 'gainers', 'losers'];
+/** The lists the Gainers and Losers tabs show, kept with the layout as a person's own list is; never stored as a watchlist. */
+export const GAINERS_LIST = 'venue-gainers';
+export const LOSERS_LIST = 'venue-losers';
+/** Favourites when the person has no list of their own yet: an empty list, never the venue's perpetuals. */
+export const FAVOURITES_LIST = 'own-favourites';
+
+/** The tab a kept list belongs to: the built-in lists name theirs; any other id is one of the person's own lists. */
+export function tabOf(list: string): MarketsTab {
+  return list === PERPS_LIST ? 'all' : list === GAINERS_LIST ? 'gainers' : list === LOSERS_LIST ? 'losers' : 'favourites';
+}
+
+/** The list a tab opens: Favourites opens the person's first list, or the empty Favourites while they have none. */
+export function listOfTab(tab: MarketsTab, ownFirst: string | null): string {
+  if (tab === 'all') return PERPS_LIST;
+  if (tab === 'gainers') return GAINERS_LIST;
+  if (tab === 'losers') return LOSERS_LIST;
+  return ownFirst ?? FAVOURITES_LIST;
+}
+
+/** A decimal as a scaled bigint, or null when it is missing or not a decimal. */
+const scaledOrNull = (value: string | null): bigint | null => {
+  if (value === null) return null;
+  try {
+    return parseAmount(value);
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * The day's movers: Gainers holds the rows whose 24 h change is above zero, Losers those below it; a row whose change the
+ * venue doesn't publish, or that hasn't moved, is in neither. Biggest move first, by the exact decimal, unless the person
+ * sorts by a header.
+ */
+export function moversOf(rows: readonly DeskRow[], tab: 'gainers' | 'losers', sort: SortState | null): DeskRow[] {
+  const moved = rows.filter((r) => {
+    const change = scaledOrNull(r.dayChangePct);
+    if (change === null) return false;
+    return tab === 'gainers' ? change > 0n : change < 0n;
+  });
+  return sortDeskRows(moved, sort ?? { columnId: 'dayChangePct', direction: tab === 'gainers' ? 'desc' : 'asc' });
+}
+
 /** One watchlist row: the kit's market row, with the venue's own figures behind it (plain decimals, for the sort). */
 export interface DeskRow extends MarketRow {
   /** The venue's market, or null for a saved symbol the venue doesn't list now. */
