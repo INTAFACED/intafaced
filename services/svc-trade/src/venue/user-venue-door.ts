@@ -441,6 +441,16 @@ const thrownBeforeSending = new WeakSet<object>();
 export function refusedBeforeSending(err: unknown): boolean {
   return typeof err === 'object' && err !== null && thrownBeforeSending.has(err);
 }
+/**
+ * This request's own copy of the error, marked: an error object several waiting requests share (the one venue connect,
+ * `venue()`) is never marked for a request that may have sent its action.
+ */
+function markedBeforeSending(error: unknown): unknown {
+  if (typeof error !== 'object' || error === null) return error;
+  const own: object = Object.create(Object.getPrototypeOf(error), Object.getOwnPropertyDescriptors(error));
+  thrownBeforeSending.add(own);
+  return own;
+}
 
 /** A sent action the venue definitely refused: it did nothing, and its key only ever replays that refusal. */
 function refusedApproval(row: StoredVenueAction): boolean {
@@ -2990,8 +3000,7 @@ export class UserVenueDoor {
         await assertSignatureRecovers(row.prepared, signature, this.deps.recoverSigner ?? recoverInThread);
         signed = await this.deps.store.signOnce(principal.userId, key, signature, this.deps.now());
       } catch (error) {
-        if (typeof error === 'object' && error !== null) thrownBeforeSending.add(error);
-        throw error;
+        throw markedBeforeSending(error);
       }
     }
     const p = signed.prepared;

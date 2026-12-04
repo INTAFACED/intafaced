@@ -12,7 +12,7 @@ import { HttpUserVenue } from './http-user-venue.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
-import { UserVenueDoor, type BuilderFeeValue } from './user-venue-door.js';
+import { UserVenueDoor, UserVenueDoorError, type BuilderFeeValue } from './user-venue-door.js';
 import { DailyLossGuard } from './daily-loss-limit.js';
 import { InMemoryDailyLossLimitStore } from './daily-loss-limit-store.js';
 import { attachUserVenueRoutes } from './user-venue-rest.js';
@@ -1247,6 +1247,56 @@ describe('/api/v1/venue/submit refused before anything is sent (#13001)', () => 
     expect(again.statusCode, again.body).toBe(200);
     expect(again.json().outcome).toMatchObject({ definite: true, accepted: true });
     expect((await sim.orderByClientId(account(), bid.cloid)).value).not.toBeNull();
+  });
+
+  it('one venue connect failing for two waiting submits marks only the never-sent one: the signed one may have been sent', async () => {
+    sim.deposit(account(), 'USDC', parseAmount('500'), 'chain:rest-not-sent:3');
+    const store = new InMemoryPreparedActionStore();
+    const sending = new UserVenueDoor({ ...doorDeps(), store, connect: switchable });
+    const prepare = (tag: string) =>
+      sending.prepare(USER, {
+        owner,
+        signer: { role: 'owner', address: owner },
+        intent: {
+          kind: 'place_order',
+          symbol: 'BTC-USDC',
+          side: 'buy',
+          type: 'limit',
+          amount: parseAmount('0.001'),
+          price: parseAmount('59000'),
+          timeInForce: 'GTC',
+          reduceOnly: false,
+          clientOrderKey: `order:${owner}:btc-usdc:shared-${tag}`,
+          builderFee: null,
+        },
+      });
+    const signOf = async (p: Awaited<ReturnType<typeof prepare>>) => ({
+      digest: p.prepared.digest,
+      signature: await key.signTypedData(p.prepared.typedData as TestVenueTypedData as Parameters<typeof key.signTypedData>[0]),
+      signedBy: owner,
+    });
+    // B is signed and sent, and the venue gives no answer: it may be live. A is prepared and never signed.
+    const b = await prepare('signed');
+    const bSignature = await signOf(b);
+    fault.sendNoAnswer = true;
+    await expect(sending.submit(USER, b.actionKey, bSignature)).rejects.toThrow(VenueRefusalError);
+    fault.sendNoAnswer = false;
+    const a = await prepare('unsigned');
+    const aSignature = await signOf(a);
+    // A second door on the same actions, its venue connect failing with one error object for every submit that waits on it.
+    const connecting = Promise.reject(new UserVenueDoorError('TEST: the venue connect failed', 'trade.public_agent_key_seed', 500));
+    connecting.catch(() => undefined);
+    await mount(new UserVenueDoor({ ...doorDeps(), store, connect: () => connecting }));
+    const both = Promise.all([
+      app.inject({ method: 'POST', url: '/api/v1/venue/submit', payload: { actionKey: a.actionKey, signature: aSignature } }),
+      app.inject({ method: 'POST', url: '/api/v1/venue/submit', payload: { actionKey: b.actionKey, signature: bSignature } }),
+    ]);
+    const [never, maybe] = await both;
+    expect(never.statusCode, never.body).toBe(500);
+    expect(never.json()).toMatchObject({ intafacedCode: 'trade.public_agent_key_seed', sent: false });
+    expect(maybe.statusCode, maybe.body).toBe(500);
+    expect(maybe.json().intafacedCode).toBe('trade.public_agent_key_seed');
+    expect(maybe.json()).not.toHaveProperty('sent');
   });
 
   it('a send the venue gave no answer to stays a 503 with no such word: it may have been sent', async () => {
