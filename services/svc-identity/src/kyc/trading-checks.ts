@@ -137,6 +137,14 @@ export function screeningCountry(recorded: string | null, submitted: string): st
   return onRecord;
 }
 
+/** The legal name as it is screened and kept, or `kyc.legal_name_invalid`. Sign-up asks before it makes the account. */
+export function assertLegalName(value: string): string {
+  const legalName = value.trim().replace(/\s+/g, ' ');
+  if (legalName.length < 2 || legalName.length > 200 || !/\p{L}/u.test(legalName))
+    throw new TradingCheckError('Enter your legal name as you use it.', 'kyc.legal_name_invalid');
+  return legalName;
+}
+
 export function tradingCheckKey(userId: string): string {
   return `kyc:trading-checks:${userId}`;
 }
@@ -186,9 +194,7 @@ export class TradingChecksDesk {
 
   async run(userId: string, input: { legalName: string; country: string; confirmed: boolean }): Promise<TradingChecksResult> {
     const key = this.requireKey();
-    const legalName = input.legalName.trim().replace(/\s+/g, ' ');
-    if (legalName.length < 2 || legalName.length > 200 || !/\p{L}/u.test(legalName))
-      throw new TradingCheckError('Enter your legal name as you use it.', 'kyc.legal_name_invalid');
+    const legalName = assertLegalName(input.legalName);
     const submitted = countryCode(input.country);
     if (!submitted) throw new TradingCheckError('Choose the country you live in from the list.', 'kyc.country_invalid');
     if (!input.confirmed) throw new TradingCheckError('Confirm the country you live in.', 'kyc.country_unconfirmed');

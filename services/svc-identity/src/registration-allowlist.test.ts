@@ -14,8 +14,9 @@ import { parseRegistrationAllowlist } from './registration-allowlist.js';
 const FLOW = '77777777-7777-4777-8777-777777777777';
 const anon: Context = { principal: null, service: null, region: 'DE', requestId: 'req-1' };
 const form = {
-  channel: 'email' as const,
-  handle: 'invited_one',
+  flowId: FLOW,
+  ticket: 'a-test-ticket-0123456789',
+  legalName: 'TEST Person',
   password: 'a-long-test-password',
   country: 'DE',
   dateOfBirth: '1990-05-01',
@@ -23,19 +24,11 @@ const form = {
 };
 const LIST = parseRegistrationAllowlist(' Invited@Example.com, second@example.com ');
 
-/** An auth whose confirm runs the router's admit check on `draftEmail` before "making" the account, as auth-service does. */
-function harness(options: { registrationOpen?: boolean; registrationAllowlist?: ReadonlySet<string> }, draftEmail = 'invited@example.com') {
+function harness(options: { registrationOpen?: boolean; registrationAllowlist?: ReadonlySet<string> }) {
   const made: string[] = [];
-  const started: string[] = [];
   const auth = partial<AuthService>({
-    signUpStart: vi.fn(async (input: { email: string }) => {
-      started.push(input.email);
-      return { accepted: true, next: 'confirm_email', flowId: FLOW, resendAfterSeconds: 60 };
-    }) as never,
-    signUpResend: vi.fn(async () => ({ accepted: true, next: 'confirm_email', flowId: FLOW, resendAfterSeconds: 60 })) as never,
-    signUpConfirm: vi.fn(async (input: { admit?: (email: string) => void }) => {
-      input.admit?.(draftEmail);
-      made.push(draftEmail);
+    signUpFinish: vi.fn(async (input: { details: { email: string } }) => {
+      made.push(input.details.email);
       return {
         session: {
           userId: '11111111-1111-4111-8111-111111111111',
@@ -45,13 +38,12 @@ function harness(options: { registrationOpen?: boolean; registrationAllowlist?: 
           expiresAt: new Date('2026-11-23T00:15:00.000Z'),
           mfaRequired: false,
         },
-        accountType: 'individual',
-        referrerId: null,
+        checked: { state: 'cleared' },
       };
     }) as never,
   });
   const api = createIdentityRouter(auth, {} as RankService, options).createCaller(anon);
-  return { api, made, started };
+  return { api, made };
 }
 
 const codeOf = (err: unknown) => (err as { code?: string }).code;
@@ -70,25 +62,16 @@ describe('REGISTRATION_EMAIL_ALLOWLIST parse', () => {
 });
 
 describe('closed registration with an invited list', () => {
-  it('an allowlisted address starts sign-up, whatever its case, and confirms into an account', async () => {
+  it('an allowlisted address makes its account, whatever its case', async () => {
     const h = harness({ registrationOpen: false, registrationAllowlist: LIST! });
-    await h.api.auth.signUpStart({ ...form, email: 'INVITED@example.com' });
-    expect(h.started).toEqual(['INVITED@example.com']);
-    await h.api.auth.signUpResend({ flowId: FLOW });
-    const done = await h.api.auth.signUpConfirm({ flowId: FLOW, code: '123456' });
+    const done = await h.api.auth.signUpFinish({ ...form, email: 'INVITED@example.com' });
     expect(done.accountType).toBe('individual');
-    expect(h.made).toEqual(['invited@example.com']);
+    expect(h.made).toEqual(['INVITED@example.com']);
   });
 
-  it('a non-listed address gets the existing closed refusal at start and nothing is sent', async () => {
+  it('a non-listed address gets the existing closed refusal and makes no account', async () => {
     const h = harness({ registrationOpen: false, registrationAllowlist: LIST! });
-    closed(await h.api.auth.signUpStart({ ...form, email: 'stranger@example.com' }).catch((e: unknown) => e));
-    expect(h.started).toEqual([]);
-  });
-
-  it('a non-listed draft (a code asked for while open) makes no account at confirm', async () => {
-    const h = harness({ registrationOpen: false, registrationAllowlist: LIST! }, 'stranger@example.com');
-    closed(await h.api.auth.signUpConfirm({ flowId: FLOW, code: '123456' }).catch((e: unknown) => e));
+    closed(await h.api.auth.signUpFinish({ ...form, email: 'stranger@example.com' }).catch((e: unknown) => e));
     expect(h.made).toEqual([]);
   });
 
@@ -104,27 +87,22 @@ describe('closed registration with an invited list', () => {
   it('closed with no list (or an empty one) refuses every door, listed or not', async () => {
     for (const registrationAllowlist of [undefined, new Set<string>()]) {
       const h = harness({ registrationOpen: false, ...(registrationAllowlist ? { registrationAllowlist } : {}) });
-      closed(await h.api.auth.signUpStart({ ...form, email: 'invited@example.com' }).catch((e: unknown) => e));
-      closed(await h.api.auth.signUpResend({ flowId: FLOW }).catch((e: unknown) => e));
-      closed(await h.api.auth.signUpConfirm({ flowId: FLOW, code: '123456' }).catch((e: unknown) => e));
-      expect(h.started).toEqual([]);
+      closed(await h.api.auth.signUpFinish({ ...form, email: 'invited@example.com' }).catch((e: unknown) => e));
       expect(h.made).toEqual([]);
     }
   });
 });
 
 describe('open registration ignores the list', () => {
-  it('a non-listed address signs up and confirms while REGISTRATION_OPEN=true', async () => {
-    const h = harness({ registrationOpen: true, registrationAllowlist: LIST! }, 'stranger@example.com');
-    await h.api.auth.signUpStart({ ...form, email: 'stranger@example.com' });
-    await h.api.auth.signUpConfirm({ flowId: FLOW, code: '123456' });
-    expect(h.started).toEqual(['stranger@example.com']);
+  it('a non-listed address signs up while REGISTRATION_OPEN=true', async () => {
+    const h = harness({ registrationOpen: true, registrationAllowlist: LIST! });
+    await h.api.auth.signUpFinish({ ...form, email: 'stranger@example.com' });
     expect(h.made).toEqual(['stranger@example.com']);
   });
 
   it('unset REGISTRATION_OPEN still refuses as unset, list or not', async () => {
     const h = harness({ registrationAllowlist: LIST! });
-    const err = await h.api.auth.signUpStart({ ...form, email: 'invited@example.com' }).catch((e: unknown) => e);
+    const err = await h.api.auth.signUpFinish({ ...form, email: 'invited@example.com' }).catch((e: unknown) => e);
     expect(codeOf(err)).toBe('PRECONDITION_FAILED');
     expect((err as Error).message).toContain('identity.registration_open_unset');
   });

@@ -257,7 +257,7 @@ test('gh files on this repo with the bug and beta labels and reads the issue num
 
 test('#12399: a failed sign-up and an app crash the front logged reach a builder as one issue each, never naming the tester', () => {
   const ev = (n, viewer, extra) => ({ time: min(n), viewer, ...extra });
-  const identity = (n, viewer, status, code) => ev(n, viewer, { msg: 'front.identity_failure', call: 'auth.signUpStart', status, code });
+  const identity = (n, viewer, status, code) => ev(n, viewer, { msg: 'front.identity_failure', call: 'auth.signUpFinish', status, code });
   const crash = (n, viewer) =>
     ev(n, viewer, { msg: 'front.client_error', kind: 'error', message: 'TypeError: boom (index.js:3:9)', where: '/trade' });
   const events = [
@@ -273,7 +273,7 @@ test('#12399: a failed sign-up and an app crash the front logged reach a builder
   assert.deepEqual(
     actions.map((a) => [a.kind, a.title]),
     [
-      ['open', "beta: a tester's identity call failed: auth.signUpStart answered 500 identity.signup_failed"],
+      ['open', "beta: a tester's identity call failed: auth.signUpFinish answered 500 identity.signup_failed"],
       ['open', 'beta: the app crashed on /trade: error'],
     ],
     "one issue per kind of trouble, a server error and a crash; a refusal the tester can act on is on the box only; the agents' own walks never",

@@ -88,22 +88,26 @@ async function codeFor(email, purpose) {
   throw new Error(`no ${purpose} code for ${email} in the TEST outbox`);
 }
 
-/** Sign up as the page does (auth.signUpStart, the mailed code, auth.signUpConfirm), then request Full. */
+/** Sign up as the app does (a code to the address, then the details), then request Full. */
 async function signUpAndRequestFull(p) {
-  const start = await ctx.edge.mutate('identity', 'auth.signUpStart', {
-    channel: 'email',
+  const start = await ctx.edge.mutate('identity', 'auth.loginCodeRequest', { identifier: p.email });
+  if (!data(start)?.flowId) throw new Error(`loginCodeRequest refused: ${gates.refusalText(start)}`);
+  const code = await codeFor(p.email, 'signup-code');
+  const proved = await ctx.edge.mutate('identity', 'auth.loginWithCode', { flowId: data(start).flowId, code });
+  if (!data(proved)?.ticket) throw new Error(`loginWithCode refused: ${gates.refusalText(proved)}`);
+  const done = await ctx.edge.mutate('identity', 'auth.signUpFinish', {
+    flowId: data(proved).flowId,
+    ticket: data(proved).ticket,
     handle: p.handle,
     email: p.email,
     password: p.password,
+    legalName: 'TEST Invited Person',
     country: 'DE',
     usPerson: false,
     dateOfBirth: '1990-05-01',
     accountType: 'individual',
   });
-  if (!data(start)?.flowId) throw new Error(`signUpStart refused: ${gates.refusalText(start)}`);
-  const code = await codeFor(p.email, 'signup-code');
-  const done = await ctx.edge.mutate('identity', 'auth.signUpConfirm', { flowId: data(start).flowId, code });
-  if (!data(done)?.accessToken) throw new Error(`signUpConfirm refused: ${gates.refusalText(done)}`);
+  if (!data(done)?.accessToken) throw new Error(`signUpFinish refused: ${gates.refusalText(done)}`);
   p.userId = data(done).userId;
   p.token = data(done).accessToken;
   const kyc = await ctx.edge.mutate('identity', 'kyc.submit', { tier: 'full', jurisdiction: 'ZZ' }, data(done).accessToken);

@@ -350,19 +350,24 @@ async function main(argv) {
       email: `hl-drive-${id}@local-test.invalid`,
       password: crypto.randomBytes(18).toString('base64url'),
     };
-    const start = await ctx.edge.mutate('identity', 'auth.signUpStart', {
-      channel: 'email',
+    const start = await ctx.edge.mutate('identity', 'auth.loginCodeRequest', { identifier: made.email });
+    if (!data(start)?.flowId) throw new DriveRefusal(`sign-up refused: ${gates.refusalText(start)}`);
+    const code = await codeFor(made.email, 'signup-code');
+    const proved = await native('auth.loginWithCode', { flowId: data(start).flowId, code });
+    if (!data(proved)?.ticket) throw new DriveRefusal(`sign-up code refused: ${gates.refusalText(proved)}`);
+    const done = await native('auth.signUpFinish', {
+      flowId: data(proved).flowId,
+      ticket: data(proved).ticket,
       handle: made.handle,
       email: made.email,
       password: made.password,
+      legalName: 'TEST Drive Person',
       country: 'DE',
       usPerson: false,
       dateOfBirth: '1990-05-01',
       accountType: 'individual',
     });
-    if (!data(start)?.flowId) throw new DriveRefusal(`sign-up refused: ${gates.refusalText(start)}`);
-    const done = await native('auth.signUpConfirm', { flowId: data(start).flowId, code: await codeFor(made.email, 'signup-code') });
-    if (!data(done)?.accessToken) throw new DriveRefusal(`sign-up confirm refused: ${gates.refusalText(done)}`);
+    if (!data(done)?.accessToken) throw new DriveRefusal(`sign-up details refused: ${gates.refusalText(done)}`);
     made.userId = data(done).userId;
     // The device key the sign-up issued, kept as a native client keeps it: each run signs in with it, no device step.
     made.deviceKey = data(done).deviceKey ?? null;

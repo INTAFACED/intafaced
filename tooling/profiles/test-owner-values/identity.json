@@ -266,11 +266,6 @@
       "value": "500",
       "note": "TEST: email-confirmation mails per caller address an hour, sized so local/CI journeys sharing loopback do not collide. Not an owner limit."
     },
-    "IDENTITY_SIGNUP_SOURCE_REQUEST_MAX": {
-      "service": "identity",
-      "value": "500",
-      "note": "TEST: sign-ups and resends per caller address an hour, sized so local/CI journeys sharing loopback do not collide. Not an owner limit."
-    },
     "IDENTITY_PASSWORD_RESET_TTL_SECONDS": {
       "service": "identity",
       "value": "600",

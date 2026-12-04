@@ -73,19 +73,23 @@ function world({ wallets = {}, funderFree = '286', dispatchFails = 0, crashOnDis
 }
 const cand = (userId, token = alice) => ({ userId, email: `${token}.${userId}@local-test.invalid`, token });
 
-test('only an invited account holding Full, with no send yet and under the per-person cap, is a candidate', () => {
+test('only an invited account cleared to trade, with no send yet and under the per-person cap, is a candidate', () => {
   const users = [
     { id: 'u1', email: `${alice}.1@local-test.invalid` },
     { id: 'u2', email: `${bob}.1@local-test.invalid` }, // uninvited
-    { id: 'u3', email: `${alice}.3@local-test.invalid` }, // unverified
+    { id: 'u3', email: `${alice}.3@local-test.invalid` }, // cleared by the trading checks alone (a basic record)
+    { id: 'u5', email: `${alice}.5@local-test.invalid` }, // held, or not checked
     { id: 'u4', email: 'pubx@local-test.invalid' }, // made on the box
   ];
   const approved = new Map([...full('u1', 'u2', 'u4'), ['u3', new Set(['basic'])]]);
   assert.deepEqual(
     testnetCandidates({ users, approved, tokens, accounts: {} }).map((c) => c.userId),
-    ['u1'],
+    ['u1', 'u3'],
   );
-  assert.deepEqual(testnetCandidates({ users, approved, tokens, accounts: { k: { userId: 'u1', token: alice } } }), []);
+  assert.deepEqual(
+    testnetCandidates({ users, approved, tokens, accounts: { k: { userId: 'u1', token: alice } } }).map((c) => c.userId),
+    ['u3'],
+  );
   // The cap counts every record the person's accounts hold, sent or not; accounts with no record take no place under it,
   // so a person's earlier accounts that never made a wallet don't shut out a later one.
   const many = Array.from({ length: 6 }, (_, i) => ({ id: `m${i}`, email: `${alice}.${i}@local-test.invalid` }));

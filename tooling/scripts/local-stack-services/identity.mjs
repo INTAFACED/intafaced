@@ -167,17 +167,10 @@ const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_OR
     TEST_AGE_DOOR: 'on',
     IDENTITY_EMAIL_CONFIRM_CODE_MAX_ATTEMPTS: '5',
     // LOCAL TEST ONLY. Sign-up refuses until the owner publishes its numbers (I-signin-sessions-18,
-    // I-kyc-compliance-06). These are for this stack, not owner decisions: a code lives 10 minutes, five wrong
-    // codes lock it, a new code after 30 seconds, ten sign-ups per address an hour. AQ is closed so the
+    // I-kyc-compliance-06). These are for this stack, not owner decisions. AQ is closed so the
     // journey can show the per-country switch refusing; it says nothing about any real country.
     IDENTITY_FLOW_SUBJECT_KEY: secrets.identityFlowSubject,
     IDENTITY_SIGNUP_MIN_AGE_YEARS: '18',
-    IDENTITY_SIGNUP_CODE_TTL_SECONDS: '600',
-    IDENTITY_SIGNUP_CODE_MAX_ATTEMPTS: '5',
-    IDENTITY_SIGNUP_RESEND_SECONDS: '30',
-    IDENTITY_SIGNUP_REQUEST_MAX: '10',
-    IDENTITY_SIGNUP_REQUEST_WINDOW_SECONDS: '3600',
-    IDENTITY_SIGNUP_SOURCE_REQUEST_MAX: testValue('IDENTITY_SIGNUP_SOURCE_REQUEST_MAX'),
     IDENTITY_SIGNUP_CLOSED_COUNTRIES: 'AQ',
     // Sign-in by a mailed code (J-identity-02 #3): TEST values from the profile file, not owner decisions.
     IDENTITY_LOGIN_CODE_TTL_SECONDS: testValue('IDENTITY_LOGIN_CODE_TTL_SECONDS'),

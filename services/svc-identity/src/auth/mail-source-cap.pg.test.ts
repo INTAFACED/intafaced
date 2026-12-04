@@ -97,20 +97,7 @@ if (!available) {
     'INTAFACED_UNSIGNED_SANCTIONS_ROWS',
   ];
 
-  const signUpForm = (over: Record<string, unknown> = {}) => {
-    const handle = unique();
-    return {
-      channel: 'email' as const,
-      handle,
-      email: `${handle}@example.com`,
-      password: PASSWORD,
-      country: 'DE',
-      usPerson: false,
-      dateOfBirth: '1990-05-01',
-      accountType: 'individual' as const,
-      ...over,
-    };
-  };
+  const newAddress = () => `${unique()}@example.com`;
 
   const register = async () => {
     const handle = unique();
@@ -132,17 +119,6 @@ if (!available) {
       retryAfterSeconds: err!.cause?.details?.retryAfterSeconds,
     };
   };
-
-  const signUpPolicy = (sourceRequestMax: number | undefined) => ({
-    minAgeYears: 18,
-    codeTtlSeconds: 600,
-    maxAttempts: 3,
-    resendSeconds: 60,
-    requestMax: 10,
-    requestWindowSeconds: WINDOW_SECONDS,
-    sourceRequestMax,
-    closedCountries: ['AQ'] as const,
-  });
 
   const emailConfirmPolicy = (sourceRateMax: number | undefined) => ({
     mail,
@@ -190,7 +166,6 @@ if (!available) {
     auth.usePasswordResetTtl(900);
     auth.usePasswordResetPolicy(resetPolicy(2));
     auth.useEmailConfirmation(emailConfirmPolicy(2));
-    auth.useSignUpPolicy(signUpPolicy(2));
     auth.useLoginCodePolicy(loginCodePolicy(2));
     auth.useMailRelayTrigger(async () => void (await auth.drainMailOutbox()));
     auth.usePasswordResetClock(() => new Date(nowMs));
@@ -212,31 +187,33 @@ if (!available) {
       const callerA = '203.0.113.10';
       const callerB = '198.51.100.11';
 
-      await from(callerA, () => anon().auth.signUpStart(signUpForm()));
+      await from(callerA, () => anon().auth.loginCodeRequest({ identifier: newAddress() }));
       nowMs += 10_000;
-      await from(callerA, () => anon().auth.signUpStart(signUpForm()));
+      await from(callerA, () => anon().auth.loginCodeRequest({ identifier: newAddress() }));
       nowMs += 10_000;
 
       // Third distinct target from the same caller (and its IPv4-mapped IPv6 spelling) is refused.
-      const capped = await from(callerA, () => refusal(anon().auth.signUpStart(signUpForm())));
+      const capped = await from(callerA, () => refusal(anon().auth.loginCodeRequest({ identifier: newAddress() })));
       expect(capped).toMatchObject({ trpc: 'TOO_MANY_REQUESTS', code: 'auth.too_many_attempts' });
       expect(capped.retryAfterSeconds).toBe(WINDOW_SECONDS - 20);
 
-      const mapped = await from(`::ffff:${callerA}`, () => refusal(anon().auth.signUpStart(signUpForm())));
+      const mapped = await from(`::ffff:${callerA}`, () => refusal(anon().auth.loginCodeRequest({ identifier: newAddress() })));
       expect(mapped).toMatchObject({ trpc: 'TOO_MANY_REQUESTS', code: 'auth.too_many_attempts' });
       expect(sent).toHaveLength(2);
 
       // A different caller is unaffected; its start + resend fill its own cap of 2.
-      const started = await from(callerB, () => anon().auth.signUpStart(signUpForm()));
+      const started = await from(callerB, () => anon().auth.loginCodeRequest({ identifier: newAddress() }));
       nowMs += 61_000;
-      await from(callerB, () => anon().auth.signUpResend({ flowId: started.flowId }));
-      const callerBCapped = await from(callerB, () => refusal(anon().auth.signUpStart(signUpForm())));
+      await from(callerB, () => anon().auth.loginCodeResend({ flowId: started.flowId }));
+      const callerBCapped = await from(callerB, () => refusal(anon().auth.loginCodeRequest({ identifier: newAddress() })));
       expect(callerBCapped).toMatchObject({ trpc: 'TOO_MANY_REQUESTS', code: 'auth.too_many_attempts' });
       expect(sent).toHaveLength(4);
 
       // After the window passes, caller A can sign up again.
       nowMs = T0 + WINDOW_SECONDS * 1000 + 1_000;
-      await expect(from(callerA, () => anon().auth.signUpStart(signUpForm()))).resolves.toMatchObject({ accepted: true });
+      await expect(from(callerA, () => anon().auth.loginCodeRequest({ identifier: newAddress() }))).resolves.toMatchObject({
+        accepted: true,
+      });
 
       // Raw caller IP is never persisted in the source-attempt table (expired row for caller A was pruned on write).
       const attempts = await db.sql`SELECT * FROM mail_source_attempts`;
@@ -287,7 +264,8 @@ if (!available) {
         code: 'auth.too_many_attempts',
         retryAfterSeconds: WINDOW_SECONDS - 20,
       });
-      expect(sent).toHaveLength(1);
+      // The unknown address is a new one, so it is mailed a sign-up code.
+      expect(sent).toHaveLength(2);
 
       // Another caller fills its cap with one request + one resend.
       const flow = await from('198.51.100.31', () => anon().auth.loginCodeRequest({ identifier: u2.email }));
@@ -325,9 +303,6 @@ if (!available) {
     it('refuses every mail-sending door when its owner-set per-source cap is blank', async () => {
       const u = await register();
       const api = await asUser(u.accessToken);
-
-      auth.useSignUpPolicy(signUpPolicy(undefined));
-      expect((await from('203.0.113.50', () => refusal(anon().auth.signUpStart(signUpForm())))).code).toBe('identity.signup_unwired');
 
       auth.useEmailConfirmation(emailConfirmPolicy(undefined));
       expect((await from('203.0.113.50', () => refusal(api.auth.requestEmailConfirmation()))).code).toBe('auth.email_confirm_unwired');
