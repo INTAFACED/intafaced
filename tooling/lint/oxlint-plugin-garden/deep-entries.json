@@ -122,6 +122,7 @@
     "/recover-account",
     "/register",
     "/rulebook",
+    "/security",
     "/status",
     "/status/confirm",
     "/status/manage",
