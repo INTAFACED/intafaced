@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+import type { VenueUp } from '../venue-api';
+import type { RunAction } from './VenueKit';
 
 // Read-only venue screens take the trading wallet from `useTradingAddress()` (connected wallet, else the signed-in
 // person's made INTAFACED wallet), so a made wallet is read without asking to connect a browser wallet first. The journal
@@ -92,36 +94,47 @@ vi.mock('../../../data/hooks', async (original) => ({
   useSource: () => ({ status: 'loading' as const }),
 }));
 
-const { PositionsRoom } = await import('../positions/PositionsRoom');
+const { AllVenuesPositions } = await import('../positions/AllVenuesPositions');
+// The venue status the desk hands its Positions panel (the same venue as the mocked venue door's).
+const STATUS: VenueUp = {
+  enabled: true,
+  available: true,
+  venue: { id: 'test-hl', displayName: 'TEST venue', proofLevel: 'simulator' },
+  test: true,
+  chainId: 998,
+  builder: null,
+};
+const run: RunAction = () => new Promise(() => undefined);
+const positionsPanel = () => <AllVenuesPositions status={STATUS} run={run} />;
 
 describe('read-only venue rooms: one trading wallet hook (connected, else made INTAFACED wallet)', () => {
-  // A made wallet connected on another network than the venue signs on: reading signs nothing, so the room still
-  // draws the positions table (a panic flatten starts there), and only its actions wait for Switch network.
-  it('PositionsRoom reads positions for a made wallet connected on another network', () => {
+  // A made wallet connected on another network than the venue signs on: reading signs nothing, so the desk's Positions
+  // panel still draws the positions table (a panic flatten starts there), and only its actions wait for Switch network.
+  it('the Positions panel (All venues) reads positions for a made wallet connected on another network', () => {
     walletState.connected = MADE;
     walletState.wrongNetwork = true;
     walletState.made = MADE;
     walletState.polledKeys = [];
-    const html = renderToString(<PositionsRoom path="/trade/positions" />);
+    const html = renderToString(positionsPanel());
     walletState.wrongNetwork = false;
     expect(html).not.toContain('Connect the wallet that owns your venue accounts to see their positions.');
     expect(html).toContain('data-testid="positions-all"');
     expect(walletState.polledKeys.some((k) => k.startsWith(`positions:${MADE}:`))).toBe(true);
   });
 
-  it('PositionsRoom reads positions for a made INTAFACED wallet with no browser wallet connected', () => {
+  it('the Positions panel (All venues) reads positions for a made INTAFACED wallet with no browser wallet connected', () => {
     walletState.connected = null;
     walletState.made = MADE;
     walletState.polledKeys = [];
-    const html = renderToString(<PositionsRoom path="/trade/positions" />);
+    const html = renderToString(positionsPanel());
     expect(html).toContain('data-testid="positions-all"');
     expect(walletState.polledKeys.some((k) => k.startsWith(`positions:${MADE}:`))).toBe(true);
   });
 
-  it('PositionsRoom asks to connect only when there is no trading wallet at all', () => {
+  it('the Positions panel (All venues) asks to connect only when there is no trading wallet at all', () => {
     walletState.connected = null;
     walletState.made = null;
-    const html = renderToString(<PositionsRoom path="/trade/positions" />);
+    const html = renderToString(positionsPanel());
     expect(html).toContain('Connect the wallet that owns your venue accounts to see their positions.');
   });
 });
