@@ -1,4 +1,4 @@
-import { abs, add, compare, div, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { abs, add, compare, div, max, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   VenueRefusalError,
   type AsOf,
@@ -14,13 +14,17 @@ import {
   type UserVenueBalance,
   type UserVenueFill,
   type UserVenueFundingPayment,
+  type UserVenueIsolatedMargin,
   type UserVenueLeverage,
   type UserVenueFunding,
   type UserVenueMarket,
   type UserVenueOrder,
   type UserVenueOrderRecord,
   type UserVenuePosition,
+  type UserVenueScheduledCancel,
   type UserVenueWithdrawal,
+  type ScheduleCancelIntent,
+  type VenueSubmitOutcome,
   VENUE_CANDLE_INTERVALS,
   type VenueBestPrices,
   type VenuePerpetualPrice,
@@ -56,6 +60,7 @@ import {
   type HlMarket,
   type HyperliquidTestnetOptions,
   type Json,
+  type ScheduledCancelRecord,
 } from './core.js';
 import {
   BUILDER_FEE_CAP_BPS,
@@ -65,7 +70,16 @@ import {
   unreadMarketTerms,
   type ReadMarketTerms,
 } from './market-terms.js';
-import { rateToBps, tenthsToBps, unit, MAX_PRICE_SIG_FIGS, PERP_MAX_DECIMALS, SPOT_MAX_DECIMALS } from './wire.js';
+import { rateToBps, tenthsToBps, toUsdInt, unit, MAX_PRICE_SIG_FIGS, PERP_MAX_DECIMALS, SPOT_MAX_DECIMALS } from './wire.js';
+
+/** The share of an isolated position's value its margin never goes below by a removal: "0.1 * total_position_value". */
+const REMOVAL_FLOOR_SHARE = parseAmount('0.1');
+
+/**
+ * How long after a scheduled cancel's time the venue's order history is read for what it cancelled: the venue fires in
+ * its next block after the time, and its history follows its own answer by a moment.
+ */
+const SCHEDULED_CANCEL_SETTLE_MS = 5_000;
 
 /** The venue's `userAbstraction` answers, as our account modes. */
 /** The `portfolio` read's perp-account series for each range. */
@@ -741,6 +755,59 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     return this.asOf(list);
   }
 
+  /**
+   * The account's scheduled cancel (J-cex-spot-07). Hyperliquid publishes no read of the schedule it holds, so the time
+   * is the one in the last `scheduleCancel` signed through this adapter that the venue accepted; an account with none
+   * signed here has none. While a signed change has no known answer, the schedule is not known, and the read refuses in
+   * words rather than guess. Once the time has passed, the venue's order history says what it cancelled then: the
+   * orders it lists as `scheduledCancel` from that time on (one `historicalOrders` read, kept).
+   */
+  async scheduledCancel(account: UserVenueAccount): Promise<AsOf<UserVenueScheduledCancel>> {
+    this.checkAccount(account);
+    const record = this.scheduledCancels.get(this.user(account));
+    if (!record) return this.asOf({ cancelsAt: null, lastFired: null });
+    if (record.inFlight)
+      throw refusal(
+        this.venue.id,
+        'venue_down',
+        "the venue's answer to the last scheduled cancel signed here is not known, and it publishes no read of the schedule: it is known again once one is answered",
+      );
+    const at = record.cancelsAt;
+    if (at !== null && this.clock().getTime() >= at.getTime() + SCHEDULED_CANCEL_SETTLE_MS) {
+      const raw = arr(await this.info({ type: 'historicalOrders', user: this.user(account) }), 'historical orders');
+      const fired = latestEntryPerOrder(raw).flatMap((e) =>
+        e.status === 'scheduledCancel' && typeof e.statusTimestamp === 'number' && e.statusTimestamp >= at.getTime()
+          ? [e.statusTimestamp]
+          : [],
+      );
+      if (fired.length > 0) {
+        const firedAt = Math.max(...fired);
+        record.lastFired = { firedAt: new Date(firedAt), canceled: fired.length };
+      }
+      record.cancelsAt = null;
+    }
+    return this.asOf({ cancelsAt: record.cancelsAt, lastFired: record.lastFired });
+  }
+
+  /** A signed scheduled cancel for `account` is about to go out: until it is answered, the schedule is not known. */
+  protected scheduledCancelSending(account: UserVenueAccount): void {
+    const key = this.user(account);
+    const record: ScheduledCancelRecord = this.scheduledCancels.get(key) ?? { cancelsAt: null, inFlight: false, lastFired: null };
+    record.inFlight = true;
+    this.scheduledCancels.set(key, record);
+  }
+
+  /**
+   * The venue's answer to a scheduled cancel: accepted, the schedule is the signed time (or none, removed); refused, it
+   * is as before; not definite, it stays not known.
+   */
+  protected scheduledCancelAnswered(account: UserVenueAccount, intent: ScheduleCancelIntent, outcome: VenueSubmitOutcome): void {
+    const record = this.scheduledCancels.get(this.user(account));
+    if (!record || !outcome.definite) return;
+    if (outcome.accepted) record.cancelsAt = intent.time === null ? null : new Date(intent.time);
+    record.inFlight = false;
+  }
+
   /** `fresh`: past a kept answer, to the venue (`info`). */
   async orderByClientId(account: UserVenueAccount, cloid: string, opts: { fresh?: boolean } = {}): Promise<AsOf<UserVenueOrder | null>> {
     const answer = obj(
@@ -1053,6 +1120,54 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       leverageBps: int(lev.value, 'leverage value') * BPS_PER_X,
       marginMode: lev.type === 'isolated' ? 'isolated' : 'cross',
     });
+  }
+
+  /**
+   * The open isolated position's margin on `symbol` and how much of it may be taken out (J-derivatives-06 #2 #3), from
+   * `clearinghouseState`: the position's `marginUsed` (its margin with its unrealised result: `rawUsd` plus its value),
+   * its `positionValue` at the mark and its leverage, and the account's `withdrawable` as what an addition may draw on.
+   * The venue's rule (its margining page, read 4 Dec 2026): a removal leaves at least
+   * `max(initial_margin_required, 0.1 * total_position_value)`, the initial margin being `position_size * mark_price /
+   * leverage`. The limit is rounded up and what may be taken out down, to the millionth the venue's `ntli` carries.
+   * A strict-isolated market takes no removal at all; the venue refuses one there in its own words.
+   */
+  async isolatedMargin(account: UserVenueAccount, symbol: string): Promise<AsOf<UserVenueIsolatedMargin>> {
+    const m = await this.market(symbol);
+    if (m.kind !== 'perpetual') throw refusal(this.venue.id, 'not_offered', `${symbol} is spot: it has no position margin`);
+    const state = obj(
+      await this.info({ type: 'clearinghouseState', user: this.user(account), ...(m.dex ? { dex: m.dex.name } : {}) }),
+      'clearinghouseState',
+    );
+    for (const ap of arr(state.assetPositions, 'assetPositions')) {
+      const p = obj(obj(ap, 'assetPosition').position, 'position');
+      if (str(p.coin, 'position coin') !== m.coin) continue;
+      const szi = amt(p.szi, 'szi');
+      if (szi === ZERO) break;
+      const lev = obj(p.leverage, 'position leverage');
+      if (lev.type !== 'isolated')
+        throw refusal(this.venue.id, 'venue_rejected', `the ${symbol} position is on cross margin: it has no margin of its own to change`);
+      const leverageX = int(lev.value, 'leverage value');
+      const margin = amt(p.marginUsed, 'marginUsed');
+      const value = amt(p.positionValue, 'positionValue');
+      const initial = div(value, parseAmount(String(leverageX)), 'ceil');
+      const minimumMargin = toUsdInt(max(initial, mul(value, REMOVAL_FLOOR_SHARE, 'ceil')), 'ceil');
+      return this.asOf(
+        {
+          symbol,
+          side: compare(szi, ZERO) > 0 ? 'long' : 'short',
+          size: abs(szi),
+          margin,
+          minimumMargin,
+          removable: toUsdInt(max(ZERO, sub(margin, minimumMargin)), 'floor'),
+          free: amt(state.withdrawable, 'withdrawable'),
+          asset: PERP_COLLATERAL_ASSET,
+          liquidationPrice: typeof p.liquidationPx === 'string' ? { known: true, value: parseAmount(p.liquidationPx) } : { known: false },
+          rule: `margin may be taken out only while what stays is at least the larger of the position's initial margin (its value at the mark over its ${leverageX}x leverage) and 10% of its value`,
+        },
+        typeof state.time === 'number' ? state.time : undefined,
+      );
+    }
+    throw refusal(this.venue.id, 'venue_rejected', `no isolated position is open on ${symbol}`);
   }
 }
 
