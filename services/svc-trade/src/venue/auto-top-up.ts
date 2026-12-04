@@ -500,13 +500,21 @@ export class VenueAutoTopUp {
 
   /**
    * Whether the venue applied this top-up's signed change, read by its nonce from the venue's own record. False on a
-   * confirmed miss, or on a venue that reads no such record (the top-up then stays `sending`, and the view says so). A
-   * change on record that is not this top-up is never taken as it.
+   * confirmed miss, and false when the record cannot be read: a venue that reads none (it leaves the read out, or refuses
+   * it `not_offered`) or one that is down now. Then the stored bytes are still re-sent under the same key, and until an
+   * answer settles it the top-up stays `sending` and the view says so. A change on record that is not this top-up is
+   * never taken as it.
    */
   private async appliedAtVenue(row: AutoTopUpAdd, nonce: string): Promise<boolean> {
     const venue = await this.deps.door.venue();
     if (venue.venue.id !== row.venueId || !venue.marginChange) return false;
-    const change = (await venue.marginChange({ venueId: row.venueId, owner: row.owner, subAccount: null }, nonce)).value;
+    let change: Awaited<ReturnType<NonNullable<UserVenue['marginChange']>>>['value'];
+    try {
+      change = (await venue.marginChange({ venueId: row.venueId, owner: row.owner, subAccount: null }, nonce)).value;
+    } catch (err) {
+      if (err instanceof VenueRefusalError) return false;
+      throw err;
+    }
     if (change === null) return false;
     if (change.symbol !== row.symbol || change.direction !== 'add' || compare(change.amount, row.amount) !== 0) {
       throw new Error(`the venue's margin change under nonce ${nonce} is not top-up ${row.changeKey}; nothing is settled`);

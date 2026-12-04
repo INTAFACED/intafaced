@@ -164,32 +164,41 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
   const view = () => engine.get(person, owner, ETH);
 
   /**
-   * The venue as Hyperliquid answers a lost reply to the top-up under `changeKey`. `applied`: the first send
-   * lands and its answer is lost, and every re-send is answered only "duplicate nonce" (`already_submitted`, never
-   * definite). `silent`: no send reaches the venue and none is answered. `readsDown` makes the venue's record of the
-   * change unreadable while it is set.
+   * The venue as Hyperliquid answers a lost reply to the top-up under `changeKey`. `applied`: the first send lands and
+   * its answer is lost, and every re-send is answered only "duplicate nonce" (`already_submitted`, never definite).
+   * `silent`: no send reaches the venue and none is answered. `answers`: sends reach the venue and are answered.
+   * `ctl.record` makes the venue's record of the change refuse to be read: `venue_down` (down now) or `not_offered` (a
+   * venue that keeps none, as Hyperliquid's server answers a read its adapter leaves out).
    */
   function venueLosing(changeKey: string, mode: 'applied' | 'silent') {
     const real = door.venue.bind(door);
-    const ctl = { readsDown: false, sends: 0 };
+    const ctl: { mode: 'applied' | 'silent' | 'answers'; record: 'read' | 'venue_down' | 'not_offered'; sends: number } = {
+      mode,
+      record: 'read',
+      sends: 0,
+    };
     const spy = vi.spyOn(door, 'venue').mockImplementation(async () => {
       const v = await real();
       const submit = async (prepared: PreparedVenueAction, signature: VenueSignature): Promise<VenueSubmitOutcome> => {
-        if (prepared.intent.kind !== 'update_isolated_margin' || prepared.intent.changeKey !== changeKey) {
+        if (prepared.intent.kind !== 'update_isolated_margin' || prepared.intent.changeKey !== changeKey || ctl.mode === 'answers') {
           return v.submit(prepared, signature);
         }
         ctl.sends += 1;
-        if (mode === 'silent') return { definite: false, reason: 'timeout' };
+        if (ctl.mode === 'silent') return { definite: false, reason: 'timeout' };
         await v.submit(prepared, signature);
         return ctl.sends === 1 ? { definite: false, reason: 'timeout' } : { definite: false, reason: 'already_submitted' };
       };
-      const marginChangeDown = async () => {
-        throw new VenueRefusalError({ venueId: v.venue.id, code: 'venue_down', detail: 'TEST: the venue did not answer' });
+      const recordRefused = async () => {
+        throw new VenueRefusalError({
+          venueId: v.venue.id,
+          code: ctl.record as 'venue_down' | 'not_offered',
+          detail: 'TEST: the record is not read',
+        });
       };
       return new Proxy(v, {
         get(target, prop) {
           if (prop === 'submit') return submit;
-          if (prop === 'marginChange' && ctl.readsDown) return marginChangeDown;
+          if (prop === 'marginChange' && ctl.record !== 'read') return recordRefused;
           const value: unknown = Reflect.get(target, prop, target);
           return typeof value === 'function' ? value.bind(target) : value;
         },
@@ -359,10 +368,10 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
     const lost = venueLosing(autoTopUpChangeKey(owner, ETH, 1), 'applied');
 
     // Crossing 1: the venue applies it, its answer is lost, and its record cannot be read yet: the top-up stays sending.
-    lost.ctl.readsDown = true;
+    lost.ctl.record = 'venue_down';
     await marginTo(sub(level, a('1')));
     await engine.tick();
-    lost.ctl.readsDown = false;
+    lost.ctl.record = 'read';
     expect(store.rows.map((r) => r.state)).toEqual(['sending']);
     expect((await position()).margin).toBe(add(start.margin, a('10')));
 
@@ -413,6 +422,28 @@ describe('venue auto top-up (J-derivatives-06 #4)', { timeout: 60_000 }, () => {
     // The venue answers again: the same signed bytes land once, and the top-up settles.
     silent.restore();
     await engine.tick();
+    expect(store.rows.map((r) => r.state)).toEqual(['added']);
+    expect((await position()).margin).toBe(add(start.margin, a('10')));
+    expect((await view()).setting).toMatchObject({ stopped: null });
+  });
+
+  it('on a venue that keeps no record of the change, a lost top-up is still sent again and settles from its answer', async () => {
+    await isolatedLong();
+    const start = await position();
+    const level = sub(start.withResult, a('20'));
+    await turnOn({ level, each: '10', cap: '50', permissionCap: '50' });
+    const venue = venueLosing(autoTopUpChangeKey(owner, ETH, 1), 'silent');
+    venue.ctl.record = 'not_offered';
+    await marginTo(sub(level, a('1')));
+    await engine.tick();
+    await engine.tick();
+    expect(store.rows.map((r) => r.state)).toEqual(['sending']);
+    expect((await view()).setting).toMatchObject({ stopped: 'unsettled' });
+
+    // The venue answers sends again but still keeps no record: the same signed bytes are sent once more and settle.
+    venue.ctl.mode = 'answers';
+    await engine.tick();
+    venue.restore();
     expect(store.rows.map((r) => r.state)).toEqual(['added']);
     expect((await position()).margin).toBe(add(start.margin, a('10')));
     expect((await view()).setting).toMatchObject({ stopped: null });
