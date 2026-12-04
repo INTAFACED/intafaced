@@ -5,9 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PROTOCOL_EMBEDDED_WALLET_STATUS, PROTOCOL_VENUE_WALLET_STATUS } from '@intafaced/contracts/protocol-wallet-procedures';
 import { createApiClient } from '../../shared/api';
 
-// #13182: when the wallet read fails, Try again on /wallet/venue and /wallet/embedded reads again on the page the person
-// is on. It was a link to that same page, which pushed the same URL, so nothing re-read and only a browser reload
-// recovered. Every read here goes through the real API client and is answered 502, which the client names `unreachable`.
+// When the wallet read fails, Try again on /wallet/venue and /wallet/embedded reads again on the page the person is on:
+// a link to that same page pushes the same URL and reads nothing. Every read here goes through the real API client and
+// is answered 502, which the client names `unreachable`.
 const reads = vi.hoisted(() => ({ paths: [] as string[] }));
 const api = vi.hoisted(() => ({ client: null as unknown }));
 
@@ -55,13 +55,11 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
-async function mount(node: React.ReactNode) {
+async function mount(node: React.ReactNode, failed: string) {
   root = createRoot(host);
   const mounted = root;
   await act(async () => mounted.render(node));
-  await settle();
-  await settle();
+  await vi.waitFor(() => expect(host.textContent).toContain(failed));
 }
 const statusReads = (path: string) => reads.paths.filter((p) => p.endsWith(path)).length;
 const VENUE_STATUS = PROTOCOL_VENUE_WALLET_STATUS.path;
@@ -70,31 +68,27 @@ const tryAgain = () => [...host.querySelectorAll('a')].find((a) => a.textContent
 
 describe('Try again after the wallet read fails reads again (#13182)', () => {
   it('/wallet/venue: the failed connections read says so, names no bare transport word, and Try again sends a new read', async () => {
-    await mount(<VenueWalletRoom />);
-    expect(host.textContent).toContain('Your wallet connections could not be read');
+    await mount(<VenueWalletRoom />, 'Your wallet connections could not be read');
     expect(host.querySelector('.lt-ref')).toBeNull();
     const before = statusReads(VENUE_STATUS);
     expect(before).toBeGreaterThan(0);
     const url = location.href;
     await act(async () => tryAgain().click());
-    await settle();
-    await settle();
-    expect(statusReads(VENUE_STATUS)).toBeGreaterThan(before);
+    await vi.waitFor(() => expect(statusReads(VENUE_STATUS)).toBeGreaterThan(before));
+    await vi.waitFor(() => expect(tryAgain()).toBeDefined());
     expect(location.href).toBe(url);
     expect(host.textContent).toContain('Your wallet connections could not be read');
   });
 
   it('/wallet/embedded: the failed wallet read says so, names no bare transport word, and Try again sends a new wallet read', async () => {
-    await mount(<EmbeddedWalletRoom />);
-    expect(host.textContent).toContain('Your wallet could not be read');
+    await mount(<EmbeddedWalletRoom />, 'Your wallet could not be read');
     expect(host.querySelector('.lt-ref')).toBeNull();
     const before = statusReads(EMBEDDED_STATUS);
     expect(before).toBeGreaterThan(0);
     const url = location.href;
     await act(async () => tryAgain().click());
-    await settle();
-    await settle();
-    expect(statusReads(EMBEDDED_STATUS)).toBeGreaterThan(before);
+    await vi.waitFor(() => expect(statusReads(EMBEDDED_STATUS)).toBeGreaterThan(before));
+    await vi.waitFor(() => expect(tryAgain()).toBeDefined());
     expect(location.href).toBe(url);
     expect(host.textContent).toContain('Your wallet could not be read');
   });

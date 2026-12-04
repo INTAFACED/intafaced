@@ -650,7 +650,7 @@ export function VenueWalletRoom() {
     if (status.resource.status === 'failed') return readFailedState(status.resource.failure, refusal, t, status.reload);
     if (refusal) return { kind: 'ready', partial: { missing: refusal } };
     return { kind: 'ready' };
-  }, [userId, status.resource, refusal, t]);
+  }, [userId, status.resource, status.reload, refusal, t]);
 
   const current = connection && !expired && !blocked ? 2 : message ? 1 : 0;
   const time = (iso: string) => localeDateTime(new Date(iso));
