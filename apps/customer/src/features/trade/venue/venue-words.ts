@@ -64,6 +64,7 @@ export function partialEnd(order: {
   filled: string;
 }): { filled: string; amount: string; unfilled: string } | null {
   if (!STATUSES_ENDING_UNFILLED_PART_CANCELLED.has(order.status)) return null;
+  if (typeof order.amount !== 'string' || typeof order.filled !== 'string') return null;
   const amount = parseAmount(order.amount);
   const filled = parseAmount(order.filled);
   if (filled <= 0n || filled >= amount) return null;
