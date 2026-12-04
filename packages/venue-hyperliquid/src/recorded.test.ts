@@ -199,6 +199,35 @@ describe('a recorded run of the venue journeys (hl-recorded)', () => {
     ).rejects.toBeInstanceOf(NotRecordedError);
   });
 
+  it('an order asked after just before its submit arrives is unknown, as the venue says; one the run never sends stays a miss', async () => {
+    const { recording } = await record();
+    const fetch = replayRecording(recording, { trader: replayKey.address });
+    const status = async (oid: string) => {
+      const body = JSON.stringify({ type: 'orderStatus', user: replayKey.address.toLowerCase(), oid });
+      const res = await fetch('https://api.hyperliquid-testnet.xyz/info', {
+        method: 'POST',
+        headers: {},
+        body,
+        signal: AbortSignal.timeout(1_000),
+      });
+      return JSON.parse(await res.text()) as unknown;
+    };
+    const cloid = venueClientOrderId(HL_TESTNET_VENUE_ID, 'order:replay-run:desk:10');
+    expect(await status(cloid)).toEqual({ status: 'unknownOid' });
+    expect(fetch.misses).toHaveLength(1);
+    const again = await steps(venueWith(fetch), replayKey, 'order:replay-run:desk:10');
+    expect(again.outcome.definite && again.outcome.accepted).toBe(true);
+    expect(fetch.misses).toEqual([]);
+    expect(await status(`0x${'d4'.repeat(16)}`)).toEqual({ status: 'unknownOid' });
+    expect(fetch.misses).toHaveLength(1);
+    // Once a write the recording lacks has carried an id, its status is refused, never "unknown".
+    const venue = venueWith(fetch);
+    const account = accountOf(replayKey);
+    const prepared = await venue.prepare(account, { role: 'owner', address: account.owner }, order('order:replay-run:desk:11', '1999'));
+    expect((await venue.submit(prepared, await sign(replayKey, prepared))).definite).toBe(false);
+    await expect(status(prepared.venueClientOrderId!)).rejects.toBeInstanceOf(NotRecordedError);
+  });
+
   it("only an account the replay was asked about before the run began is another account's; one first asked after is the run's", async () => {
     const { recording } = await record();
     const fetch = replayRecording(recording, { trader: replayKey.address });

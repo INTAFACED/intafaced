@@ -31,6 +31,9 @@ import type { FetchLike } from './core.js';
  * answers the epoch's last book. Such a write is the recorded one when each price that differs stands to the book the
  * replay last answered exactly as the recorded price stood to another book recorded in this epoch or the one before
  * (within one unit in the last place shown): the same rule on the same venue's book, from the other poll.
+ * The trader's status lookup (`orderStatus`) of a client order id no write has sent yet answers `unknownOid`, as the venue
+ * does: the app may ask after an order a moment before its submit arrives, which the live run need not have done. It stays
+ * a miss until the recorded write with that id arrives, so a lookup of an id the run never sends still fails the run.
  * A request with no answer is never sent on and never given another request's answer: the fetch throws
  * `NotRecordedError` (the adapter reads it as the venue down, or a submit's answer lost) and the request is kept in the
  * replay's `misses`, so a run can fail on it by name.
@@ -317,6 +320,8 @@ export function replayRecording(recording: HlRecording, opts: { trader?: string 
   const misses: ReplayMiss[] = [];
   /** Addresses asked about before the run's trader or any write came in: the stack's, not this run's. */
   const earlier = new Set<string>();
+  const sentCloids = new Set<string>();
+  const askedBeforeSent = new Map<ReplayMiss, string>();
   let started = false;
   let epoch = 0;
   /**
@@ -359,6 +364,7 @@ export function replayRecording(recording: HlRecording, opts: { trader?: string 
     if (!started && user !== null && ADDRESS_RE.test(user)) earlier.add(user);
     let found: HlRecordedCall | null = null;
     if (path === '/exchange') {
+      cloidsIn(request, sentCloids);
       const next = writes[epoch];
       if (next && (next.key === key || repriced(request, next))) {
         const pairs = new Map<string, string>();
@@ -366,6 +372,11 @@ export function replayRecording(recording: HlRecording, opts: { trader?: string 
         for (const [recorded, current] of pairs) {
           toCurrent.set(recorded, current);
           toRecorded.set(current, recorded);
+        }
+        for (const [miss, cloid] of askedBeforeSent) {
+          if (!toRecorded.has(cloid)) continue;
+          misses.splice(misses.indexOf(miss), 1);
+          askedBeforeSent.delete(miss);
         }
         epoch += 1;
         found = next.call;
@@ -376,7 +387,13 @@ export function replayRecording(recording: HlRecording, opts: { trader?: string 
     }
     if (!found) {
       const otherAccount = user !== null && earlier.has(user) && !named.has(user);
-      misses.push({ path, epoch, key, otherAccount });
+      const miss = { path, epoch, key, otherAccount };
+      misses.push(miss);
+      const cloid = user === TRADER && isRecord(request) && request.type === 'orderStatus' ? String(request.oid).toLowerCase() : '';
+      if (CLOID_RE.test(cloid) && !sentCloids.has(cloid)) {
+        askedBeforeSent.set(miss, cloid);
+        return { ok: true, status: 200, text: async () => JSON.stringify({ status: 'unknownOid' }) };
+      }
       throw new NotRecordedError(path, request);
     }
     const swapped = swapNumbers(
