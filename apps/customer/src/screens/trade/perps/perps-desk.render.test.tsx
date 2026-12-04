@@ -426,9 +426,15 @@ describe('/trade/perps, the new perp desk', () => {
     render(perps());
     // The desk's ticket opens on Limit, as the redesign does; today's opens on Market, so its worst price is one press away.
     const shownOnLimit = shownToday.filter((e) => found(host, e));
-    press([...host.querySelectorAll('[data-testid="venue-order-types"] button')].find((b) => b.textContent === 'Market'));
+    press(host.querySelector('[data-testid="venue-order-types"] [role="combobox"]'));
+    press([...host.querySelectorAll('[data-testid="venue-order-types"] [role="option"]')].find((o) => o.textContent === 'Market'));
+    // Today's resting types not offered are buttons; the desk lists them, refused, in its one Order type list.
+    press(host.querySelector('[data-testid="venue-order-types"] [role="combobox"]'));
+    const listed = [...host.querySelectorAll('[data-testid="venue-order-types"] [role="option"][aria-disabled="true"]')].map(
+      (o) => o.textContent ?? '',
+    );
     const missing = shownToday
-      .filter((e) => !found(host, e) && !shownOnLimit.includes(e))
+      .filter((e) => !found(host, e) && !shownOnLimit.includes(e) && !listed.some((o) => e.name && o.startsWith(`${e.name}:`)))
       .map((e) => `${e.kind} ${e.role ?? ''} ${e.name ?? ''}`.trim());
     expect(missing).toEqual([]);
     // Not vacuous: the desk's own widgets carry a good share of the contract's names.
@@ -1116,11 +1122,13 @@ describe("/trade/perps's panel gallery", () => {
 describe('/trade/perps, its settings on the desk', () => {
   const cell = (name: string) =>
     host.querySelector(`[data-testid="venue-blotter"] [data-symbol="BTC-PERP"] [data-cell="${name}"]`)?.textContent;
+  // The desk chooses from its Order type list; today's desk keeps a button per type.
   const limit = () => {
-    const button = [...host.querySelectorAll<HTMLButtonElement>('[data-testid="venue-ticket"] button')].find(
-      (b) => b.textContent === 'Limit',
-    );
-    act(() => button!.click());
+    const types = host.querySelector('[data-testid="venue-ticket"] [data-testid="venue-order-types"]')!;
+    const list = types.querySelector<HTMLButtonElement>('[role="combobox"]');
+    if (!list) return act(() => [...types.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Limit')!.click());
+    act(() => list.click());
+    act(() => [...types.querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent === 'Limit')!.click());
   };
 
   it('privacy mode masks the positions’ profit or loss and margin on this desk, and nothing on today’s futures desk', () => {
@@ -1773,6 +1781,11 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     [...ticket().querySelectorAll<HTMLButtonElement>('button')].find((b) => labelOf(b) === name || b.textContent === name);
   const box = (testId: string) => ticket().querySelector<HTMLInputElement>(`[data-testid="${testId}"]`)!;
   const press = (name: string) => act(() => button(name)!.click());
+  const types = () => ticket().querySelector<HTMLElement>('[data-testid="venue-order-types"]')!;
+  const chooseType = (name: 'Limit' | 'Market') => {
+    act(() => types().querySelector<HTMLButtonElement>('[role="combobox"]')!.click());
+    act(() => [...types().querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent === name)!.click());
+  };
   const type = (el: HTMLInputElement, value: string) =>
     act(() => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, value);
@@ -1796,7 +1809,7 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
 
   it('steps Size by the lot size and the price by the tick size, digit for digit', () => {
     render(perps());
-    press('Limit');
+    chooseType('Limit');
     press('Increase size');
     expect(box('perps-ticket-size').value).toBe('0.01');
     press('Increase size');
@@ -1813,14 +1826,14 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
 
   it('shows the best bid and ask under the price’s words, and says when the venue has not answered', () => {
     render(perps());
-    press('Limit');
+    chooseType('Limit');
     expect(box('perps-ticket-price').closest('.lt-field')!.querySelector('small')!.textContent).toBe(
       'Bid and ask: the venue has not answered',
     );
     act(() => root!.unmount());
     mockState.best = { bid: '59999.9', ask: null };
     render(perps());
-    press('Limit');
+    chooseType('Limit');
     expect(box('perps-ticket-price').closest('.lt-field')!.querySelector('small')!.textContent).toBe('Bid 59,999.9 · Ask none');
   });
 
@@ -1828,7 +1841,7 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     mockState.best = { bid: '59999.9', ask: '60000.1' };
     mockState.balances = [{ asset: 'USDC', free: '3000', locked: '0', total: '3000' }];
     render(perps());
-    press('Limit');
+    chooseType('Limit');
     const cost = () => ticket().querySelector('[data-testid="perps-ticket-cost"]')!;
     const available = () => ticket().querySelector('[data-testid="perps-ticket-available"]')!;
     expect(available().textContent).toBe('Margin available 3,000 USDC');
@@ -1852,18 +1865,40 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     // No leverage known on this market yet: the cost waits for the review, never guessed.
     mockState.positions = [];
     render(perps());
-    press('Limit');
+    chooseType('Limit');
     type(box('perps-ticket-size'), '0.1');
     type(box('perps-ticket-price'), '60000');
     expect(cost().getAttribute('data-value')).toBeNull();
     expect(cost().textContent).toBe('At review');
   });
 
+  it('chooses the order type from one Order type list: the venue’s types, and the resting ones it does not offer listed and refused (#12898)', () => {
+    mockState.best = { bid: '59999.9', ask: '60000.1' };
+    render(perps());
+    expect(types().querySelectorAll('button[aria-pressed]')).toHaveLength(0);
+    const list = types().querySelector<HTMLButtonElement>('[role="combobox"]')!;
+    expect(list.getAttribute('aria-label')).toBe('Order type');
+    act(() => list.click());
+    const options = [...types().querySelectorAll<HTMLElement>('[role="option"]')];
+    expect(options.map((o) => [o.textContent, o.getAttribute('aria-disabled')])).toEqual([
+      ['Limit', null],
+      ['Market', null],
+      ['Stop: not offered by this venue', 'true'],
+      ['Take profit: not offered by this venue', 'true'],
+      ['Trailing stop: not offered by this venue', 'true'],
+    ]);
+    act(() => options[2]!.click());
+    expect(types().dataset.value).toBe('limit');
+    act(() => list.click());
+    chooseType('Market');
+    expect(types().dataset.value).toBe('market');
+  });
+
   it('opens on Limit with the best price it meets filled: the ask to buy, the bid to sell; the size stays blank; a typed price stays (#12898)', () => {
     mockState.best = { bid: '59999.9', ask: '60000.1' };
     render(perps());
-    const types = ticket().querySelector('[data-testid="venue-order-types"]')!;
-    expect([...types.querySelectorAll('[aria-pressed="true"]')].map((b) => b.textContent)).toEqual(['Limit']);
+    expect(types().dataset.value).toBe('limit');
+    expect(types().querySelector('[role="combobox"]')!.textContent).toBe('Limit');
     expect(box('perps-ticket-price').value).toBe('60000.1');
     expect(box('perps-ticket-size').value).toBe('');
     press('Short');
@@ -1882,7 +1917,7 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     mockState.best = { bid: '59999.9', ask: '60000.1' };
     mockState.balances = [{ asset: 'USDC', free: '600.6', locked: '0', total: '600.6' }];
     render(perps());
-    press('Limit');
+    chooseType('Limit');
     const short = () => ticket().querySelector('[data-testid="venue-margin-short"]');
     const review = () => button('Review long')!;
     type(box('perps-ticket-price'), '60000');
@@ -1903,7 +1938,7 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     act(() => root!.unmount());
     // A short against the held 0.5 long only reduces it: no new margin.
     render(perps());
-    press('Limit');
+    chooseType('Limit');
     press('Short');
     type(box('perps-ticket-price'), '60000');
     type(box('perps-ticket-size'), '0.5');
@@ -1913,7 +1948,7 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     // A balance the venue has not answered is not a zero one: nothing is held.
     mockState.balances = null;
     render(perps());
-    press('Limit');
+    chooseType('Limit');
     type(box('perps-ticket-price'), '60000');
     type(box('perps-ticket-size'), '0.11');
     expect(short()).toBeNull();
@@ -1927,7 +1962,7 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     mockState.positions = [];
     mockState.leverage = { symbol: 'BTC-PERP', leverageBps: 50_000, marginMode: 'isolated' };
     render(perps());
-    press('Limit');
+    chooseType('Limit');
     type(box('perps-ticket-size'), '0.01');
     type(box('perps-ticket-price'), '59000');
     const cost = ticket().querySelector('[data-testid="perps-ticket-cost"]')!;
@@ -1941,7 +1976,7 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
 
   it('a size or price off the lot or tick step typed in a stepper box is still refused at Review, naming the step; nothing is asked of the venue', async () => {
     render(perps());
-    press('Limit');
+    chooseType('Limit');
     type(box('perps-ticket-size'), '0.015');
     type(box('perps-ticket-price'), '60000');
     await act(async () => button('Review long')!.click());
@@ -1956,7 +1991,7 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
 
   it('Clear empties the size, the price, the exits and the label, and keeps the side and the order type; nothing is sent', () => {
     render(perps());
-    press('Limit');
+    chooseType('Limit');
     press('Short');
     type(box('perps-ticket-size'), '0.1');
     type(box('perps-ticket-price'), '60000');
@@ -1969,7 +2004,7 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     expect(field('Stop loss').value).toBe('');
     expect(field('Label').value).toBe('');
     expect(button('Review short')).toBeDefined();
-    expect(button('Limit')!.getAttribute('aria-pressed')).toBe('true');
+    expect(types().dataset.value).toBe('limit');
     expect(ticket().querySelector('[role="dialog"]')).toBeNull();
   });
 
@@ -2005,7 +2040,7 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
 
     await pressKey('KeyS', { shift: true });
     expect(button('Review short')).toBeDefined();
-    expect(button('Limit')!.getAttribute('aria-pressed')).toBe('true');
+    expect(types().dataset.value).toBe('limit');
     expect(box('perps-ticket-price').value).toBe('59999.9');
 
     const flatten = host.querySelector<HTMLButtonElement>('[data-testid="venue-flatten"] button')!;

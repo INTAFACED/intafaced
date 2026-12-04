@@ -883,7 +883,8 @@ test(`${J} outside: the wallet is a browser wallet for the rest of the app: Mone
     .first()
     .click();
   await ticket.getByRole('button', { name: 'Long', exact: true }).click();
-  await ticket.getByRole('button', { name: 'Limit', exact: true }).click();
+  await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
+  await ticket.getByRole('option', { name: 'Limit', exact: true }).click();
   await ticket.getByRole('textbox', { name: 'Size (BTC)', exact: true }).fill('0.001');
   await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill('59000');
   const asset = ticket.getByRole('combobox', { name: 'Margin asset', exact: true });
