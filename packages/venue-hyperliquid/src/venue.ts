@@ -683,10 +683,8 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
         return l1({ type: 'updateLeverage', asset: m.asset, isCross: intent.marginMode === 'cross', leverage });
       }
       case 'update_isolated_margin': {
-        // The venue's `updateIsolatedMargin` (exchange endpoint, "Update isolated margin", read 4 Dec 2026): `asset`,
-        // `isBuy` (true: "this parameter won't have any effect until hedge mode is introduced", as the Python SDK sends
-        // it), and `ntli`, the amount in millionths of a dollar, positive to add and negative to take out. Keys in that
-        // order: the hash depends on it, and `cross-check.ts` rebuilds the action from the library's own schema.
+        // isBuy is true: "this parameter won't have any effect until hedge mode is introduced", and ntli is signed millionths
+        // https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/exchange-endpoint#update-isolated-margin
         const m = await this.market(intent.symbol);
         if (m.kind !== 'perpetual') throw refusal(venueId, 'not_offered', `${m.symbol} is spot: it has no position margin`);
         const remove = intent.direction === 'remove';
@@ -698,8 +696,6 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
             'venue_rejected',
             `a margin change is a positive amount of at most ${USD_INT_DECIMALS} decimal places, got ${toWire(intent.amount)}`,
           );
-        // The position and the venue's limit, read before the wallet is asked to sign, and again at submit (which rebuilds
-        // this): a removal past the limit is refused in words and nothing is signed or sent.
         const now = (await this.isolatedMargin(account, intent.symbol)).value;
         if (remove && compare(intent.amount, now.removable) > 0)
           throw refusal(

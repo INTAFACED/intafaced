@@ -13,11 +13,11 @@ import {
 } from '@intafaced/venue-contracts';
 import { assertSigningAgrees, SigningCrossCheckError } from './cross-check.js';
 import { isBuiltIntent, NOT_OFFERED } from './not-offered.js';
-import { actionHash, l1TypedData, typedDataDigest, type L1TypedData } from './signing.js';
+import { actionHash, l1TypedData, type L1TypedData } from './signing.js';
 import { HL_TESTNET_VENUE_ID, HyperliquidTestnetUserVenue, PERP_COLLATERAL_ASSET, type FetchLike } from './venue.js';
 
 /**
- * Adding margin to, or taking it out of, an isolated position on the venue (J-derivatives-06 #2 #3; intafaced #13103):
+ * Adding margin to, or taking it out of, an isolated position on the venue (J-derivatives-06 #2 #3):
  * Hyperliquid's `updateIsolatedMargin` (exchange endpoint, "Update isolated margin": `asset`, `isBuy`, `ntli` "with 6
  * decimals, e.g. 1000000 for 1 usd"; the Python SDK sends `isBuy: True` and the signed `float_to_usd_int(amount)`), and
  * the read of how much may be taken out (margining page: `max(initial_margin_required, 0.1 * total_position_value)`).
@@ -132,7 +132,7 @@ async function refusedWith(promise: Promise<unknown>, code: VenueRefusalCode): P
   throw new Error(`expected a ${code} refusal`);
 }
 
-describe('the adapter builds update_isolated_margin (#13103)', () => {
+describe('the adapter builds update_isolated_margin', () => {
   it('is a kind the adapter builds, no longer one it refuses not_offered', () => {
     expect(Object.hasOwn(NOT_OFFERED, 'update_isolated_margin')).toBe(false);
     expect(isBuiltIntent(change('add', '1'))).toBe(true);
