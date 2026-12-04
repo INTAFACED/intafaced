@@ -108,6 +108,10 @@
           display: none;
         }
       }
+      /* the market table's head cells hold no words, only a line box as tall as Home's column names */
+      #boot-frame .lt-market-table th::before {
+        content: '\00a0';
+      }
       /* the range switch, empty at its drawn size (five short words in pills) */
       #boot-frame .bf-ranges {
         inline-size: 13.4286rem;
@@ -200,7 +204,7 @@
                   <div class="lt-market-table" data-loading="true">
                     <table class="lt-table" data-mode="simple">
                       <thead>
-                        <tr><th>&nbsp;</th><th>&nbsp;</th><th>&nbsp;</th><th>&nbsp;</th><th>&nbsp;</th></tr>
+                        <tr><th></th><th></th><th></th><th></th><th></th></tr>
                       </thead>
                       <tbody>
                       <tr>
