@@ -61,6 +61,8 @@ function lastPlace(host: CountdownHost, series: LabelledSeries): number | null {
   return price === undefined ? null : series.priceToCoordinate(price);
 }
 
+const DEFAULT_PRICE_SCALE = 'right';
+
 /** Where the countdown's own label is drawn among the price scale's; null when the chart draws no price label. */
 function labelPlace(host: CountdownHost): { top: number; width: number } | null {
   const width = host.main.priceScale().width();
@@ -68,9 +70,9 @@ function labelPlace(host: CountdownHost): { top: number; width: number } | null 
   const price = lastPlace(host, host.main);
   if (width === 0 || price === null || price < 0 || price > pane.height) return null;
   const own = { at: price + UNDER_PX, y: 0 };
-  const priceScale = host.main.options().priceScaleId;
+  const scaleOf = (series: LabelledSeries) => series.options().priceScaleId ?? DEFAULT_PRICE_SCALE;
   const inPane = host.chart.panes().find((one) => one.paneIndex() === pane.index);
-  const drawn = inPane?.getSeries().filter((one) => one.options().priceScaleId === priceScale) ?? [];
+  const drawn = inPane?.getSeries().filter((one) => scaleOf(one) === scaleOf(host.main)) ?? [];
   const labels = [own];
   for (const series of drawn.filter((one) => one.options().visible !== false)) {
     const last = series.options().lastValueVisible ? lastPlace(host, series) : null;
