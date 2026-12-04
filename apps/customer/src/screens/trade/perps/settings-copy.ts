@@ -39,7 +39,7 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Unit quote': 'Dollars (quote currency)',
   'Not chosen': 'The market’s own',
   'Orders note':
-    'Time in force applies to limit orders: a market order is always immediate or cancel. A choice the market does not offer falls back to the market’s own. The perpetual ticket starts with its amount in the unit chosen here and can switch it.',
+    'Time in force applies to limit orders: a market order is always immediate or cancel. A choice the market does not offer falls back to the market’s own. Each ticket starts with its amount in the unit chosen here and can switch it.',
   'Signed out': 'Kept on this device. Sign in to keep order defaults with your account.',
   Loading: 'Reading your settings…',
   'Read failed': 'Your settings could not be read.',
