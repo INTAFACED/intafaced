@@ -2,6 +2,7 @@ import { defineCopy } from '../../shared/i18n';
 
 // Price alerts in the Notifications centre. Plain words: no service names, no codes. Every switched-off control has its reason beside it.
 const en = {
+  deskAlerts: 'Open your alerts on the futures desk',
   deliveryLegend: 'Where this alert reaches you',
   deliveryInApp: 'In the app (always on)',
   deliveryEmail: 'Email',
@@ -339,6 +340,7 @@ const en = {
 } as const;
 
 const es = {
+  deskAlerts: 'Abre tus alertas en la mesa de futuros',
   deliveryLegend: 'Por dónde te llega esta alerta',
   deliveryInApp: 'En la aplicación (siempre activo)',
   deliveryEmail: 'Correo electrónico',
@@ -629,6 +631,7 @@ const es = {
 } as const;
 
 const fr = {
+  deskAlerts: 'Ouvrir vos alertes sur le poste de contrats à terme',
   deliveryLegend: 'Par où cette alerte vous parvient',
   deliveryInApp: 'Dans l’application (toujours actif)',
   deliveryEmail: 'E-mail',

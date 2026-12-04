@@ -410,6 +410,30 @@ describe('defaultChainFor — what index.ts actually gets', () => {
   });
 });
 
+describe('a watch-only live chain when the custody layer is off', () => {
+  it('prod with a chain node and custody off builds a live chain for payments to a business’s own wallet', async () => {
+    const build = () =>
+      defaultChainFor(
+        {
+          APP_ENV: 'prod',
+          LEDGER_CUSTODY_LAYER: 'off',
+          PAY_CRYPTO_RPC_URL: 'https://rpc.example',
+          PAY_CRYPTO_CHAIN_ID: '8453',
+          PAY_CRYPTO_ASSETS: 'ETH:native',
+          PAY_MIN_CONFIRMATIONS: '12',
+        },
+        new MemoryBroadcastStore(),
+      );
+    // No signer and no deposit source: building it must not refuse with pay.signer_unset.
+    expect(build).not.toThrow();
+    const chain = build();
+    expect(chain.posture).toBe('live');
+    await expect(chain.watchAddress('pay-1', 'ETH', '0x00000000000000000000000000000000000000aa')).resolves.toBeTruthy();
+    // Nothing here may hand out an address of ours while custody is off.
+    await expect(chain.acceptanceAddress('deposit-user:u1', 'ETH')).rejects.toThrow('pay.deposit_source_unset');
+  });
+});
+
 describe('shouldRegisterCardSandbox', () => {
   it('defaults on in dev/test and off in staging/prod', () => {
     expect(shouldRegisterCardSandbox({ APP_ENV: 'dev' })).toBe(true);

@@ -368,7 +368,8 @@
 :root [data-slot='dialog-content'] {
   border: 0;
   border-radius: var(--lit-radius-panel);
-  background: var(--lit-sheen), var(--lit-solid-bg);
+  --lt-ground: var(--lit-solid-bg);
+  background: var(--lit-sheen), var(--lt-ground);
   box-shadow:
     var(--lit-solid-lip),
     0 1.875rem 5rem -1.25rem var(--lit-scrim);
@@ -429,6 +430,8 @@
   --if-on-up: var(--lit-on-accent);
   --if-on-down: var(--lit-on-accent);
   --if-up-hover: color-mix(in srgb, var(--if-up) 88%, var(--lit-on-accent));
+  --if-vol-up: color-mix(in srgb, var(--if-up) 45%, var(--lit-page));
+  --if-vol-down: color-mix(in srgb, var(--if-down) 45%, var(--lit-page));
   --if-down-hover: color-mix(in srgb, var(--if-down) 88%, var(--lit-on-accent));
   --color-up-text: var(--if-up-text);
   --color-down-text: var(--if-down-text);

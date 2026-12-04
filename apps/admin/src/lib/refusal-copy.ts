@@ -907,6 +907,16 @@ const BY_CODE: Readonly<Record<string, Entry>> = {
     body: 'The edge address or the treasury credential is missing on this deployment, so nothing was sent.',
     next: 'Ask engineering to configure the console. Nothing was changed.',
   },
+  'admin.treasury_holder_unreadable': {
+    title: 'This console cannot tell whose treasury credential it holds',
+    body: 'A treasury change is recorded under the founder the treasury credential belongs to, and this console cannot read that founder from the credential. Nothing was sent rather than record the change under a name nobody checked.',
+    next: 'Issue the console a treasury credential that names its founder (a signed token with their id).',
+  },
+  'admin.treasury_holder_mismatch': {
+    title: 'Treasury changes go out under the treasury credential, which is not yours',
+    body: 'A treasury change is recorded under the founder the treasury credential belongs to. That is another founder on this console, so nothing was sent rather than record your change under their name.',
+    next: 'Ask the founder who holds the treasury credential to do this step, or have it issued to you. You can still approve their requests.',
+  },
   'edge.ledger_unreachable': {
     title: 'The edge cannot reach the ledger',
     body: 'svc-edge has no route to svc-ledger on this deployment, so nothing was sent to it.',

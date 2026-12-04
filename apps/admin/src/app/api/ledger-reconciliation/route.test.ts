@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminSessionError } from '@/lib/founder-session';
 import { CONTROL_ID, controlView } from '@/lib/ledger/reconciliation-fixtures.test-util';
 import { GET, POST } from './route';
+import { treasuryToken } from '@/testing/recon-alert-fixtures.test-util';
 
 const auth = vi.hoisted(() => ({ authorize: vi.fn<() => Promise<unknown>>() }));
 vi.mock('@/lib/founder-session', async (importOriginal) => ({
@@ -9,8 +10,10 @@ vi.mock('@/lib/founder-session', async (importOriginal) => ({
   authorizeAdminRequest: auth.authorize,
 }));
 
+const FOUNDER = '11111111-1111-4111-8111-111111111111';
+const TREASURY = treasuryToken(FOUNDER);
 const ctx = {
-  session: { userId: '11111111-1111-4111-8111-111111111111', accessToken: 'founder-access-token' },
+  session: { userId: FOUNDER, accessToken: 'founder-access-token' },
   config: { origin: 'https://admin.example', edgeUrl: 'http://edge:4000', key: Buffer.alloc(32, 1) },
 };
 const original = { ...process.env };
@@ -33,7 +36,7 @@ const post = (body: unknown) =>
 let fetchMock: ReturnType<typeof vi.fn>;
 beforeEach(() => {
   process.env.EDGE_URL = 'http://edge:4000';
-  process.env.ADMIN_TREASURY_TOKEN = 'isolated-treasury-token';
+  process.env.ADMIN_TREASURY_TOKEN = TREASURY;
   auth.authorize.mockResolvedValue(ctx);
   fetchMock = vi.fn();
   vi.stubGlobal('fetch', fetchMock);
@@ -87,7 +90,7 @@ describe('POST /api/ledger-reconciliation', () => {
     expect((await res.json()).control).toMatchObject({ id: CONTROL_ID, state: 'draft' });
     const [url, init] = fetchMock.mock.calls[0]!;
     expect(url).toBe('http://edge:4000/admin/ledger/reconciliation/controls');
-    expect((init as RequestInit).headers).toMatchObject({ authorization: 'Bearer isolated-treasury-token' });
+    expect((init as RequestInit).headers).toMatchObject({ authorization: `Bearer ${TREASURY}` });
     expect(JSON.parse((init as RequestInit).body as string)).toEqual(define);
   });
   it('updates at the update door', async () => {

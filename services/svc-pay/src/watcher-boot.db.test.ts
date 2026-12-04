@@ -61,7 +61,7 @@ async function freePort(): Promise<number> {
   });
 }
 
-type Posture = 'sandbox' | 'absent' | 'live';
+type Posture = 'sandbox' | 'absent' | 'live' | 'watch-only';
 
 /**
  * The chain for one posture, built from the same module instances the boot is about to load (so index.ts's
@@ -82,6 +82,21 @@ async function chainFor(posture: Posture) {
     const chain = defaultChainFor({ APP_ENV: 'prod' }, new MemoryBroadcastStore());
     expect(chain.constructor.name).toBe(UnconfiguredChain.name);
     return chain;
+  }
+  if (posture === 'watch-only') {
+    // Production with the custody layer off: no signer and no deposit source (posture.test.ts proves defaultChainFor builds
+    // exactly this from the settings). Built here from this boot's own module, as the live case is, for index.ts's instanceof.
+    const { EvmLiveChain } = await import('./rails/evm-chain.js');
+    const { parseEvmAssets } = await import('./rails/evm-assets.js');
+    return new EvmLiveChain({
+      rpcUrl: 'http://127.0.0.1:1',
+      chainId: 8453,
+      deposits: null,
+      signer: null,
+      assets: parseEvmAssets('ETH:native'),
+      broadcasts: new MemoryBroadcastStore(),
+      minConfirmations: 12,
+    });
   }
   const { TestnetDepositAddresses } = await import('./rails/deposit-source.js');
   const { EvmLiveChain } = await import('./rails/evm-chain.js');
@@ -157,5 +172,12 @@ describe('the chain watcher starts only on a live chain with the flag on', { tim
     // It is the one durable cursor store the boot built (index.db.test.ts: on the service database, and no memory one).
     expect(boot.cursors.length).toBeGreaterThan(0);
     expect(watchers[0]!.options.cursorStore).toBe(boot.cursors.at(-1));
+  });
+
+  it('the watch-only live chain production builds with the custody layer off starts the watcher too', async () => {
+    const { chain, watchers } = await bootWith('watch-only', 'true');
+    expect(watchers).toHaveLength(1);
+    expect(watchers[0]!.started).toBe(true);
+    expect(watchers[0]!.options.chain).toBe(chain);
   });
 });

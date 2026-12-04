@@ -6,6 +6,7 @@ import type { Context } from '@intafaced/contracts';
 import { formatAmount, InsufficientFundsError, parseAmount as amt } from '@intafaced/ledger-client';
 import { fetchRequestHandler } from '@trpc/server/adapters/fetch';
 import { createPayRouter } from './router.js';
+import { fenceSandboxKeyCalls } from './sandbox-key-routing.js';
 import { stubApprovalConsumer } from './action-approval-consume.js';
 import { MemoryDisputeCaseStore, defaultDisputeCaseStore } from './fraud/dispute-case.js';
 import { defaultFraudReviewQueue } from './fraud/review-queue.js';
@@ -63,6 +64,7 @@ async function ctx(
     userId?: string;
     apiKeyId?: string;
     stepUpScopes?: string[];
+    keyEnv?: 'live' | 'sandbox';
   } = {},
 ): Promise<Context> {
   const region = opts.region ?? 'DE';
@@ -77,6 +79,7 @@ async function ctx(
       mfa: opts.mfa ?? true,
       ...(opts.apiKeyId ? { apiKeyId: opts.apiKeyId } : {}),
       ...(opts.stepUpScopes ? { stepUpScopes: opts.stepUpScopes } : {}),
+      ...(opts.keyEnv ? { keyEnv: opts.keyEnv } : {}),
     },
     authConfig,
   );
@@ -2209,5 +2212,90 @@ describe('a stored pay scope is rechecked against the live owner grant', () => {
       },
     });
     await expect(team.merchant.me()).resolves.toMatchObject({ id: MERCHANT });
+  });
+});
+
+describe('the sandbox fence (#12767): a sandbox key never reaches a live merchant record', () => {
+  const sandboxKey = () => caller(['pay:read', 'pay:write', 'pay:refund'], { apiKeyId: 'k-sandbox-fence', keyEnv: 'sandbox' });
+  const LINK = '66666666-6666-4666-8666-666666666666';
+  const refusal = (p: Promise<unknown>) =>
+    p.then(
+      () => 'served',
+      (err: { code?: string; message?: string }) => `${err.code} ${err.message?.split(':')[0]}`,
+    );
+
+  /** One HTTP request to the tRPC door, through the context gate svc-pay's `index.ts` uses. */
+  const overHttp = async (path: string, input: unknown, keyEnv: 'live' | 'sandbox', method: 'GET' | 'POST' = 'GET') => {
+    const keyCtx = await ctx(['pay:read', 'pay:write', 'pay:refund'], { apiKeyId: 'k-fence', keyEnv });
+    const url = `http://localhost/trpc/${path}`;
+    const res = await fetchRequestHandler({
+      endpoint: '/trpc',
+      req:
+        method === 'GET'
+          ? new Request(`${url}?${path.includes(',') ? 'batch=1&' : ''}input=${encodeURIComponent(JSON.stringify(input))}`)
+          : new Request(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input) }),
+      router,
+      createContext: async ({ info }) => fenceSandboxKeyCalls(keyCtx, info.calls),
+    });
+    const body = (await res.json()) as { error?: { message: string } } | Array<{ error?: { message: string } }>;
+    const first = Array.isArray(body) ? body[0] : body;
+    return [res.status, first?.error?.message.split(':')[0] ?? 'served'];
+  };
+
+  it('refuses a sandbox key on every call that has no sandbox mode, before it runs', async () => {
+    const answers = {
+      balances: await overHttp('merchant.balances', { merchantId: MERCHANT, assetId: 'USDT' }, 'sandbox'),
+      listLinks: await overHttp('merchant.listLinks', { merchantId: MERCHANT, limit: 50 }, 'sandbox'),
+      getLink: await overHttp('merchant.getLink', { merchantId: MERCHANT, linkId: LINK }, 'sandbox'),
+      createLink: await overHttp('merchant.createLink', { merchantId: MERCHANT, label: 'TEST link' }, 'sandbox', 'POST'),
+      deactivateLink: await overHttp('merchant.deactivateLink', { merchantId: MERCHANT, linkId: LINK }, 'sandbox', 'POST'),
+      settlementList: await overHttp('settlement.list', { merchantId: MERCHANT, limit: 25 }, 'sandbox'),
+      settlementRelease: await overHttp('settlement.release', { settlementId: SETTLEMENT, reason: 'TEST' }, 'sandbox', 'POST'),
+      // A batch that hides one fenced call behind a payment call is refused whole.
+      batch: await overHttp(
+        'payment.get,merchant.balances',
+        { 0: { paymentId: PAYMENT }, 1: { merchantId: MERCHANT, assetId: 'USDT' } },
+        'sandbox',
+      ),
+    };
+    for (const [call, answer] of Object.entries(answers)) {
+      expect(answer, call).toEqual([403, 'pay.sandbox_key_refused']);
+    }
+    expect(stub.calls).toEqual([]);
+  });
+
+  it('lets a sandbox key make the payment calls, and a live key any call', async () => {
+    expect(await overHttp('payment.get', { paymentId: PAYMENT }, 'sandbox')).toEqual([200, 'served']);
+    expect(await overHttp('merchant.balances', { merchantId: MERCHANT, assetId: 'USDT' }, 'live')).toEqual([200, 'served']);
+  });
+
+  it('refuses a sandbox key a live payment and its history, and lists sandbox payments only', async () => {
+    const read = stub.service.getPayment.bind(stub.service);
+    const livePayment: PayService = Object.assign(Object.create(stub.service) as PayService, {
+      getPayment: async (id: string) => ({ ...(await read(id)), railAdapter: 'crypto-native' }),
+    });
+    router = createPayRouter(livePayment, rails, money.service);
+    const api = await sandboxKey();
+    expect(await refusal(api.payment.get({ paymentId: PAYMENT }))).toBe('FORBIDDEN pay.sandbox_looks_live');
+    expect(await refusal(api.payment.history({ paymentId: PAYMENT, limit: 50 }))).toBe('FORBIDDEN pay.sandbox_looks_live');
+    expect(await refusal(api.payment.authorize({ paymentId: PAYMENT }))).toBe('FORBIDDEN pay.sandbox_looks_live');
+    expect(await refusal(api.payment.capture({ paymentId: PAYMENT }))).toBe('FORBIDDEN pay.sandbox_looks_live');
+    expect(await refusal(api.payment.refund({ paymentId: PAYMENT, amount: '1', refundId: 'refund:fence:1' }))).toBe(
+      'FORBIDDEN pay.sandbox_looks_live',
+    );
+    expect(stub.calls.filter((c) => ['history', 'authorize', 'capture', 'refund'].includes(c.method))).toEqual([]);
+
+    await api.payment.list({ merchantId: MERCHANT, limit: 25 });
+    const listed = stub.calls.find((c) => c.method === 'listPayments')!.args[0] as { railMode?: string };
+    expect(listed.railMode).toBe('sandbox');
+  });
+
+  it('still serves a live key', async () => {
+    router = createPayRouter(stub.service, rails, money.service);
+    const live = await caller(['pay:read'], { apiKeyId: 'k-live-fence', keyEnv: 'live' });
+    expect(await live.merchant.balances({ merchantId: MERCHANT, assetId: 'USDT' })).toEqual({ clearing: '100.5', available: '97.5' });
+    await live.payment.list({ merchantId: MERCHANT, limit: 25 });
+    const listed = stub.calls.find((c) => c.method === 'listPayments')!.args[0] as { railMode?: string };
+    expect(listed.railMode).toBeUndefined();
   });
 });
