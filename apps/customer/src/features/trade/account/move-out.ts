@@ -13,3 +13,14 @@ export function moveOutRefusal(asked: string | null, withdrawable: string | null
   if (withdrawable === null) return 'unreported';
   return units > parseAmount(withdrawable) ? 'above' : null;
 }
+
+/**
+ * Why the money a venue pays out can't be forwarded to the partner's pay-in, or null when it can (INTAFACED/intafaced#13178):
+ * the wallet forwards what arrived on the pay-in's chain, so a withdrawal paid on another chain would wait in the person's
+ * wallet there, never reaching the partner. `undeclared` when the venue names no chain it pays on, `other` when it names
+ * one that is not the pay-in's. Read before the second factor, so nothing is signed or sent.
+ */
+export function payoutChainRefusal(withdrawalChainId: number | null, payInChainId: number): 'undeclared' | 'other' | null {
+  if (withdrawalChainId === null) return 'undeclared';
+  return withdrawalChainId === payInChainId ? null : 'other';
+}

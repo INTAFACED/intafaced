@@ -1,6 +1,6 @@
-import { publishLiveFigures, node, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { publishLiveFigures, node, showPart, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
-import { connectDemoWallet, LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
+import { LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
 
 useDemoNode();
 
@@ -15,8 +15,9 @@ test('desk at 390x844: phone market rows show Funding and Open interest figures 
   });
   await publishLiveFigures(page, { 'XSTD-PERP': { openInterest: '0' } });
   await page.goto('/trade/perps');
-  await connectDemoWallet(page, { signedIn: true });
+  await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+  await showPart(page, 'Markets');
 
   const markets = page.getByTestId('venue-contract-list');
   const sorts = markets.getByRole('group', { name: 'Sort the list' });

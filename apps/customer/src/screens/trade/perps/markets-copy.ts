@@ -95,4 +95,5 @@ export const deskMarketsCopy = defineCopy('trade.perps.markets', {
   'Value empty': 'The venue publishes no account value for this range.',
   'Value point': '{value} {asset} at {time}',
   'No wallet': 'Connect the wallet your venue account belongs to, and its equity shows here.',
+  'Move waits for wallet': 'Connect the wallet your venue account belongs to, and your trading account opens to move money.',
 });

@@ -123,6 +123,7 @@ const CASES: Array<{ name: string; patch: Partial<ChartLook>; drawn: (l: ChartLo
     expected: [false, true],
   },
   { name: 'openPositions', patch: { openPositions: false }, drawn: (l) => l.openPositions, expected: false },
+  { name: 'optionOrders', patch: { optionOrders: false }, drawn: (l) => l.optionOrders, expected: false },
   { name: 'pnlUnit', patch: { pnlUnit: 'percent' }, drawn: (l) => l.pnlUnit, expected: 'percent' },
   { name: 'stackLabels', patch: { stackLabels: false }, drawn: (l) => l.stackLabels, expected: false },
   {

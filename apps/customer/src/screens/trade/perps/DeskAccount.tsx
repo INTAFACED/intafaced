@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { ButtonLink, Menu, Segmented } from '@intafaced/ui/lit';
 import { TimeLine, subtractDecimals } from '@intafaced/ui/lit/templates';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { loadTradingAccountSheet } from '../../../features/trade';
+import { navigate, useLocation } from '../../../app/location';
 import { useUnverified } from '../../../features/trade/venue/public-reads';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import type { VenueUp } from '../../../features/trade/venue-api';
@@ -12,6 +14,7 @@ import { useBalance } from '../futures/desk-view';
 import { DeskDailyLoss } from '../../../features/trade/risk/DailyLossParts';
 import { counted, useDailyLoss } from '../../../features/trade/risk/daily-loss-source';
 import { ACCOUNT_RANGES, READ_OF, cutRange, type AccountRange } from './account-ranges';
+import { accountSheetAsked, accountSheetHref } from './account-sheet-address';
 import { DeskIcon } from './desk-icons';
 import { deskMarketsCopy } from './markets-copy';
 
@@ -52,6 +55,23 @@ export function AccountEdit({ container }: { container: React.RefObject<HTMLElem
   );
 }
 
+const TradingAccountSheet = lazy(() => loadTradingAccountSheet().then((m) => ({ default: m.TradingAccountSheet })));
+
+/**
+ * The trading account's move-money sheet over the desk (deposit, withdraw, and moves between spot and perps, each with its
+ * own review), open while the address asks for it. It waits for the connected wallet: the desk's own wallet bar, under it,
+ * connects one, and the Account panel says so meanwhile. Closing it takes the ask off the address.
+ */
+export function AccountSheet({ status, owner }: { status: VenueUp; owner: string | null }) {
+  const here = useLocation();
+  if (!accountSheetAsked(here) || !owner) return null;
+  return (
+    <Suspense fallback={null}>
+      <TradingAccountSheet status={status} onClose={() => navigate(accountSheetHref(location.pathname + location.search, false), true)} />
+    </Suspense>
+  );
+}
+
 /**
  * The desk's account panel, the redesign's: the venue account's equity large, today's change, `figures` (the desk's risk
  * totals and the flatten hold, seen with nothing scrolled), its value over a range, then the overview (what it can still
@@ -74,18 +94,24 @@ export function AccountInfo({
 }) {
   const { t } = deskMarketsCopy.useCopy();
   const unverified = useUnverified();
+  const here = useLocation();
   return (
     <>
       <div className="account-head">
         <h2>
           {t('Perp account')} <TestMark test={status.test} />
         </h2>
-        <ButtonLink tone="quiet" size="sm" className="deposit" href="/trade/account">
+        <ButtonLink tone="quiet" size="sm" className="deposit" href={accountSheetHref(here, true)}>
           {t('Deposit')}
         </ButtonLink>
       </div>
       <div className="account-step">{nextStep}</div>
       {warning}
+      {accountSheetAsked(here) && !owner && !unverified ? (
+        <p className="account-note" role="status" data-testid="perps-account-move-waits">
+          {t('Move waits for wallet')}
+        </p>
+      ) : null}
       {owner ? (
         <Summary status={status} owner={owner} figures={figures} />
       ) : unverified ? null : (
