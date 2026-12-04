@@ -13,7 +13,6 @@ import { NEEDS_BUILD } from './tooling-tests.mjs';
 import {
   bugTestRefusal,
   formatExtensions,
-  onlyTimedOut,
   partOfFile,
   pickRecordings,
   piecesOfRecording,
@@ -23,6 +22,8 @@ import {
   renderPattern,
   toolingTestsOf,
 } from './pre-push-changed.mjs';
+// Read off the module, not imported by name, so this file loads on the code before #13254 and its tests fail there by assert.
+import * as prePushChanged from './pre-push-changed.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const readJson = (f) => JSON.parse(readFileSync(join(ROOT, f), 'utf8'));
@@ -530,6 +531,8 @@ const VITEST_REPORTS = {
 };
 
 test("a test check that failed only by vitest's per-test timeout found nothing; any other failure is a finding (#13254)", () => {
+  const { onlyTimedOut } = prePushChanged;
+  assert.equal(typeof onlyTimedOut, 'function', 'pre-push-changed.mjs reads no vitest report for a timeout alone');
   assert.equal(onlyTimedOut(VITEST_REPORTS.timeout), true);
   assert.equal(onlyTimedOut(VITEST_REPORTS.twoTimeouts), true);
   assert.equal(onlyTimedOut(`\u001b[31m${VITEST_REPORTS.timeout}\u001b[39m`), true);
