@@ -19,6 +19,7 @@ import {
   venueForThisFile,
   venueRecord,
 } from './venue.mjs';
+import { moreOrderOptions } from './ticket-more.mjs';
 
 // J-derivatives-28, "My order goes to the best venue I can sign for", in the running app against the stack's two TEST
 // venue simulators (LOCAL_STACK_USER_VENUE=two: the first venue with its 1 BTC a level TEST ladder, and a second TEST venue
@@ -164,6 +165,7 @@ async function reviewLong(page, { size, worst }) {
   await ticket.getByRole('option', { name: 'Market', exact: true }).click();
   await ticket.getByRole('textbox', { name: 'Size (BTC)' }).fill(size);
   await ticket.getByRole('textbox', { name: 'Worst price (slippage limit)' }).fill(worst);
+  await moreOrderOptions(ticket);
   await ticket.getByRole('combobox', { name: 'Margin asset' }).selectOption('USDC');
   await ticket.getByRole('button', { name: 'Review long' }).click();
   const sheet = page.getByTestId('venue-route-review');
