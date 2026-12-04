@@ -30,6 +30,7 @@ import {
   type SettlementInstruction,
 } from './rail-adapter.js';
 import { requireToleranceSeconds, signPayload, verifySignature } from './webhook-signature.js';
+import { SignerUnsetError } from './evm-signer.js';
 
 /**
  * crypto-native — §6.1's real v1 adapter, and §13's "crypto-native is real from
@@ -691,13 +692,13 @@ export class CryptoNativeAdapter implements RailAdapter {
       // paid the payer, so it is uncertainty, never a refusal: the core keeps
       // the refund in flight rather than crediting the merchant back. Same rule
       // as `payout`.
-      if (err instanceof ChainNotConfiguredError && !priorSigned) {
+      if ((err instanceof ChainNotConfiguredError || err instanceof SignerUnsetError) && !priorSigned) {
         if (usedSequenceFallback) this.refundSequence--;
         return railFailure({
           railRef: ref,
           amount,
           assetId: transfer.assetId,
-          failureCode: 'chain.not_configured',
+          failureCode: err instanceof SignerUnsetError ? err.code : 'chain.not_configured',
           failureReason: err.message,
           at: this.now(),
         });
@@ -791,6 +792,15 @@ export class CryptoNativeAdapter implements RailAdapter {
           amount: s.amount,
           assetId: s.assetId,
           failureCode: 'chain.not_configured',
+          failureReason: err.message,
+          at: this.now(),
+        });
+      if (err instanceof SignerUnsetError)
+        return railFailure({
+          railRef: '',
+          amount: s.amount,
+          assetId: s.assetId,
+          failureCode: err.code,
           failureReason: err.message,
           at: this.now(),
         });

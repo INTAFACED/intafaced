@@ -58,6 +58,15 @@ export const MONEY_SKIP_REGISTER = [
       'LIFTS WHEN: CI runs a chain for pay (or sets REQUIRE_PAY_EVM on a job that has one). Until then the skip stays listed.',
   },
 
+  {
+    file: 'services/svc-pay/src/receiving-wallet/own-wallet-acceptance.db.test.ts',
+    kind: 'infra-journalled',
+    why:
+      'one case, the own-wallet capture over the watch-only chain on a real node (#12769), journals via recordInfraProbe and ' +
+      'skips without anvil; REQUIRE_PAY_EVM=1 hard-fails. Every other case in the file runs on MemoryChain. ' +
+      'LIFTS WHEN: CI runs a chain for pay (or sets REQUIRE_PAY_EVM on a job that has one), as for evm-chain.live.test.ts.',
+  },
+
   // ── svc-token ────────────────────
 
   // ── svc-trade ────────────────────

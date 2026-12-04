@@ -3,6 +3,7 @@ import { defineCopy } from '../../shared/i18n';
 const en = {
   title: 'Trading',
   lead: 'How the order form behaves on this device.',
+  deskSettings: 'Open the futures desk’s settings',
   summary: 'Show the order summary before sending',
   summaryLocked:
     'Always on. The summary can be turned off only for limit orders under a size cap, and no cap is set. Market orders always show it.',

@@ -166,6 +166,7 @@ import { claimEmailTeamInvites } from './merchant-ops/team-email-claim.js';
 import { REFERENCE_RAIL_ROUTING_PROFILES } from './routing/decide.js';
 import { parseCheckoutSuccessRates, withSuccessRates } from './routing/success-rates-env.js';
 import { feedSandboxChain } from './rails/sandbox-chain-feed.js';
+import { fenceSandboxKeyCalls } from './sandbox-key-routing.js';
 
 // §9 — register the TracerProvider before the first span is created.
 // `@opentelemetry/api` alone is a no-op: without this call every span in
@@ -1320,13 +1321,17 @@ await app.register(fastifyTRPCPlugin, {
   prefix: '/trpc',
   trpcOptions: {
     router: appRouter,
-    createContext: ({ req }) => ({
-      ...edgeContext(req),
-      ownerPayGrant: {
-        assertStillGranted: (principal, scope) =>
-          assertOwnerPayScopeStillGranted(principal, scope, (userId) => pay.getMerchantByUserId(userId), teamStatuses),
-      },
-    }),
+    createContext: ({ req, info }) =>
+      fenceSandboxKeyCalls(
+        {
+          ...edgeContext(req),
+          ownerPayGrant: {
+            assertStillGranted: (principal, scope) =>
+              assertOwnerPayScopeStillGranted(principal, scope, (userId) => pay.getMerchantByUserId(userId), teamStatuses),
+          },
+        },
+        info.calls,
+      ),
     responseMeta({ ctx }) {
       const requestId = ctx?.requestId;
       if (!requestId) return {};

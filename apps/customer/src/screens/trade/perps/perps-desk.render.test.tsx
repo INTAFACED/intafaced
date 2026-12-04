@@ -14,6 +14,7 @@ import { VenueFuturesDesk } from '../futures/VenueFuturesDesk';
 import { savePreferences } from '../../../shared/preferences';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import PerpsScreen from '.';
+import FuturesScreen from '../futures';
 import { LAYOUTS_KEY } from './layouts-book';
 import { betaHides, betaRoomList } from '../../../app/beta-volt';
 import { findRoom, rooms } from '../../../app/navigation';
@@ -28,6 +29,8 @@ const mockState: {
   gated: VenueGatedContract[];
   owner: string | null;
   mode: unknown;
+  /** How many parts of the page asked for the venue's status. */
+  statusReaders: number;
   positions: VenuePosition[];
   orders: VenueOrder[];
   recent: Array<{ order: VenueOrder; placedAt: string }>;
@@ -59,6 +62,7 @@ const mockState: {
   balances: [],
   owner: '0x1111111111111111111111111111111111111111',
   mode: { mode: 'checking' },
+  statusReaders: 0,
 };
 
 vi.mock('../../../features/trade/risk/daily-loss-source', async (original) => ({
@@ -168,7 +172,15 @@ vi.mock('../../../data', async (original) => ({
   useVenueTickers: () => ({ status: 'empty' }),
 }));
 vi.mock('../../../features/trade', () => ({ ActionLimitWarning: () => null }));
-vi.mock('../../../features/trade/use-venue-mode', () => ({ useVenueMode: () => mockState.mode }));
+vi.mock('../../../features/trade/use-venue-mode', async () => {
+  const { useState } = await import('react');
+  return {
+    useVenueMode: (skip = false) => {
+      useState(() => void (mockState.statusReaders += skip ? 0 : 1));
+      return skip ? { mode: 'off' } : mockState.mode;
+    },
+  };
+});
 // One session for every render, as the app's is: a new api object per render would re-run every store's first read.
 // A read the desk's chart parts start (a study's venue funding) is asked and never answered.
 const { session, plainApi } = vi.hoisted(() => ({
@@ -675,6 +687,35 @@ describe('/trade/perps, the new perp desk', () => {
       [true, false].flatMap((signedIn) => tabSpecs(mode, signedIn).flatMap((tab) => [tab.href, ...tab.items.map((item) => item.href)])),
     );
     expect(links.filter((href) => href.startsWith('/trade/perps'))).toEqual([]);
+  });
+});
+
+describe('/trade/futures with the venue on (intafaced issue 11379)', () => {
+  const futures = () => <FuturesScreen path="/trade/futures" search={location.search} params={{}} />;
+  afterEach(() => history.replaceState(null, '', '/'));
+
+  it('opens this desk, on the address’s market', () => {
+    history.replaceState(null, '', '/trade/futures?symbol=ETH-PERP');
+    render(futures());
+    expect(host.querySelector('[data-screen="perps"] [data-testid="perps-bar"]')).not.toBeNull();
+    expect(found(host, { kind: 'text', name: 'ETH-PERP' })).toBe(true);
+    expect(document.querySelector('[data-testid="perps-alerts"], [data-testid="perps-settings"]')).toBeNull();
+  });
+
+  it('reads the venue’s status once for the whole page', () => {
+    mockState.statusReaders = 0;
+    render(futures());
+    expect(host.querySelector('[data-testid="perps-bar"]')).not.toBeNull();
+    expect(mockState.statusReaders).toBe(1);
+  });
+
+  it.each([
+    ['alerts', 'perps-alerts'],
+    ['settings', 'perps-settings'],
+  ])('the %s link from elsewhere in the app opens the desk with that part open', (part, id) => {
+    history.replaceState(null, '', `/trade/futures?open=${part}`);
+    render(futures());
+    expect(document.querySelector(`[data-testid="${id}"]`)).not.toBeNull();
   });
 });
 

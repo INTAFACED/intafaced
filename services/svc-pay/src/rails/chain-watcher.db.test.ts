@@ -18,6 +18,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import {
   CRYPTO_NATIVE_WATCHER_ID,
   CryptoChainWatcher,
+  cursorOf,
   PostgresChainWatcherCursorStore,
   PostgresChainWatcherDeadLetterStore,
   type ChainWatcherChain,
@@ -121,6 +122,7 @@ describe('PostgresChainWatcherCursorStore — crash replay does not double-credi
         marked,
         refresh: async () => undefined,
         drainFinalized: () => (marked.length ? [] : [item]),
+        undeliveredInbound: () => (marked.length ? [] : [cursorOf(item)]),
         markFinalizedEmitted: (addr) => {
           marked.push(addr.toLowerCase());
         },
@@ -168,6 +170,7 @@ describe('PostgresChainWatcherCursorStore — crash replay does not double-credi
     const chain: ChainWatcherChain = {
       refresh: async () => undefined,
       drainFinalized: () => (marked.length ? [] : [item]),
+      undeliveredInbound: () => (marked.length ? [] : [cursorOf(item)]),
       markFinalizedEmitted: (addr) => {
         marked.push(addr.toLowerCase());
       },
