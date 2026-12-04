@@ -193,7 +193,6 @@ export function Ticket({
     /** The size worked out from the person's risk, with its stop and its loss there (J-derivatives-34 #1). */
     plan: { risk: string; stop: string; loss: string } | null;
     worth: string | null;
-    exits: ExitLeg[];
   } | null>(null);
   const [result, setResult] = useState<ActionResult | null>(null);
   const [last, setLast] = useState<ActionResult | null>(null);
@@ -547,9 +546,6 @@ export function Ticket({
       if (!split.splitable) {
         setProblemCode('trade.venue.order_above_venue_max');
         setProblem(r('Order above cap unsplit', { venue: status.venue.displayName, cap: split.capLabel }));
-      } else if (!reduceOnly && exits.length > 0) {
-        setProblemCode('trade.venue.order_above_venue_max');
-        setProblem(r('Split exits refused', { venue: status.venue.displayName, cap: split.capLabel, parts: String(split.parts.length) }));
       } else {
         setProblemCode('trade.venue.order_above_venue_max');
         setProblem(r('Order above cap', { venue: status.venue.displayName, cap: split.capLabel, parts: String(split.parts.length) }));
@@ -613,7 +609,6 @@ export function Ticket({
       priceCorrected: corrected,
       plan: sized?.ok ? { risk: canonicalDecimal(risk), stop: canonicalDecimal(stopLoss), loss: sized.lossAtStop } : null,
       worth,
-      exits: exits.map(([leg, at]): ExitLeg => [leg, at.trim()]),
     });
   }
 
@@ -716,9 +711,17 @@ export function Ticket({
     if (answer.kind === 'outcome' && answer.outcome.accepted) {
       const order = answer.outcome.order;
       const rests = order?.status === 'open' || order?.status === 'partially_filled';
-      await attach(review.intent, review.exits, order?.filled ?? '0', order?.venueClientOrderId ?? answer.clientOrderId, rests);
+      await attach(review.intent, exitLegs(), order?.filled ?? '0', order?.venueClientOrderId ?? answer.clientOrderId, rests);
     }
   }
+
+  const exitLegs = (): ExitLeg[] =>
+    (
+      [
+        ['stop_loss', stopLoss.trim()],
+        ['take_profit', takeProfit.trim()],
+      ] as const
+    ).filter(([, price]) => price !== '');
 
   /**
    * The ticket's take profit and stop loss, attached to the entry (J-derivatives-03 #4): each on the other side, and each a
@@ -1224,7 +1227,6 @@ export function Ticket({
           run={run}
           result={splitResult}
           checklist={checklist}
-          dailyLoss={dailyLoss}
           onConfirm={() => void confirmSplit()}
           onClose={() => {
             setSplitReview(null);
@@ -1316,123 +1318,119 @@ export function Ticket({
             </>
           }
           extra={
-            <>
-              <OrderRows intent={review.intent} exits={review.exits} market={market} />
-              {perp ? (
-                <>
-                  <SizeRows size={review.intent.amount} worth={review.worth} market={market} />
-                  {reviewTier ? (
-                    <div>
-                      <dt>{r('Margin tier')}</dt>
-                      <dd data-line="margin-tier">
-                        {r('Margin tier value', {
-                          tier: String(reviewTier.projected),
-                          rate: percentOf(reviewTier.maintenanceRate),
-                          maxLeverage: String(reviewTier.maxLeverageBps / 10_000),
-                        })}
-                      </dd>
-                    </div>
-                  ) : null}
-                  {band ? (
-                    <div>
-                      <dt>{r('Price band')}</dt>
-                      <dd className="lt-num" data-line="price-band">
-                        {r('Price band range', {
-                          low: displayAmount(band.bandLow),
-                          high: displayAmount(band.bandHigh),
-                          quote: market.quoteAsset,
-                          width: bpsToPercent(band.widthBps),
-                        })}
-                        {band.widened
-                          ? ` · ${r('Price band widened', {
-                              width: bpsToPercent(band.widthBps),
-                              usual: bpsToPercent(band.usualWidthBps),
-                              reason: band.reason ?? '',
-                            })}`
-                          : ''}
-                      </dd>
-                    </div>
-                  ) : null}
-                  {review.plan ? (
-                    <div>
-                      <dt>{t('Loss at stop')}</dt>
-                      <dd className="lt-num" data-line="risk-loss" data-loss={review.plan.loss}>
-                        {t('Loss at stop value', {
-                          loss: displayAmount(review.plan.loss),
-                          risk: displayAmount(review.plan.risk),
-                          stop: displayAmount(review.plan.stop),
-                          asset: market.quoteAsset,
-                        })}
-                      </dd>
-                    </div>
-                  ) : null}
+            perp ? (
+              <>
+                <SizeRows size={review.intent.amount} worth={review.worth} market={market} />
+                {reviewTier ? (
                   <div>
-                    <dt>{t('Initial margin')}</dt>
-                    <dd className="lt-num" data-line="initial-margin">
-                      <Known value={perp.initialMargin} />
+                    <dt>{r('Margin tier')}</dt>
+                    <dd data-line="margin-tier">
+                      {r('Margin tier value', {
+                        tier: String(reviewTier.projected),
+                        rate: percentOf(reviewTier.maintenanceRate),
+                        maxLeverage: String(reviewTier.maxLeverageBps / 10_000),
+                      })}
                     </dd>
                   </div>
+                ) : null}
+                {band ? (
                   <div>
-                    <dt>{t('Liquidation price')}</dt>
-                    <dd className="lt-num" data-line="liquidation">
-                      <Known value={perp.liquidationPrice} />
+                    <dt>{r('Price band')}</dt>
+                    <dd className="lt-num" data-line="price-band">
+                      {r('Price band range', {
+                        low: displayAmount(band.bandLow),
+                        high: displayAmount(band.bandHigh),
+                        quote: market.quoteAsset,
+                        width: bpsToPercent(band.widthBps),
+                      })}
+                      {band.widened
+                        ? ` · ${r('Price band widened', {
+                            width: bpsToPercent(band.widthBps),
+                            usual: bpsToPercent(band.usualWidthBps),
+                            reason: band.reason ?? '',
+                          })}`
+                        : ''}
                     </dd>
                   </div>
+                ) : null}
+                {review.plan ? (
                   <div>
-                    <dt>{t('Leverage and mode')}</dt>
-                    <dd data-line="leverage">
-                      {t('Leverage value', { times: String(leverageTimes(perp.leverageBps)), mode: t(`mode_${perp.marginMode}`) })}
+                    <dt>{t('Loss at stop')}</dt>
+                    <dd className="lt-num" data-line="risk-loss" data-loss={review.plan.loss}>
+                      {t('Loss at stop value', {
+                        loss: displayAmount(review.plan.loss),
+                        risk: displayAmount(review.plan.risk),
+                        stop: displayAmount(review.plan.stop),
+                        asset: market.quoteAsset,
+                      })}
                     </dd>
                   </div>
-                  <div>
-                    <dt>{t('Total to commit')}</dt>
-                    <dd className="lt-num">
-                      <span data-line="total">
-                        <Known value={total === null ? { known: false } : { known: true, value: total }} />{' '}
-                        {review.preview.value.lock.asset}
+                ) : null}
+                <div>
+                  <dt>{t('Initial margin')}</dt>
+                  <dd className="lt-num" data-line="initial-margin">
+                    <Known value={perp.initialMargin} />
+                  </dd>
+                </div>
+                <div>
+                  <dt>{t('Liquidation price')}</dt>
+                  <dd className="lt-num" data-line="liquidation">
+                    <Known value={perp.liquidationPrice} />
+                  </dd>
+                </div>
+                <div>
+                  <dt>{t('Leverage and mode')}</dt>
+                  <dd data-line="leverage">
+                    {t('Leverage value', { times: String(leverageTimes(perp.leverageBps)), mode: t(`mode_${perp.marginMode}`) })}
+                  </dd>
+                </div>
+                <div>
+                  <dt>{t('Total to commit')}</dt>
+                  <dd className="lt-num">
+                    <span data-line="total">
+                      <Known value={total === null ? { known: false } : { known: true, value: total }} /> {review.preview.value.lock.asset}
+                    </span>
+                    {commit?.extraLock ? (
+                      <span className="lt-kv-note" data-line="total-note">
+                        {t('Total lock note', {
+                          extra: displayAmount(commit.extraLock),
+                          marginAndFees: displayAmount(commit.marginAndFees),
+                          asset: review.preview.value.lock.asset,
+                        })}
                       </span>
-                      {commit?.extraLock ? (
-                        <span className="lt-kv-note" data-line="total-note">
-                          {t('Total lock note', {
-                            extra: displayAmount(commit.extraLock),
-                            marginAndFees: displayAmount(commit.marginAndFees),
-                            asset: review.preview.value.lock.asset,
-                          })}
-                        </span>
-                      ) : null}
+                    ) : null}
+                  </dd>
+                </div>
+                {review.priceCorrected ? (
+                  <div>
+                    <dt>{r('Price moved')}</dt>
+                    <dd className="lt-num" data-line="price-moved">
+                      {r('Price moved value', {
+                        asked: review.priceCorrected.asked,
+                        applied: review.priceCorrected.applied,
+                        quote: market.quoteAsset,
+                      })}
                     </dd>
                   </div>
-                  {review.priceCorrected ? (
-                    <div>
-                      <dt>{r('Price moved')}</dt>
-                      <dd className="lt-num" data-line="price-moved">
-                        {r('Price moved value', {
-                          asked: review.priceCorrected.asked,
-                          applied: review.priceCorrected.applied,
-                          quote: market.quoteAsset,
-                        })}
-                      </dd>
-                    </div>
-                  ) : null}
-                  {review.intent.type === 'market' ? (
-                    <div>
-                      <dt>{t('Worst price')}</dt>
-                      <dd className="lt-num" data-line="worst-price">
-                        {t('Worst price value', { price: displayAmount(review.intent.price), quote: market.quoteAsset })}
-                      </dd>
-                    </div>
-                  ) : null}
-                  {review.intent.type === 'market' && !review.intent.reduceOnly && slippageCap?.known ? (
-                    <div>
-                      <dt>{r('Slippage cap')}</dt>
-                      <dd className="lt-num" data-line="slippage-cap">
-                        {r('Slippage cap bps', { bps: slippageCap.value })}
-                      </dd>
-                    </div>
-                  ) : null}
-                </>
-              ) : null}
-            </>
+                ) : null}
+                {review.intent.type === 'market' ? (
+                  <div>
+                    <dt>{t('Worst price')}</dt>
+                    <dd className="lt-num" data-line="worst-price">
+                      {t('Worst price value', { price: displayAmount(review.intent.price), quote: market.quoteAsset })}
+                    </dd>
+                  </div>
+                ) : null}
+                {review.intent.type === 'market' && !review.intent.reduceOnly && slippageCap?.known ? (
+                  <div>
+                    <dt>{r('Slippage cap')}</dt>
+                    <dd className="lt-num" data-line="slippage-cap">
+                      {r('Slippage cap bps', { bps: slippageCap.value })}
+                    </dd>
+                  </div>
+                ) : null}
+              </>
+            ) : null
           }
         />
       ) : null}
@@ -1446,41 +1444,6 @@ function riskFees(market: VenueMarket, builderBps: string | null): RiskFees {
   const taker = market.takerFeeBps.known ? market.takerFeeBps.value : null;
   const higher = maker === null || taker === null ? null : parseAmount(maker) > parseAmount(taker) ? maker : taker;
   return { venueInBps: higher, venueOutBps: taker, builderBps };
-}
-
-/**
- * What the order is, in the review's own rows: its side, a limit's price, and the stop loss and take profit that go with
- * it, every one read from the order the review sends and the exits Confirm attaches, never from the ticket as it is now.
- */
-function OrderRows({ intent, exits, market }: { intent: OrderIntent; exits: ExitLeg[]; market: VenueMarket }) {
-  const { t } = futuresVenueCopy.useCopy();
-  const p = venueProtectCopy.useCopy().t;
-  return (
-    <>
-      <div>
-        <dt>{t('Review side')}</dt>
-        <dd data-line="side" data-side={intent.side}>
-          {intent.side === 'buy' ? t('Long') : t('Short')}
-        </dd>
-      </div>
-      {intent.type === 'limit' ? (
-        <div>
-          <dt>{t('Limit price')}</dt>
-          <dd className="lt-num" data-line="limit-price" data-price={intent.price}>
-            {t('Worst price value', { price: displayAmount(intent.price), quote: market.quoteAsset })}
-          </dd>
-        </div>
-      ) : null}
-      {exits.map(([kind, at]) => (
-        <div key={kind}>
-          <dt>{p(`kind_${kind}`)}</dt>
-          <dd className="lt-num" data-line={kind} data-price={at} data-sent={intent.reduceOnly ? 'no' : 'yes'}>
-            {t(intent.reduceOnly ? 'Review exit reduce-only' : 'Review exit', { price: at, quote: market.quoteAsset })}
-          </dd>
-        </div>
-      ))}
-    </>
-  );
 }
 
 function SizeRows({ size, worth, market }: { size: string; worth: string | null; market: VenueMarket }) {

@@ -32,8 +32,6 @@ import { bpsToPercent, percentOf, type ProjectedVenueTier } from './venue-risk-l
 import { VenueTierConfirm } from './VenueTierConfirm';
 import { useChecklistHold } from './PreTradeChecklist';
 import type { Checklist } from './pre-trade-checklist';
-import { DailyLossConfirm, DailyLossRefused } from '../../../features/trade/risk/DailyLossParts';
-import { advisoryReached, type CountedDailyLoss } from '../../../features/trade/risk/daily-loss-source';
 
 export interface SplitReviewData {
   actionKey: string;
@@ -58,7 +56,6 @@ export function VenueSplitReview({
   run,
   result,
   checklist,
-  dailyLoss,
   onConfirm,
   onClose,
 }: {
@@ -72,11 +69,6 @@ export function VenueSplitReview({
   result: ActionResult | null;
   /** The person's pre-trade checklist: it holds the split's opening orders at Confirm until every item is ticked. */
   checklist: Checklist;
-  /**
-   * The person's daily loss limit (J-derivatives-35): past an advisory limit the split's opening orders wait at Confirm for
-   * the same "open it anyway" a single order asks; closes are never held.
-   */
-  dailyLoss: CountedDailyLoss | null;
   onConfirm: () => void;
   onClose: () => void;
 }) {
@@ -88,7 +80,6 @@ export function VenueSplitReview({
   const [approving, setApproving] = useState<ActionResult | null>(null);
   const [approvalDraft] = useState(() => draftId());
   const [busy, setBusy] = useState(false);
-  const [lossAccepted, setLossAccepted] = useState(false);
   // Every part of a split shares the ticket's reduce-only choice: the checklist holds all of them or none.
   const hold = useChecklistHold(checklist, data.orders[0]!);
 
@@ -124,9 +115,6 @@ export function VenueSplitReview({
   }
 
   const side = data.orders[0]!.side;
-  const type = data.orders[0]!.type;
-  const needsLossConfirm = !data.orders[0]!.reduceOnly && advisoryReached(dailyLoss) !== null;
-  const lossRefused = result?.kind === 'refused' && result.code === 'trade.daily_loss_limit_reached';
   const sideWord = side === 'buy' ? f('Long').toLowerCase() : f('Short').toLowerCase();
   const confirmLabel = side === 'buy' ? f('Open long') : f('Open short');
 
@@ -152,12 +140,6 @@ export function VenueSplitReview({
             </dd>
           </div>
           {size}
-          <div>
-            <dt>{type === 'limit' ? f('Limit price') : f('Worst price')}</dt>
-            <dd className="lt-num" data-line={type === 'limit' ? 'limit-price' : 'worst-price'} data-price={data.orders[0]!.price}>
-              {f('Worst price value', { price: displayAmount(data.orders[0]!.price), quote: market.quoteAsset })}
-            </dd>
-          </div>
           {data.priceCorrected ? (
             <div>
               <dt>{t('Price moved')}</dt>
@@ -242,14 +224,12 @@ export function VenueSplitReview({
             onAccept={setTierAccepted}
           />
         ) : null}
-        {needsLossConfirm && dailyLoss ? <DailyLossConfirm view={dailyLoss} accepted={lossAccepted} onAccept={setLossAccepted} /> : null}
         {hold.ticks}
         <Button
           tone="primary"
           disabled={
             approved !== true ||
             (needsTier && !tierAccepted) ||
-            (needsLossConfirm && !lossAccepted) ||
             (result !== null && result.kind !== 'rejected' && result.kind !== 'wallet_failed')
           }
           onClick={() => {
@@ -262,7 +242,6 @@ export function VenueSplitReview({
           {v('Close review')}
         </Button>
         <OutcomeLine result={result} owner={owner} />
-        {lossRefused ? <DailyLossRefused view={dailyLoss} /> : null}
       </div>
     </Sheet>
   );
