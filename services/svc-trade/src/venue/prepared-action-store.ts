@@ -123,6 +123,15 @@ export interface PreparedActionStore {
     userId: string,
     account: { readonly venueId: string; readonly owner: string; readonly subAccount: string | null },
   ): Promise<readonly StoredVenueAction[]>;
+
+  /**
+   * The signed scheduled cancels (`schedule_cancel`) this person stored on `account`, oldest first, with the venue's
+   * answers: the record of the schedule for a venue that publishes no read of it.
+   */
+  signedScheduledCancels(
+    userId: string,
+    account: { readonly venueId: string; readonly owner: string; readonly subAccount: string | null },
+  ): Promise<readonly StoredVenueAction[]>;
 }
 
 export interface OwnerSignedAccount {
@@ -500,6 +509,22 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
       })
       .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.businessKey.localeCompare(b.businessKey));
   }
+
+  async signedScheduledCancels(userId: string, account: { venueId: string; owner: string; subAccount: string | null }) {
+    return [...this.rows.values()]
+      .filter((r) => {
+        const p = r.prepared;
+        return (
+          r.userId === userId &&
+          r.signature !== null &&
+          p.intent.kind === 'schedule_cancel' &&
+          p.venueId === account.venueId &&
+          sameAddress(p.account.owner, account.owner) &&
+          sameAddress(p.account.subAccount ?? null, account.subAccount)
+        );
+      })
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.businessKey.localeCompare(b.businessKey));
+  }
 }
 
 interface Row {
@@ -757,6 +782,30 @@ export class SqlPreparedActionStore implements PreparedActionStore {
       WHERE user_id = ${userId} AND venue_id = ${account.venueId} AND signature IS NOT NULL
         AND (last_outcome IS NULL OR last_outcome->>'definite' IS DISTINCT FROM 'true')
         AND kind IN ('place_order', 'amend_order', 'update_leverage')
+        AND lower(prepared #>> '{account,owner}') = lower(${account.owner})
+        AND ${subMatch}
+      ORDER BY created_at, business_key`,
+    );
+    return rows.map(fromRow);
+  }
+
+  async signedScheduledCancels(userId: string, account: { venueId: string; owner: string; subAccount: string | null }) {
+    const subMatch =
+      account.subAccount === null
+        ? this.sql`(prepared #>> '{account,subAccount}') IS NULL`
+        : this.sql`lower(prepared #>> '{account,subAccount}') = lower(${account.subAccount})`;
+    const StoredRow = z.object({
+      user_id: z.string(),
+      business_key: z.string(),
+      created_at: z.date(),
+      prepared: z.unknown(),
+      signature: z.unknown(),
+      last_outcome: z.unknown(),
+    });
+    const rows = StoredRow.array().parse(
+      await this.sql`
+      SELECT user_id, business_key, created_at, prepared, signature, last_outcome FROM trade.user_venue_actions
+      WHERE user_id = ${userId} AND venue_id = ${account.venueId} AND signature IS NOT NULL AND kind = 'schedule_cancel'
         AND lower(prepared #>> '{account,owner}') = lower(${account.owner})
         AND ${subMatch}
       ORDER BY created_at, business_key`,
