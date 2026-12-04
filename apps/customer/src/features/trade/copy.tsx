@@ -38,7 +38,10 @@ const en = {
   dailyZoneFallback: 'Use native UTC',
   dailyZoneSelected: 'Selected daily boundary · {zone}',
   dailyZoneSnapshot: '{zone} · Derived local-day snapshot · manual refresh',
-  dailyZoneWindow: '{source} source · Up to {days} prior local dates + today · Requested from {since} · Read {read}',
+  dailyZoneWindow: {
+    one: '{source} source · Up to {count} prior local date + today · Requested from {since} · Read {read}',
+    other: '{source} source · Up to {count} prior local dates + today · Requested from {since} · Read {read}',
+  },
   dailyZoneLimits:
     'Today is partial. Missing source candles stay absent; no completeness watermark. Open/close use chronological source candles. Not venue-native or live. Short history may leave indicators without warmup. Label time is separate from the daily boundary.',
   dailyZoneEmpty: 'No source candles were published in this captured daily window.',
@@ -807,6 +810,8 @@ const en = {
   replacementOrderStatus: 'Replacement {status}.',
 } as const;
 type TradeCopy = ReturnType<typeof defineCopy<typeof en>>;
+/** Every key written, a plural message as a plural message. */
+type TradeTranslation = { [K in keyof typeof en]: (typeof en)[K] extends string ? string : { one: string; other: string } };
 const es = {
   unavailableMarketData: 'Información de mercado no disponible',
   unavailableMarketErrorDetails: 'Ver error de mercado',
@@ -839,7 +844,10 @@ const es = {
   dailyZoneFallback: 'Usar UTC nativo',
   dailyZoneSelected: 'Límite diario elegido · {zone}',
   dailyZoneSnapshot: '{zone} · Captura diaria local derivada · actualización manual',
-  dailyZoneWindow: 'Origen {source} · Hasta {days} fechas locales anteriores y hoy · Solicitado desde {since} · Leído {read}',
+  dailyZoneWindow: {
+    one: 'Origen {source} · Hasta {count} fecha local anterior y hoy · Solicitado desde {since} · Leído {read}',
+    other: 'Origen {source} · Hasta {count} fechas locales anteriores y hoy · Solicitado desde {since} · Leído {read}',
+  },
   dailyZoneLimits:
     'Hoy es parcial. Las velas ausentes siguen sin datos; no hay marca de integridad. Apertura/cierre usan velas de origen cronológicas. No es nativo del mercado ni en directo. El historial corto puede dejar indicadores sin datos iniciales. Los horarios y el límite diario son independientes.',
   dailyZoneEmpty: 'No se publicaron velas de origen en este período diario capturado.',
@@ -1632,7 +1640,7 @@ const es = {
   unknownOutcome: 'resultado desconocido',
   originalOrderStatus: 'Original {status}.',
   replacementOrderStatus: 'Reemplazo {status}.',
-} satisfies Record<keyof typeof en, string>;
+} satisfies TradeTranslation;
 const fr = {
   unavailableMarketData: 'Informations de marché indisponibles',
   unavailableMarketErrorDetails: 'Voir l’erreur de marché',
@@ -1667,7 +1675,10 @@ const fr = {
   dailyZoneFallback: 'Utiliser UTC natif',
   dailyZoneSelected: 'Limite quotidienne choisie · {zone}',
   dailyZoneSnapshot: '{zone} · Instantané quotidien local dérivé · actualisation manuelle',
-  dailyZoneWindow: 'Source {source} · Jusqu’à {days} dates locales précédentes et aujourd’hui · Demandé depuis {since} · Lu {read}',
+  dailyZoneWindow: {
+    one: 'Source {source} · Jusqu’à {count} date locale précédente et aujourd’hui · Demandé depuis {since} · Lu {read}',
+    other: 'Source {source} · Jusqu’à {count} dates locales précédentes et aujourd’hui · Demandé depuis {since} · Lu {read}',
+  },
   dailyZoneLimits:
     'Aujourd’hui est partiel. Les bougies absentes restent sans données ; aucun repère d’exhaustivité. Ouverture/clôture utilisent les bougies source chronologiques. Ni natif du marché ni en direct. Un historique court peut laisser des indicateurs sans données initiales. Les horaires et la limite quotidienne sont indépendants.',
   dailyZoneEmpty: 'Aucune bougie source n’a été publiée dans cette période quotidienne capturée.',
@@ -2463,7 +2474,7 @@ const fr = {
   unknownOutcome: 'résultat inconnu',
   originalOrderStatus: 'Initial {status}.',
   replacementOrderStatus: 'Remplacement {status}.',
-} satisfies Record<keyof typeof en, string>;
+} satisfies TradeTranslation;
 export const tradeCopy: TradeCopy = defineCopy('trade', en, { es, fr });
 export const CopyText: TradeCopy['Copy'] = tradeCopy.Copy;
 // Composed notices keep their authored key while nested authored parameters

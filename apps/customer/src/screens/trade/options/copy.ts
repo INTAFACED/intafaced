@@ -216,9 +216,11 @@ const messages = {
   'Keep order': 'Keep order',
   'Cancel all orders': 'Cancel all open orders',
   'Cancel all title': 'Cancel all open option orders',
-  'Cancel all body':
-    'Cancels {count} open option orders, one at a time. Each row shows its own answer. Anything already filled stays filled.',
-  'Cancel all go': 'Cancel {count} orders',
+  'Cancel all body': {
+    one: 'Cancels {count} open option order. Its row shows its own answer. Anything already filled stays filled.',
+    other: 'Cancels {count} open option orders, one at a time. Each row shows its own answer. Anything already filled stays filled.',
+  },
+  'Cancel all go': { one: 'Cancel {count} order', other: 'Cancel {count} orders' },
   'Cancelled row': 'Cancelled',
   'Cancel all result title': 'Cancel all: result',
   'Cancel all summary cancelled': '{count} of {total} cancelled.',

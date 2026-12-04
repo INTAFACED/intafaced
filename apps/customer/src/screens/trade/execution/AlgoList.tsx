@@ -89,7 +89,7 @@ function StatusCell({ row }: { row: ParentRead }) {
   return (
     <span className="lt-toolbar">
       <Tag tone={TONE[status]}>{t(`Status ${status}`)}</Tag>
-      {misses > 0 && emitted < row.parent.slicesPlanned ? <Tag tone="warn">{t('Partial: {n} misses', { n: String(misses) })}</Tag> : null}
+      {misses > 0 && emitted < row.parent.slicesPlanned ? <Tag tone="warn">{t('Partial misses', { count: String(misses) })}</Tag> : null}
     </span>
   );
 }

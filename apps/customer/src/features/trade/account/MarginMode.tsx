@@ -75,7 +75,7 @@ export function MarginModePanel({
       owner,
       venueId: venue.id,
       deadlineMs: CROSS_READ_DEADLINE_MS,
-      timedOut: t('readTimedOut', { seconds: String(CROSS_READ_DEADLINE_MS / 1000) }),
+      timedOut: t('readTimedOut', { count: String(CROSS_READ_DEADLINE_MS / 1000) }),
       signal: mine.signal,
     });
     if (next.at === 'stopped' || reading.current !== mine) return;

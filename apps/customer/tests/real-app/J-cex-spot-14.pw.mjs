@@ -226,7 +226,7 @@ test(`${J} #1 the markets list shows open, upcoming and delisting markets with l
   await page.goto('/trade');
   const grid = page.getByRole('grid', { name: 'Markets', exact: true });
   await expect(grid).toBeVisible();
-  const more = page.getByRole('button', { name: /^Show \d+ more markets$/ });
+  const more = page.getByRole('button', { name: /^Show \d+ more markets?$/ });
   const pair = (x) => new RegExp(`^${x.base}/${x.quote}$`);
   const rowOf = (x) => grid.getByRole('row').filter({ has: page.getByTestId('mkt-name__ticker').filter({ hasText: pair(x) }) });
   const action = (row) => row.getByRole('button', { name: /^(Trade|Buy) / });

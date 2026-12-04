@@ -122,10 +122,12 @@ function OrderRate() {
       </dd>
     );
   const window =
-    limit.windowMs % 1000 === 0 ? t('window_seconds', { n: String(limit.windowMs / 1000) }) : t('window_ms', { n: String(limit.windowMs) });
+    limit.windowMs % 1000 === 0
+      ? t('window_seconds', { count: String(limit.windowMs / 1000) })
+      : t('window_ms', { count: String(limit.windowMs) });
   return (
     <dd data-testid="venue-order-rate" data-state="edge" data-max={limit.max} data-window-ms={limit.windowMs}>
-      {t('rate_edge', { max: String(limit.max), window })}
+      {t('rate_edge', { count: String(limit.max), window })}
     </dd>
   );
 }
@@ -365,8 +367,8 @@ function TickSize({ market }: { market: VenueMarket }) {
   return (
     <>
       {step === null || mark === null
-        ? t('Tick size figures', { tick: market.tickSize, figures: String(figures) })
-        : t('Tick size figures at mark', { tick: market.tickSize, figures: String(figures), step, mark: displayAmount(mark) })}
+        ? t('Tick size figures', { tick: market.tickSize, count: String(figures) })
+        : t('Tick size figures at mark', { tick: market.tickSize, count: String(figures), step, mark: displayAmount(mark) })}
     </>
   );
 }

@@ -1,24 +1,26 @@
 import { useSyncExternalStore, type JSX } from 'react';
 import { createTranslator, type ParamValue } from '@intafaced/i18n/t';
-import type { Catalog, PartialCatalog } from '@intafaced/i18n/catalog';
+import { isPluralMessage, type Catalog, type PartialCatalog, type PluralMessage } from '@intafaced/i18n/catalog';
 import { currentPreferences, usePreferences } from './preferences';
 import { canonicalUiLocale, uiDirection, type UiLocale } from './locale';
 
 export type { UiLocale } from './locale';
-type Parameters<S extends string> = S extends `${string}{${infer Name}}${infer Rest}` ? Name | Parameters<Rest> : never;
-type Args<S extends string> = [Parameters<S>] extends [never] ? [] : [params: Record<Parameters<S>, ParamValue>];
-type Written<T> = Partial<Record<keyof T, string>>;
-type CopyProps<T extends Record<string, string>, K extends keyof T & string> = { k: K } & ([Parameters<T[K]>] extends [never]
+export type CopyMessage = string | PluralMessage;
+type Placeholders<S extends string> = S extends `${string}{${infer Name}}${infer Rest}` ? Name | Placeholders<Rest> : never;
+type Parameters<M> = M extends string ? Placeholders<M> : M extends PluralMessage ? Placeholders<M['other']> | 'count' : never;
+type Args<M> = [Parameters<M>] extends [never] ? [] : [params: Record<Parameters<M>, ParamValue>];
+type Written<T> = { [K in keyof T]?: T[K] extends string ? string : PluralMessage };
+type CopyProps<T extends Record<string, CopyMessage>, K extends keyof T & string> = { k: K } & ([Parameters<T[K]>] extends [never]
   ? { params?: never }
   : { params: Record<Parameters<T[K]>, ParamValue> });
-export interface LocaleCopy<T extends Record<string, string>> {
+export interface LocaleCopy<T extends Record<string, CopyMessage>> {
   t<K extends keyof T & string>(key: K, ...args: Args<T[K]>): string;
   languageFor(key: keyof T & string): UiLocale;
   directionFor(key: keyof T & string): 'ltr' | 'rtl';
   renderedLocale: UiLocale;
   requestedLocale: UiLocale;
 }
-export interface CopyCatalog<T extends Record<string, string>> {
+export interface CopyCatalog<T extends Record<string, CopyMessage>> {
   namespace: string;
   t: LocaleCopy<T>['t'];
   Copy<K extends keyof T & string>(props: CopyProps<T, K>): JSX.Element;
@@ -27,15 +29,20 @@ export interface CopyCatalog<T extends Record<string, string>> {
   coverage(locale: UiLocale): { namespace: string; locale: UiLocale; total: number; translated: number; missing: string[] };
 }
 type Dictionaries<T> = Partial<Record<Exclude<UiLocale, 'en'>, Written<T>>>;
-type Registered = { en: Record<string, string> } & Partial<Record<UiLocale, Partial<Record<string, string>>>>;
+type Registered = { en: Record<string, CopyMessage> } & Partial<Record<UiLocale, Partial<Record<string, CopyMessage>>>>;
 const registered = new Map<string, Registered>();
 const listeners = new Set<() => void>();
 let revision = 0;
 let renderingLanguages: Set<UiLocale> | undefined;
 
 /** Match the enumerable own entries validated and expanded at registration. */
-function hasWrittenEntry(values: Partial<Record<string, string>> | undefined, key: string): boolean {
-  return values !== undefined && Object.prototype.propertyIsEnumerable.call(values, key) && typeof values[key] === 'string';
+function hasWrittenEntry(values: Partial<Record<string, CopyMessage>> | undefined, key: string): boolean {
+  if (values === undefined || !Object.prototype.propertyIsEnumerable.call(values, key)) return false;
+  const value = values[key];
+  return typeof value === 'string' || isPluralMessage(value);
+}
+function formsOf(message: CopyMessage): Array<[form: string, text: unknown]> {
+  return typeof message === 'string' ? [['', message]] : Object.entries(message);
 }
 
 /** Explicit authored render callbacks carry provenance through plain .t text.
@@ -55,24 +62,30 @@ export function renderAuthoredCopy<T>(render: () => T): { value: T; language: Ui
 
 /** Authored UI only. A feature owns its namespace and dictionaries. Domain
  * values enter only through explicit parameters; no DOM/user text is scanned. */
-export function defineCopy<const T extends Record<string, string>>(
+export function defineCopy<const T extends Record<string, CopyMessage>>(
   namespace: string,
   en: T,
   written: Dictionaries<T> = {},
 ): CopyCatalog<T> {
-  const placeholders = (value: string) => [...new Set([...value.matchAll(/\{(\w+)\}/g)].map((match) => match[1]))].sort().join(',');
+  const placeholders = (value: CopyMessage) => {
+    const text = typeof value === 'string' ? value : value.other;
+    return [...new Set([...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]))].sort().join(',');
+  };
   for (const [key, source] of Object.entries(en)) {
-    if (!source.trim()) throw new Error(`Empty authored UI message: ${namespace}.${key}`);
+    const forms = formsOf(source);
+    if (typeof source !== 'string' && !isPluralMessage(source)) throw new Error(`Malformed plural UI message: ${namespace}.${key}`);
+    if (forms.some(([, text]) => typeof text !== 'string' || !text.trim()))
+      throw new Error(`Empty authored UI message: ${namespace}.${key}`);
   }
   for (const [code, dictionary] of Object.entries(written)) {
     if (canonicalUiLocale(code) !== code || code === 'en') throw new Error(`Unsupported authored UI locale: ${code}`);
     for (const [key, translated] of Object.entries(dictionary ?? {})) {
       if (!Object.hasOwn(en, key)) throw new Error(`Unknown authored UI key: ${namespace}.${key}`);
       if (
-        typeof translated !== 'string' ||
         !hasWrittenEntry(dictionary, key) ||
-        !translated.trim() ||
-        placeholders(translated) !== placeholders(en[key]!)
+        typeof translated !== typeof en[key] ||
+        formsOf(translated as CopyMessage).some(([, text]) => typeof text !== 'string' || !text.trim()) ||
+        placeholders(translated as CopyMessage) !== placeholders(en[key]!)
       ) {
         throw new Error(`Translation placeholder mismatch: ${namespace}.${key} (${code})`);
       }
@@ -82,10 +95,10 @@ export function defineCopy<const T extends Record<string, string>>(
   registered.set(namespace, messages);
   revision++;
   for (const changed of listeners) changed();
-  const expand = (values: Partial<Record<string, string>>) => {
-    const entries: Array<[string, string]> = [];
+  const expand = (values: Partial<Record<string, CopyMessage>>) => {
+    const entries: Array<[string, CopyMessage]> = [];
     for (const [key, value] of Object.entries(values))
-      if (typeof value === 'string' && hasWrittenEntry(values, key)) entries.push([namespace + '.' + key, value]);
+      if (value !== undefined && hasWrittenEntry(values, key)) entries.push([namespace + '.' + key, value]);
     return Object.fromEntries(entries);
   };
   const cache = new Map<UiLocale, ReturnType<typeof createTranslator>>();
@@ -153,9 +166,17 @@ export function customerCopyCoverage(locale: UiLocale) {
 }
 /** Every registered catalog with its written text per language. For tests that guard customer wording; the UI never calls it. */
 export function registeredCopy(): Array<{ namespace: string; messages: Record<string, Partial<Record<string, string>>> }> {
+  const flat = (values: Partial<Record<string, CopyMessage>>) => {
+    const entries: Array<[string, string]> = [];
+    for (const [key, value] of Object.entries(values)) {
+      if (value === undefined || !hasWrittenEntry(values, key)) continue;
+      for (const [form, text] of formsOf(value)) if (typeof text === 'string') entries.push([form ? `${key}#${form}` : key, text]);
+    }
+    return Object.fromEntries(entries);
+  };
   return [...registered].map(([namespace, catalogs]) => ({
     namespace,
-    messages: catalogs as Record<string, Partial<Record<string, string>>>,
+    messages: Object.fromEntries(Object.entries(catalogs).map(([locale, values]) => [locale, flat(values ?? {})])),
   }));
 }
 export function renderedUiLanguage(locale: UiLocale): UiLocale {
