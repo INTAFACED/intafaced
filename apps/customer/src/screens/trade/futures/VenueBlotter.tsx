@@ -59,6 +59,7 @@ import { VenueCalculator } from './VenueCalculator';
 import { exitLinesCopy } from './exit-lines-copy';
 import { VenueFunding } from './VenueFunding';
 import { DeskEmpty, type DeskEmptyKind } from '../perps/desk-empty';
+import type { TicketFill } from './VenueTicket';
 
 /** When a venue charges by tier and leaves `market.takerFeeBps` unknown on the public listing, fill from `/venue/fees` (new-account tier). */
 function VenueCalculatorWithFees({
@@ -816,6 +817,18 @@ function recentOrderLimitPrice(order: VenueOrder): string | null {
   return order.type === 'limit' || order.type === 'stop_limit' ? order.price : null;
 }
 
+const FINISHED_ORDER_STATUSES: ReadonlySet<string> = new Set(['filled', 'canceled', 'expired', 'rejected']);
+
+function placeAgainFill(order: VenueOrder): TicketFill | null {
+  if (!FINISHED_ORDER_STATUSES.has(order.status)) return null;
+  if (order.type !== 'market' && order.type !== 'limit') return null;
+  if (order.trigger || order.reduceOnly) return null;
+  if (order.origin !== undefined && order.origin !== 'user') return null;
+  if (parseAmount(order.amount) <= 0n) return null;
+  const price = recentOrderLimitPrice(order);
+  return price === null ? { size: order.amount } : { size: order.amount, price };
+}
+
 /**
  * The new perp desk's recent orders (S30): the account's newest orders as the venue records them, a cancelled one
  * included, with its status (a cancelled order as an outlined chip) and separate Avg fill price and Limit columns. A
@@ -831,10 +844,15 @@ export function RecentOrders({
   fills: readonly VenueFill[] | null;
   test: boolean;
   /** The perp desk's own panel of them, which says when there are none; absent, the History tab's list. */
-  panel?: BlotterDesk & { venueName: string; asset: string };
+  panel?: BlotterDesk & {
+    venueName: string;
+    asset: string;
+    placeAgain?: (order: VenueOrder, fill: TicketFill) => (() => void) | null;
+  };
 }) {
   const { t } = futuresVenueCopy.useCopy();
   const shown = useBalance();
+  const { hideBalances } = useDeskView();
   const v = venueCopy.useCopy().t;
   const asOfText = useAsOfText();
   const venue = useVenueApi();
@@ -916,6 +934,31 @@ export function RecentOrders({
             cellMarks: () => ({ 'data-cell': 'limit' }),
           },
           { key: 'time', label: v('Time'), cell: (r: VenueOrderHistoryEntry) => asOfText(r.placedAt) },
+          ...(panel?.placeAgain
+            ? [
+                {
+                  key: 'again',
+                  label: '',
+                  cell: (r: VenueOrderHistoryEntry) => {
+                    const fill = placeAgainFill(r.order);
+                    const press = fill ? panel.placeAgain!(r.order, fill) : null;
+                    if (!press) return null;
+                    const words = { side: word(v, 'side', r.order.side), size: displayAmount(r.order.amount), symbol: r.order.symbol };
+                    return (
+                      <Button
+                        tone="secondary"
+                        size="sm"
+                        aria-label={t(hideBalances ? 'Place again on hidden row' : 'Place again on row', words)}
+                        onClick={press}
+                      >
+                        {t('Place again')}
+                      </Button>
+                    );
+                  },
+                  cellMarks: () => ({ 'data-cell': 'again' }),
+                },
+              ]
+            : []),
         ])}
         rows={sorting.rows}
         rowKey={(r) => r.order.venueClientOrderId ?? r.order.venueOrderId ?? `${r.order.symbol}:${r.placedAt}`}
