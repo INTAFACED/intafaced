@@ -35,6 +35,7 @@ import {
 } from '../../../features/watchlists';
 import { DeskIcon } from './desk-icons';
 import { BestPrice, DailyFigure, shownValue } from './market-figures';
+import { assetName, marketsCopy } from '../markets/copy';
 import { deskMarketsCopy } from './markets-copy';
 import { usePopover } from './popover';
 import {
@@ -583,7 +584,8 @@ function MarketSearch({
   const field = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<SearchFilter>('all');
-  const groups = searchGroups(listing, query, filter, recent);
+  const names = marketsCopy.useCopy();
+  const groups = searchGroups(listing, query, filter, recent, (base) => assetName(base, names));
   const typed = query.trim() !== '';
   const row = (hit: SearchHit) => (
     <li key={hit.symbol} className="pdm-hit" data-symbol={hit.symbol} data-kind={hit.kind}>
