@@ -885,7 +885,8 @@ function PnlHead({ market, layers }: { market: VenueMarket; layers: ChartLayers 
         </div>
       </dl>
       <p className="pdc-orders lt-num" data-testid="perps-book-orders">
-        {layers.position ? null : t('No position')} {t('Open orders', { count: String(layers.openOrders) })}
+        {layers.position ? null : layers.positionUnread ? t('Position not read') : t('No position')}{' '}
+        {t('Open orders', { count: String(layers.openOrders) })}
       </p>
     </div>
   );

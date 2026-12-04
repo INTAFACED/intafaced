@@ -83,6 +83,8 @@ export const venueStatusSchema = z.union([
     // Who signs the venue's orders, cancels and changes: the owner's wallet, or a trading session's key the wallet approved
     // once (a venue whose orders name a chain no wallet signs on). Absent from an older door: the owner's wallet.
     tradesSignedBy: z.enum(['owner_wallet', 'session_key']).optional(),
+    // INTAFACED/intafaced#13178: the chain the venue pays a withdrawal on (null: it declares none); absent from an older door.
+    withdrawalChainId: z.number().int().positive().nullable().optional(),
     // J-cex-spot-07: the venue's own scheduled cancel with the owner's published timeouts (null: blank); null where the
     // venue offers none.
     scheduledCancel: z
@@ -106,6 +108,8 @@ export const venueStatusSchema = z.union([
           positionModes: z.array(z.enum(['one_way', 'hedge'])).optional(),
           // J-derivatives-05 #7: true when the venue moves an open position between the main account and a sub-account.
           positionMoves: z.boolean().optional(),
+          // INTAFACED/intafaced#13178: the chain this venue pays a withdrawal on (null: it declares none).
+          withdrawalChainId: z.number().int().positive().nullable().optional(),
         }),
       )
       .optional(),

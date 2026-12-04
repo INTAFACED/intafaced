@@ -496,11 +496,15 @@ export function Disclosure({
   );
 }
 
+/** What had focus as each open dialog opened: it gets it back once the dialog is gone. */
+const dialogOpeners = new WeakMap<HTMLDialogElement, HTMLElement | null>();
+
 /**
  * A modal dialog in the middle of the screen: a review before a step that cannot be undone, or one short task. It is
  * open while it is drawn (the caller decides when it shows and owns its own submission), keeps focus inside, and closes
- * on Escape or its Close button by calling `onClose`. Built on the native <dialog> element, named by its title.
- * `alert` marks a confirmation that interrupts (send money, delete): it is announced as an alert dialog.
+ * on Escape or its Close button by calling `onClose`; once it is gone, focus goes back to `returnTo` when given (the
+ * key of a menu whose item opened it), else to what had it when it opened. Built on the native <dialog> element, named by
+ * its title. `alert` marks a confirmation that interrupts (send money, delete): it is announced as an alert dialog.
  */
 export function Dialog({
   title,
@@ -508,12 +512,15 @@ export function Dialog({
   closeLabel,
   alert = false,
   pressOutside = false,
+  returnTo,
   children,
   'data-testid': testId,
 }: {
   title: React.ReactNode;
   onClose: () => void;
   closeLabel: string;
+  /** Where focus goes once the dialog is gone, for an opener that does not stay (an item of a menu, which closes). */
+  returnTo?: () => HTMLElement | null;
   /** A confirmation before a step that cannot be undone: role `alertdialog`. */
   alert?: boolean;
   /** A press beside the dialog closes it: only where closing loses nothing. */
@@ -525,11 +532,21 @@ export function Dialog({
   const titleId = React.useId();
   React.useEffect(() => {
     const d = ref.current;
-    if (!d || d.open) return;
-    // A host without modal dialogs (an older engine, a test DOM) still shows it, in the flow.
-    if (typeof d.showModal === 'function') d.showModal();
-    else d.setAttribute('open', '');
-  }, []);
+    if (!d) return;
+    if (!d.open) {
+      const now = document.activeElement;
+      dialogOpeners.set(d, now instanceof HTMLElement && now !== document.body ? now : null);
+      // A host without modal dialogs (an older engine, a test DOM) still shows it, in the flow.
+      if (typeof d.showModal === 'function') d.showModal();
+      else d.setAttribute('open', '');
+    }
+    return () => {
+      const stillShown = d.isConnected;
+      if (stillShown) return;
+      const target = returnTo?.() ?? dialogOpeners.get(d) ?? null;
+      if (target?.isConnected) target.focus();
+    };
+  }, [returnTo]);
   return (
     <dialog
       ref={ref}

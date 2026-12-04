@@ -6,7 +6,7 @@ import * as React from 'react';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
-import { DecimalInput, Sheet, Tabs, isRightToLeft, nextTabIndex, readingArrow } from './b2-basics.js';
+import { DecimalInput, Dialog, Sheet, Tabs, isRightToLeft, nextTabIndex, readingArrow } from './b2-basics.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -240,5 +240,68 @@ describe('Sheet', () => {
       if (dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) dialog.close();
     });
     expect(dialog.open).toBe(false);
+  });
+});
+
+describe('Dialog', () => {
+  function Opener({ menu = false }: { menu?: boolean }) {
+    const [open, setOpen] = React.useState(false);
+    const [item, setItem] = React.useState(menu);
+    const key = React.useRef<HTMLButtonElement>(null);
+    return (
+      <>
+        <button type="button" ref={key} data-testid="key">
+          Settings
+        </button>
+        {item ? (
+          <button
+            type="button"
+            data-testid="item"
+            onClick={() => {
+              setItem(false);
+              setOpen(true);
+            }}
+          >
+            Open
+          </button>
+        ) : menu ? null : (
+          <button type="button" data-testid="opener" onClick={() => setOpen(true)}>
+            Open
+          </button>
+        )}
+        {open ? (
+          <Dialog title="Settings" closeLabel="Close" onClose={() => setOpen(false)} returnTo={menu ? () => key.current : undefined}>
+            <p>Body</p>
+          </Dialog>
+        ) : null}
+      </>
+    );
+  }
+  // The press moves focus as a person's does: onto the key pressed.
+  const press = (el: HTMLElement) =>
+    act(() => {
+      el.focus();
+      el.click();
+    });
+  const closeKey = (box: HTMLElement) => box.querySelector<HTMLButtonElement>('dialog button[aria-label="Close"]')!;
+
+  it('gives focus back to the button that opened it once it closes (#12914)', () => {
+    const box = draw(<Opener />);
+    const opener = box.querySelector<HTMLButtonElement>('[data-testid="opener"]')!;
+    opener.focus();
+    press(opener);
+    expect(box.querySelector('dialog')).not.toBeNull();
+    press(closeKey(box));
+    expect(box.querySelector('dialog')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('gives focus to returnTo when what opened it has gone from the page, as a closed menu item has', () => {
+    const box = draw(<Opener menu />);
+    const item = box.querySelector<HTMLButtonElement>('[data-testid="item"]')!;
+    item.focus();
+    press(item);
+    press(closeKey(box));
+    expect(document.activeElement).toBe(box.querySelector('[data-testid="key"]'));
   });
 });
