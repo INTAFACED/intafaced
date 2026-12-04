@@ -21,6 +21,7 @@ import {
   type VenueSubmitOutcome,
   type VenueTimeInForce,
   type VenueLegOutcome,
+  triggerChangeRule,
 } from '@intafaced/venue-contracts';
 import {
   BPS_PER_X,
@@ -639,6 +640,8 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
         const resting = (await this.orderByClientId(account, intent.venueClientOrderId)).value;
         if (resting === null || resting.status !== 'open' || resting.symbol !== intent.symbol)
           throw refusal(venueId, 'unknown_order', `no open order with client id ${intent.venueClientOrderId} on ${intent.symbol}`);
+        // #12954: the modify below is a plain limit; built from a resting stop it would drop the trigger and trade now.
+        if (resting.trigger) throw refusal(venueId, 'not_offered', triggerChangeRule(resting.trigger.role));
         const order: PlaceUserOrderIntent = {
           kind: 'place_order',
           symbol: intent.symbol,

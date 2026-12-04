@@ -963,6 +963,16 @@ export interface UserVenueOrderTrigger extends VenueTrigger {
   readonly failure: string | null;
 }
 
+/**
+ * Why a resting trigger order is never amended or replaced (#12954): rebuilt as a plain limit it would trade at once
+ * where its trigger waits (a long's stop below the mark sells now). The one sentence the door and every adapter refuse
+ * with, saying how such an order does change.
+ */
+export function triggerChangeRule(role: VenueTrigger['role']): string {
+  const name = role === 'take_profit' ? 'a take profit' : 'a stop loss';
+  return `${name} changes only by moving its trigger (move_trigger, where the venue offers it), or by cancelling it and placing a new one; it is never amended or replaced as a plain order`;
+}
+
 export interface UserVenuePosition {
   readonly symbol: string;
   readonly side: 'long' | 'short';
