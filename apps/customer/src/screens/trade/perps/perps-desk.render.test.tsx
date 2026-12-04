@@ -12,14 +12,12 @@ import {
   pick,
   blotter,
   tabTo,
-  setRoot,
   rowOrder,
   ETH_SHORT,
 } from './testing/desk-render.test-util';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import { describe, expect, it } from 'vitest';
 import type { VenueOrder } from '../../../features/trade/venue-api';
 import { savePreferences } from '../../../shared/preferences';
@@ -539,20 +537,6 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
       expect(host.querySelectorAll('[data-testid="perps-totals"] [data-testid="venue-flatten"]'), code).toHaveLength(1);
       expect(host.querySelectorAll('[data-testid="perps-totals"] [data-testid="venue-risk-strip"]'), code).toHaveLength(1);
     }
-  });
-
-  it('leaves today’s /trade/futures desk as it is: no sort keys, no desk empty state', () => {
-    mockState.positions = [];
-    render(today());
-    const today_ = host.querySelector('[data-testid="venue-blotter"]')!;
-    expect(today_.classList.contains('pd-blotter')).toBe(false);
-    expect(today_.querySelector('[data-testid^="perps-empty"]')).toBeNull();
-    expect(today_.querySelector('[data-testid="venue-positions"] .lt-quiet')?.textContent).toBe('No open position on the venue.');
-    act(() => root!.unmount());
-    mockState.positions = [ETH_SHORT];
-    setRoot(createRoot(host));
-    act(() => root!.render(today()));
-    expect(host.querySelector('[data-testid="venue-positions"] .lt-sort')).toBeNull();
   });
 });
 

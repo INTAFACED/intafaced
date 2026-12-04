@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { TIMEFRAME_MS } from '@intafaced/exchange-contract/schemas';
-import { BookLadder, Button, StateBlock, TradeTape } from '@intafaced/ui/lit';
+import { BookLadder, StateBlock, TradeTape } from '@intafaced/ui/lit';
 import { TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
 import { fractionDigits } from '../../../data/decimal';
@@ -88,9 +88,7 @@ export function VenueMarketPanel({
   chartTools,
   chartTrade,
   chartOrders,
-  chartLines,
   onPickPrice,
-  collapsibleBookTape = false,
 }: {
   market: VenueMarket;
   test: boolean;
@@ -103,10 +101,6 @@ export function VenueMarketPanel({
   chartOrders?: (host: ChartOrderHost | null) => ReactNode;
   /** A click on a book level or a print puts its price on the ticket. */
   onPickPrice?: (price: string) => void;
-  /** Lines the desk draws on the chart: a position's entry, stop, target and liquidation (desk A). */
-  chartLines?: readonly ChartOrderLine[];
-  /** The book and tape column collapses beside the chart and reopens (the futures desk, J-derivatives-32 #1). */
-  collapsibleBookTape?: boolean;
 }) {
   const { t } = spotVenueCopy.useCopy();
   const d = deskCopy.useCopy().t;
@@ -125,7 +119,6 @@ export function VenueMarketPanel({
   };
   const printTime = (iso: string) => localeTime(new Date(iso), { timeZone: zoneName(timeZone), hourCycle: 'h23' }, 'en-GB');
   const [tab, setTab] = useState<'book' | 'tape'>('book');
-  const [bookTapeOpen, setBookTapeOpen] = useState(true);
   const [interval, setChartInterval] = useState<ChartInterval>('15m');
   const [host, setHost] = useState<ChartOrderHost | null>(null);
   const book = useVenueRead((signal) => venue.book(market.symbol, BOOK_DEPTH, signal), `venue-book:${market.symbol}`, VENUE_POLL_MS);
@@ -205,21 +198,7 @@ export function VenueMarketPanel({
       </dl>
 
       {/* The chart with the book and tape beside it, as today's desk sets them. */}
-      {collapsibleBookTape ? (
-        <div className="lt-row">
-          <Button
-            tone="secondary"
-            size="sm"
-            aria-expanded={bookTapeOpen}
-            aria-controls="venue-book-tape-column"
-            data-testid="venue-book-tape-toggle"
-            onClick={() => setBookTapeOpen((open) => !open)}
-          >
-            {t(bookTapeOpen ? 'Hide book and trades' : 'Show book and trades')}
-          </Button>
-        </div>
-      ) : null}
-      <div className="xd-market-split" data-book-tape={bookTapeOpen ? 'open' : 'closed'}>
+      <div className="xd-market-split">
         <div className="lt-stack">
           {/* A flex column, as today's desk chart is (ChartPanel): the canvas takes the height the bar and Buy/Sell leave. */}
           <div className="lt-stack" data-testid="venue-chart">
@@ -249,7 +228,7 @@ export function VenueMarketPanel({
                   interval={interval}
                   resetKey={`${market.symbol}:${interval}`}
                   tickSize={market.tickSize}
-                  orderLines={chartLines ?? NO_LINES}
+                  orderLines={NO_LINES}
                   fills={[]}
                   timeZone={zoneName(timeZone)}
                   labels={labels}
@@ -265,7 +244,7 @@ export function VenueMarketPanel({
           {chartOrders?.(chart !== null && chart.length > 0 ? host : null)}
         </div>
 
-        <div className="xd-book-tape" data-testid="venue-book-tape" id="venue-book-tape-column" hidden={!bookTapeOpen}>
+        <div className="xd-book-tape" data-testid="venue-book-tape">
           <Tabs
             id="venue-book-tape"
             items={[
