@@ -1,11 +1,11 @@
 // World: restart, stack, book
-import { generateKeyPairSync } from 'node:crypto';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { api, journeyState, restartService, signOutBrowser, stackUrl, startService, stopService, testPerson } from './stack.mjs';
 import { PASSKEY_ORIGIN } from './identity-factors.mjs';
-import { venueForThisFile, venueInfo, venueRecord } from './venue.mjs';
+import { testDeposit, venueForThisFile, venueInfo, venueRecord } from './venue.mjs';
 import { device, openRoom, recorded } from './embedded-wallet.mjs';
 import { asBeta } from './as-beta.mjs';
 import { aboutYou, reachAboutYou, sheet } from './way-in.mjs';
@@ -305,6 +305,14 @@ test(`${J} #4 on the sign-up card, one signature connects the new wallet and the
         await done.getByRole('button', { name: 'Open the desk', exact: true }).click();
         await expect(page).toHaveURL(/\/trade\/futures/);
         await expect(sheet(page)).toHaveCount(0);
+        // Closed before the money lands: the ticket says what is short, and opens by itself once it has.
+        const ticket = page.getByTestId('venue-ticket');
+        const review = ticket.getByRole('button', { name: 'Review long', exact: true });
+        await ticket.getByRole('textbox', { name: 'Size (BTC)', exact: true }).fill('0.001', { timeout: 30_000 });
+        await expect(ticket.getByTestId('venue-margin-short')).toBeVisible();
+        await expect(review).toBeDisabled();
+        expect(await testDeposit(wallet.address, 'USDC', '1000', `84532:0x${randomBytes(32).toString('hex')}:0`)).toBe(true);
+        await expect(review).toBeEnabled({ timeout: 30_000 });
       } else {
         await expect(done.getByRole('button', { name: 'Add funds', exact: true })).toBeVisible();
         await expect(done).not.toContainText('on its way');

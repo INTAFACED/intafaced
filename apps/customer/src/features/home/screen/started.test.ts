@@ -1,4 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { betaDropsLink } from '../../../app/beta-links';
+import betaScreens from '../../../app/beta-screens.json';
+import { betaRoomList } from '../../../app/beta-volt';
+import { rooms } from '../../../app/navigation';
 import { homeCopy } from './copy';
 import {
   alertStatus,
@@ -98,6 +102,17 @@ describe('Get started: the list', () => {
     expect(steps.map((step) => step.id)).toEqual(['register', 'secure', 'deposit', 'trade', 'alert']);
     expect(steps.map((step) => step.href)).toEqual(['/uc/account', '/uc/safe', '/uc/recharge', '/trade/buy', '/notifications?view=alerts']);
     expect(steps.some((step) => step.href.startsWith('/preview'))).toBe(false);
+  });
+
+  it('leads every step to a room the beta shows', () => {
+    vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
+    try {
+      const steps = buildSteps(all('todo'));
+      expect(steps.filter((step) => betaDropsLink(step.href))).toEqual([]);
+      expect(steps.find((step) => step.id === 'deposit')?.href).toBe('/wallet/venue');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('counts all five steps, and is complete only when every one is done', () => {

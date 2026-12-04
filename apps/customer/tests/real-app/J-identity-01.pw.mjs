@@ -186,6 +186,10 @@ test(`${J} #1 "About you" makes the account, signs in and opens "Your wallet"; a
   await reachAboutYou(page, who);
   await aboutYou(page, who);
   await opened(page);
+  // A reload on the wallet card ends on the desk, signed in, never on a wait.
+  const desk = page.url();
+  await page.reload();
+  await backOnDesk(page, desk);
   await page.goto('/home');
   await expect(page.getByRole('banner').getByRole('button', { name: 'Account menu', exact: true })).toBeVisible();
 });
@@ -434,6 +438,17 @@ test(`${J} #5 the code of a new address goes on to "About you" with no account m
   expect(again.status).toBe(401);
   expect(body).toContain('auth.code_invalid');
   expect(body).not.toContain('ticket');
+
+  // A reload in the middle ends on the desk, never on a wait, and a new way in opens there. A code pasted in two halves is
+  // the same code.
+  await page.reload();
+  await expect(sheet(page)).toHaveCount(0);
+  const pasted = person();
+  await openSheet(page);
+  await askCode(page, pasted.email);
+  const digits = await nextMailedCode(pasted.email);
+  await typeCode(page, `${digits.slice(0, 3)} ${digits.slice(3)}`);
+  await expect(page.getByRole('dialog', { name: 'About you', exact: true })).toBeVisible();
 
   // An address with an account: after its code the person is signed in, on the desk they were on. On a browser this account
   // never used, the device check comes first.

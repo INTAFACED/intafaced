@@ -7,7 +7,7 @@ import { test, expect } from './journey.mjs';
 import { ADMIN, founderSignIn } from './admin.mjs';
 import { chosePro, signIn, signUp, verifyBasic } from './desk.mjs';
 import { CHAIN_ID, TOKEN_USD, fundOnTestChain, testChain } from './dex.mjs';
-import { ROOT, STACK_PORTS, api, journeyState, restartWith, staffFreeze, staffRestore, tool } from './stack.mjs';
+import { ROOT, STACK_PORTS, api, journeyState, restartWith, staffFreeze, staffRestore } from './stack.mjs';
 import { installTestWallet, TEST_WALLET } from './test-wallet.mjs';
 import { chainBalance, sameDecimal, testVenue, venueBalance, venueForThisFile, venueRecord } from './venue.mjs';
 import { chainReceipt, rewardFunds, sumDecimal } from './reward-funds.mjs';

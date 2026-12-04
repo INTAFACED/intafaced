@@ -4,7 +4,7 @@ import { test, expect } from './journey.mjs';
 import { ADMIN, founderSignIn } from './admin.mjs';
 import { signIn } from './desk.mjs';
 import { CHAIN_ID, TOKEN_USD, testChain } from './dex.mjs';
-import { api, journeyState, stepState, tool } from './stack.mjs';
+import { api, journeyState, stepState } from './stack.mjs';
 import { ageRecord } from './test-age.mjs';
 import { installTestWallet, TEST_WALLET } from './test-wallet.mjs';
 import { testVenue, venueForThisFile } from './venue.mjs';

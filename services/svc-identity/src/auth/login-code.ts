@@ -412,7 +412,7 @@ export async function checkLoginCode(
       if (flow && (flow.consumed_at || flow.status === 'consumed')) return new LoginCodeError(INVALID, 'auth.code_invalid');
       if (!flow || new Date(flow.expires_at) <= now) return new LoginCodeError(EXPIRED, 'auth.code_expired');
       if (flow.status === 'locked' || flow.attempts >= budget.maxAttempts) return tooMany(flow, now);
-      const presented = Buffer.from(codeHash(budget.subjectKey, flow.id, input.code.trim()), 'hex');
+      const presented = Buffer.from(codeHash(budget.subjectKey, flow.id, input.code.replace(/\s/g, '')), 'hex');
       const stored = Buffer.from(flow.code_hash, 'hex');
       const right = presented.length === stored.length && timingSafeEqual(presented, stored) && flow.status === 'code_sent';
       if (!right) {

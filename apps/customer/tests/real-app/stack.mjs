@@ -1,3 +1,4 @@
+import { answerAfterNavigation } from './navigation.mjs';
 import { execFile, execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -512,9 +513,11 @@ export async function signUpInBrowser(page, who, { country = 'DE', dateOfBirth =
     accountType,
   });
   // The page restores the session as it loads and the answer sets new cookies: a sign-out before it would be undone.
-  const restored = page.waitForResponse((res) => res.url().includes('auth.refresh'));
-  await page.goto('/home');
-  await restored;
+  await answerAfterNavigation(
+    page,
+    (res) => res.url().includes('auth.refresh'),
+    () => page.goto('/home'),
+  );
   return trading;
 }
 

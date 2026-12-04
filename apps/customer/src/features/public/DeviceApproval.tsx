@@ -105,7 +105,7 @@ export function DeviceApproval({
   function approve(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const input = event.currentTarget.elements.namedItem('deviceCode');
-    const code = input instanceof HTMLInputElement ? input.value.trim() : '';
+    const code = input instanceof HTMLInputElement ? input.value.replace(/\s/g, '') : '';
     if (!code) {
       setRefusal({ ok: false, reason: 'error', message: t('codeMissing'), code: 'codeMissing' });
       return;

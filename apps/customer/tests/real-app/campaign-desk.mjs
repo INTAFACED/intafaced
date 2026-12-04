@@ -2,7 +2,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { expect } from './journey.mjs';
 import { chosePro, signIn, signUp, verifyBasic } from './desk.mjs';
 import { CHAIN_ID, fundOnTestChain, testChain } from './dex.mjs';
-import { api, tool } from './stack.mjs';
+import { api } from './stack.mjs';
 import { installTestWallet, TEST_WALLET } from './test-wallet.mjs';
 import { testVenue, venueRecord } from './venue.mjs';
 import { sheet } from './venue-room.mjs';

@@ -209,7 +209,8 @@ if (!available) {
       expect(JSON.stringify(await db.sql`SELECT * FROM auth_flows`)).not.toContain(code);
       expect(JSON.stringify(await db.sql`SELECT * FROM mail_outbox`)).not.toContain(code);
 
-      const opened = await anon().auth.loginWithCode({ flowId: asked.flowId, code });
+      // Pasted in two halves, as a mail or a phone shows it, it is the same code.
+      const opened = await anon().auth.loginWithCode({ flowId: asked.flowId, code: `${code.slice(0, 3)} ${code.slice(3)}` });
       expect(opened).toEqual({ next: 'about_you', flowId: expect.any(String), ticket: expect.any(String) });
       if (!('next' in opened)) throw new Error('unreachable');
       expect(await count('users')).toBe(0);
