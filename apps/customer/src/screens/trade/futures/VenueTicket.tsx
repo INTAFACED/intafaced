@@ -56,7 +56,7 @@ import { DailyLossConfirm, DeskDailyLoss, DailyLossRefused } from '../../../feat
 import { advisoryReached, counted, useDailyLoss } from '../../../features/trade/risk/daily-loss-source';
 import { venueRiskCopy } from './venue-risk-copy';
 import { bpsToPercent, clampToBand, planSplitOrders, projectedVenueTier, roomLeft, takenAssets } from './venue-risk-logic';
-import { canonical, exitSource, exitWrongSide, protectionClientId } from './venue-protect-logic';
+import { canonical, exitSource, exitWrongSide, limitRests, protectionClientId } from './venue-protect-logic';
 import type { RoutePreview } from '../../../features/trade/venue-api';
 import type { VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
 
@@ -470,18 +470,6 @@ export function Ticket({
         ['take_profit', takeProfit],
       ] as const
     ).filter(([, value]) => value.trim() !== '');
-    const markRead = !reduceOnly && exits.length > 0 && exitSource(market.triggerSources) === 'mark' ? await venue.markets() : null;
-    if (ticketChangedSincePress()) return;
-    const markNow = markRead?.ok ? markRead.data.value.find((m) => m.symbol === market.symbol)?.mark : undefined;
-    const exitMark = markNow?.known ? markNow.value : null;
-    for (const [leg, value] of exits) {
-      if (exitMark === null) break;
-      const wrong = exitWrongSide(side, leg, value.trim(), exitMark);
-      if (wrong) {
-        setProblemCode('trade.protection_wrong_side');
-        return setProblem(t(`exit_wrong_side_${side}_${leg}`, { price: displayAmount(exitMark), asset: market.quoteAsset }));
-      }
-    }
     if (!(value ?? size).trim()) return setProblem(v('Enter amount'));
     // A blank worst price goes at the bound, from this fresh read when the poll has not answered; the review names it.
     // A market order's worst price on the wrong side of the best price it meets cannot fill: refused before it is sent.
@@ -532,6 +520,26 @@ export function Ticket({
           });
           setBandRefusal(outsideBand);
         }
+      }
+    }
+
+    if (!reduceOnly && exits.length > 0) {
+      const [markRead, bookRead] = await Promise.all([
+        exitSource(market.triggerSources) === 'mark' ? venue.markets() : null,
+        type === 'limit' && limitTif === 'GTC' ? venue.bestPrices(market.symbol) : null,
+      ]);
+      if (ticketChangedSincePress()) return;
+      const markNow = markRead?.ok ? markRead.data.value.find((m) => m.symbol === market.symbol)?.mark : undefined;
+      const mark = markNow?.known ? markNow.value : null;
+      const crosses = bookRead?.ok ? (side === 'buy' ? bookRead.data.value.ask : bookRead.data.value.bid) : mark;
+      const rests = type === 'limit' && limitRests(side, limitTif, effectivePrice, crosses);
+      const against = rests ? effectivePrice : mark;
+      const wrong = against === null ? undefined : exits.find(([leg, at]) => exitWrongSide(side, leg, at.trim(), against));
+      if (wrong && against !== null) {
+        setProblemCode('trade.protection_wrong_side');
+        return setProblem(
+          t(`exit_wrong_${rests ? 'entry' : 'side'}_${side}_${wrong[0]}`, { price: displayAmount(against), asset: market.quoteAsset }),
+        );
       }
     }
 
