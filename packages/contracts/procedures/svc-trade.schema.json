@@ -5784,7 +5784,7 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "enum": ["cap", "permission_cap"]
+                        "enum": ["cap", "permission_cap", "unsettled"]
                       },
                       {
                         "type": "null"
@@ -6106,7 +6106,7 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "enum": ["cap", "permission_cap"]
+                        "enum": ["cap", "permission_cap", "unsettled"]
                       },
                       {
                         "type": "null"
@@ -6474,7 +6474,7 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "enum": ["cap", "permission_cap"]
+                        "enum": ["cap", "permission_cap", "unsettled"]
                       },
                       {
                         "type": "null"
@@ -6825,7 +6825,7 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "enum": ["cap", "permission_cap"]
+                        "enum": ["cap", "permission_cap", "unsettled"]
                       },
                       {
                         "type": "null"

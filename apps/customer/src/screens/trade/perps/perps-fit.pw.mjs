@@ -2060,6 +2060,60 @@ async function openDesk(page, width, height, answers = async () => {}) {
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 }
 
+// Issue 12846: the chart comes first on a phone, under one row of keys, and the ticket opens over the desk.
+test('desk at 390x844: one row of keys, then the chart, the positions and orders, the account and the markets; Short opens the ticket over them', async ({
+  page,
+}) => {
+  await openDesk(page, 390, 844);
+  const top = async (id) => (await page.getByTestId(id).first().boundingBox()).y;
+  await expect(page.getByTestId('tb')).toHaveCount(0);
+  expect((await page.getByTestId('perps-bar').boundingBox()).height).toBeLessThanOrEqual(56);
+  expect(await top('pc-host'), 'the candles start in the first screen').toBeLessThan(500);
+  const order = ['perps-bar', 'perps-chart', 'perps-blotter', 'perps-orders', 'perps-ticket', 'perps-account', 'perps-markets'];
+  const tops = await Promise.all(order.map(top));
+  expect(tops).toEqual([...tops].sort((a, b) => a - b));
+
+  await page.getByTestId('perps-chart-short').click();
+  const ticket = page.getByTestId('perps-floating-ticket');
+  await expect(ticket).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => scrollY), 'the page stays where it was').toBe(0);
+  await expect(ticket.locator('[data-lit-part="sides"] button[aria-pressed="true"]')).toHaveText('Short');
+  await ticket.getByRole('button', { name: 'Close order ticket' }).click();
+  await expect(ticket).toHaveCount(0);
+});
+
+// Issue 12846: at 1440 the chart fills its panel and each table's TEST mark ends its title's line; wider, the book opens.
+test('desk at 1440x900 and 1710x985: the chart fills its panel until the book fits too, and both tables start under their titles', async ({
+  page,
+}) => {
+  await openDesk(page, 1440, 900);
+  const chart = page.getByTestId('perps-chart');
+  const book = chart.getByTestId('venue-book-tape');
+  await expect(book).toBeHidden();
+  expect((await chart.getByTestId('pc-host').boundingBox()).width).toBeGreaterThanOrEqual((await chart.boundingBox()).width - 2);
+  const middle = async (part) => {
+    const box = await part.boundingBox();
+    return box.y + box.height / 2;
+  };
+  for (const [id, title] of [
+    ['perps-orders', page.getByTestId('perps-orders').locator('.widget-title')],
+    ['perps-blotter', page.getByTestId('perps-blotter').getByRole('button', { name: 'Positions', exact: true })],
+  ]) {
+    const panel = page.getByTestId(id);
+    const mark = panel.getByTestId('venue-test').first();
+    await expect(mark).toBeInViewport({ ratio: 1 });
+    expect(Math.abs((await middle(mark)) - (await middle(title))), `${id}: the mark is on the title's line`).toBeLessThanOrEqual(6);
+    const head = await panel.locator('thead').first().boundingBox();
+    expect(head.y - (await panel.boundingBox()).y, `${id}: where its table starts`).toBeLessThanOrEqual(112);
+  }
+
+  await page.setViewportSize({ width: 1710, height: 985 });
+  await expect(book).toBeVisible();
+  const tabs = page.getByRole('navigation', { name: 'Layouts' });
+  await expect(tabs.getByRole('button', { name: 'Options', exact: true })).toBeInViewport({ ratio: 1 });
+  expect(await tabs.evaluate((strip) => strip.scrollWidth - strip.clientWidth), 'every layout shows whole').toBeLessThanOrEqual(0);
+});
+
 // Issue 12827: parts of the desk that were cut or cramped at a 1440x900 computer.
 test('desk at 1440x900: the book’s tabs, side keys and foot, and the markets’ figures, are whole', async ({ page }) => {
   await openDesk(page, 1440, 900);
@@ -2233,59 +2287,89 @@ test('desk at 1440x900: each new layout opens with its tab whole in the strip', 
   expect((await seen()).more).toBe(true);
 });
 
-// Issue 12846: the chart comes first on a phone, under one row of keys, and the ticket opens over the desk.
-test('desk at 390x844: one row of keys, then the chart, the positions and orders, the account and the markets; Short opens the ticket over them', async ({
-  page,
-}) => {
-  await openDesk(page, 390, 844);
-  const top = async (id) => (await page.getByTestId(id).first().boundingBox()).y;
-  await expect(page.getByTestId('tb')).toHaveCount(0);
-  expect((await page.getByTestId('perps-bar').boundingBox()).height).toBeLessThanOrEqual(56);
-  expect(await top('pc-host'), 'the candles start in the first screen').toBeLessThan(500);
-  const order = ['perps-bar', 'perps-chart', 'perps-blotter', 'perps-orders', 'perps-ticket', 'perps-account', 'perps-markets'];
-  const tops = await Promise.all(order.map(top));
-  expect(tops).toEqual([...tops].sort((a, b) => a - b));
+// The desk's watchlist and indicator panes at the two computer sizes the beta is used at.
+for (const [width, height] of [
+  [1710, 985],
+  [1440, 900],
+]) {
+  test(`desk at ${width}x${height}: a watchlist is named, a second one added and renamed, and a row's menu puts a market on it`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await prepareDemoPage(page, {
+      signedIn: true,
+      node: node.url,
+      refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+    });
+    await routeDeskSettings(page, 'trade.watchlists', [
+      { id: 'majors', name: 'Majors', flag: null, sections: [{ id: 'main', title: 'Main', collapsed: false, symbols: ['ETH-PERP'] }] },
+    ]);
+    await page.goto('/trade/perps');
+    await connectDemoWallet(page, { signedIn: true });
+    const panel = page.getByTestId('perps-watchlist');
+    const title = panel.getByTestId('perps-watchlist-switch');
 
-  await page.getByTestId('perps-chart-short').click();
-  const ticket = page.getByTestId('perps-floating-ticket');
-  await expect(ticket).toBeInViewport({ ratio: 1 });
-  expect(await page.evaluate(() => scrollY), 'the page stays where it was').toBe(0);
-  await expect(ticket.locator('[data-lit-part="sides"] button[aria-pressed="true"]')).toHaveText('Short');
-  await ticket.getByRole('button', { name: 'Close order ticket' }).click();
-  await expect(ticket).toHaveCount(0);
-});
+    await title.click();
+    await panel.getByTestId('perps-watchlist-new').click();
+    await panel.getByLabel('List name').fill('TEST Alts');
+    await panel.getByRole('button', { name: 'Save' }).click();
+    await expect(title).toHaveText('TEST Alts');
 
-// Issue 12846: at 1440 the chart fills its panel and each table's TEST mark ends its title's line; wider, the book opens.
-test('desk at 1440x900 and 1710x985: the chart fills its panel until the book fits too, and both tables start under their titles', async ({
-  page,
-}) => {
-  await openDesk(page, 1440, 900);
-  const chart = page.getByTestId('perps-chart');
-  const book = chart.getByTestId('venue-book-tape');
-  await expect(book).toBeHidden();
-  expect((await chart.getByTestId('pc-host').boundingBox()).width).toBeGreaterThanOrEqual((await chart.boundingBox()).width - 2);
-  const middle = async (part) => {
-    const box = await part.boundingBox();
-    return box.y + box.height / 2;
-  };
-  for (const [id, title] of [
-    ['perps-orders', page.getByTestId('perps-orders').locator('.widget-title')],
-    ['perps-blotter', page.getByTestId('perps-blotter').getByRole('button', { name: 'Positions', exact: true })],
-  ]) {
-    const panel = page.getByTestId(id);
-    const mark = panel.getByTestId('venue-test').first();
-    await expect(mark).toBeInViewport({ ratio: 1 });
-    expect(Math.abs((await middle(mark)) - (await middle(title))), `${id}: the mark is on the title's line`).toBeLessThanOrEqual(6);
-    const head = await panel.locator('thead').first().boundingBox();
-    expect(head.y - (await panel.boundingBox()).y, `${id}: where its table starts`).toBeLessThanOrEqual(112);
-  }
+    await title.click();
+    await panel.getByTestId('perps-watchlist-rename').click();
+    await expect(panel.getByLabel('List name')).toHaveValue('TEST Alts');
+    await panel.getByLabel('List name').fill('TEST Core');
+    await panel.getByRole('button', { name: 'Save' }).click();
+    await expect(title).toHaveText('TEST Core');
+    await title.click();
+    await expect(page.getByRole('menuitemradio')).toHaveText(['Perpetuals', 'Majors', 'TEST Core']);
+    await page.getByRole('menuitemradio', { name: 'Perpetuals' }).click();
 
-  await page.setViewportSize({ width: 1710, height: 985 });
-  await expect(book).toBeVisible();
-  const tabs = page.getByRole('navigation', { name: 'Layouts' });
-  await expect(tabs.getByRole('button', { name: 'Options', exact: true })).toBeInViewport({ ratio: 1 });
-  expect(await tabs.evaluate((strip) => strip.scrollWidth - strip.clientWidth), 'every layout shows whole').toBeLessThanOrEqual(0);
-});
+    const row = panel.locator('tbody tr[data-symbol="BTC-PERP"]');
+    const more = row.getByRole('button', { name: 'More for BTC-PERP' });
+    await row.hover();
+    await expect(more).toBeInViewport();
+    await more.click();
+    await expect(page.getByRole('menuitem')).toHaveText(['Add to Majors', 'Add to TEST Core']);
+    await page.getByRole('menuitem', { name: 'Add to TEST Core' }).click();
+    await title.click();
+    await page.getByRole('menuitemradio', { name: 'TEST Core' }).click();
+    await expect
+      .poll(() => panel.locator('tbody tr[data-symbol]').evaluateAll((all) => all.map((r) => r.dataset.symbol)))
+      .toEqual(['BTC-PERP']);
+  });
+
+  test(`desk at ${width}x${height}: an indicator's pane carries its name and its value`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await prepareDemoPage(page, {
+      signedIn: true,
+      node: node.url,
+      refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+    });
+    await routeDeskSettings(page);
+    await page.goto('/trade/perps');
+    await connectDemoWallet(page, { signedIn: true });
+    const chart = page.getByTestId('perps-chart');
+    await chart.getByTestId('perps-chart-studies').click();
+    await page.locator('[data-action="add-indicator"]').click();
+    await page.getByRole('button', { name: 'Add Relative Strength Index' }).click();
+    await page.keyboard.press('Escape');
+
+    // The desk's own Volume pane is labelled too; the new one is under it.
+    await expect(chart.locator('.st-pane-label .st-pane-label-name')).toHaveText(['Volume', 'RSI 14']);
+    const label = chart.locator('.st-pane-label').filter({ hasText: 'RSI 14' });
+    if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/pane-labels-${width}.png` });
+    await expect(label.locator('.st-pane-label-value')).toHaveText(/^\d+(\.\d+)?$/);
+    // The label sits at the top of the indicator's own pane, under the price pane, inside the chart.
+    const at = await label.evaluate((el) => {
+      const host = el.closest('.st-pane-labels').parentElement.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      return { top: r.top - host.top, bottom: r.bottom - host.top, height: host.height };
+    });
+    expect(at.top, JSON.stringify(at)).toBeGreaterThan(at.height / 3);
+    expect(at.bottom, JSON.stringify(at)).toBeLessThanOrEqual(at.height);
+  });
+}
 
 // The new desk at the two computer sizes the beta is used at: one day's change, open orders' keys, a small scanner, the minimum.
 const DESK_SIZES = [
