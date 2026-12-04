@@ -89,7 +89,9 @@ export interface ChartView {
   volume?: boolean;
 }
 export type ChartViewState = readonly [ChartView, (next: ChartView) => void];
-const FIRST_VIEW: ChartView = { range: null, picked: '15m' };
+const FIRST_VIEW: ChartView = { range: null, picked: '5m' };
+/** The candles the chart opens on, as the redesign's does; a range shows its whole span. */
+const OPENS_ON = 100;
 const VIEW_KEY = 'intafaced.customer.perps.chart-view.v1:';
 
 const isChartView = (value: unknown): value is ChartView =>
@@ -169,7 +171,7 @@ export function PerpsChart({
   /** The panel's name, when the layout has two charts ("Chart 2"); absent, "Chart". */
   name?: string;
   testId?: string;
-  /** Whether the book and trades column starts open: a half-width chart (Two charts) starts it closed. */
+  /** Whether the book and trades column is open until the person opens or closes it: not while the panel can't hold both. */
   bookStartsOpen?: boolean;
   /**
    * The interval and range, held by the panel around the chart: the chart mounts afresh on each market, and a market
@@ -183,7 +185,8 @@ export function PerpsChart({
   const { timeZone } = usePreferences();
   const ownView = useChartView(testId);
   const [{ range, picked, volume = true }, setView] = heldView ?? ownView;
-  const [bookOpen, setBookOpen] = useState(bookStartsOpen);
+  const [bookPicked, setBookOpen] = useState<boolean | null>(null);
+  const bookOpen = bookPicked ?? bookStartsOpen;
   const bookId = useId();
   const menuId = useId();
   const [host, setHost] = useState<ChartHost | null>(null);
@@ -352,7 +355,7 @@ export function PerpsChart({
             aria-expanded={bookOpen}
             aria-controls={bookId}
             data-testid="venue-book-tape-toggle"
-            onClick={() => setBookOpen((open) => !open)}
+            onClick={() => setBookOpen(!bookOpen)}
           >
             <RdIcon name="book" />
           </Button>
@@ -416,7 +419,7 @@ export function PerpsChart({
                   mode={look.mode}
                   colourToken={chartColourToken(look)}
                   interval={interval}
-                  resetKey={`${symbol}:${interval}:${limit}`}
+                  resetKey={`${symbol}:${interval}:${limit}:${range ?? ''}`}
                   tickSize={market.tickSize}
                   orderLines={chartLines}
                   fills={[]}
@@ -427,6 +430,8 @@ export function PerpsChart({
                   view={switches}
                   legendAt={readout}
                   showVolume={volume}
+                  bare
+                  opensOn={range ? undefined : OPENS_ON}
                 />
               )}
               {chart !== null && chart.length > 0 ? (

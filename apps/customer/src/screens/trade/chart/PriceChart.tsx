@@ -148,8 +148,12 @@ export interface PriceChartProps {
   view?: ChartView;
   /** Where the readout is drawn, when the room has a bar for it (null until that bar is there); absent, above the plot. */
   legendAt?: HTMLElement | null;
-  /** Whether the volume pane shows; folded, its bars are hidden and its pane shrinks to almost nothing. Absent, it shows. */
+  /** Whether the volume shows; folded, its bars are hidden (and its own pane, off the redesign's chart, shrinks to almost nothing). Absent, it shows. */
   showVolume?: boolean;
+  /** The redesign's chart (the perp desk): volume stands along the candles' foot, and no average is drawn until one is added. */
+  bare?: boolean;
+  /** How many of the newest candles it opens on; absent, all of them. */
+  opensOn?: number;
 }
 
 /** The price pane's share of the chart's height against the volume pane's 1: three to one, or almost all of it while folded. */
@@ -167,6 +171,11 @@ export interface ChartView {
 const SHOW_ALL: ChartView = { showTime: true, showChange: true, priceScale: true, timeScale: true, logScale: false, gridLines: true };
 
 const MA_PERIODS = [5, 10, 20] as const;
+/** Volume drawn over the candles is on a scale of its own, along the plot's last quarter. */
+const VOLUME_OVER = { priceScaleId: 'volume' };
+const VOLUME_FOOT = { scaleMargins: { top: 0.75, bottom: 0 } };
+/** The empty bars after the newest candle. */
+const RIGHT_OFFSET = 6;
 
 const removeAfterItsPartsLetGo = (api: ChartApiLike) => queueMicrotask(() => api.remove());
 
@@ -205,6 +214,8 @@ export function PriceChart({
   view = SHOW_ALL,
   legendAt,
   showVolume = true,
+  bare = false,
+  opensOn,
 }: PriceChartProps) {
   const { upColor, accessibleColours, language } = usePreferences();
   const host = useRef<HTMLDivElement>(null);
@@ -246,6 +257,8 @@ export function PriceChart({
   // once, so its formatters read the current zone and language from here.
   const zone = useRef({ language, timeZone });
   zone.current = { language, timeZone };
+  const opening = useRef({ bare, opensOn });
+  opening.current = { bare, opensOn };
 
   // One chart per mount.
   useEffect(() => {
@@ -276,7 +289,7 @@ export function PriceChart({
           borderColor: c.line,
           timeVisible: true,
           secondsVisible: false,
-          rightOffset: 6,
+          rightOffset: RIGHT_OFFSET,
           tickMarkFormatter: (seconds: number, kind: number) => tickMark(seconds, kind, zone.current),
         },
         crosshair: { mode: 0 },
@@ -285,10 +298,11 @@ export function PriceChart({
       chart.current = api;
       volume.current = api.addSeries(
         lib.HistogramSeries,
-        { priceFormat: { type: 'volume' }, priceLineVisible: false, lastValueVisible: false },
-        1,
+        { priceFormat: { type: 'volume' }, priceLineVisible: false, lastValueVisible: false, ...(opening.current.bare ? VOLUME_OVER : {}) },
+        opening.current.bare ? 0 : 1,
       );
-      averages.current = MA_PERIODS.map((_, i) =>
+      if (opening.current.bare) volume.current.priceScale().applyOptions?.(VOLUME_FOOT);
+      averages.current = (opening.current.bare ? [] : MA_PERIODS).map((_, i) =>
         api!.addSeries(lib.LineSeries, {
           color: c.ma[i],
           lineWidth: 1,
@@ -358,7 +372,11 @@ export function PriceChart({
       vol.setData(candles.map((x) => toVolumeBar(x, volColors)));
       averages.current.forEach((s, i) => s.setData(movingAverage(candles, MA_PERIODS[i]!)));
       if (fittedFor.current !== resetKey) {
-        chart.current?.timeScale().fitContent();
+        const time = chart.current?.timeScale();
+        const { opensOn } = opening.current;
+        if (opensOn !== undefined && candles.length > opensOn)
+          time?.setVisibleLogicalRange({ from: candles.length - opensOn, to: candles.length - 1 + RIGHT_OFFSET });
+        else time?.fitContent();
         fittedFor.current = resetKey;
       }
     } else {
@@ -443,10 +461,10 @@ export function PriceChart({
     volume,
     ready > 0,
     () => {
-      chart.current?.panes()[0]?.setStretchFactor(showVolume ? PRICE_SHARE : PRICE_SHARE_FOLDED);
+      if (!bare) chart.current?.panes()[0]?.setStretchFactor(showVolume ? PRICE_SHARE : PRICE_SHARE_FOLDED);
       return { visible: showVolume };
     },
-    JSON.stringify([ready, showVolume]),
+    JSON.stringify([ready, showVolume, bare]),
   );
 
   const byTime = useMemo(() => new Map(candles.map((c) => [Math.floor(c.t / 1000), c])), [candles]);
@@ -478,7 +496,7 @@ export function PriceChart({
               {labels.change} {legend.change}
             </span>
           ) : null}
-          {!closesOnly(mode) ? (
+          {!closesOnly(mode) && !bare ? (
             <span className="lt-line-key">
               {MA_PERIODS.map((p, i) => (
                 <span key={p} data-line={i + 1}>

@@ -251,7 +251,7 @@ describe("the perp chart's controls", () => {
 
   it('the interval menu names each interval in full and keeps the short form on its button', () => {
     draw();
-    expect(byId('perps-chart-interval').textContent).toContain('15m');
+    expect(byId('perps-chart-interval').textContent).toContain('5m');
     press(byId('perps-chart-interval'));
     expect(byId('perps-chart-interval-1m').textContent).toContain('1 minute');
     expect(byId('perps-chart-interval-1h').textContent).toContain('1 hour');

@@ -2,6 +2,7 @@
 // two devices, each device its own storage, the account a record with compare-and-set on its version.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  deskLayoutCount,
   deskLayoutsValueSchema,
   EMPTY_DESK_LAYOUTS,
   type DeskLayoutsValue,
@@ -42,13 +43,27 @@ const ok = <T>(value: T | string): T => {
   return value;
 };
 
-/** One account's record, as identity keeps it: the contract's shape, and a write only on the version it was read at. */
+/**
+ * One account's record, as identity keeps it: the contract's shape, a write only on the version it was read at, and, with a
+ * `cap`, identity's rule on the contract's count: a list that grows past it is refused.
+ */
 function account(value: DeskLayoutsValue | null = null) {
-  const held = { version: value ? 1 : 0, value, down: false, refuse: null as string | null, loseReply: false, writes: 0 };
+  const held = {
+    version: value ? 1 : 0,
+    value,
+    down: false,
+    refuse: null as string | null,
+    loseReply: false,
+    writes: 0,
+    cap: null as number | null,
+  };
   const io: RecordIo<DeskLayoutsValue> = {
     read: async () => (held.down ? null : structuredClone({ version: held.version, value: held.value })),
     write: async (next, ifVersion) => {
       if (held.refuse) return { ok: false, code: held.refuse };
+      const count = deskLayoutCount(next);
+      if (held.cap !== null && count > held.cap && count > deskLayoutCount(held.value ?? EMPTY_DESK_LAYOUTS))
+        return { ok: false, code: 'identity.desk_layout_cap_exceeded' };
       if (ifVersion !== held.version) return { ok: false, code: CONFLICT };
       held.value = deskLayoutsValueSchema.parse(JSON.parse(JSON.stringify(next)));
       held.version += 1;
@@ -205,6 +220,25 @@ describe("the perp desk's layouts, kept with the account", () => {
     const next = await laptop.open('a', a.io);
     expect(next.view().problem).toBeNull();
     expect(a.names()).toContain('Scalp');
+  });
+
+  it('a layout over the limit stays on this device, a later rename is still saved, and deleting a layout saves the new one', async () => {
+    const a = account();
+    a.held.cap = 2;
+    const book = await device().open('a', a.io);
+    await change(book, make('Swing'));
+    await change(book, make('Range'));
+    expect(a.names()).toEqual([...PRESETS, 'Swing', 'Range']);
+    await change(book, make('Scalp'));
+    expect(book.view().problem).toEqual({ kind: 'unsaved', code: 'identity.desk_layout_cap_exceeded' });
+    await change(book, (held) => ok(renameLayout(held, named(book, 'Swing').id, 'Breakout')));
+    expect(a.names()).toEqual([...PRESETS, 'Breakout', 'Range']);
+    expect(book.view().problem).toEqual({ kind: 'unsaved', code: 'identity.desk_layout_cap_exceeded' });
+    expect(names(book)).toEqual([...PRESETS, 'Breakout', 'Range', 'Scalp']);
+    await change(book, (held) => ok(deleteLayout(held, named(book, 'Range').id)));
+    expect(a.names()).toEqual([...PRESETS, 'Breakout', 'Scalp']);
+    expect(book.view().problem).toBeNull();
+    expect(border(book, 'Scalp')).toBe(17);
   });
 
   it('an account that cannot be read, or does not answer, leaves the desk on this device’s copy', async () => {
