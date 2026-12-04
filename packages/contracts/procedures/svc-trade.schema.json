@@ -25756,6 +25756,23 @@
               "required": ["venueClientOrderId", "label"],
               "additionalProperties": false
             }
+          },
+          "types": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "venueClientOrderId": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string",
+                  "enum": ["limit", "market"]
+                }
+              },
+              "required": ["venueClientOrderId", "type"],
+              "additionalProperties": false
+            }
           }
         },
         "required": ["labels"],

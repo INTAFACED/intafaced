@@ -60,12 +60,13 @@ import {
   VENUE_CANDLE_INTERVALS,
   type VenueCandleInterval,
   withOwnOrderLabel,
+  type VenueOrderType,
 } from '@intafaced/venue-contracts';
 import { requireMarketSlippageCapBps } from '../spot/risk.js';
 import { TradeError, type PublicTapePrint } from '../spot/types.js';
 import { ANALYTICS_MAX_PRINTS, computeAnalytics, parseAnalyticsWindow } from '../spot/market-analytics.js';
 import type { MarketMaintenanceBoard } from '../market-maintenance-read.js';
-import type { PreparedActionStore, StoredVenueAction } from './prepared-action-store.js';
+import type { OwnOrderNotes, PreparedActionStore, StoredVenueAction } from './prepared-action-store.js';
 import { VenueRouteRefusal, type ListedVenueMarket, type VenueRouteRefusalCode, type VenueRoutingGate } from './venue-listing.js';
 import { BuilderFeeVersionError, builderFeeOf, type BuilderFeeBook } from './builder-fee-versions.js';
 import { requireCloseSlippageBps } from './close-slippage.js';
@@ -3132,9 +3133,9 @@ export class UserVenueDoor {
     return { orders, nextCursor: rows.length > size ? encodeCursor(page[page.length - 1]!) : null };
   }
 
-  /** Attach resolved origin, originRef and this person's own label to a venue order. */
-  private enrichOrder(order: UserVenueOrder, labels: ReadonlyMap<string, string>): UserVenueOrder {
-    return withOwnOrderLabel(order, labels);
+  /** Attach resolved origin, originRef, this person's own label and the type they placed it as to a venue order. */
+  private enrichOrder(order: UserVenueOrder, notes: OwnOrderNotes): UserVenueOrder {
+    return withOwnOrderLabel(order, notes.labels, notes.types);
   }
 
   /** Open orders on `account`, enriched with origin and this person's own order labels (J-derivatives-04 #1 #2). */
@@ -3148,10 +3149,16 @@ export class UserVenueDoor {
    * This person's own labels on the orders they signed for `owner`'s main account (J-derivatives-04 #2), from our record
    * only: nothing is read from the venue. A browser that reads its own orders from the venue adds them from this.
    */
-  async orderLabelsOf(principal: Principal, owner: string): Promise<{ labels: { venueClientOrderId: string; label: string }[] }> {
+  async orderLabelsOf(
+    principal: Principal,
+    owner: string,
+  ): Promise<{ labels: { venueClientOrderId: string; label: string }[]; types: { venueClientOrderId: string; type: VenueOrderType }[] }> {
     const account = await this.account(owner);
-    const labels = await this.deps.store.orderLabels(principal.userId, account);
-    return { labels: [...labels].map(([venueClientOrderId, label]) => ({ venueClientOrderId, label })) };
+    const notes = await this.deps.store.orderLabels(principal.userId, account);
+    return {
+      labels: [...notes.labels].map(([venueClientOrderId, label]) => ({ venueClientOrderId, label })),
+      types: [...notes.types].map(([venueClientOrderId, type]) => ({ venueClientOrderId, type })),
+    };
   }
 
   /** One order by client id on `account`, enriched with origin and this person's own label (J-derivatives-04 #2). */
