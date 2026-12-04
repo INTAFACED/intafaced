@@ -112,6 +112,36 @@ describe('createLiveMarket', () => {
     expect(b.seen).toEqual([a.seen.at(-1)]);
   });
 
+  it('takes a snapshot svc-ws sends before its ack', () => {
+    const live = createLiveMarket(() => 'ws://test/ws/stream', { open, now: () => 3 });
+    const a = watcher();
+    live.watch({ ch: 'book', market: 'BTC-PERP' }, a.watcher);
+    const s = sockets[0]!;
+    s.onopen?.({});
+    s.frame(snapshot(5, '100', '101'));
+    s.ackAll();
+    expect(a.seen).toEqual([{ ch: 'book', bids: [['100', '1']], asks: [['101', '2']], at: 3 }]);
+    s.frame({
+      ch: 'book',
+      market: 'BTC-PERP',
+      data: { type: 'delta', marketId: 'BTC-PERP', fromSequence: 5, sequence: 6, bids: [], asks: [['101', '0']] },
+    });
+    expect(a.seen.at(-1)).toMatchObject({ asks: [] });
+  });
+
+  it('after a reconnect a snapshot with a lower sequence (svc-ws restarted) is taken', () => {
+    const live = createLiveMarket(() => 'ws://test/ws/stream', { open, retryMs: 10 });
+    const a = watcher();
+    live.watch({ ch: 'book', market: 'BTC-PERP' }, a.watcher);
+    sockets[0]!.onopen?.({});
+    sockets[0]!.frame(snapshot(900, '100', '101'));
+    sockets[0]!.onclose?.({});
+    vi.advanceTimersByTime(10);
+    sockets[1]!.onopen?.({});
+    sockets[1]!.frame(snapshot(2, '90', '91'));
+    expect(a.seen.at(-1)).toMatchObject({ bids: [['90', '1']] });
+  });
+
   it('a gap tells down and asks for a resync; the next snapshot is live again', () => {
     const live = createLiveMarket(() => 'ws://test/ws/stream', { open });
     const a = watcher();

@@ -47,7 +47,7 @@ type Entry = {
   controller: AbortController | null;
   timer: ReturnType<typeof setTimeout> | undefined;
   /** The stream feeding this read, while one is watched. */
-  live: { readonly read: LiveRead<unknown>; stop: () => void; up: boolean } | null;
+  live: { readonly read: LiveRead<unknown>; stop: () => void; up: boolean; early: LiveUpdate | null } | null;
   /** The loop stopped reading because the stream is live. */
   parked: boolean;
   /** When the answer on screen was last good (read or streamed). */
@@ -108,21 +108,30 @@ function attach(key: string, subscriber: Subscriber, listener: () => void): () =
   };
 }
 
+/** Puts one stream update into the answer on screen. */
+function takeLive(entry: Entry, live: NonNullable<Entry['live']>, update: LiveUpdate) {
+  if (entry.snapshot.data === null) return;
+  const next = live.read.apply(entry.snapshot.data, update);
+  if (next === undefined) return;
+  live.up = true;
+  entry.goodAt = Date.now();
+  publish(entry, next, null);
+}
+
 /** Takes the stream's updates into the read; a stream that goes down sends the loop back to reading at once. */
 function watch(entry: Entry, read: LiveRead<unknown>) {
-  const live: NonNullable<Entry['live']> = { read, up: false, stop: () => undefined };
+  const live: NonNullable<Entry['live']> = { read, up: false, early: null, stop: () => undefined };
   entry.live = live;
   live.stop = market.watch(read.channel, {
     update: (update) => {
-      if (entry.live !== live || entry.snapshot.data === null) return;
-      const next = read.apply(entry.snapshot.data, update);
-      if (next === undefined) return;
-      live.up = true;
-      entry.goodAt = Date.now();
-      publish(entry, next, null);
+      if (entry.live !== live) return;
+      if (entry.snapshot.data === null) live.early = update;
+      else takeLive(entry, live, update);
     },
     down: () => {
-      if (entry.live !== live || !live.up) return;
+      if (entry.live !== live) return;
+      live.early = null;
+      if (!live.up) return;
       live.up = false;
       publish(entry, entry.snapshot.data, entry.snapshot.failure);
       if (entry.parked) restart(entry);
@@ -178,6 +187,11 @@ async function read(entry: Entry, signal: AbortSignal) {
     else if (result.ok) {
       entry.goodAt = Date.now();
       publish(entry, result.data, null);
+      const early = entry.live?.early;
+      if (entry.live && early) {
+        entry.live.early = null;
+        takeLive(entry, entry.live, early);
+      }
     } else if (entry.live && !entry.live.up && Date.now() - entry.goodAt > STALE_AFTER_MS) publish(entry, null, result);
     else publish(entry, entry.snapshot.data, result);
   } catch {

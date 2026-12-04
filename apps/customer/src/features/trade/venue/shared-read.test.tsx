@@ -195,6 +195,20 @@ describe('useVenueRead with a live channel', () => {
     expect(watchers[0]!.stopped).toBe(true);
   });
 
+  it('an update that comes before the first read answers goes into that answer, and the read is live from then', async () => {
+    let answer: (value: ApiResult<number>) => void = () => undefined;
+    const load = vi.fn((_signal: AbortSignal) => new Promise<ApiResult<number>>((resolve) => (answer = resolve)));
+    await act(async () => root.render(<LivePanel name="book" load={load} />));
+    act(() => watchers[0]!.watcher.update(book('9')));
+    expect(seen.get('book')?.data).toBeNull();
+    await act(async () => answer({ ok: true, data: 1 }));
+    await flush();
+    expect(seen.get('book')).toMatchObject({ data: 9, live: true });
+    await tick();
+    await tick();
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
   it('drops an answer older than 30 s once the stream is down and the reads fail', async () => {
     let ok = true;
     const load = vi.fn(async (_signal: AbortSignal): Promise<ApiResult<number>> =>

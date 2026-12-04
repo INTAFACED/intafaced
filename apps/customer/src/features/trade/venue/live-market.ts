@@ -58,7 +58,8 @@ const wireOf = (c: LiveChannel) =>
 interface Sub {
   readonly channel: LiveChannel;
   readonly watchers: Set<LiveWatcher>;
-  /** The market id svc-ws's ack named; frames carry it. Null until acked. */
+  /** The market id svc-ws's ack named; frames carry it. Until the ack, the market the channel names (svc-ws may send the
+   * first snapshot before its ack). Null once refused or the socket is lost. */
   marketId: string | null;
   depth: LinkedDepth | null;
   /** The newest update while the channel is live, told at once to a panel that joins it. */
@@ -98,6 +99,7 @@ export function createLiveMarket(
   const subscribe = (list: readonly Sub[]) => {
     if (!send || list.length === 0) return;
     const id = `live-${++op}`;
+    for (const s of list) s.marketId ??= s.channel.market;
     asks.set(
       id,
       list.map((s) => keyOf(s.channel)),
@@ -115,13 +117,7 @@ export function createLiveMarket(
   };
   const found = (ch: 'book' | 'candles', market: unknown, interval?: unknown): Sub | undefined => {
     for (const sub of subs.values())
-      if (
-        sub.channel.ch === ch &&
-        sub.marketId !== null &&
-        sub.marketId === market &&
-        (sub.channel.ch === 'book' || sub.channel.interval === interval)
-      )
-        return sub;
+      if (sub.channel.ch === ch && sub.marketId === market && (sub.channel.ch === 'book' || sub.channel.interval === interval)) return sub;
     return undefined;
   };
 
@@ -142,8 +138,8 @@ export function createLiveMarket(
         const sub = subs.get(keys[result.i] ?? '');
         if (!sub) continue;
         if (result.ok === true && typeof result.market === 'string') {
+          if (sub.channel.ch === 'book' && sub.depth?.marketId !== result.market) sub.depth = new LinkedDepth(result.market);
           sub.marketId = result.market;
-          if (sub.channel.ch === 'book') sub.depth = new LinkedDepth(result.market);
         } else {
           sub.marketId = null;
           down(sub);
@@ -155,7 +151,8 @@ export function createLiveMarket(
     const data = body.data;
     if (body.ch === 'book') {
       const sub = found('book', body.market);
-      if (!sub?.depth) return;
+      if (!sub) return;
+      sub.depth ??= new LinkedDepth(sub.marketId ?? sub.channel.market);
       if (data.type === 'status') return down(sub);
       const verdict = sub.depth.receive(data, now());
       if (verdict === 'accepted') {
@@ -180,6 +177,7 @@ export function createLiveMarket(
     for (const sub of subs.values()) {
       sub.marketId = null;
       down(sub);
+      sub.depth = null;
     }
   };
 
