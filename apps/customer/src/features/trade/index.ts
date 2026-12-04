@@ -1,5 +1,5 @@
 export { useVenueMode, type VenueMode } from './use-venue-mode';
-export { useVenueLoading, VenueReconnecting } from './venue-loading';
+export { VenueReconnecting } from './venue-loading';
 export {
   venueApi,
   walletTypedData,
