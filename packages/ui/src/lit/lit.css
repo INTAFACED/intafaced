@@ -439,8 +439,8 @@
   --if-fg-2: var(--lit-text-2);
   --if-fg-3: var(--lit-text-3);
   --if-fg-disabled: var(--lit-text-disabled);
-  --if-overlay-hover: color-mix(in srgb, var(--lit-text-1) 12%, transparent);
-  --if-overlay-press: color-mix(in srgb, var(--lit-text-1) 18%, transparent);
+  --if-overlay-hover: color-mix(in srgb, var(--lit-text-1) 10%, transparent);
+  --if-overlay-press: color-mix(in srgb, var(--lit-text-1) 15%, transparent);
   --if-overlay-disabled: color-mix(in srgb, var(--lit-text-1) 6%, transparent);
   --if-lime: var(--lit-text-1);
   --if-lime-hover: color-mix(in srgb, var(--lit-text-1) 88%, var(--lit-page));
@@ -569,8 +569,8 @@
   --if-fg-2: var(--lit-text-2);
   --if-fg-3: var(--lit-text-3);
   --if-fg-disabled: var(--lit-text-disabled);
-  --if-overlay-hover: color-mix(in srgb, var(--lit-text-1) 12%, transparent);
-  --if-overlay-press: color-mix(in srgb, var(--lit-text-1) 18%, transparent);
+  --if-overlay-hover: color-mix(in srgb, var(--lit-text-1) 10%, transparent);
+  --if-overlay-press: color-mix(in srgb, var(--lit-text-1) 15%, transparent);
   --if-overlay-disabled: color-mix(in srgb, var(--lit-text-1) 6%, transparent);
   --if-lime: var(--lit-text-1);
   --if-lime-hover: color-mix(in srgb, var(--lit-text-1) 88%, var(--lit-page));

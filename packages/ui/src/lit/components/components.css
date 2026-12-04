@@ -3504,10 +3504,9 @@ a.lit-button {
   font-weight: 600;
   letter-spacing: 0.0071rem;
 }
+/* The chosen range is the text colour with no edge or fill, never lime: lime is for keys (#13051). */
 [data-lit-segmented='ranges'] > .lit-segmented > button[aria-pressed='true'] {
-  border-color: color-mix(in srgb, var(--lit-up) 80%, transparent);
-  background: color-mix(in srgb, var(--lit-up) 4%, transparent);
-  color: var(--lit-up);
+  color: var(--lit-text-1);
 }
 /* Fields with their words beside the control: the words in a 5rem column (or --fields-words), the control filling the rest, the hint under
    the words, an error across both. In a narrow room each field stacks, its words above its control. */

@@ -167,9 +167,6 @@
   text-underline-offset: 0.2em;
   cursor: pointer;
 }
-.pda-mark:hover {
-  color: var(--lit-text-1);
-}
 
 /* The foot's keys line up with the fields. */
 .pda-form .lo-alert-foot {

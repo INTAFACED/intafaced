@@ -64,7 +64,6 @@
   inline-size: 1.8571rem;
   block-size: 1.8571rem;
 }
-.pd-own .scan-chip:hover,
 .pd-own .scan-chip[aria-pressed='true'] {
   border-color: var(--green);
   color: var(--text);
@@ -96,9 +95,6 @@
 }
 .pds-table .lt-table tbody tr {
   cursor: pointer;
-}
-.pds-table .lt-table tbody tr:hover {
-  background: var(--lit-header-tint);
 }
 .pds-table .lt-table tbody tr[data-selected] {
   background: var(--lit-solid-bg-raised);
