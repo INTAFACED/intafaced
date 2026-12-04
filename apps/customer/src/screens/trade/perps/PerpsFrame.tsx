@@ -1033,7 +1033,16 @@ function drawSplits(room: HTMLElement | null, desk: DeskWorkspaceV2): boolean {
 }
 
 /** A border's drag: where it was pressed, the split's place then, the grid's size, the desk it draws and the room it draws in. */
-type BorderDrag = { from: number; at: number; size: number; desk: DeskWorkspaceV2; moved: boolean; room: HTMLElement | null };
+type BorderDrag = {
+  from: number;
+  at: number;
+  size: number;
+  start: DeskWorkspaceV2;
+  desk: DeskWorkspaceV2;
+  moved: boolean;
+  kept: boolean;
+  room: HTMLElement | null;
+};
 
 /**
  * A border between two parts: dragged with the pointer or moved with the arrow keys, a grid step at a time, as far as
@@ -1072,8 +1081,10 @@ function Border({
           from: along(e),
           at: split.at,
           size: box ? (axis === 'cols' ? box.width : box.height) : 0,
+          start: desk,
           desk,
           moved: false,
+          kept: false,
           room: e.currentTarget.closest<HTMLElement>('.pd-room'),
         };
       }}
@@ -1084,7 +1095,9 @@ function Border({
         if (next === d.desk) return;
         d.desk = next;
         d.moved = true;
-        if (!drawSplits(d.room, next)) setDesk(next);
+        if (drawSplits(d.room, next)) return;
+        d.kept = true;
+        setDesk(next);
       }}
       onPointerUp={() => {
         const d = held.current;
@@ -1094,7 +1107,8 @@ function Border({
       onPointerCancel={() => {
         const d = held.current;
         held.current = null;
-        if (d?.moved) drawSplits(d.room, desk);
+        if (d?.kept) setDesk(d.start);
+        else if (d?.moved) drawSplits(d.room, desk);
       }}
       onDoubleClick={() => setDesk(resetBorder(desk, split.path))}
       onKeyDown={(e) => {
