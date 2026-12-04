@@ -201,7 +201,8 @@
 
 /* A panel narrower than a position's one line (93rem) wraps its figures into columns of at least 5.5rem, the header the
    same way above them, so every figure and its header shows whole without a sideways scroll, and none is cut mid-number.
-   The keys, then the close control, end each position's last line. */
+   The market takes two columns, so its name never breaks; the keys (three) and the close control (two) follow the figures,
+   on their last line where it has room. */
 @container room (min-width: 600px) {
   @container blotter (width < 93rem) {
     .pd-blotter [data-testid='venue-positions'] .lt-table,
@@ -233,15 +234,19 @@
     .pd-blotter [data-testid='venue-positions'] .lt-table thead th {
       overflow-wrap: normal;
     }
+    .pd-blotter [data-testid='venue-positions'] .lt-table tr > :first-child {
+      grid-column: span 2;
+      overflow-wrap: normal;
+    }
     .pd-blotter [data-testid='venue-positions'] .lt-table tbody td[data-cell='keys'] {
-      grid-column: 1 / -3;
+      grid-column: span 3;
       white-space: normal;
     }
     .pd-blotter [data-testid='venue-positions'] .lt-table tbody td[data-cell='keys'] > bdi {
       flex-wrap: wrap;
     }
     .pd-blotter [data-testid='venue-positions'] .lt-table tbody td[data-cell='actions'] {
-      grid-column: -3 / -1;
+      grid-column: span 2;
       justify-self: end;
     }
   }
