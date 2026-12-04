@@ -1000,7 +1000,8 @@ export class AgentOrders {
    *
    * The day's loss is read from the venue's own fills on the agent sub-account since 00:00 UTC: the realised result the
    * venue reports on each closing fill, less the venue's fee and the builder fee on every fill (a fee charged in the
-   * market's base asset is valued at that fill's price). A loss is what that comes to below zero; a gain is no loss.
+   * market's base asset is valued at that fill's price; one in any other asset leaves the loss uncounted, and the order is
+   * refused `agents.daily_loss_uncounted`). A loss is what that comes to below zero; a gain is no loss.
    * Unrealised results on open positions are not counted. A cap not set leaves only the owner's bounds.
    */
   private async withinDailyLoss(a: AgentAccountRecord, venue: UserVenue, sub: UserVenueAccount): Promise<void> {
@@ -1008,6 +1009,15 @@ export class AgentOrders {
     if (cap === null) return;
     const since = startOfUtcDay(this.deps.now());
     const loss = dailyLossOf((await venue.fills(sub, since)).value, a.asset);
+    if (loss === null) {
+      // Fail closed: a fill today paid its fee in an asset with no price here, so the day's loss can't be counted.
+      throw new AgentAccountError(
+        'agents.daily_loss_uncounted',
+        `this agent account's loss today (UTC) can't be counted in ${a.asset}: a fill paid its fee in an asset with no ${a.asset} price here, so your daily-loss cap of ${formatAmount(cap)} ${a.asset} can't be checked and no further order is placed today; open positions are left as they are`,
+        422,
+        { cap: formatAmount(cap), since: since.toISOString() },
+      );
+    }
     if (compare(loss, cap) >= 0) {
       throw new AgentAccountError(
         'agents.daily_loss_cap_reached',

@@ -77,6 +77,7 @@ const BY_ACCOUNT_CODE: Partial<Record<string, CopySkipReason>> = {
   'agents.order_cap_exceeded': 'max_copy_total',
   'agents.account_cap_exceeded': 'max_copy_total',
   'agents.daily_loss_cap_reached': 'risk_control',
+  'agents.daily_loss_uncounted': 'risk_control',
   'trade.daily_loss_limit_reached': 'risk_control',
   'trade.account_restricted': 'risk_control',
   'trade.account_frozen_self': 'risk_control',
