@@ -2355,8 +2355,8 @@ for (const [width, height] of [
     await page.getByRole('button', { name: 'Add Relative Strength Index' }).click();
     await page.keyboard.press('Escape');
 
-    // The desk's own Volume pane is labelled too; the new one is under it.
-    await expect(chart.locator('.st-pane-label .st-pane-label-name')).toHaveText(['Volume', 'RSI 14']);
+    // The only pane: the desk's chart draws its own volume.
+    await expect(chart.locator('.st-pane-label .st-pane-label-name')).toHaveText(['RSI 14']);
     const label = chart.locator('.st-pane-label').filter({ hasText: 'RSI 14' });
     if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/pane-labels-${width}.png` });
     await expect(label.locator('.st-pane-label-value')).toHaveText(/^\d+(\.\d+)?$/);
