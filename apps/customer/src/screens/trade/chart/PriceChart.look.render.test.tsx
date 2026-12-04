@@ -178,6 +178,9 @@ describe('the desk chart draws the account’s chart look', () => {
       borderUpColor: UP,
       borderDownColor: DOWN,
       wickVisible: true,
+      // The wicks' colours, set when the series is made (chart-style.ts), are now named here too: the same pair.
+      wickUpColor: UP,
+      wickDownColor: DOWN,
     });
   });
 

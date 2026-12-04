@@ -195,6 +195,30 @@ describe("/trade/perps's layouts", () => {
     expect(frame().style.gridTemplateColumns).toMatch(/^18fr .* 6fr$/);
   });
 
+  it('Option, Ctrl or Cmd with an arrow on a focused border leaves the border where it is: Option switches the layout (#13056)', () => {
+    render(perps());
+    const frame = () => host.querySelector<HTMLElement>('[data-testid="perps-frame"]')!;
+    expect(frame().style.gridTemplateColumns).toMatch(/^18fr .* 6fr$/);
+    const ticketBorder = host.querySelector<HTMLElement>('[aria-label="Resize the order column"]')!;
+    act(() => ticketBorder.focus());
+    act(() =>
+      ticketBorder.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight', altKey: true, bubbles: true })),
+    );
+    expect(shownTab()).toBe('Chart focus');
+    key({ key: 'ArrowLeft', code: 'ArrowLeft', altKey: true });
+    expect(shownTab()).toBe('Trade');
+    expect(frame().style.gridTemplateColumns).toMatch(/^18fr .* 6fr$/);
+    for (const mod of [{ ctrlKey: true }, { metaKey: true }]) {
+      const border = host.querySelector<HTMLElement>('[aria-label="Resize the order column"]')!;
+      act(() => border.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, ...mod })));
+      expect(frame().style.gridTemplateColumns, JSON.stringify(mod)).toMatch(/^18fr .* 6fr$/);
+    }
+    act(() => root!.unmount());
+    setRoot(null);
+    render(perps());
+    expect(frame().style.gridTemplateColumns).toMatch(/^18fr .* 6fr$/);
+  });
+
   it("a symbol change reaches only its link group; one that reaches the order's group moves the ticket, which drops what it prepared and prepares again", () => {
     history.replaceState(null, '', '/trade/perps?symbol=BTC-PERP');
     render(perps());

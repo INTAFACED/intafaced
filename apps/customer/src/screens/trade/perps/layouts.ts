@@ -55,6 +55,27 @@ export const PERP_PANEL_TYPES = [
   'option-payoff',
 ] as const;
 export type PerpPanelType = (typeof PERP_PANEL_TYPES)[number];
+/**
+ * The panel types a spot desk draws: the scanner, asset, ladder, trades, P&L, closed trades and both options panels read
+ * perpetual figures or draw Long and Short, so a spot desk leaves them out.
+ */
+export const SPOT_PANEL_TYPES = [
+  'chart',
+  'order-entry',
+  'positions',
+  'orders',
+  'watchlist',
+  'account',
+] as const satisfies readonly PerpPanelType[];
+/** The spot desk's presets: it opens on Trade (one chart) and offers Chart focus; no Options, Two charts, Scanner or P&L. */
+export const DESK_SPOT_PRESET_IDS = ['trade', 'chart-focus'] as const satisfies readonly DeskPerpPresetId[];
+
+/** The market kinds a desk is for: the venue's perpetuals or its spot pairs. */
+export type DeskKind = 'perpetual' | 'spot';
+/** The panel types a desk of this kind draws, in the gallery's order. */
+export const panelTypesOf = (kind: DeskKind): readonly PerpPanelType[] => (kind === 'spot' ? SPOT_PANEL_TYPES : PERP_PANEL_TYPES);
+/** The presets a desk of this kind offers, the one it opens on first. */
+export const presetIdsOf = (kind: DeskKind): readonly DeskPerpPresetId[] => (kind === 'spot' ? DESK_SPOT_PRESET_IDS : DESK_PERP_PRESET_IDS);
 /** The panels on the whole venue account: no market of their own. */
 const ACCOUNT_SET: readonly string[] = ['account', 'pnl', 'closed-trades'];
 /** The order's panels: drawn on the desk's one market, always linked together, and once each. */
@@ -134,11 +155,15 @@ export function startFrom(from: DeskPerpPresetId | 'scratch', markets: Markets):
   return { ...desk, links: { members: { ...desk.links?.members }, groups } };
 }
 
-/** The layouts a device starts with: the presets. */
-export function firstLayouts(names: Record<DeskPerpPresetId, string>, markets: Markets): PerpLayouts {
+/** The layouts a device starts with: the presets (the perp desk's unless others are named), on the first of them. */
+export function firstLayouts(
+  names: Record<DeskPerpPresetId, string>,
+  markets: Markets,
+  presets: readonly DeskPerpPresetId[] = DESK_PERP_PRESET_IDS,
+): PerpLayouts {
   return {
-    layouts: DESK_PERP_PRESET_IDS.map((preset) => ({ id: preset, name: names[preset], desk: startFrom(preset, markets) })),
-    active: DESK_PERP_PRESET_IDS[0],
+    layouts: presets.map((preset) => ({ id: preset, name: names[preset], desk: startFrom(preset, markets) })),
+    active: presets[0] ?? DESK_PERP_PRESET_IDS[0],
   };
 }
 
@@ -645,14 +670,15 @@ function place(desk: DeskWorkspaceV2, type: string): { grid: Grid; panels: DeskP
 }
 
 /** Why a panel of this type can't be added now: it is on the desk already, or no panel has room to give. */
-export function addRefusal(desk: DeskWorkspaceV2, type: PerpPanelType): 'there' | 'full' | null {
+export function addRefusal(desk: DeskWorkspaceV2, type: PerpPanelType, oneChart = false): 'there' | 'full' | null {
   if (ORDER_SET.includes(type) && has(desk, type)) return 'there';
+  if (oneChart && type === 'chart' && has(desk, 'chart')) return 'there';
   return desk.panels.length >= DESK_PANELS_HARD_MAX || place(desk, type) === null ? 'full' : null;
 }
 
 /** A panel of this type added, in the order's link group; refused (`addRefusal`), nothing changes. */
-export function addPanel(desk: DeskWorkspaceV2, type: PerpPanelType, deskMarket: DeskLinkContext): DeskWorkspaceV2 {
-  const room = addRefusal(desk, type) ? null : place(desk, type);
+export function addPanel(desk: DeskWorkspaceV2, type: PerpPanelType, deskMarket: DeskLinkContext, oneChart = false): DeskWorkspaceV2 {
+  const room = addRefusal(desk, type, oneChart) ? null : place(desk, type);
   if (!room) return desk;
   const base = PANEL_ID[type] ?? type;
   let panelId = base;
