@@ -437,12 +437,20 @@
   gap: 0.5rem;
   margin-inline-start: auto;
 }
-/* Under the chart: "Trade from the chart" and the DOM. It scrolls, so the candles keep their height. */
-.pdc-below {
-  flex: none;
-  max-block-size: 45%;
+/*
+ * Under the chart: "Trade from the chart" and the DOM. The panel scrolls as one, the candles keeping most of its height
+ * and the DOM drawn whole under them, so none of it is boxed into a strip of its own.
+ */
+.chart-panel:has(> .pdc-below) {
   overflow-y: auto;
   scrollbar-width: thin;
+}
+.chart-panel:has(> .pdc-below) > .pdc {
+  flex: none;
+  block-size: max(20rem, 75%);
+}
+.pdc-below {
+  flex: none;
   padding: 0.5rem;
   border-block-start: 1px solid var(--lit-grid-line);
 }
@@ -505,10 +513,6 @@
   .pdc-book {
     border-inline-start: 0;
     border-block-start: 1px solid var(--lit-grid-line);
-    overflow: visible;
-  }
-  .pdc-below {
-    max-block-size: none;
     overflow: visible;
   }
   /* The drawing menu docks under the plot, so it covers none of it. */
