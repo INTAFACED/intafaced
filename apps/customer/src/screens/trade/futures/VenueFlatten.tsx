@@ -5,6 +5,7 @@ import { draftId, keys, type VenueMarket, type VenueOrder, type VenuePosition } 
 import { outcomeText, useDeskSigning, useVenueApi, type RunAction } from '../../../features/trade/venue/VenueKit';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
+import { flattenHowWords } from './flatten-words';
 import {
   cancelsGoneAreDone,
   exitDoorKeysOf,
@@ -259,7 +260,7 @@ export function FlattenHold({
         className="xd-hold"
         data-holding={holding || undefined}
         aria-disabled={busy || !anything || unread || undefined}
-        aria-describedby={anything ? 'venue-flatten-how' : undefined}
+        aria-describedby="venue-flatten-how"
         onPointerDown={start}
         onPointerUp={stop}
         onPointerLeave={stop}
@@ -298,18 +299,16 @@ export function FlattenHold({
           )}
         </p>
       ) : null}
-      {anything ? (
-        <span id="venue-flatten-how" className="xd-risk-note">
-          {unread ? (
-            t('Flatten unread')
-          ) : (
-            <>
-              {t('Flatten how', { orders: String(orders.length), positions: String(positions.length), pct: pct ?? '—' })}{' '}
-              {sessionSigns ? t('Flatten session signs') : t('Flatten wallet signs')}
-            </>
-          )}
-        </span>
-      ) : null}
+      <span id="venue-flatten-how" className="xd-risk-note">
+        {unread ? (
+          t('Flatten unread')
+        ) : (
+          <>
+            {flattenHowWords({ t }, orders.length, positions.length, pct)}
+            {anything ? ` ${sessionSigns ? t('Flatten session signs') : t('Flatten wallet signs')}` : null}
+          </>
+        )}
+      </span>
       {legs.length > 0 ? (
         <ol className="xd-risk-note" data-testid="venue-flatten-legs" aria-label={t('Flatten legs')}>
           {legs.map((leg) => (
