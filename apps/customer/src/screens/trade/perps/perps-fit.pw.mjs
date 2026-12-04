@@ -1,5 +1,5 @@
 // The perp desk's docked frame at a 1440x900 computer with a position open: the chart panel shows the whole
-// plot, its candles and its time axis, beside the positions panel, with nothing scrolled. The demo world's seeded trader
+// plot, its candles and its time axis, clear of the positions panel, with nothing scrolled. The demo world's seeded trader
 // holds a BTC-PERP long and a resting order, so the risk totals, the flatten hold and the position lines are all drawn.
 import { expect, test } from '@playwright/test';
 import { connectDemoWallet, LOADING, prepareDemoPage, startDemoNode } from '../../../../tests/demo-world/page.mjs';
@@ -17,7 +17,7 @@ test.afterAll(async () => {
   await node?.close();
 });
 
-test('desk at 1440x900: the whole chart plot and its time axis show beside the positions panel', async ({ page }) => {
+test('desk at 1440x900: the whole chart plot and its time axis show clear of the positions panel', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await prepareDemoPage(page, {
     signedIn: true,
@@ -54,16 +54,17 @@ test('desk at 1440x900: the whole chart plot and its time axis show beside the p
       plotHeight: h.height,
       plotEnd: h.right,
       blotterStart: blotter.getBoundingClientRect().left,
+      blotterTop: blotter.getBoundingClientRect().top,
       windowBottom: innerHeight,
     };
   });
   // Nothing scrolled: the default desk as it opens.
   expect(fit.scrolled).toBe(0);
   // The plot (candles and time axis, which the engine draws inside its host) lies wholly inside the chart panel's
-  // visible body, and beside the positions panel, never under it.
+  // visible body, and clear of the positions panel (Trade draws them under the chart, issue 13097), never under it.
   expect(fit.plotTop).toBeGreaterThanOrEqual(fit.bodyTop);
   expect(fit.plotBottom, JSON.stringify(fit)).toBeLessThanOrEqual(fit.bodyBottom + 0.5);
-  expect(fit.plotEnd).toBeLessThanOrEqual(fit.blotterStart);
+  expect(fit.plotEnd <= fit.blotterStart || fit.plotBottom <= fit.blotterTop, JSON.stringify(fit)).toBe(true);
   expect(fit.plotBottom).toBeLessThanOrEqual(fit.windowBottom);
   expect(fit.plotHeight).toBeGreaterThanOrEqual(LEAST_PLOT);
 });
@@ -206,11 +207,7 @@ test('desk at 1440x900: the ladder keeps its size stepper between Long and Short
 // Each of the presets, switched from its layout tab: every panel it names is drawn, inside the window, beside its
 // neighbours with none on another's cells (where the order ticket waits below the window, its column scrolls to it), and a picture of it is kept for the review (PERPS_FIT_SHOTS, when set).
 const PRESETS = [
-  {
-    tab: 'Trade',
-    panels: ['perps-account', 'perps-markets', 'perps-chart', 'perps-orders', 'perps-blotter', 'perps-ticket'],
-    below: ['perps-ticket'],
-  },
+  { tab: 'Trade', panels: ['perps-account', 'perps-markets', 'perps-chart', 'perps-blotter', 'perps-ticket', 'perps-orders'] },
   { tab: 'Chart focus', panels: ['perps-chart', 'perps-blotter', 'perps-ticket'] },
   { tab: 'Two charts', panels: ['perps-chart', 'perps-chart-2', 'perps-blotter', 'perps-ticket'] },
   { tab: 'Scanner', panels: ['perps-asset', 'perps-scanner', 'perps-chart', 'perps-ticket'], below: ['perps-ticket'] },
@@ -1001,6 +998,8 @@ for (const [width, height] of [
 
 test('desk at 1440x900 with a wallet and no trading session: the account panel’s key brings up the session’s own', async ({ page }) => {
   await openDesk(page, 1440, 900);
+  // Options keeps its ticket, and the session's own key above it, below the window (Trade's is in the window: issue 13097).
+  await page.getByTestId('perps-layouts').getByRole('button', { name: 'Options', exact: true }).click();
   const start = page.getByRole('button', { name: 'Start trading session', exact: true });
   await expect(start).not.toBeInViewport();
   await page.getByTestId('perps-account').getByRole('button', { name: 'Start trading', exact: true }).click();
@@ -1553,9 +1552,10 @@ for (const [width, height, place] of [
     await connectDemoWallet(page, { signedIn: true });
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 
-    // Chart focus has the ticket in the window; Trade has it below, so an order opens it over the desk.
-    if (place === 'docked') await page.getByTestId('perps-layouts').getByRole('button', { name: 'Chart focus', exact: true }).click();
-    else await page.getByTestId('perps-chart-long').click();
+    // Chart focus has the ticket in the window; Options has it below, so an order opens it over the desk.
+    const layout = place === 'docked' ? 'Chart focus' : 'Options';
+    await page.getByTestId('perps-layouts').getByRole('button', { name: layout, exact: true }).click();
+    if (place !== 'docked') await page.getByTestId('perps-chart-long').click();
     await expect(page.getByTestId('perps-floating-ticket')).toHaveCount(place === 'docked' ? 0 : 1);
     const ticket = page.getByTestId('perps-ticket');
     await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
@@ -2143,6 +2143,78 @@ async function openDesk(page, width, height, answers = async () => {}) {
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 }
 
+// Issue 13097: the desk opens on Trade, and on a 1920x1080 or 1440x900 computer its order ticket is on the first screen,
+// with nothing scrolled: the side keys, the size, the price and Review, each whole inside the window, inside the ticket's
+// visible body and with nothing over it. A trader who can send an order (here the wallet signs each one, as the venue's
+// status says) sees the ticket first in its column; one with no trading session yet sees the key that starts one above
+// the side, size and price, Review just under them in the same panel.
+for (const [width, height] of [
+  [1920, 1080],
+  [1440, 900],
+])
+  for (const signer of ['owner_wallet', 'no session'])
+    test(`desk at ${width}x${height}, ${signer === 'owner_wallet' ? 'orders signed by the wallet' : 'no trading session'}: Trade shows the order ticket on the first screen`, async ({
+      page,
+    }) => {
+      await openDesk(page, width, height, () =>
+        signer === 'owner_wallet'
+          ? page.route(/\/api\/v1\/venue\/status(\?|$)/, (route) => {
+              const r = route.request();
+              const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn: true, now: DEMO_NOW });
+              if (!answer) return route.fallback();
+              return route.fulfill({ status: answer.status, json: { ...answer.json, tradesSignedBy: 'owner_wallet' } });
+            })
+          : Promise.resolve(),
+      );
+      const layouts = page.getByRole('navigation', { name: 'Layouts' });
+      await expect(layouts.getByRole('button', { name: 'Trade', exact: true })).toHaveAttribute('aria-current', 'true');
+      const ticket = page.getByTestId('perps-ticket');
+      const venue = ticket.getByTestId('venue-ticket');
+      const keys = [
+        venue.getByRole('button', { name: 'Long', exact: true }),
+        venue.getByRole('button', { name: 'Short', exact: true }),
+        venue.getByRole('textbox', { name: /^Size/ }),
+        venue.getByRole('textbox', { name: 'Price', exact: true }),
+        signer === 'owner_wallet'
+          ? venue.getByRole('button', { name: 'Review long', exact: true })
+          : ticket.getByTestId('venue-session').getByRole('button', { name: 'Start trading session', exact: true }),
+      ];
+      for (const key of keys) await expect(key).toBeVisible();
+      await expect(page.getByTestId('perps-floating-ticket')).toHaveCount(0);
+      const fit = await ticket.evaluate((panel) => {
+        const body = panel.querySelector('.pd-panel-body');
+        const b = body.getBoundingClientRect();
+        return {
+          scrolled: [
+            document.scrollingElement.scrollTop,
+            body.scrollTop,
+            ...[...panel.querySelectorAll('.pdt-fields')].map((f) => f.scrollTop),
+          ],
+          body: { top: b.top, bottom: b.bottom },
+        };
+      });
+      // As the desk opens: neither the page, the ticket's panel nor its fields scrolled.
+      expect(
+        fit.scrolled.every((top) => top === 0),
+        JSON.stringify(fit),
+      ).toBe(true);
+      for (const key of keys) {
+        const box = await key.boundingBox();
+        const name = await key.evaluate((el) => el.getAttribute('aria-label') ?? el.textContent.trim());
+        const seen = JSON.stringify({ name, box, fit, window: { width, height } });
+        expect(box.y, seen).toBeGreaterThanOrEqual(Math.max(fit.body.top, 0) - 0.5);
+        expect(box.y + box.height, seen).toBeLessThanOrEqual(Math.min(fit.body.bottom, height) + 0.5);
+        expect(box.x + box.width, seen).toBeLessThanOrEqual(width + 0.5);
+        // What is drawn at its centre is the key itself: nothing covers it.
+        const own = await key.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          const hit = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+          return !!hit && (el === hit || el.contains(hit));
+        });
+        expect(own, seen).toBe(true);
+      }
+    });
+
 // Issue 12846: the chart comes first on a phone, under one row of keys, and the ticket opens over the desk.
 test('desk at 390x844: one row of keys, then the chart, the positions and orders, the account and the markets; Short opens the ticket over them', async ({
   page,
@@ -2242,6 +2314,8 @@ test('desk at 1440x900: one turn of the wheel over the last column rests on the 
   page,
 }) => {
   await openDesk(page, 1440, 900);
+  // Options keeps its ticket below the window, in the last column (Trade's is in the window: issue 13097).
+  await page.getByTestId('perps-layouts').getByRole('button', { name: 'Options', exact: true }).click();
   const ticket = page.getByTestId('perps-ticket');
   const turn = async (over, by) => {
     const head = await page.getByTestId(over).locator('header').first().boundingBox();
