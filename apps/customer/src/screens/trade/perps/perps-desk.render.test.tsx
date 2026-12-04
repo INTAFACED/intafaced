@@ -321,6 +321,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   if (root) {
     const mounted = root;
     root = null;
@@ -467,7 +468,6 @@ describe('/trade/perps, the new perp desk', () => {
     const missing = shownToday
       .filter((e) => !found(host, e) && !shownOnLimit.includes(e))
       .map((e) => `${e.kind} ${e.role ?? ''} ${e.name ?? ''}`.trim());
-    vi.mocked(window.matchMedia).mockRestore();
     expect(missing).toEqual([]);
     // Not vacuous: the desk's own widgets carry a good share of the contract's names.
     expect(shownToday.length).toBeGreaterThan(40);
