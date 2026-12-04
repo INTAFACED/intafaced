@@ -6,6 +6,7 @@ import {
   SpotSendTypes,
   UsdClassTransferTypes,
   UsdSendTypes,
+  UserSetAbstractionTypes,
   Withdraw3Types,
 } from '@nktkas/hyperliquid/api/exchange';
 import type { Hex } from 'viem';
@@ -38,6 +39,7 @@ const LIBRARY_TYPES: Readonly<Record<string, Record<string, readonly { name: str
   'HyperliquidTransaction:UsdClassTransfer': UsdClassTransferTypes,
   'HyperliquidTransaction:ApproveAgent': ApproveAgentTypes,
   'HyperliquidTransaction:ApproveBuilderFee': ApproveBuilderFeeTypes,
+  'HyperliquidTransaction:UserSetAbstraction': UserSetAbstractionTypes,
 };
 
 // A well-formed placeholder the capturing wallet answers with: the library parses it, nothing ever submits it.

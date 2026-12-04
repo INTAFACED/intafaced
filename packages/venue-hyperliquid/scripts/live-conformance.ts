@@ -20,6 +20,7 @@
  * on the venue, and the second answer must be `already_submitted` or a
  * definite refusal. The probe prints the venue's own words for the second
  * answer, so the adapter's duplicate-cloid matching can be checked against them.
+ * Then the trader's account mode is switched once (`userSetAbstraction`) and back, each read back from the venue.
  *
  * Keys: `HL_TESTNET_KEY_FILE` is the PATH of a JSON file
  * `{ "trader": "0x…", "agent": "0x…", "other": "0x…", "third": "0x…" }` holding
@@ -36,7 +37,7 @@ import { readFileSync } from 'node:fs';
 import { deepStrictEqual } from 'node:assert/strict';
 import { privateKeyToAccount } from 'viem/accounts';
 import { compare, formatAmount, type Amount } from '@intafaced/ledger-client/money';
-import type { PlaceUserOrderIntent, PreparedVenueAction, UserVenueAccount } from '@intafaced/venue-contracts';
+import type { PlaceUserOrderIntent, PreparedVenueAction, UserVenueAccount, VenueAccountMode } from '@intafaced/venue-contracts';
 import { defineUserVenueConformance, type ConformanceWallet } from '@intafaced/venue-sim';
 import { HL_TESTNET_VENUE_ID, HyperliquidTestnetUserVenue, typedDataDigest, type HlTypedData, type L1TypedData } from '../src/index.js';
 import { KEY_NAMES, LIVE_PERP, SettingError, isHexKey, resolveProbe, resolveSpot, type KeyName, type Resolved } from './live-settings.js';
@@ -178,10 +179,42 @@ async function main(): Promise<void> {
   });
   process.stdout.write(`probe cleanup cancel: ${show(await venue.submit(cancel, await trader.sign(cancel)))}\n`);
 
+  // ── the account mode switch (userSetAbstraction) ──
+  // Switch the trader once, to unified from standard (else to standard), and back to where it was. Each switch passes
+  // only when the venue takes it and its own read names the new mode; a refusal prints the venue's words and fails.
+  const modeSwitch = async (): Promise<boolean> => {
+    const before = (await venue.accountMode(traderAccount)).value.mode;
+    if (before === null) {
+      process.stdout.write('mode switch: FAIL (the venue reports no mode this adapter knows)\n');
+      return false;
+    }
+    const day = new Date().toISOString().slice(0, 10);
+    const switchTo = async (mode: VenueAccountMode, leg: string): Promise<boolean> => {
+      const prepared = await venue.prepare(traderAccount, trader.signer, {
+        kind: 'set_account_mode',
+        mode,
+        changeKey: `account-mode:live-probe:${traderAccount.owner}:${day}:${leg}`,
+      });
+      const outcome = await venue.submit(prepared, await trader.sign(prepared));
+      const after = (await venue.accountMode(traderAccount)).value.mode;
+      const passed = outcome.definite && outcome.accepted && after === mode;
+      process.stdout.write(
+        `mode switch ${leg} to ${mode}: ${show(outcome)}; the venue reads ${String(after)}; ${passed ? 'PASS' : 'FAIL'}\n`,
+      );
+      return passed;
+    };
+    const target: VenueAccountMode = before === 'standard' ? 'unified' : 'standard';
+    const there = await switchTo(target, 'there');
+    const back = await switchTo(before, 'back');
+    return there && back;
+  };
+  const modePassed = await modeSwitch();
+  const probesPassed = probePassed && modePassed;
+
   // ── the shared suite ──
   if (!keys.agent || !keys.other || !keys.third) {
     process.stdout.write('conformance suite: SKIPPED (the key file needs "agent", "other" and "third" too)\n');
-    process.exit(probePassed ? 0 : 1);
+    process.exit(probesPassed ? 0 : 1);
   }
   const spotSettings = await settings(() => resolveSpot(venue, process.env));
   process.stdout.write(
@@ -232,9 +265,9 @@ async function main(): Promise<void> {
     }
   }
   process.stdout.write(
-    `${tests.length} checks: ${failed} failed, ${tests.filter((t) => t.skip).length} skipped; probe ${probePassed ? 'PASS' : 'FAIL'}\n`,
+    `${tests.length} checks: ${failed} failed, ${tests.filter((t) => t.skip).length} skipped; probe ${probePassed ? 'PASS' : 'FAIL'}; mode switch ${modePassed ? 'PASS' : 'FAIL'}\n`,
   );
-  process.exit(failed === 0 && probePassed ? 0 : 1);
+  process.exit(failed === 0 && probesPassed ? 0 : 1);
 }
 
 main().catch((error: unknown) => {
