@@ -49,7 +49,6 @@ export interface SplitReviewData {
 export function VenueSplitReview({
   data,
   size,
-  side,
   market,
   status,
   account,
@@ -62,7 +61,6 @@ export function VenueSplitReview({
 }: {
   data: SplitReviewData;
   size?: ReactNode;
-  side: 'buy' | 'sell';
   market: VenueMarket;
   status: VenueUp;
   account: VenueAccount;
@@ -116,6 +114,7 @@ export function VenueSplitReview({
     account.reload();
   }
 
+  const side = data.orders[0]!.side;
   const sideWord = side === 'buy' ? f('Long').toLowerCase() : f('Short').toLowerCase();
   const confirmLabel = side === 'buy' ? f('Open long') : f('Open short');
 

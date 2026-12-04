@@ -94,7 +94,6 @@ function renderSplit(reduceOnly: boolean, onConfirm: () => void) {
           priceCorrected: null,
           tier: null,
         }}
-        side="buy"
         market={MARKET}
         status={STATUS}
         account={account}

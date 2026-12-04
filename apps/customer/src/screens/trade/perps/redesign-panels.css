@@ -57,7 +57,7 @@
 :where(.rd) .chain-head,
 :where(.rd) .chain-row {
   display: grid;
-  grid-template-columns: 2.142857143rem 1.2fr 0.66fr 0.66fr 0.8fr 0.95fr;
+  grid-template-columns: 2.142857143rem 1.2fr 0.66fr 0.66fr 0.8fr 0.8fr 0.95fr;
   align-items: center;
   padding: 0 1.142857143rem;
 }
