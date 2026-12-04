@@ -57,6 +57,7 @@ export function restoreExecute(ctx: FounderCallContext): ExecuteFn {
     if (parked) return { ok: false, refusal: parked };
     if (request.kind === 'ops.restore.record') {
       const result = await restoreTreasuryCall(
+        ctx.session.userId,
         'restore.record',
         {
           service: request.service,
@@ -73,6 +74,7 @@ export function restoreExecute(ctx: FounderCallContext): ExecuteFn {
       return { ok: true, detail: `svc-ops answered and holds the svc-${a.service} stamp ${a.watermark}, recorded ${a.recordedAt}.` };
     }
     const result = await restoreTreasuryCall(
+      ctx.session.userId,
       'restore.finalize',
       { restoreNo: request.restoreNo, idempotencyKey: finalizeKey(request.restoreNo), ...ids },
       readFinalizeAnswer,
