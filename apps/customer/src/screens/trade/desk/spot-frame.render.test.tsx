@@ -8,7 +8,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
-import { recordedVenueAccount, type RecordedVenueAccount } from '../../../features/trade/venue/recorded-venue.testkit';
+import { recordedVenueAccount, type RecordedVenueAccount } from '../../../shared/recorded-venue.testkit';
 import { PerpsFrame } from '../perps/PerpsFrame';
 import { PerpLayoutsProvider, usePerpLayouts } from '../perps/layouts-book';
 import { deviceChartSettings } from '../perps/PerpsChart';
@@ -152,7 +152,7 @@ const STATUS: VenueUp = {
 let markets: VenueMarket[] = [];
 let market: VenueMarket;
 beforeAll(async () => {
-  const recorded = await recordedVenueAccount('J-cex-spot-01-hl-venue');
+  const recorded = await recordedVenueAccount('frozen-2026-12-04-J-cex-spot-01');
   held.account = recorded;
   // The recording's spot pair with both order types is the desk's market; a few more of each kind make the listing (the
   // whole recorded listing draws hundreds of rows, slow in a test DOM and not under test).
