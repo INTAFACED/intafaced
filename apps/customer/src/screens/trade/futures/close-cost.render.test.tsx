@@ -5,15 +5,18 @@
 // The venue's preview below prices margin for the whole size, as both venues' previews do.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { VenueMarket, VenuePosition, VenuePreview, VenueUp } from '../../../features/trade/venue-api';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { VenueBalance, VenueMarket, VenuePosition, VenuePreview, VenueUp } from '../../../features/trade/venue-api';
+import { recordedVenueAccount } from '../../../features/trade/venue/recorded-venue.testkit';
 import { VenueFuturesDesk, type DeskParts } from './VenueFuturesDesk';
 import { DeskViewProvider } from './desk-view';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const { ASOF, preview, bestPrices } = vi.hoisted(() => ({
+const { ASOF, preview, bestPrices, held } = vi.hoisted(() => ({
   ASOF: '2026-12-03T00:00:00Z',
+  /** The account as the venue answered it: set in `beforeAll` from a recorded run. */
+  held: { balances: [] as VenueBalance[], positions: [] as VenuePosition[] },
   preview: vi.fn(),
   bestPrices: vi.fn(),
 }));
@@ -23,7 +26,8 @@ vi.mock('../../../features/trade/risk/daily-loss-source', async (original) => ({
   ...(await original<typeof import('../../../features/trade/risk/daily-loss-source')>()),
   useDailyLoss: () => ({ status: 'empty' }),
 }));
-vi.mock('../../../features/trade/venue/shared-read', () => ({
+vi.mock('../../../features/trade/venue/shared-read', async (original) => ({
+  ...(await original<typeof import('../../../features/trade/venue/shared-read')>()),
   useVenueRead: (_fn: unknown, key: string) => {
     if (key === 'venue-markets') return { data: { asOf: ASOF, value: [XEXB] }, failure: null, reload: vi.fn() };
     if (key === 'venue-gated-list') {
@@ -60,11 +64,11 @@ vi.mock('../../../features/trade/venue/VenueKit', async (original) => {
     useOwner: () => '0x1111111111111111111111111111111111111111',
     useVenueAccount: () => ({
       balances: {
-        data: { asOf: ASOF, value: [{ asset: 'USDC', free: '25000', locked: '3000', total: '28000' }] },
+        data: { asOf: ASOF, value: held.balances },
         failure: null,
         reload: vi.fn(),
       },
-      positions: { data: { asOf: ASOF, value: [LONG] }, failure: null, reload: vi.fn() },
+      positions: { data: { asOf: ASOF, value: held.positions }, failure: null, reload: vi.fn() },
       openOrders: empty,
       fills: empty,
       approval: { data: { asOf: ASOF, value: '0.5' }, failure: null, reload: vi.fn() },
@@ -81,20 +85,6 @@ vi.mock('./VenueAccount', () => ({ VenueAccount: () => null }));
 vi.mock('./VenueFunding', () => ({ VenueFunding: () => null }));
 vi.mock('./VenueRisk', () => ({ VenueCollateral: () => null, VenueTiers: () => null }));
 vi.mock('./VenueRoutes', () => ({ RoutedReview: () => null, VenueRoutes: () => null }));
-
-// The desk's position: a 0.5 long at 10x, isolated.
-const LONG: VenuePosition = {
-  symbol: 'XEXB-PERP',
-  side: 'long',
-  size: '0.5',
-  entryPrice: '58000',
-  markPrice: '60000',
-  unrealisedPnl: '1000',
-  marginMode: 'isolated',
-  margin: '2900',
-  leverageBps: 100_000,
-  liquidationPrice: { known: true, value: '52490' },
-};
 
 const STATUS: VenueUp = {
   enabled: true,
@@ -133,6 +123,16 @@ const XEXB: VenueMarket = {
 let host: HTMLDivElement;
 let root: Root | null = null;
 let parts: DeskParts | null = null;
+
+beforeAll(async () => {
+  // The venue's own answer: J-derivatives-03's account after its fifth action holds an ETH long. That recorded long,
+  // moved onto this desk's market as a 0.5 long at 10x, is the position the sells below go against.
+  const venue = await recordedVenueAccount('J-derivatives-03-hl-venue', { afterWrites: 5 });
+  const long = venue.positions.find((p) => p.side === 'long');
+  if (!long) throw new Error('the recording holds no long after its fifth action');
+  held.balances = venue.balances;
+  held.positions = [{ ...long, symbol: XEXB.symbol, size: '0.5', leverageBps: 100_000 }];
+});
 
 beforeEach(() => {
   host = document.createElement('div');
