@@ -11,7 +11,7 @@ import type { OrderBook } from '@intafaced/exchange-contract/schemas';
 import type { Loadable } from '../../../data/types';
 import type { ApiResult } from '../../../shared/api';
 import type { Preferences } from '../../../shared/preferences';
-import { useVenueRead } from '../../../features/trade/venue/shared-read';
+import { useFreshAsOf, useVenueRead } from '../../../features/trade/venue/shared-read';
 import type { VenueMarket, VenueOrder } from '../../../features/trade/venue-api';
 import { TestMark, VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
 import { ownerValue, useChartOwnerCounts } from '../../charts/owner-values';
@@ -94,6 +94,7 @@ export function VenueOrderFlow({
   );
   const book = useMemo(() => loadableOf(bookRead, venueBookAsOrderBook), [bookRead]);
   const tape = useMemo<Loadable<readonly TapePrint[]>>(() => loadableOf(tapeRead, (read) => venuePrintsAsTape(read.value)), [tapeRead]);
+  const tapeAt = useFreshAsOf(tapeRead.data);
   const mine = useMemo<VenueRow[]>(
     () =>
       (openOrders ?? [])
@@ -104,7 +105,7 @@ export function VenueOrderFlow({
   const renderCancel = (orders: VenueRow[]) => (
     <RowCancelView market={flow} orders={orders} instant={instant} onDone={onCancelled} cancelOne={(row) => cancelOne(row.order)} />
   );
-  const tapeAsOf = tapeRead.data ? Date.parse(tapeRead.data.asOf) : null;
+  const tapeAsOf = tapeAt ? Date.parse(tapeAt) : null;
   return (
     <OrderFlowView
       market={flow}

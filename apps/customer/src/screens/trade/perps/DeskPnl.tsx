@@ -18,6 +18,7 @@ import {
   RANGE_NAME,
   RANGE_WORD,
   RANGES,
+  rangeChange,
   timeText,
   todayChange,
   useAccountHistory,
@@ -54,7 +55,7 @@ function OwnPnl({ status, owner }: { status: VenueUp; owner: string }) {
   const equity = summary.data?.value ?? null;
   const history = read.data?.value ?? null;
   const asset = history?.asset ?? '';
-  const change = todayChange(history?.pnl ?? null);
+  const change = range === 'day' ? todayChange(history?.pnl ?? null) : rangeChange(history?.pnl ?? null);
   const sign = change === null ? 'flat' : signOf(change);
   const tone = hideBalances ? 'flat' : sign;
   const problem = read.failure?.code === NOT_OFFERED ? null : read.failure;

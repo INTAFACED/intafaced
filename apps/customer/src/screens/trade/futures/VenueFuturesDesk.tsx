@@ -13,7 +13,7 @@ import { Button } from '@intafaced/ui/lit';
 import { parseAmount } from '../../../shared/money';
 import type { VenueMode } from '../../../features/trade/use-venue-mode';
 import { publicMarkets, UnverifiedContext, useUnverified } from '../../../features/trade/venue/public-reads';
-import { useVenueRead } from '../../../features/trade/venue/shared-read';
+import { useFreshAsOf, useVenueRead } from '../../../features/trade/venue/shared-read';
 import { useWhenSet } from '../../../shared/outside';
 import { holdInView } from '../../../shared/hold-in-view';
 import type { FlattenHoldHandle } from './VenueFlatten';
@@ -45,6 +45,7 @@ import {
   keepsDraft,
   useAsOfText,
   useOwner,
+  useOwnMadeWalletConnectedOnEveryDevice,
   useTradingAddress,
   useVenueAccount,
   useVenueActions,
@@ -325,6 +326,7 @@ function GatedList({ status }: { status: VenueUp }) {
   const venue = useVenueApi();
   const asOfText = useAsOfText();
   const gated = useVenueRead((signal) => venue.gatedList(signal), 'venue-gated-list', 5_000);
+  const gatedAt = useFreshAsOf(gated.data);
   const rows: VenueGatedContract[] = gated.data?.value ?? [];
   return (
     <section className="lt-panel" aria-label={t('Gated list')} data-testid="venue-gated-list">
@@ -332,9 +334,9 @@ function GatedList({ status }: { status: VenueUp }) {
         <h2 className="lt-panel-title">
           {t('Gated list')} <TestMark test={status.test} />
         </h2>
-        {gated.data ? (
+        {gatedAt ? (
           <p className="lt-quiet" data-testid="venue-gated-as-of">
-            {asOfText(gated.data.asOf)}
+            {asOfText(gatedAt)}
           </p>
         ) : null}
       </div>
@@ -421,6 +423,7 @@ function Contracts({
   };
   const market = perps.find((m) => m.symbol === chosen) ?? perps[0]!;
   useWhenSet(requested !== null && !listed(requested) ? market.symbol : null, (symbol) => addressTo(symbol, true));
+  useOwnMadeWalletConnectedOnEveryDevice();
   const unverified = useUnverified();
   const connected = useOwner();
   const owner = unverified ? null : connected;
@@ -748,7 +751,6 @@ function Contracts({
           specs,
           question,
         })}
-        {phoneBar}
       </DeskSigningContext.Provider>
     );
   return (
@@ -882,7 +884,7 @@ function MarketMarginStep({ market, owner, run, test }: { market: VenueMarket; o
           </dd>
         </div>
       </dl>
-      {read.data ? <AsOfLine asOf={read.data.asOf} /> : null}
+      <AsOfLine of={read.data} />
       <label className="lt-field">
         <span>{t('Market margin amount', { asset: rule.collateralAsset })}</span>
         <input

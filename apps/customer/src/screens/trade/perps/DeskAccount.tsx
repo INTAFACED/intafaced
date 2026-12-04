@@ -14,6 +14,12 @@ import { DeskIcon } from './desk-icons';
 import { deskMarketsCopy } from './markets-copy';
 
 export type Range = 'day' | 'week' | 'month' | 'all';
+
+/**
+ * The unit of a perp account's figures: the venue names its perpetual account's USDC apart from spot's (`USDC-PERP`, the
+ * adapter's `marginBalance`), and the panel's heading already says which account it is, so the figures read in USDC.
+ */
+export const perpUnit = (asset: string): string => asset.replace(/-PERP$/, '');
 /** A venue that publishes no account history: the chart says so in its empty line, not as a read problem. */
 export const NOT_OFFERED = 'trade.venue.not_offered';
 export const RANGES: readonly Range[] = ['day', 'week', 'month', 'all'];
@@ -67,7 +73,7 @@ export function AccountInfo({
     <>
       <div className="account-head">
         <h2>
-          {t('Venue account')} <TestMark test={status.test} />
+          {t('Perp account')} <TestMark test={status.test} />
         </h2>
         <ButtonLink tone="quiet" size="sm" className="deposit" href="/trade/account">
           {t('Deposit')}
@@ -117,7 +123,7 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
   const whole = all.data?.value.accountValue;
   const ranges = ACCOUNT_RANGES.filter((r) => READ_OF[r] !== 'all' || r === 'ALL' || (whole?.known && cutRange(whole.value, r, now)));
   const points = history?.accountValue.known ? (cutRange(history.accountValue.value, range, now) ?? []) : [];
-  const asset = history?.asset ?? equity?.asset ?? '';
+  const asset = perpUnit(history?.asset ?? equity?.asset ?? '');
   const rows = equity
     ? [
         [t('Free to trade'), equity.free],
@@ -129,11 +135,21 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
     <>
       <p className="account-balance lt-num">
         <span className="lt-sr">{t('Equity')} </span>
-        <span data-testid="perps-account-equity">{equity ? `${shown(displayAmount(equity.equity, 2))} ${equity.asset}` : '—'}</span>
+        <span data-testid="perps-account-equity">
+          {equity ? `${shown(displayAmount(equity.equity, 2))} ${perpUnit(equity.asset)}` : '—'}
+        </span>
       </p>
       {today === null ? (
         <p className="account-change" data-testid="perps-account-today">
-          <span className="muted">{t('Today unknown')}</span>
+          <span className="muted">
+            {t(
+              day.failure && day.failure.code !== NOT_OFFERED
+                ? 'Today unread'
+                : !day.data && !day.failure
+                  ? 'Today reading'
+                  : 'Today unknown',
+            )}
+          </span>
         </p>
       ) : (
         <p className="account-change" data-testid="perps-account-today" data-sign={today.startsWith('-') ? 'down' : 'up'}>
@@ -182,18 +198,43 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
   );
 }
 
-type PnlSeries = { known: true; value: readonly { value: string }[] } | { known: false };
+type PnlSeries = { known: true; value: readonly { at: string; value: string }[] } | { known: false };
 
-/** The day's P&L: the venue's series, its last point less its first, exact; null with fewer than two points or none published. */
+const DAY_MS = 86_400_000;
+/**
+ * How far from 00:00 UTC a point of the venue's day series may stand and still mark where the day began. The venue's day
+ * series has a point about every 2h20m (its recorded answer, `portfolio-account.json`), so one always stands within 70 minutes.
+ */
+const DAY_START_NEAR_MS = 90 * 60_000;
+
+/**
+ * The account's result today: the venue's cumulative P&L series' last point less its point at the start of that
+ * point's UTC day, the day the daily loss limit counts (00:00 UTC). The venue's "day" series is a rolling window of about 26
+ * hours, so its first point is not the day's start. The point taken is the last at or before 00:00 UTC within
+ * `DAY_START_NEAR_MS`, else the first after it within that; with neither, or none published, null: never the window's change.
+ */
 export function dayPnl(pnl: PnlSeries | null): string | null {
-  if (!pnl?.known || pnl.value.length < 2) return null;
-  return subtractDecimals(pnl.value[pnl.value.length - 1]!.value, pnl.value[0]!.value);
+  if (!pnl?.known || pnl.value.length === 0) return null;
+  const last = pnl.value[pnl.value.length - 1]!;
+  const lastAt = Date.parse(last.at);
+  if (Number.isNaN(lastAt)) return null;
+  const start = Math.floor(lastAt / DAY_MS) * DAY_MS;
+  const near = (p: { at: string }) => Math.abs(Date.parse(p.at) - start) <= DAY_START_NEAR_MS;
+  const before = pnl.value.filter((p) => Date.parse(p.at) <= start && near(p)).at(-1);
+  const from = before ?? pnl.value.find((p) => Date.parse(p.at) > start && near(p));
+  return from ? subtractDecimals(last.value, from.value) : null;
 }
 
 /** Today's change as the account panels show it. */
 export function todayChange(pnl: PnlSeries | null): string | null {
   const change = dayPnl(pnl);
   return change === null ? null : displayAmount(change);
+}
+
+/** The change over a range: the venue's series, its last point less its first, exact; null with fewer than two points or none published. */
+export function rangeChange(pnl: PnlSeries | null): string | null {
+  if (!pnl?.known || pnl.value.length < 2) return null;
+  return displayAmount(subtractDecimals(pnl.value[pnl.value.length - 1]!.value, pnl.value[0]!.value));
 }
 
 export function timeText(iso: string): string {

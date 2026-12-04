@@ -1763,7 +1763,13 @@ export interface UserVenueMarket {
   readonly timeInForce: readonly VenueTimeInForce[];
   readonly marginModes: readonly VenueMarginMode[];
   readonly maxLeverageBps: number | null;
+  /** The finest price step the venue takes on this market. */
   readonly tickSize: Amount;
+  /**
+   * The most significant figures the venue takes in a price that is not a whole number, so the step coarsens as the
+   * price grows (Hyperliquid: 5, so BTC at 54,731 steps by 1, not by its tick of 0.1). Absent or null: no such cap.
+   */
+  readonly priceSignificantFigures?: number | null;
   readonly lotSize: Amount;
   /** The venue's published fee for this account, or `known: false`. */
   readonly makerFeeBps: MaybeKnown<Amount>;
@@ -1919,6 +1925,19 @@ export interface VenuePerpetualPrice {
   readonly markPrice: Amount;
   readonly indexPrice?: Amount;
   readonly openPrice?: Amount;
+  readonly baseVolume?: Amount;
+  readonly volume?: Amount;
+}
+
+/**
+ * A spot market's last 24 hours as the venue publishes them in one public read, no account: the day's highest and lowest
+ * price and its volume in the base asset (`baseVolume`) and in the quote asset (`volume`). A figure the venue does not
+ * publish is left out, never made from a part of the day (a tape that answers only its newest trades).
+ */
+export interface VenueSpotDay {
+  readonly symbol: string;
+  readonly highPrice?: Amount;
+  readonly lowPrice?: Amount;
   readonly baseVolume?: Amount;
   readonly volume?: Amount;
 }
@@ -2315,6 +2334,12 @@ export interface UserVenue {
    * venue (or an adapter) that publishes none leaves it out, and those rows then show no price.
    */
   perpetualPrices?(): Promise<AsOf<readonly VenuePerpetualPrice[]>>;
+
+  /**
+   * Every listed spot market's last 24 hours as the venue publishes them, in one read, no account (the markets list's spot
+   * rows). Optional: a venue (or an adapter) that publishes none leaves it out, and those rows then show no day's figures.
+   */
+  spotDays?(): Promise<AsOf<readonly VenueSpotDay[]>>;
 
   /**
    * The funding rates this venue published for the perpetual `symbol` at each settled interval since `since`, oldest
