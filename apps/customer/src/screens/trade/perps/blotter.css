@@ -347,8 +347,10 @@
   [data-type='positions'] .pd-blotter > :first-child {
     padding-block-start: 1.5714rem;
   }
+  /* At least the redesign's 30px; a heading that wraps onto a second line makes its row taller instead of running down onto
+     the heading under it (issue 13516: "Avg price" over "Liquidation price" on the Options layout at 1920). */
   .pd-blotter [data-testid='venue-positions'] .lt-table thead tr {
-    grid-auto-rows: 2.1429rem;
+    grid-auto-rows: minmax(2.1429rem, auto);
   }
 }
 
