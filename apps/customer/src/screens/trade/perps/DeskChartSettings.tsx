@@ -8,7 +8,16 @@
  */
 import { useState, type ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
-import { ORDER_KINDS, type ChartLook, type OrderKind } from '../../charts/chart-look';
+import {
+  CANDLE_COLOUR_TOKEN,
+  CANDLE_COLOURS,
+  ORDER_KINDS,
+  type CandleColour,
+  type CandlePart,
+  type ChartLook,
+  type OrderKind,
+} from '../../charts/chart-look';
+import { usePreferences } from '../../../shared/preferences';
 import { useDeskChartSwitches, type ChartSwitch } from './desk-chart-switches';
 import { perpsSettingsCopy } from './settings-copy';
 import { CheckRow, RadioRow, ResetKey, SwitchRow as Row } from './overlay-parts';
@@ -17,7 +26,7 @@ export type ChartPage = 'chart-display' | 'chart-price' | 'chart-data' | 'chart-
 
 type Copy = ReturnType<typeof perpsSettingsCopy.useCopy>['t'];
 /** Every word without a value to fill in. */
-type Key = Exclude<Parameters<Copy>[0], 'Not saved'>;
+type Key = Exclude<Parameters<Copy>[0], 'Not saved' | 'Colour of up' | 'Colour of down' | 'Colour grid' | 'Colour taken'>;
 type Write = () => Promise<{ ok: true } | { ok: false; code: string }>;
 type Chart = ReturnType<typeof useDeskChartSwitches>;
 type LookPatch = Parameters<Chart['setLook']>[0];
@@ -38,6 +47,7 @@ const PAGE_KEYS: Record<ChartPage, { switches: readonly ChartSwitch[]; look: rea
       'candleBody',
       'candleBorder',
       'candleWick',
+      'candleColours',
     ],
   },
   'chart-price': {
@@ -204,6 +214,126 @@ function Checks({ t, chart, look, ids, off }: Parts & { ids: readonly { id: Look
   );
 }
 
+const CANDLE_COLOUR_LABELS: Record<CandleColour, Key> = {
+  up: 'Colour up',
+  down: 'Colour down',
+  lime: 'Colour lime',
+  white: 'Colour white',
+  amber: 'Colour amber',
+  pink: 'Colour pink',
+  cyan: 'Colour cyan',
+};
+const CANDLE_ROWS: readonly { part: CandlePart; label: Key; shown?: 'candleBody' | 'candleBorder' | 'candleWick' }[] = [
+  { part: 'body', label: 'Candle body', shown: 'candleBody' },
+  { part: 'border', label: 'Candle border', shown: 'candleBorder' },
+  { part: 'wick', label: 'Candle wicks', shown: 'candleWick' },
+  { part: 'other', label: 'Other chart types' },
+];
+
+/**
+ * The redesign's Chart colours (S07a): body, border and wicks, each drawn or not and with an up and a down colour, and
+ * one up and down pair for every other chart type. A square opens a grid of the app's own palette; a colour that would
+ * make up and down the same is refused there. With Accessible colours on, the chart keeps its accessible pair and the
+ * rows say so.
+ */
+function CandleColours({ t, chart, look }: Parts) {
+  const { accessibleColours } = usePreferences();
+  const [open, setOpen] = useState<{ part: CandlePart; side: 'up' | 'down' } | null>(null);
+  const pick = (part: CandlePart, side: 'up' | 'down', colour: CandleColour) => {
+    const pair = chart.look.candleColours[part];
+    setOpen(null);
+    if (pair[side === 'up' ? 'down' : 'up'] === colour) return;
+    look({ candleColours: { ...chart.look.candleColours, [part]: { ...pair, [side]: colour } } });
+  };
+  return (
+    <fieldset className="lo-field" data-testid="perps-settings-chart-colours">
+      <legend className="lo-field-label">{t('Chart colours')}</legend>
+      {CANDLE_ROWS.map(({ part, label, shown }) => {
+        const pair = chart.look.candleColours[part];
+        return (
+          <div key={part} className="lo-color-row">
+            {shown ? (
+              <CheckRow
+                checked={chart.look[shown]}
+                onChange={(next) => look(lookPatch(shown, next))}
+                testId={`perps-settings-chart-${shown}`}
+              >
+                {t(label)}
+              </CheckRow>
+            ) : (
+              <span className="lo-color-label">{t(label)}</span>
+            )}
+            <span className="lo-swatches">
+              {(['up', 'down'] as const).map((side) => {
+                const isOpen = open?.part === part && open.side === side;
+                const other = pair[side === 'up' ? 'down' : 'up'];
+                return (
+                  <span key={side} className="lo-swatch-slot">
+                    <Button
+                      tone="bare"
+                      className="lo-swatch"
+                      aria-label={t(side === 'up' ? 'Colour of up' : 'Colour of down', {
+                        part: t(label),
+                        colour: t(CANDLE_COLOUR_LABELS[pair[side]]),
+                      })}
+                      aria-expanded={isOpen}
+                      disabled={accessibleColours}
+                      data-colour={pair[side]}
+                      data-testid={`perps-settings-colour-${part}-${side}`}
+                      onClick={() => setOpen(isOpen ? null : { part, side })}
+                    >
+                      <span className="lo-swatch-chip" style={{ background: `var(${CANDLE_COLOUR_TOKEN[pair[side]]})` }} />
+                    </Button>
+                    {isOpen ? (
+                      <span
+                        className="lo-color-popover"
+                        role="group"
+                        aria-label={t('Colour grid', { part: t(label) })}
+                        data-testid="perps-settings-colour-grid"
+                        onKeyDown={(e) => {
+                          if (e.key === 'Escape') {
+                            e.stopPropagation();
+                            setOpen(null);
+                          }
+                        }}
+                      >
+                        {CANDLE_COLOURS.map((colour) => (
+                          <Button
+                            key={colour}
+                            tone="bare"
+                            className="lo-color-token"
+                            aria-label={
+                              colour === other
+                                ? t('Colour taken', { colour: t(CANDLE_COLOUR_LABELS[colour]) })
+                                : t(CANDLE_COLOUR_LABELS[colour])
+                            }
+                            title={
+                              colour === other
+                                ? t('Colour taken', { colour: t(CANDLE_COLOUR_LABELS[colour]) })
+                                : t(CANDLE_COLOUR_LABELS[colour])
+                            }
+                            aria-pressed={colour === pair[side]}
+                            disabled={colour === other}
+                            data-testid={`perps-settings-colour-${colour}`}
+                            onClick={() => pick(part, side, colour)}
+                          >
+                            <span className="lo-swatch-chip" style={{ background: `var(${CANDLE_COLOUR_TOKEN[colour]})` }} />
+                          </Button>
+                        ))}
+                      </span>
+                    ) : null}
+                  </span>
+                );
+              })}
+            </span>
+          </div>
+        );
+      })}
+      <p className="lo-disclosure">{t(accessibleColours ? 'Colours accessible note' : 'Colours note')}</p>
+    </fieldset>
+  );
+}
+
 /** One choice of a few, as radio buttons in a fieldset. */
 function Choice<V extends string>({
   t,
@@ -309,19 +439,7 @@ function DisplayPage(parts: Parts) {
           disabled={!chart.switches.gridLines}
         />
       </div>
-      <fieldset className="lo-field">
-        <legend className="lo-field-label">{t('Candles')}</legend>
-        <Checks
-          {...parts}
-          off={false}
-          ids={[
-            { id: 'candleBody', label: 'Candle body' },
-            { id: 'candleBorder', label: 'Candle border' },
-            { id: 'candleWick', label: 'Candle wicks' },
-          ]}
-        />
-        <p className="lo-disclosure">{t('Candles note')}</p>
-      </fieldset>
+      <CandleColours {...parts} />
       <div className="lo-settings-part">
         <SwitchRow {...parts} id="alertLevels" label="Show alerts" note="Show alerts note" />
       </div>
