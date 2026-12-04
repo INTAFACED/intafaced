@@ -302,7 +302,9 @@ describe('the Close key is off, with the reason beside it, unless the percent is
 
   it.each(['0', '150', 'abc', '', '1.5', '-5', '1e1'])('"%s": the key is off and the box says why', async (value) => {
     const { close, box } = await typed(value);
-    expect(closeButton(close.parentElement!, 'Close').disabled).toBe(true);
+    const key = close.querySelector('button')!;
+    expect(key.disabled).toBe(true);
+    expect(key.textContent?.trim()).toBe('Close');
     expect(box.getAttribute('aria-invalid')).toBe('true');
     expect(document.getElementById(box.getAttribute('aria-describedby')!)?.textContent).toBe(RANGE);
   });
