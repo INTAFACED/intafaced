@@ -1,4 +1,5 @@
 import { heldClearingOf, type HeldClearing } from './payment-service/funds.js';
+import { payableOnLink } from './payment-service/link-overpayment.js';
 import { checkoutUrlFor, paymentLinkCreateFingerprint, paymentLinkCreateKey } from './payment-link-create.js';
 import { linkPrice } from './link-price.js';
 import { checkoutLookOf, type CheckoutLook } from './checkout-branding/branding.js';
@@ -207,7 +208,10 @@ export type PayErrorCode =
   /** The link is off and the merchant stored a sentence for the payer. */
   | 'pay.link_inactive'
   | 'pay.link_expired'
-  /** The link's `maxUses` has been reached. Never resolved by retrying. */
+  /**
+   * The link's `maxUses` has been reached, or payments opened on it that can still be paid fill what is left. Never
+   * resolved by retrying.
+   */
   | 'pay.link_exhausted'
   /** A merchant asked for a link that never expires, or one past the lifetime cap. */
   | 'pay.link_expiry_invalid'
@@ -2525,6 +2529,13 @@ export class PayService {
           throw new PayError(`Too many checkout sessions are already open on this payment link`, 'pay.checkout_busy', {
             limit,
           });
+        }
+
+        if (link.remainingUses !== null) {
+          const waiting = await payableOnLink(tx, link.id);
+          if (waiting >= link.remainingUses) {
+            throw new PayError('a payment opened on this payment link is still waiting to be paid', 'pay.link_exhausted', { waiting });
+          }
         }
 
         // ── THE AMOUNT. The link always wins. ──
