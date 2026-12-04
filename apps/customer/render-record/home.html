@@ -212,6 +212,7 @@
 </div>
 </nav>
 </div>
+<div class="hm-centre" data-testid="home-centre">
 <div data-testid="hp-markets" aria-labelledby="home-markets-title" class="lit-surface hm-markets" data-layer="content" data-material="solid" style="--lit-light-angle: 0deg; --lit-corner-x: 0%; --lit-corner-y: 0%;">
 <div class="lt-panel-head" data-part="panel-head">
 <h2 class="lt-panel-title">
@@ -614,34 +615,6 @@
 </table>
 </div>
 </div>
-</div>
-<div data-testid="home-side" class="lt-page-col hm-side">
-<section class="hm-rail-sec hm-next" data-testid="home-next" aria-label="Your next step">
-<div class="hm-started" data-testid="home-next-head">
-<div class="hm-started-head">
-<h2>Your next step</h2>
-<span class="lt-hint">5 of 5 done</span>
-</div>
-<div class="lt-progress-segments" role="img" aria-label="5 of 5 done">
-<span data-done="true">
-</span>
-<span data-done="true">
-</span>
-<span data-done="true">
-</span>
-<span data-done="true">
-</span>
-<span data-done="true">
-</span>
-</div>
-</div>
-<section class="lt-stack" aria-labelledby="home-work-title">
-<h2 id="home-work-title" data-sr-only="">Needs you</h2>
-<p class="lt-hint" data-complete="true">
-<span lang="en" dir="ltr" data-i18n="customer.home.Work nothing">Nothing needs you right now.</span>
-</p>
-</section>
-</section>
 <section class="hm-rail-sec" data-testid="home-open" aria-labelledby="home-open-title">
 <div class="hm-rail-head">
 <h2 id="home-open-title">Open positions and orders</h2>
@@ -649,36 +622,7 @@
 </div>
 <p class="lt-hint" data-state="failed">Your positions and orders can’t be read right now.</p>
 </section>
-<section class="hm-rail-sec" data-testid="home-agent" aria-labelledby="home-agent-title">
-<div class="hm-rail-head">
-<h2 id="home-agent-title">Agent</h2>
-<a class="hm-link" href="/agents">Set one up</a>
-</div>
-<p class="lt-hint" data-state="failed">Your agents can’t be read right now.</p>
-</section>
-<section class="hm-rail-sec" data-testid="home-levels" aria-labelledby="home-levels-title">
-<div class="hm-rail-head">
-<h2 id="home-levels-title">Your levels</h2>
-<a class="hm-link" href="/fees/my-tier">Fees</a>
-</div>
-<dl class="hm-rail-kv">
-<div>
-<dt>Verification</dt>
-<dd>
-<span class="lt-chip" data-slot="status-tag" data-status="done" data-tag="filled">
-<span class="lt-chip-mark" aria-hidden="true">
-</span>Verified</span>
-</dd>
-</div>
-<div>
-<dt>Fee tier</dt>
-<dd>
-<span class="lt-hint">Not read</span>
-</dd>
-</div>
-</dl>
-</section>
-<div class="hm-rail-sec">
+<div class="hm-rail-sec hm-activity">
 <section class="lt-stack" aria-labelledby="home-activity-title">
 <div class="lt-title-row">
 <h2 id="home-activity-title">Recent activity</h2>
@@ -759,6 +703,64 @@
 </div>
 </section>
 </div>
+</div>
+</div>
+<div data-testid="home-side" class="lt-page-col hm-side">
+<section class="hm-rail-sec hm-next" data-testid="home-next" aria-label="Your next step">
+<div class="hm-started" data-testid="home-next-head">
+<div class="hm-started-head">
+<h2>Your next step</h2>
+<span class="lt-hint">5 of 5 done</span>
+</div>
+<div class="lt-progress-segments" role="img" aria-label="5 of 5 done">
+<span data-done="true">
+</span>
+<span data-done="true">
+</span>
+<span data-done="true">
+</span>
+<span data-done="true">
+</span>
+<span data-done="true">
+</span>
+</div>
+</div>
+<section class="lt-stack" aria-labelledby="home-work-title">
+<h2 id="home-work-title" data-sr-only="">Needs you</h2>
+<p class="lt-hint" data-complete="true">
+<span lang="en" dir="ltr" data-i18n="customer.home.Work nothing">Nothing needs you right now.</span>
+</p>
+</section>
+</section>
+<section class="hm-rail-sec" data-testid="home-agent" aria-labelledby="home-agent-title">
+<div class="hm-rail-head">
+<h2 id="home-agent-title">Agent</h2>
+<a class="hm-link" href="/agents">Set one up</a>
+</div>
+<p class="lt-hint" data-state="failed">Your agents can’t be read right now.</p>
+</section>
+<section class="hm-rail-sec" data-testid="home-levels" aria-labelledby="home-levels-title">
+<div class="hm-rail-head">
+<h2 id="home-levels-title">Your levels</h2>
+<a class="hm-link" href="/fees/my-tier">Fees</a>
+</div>
+<dl class="hm-rail-kv">
+<div>
+<dt>Verification</dt>
+<dd>
+<span class="lt-chip" data-slot="status-tag" data-status="done" data-tag="filled">
+<span class="lt-chip-mark" aria-hidden="true">
+</span>Verified</span>
+</dd>
+</div>
+<div>
+<dt>Fee tier</dt>
+<dd>
+<span class="lt-hint">Not read</span>
+</dd>
+</div>
+</dl>
+</section>
 <div class="hm-rail-foot">
 <button type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md">
 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-sliders-horizontal" aria-hidden="true">

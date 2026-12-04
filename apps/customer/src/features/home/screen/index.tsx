@@ -380,18 +380,20 @@ function HomeSimple() {
           </PageColumn>
           <PageColumn className="hm-main">
             {hero}
-            {shown.has('markets') ? marketsPanel : null}
+            <div className="hm-centre" data-testid="home-centre">
+              {shown.has('markets') ? marketsPanel : null}
+              <OpenPositions hidden={hideBalances} />
+              {shown.has('activity') ? (
+                <div className="hm-rail-sec hm-activity">
+                  <RecentActivity activity={activity} limit={activityLimit} hidden={hideBalances} />
+                </div>
+              ) : null}
+            </div>
           </PageColumn>
           <PageColumn className="hm-side" data-testid="home-side">
             {nextStep}
-            <OpenPositions hidden={hideBalances} />
             <AgentSection />
             <LevelsSection hidden={hideBalances} />
-            {shown.has('activity') ? (
-              <div className="hm-rail-sec">
-                <RecentActivity activity={activity} limit={activityLimit} hidden={hideBalances} />
-              </div>
-            ) : null}
             {/* Spendable now, Locked in trades and Pay yourself (J-bank-31). */}
             <StandingSpendable hidden={hideBalances} panel="hm-rail-sec hm-spendable" fold />
             <div className="hm-rail-foot">
