@@ -1,4 +1,5 @@
 import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type FormEvent, type Ref } from 'react';
+import { flushSync } from 'react-dom';
 import { displayAmount, parseAmount } from '../../../shared/money';
 import {
   draftId,
@@ -286,6 +287,16 @@ export function VenueSideForm({
   const amountPlaces = placesOf(market.lotSize);
   const valueLabel = type === 'market' && side === 'buy' ? t('Spend') : t('Total');
   const pricePlaces = placesOf(market.tickSize);
+  const comesTo = bought?.ok ? valueOf(bought.size, sizedAt) : null;
+  const sizedLine =
+    bought?.ok && comesTo
+      ? t(type === 'limit' ? 'Sized limit' : side === 'buy' ? 'Sized market buy' : 'Sized market sell', {
+          size: displayAmount(bought.size),
+          base: market.baseAsset,
+          value: displayAmount(comesTo),
+          quote: market.quoteAsset,
+        })
+      : undefined;
 
   async function startReview(event?: FormEvent) {
     event?.preventDefault();
@@ -525,13 +536,16 @@ export function VenueSideForm({
         unit={unit}
         base={market.baseAsset}
         quote={market.quoteAsset}
-        onUnit={(next) =>
-          edit(() => {
-            setUnit(next);
-            setValue('');
-            setAmount('');
-          })
-        }
+        onUnit={(next) => {
+          flushSync(() =>
+            edit(() => {
+              setUnit(next);
+              setValue('');
+              setAmount('');
+            }),
+          );
+          document.getElementById(next === 'quote' ? valueId : amountId)?.focus();
+        }}
       />
       <DecimalInput
         id={amountId}
@@ -546,7 +560,7 @@ export function VenueSideForm({
         precision={amountPlaces}
         unit={market.baseAsset}
         placeholder="0"
-        readOnly={unit === 'quote'}
+        figure={unit === 'quote'}
         aria-label={d('Amount')}
       />
       <DecimalInput
@@ -562,7 +576,8 @@ export function VenueSideForm({
         precision={pricePlaces}
         unit={market.quoteAsset}
         placeholder="0"
-        readOnly={unit === 'base'}
+        figure={unit === 'base'}
+        hint={sizedLine}
         aria-label={valueLabel}
       />
       <label className="lt-field">

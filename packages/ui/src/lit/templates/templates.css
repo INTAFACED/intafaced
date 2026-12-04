@@ -3547,6 +3547,14 @@ button.lt-tab:focus-visible {
   min-inline-size: min(6rem, 100%);
 }
 
+/* A worked-out value is a figure on the page, not a box to type in. */
+.lt-field[data-figure] .lt-field-row-decimal input {
+  border-color: transparent;
+  background: none;
+  outline: none;
+  cursor: default;
+}
+
 .lt-field-unit {
   color: var(--lit-text-2);
   font-size: var(--lit-type-label-size);

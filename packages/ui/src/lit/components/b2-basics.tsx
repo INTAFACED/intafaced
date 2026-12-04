@@ -855,10 +855,12 @@ export function DecimalInput({
   onBbo,
   bboLabel = 'BBO',
   refusalWords = decimalRefusalWords,
-  ...props
+  figure,
+  ...given
 }: DecimalBoxProps & {
   /** Draws the field around the box, this its label. */
   label?: string;
+  figure?: boolean;
   hint?: string;
   error?: string;
   /** The unit after the value ("USDT"). */
@@ -874,6 +876,7 @@ export function DecimalInput({
   refusalWords?: (refused: DecimalRefusal, precision: number) => string;
 }) {
   const auto = React.useId();
+  const props = figure ? { ...given, readOnly: true, tabIndex: -1 } : given;
   const { draft, setDraft } = useDecimalDraft(props.value);
   const refusal = draft?.refused ? refusalWords(draft.refused, props.precision) : undefined;
   if (label === undefined)
@@ -898,7 +901,7 @@ export function DecimalInput({
     if (next !== value) onValueChange(next);
   };
   return (
-    <div className="lt-field" data-unit={unit ? '' : undefined}>
+    <div className="lt-field" data-unit={unit ? '' : undefined} data-figure={figure ? '' : undefined}>
       <label htmlFor={id}>{label}</label>
       <div className="lt-field-row lt-field-row-decimal">
         <DecimalBox
