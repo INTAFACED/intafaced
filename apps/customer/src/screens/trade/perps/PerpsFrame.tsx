@@ -20,6 +20,8 @@ import { useEventListener, useMediaQuery } from '../../../shared/outside';
 import { WithLayers, type DeskParts } from '../futures/VenueFuturesDesk';
 import { perpsCopy, presetNames } from './copy';
 import { DeskSettingsKey } from './DeskSettings';
+import { DeskNews } from './DeskNews';
+import { useNewsUnseen } from './desk-news';
 import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
 import { AccountEdit, AccountInfo } from './DeskAccount';
 import { DeskIcon, type DeskIconName } from './desk-icons';
@@ -1118,9 +1120,9 @@ function Border({
 
 /**
  * The desk's top bar, the redesign's: the logo with the app's links behind it, the layout tabs, the venue and its network
- * in the middle (the venue's own name, TEST on a test stack), and at the end Add panel, the price alerts, the app's
- * notifications, the settings (DeskSettings.tsx), full screen and the account. On a phone all but the links and the layouts
- * is in the bar's menu.
+ * in the middle (the venue's own name, TEST on a test stack), and at the end Add panel, the price alerts, what's new (DeskNews.tsx), the
+ * app's notifications, the settings (DeskSettings.tsx), full screen and the account. On a phone all but the links and the
+ * layouts is in the bar's menu, whose key carries what's new's dot until the list is opened.
  */
 function TopBar({
   parts,
@@ -1144,7 +1146,9 @@ function TopBar({
   const { t } = perpsCopy.useCopy();
   const wide = useMediaQuery(WIDE);
   const [more, setMore] = useState(false);
-  const partOverMenu = alertsOpen || galleryOpen;
+  const [newsOpen, setNewsOpen] = useState(false);
+  const newsUnseen = useNewsUnseen();
+  const partOverMenu = alertsOpen || galleryOpen || newsOpen;
   const { id: menu, key: menuKey } = usePopover(more && !partOverMenu, () => setMore(false), '[role="menu"]');
   const full = useSyncExternalStore(onFullscreen, isFullscreen, () => false);
   const toggle = useCallback(() => {
@@ -1162,7 +1166,7 @@ function TopBar({
         <Button
           ref={menuKey}
           tone="bare"
-          className="topbar-icon topbar-more"
+          className={newsUnseen ? 'topbar-icon topbar-more has-dot' : 'topbar-icon topbar-more'}
           aria-label={t('Desk menu')}
           title={t('Desk menu')}
           aria-expanded={more}
@@ -1193,6 +1197,7 @@ function TopBar({
           >
             <DeskIcon name="bell" size={18} />
           </Button>
+          <DeskNews open={newsOpen} setOpen={setNewsOpen} />
           <span className="topbar-place" ref={barSlot.notices} />
           <DeskSettingsKey container={layer} />
           <Button
