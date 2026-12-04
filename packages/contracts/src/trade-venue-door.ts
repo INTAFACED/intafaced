@@ -140,6 +140,7 @@ export const venueMarketSchema = z.object({
   marginModes: z.array(marginMode),
   maxLeverageBps: z.number().int().positive().nullable(),
   tickSize: decimalSchema,
+  priceSignificantFigures: z.number().int().positive().nullable().optional(),
   lotSize: decimalSchema,
   // The venue's published smallest order value (quote), price band (bps around the middle of its book) and open-order
   // cap per account, each null where the venue publishes none (J-cex-spot-04). Absent from an older door: not published.

@@ -45,7 +45,7 @@ import { futuresVenueCopy } from '../futures/venue-copy';
 import { BOOK_ZOOM, CHART_RANGES, rangeRead, type ChartRange } from './chart-ranges';
 import { perpsChartCopy } from './chart-copy';
 import { perpsCopy } from './copy';
-import { dayPnl, useAccountHistory } from './DeskAccount';
+import { dayPnl, perpUnit, useAccountHistory } from './DeskAccount';
 import { usePanelItems, type PanelHead } from './Panel';
 import { ChartSearch } from './ChartSearch';
 import { RdIcon, RdTriangle } from './redesign/icons';
@@ -751,7 +751,7 @@ function PnlHead({ market, layers }: { market: VenueMarket; layers: DeskParts['c
       </p>
     );
   const day = dayPnl(history.data?.value.pnl ?? null);
-  const quote = history.data?.value?.asset ?? market.quoteAsset;
+  const quote = perpUnit(history.data?.value?.asset ?? market.quoteAsset);
   const money = (v: string) =>
     hideBalances ? HIDDEN_MASK : `${v.startsWith('-') ? '−' : '+'}${displayAmount(v.replace(/^-/, ''), 2)} ${quote}`;
   const direction = (v: string) => (hideBalances ? undefined : v.startsWith('-') ? 'down' : /[1-9]/.test(v) ? 'up' : 'flat');
