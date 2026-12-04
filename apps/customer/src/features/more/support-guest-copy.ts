@@ -19,7 +19,7 @@ export const guestCopy = defineCopy('support-guest', {
   categoryUnknown: 'That topic is not offered.',
   fraudUnset: 'Fraud reports cannot be sent now: the team has not named where they go.',
   failed: 'Couldn’t send your request. Try again.',
-  readFailed: 'Couldn’t load your request. Nothing was sent or changed.',
+  readFailed: 'Couldn’t load your request.',
   openFailed: 'Couldn’t open your request. Press Open to try again.',
   retry: 'Try again',
   verifyEyebrow: 'Support request',

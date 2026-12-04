@@ -74,7 +74,7 @@ describe('a guest link whose read fails (#13184)', () => {
     answers = { guestThread: { ok: false, reason: 'uncertain', code: 'INTERNAL_SERVER_ERROR', message: 'TEST boom' } };
     const { host, unmount } = await open();
     const alert = host.querySelector('[data-testid="support-guest-refusal"]');
-    expect(alert?.textContent).toContain('Couldn’t load your request. Nothing was sent or changed.');
+    expect(alert?.textContent).toContain('Couldn’t load your request.');
     expect(host.textContent).not.toContain('send your request');
     expect(host.textContent).not.toContain('INTERNAL_SERVER_ERROR');
     const retry = host.querySelector<HTMLButtonElement>('[data-testid="support-guest-retry"]');
@@ -96,6 +96,23 @@ describe('a guest link whose read fails (#13184)', () => {
     const { host, unmount } = await open();
     expect(host.querySelector('[data-testid="support-guest-refusal"]')?.textContent).toContain('Couldn’t load your request.');
     expect(host.querySelector('[data-testid="support-guest-retry"]')).not.toBeNull();
+    await unmount();
+  });
+
+  it('after a reply was sent, a failed reload never says nothing was sent', async () => {
+    answers = { guestThread: { ok: true, data: THREAD }, guestReply: { ok: true, data: {} } };
+    const { host, unmount } = await open();
+    answers.guestThread = { ok: false, reason: 'unreachable', message: 'TEST offline' };
+    const box = host.querySelector('textarea')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, 'TEST reply');
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    await vi.waitFor(() => expect(host.querySelector('[data-testid="support-guest-refusal"]')).not.toBeNull());
+    expect(calls.guestReply).toBe(1);
+    expect(host.textContent).toContain('Couldn’t load your request.');
+    expect(host.textContent).not.toContain('Nothing was sent');
     await unmount();
   });
 });
