@@ -1,6 +1,7 @@
+import fs from 'node:fs';
 import type http from 'node:http';
 import { afterEach, describe, expect, it } from 'vitest';
-import { loadRecording, replayRecording, startHyperliquidVenueServer, type HlRecording } from '@intafaced/venue-hyperliquid';
+import { parseRecording, replayRecording, startHyperliquidVenueServer, type HlRecording } from '@intafaced/venue-hyperliquid';
 import { HttpUserVenue } from './http-user-venue.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor } from './user-venue-door.js';
@@ -16,6 +17,11 @@ import { StoreVenueRoutingGate, type ShownListing, type VenueRoutingGate } from 
  */
 
 const RECORDING = 'J-cex-spot-01-hl-venue.json';
+/** The recording, from the Hyperliquid adapter's `recordings/` folder. */
+const loadRecording = (): HlRecording =>
+  parseRecording(
+    JSON.parse(fs.readFileSync(new URL(`../../../../packages/venue-hyperliquid/recordings/${RECORDING}`, import.meta.url), 'utf8')),
+  );
 /** Just after the recording's newest PURR/USDC print (2026-12-03T22:35:18.703Z), so all ten fall within the day. */
 const NOW = new Date('2026-12-03T22:40:00.000Z');
 /** The recording is made for `<trader>`; these public reads name no account, so any TEST address replays them. */
@@ -72,7 +78,7 @@ function recorded(recording: HlRecording, type: string): unknown {
 
 describe('a spot market on the venue tickers: the day as the venue publishes it (#12980)', () => {
   it("PURR-USDC's 24h volumes are the venue's own day figures, not the sum of its last 10 trades", async () => {
-    const recording = loadRecording(RECORDING);
+    const recording = loadRecording();
     const [, ctxs] = recorded(recording, 'spotMetaAndAssetCtxs') as [unknown, { coin: string; dayNtlVlm: string; dayBaseVlm: string }[]];
     const day = ctxs.find((c) => c.coin === 'PURR/USDC')!;
     const trades = recorded(recording, 'recentTrades') as { px: string; time: number }[];
@@ -92,7 +98,7 @@ describe('a spot market on the venue tickers: the day as the venue publishes it 
   });
 
   it('where the venue answers no day figures, the volumes are unknown (null), never a part of a day', async () => {
-    const full = loadRecording(RECORDING);
+    const full = loadRecording();
     const without: HlRecording = {
       ...full,
       calls: full.calls.filter((c) => (c.request as { type?: string }).type !== 'spotMetaAndAssetCtxs'),

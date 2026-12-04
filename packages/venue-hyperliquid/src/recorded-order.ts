@@ -53,15 +53,10 @@ export const RECORDED_ORDER_INTENT: PlaceUserOrderIntent = {
   builderFee: null,
 };
 
-/** A recording by its file name in the package's `recordings/` folder (the same path from `src/` and `dist/`). */
-export function loadRecording(file: string): HlRecording {
-  const raw: unknown = JSON.parse(fs.readFileSync(new URL(`../recordings/${file}`, import.meta.url), 'utf8'));
-  return parseRecording(raw);
-}
-
-/** The recorded TEST order's recording. */
+/** The recording, read from the package's `recordings/` folder (the same path from `src/` and `dist/`). */
 export function loadOrderRecording(): HlRecording {
-  return loadRecording('order-btc-perp.json');
+  const raw: unknown = JSON.parse(fs.readFileSync(new URL('../recordings/order-btc-perp.json', import.meta.url), 'utf8'));
+  return parseRecording(raw);
 }
 
 /** The TEST key's signature over the prepared action's digest: the EIP-712 hash of the typed data `prepare` built. */
