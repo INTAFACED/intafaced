@@ -156,7 +156,7 @@ test("a gate holds only while the adapter doesn't contradict it", async () => {
 });
 
 test('a kind an adapter refuses with no gate named fails, and a type member is not a send', async () => {
-  const { OFFER_GATES, scanOffers, sentKinds } = await load();
+  const { scanOffers, sentKinds } = await load();
   const [f] = scanOffers({ adapters: [adapter(['teleport_funds'])], screens: [], inFlight: [] }).failures;
   assert.match(f, /refuses the intent kind teleport_funds, and OFFER_GATES .* names no gate for it/);
   const kinds = new Set(['place_orders', 'schedule_cancel']);
