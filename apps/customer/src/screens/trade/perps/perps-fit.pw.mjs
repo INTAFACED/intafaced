@@ -2654,8 +2654,8 @@ test('desk at 1440x900: Shift with an arrow moves the focus to another panel, an
   expect(first).not.toBeNull();
   await page.keyboard.press('Shift+ArrowDown');
   await expect.poll(panelOfFocus).not.toBe(first);
-  // Typing in the ticket's size: the keys stay with the field.
-  const size = page.getByLabel('Size in contracts').first();
+  // Typing in a field on the desk (the first one shown in a panel): the keys stay with the field.
+  const size = page.locator('[data-panel] input:visible').first();
   await size.focus();
   const typingIn = await panelOfFocus();
   await page.keyboard.press('Shift+ArrowDown');
