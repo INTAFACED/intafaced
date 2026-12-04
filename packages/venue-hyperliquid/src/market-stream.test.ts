@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { FetchLike, Json, VenueWeightMinute } from './core.js';
 import {
   BOOK_FRESH_MS,
+  CTXS_FRESH_MS,
   IDLE_MS,
   KEPT_IDLE_MS,
+  LISTING_FRESH_MS,
   LIVE_WAIT_MS,
   PING_MS,
   REST_TRADES,
@@ -234,6 +236,47 @@ describe('the public market stream', () => {
     const open = s.socket();
     s.runTicks();
     expect(open.sent).toContainEqual({ method: 'unsubscribe', subscription: { type: 'candle', coin: 'BTC', interval: '1d' } });
+  });
+
+  it("a market's first trades read waits for the trades its subscription sends, and reads no REST (#12839)", async () => {
+    const s = setup({ confirms: true });
+    const read = s.venue.read({ type: 'recentTrades', coin: 'BTC' });
+    s.socket().onopen?.();
+    s.socket().confirmAll();
+    s.socket().push('trades', [TRADE(1, 1_000), TRADE(2, 2_000)]);
+    expect(await read).toEqual([TRADE(2, 2_000), TRADE(1, 1_000)]);
+    expect(s.calls).toHaveLength(0);
+  });
+
+  it("serves every desk a DEX's market figures from its stream, reading its listing by REST once in 5 minutes (#12839)", async () => {
+    const s = setup();
+    const listing = (n: number) => ({ universe: Array.from({ length: n }, (_, i) => ({ name: `xyz:C${i}` })), marginTables: [] });
+    const body = { type: 'metaAndAssetCtxs', dex: 'xyz' };
+    const ctxs = (px: string, n = 2) => ({ dex: 'xyz', ctxs: Array.from({ length: n }, () => ({ markPx: px })) });
+    s.restAnswers.metaAndAssetCtxs = [listing(2), [{ markPx: '1' }, { markPx: '1' }]] as Json;
+    await live(s, body);
+    expect(s.socket().sent).toContainEqual({ method: 'subscribe', subscription: { type: 'assetCtxs', dex: 'xyz' } });
+    s.socket().push('assetCtxs', ctxs('2'));
+    expect(await s.venue.read(body)).toEqual([listing(2), ctxs('2').ctxs]);
+    // Another DEX's figures are its own.
+    s.socket().push('assetCtxs', { dex: '', ctxs: [{ markPx: '9' }] });
+    expect(await s.venue.read(body)).toEqual([listing(2), ctxs('2').ctxs]);
+    expect(s.calls).toHaveLength(1);
+    // A market listed since: the two halves differ in length, so REST brings both, and the new listing serves from then.
+    s.tick(15_001);
+    s.restAnswers.metaAndAssetCtxs = [listing(3), ctxs('3', 3).ctxs] as Json;
+    s.socket().push('assetCtxs', ctxs('4', 3));
+    expect(await s.venue.read(body)).toEqual([listing(3), ctxs('3', 3).ctxs]);
+    expect(await s.venue.read(body)).toEqual([listing(3), ctxs('4', 3).ctxs]);
+    expect(s.calls).toHaveLength(2);
+    // Contexts the stream stopped sending, and a listing grown old, each go back to REST.
+    s.tick(CTXS_FRESH_MS);
+    await s.venue.read(body);
+    expect(s.calls).toHaveLength(3);
+    s.tick(LISTING_FRESH_MS);
+    s.socket().push('assetCtxs', ctxs('5', 3));
+    await s.venue.read(body);
+    expect(s.calls).toHaveLength(4);
   });
 
   it('a socket that closes while a candle read waits sends that read to REST', async () => {
