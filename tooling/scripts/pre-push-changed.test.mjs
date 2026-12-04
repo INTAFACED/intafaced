@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -162,7 +162,10 @@ test('the parts picked are those that show what the change touches, rarer pieces
 
 // The real hook and the real script on a planted repo, pushing to a local bare remote; prettier planted.
 const BUILDER = Object.fromEntries(Object.entries(process.env).filter(([k]) => !['CI', 'GITHUB_ACTIONS', 'NODE_TEST_CONTEXT'].includes(k)));
-function plant(prettier, { copy = [], base = {}, change = { 'notes.md': '# notes\n' }, branch = 'feat', gh, worktree = false } = {}) {
+function plant(
+  prettier,
+  { copy = [], base = {}, change = { 'notes.md': '# notes\n' }, branch = 'feat', gh, worktree = false, parser = false } = {},
+) {
   const dir = mkdtempSync(join(tmpdir(), 'pre-push-changed-'));
   const work = join(dir, 'work');
   const git = (...a) => execFileSync('git', a, { cwd: work, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
@@ -193,6 +196,7 @@ function plant(prettier, { copy = [], base = {}, change = { 'notes.md': '# notes
   mkdirSync(join(work, 'node_modules', '.bin'), { recursive: true });
   writeFileSync(join(work, 'node_modules', '.bin', 'prettier'), `#!/bin/sh\n${prettier}\n`);
   chmodSync(join(work, 'node_modules', '.bin', 'prettier'), 0o755);
+  if (parser) symlinkSync(realpathSync(join(ROOT, 'node_modules/oxc-parser')), join(work, 'node_modules/oxc-parser'));
   git('checkout', '-q', '-b', branch);
   put(change);
   git('add', '-A');
@@ -397,6 +401,31 @@ test('a fix/<n> push for a bug issue that only regenerates the journey list goes
   } finally {
     red.done();
   }
+});
+
+test('a fix/<n> push for a bug issue that changes only a comment goes through, saying why; with a changed string it is refused', () => {
+  const base = { 'src/a.tsx': "// JournalRoom\nexport const a = <p>{'a'}</p>;\n" };
+  const push = (text) => {
+    const p = plant('exit 0', {
+      copy: BUG_TEST,
+      branch: 'fix/123',
+      base,
+      change: { 'src/a.tsx': text },
+      gh: issueAnswer(['bug']),
+      parser: true,
+    });
+    try {
+      return p.push();
+    } finally {
+      p.done();
+    }
+  };
+  const green = push("// JournalView\nexport const a = <p>{'a'}</p>;\n");
+  assert.equal(green.code, 0, green.out);
+  assert.match(green.out, /bug test: this push changes only comments/);
+  const red = push("// JournalView\nexport const a = <p>{'b'}</p>;\n");
+  assert.equal(red.code, 1, red.out);
+  assert.match(red.out, /this fix for #123 adds or changes no test file/);
 });
 
 test('a fix/<n> push whose issue is not a bug, or a branch that names no issue, is not held to a test file', () => {
