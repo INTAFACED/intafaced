@@ -18,19 +18,20 @@ const MLDSA65_PUBLIC_KEY_BYTES = 1952;
 const MLDSA65_SIGNATURE_BYTES = 3309;
 
 /**
- * The key as the service keeps it: a real point on P-256 and a whole ML-DSA-65 key, or null. The point is written back
- * as Node writes it, so other spellings of the same point (spare bits in a coordinate's last character) are one key.
+ * The key as the service keeps it: a real point on P-256 and a whole ML-DSA-65 key, or null. Both halves are
+ * written back as Node writes them, so other spellings of the same key (spare bits in a last character) are one key.
  */
 function canonicalHybridKey(input: unknown): HybridPublicKey | null {
   const parsed = hybridPublicKeySchema.safeParse(input);
   if (!parsed.success) return null;
   const key = parsed.data;
-  if (Buffer.from(key.mldsa, 'base64url').length !== MLDSA65_PUBLIC_KEY_BYTES) return null;
+  const mldsa = Buffer.from(key.mldsa, 'base64url');
+  if (mldsa.length !== MLDSA65_PUBLIC_KEY_BYTES) return null;
   try {
     const p256 = createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: key.p256.x, y: key.p256.y }, format: 'jwk' });
     if (p256.asymmetricKeyType !== 'ec' || p256.asymmetricKeyDetails?.namedCurve !== 'prime256v1') return null;
     const out = p256.export({ format: 'jwk' });
-    return { alg: key.alg, mldsa: key.mldsa, p256: { kty: 'EC', crv: 'P-256', x: String(out.x), y: String(out.y) } };
+    return { alg: key.alg, mldsa: mldsa.toString('base64url'), p256: { kty: 'EC', crv: 'P-256', x: String(out.x), y: String(out.y) } };
   } catch {
     return null;
   }

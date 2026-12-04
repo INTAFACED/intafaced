@@ -99,6 +99,8 @@ function factorToTrpc(err: AuthError): TRPCError {
       return new TRPCError({ code: 'TOO_MANY_REQUESTS', message, cause: err });
     case 'auth.mfa_not_enrolled':
     case 'auth.webauthn_not_enrolled':
+    case 'auth.device_signature_required':
+    case 'auth.device_signature_invalid':
     case 'auth.account_frozen':
       return new TRPCError({ code: 'FORBIDDEN', message, cause: err });
     case 'auth.not_found':

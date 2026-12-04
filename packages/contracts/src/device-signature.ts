@@ -107,6 +107,16 @@ export function deviceKeyProofMessage(input: { fingerprint: string; clientReques
 export const deviceApprovalSchema = z.object({ keyId: z.string().guid(), signature: hybridSignatureSchema }).strict();
 export type DeviceApproval = z.infer<typeof deviceApprovalSchema>;
 
+/**
+ * What a device signs, over `deviceApprovalMessage` with the single-use challenge, to take the short token that changes a
+ * withdrawal address or sends money out (`auth.stepUp`).
+ */
+export const WITHDRAW_TOKEN_APPROVAL = { scope: 'identity.auth.stepUp', payloadHash: 'trade:withdraw' } as const;
+
+/** A device signature on `auth.stepUp`, with the challenge from `deviceKey.challenge` it signs. */
+export const withdrawTokenApprovalSchema = deviceApprovalSchema.extend({ challengeId: z.string().guid() }).strict();
+export type WithdrawTokenApproval = z.infer<typeof withdrawTokenApprovalSchema>;
+
 /** What `stepUp.begin` says about this device: `required` names the key the step-up must be signed with. */
 export const deviceSigningStateSchema = z.discriminatedUnion('required', [
   z.object({ required: z.literal(true), keyId: z.string().guid(), alg: z.enum(HYBRID_ALGS) }).strict(),

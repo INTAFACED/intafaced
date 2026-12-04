@@ -1,5 +1,9 @@
 import { router, TRPCError } from '@intafaced/contracts/trpc';
-import { IDENTITY_DEVICE_KEY_ADD, IDENTITY_DEVICE_KEY_VIEW } from '@intafaced/contracts/identity-device-key-procedures';
+import {
+  IDENTITY_DEVICE_KEY_ADD,
+  IDENTITY_DEVICE_KEY_CHALLENGE,
+  IDENTITY_DEVICE_KEY_VIEW,
+} from '@intafaced/contracts/identity-device-key-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { DeviceKeyError, type DeviceKeys } from './auth/device-keys.js';
 import { SecurityStepUpError, toSecurityStepUpTrpc } from './auth/security-step-up.js';
@@ -35,6 +39,17 @@ export function createDeviceKeyRouter(keys: DeviceKeys) {
         async ({ ctx }) => {
           try {
             return await keys.view(ctx.principal);
+          } catch (err) {
+            return mapError(err);
+          }
+        },
+        codedRefusal,
+      ),
+      challenge: mountRecord(
+        IDENTITY_DEVICE_KEY_CHALLENGE,
+        async ({ ctx }) => {
+          try {
+            return await keys.challenge(ctx.principal);
           } catch (err) {
             return mapError(err);
           }

@@ -65,6 +65,11 @@ export async function deviceKeyById(keyId: string): Promise<StoredDeviceKey | nu
   return all.find((key) => key.keyId?.toLowerCase() === keyId.toLowerCase()) ?? null;
 }
 
+/** Whether this browser holds any device key. */
+export async function holdsDeviceKey(): Promise<boolean> {
+  return Boolean(((await run('readonly', (store) => store.getAll())) as StoredDeviceKey[] | null)?.length);
+}
+
 /** This browser's signature on one step-up with the key identity named, or null when this browser does not hold it. */
 export async function deviceApprovalFor(input: {
   keyId: string;

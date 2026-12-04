@@ -9,6 +9,7 @@
  * holds one live key: the same key again answers the view unchanged, a different one is refused, and removing the device
  * ends its key with it. A device that holds no key approves as it always did.
  */
+import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 import { z } from 'zod';
 import { transaction, type Queryable } from '@intafaced/db';
@@ -16,13 +17,12 @@ import {
   DEVICE_KEY_STEP_UP_SCOPE,
   HYBRID_ALGS,
   deviceKeyProofMessage,
-  hybridPublicKeySchema,
   type DeviceKeyView,
   type DeviceSignatureRefusal,
-  type HybridAlg,
-  type HybridPublicKey,
 } from '@intafaced/contracts/device-signature';
 import { hybridFingerprintOf, verifyHybrid } from './hybrid-signature.js';
+import { liveDeviceKeyOfSession } from './live-device-key.js';
+import { SqlChallengeStore } from './webauthn.js';
 import { SecurityStepUpError, type SecurityStepUp, type SecurityStepUpPrincipal } from './security-step-up.js';
 
 export class DeviceKeyError extends Error {
@@ -46,34 +46,10 @@ const DEVICE_KEY_COPY: Readonly<Record<DeviceSignatureRefusal, string>> = {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const LiveKeyRow = z.object({ id: z.string(), alg: z.enum(HYBRID_ALGS), public_key: hybridPublicKeySchema });
 const DeviceRow = z.object({ id: z.string() });
 const KeyViewRow = z.object({ id: z.string(), alg: z.enum(HYBRID_ALGS), fingerprint: z.string(), created_at: z.date() });
 const UserStatusRow = z.object({ status: z.string() });
 const FingerprintRow = z.object({ fingerprint: z.string() });
-
-export type LiveDeviceKey = { readonly id: string; readonly alg: HybridAlg; readonly publicKey: HybridPublicKey };
-
-/**
- * The live signing key of the live trusted device this session is signed in on, or null. A session that is not on a
- * trusted device, a removed or lapsed device, and a revoked key all read as no key.
- */
-export async function liveDeviceKeyOfSession(
-  q: Queryable,
-  input: { userId: string; sessionId: string; now: Date },
-): Promise<LiveDeviceKey | null> {
-  if (!UUID_RE.test(input.sessionId)) return null;
-  const [row] = LiveKeyRow.array().parse(
-    await q`
-    SELECT k.id, k.alg, k.public_key
-      FROM sessions s
-      JOIN trusted_devices t ON t.id = s.trusted_device_id
-      JOIN device_signing_keys k ON k.trusted_device_id = t.id AND k.revoked_at IS NULL
-     WHERE s.id = ${input.sessionId} AND s.user_id = ${input.userId} AND k.user_id = ${input.userId}
-       AND t.removed_at IS NULL AND (t.trusted_until IS NULL OR t.trusted_until > ${input.now})`,
-  );
-  return row ? { id: row.id, alg: row.alg, publicKey: row.public_key } : null;
-}
 
 async function trustedDeviceOfSession(q: Queryable, input: { userId: string; sessionId: string; now: Date }): Promise<string | null> {
   if (!UUID_RE.test(input.sessionId)) return null;
@@ -108,6 +84,18 @@ export class DeviceKeys {
       key: key ? { id: key.id, alg: key.alg, fingerprint: key.fingerprint, createdAt: key.created_at.toISOString() } : null,
       trustedDevice: true,
     };
+  }
+
+  /** A single-use challenge this device's key signs for `auth.stepUp`; none when the device holds no key. */
+  async challenge(
+    principal: SecurityStepUpPrincipal,
+  ): Promise<{ required: true; keyId: string; challengeId: string } | { required: false }> {
+    refuseDelegated(principal);
+    const key = await liveDeviceKeyOfSession(this.sql, { userId: principal.userId, sessionId: principal.sid, now: this.now() });
+    if (!key) return { required: false };
+    const challengeId = randomUUID();
+    await new SqlChallengeStore(this.sql).put('device-approval', challengeId, principal.userId);
+    return { required: true, keyId: key.id, challengeId };
   }
 
   /**

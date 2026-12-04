@@ -29,3 +29,8 @@ ALTER TABLE "identity"."customer_step_ups" ADD COLUMN IF NOT EXISTS "device_sign
 ALTER TABLE "identity"."recovery_keys" ADD COLUMN IF NOT EXISTS "alg" text NOT NULL DEFAULT 'p256.v1';
 ALTER TABLE "identity"."recovery_keys" DROP CONSTRAINT IF EXISTS "recovery_keys_alg_ck";
 ALTER TABLE "identity"."recovery_keys" ADD CONSTRAINT "recovery_keys_alg_ck" CHECK ("alg" IN ('p256.v1', 'mldsa65+p256.v1'));
+
+-- The single-use challenge a device signs for the short withdrawal token (`auth.stepUp`).
+ALTER TABLE "identity"."webauthn_challenges" DROP CONSTRAINT IF EXISTS "webauthn_challenges_kind_ck";
+ALTER TABLE "identity"."webauthn_challenges"
+  ADD CONSTRAINT "webauthn_challenges_kind_ck" CHECK ("kind" IN ('registration', 'authentication', 'step-up', 'second-step', 'device-approval'));

@@ -14,6 +14,7 @@ vi.mock('../session', () => ({
 }));
 
 import { DeviceSigningKey } from './DeviceSigningKey';
+import { signWithdrawToken } from '../../shared/step-up-device';
 
 /** The part of IndexedDB the key store uses, over a Map. */
 function memoryIndexedDb() {
@@ -37,7 +38,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-it('a key whose add reply was lost is named again from what identity holds, and signs', async () => {
+it('a key whose add reply was lost is named again from what identity holds, and signs a step-up and a withdrawal token', async () => {
   const made = await makeHybridKey({ preferWebCrypto: false });
   const fingerprint = await hybridKeyFingerprint(made.publicKey);
   await saveDeviceKey({ fingerprint, keyId: null, publicKey: made.publicKey, signer: made.signer });
@@ -53,4 +54,9 @@ it('a key whose add reply was lost is named again from what identity holds, and 
 
   expect((await deviceApprovalFor(request))?.keyId).toBe(KEY_ID);
   await act(async () => root.unmount());
+
+  const call = vi.fn().mockResolvedValue({ ok: true, data: { required: true, keyId: KEY_ID, challengeId: KEY_ID } });
+  expect(await signWithdrawToken({ call })).toMatchObject({ keyId: KEY_ID, challengeId: KEY_ID, signature: { alg: made.publicKey.alg } });
+  call.mockResolvedValue({ ok: true, data: { required: false } });
+  expect(await signWithdrawToken({ call })).toBeNull();
 });

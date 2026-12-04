@@ -17,6 +17,7 @@ import {
   DEVICE_KEY_STEP_UP_PURPOSE,
   DEVICE_KEY_STEP_UP_SCOPE,
   DEVICE_SIGNED_ACTIONS,
+  WITHDRAW_TOKEN_APPROVAL,
   HYBRID_ALG,
   deviceApprovalMessage,
   deviceKeyProofMessage,
@@ -27,13 +28,14 @@ import {
 } from '@intafaced/contracts/device-signature';
 import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
+import { createActionApprovalRouter } from '../action-approval-router.js';
 import { ActionApprovalService } from './action-approval-service.js';
 import { SqlActionApprovalStore } from './action-approval-store.js';
 import { AuthService } from './auth-service.js';
 import { CustomerStepUpService } from './customer-step-up.js';
 import { SqlCustomerStepUpStore } from './customer-step-up-store.js';
 import { DeviceKeys } from './device-keys.js';
-import { verifyHybrid } from './hybrid-signature.js';
+import { hybridFingerprintOf, verifyHybrid } from './hybrid-signature.js';
 import { SecurityStepUp, type SecurityStepUpPrincipal } from './security-step-up.js';
 import { totp } from './totp.js';
 import { createTestDb } from '../fixture-truncate.testkit.js';
@@ -132,6 +134,14 @@ describe('the hybrid verifier', () => {
     expect(verifyHybrid(pair.publicKey, 'hello!', good)).toBe(false);
     expect(verifyHybrid(pair.publicKey, 'hello', flip(good, 'mldsa'))).toBe(false);
     expect(verifyHybrid(pair.publicKey, 'hello', flip(good, 'p256'))).toBe(false);
+  });
+
+  it('another spelling of one key is the same key, so it counts once', async () => {
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    const last = alphabet.indexOf(pair.publicKey.mldsa.at(-1)!);
+    const respelled = { ...pair.publicKey, mldsa: pair.publicKey.mldsa.slice(0, -1) + alphabet[last ^ 1]! };
+    expect(respelled.mldsa).not.toBe(pair.publicKey.mldsa);
+    expect((await hybridFingerprintOf(respelled))?.fingerprint).toBe((await hybridFingerprintOf(pair.publicKey))?.fingerprint);
   });
 
   it('refuses a missing half, an unknown algorithm and a key of another pair', () => {
@@ -254,7 +264,6 @@ if (!(await postgresAvailable(URL))) {
       requestId: 'req-device-signature',
     };
   }
-  void ctxOf;
 
   /** Add a key to the user's device through the real step-up; answers the pair and its id. */
   async function addKey(user: User) {
@@ -408,6 +417,53 @@ if (!(await postgresAvailable(URL))) {
         SELECT status, device_key_id, device_signature_alg, device_signature FROM customer_step_ups WHERE challenge_id = ${begun.challengeId}`;
       expect(row).toEqual({ status: 'minted', device_key_id: key.keyId, device_signature_alg: HYBRID_ALG, device_signature: good });
     });
+  });
+
+  it('the withdrawal token, which changes a withdrawal address, needs both halves over an unused challenge', async () => {
+    const user = await newUser();
+    expect(await deviceKeys.challenge(user.principal)).toEqual({ required: false });
+    const key = await addKey(user);
+    const totpCode = code(user.secret);
+    const stepUp = (deviceApproval?: unknown) =>
+      auth.stepUp({ ...user.who, totpCode, ...(deviceApproval ? { deviceApproval: deviceApproval as never } : {}) });
+    const asked = async () => {
+      const challenge = await deviceKeys.challenge(user.principal);
+      if (!challenge.required) throw new Error('a device with a key is asked to sign');
+      const { keyId, challengeId } = challenge;
+      const good = key.sign(deviceApprovalMessage({ keyId, challengeId, ...WITHDRAW_TOKEN_APPROVAL }));
+      return { keyId, challengeId, good };
+    };
+    await expect(stepUp()).rejects.toMatchObject({ code: 'auth.device_signature_required' });
+    for (const spoil of [
+      (s: HybridSignature) => flip(s, 'mldsa'),
+      (s: HybridSignature) => flip(s, 'p256'),
+      (s: HybridSignature) => ({ ...s, mldsa: '' }),
+      (s: HybridSignature) => ({ ...s, p256: '' }),
+    ]) {
+      const { good, ...rest } = await asked();
+      await expect(stepUp({ ...rest, signature: spoil(good) })).rejects.toMatchObject({ code: 'auth.device_signature_invalid' });
+    }
+    const { good, ...rest } = await asked();
+    const token = await stepUp({ ...rest, signature: good });
+    expect(token.scopes).toContain('trade:withdraw');
+    await expect(stepUp({ ...rest, signature: good })).rejects.toMatchObject({ code: 'auth.device_signature_invalid' });
+  });
+
+  it('actionApproval.createSamePerson, which proves its factor through auth.stepUp, approves nothing unsigned on a keyed device', async () => {
+    const user = await newUser();
+    await addKey(user);
+    const { actionApproval } = createActionApprovalRouter(approvals, {
+      privilegedUserIds: [],
+      verifyFactor: async (input) => void (await auth.stepUp(input)),
+    }).createCaller(await ctxOf(user));
+    await expect(
+      actionApproval.createSamePerson({
+        actionType: 'pay.step_up.payoutDestination.set',
+        payloadHash: `sha256:${'a'.repeat(64)}`,
+        totpCode: code(user.secret),
+      }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(await db.sql`SELECT 1 FROM action_approvals WHERE action_type = 'pay.step_up.payoutDestination.set'`).toHaveLength(0);
   });
 
   it('a removed device holds no key, so its key no longer signs and is no longer asked for', async () => {

@@ -1287,7 +1287,7 @@ import {
 
 import { IDENTITY_DEVELOPER_SUPPORT_KEYS, IDENTITY_DEVELOPER_SUPPORT_CALLS } from './identity-developer-support-procedures.js';
 
-import { IDENTITY_DEVICE_KEY_VIEW, IDENTITY_DEVICE_KEY_ADD } from './identity-device-key-procedures.js';
+import { IDENTITY_DEVICE_KEY_VIEW, IDENTITY_DEVICE_KEY_CHALLENGE, IDENTITY_DEVICE_KEY_ADD } from './identity-device-key-procedures.js';
 
 import { IDENTITY_EMBEDDED_WALLET_PROVISION, IDENTITY_EMBEDDED_WALLET_ROUTE } from './identity-embedded-wallet-procedures.js';
 
@@ -4213,7 +4213,11 @@ const part_identity_developer_support_procedures: readonly ProcedureRecord[] = [
   IDENTITY_DEVELOPER_SUPPORT_CALLS,
 ];
 
-const part_identity_device_key_procedures: readonly ProcedureRecord[] = [IDENTITY_DEVICE_KEY_VIEW, IDENTITY_DEVICE_KEY_ADD];
+const part_identity_device_key_procedures: readonly ProcedureRecord[] = [
+  IDENTITY_DEVICE_KEY_VIEW,
+  IDENTITY_DEVICE_KEY_CHALLENGE,
+  IDENTITY_DEVICE_KEY_ADD,
+];
 
 const part_identity_embedded_wallet_procedures: readonly ProcedureRecord[] = [
   IDENTITY_EMBEDDED_WALLET_PROVISION,

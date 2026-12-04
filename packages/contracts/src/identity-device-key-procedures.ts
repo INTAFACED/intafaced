@@ -32,6 +32,28 @@ export const IDENTITY_DEVICE_KEY_VIEW = defineProcedure({
   ],
 });
 
+/**
+ * A single-use challenge for this device's key to sign, sent with `auth.stepUp`. `required: false` when this session's
+ * device holds no key, so `auth.stepUp` asks for no signature.
+ */
+export const IDENTITY_DEVICE_KEY_CHALLENGE = defineProcedure({
+  ...base,
+  name: 'identity.deviceKey.challenge',
+  kind: 'mutation',
+  path: 'deviceKey.challenge',
+  access: { caller: 'scope', scope: 'identity:write' },
+  refusals: {},
+  input: z.object({}).strict(),
+  output: z.discriminatedUnion('required', [
+    z.object({ required: z.literal(true), keyId: z.string().guid(), challengeId: z.string().guid() }).strict(),
+    z.object({ required: z.literal(false) }).strict(),
+  ]),
+  samples: [
+    { verdict: 'accept', input: {} },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
 const sampleKey = {
   alg: HYBRID_ALG,
   mldsa: 'A'.repeat(MLDSA65_PUBLIC_KEY_B64URL_LENGTH),
