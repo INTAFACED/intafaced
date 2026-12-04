@@ -1,12 +1,11 @@
 import type { VenueFeeRates, VenueMarket } from '../../../features/trade/venue-api';
 
-// J-derivatives-34 #1, J-derivatives-32 #1: a venue that charges by the account's tier (Hyperliquid) lists its markets
-// with no rate, as no account is named on the listing. The desk then fills each perpetual's rate from the person's own
-// (the venue's `/fee-tier` answer for their address: the rate the review and the fill then charge), so Size from my
-// risk, the ticket's fee line, the risk row and the chart's stop and target lines work from a known rate. A rate the
-// listing already gives stays; a rate the account's answer leaves unknown stays unknown, never a guess.
-
-/** Each perpetual with the account's own rate where the listing gives none. */
+/**
+ * Each perpetual with the account's own rate where the listing gives none (J-derivatives-34 #1, J-derivatives-32 #1).
+ * A venue that charges by the account's tier (Hyperliquid) lists its markets with no rate, as the listing names no
+ * account; `own` is the venue's `/fee-tier` answer for the person's address, the rate the review and the fill charge.
+ * A rate the listing gives stays; one the account's answer leaves unknown stays unknown, never a guess.
+ */
 export function withOwnRates(perps: readonly VenueMarket[], own: VenueFeeRates | null): VenueMarket[] {
   if (!own) return [...perps];
   return perps.map((m) =>

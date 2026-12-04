@@ -791,6 +791,9 @@ function FrameHost({ frame, parts }: { frame: DeskFrame; parts: DeskParts }) {
   return <>{frame(parts)}</>;
 }
 
+/** How often the desk reads the account's fee rates: a tier moves with days of volume, not seconds. */
+const FEE_TIER_POLL_MS = 60_000;
+
 /**
  * The listed perpetuals with the person's own fee rates where the listing names none (`own-rates.ts`): read from the
  * venue's `/fee-tier` answer for their address, the same read the account panel's fees tab shares.
@@ -801,8 +804,7 @@ function useOwnRates(perps: VenueMarket[], owner: string | null, venueId: string
   const tier = useVenueRead(
     (signal) => (needed && owner ? venue.feeTier(owner, signal, venueId) : Promise.resolve(null)),
     needed ? `acct-tier:${venueId}:${owner}` : 'acct-tier:off',
-    // A tier moves with days of volume, not seconds: once a minute is enough.
-    60_000,
+    FEE_TIER_POLL_MS,
   );
   const own = needed ? (tier.data?.value.account?.perpetual ?? null) : null;
   return useMemo(() => withOwnRates(perps, own), [perps, own]);
